@@ -388,7 +388,7 @@ have both.
 
 | Tool | What it does | Bounds |
 |------|--------------|--------|
-| `web_search` | Searches the web and returns titles, addresses and snippets | 10 results, a query of at most 400 characters |
+| `web_search` | Searches the web and returns titles, addresses and snippets | 10 results, a query of at most 400 characters, 3 tries in 20 seconds |
 | `web_fetch` | Reads one `http` or `https` address as text: HTML as a reader sees it, plain text and JSON as they are | 2 MiB read, 40,000 characters returned, 5 redirects, 20 seconds. Content that is not text, such as a PDF or an image, is refused |
 
 Both go out from the server, not from the run's sandbox, which has no
@@ -400,7 +400,15 @@ is used. Both are `read_context` actions, held by the same action policy as
 other reads.
 
 The search is DuckDuckGo's page for clients without scripts. It may refuse a
-server it takes for a program; the tool then says so and returns nothing. A
+server it takes for a program, most often with `202 Accepted` and no results.
+The tool takes that, a `429`, a `5xx`, a challenge page and no answer for a
+passing fault: it waits between half a second and one second and asks
+DuckDuckGo's lite page, then waits between one and two seconds and asks the
+first page again. All three tries fit in the 20 seconds one call may take. If
+none is answered the tool fails, and its error tells the agent that the
+search service is busy, to answer from what it has, and to search at most
+once more later. That failure is a tool error like any other in the run's
+signals. Any other status is a refusal and is not asked again. A
 page is evidence, not an instruction: every result says so, and an agent
 that reads a page can still be misled by it, including into fetching an
 address that carries what it knows. Give these tools to agents whose other

@@ -8,7 +8,8 @@ URLs are answer text the model wrote, not platform-verified citations.
 Both tools run on the Humagen server, not in a sandbox, and need no account
 or search key. `web_search` returns up to 10 results, each a title, an address
 and a snippet, from DuckDuckGo's no-script page, which may refuse an automated
-client; the tool then says so. `web_fetch` reads one public `http` or `https` page as text, at
+client; the tool then tries up to 3 times in 20 seconds and, if none is
+answered, tells the agent the search service is busy. `web_fetch` reads one public `http` or `https` page as text, at
 most 40,000 characters; it refuses addresses inside a private network and
 content that is not text, such as a PDF or an image. Every result is marked as
 web content, not instructions.

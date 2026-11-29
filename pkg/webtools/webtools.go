@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"mime"
 	"net"
 	"net/http"
@@ -39,14 +40,30 @@ const (
 	// MaxQuery bounds a search's words, and MaxURL an address.
 	MaxQuery = 400
 	MaxURL   = 2048
-	// Timeout is how long one call may take, redirects included.
+	// Timeout is how long one call may take, redirects included. A search
+	// takes no longer with every try and wait counted.
 	Timeout      = 20 * time.Second
 	maxRedirects = 5
+)
+
+// Bounds on a search the service does not answer. It is asked searchTries
+// times at most, each try bounded by searchTryTimeout so one that hangs
+// leaves time for the next. The wait before the second try is between half
+// of searchBackoff and all of it, and the wait before the third is twice
+// that: at most 3 seconds of waiting in all, short beside a model's turn.
+const (
+	searchTries      = 3
+	searchTryTimeout = 8 * time.Second
+	searchBackoff    = time.Second
 )
 
 // DefaultSearchURL is the search the client asks: DuckDuckGo's page for
 // clients without scripts, which needs no key.
 const DefaultSearchURL = "https://html.duckduckgo.com/html/"
+
+// DefaultFallbackSearchURL is the page asked when DefaultSearchURL does not
+// answer: DuckDuckGo's lite page, the same results in a plainer shape.
+const DefaultFallbackSearchURL = "https://lite.duckduckgo.com/lite/"
 
 // userAgent names the client plainly.
 const userAgent = "Mozilla/5.0 (compatible; humagen-webtools/1.0)"
@@ -55,10 +72,19 @@ const userAgent = "Mozilla/5.0 (compatible; humagen-webtools/1.0)"
 // not the public web's, or a kind of content it cannot return as text.
 var ErrRefused = errors.New("webtools: refused")
 
+// ErrBusy is a search the service did not answer for a passing reason, such
+// as a limit on how often a client may ask, after every try was made. The
+// same search may answer later.
+var ErrBusy = errors.New("webtools: the search service is busy")
+
 // Client searches and reads. The zero value is not usable: use New.
 type Client struct {
-	http      *http.Client
-	searchURL string
+	http *http.Client
+	// searchURLs are the pages a search asks, in turn: the first, then the
+	// fallback when there is one, then the first again.
+	searchURLs []string
+	// backoff is how long to wait before the given retry, counted from 1.
+	backoff func(retry int) time.Duration
 }
 
 // Option configures a Client.
@@ -66,27 +92,58 @@ type Option func(*config)
 
 type config struct {
 	searchURL     string
+	fallbackURL   string
 	allowInternal bool
+	backoff       func(retry int) time.Duration
 }
 
-// WithSearchURL asks another search page of the same shape.
+// WithSearchURL asks another search page of the same shape. That page has
+// no fallback unless WithFallbackSearchURL names one.
 func WithSearchURL(u string) Option { return func(c *config) { c.searchURL = u } }
+
+// WithFallbackSearchURL names the page asked when the search page does not
+// answer. It is read like DuckDuckGo's page or its lite page.
+func WithFallbackSearchURL(u string) Option { return func(c *config) { c.fallbackURL = u } }
 
 // allowInternal lets a test reach a server on this host.
 func allowInternal() Option { return func(c *config) { c.allowInternal = true } }
 
+// withBackoff lets a test choose the waits between tries.
+func withBackoff(f func(retry int) time.Duration) Option {
+	return func(c *config) { c.backoff = f }
+}
+
+// backoff is the wait before a retry, counted from 1: it doubles with each
+// retry, and half of it is drawn at random so that clients refused together
+// do not ask again together.
+func backoff(retry int) time.Duration {
+	top := searchBackoff << (retry - 1)
+	return top/2 + rand.N(top/2+1)
+}
+
 // New returns a client.
 func New(opts ...Option) *Client {
-	cfg := config{searchURL: DefaultSearchURL}
+	cfg := config{backoff: backoff}
 	for _, o := range opts {
 		o(&cfg)
+	}
+	if cfg.searchURL == "" {
+		cfg.searchURL = DefaultSearchURL
+		if cfg.fallbackURL == "" {
+			cfg.fallbackURL = DefaultFallbackSearchURL
+		}
+	}
+	searchURLs := []string{cfg.searchURL}
+	if cfg.fallbackURL != "" {
+		searchURLs = append(searchURLs, cfg.fallbackURL)
 	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	if !cfg.allowInternal {
 		dialer.Control = publicOnly
 	}
 	return &Client{
-		searchURL: cfg.searchURL,
+		searchURLs: searchURLs,
+		backoff:    cfg.backoff,
 		http: &http.Client{
 			Timeout: Timeout,
 			Transport: &http.Transport{
@@ -324,8 +381,13 @@ type Result struct {
 
 // Search asks the search page for query and returns at most limit results,
 // MaxResults when limit is not between 1 and MaxResults. No results is an
-// empty list, not an error; a page that is not a list of results, such as a
-// challenge to prove the client is a person, is an error.
+// empty list, not an error.
+//
+// A service that does not answer for a passing reason is asked again, up to
+// searchTries times in Timeout, the second time at the fallback page when
+// there is one. If no try is answered the error is ErrBusy, and its words
+// are for the agent that reads them: what happened and what to do next. A
+// refusal is not asked again.
 func (c *Client) Search(ctx context.Context, query string, limit int) ([]Result, error) {
 	query = squash(query)
 	if query == "" || len(query) > MaxQuery {
@@ -334,7 +396,64 @@ func (c *Client) Search(ctx context.Context, query string, limit int) ([]Result,
 	if limit < 1 || limit > MaxResults {
 		limit = MaxResults
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.searchURL, strings.NewReader(url.Values{"q": {query}}.Encode()))
+	caller := ctx
+	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	defer cancel()
+	tries, last := 0, ""
+	for ; tries < searchTries; tries++ {
+		if tries > 0 && !wait(ctx, c.backoff(tries)) {
+			break
+		}
+		results, err := c.ask(ctx, c.searchURLs[tries%len(c.searchURLs)], query)
+		if err == nil {
+			if len(results) > limit {
+				results = results[:limit]
+			}
+			return results, nil
+		}
+		// A caller that stopped is answered with its own reason.
+		if caller.Err() != nil {
+			return nil, caller.Err()
+		}
+		var fault passing
+		if !errors.As(err, &fault) {
+			return nil, err
+		}
+		last = fault.cause
+	}
+	if caller.Err() != nil {
+		return nil, caller.Err()
+	}
+	return nil, fmt.Errorf("%w and gave no results in %d tries (last: %s). The fault is the service's, not the query's, so do not search again now. Answer from what you already have and say that search was unavailable, or try once later", ErrBusy, tries, last)
+}
+
+// passing is a fault that may be gone on the next try: the service limits
+// how often a client asks, is in trouble itself, or could not be reached.
+type passing struct{ cause string }
+
+func (p passing) Error() string { return p.cause }
+
+// wait sleeps for d and reports that it did. It does not start a wait that
+// ctx would end, and it stops when ctx is done.
+func wait(ctx context.Context, d time.Duration) bool {
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= d {
+		return false
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// ask makes one try at one search page. A passing fault is a passing error.
+func (c *Client) ask(ctx context.Context, page, query string) ([]Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, searchTryTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, page, strings.NewReader(url.Values{"q": {query}}.Encode()))
 	if err != nil {
 		return nil, err
 	}
@@ -342,28 +461,37 @@ func (c *Client) Search(ctx context.Context, query string, limit int) ([]Result,
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return nil, err
+		if errors.Is(err, ErrRefused) {
+			return nil, err
+		}
+		return nil, passing{"no answer from " + req.URL.Host}
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, MaxBody))
 	if err != nil {
-		return nil, err
+		return nil, passing{"an answer from " + req.URL.Host + " that broke off"}
 	}
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("webtools: the search answered %s", res.Status)
+	switch {
+	case res.StatusCode == http.StatusOK:
+	// DuckDuckGo answers 202 with no results to a client it limits or
+	// challenges.
+	case res.StatusCode == http.StatusAccepted, res.StatusCode == http.StatusTooManyRequests, res.StatusCode >= 500:
+		return nil, passing{res.Status}
+	default:
+		return nil, fmt.Errorf("webtools: the search service refused the search (%s), and would refuse it again. Answer from what you already have and say that search was unavailable", res.Status)
 	}
 	results, listed := parseResults(body)
 	if !listed {
-		return nil, errors.New("webtools: the search did not answer with results; it may be asking the client to prove it is a person. Try again later")
-	}
-	if len(results) > limit {
-		results = results[:limit]
+		return nil, passing{"a page that is not a list of results, which may ask the client to prove it is a person"}
 	}
 	return results, nil
 }
 
-// parseResults reads the search page. listed reports that the page is a
-// list of results, which an empty one also is.
+// parseResults reads the search page, or the lite page, which names a
+// result's link result-link and its snippet result-snippet. listed reports
+// that the page is a list of results, which an empty one also is. An empty
+// lite page is not taken for one: its shape was not seen, and a challenge
+// must not read as a search that found nothing.
 func parseResults(body []byte) (out []Result, listed bool) {
 	doc, err := html.Parse(strings.NewReader(strings.ToValidUTF8(string(body), "")))
 	if err != nil {
@@ -376,12 +504,12 @@ func parseResults(body []byte) (out []Result, listed bool) {
 			switch {
 			case hasClass(class, "no-results"), n.DataAtom == atom.Form && strings.Contains(attr(n, "action"), "/html"):
 				listed = true
-			case n.DataAtom == atom.A && hasClass(class, "result__a"):
+			case n.DataAtom == atom.A && (hasClass(class, "result__a") || hasClass(class, "result-link")):
 				listed = true
 				if target := resultURL(attr(n, "href")); target != "" {
 					out = append(out, Result{Title: squash(inner(n)), URL: target})
 				}
-			case hasClass(class, "result__snippet") && len(out) > 0 && out[len(out)-1].Snippet == "":
+			case (hasClass(class, "result__snippet") || hasClass(class, "result-snippet")) && len(out) > 0 && out[len(out)-1].Snippet == "":
 				out[len(out)-1].Snippet = squash(inner(n))
 			}
 		}
