@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/urmzd/saige/agent/provider/anthropic"
@@ -55,10 +56,11 @@ func workspaceModel(kind, name string, b spec.ModelBlock, key platform.KeyFunc) 
 }
 
 // anthropicAdapter builds the adapter an Anthropic model block asks for.
+// effort is the agent's reasoning effort, empty for the model's default.
 // envBaseURL is the address the SDK reads from ANTHROPIC_BASE_URL when the
 // block names none. more is added last, for a test that points the adapter at
 // its own server.
-func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, envBaseURL string, more ...anthropic.Option) (*anthropic.Adapter, error) {
+func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, effort, envBaseURL string, more ...anthropic.Option) (*anthropic.Adapter, error) {
 	var opts []anthropic.Option
 	if b.BaseURL != "" {
 		opts = append(opts, anthropic.WithBaseURL(b.BaseURL))
@@ -83,6 +85,14 @@ func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, envBaseURL string
 	// for keeps the adapter's 4096.
 	if caps.MaxOutputTokens > 0 {
 		opts = append(opts, anthropic.WithMaxTokens(int64(caps.MaxOutputTokens)))
+	}
+	// The agent's effort is sent as output_config.effort with adaptive
+	// thinking, to a model that lists it. The platform keeps an effort only
+	// for such a model (resolveModel), and the adapter refuses every request
+	// that carries one its model does not take, so any other runs at the
+	// model's default here too.
+	if effort != "" && caps.Supports(saigetypes.CapReasoningEffort) && slices.Contains(caps.ReasoningEfforts, effort) {
+		opts = append(opts, anthropic.WithReasoningEffort(effort))
 	}
 	if caps.Supports(saigetypes.CapPromptCacheMarkers) {
 		opts = append(opts, anthropic.WithPromptCachePolicy(anthropic.DefaultPromptCachePolicy(native.PromptCacheShort)))
@@ -125,7 +135,7 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf platform.KeyFu
 		switch kind {
 		case "anthropic":
 			var a *anthropic.Adapter
-			a, err = anthropicAdapter(anthropic.Config{APIKey: key, Model: saigetypes.ModelID(s.Model)}, b, os.Getenv("ANTHROPIC_BASE_URL"))
+			a, err = anthropicAdapter(anthropic.Config{APIKey: key, Model: saigetypes.ModelID(s.Model)}, b, s.Effort, os.Getenv("ANTHROPIC_BASE_URL"))
 			p = a
 		case "google":
 			var opts []google.Option

@@ -928,7 +928,9 @@ are its definition's, and nothing overrides them per message. saige's format
 has no effort field, so an `.agent.md` file sets it in its metadata,
 `metadata: {humagen_effort: high}`, and the API as the agent's `effort`. It
 is sent only to the chain's first model, and only when that model takes it;
-a run moved to a fallback answers at the model's default.
+a run moved to a fallback answers at the model's default. Of the built-in
+model kinds, `anthropic` sends it, as `output_config.effort` with adaptive
+thinking. A model of kind `openai`, `groq` or `google` answers at its default.
 
 An agent's answer can have a shape: `output: {schema: <JSON Schema>}`, for an
 object. Its model is asked for structured output under the schema, and a model
