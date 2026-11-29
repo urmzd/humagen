@@ -57,3 +57,7 @@ deploy/tilt/values.local.yaml
 # Zensical documentation output and build cache
 /site/
 /.cache/
+
+# Python bytecode, written when an example script is run
+__pycache__/
+*.pyc
