@@ -61,6 +61,9 @@ type cast struct {
 	// talks are agents whose first run says something and then never
 	// finishes its model call, until the call is cancelled.
 	talks map[string]talk
+	// errs makes an agent's model fail: call i of each model built for the
+	// agent fails with errs[i], and a nil entry answers as says has it.
+	errs map[string][]error
 
 	mu sync.Mutex
 	// instances counts the models built for each agent: one per run.
@@ -280,7 +283,7 @@ func stage(t *testing.T, c *cast, cfg platform.Config) *platform.Platform {
 			}
 			says = says[tk.after:]
 		}
-		scripted := &agenttest.ScriptedProvider{Responses: says}
+		scripted := &agenttest.ScriptedProvider{Responses: says, Errors: c.errs[spec.Name]}
 		if c.continues {
 			c.mu.Lock()
 			if c.scripts[spec.Name] == nil {

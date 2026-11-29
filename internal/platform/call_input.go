@@ -3,15 +3,18 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/runs"
+	saigetypes "github.com/urmzd/saige/agent/types"
 	"github.com/urmzd/saige/durable"
 	"github.com/urmzd/saige/flow/event"
 	"github.com/urmzd/saige/flow/runtime"
@@ -142,6 +145,60 @@ type callExecutor struct {
 	// agent, which makes every call with the agent tool and is offered no
 	// session tools. Nil reports none.
 	entry func(context.Context, runtime.Request) bool
+	// calledFailed reports whether every one of a run's tool calls it is
+	// given, by the provider's call id, called an agent whose run failed
+	// and was not retried (calledFailedForGood). Nil reports none.
+	calledFailed func(context.Context, runtime.Request, []string) bool
+}
+
+// maxFailedCalls bounds the failed agent calls a turn keeps to ask about.
+const maxFailedCalls = 32
+
+// failedCalls keeps the tool calls of a turn's own agent that failed since
+// one last succeeded. They are the calls behind a turn that ends at the
+// tool error limit, which counts steps in a row in which every call failed.
+type failedCalls struct {
+	mu sync.Mutex
+	// agent is the provider's call id of each failed agent call.
+	agent []string
+	// other says a call of another tool failed among them, or more agent
+	// calls failed than are kept.
+	other bool
+}
+
+// observe folds one event of the turn in. A call made inside another call
+// (one with a Parent) is not the turn's own, and is not counted.
+func (f *failedCalls) observe(b event.Body) {
+	var done event.ToolDone
+	switch d := b.(type) {
+	case event.ToolDone:
+		done = d
+	case *event.ToolDone:
+		done = *d
+	default:
+		return
+	}
+	if len(done.Parent) > 0 {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case done.Error == "":
+		f.agent, f.other = nil, false
+	case done.Name != ToolAgent || len(f.agent) >= maxFailedCalls:
+		f.other = true
+	default:
+		f.agent = append(f.agent, done.ID)
+	}
+}
+
+// onlyAgentCalls returns the failed agent calls when every call that failed
+// since one last succeeded was an agent call, and at least one was.
+func (f *failedCalls) onlyAgentCalls() ([]string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.agent), !f.other && len(f.agent) > 0
 }
 
 var _ turn.Runtime = callExecutor{}
@@ -300,8 +357,28 @@ func (e callExecutor) Turn(ctx context.Context, def turn.Pinned, in turn.Input, 
 	}
 	ctx = runtime.WithRequest(ctx, req)
 	ctx = context.WithValue(ctx, operationRequestKey{}, req)
+	var failed failedCalls
+	watched := send
+	send = func(ctx context.Context, b event.Body) error {
+		failed.observe(b)
+		if watched != nil {
+			return watched(ctx, b)
+		}
+		return nil
+	}
 	out, err := e.inner.Turn(ctx, req.Definition, in, send)
 	if err != nil {
+		// A turn that ends at the tool error limit is retried, because a
+		// tool's fault may be a passing one. When every call that failed
+		// was a call to an agent whose own run failed and was not retried,
+		// another attempt calls those agents again to reach the same end,
+		// so the run fails now. The decision is the outermost on the error,
+		// and so stands over one the error crossed a sandbox with.
+		if e.calledFailed != nil && errors.Is(err, saigetypes.ErrToolErrorLimit) {
+			if calls, only := failed.onlyAgentCalls(); only && e.calledFailed(ctx, req, calls) {
+				err = turn.WithRepeats(err, true)
+			}
+		}
 		return out, err
 	}
 	if format != nil {

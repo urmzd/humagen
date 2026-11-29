@@ -434,3 +434,64 @@ func (p *Platform) slackMayStop(client string, run runs.Run, who string) bool {
 	}
 	return p.slackPerson(c, who) != ""
 }
+
+// calledFailedForGood reports whether every one of a run's tool calls in
+// calls, each named by the provider's call id, called an agent whose run
+// failed and was not retried. It is how a caller's turn that ended at the
+// tool error limit learns that another attempt would only call those agents
+// again (callExecutor.Turn).
+//
+// A call that started no run (it was refused, or no place was free), one
+// whose run was stopped, and one whose run failed after its attempts ran out
+// all answer false: the caller's next attempt may go another way.
+func (p *Platform) calledFailedForGood(ctx context.Context, req runtime.Request, calls []string) bool {
+	if len(calls) == 0 || req.RunID == "" || ctx.Err() != nil {
+		return false
+	}
+	parent, err := p.runRecordOf(req.Tenant, req.RunID)
+	if err != nil {
+		return false
+	}
+	held, err := p.Journal.Events(req.Tenant, []string{req.RunID})
+	if err != nil {
+		return false
+	}
+	seqs := callSeqs(held)
+	for _, id := range calls {
+		n, ok := seqs[id]
+		if !ok {
+			return false
+		}
+		// The run the call made, as call names it from the call's key.
+		child, err := p.Runs.Get(req.Tenant, runtime.RunID(req.Tenant, call.TagID(parent.Tag().ID, toolUseID(req.RunID, n))))
+		if err != nil || child.Status != runs.Failed || !p.failedForGood(child) {
+			return false
+		}
+	}
+	return true
+}
+
+// failedForGood reports whether a failed run's own failure ended it: the
+// runtime published it as terminal, which it does for a failure a retry
+// would only repeat (saige's failure.Repeats, and an error marked not to be
+// retried). A run that failed because its attempts ran out has no such
+// event: each of its failures might have passed.
+func (p *Platform) failedForGood(r runs.Run) bool {
+	held, err := p.Journal.Events(r.Tenant, []string{r.ID})
+	if err != nil {
+		return false
+	}
+	for _, e := range held {
+		switch f := e.Data.(type) {
+		case event.Failed:
+			if f.Terminal {
+				return true
+			}
+		case *event.Failed:
+			if f.Terminal {
+				return true
+			}
+		}
+	}
+	return false
+}
