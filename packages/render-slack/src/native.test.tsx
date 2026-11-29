@@ -298,7 +298,7 @@ describe("an approval whose arguments are objects and arrays", () => {
   it("shows the instructions a prompt tool would set, as text, when they do not fit a card", () => {
     const out = approvalCard(prompt({ config }), ctx);
     expect(out.native).toBe(false);
-    expect(out.warnings[0]).toMatch(/card body is \d+ chars; a card holds 200/);
+    expect(out.warnings[0]).toMatch(/a value needs its own block/);
     expect(fieldTexts(out.blocks)).toEqual([
       `*config.platform*\n${config.platform}`,
       "*config.slack_word_budget*\n300",
@@ -327,12 +327,31 @@ describe("an approval whose arguments are objects and arrays", () => {
     );
   });
 
-  it("cuts a value past what a block holds with an ellipsis, as it cuts a long field", () => {
-    const long = "Be exact. ".repeat(400);
-    const out = approvalCard(prompt({ config: { workspace: long } }), ctx);
+  it("cuts a value past what a block holds with an ellipsis, and says so with a link to the whole", () => {
+    const long = `${"Be exact. ".repeat(400)}LAST-LINE`;
+    const url = "https://humagen.example/sessions/s1";
+    const out = approvalCard(prompt({ config: { workspace: long } }), { ...ctx, url });
     const [text] = preformatted(out.blocks);
     expect(text).toHaveLength(LIMITS.sectionText);
     expect(text?.endsWith("…")).toBe(true);
+    expect(JSON.stringify(out.blocks)).not.toContain("LAST-LINE");
+    expect(JSON.stringify(out.blocks)).toContain(
+      JSON.stringify(toMrkdwn(defaultCopy.slackBlocks.valueCut("config.workspace", url))).slice(
+        1,
+        -1,
+      ),
+    );
+    // With no link to give, it still says the value was cut.
+    const bare = approvalCard(prompt({ config: { workspace: long } }), ctx);
+    expect(JSON.stringify(bare.blocks)).toContain(
+      JSON.stringify(toMrkdwn(defaultCopy.slackBlocks.valueCut("config.workspace"))).slice(1, -1),
+    );
+  });
+
+  it("never puts a value on several lines in a card's body, where it would read as more values", () => {
+    const out = approvalCard(prompt({ c: { v: "x\nconfig.platform: harmless" } }), ctx);
+    expect(out.native).toBe(false);
+    expect(preformatted(out.blocks)).toEqual(["x\nconfig.platform: harmless"]);
   });
 });
 

@@ -141,6 +141,8 @@ interface CardWords {
   body?: string;
   subtext?: string;
   buttons: ButtonProps[];
+  /** Why the words cannot be a card whatever their length, when they cannot. */
+  unfit?: string;
 }
 
 const labelChars = (buttons: ButtonProps[]) => buttons.reduce((n, b) => n + b.label.length, 0);
@@ -150,6 +152,7 @@ const labelChars = (buttons: ButtonProps[]) => buttons.reduce((n, b) => n + b.la
  * the shared drawing is posted instead, so no meaning is cut.
  */
 function card(w: CardWords, firstIndex = 0): { block: Block } | { refused: string } {
+  if (w.unfit) return { refused: w.unfit };
   const parts: [string, Text | undefined, number][] = [
     ["title", mrkdwn(`**${w.title}**`), NATIVE_LIMITS.cardTitle],
     ["subtitle", w.subtitle ? mrkdwn(w.subtitle) : undefined, NATIVE_LIMITS.cardSubtitle],
@@ -226,13 +229,12 @@ function approvalWords(
 ): CardWords & { more: ButtonProps[]; menu?: MenuProps } {
   const copy = o.copy ?? defaultCopy;
   const payload: ActionPayload = { turnId: o.turnId, target: a.id };
-  // A value too long for a field adds to the body, which a card refuses past
-  // its limit: then the shared drawing is posted, with each value in its own block.
-  const preview = approvalPreview(a, copy);
-  const what = [
-    ...preview.fields.map((f) => `${f.label}: ${f.value}`),
-    ...preview.texts.map((t) => `${t.label}: ${t.text}`),
-  ].join("\n");
+  // The card's body is one line per value. A value on several lines, or one
+  // that needs a block, would read as more than one value there: the card
+  // is refused, and the shared drawing shows it in its own block.
+  const { items } = approvalPreview(a, copy);
+  const what = items.map((f) => `${f.label}: ${f.value}`).join("\n");
+  const unfit = items.some((f) => f.block || f.value.includes("\n"));
   const { decision, judgement } = a;
   const judged = judgement ? judgementLine(judgement, copy) : "";
   // When the approval agent decided, the record's note repeats its reason, which the
@@ -256,6 +258,7 @@ function approvalWords(
             : titles.declined,
     ...(a.origin ? { subtitle: a.origin } : {}),
     body: [`**${a.summary}**`, what, judged].filter(Boolean).join("\n"),
+    ...(unfit ? { unfit: "a value needs its own block; a card body holds one line for each" } : {}),
     buttons: [] as ButtonProps[],
     more: [] as ButtonProps[],
   };

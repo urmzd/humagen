@@ -126,7 +126,13 @@ export function MessagePartView({
       }
       // The card keeps its own record ("Approved by …"), so none is added here.
       return (
-        <ApprovalCard turnId={message.id} approval={part.approval} viewer={viewer} copy={copy} />
+        <ApprovalCard
+          turnId={message.id}
+          approval={part.approval}
+          viewer={viewer}
+          {...(message.source?.url ? { url: message.source.url } : {})}
+          copy={copy}
+        />
       );
     case "choice":
       if (!done && !may(ActionId.clarify)) return locked(part.clarification.question);

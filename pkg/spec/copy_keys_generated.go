@@ -461,7 +461,6 @@ var copyKeyList = []string{
 	"app.reload",
 	"app.updateHint",
 	"app.updateReady",
-	"approvalNoValue",
 	"approvals.ask",
 	"approvals.askHint",
 	"approvals.auto",

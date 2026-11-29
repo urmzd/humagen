@@ -116,9 +116,8 @@ export function Checkboxes({ name, options, selected }: PrimitiveProps["Checkbox
                     {o.label}
                   </span>
                   {o.description && (
-                    <span className="truncate text-aui-2xs text-aui-muted" title={o.description}>
-                      {o.description}
-                    </span>
+                    // Whole, never cut: a batch's list approves what its lines say.
+                    <span className="break-words text-aui-2xs text-aui-muted">{o.description}</span>
                   )}
                 </span>
               </label>

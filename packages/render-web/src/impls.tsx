@@ -336,10 +336,11 @@ function Fields({ items }: PrimitiveProps["Fields"]) {
       data-aui="fields"
       className="grid grid-cols-[minmax(5rem,max-content)_1fr] gap-x-3 text-aui-xs"
     >
-      {items.map((f) =>
+      {items.map((f, i) =>
         f.block ? (
           // A long value spans the card under its label, which titles its block.
-          <div key={f.label} className="col-span-2 py-1">
+          // biome-ignore lint/suspicious/noArrayIndexKey: two values may share a label; rows are positional
+          <div key={i} className="col-span-2 py-1">
             <dt className="sr-only">{f.label}</dt>
             <dd className="min-w-0">
               <CodeBlock
@@ -351,7 +352,8 @@ function Fields({ items }: PrimitiveProps["Fields"]) {
             </dd>
           </div>
         ) : (
-          <div key={f.label} className="col-span-2 grid grid-cols-subgrid py-0.5">
+          // biome-ignore lint/suspicious/noArrayIndexKey: two values may share a label; rows are positional
+          <div key={i} className="col-span-2 grid grid-cols-subgrid py-0.5">
             <dt className="text-aui-muted">{f.label}</dt>
             <dd className="min-w-0 break-words text-aui-fg">{f.value}</dd>
           </div>

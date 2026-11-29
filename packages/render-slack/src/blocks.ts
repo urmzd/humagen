@@ -331,9 +331,10 @@ class Serializer {
     if (rest.trim()) this.blocks.push({ type: "markdown", text: rest });
   }
 
-  fields({ items }: PrimitiveProps["Fields"]) {
+  fields({ items, url }: PrimitiveProps["Fields"]) {
     // Fields go in sections of ten. A long value is its label, then its
-    // words in a block, cut as a code block is cut.
+    // words in a block, cut as a code block is cut, with a line that says
+    // so and where to read the rest.
     let run: typeof items = [];
     const flush = () => {
       for (let i = 0; i < run.length; i += LIMITS.fields) {
@@ -353,6 +354,18 @@ class Serializer {
       }
       flush();
       this.code({ text: f.value, title: f.label });
+      if (f.value.length > LIMITS.sectionText) {
+        this.blocks.push({
+          type: "context",
+          elements: [
+            this.mrkdwn(
+              defaultCopy.slackBlocks.valueCut(f.label, url),
+              LIMITS.sectionText,
+              "context",
+            ),
+          ],
+        });
+      }
     }
     flush();
   }

@@ -106,22 +106,18 @@ export interface TurnCapabilities {
 }
 
 /**
- * A value of a call that one field cannot hold: text too long for a field or
- * on several lines, or a structure nested past what fields show. Shown whole,
- * as a block a surface may fold.
+ * One value of a call, as an approval shows it. A field is a label and a
+ * short value. A value one field cannot hold (text too long or on several
+ * lines, or a structure nested past what fields show) is a `block` under its
+ * label: words, or pretty-printed JSON. Shown whole; a surface may fold it.
  */
-export interface PreviewText {
-  /** Where the value sits in the call, such as `config.workspace`. */
-  label: string;
-  text: string;
-  /** Pretty-printed JSON, for a structure too deep or too long to show as fields. */
-  json?: boolean;
+export interface PreviewItem extends Field {
+  block?: "text" | "json";
 }
 
-/** What an approval shows of its call: label and value pairs, then the values too long for one. */
+/** What an approval shows of its call, in the order of its arguments. */
 export interface ApprovalPreview {
-  fields: Field[];
-  texts: PreviewText[];
+  items: PreviewItem[];
 }
 
 /** The longest value a field shows; a longer one, or one with a line break, is a block of text. */
@@ -130,41 +126,56 @@ const FIELD_CHARS = 120;
 const OPENED_DEPTH = 2;
 /** The most fields and blocks one argument opens into; past that it is one block of JSON. */
 const OPENED_PARTS = 12;
+/**
+ * The longest line of fields an approval may show in a batch's list. Slack
+ * cuts a checkbox's description past this, so an approval that needs more is
+ * decided on its own card on every surface.
+ */
+const BATCH_LINE_CHARS = 150;
 
 const isScalar = (v: unknown): v is string | number | boolean =>
   typeof v === "string" || typeof v === "number" || typeof v === "boolean";
 
-type PreviewPart = { field: Field } | { text: PreviewText };
+/** Characters that reorder the text around them. Each shows as its code point. */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+const visible = (text: string) =>
+  text.replace(BIDI_CONTROLS, (c) => `<U+${c.charCodeAt(0).toString(16).toUpperCase()}>`);
 
-const textOrField = (label: string, value: string): PreviewPart =>
+/** One step of a path: `.name`, `.1`, or `["a.b"]` for a key a dot or bracket would make ambiguous. */
+const step = (key: string, first: boolean) =>
+  /^[^.[\]\s"]+$/.test(key) ? (first ? key : `.${key}`) : `[${JSON.stringify(key)}]`;
+
+const textOrField = (label: string, value: string): PreviewItem =>
   value.length > FIELD_CHARS || value.includes("\n")
-    ? { text: { label, text: value } }
-    : { field: { label, value } };
+    ? { label, value, block: "text" }
+    : { label, value };
 
 /**
  * One argument that is an object or an array, opened into fields by path
- * (`config.platform`, `edits.1.old`), text read as text. Past `OPENED_DEPTH`,
- * or when it would open into more than `OPENED_PARTS`, it is one block of JSON.
+ * (`config.platform`, `edits.1.old`), text read as text. A nested null, empty
+ * text, list or object shows as `null`, `""`, `[]` or `{}`. Past
+ * `OPENED_DEPTH`, or when it would open into more than `OPENED_PARTS`, it is
+ * one block of JSON.
  */
-function openedParts(label: string, value: unknown, depth: number, copy: Copy): PreviewPart[] {
-  if (value === null || value === undefined) return [];
+function openedItems(label: string, value: unknown, depth: number): PreviewItem[] {
+  if (value === null || value === undefined) return [{ label, value: "null" }];
+  if (typeof value === "string" && value === "") return [{ label, value: '""' }];
   if (isScalar(value)) return [textOrField(label, String(value))];
   if (typeof value !== "object") return [];
   const entries: [string, unknown][] = Array.isArray(value)
     ? value.map((v, i) => [String(i + 1), v])
     : Object.entries(value);
-  if (entries.length === 0) return [{ field: { label, value: copy.approvalNoValue } }];
+  if (entries.length === 0) return [{ label, value: Array.isArray(value) ? "[]" : "{}" }];
   if (Array.isArray(value) && value.every(isScalar)) {
-    const joined = value.map(String).join(", ");
-    if (joined.length <= FIELD_CHARS && !joined.includes("\n")) {
-      return [{ field: { label, value: joined } }];
-    }
+    // As JSON, so ["a, b", "c"] and ["a", "b", "c"] read apart.
+    const listed = JSON.stringify(value);
+    if (listed.length <= FIELD_CHARS) return [{ label, value: listed }];
   }
   if (depth < OPENED_DEPTH) {
-    const parts = entries.flatMap(([k, v]) => openedParts(`${label}.${k}`, v, depth + 1, copy));
-    if (parts.length <= OPENED_PARTS) return parts;
+    const items = entries.flatMap(([k, v]) => openedItems(label + step(k, false), v, depth + 1));
+    if (items.length <= OPENED_PARTS) return items;
   }
-  return [{ text: { label, text: JSON.stringify(value, null, 2), json: true } }];
+  return [{ label, value: JSON.stringify(value, null, 2), block: "json" }];
 }
 
 /**
@@ -172,48 +183,62 @@ function openedParts(label: string, value: unknown, depth: number, copy: Copy): 
  * as it always was, whatever its length. An object or an array is opened
  * into fields by path, and a value too long for a field is a block of text,
  * so an approver reads every value without a JSON dump of the whole call.
+ * Characters that reorder text show as their code points.
  */
 export function approvalPreview(approval: Approval, copy: Copy = defaultCopy): ApprovalPreview {
   if (approval.budget) {
     const b = approval.budget;
     return {
-      fields: [
+      items: [
         { label: copy.budgetHold.limit, value: `${b.max} (${b.scope})` },
         { label: copy.budgetHold.used, value: b.used },
         ...(b.granted ? [{ label: copy.budgetHold.granted, value: b.granted }] : []),
         { label: copy.budgetHold.grants, value: b.grant },
       ],
-      texts: [],
     };
   }
-  if (approval.preview) return { fields: approval.preview, texts: [] };
-  const parts = Object.entries(approval.args ?? {}).flatMap(([label, value]): PreviewPart[] =>
+  if (approval.preview) return { items: approval.preview };
+  const items = Object.entries(approval.args ?? {}).flatMap(([key, value]): PreviewItem[] =>
     isScalar(value)
-      ? [{ field: { label, value: String(value) } }]
-      : openedParts(label, value, 0, copy),
+      ? [{ label: step(key, true), value: String(value) }]
+      : value === null || value === undefined
+        ? []
+        : openedItems(step(key, true), value, 0),
   );
   return {
-    fields: parts.flatMap((p) => ("field" in p ? [p.field] : [])),
-    texts: parts.flatMap((p) => ("text" in p ? [p.text] : [])),
+    items: items.map((i) => ({ ...i, label: visible(i.label), value: visible(i.value) })),
   };
 }
 
 /** The fields of an approval's preview, without the values too long for one. */
 export function previewFields(approval: Approval, copy: Copy = defaultCopy): Field[] {
-  return approvalPreview(approval, copy).fields;
+  return approvalPreview(approval, copy)
+    .items.filter((i) => !i.block)
+    .map(({ label, value }) => ({ label, value }));
 }
 
-/** An approval's preview as one list: its fields, then each long value as a block under its label. */
-function PreviewView({ preview }: { preview: ApprovalPreview }) {
-  const items = [
-    ...preview.fields,
-    ...preview.texts.map((t) => ({
-      label: t.label,
-      value: t.text,
-      block: t.json ? ("json" as const) : ("text" as const),
-    })),
-  ];
-  return items.length > 0 ? <Fields items={items} /> : null;
+/** An approval's fields on one line, as a batch's list shows it. */
+const batchLine = (approval: Approval, copy: Copy) =>
+  previewFields(approval, copy)
+    .map((f) => `${f.label}: ${f.value}`)
+    .join(" ");
+
+/**
+ * True when a batch's list shows every value of the call: no value needs a
+ * block, and its fields fit one line. Any other approval is decided on its
+ * own card, so nobody approves a value they were not shown.
+ */
+export function shownInBatch(approval: Approval, copy: Copy = defaultCopy): boolean {
+  return (
+    !approvalPreview(approval, copy).items.some((i) => i.block) &&
+    batchLine(approval, copy).length <= BATCH_LINE_CHARS
+  );
+}
+
+/** An approval's preview as one list, in the order of its arguments. */
+function PreviewView({ preview, url }: { preview: ApprovalPreview; url?: string }) {
+  if (preview.items.length === 0) return null;
+  return <Fields items={preview.items} {...(url ? { url } : {})} />;
 }
 
 function withReason(line: string, reason?: string) {
@@ -270,6 +295,8 @@ export type ApprovalCardProps = {
   viewer?: string;
   /** Offer to let the approval agent decide the conversation's next actions (`TurnCapabilities.approvalAgent`). */
   offerAgent?: boolean;
+  /** Where the whole call can be read (the run or the message), for a surface that cuts a long value. */
+  url?: string;
 } & WithCopy;
 
 /**
@@ -284,6 +311,7 @@ function ApprovalCardBase({
   approval,
   viewer,
   offerAgent = false,
+  url,
   copy = defaultCopy,
 }: ApprovalCardProps) {
   const compactWebDecision = useSurface().surface === "web" && !approval.budget;
@@ -308,7 +336,7 @@ function ApprovalCardBase({
     return (
       <>
         <Text text={`**${approval.summary}**`} />
-        <PreviewView preview={preview} />
+        <PreviewView preview={preview} {...(url ? { url } : {})} />
         {judged}
         <Context
           items={[`${copy.askedBy(decision.by, timeToken(decision.at))}: "${decision.question}"`]}
@@ -321,7 +349,7 @@ function ApprovalCardBase({
     return (
       <>
         <Text text={`**${approval.summary}**`} />
-        <PreviewView preview={preview} />
+        <PreviewView preview={preview} {...(url ? { url } : {})} />
         {judged}
         <Actions blockId={`approval:${approval.id}:r${approval.revision ?? 0}`}>
           <Button label={copy.askApproval} action={{ id: ActionId.ask, payload }} />
@@ -341,7 +369,7 @@ function ApprovalCardBase({
       <>
         <Summary text={copy.approvalNeeded(approval.summary)} />
         <Text text={`**${approval.summary}**`} />
-        <PreviewView preview={preview} />
+        <PreviewView preview={preview} {...(url ? { url } : {})} />
         {judged}
         <Actions blockId={`approval:${approval.id}:r${approval.revision ?? 0}`}>
           <Button
@@ -402,7 +430,7 @@ function ApprovalCardBase({
     return (
       <>
         <Text text={`**${approval.summary}**`} />
-        <PreviewView preview={preview} />
+        <PreviewView preview={preview} {...(url ? { url } : {})} />
         {judged}
         <Context
           items={[
@@ -452,11 +480,17 @@ export type ApprovalBatchProps = {
   viewer?: string;
   /** Offer letting the approval agent decide from here on, as one approval's card does. */
   offerAgent?: boolean;
+  /** Where the whole call can be read, for a card that shows a long value. */
+  url?: string;
 } & WithCopy;
 
 /**
  * Several gated calls at once: one message, every item listed, all checked by
  * default, one "Approve Selected". Unchecked items are denied, never run.
+ * The list holds only the calls it shows whole (`shownInBatch`). A call with
+ * a long or nested value is its own approval card under the list, so nothing
+ * in the list approves a value nobody saw; with fewer than two calls left for
+ * the list, every call is its own card.
  * Slack draws it as a carousel of approval cards (render-slack `native.tsx`).
  */
 export const ApprovalBatch = overridable("ApprovalBatch", ApprovalBatchBase);
@@ -464,25 +498,39 @@ export const ApprovalBatch = overridable("ApprovalBatch", ApprovalBatchBase);
 function ApprovalBatchBase({
   turnId,
   approvals,
+  viewer,
   offerAgent = false,
+  url,
   copy = defaultCopy,
 }: ApprovalBatchProps) {
   const name = `batch:${turnId}`;
-  const acting = approvals.filter((a) => a.actsForPerson).map((a) => a.summary);
+  const listed = approvals.filter((a) => shownInBatch(a, copy));
+  const card = (a: ApprovalT) => (
+    <ApprovalCard
+      key={a.id}
+      turnId={turnId}
+      approval={a}
+      viewer={viewer}
+      offerAgent={offerAgent}
+      {...(url ? { url } : {})}
+      copy={copy}
+    />
+  );
+  if (listed.length < 2) return <>{approvals.map(card)}</>;
+  const alone = approvals.filter((a) => !listed.includes(a));
+  const acting = listed.filter((a) => a.actsForPerson).map((a) => a.summary);
   return (
     <>
       <Summary text={copy.approvalNeeded(copy.batchTitle(approvals.length))} />
-      <Text text={`**${copy.batchTitle(approvals.length)}**`} />
+      <Text text={`**${copy.batchTitle(listed.length)}**`} />
       <Checkboxes
         name={name}
-        options={approvals.map((a) => ({
+        options={listed.map((a) => ({
           id: a.id,
           label: a.summary,
-          description: previewFields(a)
-            .map((f) => `${f.label}: ${f.value}`)
-            .join(" "),
+          description: batchLine(a, copy),
         }))}
-        selected={approvals.map((a) => a.id)}
+        selected={listed.map((a) => a.id)}
       />
       <Actions blockId={`${name}:actions`}>
         <Button
@@ -495,8 +543,11 @@ function ApprovalBatchBase({
           label={copy.moreOptions}
           items={[
             {
-              label: copy.approveAll(approvals.length),
-              action: { id: ActionId.approveAll, payload: { turnId, target: name } },
+              label: copy.approveAll(listed.length),
+              action: {
+                id: ActionId.approveAll,
+                payload: { turnId, target: name, selection: listed.map((a) => a.id) },
+              },
             },
             // The conversation's mode, not these calls. A run held at a limit is the person's to decide.
             ...(offerAgent && !approvals.some((a) => a.budget)
@@ -509,7 +560,10 @@ function ApprovalBatchBase({
               : []),
             {
               label: copy.denyAll,
-              action: { id: ActionId.denyAll, payload: { turnId, target: name } },
+              action: {
+                id: ActionId.denyAll,
+                payload: { turnId, target: name, selection: listed.map((a) => a.id) },
+              },
               danger: true,
             },
           ]}
@@ -521,6 +575,8 @@ function ApprovalBatchBase({
         />
       </Actions>
       {acting.length > 0 && <Context items={[copy.actsForPersonIn(acting)]} />}
+      {alone.length > 0 && <Context items={[copy.batchAlone(alone.length)]} />}
+      {alone.map(card)}
     </>
   );
 }
@@ -661,14 +717,22 @@ export function InterruptCard({
   interrupt,
   viewer,
   offerAgent,
+  url,
   copy,
-}: { turnId: string; interrupt: Interrupt; viewer?: string; offerAgent?: boolean } & WithCopy) {
+}: {
+  turnId: string;
+  interrupt: Interrupt;
+  viewer?: string;
+  offerAgent?: boolean;
+  url?: string;
+} & WithCopy) {
   return interrupt.type === "approval" ? (
     <ApprovalCard
       turnId={turnId}
       approval={interrupt}
       viewer={viewer}
       offerAgent={offerAgent}
+      {...(url ? { url } : {})}
       copy={copy}
     />
   ) : (
@@ -1251,6 +1315,7 @@ export function TurnView({
             approvals={pendingApprovals}
             viewer={viewer}
             offerAgent={offerAgent}
+            {...(runUrl ? { url: runUrl } : {})}
             copy={copy}
           />
         </Only>
@@ -1261,6 +1326,7 @@ export function TurnView({
             approvals={pendingApprovals}
             viewer={viewer}
             offerAgent={offerAgent}
+            {...(runUrl ? { url: runUrl } : {})}
             copy={copy}
           />
           {open
@@ -1272,6 +1338,7 @@ export function TurnView({
                 interrupt={i}
                 viewer={viewer}
                 offerAgent={offerAgent}
+                {...(runUrl ? { url: runUrl } : {})}
                 copy={copy}
               />
             ))}
@@ -1285,6 +1352,7 @@ export function TurnView({
                 interrupt={i}
                 viewer={viewer}
                 offerAgent={offerAgent}
+                {...(runUrl ? { url: runUrl } : {})}
                 copy={copy}
               />
             </Only>
@@ -1295,6 +1363,7 @@ export function TurnView({
               interrupt={i}
               viewer={viewer}
               offerAgent={offerAgent}
+              {...(runUrl ? { url: runUrl } : {})}
               copy={copy}
             />
           ),

@@ -57,6 +57,8 @@ export interface FieldsProps {
      */
     block?: "text" | "json";
   }[];
+  /** Where every value can be read whole, for a surface that cuts a long one. */
+  url?: string;
 }
 
 /** Small, muted secondary line(s). */

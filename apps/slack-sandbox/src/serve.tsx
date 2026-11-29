@@ -1,4 +1,11 @@
-import { defaultCopy, Home, RequestView, SystemAlertView, TurnView } from "@humagen/components";
+import {
+  defaultCopy,
+  Home,
+  RequestView,
+  SystemAlertView,
+  shownInBatch,
+  TurnView,
+} from "@humagen/components";
 import {
   ActionId,
   type Approval,
@@ -446,6 +453,8 @@ export async function serve(slack: SlackClient, env: SandboxEnv) {
         ...state.turn,
         interrupts: state.turn.interrupts.map((i) => {
           if (i.type !== "approval" || i.decision.kind !== "pending") return i;
+          // The list holds only calls it shows whole; any other is decided on its own card.
+          if (!shownInBatch(i)) return i;
           const yes = id !== ActionId.denyAll && (chosen === null || chosen.includes(i.id));
           if (yes) approved.push(i);
           return {

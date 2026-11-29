@@ -3071,8 +3071,6 @@ export const defaultCopy = {
   questionCancelled: (why?: string) =>
     why ? `Not answered. ${why}` : "Not answered. The run ended first",
   approvalNeeded: (summary: string) => `Approval needed: ${summary}`,
-  /** An argument of a call that is an empty list or object, on its approval card. */
-  approvalNoValue: "None",
   /** The approval agent's view of a call, on its approval card. */
   judgement: {
     by: "Approval agent",
@@ -3317,6 +3315,11 @@ export const defaultCopy = {
   askedBy: (by: string, time: string) => `${by} asked | ${time}`,
   notYours: "Only the person who started this can approve it. You can still ask or stop it.",
   batchTitle: (n: number) => `${n} actions need your approval`,
+  /** Calls left out of a batch's list because it cannot show all of their values. */
+  batchAlone: (n: number) =>
+    n === 1
+      ? "1 more action has a long value. Review it on its own below."
+      : `${n} more actions have long values. Review each on its own below.`,
   approveSelected: "Approve Selected",
   denyAll: "Cancel All",
   /**
@@ -3325,6 +3328,11 @@ export const defaultCopy = {
    * question as a container.
    */
   slackBlocks: {
+    /** Under a value Slack cut to fit: what was cut, and where to read all of it. */
+    valueCut: (label: string, url?: string) =>
+      url
+        ? `\`${label}\` is cut to fit Slack. [Read all of it in the console](${url}).`
+        : `\`${label}\` is cut to fit Slack. Open the run in the console to read all of it.`,
     openSession: "Open Session",
     open: "Open",
     resolve: "Resolve",
