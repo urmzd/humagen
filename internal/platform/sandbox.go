@@ -650,6 +650,64 @@ func schema(required []string, props map[string]string) saigetypes.ParameterSche
 	return out
 }
 
+// maxOutcomeDecisions is the most decisions one outcome holds, as
+// runs.Outcome.Validate enforces.
+const maxOutcomeDecisions = 20
+
+// outcomeParams is what record_outcome takes. decisions is declared as the
+// array of strings its description names: saige checks a call's arguments
+// against this before the tool runs, so a property declared as a string
+// refuses the array a model sends.
+func outcomeParams() saigetypes.ParameterSchema {
+	params := schema([]string{"kind", "summary"}, map[string]string{"kind": "recommendation, decision or update", "summary": "Result summary, up to 4000 bytes", "next_action": "Next action, up to 2000 bytes"})
+	params.Properties["decisions"] = saigetypes.PropertyDef{Type: saigetypes.SchemaArray, Description: fmt.Sprintf("At most %d decisions, each up to 1000 bytes", maxOutcomeDecisions), Items: &saigetypes.PropertyDef{Type: saigetypes.SchemaString}}
+	return params
+}
+
+// outcomeDecisions reads record_outcome's decisions: an array of strings, or
+// a string holding that array as JSON, which is the form the tool declared
+// before. Absent, null and an empty string are no decisions.
+// runs.Outcome.Validate bounds each decision.
+//
+// saige refuses a string for a property declared as an array before the
+// tool runs, so the string form is read only for a caller that does not
+// check a call's arguments against the schema.
+func outcomeDecisions(v any) ([]string, error) {
+	bad := fmt.Errorf("outcome: decisions must be an array of at most %d strings", maxOutcomeDecisions)
+	switch d := v.(type) {
+	case nil:
+		return nil, nil
+	case []string:
+		if len(d) == 0 {
+			return nil, nil
+		}
+		return d, nil
+	case []any:
+		if len(d) > maxOutcomeDecisions {
+			return nil, bad
+		}
+		var out []string
+		for _, each := range d {
+			s, ok := each.(string)
+			if !ok {
+				return nil, bad
+			}
+			out = append(out, s)
+		}
+		return out, nil
+	case string:
+		if d == "" {
+			return nil, nil
+		}
+		var out []string
+		if len(d) > 22000 || json.Unmarshal([]byte(d), &out) != nil {
+			return nil, bad
+		}
+		return out, nil
+	}
+	return nil, bad
+}
+
 // fileTool is one of the file tools (FileTools) for one turn. An agent has a
 // tool only if its spec names it; this decides what the tool does, not who
 // has it.
@@ -695,15 +753,15 @@ func (p *Platform) fileTool(name string, req runtime.Request, action func(event.
 	switch name {
 	case ToolOutcome:
 		return tool(ToolOutcome,
-			"Record the result's recommendation, decision or update as structured authored content. This never approves or executes an external action. Keep tool/call execution claims grounded in their actual results. The summary is required; decisions is a JSON array of strings; next_action describes what the person should do next.",
-			schema([]string{"kind", "summary"}, map[string]string{"kind": "recommendation, decision or update", "summary": "Result summary, up to 4000 bytes", "decisions": "JSON array of at most 20 decisions, each up to 1000 bytes", "next_action": "Next action, up to 2000 bytes"}),
+			"Record the result's recommendation, decision or update as structured authored content. This never approves or executes an external action. Keep tool/call execution claims grounded in their actual results. The summary is required; decisions is an array of strings; next_action describes what the person should do next.",
+			outcomeParams(),
 			func(_ context.Context, args map[string]any) (string, error) {
 				outcome := runs.Outcome{Kind: arg(args, "kind"), Summary: arg(args, "summary"), NextAction: arg(args, "next_action")}
-				if raw := arg(args, "decisions"); raw != "" {
-					if len(raw) > 22000 || json.Unmarshal([]byte(raw), &outcome.Decisions) != nil {
-						return "", fmt.Errorf("outcome: decisions must be a bounded JSON array of strings")
-					}
+				decisions, err := outcomeDecisions(args["decisions"])
+				if err != nil {
+					return "", err
 				}
+				outcome.Decisions = decisions
 				if err := outcome.Validate(); err != nil {
 					return "", err
 				}
