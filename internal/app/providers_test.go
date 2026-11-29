@@ -3,9 +3,12 @@ package app
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/urmzd/saige/agent/provider/anthropic"
@@ -245,6 +248,83 @@ func TestAnAgentsEffortReachesAnAnthropicRequest(t *testing.T) {
 			}
 			if c.want == "" && body["thinking"] != nil {
 				t.Fatalf("thinking = %v with no effort sent", body["thinking"])
+			}
+		})
+	}
+}
+
+// A model block's max_output_tokens is the output cap of every call its
+// models take, on every built-in kind. A model whose own limit is lower is
+// sent that limit, since the adapter refuses a cap past it. A block that sets
+// none is as before: Anthropic is sent the model's limit, or the adapter's
+// 4096 for a model the catalog gives none, and the other kinds are sent no
+// cap.
+func TestAModelBlocksOutputCapIsSentToEveryKind(t *testing.T) {
+	keys := credref.Resolver{LookupEnv: func(string) (string, bool) { return "k", true }}
+	tokens := func(n int) *int { return &n }
+	// absent is a request that carries no cap.
+	const absent = -1
+	for _, c := range []struct {
+		kind, model string
+		set         *int
+		field       []string
+		want        int
+	}{
+		{"anthropic", "claude-sonnet-5-5", nil, []string{"max_tokens"}, 128000},
+		{"anthropic", "claude-sonnet-5-5", tokens(32000), []string{"max_tokens"}, 32000},
+		{"anthropic", "claude-sonnet-5-5", tokens(500000), []string{"max_tokens"}, 128000},
+		{"anthropic", "claude-opus-5-5", tokens(1), []string{"max_tokens"}, 1},
+		{"anthropic", "claude-haiku-4-5", tokens(100000), []string{"max_tokens"}, 64000},
+		{"anthropic", "a-model-the-catalog-does-not-know", nil, []string{"max_tokens"}, 4096},
+		{"anthropic", "a-model-the-catalog-does-not-know", tokens(9000), []string{"max_tokens"}, 9000},
+		{"openai", "gpt-4o", nil, []string{"max_completion_tokens"}, absent},
+		{"openai", "gpt-4o", tokens(2000), []string{"max_completion_tokens"}, 2000},
+		{"openai", "gpt-4o", tokens(99999), []string{"max_completion_tokens"}, 16384},
+		{"openai", "a-local-model", tokens(50000), []string{"max_completion_tokens"}, 50000},
+		{"groq", "llama-3.3-70b-versatile", nil, []string{"max_completion_tokens"}, absent},
+		{"groq", "llama-3.3-70b-versatile", tokens(2000), []string{"max_completion_tokens"}, 2000},
+		{"google", "gemini-2.5-pro", nil, []string{"generationConfig", "maxOutputTokens"}, absent},
+		{"google", "gemini-2.5-pro", tokens(2000), []string{"generationConfig", "maxOutputTokens"}, 2000},
+		{"google", "gemini-2.5-pro", tokens(99999), []string{"generationConfig", "maxOutputTokens"}, 65536},
+		{"google", "a-model-the-catalog-does-not-know", tokens(1 << 40), []string{"generationConfig", "maxOutputTokens"}, math.MaxInt32},
+	} {
+		name := c.kind + "/" + c.model + "/unset"
+		if c.set != nil {
+			name = fmt.Sprintf("%s/%s/%d", c.kind, c.model, *c.set)
+		}
+		t.Run(name, func(t *testing.T) {
+			srv, seen := bodiesSent(t)
+			b := spec.ModelBlock{Key: &spec.Ref{Ref: "env:K"}, BaseURL: srv.URL, MaxOutputTokens: c.set}
+			if c.kind == "google" {
+				// The google kind takes no base_url: the SDK reads its address
+				// from the environment.
+				b.BaseURL = ""
+				t.Setenv("GOOGLE_GEMINI_BASE_URL", srv.URL)
+			}
+			p, err := modelProvider(c.kind, c.kind, spec.ModelDefaults(c.kind, b), keys)(native.Spec{Name: "a", Model: c.model})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ask(t, p)
+			var at any
+			select {
+			case body := <-seen:
+				at = body
+			default:
+				t.Fatal("no request reached the provider")
+			}
+			for _, k := range c.field {
+				m, _ := at.(map[string]any)
+				at = m[k]
+			}
+			got := absent
+			if n, ok := at.(float64); ok {
+				got = int(n)
+			} else if at != nil {
+				t.Fatalf("%s = %v", strings.Join(c.field, "."), at)
+			}
+			if got != c.want {
+				t.Fatalf("%s = %d, want %d (-1 is no cap sent)", strings.Join(c.field, "."), got, c.want)
 			}
 		})
 	}

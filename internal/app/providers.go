@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/urmzd/saige/agent/provider/anthropic"
+	"github.com/urmzd/saige/agent/provider/catalog"
 	"github.com/urmzd/saige/agent/provider/google"
 	"github.com/urmzd/saige/agent/provider/openai"
 	"github.com/urmzd/saige/agent/provider/retry"
@@ -79,12 +81,17 @@ func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, effort, envBaseUR
 	// Anthropic takes an output cap on every request, and the adapter sends
 	// 4096 tokens when it is given none: a document written in one tool call,
 	// or the thinking before it, is cut off there and the run ends with
-	// nothing. The cap is the most the model accepts, as it is for a provider
-	// that takes none. A budget is settled after each call, so one call may
-	// pass it by up to this much output. A model the catalog gives no limit
-	// for keeps the adapter's 4096.
-	if caps.MaxOutputTokens > 0 {
-		opts = append(opts, anthropic.WithMaxTokens(int64(caps.MaxOutputTokens)))
+	// nothing. The cap is the block's max_output_tokens, or else the most the
+	// model accepts, as it is for a provider that takes none. A budget is
+	// settled after each call, so one call may pass it by up to this much
+	// output. With neither, a model the catalog gives no limit for keeps the
+	// adapter's 4096.
+	limit := caps.MaxOutputTokens
+	if n, set := outputCap(b, limit); set {
+		limit = n
+	}
+	if limit > 0 {
+		opts = append(opts, anthropic.WithMaxTokens(int64(limit)))
 	}
 	// The agent's effort is sent as output_config.effort with adaptive
 	// thinking, to a model that lists it. The platform keeps an effort only
@@ -101,6 +108,29 @@ func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, effort, envBaseUR
 		return anthropic.New(cfg, opts...)
 	}
 	return a, nil
+}
+
+// outputCap is the output cap a model block sets (max_output_tokens) for a
+// model whose own limit is limit, which is zero for a model the catalog gives
+// none. A block serves many models, and an adapter refuses a cap past its
+// model's limit before any request is sent, so the cap is held to that limit.
+// It reports false for a block that sets no cap.
+func outputCap(b spec.ModelBlock, limit int) (int, bool) {
+	if b.MaxOutputTokens == nil {
+		return 0, false
+	}
+	n := *b.MaxOutputTokens
+	if limit > 0 && n > limit {
+		n = limit
+	}
+	return n, true
+}
+
+// outputLimit is the most output tokens the catalog says model takes behind
+// a provider of kind, as the adapter of that kind reads it. Zero is a model
+// it gives no limit for.
+func outputLimit(kind saigetypes.ProviderName, model string) int {
+	return catalog.MustLookup(kind, model).MaxOutputTokens
 }
 
 // eagerToolInput reports whether an Anthropic model is asked to send a tool's
@@ -142,13 +172,25 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf platform.KeyFu
 			if b.Vertex != nil {
 				opts = append(opts, google.WithVertex(b.Vertex.Project, b.Vertex.Location))
 			}
+			// Sent as generationConfig.maxOutputTokens, which is 32 bits wide.
+			if n, set := outputCap(b, outputLimit("google", s.Model)); set {
+				opts = append(opts, google.WithGenerationConfig(google.GenerationConfig{
+					MaxOutputTokens: int32(min(n, math.MaxInt32)), //nolint:gosec // G115: held to 32 bits here
+				}))
+			}
 			p, err = google.New(context.Background(), google.Config{APIKey: key, Model: saigetypes.ModelID(s.Model)}, opts...)
 		default:
 			base := b.BaseURL
 			if base == "" {
 				base = native.DefaultOpenAIBaseURL
 			}
-			p, err = openai.New(openai.Config{APIKey: key, Model: saigetypes.ModelID(s.Model)}, openai.WithBaseURL(base))
+			opts := []openai.Option{openai.WithBaseURL(base)}
+			// Sent as max_completion_tokens. A server that speaks the OpenAI
+			// API is read as openai, whichever vendor's models it hosts.
+			if n, set := outputCap(b, outputLimit("openai", s.Model)); set {
+				opts = append(opts, openai.WithMaxTokens(int64(n)))
+			}
+			p, err = openai.New(openai.Config{APIKey: key, Model: saigetypes.ModelID(s.Model)}, opts...)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: agent %q: %v", native.ErrInvalid, s.Name, err)

@@ -677,7 +677,7 @@ spec:
   models:                   # each a slot: anthropic | openai | google | groq
     - name: anthropic       # what an agent names as its provider
       kind: anthropic
-      anthropic: {key: {ref: env:ANTHROPIC_API_KEY}}
+      anthropic: {key: {ref: env:ANTHROPIC_API_KEY}, max_output_tokens: 32000}   # at most this much output from one model call. Left out: the model's own limit
     - name: gemini
       kind: google          # Gemini; vertex: {project: P, location: us-central1} for Vertex AI
       google: {key: {ref: env:GOOGLE_API_KEY}}
@@ -788,6 +788,29 @@ spec:
     copy:                   # the console's own text, by key: humagen config copy-keys lists them
       navigation.projects: Accounts
 ```
+
+### Model output cap
+
+`max_output_tokens` on a model's block caps the output tokens of one model
+call. It applies to every model the block serves, on every built-in kind:
+
+| Kind | Sent as | Left out |
+|------|---------|----------|
+| `anthropic` | `max_tokens` | the model's own limit, or 4,096 for a model the catalog gives no limit for. Anthropic takes a cap on every request |
+| `openai`, `groq` | `max_completion_tokens` | no cap is sent |
+| `google` | `generationConfig.maxOutputTokens` | no cap is sent |
+
+The value is at least 1. Zero or less is refused when the file is checked.
+A block serves many models, so a value above one model's own limit is not an
+error: that model is sent its own limit. A model the catalog gives no limit
+for is sent the value as written.
+
+Anthropic and OpenAI count a model's reasoning against the cap, so a low value
+can end a call before its answer. A run's budget is settled after each call,
+so one call may pass the budget by up to this much output.
+
+A provider a workspace's administrators set up in the console has no such
+field: it runs as a block that leaves it out.
 
 ### Branding
 

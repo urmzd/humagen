@@ -394,6 +394,12 @@ type ModelBlock struct {
 	// Vertex sends google's calls to Vertex AI in a project and location,
 	// with Application Default Credentials when no key is given.
 	Vertex *Vertex `json:"vertex,omitempty"`
+	// MaxOutputTokens caps the output tokens of one model call, for every
+	// model the block serves. It is at least 1, and a model whose own limit
+	// is lower is sent that limit. Left out, Anthropic is sent the model's
+	// own limit, since it takes a cap on every request, and the other kinds
+	// are sent none.
+	MaxOutputTokens *int `json:"max_output_tokens,omitempty"`
 }
 
 // Vertex is where google's calls go on Vertex AI.
@@ -1023,6 +1029,9 @@ func ModelDefaults(kind string, b ModelBlock) ModelBlock {
 func checkModel(kind string, b ModelBlock) error {
 	if err := checkBaseURL(b.BaseURL); err != nil {
 		return err
+	}
+	if b.MaxOutputTokens != nil && *b.MaxOutputTokens < 1 {
+		return fmt.Errorf("max_output_tokens is at least 1; leave it out for the model's own limit")
 	}
 	b = ModelDefaults(kind, b)
 	if b.Vertex != nil {

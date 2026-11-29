@@ -526,6 +526,7 @@ func TestTheReferenceAgentFileReads(t *testing.T) {
 
 func TestModelKinds(t *testing.T) {
 	key := &Ref{Ref: "env:K"}
+	tokens := func(n int) *int { return &n }
 	for name, c := range map[string]struct {
 		kind string
 		b    ModelBlock
@@ -537,9 +538,52 @@ func TestModelKinds(t *testing.T) {
 		"vertex not google":   {"openai", ModelBlock{Vertex: &Vertex{Project: "p", Location: "l"}}, false},
 		"local openai server": {"openai", ModelBlock{BaseURL: "http://127.0.0.1:11434/v1"}, true},
 		"hosted with no key":  {"anthropic", ModelBlock{}, false},
+		"an output cap":       {"anthropic", ModelBlock{Key: key, MaxOutputTokens: tokens(8192)}, true},
+		"an openai cap":       {"openai", ModelBlock{Key: key, MaxOutputTokens: tokens(8192)}, true},
+		"a google cap":        {"google", ModelBlock{Key: key, MaxOutputTokens: tokens(8192)}, true},
+		"a groq cap":          {"groq", ModelBlock{MaxOutputTokens: tokens(1)}, true},
+		"a cap of zero":       {"anthropic", ModelBlock{Key: key, MaxOutputTokens: tokens(0)}, false},
+		"a negative cap":      {"openai", ModelBlock{Key: key, MaxOutputTokens: tokens(-1)}, false},
 	} {
 		if err := checkModel(c.kind, c.b); (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A model block's output cap is read from the file as written: a zero is a
+// mistake, not a block that sets none.
+func TestAModelBlocksOutputCapIsReadFromTheFile(t *testing.T) {
+	doc := func(block string) string {
+		return "api_version: humagen/v1\nkind: System\n---\napi_version: humagen/v1\nkind: Platform\nmetadata: {name: default}\nspec:\n  models:\n    - name: anthropic\n      kind: anthropic\n      anthropic: " + block + "\n"
+	}
+	load := func(block string) (Config, error) {
+		path := filepath.Join(t.TempDir(), "humagen.yaml")
+		writeFile(t, path, doc(block))
+		cfg, err := Load(path)
+		if err != nil {
+			return cfg, err
+		}
+		return cfg, cfg.Check(Kinds{})
+	}
+	cfg, err := load("{key: {ref: env:K}, max_output_tokens: 16000}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Block[ModelBlock](cfg.Platforms[0].Spec.Models[0].Slot)
+	if err != nil || b.MaxOutputTokens == nil || *b.MaxOutputTokens != 16000 {
+		t.Fatalf("the cap read as %+v, %v", b, err)
+	}
+	if cfg, err = load("{key: {ref: env:K}}"); err != nil {
+		t.Fatal(err)
+	} else if b, _ := Block[ModelBlock](cfg.Platforms[0].Spec.Models[0].Slot); b.MaxOutputTokens != nil {
+		t.Fatalf("a block that sets no cap read as %d", *b.MaxOutputTokens)
+	}
+	for _, bad := range []string{"0", "-5", "many", "1.5"} {
+		if _, err := load("{key: {ref: env:K}, max_output_tokens: " + bad + "}"); err == nil {
+			t.Errorf("max_output_tokens: %s was taken", bad)
+		} else if !strings.Contains(err.Error(), "max_output_tokens") && bad != "many" && bad != "1.5" {
+			t.Errorf("max_output_tokens: %s is refused without naming the field: %v", bad, err)
 		}
 	}
 }
