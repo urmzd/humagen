@@ -20,7 +20,7 @@ import { Input } from "@humagen/render-web/ui/input";
 import { ChangeReview, CodeEditor, FileBrowser, Inspector } from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "./api.ts";
-import { FileBody } from "./Deliverables.tsx";
+import { FileBody, NativePreview, type Previewed } from "./Deliverables.tsx";
 import { recordFileDelete, recordFileSave } from "./fileActivity.ts";
 import type { ConversationView } from "./route.ts";
 import {
@@ -83,19 +83,23 @@ function Document({ thread, path }: { thread: string; path: string }) {
   const [slide, setSlide] = useState(0);
   const title = path.split("/").at(-1) || path;
   const content = workspaceFileUrl(thread, path);
+  const type = documentType(path);
+  const file: Previewed = {
+    title,
+    mime: type ?? "application/octet-stream",
+    content,
+    inline: workspaceFileUrl(thread, path, true),
+    failed: words.previewFailed,
+  };
   return (
     <div className="flex min-w-0 flex-col" data-slot="workspace-document">
       <div className="min-w-0 p-3">
-        <FileBody
-          file={{
-            title,
-            mime: documentType(path) ?? "application/octet-stream",
-            content,
-            inline: workspaceFileUrl(thread, path, true),
-          }}
-          slide={slide}
-          onSlide={setSlide}
-        />
+        {type ? (
+          <FileBody file={file} slide={slide} onSlide={setSlide} />
+        ) : (
+          // A type with no preview is not fetched only to say so.
+          <NativePreview file={file} preview={{ kind: "none" }} slide={0} onSlide={setSlide} />
+        )}
       </div>
       <div className="flex flex-wrap gap-1 border-t border-aui-border p-2">
         <Button asChild variant="ghost" size="sm">
@@ -132,8 +136,10 @@ export function WorkspaceFiles({
 }) {
   const [listing, setListing] = useState<WorkspaceFileList | null>(null);
   const [tabs, setTabs] = useState<Record<string, Draft>>({});
-  // The paths whose bytes are not text. They are previewed, never edited.
-  const [documents, setDocuments] = useState<ReadonlySet<string>>(new Set());
+  // The paths whose bytes were found not to be text, each with the revision
+  // it was found at ("" when the files were not listed yet). They are
+  // previewed, never edited, and not read as text again until they change.
+  const [documents, setDocuments] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState(view.file ?? "");
   const [filter, setFilter] = useState("");
   const [newPath, setNewPath] = useState("");
@@ -154,6 +160,9 @@ export function WorkspaceFiles({
   const live = useRef(true);
   const drafts = useRef(tabs);
   drafts.current = tabs;
+  // The files as last listed, known the moment they arrive: a refusal that
+  // lands before the next render still records the revision it is about.
+  const listed = useRef<WorkspaceFileList | null>(null);
   useEffect(() => {
     live.current = true;
     return () => {
@@ -162,6 +171,7 @@ export function WorkspaceFiles({
   }, []);
   const path = view.file ?? selected;
   const draft = tabs[path];
+  const isDocument = path in documents;
   const mode = view.workspaceTab ?? "edit";
   const writable = listing?.writable === true;
   const dirty = draft ? changed(draft) : false;
@@ -186,6 +196,7 @@ export function WorkspaceFiles({
     try {
       const value = await workspaceFiles.list(thread);
       if (!live.current || attempt !== refreshId.current) return;
+      listed.current = value;
       setListing(value);
       setTabs((previous) => {
         const next = { ...previous };
@@ -193,6 +204,16 @@ export function WorkspaceFiles({
           const current = value.files.find((item) => item.path === name);
           if (file.revision && current?.revision !== file.revision)
             next[name] = { ...file, conflict: true, latest: undefined };
+        }
+        return next;
+      });
+      // A document that changed or is gone is forgotten, so it is read again:
+      // an agent may have written text at its path.
+      setDocuments((known) => {
+        const next: Record<string, string> = {};
+        for (const [name, at] of Object.entries(known)) {
+          const now = value.files.find((item) => item.path === name)?.revision;
+          if (now && (!at || at === now)) next[name] = now;
         }
         return next;
       });
@@ -217,7 +238,8 @@ export function WorkspaceFiles({
   useEffect(() => {
     // An explicit retry changes readAttempt without replacing an existing draft.
     void readAttempt;
-    if (!open || !path || drafts.current[path]) return;
+    // A known document is not asked for as text again: the answer is known.
+    if (!open || !path || drafts.current[path] || isDocument) return;
     let current = true;
     setLoadingPath(path);
     setProblem("");
@@ -231,8 +253,12 @@ export function WorkspaceFiles({
       })
       .catch((error) => {
         if (!current) return;
-        if (notText(error)) setDocuments((known) => new Set(known).add(path));
-        else failed(error);
+        if (notText(error)) {
+          const at = listed.current?.files.find((item) => item.path === path)?.revision ?? "";
+          // Knowing it ends this read: the effect does not wait on it again.
+          setLoadingPath("");
+          setDocuments((known) => ({ ...known, [path]: at }));
+        } else failed(error);
       })
       .finally(() => {
         if (current) setLoadingPath("");
@@ -240,7 +266,7 @@ export function WorkspaceFiles({
     return () => {
       current = false;
     };
-  }, [open, thread, path, readAttempt, failed]);
+  }, [open, thread, path, readAttempt, failed, isDocument]);
   const hasDrafts = Object.values(tabs).some(changed);
   useEffect(() => {
     if (!hasDrafts) return;
@@ -291,6 +317,7 @@ export function WorkspaceFiles({
         try {
           const current = await workspaceFiles.list(thread);
           if (!live.current) return;
+          listed.current = current;
           setListing(current);
           if (!current.writable) {
             setProblem(error.message);
@@ -598,12 +625,9 @@ export function WorkspaceFiles({
         >
           {loadingPath && loadingPath === path ? (
             <output className="p-3 text-aui-xs text-aui-muted">{words.loading}</output>
-          ) : documents.has(path) ? (
-            <Document
-              key={`${path}:${listing?.files.find((file) => file.path === path)?.revision ?? ""}`}
-              thread={thread}
-              path={path}
-            />
+          ) : isDocument ? (
+            // A changed document is forgotten and read again, which draws it anew.
+            <Document key={path} thread={thread} path={path} />
           ) : draft ? (
             <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center justify-between gap-1 border-b border-aui-border p-2">

@@ -5773,6 +5773,8 @@ a picture an agent wrote. Always an attachment served as
 bytes are one of the inert types (`text/plain`, PNG, JPEG, GIF, WebP,
 PDF), which is then served inline with its own type. HTML and SVG are
 never served inline. The `ETag` is the file's revision, its SHA-256.
+A path with no file, and a file past the 2 MiB bound, answer 400, as
+the text read does.
  */
   async getWorkspaceFileBytes(id: string, path: string, inline?: "1", options?: RequestOptions): Promise<Blob> {
     let _requestPath = "/api/threads/{id}/files/raw";

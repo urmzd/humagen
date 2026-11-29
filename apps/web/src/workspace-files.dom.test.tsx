@@ -382,9 +382,13 @@ test("work starting after the file opens pauses saves without inventing a stale 
 });
 
 const notText = () =>
-  new Response(JSON.stringify({ error: "sandbox: this binary file cannot be edited as text" }), {
-    status: 400,
-  });
+  new Response(
+    JSON.stringify({
+      error: "sandbox: this binary file cannot be edited as text",
+      code: "file_not_text",
+    }),
+    { status: 400 },
+  );
 
 test("a document an agent wrote opens on its preview, with the file to download", async (t) => {
   // Office XML is read by namespace, which this DOM's own parser does not keep.
@@ -429,7 +433,7 @@ test("a document an agent wrote opens on its preview, with the file to download"
 });
 
 test("a file that is not text and has no preview says to download it", async () => {
-  setup({
+  const network = setup({
     [`GET ${base}`]: () => ({
       files: [{ path: "model.bin", size: 2, revision: "b".repeat(64) }],
       writable: true,
@@ -442,6 +446,86 @@ test("a file that is not text and has no preview says to download it", async () 
   assert.ok(await screen.findByText("Download this file to open it in its native application."));
   assert.ok(screen.getByRole("link", { name: words.downloadFile }));
   assert.ok(!screen.queryByRole("alert"));
+  // Its bytes are not fetched only to say they cannot be shown.
+  assert.ok(!network.seen.some((request) => request.path.includes("/raw")));
+});
+
+test("a file that cannot be read is not drawn as a document because of its name", async () => {
+  setup({
+    [`GET ${base}`]: () => ({
+      files: [{ path: "binary-data.md", size: 12, revision: "m".repeat(64) }],
+      writable: true,
+      retention_days: 7,
+    }),
+    // The refusal quotes the path. Only its code says a file is not text.
+    [`GET ${base}/content`]: () =>
+      new Response(
+        JSON.stringify({ error: 'platform: sandbox: there is no file at "binary-data.md"' }),
+        { status: 400 },
+      ),
+  });
+  render(<Harness initial={{ file: "binary-data.md" }} />);
+  assert.match((await screen.findByRole("alert")).textContent ?? "", /there is no file/);
+  assert.ok(!document.querySelector('[data-slot="workspace-document"]'));
+  assert.ok(!screen.queryByRole("link", { name: words.downloadFile }));
+});
+
+test("a document rewritten as text is edited again once the files are read again", async () => {
+  let text: string | undefined;
+  const network = setup({
+    [`GET ${base}`]: () => ({
+      files: [
+        { path: "notes.dat", size: 2, revision: (text === undefined ? "b" : "t").repeat(64) },
+        { path: "other.txt", size: 2, revision: "o".repeat(64) },
+      ],
+      writable: true,
+      retention_days: 7,
+    }),
+    [`GET ${base}/content`]: (_body, query) => {
+      if (query.get("path") === "other.txt")
+        return { path: "other.txt", content: "hi", revision: "o".repeat(64) };
+      return text === undefined
+        ? notText()
+        : { path: "notes.dat", content: text, revision: "t".repeat(64) };
+    },
+  });
+  const reads = () =>
+    network.seen.filter((request) => request.path.includes("/content?path=notes.dat")).length;
+  render(<Harness initial={{ file: "notes.dat" }} />);
+  await waitFor(() => assert.ok(document.querySelector('[data-slot="workspace-document"]')));
+  assert.equal(reads(), 1);
+  // Choosing another file and coming back asks nothing again: the answer is known.
+  fireEvent.click(screen.getByTitle("other.txt"));
+  await screen.findByRole("textbox", { name: "Edit other.txt" });
+  fireEvent.click(screen.getByTitle("notes.dat"));
+  await waitFor(() => assert.ok(document.querySelector('[data-slot="workspace-document"]')));
+  assert.equal(reads(), 1);
+  // An agent writes it again, as text. Reading the files again forgets the old answer.
+  text = "now text\n";
+  fireEvent.click(screen.getByRole("button", { name: words.refresh }));
+  const editor = (await screen.findByRole("textbox", {
+    name: "Edit notes.dat",
+  })) as HTMLTextAreaElement;
+  assert.equal(editor.value, "now text\n");
+  assert.ok(!document.querySelector('[data-slot="workspace-document"]'));
+  assert.equal(reads(), 2);
+});
+
+test("a document whose bytes cannot be loaded says so in words true of a working file", async () => {
+  setup({
+    [`GET ${base}`]: () => ({
+      files: [{ path: "plan.docx", size: 9, revision: "d".repeat(64) }],
+      writable: true,
+      retention_days: 7,
+    }),
+    [`GET ${base}/content`]: notText,
+    [`GET ${base}/raw`]: () =>
+      new Response(JSON.stringify({ error: "something went wrong on our side" }), { status: 500 }),
+  });
+  render(<Harness initial={{ file: "plan.docx" }} />);
+  assert.ok(await screen.findByText(words.previewFailed));
+  assert.ok(!screen.queryByText(/artifact/i));
+  assert.ok(screen.getByRole("button", { name: defaultCopy.retry }));
 });
 
 test("binary file import is refused before any file is saved", async () => {

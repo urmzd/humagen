@@ -315,6 +315,8 @@ export const defaultCopy = {
     tooLarge: "Files must be valid UTF-8 text without null bytes and at most 2 MiB.",
     staticHTML: "Static preview. Scripts, navigation, forms and network resources are disabled.",
     previewLarge: "This file is too large for a preview. Use the editor or download the file.",
+    /** A document or picture whose bytes could not be read for its preview. */
+    previewFailed: "This file could not be loaded.",
     reviewHint: "Review comments prepare a conversation message. Send it to ask an agent to act.",
     request: (path: string) =>
       `Please review the saved conversation file ${JSON.stringify(path)}. Requested changes: `,

@@ -470,7 +470,10 @@ test("a binary file and a large file say so instead of being compared", async ()
     }),
     [`GET ${base}/files/content`]: () =>
       new Response(
-        JSON.stringify({ error: "sandbox: this binary file cannot be edited as text" }),
+        JSON.stringify({
+          error: "sandbox: this binary file cannot be edited as text",
+          code: "file_not_text",
+        }),
         { status: 400 },
       ),
   });
@@ -485,11 +488,21 @@ test("a binary file and a large file say so instead of being compared", async ()
 });
 
 // A session whose run wrote files that are not text, and removed one of them.
-function documents(files: { path: string; size: number }[], writable = true) {
+function documents(
+  files: { path: string; size: number }[],
+  writable = true,
+  read?: () => Response,
+) {
   const refused = () =>
-    new Response(JSON.stringify({ error: "sandbox: this binary file cannot be edited as text" }), {
-      status: 400,
-    });
+    new Response(
+      JSON.stringify({
+        error: "sandbox: this binary file cannot be edited as text",
+        code: "file_not_text",
+      }),
+      {
+        status: 400,
+      },
+    );
   const left = [...files, { path: "old.pptx", size: 4096 }].map((file, i) => ({
     ...file,
     revision: String(i).repeat(64),
@@ -513,7 +526,7 @@ function documents(files: { path: string; size: number }[], writable = true) {
     }),
     // old.pptx is no longer among the files.
     [`GET ${base}/files`]: () => ({ files: left.slice(0, -1), writable, retention_days: 7 }),
-    [`GET ${base}/files/content`]: refused,
+    [`GET ${base}/files/content`]: read ?? refused,
   });
   return net;
 }
@@ -549,6 +562,24 @@ test("a file of a type with no preview is downloaded, and not opened", async () 
   );
   assert.ok(!screen.queryByRole("link", { name: words.open }));
   assert.ok(screen.getByRole("button", { name: words.remove }));
+});
+
+test("a file that cannot be read is not taken for a binary one because of its name", async () => {
+  // The refusal quotes the path. Only its code says a file is not text.
+  documents(
+    [{ path: "binary-data.md", size: 120 }],
+    true,
+    () =>
+      new Response(
+        JSON.stringify({ error: 'platform: sandbox: there is no file at "binary-data.md"' }),
+        { status: 400 },
+      ),
+  );
+  render(<Tab recorded={[]} initial="binary-data.md" writes={[]} />);
+  assert.match((await screen.findByRole("alert")).textContent ?? "", /there is no file/);
+  assert.ok(!screen.queryByText(words.binary(bytes(120))));
+  assert.ok(!screen.queryByRole("link", { name: words.open }));
+  assert.ok(!screen.queryByRole("link", { name: words.download }));
 });
 
 test("a document that is gone is neither opened nor downloaded", async () => {

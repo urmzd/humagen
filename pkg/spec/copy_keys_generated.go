@@ -3771,6 +3771,7 @@ var copyKeyList = []string{
 	"workspaceFiles.path",
 	"workspaceFiles.pathHint",
 	"workspaceFiles.preview",
+	"workspaceFiles.previewFailed",
 	"workspaceFiles.previewLarge",
 	"workspaceFiles.publish",
 	"workspaceFiles.publishHint",

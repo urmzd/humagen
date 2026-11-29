@@ -64,8 +64,12 @@ func TestWorkspaceFileRevisionsPreventConcurrentLostEdits(t *testing.T) {
 	if err := p.PutFile(tenant, th.ID, "binary.bin", "\x00\xff"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.WorkspaceFile(t.Context(), operator, th.ID, "binary.bin"); !errors.Is(err, platform.ErrSandbox) {
+	if _, err := p.WorkspaceFile(t.Context(), operator, th.ID, "binary.bin"); !errors.Is(err, platform.ErrSandbox) || !errors.Is(err, platform.ErrNotText) {
 		t.Fatalf("binary text read: %v", err)
+	}
+	// A file whose name says "binary" and is missing is not one that is not text.
+	if _, err := p.WorkspaceFile(t.Context(), operator, th.ID, "binary-notes.md"); !errors.Is(err, platform.ErrSandbox) || errors.Is(err, platform.ErrNotText) {
+		t.Fatalf("missing file read: %v", err)
 	}
 	// The bytes of a file that is not text are still given whole, to a reader
 	// of the conversation, and no link is followed to reach them.
@@ -74,6 +78,18 @@ func TestWorkspaceFileRevisionsPreventConcurrentLostEdits(t *testing.T) {
 	}
 	if _, err := p.WorkspaceFileBytes(t.Context(), operator, th.ID, "link/scratch.md"); !errors.Is(err, platform.ErrSandbox) {
 		t.Fatalf("internal symlink followed for bytes: %v", err)
+	}
+	// A file past the bound is refused the same way as text and as bytes.
+	if err := os.WriteFile(filepath.Join(dir, "huge.bin"), make([]byte, platform.MaxFileBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, asText := p.WorkspaceFile(t.Context(), operator, th.ID, "huge.bin")
+	_, asBytes := p.WorkspaceFileBytes(t.Context(), operator, th.ID, "huge.bin")
+	if !errors.Is(asText, platform.ErrSandbox) || !errors.Is(asBytes, platform.ErrSandbox) || errors.Is(asText, platform.ErrNotText) || asText.Error() != asBytes.Error() {
+		t.Fatalf("a file past the bound: as text %v, as bytes %v", asText, asBytes)
+	}
+	if err := os.Remove(filepath.Join(dir, "huge.bin")); err != nil {
+		t.Fatal(err)
 	}
 	outsider := auth.Principal{Subject: "vi", Tenant: tenant, Kind: auth.User, Roles: []auth.Role{auth.Operator}}
 	if _, err := p.WorkspaceFileBytes(t.Context(), outsider, th.ID, "binary.bin"); !errors.Is(err, threads.ErrNotFound) {

@@ -139,6 +139,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Which failure it is, where the status alone does not say. */
+    readonly code?: string,
   ) {
     super(message);
   }

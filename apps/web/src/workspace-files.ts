@@ -35,7 +35,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (response.status === 204) return undefined as T;
   const value = await response.json().catch(() => ({}));
   if (!response.ok)
-    throw new ApiError(response.status, value.error || `Request failed (${response.status})`);
+    throw new ApiError(
+      response.status,
+      value.error || `Request failed (${response.status})`,
+      value.code,
+    );
   return value as T;
 }
 
@@ -108,9 +112,12 @@ const DOCUMENT_TYPES: Record<string, string> = {
 export const documentType = (path: string): string | undefined =>
   DOCUMENT_TYPES[path.split(".").at(-1)?.toLowerCase() ?? ""];
 
-/** Whether a read was refused because the file's bytes are not text. */
+/**
+ * Whether a read was refused because the file's bytes are not text. The
+ * refusal's code says so; its words quote the file's path and are not read.
+ */
 export const notText = (error: unknown): boolean =>
-  error instanceof ApiError && /binary/i.test(error.message);
+  error instanceof ApiError && error.code === "file_not_text";
 
 export function validWorkspacePath(path: string): boolean {
   return (

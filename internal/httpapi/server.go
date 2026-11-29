@@ -1533,6 +1533,8 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 	case errors.Is(err, platform.ErrSandboxUnavailable):
 		w.Header().Set("Retry-After", "5")
 		fail(w, http.StatusServiceUnavailable, "the sandbox could not run the command; try again")
+	case errors.Is(err, platform.ErrNotText):
+		failCode(w, http.StatusBadRequest, codeFileNotText, err.Error())
 	case errors.Is(err, platform.ErrSandbox), errors.Is(err, artifacts.ErrInvalid):
 		fail(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, memory.ErrSensitive):
@@ -1623,6 +1625,12 @@ func fail(w http.ResponseWriter, status int, msg string) {
 // answers for a surface thread that started as a conversation: the chat
 // service posts the message to POST /api/threads instead.
 const codeThreadBeforeSessions = "thread_before_sessions"
+
+// codeFileNotText is the code of the refusal to read or save as text a
+// working file whose bytes are not text. The console draws such a file as a
+// document, and must not take another refusal for it: the words quote the
+// file's path.
+const codeFileNotText = "file_not_text"
 
 // failCode is fail with a code a program acts on, where the status alone
 // does not say which failure it is. The words are for a person and may change.

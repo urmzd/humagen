@@ -22,6 +22,11 @@ import (
 // ErrWorkspaceConflict refuses stale edits and changes while a run owns files.
 var ErrWorkspaceConflict = errors.New("workspace files: conflict")
 
+// ErrNotText refuses to read or save as text a file whose bytes are not
+// text. It is an ErrSandbox with a name of its own, so a caller can tell it
+// from every other refusal without reading words that quote the file's path.
+var ErrNotText = fmt.Errorf("%w: this binary file cannot be edited as text", ErrSandbox)
+
 type lockedWorkspaceArea struct {
 	fileArea
 	unlock func()
@@ -234,7 +239,7 @@ func (p *Platform) WorkspaceFile(ctx context.Context, who auth.Principal, id, na
 		return WorkspaceFileContent{}, err
 	}
 	if !editableBytes(data) {
-		return WorkspaceFileContent{}, fmt.Errorf("%w: this binary file cannot be edited as text", ErrSandbox)
+		return WorkspaceFileContent{}, ErrNotText
 	}
 	return WorkspaceFileContent{Path: clean, Content: string(data), Revision: fileRevision(data)}, nil
 }
@@ -349,7 +354,7 @@ func (p *Platform) WriteWorkspaceFile(ctx context.Context, who auth.Principal, i
 				return err
 			}
 			if !editableBytes(data) {
-				return fmt.Errorf("%w: this binary file cannot be edited as text", ErrSandbox)
+				return ErrNotText
 			}
 		}
 		_, err := writeSandbox(ctx, area, clean, in.Content)

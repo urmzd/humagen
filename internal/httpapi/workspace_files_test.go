@@ -46,7 +46,14 @@ func exerciseWorkspaceFileContract(t *testing.T, c *contract, actor, other strin
 	if err := c.f.p.PutFile("acme", id, "chart.png", png); err != nil {
 		t.Fatal(err)
 	}
-	c.call(actor, "GET", content, base+"/content?path=chart.png", "", http.StatusBadRequest)
+	// The refusal of a file that is not text carries a code, so a program
+	// never reads the words, which quote the path, to tell it from another.
+	if refused := c.call(actor, "GET", content, base+"/content?path=chart.png", "", http.StatusBadRequest); refused.str("code") != "file_not_text" {
+		t.Fatalf("a file that is not text was refused without its code: %s", refused.raw)
+	}
+	if missing := c.call(actor, "GET", content, base+"/content?path=binary-data.md", "", http.StatusBadRequest); missing.str("code") != "" || !strings.Contains(missing.str("error"), "binary-data.md") {
+		t.Fatalf("a missing file named like the refusal: %s", missing.raw)
+	}
 	if file := c.call(actor, "GET", raw, base+"/raw?path=chart.png", "", http.StatusOK); string(file.raw) != png || file.header.Get("Content-Type") != "application/octet-stream" || file.header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("binary file bytes: %q %v", file.raw, file.header)
 	}

@@ -181,6 +181,8 @@ export interface Previewed {
   content: string;
   /** Where the bytes are shown from, when their type is safe to show. */
   inline: string;
+  /** What to say when the bytes cannot be loaded, where it is not an artifact. */
+  failed?: string;
 }
 const previewed = (file: Stored): Previewed => ({
   title: file.title,
@@ -473,6 +475,7 @@ export function FileBody({
     }
     fetch(file.content, { signal: abort.signal, credentials: "same-origin" })
       .then(async (response) => {
+        if (!response.ok && file.failed) throw new Error(file.failed);
         const { previewOf, readPreviewBytes } = await import("./artifactPreview.ts");
         return previewOf(await readPreviewBytes(response), file.title, file.mime);
       })
@@ -487,7 +490,7 @@ export function FileBody({
           setProblem(error instanceof Error ? error.message : words.artifactFailed);
       });
     return () => abort.abort();
-  }, [file.content, file.mime, file.title, onSlides, attempt]);
+  }, [file.content, file.mime, file.title, file.failed, onSlides, attempt]);
   if (problem)
     return (
       <div className="flex flex-col gap-3">
