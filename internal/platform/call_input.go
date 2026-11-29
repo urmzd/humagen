@@ -370,10 +370,11 @@ func (e callExecutor) Turn(ctx context.Context, def turn.Pinned, in turn.Input, 
 	if err != nil {
 		// A turn that ends at the tool error limit is retried, because a
 		// tool's fault may be a passing one. When every call that failed
-		// was a call to an agent whose own run failed and was not retried,
-		// another attempt calls those agents again to reach the same end,
-		// so the run fails now. The decision is the outermost on the error,
-		// and so stands over one the error crossed a sandbox with.
+		// was a call to an agent whose own run failed and was not retried
+		// (failedForGood), another attempt calls those agents at least
+		// twice more for what the turn already asked twice, so the run
+		// fails now. The decision is the outermost on the error, and so
+		// stands over one the error crossed a sandbox with.
 		if e.calledFailed != nil && errors.Is(err, saigetypes.ErrToolErrorLimit) {
 			if calls, only := failed.onlyAgentCalls(); only && e.calledFailed(ctx, req, calls) {
 				err = turn.WithRepeats(err, true)

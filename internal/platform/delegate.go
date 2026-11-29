@@ -437,9 +437,9 @@ func (p *Platform) slackMayStop(client string, run runs.Run, who string) bool {
 
 // calledFailedForGood reports whether every one of a run's tool calls in
 // calls, each named by the provider's call id, called an agent whose run
-// failed and was not retried. It is how a caller's turn that ended at the
-// tool error limit learns that another attempt would only call those agents
-// again (callExecutor.Turn).
+// failed and was not retried (failedForGood). It is how a caller's turn that
+// ended at the tool error limit learns that another attempt is not worth
+// its calls (callExecutor.Turn).
 //
 // A call that started no run (it was refused, or no place was free), one
 // whose run was stopped, and one whose run failed after its attempts ran out
@@ -472,10 +472,18 @@ func (p *Platform) calledFailedForGood(ctx context.Context, req runtime.Request,
 }
 
 // failedForGood reports whether a failed run's own failure ended it: the
-// runtime published it as terminal, which it does for a failure a retry
-// would only repeat (saige's failure.Repeats, and an error marked not to be
-// retried). A run that failed because its attempts ran out has no such
-// event: each of its failures might have passed.
+// runtime published it as terminal, and did not retry the run. A run that
+// failed because its attempts ran out has no such event: each of its
+// failures might have passed.
+//
+// Two kinds of failure are terminal. One is a failure a retry would only
+// repeat (saige's failure.Repeats): the output limit, the context window,
+// the step limit. The other is an error marked not to be retried, which for
+// a called run is an answer that fails its contract (callExecutor.Turn). A
+// model could write a passing answer another time, so that one is not sure
+// to repeat. It ends the caller all the same: the caller's model already
+// asked again inside the turn before the tool error limit was reached, and
+// each further attempt of the caller would ask at least twice more.
 func (p *Platform) failedForGood(r runs.Run) bool {
 	held, err := p.Journal.Events(r.Tenant, []string{r.ID})
 	if err != nil {

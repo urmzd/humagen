@@ -108,6 +108,81 @@ func TestACallerIsNotRetriedWhenTheAgentItCalledFailsTheSameWayEveryTime(t *test
 	}
 }
 
+// endsOnItsFirstAttempt checks that a caller of helper failed once, on its
+// first attempt and for good, after two calls that each made one run of
+// helper that failed once and for good. It returns the helper's failure.
+func endsOnItsFirstAttempt(t *testing.T, p *platform.Platform, c *cast, runID string) event.Failed {
+	t.Helper()
+	await(t, p, runID, runs.Failed)
+	got := failures(p, runID)
+	if len(got) != 1 || !got[0].Terminal || got[0].Attempt != 1 || !strings.Contains(got[0].Error, saigetypes.ErrToolErrorLimit.Error()) {
+		logEvents(t, p, runID)
+		t.Fatalf("the caller's failures = %+v, want one on attempt 1, for good, at the tool error limit", got)
+	}
+	called := calledRuns(p, runID)
+	if len(called) != 2 {
+		t.Fatalf("the caller's calls made %v, want two runs", called)
+	}
+	var last event.Failed
+	for _, id := range called {
+		helper := failures(p, id)
+		if len(helper) != 1 || !helper[0].Terminal {
+			t.Fatalf("the called run %s failed %+v, want once and for good", id, helper)
+		}
+		last = helper[0]
+	}
+	c.mu.Lock()
+	leads, helpers := c.instances["lead"], c.instances["helper"]
+	c.mu.Unlock()
+	if leads != 1 || helpers != 2 {
+		t.Fatalf("lead ran %d times and helper %d, want 1 and 2", leads, helpers)
+	}
+	return last
+}
+
+// The case this rule was written for: a helper whose model spends its whole
+// output limit and writes no answer. Each call ends that way, so the caller
+// fails on its first attempt, having run the helper twice.
+func TestACallerIsNotRetriedWhenTheAgentItCalledIsCutAtItsOutputLimit(t *testing.T) {
+	c := &cast{
+		says: map[string][][]saigetypes.Delta{
+			"lead":   {calling("call-1", "helper", "Write the report"), calling("call-2", "helper", "Write the report again"), say("unreached")},
+			"helper": {{saigetypes.UsageDelta{CompletionTokens: 4096, FinishReasons: []string{"max_tokens"}}}},
+		},
+		spawn: map[string][]string{"lead": {"helper"}},
+	}
+	p := stage(t, c, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 8}, Backoff: func(int) time.Duration { return time.Millisecond }})
+	r, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "calls-cut-short", Agent: "lead", Text: "Start"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if helper := endsOnItsFirstAttempt(t, p, c, r.ID); !strings.Contains(helper.Error, "the output limit was reached before any answer was produced") {
+		t.Fatalf("the helper's failure = %q, want its output limit", helper.Error)
+	}
+}
+
+// A helper whose answer fails its contract (here, one past the most a
+// helper may return) is covered too, though its model could write a shorter
+// answer another time: the caller's model already asked twice in the turn,
+// and each further attempt would ask twice more.
+func TestACallerIsNotRetriedWhenTheAgentItCalledBreaksItsContractTwice(t *testing.T) {
+	c := &cast{
+		says: map[string][][]saigetypes.Delta{
+			"lead":   {calling("call-1", "helper", "Write the report"), calling("call-2", "helper", "Write the report again"), say("unreached")},
+			"helper": {say(strings.Repeat("x", call.MaxOutputChars+1))},
+		},
+		spawn: map[string][]string{"lead": {"helper"}},
+	}
+	p := stage(t, c, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 8}, Backoff: func(int) time.Duration { return time.Millisecond }})
+	r, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "calls-break-contract", Agent: "lead", Text: "Start"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if helper := endsOnItsFirstAttempt(t, p, c, r.ID); !strings.Contains(helper.Error, "helper output exceeds limit") {
+		t.Fatalf("the helper's failure = %q, want its answer over the limit", helper.Error)
+	}
+}
+
 // A caller whose called agent failed after its attempts ran out, on a fault
 // that may pass, is retried as before: the next attempt may find the agent
 // answering.

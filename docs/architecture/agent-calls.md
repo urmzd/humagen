@@ -161,6 +161,27 @@ result becomes a terminal helper failure and a tool error for the waiting
 caller: the run has no completed answer, whatever text was shown. It is never silently clipped, repaired or automatically regenerated.
 Actions already performed by a helper are not undone by an invalid result.
 
+A caller reads a failed call as a tool error and may call again. Two model
+steps in a row in which every tool call failed end the caller's turn at the
+tool error limit. What happens next depends on the calls that failed since a
+call last succeeded:
+
+| The calls that failed | The calling run |
+|-----------------------|-----------------|
+| Every one called an agent whose run failed and was not retried | Fails once, on that attempt |
+| Anything else | Is retried, as any failed turn is |
+
+A called run is not retried when its failure is one a retry would repeat (its
+model's output limit, its context window, its step limit), or when its answer
+failed its contract. The second kind could pass another time. It still ends
+the caller, because the caller already asked again inside the turn, and each
+further attempt would ask at least twice more.
+
+The calling run is retried when any other tool failed among those calls, and
+when a called run failed after its own attempts ran out, was stopped, was
+refused, or never started. A fault that may pass is not a reason to stop.
+The check is `calledFailedForGood` in `internal/platform/delegate.go`.
+
 ## Execution and ownership
 
 | Mode | Calling agent | Result |
