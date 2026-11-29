@@ -3,11 +3,11 @@ import {
   type ApprovalBatchProps,
   ApprovalCard,
   type ApprovalCardProps,
+  approvalPreview,
   ClarificationCard,
   type ClarificationCardProps,
   type Copy,
   defaultCopy,
-  previewFields,
   type SystemAlertPartProps,
   untrusted,
 } from "@humagen/components";
@@ -226,9 +226,13 @@ function approvalWords(
 ): CardWords & { more: ButtonProps[]; menu?: MenuProps } {
   const copy = o.copy ?? defaultCopy;
   const payload: ActionPayload = { turnId: o.turnId, target: a.id };
-  const what = previewFields(a, copy)
-    .map((f) => `${f.label}: ${f.value}`)
-    .join("\n");
+  // A value too long for a field adds to the body, which a card refuses past
+  // its limit: then the shared drawing is posted, with each value in its own block.
+  const preview = approvalPreview(a, copy);
+  const what = [
+    ...preview.fields.map((f) => `${f.label}: ${f.value}`),
+    ...preview.texts.map((t) => `${t.label}: ${t.text}`),
+  ].join("\n");
   const { decision, judgement } = a;
   const judged = judgement ? judgementLine(judgement, copy) : "";
   // When the approval agent decided, the record's note repeats its reason, which the

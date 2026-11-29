@@ -24,6 +24,7 @@ import {
   nativeBlocks,
   questionContainer,
   renderToSlack,
+  toMrkdwn,
 } from "./index";
 
 /** An approval as the platform raises one: no Edit or Always Allow, which it does not offer yet. */
@@ -258,6 +259,80 @@ describe("an approval as a card", () => {
     const out = approvalCard(rollback, { ...ctx, placement });
     expect(out.native).toBe(false);
     expect(out.warnings).toEqual([]);
+  });
+});
+
+describe("an approval whose arguments are objects and arrays", () => {
+  const workspace = [
+    "Answer in the language the person writes in.",
+    "",
+    "Lead with the answer, then the evidence. Name the source of every figure.",
+  ].join("\n");
+  const config = {
+    platform: "You are Humagen, a workspace of agents that work with people.",
+    workspace,
+    slack_word_budget: 300,
+  };
+  const prompt = (args: Record<string, unknown>): Approval => ({
+    type: "approval",
+    id: "q1",
+    summary: "Apply these shared instructions after every agent's sampled evals pass?",
+    tool: "set_workspace_prompt",
+    args,
+    decision: { kind: "pending" },
+  });
+  type Rich = { elements: { type: string; elements: { text: string }[] }[] };
+  const preformatted = (blocks: Block[]) =>
+    blocks
+      .filter((b) => b.type === "rich_text")
+      .map((b) => (b as unknown as Rich).elements[0])
+      .filter((e) => e?.type === "rich_text_preformatted")
+      .map((e) => e?.elements[0]?.text ?? "");
+  const fieldTexts = (blocks: Block[]) =>
+    blocks.flatMap((b) =>
+      b.type === "section" && Array.isArray(b.fields)
+        ? (b.fields as { text: string }[]).map((f) => f.text)
+        : [],
+    );
+
+  it("shows the instructions a prompt tool would set, as text, when they do not fit a card", () => {
+    const out = approvalCard(prompt({ config }), ctx);
+    expect(out.native).toBe(false);
+    expect(out.warnings[0]).toMatch(/card body is \d+ chars; a card holds 200/);
+    expect(fieldTexts(out.blocks)).toEqual([
+      `*config.platform*\n${config.platform}`,
+      "*config.slack_word_budget*\n300",
+    ]);
+    // The words as written, with their line breaks, under their label.
+    expect(preformatted(out.blocks)).toEqual([workspace]);
+    expect(JSON.stringify(out.blocks)).toContain("`config.workspace`");
+  });
+
+  it("keeps the old string form one field, as it was", () => {
+    const raw = JSON.stringify(config);
+    const out = approvalCard(prompt({ config: raw }), ctx);
+    expect(fieldTexts(out.blocks)).toEqual([`*config*\n${toMrkdwn(raw)}`]);
+    expect(preformatted(out.blocks)).toEqual([]);
+  });
+
+  it("keeps an array of short objects on the card, one line for each value", () => {
+    const checks = [{ kind: "contains", value: "Source:" }];
+    const out = approvalCard(
+      { ...prompt({ checks }), summary: "Add the case?", tool: "add_recorded_eval_case" },
+      ctx,
+    );
+    expect(out.native).toBe(true);
+    expect((out.blocks[0]?.body as { text: string }).text).toBe(
+      "*Add the case?*\nchecks.1.kind: contains\nchecks.1.value: Source:",
+    );
+  });
+
+  it("cuts a value past what a block holds with an ellipsis, as it cuts a long field", () => {
+    const long = "Be exact. ".repeat(400);
+    const out = approvalCard(prompt({ config: { workspace: long } }), ctx);
+    const [text] = preformatted(out.blocks);
+    expect(text).toHaveLength(LIMITS.sectionText);
+    expect(text?.endsWith("…")).toBe(true);
   });
 });
 

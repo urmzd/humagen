@@ -112,6 +112,9 @@ func promptsConfigArg(args map[string]any) (prompts.Config, error) {
 	if err != nil {
 		return cfg, err
 	}
+	if raw == "" {
+		return cfg, fmt.Errorf("%w: config is required", ErrSandbox)
+	}
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.DisallowUnknownFields()
 	err = dec.Decode(&cfg)

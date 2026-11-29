@@ -105,21 +105,115 @@ export interface TurnCapabilities {
   approvalAgent?: boolean;
 }
 
-/** Fallback preview when a tool supplies none: scalar args as fields, never a JSON dump. */
-export function previewFields(approval: Approval, copy: Copy = defaultCopy): Field[] {
+/**
+ * A value of a call that one field cannot hold: text too long for a field or
+ * on several lines, or a structure nested past what fields show. Shown whole,
+ * as a block a surface may fold.
+ */
+export interface PreviewText {
+  /** Where the value sits in the call, such as `config.workspace`. */
+  label: string;
+  text: string;
+  /** Pretty-printed JSON, for a structure too deep or too long to show as fields. */
+  json?: boolean;
+}
+
+/** What an approval shows of its call: label and value pairs, then the values too long for one. */
+export interface ApprovalPreview {
+  fields: Field[];
+  texts: PreviewText[];
+}
+
+/** The longest value a field shows; a longer one, or one with a line break, is a block of text. */
+const FIELD_CHARS = 120;
+/** How deep a call's objects and arrays are opened into fields: `edits.1.old`, `suite.cases.1`. */
+const OPENED_DEPTH = 2;
+/** The most fields and blocks one argument opens into; past that it is one block of JSON. */
+const OPENED_PARTS = 12;
+
+const isScalar = (v: unknown): v is string | number | boolean =>
+  typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+
+type PreviewPart = { field: Field } | { text: PreviewText };
+
+const textOrField = (label: string, value: string): PreviewPart =>
+  value.length > FIELD_CHARS || value.includes("\n")
+    ? { text: { label, text: value } }
+    : { field: { label, value } };
+
+/**
+ * One argument that is an object or an array, opened into fields by path
+ * (`config.platform`, `edits.1.old`), text read as text. Past `OPENED_DEPTH`,
+ * or when it would open into more than `OPENED_PARTS`, it is one block of JSON.
+ */
+function openedParts(label: string, value: unknown, depth: number, copy: Copy): PreviewPart[] {
+  if (value === null || value === undefined) return [];
+  if (isScalar(value)) return [textOrField(label, String(value))];
+  if (typeof value !== "object") return [];
+  const entries: [string, unknown][] = Array.isArray(value)
+    ? value.map((v, i) => [String(i + 1), v])
+    : Object.entries(value);
+  if (entries.length === 0) return [{ field: { label, value: copy.approvalNoValue } }];
+  if (Array.isArray(value) && value.every(isScalar)) {
+    const joined = value.map(String).join(", ");
+    if (joined.length <= FIELD_CHARS && !joined.includes("\n")) {
+      return [{ field: { label, value: joined } }];
+    }
+  }
+  if (depth < OPENED_DEPTH) {
+    const parts = entries.flatMap(([k, v]) => openedParts(`${label}.${k}`, v, depth + 1, copy));
+    if (parts.length <= OPENED_PARTS) return parts;
+  }
+  return [{ text: { label, text: JSON.stringify(value, null, 2), json: true } }];
+}
+
+/**
+ * Fallback preview when a tool supplies none. A scalar argument is a field,
+ * as it always was, whatever its length. An object or an array is opened
+ * into fields by path, and a value too long for a field is a block of text,
+ * so an approver reads every value without a JSON dump of the whole call.
+ */
+export function approvalPreview(approval: Approval, copy: Copy = defaultCopy): ApprovalPreview {
   if (approval.budget) {
     const b = approval.budget;
-    return [
-      { label: copy.budgetHold.limit, value: `${b.max} (${b.scope})` },
-      { label: copy.budgetHold.used, value: b.used },
-      ...(b.granted ? [{ label: copy.budgetHold.granted, value: b.granted }] : []),
-      { label: copy.budgetHold.grants, value: b.grant },
-    ];
+    return {
+      fields: [
+        { label: copy.budgetHold.limit, value: `${b.max} (${b.scope})` },
+        { label: copy.budgetHold.used, value: b.used },
+        ...(b.granted ? [{ label: copy.budgetHold.granted, value: b.granted }] : []),
+        { label: copy.budgetHold.grants, value: b.grant },
+      ],
+      texts: [],
+    };
   }
-  if (approval.preview) return approval.preview;
-  return Object.entries(approval.args ?? {})
-    .filter(([, v]) => ["string", "number", "boolean"].includes(typeof v))
-    .map(([label, value]) => ({ label, value: String(value) }));
+  if (approval.preview) return { fields: approval.preview, texts: [] };
+  const parts = Object.entries(approval.args ?? {}).flatMap(([label, value]): PreviewPart[] =>
+    isScalar(value)
+      ? [{ field: { label, value: String(value) } }]
+      : openedParts(label, value, 0, copy),
+  );
+  return {
+    fields: parts.flatMap((p) => ("field" in p ? [p.field] : [])),
+    texts: parts.flatMap((p) => ("text" in p ? [p.text] : [])),
+  };
+}
+
+/** The fields of an approval's preview, without the values too long for one. */
+export function previewFields(approval: Approval, copy: Copy = defaultCopy): Field[] {
+  return approvalPreview(approval, copy).fields;
+}
+
+/** An approval's preview as one list: its fields, then each long value as a block under its label. */
+function PreviewView({ preview }: { preview: ApprovalPreview }) {
+  const items = [
+    ...preview.fields,
+    ...preview.texts.map((t) => ({
+      label: t.label,
+      value: t.text,
+      block: t.json ? ("json" as const) : ("text" as const),
+    })),
+  ];
+  return items.length > 0 ? <Fields items={items} /> : null;
 }
 
 function withReason(line: string, reason?: string) {
@@ -194,7 +288,7 @@ function ApprovalCardBase({
 }: ApprovalCardProps) {
   const compactWebDecision = useSurface().surface === "web" && !approval.budget;
   const { decision } = approval;
-  const fields = previewFields(approval, copy);
+  const preview = approvalPreview(approval, copy);
   // A run held at a limit is granted more or stopped, not approved or cancelled.
   const approveLabel = approval.budget
     ? copy.budgetHold.grant(approval.budget.grant)
@@ -214,7 +308,7 @@ function ApprovalCardBase({
     return (
       <>
         <Text text={`**${approval.summary}**`} />
-        {fields.length > 0 && <Fields items={fields} />}
+        <PreviewView preview={preview} />
         {judged}
         <Context
           items={[`${copy.askedBy(decision.by, timeToken(decision.at))}: "${decision.question}"`]}
@@ -227,7 +321,7 @@ function ApprovalCardBase({
     return (
       <>
         <Text text={`**${approval.summary}**`} />
-        {fields.length > 0 && <Fields items={fields} />}
+        <PreviewView preview={preview} />
         {judged}
         <Actions blockId={`approval:${approval.id}:r${approval.revision ?? 0}`}>
           <Button label={copy.askApproval} action={{ id: ActionId.ask, payload }} />
@@ -247,7 +341,7 @@ function ApprovalCardBase({
       <>
         <Summary text={copy.approvalNeeded(approval.summary)} />
         <Text text={`**${approval.summary}**`} />
-        {fields.length > 0 && <Fields items={fields} />}
+        <PreviewView preview={preview} />
         {judged}
         <Actions blockId={`approval:${approval.id}:r${approval.revision ?? 0}`}>
           <Button
@@ -308,7 +402,7 @@ function ApprovalCardBase({
     return (
       <>
         <Text text={`**${approval.summary}**`} />
-        {fields.length > 0 && <Fields items={fields} />}
+        <PreviewView preview={preview} />
         {judged}
         <Context
           items={[

@@ -70,6 +70,9 @@ var stringsThatHoldJSON = map[string]string{
 // A tool that asks for JSON declares an array or an object, not a string.
 // saige checks a call's arguments against the schema before the tool runs,
 // so a string property refuses the array or object its words ask for.
+// The test reads words only: it catches a property, or a tool, whose
+// description mentions JSON. A string property that takes structured text
+// without saying JSON passes it.
 func TestNoToolAsksForJSONInAStringProperty(t *testing.T) {
 	p := registryPlatform(t)
 	var found []string
@@ -402,6 +405,15 @@ func TestJSONArgumentsAreReadAsValuesAndAsStrings(t *testing.T) {
 	for _, args := range []map[string]any{{}, {"edits": nil}, {"edits": []any{}}, {"edits": ""}} {
 		if got, err := editsArg(args); got != "" || err != nil {
 			t.Errorf("no edits from %v = %q, %v", args, got, err)
+		}
+	}
+	// An absent or null config or suite is refused by name, not as an empty read.
+	for _, args := range []map[string]any{{}, {"config": nil}, {"suite": nil}} {
+		if _, err := promptsConfigArg(args); err == nil || !strings.Contains(err.Error(), "config is required") {
+			t.Errorf("config from %v = %v, want it required", args, err)
+		}
+		if _, err := suiteArg(args); err == nil || !strings.Contains(err.Error(), "suite is required") {
+			t.Errorf("suite from %v = %v, want it required", args, err)
 		}
 	}
 	// A value that is neither is refused, not read as nothing.

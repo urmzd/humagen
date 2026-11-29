@@ -47,7 +47,16 @@ export interface MarkdownProps {
 }
 
 export interface FieldsProps {
-  items: { label: string; value: string }[];
+  items: {
+    label: string;
+    value: string;
+    /**
+     * A value too long for a field, shown whole under its label as a block of
+     * its own: words that wrap, or JSON. A surface may fold a long one, and
+     * says where it cut.
+     */
+    block?: "text" | "json";
+  }[];
 }
 
 /** Small, muted secondary line(s). */

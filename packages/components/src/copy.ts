@@ -3071,6 +3071,8 @@ export const defaultCopy = {
   questionCancelled: (why?: string) =>
     why ? `Not answered. ${why}` : "Not answered. The run ended first",
   approvalNeeded: (summary: string) => `Approval needed: ${summary}`,
+  /** An argument of a call that is an empty list or object, on its approval card. */
+  approvalNoValue: "None",
   /** The approval agent's view of a call, on its approval card. */
   judgement: {
     by: "Approval agent",

@@ -131,6 +131,9 @@ func suiteArg(args map[string]any) (evals.Suite, error) {
 	if err != nil {
 		return suite, err
 	}
+	if raw == "" {
+		return suite, fmt.Errorf("%w: suite is required", ErrSandbox)
+	}
 	if len(raw) > 128000 {
 		return suite, evals.ErrInvalid
 	}

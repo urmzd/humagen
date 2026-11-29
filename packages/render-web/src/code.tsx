@@ -81,13 +81,50 @@ export function CopyButton({
 }
 
 const COLLAPSED_LINES = 16;
+/** Characters a folded value to read keeps (`wrap`): its lines wrap, so a long line is long too. */
+const COLLAPSED_CHARS = 1200;
+
+/**
+ * The lines shown while folded, or null when nothing is folded. Code folds by
+ * its lines. A value to read folds by its length as well, and a line cut short
+ * ends in an ellipsis, so the cut is plain where it is made.
+ */
+export function foldedLines(lines: string[], wrap: boolean): string[] | null {
+  const byLines = lines.length > COLLAPSED_LINES + 4;
+  const head = byLines ? lines.slice(0, COLLAPSED_LINES) : lines;
+  const chars = head.reduce((n, l) => n + l.length + 1, 0);
+  if (!wrap || chars <= COLLAPSED_CHARS + 240) return byLines ? head : null;
+  let room = COLLAPSED_CHARS;
+  const out: string[] = [];
+  for (const line of head) {
+    if (line.length > room) {
+      out.push(`${line.slice(0, room).trimEnd()}…`);
+      break;
+    }
+    out.push(line);
+    room -= line.length + 1;
+  }
+  return out;
+}
 
 /** Code with a file/language header, copy, and a fold for long excerpts. */
-export function CodeBlock({ text, language, title }: PrimitiveProps["Code"]) {
+export function CodeBlock({
+  text,
+  language,
+  title,
+  wrap = false,
+}: PrimitiveProps["Code"] & {
+  /**
+   * A value to read, not a file (a long field's block): long lines wrap, the
+   * title is a label with no file's icon, and a long text folds by its length
+   * as well as its lines.
+   */
+  wrap?: boolean;
+}) {
   const lines = text.replace(/\n$/, "").split("\n");
-  const long = lines.length > COLLAPSED_LINES + 4;
   const [expanded, setExpanded] = useState(false);
-  const shown = long && !expanded ? lines.slice(0, COLLAPSED_LINES) : lines;
+  const folded = foldedLines(lines, wrap);
+  const shown = folded && !expanded ? folded : lines;
   return (
     <figure
       data-aui="code"
@@ -96,7 +133,8 @@ export function CodeBlock({ text, language, title }: PrimitiveProps["Code"]) {
       <figcaption className="flex h-8 items-center gap-2 border-aui-border border-b bg-aui-surface pr-1.5 pl-3 text-aui-xs">
         {title ? (
           <>
-            <FileIcon size={13} className="text-aui-muted" />
+            {/* A value to read is titled by its label, not a file. */}
+            {!wrap && <FileIcon size={13} className="text-aui-muted" />}
             <span className="min-w-0 truncate font-aui-mono text-aui-fg" title={title}>
               {title}
             </span>
@@ -119,28 +157,39 @@ export function CodeBlock({ text, language, title }: PrimitiveProps["Code"]) {
         className="overflow-x-auto px-0 py-2 font-aui-mono text-aui-xs leading-5 text-aui-fg outline-none focus-visible:ring-2 focus-visible:ring-aui-accent focus-visible:ring-inset"
       >
         <code className="grid">
-          {shown.map((line, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-            <span key={i} className="flex">
-              <span
-                aria-hidden
-                className="inline-block w-10 shrink-0 select-none pr-3 text-right text-aui-muted opacity-60"
-              >
-                {i + 1}
+          {shown.map((line, i) =>
+            wrap ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+              <span key={i} className="min-w-0 whitespace-pre-wrap break-words px-3">
+                {line || " "}
               </span>
-              <span className="whitespace-pre pr-4">{line || " "}</span>
-            </span>
-          ))}
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+              <span key={i} className="flex">
+                <span
+                  aria-hidden
+                  className="inline-block w-10 shrink-0 select-none pr-3 text-right text-aui-muted opacity-60"
+                >
+                  {i + 1}
+                </span>
+                <span className="whitespace-pre pr-4">{line || " "}</span>
+              </span>
+            ),
+          )}
         </code>
       </pre>
-      {long && (
+      {folded && (
         <button
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((e) => !e)}
           className="flex w-full items-center justify-center border-aui-border border-t bg-aui-surface py-1.5 text-aui-muted text-aui-xs transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent"
         >
-          {expanded ? "Show less" : `Show all ${lines.length} lines`}
+          {expanded
+            ? "Show less"
+            : lines.length > 1
+              ? `Show all ${lines.length} lines`
+              : "Show all"}
         </button>
       )}
     </figure>

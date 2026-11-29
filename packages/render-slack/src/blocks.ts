@@ -332,14 +332,29 @@ class Serializer {
   }
 
   fields({ items }: PrimitiveProps["Fields"]) {
-    for (let i = 0; i < items.length; i += LIMITS.fields) {
-      this.blocks.push({
-        type: "section",
-        fields: items
-          .slice(i, i + LIMITS.fields)
-          .map((f) => this.mrkdwn(`**${f.label}**\n${f.value}`, LIMITS.field, "field")),
-      });
+    // Fields go in sections of ten. A long value is its label, then its
+    // words in a block, cut as a code block is cut.
+    let run: typeof items = [];
+    const flush = () => {
+      for (let i = 0; i < run.length; i += LIMITS.fields) {
+        this.blocks.push({
+          type: "section",
+          fields: run
+            .slice(i, i + LIMITS.fields)
+            .map((f) => this.mrkdwn(`**${f.label}**\n${f.value}`, LIMITS.field, "field")),
+        });
+      }
+      run = [];
+    };
+    for (const f of items) {
+      if (!f.block) {
+        run.push(f);
+        continue;
+      }
+      flush();
+      this.code({ text: f.value, title: f.label });
     }
+    flush();
   }
 
   context({ items }: PrimitiveProps["Context"]) {
