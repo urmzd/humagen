@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -642,6 +643,37 @@ func arg(args map[string]any, key string) string {
 	return s
 }
 
+// jsonArg is an argument a tool declares as an array or an object (kind is
+// saigetypes.SchemaArray or SchemaObject), as JSON text for the tool to
+// decode and bound as it always has. A model sends the value itself, which
+// is encoded again. A caller that does not check a call's arguments against
+// the schema may send the JSON as a string, as every caller did while these
+// properties were declared as strings: saige refuses that form before the
+// tool runs. Absent and null are "".
+func jsonArg(args map[string]any, key, kind string) (string, error) {
+	value := args[key]
+	if value == nil {
+		return "", nil
+	}
+	if s, ok := value.(string); ok {
+		return s, nil
+	}
+	shape := reflect.ValueOf(value).Kind()
+	fits := shape == reflect.Slice || shape == reflect.Array
+	a := "an array"
+	if kind == saigetypes.SchemaObject {
+		fits, a = shape == reflect.Map || shape == reflect.Struct, "an object"
+	}
+	if !fits {
+		return "", fmt.Errorf("%w: %s is %s", ErrSandbox, key, a)
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s is %s: %v", ErrSandbox, key, a, err)
+	}
+	return string(raw), nil
+}
+
 func schema(required []string, props map[string]string) saigetypes.ParameterSchema {
 	out := saigetypes.ParameterSchema{Type: "object", Required: required, Properties: map[string]saigetypes.PropertyDef{}}
 	for name, desc := range props {
@@ -706,6 +738,36 @@ func outcomeDecisions(v any) ([]string, error) {
 		return out, nil
 	}
 	return nil, bad
+}
+
+// publishParams is what publish_artifact takes. edits is declared as the
+// array of replacements it is: saige checks a call's arguments against this
+// before the tool runs, so a property declared as a string refuses the array
+// a model sends.
+func publishParams() saigetypes.ParameterSchema {
+	params := schema(nil, map[string]string{
+		"path":        "Relative path of the file to publish. Leave out only when giving edits",
+		"title":       "File name to show and save it under. Defaults to the file's own name",
+		"kind":        "One of document, spreadsheet, presentation, image, pdf, html, code, data, archive. Leave out to have it worked out",
+		"description": "One line on what is in it",
+		"to":          "What the publish is aimed at: conversation (the default), artifact:<id> for the next version of that artifact, or person:<name> to address the notice to one person",
+	})
+	text := func(desc string) saigetypes.PropertyDef {
+		return saigetypes.PropertyDef{Type: saigetypes.SchemaString, Description: desc}
+	}
+	params.Properties["edits"] = saigetypes.PropertyDef{
+		Type:        saigetypes.SchemaArray,
+		Description: fmt.Sprintf("With to=artifact:<id>, up to %d replacements applied in order to that version's text. Each old text must be in it exactly once. All apply or nothing is published. Leave out when giving a path", MaxArtifactEdits),
+		Items: &saigetypes.PropertyDef{
+			Type:     saigetypes.SchemaObject,
+			Required: []string{"old", "new"},
+			Properties: map[string]saigetypes.PropertyDef{
+				"old": text("The text to replace, exactly as it is in that version"),
+				"new": text("The text to put in its place"),
+			},
+		},
+	}
+	return params
 }
 
 // fileTool is one of the file tools (FileTools) for one turn. An agent has a
@@ -888,14 +950,7 @@ func (p *Platform) fileTool(name string, req runtime.Request, action func(event.
 	case ToolPublish:
 		return tool(ToolPublish,
 			"Publish a file from the working directory so the person can open and download it. Publish work someone will open or keep; answer in the conversation otherwise. Publishing a title again in the same conversation makes a new version. To revise an artifact, set to=artifact:<id> with the id of its latest version: a publish that names an older version is refused and names the latest, so read that one with artifact_read first. With to=artifact:<id> you may give edits in place of path. To address the inbox notice to one person who can read this conversation, set to=person:<name>. A published file stays in this conversation: no target shares it more widely.",
-			schema(nil, map[string]string{
-				"path":        "Relative path of the file to publish. Leave out only when giving edits",
-				"title":       "File name to show and save it under. Defaults to the file's own name",
-				"kind":        "One of document, spreadsheet, presentation, image, pdf, html, code, data, archive. Leave out to have it worked out",
-				"description": "One line on what is in it",
-				"to":          "What the publish is aimed at: conversation (the default), artifact:<id> for the next version of that artifact, or person:<name> to address the notice to one person",
-				"edits":       fmt.Sprintf("With to=artifact:<id>, a JSON array of up to %d {\"old\": text, \"new\": text} replacements applied in order to that version's text. Each old text must be in it exactly once. All apply or nothing is published", MaxArtifactEdits),
-			}),
+			publishParams(),
 			func(ctx context.Context, args map[string]any) (string, error) {
 				// The run's reach is read before the working directory is
 				// held, as where reads the run before it takes its lock.
@@ -908,10 +963,14 @@ func (p *Platform) fileTool(name string, req runtime.Request, action func(event.
 					return "", err
 				}
 				defer func() { _ = area.close() }()
-				a, err := p.publishTo(ctx, area, reach, Publication{
-					Tenant: req.Tenant, Thread: thread, Run: req.RunID, Agent: req.Agent(), Project: project, By: "agent:" + req.Agent(),
-					Path: arg(args, "path"), Title: arg(args, "title"), Kind: arg(args, "kind"), Description: arg(args, "description"),
-				}, arg(args, "to"), arg(args, "edits"))
+				var a artifacts.Artifact
+				edits, err := editsArg(args)
+				if err == nil {
+					a, err = p.publishTo(ctx, area, reach, Publication{
+						Tenant: req.Tenant, Thread: thread, Run: req.RunID, Agent: req.Agent(), Project: project, By: "agent:" + req.Agent(),
+						Path: arg(args, "path"), Title: arg(args, "title"), Kind: arg(args, "kind"), Description: arg(args, "description"),
+					}, arg(args, "to"), edits)
+				}
 				if err != nil {
 					// The failure goes on the run's stream as well as back to
 					// the model, so the conversation shows a file that failed.

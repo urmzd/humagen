@@ -157,8 +157,48 @@ func (p *Platform) builderApplyChangeTool(req runtime.Request) types.Tool {
 		return string(raw), err
 	}}
 }
+
+// checkKinds are the kinds of check a builder tool is told it may write.
+var checkKinds = []string{string(evals.Contains), string(evals.NotContains), string(evals.Matches), string(evals.Equals), string(evals.Within)}
+
+// checksParam declares a list of checks: an array of {kind, value}.
+func checksParam(desc string) types.PropertyDef {
+	return types.PropertyDef{
+		Type:        types.SchemaArray,
+		Description: desc,
+		Items: &types.PropertyDef{
+			Type:     types.SchemaObject,
+			Required: []string{"kind", "value"},
+			Properties: map[string]types.PropertyDef{
+				"kind":  {Type: types.SchemaString, Enum: checkKinds, Description: "contains and not_contains test for the value in the answer, ignoring case. matches reads the value as a regular expression. equals compares the whole answer. within_ms passes when the run ended within the value, in milliseconds"},
+				"value": {Type: types.SchemaString, Description: "What the kind tests the answer against"},
+			},
+		},
+	}
+}
+
+// recordEvalParams is what add_recorded_eval_case takes.
+func recordEvalParams() types.ParameterSchema {
+	params := schema([]string{"suite", "run", "case", "checks"}, map[string]string{"suite": "Existing suite name", "run": "Readable source run id", "case": "Unique case id"})
+	params.Properties["checks"] = checksParam(fmt.Sprintf("1 to %d deterministic checks. Every one must pass", evals.MaxChecks))
+	return params
+}
+
+// checksArg is the checks a recorded case is added with.
+func checksArg(args map[string]any) ([]evals.Check, error) {
+	raw, err := jsonArg(args, "checks", types.SchemaArray)
+	if err != nil {
+		return nil, err
+	}
+	var checks []evals.Check
+	if err := json.Unmarshal([]byte(raw), &checks); err != nil {
+		return nil, err
+	}
+	return checks, nil
+}
+
 func (p *Platform) builderRecordEvalTool(req runtime.Request) types.Tool {
-	return &types.ToolFunc{Def: types.ToolDef{Name: ToolRecordEval, Description: "Add one real session input and its recorded tool outcomes to a suite, with explicit deterministic checks. Replay never calls the live tools.", Parameters: schema([]string{"suite", "run", "case", "checks"}, map[string]string{"suite": "Existing suite name", "run": "Readable source run id", "case": "Unique case id", "checks": "JSON array of deterministic checks"})}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
+	return &types.ToolFunc{Def: types.ToolDef{Name: ToolRecordEval, Description: "Add one real session input and its recorded tool outcomes to a suite, with explicit deterministic checks. Replay never calls the live tools.", Parameters: recordEvalParams()}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
 		suite, err := p.Evals.Get(req.Tenant, arg(args, "suite"))
 		if err != nil {
 			return "", err
@@ -166,8 +206,8 @@ func (p *Platform) builderRecordEvalTool(req runtime.Request) types.Tool {
 		if _, err = p.builderTarget(ctx, req, suite.Subject); err != nil {
 			return "", err
 		}
-		var checks []evals.Check
-		if err = json.Unmarshal([]byte(arg(args, "checks")), &checks); err != nil {
+		checks, err := checksArg(args)
+		if err != nil {
 			return "", err
 		}
 		// Cases are retained for the suite's audience, which can be broader

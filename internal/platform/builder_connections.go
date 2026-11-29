@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/urmzd/humagen/pkg/auth"
@@ -86,8 +87,39 @@ func sharedPromptApproval(prompt func(ApprovalCall) string) ToolApproval {
 func workspacePromptPrompt(ApprovalCall) string {
 	return "Apply these shared instructions after every agent's sampled evals pass?"
 }
+
+// promptsConfigParams is what the shared prompt tools take: the whole
+// prompts config, as the object it is.
+func promptsConfigParams() types.ParameterSchema {
+	return types.ParameterSchema{Type: types.SchemaObject, Required: []string{"config"}, Properties: map[string]types.PropertyDef{
+		"config": {
+			Type:        types.SchemaObject,
+			Description: "The full prompts config. It replaces the one in use, so give every field that is to stay",
+			Properties: map[string]types.PropertyDef{
+				"platform":          {Type: types.SchemaString, Description: fmt.Sprintf("Platform instructions, at most %d characters. Leave out to use the shipped ones", prompts.MaxLayerChars)},
+				"workspace":         {Type: types.SchemaString, Description: fmt.Sprintf("Workspace instructions, at most %d characters", prompts.MaxLayerChars)},
+				"slack_word_budget": {Type: types.SchemaInteger, Description: "The most words an answer in Slack may hold, 1 to 2000. Leave out for the default"},
+			},
+		},
+	}}
+}
+
+// promptsConfigArg is the shared instructions a prompt tool is given, with
+// no field the config does not have.
+func promptsConfigArg(args map[string]any) (prompts.Config, error) {
+	var cfg prompts.Config
+	raw, err := jsonArg(args, "config", types.SchemaObject)
+	if err != nil {
+		return cfg, err
+	}
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.DisallowUnknownFields()
+	err = dec.Decode(&cfg)
+	return cfg, err
+}
+
 func (p *Platform) builderWorkspacePromptTool(req runtime.Request) types.Tool {
-	return &types.ToolFunc{Def: types.ToolDef{Name: ToolWorkspacePrompt, Description: "Change versioned shared instructions after administrator approval and sampled eval gates. Provide the full prompts config as JSON. Existing runs retain their pinned versions.", Parameters: schema([]string{"config"}, map[string]string{"config": "JSON with platform,workspace,slack_word_budget"})}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
+	return &types.ToolFunc{Def: types.ToolDef{Name: ToolWorkspacePrompt, Description: "Change versioned shared instructions after administrator approval and sampled eval gates. Give the full prompts config as an object. Existing runs retain their pinned versions.", Parameters: promptsConfigParams()}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
 		who, err := p.builderPerson(req)
 		if err != nil {
 			return "", err
@@ -95,10 +127,8 @@ func (p *Platform) builderWorkspacePromptTool(req runtime.Request) types.Tool {
 		if !who.Can(auth.AgentsWrite) {
 			return "", auth.ErrForbidden
 		}
-		var cfg prompts.Config
-		dec := json.NewDecoder(strings.NewReader(arg(args, "config")))
-		dec.DisallowUnknownFields()
-		if err = dec.Decode(&cfg); err != nil {
+		cfg, err := promptsConfigArg(args)
+		if err != nil {
 			return "", err
 		}
 		settings := p.Settings(req.Tenant)

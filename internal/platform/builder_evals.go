@@ -86,16 +86,64 @@ func (p *Platform) builderLifecycleTool(req runtime.Request, retire bool) types.
 	}}
 }
 
+// writeEvalParams is what write_eval_suite takes: the suite, as the object
+// it is. Every nested object names its properties and every array its
+// items, which Google requires of a tool's schema.
+func writeEvalParams() types.ParameterSchema {
+	text := func(desc string) types.PropertyDef {
+		return types.PropertyDef{Type: types.SchemaString, Description: desc}
+	}
+	return types.ParameterSchema{Type: types.SchemaObject, Required: []string{"suite"}, Properties: map[string]types.PropertyDef{
+		"suite": {
+			Type:        types.SchemaObject,
+			Description: "The whole suite. Saving a name that exists replaces that suite",
+			Required:    []string{"name", "target", "subject", "cases"},
+			Properties: map[string]types.PropertyDef{
+				"name":        text("Suite name: lowercase letters, digits and dashes"),
+				"description": text("One line on what the suite covers"),
+				"target":      {Type: types.SchemaString, Enum: []string{string(evals.Agent)}, Description: "What the suite tests. The builder writes agent suites"},
+				"subject":     text("The name of the agent the suite tests"),
+				"cases": {
+					Type:        types.SchemaArray,
+					Description: fmt.Sprintf("1 to %d cases", evals.MaxCases),
+					Items: &types.PropertyDef{
+						Type:     types.SchemaObject,
+						Required: []string{"id", "input", "checks"},
+						Properties: map[string]types.PropertyDef{
+							"id":     text("An id no other case in the suite has"),
+							"input":  text("The request sent to the agent"),
+							"checks": checksParam(fmt.Sprintf("1 to %d deterministic checks on the answer. Every one must pass", evals.MaxChecks)),
+						},
+					},
+				},
+				"pass_rate":     {Type: types.SchemaNumber, Description: "The share of cases, 0 to 100, that must pass. Leave out to require every case"},
+				"every_seconds": {Type: types.SchemaInteger, Description: "Run the suite on a schedule, every 3600 to 2592000 seconds. Leave out for no schedule"},
+			},
+		},
+	}}
+}
+
+// suiteArg is the suite write_eval_suite is given, of at most 128000 bytes
+// and with no field a suite does not have.
+func suiteArg(args map[string]any) (evals.Suite, error) {
+	var suite evals.Suite
+	raw, err := jsonArg(args, "suite", types.SchemaObject)
+	if err != nil {
+		return suite, err
+	}
+	if len(raw) > 128000 {
+		return suite, evals.ErrInvalid
+	}
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	err = decoder.Decode(&suite)
+	return suite, err
+}
+
 func (p *Platform) builderWriteEvalTool(req runtime.Request) types.Tool {
-	return &types.ToolFunc{Def: types.ToolDef{Name: ToolWriteEval, Description: "Save a deterministic eval suite after approval. A later agent revision must pass it without regressing. Provide a suite as JSON with name, target=agent, subject, and cases (id, input, checks).", Parameters: schema([]string{"suite"}, map[string]string{"suite": "Suite JSON"})}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
-		var suite evals.Suite
-		raw := arg(args, "suite")
-		if len(raw) > 128000 {
-			return "", evals.ErrInvalid
-		}
-		decoder := json.NewDecoder(strings.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&suite); err != nil {
+	return &types.ToolFunc{Def: types.ToolDef{Name: ToolWriteEval, Description: "Save a deterministic eval suite after approval. A later agent revision must pass it without regressing. Give the suite as an object with its name, target (agent), subject, and cases, each with an id, an input and checks.", Parameters: writeEvalParams()}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
+		suite, err := suiteArg(args)
+		if err != nil {
 			return "", err
 		}
 		if suite.Target != evals.Agent {

@@ -205,7 +205,7 @@ func (p *Platform) applySharedPromptChange(ctx context.Context, tenant, id, reas
 }
 
 func (p *Platform) builderPreviewWorkspacePromptTool(req runtime.Request) types.Tool {
-	return &types.ToolFunc{Def: types.ToolDef{Name: ToolPreviewWorkspacePrompt, Description: "Preview shared instructions and every agent suite's sampled scores. A regression requires a separate administrator's explicit approval and override reason before applying the card.", Parameters: schema([]string{"config"}, map[string]string{"config": "Full JSON prompts config with platform,workspace,slack_word_budget"})}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
+	return &types.ToolFunc{Def: types.ToolDef{Name: ToolPreviewWorkspacePrompt, Description: "Preview shared instructions and every agent suite's sampled scores. A regression requires a separate administrator's explicit approval and override reason before applying the card.", Parameters: promptsConfigParams()}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
 		who, err := p.builderPerson(req)
 		if err != nil {
 			return "", err
@@ -213,10 +213,8 @@ func (p *Platform) builderPreviewWorkspacePromptTool(req runtime.Request) types.
 		if !who.Can(auth.AgentsWrite) || !who.Can(auth.EvalsRead) {
 			return "", auth.ErrForbidden
 		}
-		var config prompts.Config
-		dec := json.NewDecoder(strings.NewReader(arg(args, "config")))
-		dec.DisallowUnknownFields()
-		if err = dec.Decode(&config); err != nil {
+		config, err := promptsConfigArg(args)
+		if err != nil {
 			return "", err
 		}
 		before, err := p.settings.get(req.Tenant)

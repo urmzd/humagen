@@ -227,6 +227,48 @@ func TestAnArtifactIsReadInPages(t *testing.T) {
 	}
 }
 
+// A publish takes its edits as the array of replacements the tool declares,
+// and an empty array is no edits.
+func TestAPublishTakesItsEditsAsAnArray(t *testing.T) {
+	p, turn := artifactBench(t)
+	req := turn("api-author", "Field", "ada")
+	first := publishedFile(t, p, req, "plan.md", "Refunds fell. Costs fell.", nil)
+
+	out, reported, err := p.UseTool(t.Context(), req, platform.ToolPublish, map[string]any{
+		"to": "artifact:" + first.ID, "edits": []any{map[string]any{"old": "Costs fell", "new": "Costs held"}, map[string]any{"old": "Refunds fell", "new": "Refunds doubled"}},
+	})
+	if err != nil || !strings.Contains(out, "version 2") {
+		t.Fatalf("an edit given as an array = %q, %v", out, err)
+	}
+	var second artifacts.Artifact
+	if err := json.Unmarshal(reported[0].Data, &second); err != nil {
+		t.Fatal(err)
+	}
+	if _, body, err := p.OpenArtifact(t.Context(), admin, second.ID); err != nil || string(body) != "Refunds doubled. Costs held." {
+		t.Fatalf("the edited version reads %q, %v", body, err)
+	}
+	// An empty array beside a path is a publish of the path.
+	third := publishedFile(t, p, req, "draft.md", "Refunds rose.", map[string]any{"to": "artifact:" + second.ID, "edits": []any{}})
+	if third.Version != 3 {
+		t.Fatalf("a publish with an empty array of edits made version %d", third.Version)
+	}
+	// The bounds hold for an array as for a string.
+	many := make([]any, platform.MaxArtifactEdits+1)
+	for i := range many {
+		many[i] = map[string]any{"old": "Refunds", "new": "Returns"}
+	}
+	for why, edits := range map[string]any{
+		"too many edits":        many,
+		"old text not there":    []any{map[string]any{"old": "Profits", "new": "Losses"}},
+		"an edit not an object": []any{"Refunds -> Returns"},
+		"edits not an array":    map[string]any{"old": "Refunds", "new": "Returns"},
+	} {
+		if _, err := use(t, p, req, platform.ToolPublish, map[string]any{"to": "artifact:" + third.ID, "edits": edits}); err == nil {
+			t.Fatalf("%s was published", why)
+		}
+	}
+}
+
 // A publish aimed at an artifact makes its next version only while the
 // version named is the latest. A stale one is refused and names the latest,
 // and edits change the text of the version they follow, all or none.
@@ -458,7 +500,7 @@ grant poster to subject "ada"`)
 
 	// The next turn revises the summary with edits, then tries the same
 	// revision again from the version it no longer is.
-	edit := map[string]any{"to": "artifact:" + summary.ID, "edits": `[{"old": "March", "new": "April"}]`}
+	edit := map[string]any{"to": "artifact:" + summary.ID, "edits": []any{map[string]any{"old": "March", "new": "April"}}}
 	c.says["writer"] = [][]saigetypes.Delta{
 		agenttest.ToolCallResponse("revise", platform.ToolPublish, edit),
 		agenttest.ToolCallResponse("stale", platform.ToolPublish, edit),

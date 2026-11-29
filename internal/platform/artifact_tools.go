@@ -338,13 +338,24 @@ type artifactEdit struct {
 	New string `json:"new"`
 }
 
+// editsArg is the publish tool's edits as JSON text, or "" for none. A model
+// that has no edits may send an empty array beside a path, so an empty
+// array is none.
+func editsArg(args map[string]any) (string, error) {
+	raw, err := jsonArg(args, "edits", saigetypes.SchemaArray)
+	if _, text := args["edits"].(string); !text && raw == "[]" {
+		return "", err
+	}
+	return raw, err
+}
+
 // applyEdits applies replacements in order, all or none. Each old text must
 // be in the content exactly once when its turn comes, so an edit never lands
 // somewhere the publisher did not mean.
 func applyEdits(text, raw string) (string, error) {
 	var edits []artifactEdit
 	if len(raw) > MaxFileBytes || json.Unmarshal([]byte(raw), &edits) != nil {
-		return "", fmt.Errorf("%w: edits is a JSON array of {\"old\": ..., \"new\": ...}", ErrSandbox)
+		return "", fmt.Errorf("%w: edits is an array of {\"old\": ..., \"new\": ...}", ErrSandbox)
 	}
 	if len(edits) == 0 || len(edits) > MaxArtifactEdits {
 		return "", fmt.Errorf("%w: edits holds 1 to %d replacements", ErrSandbox, MaxArtifactEdits)

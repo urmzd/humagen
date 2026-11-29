@@ -211,7 +211,7 @@ before it publishes again. The check and the write are one transaction in
 `pkg/artifacts` (`PublishAfter`), so of many replicas that read the same
 latest version, one publishes and the rest are refused.
 
-With `to=artifact:<id>`, `edits` may take the place of `path`: a JSON array of
+With `to=artifact:<id>`, `edits` may take the place of `path`: an array of
 up to 32 `{"old", "new"}` replacements, applied in order to the text of the
 version named. Each `old` must be in the text exactly once. All apply, or
 nothing is published. Edits change text artifacts only.
