@@ -287,6 +287,8 @@ export const defaultCopy = {
     changes: "Changes",
     modes: "File view",
     download: "Download Draft",
+    /** A file that is not text, such as a document: there is no draft, only the file. */
+    downloadFile: "Download File",
     ask: "Ask Agent",
     publish: "Save as Artifact",
     publishHint:
@@ -5473,6 +5475,9 @@ export const defaultCopy = {
     more: "Show More Lines",
     truncated: "The comparison is cut here.",
     edit: "Edit File",
+    /** A file with no text to compare: its preview in the Workspace pane, and the file itself. */
+    open: "Open File",
+    download: "Download File",
     restore: "Restore Earlier Text",
     remove: "Delete File",
     confirmRestore: (path: string) => `Put ${path} back to its text before the last change?`,

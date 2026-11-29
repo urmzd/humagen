@@ -20,15 +20,19 @@ import { Input } from "@humagen/render-web/ui/input";
 import { ChangeReview, CodeEditor, FileBrowser, Inspector } from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "./api.ts";
+import { FileBody } from "./Deliverables.tsx";
 import { recordFileDelete, recordFileSave } from "./fileActivity.ts";
 import type { ConversationView } from "./route.ts";
 import {
+  documentType,
   MAX_WORKSPACE_FILE_BYTES,
+  notText,
   staticWorkspaceHTML,
   validWorkspacePath,
   type WorkspaceFileContent,
   type WorkspaceFileList,
   workspaceFiles,
+  workspaceFileUrl,
 } from "./workspace-files.ts";
 import { workspaceReviewPrompt } from "./workspace-review.ts";
 
@@ -70,6 +74,41 @@ function Preview({ path, content }: { path: string; content: string }) {
   );
 }
 
+/**
+ * A working file that is not text: a document or a picture an agent wrote.
+ * It is drawn by the previewer an artifact is drawn by, and can be downloaded.
+ * There is nothing to edit, so it has no draft.
+ */
+function Document({ thread, path }: { thread: string; path: string }) {
+  const [slide, setSlide] = useState(0);
+  const title = path.split("/").at(-1) || path;
+  const content = workspaceFileUrl(thread, path);
+  return (
+    <div className="flex min-w-0 flex-col" data-slot="workspace-document">
+      <div className="min-w-0 p-3">
+        <FileBody
+          file={{
+            title,
+            mime: documentType(path) ?? "application/octet-stream",
+            content,
+            inline: workspaceFileUrl(thread, path, true),
+          }}
+          slide={slide}
+          onSlide={setSlide}
+        />
+      </div>
+      <div className="flex flex-wrap gap-1 border-t border-aui-border p-2">
+        <Button asChild variant="ghost" size="sm">
+          <a href={content} download={title}>
+            <DownloadIcon size={14} />
+            {words.downloadFile}
+          </a>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** The host owns saved bytes and identity; the editor and review only emit actions. */
 export function WorkspaceFiles({
   thread,
@@ -93,6 +132,8 @@ export function WorkspaceFiles({
 }) {
   const [listing, setListing] = useState<WorkspaceFileList | null>(null);
   const [tabs, setTabs] = useState<Record<string, Draft>>({});
+  // The paths whose bytes are not text. They are previewed, never edited.
+  const [documents, setDocuments] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState(view.file ?? "");
   const [filter, setFilter] = useState("");
   const [newPath, setNewPath] = useState("");
@@ -189,7 +230,9 @@ export function WorkspaceFiles({
           );
       })
       .catch((error) => {
-        if (current) failed(error);
+        if (!current) return;
+        if (notText(error)) setDocuments((known) => new Set(known).add(path));
+        else failed(error);
       })
       .finally(() => {
         if (current) setLoadingPath("");
@@ -555,6 +598,12 @@ export function WorkspaceFiles({
         >
           {loadingPath && loadingPath === path ? (
             <output className="p-3 text-aui-xs text-aui-muted">{words.loading}</output>
+          ) : documents.has(path) ? (
+            <Document
+              key={`${path}:${listing?.files.find((file) => file.path === path)?.revision ?? ""}`}
+              thread={thread}
+              path={path}
+            />
           ) : draft ? (
             <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center justify-between gap-1 border-b border-aui-border p-2">

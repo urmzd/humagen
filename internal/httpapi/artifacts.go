@@ -95,23 +95,30 @@ func (s *Server) artifactContent(w http.ResponseWriter, r *http.Request, who aut
 		return
 	}
 	a = s.P.ShownArtifact(who.Tenant, a)
+	serveBytes(w, a.Title, a.Mime, a.SHA256, body, r.URL.Query().Get("inline") == "1")
+}
+
+// serveBytes writes a file a person or an agent made: a download as
+// application/octet-stream, unless inline is asked for and what the bytes
+// were found to be is one of inlineTypes. The ETag is the bytes' SHA-256.
+func serveBytes(w http.ResponseWriter, name, found, sha string, body []byte, inline bool) {
 	h := w.Header()
 	disposition, served := "attachment", "application/octet-stream"
-	if r.URL.Query().Get("inline") == "1" && slices.Contains(inlineTypes, a.Mime) {
-		disposition, served = "inline", a.Mime
-		if a.Mime == "text/plain" {
+	if inline && slices.Contains(inlineTypes, found) {
+		disposition, served = "inline", found
+		if found == "text/plain" {
 			served = "text/plain; charset=utf-8"
 		}
 	}
 	h.Set("Content-Type", served)
-	h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": a.Title}))
+	h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
 	// The browser must take the type as given, and whatever it does with the
 	// bytes it does with no script, no network and no access to this origin.
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cache-Control", "private, no-store")
-	h.Set("ETag", `"`+a.SHA256+`"`)
+	h.Set("ETag", `"`+sha+`"`)
 	h.Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)

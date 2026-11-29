@@ -5,6 +5,8 @@ import { Markdown } from "@humagen/primitives";
 import { MarkdownHeadingContext, WebSurface } from "@humagen/render-web";
 import { Inspector } from "@humagen/web";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { DOMParser as XMLParser } from "@xmldom/xmldom";
+import { strToU8, zipSync } from "fflate";
 import { StrictMode, useState } from "react";
 import { stubFetch } from "./dom.ts";
 import type { ConversationView } from "./route.ts";
@@ -377,6 +379,69 @@ test("work starting after the file opens pauses saves without inventing a stale 
     (screen.getAllByRole("button", { name: /^Save/ })[0] as HTMLButtonElement).disabled,
     true,
   );
+});
+
+const notText = () =>
+  new Response(JSON.stringify({ error: "sandbox: this binary file cannot be edited as text" }), {
+    status: 400,
+  });
+
+test("a document an agent wrote opens on its preview, with the file to download", async (t) => {
+  // Office XML is read by namespace, which this DOM's own parser does not keep.
+  const parser = globalThis.DOMParser;
+  globalThis.DOMParser = XMLParser as unknown as typeof DOMParser;
+  t.after(() => {
+    globalThis.DOMParser = parser;
+  });
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const docx = zipSync({
+    "word/document.xml": strToU8(
+      `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Quarterly plan</w:t></w:r></w:p><w:p><w:r><w:t>Revenue rose 4%.</w:t></w:r></w:p></w:body></w:document>`,
+    ),
+  });
+  const network = setup({
+    [`GET ${base}`]: () => ({
+      files: [{ path: "reports/plan.docx", size: docx.length, revision: "d".repeat(64) }],
+      writable: true,
+      retention_days: 7,
+    }),
+    [`GET ${base}/content`]: notText,
+    [`GET ${base}/raw`]: (_body, query) => {
+      assert.equal(query.get("path"), "reports/plan.docx");
+      return new Response(docx);
+    },
+  });
+  render(<Harness initial={{ file: "reports/plan.docx" }} />);
+  // The previewer an artifact is drawn by, not a second one and not an error.
+  assert.ok(await screen.findByText("Quarterly plan"));
+  assert.ok(screen.getByText("Revenue rose 4%."));
+  assert.ok(!screen.queryByRole("alert"));
+  const download = screen.getByRole("link", { name: words.downloadFile });
+  assert.equal(download.getAttribute("href"), `${base}/raw?path=reports%2Fplan.docx`);
+  assert.equal(download.getAttribute("download"), "plan.docx");
+  // There is no text, so nothing to edit, save or publish from a draft.
+  assert.ok(!screen.queryByRole("textbox", { name: "Edit reports/plan.docx" }));
+  assert.ok(!screen.queryByRole("button", { name: /^Save/ }));
+  assert.equal(
+    network.seen.some((request) => request.method !== "GET"),
+    false,
+  );
+});
+
+test("a file that is not text and has no preview says to download it", async () => {
+  setup({
+    [`GET ${base}`]: () => ({
+      files: [{ path: "model.bin", size: 2, revision: "b".repeat(64) }],
+      writable: true,
+      retention_days: 7,
+    }),
+    [`GET ${base}/content`]: notText,
+    [`GET ${base}/raw`]: () => new Response(new Uint8Array([0, 255])),
+  });
+  render(<Harness initial={{ file: "model.bin" }} />);
+  assert.ok(await screen.findByText("Download this file to open it in its native application."));
+  assert.ok(screen.getByRole("link", { name: words.downloadFile }));
+  assert.ok(!screen.queryByRole("alert"));
 });
 
 test("binary file import is refused before any file is saved", async () => {

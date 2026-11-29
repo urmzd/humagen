@@ -941,11 +941,12 @@ func sweepGetsOf(t *testing.T, f *fixture, outsider string, h hidden) {
 		// allow list holds the hidden agent.
 		if open, ok := h.openPath(op.path); ok {
 			openQuery := query
-			if op.path == "/api/threads/{id}/files/content" {
+			workspaceRead := op.path == "/api/threads/{id}/files/content" || op.path == "/api/threads/{id}/files/raw"
+			if workspaceRead {
 				openQuery = url.Values{"path": {"public.txt"}}
 			}
 			code, body := get(t, f, outsider, withQuery(open, openQuery))
-			if op.path == "/api/threads/{id}/files/content" && code != http.StatusOK {
+			if workspaceRead && code != http.StatusOK {
 				t.Errorf("public workspace file = %d %s", code, body)
 			}
 			if code >= 500 {

@@ -229,27 +229,7 @@ func (p *Platform) workspaceSnapshot(ctx context.Context, tenant, id string) ([]
 }
 
 func (p *Platform) WorkspaceFile(ctx context.Context, who auth.Principal, id, name string) (WorkspaceFileContent, error) {
-	if !who.Can(auth.RunsRead) {
-		return WorkspaceFileContent{}, auth.ErrForbidden
-	}
-	mu := p.moves.of(who.Tenant, id)
-	mu.RLock()
-	defer mu.RUnlock()
-	if _, err := p.workspaceThread(who, id); err != nil {
-		return WorkspaceFileContent{}, err
-	}
-	p.workspaceMu.Lock()
-	defer p.workspaceMu.Unlock()
-	root, err := p.openSandbox(who.Tenant, id)
-	if err != nil {
-		return WorkspaceFileContent{}, err
-	}
-	defer func() { _ = root.Close() }()
-	clean, err := workspacePath(root, name)
-	if err != nil {
-		return WorkspaceFileContent{}, err
-	}
-	data, err := (rootArea{root}).read(ctx, clean)
+	clean, data, err := p.readWorkspace(ctx, who, id, name)
 	if err != nil {
 		return WorkspaceFileContent{}, err
 	}
@@ -257,6 +237,54 @@ func (p *Platform) WorkspaceFile(ctx context.Context, who auth.Principal, id, na
 		return WorkspaceFileContent{}, fmt.Errorf("%w: this binary file cannot be edited as text", ErrSandbox)
 	}
 	return WorkspaceFileContent{Path: clean, Content: string(data), Revision: fileRevision(data)}, nil
+}
+
+// WorkspaceFileBytes is a working file as it is kept, text or not, with what
+// its bytes were found to be. It is how a person takes a file an agent wrote
+// that cannot be read as text, such as a document or a picture.
+type WorkspaceFileBytes struct {
+	Path     string
+	Mime     string
+	Revision string
+	Data     []byte
+}
+
+func (p *Platform) WorkspaceFileBytes(ctx context.Context, who auth.Principal, id, name string) (WorkspaceFileBytes, error) {
+	clean, data, err := p.readWorkspace(ctx, who, id, name)
+	if err != nil {
+		return WorkspaceFileBytes{}, err
+	}
+	return WorkspaceFileBytes{Path: clean, Mime: sniff(clean, data), Revision: fileRevision(data), Data: data}, nil
+}
+
+// readWorkspace reads one working file for a reader who may see the
+// conversation. It follows no link, inside the files or out of them.
+func (p *Platform) readWorkspace(ctx context.Context, who auth.Principal, id, name string) (string, []byte, error) {
+	if !who.Can(auth.RunsRead) {
+		return "", nil, auth.ErrForbidden
+	}
+	mu := p.moves.of(who.Tenant, id)
+	mu.RLock()
+	defer mu.RUnlock()
+	if _, err := p.workspaceThread(who, id); err != nil {
+		return "", nil, err
+	}
+	p.workspaceMu.Lock()
+	defer p.workspaceMu.Unlock()
+	root, err := p.openSandbox(who.Tenant, id)
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() { _ = root.Close() }()
+	clean, err := workspacePath(root, name)
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := (rootArea{root}).read(ctx, clean)
+	if err != nil {
+		return "", nil, err
+	}
+	return clean, data, nil
 }
 
 // changeWorkspace holds the same admission lock that starts runs, and the

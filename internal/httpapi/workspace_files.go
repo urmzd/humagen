@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"path"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -13,6 +14,7 @@ func (s *Server) workspaceFileRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/threads/{id}/memory", s.authed(auth.RunsRead, s.seenThread(s.conversationMemory)))
 	mux.HandleFunc("GET /api/threads/{id}/files", s.authed(auth.RunsRead, s.seenThread(s.workspaceFiles)))
 	mux.HandleFunc("GET /api/threads/{id}/files/content", s.authed(auth.RunsRead, s.seenThread(s.workspaceFile)))
+	mux.HandleFunc("GET /api/threads/{id}/files/raw", s.authed(auth.RunsRead, s.seenThread(s.workspaceFileBytes)))
 	mux.HandleFunc("PUT /api/threads/{id}/files/content", s.authed(auth.RunsWrite, s.seenThread(s.writeWorkspaceFile)))
 	mux.HandleFunc("DELETE /api/threads/{id}/files/content", s.authed(auth.RunsWrite, s.seenThread(s.deleteWorkspaceFile)))
 	mux.HandleFunc("POST /api/threads/{id}/files/publish", s.authed(auth.ArtifactsWrite, s.seenThread(s.publishWorkspaceFile)))
@@ -71,6 +73,18 @@ func (s *Server) workspaceFile(w http.ResponseWriter, r *http.Request, who auth.
 		return
 	}
 	ok(w, http.StatusOK, out)
+}
+
+// workspaceFileBytes serves a working file as it is kept, text or not, under
+// the rules a published file is served by: a download unless an inert type
+// is asked for inline, and never in a form a browser would run.
+func (s *Server) workspaceFileBytes(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	file, err := s.P.WorkspaceFileBytes(r.Context(), who, r.PathValue("id"), r.URL.Query().Get("path"))
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	serveBytes(w, path.Base(file.Path), file.Mime, file.Revision, file.Data, r.URL.Query().Get("inline") == "1")
 }
 
 func (s *Server) writeWorkspaceFile(w http.ResponseWriter, r *http.Request, who auth.Principal) {

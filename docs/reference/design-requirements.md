@@ -2919,7 +2919,7 @@ step still running, a browser that cannot be reached (502), a policy refusal
 Changes tab (`WorkbenchChanges.tsx`, `workbenchChanges.ts`): implemented. It
 lists the files the session's runs wrote or removed in its working files, from
 what each run recorded (`GET /api/threads/{id}/sandboxes`) and the files as they
-are now (`GET /api/threads/{id}/files`); no route was added. A file opens at
+are now (`GET /api/threads/{id}/files`). A file opens at
 `?bench=changes&benchRef=<path>` on its comparison: old and new line numbers, a
 plus or minus sign and a tint on each changed line, three unchanged lines around
 a change and longer runs folded to one row, 300 rows at a time. The platform
@@ -2927,7 +2927,13 @@ keeps no copy of a file from before a write, so the text before is the one an
 earlier `file_write` of the same session wrote (Last Change), and otherwise
 nothing, in which case the whole file is drawn as added and the tab says so. A
 file over 256 KB is read only on request, a binary file says so with its size,
-and a comparison past the bound of `compareText` says why. Where the files are
+and a comparison past the bound of `compareText` says why. A file that is there
+with no text drawn, binary or large, offers Download File, its bytes from
+`GET /api/threads/{id}/files/raw`; when it is a document or a picture the
+console previews (`.docx`, `.pptx`, `.xlsx`, `.pdf`, PNG, JPEG, GIF, WebP) it
+also offers Open File, to the file's address in the Workspace pane, where Files
+draws it with the previewer an artifact is drawn by. A removed file offers
+neither. Where the files are
 writable the reader can delete a file, or put it back to its earlier text when
 that text's hash is one a run recorded leaving there; both ask first, write at
 the revision read, and are recorded as `changes`. Edit File opens the Workspace
@@ -2935,13 +2941,19 @@ pane's editor, whose saves and deletes are recorded as `files`
 (`fileActivity.ts`), one record per file against its text before the first
 unsent save. Not built: keeping a change (nothing on the server would hold it),
 comparisons of edits made by fragments or patches, and restoring a file a run
-or a person removed. Evidence: `workbench-changes.dom.test.tsx`; seen in Chrome
+or a person removed. Evidence: `workbench-changes.dom.test.tsx`,
+`workspace-files.dom.test.tsx`, `TestWorkspaceFileRoutesSavePublishAndConfine`; seen in Chrome
 against a local server with a stand-in model at 1280x800 and 390x844, light and
 dark: the list, a comparison, the whole file, a large file before and after it
 is compared, a binary file, the empty state, both confirmations, a removed file,
 and the list above the composer after a restore, a delete and a save in the
 editor, and the pane filling the page. Not seen: a refused write and a file
-that cannot be read.
+that cannot be read. Seen again on 2026-11-28 against a local server with real
+models, at the same sizes and themes: a document an agent wrote with Open File
+and Download File, its preview in Files, a deck and a picture previewed there,
+a file with no preview with Download File alone, a large picture, and a removed
+deck with neither. A PDF's frame stayed blocked in headless Chrome, in Files and
+for the same PDF saved as an artifact; Download File gave the PDF.
 
 #### Side Chat tab (removed)
 

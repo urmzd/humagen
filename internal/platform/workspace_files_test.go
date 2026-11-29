@@ -67,6 +67,18 @@ func TestWorkspaceFileRevisionsPreventConcurrentLostEdits(t *testing.T) {
 	if _, err := p.WorkspaceFile(t.Context(), operator, th.ID, "binary.bin"); !errors.Is(err, platform.ErrSandbox) {
 		t.Fatalf("binary text read: %v", err)
 	}
+	// The bytes of a file that is not text are still given whole, to a reader
+	// of the conversation, and no link is followed to reach them.
+	if raw, err := p.WorkspaceFileBytes(t.Context(), operator, th.ID, "binary.bin"); err != nil || string(raw.Data) != "\x00\xff" || raw.Path != "binary.bin" || raw.Mime != "application/octet-stream" || len(raw.Revision) != 64 {
+		t.Fatalf("binary bytes: %+v %v", raw, err)
+	}
+	if _, err := p.WorkspaceFileBytes(t.Context(), operator, th.ID, "link/scratch.md"); !errors.Is(err, platform.ErrSandbox) {
+		t.Fatalf("internal symlink followed for bytes: %v", err)
+	}
+	outsider := auth.Principal{Subject: "vi", Tenant: tenant, Kind: auth.User, Roles: []auth.Role{auth.Operator}}
+	if _, err := p.WorkspaceFileBytes(t.Context(), outsider, th.ID, "binary.bin"); !errors.Is(err, threads.ErrNotFound) {
+		t.Fatalf("a private conversation's bytes for someone outside it: %v", err)
+	}
 	if _, err := p.ArchiveThread(operator, th.ID, false); err != nil {
 		t.Fatal(err)
 	}

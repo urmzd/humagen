@@ -167,13 +167,37 @@ function SlideView({
   );
 }
 
+/**
+ * What a preview is drawn from: a saved artifact, or a working file. The one
+ * previewer draws both, so a document reads the same wherever it is opened.
+ */
+export interface Previewed {
+  title: string;
+  mime: string;
+  description?: string;
+  /** An artifact's version. A working file has none. */
+  version?: number;
+  /** Where the bytes are, as a download. */
+  content: string;
+  /** Where the bytes are shown from, when their type is safe to show. */
+  inline: string;
+}
+const previewed = (file: Stored): Previewed => ({
+  title: file.title,
+  mime: file.mime,
+  description: file.description,
+  version: file.version,
+  content: contentUrl(file.id),
+  inline: contentUrl(file.id, true),
+});
+
 export function NativePreview({
   file,
   preview,
   slide,
   onSlide,
 }: {
-  file: Stored;
+  file: Previewed;
   preview: FilePreview;
   slide: number;
   onSlide: (slide: number) => void;
@@ -272,7 +296,7 @@ export function NativePreview({
           <div className="flex h-full min-h-0 flex-col gap-4">
             <header className="flex shrink-0 items-center justify-between gap-3">
               <span className="truncate text-aui-xs">
-                {file.title} v{file.version}
+                {file.version ? `${file.title} v${file.version}` : file.title}
               </span>
               <button
                 type="button"
@@ -403,7 +427,7 @@ export function NativePreview({
   if (file.mime.startsWith("image/") && file.mime !== "image/svg+xml")
     return (
       <img
-        src={contentUrl(file.id, true)}
+        src={file.inline}
         alt={file.description || file.title}
         className="max-h-[70dvh] max-w-full rounded-aui object-contain"
       />
@@ -412,7 +436,7 @@ export function NativePreview({
     return (
       <iframe
         title={file.title}
-        src={contentUrl(file.id, true)}
+        src={file.inline}
         sandbox=""
         className="h-[65dvh] w-full rounded-aui border border-aui-border"
       />
@@ -424,16 +448,17 @@ export function NativePreview({
   );
 }
 
-function FileBody({
+/** A file's preview, read from where its bytes are: its loading, its failure with Retry, then NativePreview. */
+export function FileBody({
   file,
   slide,
   onSlide,
   onSlides,
 }: {
-  file: Stored;
+  file: Previewed;
   slide: number;
   onSlide: (slide: number) => void;
-  onSlides: (count: number) => void;
+  onSlides?: (count: number) => void;
 }) {
   const [preview, setPreview] = useState<FilePreview>();
   const [problem, setProblem] = useState<string>();
@@ -446,7 +471,7 @@ function FileBody({
       setPreview({ kind: "none" });
       return () => abort.abort();
     }
-    fetch(contentUrl(file.id), { signal: abort.signal, credentials: "same-origin" })
+    fetch(file.content, { signal: abort.signal, credentials: "same-origin" })
       .then(async (response) => {
         const { previewOf, readPreviewBytes } = await import("./artifactPreview.ts");
         return previewOf(await readPreviewBytes(response), file.title, file.mime);
@@ -454,7 +479,7 @@ function FileBody({
       .then((value) => {
         if (!abort.signal.aborted) {
           setPreview(value);
-          onSlides(value.kind === "presentation" ? value.slides.length : 0);
+          onSlides?.(value.kind === "presentation" ? value.slides.length : 0);
         }
       })
       .catch((error) => {
@@ -462,7 +487,7 @@ function FileBody({
           setProblem(error instanceof Error ? error.message : words.artifactFailed);
       });
     return () => abort.abort();
-  }, [file.id, file.mime, file.title, onSlides, attempt]);
+  }, [file.content, file.mime, file.title, onSlides, attempt]);
   if (problem)
     return (
       <div className="flex flex-col gap-3">
@@ -725,7 +750,7 @@ export function Deliverables({
               {tab === "preview" ? (
                 <FileBody
                   key={`preview:${file.id}`}
-                  file={file}
+                  file={previewed(file)}
                   slide={slide}
                   onSlide={setSlide}
                   onSlides={setSlideCount}

@@ -2887,6 +2887,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/threads/{id}/files":                             {"id": workspaceID},
 		"/api/threads/{id}/files/content":                     {"id": workspaceID},
 		"/api/threads/{id}/files/publish":                     {"id": workspaceID},
+		"/api/threads/{id}/files/raw":                         {"id": workspaceID},
 		"/api/threads/{id}/sandboxes":                         {"id": workspaceID},
 		"/api/threads/{id}/sandboxes/commands":                {"id": workspaceID},
 		"/api/threads/{id}/memory":                            {"id": workspaceID},

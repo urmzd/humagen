@@ -2,6 +2,8 @@ import { defaultCopy } from "@humagen/components";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
+  DownloadIcon,
+  FileIcon,
   PencilIcon,
   RefreshIcon,
   TrashIcon,
@@ -30,8 +32,11 @@ import {
 } from "./workbenchChanges.ts";
 import {
   type ConversationSandboxes,
+  documentType,
+  notText,
   type WorkspaceFileList,
   workspaceFiles,
+  workspaceFileUrl,
 } from "./workspace-files.ts";
 
 const words = defaultCopy.workbenchChanges;
@@ -243,8 +248,7 @@ function FileChanges({
       (error: unknown) => {
         if (!live) return;
         if (error instanceof ApiError && error.status === 404) setRead({ kind: "gone" });
-        else if (error instanceof ApiError && /binary/i.test(error.message))
-          setRead({ kind: "binary" });
+        else if (notText(error)) setRead({ kind: "binary" });
         else
           setRead({
             kind: "failed",
@@ -344,6 +348,9 @@ function FileChanges({
     }
   };
 
+  // A file that is there, with no text drawn here: it is opened where a
+  // document is previewed, when it is one, and can always be downloaded.
+  const kept = !gone && (read.kind === "binary" || read.kind === "large");
   const editor = href({
     page: "conversation",
     id: thread,
@@ -439,6 +446,22 @@ function FileChanges({
                 <a href={editor} onClick={(e) => follow(e)} className={act}>
                   <PencilIcon size={16} />
                   {words.edit}
+                </a>
+              )}
+              {kept && documentType(file.path) && (
+                <a href={editor} onClick={(e) => follow(e)} className={act}>
+                  <FileIcon size={16} />
+                  {words.open}
+                </a>
+              )}
+              {kept && (
+                <a
+                  href={workspaceFileUrl(thread, file.path)}
+                  download={file.path.split("/").at(-1)}
+                  className={act}
+                >
+                  <DownloadIcon size={16} />
+                  {words.download}
                 </a>
               )}
               {writable && previous && exact && previous.text !== current && (

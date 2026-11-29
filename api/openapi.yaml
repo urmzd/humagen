@@ -6508,6 +6508,41 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "413": {$ref: "#/components/responses/TooLarge"}
         "500": {$ref: "#/components/responses/ServerError"}
+  /api/threads/{id}/files/raw:
+    get:
+      operationId: getWorkspaceFileBytes
+      tags: [threads]
+      summary: Download a conversation file's bytes
+      description: |
+        The file as it is kept, text or not: how a person takes a document or
+        a picture an agent wrote. Always an attachment served as
+        `application/octet-stream`, unless `inline=1` is asked for and the
+        bytes are one of the inert types (`text/plain`, PNG, JPEG, GIF, WebP,
+        PDF), which is then served inline with its own type. HTML and SVG are
+        never served inline. The `ETag` is the file's revision, its SHA-256.
+      x-permission: runs:read
+      parameters:
+        - {$ref: "#/components/parameters/ThreadID"}
+        - {name: path, in: query, required: true, schema: {type: string, maxLength: 240}}
+        - name: inline
+          in: query
+          description: Ask for the file's own type, inline, when it is an inert type.
+          schema: {type: string, enum: ["1"]}
+      responses:
+        "200":
+          description: The bytes.
+          headers:
+            Content-Disposition: {schema: {type: string}}
+            ETag: {schema: {type: string}}
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/threads/{id}/files/publish:
     post:
       operationId: publishWorkspaceFile

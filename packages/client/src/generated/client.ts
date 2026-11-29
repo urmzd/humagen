@@ -5767,6 +5767,39 @@ to that machine only, wherever the message is read.
     });
   }
 
+  /** The file as it is kept, text or not: how a person takes a document or
+a picture an agent wrote. Always an attachment served as
+`application/octet-stream`, unless `inline=1` is asked for and the
+bytes are one of the inert types (`text/plain`, PNG, JPEG, GIF, WebP,
+PDF), which is then served inline with its own type. HTML and SVG are
+never served inline. The `ETag` is the file's revision, its SHA-256.
+ */
+  async getWorkspaceFileBytes(id: string, path: string, inline?: "1", options?: RequestOptions): Promise<Blob> {
+    let _requestPath = "/api/threads/{id}/files/raw";
+    _requestPath = _requestPath.replace("{id}", encodeURIComponent(String(id)));
+    const _q = new URLSearchParams();
+    if (path !== undefined && path !== null) _q.set("path", String(path));
+    if (inline !== undefined && inline !== null) _q.set("inline", String(inline));
+    const _qs = _q.toString();
+    if (_qs) _requestPath += `?${_qs}`;
+    return this.request<Blob>("GET", _requestPath, {
+      ...options,
+    });
+  }
+
+  async getWorkspaceFileBytesRaw(id: string, path: string, inline?: "1", options?: RequestOptions): Promise<ApiResponse<Blob>> {
+    let _requestPath = "/api/threads/{id}/files/raw";
+    _requestPath = _requestPath.replace("{id}", encodeURIComponent(String(id)));
+    const _q = new URLSearchParams();
+    if (path !== undefined && path !== null) _q.set("path", String(path));
+    if (inline !== undefined && inline !== null) _q.set("inline", String(inline));
+    const _qs = _q.toString();
+    if (_qs) _requestPath += `?${_qs}`;
+    return this.rawRequest<Blob>("GET", _requestPath, {
+      ...options,
+    });
+  }
+
   /** Publish an immutable version of a conversation file */
   async publishWorkspaceFile(id: string, body: WorkspaceFilePublish, options?: RequestOptions): Promise<Artifact> {
     let path = "/api/threads/{id}/files/publish";

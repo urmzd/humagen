@@ -11,6 +11,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { useState } from "react";
 import { stubFetch } from "./dom.ts";
 import { recordFileDelete, recordFileSave } from "./fileActivity.ts";
+import { bytes } from "./format.ts";
 import { WorkbenchChanges } from "./WorkbenchChanges.tsx";
 import { WORKBENCH_TABS, type WorkbenchTabProps } from "./workbench.ts";
 import {
@@ -481,6 +482,94 @@ test("a binary file and a large file say so instead of being compared", async ()
   await screen.findByText(words.binary("256 KB"));
   assert.ok(!screen.queryByTestId("changes-diff"));
   assert.ok(!screen.queryByRole("link", { name: words.edit }));
+});
+
+// A session whose run wrote files that are not text, and removed one of them.
+function documents(files: { path: string; size: number }[], writable = true) {
+  const refused = () =>
+    new Response(JSON.stringify({ error: "sandbox: this binary file cannot be edited as text" }), {
+      status: 400,
+    });
+  const left = [...files, { path: "old.pptx", size: 4096 }].map((file, i) => ({
+    ...file,
+    revision: String(i).repeat(64),
+  }));
+  net = stubFetch({
+    [`GET ${base}/sandboxes`]: () => ({
+      session: { isolated: false, files: files.length, bytes: 0, retention_days: 7, writable },
+      more: false,
+      runs: [
+        {
+          run: "r1",
+          agent: "writer",
+          depth: 0,
+          status: "completed",
+          created_at: new Date(Date.now() - 120_000).toISOString(),
+          isolated: false,
+          mounts: [],
+          files: left,
+        },
+      ],
+    }),
+    // old.pptx is no longer among the files.
+    [`GET ${base}/files`]: () => ({ files: left.slice(0, -1), writable, retention_days: 7 }),
+    [`GET ${base}/files/content`]: refused,
+  });
+  return net;
+}
+
+test("a document with nothing to compare as text is opened in the Workspace pane or downloaded", async () => {
+  documents([{ path: "reports/Q3 plan.docx", size: 36864 }]);
+  render(<Tab recorded={[]} initial="reports/Q3 plan.docx" writes={[]} />);
+  // The explanation stays, and the file is one press away.
+  await screen.findByText(words.binary("36 KB"));
+  const open = screen.getByRole("link", { name: words.open });
+  assert.equal(
+    open.getAttribute("href"),
+    `/messages/${thread}?panel=files&tabs=file%253Areports%252FQ3%2520plan.docx`,
+  );
+  const download = screen.getByRole("link", { name: words.download });
+  assert.equal(download.getAttribute("href"), `${base}/files/raw?path=reports%2FQ3+plan.docx`);
+  assert.equal(download.getAttribute("download"), "Q3 plan.docx");
+  // Delete is where it was: last, after the ways to read the file.
+  const actions = [...(open.parentElement?.querySelectorAll("a, button") ?? [])].map(
+    (el) => el.textContent,
+  );
+  assert.deepEqual(actions, [words.open, words.download, words.remove]);
+  assert.ok(!screen.queryByRole("link", { name: words.edit }));
+});
+
+test("a file of a type with no preview is downloaded, and not opened", async () => {
+  documents([{ path: "build/model.bin", size: 2048 }]);
+  render(<Tab recorded={[]} initial="build/model.bin" writes={[]} />);
+  await screen.findByText(words.binary(bytes(2048)));
+  assert.equal(
+    screen.getByRole("link", { name: words.download }).getAttribute("href"),
+    `${base}/files/raw?path=build%2Fmodel.bin`,
+  );
+  assert.ok(!screen.queryByRole("link", { name: words.open }));
+  assert.ok(screen.getByRole("button", { name: words.remove }));
+});
+
+test("a document that is gone is neither opened nor downloaded", async () => {
+  const seen = documents([{ path: "report.docx", size: 36864 }]);
+  render(<Tab recorded={[]} initial="old.pptx" writes={[]} />);
+  await screen.findByText(words.gone);
+  assert.ok(!screen.queryByRole("link", { name: words.open }));
+  assert.ok(!screen.queryByRole("link", { name: words.download }));
+  assert.ok(!screen.queryByRole("button", { name: words.remove }));
+  // Nothing was asked of a file that is not there.
+  assert.ok(!seen.seen.some((r) => r.path.includes("old.pptx")));
+});
+
+test("a reader who may not change the files can still open and download a document", async () => {
+  documents([{ path: "deck.pptx", size: LARGE_FILE_BYTES + 1 }], false);
+  render(<Tab recorded={[]} initial="deck.pptx" writes={[]} />);
+  // A large document is offered before anyone asks to compare it.
+  await screen.findByText(words.large("256 KB"));
+  assert.ok(screen.getByRole("link", { name: words.open }));
+  assert.ok(screen.getByRole("link", { name: words.download }));
+  assert.ok(!screen.queryByRole("button", { name: words.remove }));
 });
 
 test("a session that changed nothing says so, with one way on", async () => {

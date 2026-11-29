@@ -356,6 +356,15 @@ a patch does not apply it or post a GitHub review. HTML previews display static
 content in an isolated frame with scripts, navigation and network access
 blocked. Markdown previews use the existing renderer.
 
+A file that is not text, such as a `.docx`, `.pptx`, `.xlsx` or `.pdf` an agent
+wrote with `file_write`, or a picture, has no editor and no draft. Files draws
+it with the previewer an artifact is drawn by and offers Download File. Its
+bytes come from `GET /api/threads/{id}/files/raw`, which checks the same
+audience and tenant, follows no link, and serves under the rules a published
+file is served by: a download as `application/octet-stream`, unless `inline=1`
+is asked for and the bytes are an inert type. A file of a type with no preview
+says to download it.
+
 Publish saves the exact selected revision through the existing artifact
 storage. **Edit a Copy** reads an immutable text artifact into a new workspace
 file. The original version remains unchanged; publishing the edited copy
