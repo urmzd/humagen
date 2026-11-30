@@ -6,8 +6,8 @@ import {
   ALERT_TITLE,
   FINDING_TITLE,
   REVIEW_TITLE,
-  STEP_LIMIT_ANSWER,
   type SessionFixtures,
+  STEP_LIMIT_ANSWER,
 } from "./session-fixtures.ts";
 import {
   assertCalmFocus,
