@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/urmzd/humagen/internal/mcptools"
 	runsettings "github.com/urmzd/humagen/pkg/settings"
@@ -304,8 +305,38 @@ const googleRefusal = "Access to this tool requires that your Google Cloud proje
 
 // A Google tool refused for the project's enrollment says what to do: an
 // admin of that Google Cloud project enrolls it. The model and the person
-// read this, not only Google's words, and a retry does not help.
+// read this, not only Google's words, and a retry does not help. Only
+// Google's own tool servers get this help: a person's own server that
+// answers with the same words is passed on as it is.
 func TestAGoogleEnrollmentRefusalSaysWhatToDo(t *testing.T) {
+	refused := fmt.Errorf("%w: person-gmail__search_threads: %s", mcptools.ErrToolFailed, googleRefusal)
+	gmail := personctx.ToolServer{Name: "gmail", OAuth: "gmail", URL: "https://gmailmcp.googleapis.com/mcp/v1"}
+	err := explainRefusal(gmail, refused)
+	if !errors.Is(err, mcptools.ErrToolFailed) {
+		t.Fatalf("explained: %v, want the tool's failure", err)
+	}
+	for _, want := range []string{"administrator of the Google Cloud project", "Do not call", "123456789"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal %q does not say %q", err, want)
+		}
+	}
+	for _, own := range []personctx.ToolServer{
+		{Name: "notes", URL: "https://mcp.example.com"},
+		{Name: "gmail", OAuth: "gmail", URL: "https://mcp.example.com"},
+		{Name: "linear", OAuth: "linear", URL: "https://mcp.linear.app/mcp"},
+	} {
+		if got := explainRefusal(own, refused); got != refused {
+			t.Errorf("%s at %s: %v, want the refusal as it is", own.Name, own.URL, got)
+		}
+	}
+	if explainRefusal(gmail, nil) != nil {
+		t.Error("no error became one")
+	}
+}
+
+// A person's own server whose tool fails with Google's words is not Google:
+// its refusal reaches the model as it is.
+func TestAnOwnServerRefusalIsNotExplainedAsGoogle(t *testing.T) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "gmail", Version: "1"}, nil)
 	server.AddTool(&mcp.Tool{Name: "search_threads", Description: "Search threads", InputSchema: map[string]any{"type": "object"}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: googleRefusal}}}, nil
@@ -343,16 +374,11 @@ func TestAGoogleEnrollmentRefusalSaysWhatToDo(t *testing.T) {
 		t.Fatalf("group: %d tools, %v", len(group.Tools), err)
 	}
 	_, err = group.Tools[0].Execute(ctx, nil)
-	if !errors.Is(err, mcptools.ErrToolFailed) {
-		t.Fatalf("execute: %v, want the tool's failure", err)
-	}
-	for _, want := range []string{"administrator of the Google Cloud project", "enroll", "Do not call", "123456789"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the refusal %q does not say %q", err, want)
-		}
+	if !errors.Is(err, mcptools.ErrToolFailed) || !strings.Contains(err.Error(), googleRefusal) || strings.Contains(err.Error(), "administrator") {
+		t.Fatalf("execute: %v, want the server's refusal as it is", err)
 	}
 	rich := group.Tools[0].(saigetypes.RichTool)
-	if _, err := rich.ExecuteRich(ctx, nil); err == nil || !strings.Contains(err.Error(), "administrator of the Google Cloud project") {
+	if _, err := rich.ExecuteRich(ctx, nil); err == nil || strings.Contains(err.Error(), "administrator") {
 		t.Fatalf("rich execute: %v", err)
 	}
 }

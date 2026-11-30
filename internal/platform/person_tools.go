@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -273,7 +274,7 @@ func (t *personServerTool) Execute(ctx context.Context, args map[string]any) (st
 		return "", err
 	}
 	text, err := t.Tool.Execute(ctx, args)
-	return text, explainRefusal(err)
+	return text, explainRefusal(t.server, err)
 }
 
 func (t *personServerTool) ExecuteRich(ctx context.Context, args map[string]any) (saigetypes.ToolResult, error) {
@@ -282,10 +283,10 @@ func (t *personServerTool) ExecuteRich(ctx context.Context, args map[string]any)
 	}
 	if rich, ok := t.Tool.(saigetypes.RichTool); ok {
 		result, err := rich.ExecuteRich(ctx, args)
-		return result, explainRefusal(err)
+		return result, explainRefusal(t.server, err)
 	}
 	text, err := t.Tool.Execute(ctx, args)
-	return saigetypes.TextResult(text), explainRefusal(err)
+	return saigetypes.TextResult(text), explainRefusal(t.server, err)
 }
 
 // googleEnrollment matches the refusal Google's Workspace tool servers
@@ -300,10 +301,25 @@ const googleEnrollmentHelp = "Google refused this tool because the Google Cloud 
 	"An administrator of the Google Cloud project must enroll it at Google; Humagen cannot change this, and trying again does not help. " +
 	"Do not call this account's tools again for this request. Tell the person, and ask them to pass this to their Google Cloud administrator."
 
-// explainRefusal adds what to do to a refusal a person can act on, keeping
-// the tool's own words and error; any other error is returned as it is.
-func explainRefusal(err error) error {
-	if err != nil && googleEnrollment.MatchString(err.Error()) {
+// googleToolServer reports whether server is one of Google's Workspace tool
+// servers: connected through a preset that signs in with the deployment's
+// Google application, at that preset's own host. A person's own server is
+// not, whatever it answers.
+func googleToolServer(server personctx.ToolServer) bool {
+	pr, ok := preset(server.OAuth)
+	if !ok || pr.client != GoogleClient {
+		return false
+	}
+	at, err := url.Parse(server.URL)
+	want, werr := url.Parse(pr.Endpoint)
+	return err == nil && werr == nil && at.Hostname() != "" && strings.EqualFold(at.Hostname(), want.Hostname())
+}
+
+// explainRefusal adds what to do to a refusal from one of Google's tool
+// servers that a person can act on, keeping the tool's own words and error.
+// Any other error, and any error from another server, is returned as it is.
+func explainRefusal(server personctx.ToolServer, err error) error {
+	if err != nil && googleToolServer(server) && googleEnrollment.MatchString(err.Error()) {
 		return fmt.Errorf("%s Google said: %w", googleEnrollmentHelp, err)
 	}
 	return err

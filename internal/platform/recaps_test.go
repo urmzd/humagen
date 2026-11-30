@@ -457,3 +457,30 @@ func TestARecapNamesPeopleAndNeverAnAddress(t *testing.T) {
 		}
 	}
 }
+
+// A title an open project shares with a members-only one names the open one
+// from outside the members-only one: that project is not read there, so it
+// makes the title neither ambiguous nor known.
+func TestRunsSummaryNamesAProjectByATitleOnlyAmongWhatItReads(t *testing.T) {
+	p := start(t, call.Limits{})
+	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "ada"}, platform.ProjectInput{Name: "Field", Title: "Ops"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "olu"}, platform.ProjectInput{Name: "Vault", Title: "Ops", Kind: projects.Account}); err != nil {
+		t.Fatal(err)
+	}
+	field, _ := turn(t, p, "api-f1", "Field")
+	turn(t, p, "api-v1", "Vault")
+	out, err := use(t, p, as(field, platform.BuiltinAnalyst), platform.ToolRunsSummary, map[string]any{"project": "ops"})
+	if err != nil {
+		t.Fatalf("ops from Field: %v", err)
+	}
+	var got struct {
+		Total struct {
+			Runs int `json:"runs"`
+		} `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.Total.Runs != 1 {
+		t.Fatalf("ops from Field = %s, want Field's 1 run", out)
+	}
+}

@@ -150,14 +150,14 @@ func (p *Platform) ownProject(tenant, runID string) string {
 // than own are left out.
 //
 // A model names a project as people do, so a name is matched ignoring case,
-// and then a title, when one project has it. A name that matches none is
+// and then a title, among the projects it may read (projectNamed). A name that matches none is
 // refused with the names the model may pass instead (projectChoices).
 func (p *Platform) summaryScope(tenant, own, project string) (runs.SummaryQuery, error) {
 	if project == "" || project == "~" {
 		return runs.SummaryQuery{AllProjects: true, Keep: p.openWork(tenant, own)}, nil
 	}
 	open := p.openFor(tenant, own)
-	name := p.projectNamed(tenant, project)
+	name := projectNamed(p.ProjectTree(tenant).Projects(), open, project)
 	names, ok := p.subtreeOf(tenant, name)
 	if !ok || !open(name) {
 		return runs.SummaryQuery{}, fmt.Errorf("%w: %q. %s", ErrProjectNotFound, project, p.projectChoices(tenant, open))
@@ -165,28 +165,46 @@ func (p *Platform) summaryScope(tenant, own, project string) (runs.SummaryQuery,
 	return runs.SummaryQuery{Projects: names, Keep: p.openWork(tenant, own)}, nil
 }
 
-// projectNamed is the name of the project a model means by name: the
-// project of that exact name, else the one whose name matches ignoring case,
-// else the one project whose title matches ignoring case. Otherwise it is
-// name, which the tree does not hold.
-func (p *Platform) projectNamed(tenant, name string) string {
-	tree := p.ProjectTree(tenant)
-	if tree.Has(name) {
-		return name
-	}
-	if pr, ok := tree.Find(name); ok {
-		return pr.Name
-	}
-	match := ""
-	for _, pr := range tree.Projects() {
-		if pr.Title != "" && strings.EqualFold(strings.TrimSpace(pr.Title), strings.TrimSpace(name)) {
-			if match != "" {
-				return name
-			}
-			match = pr.Name
+// projectNamed is the name of the project a model means by name, among
+// all of a tenant's projects: the project of that exact name; else the one
+// project open to this reader (open) whose name matches ignoring case; else
+// the one such project whose title matches ignoring case. Only projects
+// open to the reader are matched, so a project hidden from them never makes
+// a name ambiguous nor says it exists. Two matches are ambiguous, and name
+// is returned as it is, which the tree does not hold, so the caller refuses
+// it the same way every time.
+func projectNamed(all []projects.Project, open func(string) bool, name string) string {
+	for _, pr := range all {
+		if pr.Name == name {
+			return name
 		}
 	}
-	return cmp.Or(match, name)
+	want := strings.TrimSpace(name)
+	only := func(match func(projects.Project) bool) (string, bool) {
+		found := ""
+		for _, pr := range all {
+			if !open(pr.Name) || !match(pr) {
+				continue
+			}
+			if found != "" {
+				return "", true
+			}
+			found = pr.Name
+		}
+		return found, found != ""
+	}
+	for _, match := range []func(projects.Project) bool{
+		func(pr projects.Project) bool { return strings.EqualFold(pr.Name, want) },
+		func(pr projects.Project) bool {
+			return pr.Title != "" && strings.EqualFold(strings.TrimSpace(pr.Title), want)
+		},
+	} {
+		// An ambiguous match is refused, not passed to the next.
+		if found, matched := only(match); matched {
+			return cmp.Or(found, name)
+		}
+	}
+	return name
 }
 
 // maxProjectChoices bounds the names a refusal lists.
