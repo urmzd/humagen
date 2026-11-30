@@ -201,6 +201,16 @@ func TestATurnsToolsAreBuiltFromTheRegistry(t *testing.T) {
 			}
 			continue
 		}
+		if tl.Offered != nil {
+			// A tool offered only where it works (list_connections) is
+			// not offered to a run of lead with no person, and the model
+			// is told why.
+			var note native.ModelNote
+			if !errors.As(err, &note) || note.ModelNote() == "" {
+				t.Errorf("%s = %v, want it not offered, with a note", tl.Name, err)
+			}
+			continue
+		}
 		if err != nil || got.Definition().Name != tl.Name || got.Definition().Description == "" {
 			t.Errorf("%s was not built: %v", tl.Name, err)
 			continue
@@ -210,8 +220,8 @@ func TestATurnsToolsAreBuiltFromTheRegistry(t *testing.T) {
 		}
 		built++
 	}
-	if built != 53 {
-		t.Errorf("built %d tools, want 53", built)
+	if built != 51 {
+		t.Errorf("built %d tools, want 51", built)
 	}
 	for _, name := range []string{"no_such_tool", "list_schedules", "session_call", "delegate_task"} {
 		if _, err := tools.Lookup(name); !errors.Is(err, native.ErrNoSuchTool) {

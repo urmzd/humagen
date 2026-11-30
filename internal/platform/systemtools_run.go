@@ -153,8 +153,8 @@ func (p *Platform) registerRunTools() error {
 		{Name: ToolPreviewChange, Category: other, Run: of(p.builderPreviewChangeTool)},
 		{Name: ToolApplyChange, Category: other, Approval: withPrompt(builderApproval(), p.applyChangePrompt), Run: of(p.builderApplyChangeTool)},
 		{Name: ToolRecordEval, Category: other, Approval: builderApproval(), Run: of(p.builderRecordEvalTool)},
-		reads(SystemTool{Name: ToolConnections, Category: other, Run: of(func(r runtime.Request) saigetypes.Tool { return p.builderConnectionsTool(r, false) })}),
-		{Name: ToolConnect, Category: other, Run: of(func(r runtime.Request) saigetypes.Tool { return p.builderConnectionsTool(r, true) })},
+		reads(SystemTool{Name: ToolConnections, Category: other, Offered: p.connectionsOffered, Run: of(func(r runtime.Request) saigetypes.Tool { return p.builderConnectionsTool(r, false) })}),
+		{Name: ToolConnect, Category: other, Offered: p.connectionsOffered, Run: of(func(r runtime.Request) saigetypes.Tool { return p.builderConnectionsTool(r, true) })},
 		{Name: ToolWorkspacePrompt, Category: other, Approval: sharedPromptApproval(workspacePromptPrompt), Run: of(p.builderWorkspacePromptTool)},
 		{Name: ToolPreviewWorkspacePrompt, Category: other, Run: of(p.builderPreviewWorkspacePromptTool)},
 		{Name: ToolApplyWorkspacePrompt, Category: other, Approval: sharedPromptApproval(p.applyWorkspacePromptPrompt), Run: of(p.builderApplyWorkspacePromptTool)},
@@ -246,6 +246,11 @@ func (p *Platform) registryTools() runtime.Catalog {
 			def, ok := p.runTool(name)
 			if !ok || def.Run == nil {
 				return turn.connector(name)
+			}
+			if def.Offered != nil {
+				if err := def.Offered(turn); err != nil {
+					return nil, err
+				}
 			}
 			t, err := def.Run(turn)
 			if err != nil {

@@ -23,6 +23,7 @@ import (
 	saigetypes "github.com/urmzd/saige/agent/types"
 	"github.com/urmzd/saige/flow/event"
 	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/flow/turn/native"
 )
 
 func TestPersonToolsRequireExplicitGrant(t *testing.T) {
@@ -259,5 +260,99 @@ func TestPersonalToolsKeepSchemasThatTheRunDoesNotPin(t *testing.T) {
 	}
 	if text, err := group.Tools[0].Execute(ctx, map[string]any{"query": "x"}); err != nil || text != "found" {
 		t.Fatalf("execute: %q %v", text, err)
+	}
+}
+
+// A run granted the person's tools for a person with none approved is told
+// so, with what to do, instead of being handed an empty group. A model that
+// was told nothing guessed names such as mcp__gmail__list_threads.
+func TestPersonalToolsWithNoneApprovedTellTheModel(t *testing.T) {
+	p, err := New(Config{Workspace: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	c, err := p.newRunContext("acme", "", nil, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := requestWith(t, c)
+	req.Tenant = "acme"
+	req.Definition.Spec.Tools = []string{personToolsGrant}
+	group, err := p.personalToolGroup(t.Context(), req, PersonActor("ana"))
+	var note native.ModelNote
+	if !errors.As(err, &note) || len(group.Tools) != 0 {
+		t.Fatalf("no approved server: %d tools, err %v; want a note for the model", len(group.Tools), err)
+	}
+	for _, want := range []string{"Settings > Connections", "Gmail"} {
+		if !strings.Contains(note.ModelNote(), want) {
+			t.Errorf("the note %q does not say %q", note.ModelNote(), want)
+		}
+	}
+	// A run that acts for nobody is told so too, and is still a missing
+	// credential to the code that reads it.
+	_, err = p.personalToolGroup(t.Context(), req, event.Actor{})
+	if !errors.Is(err, mcptools.ErrNoPersonCredential) || !errors.As(err, &note) {
+		t.Fatalf("acting for nobody: %v", err)
+	}
+}
+
+// googleRefusal is the refusal Google's Workspace tool servers answer with
+// while the Google Cloud project a deployment signs in through is not
+// enrolled in their preview.
+const googleRefusal = "Access to this tool requires that your Google Cloud project (123456789) is enrolled in the Google Workspace Developer Preview Program."
+
+// A Google tool refused for the project's enrollment says what to do: an
+// admin of that Google Cloud project enrolls it. The model and the person
+// read this, not only Google's words, and a retry does not help.
+func TestAGoogleEnrollmentRefusalSaysWhatToDo(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "gmail", Version: "1"}, nil)
+	server.AddTool(&mcp.Tool{Name: "search_threads", Description: "Search threads", InputSchema: map[string]any{"type": "object"}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: googleRefusal}}}, nil
+	})
+	httpServer := httptest.NewTLSServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
+	defer httpServer.Close()
+
+	p, err := New(Config{Workspace: t.TempDir(), PersonalHTTP: httpServer.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	host := personctx.ToolServer{Name: "gmail", URL: httpServer.URL}
+	if err := p.SetRunSettings("acme", runsettings.Layer{Ceilings: runsettings.Ceilings{ToolServers: []string{host.Host()}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	who := auth.Principal{Tenant: "acme", Subject: "ana"}
+	if host.Tools, err = p.DiscoverPersonTools(context.Background(), who, host); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.SetPersonContext(context.Background(), who, personctx.Input{ToolServers: []personctx.ToolServer{host}}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := p.newRunContext("acme", "", nil, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := requestWith(t, c)
+	req.Tenant = "acme"
+	req.Definition.Spec.Tools = []string{personToolsGrant}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	group, err := p.personalToolGroup(ctx, req, PersonActor(who.Subject))
+	if err != nil || len(group.Tools) != 1 {
+		t.Fatalf("group: %d tools, %v", len(group.Tools), err)
+	}
+	_, err = group.Tools[0].Execute(ctx, nil)
+	if !errors.Is(err, mcptools.ErrToolFailed) {
+		t.Fatalf("execute: %v, want the tool's failure", err)
+	}
+	for _, want := range []string{"administrator of the Google Cloud project", "enroll", "Do not call", "123456789"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal %q does not say %q", err, want)
+		}
+	}
+	rich := group.Tools[0].(saigetypes.RichTool)
+	if _, err := rich.ExecuteRich(ctx, nil); err == nil || !strings.Contains(err.Error(), "administrator of the Google Cloud project") {
+		t.Fatalf("rich execute: %v", err)
 	}
 }
