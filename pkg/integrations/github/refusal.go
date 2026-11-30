@@ -199,7 +199,7 @@ func permissionHint(path string) string {
 	default:
 		return ""
 	}
-	return `The GitHub App needs the "` + permission + `" repository permission with "Read and write" access. Add it in the App's settings, then approve the change on each installation.`
+	return `The GitHub App needs the "` + permission + `" repository permission with "Read and write" access. Add it in the App's settings, then approve the change on each installation. See https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps.`
 }
 
 // Classifier reads GitHub's answers for a guard.

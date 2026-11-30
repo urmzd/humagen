@@ -180,7 +180,8 @@ func TestAMissingPermissionNamesThePermissionToAdd(t *testing.T) {
 			}
 			continue
 		}
-		if !strings.Contains(r.Hint, want) || !strings.Contains(r.Hint, `"Read and write"`) {
+		if !strings.Contains(r.Hint, want) || !strings.Contains(r.Hint, `"Read and write"`) ||
+			!strings.Contains(r.Hint, "https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps") {
 			t.Fatalf("%s: hint %q, want the %s permission", path, r.Hint, want)
 		}
 	}

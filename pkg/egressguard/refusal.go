@@ -24,7 +24,9 @@ package egressguard
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -105,7 +107,7 @@ func (r Refusal) Attrs() []any {
 	out := []any{"class", string(r.Class), "method", r.Method, "path", r.Path, "status", r.Status}
 	for _, kv := range [][2]string{
 		{"message", r.Message}, {"documentation_url", r.DocumentationURL}, {"request_id", r.RequestID},
-		{"retry_after", r.RetryAfter}, {"ratelimit_limit", r.RateLimitLimit}, {"ratelimit_remaining", r.RateLimitRemaining},
+		{"hint", r.Hint}, {"retry_after", r.RetryAfter}, {"ratelimit_limit", r.RateLimitLimit}, {"ratelimit_remaining", r.RateLimitRemaining},
 		{"ratelimit_reset", r.RateLimitReset}, {"ratelimit_resource", r.RateLimitResource},
 	} {
 		if kv[1] != "" {
@@ -153,7 +155,7 @@ type Classifier interface {
 // Health is what a client's guard would tell an operator.
 type Health struct {
 	// Healthy is false while writes are held, by a rate limit or an open
-	// circuit, and while writes the reply does not need are refused.
+	// circuit, and while writes that are not a reply are refused.
 	Healthy bool `json:"healthy"`
 	// State is "ok", "rate_limited", "circuit_open" or "partly_refused".
 	State string `json:"state"`
@@ -163,6 +165,46 @@ type Health struct {
 	Consecutive int `json:"consecutive,omitempty"`
 	// Last is the refusal that set the state.
 	Last *Refusal `json:"last,omitempty"`
+	// Partial is the last refused write of each kind of message that is not
+	// a reply, by kind ("reactions", "checks"), until one is accepted.
+	Partial map[string]Refusal `json:"partial,omitempty"`
+	// Accepted is the kinds whose last write this guard saw accepted.
+	Accepted []string `json:"accepted,omitempty"`
+}
+
+// Merge adds the refusals kept from an earlier health, another process's
+// or one from before a restart, of every kind h has no news of.
+func (h Health) Merge(kept map[string]Refusal) Health {
+	partial := make(map[string]Refusal, len(h.Partial)+len(kept))
+	maps.Copy(partial, h.Partial)
+	for kind, r := range kept {
+		if _, known := partial[kind]; !known && !slices.Contains(h.Accepted, kind) {
+			partial[kind] = r
+		}
+	}
+	h.Partial = nil
+	if len(partial) > 0 {
+		h.Partial = partial
+	}
+	return h.partly()
+}
+
+// partly is h with its state "partly_refused" when writes are not held and
+// some write that is not a reply is refused. Last is the latest of those.
+func (h Health) partly() Health {
+	if h.State != "ok" && h.State != "partly_refused" {
+		return h
+	}
+	h.State, h.Healthy, h.Last = "ok", true, nil
+	for _, r := range h.Partial {
+		if h.Last == nil || r.At.After(h.Last.At) {
+			h.Last = &r
+		}
+	}
+	if h.Last != nil {
+		h.State, h.Healthy = "partly_refused", false
+	}
+	return h
 }
 
 // Message is the health as one sentence for a person.
@@ -186,11 +228,26 @@ func (h Health) Message() string {
 	case "circuit_open":
 		return fmt.Sprintf("The provider refused %d writes in a row. Writes are paused until %s.%s Check the connection's permissions.%s", h.Consecutive, until, last, hint)
 	case "partly_refused":
-		what := ""
-		if h.Last != nil {
-			what = " It refused " + h.Last.Method + " " + h.Last.Path + "."
+		refused := make([]Refusal, 0, len(h.Partial))
+		for _, kind := range slices.Sorted(maps.Keys(h.Partial)) {
+			refused = append(refused, h.Partial[kind])
 		}
-		return "The provider refused a write that is not part of a reply, such as a reaction. Replies are still sent." + what + last + hint
+		if len(refused) == 0 && h.Last != nil {
+			refused = append(refused, *h.Last)
+		}
+		var b strings.Builder
+		b.WriteString("The provider refused a write that is not part of a reply, such as a reaction or a check run. Replies are still sent.")
+		for _, r := range refused {
+			fmt.Fprintf(&b, " It refused %s %s with %d", r.Method, r.Path, r.Status)
+			if r.Message != "" {
+				b.WriteString(": " + r.Message)
+			}
+			b.WriteString(".")
+			if r.Hint != "" {
+				b.WriteString(" " + r.Hint)
+			}
+		}
+		return b.String()
 	}
 	return "Writes are being accepted."
 }

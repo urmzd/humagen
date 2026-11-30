@@ -366,8 +366,23 @@ func reactionKey(run string) deliverystate.Key {
 	return k
 }
 
-// onlyReactions is a host's Optional: a reaction is not part of the reply.
-func onlyReactions(k deliverystate.Key) bool { return egressguard.MessageKind(k) == "reactions" }
+// roles is a host's Role: a reaction acknowledges a run and a check run
+// shows its status. Everything else is the reply.
+func roles(k deliverystate.Key) egressguard.Role {
+	switch egressguard.MessageKind(k) {
+	case "reactions":
+		return egressguard.Acknowledgement
+	case "checks":
+		return egressguard.Status
+	}
+	return egressguard.Reply
+}
+
+func checkKey(run string) deliverystate.Key {
+	k := key(run)
+	k.Scope = "checks:client"
+	return k
+}
 
 // A refused write the reply does not need, such as a reaction, stops that
 // message alone. Nobody is told a reply was refused, the client's circuit does
@@ -378,7 +393,7 @@ func TestARefusedOptionalWriteStopsOnlyItself(t *testing.T) {
 	for i := range refused {
 		refused[i] = http.StatusForbidden
 	}
-	h := newHarnessConfig(t, egressguard.Config{Optional: onlyReactions}, refused...)
+	h := newHarnessConfig(t, egressguard.Config{Role: roles}, refused...)
 	for i := range refused {
 		if sent, covered, err := h.write(reactionKey(fmt.Sprint("run-", i)), http.MethodPost); !sent || !covered || err == nil {
 			t.Fatalf("reaction %d: sent=%v covered=%v err=%v", i, sent, covered, err)
@@ -419,10 +434,10 @@ func TestARefusedOptionalWriteStopsOnlyItself(t *testing.T) {
 	}
 }
 
-// With optional writes named, a refused reply is still stopped and reported,
+// With roles named, a refused reply is still stopped and reported,
 // and still counts toward the client's circuit.
-func TestARefusedReplyStillStopsWhenOptionalWritesAreNamed(t *testing.T) {
-	h := newHarnessConfig(t, egressguard.Config{Optional: onlyReactions, Policy: egressguard.Policy{BreakerThreshold: 1}}, http.StatusForbidden)
+func TestARefusedReplyStillStopsWhenRolesAreNamed(t *testing.T) {
+	h := newHarnessConfig(t, egressguard.Config{Role: roles, Policy: egressguard.Policy{BreakerThreshold: 1}}, http.StatusForbidden)
 	if sent, covered, err := h.write(key("run"), http.MethodPost); !sent || !covered || err == nil {
 		t.Fatalf("sent=%v covered=%v err=%v", sent, covered, err)
 	}
@@ -437,7 +452,7 @@ func TestARefusedReplyStillStopsWhenOptionalWritesAreNamed(t *testing.T) {
 // A refused write outside any message, such as an agent's tool adding a
 // label, stops no message and is reported as no refused reply.
 func TestARefusedWriteOutsideAMessageStopsNothing(t *testing.T) {
-	h := newHarnessConfig(t, egressguard.Config{Optional: onlyReactions}, http.StatusForbidden)
+	h := newHarnessConfig(t, egressguard.Config{Role: roles}, http.StatusForbidden)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://api.github.com/repos/o/r/issues/1/labels", nil)
 	resp, err := h.http.Do(req)
 	if err != nil {
@@ -449,5 +464,64 @@ func TestARefusedWriteOutsideAMessageStopsNothing(t *testing.T) {
 	}
 	if sent, _, err := h.write(key("run"), http.MethodPost); !sent || err != nil {
 		t.Fatalf("the reply after a refused label: sent=%v err=%v", sent, err)
+	}
+}
+
+// A guard that starts fresh, after a restart or in another process, says so
+// the first time a write of each kind is accepted, so its host can clear a
+// refusal of that kind another guard kept.
+func TestAFreshGuardSaysWhenAnAcknowledgementIsAccepted(t *testing.T) {
+	h := newHarnessConfig(t, egressguard.Config{Role: roles})
+	if sent, _, err := h.write(reactionKey("run"), http.MethodPost); !sent || err != nil {
+		t.Fatalf("sent=%v err=%v", sent, err)
+	}
+	if sent, _, err := h.write(reactionKey("next"), http.MethodPost); !sent || err != nil {
+		t.Fatalf("sent=%v err=%v", sent, err)
+	}
+	if len(h.health) != 1 || !h.health[0].Healthy || fmt.Sprint(h.health[0].Accepted) != "[reactions]" {
+		t.Fatalf("health notes: %+v", h.health)
+	}
+	kept := egressguard.Refusal{Class: egressguard.Permanent, Provider: "github", Method: http.MethodPost, Path: "/repos/o/r/issues/1/reactions", Status: 403}
+	if merged := h.health[0].Merge(map[string]egressguard.Refusal{"reactions": kept}); !merged.Healthy || len(merged.Partial) != 0 {
+		t.Fatalf("an accepted reaction did not clear a kept refused reaction: %+v", merged)
+	}
+	kept.Path = "/repos/o/r/check-runs"
+	if merged := h.health[0].Merge(map[string]egressguard.Refusal{"checks": kept}); merged.Healthy || merged.State != "partly_refused" || merged.Last == nil || merged.Last.Path != kept.Path {
+		t.Fatalf("an accepted reaction cleared a kept refused check run: %+v", merged)
+	}
+}
+
+// Each kind of write the reply does not need is tracked apart: an accepted
+// check run does not clear a refused reaction.
+func TestRefusedKindsAreTrackedApart(t *testing.T) {
+	h := newHarnessConfig(t, egressguard.Config{Role: roles}, http.StatusForbidden, http.StatusCreated)
+	_, _, _ = h.write(reactionKey("run"), http.MethodPost)
+	_, _, _ = h.write(checkKey("run"), http.MethodPost)
+	got := h.guard.Health()
+	if got.State != "partly_refused" || len(got.Partial) != 1 || got.Partial["reactions"].Status != http.StatusForbidden {
+		t.Fatalf("health after a refused reaction and an accepted check run: %+v", got)
+	}
+	for _, note := range h.health {
+		if note.Healthy {
+			t.Fatalf("the host was told the client is healthy while a reaction is refused: %+v", h.health)
+		}
+	}
+}
+
+// A refused check run is told to the host once, as a refused reply is, but it
+// does not count toward the client's circuit, and Health names it.
+func TestARefusedStatusIsToldButDoesNotOpenTheCircuit(t *testing.T) {
+	h := newHarnessConfig(t, egressguard.Config{Role: roles, Policy: egressguard.Policy{BreakerThreshold: 1}}, http.StatusForbidden)
+	if sent, covered, err := h.write(checkKey("run"), http.MethodPost); !sent || !covered || err == nil {
+		t.Fatalf("sent=%v covered=%v err=%v", sent, covered, err)
+	}
+	if len(h.stopped) != 1 {
+		t.Fatalf("a refused check run was not told: %+v", h.stopped)
+	}
+	if _, held := h.guard.Held(); held {
+		t.Fatalf("a refused check run opened the circuit: %+v", h.guard.Health())
+	}
+	if got := h.guard.Health(); got.State != "partly_refused" || got.Partial["checks"].Status != http.StatusForbidden {
+		t.Fatalf("health: %+v", got)
 	}
 }

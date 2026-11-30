@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -101,17 +102,31 @@ type Config struct {
 	// Failures keeps stopped messages. Nil keeps them in this guard only.
 	Failures Failures
 	// OnStopped is called once when a message's delivery stops, after it was
-	// recorded. A message Optional names is not reported here.
+	// recorded. An Acknowledgement is not reported here.
 	OnStopped func(context.Context, deliverystate.Key, Refusal)
-	// Optional reports whether a message is not part of a run's reply, such
-	// as a reaction that acknowledges the run. A refused write of one stops
-	// that message only: it is logged as a warning, it does not count toward
-	// the client's circuit, and Health reports it until a write of such a
-	// message is accepted again. Nil makes every message part of the reply.
-	Optional func(deliverystate.Key) bool
+	// Role says what each message is to its run. Nil makes every message a
+	// Reply.
+	Role func(deliverystate.Key) Role
 	// OnHealth is called when writes are held and when they resume.
 	OnHealth func(Health)
 }
+
+// Role is what a message is to its run.
+type Role int
+
+const (
+	// Reply is the run's answer: a comment, a review, a Slack message. It is
+	// the zero Role.
+	Reply Role = iota
+	// Status shows the run's state, as a GitHub check run does. A refused
+	// write of one stops it and is told to OnStopped, but it does not count
+	// toward the client's circuit, and Health names it.
+	Status
+	// Acknowledgement only acknowledges the run, as a reaction does. A
+	// refused write of one stops it, is logged as a warning and is named in
+	// Health alone.
+	Acknowledgement
+)
 
 // Guard holds one client's writes to one surface to the policy.
 type Guard struct {
@@ -138,9 +153,11 @@ type Guard struct {
 	// retryAt holds the client's writes after a transient failure.
 	retryAt time.Time
 	streak  int
-	// lastOptional is the last refused write of an optional message, kept
-	// until a write of one is accepted.
-	lastOptional *Refusal
+	// partial is the last refused write of each kind of message that is not
+	// a Reply, kept until a write of that kind is accepted. accepted is the
+	// kinds whose last write was accepted.
+	partial  map[string]*Refusal
+	accepted map[string]bool
 	// messages is the per-message state, bounded.
 	messages map[string]*message
 }
@@ -167,7 +184,8 @@ const (
 
 // New returns a guard.
 func New(cfg Config) *Guard {
-	g := &Guard{cfg: cfg, policy: cfg.Policy.withDefaults(), now: cfg.Clock, log: cfg.Log, failures: cfg.Failures, messages: map[string]*message{}}
+	g := &Guard{cfg: cfg, policy: cfg.Policy.withDefaults(), now: cfg.Clock, log: cfg.Log, failures: cfg.Failures, messages: map[string]*message{},
+		partial: map[string]*Refusal{}, accepted: map[string]bool{}}
 	if g.now == nil {
 		g.now = time.Now
 	}
@@ -188,15 +206,26 @@ func (g *Guard) Health() Health {
 }
 
 func (g *Guard) health(now time.Time) Health {
+	var h Health
 	switch {
 	case now.Before(g.pausedUntil):
-		return Health{State: "rate_limited", Until: g.pausedUntil, Consecutive: g.consecutive, Last: g.lastRate}
+		h = Health{State: "rate_limited", Until: g.pausedUntil, Consecutive: g.consecutive, Last: g.lastRate}
 	case g.open:
-		return Health{State: "circuit_open", Until: g.openUntil, Consecutive: g.consecutive, Last: g.lastOpen}
-	case g.lastOptional != nil:
-		return Health{State: "partly_refused", Last: g.lastOptional}
+		h = Health{State: "circuit_open", Until: g.openUntil, Consecutive: g.consecutive, Last: g.lastOpen}
+	default:
+		h = Health{Healthy: true, State: "ok"}
 	}
-	return Health{Healthy: true, State: "ok"}
+	for kind, r := range g.partial {
+		if h.Partial == nil {
+			h.Partial = map[string]Refusal{}
+		}
+		h.Partial[kind] = *r
+	}
+	for kind := range g.accepted {
+		h.Accepted = append(h.Accepted, kind)
+	}
+	slices.Sort(h.Accepted)
+	return h.partly()
 }
 
 // Held reports whether no write of the client would be sent now, and until
@@ -220,9 +249,13 @@ func (g *Guard) Held() (time.Time, bool) {
 
 func keyID(k deliverystate.Key) string { b, _ := json.Marshal(k); return string(b) }
 
-// optional reports whether a message is not part of a run's reply.
-func (g *Guard) optional(k *deliverystate.Key) bool {
-	return k != nil && g.cfg.Optional != nil && g.cfg.Optional(*k)
+// role is what a message is to its run. A call outside any message is
+// judged as a Reply.
+func (g *Guard) role(k *deliverystate.Key) Role {
+	if k == nil || g.cfg.Role == nil {
+		return Reply
+	}
+	return g.cfg.Role(*k)
 }
 
 // entry returns a message's state, making room when the table is full. The
@@ -324,7 +357,7 @@ func (g *Guard) record(write bool, key *deliverystate.Key, probe bool, r *Refusa
 	if key != nil {
 		m = g.entry(keyID(*key), now)
 	}
-	optional := g.optional(key)
+	role := g.role(key)
 	var lines []func()
 	var changed *Health
 	note := func(h Health) { changed = &h }
@@ -343,11 +376,16 @@ func (g *Guard) record(write bool, key *deliverystate.Key, probe bool, r *Refusa
 			if wasHeld {
 				lines = append(lines, func() { g.log.Info("egress: writes resumed", g.cfg.Attrs...) })
 			}
-			cleared := optional && g.lastOptional != nil
-			if cleared {
-				g.lastOptional = nil
+			// The first accepted write of a kind is noted even when this guard
+			// knew of no refusal, so a host clears one another process kept.
+			changed := false
+			if role != Reply {
+				kind := messageKind(key.Scope)
+				changed = g.partial[kind] != nil || !g.accepted[kind]
+				delete(g.partial, kind)
+				g.accepted[kind] = true
 			}
-			if wasHeld || cleared {
+			if wasHeld || changed {
 				note(g.health(now))
 			}
 		}
@@ -382,13 +420,15 @@ func (g *Guard) record(write bool, key *deliverystate.Key, probe bool, r *Refusa
 		note(g.health(now))
 	default:
 		kept := *r
-		// A permanent refusal of a message the reply does not need stops that
-		// message and is reported in Health. It says nothing of whether the
+		// A permanent refusal of a message that is not the reply stops that
+		// message and is named in Health. It says nothing of whether the
 		// client's other writes are accepted, so the circuit does not count it.
-		optionalRefused := write && optional && r.Class == Permanent
+		optionalRefused := write && role != Reply && r.Class == Permanent
 		if optionalRefused {
-			first := g.lastOptional == nil
-			g.lastOptional = &kept
+			kind := messageKind(key.Scope)
+			first := g.partial[kind] == nil
+			g.partial[kind] = &kept
+			delete(g.accepted, kind)
 			if first {
 				note(g.health(now))
 			}
@@ -498,9 +538,9 @@ func (g *Guard) stop(ctx context.Context, k deliverystate.Key, r Refusal) {
 	if !created {
 		return
 	}
-	if g.optional(&k) {
-		// The run's reply does not wait on this message, so no one is told a
-		// reply was refused. Health says what was refused.
+	if g.role(&k) == Acknowledgement {
+		// Only acknowledges the run, so no one is told. Health says what was
+		// refused.
 		g.log.Warn("egress: write refused, delivery of this message has stopped", append(attrs, "optional", true)...)
 		return
 	}

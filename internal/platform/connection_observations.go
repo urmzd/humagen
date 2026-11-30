@@ -10,12 +10,16 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/connectionauth"
+	"github.com/urmzd/humagen/pkg/egressguard"
 	"github.com/urmzd/humagen/pkg/state"
 )
 
 type connectionObservation struct {
 	Revision string
 	Health   ConnectionHealth
+	// Partial is a client's refused writes that are not a reply, by kind,
+	// kept by its egress guard (saveEgressHealth).
+	Partial map[string]egressguard.Refusal `json:",omitempty"`
 }
 
 func connectionObservationKey(who auth.Principal, name string, client bool) string {
