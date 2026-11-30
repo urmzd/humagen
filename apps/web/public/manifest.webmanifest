@@ -45,7 +45,7 @@
       "sizes": "780x1688",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Alerts: what needs you, from every agent"
+      "label": "Approvals: an agent asks before it acts"
     },
     {
       "src": "/screenshots/phone-conversation.png",
