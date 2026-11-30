@@ -13,6 +13,7 @@ import {
   REVIEW_ASK as SESSION_REVIEW_ASK,
   STEP_LIMIT_ANSWER,
   STEP_LIMIT_ASK,
+  STEP_LIMIT_FAIL_ASK,
 } from "./session-fixtures.ts";
 
 interface Message {
@@ -110,12 +111,21 @@ export function fixtureResponse(request: ModelRequest) {
   // The reader lists the folder on every step it may call a tool. At its
   // limit the runtime asks once more, as a last message of its own, with
   // tools withheld, and it answers.
+  // The archive reader answers nothing then, so the run fails at its limit.
+  const failing = request.messages.some(
+    (m) => m.role === "user" && plain(m.content).includes(STEP_LIMIT_FAIL_ASK),
+  );
   const reading = request.messages.findLastIndex(
-    (m) => m.role === "user" && plain(m.content).includes(STEP_LIMIT_ASK),
+    (m) =>
+      m.role === "user" &&
+      (plain(m.content).includes(STEP_LIMIT_ASK) || plain(m.content).includes(STEP_LIMIT_FAIL_ASK)),
   );
   if (reading >= 0) {
     if (reading !== lastUser || !request.tools?.length || request.tool_choice === "none")
-      return { delta: { role: "assistant", content: STEP_LIMIT_ANSWER }, finish: "stop" };
+      return {
+        delta: { role: "assistant", content: failing ? "" : STEP_LIMIT_ANSWER },
+        finish: "stop",
+      };
     const step = request.messages.slice(lastUser + 1).filter((m) => m.role === "assistant").length;
     return {
       delta: {

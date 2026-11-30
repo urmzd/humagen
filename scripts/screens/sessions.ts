@@ -127,6 +127,16 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
+      // The same reader, whose last answer was empty: the run failed at its
+      // step limit, and the card says what to do.
+      name: "session-step-limit-failed",
+      path: `/messages/${ids.stepLimitFailed.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await page.getByText(defaultCopy.runFailure.because.max_iterations).first().waitFor();
+      },
+    },
+    {
       name: "session-uploads",
       path: session,
       act: async (page) => {

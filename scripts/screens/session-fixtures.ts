@@ -21,6 +21,8 @@ export const INLINE_CODE_ANSWER =
 export const STEP_LIMIT_ASK = "Read every file in the launch folder and say what is in it.";
 export const STEP_LIMIT_ANSWER =
   "I stopped at my step limit after listing the launch folder twice, so this is incomplete. The folder holds the launch plan; I did not get to read the notes or the budget.";
+/** The same reader, whose answer at its limit is empty: the run fails at its step limit. */
+export const STEP_LIMIT_FAIL_ASK = "Read every file in the archive folder and say what is in it.";
 export const REVIEW_CONTEXT = JSON.parse(
   readFileSync(new URL("./fixture-host/review-context.json", import.meta.url), "utf8"),
 ) as {
@@ -66,6 +68,7 @@ export interface SessionFixtures {
   child: AgentSession;
   inlineCode: AgentSession;
   stepLimit: AgentSession;
+  stepLimitFailed: AgentSession;
 }
 
 /** Real session, run, approval, alert and file APIs, backed by the existing local model. */
@@ -177,7 +180,11 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
   } satisfies CreateSessionAlertBody);
   const inlineCode = await start({ agent: "screens-writer", text: INLINE_CODE_ASK });
   const stepLimit = await start({ agent: "screens-reader", text: STEP_LIMIT_ASK });
-  return { work, review, child, approval, inlineCode, stepLimit };
+  const stepLimitFailed = await start(
+    { agent: "screens-reader", text: STEP_LIMIT_FAIL_ASK },
+    "failed",
+  );
+  return { work, review, child, approval, inlineCode, stepLimit, stepLimitFailed };
 }
 
 /** A completed run alone is insufficient: the host must retain the v2 card and receipt. */
