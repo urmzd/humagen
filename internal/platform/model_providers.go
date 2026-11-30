@@ -191,7 +191,7 @@ func (p *Platform) resolveProvider(ref string) (native.ProviderFunc, bool) {
 // workspace's own when a turn names its workspaceRef. Humagen builds its own
 // turn runtime, so the resolver is passed here as well as to flow.
 func (p *Platform) nativeOptions() []native.Option {
-	return append(p.cfg.Ext.agentOptions(), native.WithProviderResolver(p.resolveProvider))
+	return slices.Concat(stepLimitOptions(), p.cfg.Ext.agentOptions(), []native.Option{native.WithProviderResolver(p.resolveProvider)})
 }
 
 // block is the provider as the server's model kinds read it. The key is

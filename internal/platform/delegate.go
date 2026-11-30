@@ -134,7 +134,7 @@ func (p *Platform) waitForCall(ctx context.Context, parent runtime.Request, req 
 		}
 		switch run.Status {
 		case runs.Completed:
-			return run.Answer, nil
+			return calledAnswer(run), nil
 		case runs.Failed:
 			return "", fmt.Errorf("%s failed: %s", target, oneLine(run.Error, 300))
 		case runs.Stopped:
@@ -502,4 +502,15 @@ func (p *Platform) failedForGood(r runs.Run) bool {
 		}
 	}
 	return false
+}
+
+// calledAnswer is what a caller's model reads for a called run that
+// completed: its answer, after a note when the agent reached its step limit
+// and answered with its tools withheld, so the caller does not take a part
+// of the work for all of it.
+func calledAnswer(run runs.Run) string {
+	if !run.Forced {
+		return run.Answer
+	}
+	return "[" + run.Agent + " reached its step limit and answered from what it had found so far; its answer may be incomplete]\n" + run.Answer
 }

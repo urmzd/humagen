@@ -745,6 +745,7 @@ spec:
         access: {spawn: [helper]}
         tools: [use_skill]
         skills: {loadable: [secure-review]}   # library skills it may load mid-run, or [*]; none when left out
+        max_steps: 32           # model calls one turn may make while it calls tools, 1 to 64. Left out: 16
     - spec: {name: helper, provider: local, model: YOUR_LOCAL_MODEL, system_prompt: Do one task well.}
     - spec:
         name: pr-reviewer
@@ -962,6 +963,21 @@ is sent only to the chain's first model, and only when that model takes it;
 a run moved to a fallback answers at the model's default. Of the built-in
 model kinds, `anthropic` sends it, as `output_config.effort` with adaptive
 thinking. A model of kind `openai`, `groq` or `google` answers at its default.
+
+An agent's step limit is `max_steps`: the most model calls one turn makes
+while it calls tools, from 1 to 64. Left out, or 0, it is the platform's
+default of 16. The reviewers and the skill runner ship with 32 and the analyst
+with 20, because they read many files or summaries before they answer. Each
+step is a model call that sends the turn's whole context again, so a higher
+limit costs more per turn; a workspace's spending limits still apply. An
+agent that reaches its limit does not fail. It is asked once more, with its
+tools withheld, to answer from what it has found and to say it stopped early.
+The run completes, and its answer is marked as stopped at its step limit in
+the console, in Slack and on GitHub. A review marked so never approves a pull
+request. The run fails instead when that last answer is empty or does not
+match the agent's `output` schema, and the approval agent always fails at its
+limit, so the call it was deciding waits for a person. An `.agent.md` file
+sets the limit in metadata, `humagen_max_steps`, as a number in a string.
 
 An agent's answer can have a shape: `output: {schema: <JSON Schema>}`, for an
 object. Its model is asked for structured output under the schema, and a model

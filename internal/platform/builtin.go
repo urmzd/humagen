@@ -199,6 +199,7 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		Model:        chain[0].Model,
 		Fallbacks:    slices.Clone(chain[1:]),
 		Effort:       "medium",
+		MaxSteps:     AnalystMaxSteps,
 		SystemPrompt: analystPrompt,
 		Tools:        append(append(AnalystTools(), FileTools()...), WebTools()...),
 	}, {
@@ -208,6 +209,7 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		Model:        chain[0].Model,
 		Fallbacks:    slices.Clone(chain[1:]),
 		Effort:       "high",
+		MaxSteps:     ReviewerMaxSteps,
 		SystemPrompt: codeReviewerPrompt,
 		Tools:        append(reviewTools(), ToolStartReview, ToolUseSkill),
 		Access:       wire.Access{Spawn: []string{BuiltinSecurityReviewer, BuiltinArchitectReviewer, BuiltinQAReviewer}},
@@ -218,6 +220,7 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		Model:        chain[0].Model,
 		Fallbacks:    slices.Clone(chain[1:]),
 		Effort:       "high",
+		MaxSteps:     ReviewerMaxSteps,
 		SystemPrompt: securityReviewerPrompt,
 		Tools:        reviewTools(),
 	}, {
@@ -227,6 +230,7 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		Model:        chain[0].Model,
 		Fallbacks:    slices.Clone(chain[1:]),
 		Effort:       "high",
+		MaxSteps:     ReviewerMaxSteps,
 		SystemPrompt: architectReviewerPrompt,
 		Tools:        reviewTools(),
 	}, {
@@ -236,6 +240,7 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		Model:        chain[0].Model,
 		Fallbacks:    slices.Clone(chain[1:]),
 		Effort:       "high",
+		MaxSteps:     ReviewerMaxSteps,
 		SystemPrompt: qaReviewerPrompt,
 		Tools:        reviewTools(),
 	}, skillRunnerSpec(chain), {

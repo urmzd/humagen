@@ -167,6 +167,23 @@ test("a mention becomes one run, streamed natively, with the session kept in ste
   collect("streamed answer", w.slack);
 });
 
+test("an answer forced at the agent's step limit ends with a notice that it may be incomplete", async () => {
+  const w = mappedWorld();
+  await deliver(w, mention("review every file in the change", TS));
+  await emit(w, "run.accepted.v1", { rev: 1 });
+  await emit(w, "run.delta.text.v1", { text: "I read 16 files." });
+  await emit(w, "run.completed.v1", {
+    text: "I read 16 files.",
+    forced: true,
+    forced_reason: "agent: max iterations reached",
+  });
+  await w.app.idle();
+  const final = textIn(blocksOf(w.slack.of("chat.stopStream")[0]));
+  assert.match(final, new RegExp(defaultCopy.stepLimit.title));
+  assert.match(final, /may be incomplete/);
+  collect("answer forced at its step limit", w.slack);
+});
+
 test("a redelivery of the same Slack event starts no second run, before or after a restart", async () => {
   const w = mappedWorld();
   await deliver(w, mention("ping", TS));

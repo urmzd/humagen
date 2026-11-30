@@ -60,6 +60,26 @@ test("completion says how long the run worked, from its acceptance", () => {
   assert.deepEqual(adapter()(done).at(-1), { type: "turn.completed" });
 });
 
+test("an answer forced at the agent's step limit completes with a notice that says so", () => {
+  const to = adapter();
+  const out = [
+    ev("run.accepted.v1"),
+    ev("run.completed.v1", { text: "Read 16 files.", forced: true, forced_reason: "agent: max iterations reached" }),
+  ].flatMap(to);
+  assert.deepEqual(
+    out.slice(1).map((e) => e.type),
+    ["text.delta", "notice", "turn.completed"],
+  );
+  const notice = out.find((e) => e.type === "notice");
+  assert.deepEqual(notice, {
+    type: "notice",
+    notice: { id: "step-limit", tone: "warn", title: defaultCopy.stepLimit.title, body: defaultCopy.stepLimit.body },
+  });
+  // An answer the agent finished on its own has none.
+  const plain = [ev("run.accepted.v1"), ev("run.completed.v1", { text: "Done" })].flatMap(adapter());
+  assert.equal(plain.some((e) => e.type === "notice"), false);
+});
+
 test("a stopped run ends the turn as stopped, keeping its partial answer", () => {
   const to = adapter();
   const out = [ev("run.accepted.v1"), ev("run.stopped.v1", { text: "Half", reason: "Stopped by ada", by: "ada" })].flatMap(to);

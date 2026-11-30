@@ -327,15 +327,18 @@ func (p *Platform) takesEffort(tenant, provider, model, effort string) bool {
 }
 
 // withEffort puts what the platform keeps with the pinned revision, since
-// saige's definitions carry neither, on the request's copy of its spec: its
-// reasoning effort (wire.AgentSpec.Effort), which resolveModel decides
-// whether to send, and the schema its answer is asked for under
-// (outputSchema). A revision that cannot be read runs at the model's
-// default effort, and with no schema.
+// saige's definitions carry none of it, on the request's copy of its spec:
+// its reasoning effort (wire.AgentSpec.Effort), which resolveModel decides
+// whether to send, its step limit (MaxSteps, and failsAtStepLimit), and the
+// schema its answer is asked for under (outputSchema). A revision that
+// cannot be read runs at the model's default effort, the platform's step
+// limit, and with no schema.
 func (p *Platform) withEffort(req runtime.Request) runtime.Request {
 	rev, err := p.Catalog().Get(context.Background(), req.Tenant, req.Definition.Name, wire.RevOf(req.Definition.Version))
 	if err == nil {
 		req.Definition.Spec.Effort = rev.Spec.Effort
+		req.Definition.Spec.MaxSteps = rev.Spec.MaxSteps
+		req.Definition.Spec.FailAtStepLimit = failsAtStepLimit(rev.Spec)
 		if schema := outputSchema(rev); schema != nil {
 			req.Definition.Spec.Output = &turn.Output{Schema: schema}
 		}

@@ -138,6 +138,7 @@ func skillRunnerSpec(chain []wire.ModelRef) wire.AgentSpec {
 		Model:        chain[0].Model,
 		Fallbacks:    slices.Clone(chain[1:]),
 		Effort:       "high",
+		MaxSteps:     ReviewerMaxSteps,
 		SystemPrompt: skillRunnerPrompt,
 		Tools:        reviewTools(),
 		TaggedOnly:   true,

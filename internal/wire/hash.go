@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"hash"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -123,6 +124,10 @@ func (s AgentSpec) HashIn(domain string) string {
 	if c.Effort != "" {
 		writeString(h, "effort")
 		writeString(h, c.Effort)
+	}
+	if c.MaxSteps != 0 {
+		writeString(h, "max_steps")
+		writeString(h, strconv.Itoa(c.MaxSteps))
 	}
 	if c.Output != nil {
 		writeString(h, "output")

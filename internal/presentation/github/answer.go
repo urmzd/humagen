@@ -25,6 +25,7 @@ func RenderComment(v transport.View, session string) string {
 		Status: v.Status, Error: v.Error, Reason: v.Reason,
 		Question: v.Question, Answered: v.Answered, Waiting: v.Waiting,
 		Text: v.Text, Citations: v.Citations,
+		Forced: v.Forced, ForcedReason: v.ForcedReason,
 		Seq: v.Seq, At: v.At,
 	}
 	if q := v.Question; q != nil && q.Kind == "delegation" {

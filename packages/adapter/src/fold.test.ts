@@ -143,6 +143,12 @@ test("a run settled from its record worked from its creation to its last change"
   assert.equal(f.settle(run({ status: "completed", answer: "Done.", updated_at: "2026-10-09T00:00:12Z" })).durationMs, 12_000);
 });
 
+test("a run settled from its record says it stopped at its step limit when its answer was forced", () => {
+  const forced = turnOf(run({ status: "completed", answer: "Read 16 files.", forced: true }));
+  assert.deepEqual(forced.notices.map((n) => n.id), ["step-limit"]);
+  assert.equal(turnOf(run({ status: "completed", answer: "Done." })).notices.length, 0);
+});
+
 // A run as the journal records it across three model steps: words, two
 // reads (one refused), words, a write, the answer. The completed event
 // repeats every word the run said.

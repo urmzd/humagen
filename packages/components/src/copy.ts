@@ -4054,6 +4054,14 @@ export const defaultCopy = {
     internal: () => "Run failed",
   },
   /**
+   * An answer the agent gave at its step limit, with its tools withheld: the
+   * run completed, and the answer may leave out what it did not get to read.
+   */
+  stepLimit: {
+    title: "Stopped at its step limit",
+    body: "It ran out of steps and answered from what it had found so far, so the answer may be incomplete. Ask for less at once to get the rest.",
+  },
+  /**
    * A failed run in plain words: the title says what happened to the agent,
    * the body why and what to do. The runtime's own words wait behind Show details
    * (`conversation.toolLine.showDetails`, the words a failed step uses).
@@ -4082,7 +4090,7 @@ export const defaultCopy = {
       failed_steps:
         "Several steps in a row failed, so it stopped. Open the steps above to see why.",
       max_iterations:
-        "It used every step it may take for one answer. Try again with a narrower request.",
+        "It used every step it may take and could not answer from what it had. Ask for less at once, or ask an admin to raise its step limit.",
       output_limit:
         "Its answer was longer than its model can write in one go. Ask for less at once, or for it in parts.",
       undeliverable:

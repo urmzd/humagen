@@ -54,6 +54,11 @@ func (p *Platform) reviewGrant(ctx context.Context, c clients.Client, v transpor
 	if settings, read := p.repoSettingsOf(current, repo); !read || settings.NeverApproves() {
 		policy.Approve = wire.ReviewApproveNever
 	}
+	// A review written at the agent's step limit read only part of the
+	// change: it may comment or ask for changes, never approve.
+	if v.Forced {
+		policy.Approve = wire.ReviewApproveNever
+	}
 	trusted, asker, askerID := p.trustedReviewRun(current, run, repo, number)
 	authorID, _ := strconv.ParseInt(wire.Meta(tag)[wire.MetaGitHubAuthorID], 10, 64)
 	grant := github.ReviewGrant{Policy: policy, Trusted: trusted, Asker: asker, AskerID: askerID, Author: wire.SurfaceOf(tag).GitHubAuthor, AuthorID: authorID}

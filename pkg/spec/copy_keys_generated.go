@@ -3286,6 +3286,8 @@ var copyKeyList = []string{
 	"status.waiting",
 	"status.working",
 	"statusPage",
+	"stepLimit.body",
+	"stepLimit.title",
 	"stopPhase.acknowledged",
 	"stopPhase.confirmed",
 	"stopPhase.failed",

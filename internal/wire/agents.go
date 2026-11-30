@@ -284,6 +284,10 @@ func RecordOf(spec AgentSpec, rev int) (definition.Record, error) {
 		value, _ := json.Marshal(effort)
 		metadata = append(metadata, "  humagen_effort: "+string(value))
 	}
+	if spec.MaxSteps != 0 {
+		// saige's metadata holds strings.
+		metadata = append(metadata, "  humagen_max_steps: \""+strconv.Itoa(spec.MaxSteps)+"\"")
+	}
 	if spec.Output != nil {
 		schema, _ := json.Marshal(string(normalizeOutput(spec.Output).Schema))
 		metadata = append(metadata, "  humagen_output_schema: "+string(schema))

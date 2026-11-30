@@ -601,8 +601,16 @@ func RenderReview(v transport.View) string {
 	if v.Error != "" {
 		body = "**The run failed after the review was written:** " + prose(v.Error) + "\n\n" + body
 	}
+	if v.Forced {
+		body = forcedReviewNote + "\n\n" + body
+	}
 	return clamp(body, MaxBodyChars)
 }
+
+// forcedReviewNote heads a review the agent was made to write at its step
+// limit, with its tools withheld: it read only part of the change.
+const forcedReviewNote = "**This review stopped at its step limit.** The agent ran out of steps before it finished reading, " +
+	"so it may have missed problems. Ask again for a narrower part of the change for a full review."
 
 // MaxBodyChars is GitHub's limit on a comment body.
 const MaxBodyChars = transport.MaxBodyChars

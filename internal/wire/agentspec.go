@@ -157,6 +157,11 @@ type AgentSpec struct {
 	// moved to a fallback, or on a model that takes no such effort, runs at
 	// the model's default.
 	Effort string `json:"effort,omitempty"`
+	// MaxSteps is the most model calls one turn of the agent makes while it
+	// calls tools: 1 to MaxStepsLimit. 0 leaves the platform's default. An
+	// agent that reaches it answers from what it has, with its tools
+	// withheld, and its answer is marked as stopped at its step limit.
+	MaxSteps int `json:"max_steps,omitempty"`
 	// Approvals names the tools whose every call waits for a person to
 	// approve it. Each must be a tool the agent is granted: one in Tools, one
 	// in a tool group Tools grants (see MCPGroupPrefix), the agent tool when
@@ -467,6 +472,7 @@ func (s AgentSpec) Normalize() AgentSpec {
 		Fallbacks:    normalizeFallbacks(s.Fallbacks),
 		FallbackOn:   normalizeSet(s.FallbackOn, true),
 		Effort:       strings.ToLower(strings.TrimSpace(s.Effort)),
+		MaxSteps:     s.MaxSteps,
 		Approvals:    normalizeSet(s.Approvals, false),
 		Approvers:    normalizeSet(s.Approvers, false),
 		SelfApproval: s.SelfApproval,
@@ -542,6 +548,8 @@ func (s AgentSpec) ValidateAccepting(providers []string, accept func(string) boo
 		return fmt.Errorf("%w: agent %q has an empty system prompt; an agent with no instructions is a definition of nothing", ErrInvalidAgent, c.Name)
 	case c.Effort != "" && !validEffort(c.Effort):
 		return fmt.Errorf("%w: agent %q asks for reasoning effort %q; an effort is one word, such as low, medium or high", ErrInvalidAgent, c.Name, c.Effort)
+	case c.MaxSteps < 0 || c.MaxSteps > MaxStepsLimit:
+		return fmt.Errorf("%w: agent %q has max_steps %d; it is 1 to %d, or 0 for the platform's default", ErrInvalidAgent, c.Name, c.MaxSteps, MaxStepsLimit)
 	case c.Review.Approve != "" && c.Review.Approve != ReviewApproveNever && c.Review.Approve != ReviewApproveWhenClean:
 		return fmt.Errorf("%w: agent %q has review.approve %q; it is never or when_clean", ErrInvalidAgent, c.Name, c.Review.Approve)
 	case c.Review.BlockOn != "" && !slices.Contains(ReviewSeverities, c.Review.BlockOn):
@@ -716,6 +724,12 @@ func normalizeOutput(o *Output) *Output {
 	}
 	return &Output{Schema: slices.Clone(schema)}
 }
+
+// MaxStepsLimit is the highest max_steps an agent may set. Each step is a
+// model call that sends the turn's whole context again, so a turn's cost
+// grows faster than its steps. 64 is twice the reviewers' own limit; an agent
+// that needs more is asked too much at once.
+const MaxStepsLimit = 64
 
 // MaxEffortLen bounds a reasoning effort's name.
 const MaxEffortLen = 16

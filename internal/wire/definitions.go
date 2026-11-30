@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	sdef "github.com/urmzd/saige/agent/definition"
@@ -119,6 +120,13 @@ func RevisionOf(rec definition.Record, rev int) (Revision, error) {
 		spec.Package = &PackageBase{Name: name, Version: d.Metadata["humagen_package_version"]}
 	}
 	spec.Effort = d.Metadata["humagen_effort"]
+	if steps := d.Metadata["humagen_max_steps"]; steps != "" {
+		n, err := strconv.Atoi(steps)
+		if err != nil {
+			return Revision{}, fmt.Errorf("%w: %s@%s: humagen_max_steps %q is not a whole number", ErrInvalidAgent, rec.Name, rec.Version, steps)
+		}
+		spec.MaxSteps = n
+	}
 	spec.Review = Review{Approve: d.Metadata["humagen_review_approve"], BlockOn: d.Metadata["humagen_review_block_on"]}
 	if schema := d.Metadata["humagen_output_schema"]; schema != "" {
 		spec.Output = &Output{Schema: json.RawMessage(schema)}

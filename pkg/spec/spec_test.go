@@ -94,7 +94,7 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 		w.Run.Preferences.Model != "anthropic/claude-sonnet-4-5" || f.Run.Ceilings.Depth(5) != 1 || len(f.Run.Ceilings.Tools) != 3 || f.Run.Preferences.CompactionTokens != 120000 {
 		t.Fatalf("the example's run settings = %+v %+v", w.Run, f.Run)
 	}
-	if lead := cfg.Platforms[0].Spec.Agents[0].Spec; lead == nil || lead.Name != "lead" || !lead.Loads("secure-review") || lead.Loads("other") {
+	if lead := cfg.Platforms[0].Spec.Agents[0].Spec; lead == nil || lead.Name != "lead" || !lead.Loads("secure-review") || lead.Loads("other") || lead.MaxSteps != 32 {
 		t.Fatalf("the example's lead loads %+v", lead)
 	}
 	if f := w.Projects[1]; len(w.Skills) != 1 || len(f.Skills) != 1 || f.Skills[0].Name != "review" || f.Skills[0].ArgumentHint != "[account]" ||

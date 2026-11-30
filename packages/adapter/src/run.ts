@@ -6,6 +6,7 @@ import type {
   FailureCause,
   FailureKind,
   Interrupt,
+  Notice,
   Task,
   Turn,
   TurnEvent,
@@ -191,6 +192,8 @@ export interface Run {
   /** The run has its answer and is waiting for runs attached to it. */
   finishing?: boolean;
   answer?: string;
+  /** The agent reached its step limit and gave `answer` from what it had, with its tools withheld. */
+  forced?: boolean;
   outcome?: {kind: "recommendation" | "decision" | "update"; summary: string; decisions?: string[]; next_action?: string};
   error?: string;
   reason?: string;
@@ -559,6 +562,9 @@ export function adapter(
         const out: TurnEvent[] = unwritten();
         const text = e.data?.text;
         if (!streamed && text) out.push({ type: "text.delta", text });
+        // The agent ran out of steps and answered with its tools withheld:
+        // the answer stands, and the reader is told it may be incomplete.
+        if (e.data?.forced) out.push({ type: "notice", notice: stepLimitNotice() });
         const ms = acceptedAt === undefined ? Number.NaN : Date.parse(e.time) - acceptedAt;
         out.push(Number.isFinite(ms) && ms >= 0 ? { type: "turn.completed", durationMs: ms } : { type: "turn.completed" });
         return out;
@@ -605,6 +611,12 @@ export function adapter(
 }
 
 /** What a tool call looks like from outside: looking something up, handing work on, or acting. */
+/** The notice under an answer the agent gave at its step limit, with its tools withheld. */
+function stepLimitNotice(): Notice {
+  const { title, body } = defaultCopy.stepLimit;
+  return { id: "step-limit", tone: "warn", title, body };
+}
+
 function doing(tool?: string): "searching" | "delegating" | "calling" {
   const name = (tool ?? "").toLowerCase();
   if (/^(delegate|call|agent|tag)[_:.]|subagent|handoff/.test(name)) return "delegating";
@@ -685,7 +697,7 @@ export function turnOf(run: Run): Turn {
         return i ? [i] : [];
       });
     })(),
-    notices: [],
+    notices: run.status === "completed" && run.forced ? [stepLimitNotice()] : [],
     ...(run.needs_connection?.length ? { needsConnection: needsOf(run) } : {}),
     activity: run.status === "parked" ? "waiting" : undefined,
     // A finished run worked from its creation to its last change.

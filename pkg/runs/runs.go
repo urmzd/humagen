@@ -344,6 +344,10 @@ type Run struct {
 	// partial answer: what the agent had said when it stopped, which people
 	// may already have read. It is never the whole answer, and Status says so.
 	Answer string `json:"answer,omitempty"`
+	// Forced is set when the agent reached its step limit and gave Answer
+	// from what it had, with its tools withheld: the run completed, and the
+	// work may be unfinished (event.Completed.Forced).
+	Forced bool `json:"forced,omitempty"`
 	// Output is the answer as structured data, for an agent whose spec
 	// declares an output schema: the answer, checked against that schema.
 	// It is absent for a free-text answer, and for one that did not hold
@@ -681,7 +685,7 @@ func (x *Index) Observe(e event.Envelope) (Run, bool) {
 				}
 			}
 		case event.Completed:
-			r.Answer = b.Text
+			r.Answer, r.Forced = b.Text, b.Forced
 			if b.Usage != nil {
 				u := *b.Usage
 				r.Usage, r.final = &u, true

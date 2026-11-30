@@ -39,6 +39,8 @@ func (p *Platform) evaluateCandidate(ctx context.Context, tenant string, spec wi
 		}
 		def.Spec.Sources = sources
 		def.Spec.Effort = spec.Effort
+		def.Spec.MaxSteps = spec.MaxSteps
+		def.Spec.FailAtStepLimit = failsAtStepLimit(spec)
 		// The candidate runs on its model as a run would: a policy in place,
 		// a workspace provider by the name the runtime resolves, and its
 		// effort where the model takes it.

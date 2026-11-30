@@ -52,6 +52,10 @@ type Lifecycle struct {
 	// each wait parks the run once, on all of them.
 	Questions []event.Question
 	Answers   []event.Answer
+	// Forced and ForcedReason are a completed run's answer given at its
+	// agent's step limit, with its tools withheld (event.Completed).
+	Forced       bool
+	ForcedReason string
 }
 
 // QuestionsOf is every question a park waits on, in the order the agent's
@@ -92,7 +96,7 @@ func LifecycleOf(e event.Envelope) (Lifecycle, error) {
 	case event.Resumed:
 		return Lifecycle{Attempt: b.Attempt, Answer: b.Answer, Answers: AnswersOf(b)}, nil
 	case event.Completed:
-		return Lifecycle{Attempt: b.Attempt, Text: b.Text, Usage: b.Usage}, nil
+		return Lifecycle{Attempt: b.Attempt, Text: b.Text, Usage: b.Usage, Forced: b.Forced, ForcedReason: b.ForcedReason}, nil
 	case event.Failed:
 		return Lifecycle{Attempt: b.Attempt, Error: b.Error, Terminal: b.Terminal}, nil
 	case event.Stopped:
@@ -185,7 +189,7 @@ func LifecycleBody(typ string, l Lifecycle) (event.Body, error) {
 		}
 		return b, nil
 	case event.TypeCompleted:
-		return event.Completed{Attempt: l.Attempt, Text: l.Text, Usage: l.Usage}, nil
+		return event.Completed{Attempt: l.Attempt, Text: l.Text, Usage: l.Usage, Forced: l.Forced, ForcedReason: l.ForcedReason}, nil
 	case event.TypeFailed:
 		return event.Failed{Attempt: l.Attempt, Error: l.Error, Terminal: l.Terminal}, nil
 	case event.TypeStopped:

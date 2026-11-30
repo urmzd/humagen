@@ -13394,6 +13394,11 @@ components:
           type: string
           maxLength: 16
           pattern: "^[a-z]+$"
+        max_steps:
+          description: "The most model calls one turn of the agent makes while it calls tools. Absent or 0 is the platform's default, 16. An agent that reaches it answers from what it has, with its tools withheld, and the run's `run.completed.v1` is marked `forced`."
+          type: integer
+          minimum: 0
+          maximum: 64
         system_prompt: {type: string}
         tools:
           type: array
@@ -14379,6 +14384,9 @@ components:
             partial answer, what the agent had said when it stopped, which may
             be empty. It is never the whole answer when `status` is `stopped`.
           type: string
+        forced:
+          description: The agent reached its step limit and gave `answer` from what it had, with its tools withheld. The run completed, and the work may be unfinished.
+          type: boolean
         output:
           description: |
             The answer as structured data, for an agent whose spec declares
@@ -19951,6 +19959,12 @@ components:
         usage:
           description: What the run used, everything it delegated included.
           $ref: "#/components/schemas/RunUsage"
+        forced:
+          description: The agent reached its step limit and gave this answer from what it had, with its tools withheld. The work may be unfinished. Absent for an answer the agent finished on its own.
+          type: boolean
+        forced_reason:
+          description: "The limit it reached, as its error reads, such as `agent: max iterations reached`. Set with `forced`."
+          type: string
     FailedPayload:
       description: |
         The body of `run.failed.v1`. A failed attempt is reported with
