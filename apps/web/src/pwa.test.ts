@@ -241,6 +241,32 @@ test("an old page can still load a lazy page after another tab took the new vers
   assert.equal(await fromAnyVersion(store, "/assets/Agents-old.js"), undefined);
 });
 
+test("a tab left open through many deploys keeps at most the two versions before the current one", async () => {
+  const store = fakeCaches();
+  const pages = {
+    matchAll: async () => [{ id: "old-tab" }],
+    get: async (id: string) => (id === "old-tab" ? { id } : undefined),
+  };
+  // Five deploys while one tab from v1 stays open and holds a draft.
+  for (const v of ["v1", "v2", "v3", "v4", "v5"]) {
+    await (await store.open(cacheName(v))).put("/offline.html", new Response(v));
+    await rememberOpen(store, pages);
+    await tidy(store, pages, v);
+  }
+  assert.deepEqual(
+    store.names().filter((n) => n.startsWith(CACHE_PREFIX)),
+    [cacheName("v3"), cacheName("v4"), cacheName("v5")],
+    "the current version and the two before it",
+  );
+});
+
+test("a file several versions kept is read from the newest", async () => {
+  const store = fakeCaches();
+  for (const v of ["v1", "v2"])
+    await (await store.open(cacheName(v))).put("/offline.html", new Response(v));
+  assert.equal(await (await fromAnyVersion(store, "/offline.html"))?.text(), "v2");
+});
+
 test("the page answered for a script that is gone is never kept as the script", () => {
   assert.equal(
     keeps({ ok: true, type: "basic", contentType: "text/javascript; charset=utf-8" }),
