@@ -3,6 +3,13 @@ import type { ReviewPin } from "../../../packages/web/src/code-diff.ts";
 /** The format id of a structured review (humagen.github.review.v1). */
 export const REVIEW_FORMAT = "humagen.github.review.v1";
 
+/** The v2 format id, which agents answer in now. */
+export const REVIEW_FORMAT_V2 = "humagen.review.v2";
+
+function isReviewFormat(format: unknown): boolean {
+  return format === REVIEW_FORMAT || format === REVIEW_FORMAT_V2;
+}
+
 interface Finding {
   severity?: string;
   title?: string;
@@ -12,7 +19,7 @@ interface Finding {
 /** Whether text is a structured review, as a saved review artifact holds it. */
 export function isReviewText(text: string): boolean {
   try {
-    return (JSON.parse(text) as { format?: string }).format === REVIEW_FORMAT;
+    return isReviewFormat((JSON.parse(text) as { format?: string }).format);
   } catch {
     return false;
   }
@@ -36,7 +43,7 @@ export function reviewPins(text: string): ReviewPin[] {
   } catch {
     return [];
   }
-  if (report.format !== REVIEW_FORMAT || !Array.isArray(report.findings)) return [];
+  if (!isReviewFormat(report.format) || !Array.isArray(report.findings)) return [];
   const pins: ReviewPin[] = [];
   for (const finding of report.findings.slice(0, 200)) {
     const severity =

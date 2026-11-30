@@ -44,3 +44,15 @@ test("a structured review's cited lines become diff pins", () => {
   assert.deepEqual(reviewPins('{"format":"other","findings":[]}'), []);
   assert.deepEqual(reviewPins("not json"), []);
 });
+
+test("a v2 review's cited lines become diff pins too", () => {
+  const v2 = JSON.stringify({
+    ...JSON.parse(review),
+    format: "humagen.review.v2",
+    title: "Review",
+    verdict: "comment",
+  });
+  assert.equal(isReviewText(v2), true);
+  assert.equal(reviewPins(v2).length, reviewPins(review).length);
+  assert.equal(isReviewText(JSON.stringify({ format: "custom.data" })), false);
+});

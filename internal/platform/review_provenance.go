@@ -27,9 +27,11 @@ const reviewEvidenceUnavailable = "Review evidence is unavailable to this audien
 // output never supplies a trusted flag. Clearing an unsupported reference makes
 // every existing renderer label the evidence unverified.
 //
-// A review in the first format (humagen.github.review.v1) is read as v2 and
-// passes the same checks once the run has a reviewed commit. Without one it
-// stays as written, as it always rendered.
+// A review in the first format (humagen.github.review.v1) is read as v2
+// here and only here, then passes the same checks, once the run has a
+// reviewed commit. Without one it stays as written and renders in the first
+// format, which delivery never reads as v2. One past the size limit needs
+// correction, as a v2 report does.
 func (p *Platform) reviewText(ctx context.Context, run runs.Run, text string, who *auth.Principal, cutoff time.Time) string {
 	report, ok := presentation.ReadReview(text)
 	if !ok {
@@ -37,9 +39,6 @@ func (p *Platform) reviewText(ctx context.Context, run runs.Run, text string, wh
 	}
 	first := presentation.IsFirstFormat(report.Format)
 	if len(text) > 128<<10 || len(report.Findings) > 100 {
-		if first {
-			return text
-		}
 		return reviewNeedsCorrection
 	}
 	events, err := p.Journal.Events(run.Tenant, []string{run.ID})

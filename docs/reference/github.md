@@ -466,7 +466,9 @@ answers retain their streaming behavior. The first format,
 head, a report in it is read as a v2 report, titled Review, with the comment
 verdict and an id for each finding, and is delivered as a v2 review is. The
 report may also sit under the format's id as the object's one key, as
-Gemini writes it. Without a pinned head it renders as a comment, as before.
+Gemini writes it. Only the provenance check reads it as v2, so its evidence
+is checked as a v2 report's is, and one past that check's size limit needs
+correction. Without a pinned head it renders as a comment, as before.
 
 ### The answer comment
 

@@ -38,16 +38,23 @@ func firstFormatAnswers() map[string]string {
 	}
 }
 
-// A review in the first format, on a pull request whose head the host
-// pinned, is read as a v2 report: scoped to the head, a comment verdict,
-// a title and an id for each finding, so it is delivered as a v2 review.
+// A model's review in the first format, on a pull request whose head the
+// host pinned, is checked as the v2 report delivery makes of it: scoped to
+// the head, a comment verdict, a title and an id for each finding.
+// ParseReview, which delivery reads with, keeps it in the first format:
+// only the provenance check converts it (reviewText), so a text it did not
+// see is never a v2 review. Rendered, it is a review either way, never an
+// incomplete one.
 func TestTheFirstFormatIsReadAsV2(t *testing.T) {
 	head := strings.Repeat("d", 40)
 	for name, answer := range firstFormatAnswers() {
 		t.Run(name, func(t *testing.T) {
-			r, ok := ParseReview(answer, head)
-			if !ok {
-				t.Fatal("not read as a review")
+			if kept, ok := ParseReview(answer, head); !ok || !IsFirstFormat(kept.Format) {
+				t.Fatalf("delivery's read converted or lost it: %+v", kept)
+			}
+			r, err := ParseAnswer(answer, head)
+			if err != nil {
+				t.Fatal(err)
 			}
 			if r.Format != ReviewFormatV2 || r.Verdict != "comment" || r.Title == "" || r.Scope == nil || r.Scope.Commit != head {
 				t.Fatalf("not converted to v2: %+v", r)

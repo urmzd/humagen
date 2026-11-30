@@ -55,19 +55,17 @@ func ReviewJSON(text string) string {
 }
 
 // ParseReview reads an answer as a review report. ok is false for anything
-// that is not one. head is the commit the host pinned for the review: a
-// report is scoped to it whatever the text says, and one in the first
-// format is read as v2 (UpgradeFirstFormat). An empty or malformed head
+// that is not one. head is the commit the host pinned for the review: a v2
+// report is scoped to it whatever the text says. An empty or malformed head
 // leaves the report as written, since the text may be a report the host
-// already pinned (reviewText). A model's own answer is read with
-// ParseAnswer.
+// already pinned (reviewText). A report in the first format stays in it:
+// only the provenance check (reviewText) reads one as v2, so delivery never
+// gets a v2 report whose evidence the check did not see. A model's own
+// answer is read with ParseAnswer.
 func ParseReview(text, head string) (ReviewReport, bool) {
 	report, ok := ReadReview(text)
 	if !ok {
 		return ReviewReport{}, false
-	}
-	if transport.ValidSHA(head) {
-		report.UpgradeFirstFormat()
 	}
 	report.Pin(head)
 	return report, true
@@ -91,9 +89,10 @@ var ErrNotReview = errors.New("the answer is not a review report")
 // than the one the host pinned.
 var ErrOtherCommit = errors.New("the review names a commit other than the one Humagen pinned")
 
-// ParseAnswer reads a model's own answer as a review report, as
-// ParseReview does, except for the reviewed commit, which a model never
-// supplies. A commit it wrote that is head is accepted. Any other commit is
+// ParseAnswer reads a model's own answer as a review report for the format
+// check: a report in the first format is read as the v2 report delivery
+// makes of it (UpgradeFirstFormat). The reviewed commit is the host's, never
+// the model's. A commit it wrote that is head is accepted. Any other commit is
 // replaced by head and the answer is refused with ErrOtherCommit, so the
 // report stays scoped to the pinned head. With no valid head the model's
 // commit is dropped, so the report is not pinned at all.

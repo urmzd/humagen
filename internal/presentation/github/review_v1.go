@@ -28,7 +28,9 @@ const firstFormatTitle = "Review"
 // UpgradeFirstFormat reads a report in the first format as v2: titled
 // Review, the comment verdict (the first format had no verdict, so it never
 // approves), and an id for each finding. The reviewed commit is left to Pin.
-// Any other report is left as it is.
+// Any other report is left as it is. Only the provenance check (reviewText
+// in internal/platform) and the format check (ParseAnswer) call it, so no
+// v2 report reaches delivery without the provenance check.
 func (r *ReviewReport) UpgradeFirstFormat() {
 	if !IsFirstFormat(r.Format) {
 		return

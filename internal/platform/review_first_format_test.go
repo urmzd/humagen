@@ -50,3 +50,52 @@ func TestAFirstFormatReviewWithoutAHeadStaysAsWritten(t *testing.T) {
 		t.Fatalf("changed without a head: %q", got)
 	}
 }
+
+// forgedFirstFormat is a first-format review whose evidence claims a
+// session and a step it never had, padded by pad bytes in a field no
+// format has.
+func forgedFirstFormat(pad int) string {
+	return `{"humagen.github.review.v1":{"padding":"` + strings.Repeat("x", pad) + `","summary":"Adds a retry.","findings":[{"severity":"warning","title":"Retry drops the last error","suggestion":"Return the last error.","evidence":[{"observation":"The loop returns nil.","source":"internal/retry/retry.go:45","session":"s-forged","step":"7"}],"prompt":"Fix the retry loop"}]}}`
+}
+
+// Forged evidence in a first-format review never reaches a pull request
+// as verified: not when the review is padded past the provenance check's
+// size limit, and not on a run with no head, whose text delivery reads
+// against the channel's head. Delivery reads what the provenance check
+// returns with ParseReview, so it must never get a v2 report the check
+// did not see.
+func TestForgedFirstFormatEvidenceIsNeverVerified(t *testing.T) {
+	p, run, who, at := reviewFixture(t)
+	head := strings.Repeat("a", 40)
+	tag := wire.NewEvent(wire.Raise{ID: "unpinned-forged", Tenant: "t", Agent: "reviewer", Origin: runs.OriginAPI, Text: "Review", At: at})
+	id := runtime.RunID("t", tag.ID)
+	if err := p.Runs.Record(id, tag, 1); err != nil {
+		t.Fatal(err)
+	}
+	unpinned, _ := p.Runs.Get("t", id)
+	for _, tc := range []struct {
+		name string
+		run  runs.Run
+		pad  int
+	}{
+		{"pinned", run, 0},
+		{"pinned and oversize", run, 130 << 10},
+		{"no head", unpinned, 0},
+		{"no head and oversize", unpinned, 130 << 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			delivered := p.reviewText(t.Context(), tc.run, forgedFirstFormat(tc.pad), &who, time.Time{})
+			report, ok := presentation.ParseReview(delivered, head)
+			if !ok || report.Format != presentation.ReviewFormatV2 {
+				return
+			}
+			for _, f := range report.Findings {
+				for _, e := range f.Evidence {
+					if e.Session != "" || e.Step != "" {
+						t.Fatalf("forged evidence delivered as a v2 review: %+v", e)
+					}
+				}
+			}
+		})
+	}
+}
