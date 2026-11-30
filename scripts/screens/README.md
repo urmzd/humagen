@@ -5,12 +5,13 @@ sign-in and the deterministic local model, and captures the canonical session
 interface. No live OAuth connection or model provider is used.
 
 The `Console screens (light)` and `Console screens (dark)` CI jobs each capture
-29 focused states at 390, 480, 768, 1024 and 1280 pixels wide: the seven navigation
+30 focused states at 390, 480, 768, 1024 and 1280 pixels wide: the seven navigation
 entries, Home's strip of recent artifacts (answered in the browser, since nothing
 publishes one offline), the Audit page over generated records (changes and break-glass
 reads, answered in the browser, since nothing seeds a read), the composer with attachments, retained uploads in a reloaded
 session, composer and session menus, feedback, all four Details sections, an
-actual parked approval and a review v2 answer. `sidebar-sources` dresses the
+actual parked approval, a review v2 answer, and an answer given at the agent's
+step limit (`session-step-limit`). `sidebar-sources` dresses the
 sidebar, in the browser only, with sessions from Slack, GitHub, a schedule and the
 console, two pinned, one selected and one hovered, beside the keyboard-focused
 conversation; `sidebar-resized` drags the sidebar's edge wider; `session-log-focus` is that

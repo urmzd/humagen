@@ -6,6 +6,7 @@ import {
   ALERT_TITLE,
   FINDING_TITLE,
   REVIEW_TITLE,
+  STEP_LIMIT_ANSWER,
   type SessionFixtures,
 } from "./session-fixtures.ts";
 import {
@@ -112,6 +113,17 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
             fragment.left >= fragment.min - 1 && fragment.right <= fragment.max + 1,
             `Inline code escapes its text column: ${JSON.stringify(fragment)}`,
           );
+      },
+    },
+    {
+      // A real run that reached its step limit: the runtime asked for its
+      // answer with tools withheld, and the console says it may be incomplete.
+      name: "session-step-limit",
+      path: `/messages/${ids.stepLimit.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await page.getByText(defaultCopy.stepLimit.title, { exact: true }).first().waitFor();
+        await page.getByText(STEP_LIMIT_ANSWER, { exact: true }).first().waitFor();
       },
     },
     {
