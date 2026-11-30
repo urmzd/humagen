@@ -15,7 +15,7 @@
  * console), SCREENS_OUT (where screenshots go, .screens at the root),
  * CHROMIUM (a Chromium or Chrome to use instead of the first one found),
  * SCREENS_ONLY (a comma-separated list of screen names), SCREENS_SHOWCASE=1
- * (also refresh the eight committed showcase images, using the gallery fixtures
+ * (also write the eight legacy showcase images to showcase/, using the gallery fixtures
  * for primitives and approval; requires all screens). SCREENS_VIEWPORTS can
  * override sizes with comma-separated WIDTHxHEIGHT values; SCREENS_COLOR_SCHEME
  * accepts light (default) or dark for explicit responsive/theme acceptance.
