@@ -82,6 +82,10 @@ func TestRunsSummaryCountsOnlyTheProjectSubtree(t *testing.T) {
 	if n := total(map[string]any{"project": "Field"}); n != 2 {
 		t.Fatalf("Field counted %d runs, want its 2", n)
 	}
+	// A model names a project as people write it.
+	if n := total(map[string]any{"project": "field"}); n != 2 {
+		t.Fatalf("field counted %d runs, want Field's 2", n)
+	}
 	if n := total(map[string]any{"project": "Other"}); n != 1 {
 		t.Fatalf("Other counted %d runs, want its 1", n)
 	}
@@ -91,7 +95,8 @@ func TestRunsSummaryCountsOnlyTheProjectSubtree(t *testing.T) {
 			t.Fatalf("%v counted %d runs, want all 4", args, n)
 		}
 	}
-	if _, err := use(t, p, req, platform.ToolRunsSummary, map[string]any{"project": "Ghost"}); !errors.Is(err, platform.ErrProjectNotFound) {
+	// The model is told which names it may pass, so it does not guess again.
+	if _, err := use(t, p, req, platform.ToolRunsSummary, map[string]any{"project": "Ghost"}); !errors.Is(err, platform.ErrProjectNotFound) || !strings.Contains(err.Error(), "Field, Other") {
 		t.Fatalf("a project the workspace does not have: err = %v", err)
 	}
 }
@@ -269,8 +274,11 @@ func TestTheAnalystReadsAMembersOnlyProjectOnlyFromInsideIt(t *testing.T) {
 		}
 		return got.Total.Runs, out
 	}
-	if _, err := use(t, p, fromField, platform.ToolRunsSummary, map[string]any{"project": "Vault"}); !errors.Is(err, platform.ErrProjectNotFound) {
+	if _, err := use(t, p, fromField, platform.ToolRunsSummary, map[string]any{"project": "Vault"}); !errors.Is(err, platform.ErrProjectNotFound) || strings.Count(err.Error(), "Vault") != 1 || !strings.Contains(err.Error(), "Field") {
 		t.Fatalf("Vault named from Field: err = %v", err)
+	}
+	if _, err := use(t, p, fromVault, platform.ToolRunsSummary, map[string]any{"project": "Ghost"}); err == nil || !strings.Contains(err.Error(), "Field, Vault") {
+		t.Fatalf("Ghost named from Vault: err = %v", err)
 	}
 	if n, out := summary(fromField, map[string]any{}); n != 1 || strings.Contains(out, vault.ID) {
 		t.Fatalf("the workspace from Field counted %d runs: %s", n, out)

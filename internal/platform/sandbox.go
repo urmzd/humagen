@@ -674,6 +674,37 @@ func jsonArg(args map[string]any, key, kind string) (string, error) {
 	return string(raw), nil
 }
 
+// numArg is an argument a tool declares as an integer, as the text the tool
+// parses and bounds as it always has. A model sends a number, which arrives
+// as a float64, or as a json.Number from a caller that decodes with
+// UseNumber. A caller that does not check a call's arguments against the
+// schema may send the text, as every caller did while these properties were
+// declared as strings. Absent and null are "". Any other value is its text,
+// which the tool's parsing refuses.
+func numArg(args map[string]any, key string) string {
+	switch v := args[key].(type) {
+	case nil:
+		return ""
+	case string:
+		return strings.TrimSpace(v)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
+// integers declares the named properties of params as integers. Each was
+// built as a string by schema, which holds every property's description.
+func integers(params saigetypes.ParameterSchema, names ...string) saigetypes.ParameterSchema {
+	for _, name := range names {
+		prop := params.Properties[name]
+		prop.Type = saigetypes.SchemaInteger
+		params.Properties[name] = prop
+	}
+	return params
+}
+
 func schema(required []string, props map[string]string) saigetypes.ParameterSchema {
 	out := saigetypes.ParameterSchema{Type: "object", Required: required, Properties: map[string]saigetypes.PropertyDef{}}
 	for name, desc := range props {

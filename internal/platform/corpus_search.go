@@ -332,17 +332,17 @@ func (p *Platform) corpusSearchTool(req runtime.Request) saigetypes.Tool {
 	return &saigetypes.ToolFunc{
 		Def: saigetypes.ToolDef{Name: ToolCorpusSearch,
 			Description: "Search the corpora granted to this agent: indexed files by words and meaning, references live at their source, and warehouse tables by what they hold (never rows; read rows with corpus_query). It uses only what everyone the answer reaches may read: everything you may read in a direct conversation, corpora every member reads in a private channel, and workspace corpora that are not confidential in a public channel. It says when something was held back. Results merge across sources, name every source a passage came from, and say which sources could not be searched. Cite the title and URI.",
-			Parameters: schema([]string{"query"}, map[string]string{
+			Parameters: integers(schema([]string{"query"}, map[string]string{
 				"query":  "What you are looking for, at most 1000 characters",
 				"corpus": "One corpus's name; leave it out to search every corpus granted to this agent",
 				"limit":  fmt.Sprintf("How many results, 1 to %d. Defaults to 8", MaxCorpusHits),
-			})},
+			}), "limit")},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
 			q := strings.TrimSpace(arg(args, "query"))
 			if q == "" || len(q) > maxCorpusQuery {
 				return "", fmt.Errorf("%w: a query is 1 to %d bytes", corpora.ErrInvalid, maxCorpusQuery)
 			}
-			limit, err := searchLimit(strings.TrimSpace(arg(args, "limit")))
+			limit, err := searchLimit(numArg(args, "limit"))
 			if err != nil {
 				return "", err
 			}

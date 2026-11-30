@@ -113,6 +113,73 @@ func TestNoToolAsksForJSONInAStringProperty(t *testing.T) {
 	}
 }
 
+// asksForANumber matches a property's words that ask for a count, an
+// offset or a bounded whole number, such as "How many hours back to look,
+// 1 to 720".
+var asksForANumber = regexp.MustCompile(`(?i)\bhow many\b|\boffset\b|\b\d+ to \d+\b`)
+
+// stringsThatHoldNumbers are the string properties whose words match
+// asksForANumber, each with the reason a string is the right type for it.
+var stringsThatHoldNumbers = map[string]string{}
+
+// A tool that asks for a number declares an integer or a number, not a
+// string. saige checks a call's arguments against the schema before the
+// tool runs, so a string property refuses the number a model sends:
+// runs_summary refused {"hours": 24} with "property "hours" must be string,
+// got number".
+func TestNoToolAsksForANumberInAStringProperty(t *testing.T) {
+	defs := runToolDefs(t, registryPlatform(t))
+	var found []string
+	for _, def := range defs {
+		for name, prop := range def.Parameters.Properties {
+			key := def.Name + "." + name
+			if prop.Type == saigetypes.SchemaString && asksForANumber.MatchString(prop.Description) && stringsThatHoldNumbers[key] == "" {
+				found = append(found, key+": "+prop.Description)
+			}
+		}
+	}
+	sort.Strings(found)
+	if len(found) > 0 {
+		t.Errorf("%d tools ask for a number in a string property:\n%s", len(found), strings.Join(found, "\n"))
+	}
+	for _, c := range []struct {
+		tool, prop string
+		value      any
+	}{
+		{ToolRunsSummary, "hours", float64(24)},
+		{ToolProjectChanges, "days", float64(7)},
+		{ToolArtifactList, "limit", float64(5)},
+		{ToolArtifactRead, "offset", float64(1024)},
+		{ToolCatalogSearch, "limit", float64(10)},
+		{ToolCorpusSearch, "limit", float64(8)},
+		{ToolGoalStart, "turns", float64(5)},
+	} {
+		def := toolDef(t, defs, c.tool)
+		if err := saigetypes.ValidateToolArgs(def.Parameters, map[string]any{c.prop: c.value}); err != nil && strings.Contains(err.Error(), c.prop) {
+			t.Errorf("%s refuses the number it asks for: %v", c.tool, err)
+		}
+	}
+}
+
+// numArg reads a property declared as a number as the text a tool parses,
+// and keeps reading the string a caller that skips the schema check sends.
+func TestNumArgReadsANumberAndItsText(t *testing.T) {
+	for _, c := range []struct {
+		value any
+		want  string
+	}{
+		{float64(24), "24"}, {json.Number("24"), "24"}, {24, "24"}, {int64(24), "24"},
+		{" 24 ", "24"}, {"", ""}, {nil, ""}, {float64(2.5), "2.5"}, {true, "true"},
+	} {
+		if got := numArg(map[string]any{"n": c.value}, "n"); got != c.want {
+			t.Errorf("numArg(%#v) = %q, want %q", c.value, got, c.want)
+		}
+	}
+	if got := numArg(map[string]any{}, "n"); got != "" {
+		t.Errorf("numArg of an absent property = %q", got)
+	}
+}
+
 // toolDef is one run tool's definition.
 func toolDef(t *testing.T, defs []saigetypes.ToolDef, name string) saigetypes.ToolDef {
 	t.Helper()

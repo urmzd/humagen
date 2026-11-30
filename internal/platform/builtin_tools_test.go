@@ -88,9 +88,16 @@ func TestRunsSummaryTool(t *testing.T) {
 	if out, _ := use(t, p, req, platform.ToolRunsSummary, map[string]any{"agent": "nobody"}); !strings.Contains(out, "No runs of nobody") {
 		t.Fatalf("an agent with no runs = %s", out)
 	}
-	for _, bad := range []string{"0", "-3", "721", "a day"} {
+	// hours is declared an integer: a model sends a number, and a caller
+	// that skips the schema check may still send its text.
+	for _, hours := range []any{float64(24), json.Number("24"), "24"} {
+		if _, err := use(t, p, req, platform.ToolRunsSummary, map[string]any{"hours": hours}); err != nil {
+			t.Fatalf("hours %#v: %v", hours, err)
+		}
+	}
+	for _, bad := range []any{"0", "-3", "721", "a day", float64(0), float64(2.5), float64(721), true} {
 		if _, err := use(t, p, req, platform.ToolRunsSummary, map[string]any{"hours": bad}); err == nil {
-			t.Fatalf("hours %q was taken", bad)
+			t.Fatalf("hours %#v was taken", bad)
 		}
 	}
 	if out, err := use(t, p, req, platform.ToolListAlerts, nil); err != nil || !strings.Contains(out, `"rules"`) {

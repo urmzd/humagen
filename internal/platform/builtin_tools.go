@@ -91,14 +91,14 @@ func (p *Platform) builtinTool(name string, req runtime.Request) saigetypes.Tool
 	case ToolRunsSummary:
 		return tool(ToolRunsSummary,
 			"Summarize the workspace's runs over the last hours: how many ran, completed, failed and were stopped, durations (p50 and p95), tokens and spend, by agent and by origin, and the slowest runs. Use it before answering any question about how agents are doing.",
-			schema(nil, map[string]string{
+			integers(schema(nil, map[string]string{
 				"hours":   fmt.Sprintf("How many hours back to look, 1 to %d. Defaults to 24", MaxSummaryHours),
 				"agent":   "Only this agent's runs. Leave out for every agent",
-				"project": "Only the runs filed in this project and the projects below it. Leave out for the whole workspace. Members-only projects other than this conversation's, and private threads, are never read",
-			}),
+				"project": "A project's name: only the runs filed in it and the projects below it. Leave out for the whole workspace. Members-only projects other than this conversation's, and private threads, are never read",
+			}), "hours"),
 			func(_ context.Context, args map[string]any) (string, error) {
 				hours := 24
-				if h := strings.TrimSpace(arg(args, "hours")); h != "" {
+				if h := numArg(args, "hours"); h != "" {
 					n, err := strconv.Atoi(h)
 					if err != nil || n < 1 || n > MaxSummaryHours {
 						return "", fmt.Errorf("hours must be a whole number from 1 to %d", MaxSummaryHours)
