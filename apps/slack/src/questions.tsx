@@ -228,9 +228,11 @@ export function listedIn(blocks: readonly unknown[], name: string): Map<string, 
       if (el.type !== "checkboxes" || !Array.isArray(el.options)) continue;
       for (const o of el.options) {
         const id = str(obj(o).value);
-        // Drawn bold: the label is what is inside the marks. Calls of one
-        // tool share a label, so their values name them apart.
-        const label = str(obj(obj(o).text).text).replace(/^\*+|\*+$/g, "");
+        // Drawn bold: the label is what is inside the marks, a question.
+        // Calls of one tool share a label, so their values name them apart.
+        const label = str(obj(obj(o).text).text)
+          .replace(/^\*+|\*+$/g, "")
+          .replace(/\?$/, "");
         const values = str(obj(obj(o).description).text);
         if (id) out.set(id, values ? `${label} (${values})` : label);
       }

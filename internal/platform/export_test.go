@@ -268,3 +268,7 @@ func (p *Platform) ClientAction(ctx context.Context, tenant, client, name string
 	}
 	return "", os.ErrNotExist
 }
+
+// BreakAnswerViews makes every answer's message fail to be read back once
+// the answer is recorded.
+func (p *Platform) BreakAnswerViews() { p.breakAnswerView = true }

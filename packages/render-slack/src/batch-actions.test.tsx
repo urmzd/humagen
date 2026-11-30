@@ -69,7 +69,7 @@ describe("a batch of approvals in Slack", () => {
       id: ActionId.approveSelected,
       payload: { turnId: run, target: name, selection: [calls[1]?.id] },
     });
-    const decline = elements().find((e) => e.text?.text === defaultCopy.decline);
+    const decline = elements().find((e) => e.text?.text === defaultCopy.declineSelected);
     expect(
       decodeSlackAction(
         { action_id: decline?.action_id ?? "", value: decline?.value ?? "" },

@@ -252,9 +252,19 @@ is never cut: that card is drawn as sections. When Slack refuses a message's
 blocks as `invalid_blocks`, the app sends the same message again as sections,
 and then as its text alone (`apps/slack/src/fallback.ts`).
 
-The carousel offers nothing that acts on all its approvals at once: the app
-has no handler for Approve All, Approve Selected or Cancel All yet. The
-checked-list layout a modal or a refused carousel shows still has them.
+The carousel offers nothing that acts on all its approvals at once: Slack
+shows a few of its cards at a time, and a batch answers only calls the
+person saw. The checked-list layout of a refused carousel, or of more calls
+than a carousel holds, has Approve Selected, Decline Selected, and Approve All
+and Cancel All in its menu. The app answers them in one request
+(`POST /api/runs/{id}/answers`), as the person who pressed, and only for
+calls the message's list shows: Approve Selected and Decline Selected answer
+the ticked calls, Approve All and Cancel All every listed call. A call added
+after the message was drawn, or one with a long value on its own card, is
+never answered by them. Each call is checked as a single answer is. When a
+call was not answered as asked, the person is told which, and why, in a
+message only they see. Pressed anywhere but the message that lists the calls,
+such as a modal, they answer nothing and say so.
 
 **Ask a Question** on an approval opens a form for one question. Sent, the
 question is said in the thread (who asked, about which action, and what)

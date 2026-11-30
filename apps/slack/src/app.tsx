@@ -12,12 +12,14 @@ import {
   type Follower,
   follow,
   fromServer,
+  interruptOf,
   type PlatformMessage,
   retryOf,
   toRequest,
 } from "@humagen/adapter";
 import {
   AnnouncementPost,
+  batchName,
   type Copy,
   defaultCopy,
   Home,
@@ -2332,7 +2334,10 @@ export class App {
    * date, as one answer's card is.
    */
   private async onBatch(p: ActionPayload, ui: UiAction, batch: BatchAnswerRequest): Promise<void> {
-    const blocks = p.message?.blocks ?? [];
+    // The calls are read from the message that lists them. A press anywhere
+    // else (a modal has no message) answers nothing.
+    if (!p.message) return this.whisper(p, this.copy.batchAnswers.fromMessage);
+    const blocks = p.message.blocks ?? [];
     const listed = listedIn(blocks, ui.payload.target ?? "");
     const whole = ui.id === ActionId.approveAll || ui.id === ActionId.denyAll;
     const carried =
@@ -2381,8 +2386,23 @@ export class App {
           blocks: settled,
         })
         .catch((e: Error) => this.log(`a settled call's card was not updated: ${e.message}`));
-    const said = batchReport(sent, got.answers, (id) => listed.get(id), this.copy);
-    if (said) await this.whisper(p, said);
+    // Calls are named by tool and values, read from the run where it still
+    // has them, else as the list showed them.
+    const names = new Map<string, string>();
+    if (got.answers.some((a) => a.status !== "answered")) {
+      const run = await this.humagen.getRun(sent.run).catch(() => null);
+      for (const q of run?.questions ?? []) {
+        const shown = interruptOf(q);
+        if (shown?.type === "approval") names.set(q.id, batchName(shown, this.copy));
+      }
+    }
+    const report = batchReport(
+      sent,
+      got.answers,
+      (id) => names.get(id) ?? listed.get(id),
+      this.copy,
+    );
+    if (report) await this.whisper(p, report.text);
   }
 
   /**

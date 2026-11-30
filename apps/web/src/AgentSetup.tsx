@@ -53,8 +53,8 @@ function TestResult({ run, onRefresh }: { run: Run; onRefresh: () => void }) {
       active = false;
     };
   }, [shown.id, shown.thread, shown.status, shown.updated_at]);
-  const recorded = useAnswered(shown.id);
-  const turn = askedOf(withAnswered(live ?? turnOf(shown), recorded), ask);
+  const answered = useAnswered(shown.id);
+  const turn = askedOf(withAnswered(live ?? turnOf(shown), answered.recorded), ask);
   return (
     <section className="flex min-w-0 flex-col gap-3 rounded-aui border border-aui-border p-3">
       {allForOthers(ask) && <p className="text-aui-sm text-aui-muted">{words.reviewerNeeded}</p>}
@@ -94,6 +94,11 @@ function TestResult({ run, onRefresh }: { run: Run; onRefresh: () => void }) {
         />
       </WebSurface>
       <Problem message={problem} />
+      {answered.note && (
+        <p role="status" className="text-aui-xs text-aui-muted">
+          {answered.note}
+        </p>
+      )}
       {shown.thread && (
         <a
           className={`${button} self-start`}

@@ -35,9 +35,11 @@ function recorded(got: readonly WireBatchAnswer[]): Interrupt[] {
 
 /**
  * Send a batch card's action: exactly the calls it carries, as one request.
- * The cards then show what was recorded for each, and the result is what to
- * tell the person: null when every call went as they asked, else which did
- * not and why. `questions` names the run's calls as their cards do.
+ * The cards then show what was recorded for each. What to tell the person is
+ * returned when a call did not end as they asked, for the page's problem
+ * line; when every call did, it is a quiet note under the run instead
+ * (`useAnswered`), and null is returned. `questions` names the run's calls
+ * as their cards do.
  */
 export async function answerBatch(
   action: UiAction,
@@ -46,16 +48,20 @@ export async function answerBatch(
 ): Promise<string | null> {
   const req = batchOfAction(action);
   if (!req) return null;
-  if (req.body.questions.length === 0) return defaultCopy.batchAnswers.noneChosen;
+  if (req.body.questions.length === 0) {
+    noteAnswered(req.run, [], defaultCopy.batchAnswers.noneChosen);
+    return null;
+  }
   try {
     const { answers } = await send(req);
-    noteAnswered(req.run, recorded(answers));
     const named = (id: string) => {
       const q = questions(req.run)?.find((x) => x.id === id);
       const shown = q ? interruptOf(q) : null;
       return shown?.type === "approval" ? batchName(shown) : undefined;
     };
-    return batchReport(req, answers, named);
+    const report = batchReport(req, answers, named);
+    noteAnswered(req.run, recorded(answers), report && !report.problem ? report.text : undefined);
+    return report?.problem ? report.text : null;
   } catch (e) {
     return e instanceof ApiError && e.status === 403
       ? defaultCopy.noPermission

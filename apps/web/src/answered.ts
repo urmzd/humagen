@@ -2,31 +2,44 @@ import { type Interrupt, reduce, type Turn } from "@humagen/core";
 import { useSyncExternalStore } from "react";
 
 /**
- * Calls a person answered from a batch, as the platform recorded them, by
- * run. A run parked on several calls tells its stream of every answer only
- * when the last one is in, so until then each card is drawn from here: it
- * shows who answered, as a single answer's card does once its run resumes.
+ * What a batch recorded for a run's calls, and what the person is told of
+ * it when every call ended as they asked. A run parked on several calls tells
+ * its stream of every answer only when the last one is in, so until then each
+ * card is drawn from here: it shows who answered, as a single answer's card
+ * does once its run resumes.
  */
-const answered = new Map<string, readonly Interrupt[]>();
-const listeners = new Set<() => void>();
-const none: readonly Interrupt[] = [];
+export interface Answered {
+  recorded: readonly Interrupt[];
+  /** A quiet line under the run, such as "Approved 1 of 2. ... was already approved by Ana." */
+  note?: string;
+}
 
-/** Keep what a batch recorded for a run's calls. */
-export function noteAnswered(run: string, interrupts: readonly Interrupt[]): void {
-  if (interrupts.length === 0) return;
+const answered = new Map<string, Answered>();
+const listeners = new Set<() => void>();
+const none: Answered = { recorded: [] };
+
+/** Keep what a batch recorded for a run's calls, and the note to show, if any. */
+export function noteAnswered(run: string, interrupts: readonly Interrupt[], note?: string): void {
   const ids = new Set(interrupts.map((i) => i.id));
-  answered.set(run, [...(answered.get(run) ?? none).filter((i) => !ids.has(i.id)), ...interrupts]);
+  const before = answered.get(run) ?? none;
+  answered.set(run, {
+    recorded: [...before.recorded.filter((i) => !ids.has(i.id)), ...interrupts],
+    ...(note ? { note } : {}),
+  });
   for (const l of listeners) l();
 }
+
+/** What a batch recorded for a run, read once. */
+export const answeredIn = (run: string): Answered => answered.get(run) ?? none;
 
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
 };
 
-/** What a batch recorded for a run's calls. */
-export function useAnswered(run: string | undefined): readonly Interrupt[] {
-  return useSyncExternalStore(subscribe, () => (run ? (answered.get(run) ?? none) : none));
+/** What a batch recorded for a run, kept up to date. */
+export function useAnswered(run: string | undefined): Answered {
+  return useSyncExternalStore(subscribe, () => (run ? answeredIn(run) : none));
 }
 
 /** A turn with the calls a batch recorded drawn as recorded, where its stream still shows them waiting. */

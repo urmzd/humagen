@@ -224,13 +224,15 @@ const batchLine = (approval: Approval, copy: Copy) =>
     .join(" ");
 
 /**
- * A call as a batch's list shows it, in one line: its summary, then its
- * values. Calls of one tool share a summary, so a message about one of them
- * names it this way.
+ * A call named in a sentence, as a batch's list shows it: its tool, then its
+ * values. Calls of one tool share a summary, and a summary is a question.
  */
 export function batchName(approval: Approval, copy: Copy = defaultCopy): string {
-  const line = batchLine(approval, copy);
-  return line ? `${approval.summary} (${line})` : approval.summary;
+  const values = previewFields(approval, copy)
+    .map((f) => `${f.label}: ${f.value.trim()}`)
+    .join(", ");
+  const call = approval.tool || approval.summary.replace(/\?$/, "");
+  return values ? `${call} (${values})` : call;
 }
 
 /**
@@ -581,7 +583,7 @@ function ApprovalBatchBase({
           ]}
         />
         <Button
-          label={copy.decline}
+          label={copy.declineSelected}
           collects={name}
           action={{ id: ActionId.deny, payload: { turnId, target: name } }}
         />

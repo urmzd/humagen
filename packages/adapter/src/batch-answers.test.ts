@@ -70,10 +70,14 @@ test("a partial batch names each call it did not answer, and why, and counts onl
     { question: "q-c", status: "refused", reason: "ada asked for this work, so someone else must approve its calls" },
     { question: "q-d", status: "not_found", reason: "it no longer waits for an answer" },
   ];
-  const said = batchReport(sent, got, (id) => named[id]);
-  assert.ok(said);
+  const report = batchReport(sent, got, (id) => named[id]);
+  assert.ok(report);
+  // A call refused or not waiting is a problem to show as one.
+  assert.equal(report.problem, true);
+  const said = report.text;
   const b = defaultCopy.batchAnswers;
-  const summaryB = (interruptOf(write("q-b", "b.md")) as Approval).summary;
+  // Named by nobody, a call the platform returned is named by its tool.
+  const summaryB = (interruptOf(write("q-b", "b.md")) as Approval).tool;
   assert.ok(said.startsWith(b.approved(1, 5)), said);
   assert.ok(said.includes(b.settled(summaryB, b.declinedBy("Pat"))), said);
   assert.ok(said.includes(b.refused("Write c.md", "ada asked for this work, so someone else must approve its calls")), said);
@@ -84,5 +88,29 @@ test("a partial batch names each call it did not answer, and why, and counts onl
 });
 
 test("a batch that carried nothing says so", () => {
-  assert.equal(batchReport({ run: "r1", body: { action: "deny", questions: [] } }, [], () => undefined), words.noneChosen);
+  assert.deepEqual(batchReport({ run: "r1", body: { action: "deny", questions: [] } }, [], () => undefined), {
+    text: words.noneChosen,
+    problem: false,
+  });
+});
+
+test("a batch whose every call ended answered is a note, not a problem, and names a call without its question", () => {
+  const sent = { run: "r1", body: { action: "approve" as const, questions: ["q-a", "q-b"] } };
+  const got = [
+    { question: "q-a", status: "answered", message: message(write("q-a", "a.md"), { action: "approve", by: "olu", by_name: "Olu", at: "t" }) },
+    { question: "q-b", status: "settled", message: message(write("q-b", "b.md"), { action: "approve", by: "olu", by_name: "Olu", at: "t" }) },
+  ];
+  // The host names a call as its list did.
+  const names: Record<string, string> = { "q-b": "file_write (path: b.md, content: x)" };
+  const named = (id: string) => names[id];
+  const report = batchReport(sent, got, named);
+  assert.equal(report?.problem, false);
+  assert.equal(
+    report?.text,
+    `${words.approved(1, 2)} ${words.settled("file_write (path: b.md, content: x)", words.approvedBy("Olu"))}`,
+  );
+  assert.doesNotMatch(report?.text ?? "", /\?/);
+  // Settled another way, it is a problem: the call did not go as asked.
+  const denied = [got[0], { ...got[1], message: message(write("q-b", "b.md"), { action: "deny", by: "pat", by_name: "Pat", at: "t" }) }];
+  assert.equal(batchReport(sent, denied as typeof got, () => undefined)?.problem, true);
 });

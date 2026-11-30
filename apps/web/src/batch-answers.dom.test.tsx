@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { BatchAnswerRequest, WireBatchAnswer } from "@humagen/adapter/question";
 import { defaultCopy } from "@humagen/components";
 import { ActionId, type Approval, emptyTurn, reduce, type Turn } from "@humagen/core";
-import { noteAnswered, withAnswered } from "./answered.ts";
+import { answeredIn, noteAnswered, withAnswered } from "./answered.ts";
 import { answerBatch } from "./batchAnswers.ts";
 
 const write = (id: string, path: string) => ({
@@ -56,7 +56,7 @@ test("a batch sends only the calls its action carries, and says which did not go
   assert.ok(said?.startsWith(defaultCopy.batchAnswers.approved(1, 2)), said ?? "");
   assert.match(said ?? "", /someone else must approve/);
   // Calls of one tool share a summary: the refused one is named by its values too.
-  assert.match(said ?? "", /path: b\.md/);
+  assert.match(said ?? "", /file_write \(path: b\.md, content: x\)/);
 
   // The answered call is drawn as recorded; the refused one, and the one
   // the batch did not carry, still wait.
@@ -81,7 +81,8 @@ test("a batch that carries nothing sends nothing", async () => {
     },
   );
   assert.equal(called, false);
-  assert.equal(said, defaultCopy.batchAnswers.noneChosen);
+  assert.equal(said, null);
+  assert.equal(answeredIn("r1").note, defaultCopy.batchAnswers.noneChosen);
 });
 
 test("what the stream already settled is not drawn over", () => {
@@ -95,4 +96,30 @@ test("what the stream already settled is not drawn over", () => {
     { ...pending("q-a"), decision: { kind: "approved", by: "Olu", at: "t" } },
   ]);
   assert.equal(drawn, turn);
+});
+
+test("a batch whose calls all ended approved is a quiet note on the run, not a problem", async () => {
+  const said = await answerBatch(
+    {
+      id: ActionId.approveAll,
+      payload: { turnId: "r3", target: "batch:r3", selection: ["q-a", "q-b"] },
+    },
+    () => questions,
+    async () => ({
+      answers: [
+        { question: "q-a", status: "answered", message: message(questions[0] as never, "Olu") },
+        { question: "q-b", status: "settled", message: message(questions[1] as never, "Pat") },
+      ],
+    }),
+  );
+  assert.equal(said, null, "nothing for the problem line");
+  const { note, recorded } = answeredIn("r3");
+  assert.equal(
+    note,
+    `${defaultCopy.batchAnswers.approved(1, 2)} ${defaultCopy.batchAnswers.settled("file_write (path: b.md, content: x)", defaultCopy.batchAnswers.approvedBy("Pat"))}`,
+  );
+  assert.deepEqual(
+    recorded.map((i) => i.id),
+    ["q-a", "q-b"],
+  );
 });

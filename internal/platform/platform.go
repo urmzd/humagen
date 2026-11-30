@@ -591,6 +591,9 @@ type Platform struct {
 	// answers keeps a recorded decision and its surface provenance together
 	// before resumed or terminal events can settle the inbox question.
 	answers sync.Mutex
+	// breakAnswerView makes an answer's message fail to be read back once
+	// the answer is recorded. Only tests set it (BreakAnswerViews).
+	breakAnswerView bool
 
 	// posts is how fast people post in threads, which starts no run for
 	// admission to count.

@@ -1,7 +1,7 @@
 import { ActionId, type Approval, type Turn } from "@humagen/core";
 import { batchTurn } from "@humagen/core/fixtures";
 import { describe, expect, it } from "vitest";
-import { taskDecision } from "./components";
+import { batchName, taskDecision } from "./components";
 import { defaultCopy } from "./copy";
 
 const approveAllOf = (turn: Turn, id: string) => {
@@ -41,5 +41,20 @@ describe("Approve All on a gated step", () => {
   it("is not offered for a single call that waits", () => {
     const one = { ...batchTurn, interrupts: batchTurn.interrupts.slice(0, 1) };
     expect(approveAllOf(one, "a1")).toBeUndefined();
+  });
+});
+
+describe("a call named in a sentence", () => {
+  it("is its tool and its values, never its question", () => {
+    const call: Approval = {
+      type: "approval",
+      id: "q",
+      summary: "Allow batcher to call file_write?",
+      tool: "file_write",
+      args: { content: "beta\n", path: "b.md" },
+      decision: { kind: "pending" },
+    };
+    expect(batchName(call)).toBe("file_write (content: beta, path: b.md)");
+    expect(batchName({ ...call, tool: "", args: {} })).toBe("Allow batcher to call file_write");
   });
 });

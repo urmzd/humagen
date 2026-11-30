@@ -404,35 +404,46 @@ function partOf(message: unknown, question: string): { q?: WireQuestion; settled
 }
 
 /**
- * What a person is told once a batch is sent, or null when every call was
- * answered as they asked: the cards say that themselves. Only calls this
- * batch answered are counted; each other call is named, with why it was not
- * answered: as `named` names it (what the person saw), else as its card
- * would.
+ * What a person is told once a batch is sent. `problem` when a call did not
+ * end as they asked (refused, not waiting, failed, or decided otherwise),
+ * so it is shown as one; otherwise a note. Null when every call was answered
+ * by this press: the cards say that themselves.
+ */
+export interface BatchReport {
+  text: string;
+  problem: boolean;
+}
+
+/**
+ * The report of a batch (BatchReport). Only calls this batch answered are
+ * counted; each other call is named, with what became of it: as `named`
+ * names it (as the person's list showed it), else by its tool.
  */
 export function batchReport(
   sent: BatchAnswerRequest,
   got: readonly WireBatchAnswer[],
   named: (question: string) => string | undefined,
   copy: Copy = defaultCopy,
-): string | null {
+): BatchReport | null {
   const words = copy.batchAnswers;
   const asked = sent.body.questions;
-  if (asked.length === 0) return words.noneChosen;
+  if (asked.length === 0) return { text: words.noneChosen, problem: false };
   const byId = new Map(got.map((a) => [a.question, a]));
   const answered = asked.filter((id) => byId.get(id)?.status === "answered").length;
   if (answered === asked.length) return null;
   const lines = [
     sent.body.action === "approve" ? words.approved(answered, asked.length) : words.declined(answered, asked.length),
   ];
+  let problem = false;
   for (const id of asked) {
     const a = byId.get(id);
     if (a?.status === "answered") continue;
     const { q, settled } = partOf(a?.message, id);
     const shown = q ? interruptOf(q) : null;
-    // Named as the person saw it, else as its card would name it.
-    const call = named(id) || (shown?.type === "approval" ? shown.summary : "") || words.aCall;
+    const call = named(id) || (shown?.type === "approval" ? shown.tool || shown.summary : "") || words.aCall;
     if (a?.status === "settled" && settled) {
+      // Decided before, the way this press asked: it ended as asked.
+      if (settled.action !== sent.body.action) problem = true;
       const what =
         settled.action === "approve"
           ? words.approvedBy(settled.by ?? NOBODY)
@@ -442,7 +453,10 @@ export function batchReport(
               ? words.timedOut
               : words.cancelled;
       lines.push(words.settled(call, what));
-    } else if (a?.status === "refused" && a.reason) {
+      continue;
+    }
+    problem = true;
+    if (a?.status === "refused" && a.reason) {
       lines.push(words.refused(call, a.reason.replace(/[.\s]+$/, "")));
     } else if (a?.status === "not_found") {
       lines.push(words.gone(call));
@@ -450,5 +464,5 @@ export function batchReport(
       lines.push(words.failed(call));
     }
   }
-  return lines.join(" ");
+  return { text: lines.join(" "), problem };
 }

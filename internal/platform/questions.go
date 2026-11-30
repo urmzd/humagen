@@ -1209,6 +1209,9 @@ func (p *Platform) answerFirst(ctx context.Context, who auth.Principal, m inbox.
 			}
 			return p.seenBy(p.Projects.Tree(who.Tenant), p.Names(who.Tenant), m, who), recorded, nil
 		}
+		if recorded && p.breakAnswerView {
+			return inbox.Message{}, false, inbox.ErrNotFound
+		}
 		got, err := p.inboxGetAs(who, reader, m.ID)
 		return got, recorded && err == nil, err
 	}
@@ -1297,5 +1300,18 @@ func (p *Platform) answerFirst(ctx context.Context, who auth.Principal, m inbox.
 	} else {
 		p.audit(who, m, part.ID, a.Action, fmt.Sprintf("by=%s via=%s first=%t recorded=%s", reader.Subject, via, first, o.Action))
 	}
-	return viewAs(first)
+	view, recorded, err := viewAs(first)
+	if err != nil && first {
+		// The runtime has this answer, whether or not its message can be
+		// read back now: say so, with the question and what was recorded
+		// alone.
+		p.log.Warn("platform: an answer was recorded but its message could not be read back", "tenant", who.Tenant, "run", q.Run, "question", q.ID, "err", err)
+		if o.By != "" && o.By != "system" {
+			o.ByName = p.NameOf(who.Tenant, o.By)
+		}
+		answered := part
+		answered.State, answered.Outcome = inbox.PartResolved, &o
+		return inbox.Message{ID: m.ID, Kind: m.Kind, State: inbox.Resolved, Parts: []inbox.Part{answered}}, true, nil
+	}
+	return view, recorded, err
 }

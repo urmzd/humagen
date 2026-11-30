@@ -81,16 +81,16 @@ function TurnView({
     agentStop: stop ? { onStop: stop.onStop, pending: !!stop.pending } : undefined,
   });
   const turn = useRunTurn(run);
-  const recorded = useAnswered(run.id);
+  const answered = useAnswered(run.id);
   const index = siblings.findIndex((s) => s.id === run.id);
   const ended = run.status === "completed" || run.status === "failed";
   const refused = notAskable(run, me, siblings);
   const drawn = useMemo(() => {
-    const base = withAnswered(turn ?? turnOf(run), recorded);
+    const base = withAnswered(turn ?? turnOf(run), answered.recorded);
     return run.citations !== undefined
       ? { ...base, citations: run.citations.map(citationOf) }
       : base;
-  }, [turn, run, recorded]);
+  }, [turn, run, answered]);
   // Neither Retry nor Regenerate is offered on a turn the reader may not ask
   // again (notAskable). A failure says why instead of offering Retry.
   const shown = useMemo(() => {
@@ -137,6 +137,11 @@ function TurnView({
         </RunFeedbackHost>
       </AgentTint>
       <AnswerRefs run={run} />
+      {answered.note && (
+        <p role="status" className="text-aui-xs text-aui-muted">
+          {answered.note}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 pl-11 text-aui-xs text-aui-muted">
         {siblings.length > 1 && (

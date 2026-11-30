@@ -669,16 +669,16 @@ function AnswerView({
     agentStop: stop ? { onStop: stop.onStop, pending: !!stop.pending } : undefined,
   });
   const turn = useRunTurn(run);
-  const recorded = useAnswered(run.id);
+  const answered = useAnswered(run.id);
   // The entry agent answers under the workspace's name; its mark is drawn from that name.
   const name = brandShown(run.agent);
   const drawn = useMemo(() => {
-    const read = withAnswered(turn ?? turnOf(run), recorded);
+    const read = withAnswered(turn ?? turnOf(run), answered.recorded);
     const base = read.agent.name === name ? read : { ...read, agent: { ...read.agent, name } };
     return run.citations !== undefined
       ? { ...base, citations: run.citations.map(citationOf) }
       : base;
-  }, [turn, run, name, recorded]);
+  }, [turn, run, name, answered]);
   const shown = useMemo(() => {
     const asked = askedOf(drawn, ask);
     return asked.failure
@@ -734,6 +734,11 @@ function AnswerView({
       </AgentTint>
       <AnswerRefs run={run} />
       <BrowserCard thread={run.thread} tasks={drawn.tasks} />
+      {answered.note && (
+        <p role="status" className="text-aui-xs text-aui-muted">
+          {answered.note}
+        </p>
+      )}
       {refused && stillAsks(shown, refused.question) && (
         <div className="pl-11">
           <Problem message={refused.why} />

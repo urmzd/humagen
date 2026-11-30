@@ -243,3 +243,28 @@ func recordedIn(m inbox.Message, question string) *inbox.Outcome {
 	}
 	return nil
 }
+
+// An answer the runtime recorded is reported as recorded even when its
+// message cannot be read back afterwards, in a batch and on its own.
+func TestARecordedAnswerIsReportedWhenItsMessageCannotBeRead(t *testing.T) {
+	p, run, writes, _ := threeWrites(t)
+	ctx := t.Context()
+	p.BreakAnswerViews()
+	got, err := p.AnswerQuestions(ctx, olu, run.ID, writes[:1], platform.QuestionAnswer{Action: platform.ActApprove})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statuses(got) != writes[0]+"=answered" || got[0].Message == nil {
+		t.Fatalf("the batch = %s", statuses(got))
+	}
+	if o := recordedIn(*got[0].Message, writes[0]); o == nil || o.Action != platform.ActApprove || o.By != "olu" {
+		t.Fatalf("the batch reports %+v", o)
+	}
+	one, err := p.AnswerQuestion(ctx, olu, run.ID, writes[1], platform.QuestionAnswer{Action: platform.ActDeny})
+	if err != nil {
+		t.Fatalf("a recorded single answer failed: %v", err)
+	}
+	if o := recordedIn(one, writes[1]); o == nil || o.Action != platform.ActDeny || o.By != "olu" {
+		t.Fatalf("the single answer reports %+v", o)
+	}
+}

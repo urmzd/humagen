@@ -101,13 +101,13 @@ test("a partial batch tells the person which calls did not go through, and why",
   assert.ok(
     said?.includes(
       words.refused(
-        "Run t? (x: y)",
+        "Run t (x: y)",
         "ana asked for this work, so someone else must approve its calls",
       ),
     ),
     said ?? "",
   );
-  assert.ok(said?.includes(words.settled("Run u? (z: w)", words.approvedBy("pat"))), said ?? "");
+  assert.ok(said?.includes(words.settled("Run u (z: w)", words.approvedBy("pat"))), said ?? "");
 });
 
 test("a batch refused as a whole says so", async () => {
@@ -115,4 +115,15 @@ test("a batch refused as a whole says so", async () => {
   w.humagen.refuseBatch = new HumagenError(403, "forbidden");
   await press(w, defaultCopy.approveAll(2));
   assert.deepEqual(whispered(w), [defaultCopy.noPermission]);
+});
+
+test("a batch pressed where no message lists its calls answers nothing, and says where to answer", async () => {
+  const w = mapped();
+  const envelope = click(blocks, defaultCopy.approveAll(2), { ts: TS, user: OTHER_USER });
+  delete (envelope.payload as { message?: unknown }).message;
+  await w.app.handle(envelope);
+  await settle();
+  await w.app.idle();
+  assert.equal(w.humagen.batches.length, 0);
+  assert.deepEqual(whispered(w), [words.fromMessage]);
 });
