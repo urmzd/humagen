@@ -141,3 +141,49 @@ export function precacheList(files: readonly string[], shell: ReadonlySet<string
 export function keeps(answer: { ok: boolean; type: string; contentType: string | null }): boolean {
   return answer.ok && answer.type === "basic" && !/^text\/html\b/i.test(answer.contentType ?? "");
 }
+
+/** The part of Cache Storage the worker's housekeeping uses. */
+export interface CacheStore {
+  keys(): Promise<string[]>;
+  delete(name: string): Promise<boolean>;
+  match(url: string): Promise<Response | undefined>;
+  open(name: string): Promise<{
+    put(url: string, res: Response): Promise<void>;
+    match(url: string): Promise<Response | undefined>;
+  }>;
+}
+
+/** The part of the worker's clients the housekeeping uses. */
+export interface OpenPages {
+  matchAll(options: { type: "window"; includeUncontrolled: boolean }): Promise<{ id: string }[]>;
+  get(id: string): Promise<unknown>;
+}
+
+/** Where the pages open when a version took over are listed. Not a version's cache. */
+const SWITCH = "humagen-switch";
+const SWITCH_PAGES = "/pages-open-at-switch";
+
+/**
+ * A built file from whichever version kept it. A hashed name never changes,
+ * so an older page still running reads its own files after another tab
+ * took the new version.
+ */
+export function fromAnyVersion(store: CacheStore, url: string): Promise<Response | undefined> {
+  return store.match(url);
+}
+
+/** Lists the pages open as a version takes over: they may still read an older version's files. */
+export async function rememberOpen(store: CacheStore, pages: OpenPages): Promise<void> {
+  const open = await pages.matchAll({ type: "window", includeUncontrolled: true });
+  const list = await store.open(SWITCH);
+  await list.put(SWITCH_PAGES, new Response(JSON.stringify(open.map((p) => p.id))));
+}
+
+/** Deletes older versions' caches once no page open at the switch is left. */
+export async function tidy(store: CacheStore, pages: OpenPages, version: string): Promise<void> {
+  const saved = await (await store.open(SWITCH)).match(SWITCH_PAGES);
+  const ids = saved ? ((await saved.json()) as string[]) : [];
+  for (const id of ids) if (await pages.get(id)) return;
+  await Promise.all(staleCaches(await store.keys(), version).map((n) => store.delete(n)));
+  await store.delete(SWITCH);
+}

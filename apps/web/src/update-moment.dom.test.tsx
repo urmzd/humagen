@@ -2,18 +2,12 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { Moment } from "./pwa.ts";
 import { href, type Route } from "./route.ts";
-import {
-  ASK_AFTER_MS,
-  holding,
-  LOOK_EVERY_MS,
-  NAV_WAIT_MS,
-  QUIET_MS,
-  watch,
-} from "./updateMoment.ts";
+import { ASK_AFTER_MS, holding, LOOK_EVERY_MS, NAV_WAIT_MS, watch } from "./updateMoment.ts";
 
 // The safe moments for taking a new version, driven against a DOM with a
-// fake clock and a fake worker: a hidden tab, a quiet tab with nothing to
-// lose, and a move to another page. Anything a person could lose holds it.
+// fake clock and a fake worker: a hidden tab and a move to another page.
+// A visible tab is never reloaded under the person. Anything a person could
+// lose holds it.
 
 let visibility: DocumentVisibilityState = "visible";
 Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
@@ -109,37 +103,38 @@ test("a tab already hidden when the version arrives takes it at once", () => {
   assert.equal(t.takes.length, 1);
 });
 
-test("a quiet tab with nothing to lose takes the version after the quiet period", () => {
+test("a visible tab is never reloaded under the person, however long it is quiet", () => {
+  // A person reading a long or streaming answer sends no input: a reload would lose their place.
   const t = tab();
-  t.wait(QUIET_MS - 1);
+  t.wait(ASK_AFTER_MS - 1);
   assert.equal(t.takes.length, 0);
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
-  t.wait(QUIET_MS - 1);
-  assert.equal(t.takes.length, 0, "a key restarts the quiet period");
+  assert.equal(t.asks(), 0);
   t.wait(1);
-  assert.equal(t.takes.length, 1);
-  assert.equal(t.takes[0]?.safe(), true);
-  window.dispatchEvent(new Event("pointermove"));
-  assert.equal(t.takes[0]?.safe(), false, "the person moved while it took over: no reload yet");
-});
-
-test("a pressed pointer is never quiet, however long it is held", () => {
-  const t = tab();
-  window.dispatchEvent(new Event("pointerdown"));
-  t.wait(QUIET_MS * 3);
+  assert.equal(t.asks(), 1, "the card asks after the long bound");
   assert.equal(t.takes.length, 0);
-  window.dispatchEvent(new Event("pointerup"));
-  t.wait(QUIET_MS);
+  hide();
+  assert.equal(t.takes.length, 1, "it is taken once the tab is hidden");
+  visibility = "visible";
+  assert.equal(t.takes[0]?.safe(), false, "shown again while it took over: no reload");
+});
+
+test("text being composed with an input method holds the version", () => {
+  const t = tab();
+  window.dispatchEvent(new Event("compositionstart"));
+  hide();
+  assert.equal(t.takes.length, 0);
+  window.dispatchEvent(new Event("compositionend"));
+  t.wait(LOOK_EVERY_MS);
   assert.equal(t.takes.length, 1);
 });
 
-test("typed text holds the version, hidden or quiet, and the card comes after the long bound", () => {
+test("typed text holds the version in a hidden tab, and the card comes after the long bound", () => {
   const t = tab();
   const box = document.createElement("textarea");
   box.value = "half a question";
   document.body.append(box);
   hide();
-  t.wait(QUIET_MS);
+  t.wait(LOOK_EVERY_MS);
   assert.equal(t.takes.length, 0);
   assert.equal(t.asks(), 0);
   t.wait(ASK_AFTER_MS);
@@ -202,6 +197,32 @@ test("holding: what a reload would lose", () => {
   );
   note.remove();
 
+  const picked = document.createElement("input");
+  picked.type = "file";
+  document.body.append(picked);
+  assert.equal(
+    holding(w, () => false),
+    false,
+    "a file field with nothing chosen",
+  );
+  Object.defineProperty(picked, "files", { configurable: true, value: [new File(["x"], "x.txt")] });
+  assert.equal(
+    holding(w, () => false),
+    true,
+    "a file chosen and not yet sent",
+  );
+  picked.remove();
+
+  const composer = document.createElement("form");
+  composer.setAttribute("data-unsent", "true");
+  document.body.append(composer);
+  assert.equal(
+    holding(w, () => false),
+    true,
+    "a part that marks unsent work it keeps itself",
+  );
+  composer.remove();
+
   for (const role of ["dialog", "alertdialog", "menu", "listbox"]) {
     const open = document.createElement("div");
     open.setAttribute("role", role);
@@ -242,7 +263,7 @@ test("a move to another page loads that page's address on the new version", () =
   const backup = t.later.find((x) => x.ms === NAV_WAIT_MS);
   assert.ok(backup, "the move happens even if the version never takes over");
   backup.fn();
-  assert.equal(t.opened.length, 2);
+  assert.equal(t.opened.length, 1, "the address is loaded once");
 });
 
 test("Back or Forward, whose address already changed, replaces that entry instead of adding one", () => {

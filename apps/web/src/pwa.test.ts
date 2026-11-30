@@ -14,14 +14,18 @@ import { syncThemeColor, THEME_COLORS } from "./standalone.ts";
 import {
   type BuiltScript,
   CACHE_PREFIX,
+  type CacheStore,
   cacheName,
+  fromAnyVersion,
   keeps,
   OFFLINE_PATH,
   precacheList,
+  rememberOpen,
   serverPath,
   shellFiles,
   staleCaches,
   strategyFor,
+  tidy,
 } from "./swPolicy.ts";
 import { installViewport, keyboardInset, standaloneHeight } from "./viewport.ts";
 
@@ -179,6 +183,62 @@ test("a build precaches its shell and offline screen, never a page read on deman
       `${lazy} is not kept when asked for`,
     );
   }
+});
+
+/** Cache Storage in memory: named caches of path to body. */
+function fakeCaches(): CacheStore & { names(): string[] } {
+  const all = new Map<string, Map<string, string>>();
+  const open = async (name: string) => {
+    if (!all.has(name)) all.set(name, new Map());
+    const c = all.get(name) as Map<string, string>;
+    return {
+      put: async (url: string, res: Response) => {
+        c.set(url, await res.text());
+      },
+      match: async (url: string) => (c.has(url) ? new Response(c.get(url)) : undefined),
+    };
+  };
+  return {
+    open,
+    keys: async () => [...all.keys()],
+    delete: async (name: string) => all.delete(name),
+    match: async (url: string) => {
+      for (const c of all.values()) if (c.has(url)) return new Response(c.get(url));
+      return undefined;
+    },
+    names: () => [...all.keys()],
+  };
+}
+
+test("an old page can still load a lazy page after another tab took the new version", async () => {
+  const store = fakeCaches();
+  // Version 1 kept the Agents page's script when tab B first opened it.
+  await (await store.open(cacheName("v1"))).put("/assets/Agents-old.js", new Response("old"));
+  const open = new Set(["tab-a", "tab-b"]);
+  const pages = {
+    matchAll: async () => [...open].map((id) => ({ id })),
+    get: async (id: string) => (open.has(id) ? { id } : undefined),
+  };
+  // Tab A took version 2; tab B still runs version 1.
+  await store.open(cacheName("v2"));
+  await rememberOpen(store, pages);
+  await tidy(store, pages, "v2");
+  assert.ok(store.names().includes(cacheName("v1")), "tab B may still read version 1's files");
+  assert.equal(await (await fromAnyVersion(store, "/assets/Agents-old.js"))?.text(), "old");
+
+  open.delete("tab-a"); // A reloads onto version 2: a new page.
+  open.add("tab-a2");
+  await tidy(store, pages, "v2");
+  assert.ok(store.names().includes(cacheName("v1")));
+
+  open.delete("tab-b"); // B moves on too.
+  await tidy(store, pages, "v2");
+  assert.deepEqual(
+    store.names().filter((n) => n.startsWith(CACHE_PREFIX)),
+    [cacheName("v2")],
+    "no page from before the switch is left, so version 1's files go",
+  );
+  assert.equal(await fromAnyVersion(store, "/assets/Agents-old.js"), undefined);
 });
 
 test("the page answered for a script that is gone is never kept as the script", () => {
