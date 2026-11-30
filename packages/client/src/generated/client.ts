@@ -26,6 +26,8 @@ import type {
   AlertRule,
   AmendAgentSetupBody,
   AnnouncementInput,
+  AnswerQuestionsBody,
+  AnswerQuestionsResponse,
   AnswerToolUseBody,
   Approved,
   ArchiveThreadBody,
@@ -4095,6 +4097,44 @@ message showing what was recorded. Another workspace's run is 404.
     path = path.replace("{id}", encodeURIComponent(String(id)));
     path = path.replace("{question}", encodeURIComponent(String(question)));
     return this.rawRequest<InboxMessage>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Approves or denies, as asked, the approvals a run waits on that the
+request names, and no others: a call the run asked about after the
+caller's view was drawn is never answered by naming nothing. Each
+named question is answered as `answerQuestion` answers it, one after
+the other, with the same checks: who may answer, never the person who
+asked for the work unless the spec sets `self_approval`, and the first
+recorded answer standing. A batch carries no `note` and no edited
+`arguments`. A question named twice is answered once.
+
+One question that cannot be answered does not stop the others. Each
+is reported in `answers`, in the order named: `answered` when this
+request's answer is the one recorded, `settled` when an answer was
+recorded before it or nobody's was (it expired, or its run stopped),
+with `message` showing what was recorded, `refused` with a `reason` in
+plain words, `not_found` when the run does not wait on it, and
+`failed` when it could not be answered. At most 20 questions. Another
+workspace's run is 404.
+ */
+  async answerQuestions(id: string, body: AnswerQuestionsBody, options?: RequestOptions): Promise<AnswerQuestionsResponse> {
+    let path = "/api/runs/{id}/answers";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<AnswerQuestionsResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async answerQuestionsRaw(id: string, body: AnswerQuestionsBody, options?: RequestOptions): Promise<ApiResponse<AnswerQuestionsResponse>> {
+    let path = "/api/runs/{id}/answers";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<AnswerQuestionsResponse>("POST", path, {
       body,
       contentType: "application/json",
       ...options,

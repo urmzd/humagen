@@ -446,25 +446,37 @@ export async function serve(slack: SlackClient, env: SandboxEnv) {
       await run(state, answered(turnId, picked?.label));
       return;
     }
-    if (id === ActionId.approveSelected || id === ActionId.approveAll || id === ActionId.denyAll) {
-      const chosen = id === ActionId.approveSelected ? (ui.payload.selection ?? []) : null;
+    const batch =
+      id === ActionId.approveSelected ||
+      id === ActionId.approveAll ||
+      id === ActionId.denyAll ||
+      (id === ActionId.deny && target?.startsWith("batch:"));
+    if (batch) {
+      // As the app does: a batch answers exactly the calls its click carries
+      // (the listed ones for Approve All and Cancel All, the ticked ones for
+      // Approve Selected and Decline), never every call that waits. A call
+      // added since, or one decided on its own card, is left as it is.
+      const chosen = new Set(ui.payload.selection ?? []);
+      if (chosen.size === 0) return whisper(defaultCopy.batchAnswers.noneChosen);
+      const yes = id === ActionId.approveSelected || id === ActionId.approveAll;
       const approved: Approval[] = [];
       const turn: Turn = {
         ...state.turn,
         interrupts: state.turn.interrupts.map((i) => {
           if (i.type !== "approval" || i.decision.kind !== "pending") return i;
-          // The list holds only calls it shows whole; any other is decided on its own card.
-          if (!shownInBatch(i)) return i;
-          const yes = id !== ActionId.denyAll && (chosen === null || chosen.includes(i.id));
+          if (!chosen.has(i.id) || !shownInBatch(i)) return i;
           if (yes) approved.push(i);
           return {
             ...i,
             decision: yes ? { kind: "approved", by, at } : { kind: "denied", by, at },
           };
         }),
-        status: "done",
       };
-      await settle(turn);
+      const waiting = turn.interrupts.some(
+        (i) => i.type === "approval" && i.decision.kind === "pending",
+      );
+      await settle(waiting ? turn : { ...turn, status: "done" });
+      if (waiting) return;
       if (approved.length === 0) await completeStep(state.step, "denied", "");
       for (const approval of approved) await run(state, followUp(turnId, approval));
       return;

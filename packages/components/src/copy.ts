@@ -3323,6 +3323,25 @@ export const defaultCopy = {
   approveSelected: "Approve Selected",
   denyAll: "Cancel All",
   /**
+   * What a person is told when a batch of approvals did not all go as they
+   * asked: how many were answered, then each call that was not, and why.
+   */
+  batchAnswers: {
+    approved: (n: number, of: number) => `Approved ${n} of ${of}.`,
+    declined: (n: number, of: number) => `Declined ${n} of ${of}.`,
+    settled: (call: string, what: string) => `${call} was already ${what}.`,
+    approvedBy: (by: string) => `approved by ${by}`,
+    declinedBy: (by: string) => `declined by ${by}`,
+    timedOut: "timed out",
+    cancelled: "cancelled",
+    refused: (call: string, why: string) => `${call} was not answered: ${why}.`,
+    gone: (call: string) => `${call} no longer waits for an answer.`,
+    failed: (call: string) => `${call} could not be answered. Try again.`,
+    /** A call the person's view no longer names. */
+    aCall: "A call",
+    noneChosen: "No calls were chosen, so nothing was answered.",
+  },
+  /**
    * Slack's own blocks for what waits on a person (render-slack `native.tsx`):
    * an approval as a card, several as a carousel, an alert as a card and a
    * question as a container.

@@ -212,3 +212,27 @@ function plainWords(text: string): string {
     .replaceAll("&amp;", "&")
     .trim();
 }
+
+/**
+ * The calls a batch card's list showed, by id, with each one's label, as the
+ * message Slack sent with a click has them: what the person saw, and nothing
+ * added since. Empty when the message holds no such list.
+ */
+export function listedIn(blocks: readonly unknown[], name: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const b of blocks) {
+    const block = obj(b) as Block;
+    if (block.type !== "actions" || block.block_id !== `checkboxes:${name}`) continue;
+    for (const e of block.elements ?? []) {
+      const el = obj(e);
+      if (el.type !== "checkboxes" || !Array.isArray(el.options)) continue;
+      for (const o of el.options) {
+        const id = str(obj(o).value);
+        // Drawn bold: the label is what is inside the marks.
+        const label = str(obj(obj(o).text).text).replace(/^\*+|\*+$/g, "");
+        if (id) out.set(id, label);
+      }
+    }
+  }
+  return out;
+}

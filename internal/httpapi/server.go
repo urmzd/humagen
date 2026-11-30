@@ -260,6 +260,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/runs/{id}/calls", s.authed(auth.RunsWrite, s.seenRun(s.createCall)))
 	mux.HandleFunc("POST /api/runs/{id}/stop", s.authed(auth.RunsWrite, s.seenRun(s.stopRun)))
 	mux.HandleFunc("POST /api/runs/{id}/questions/{question}/answer", s.authed(auth.RunsWrite, s.seenRun(s.answerQuestion)))
+	mux.HandleFunc("POST /api/runs/{id}/answers", s.authed(auth.RunsWrite, s.seenRun(s.answerQuestions)))
 	mux.HandleFunc("GET /api/schedules", s.authed(auth.SchedulesRead, s.listSchedules))
 	mux.HandleFunc("POST /api/schedules", s.authed(auth.SchedulesWrite, s.createSchedule))
 	mux.HandleFunc("PUT /api/schedules/{name}", s.authed(auth.SchedulesWrite, s.updateSchedule))

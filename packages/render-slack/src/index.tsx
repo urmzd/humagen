@@ -142,10 +142,14 @@ export function decodeSlackAction(
     };
   }
   if (!ui) return null;
-  // Batch buttons collect the checkbox group named in their target.
-  const group = state?.values?.[`checkboxes:${ui.payload.target}`];
+  // Batch buttons collect the checkbox group named in their target. A menu
+  // never does: its Approve All and Cancel All mean the calls listed, not the
+  // ones ticked, and a list it carries is kept.
+  const group =
+    action.value !== undefined ? state?.values?.[`checkboxes:${ui.payload.target}`] : undefined;
   const checked = group && Object.values(group)[0]?.selected_options;
-  if (checked) ui.payload.selection = checked.map((o) => o.value);
+  if (checked && ui.payload.selection === undefined)
+    ui.payload.selection = checked.map((o) => o.value);
   return ui;
 }
 

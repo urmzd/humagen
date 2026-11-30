@@ -10,6 +10,7 @@ import {
 } from "@humagen/web";
 import { type Dispatch, type ReactNode, type SetStateAction, useMemo } from "react";
 import { citationOf, type Run, turnOf } from "./adapter.ts";
+import { useAnswered, withAnswered } from "./answered.ts";
 import type { ProjectView, ThreadAsk, ThreadPage, ThreadSummary } from "./api.ts";
 import { askedOf, copyFor } from "./asks.ts";
 import { agentShown } from "./branding.ts";
@@ -80,15 +81,16 @@ function TurnView({
     agentStop: stop ? { onStop: stop.onStop, pending: !!stop.pending } : undefined,
   });
   const turn = useRunTurn(run);
+  const recorded = useAnswered(run.id);
   const index = siblings.findIndex((s) => s.id === run.id);
   const ended = run.status === "completed" || run.status === "failed";
   const refused = notAskable(run, me, siblings);
   const drawn = useMemo(() => {
-    const base = turn ?? turnOf(run);
+    const base = withAnswered(turn ?? turnOf(run), recorded);
     return run.citations !== undefined
       ? { ...base, citations: run.citations.map(citationOf) }
       : base;
-  }, [turn, run]);
+  }, [turn, run, recorded]);
   // Neither Retry nor Regenerate is offered on a turn the reader may not ask
   // again (notAskable). A failure says why instead of offering Retry.
   const shown = useMemo(() => {

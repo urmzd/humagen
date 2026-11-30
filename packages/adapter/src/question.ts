@@ -7,6 +7,7 @@ import {
   type Judgement,
   type UiAction,
 } from "@humagen/core";
+import { type Copy, defaultCopy } from "@humagen/components/copy";
 import { schedulePreview } from "./schedule.ts";
 
 /**
@@ -325,7 +326,8 @@ export interface AnswerRequest {
 export function answerOfAction(action: UiAction): AnswerRequest | null {
   const { id, payload } = action;
   const at = { run: payload.turnId, question: payload.target };
-  if (!at.run || !at.question) return null;
+  // A batch card's own buttons name the batch, not a question (batchOfAction).
+  if (!at.run || !at.question || isBatch(at.question)) return null;
   switch (id) {
     case ActionId.approve:
       return { ...at, body: { action: "approve" } };
@@ -347,3 +349,106 @@ export const answers = (action: UiAction) =>
 /** The route an answer is sent to. */
 export const answerPath = (r: AnswerRequest) =>
   `/api/runs/${encodeURIComponent(r.run)}/questions/${encodeURIComponent(r.question)}/answer`;
+
+/** A batch card's name (`ApprovalBatch`): its buttons' target. */
+const isBatch = (target?: string) => target?.startsWith("batch:") === true;
+
+/** What answering several approvals at once asks of the platform: the body of `answerQuestions`. */
+export interface BatchAnswerRequest {
+  run: string;
+  body: { action: "approve" | "deny"; questions: string[] };
+}
+
+/**
+ * A batch card's action as answers: the run, approve or deny, and exactly
+ * the calls the action carries (`selection`), never every call the run waits
+ * on. Approve All and Cancel All carry the calls the list showed; Approve
+ * Selected and the batch's Decline carry the ticked ones. An action that
+ * carries no calls answers nothing (`questions` is empty). Null for any other
+ * action.
+ */
+export function batchOfAction(action: UiAction): BatchAnswerRequest | null {
+  const { id, payload } = action;
+  const kind =
+    id === ActionId.approveAll || id === ActionId.approveSelected
+      ? "approve"
+      : id === ActionId.denyAll || (id === ActionId.deny && isBatch(payload.target))
+        ? "deny"
+        : null;
+  if (!kind || !payload.turnId) return null;
+  const questions = [...new Set(payload.selection ?? [])].filter((q) => typeof q === "string" && q !== "" && !isBatch(q));
+  return { run: payload.turnId, body: { action: kind, questions } };
+}
+
+/** The route a batch is sent to. */
+export const batchPath = (r: BatchAnswerRequest) => `/api/runs/${encodeURIComponent(r.run)}/answers`;
+
+/** What became of one call of a batch, as the platform says it (`BatchAnswer`). */
+export interface WireBatchAnswer {
+  question: string;
+  status: string;
+  reason?: string;
+  /** The question's message, with what was recorded, when it was answered or settled. */
+  message?: unknown;
+}
+
+/** The question a batch's message holds, and what it records. */
+function partOf(message: unknown, question: string): { q?: WireQuestion; settled?: Settled } {
+  const parts = (message as { parts?: unknown } | undefined)?.parts;
+  if (!Array.isArray(parts)) return {};
+  for (const part of parts as { question?: WireQuestion; outcome?: Record<string, unknown> }[]) {
+    if (part?.question?.id !== question) continue;
+    return { q: part.question, ...(part.outcome ? { settled: settledFromOutcome(part.outcome) } : {}) };
+  }
+  return {};
+}
+
+/**
+ * What a person is told once a batch is sent, or null when every call was
+ * answered as they asked: the cards say that themselves. Only calls this
+ * batch answered are counted; each other call is named, with why it was not
+ * answered: as `named` names it (what the person saw), else as its card
+ * would.
+ */
+export function batchReport(
+  sent: BatchAnswerRequest,
+  got: readonly WireBatchAnswer[],
+  named: (question: string) => string | undefined,
+  copy: Copy = defaultCopy,
+): string | null {
+  const words = copy.batchAnswers;
+  const asked = sent.body.questions;
+  if (asked.length === 0) return words.noneChosen;
+  const byId = new Map(got.map((a) => [a.question, a]));
+  const answered = asked.filter((id) => byId.get(id)?.status === "answered").length;
+  if (answered === asked.length) return null;
+  const lines = [
+    sent.body.action === "approve" ? words.approved(answered, asked.length) : words.declined(answered, asked.length),
+  ];
+  for (const id of asked) {
+    const a = byId.get(id);
+    if (a?.status === "answered") continue;
+    const { q, settled } = partOf(a?.message, id);
+    const shown = q ? interruptOf(q) : null;
+    // Named as the person saw it, else as its card would name it.
+    const call = named(id) || (shown?.type === "approval" ? shown.summary : "") || words.aCall;
+    if (a?.status === "settled" && settled) {
+      const what =
+        settled.action === "approve"
+          ? words.approvedBy(settled.by ?? NOBODY)
+          : settled.action === "deny"
+            ? words.declinedBy(settled.by ?? NOBODY)
+            : settled.action === "expired"
+              ? words.timedOut
+              : words.cancelled;
+      lines.push(words.settled(call, what));
+    } else if (a?.status === "refused" && a.reason) {
+      lines.push(words.refused(call, a.reason.replace(/[.\s]+$/, "")));
+    } else if (a?.status === "not_found") {
+      lines.push(words.gone(call));
+    } else {
+      lines.push(words.failed(call));
+    }
+  }
+  return lines.join(" ");
+}

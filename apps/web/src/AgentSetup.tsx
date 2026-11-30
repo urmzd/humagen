@@ -1,4 +1,4 @@
-import { answerOfAction, answers } from "@humagen/adapter/question";
+import { answerOfAction, answers, batchOfAction } from "@humagen/adapter/question";
 import { defaultCopy } from "@humagen/components";
 import { WebSurface } from "@humagen/render-web";
 import { AgentMessage, type MascotPersona, mascotPersonaOf } from "@humagen/web";
@@ -9,6 +9,7 @@ import { CharacterPicker, trimLook } from "./AgentLookEditor.tsx";
 import { type Run, turnOf } from "./adapter.ts";
 import { setAgentLooks } from "./agentHues.ts";
 import { type AgentTemplate, agentTemplates, setupTools } from "./agentTemplates.ts";
+import { useAnswered, withAnswered } from "./answered.ts";
 import {
   type AgentLook,
   api,
@@ -52,12 +53,27 @@ function TestResult({ run, onRefresh }: { run: Run; onRefresh: () => void }) {
       active = false;
     };
   }, [shown.id, shown.thread, shown.status, shown.updated_at]);
-  const turn = askedOf(live ?? turnOf(shown), ask);
+  const recorded = useAnswered(shown.id);
+  const turn = askedOf(withAnswered(live ?? turnOf(shown), recorded), ask);
   return (
     <section className="flex min-w-0 flex-col gap-3 rounded-aui border border-aui-border p-3">
       {allForOthers(ask) && <p className="text-aui-sm text-aui-muted">{words.reviewerNeeded}</p>}
       <WebSurface
         onAction={(action) => {
+          if (batchOfAction(action)) {
+            setProblem("");
+            import("./batchAnswers.ts").then(
+              (m) =>
+                m
+                  .answerBatch(action, () => shown.questions)
+                  .then((said) => {
+                    setProblem(said ?? "");
+                    onRefresh();
+                  }),
+              () => setProblem(words.failed),
+            );
+            return;
+          }
           if (!answers(action)) return;
           const answer = answerOfAction(action);
           if (!answer) return;

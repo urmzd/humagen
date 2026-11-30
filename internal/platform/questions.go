@@ -960,6 +960,118 @@ func (p *Platform) AnswerQuestion(ctx context.Context, who auth.Principal, runID
 	return p.answer(ctx, who, m, a)
 }
 
+// MaxBatchAnswers is the most questions one batch answers.
+const MaxBatchAnswers = 20
+
+// What became of one question of a batch.
+const (
+	// BatchAnswered: this batch's answer is the one recorded.
+	BatchAnswered = "answered"
+	// BatchSettled: an answer was recorded before, or nobody's was (the
+	// question expired, or its run stopped or ended). Message says which.
+	BatchSettled = "settled"
+	// BatchRefused: the person may not give this answer. Reason says why.
+	BatchRefused = "refused"
+	// BatchNotFound: the run does not wait on this question.
+	BatchNotFound = "not_found"
+	// BatchFailed: something went wrong, and nothing is known to be recorded.
+	BatchFailed = "failed"
+)
+
+// BatchAnswer is what became of one question a batch named.
+type BatchAnswer struct {
+	Question string `json:"question"`
+	Status   string `json:"status"`
+	// Reason says, in plain words, why a question was refused or failed.
+	Reason string `json:"reason,omitempty"`
+	// Message is the question's message, with what was recorded, when the
+	// question was answered or settled.
+	Message *inbox.Message `json:"message,omitempty"`
+}
+
+// AnswerQuestions approves or denies several questions of one run, as asked:
+// with no note and no edited arguments. It answers exactly the questions it
+// names, never anything else the run waits on, each through AnswerQuestion's
+// checks, one after the other, and says of each what became of it. A
+// question named twice is answered once. One refused question does not stop
+// the others.
+func (p *Platform) AnswerQuestions(ctx context.Context, who auth.Principal, runID string, questions []string, a QuestionAnswer) ([]BatchAnswer, error) {
+	switch {
+	case a.Action != ActApprove && a.Action != ActDeny:
+		return nil, fmt.Errorf("%w: a batch approves or denies", ErrAction)
+	case strings.TrimSpace(a.Note) != "" || len(bytes.TrimSpace(a.Arguments)) > 0 || a.Choice != "" || a.Text != "":
+		return nil, fmt.Errorf("%w: a batch answers each call as it was asked", ErrAction)
+	case len(questions) == 0:
+		return nil, fmt.Errorf("%w: a batch names at least one question", ErrAction)
+	case len(questions) > MaxBatchAnswers:
+		return nil, fmt.Errorf("%w: a batch names at most %d questions", ErrAction, MaxBatchAnswers)
+	case slices.Contains(questions, ""):
+		return nil, fmt.Errorf("%w: a question id is empty", ErrAction)
+	}
+	run, err := p.Runs.Get(who.Tenant, runID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]BatchAnswer, 0, len(questions))
+	seen := map[string]bool{}
+	for _, id := range questions {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, p.answerOne(ctx, who, run, id, a))
+	}
+	return out, nil
+}
+
+// answerOne is one question of AnswerQuestions.
+func (p *Platform) answerOne(ctx context.Context, who auth.Principal, run runs.Run, id string, a QuestionAnswer) BatchAnswer {
+	res := BatchAnswer{Question: id}
+	m, err := p.askedMessage(ctx, run, id)
+	var first bool
+	if err == nil {
+		m, first, err = p.answerFirst(ctx, who, m, a)
+	}
+	switch {
+	case errors.Is(err, inbox.ErrNotFound), errors.Is(err, runs.ErrNotFound):
+		res.Status, res.Reason = BatchNotFound, "it no longer waits for an answer"
+	case errors.Is(err, ErrForbidden), errors.Is(err, ErrAction):
+		res.Status, res.Reason = BatchRefused, plainReason(err)
+	case err != nil:
+		p.log.Warn("platform: a question of a batch was not answered", "tenant", who.Tenant, "run", run.ID, "question", id, "err", err)
+		res.Status, res.Reason = BatchFailed, "it could not be answered"
+	default:
+		res.Message = &m
+		res.Status = BatchSettled
+		if o := outcomeIn(m, id); first && o != nil && o.Action == a.Action {
+			res.Status = BatchAnswered
+		}
+	}
+	return res
+}
+
+// outcomeIn is what a message records for a question, or nil.
+func outcomeIn(m inbox.Message, question string) *inbox.Outcome {
+	for _, part := range m.Parts {
+		if part.Question != nil && part.Question.ID == question {
+			return part.Outcome
+		}
+	}
+	return nil
+}
+
+// plainReason is a refusal as a person reads it, without the error's kind.
+func plainReason(err error) string {
+	why := err.Error()
+	for _, kind := range []error{ErrForbidden, ErrAction} {
+		why = strings.TrimPrefix(why, kind.Error()+": ")
+	}
+	if why == ErrForbidden.Error() || why == ErrAction.Error() {
+		return "you may not answer it"
+	}
+	return why
+}
+
 // checkAnswer reports whether reader may give answer a to the question q of
 // message m, and if not, why: what answerFirst checks of the person
 // answering before it asks the runtime, which has the last word. who is the

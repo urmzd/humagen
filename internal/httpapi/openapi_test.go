@@ -1552,6 +1552,15 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "POST", answer, at, `{"action":"choose","choice":"red","act_as":{"client":"nope","user":"U0X"}}`, http.StatusForbidden)
 	c.call(globex, "POST", answer, at, `{"action":"choose","choice":"red"}`, http.StatusNotFound)
 	c.call(acme, "POST", answer, "/api/runs/"+parked.str("id")+"/questions/q-404/answer", `{"action":"choose","choice":"red"}`, http.StatusNotFound)
+	// A batch approves or denies only: the question is a choice, so it is
+	// refused and stays open.
+	batch, batchAt := "/api/runs/{id}/answers", "/api/runs/"+parked.str("id")+"/answers"
+	c.call(acme, "POST", batch, batchAt, `{"action":"choose","questions":["`+question+`"]}`, http.StatusBadRequest)
+	c.call(globex, "POST", batch, batchAt, `{"action":"approve","questions":["`+question+`"]}`, http.StatusNotFound)
+	refusedQ := c.call(acme, "POST", batch, batchAt, `{"action":"approve","questions":["`+question+`","q-404"]}`, http.StatusOK)
+	if got := sliceOf(refusedQ.field("answers")); len(got) != 2 || obj(got[0])["status"] != "refused" || obj(got[1])["status"] != "not_found" {
+		t.Errorf("the batch = %s", refusedQ.raw)
+	}
 	settledQ := c.call(acme, "POST", answer, at, `{"action":"choose","choice":"red"}`, http.StatusOK)
 	if o := obj(obj(sliceOf(settledQ.field("parts"))[0])["outcome"]); o["action"] != "choose" || o["note"] != "red" {
 		t.Errorf("the answered question = %s", settledQ.raw)
@@ -2896,6 +2905,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/threads/{id}/scratchpads":                       {"id": workspaceID},
 		"/api/threads/{id}/scratchpads/{pad}":                 {"id": workspaceID, "pad": padID},
 		"/api/runs/{id}/questions/{question}/answer":          {"id": id, "question": "x"},
+		"/api/runs/{id}/answers":                              {"id": id},
 		"/api/runs/{id}/feedback":                             {"id": id},
 		"/api/runs/{id}/learning":                             {"id": learningID},
 		"/api/runs/{id}/skill-draft":                          {"id": learningID},
@@ -2983,6 +2993,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/projects/{name}/agents": `{"version":1}`, "/api/agents/{name}/home": `{"project":""}`, "/api/agents/{name}/look": `{"look":{}}`, "/api/agents/{name}/slack-app": `{"token":{"value":"xoxb-x"}}`, "/api/agents/{name}/mark": "\x89PNG\r\n\x1a\n",
 		"/api/runs/{id}/calls":                       `{"key":"k9","agent":"helper","text":"hi","mode":"delegate"}`,
 		"/api/runs/{id}/questions/{question}/answer": `{"action":"choose","choice":"red"}`,
+		"/api/runs/{id}/answers":                     `{"action":"approve","questions":["x"]}`,
 		"/api/alert-rules/{name}":                    `{"kind":"run_failed","severity":"critical"}`,
 		"/api/model-providers/{name}":                `{"kind":"openai","base_url":"http://127.0.0.1:9/v1"}`,
 		"/api/schedules/{name}":                      `{"expression":"0 3 * * *","agent":"helper","text":"Report."}`,

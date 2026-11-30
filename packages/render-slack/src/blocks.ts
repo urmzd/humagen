@@ -630,7 +630,14 @@ class Serializer {
       type: "overflow",
       action_id: this.actionId("aui.menu", index),
       options: items.slice(0, 5).map((item) => {
-        const value = JSON.stringify({ id: item.action.id, p: item.action.payload });
+        let value = JSON.stringify({ id: item.action.id, p: item.action.payload });
+        // A list of ids too long for Slack's value goes, rather than being cut
+        // into something that cannot be read: the host reads the list from the
+        // message itself (a batch's Approve All reads the calls it showed).
+        if (value.length > 150 && item.action.payload.selection) {
+          const { selection: _, ...rest } = item.action.payload;
+          value = JSON.stringify({ id: item.action.id, p: rest });
+        }
         if (value.length > 150)
           this.warnings.push(`menu value for "${item.label}" exceeds 150 chars`);
         return {

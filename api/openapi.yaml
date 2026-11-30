@@ -4365,6 +4365,67 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "413": {$ref: "#/components/responses/TooLarge"}
         "500": {$ref: "#/components/responses/ServerError"}
+  /api/runs/{id}/answers:
+    post:
+      operationId: answerQuestions
+      tags: [runs]
+      summary: Approve or deny several questions a run is waiting on
+      description: |
+        Approves or denies, as asked, the approvals a run waits on that the
+        request names, and no others: a call the run asked about after the
+        caller's view was drawn is never answered by naming nothing. Each
+        named question is answered as `answerQuestion` answers it, one after
+        the other, with the same checks: who may answer, never the person who
+        asked for the work unless the spec sets `self_approval`, and the first
+        recorded answer standing. A batch carries no `note` and no edited
+        `arguments`. A question named twice is answered once.
+
+        One question that cannot be answered does not stop the others. Each
+        is reported in `answers`, in the order named: `answered` when this
+        request's answer is the one recorded, `settled` when an answer was
+        recorded before it or nobody's was (it expired, or its run stopped),
+        with `message` showing what was recorded, `refused` with a `reason` in
+        plain words, `not_found` when the run does not wait on it, and
+        `failed` when it could not be answered. At most 20 questions. Another
+        workspace's run is 404.
+      x-permission: runs:write
+      parameters:
+        - {$ref: "#/components/parameters/RunID"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, questions]
+              properties:
+                action: {type: string, enum: [approve, deny]}
+                questions:
+                  description: The questions' ids, `question.id` on the run.
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: {type: string, minLength: 1}
+                act_as: {$ref: "#/components/schemas/ActAs"}
+      responses:
+        "200":
+          description: What became of each question.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answers]
+                properties:
+                  answers:
+                    type: array
+                    items: {$ref: "#/components/schemas/BatchAnswer"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/runs/{id}/trace:
     get:
       operationId: getRunTrace
@@ -17979,6 +18040,20 @@ components:
           type: string
           maxLength: 500
         act_as: {$ref: "#/components/schemas/ActAs"}
+
+    BatchAnswer:
+      description: What became of one question a batch of answers named. `message` is the question's message, with what was recorded, when it was answered or settled.
+      type: object
+      required: [question, status]
+      properties:
+        question: {type: string}
+        status:
+          type: string
+          enum: [answered, settled, refused, not_found, failed]
+        reason:
+          description: Why a question was refused or failed, in plain words.
+          type: string
+        message: {$ref: "#/components/schemas/InboxMessage"}
 
     ArtifactKind:
       type: string

@@ -5,6 +5,7 @@
  */
 import {
   type AnswerRequest,
+  type BatchAnswerRequest,
   type Http,
   mailTransport,
   type Run,
@@ -189,6 +190,15 @@ export class FakeHumagen implements Humagen {
   stopFails = false;
   /** Every answer asked for, and for whom. */
   readonly answered: { answer: AnswerRequest; as: ActAs }[] = [];
+  /** Every batch of answers asked for, and for whom. */
+  readonly batches: { batch: BatchAnswerRequest; as: ActAs }[] = [];
+  /**
+   * What a batch says of a question, by its id, instead of answering it: a
+   * refusal and its reason, or what was recorded before (`by`).
+   */
+  readonly batchSays = new Map<string, { status: string; reason?: string; by?: string }>();
+  /** Set to make the next batch fail as a whole. */
+  refuseBatch: HumagenError | null = null;
   /** Every message posted from a Slack thread, in order. */
   readonly posts: ThreadPostRequest[] = [];
   /** Slack threads that began with a message addressed to the app, as the platform records them. */
@@ -728,6 +738,47 @@ export class FakeHumagen implements Humagen {
       setTimeout(() => this.confirmStop(id), this.stopDelayMs);
     }
     return this.runs.get(id) as Run;
+  }
+
+  /**
+   * As the real route does: each named question is answered as the person
+   * the client maps, unless `batchSays` says what becomes of it instead.
+   */
+  async answerQuestions(batch: BatchAnswerRequest, as: ActAs) {
+    this.batches.push({ batch, as });
+    if (this.refuseBatch) {
+      const e = this.refuseBatch;
+      this.refuseBatch = null;
+      throw e;
+    }
+    const person = this.clients.get(as.client)?.slack?.people?.[as.user] ?? as.user;
+    const message = (id: string, action: string, by: string) => ({
+      parts: [
+        {
+          id: "p",
+          type: "approval",
+          question: { id, kind: "approval", prompt: "", tool: { name: "t", arguments: {} } },
+          outcome: { action, by, by_name: by, at: this.at() },
+        },
+      ],
+    });
+    return {
+      answers: batch.body.questions.map((question) => {
+        const said = this.batchSays.get(question);
+        if (said?.status === "settled")
+          return {
+            question,
+            status: "settled",
+            message: message(question, "approve", said.by ?? ""),
+          };
+        if (said) return { question, ...said };
+        return {
+          question,
+          status: "answered",
+          message: message(question, batch.body.action, person),
+        };
+      }),
+    };
   }
 
   /**

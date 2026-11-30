@@ -3842,6 +3842,15 @@ export interface QuestionAnswer {
   act_as?: ActAs;
 }
 
+/** What became of one question a batch of answers named. `message` is the question's message, with what was recorded, when it was answered or settled. */
+export interface BatchAnswer {
+  question: string;
+  status: "answered" | "settled" | "refused" | "not_found" | "failed";
+  /** Why a question was refused or failed, in plain words. */
+  reason?: string;
+  message?: InboxMessage;
+}
+
 export type ArtifactKind = "document" | "spreadsheet" | "presentation" | "image" | "pdf" | "html" | "code" | "data" | "archive";
 
 /** The record of one published file. Its bytes are served by `getArtifactContent`. */
@@ -7002,6 +7011,16 @@ export interface SaveRunFeedbackBody {
   rating: "up" | "down";
   reason?: string;
   comment?: string;
+  act_as?: ActAs;
+}
+
+export interface AnswerQuestionsResponse {
+  answers: BatchAnswer[];
+}
+
+export interface AnswerQuestionsBody {
+  action: "approve" | "deny";
+  questions: string[];
   act_as?: ActAs;
 }
 

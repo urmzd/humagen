@@ -347,6 +347,28 @@ func (s *Server) answerQuestion(w http.ResponseWriter, r *http.Request, who auth
 	s.inboxAnswer(w, m, err)
 }
 
+// answerQuestions approves or denies several questions a run waits on at
+// once, as asked: exactly the ones named, each through answerQuestion's
+// checks. It answers 200 with what became of each.
+func (s *Server) answerQuestions(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var body struct {
+		Action    string          `json:"action"`
+		Questions []string        `json:"questions"`
+		ActAs     *platform.ActAs `json:"act_as"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	got, err := s.P.AnswerQuestions(r.Context(), who, r.PathValue("id"), body.Questions, platform.QuestionAnswer{
+		Action: body.Action, ActAs: body.ActAs,
+	})
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"answers": got})
+}
+
 func (s *Server) inboxAnswer(w http.ResponseWriter, m inbox.Message, err error) {
 	if err != nil {
 		s.problem(w, err)

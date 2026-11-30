@@ -486,7 +486,9 @@ export type ApprovalBatchProps = {
 
 /**
  * Several gated calls at once: one message, every item listed, all checked by
- * default, one "Approve Selected". Unchecked items are denied, never run.
+ * default, one "Approve Selected". Each action answers exactly the calls it
+ * carries: Approve Selected and Decline the ticked ones, Approve All and
+ * Cancel All the listed ones. An unticked call keeps waiting for its own answer.
  * The list holds only the calls it shows whole (`shownInBatch`). A call with
  * a long or nested value is its own approval card under the list, so nothing
  * in the list approves a value nobody saw; with fewer than two calls left for
@@ -914,23 +916,29 @@ export function planTitle(turn: Turn, copy: Copy = defaultCopy): string {
 
 /** Tasks as one plan when the run is plan-shaped, otherwise as a timeline of task cards. */
 /** Inline decision controls for a gated task, so the tool row holds its own options. */
-function taskDecision(turn: Turn, interruptId: string | undefined, copy: Copy) {
+export function taskDecision(turn: Turn, interruptId: string | undefined, copy: Copy) {
   const approval = turn.interrupts.find(
     (i): i is ApprovalT => i.type === "approval" && i.id === interruptId,
   );
   if (!approval || approval.decision.kind !== "pending") return undefined;
   const payload = { turnId: turn.id, target: approval.id };
-  const pendingCount = turn.interrupts.filter(
-    (i) => i.type === "approval" && i.decision.kind === "pending",
-  ).length;
+  // Approve All answers the calls it counts, as they were drawn: those still
+  // waiting that a list shows whole, this one among them. A call that comes
+  // later, or one with a long value, is approved on its own.
+  const listed = turn.interrupts
+    .filter(
+      (i): i is ApprovalT =>
+        i.type === "approval" && i.decision.kind === "pending" && shownInBatch(i, copy),
+    )
+    .map((i) => i.id);
   const menu = [
-    ...(pendingCount > 1
+    ...(listed.length > 1 && listed.includes(approval.id)
       ? [
           {
-            label: copy.approveAll(pendingCount),
+            label: copy.approveAll(listed.length),
             action: {
               id: ActionId.approveAll,
-              payload: { turnId: turn.id, target: `batch:${turn.id}` },
+              payload: { turnId: turn.id, target: `batch:${turn.id}`, selection: listed },
             },
           },
         ]

@@ -8,11 +8,14 @@
 import {
   type AnswerRequest,
   answerPath,
+  type BatchAnswerRequest,
+  batchPath,
   type Http,
   mailTransport,
   type Run,
   type RunEvent,
   type Transport,
+  type WireBatchAnswer,
   type WireProject,
 } from "@humagen/adapter";
 
@@ -279,6 +282,16 @@ export interface Humagen {
    */
   answerQuestion(answer: AnswerRequest, actAs: ActAs, options?: CallOptions): Promise<unknown>;
   /**
+   * Approve or deny several questions a run waits on at once, for the Slack
+   * person who clicked: exactly the ones named, each checked as one answer
+   * is. Says what became of each.
+   */
+  answerQuestions(
+    batch: BatchAnswerRequest,
+    actAs: ActAs,
+    options?: CallOptions,
+  ): Promise<{ answers: WireBatchAnswer[] }>;
+  /**
    * A run's events as they happen, from its first. The stream also carries
    * inbox notices for the whole workspace. It ends when the signal aborts.
    */
@@ -494,6 +507,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
  * | runEvents, notices | `GET /api/events?run=` (or `?inbox=true`) as server-sent events, resumed with `from` |
  * | stopRun | `POST /api/runs/{id}/stop` |
  * | answerQuestion | `POST /api/runs/{id}/questions/{question}/answer` |
+ * | answerQuestions | `POST /api/runs/{id}/answers` |
  * | postThread | `POST /api/threads` with a surface |
  * | postSession | `POST /api/sessions` with a surface |
  * | setApprovalMode | `PUT /api/threads/{id}/approval` with `act_as` |
@@ -685,6 +699,11 @@ export function httpHumagen(cfg: {
     stopRun: (id) => http<Run>("POST", `/api/runs/${enc(id)}/stop`),
     answerQuestion: (answer, actAs) =>
       http<unknown>("POST", answerPath(answer), { ...answer.body, act_as: actAs }),
+    answerQuestions: (batch, actAs) =>
+      http<{ answers: WireBatchAnswer[] }>("POST", batchPath(batch), {
+        ...batch.body,
+        act_as: actAs,
+      }),
     runEvents: (run, options) => stream({ run: run.id }, options.signal ?? never, options.from),
     notices: async function* (options) {
       for await (const item of stream(

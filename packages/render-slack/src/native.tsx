@@ -449,7 +449,8 @@ const SlackApprovalBatch: Override<ApprovalBatchProps> = ({ base: Base, ...props
     { type: "carousel", block_id: `${name}:cards`.slice(0, LIMITS.blockId), elements: cards },
   ];
   // Each card decides its own call. Nothing under the carousel acts on all of
-  // them at once: the app has no handler for that yet.
+  // them at once: Slack shows a few cards of it at a time, and a batch answers
+  // only calls the person saw. The checklist layout carries the batch actions.
   const more = (
     <>
       {auto && (

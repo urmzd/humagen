@@ -1,4 +1,4 @@
-import { answerOfAction, answers } from "@humagen/adapter/question";
+import { answerOfAction, answers, batchOfAction } from "@humagen/adapter/question";
 import { defaultCopy } from "@humagen/components";
 import { ActionId, type QueuedMessage, type UiAction } from "@humagen/core";
 import { railEntry, useQueue } from "@humagen/web";
@@ -689,6 +689,14 @@ export function Chat({
     // A review's Ask Follow-up puts its words, tagging the agent, in the box. Nothing is sent.
     if (a.id === ActionId.reviewFollowUp) {
       if (canRun && a.payload.text) setSeed({ text: `${a.payload.text} `, mode: "prepend" });
+      return;
+    }
+    // A batch card's calls go as one request, read when first pressed.
+    if (batchOfAction(a)) {
+      import("./batchAnswers.ts").then(
+        (m) => m.answerBatch(a, (id) => path.find((r) => r.id === id)?.questions).then(setProblem),
+        () => setProblem(defaultCopy.failure.internal()),
+      );
       return;
     }
     // A question the run waits on is answered in place. The run's own events

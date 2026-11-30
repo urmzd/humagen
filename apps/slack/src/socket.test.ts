@@ -91,6 +91,28 @@ test("socket: a delivery is acknowledged before it is handled", async () => {
   assert.ok(s.sockets[0]?.closed, "shutdown closes the socket");
 });
 
+test("socket: a click whose work is slow, such as a batch of answers, is acknowledged at once", async () => {
+  const s = slackWith();
+  const stop = new AbortController();
+  let release = () => {};
+  const slow = new Promise<void>((r) => {
+    release = r;
+  });
+  const done = socketMode(s.app, () => slow, { ...fast, socket: s.socket, signal: stop.signal });
+  await until(() => s.sockets.length === 1);
+  await wait(5);
+  s.sockets[0]?.deliver({
+    type: "interactive",
+    envelope_id: "e-batch",
+    payload: { type: "block_actions" },
+  });
+  // Slack wants the acknowledgement within 3 seconds; it goes before the work starts.
+  assert.deepEqual(s.sockets[0]?.sent, [JSON.stringify({ envelope_id: "e-batch" })]);
+  release();
+  stop.abort();
+  await done;
+});
+
 test("socket: a silent connection is replaced, the new one first, and nothing more is read from the old", async () => {
   const s = slackWith();
   const stop = new AbortController();
