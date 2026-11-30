@@ -111,8 +111,13 @@ function chain(seen: Map<string, string>, file: string): string {
   return steps.join(" -> ");
 }
 
-/** The most source of the console's own that Home may load, in bytes: about a tenth over what it loads now. */
-const HOME_SOURCE_BUDGET = 871_500;
+/**
+ * The most source of the console's own that Home may load, in bytes: about a
+ * tenth over what it loaded when set. Raised by 2.5 kB for pwa.ts, which must
+ * count writes and follow the worker from the first moment; the rules for
+ * when to take a new version (updateMoment.ts) are read only once one waits.
+ */
+const HOME_SOURCE_BUDGET = 874_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

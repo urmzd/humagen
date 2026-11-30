@@ -4,9 +4,9 @@
  * each request is in swPolicy.ts.
  *
  * A new version installs beside the running one and waits: it takes over
- * only when the person accepts the prompt (pwa.ts), never in the middle of
- * their work. Nothing here imports the console, and nothing exports, so the
- * built file is a classic worker script.
+ * only when a page asks, at a safe moment or from the card (pwa.ts), never
+ * in the middle of their work. Nothing here imports the console, and nothing
+ * exports, so the built file is a classic worker script.
  */
 import { cacheName, keeps, OFFLINE_PATH, staleCaches, strategyFor } from "./swPolicy.ts";
 
@@ -56,7 +56,7 @@ scope.addEventListener("activate", (event) => {
   );
 });
 
-// The prompt's Reload: the waiting version takes over, then the page reloads.
+// A page takes the waiting version: it takes over, then that page reloads.
 scope.addEventListener("message", (event) => {
   const data = event.data as { type?: string } | null;
   if (data?.type === "SKIP_WAITING") void scope.skipWaiting();
