@@ -2,6 +2,7 @@ package github
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -14,8 +15,11 @@ import (
 	"github.com/urmzd/humagen/internal/legacy"
 )
 
-// ReviewFormat identifies a structured final answer, distinct from ordinary text.
-const ReviewFormat = "humagen.github.review.v1"
+// ReviewFormat is the first review format, an old name kept in
+// internal/legacy. A review in it, or under its id from before the rename,
+// is read as a v2 report once the host pinned the reviewed commit
+// (review_v1.go).
+const ReviewFormat = legacy.ReviewFormatV1
 
 // ReviewFormatV2 adds native review locations, suggestions and provenance.
 const ReviewFormatV2 = "humagen.review.v2"
@@ -50,18 +54,68 @@ func ReviewJSON(text string) string {
 	return strings.TrimSpace(body)
 }
 
-// ParseReview reads an agent's answer as a review report. ok is false for
-// anything that is not one. head is the commit the host pinned for the
-// review: a v2 report is scoped to it whatever the model wrote, since the
-// model never supplies the reviewed commit. An empty or malformed head
-// leaves the report's own scope.
+// ParseReview reads an answer as a review report. ok is false for anything
+// that is not one. head is the commit the host pinned for the review: a
+// report is scoped to it whatever the text says, and one in the first
+// format is read as v2 (UpgradeFirstFormat). An empty or malformed head
+// leaves the report as written, since the text may be a report the host
+// already pinned (reviewText). A model's own answer is read with
+// ParseAnswer.
 func ParseReview(text, head string) (ReviewReport, bool) {
-	var report ReviewReport
-	if json.Unmarshal([]byte(ReviewJSON(text)), &report) != nil || !IsReviewFormat(report.Format) {
+	report, ok := ReadReview(text)
+	if !ok {
 		return ReviewReport{}, false
+	}
+	if transport.ValidSHA(head) {
+		report.UpgradeFirstFormat()
 	}
 	report.Pin(head)
 	return report, true
+}
+
+// ReadReview reads text as a review report as written: neither pinned nor
+// converted. A report in the first format may sit under its id as the
+// object's one key, as a model told to answer in that format writes it.
+func ReadReview(text string) (ReviewReport, bool) {
+	var report ReviewReport
+	if json.Unmarshal(unwrapFirstFormat([]byte(ReviewJSON(text))), &report) != nil || !IsReviewFormat(report.Format) {
+		return ReviewReport{}, false
+	}
+	return report, true
+}
+
+// ErrNotReview is an answer that is not a review report.
+var ErrNotReview = errors.New("the answer is not a review report")
+
+// ErrOtherCommit is a model's answer that names a reviewed commit other
+// than the one the host pinned.
+var ErrOtherCommit = errors.New("the review names a commit other than the one Humagen pinned")
+
+// ParseAnswer reads a model's own answer as a review report, as
+// ParseReview does, except for the reviewed commit, which a model never
+// supplies. A commit it wrote that is head is accepted. Any other commit is
+// replaced by head and the answer is refused with ErrOtherCommit, so the
+// report stays scoped to the pinned head. With no valid head the model's
+// commit is dropped, so the report is not pinned at all.
+func ParseAnswer(text, head string) (ReviewReport, error) {
+	report, ok := ReadReview(text)
+	if !ok {
+		return ReviewReport{}, ErrNotReview
+	}
+	written := ""
+	if report.Scope != nil {
+		written = report.Scope.Commit
+	}
+	report.Scope = nil
+	if !transport.ValidSHA(head) {
+		return report, nil
+	}
+	report.UpgradeFirstFormat()
+	report.Pin(head)
+	if written != "" && !strings.EqualFold(written, head) {
+		return report, ErrOtherCommit
+	}
+	return report, nil
 }
 
 // Pin scopes a v2 report to head, the commit the host pinned. It does

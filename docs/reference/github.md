@@ -403,7 +403,9 @@ as needing correction.
 
 Only a review gets the online format check: a run saved as `review`, or one
 that called `start_review`. Its answer must be a complete review report, else
-the session is marked for review with the reason. A reply is never
+the session is marked for review with the reason. A commit the model wrote
+passes the check only when it is the pinned head. A question or prose where a
+review was asked fails it, since no review reached the pull request. A reply is never
 format-checked, whatever its agent's instructions say, and it posts no native
 review, even if its agent answered with a report.
 
@@ -460,7 +462,11 @@ id.
 Structured output is held while the run streams, then rendered in its existing
 comment. Lifecycle-only routes also render the final report. Ordinary Markdown
 answers retain their streaming behavior. The first format,
-`humagen.github.review.v1`, still renders the same way, as a comment.
+`humagen.github.review.v1`, is an old name. On a pull request with a pinned
+head, a report in it is read as a v2 report, titled Review, with the comment
+verdict and an id for each finding, and is delivered as a v2 review is. The
+report may also sit under the format's id as the object's one key, as
+Gemini writes it. Without a pinned head it renders as a comment, as before.
 
 ### The answer comment
 

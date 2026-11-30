@@ -21,6 +21,10 @@ const (
 	// ReviewFormat is the old id of the GitHub review format. A review an
 	// agent writes under it is still rendered.
 	ReviewFormat = "warp.github.review.v1"
+	// ReviewFormatV1 is the first review format's id after the rename,
+	// before humagen.review.v2. Stored agents' prompts still ask for it, and
+	// a review written in it is read as a v2 report.
+	ReviewFormatV1 = "humagen.github.review.v1"
 	// ConfigDir and ConfigFile are where start and setup kept the spec:
 	// os.UserConfigDir()/warp/warp.yaml, or warp.yaml in $WARP_HOME.
 	ConfigDir  = "warp"

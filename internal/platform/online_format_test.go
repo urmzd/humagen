@@ -37,6 +37,11 @@ func TestOnlineReviewFormatChecksOnlyARequestedReview(t *testing.T) {
 		{"a fenced review", review, head, "```json\n" + valid + "\n```", true, true},
 		{"prose where a review was asked", review, head, "Looks good", true, false},
 		{"the first review format", review, head, `{"format":"humagen.github.review.v1","summary":"Looks good","findings":[]}`, true, true},
+		{"the first format wrapped under its id", review, head, `{"humagen.github.review.v1":{"summary":"Looks good","related":[{"title":"Retries","url":"https://example.test/r"}],"findings":[]}}`, true, true},
+		{"the first format's fields without its id", review, head, `{"summary":"Looks good","related":[],"findings":[]}`, true, false},
+		{"the pinned head written by the model", review, head, strings.Replace(valid, `"format"`, `"scope":{"commit":"`+head+`"},"format"`, 1), true, true},
+		{"another commit written by the model", review, head, strings.Replace(valid, `"format"`, `"scope":{"commit":"`+strings.Repeat("c", 40)+`"},"format"`, 1), true, false},
+		{"a commit written by the model with no head pinned", review, "", strings.Replace(valid, `"format"`, `"scope":{"commit":"`+strings.Repeat("c", 40)+`"},"format"`, 1), true, false},
 		{"an unknown format", review, head, `{"format":"custom.data","summary":"Looks good"}`, true, false},
 		{"truncated", review, head, `{"format":"humagen.review.v2","title":`, true, false},
 		{"invalid verdict", review, head, strings.Replace(valid, `"comment"`, `"approved"`, 1), true, false},
@@ -93,5 +98,16 @@ func TestOnlineReviewFormatUsesTheShapeSavedOnTheRun(t *testing.T) {
 	review.Answer = onlineReview(t)
 	if verdict, applies := p.onlineFormat(review); !applies || !verdict.Passed {
 		t.Fatalf("a review scoped to the pinned head failed: %+v %v", verdict, applies)
+	}
+}
+
+// A model that writes another commit than the pinned head is told so
+// plainly; the review stays scoped to the head either way.
+func TestOnlineReviewFormatSaysWhenTheModelNamesAnotherCommit(t *testing.T) {
+	head := strings.Repeat("a", 40)
+	answer := strings.Replace(onlineReview(t), `"format"`, `"scope":{"commit":"`+strings.Repeat("c", 40)+`"},"format"`, 1)
+	verdict, applies := checkReviewFormat(wire.ShapeReview, head, answer)
+	if !applies || verdict.Passed || !strings.Contains(verdict.Reason, "commit other than the one Humagen pinned") {
+		t.Fatalf("%+v", verdict)
 	}
 }

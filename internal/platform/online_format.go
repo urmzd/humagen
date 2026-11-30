@@ -1,6 +1,8 @@
 package platform
 
 import (
+	"errors"
+
 	github "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/evals"
@@ -12,7 +14,11 @@ const onlineFormatBytes = 64 << 10
 // checkReviewFormat assesses a run the host saved as asked for a review
 // (wire.ShapeReview). It verifies shape only: diff applicability and
 // evidence authorization belong to delivery. head is the commit the host
-// pinned, which the review is scoped to; the model never writes it. Any
+// pinned, which the review is scoped to; the model never writes it, and a
+// commit it wrote that is not head fails the check (github.ParseAnswer). A
+// review in the first format is checked as the v2 report it is delivered
+// as. A question or prose where a review was asked fails too: no review
+// reached the pull request. Any
 // other run, a reply among them, is not checked, whatever its answer or
 // its agent's instructions say.
 func checkReviewFormat(shape, head, answer string) (evals.Verdict, bool) {
@@ -24,8 +30,12 @@ func checkReviewFormat(shape, head, answer string) (evals.Verdict, bool) {
 		v.Reason = "The review exceeds the format-check size limit"
 		return v, true
 	}
-	report, ok := github.ParseReview(answer, head)
-	if !ok {
+	report, err := github.ParseAnswer(answer, head)
+	switch {
+	case errors.Is(err, github.ErrOtherCommit):
+		v.Reason = "The review names a commit other than the one Humagen pinned"
+		return v, true
+	case err != nil:
 		return v, true
 	}
 	if _, err := github.FormatReview(report); err != nil {

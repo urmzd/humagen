@@ -770,6 +770,17 @@ func publishParams() saigetypes.ParameterSchema {
 	return params
 }
 
+// fileReadDescription is file_read's description for an agent with tools.
+// It reads the conversation's working files, not a repository; an agent
+// that has github_read_file is pointed to it for a repository's files.
+func fileReadDescription(tools []string) string {
+	desc := "Read a file from this conversation's working files: text, or the editable revision JSON of a native Office file. These are the files written, saved or attached in this conversation, not a repository."
+	if slices.Contains(tools, "github_read_file") {
+		desc += " To read a file in a GitHub repository, use github_read_file."
+	}
+	return desc + " Read a scratchpad people keep in this conversation with path scratch:<name>. To revise an immutable published version, use path artifact:<id>@<version>. Read a pinned skill's supporting file with path skill:<name>/<path>. Other conversations and unselected skills are never read."
+}
+
 // fileTool is one of the file tools (FileTools) for one turn. An agent has a
 // tool only if its spec names it; this decides what the tool does, not who
 // has it.
@@ -877,7 +888,7 @@ func (p *Platform) fileTool(name string, req runtime.Request, action func(event.
 			})
 	case ToolFileRead:
 		return tool(ToolFileRead,
-			"Read text or the editable revision JSON of a native Office file from this conversation. Read a scratchpad people keep in this conversation with path scratch:<name>. To revise an immutable published version, use path artifact:<id>@<version>. Read a pinned skill's supporting file with path skill:<name>/<path>. Other conversations and unselected skills are never read.",
+			fileReadDescription(req.Definition.Spec.Tools),
 			schema([]string{"path"}, map[string]string{"path": "Relative path of the file"}),
 			func(ctx context.Context, args map[string]any) (string, error) {
 				if requested := arg(args, "path"); strings.HasPrefix(requested, "skill:") {

@@ -26,12 +26,20 @@ const reviewEvidenceUnavailable = "Review evidence is unavailable to this audien
 // reviewText projects claims into references the host can substantiate. Model
 // output never supplies a trusted flag. Clearing an unsupported reference makes
 // every existing renderer label the evidence unverified.
+//
+// A review in the first format (humagen.github.review.v1) is read as v2 and
+// passes the same checks once the run has a reviewed commit. Without one it
+// stays as written, as it always rendered.
 func (p *Platform) reviewText(ctx context.Context, run runs.Run, text string, who *auth.Principal, cutoff time.Time) string {
-	var report presentation.ReviewReport
-	if json.Unmarshal([]byte(presentation.ReviewJSON(text)), &report) != nil || report.Format != presentation.ReviewFormatV2 {
+	report, ok := presentation.ReadReview(text)
+	if !ok {
 		return text
 	}
+	first := presentation.IsFirstFormat(report.Format)
 	if len(text) > 128<<10 || len(report.Findings) > 100 {
+		if first {
+			return text
+		}
 		return reviewNeedsCorrection
 	}
 	events, err := p.Journal.Events(run.Tenant, []string{run.ID})
@@ -48,8 +56,12 @@ func (p *Platform) reviewText(ctx context.Context, run runs.Run, text string, wh
 	// The host pins the reviewed commit; the model never supplies it, and
 	// a value it wrote anyway is replaced.
 	if head == "" {
+		if first {
+			return text
+		}
 		return reviewNeedsCorrection
 	}
+	report.UpgradeFirstFormat()
 	report.Pin(head)
 	tree, treeErr := p.Runs.Tree(run.Tenant, run.ID)
 	byID := map[string]runs.Run{run.ID: run}
@@ -259,13 +271,17 @@ func (p *Platform) reviewEvent(ctx context.Context, e event.Envelope, who *auth.
 	default:
 		return e
 	}
-	if !strings.Contains(text, presentation.ReviewFormatV2) {
+	if !presentation.NamesReviewFormat(text) {
 		return e
 	}
 	run, err := p.Runs.Get(e.Tenant, e.Run)
-	if err != nil {
+	switch {
+	case err != nil && !strings.Contains(text, presentation.ReviewFormatV2):
+		// A first-format review whose run is unknown stays as written.
+		return e
+	case err != nil:
 		text = reviewNeedsCorrection
-	} else {
+	default:
 		text = p.reviewText(ctx, run, text, who, e.Time)
 	}
 	switch body := e.Data.(type) {
@@ -358,7 +374,7 @@ func (p *Platform) asksReview(c clients.Client, v transport.View) (bool, error) 
 }
 
 func (p *Platform) reviewView(c clients.Client, v transport.View) (string, error) {
-	if !strings.Contains(v.Text, presentation.ReviewFormatV2) {
+	if !presentation.NamesReviewFormat(v.Text) {
 		return v.Text, nil
 	}
 	run, err := p.Runs.Get(c.Tenant, v.RunID)
@@ -395,7 +411,7 @@ func (p *Platform) reviewPublication(ctx context.Context, e event.Envelope) (eve
 	case event.Stopped:
 		text = body.Text
 	}
-	if strings.Contains(text, presentation.ReviewFormatV2) {
+	if presentation.NamesReviewFormat(text) {
 		if err := p.reviewRecorded(e.Tenant, e.Run, e.Seq); err != nil {
 			return e, err
 		}
