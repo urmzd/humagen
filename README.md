@@ -18,7 +18,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="showcase/demo-dark.gif">
-    <img src="showcase/demo-light.gif" alt="A person tags @lead with a launch task. lead asks researcher and writer in parallel, and answers in about ten seconds with both parts and a note on what was not verified." width="80%">
+    <img src="showcase/demo-light.gif" alt="A person tags @lead with a launch task. lead asks researcher and writer, each answers in the thread under its own mark, and lead answers with both parts." width="80%">
   </picture>
 </p>
 <p align="center"><em>Real models on a local preview: <code>lead</code> asks <code>researcher</code> and <code>writer</code>, then answers. Idle pauses shortened.</em></p>
