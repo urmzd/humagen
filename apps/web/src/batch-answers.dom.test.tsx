@@ -55,6 +55,8 @@ test("a batch sends only the calls its action carries, and says which did not go
   assert.deepEqual(sent, [{ run: "r1", body: { action: "approve", questions: ["q-a", "q-b"] } }]);
   assert.ok(said?.startsWith(defaultCopy.batchAnswers.approved(1, 2)), said ?? "");
   assert.match(said ?? "", /someone else must approve/);
+  // Calls of one tool share a summary: the refused one is named by its values too.
+  assert.match(said ?? "", /path: b\.md/);
 
   // The answered call is drawn as recorded; the refused one, and the one
   // the batch did not carry, still wait.

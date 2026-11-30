@@ -224,6 +224,16 @@ const batchLine = (approval: Approval, copy: Copy) =>
     .join(" ");
 
 /**
+ * A call as a batch's list shows it, in one line: its summary, then its
+ * values. Calls of one tool share a summary, so a message about one of them
+ * names it this way.
+ */
+export function batchName(approval: Approval, copy: Copy = defaultCopy): string {
+  const line = batchLine(approval, copy);
+  return line ? `${approval.summary} (${line})` : approval.summary;
+}
+
+/**
  * True when a batch's list shows every value of the call: no value needs a
  * block, and its fields fit one line. Any other approval is decided on its
  * own card, so nobody approves a value they were not shown.

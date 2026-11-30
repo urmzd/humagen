@@ -100,11 +100,14 @@ test("a partial batch tells the person which calls did not go through, and why",
   assert.ok(said?.startsWith(words.approved(0, 2)), said ?? "");
   assert.ok(
     said?.includes(
-      words.refused("Run t?", "ana asked for this work, so someone else must approve its calls"),
+      words.refused(
+        "Run t? (x: y)",
+        "ana asked for this work, so someone else must approve its calls",
+      ),
     ),
     said ?? "",
   );
-  assert.ok(said?.includes(words.settled("Run u?", words.approvedBy("pat"))), said ?? "");
+  assert.ok(said?.includes(words.settled("Run u? (z: w)", words.approvedBy("pat"))), said ?? "");
 });
 
 test("a batch refused as a whole says so", async () => {

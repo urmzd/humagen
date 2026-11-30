@@ -8,7 +8,7 @@ import {
   type WireBatchAnswer,
   type WireQuestion,
 } from "@humagen/adapter/question";
-import { defaultCopy } from "@humagen/components/copy";
+import { batchName, defaultCopy } from "@humagen/components";
 import type { Interrupt, UiAction } from "@humagen/core";
 import { noteAnswered } from "./answered.ts";
 import { ApiError, call } from "./api.ts";
@@ -53,7 +53,7 @@ export async function answerBatch(
     const named = (id: string) => {
       const q = questions(req.run)?.find((x) => x.id === id);
       const shown = q ? interruptOf(q) : null;
-      return shown?.type === "approval" ? shown.summary : undefined;
+      return shown?.type === "approval" ? batchName(shown) : undefined;
     };
     return batchReport(req, answers, named);
   } catch (e) {
