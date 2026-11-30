@@ -155,3 +155,37 @@ func TestAnAppRefusalSaysWhichRefusalItWas(t *testing.T) {
 		}
 	}
 }
+
+// A write GitHub refuses as "Resource not accessible by integration" names the
+// repository permission the App is missing, from GitHub's list of the
+// permissions each endpoint needs. A refusal for another reason names none.
+func TestAMissingPermissionNamesThePermissionToAdd(t *testing.T) {
+	denied := `{"message":"Resource not accessible by integration"}`
+	for path, want := range map[string]string{
+		"/repos/o/r/issues/332/reactions":             `"Issues"`,
+		"/repos/o/r/issues/comments/7/reactions":      `"Issues"`,
+		"/repos/o/r/pulls/comments/7/reactions":       `"Pull requests"`,
+		"/repos/o/r/issues/332/labels":                `"Issues"`,
+		"/repos/o/r/pulls/332/reviews":                `"Pull requests"`,
+		"/repos/o/r/check-runs":                       `"Checks"`,
+		"/repos/o/r/statuses/0123456789abcdef":        `"Commit statuses"`,
+		"/app/installations/1/access_tokens":          "",
+		"/repos/o/r/issues/332/reactions?private=yes": `"Issues"`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "https://api.github.com"+path, nil)
+		r := Classifier{}.Classify(req, refusedResponse(http.StatusForbidden, nil, denied), time.Unix(1_800_000_000, 0))
+		if want == "" {
+			if r.Hint != "" {
+				t.Fatalf("%s: hint %q, want none", path, r.Hint)
+			}
+			continue
+		}
+		if !strings.Contains(r.Hint, want) || !strings.Contains(r.Hint, `"Read and write"`) {
+			t.Fatalf("%s: hint %q, want the %s permission", path, r.Hint, want)
+		}
+	}
+	req := httptest.NewRequest(http.MethodPost, "https://api.github.com/repos/o/r/issues/332/reactions", nil)
+	if r := (Classifier{}).Classify(req, refusedResponse(http.StatusForbidden, nil, `{"message":"Must have admin rights to Repository."}`), time.Now()); r.Hint != "" {
+		t.Fatalf("a refusal that names no missing permission has a hint: %q", r.Hint)
+	}
+}

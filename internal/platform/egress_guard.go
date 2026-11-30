@@ -117,6 +117,7 @@ func (p *Platform) guardFor(c clients.Client) *egressguard.Guard {
 		Log:      p.log,
 		Attrs:    []any{"connector", string(c.Surface), "tenant", c.Tenant, "client", c.ID},
 		Failures: failures,
+		Optional: optionalDelivery,
 		OnStopped: func(_ context.Context, k deliverystate.Key, r egressguard.Refusal) {
 			if err := p.deliveryStopped(c, k, r); err != nil {
 				p.log.Error("platform: a stopped delivery could not be shown to people", "tenant", c.Tenant, "client", c.ID, "run", k.Run, "error", err)
@@ -128,6 +129,18 @@ func (p *Platform) guardFor(c clients.Client) *egressguard.Guard {
 			}
 		},
 	})
+}
+
+// optionalDelivery reports whether a run's message is not its reply: a
+// reaction that acknowledges the run, or a GitHub check run that shows its
+// status. A refusal of one does not raise "refused a reply"; the client's
+// connection health names it instead.
+func optionalDelivery(k deliverystate.Key) bool {
+	switch egressguard.MessageKind(k) {
+	case "reactions", "checks":
+		return true
+	}
+	return false
 }
 
 // clientHTTP is the HTTP client a client's connector reaches its provider

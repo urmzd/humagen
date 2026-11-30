@@ -340,6 +340,10 @@ func TestAPermissionRefusalIsSentOncePerMessageAndNeverAgain(t *testing.T) {
 			!strings.Contains(raised[0].Parts[0].Failure.Error, "403 Forbidden: Resource not accessible by integration") {
 			t.Fatalf("people were not told once: %+v", raised)
 		}
+		// What people are told of is the reply, not the reaction.
+		if failure := raised[0].Parts[0].Failure.Error; !strings.Contains(failure, "/issues/42/comments") || strings.Contains(failure, "/reactions") {
+			t.Fatalf("people were told of the reaction, not the reply: %s", failure)
+		}
 
 		// The log says what was refused, once per message, in GitHub's words,
 		// and nothing retried or gave up around it.
@@ -640,4 +644,94 @@ func TestASlackRefusalIsSentOnceAndNeverAgain(t *testing.T) {
 			t.Fatalf("people were told %d times, want 1", len(raised))
 		}
 	})
+}
+
+// The incident: an installation without the Issues permission. Every reaction
+// is refused, and the replies are accepted. A reaction acknowledges a run; it
+// is not its reply. So each refused reaction is sent once and stopped, every
+// reply is still written, nobody is told a reply was refused, the client's
+// writes are never paused, and the client's health names the permission to
+// add. A reply whose own write fails for a passing reason is still retried
+// until it lands.
+func TestARefusedReactionDoesNotStopTheReply(t *testing.T) {
+	reactionDenied := `{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest/reactions/reactions#create-reaction-for-an-issue","status":"403"}`
+	fake := newFakeProvider(t)
+	clock := &testClock{at: time.Unix(1_800_000_000, 0)}
+	var mu sync.Mutex
+	failedOnce := false
+	fake.answer(func(r *http.Request) (int, map[string]string, string) {
+		if strings.HasSuffix(r.URL.Path, "/reactions") {
+			return http.StatusForbidden, nil, reactionDenied
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !failedOnce {
+			failedOnce = true
+			return http.StatusBadGateway, nil, `{"message":"Server Error"}`
+		}
+		return 0, nil, ""
+	})
+	logs := &logBuffer{}
+	p := guardedPlatform(t, Backends{State: state.NewMemory()}, fake, clock, logs)
+	c := githubClient(true)
+	c.Name = "GitHub"
+	created, err := p.Clients.Create("t", c, clients.DefaultCaps(), clock.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// More runs than the circuit's threshold, so a reaction that counted
+	// against the client would pause its replies.
+	runIDs := []string{"r1", "r2", "r3", "r4", "r5", "r6", "r7"}
+	st := seatOf(t, p, created, githubTarget, runIDs...)
+	for _, run := range runIDs {
+		deliverAll(t, st, githubTarget, runEvents(run, githubTarget))
+	}
+	for range 60 {
+		clock.advance(time.Second)
+		flushTimes(t, st, 1)
+	}
+	if comments := fake.count(createComment); comments != len(runIDs)+1 {
+		t.Fatalf("%d comment creates, want one per run and the one that failed (%d)", comments, len(runIDs)+1)
+	}
+	if reactions := fake.count(addReaction); reactions != len(runIDs) {
+		t.Fatalf("%d reaction creates, want one per run (%d)", reactions, len(runIDs))
+	}
+	if raised := p.Inbox.OpenOf("t", inbox.KindFailure); len(raised) != 0 {
+		t.Fatalf("people were told a reply was refused: %+v", raised[0].Parts[0].Failure)
+	}
+	if opened := logs.lines("egress: circuit open"); len(opened) != 0 {
+		t.Fatalf("refused reactions opened the client's circuit:\n%s", strings.Join(opened, "\n"))
+	}
+	for _, run := range runIDs {
+		failures := p.DeliveryFailures("t", run)
+		if len(failures) != 1 || !strings.HasSuffix(failures[0].Path, "/reactions") {
+			t.Fatalf("run %s: stopped deliveries %+v, want its reaction alone", run, failures)
+		}
+	}
+	h := st.guard.Health()
+	if h.Healthy || h.State != "partly_refused" {
+		t.Fatalf("health: %+v", h)
+	}
+	who := auth.Principal{Tenant: "t", Subject: "owner", Kind: auth.User, Roles: []auth.Role{auth.Admin}}
+	kept, err := p.lastConnectionHealth(who, created.ID, true)
+	if err != nil || kept == nil || kept.Healthy || !strings.Contains(kept.Message, `"Issues" repository permission`) ||
+		!strings.Contains(kept.Message, "Resource not accessible by integration") || !strings.Contains(kept.Message, "Replies are still sent") {
+		t.Fatalf("the client's health does not name the permission to add: %+v, %v", kept, err)
+	}
+	if refused := logs.lines("egress: write refused", "kind=reactions", "level=WARN"); len(refused) != len(runIDs) {
+		t.Fatalf("the log does not name each refused reaction once as a warning:\n%s", strings.Join(logs.lines("egress:"), "\n"))
+	}
+}
+
+// A reaction and a check run are not the reply. A comment, a review and a
+// Slack message are.
+func TestOnlyTheReplyIsEssential(t *testing.T) {
+	for scope, optional := range map[string]bool{
+		"reactions:t:app": true, "checks:t:app": true,
+		"comments:t:app": false, "reviews:t:app": false, "t:app": false,
+	} {
+		if got := optionalDelivery(deliverystate.Key{Scope: scope}); got != optional {
+			t.Fatalf("%s: optional %v, want %v", scope, got, optional)
+		}
+	}
 }

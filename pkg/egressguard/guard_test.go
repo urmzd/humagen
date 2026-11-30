@@ -66,14 +66,20 @@ type harness struct {
 }
 
 func newHarness(t *testing.T, policy egressguard.Policy, script ...int) *harness {
+	return newHarnessConfig(t, egressguard.Config{Policy: policy}, script...)
+}
+
+// newHarnessConfig is a harness whose guard is built from cfg, with the
+// harness's clock and callbacks.
+func newHarnessConfig(t *testing.T, cfg egressguard.Config, script ...int) *harness {
 	h := &harness{t: t, api: &provider{script: script}, clock: &clock{at: time.Unix(1_800_000_000, 0)}, inner: deliverystate.NewMemory()}
-	if policy.Jitter == nil {
-		policy.Jitter = func() float64 { return 1 }
+	if cfg.Policy.Jitter == nil {
+		cfg.Policy.Jitter = func() float64 { return 1 }
 	}
-	h.guard = egressguard.New(egressguard.Config{Policy: policy, Clock: h.clock.now,
-		OnStopped: func(_ context.Context, _ deliverystate.Key, r egressguard.Refusal) { h.stopped = append(h.stopped, r) },
-		OnHealth:  func(s egressguard.Health) { h.health = append(h.health, s) },
-	})
+	cfg.Clock = h.clock.now
+	cfg.OnStopped = func(_ context.Context, _ deliverystate.Key, r egressguard.Refusal) { h.stopped = append(h.stopped, r) }
+	cfg.OnHealth = func(s egressguard.Health) { h.health = append(h.health, s) }
+	h.guard = egressguard.New(cfg)
 	h.store = h.guard.Store(h.inner)
 	h.http = &http.Client{Transport: h.guard.Transport(h.api, github.Classifier{})}
 	return h
@@ -351,5 +357,97 @@ func TestAnErrorTheGuardNeverSawIsNotCovered(t *testing.T) {
 	})
 	if attempt.Covers(errors.Join(err, errors.New("store is down"))) {
 		t.Fatal("a refusal joined with another failure was covered")
+	}
+}
+
+func reactionKey(run string) deliverystate.Key {
+	k := key(run)
+	k.Scope = "reactions:client"
+	return k
+}
+
+// onlyReactions is a host's Optional: a reaction is not part of the reply.
+func onlyReactions(k deliverystate.Key) bool { return egressguard.MessageKind(k) == "reactions" }
+
+// A refused write the reply does not need, such as a reaction, stops that
+// message alone. Nobody is told a reply was refused, the client's circuit does
+// not count it, the reply is still written, and the client's health says what
+// was refused until such a write is accepted again.
+func TestARefusedOptionalWriteStopsOnlyItself(t *testing.T) {
+	refused := make([]int, egressguard.DefaultBreakerThreshold+1)
+	for i := range refused {
+		refused[i] = http.StatusForbidden
+	}
+	h := newHarnessConfig(t, egressguard.Config{Optional: onlyReactions}, refused...)
+	for i := range refused {
+		if sent, covered, err := h.write(reactionKey(fmt.Sprint("run-", i)), http.MethodPost); !sent || !covered || err == nil {
+			t.Fatalf("reaction %d: sent=%v covered=%v err=%v", i, sent, covered, err)
+		}
+	}
+	if len(h.stopped) != 0 {
+		t.Fatalf("refused reactions were reported as refused replies: %+v", h.stopped)
+	}
+	if _, held := h.guard.Held(); held {
+		t.Fatalf("refused reactions paused the client's writes: %+v", h.guard.Health())
+	}
+	health := h.guard.Health()
+	if health.Healthy || health.State != "partly_refused" || health.Last == nil || health.Last.Status != http.StatusForbidden || health.Consecutive != 0 {
+		t.Fatalf("health after refused reactions: %+v", health)
+	}
+	if len(h.health) != 1 || h.health[0].State != "partly_refused" {
+		t.Fatalf("the host was not told once: %+v", h.health)
+	}
+	if !strings.Contains(health.Message(), "Replies are still sent") {
+		t.Fatalf("health message: %q", health.Message())
+	}
+	// The refused reaction is not written again. The run's reply is.
+	if sent, _, err := h.write(reactionKey("run-0"), http.MethodPost); sent || err != nil {
+		t.Fatalf("a stopped reaction was written again: sent=%v err=%v", sent, err)
+	}
+	if sent, _, err := h.write(key("run-0"), http.MethodPost); !sent || err != nil {
+		t.Fatalf("the reply: sent=%v err=%v", sent, err)
+	}
+	if got := h.guard.Health(); got.State != "partly_refused" {
+		t.Fatalf("an accepted reply hid the refused reactions: %+v", got)
+	}
+	// The permission is granted: the next reaction is accepted.
+	if sent, _, err := h.write(reactionKey("later"), http.MethodPost); !sent || err != nil {
+		t.Fatalf("a later reaction: sent=%v err=%v", sent, err)
+	}
+	if got := h.guard.Health(); !got.Healthy || len(h.health) != 2 || !h.health[1].Healthy {
+		t.Fatalf("health after an accepted reaction: %+v, told %+v", got, h.health)
+	}
+}
+
+// With optional writes named, a refused reply is still stopped and reported,
+// and still counts toward the client's circuit.
+func TestARefusedReplyStillStopsWhenOptionalWritesAreNamed(t *testing.T) {
+	h := newHarnessConfig(t, egressguard.Config{Optional: onlyReactions, Policy: egressguard.Policy{BreakerThreshold: 1}}, http.StatusForbidden)
+	if sent, covered, err := h.write(key("run"), http.MethodPost); !sent || !covered || err == nil {
+		t.Fatalf("sent=%v covered=%v err=%v", sent, covered, err)
+	}
+	if len(h.stopped) != 1 || h.stopped[0].Status != http.StatusForbidden {
+		t.Fatalf("stopped: %+v", h.stopped)
+	}
+	if got := h.guard.Health(); got.State != "circuit_open" {
+		t.Fatalf("health: %+v", got)
+	}
+}
+
+// A refused write outside any message, such as an agent's tool adding a
+// label, stops no message and is reported as no refused reply.
+func TestARefusedWriteOutsideAMessageStopsNothing(t *testing.T) {
+	h := newHarnessConfig(t, egressguard.Config{Optional: onlyReactions}, http.StatusForbidden)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://api.github.com/repos/o/r/issues/1/labels", nil)
+	resp, err := h.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden || len(h.stopped) != 0 {
+		t.Fatalf("status %d, stopped %+v", resp.StatusCode, h.stopped)
+	}
+	if sent, _, err := h.write(key("run"), http.MethodPost); !sent || err != nil {
+		t.Fatalf("the reply after a refused label: sent=%v err=%v", sent, err)
 	}
 }

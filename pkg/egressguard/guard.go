@@ -101,8 +101,14 @@ type Config struct {
 	// Failures keeps stopped messages. Nil keeps them in this guard only.
 	Failures Failures
 	// OnStopped is called once when a message's delivery stops, after it was
-	// recorded.
+	// recorded. A message Optional names is not reported here.
 	OnStopped func(context.Context, deliverystate.Key, Refusal)
+	// Optional reports whether a message is not part of a run's reply, such
+	// as a reaction that acknowledges the run. A refused write of one stops
+	// that message only: it is logged as a warning, it does not count toward
+	// the client's circuit, and Health reports it until a write of such a
+	// message is accepted again. Nil makes every message part of the reply.
+	Optional func(deliverystate.Key) bool
 	// OnHealth is called when writes are held and when they resume.
 	OnHealth func(Health)
 }
@@ -132,6 +138,9 @@ type Guard struct {
 	// retryAt holds the client's writes after a transient failure.
 	retryAt time.Time
 	streak  int
+	// lastOptional is the last refused write of an optional message, kept
+	// until a write of one is accepted.
+	lastOptional *Refusal
 	// messages is the per-message state, bounded.
 	messages map[string]*message
 }
@@ -184,6 +193,8 @@ func (g *Guard) health(now time.Time) Health {
 		return Health{State: "rate_limited", Until: g.pausedUntil, Consecutive: g.consecutive, Last: g.lastRate}
 	case g.open:
 		return Health{State: "circuit_open", Until: g.openUntil, Consecutive: g.consecutive, Last: g.lastOpen}
+	case g.lastOptional != nil:
+		return Health{State: "partly_refused", Last: g.lastOptional}
 	}
 	return Health{Healthy: true, State: "ok"}
 }
@@ -208,6 +219,11 @@ func (g *Guard) Held() (time.Time, bool) {
 }
 
 func keyID(k deliverystate.Key) string { b, _ := json.Marshal(k); return string(b) }
+
+// optional reports whether a message is not part of a run's reply.
+func (g *Guard) optional(k *deliverystate.Key) bool {
+	return k != nil && g.cfg.Optional != nil && g.cfg.Optional(*k)
+}
 
 // entry returns a message's state, making room when the table is full. The
 // caller holds g.mu.
@@ -308,6 +324,7 @@ func (g *Guard) record(write bool, key *deliverystate.Key, probe bool, r *Refusa
 	if key != nil {
 		m = g.entry(keyID(*key), now)
 	}
+	optional := g.optional(key)
 	var lines []func()
 	var changed *Health
 	note := func(h Health) { changed = &h }
@@ -325,6 +342,12 @@ func (g *Guard) record(write bool, key *deliverystate.Key, probe bool, r *Refusa
 			g.open, g.cooling, g.lastOpen, g.lastRate = false, 0, nil, nil
 			if wasHeld {
 				lines = append(lines, func() { g.log.Info("egress: writes resumed", g.cfg.Attrs...) })
+			}
+			cleared := optional && g.lastOptional != nil
+			if cleared {
+				g.lastOptional = nil
+			}
+			if wasHeld || cleared {
 				note(g.health(now))
 			}
 		}
@@ -359,7 +382,18 @@ func (g *Guard) record(write bool, key *deliverystate.Key, probe bool, r *Refusa
 		note(g.health(now))
 	default:
 		kept := *r
-		if write {
+		// A permanent refusal of a message the reply does not need stops that
+		// message and is reported in Health. It says nothing of whether the
+		// client's other writes are accepted, so the circuit does not count it.
+		optionalRefused := write && optional && r.Class == Permanent
+		if optionalRefused {
+			first := g.lastOptional == nil
+			g.lastOptional = &kept
+			if first {
+				note(g.health(now))
+			}
+		}
+		if write && !optionalRefused {
 			g.consecutive++
 		}
 		if m != nil {
@@ -392,7 +426,7 @@ func (g *Guard) record(write bool, key *deliverystate.Key, probe bool, r *Refusa
 			m.stopped, m.known = true, true
 			stopped = &kept
 		}
-		if write && (probe || g.consecutive >= g.policy.BreakerThreshold) {
+		if write && !optionalRefused && (probe || g.consecutive >= g.policy.BreakerThreshold) {
 			if g.cooling == 0 {
 				g.cooling = g.policy.BreakerCooling
 			} else {
@@ -462,6 +496,12 @@ func (g *Guard) stop(ctx context.Context, k deliverystate.Key, r Refusal) {
 		created = true
 	}
 	if !created {
+		return
+	}
+	if g.optional(&k) {
+		// The run's reply does not wait on this message, so no one is told a
+		// reply was refused. Health says what was refused.
+		g.log.Warn("egress: write refused, delivery of this message has stopped", append(attrs, "optional", true)...)
 		return
 	}
 	g.log.Error("egress: write refused, delivery of this message has stopped", attrs...)

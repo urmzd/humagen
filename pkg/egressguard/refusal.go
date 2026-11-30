@@ -71,6 +71,9 @@ type Refusal struct {
 	At    time.Time `json:"at,omitzero"`
 	// Attempts is how many times the message was tried, on an Exhausted one.
 	Attempts int `json:"attempts,omitempty"`
+	// Hint tells a person how to fix the refusal, such as the permission to
+	// add, when the provider's classifier knows.
+	Hint string `json:"hint,omitempty"`
 }
 
 // Error describes the refusal in one line.
@@ -149,10 +152,10 @@ type Classifier interface {
 
 // Health is what a client's guard would tell an operator.
 type Health struct {
-	// Healthy is false while writes are held: by a rate limit or an open
-	// circuit.
+	// Healthy is false while writes are held, by a rate limit or an open
+	// circuit, and while writes the reply does not need are refused.
 	Healthy bool `json:"healthy"`
-	// State is "ok", "rate_limited" or "circuit_open".
+	// State is "ok", "rate_limited", "circuit_open" or "partly_refused".
 	State string `json:"state"`
 	// Until is when writes resume.
 	Until time.Time `json:"until,omitzero"`
@@ -173,11 +176,21 @@ func (h Health) Message() string {
 		}
 		last += "."
 	}
+	hint := ""
+	if h.Last != nil && h.Last.Hint != "" {
+		hint = " " + h.Last.Hint
+	}
 	switch h.State {
 	case "rate_limited":
 		return "The provider rate limited this connection. Writes are paused until " + until + "." + last
 	case "circuit_open":
-		return fmt.Sprintf("The provider refused %d writes in a row. Writes are paused until %s.%s Check the connection's permissions.", h.Consecutive, until, last)
+		return fmt.Sprintf("The provider refused %d writes in a row. Writes are paused until %s.%s Check the connection's permissions.%s", h.Consecutive, until, last, hint)
+	case "partly_refused":
+		what := ""
+		if h.Last != nil {
+			what = " It refused " + h.Last.Method + " " + h.Last.Path + "."
+		}
+		return "The provider refused a write that is not part of a reply, such as a reaction. Replies are still sent." + what + last + hint
 	}
 	return "Writes are being accepted."
 }

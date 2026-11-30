@@ -37,6 +37,7 @@ wraps. The provider's classifier says what each answer means.
 | GitHub 401, 403 that is not a rate limit, 404, 410, 422 and other 3xx and 4xx on a write. Slack `ok:false` with a code such as `not_in_channel`, `missing_scope`, `token_revoked` | Permanent | Delivery of that message stops. It is recorded, taken off the pending list, logged once and raised in the inbox once per run and client. Later events for it are dropped and it is never written again, by any replica, after any restart |
 | GitHub 403 or 429 with `retry-after`, or with `x-ratelimit-remaining: 0` and `x-ratelimit-reset`, or naming a rate limit. Slack 429 or `ratelimited` | Rate limited | Every write of the client is paused until the time given. With no time given the pause is one minute, doubling for each rate limit in a row, up to an hour. Messages stay pending and are written when the pause ends |
 | 5xx, 408, 409, a network error, a Slack code the list does not know, any refused read | Transient | The message waits 2s, 4s, 8s and so on up to 5 minutes, with jitter, and is stopped after 20 failures in a row. The client's writes also wait, from a second up to a minute |
+| A permanent refusal of a message that is not the reply: a reaction or a GitHub check run | Optional refused | Delivery of that message stops and is recorded, as above. Nobody is told a reply was refused, the circuit does not count it, and the reply is still written. The client's connection health is unhealthy, names the refused write and, for GitHub, the permission to add, until such a write is accepted again |
 | Five refused writes in a row | Circuit open | Every write of the client is paused for a minute. Then one write probes: accepted, the circuit closes; refused, it stays open for twice as long, up to 15 minutes |
 
 While a client's writes are held, its `Flush` is not called, the wrapped
@@ -50,9 +51,24 @@ is unchanged, and its answer is in its session. A held client is reported in
 its connection health (`ConnectionHealth`, unhealthy with the reason and the
 time writes resume) and in the log.
 
+A run's reply is its comment, its review or its Slack message. A reaction
+only acknowledges the run, and a check run only shows its status, so
+`optionalDelivery` in `internal/platform/egress_guard.go` names them, and the
+guard's `Config.Optional` keeps their refusals out of the inbox and the
+circuit. A GitHub App without the **Issues** write permission is refused every
+reaction on an issue or a pull request ("Resource not accessible by
+integration"), while its comments on a pull request may still go through
+**Pull requests** write. GitHub's
+[permissions list](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps)
+places `POST /repos/{owner}/{repo}/issues/{issue_number}/reactions` and the
+issue comment reactions under Issues, and review comment reactions under Pull
+requests. The GitHub classifier puts the permission to add in the refusal's
+`hint`, and the connection health shows it.
+
 Log lines, each with `connector`, `tenant` and `client`:
 
-- `egress: write refused, delivery of this message has stopped` (error)
+- `egress: write refused, delivery of this message has stopped` (error; a
+  warning with `optional=true` for a reaction or a check run)
 - `egress: rate limited, every write of this client is paused` (warn)
 - `egress: circuit open, every write of this client is paused` (error)
 - `egress: write failed, backing off` (warn)
