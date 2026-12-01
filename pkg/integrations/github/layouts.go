@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,12 +24,17 @@ type layouts struct {
 	local map[deliverystate.Key]string
 }
 
-// The layouts a run's record names: prose, and prose with the agent's mark
+// The layouts a run's record names: prose, prose with the agent's mark
 // (presentation.AgentMark), which reviews carry since stale reviews are
-// dismissed. A record with neither is from before reviews read as prose.
+// dismissed, and that with the arrow to the session at the end of the text
+// in place of the footer under it, which reviews carry since the console
+// may be private. An arrow record names the link it was posted with, on
+// the line after the layout. A record with none of them is from before
+// reviews read as prose.
 const (
 	proseLayout  = "prose"
 	markedLayout = "prose+agent"
+	arrowLayout  = "prose+agent+arrow"
 )
 
 // newLayouts keeps the records in cfg's delivery store. A record names its
@@ -46,9 +52,11 @@ func (l *layouts) key(v transport.View) deliverystate.Key {
 	return deliverystate.Key{Tenant: tenant, Scope: l.scope, Run: v.RunID, Channel: v.Channel, Target: "review"}
 }
 
-// mark records that v's review is posted in the current layout, with the
-// agent's mark.
-func (l *layouts) mark(v transport.View) error { return l.record(v, markedLayout) }
+// markArrow records that v's review is posted in the current layout, with
+// the agent's mark and an arrow to link, which may be "".
+func (l *layouts) markArrow(v transport.View, link string) error {
+	return l.record(v, arrowLayout+"\n"+link)
+}
 
 // record records that v's review is posted in layout.
 func (l *layouts) record(v transport.View, layout string) error {
@@ -64,23 +72,29 @@ func (l *layouts) record(v transport.View, layout string) error {
 	return l.store.Update(ctx, key, func([]byte) ([]byte, bool, error) { return []byte(layout), false, nil })
 }
 
-// posted reports the layout v's review was posted in: markedLayout,
-// proseLayout, or "" for the layout from before reviews read as prose.
-func (l *layouts) posted(v transport.View) (string, error) {
+// posted reports the layout v's review was posted in: arrowLayout with the
+// link it was posted with, markedLayout, proseLayout, or "" for the layout
+// from before reviews read as prose.
+func (l *layouts) posted(v transport.View) (layout, link string, err error) {
 	key := l.key(v)
+	var record string
 	if l.store == nil {
 		l.mu.Lock()
-		defer l.mu.Unlock()
-		return l.local[key], nil
+		record = l.local[key]
+		l.mu.Unlock()
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = l.store.Update(ctx, key, func(old []byte) ([]byte, bool, error) {
+			record = string(old)
+			return old, false, nil
+		})
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	layout := ""
-	err := l.store.Update(ctx, key, func(old []byte) ([]byte, bool, error) {
-		if s := string(old); s == proseLayout || s == markedLayout {
-			layout = s
-		}
-		return old, false, nil
-	})
-	return layout, err
+	switch layout, link, _ = strings.Cut(record, "\n"); {
+	case layout == arrowLayout:
+		return layout, link, err
+	case record == proseLayout || record == markedLayout:
+		return record, "", err
+	}
+	return "", "", err
 }

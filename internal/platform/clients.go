@@ -605,7 +605,8 @@ func (p *Platform) dial(c clients.Client, secrets resolved) (*seat, error) {
 				cfg.AppLogin = reader.AppLogin
 			}
 		}
-		cfg.SessionLink = func(v ghtransport.View) string { return p.runSessionURL(c.Tenant, v.Tenant, v.RunID) }
+		cfg.SessionLink = func(v ghtransport.View) string { return p.runSessionLink(c.Tenant, v.Tenant, v.RunID) }
+		cfg.PostedSessionLink = func(v ghtransport.View) string { return p.runSessionURL(c.Tenant, v.Tenant, v.RunID) }
 		installed := p.installedRepos(c, api, app)
 		if installed != nil {
 			cfg.MayRead = installed.Covers

@@ -29,7 +29,7 @@ import (
 // sends every request to "reviewer", which reads the place with get_context,
 // asks "helper" to summarize, and answers. post delivers a comment that asks
 // @humagen on acme/repo's issue or pull request number.
-func githubAsked(t *testing.T) (p *platform.Platform, c *cast, fake *latestFake, post func(delivery string, number int, pull bool)) {
+func githubAsked(t *testing.T, opts ...func(*platform.Config)) (p *platform.Platform, c *cast, fake *latestFake, post func(delivery string, number int, pull bool)) {
 	t.Helper()
 	f := &fakes{}
 	c = &cast{
@@ -55,8 +55,11 @@ func githubAsked(t *testing.T) (p *platform.Platform, c *cast, fake *latestFake,
 		}
 		return f.githubFor(token)
 	}
-	cfg.PublicURL = "https://console.example/"
+	cfg.PublicURL, cfg.GitHubLinks = "https://console.example/", true
 	cfg.Limits = call.Limits{MaxDepth: 2, MaxFanOut: 4}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
 	p = stage(t, c, cfg)
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{
@@ -282,9 +285,30 @@ func TestARunAskedOnAPullRequestReadsItAndAnswersWithoutItsTrace(t *testing.T) {
 			t.Errorf("the comment shows the trace (%q):\n%s", trace, body)
 		}
 	}
-	want := "[View the session in Humagen ↗](https://console.example/sessions/" + root.Thread + ")"
+	want := "It retries the sink twice. [↗](https://console.example/sessions/" + root.Thread + ")"
 	if !strings.Contains(body, want) {
 		t.Errorf("the comment does not link its session %q:\n%s", want, body)
+	}
+}
+
+// A deployment whose console GitHub readers cannot open, such as one that
+// signs in with tailscale, answers on GitHub with no link to the console:
+// neither its address nor the session's id is published.
+func TestAPrivateConsoleIsNotLinkedOnGitHub(t *testing.T) {
+	p, _, fake, post := githubAsked(t, func(cfg *platform.Config) { cfg.GitHubLinks = false })
+	post("d-pull", 7, true)
+	body := finalComment(t, fake.Fake, 7, "It retries the sink twice.").Body
+	root, ok := runOf(p, tenant, "reviewer")
+	if !ok {
+		t.Fatal("no run of reviewer")
+	}
+	for _, leak := range []string{"console.example", root.Thread, "↗"} {
+		if strings.Contains(body, leak) {
+			t.Errorf("the comment publishes %q:\n%s", leak, body)
+		}
+	}
+	if !strings.HasPrefix(body, "It retries the sink twice.") {
+		t.Errorf("the comment does not start with the answer:\n%s", body)
 	}
 }
 

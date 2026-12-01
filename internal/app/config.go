@@ -166,6 +166,7 @@ func loadFiles(ctx context.Context, o Options, paths []string, keys credref.Reso
 	set("shutdown-timeout", sp.Server.ShutdownTimeout)
 	set("role", sp.Server.Role)
 	set("replicas", strconv.Itoa(sp.Server.Replicas))
+	set("github-links", sp.Server.GitHubLinks)
 	if !sp.Server.Console.On() {
 		l.args = append(l.args, "-web=")
 	} else if d := sp.Server.Console.Dir; d != "" && d != "auto" {

@@ -17,7 +17,7 @@ import (
 )
 
 func TestFixPullContextUsesPinnedAlertAndCurrentSessionAccess(t *testing.T) {
-	p, err := New(Config{Workspace: t.TempDir(), PublicURL: "https://console.example.test/team"})
+	p, err := New(Config{Workspace: t.TempDir(), PublicURL: "https://console.example.test/team", GitHubLinks: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +56,13 @@ func TestFixPullContextUsesPinnedAlertAndCurrentSessionAccess(t *testing.T) {
 	if err != nil || !strings.Contains(link.SessionURL, "/team/sessions/"+child.ID) || link.AlertURL != "https://console.example.test/team/alerts?alert="+a.ID {
 		t.Fatal(link, err)
 	}
+	// Where GitHub posts may not link to the console, a fix pull request
+	// names neither.
+	p.cfg.GitHubLinks = false
+	if link, err := p.fixPullContext(c)(connector.WithRunID(t.Context(), "valid"), transport.Ref{}); err != nil || link.SessionURL != "" || link.AlertURL != "" {
+		t.Fatalf("a private console was linked: %+v %v", link, err)
+	}
+	p.cfg.GitHubLinks = true
 	unrelated := create("console://unrelated", "")
 	record("forged", unrelated.ID, a.ID)
 	if _, err := p.fixPullContext(c)(connector.WithRunID(t.Context(), "forged"), transport.Ref{}); err == nil {

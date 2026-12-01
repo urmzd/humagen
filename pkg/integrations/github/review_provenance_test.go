@@ -99,7 +99,7 @@ func TestNativeReviewIsPinnedByTheHostAndOnlyForARequestedReview(t *testing.T) {
 			}
 			continue
 		}
-		if len(reviews) != 1 || reviews[0].Review.CommitID != sha || !strings.Contains(reviews[0].Review.Body, "**No problems found.**") || !strings.Contains(reviews[0].Review.Body, "[View the session in Humagen ↗](https://humagen.example/sessions/s_1)") {
+		if len(reviews) != 1 || reviews[0].Review.CommitID != sha || !strings.Contains(reviews[0].Review.Body, "**No problems found.**") || !strings.Contains(reviews[0].Review.Body, "Inspected the change. [↗](https://humagen.example/sessions/s_1)") {
 			t.Fatalf("native review: %+v", reviews)
 		}
 	}

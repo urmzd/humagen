@@ -15,9 +15,9 @@ After the last failed attempt `Do` returns `nil`, so callers treat a failed deli
 
 </details>
 
-<!-- humagen.review.v2 verdict=request_changes errors=1 warnings=0 info=0 -->
+[↗](https://humagen.example/sessions/s_4k2)
 
-<sub>[View the session in Humagen ↗](https://humagen.example/sessions/s_4k2)</sub>
+<!-- humagen.review.v2 verdict=request_changes errors=1 warnings=0 info=0 -->
 
 <!-- line comment on internal/retry/retry.go:45 -->
 

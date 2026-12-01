@@ -39,9 +39,9 @@ Use `limit` in `Deliver` or remove it.
 
 </details>
 
-<!-- humagen.review.v2 verdict=request_changes errors=1 warnings=2 info=2 -->
+[↗](https://humagen.example/sessions/s_4k2)
 
-<sub>[View the session in Humagen ↗](https://humagen.example/sessions/s_4k2)</sub>
+<!-- humagen.review.v2 verdict=request_changes errors=1 warnings=2 info=2 -->
 
 <!-- line comment on internal/retry/retry.go:45 -->
 

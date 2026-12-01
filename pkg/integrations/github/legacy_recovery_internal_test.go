@@ -48,7 +48,7 @@ func TestAReviewPostedInTheEarlierLayoutIsRecovered(t *testing.T) {
 	}
 	// Recorded as posted in the current layout, the same review no longer
 	// matches: the record, not a guess, picks the layout.
-	if err := newLayouts(Config{DeliveryState: store}).mark(transport.View{Tenant: "tenant", RunID: "run", Channel: target.String()}); err != nil {
+	if err := newLayouts(Config{DeliveryState: store}).markArrow(transport.View{Tenant: "tenant", RunID: "run", Channel: target.String()}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := deliver("after-deploy-again", false); err == nil {
@@ -90,10 +90,65 @@ func TestAReviewPostedBeforeTheAgentMarkIsRecovered(t *testing.T) {
 	if n := len(api.SubmittedReviews()); n != 1 {
 		t.Fatalf("recovery posted again: %d reviews", n)
 	}
-	if err := newLayouts(Config{DeliveryState: store}).mark(transport.View{Tenant: "tenant", RunID: "run", Channel: target.String()}); err != nil {
+	if err := newLayouts(Config{DeliveryState: store}).markArrow(transport.View{Tenant: "tenant", RunID: "run", Channel: target.String()}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := deliver("after-deploy-again", false); err == nil {
 		t.Fatal("an unmarked review was recovered as a marked one")
+	}
+}
+
+// A review posted with the session footer under it, from before reviews
+// linked by arrow, is recovered after the deploy with the link it was
+// posted with, even when GitHub posts no longer link to the console. A
+// review posted with the arrow is recovered with the link its record
+// names, whatever the link is by then.
+func TestAReviewPostedWithTheFooterIsRecovered(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	target := address.MustParse("github://acme/repo/pull/7").WithParam("head_sha", sha)
+	text := `{"format":"humagen.review.v2","title":"Review","verdict":"comment","scope":{"commit":"` + sha + `"},"summary":"Looked.","findings":[]}`
+	env := event.Envelope{Tenant: "tenant", Agent: "gatekeeper", Run: "run", Seq: 1, Channel: target.String(), Type: event.TypeCompleted, Data: event.Completed{Text: text}}
+	console := func(transport.View) string { return "https://humagen.example/sessions/s_1" }
+	none := func(transport.View) string { return "" }
+	for name, c := range map[string]struct {
+		footer        bool
+		before, after Config
+		want          string
+	}{
+		"the footer, links now off": {footer: true, before: Config{SessionLink: console}, after: Config{SessionLink: none, PostedSessionLink: console}, want: "<sub>[View the session in Humagen ↗](https://humagen.example/sessions/s_1)</sub>"},
+		"the arrow, links now off":  {before: Config{SessionLink: console}, after: Config{SessionLink: none, PostedSessionLink: console}, want: "Looked. [↗](https://humagen.example/sessions/s_1)"},
+		"no arrow, links now on":    {before: Config{SessionLink: none}, after: Config{SessionLink: console}, want: "Looked."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := transport.NewFake()
+			ref := transport.Ref{Owner: "acme", Repo: "repo", Number: 7}
+			snapshot := transport.Context{Files: []transport.ContextFile{{Filename: "a.go", Patch: "@@ -1 +1 @@\n-old\n+new"}}}
+			snapshot.Subject.Head.SHA = sha
+			if err := api.SeedContext(ref, snapshot); err != nil {
+				t.Fatal(err)
+			}
+			store := deliverystate.NewMemory()
+			deliver := func(scope string, cfg Config, footer bool) error {
+				cfg.API, cfg.Tenant, cfg.Login, cfg.AppID, cfg.DeliveryState, cfg.DeliveryScope, cfg.footerPosts = api, "tenant", "humagen[bot]", 9001, store, scope, footer
+				conn, err := New(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return conn.Deliver(t.Context(), target, env)
+			}
+			if err := deliver("before-deploy", c.before, c.footer); err != nil {
+				t.Fatal(err)
+			}
+			posted := api.SubmittedReviews()
+			if len(posted) != 1 || !strings.Contains(posted[0].Review.Body, c.want) || (c.want == "Looked." && strings.Contains(posted[0].Review.Body, "↗")) {
+				t.Fatalf("posted %+v, want %q in it", posted, c.want)
+			}
+			if err := deliver("after-deploy", c.after, false); err != nil {
+				t.Fatalf("the review was not recovered: %v", err)
+			}
+			if n := len(api.SubmittedReviews()); n != 1 {
+				t.Fatalf("recovery posted again: %d reviews", n)
+			}
+		})
 	}
 }

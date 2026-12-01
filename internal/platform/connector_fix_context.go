@@ -40,7 +40,9 @@ func (p *Platform) fixPullContext(c clients.Client) func(context.Context, transp
 				return out, fmt.Errorf("github: source alert project changed")
 			}
 		}
-		if p.cfg.PublicURL == "" {
+		// A fix pull request names its source session and alert only where
+		// GitHub posts may link to the console.
+		if p.cfg.PublicURL == "" || !p.cfg.GitHubLinks {
 			return out, nil
 		}
 		base, err := url.Parse(p.cfg.PublicURL)

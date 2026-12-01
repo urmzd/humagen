@@ -64,6 +64,7 @@ spec:
     shutdown_timeout: 10s   # then how long open requests and event streams may take to end
     role: all               # all | api | worker: which parts this process runs (Process roles)
     replicas: 1             # how many server processes the deployment runs; more than 1 is refused on the memory bus (Process roles)
+    github_links: auto      # auto | always | never: whether GitHub posts link to the console (Links on GitHub)
 
   auth:                     # slot: dev | tailscale | oidc | mock
     kind: oidc
@@ -623,6 +624,30 @@ stores' lock admits one process per database
 ([limits at scale](../architecture/overview.md#limits-at-scale)), so a
 deployment runs one process, with `role: all`, until the stores read the
 database per request. The roles and the election are in place for that step.
+
+### Links on GitHub
+
+`server.github_links` (or `-github-links`) says whether what Humagen posts on
+GitHub links to the console. A comment, a review and a check run end with an
+arrow to the session they answer in, and a fix pull request names its source
+session and alert.
+
+| Value | Links |
+|-------|-------|
+| `auto` (the default) | only when people sign in with `oidc` and `server.public_url` is not loopback |
+| `always` | always, for example for a `tailscale` console that posts only in private repositories |
+| `never` | never |
+
+Under `tailscale` the console answers only on the owner's tailnet, and `dev`
+and `mock` answer only on loopback. A reader on GitHub cannot open a link to
+it, so under `auto` such a console posts no link, and its address is not
+published in public repositories. A sign-in kind a program built on the
+`humagen` package adds also posts no link under `auto`. Slack is a private
+workspace, so its messages keep their link whatever this says.
+
+```bash
+humagen serve -f humagen.yaml -github-links never
+```
 
 ## Platform
 

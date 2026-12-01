@@ -15,9 +15,9 @@ Cap the delay, for example at five seconds.
 
 </details>
 
-<!-- humagen.review.v2 verdict=approve errors=0 warnings=0 info=1 -->
+[↗](https://humagen.example/sessions/s_4k2)
 
-<sub>[View the session in Humagen ↗](https://humagen.example/sessions/s_4k2)</sub>
+<!-- humagen.review.v2 verdict=approve errors=0 warnings=0 info=1 -->
 
 <!-- line comment on internal/retry/retry.go:48 -->
 

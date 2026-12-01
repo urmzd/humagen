@@ -438,8 +438,9 @@ The host renders every review the same way, from the report:
 4. With eight findings or more, a compact table of them, collapsed.
 5. The evidence, collapsed: each item numbered for its finding, without the
    finding's title again. Evidence the host could not verify says so.
-6. A hidden marker, `<!-- humagen.review.v2 verdict=… errors=… warnings=… info=… -->`,
-   for programs, then the session link.
+6. The arrow to the session, on a line of its own after the evidence, then a
+   hidden marker, `<!-- humagen.review.v2 verdict=… errors=… warnings=… info=… -->`,
+   for programs.
 
 ```markdown
 **Needs changes: one problem to fix before merging.**
@@ -475,18 +476,26 @@ correction. Without a pinned head it renders as a comment, as before.
 An ordinary answer's comment holds the answer alone. While the run works, it
 shows one status line, such as `**humagen** _(working)_`. The tools the agent
 called, the helpers it started and the helpers it waits on are the session's
-trace: the comment does not show them. A small footer links the session in the
-console, where the trace is:
+trace: the comment does not show them. An arrow at the end of the answer's
+last line links the session in the console, where the trace is, as Slack's
+messages end:
 
 ```markdown
-The pull request links GitHub and Slack accounts through OAuth.
-
-<sub>[View the session in Humagen ↗](https://console.example/sessions/s_...)</sub>
+The pull request links GitHub and Slack accounts through OAuth. [↗](https://console.example/sessions/s_...)
 ```
 
-The footer needs the console's canonical address (`server.public_url`); without one
-there is no footer. A failure, a stop and a question a person must answer are
-still said in the comment. A structured review renders as described above.
+After a code block, a table, HTML (such as a review's evidence), a heading or
+a rule, the arrow is a line of its own, and a code block left open is closed
+first. A check run's summary ends the same way.
+
+The arrow needs the console's canonical address (`server.public_url`), and
+GitHub posts link to the console only where `server.github_links` lets them
+([spec](spec.md#links-on-github)). By default that is a console people sign in
+to with `oidc` at an address that is not loopback. A console behind
+`tailscale`, `dev` or `mock` is posted no link, so a comment in a public
+repository does not publish its address or a session's id. A failure, a stop
+and a question a person must answer are still said in the comment. A
+structured review renders as described above.
 
 ### get_context on an issue or pull request
 
@@ -901,7 +910,8 @@ Each native review carries a hidden line naming its agent, written by the
 host after everything the model wrote; a line like it inside the review's
 text is written so that it names nobody. Only the line at the end of a
 review the transport's review sink posted, followed by nothing but the
-session link and the sink's two markers, counts. A review posted through
+sink's two markers (or, in a review from before the arrow, the session
+footer and the markers), counts. The arrow comes before that line. A review posted through
 the `github_create_review` tool is written the same way, in its body and in
 each inline comment, and is no agent's. One agent never dismisses another's
 review, and a review from before that line is never dismissed. Since every
@@ -919,7 +929,9 @@ avoid duplicate reviews. Before it posts, the host records in the delivery
 store that the review is in the current layout. A review with no record was
 posted by the code from before reviews read as prose, and recovery
 reproduces it in that table layout, so it is still receipted and its
-findings stay mapped.
+findings stay mapped. The record also names the session link the review was posted
+with, so recovery reproduces it whatever `server.github_links` says by then.
+A review from before the arrow is reproduced with its footer.
 
 The host verifies evidence references against recorded tool results and session
 reads before rendering a native review, Slack output, or console history. A
@@ -1003,5 +1015,6 @@ canonical session identity. Before creating a fix PR, the host reloads the run,
 source alert and both sessions, checks the requester's current access and their
 shared current project, and adds the source session and alert links. Links use
 the existing `server.public_url`; model arguments cannot supply these fields.
-Missing canonical URL omits console backlinks. An invalid or revoked pinned
+Missing canonical URL omits console backlinks, and so does a console GitHub
+posts may not link to (`server.github_links`). An invalid or revoked pinned
 source fails closed. No alert is guessed from other open alerts in a session.

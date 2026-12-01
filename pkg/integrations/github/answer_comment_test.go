@@ -11,8 +11,8 @@ import (
 )
 
 // A comment on an issue or pull request is the answer alone: the tools the
-// agent called and the helpers it started stay in the session, which a small
-// footer links to. While the run works, one status line stands in.
+// agent called and the helpers it started stay in the session, which an
+// arrow at its end links to. While the run works, one status line stands in.
 func TestTheCommentIsTheAnswerAndALinkToItsSession(t *testing.T) {
 	fake := github.NewFake()
 	c, err := github.New(github.Config{API: fake, Owners: []string{"urmzd"}, Interval: -1,
@@ -41,7 +41,7 @@ func TestTheCommentIsTheAnswerAndALinkToItsSession(t *testing.T) {
 		}
 	}
 	body := fake.Comments()[0].Body
-	want := "It retries the sink twice.\n\n<sub>[View the session in Humagen ↗](https://console.example/sessions/s_run_1)</sub>"
+	want := "It retries the sink twice. [↗](https://console.example/sessions/s_run_1)"
 	if body != want {
 		t.Fatalf("the finished comment is\n%s\nwant\n%s", body, want)
 	}

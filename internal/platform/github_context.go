@@ -273,9 +273,21 @@ func placeLine(channel string) string {
 	return fmt.Sprintf("Asked on GitHub %s %s#%d (https://github.com/%s/%s/%d).", strings.ToLower(placeNoun(kind)), repo, number, repo, kind, number)
 }
 
-// runSessionURL is the console's address of the session run answers in,
-// for a link under its GitHub comment. Empty without a canonical console
-// address, for a run of another tenant, or one in no session.
+// runSessionLink is the link under a run's GitHub comment or review to the
+// session it answers in: runSessionURL when GitHub posts may link to the
+// console (Config.GitHubLinks), else empty.
+func (p *Platform) runSessionLink(tenant, viewTenant, runID string) string {
+	if !p.cfg.GitHubLinks {
+		return ""
+	}
+	return p.runSessionURL(tenant, viewTenant, runID)
+}
+
+// runSessionURL is the console's address of the session run answers in.
+// Empty without a canonical console address, for a run of another tenant,
+// or one in no session. It is posted only through runSessionLink; a review
+// recovered from before reviews linked by arrow is reproduced with it,
+// since its body already carries it.
 func (p *Platform) runSessionURL(tenant, viewTenant, runID string) string {
 	if p.cfg.PublicURL == "" || viewTenant != tenant || runID == "" {
 		return ""

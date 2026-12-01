@@ -6,4 +6,4 @@ To allow more attempts, pass `WithMaxAttempts` when you build the client:
 client := webhooks.New(webhooks.WithMaxAttempts(5))
 ```
 
-<sub>[View the session in Humagen ↗](https://humagen.example/sessions/s_4k2)</sub>
+[↗](https://humagen.example/sessions/s_4k2)

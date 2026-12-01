@@ -15,6 +15,6 @@ This change makes webhook delivery retry three times. The code is fine; one page
 
 </details>
 
-<!-- humagen.review.v2 verdict=comment errors=0 warnings=1 info=0 -->
+[↗](https://humagen.example/sessions/s_4k2)
 
-<sub>[View the session in Humagen ↗](https://humagen.example/sessions/s_4k2)</sub>
+<!-- humagen.review.v2 verdict=comment errors=0 warnings=1 info=0 -->

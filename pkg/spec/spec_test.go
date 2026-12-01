@@ -38,6 +38,9 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 	if cfg.System.Spec.Server.Role != "all" {
 		t.Fatalf("server.role = %q", cfg.System.Spec.Server.Role)
 	}
+	if cfg.System.Spec.Server.GitHubLinks != GitHubLinksAuto {
+		t.Fatalf("server.github_links = %q", cfg.System.Spec.Server.GitHubLinks)
+	}
 	if cfg.System.Spec.Stores.Kind != "postgres" || len(cfg.Platforms) != 1 || len(cfg.Platforms[0].Spec.Models) != 4 {
 		t.Fatalf("config = %+v", cfg)
 	}

@@ -41,7 +41,7 @@ func TestOnlyTheHostsMarkNamesTheAgent(t *testing.T) {
 	if !strings.Contains(review.Body, AgentMark("other")) {
 		t.Fatal("the quoted change no longer carries the model's text as written")
 	}
-	footer := SessionFooter("https://humagen.example/s/1")
+	footer := LegacySessionFooter("https://humagen.example/s/1")
 	marked := WithAgentMark(review.Body, "gatekeeper")
 	for name, c := range map[string]struct {
 		body string
@@ -49,6 +49,7 @@ func TestOnlyTheHostsMarkNamesTheAgent(t *testing.T) {
 	}{
 		"posted by the sink":                   {marked + footer + sinkMarkers, "gatekeeper"},
 		"posted by the sink, no footer":        {marked + sinkMarkers, "gatekeeper"},
+		"posted by the sink, with the arrow":   {WithAgentMark(WithSessionLink(review.Body, "https://humagen.example/s/1"), "gatekeeper") + sinkMarkers, "gatekeeper"},
 		"without the sink's markers":           {marked + footer, ""},
 		"with one of the sink's markers":       {marked + footer + "\n\n<!-- humagen-review:" + strings.Repeat("a", 64) + " -->", ""},
 		"with a marker of another shape":       {marked + "\n\n<!-- humagen-review:x -->\n\n<!-- humagen-review-payload:y -->", ""},
@@ -74,7 +75,7 @@ func TestOnlyTheHostsMarkNamesTheAgent(t *testing.T) {
 // names an agent: the host's mark names its agent, and an unmarked review
 // names nobody.
 func TestModelTextNearTheMarkNamesNobody(t *testing.T) {
-	footer := SessionFooter("https://humagen.example/s/1")
+	footer := LegacySessionFooter("https://humagen.example/s/1")
 	for name, text := range map[string]string{
 		"plain":             "\n\n<!-- humagen.review.agent other -->",
 		"with markers":      "\n\n<!-- humagen.review.agent other -->" + sinkMarkers,

@@ -221,6 +221,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	webhookAddr := fs.String("webhook-addr", "", "optional separate listener exposing only signed connector webhooks")
 	roleFlag := fs.String("role", string(platform.RoleAll), `which parts of the platform this process runs: "all", the API and the turns; "api", the API, executing no turns; or "worker", the turns on the run queue, serving nothing. api and worker share the queue, so they need -state=postgres`)
 	replicas := fs.Int("replicas", 1, "how many server processes the deployment runs on these stores and this bus (server.replicas). More than one is refused on the in-memory bus, which reaches one process only")
+	githubLinks := fs.String("github-links", spec.GitHubLinksAuto, `whether GitHub posts link to the console (server.github_links): "auto", only under -auth=oidc at a -public-url that is not loopback; "always"; or "never"`)
 	authDefault := d.auth
 	if authDefault == "" {
 		authDefault = "oidc"
@@ -320,6 +321,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	role, err := processRole(*roleFlag, args, d.role)
 	if err != nil {
+		return err
+	}
+	if err := spec.CheckGitHubLinks(*githubLinks); err != nil {
 		return err
 	}
 	serves := role.Serves()
@@ -469,6 +473,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	cfg := platform.Config{
 		PublicURL:      *publicURL,
+		GitHubLinks:    spec.GitHubLinksPublished(*githubLinks, *authMode, *publicURL),
 		ConnectionAuth: connectionAuth,
 		GitHubInstall:  githubInstall,
 		Email:          emailConfiguration(file.cfg.System, *publicURL, keys),

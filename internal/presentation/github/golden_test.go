@@ -72,14 +72,14 @@ func goldenReport(verdict, summary string, findings ...ReviewFinding) ReviewRepo
 }
 
 // goldenReview is a native review as GitHub shows it: its event, its body
-// and each line comment, with the session link the host adds.
+// and each line comment, with the arrow to its session the host adds.
 func goldenReview(t *testing.T, report ReviewReport) string {
 	t.Helper()
 	review, err := NativeReview(report, goldenFiles(), goldenTarget, ReviewPolicy{}, ReviewFacts{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	review.Body += SessionFooter(goldenSession)
+	review.Body = WithSessionLink(review.Body, goldenSession)
 	var b strings.Builder
 	b.WriteString("<!-- event: " + review.Event + " -->\n\n" + review.Body + "\n")
 	for _, c := range review.Comments {

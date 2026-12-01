@@ -52,9 +52,16 @@ type Config struct {
 	// such as a stale review that could not be dismissed, is told. Nil is
 	// slog's default.
 	Log *slog.Logger
-	// SessionLink is the console's address of the session a run answers
-	// in, linked under its comment. Nil, or "", links nothing.
-	SessionLink        func(transport.View) string
+	// SessionLink is the address of the session a run answers in, linked
+	// by an arrow at the end of its comment, review or check run. Nil, or
+	// "", links nothing.
+	SessionLink func(transport.View) string
+	// PostedSessionLink is the console's address of the session a run
+	// answers in as a review posted before reviews linked by arrow carried
+	// it, under its footer. Recovery reproduces such a review with it to
+	// match the digest it was posted with; the transport keeps the posted
+	// body, so nothing is posted with it. Nil is SessionLink.
+	PostedSessionLink  func(transport.View) string
 	Feedback           connectors.FeedbackHandler
 	ContinueThread     func(address.Address) bool
 	StatusReactions    bool
@@ -122,6 +129,10 @@ type Config struct {
 	// mark, as a deploy from before stale reviews were dismissed did. Tests
 	// only.
 	unmarkedPosts bool
+	// footerPosts posts reviews with the agent's mark and the session
+	// footer under them, as a deploy from before reviews linked by arrow
+	// did. Tests only.
+	footerPosts bool
 }
 
 // reviewDecisionTimeout bounds the reads a review's event is decided on.
@@ -240,10 +251,18 @@ func New(cfg Config) (*Connector, error) {
 						if err := layouts.record(v, proseLayout); err != nil {
 							return transport.Review{}, true, err
 						}
-						review.Body += presentation.SessionFooter(sessionLink(cfg, v))
+						review.Body += presentation.LegacySessionFooter(postedSessionLink(cfg, v))
 						return review, true, nil
 					}
-					if err := layouts.mark(v); err != nil {
+					// The link is recorded with the layout, so recovery
+					// reproduces the review whatever the link is by then.
+					link := sessionLink(cfg, v)
+					if cfg.footerPosts {
+						err = layouts.record(v, markedLayout)
+					} else {
+						err = layouts.markArrow(v, link)
+					}
+					if err != nil {
 						return transport.Review{}, true, err
 					}
 					// Which agent wrote it is kept before it posts, by the
@@ -251,7 +270,13 @@ func New(cfg Config) (*Connector, error) {
 					if err := recordReviewAgent(ctx, cfg, v, review.CommitID); err != nil {
 						return transport.Review{}, true, err
 					}
-					review.Body = presentation.WithAgentMark(review.Body, v.Agent) + presentation.SessionFooter(sessionLink(cfg, v))
+					if cfg.footerPosts {
+						review.Body = presentation.WithAgentMark(review.Body, v.Agent) + presentation.LegacySessionFooter(postedSessionLink(cfg, v))
+						return review, true, nil
+					}
+					// The arrow ends the visible text, before the agent's mark
+					// the sink's markers follow (presentation.ReviewAgent).
+					review.Body = presentation.WithAgentMark(presentation.WithSessionLink(review.Body, link), v.Agent)
 					return review, true, nil
 				}
 				// The transport calls this only after verifying an existing app-authored
@@ -264,7 +289,7 @@ func New(cfg Config) (*Connector, error) {
 					if !ok || err != nil {
 						return transport.Review{}, err != nil, err
 					}
-					layout, err := layouts.posted(v)
+					layout, link, err := layouts.posted(v)
 					if err != nil {
 						return transport.Review{}, true, err
 					}
@@ -273,10 +298,14 @@ func New(cfg Config) (*Connector, error) {
 						return review, true, err
 					}
 					review, err := presentation.RecoveredReview(report, files, presentation.TargetOf(v.Channel), disposition)
-					if layout == markedLayout {
-						review.Body = presentation.WithAgentMark(review.Body, v.Agent)
+					switch layout {
+					case arrowLayout:
+						review.Body = presentation.WithAgentMark(presentation.WithSessionLink(review.Body, link), v.Agent)
+					case markedLayout:
+						review.Body = presentation.WithAgentMark(review.Body, v.Agent) + presentation.LegacySessionFooter(postedSessionLink(cfg, v))
+					default:
+						review.Body += presentation.LegacySessionFooter(postedSessionLink(cfg, v))
 					}
-					review.Body += presentation.SessionFooter(sessionLink(cfg, v))
 					return review, true, err
 				}
 			}
@@ -436,6 +465,15 @@ func sessionLink(cfg Config, v transport.View) string {
 		return ""
 	}
 	return cfg.SessionLink(v)
+}
+
+// postedSessionLink is the console's address a review posted before
+// reviews linked by arrow carried under its footer, or "".
+func postedSessionLink(cfg Config, v transport.View) string {
+	if cfg.PostedSessionLink == nil {
+		return sessionLink(cfg, v)
+	}
+	return cfg.PostedSessionLink(v)
 }
 
 func conclusion(v transport.View) string {

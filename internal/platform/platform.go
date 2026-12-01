@@ -118,6 +118,12 @@ type Config struct {
 	// PublicURL is the configured canonical console URL for trusted backlinks.
 	// It is not an input accepted from an agent or webhook.
 	PublicURL string
+	// GitHubLinks is whether what the platform posts on GitHub may link to
+	// the console at PublicURL: a comment's or a review's session, and a
+	// fix pull request's source session and alert. The server decides it
+	// from its configuration (spec.GitHubLinksPublished). False links
+	// nothing.
+	GitHubLinks bool
 	// Rooms is how conversations with many viewers are read and how fast
 	// runs are admitted into them (pkg/rooms). Zero fields are its defaults.
 	Rooms rooms.Config
