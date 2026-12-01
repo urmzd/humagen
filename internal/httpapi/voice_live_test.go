@@ -266,6 +266,7 @@ func TestLiveVoiceIsRefusedWhereItMayNotOpen(t *testing.T) {
 		t.Fatalf("GET /api/voice without a provider = %v", got)
 	}
 	id := liveSession(t, off, tok)
+	offID, offTok := id, tok
 	if _, status := dialLive(t, off, tok, id); status != http.StatusConflict {
 		t.Fatalf("live voice without a provider = %d, want 409", status)
 	}
@@ -304,7 +305,7 @@ func TestLiveVoiceIsRefusedWhereItMayNotOpen(t *testing.T) {
 	if res, _ := rawCall(t, f, tok, "GET", "/api/sessions/"+id+"/voice/live", ""); res != http.StatusTooManyRequests {
 		t.Fatalf("asked while full = %d, want 429", res)
 	}
-	if res, _ := rawCall(t, off, off.person(t, "acme", "00u-ada", "Ada", "humagen-admins"), "GET", "/api/sessions/x/voice/live", ""); res != http.StatusConflict {
+	if res, _ := rawCall(t, off, offTok, "GET", "/api/sessions/"+offID+"/voice/live", ""); res != http.StatusConflict {
 		t.Fatalf("asked without a provider = %d, want 409", res)
 	}
 }
