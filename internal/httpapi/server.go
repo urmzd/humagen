@@ -48,6 +48,7 @@ import (
 	"github.com/urmzd/humagen/pkg/library"
 	"github.com/urmzd/humagen/pkg/marks"
 	"github.com/urmzd/humagen/pkg/memory"
+	"github.com/urmzd/humagen/pkg/metrics"
 	"github.com/urmzd/humagen/pkg/notifications"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/people"
@@ -84,6 +85,9 @@ type Server struct {
 	Branding *branding.Set
 	// Ready answers /readyz. Nil is ready whenever the server answers.
 	Ready *ready.Gate
+	// Metrics counts and times every request by its route, and tells each
+	// caller how long the server took (Server-Timing). Nil counts nothing.
+	Metrics *metrics.Set
 }
 
 // Handler returns the server's routes.
@@ -299,7 +303,7 @@ func (s *Server) Handler() http.Handler {
 	// A cookie authenticates a browser without the page's consent, so a
 	// state-changing request from another origin is refused before it reaches
 	// a handler. Bearer callers are not browsers and are unaffected.
-	return headers(http.NewCrossOriginProtection().Handler(mux))
+	return s.Metrics.HTTP(s.Log, headers(http.NewCrossOriginProtection().Handler(mux)))
 }
 
 // headers sets the response headers every route should carry.
