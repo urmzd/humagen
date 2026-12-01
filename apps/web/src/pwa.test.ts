@@ -4,6 +4,8 @@ import { offlinePage } from "./offlinePage.ts";
 import {
   CHECK_EVERY_MS,
   type ContainerLike,
+  countWrites,
+  type Moment,
   type RegistrationLike,
   startWorker,
   type WorkerLike,
@@ -12,14 +14,18 @@ import { syncThemeColor, THEME_COLORS } from "./standalone.ts";
 import {
   type BuiltScript,
   CACHE_PREFIX,
+  type CacheStore,
   cacheName,
+  fromAnyVersion,
   keeps,
   OFFLINE_PATH,
   precacheList,
+  rememberOpen,
   serverPath,
   shellFiles,
   staleCaches,
   strategyFor,
+  tidy,
 } from "./swPolicy.ts";
 import { installViewport, keyboardInset, standaloneHeight } from "./viewport.ts";
 
@@ -177,6 +183,88 @@ test("a build precaches its shell and offline screen, never a page read on deman
       `${lazy} is not kept when asked for`,
     );
   }
+});
+
+/** Cache Storage in memory: named caches of path to body. */
+function fakeCaches(): CacheStore & { names(): string[] } {
+  const all = new Map<string, Map<string, string>>();
+  const open = async (name: string) => {
+    if (!all.has(name)) all.set(name, new Map());
+    const c = all.get(name) as Map<string, string>;
+    return {
+      put: async (url: string, res: Response) => {
+        c.set(url, await res.text());
+      },
+      match: async (url: string) => (c.has(url) ? new Response(c.get(url)) : undefined),
+    };
+  };
+  return {
+    open,
+    keys: async () => [...all.keys()],
+    delete: async (name: string) => all.delete(name),
+    match: async (url: string) => {
+      for (const c of all.values()) if (c.has(url)) return new Response(c.get(url));
+      return undefined;
+    },
+    names: () => [...all.keys()],
+  };
+}
+
+test("an old page can still load a lazy page after another tab took the new version", async () => {
+  const store = fakeCaches();
+  // Version 1 kept the Agents page's script when tab B first opened it.
+  await (await store.open(cacheName("v1"))).put("/assets/Agents-old.js", new Response("old"));
+  const open = new Set(["tab-a", "tab-b"]);
+  const pages = {
+    matchAll: async () => [...open].map((id) => ({ id })),
+    get: async (id: string) => (open.has(id) ? { id } : undefined),
+  };
+  // Tab A took version 2; tab B still runs version 1.
+  await store.open(cacheName("v2"));
+  await rememberOpen(store, pages);
+  await tidy(store, pages, "v2");
+  assert.ok(store.names().includes(cacheName("v1")), "tab B may still read version 1's files");
+  assert.equal(await (await fromAnyVersion(store, "/assets/Agents-old.js"))?.text(), "old");
+
+  open.delete("tab-a"); // A reloads onto version 2: a new page.
+  open.add("tab-a2");
+  await tidy(store, pages, "v2");
+  assert.ok(store.names().includes(cacheName("v1")));
+
+  open.delete("tab-b"); // B moves on too.
+  await tidy(store, pages, "v2");
+  assert.deepEqual(
+    store.names().filter((n) => n.startsWith(CACHE_PREFIX)),
+    [cacheName("v2")],
+    "no page from before the switch is left, so version 1's files go",
+  );
+  assert.equal(await fromAnyVersion(store, "/assets/Agents-old.js"), undefined);
+});
+
+test("a tab left open through many deploys keeps at most the two versions before the current one", async () => {
+  const store = fakeCaches();
+  const pages = {
+    matchAll: async () => [{ id: "old-tab" }],
+    get: async (id: string) => (id === "old-tab" ? { id } : undefined),
+  };
+  // Five deploys while one tab from v1 stays open and holds a draft.
+  for (const v of ["v1", "v2", "v3", "v4", "v5"]) {
+    await (await store.open(cacheName(v))).put("/offline.html", new Response(v));
+    await rememberOpen(store, pages);
+    await tidy(store, pages, v);
+  }
+  assert.deepEqual(
+    store.names().filter((n) => n.startsWith(CACHE_PREFIX)),
+    [cacheName("v3"), cacheName("v4"), cacheName("v5")],
+    "the current version and the two before it",
+  );
+});
+
+test("a file several versions kept is read from the newest", async () => {
+  const store = fakeCaches();
+  for (const v of ["v1", "v2"])
+    await (await store.open(cacheName(v))).put("/offline.html", new Response(v));
+  assert.equal(await (await fromAnyVersion(store, "/offline.html"))?.text(), "v2");
 });
 
 test("the page answered for a script that is gone is never kept as the script", () => {
@@ -356,6 +444,171 @@ test("no worker (a private window, an old browser) leaves the console working wi
   const updates = startWorker({ container, reload: () => {} });
   await flush();
   assert.equal(updates.get().waiting, false);
+});
+
+/** A tab whose new version goes to the rules (onReady) instead of straight to the card. */
+async function ruledTab(opts: { controller?: boolean; waiting?: boolean } = {}) {
+  const b = fakeBrowser({ controller: opts.controller ?? true, waiting: opts.waiting });
+  let reloads = 0;
+  const moments: Moment[] = [];
+  const updates = startWorker({
+    container: b.container,
+    reload: () => reloads++,
+    onReady: (m) => moments.push(m),
+  });
+  await flush();
+  const install = () => {
+    const next = b.worker("installing");
+    b.reg.installing = next;
+    b.fire("updatefound");
+    next.set("installed");
+    return next;
+  };
+  return { b, updates, moments, install, reloads: () => reloads };
+}
+
+test("with rules, a new version goes to them once, and the card stays away", async () => {
+  const tab = await ruledTab();
+  assert.equal(tab.moments.length, 0);
+  tab.install();
+  assert.equal(tab.moments.length, 1);
+  assert.equal(tab.updates.get().waiting, false, "no card until the rules ask for it");
+  assert.equal(tab.moments[0]?.pending(), true);
+  tab.install();
+  assert.equal(tab.moments.length, 1, "a newer version reaches the same rules");
+  tab.moments[0]?.ask();
+  assert.equal(tab.updates.get().waiting, true);
+});
+
+test("taking a version: it takes over first, and the page loads once it is in control", async () => {
+  const tab = await ruledTab({ waiting: true });
+  const m = tab.moments[0];
+  assert.ok(m, "a version already waiting on load goes to the rules");
+  m.take(() => true);
+  assert.deepEqual(tab.b.waiting?.messages, [{ type: "SKIP_WAITING" }]);
+  m.take(() => true);
+  assert.equal(tab.b.waiting?.messages.length, 1, "a switch under way is not asked for twice");
+  assert.equal(tab.reloads(), 0);
+  tab.b.waiting?.set("activating");
+  tab.b.fire("controllerchange");
+  assert.equal(tab.reloads(), 1);
+});
+
+test("a navigation takes the version by loading its own address instead of reloading", async () => {
+  const tab = await ruledTab({ waiting: true });
+  const opened: string[] = [];
+  tab.moments[0]?.take(
+    () => true,
+    () => opened.push("/agents"),
+  );
+  tab.b.fire("controllerchange");
+  assert.deepEqual(opened, ["/agents"]);
+  assert.equal(tab.reloads(), 0);
+});
+
+test("something to keep comes up while the version takes over: no reload until the next safe moment", async () => {
+  const tab = await ruledTab({ waiting: true });
+  const m = tab.moments[0];
+  assert.ok(m);
+  m.take(() => false);
+  tab.b.fire("controllerchange");
+  assert.equal(tab.reloads(), 0);
+  assert.equal(m.pending(), true, "the new version is in control, so a load is still owed");
+  m.take(() => false);
+  assert.equal(tab.reloads(), 0);
+  m.take(() => true);
+  assert.equal(tab.reloads(), 1, "already in control: the page loads at once");
+});
+
+test("several tabs: the one that takes the version reloads, another holding a draft does not", async () => {
+  // One new version installs in both tabs. Tab A takes it; skipWaiting puts it
+  // in control of every tab, so both see controllerchange.
+  const a = await ruledTab({ waiting: true });
+  const b = await ruledTab({ waiting: true });
+  a.moments[0]?.take(() => true);
+  a.b.waiting?.set("activating");
+  b.b.waiting?.set("activating");
+  a.b.fire("controllerchange");
+  b.b.fire("controllerchange");
+  assert.equal(a.reloads(), 1);
+  assert.equal(b.reloads(), 0, "tab B was not asked and keeps its draft");
+  assert.equal(b.moments[0]?.pending(), true, "tab B owes a load at its own safe moment");
+  assert.deepEqual(b.b.waiting?.messages, []);
+  assert.equal(b.updates.get().waiting, false);
+});
+
+test("a tab another tab updated, with no rules, shows the card and reloads only on Reload", async () => {
+  const b = fakeBrowser({ controller: true });
+  let reloads = 0;
+  const updates = startWorker({ container: b.container, reload: () => reloads++ });
+  await flush();
+  b.fire("controllerchange");
+  assert.equal(reloads, 0);
+  assert.equal(updates.get().waiting, true, "this tab runs an older version than the worker");
+  updates.accept();
+  assert.equal(reloads, 1);
+});
+
+test("the first install taking control is not an update", async () => {
+  const tab = await ruledTab({ controller: false });
+  const first = tab.install();
+  first.set("activated");
+  tab.b.fire("controllerchange");
+  assert.equal(tab.moments.length, 0);
+  assert.equal(tab.reloads(), 0);
+});
+
+test("a version that fails to take over leaves the running one, with nothing to take", async () => {
+  const tab = await ruledTab({ waiting: true });
+  const m = tab.moments[0];
+  assert.ok(m);
+  m.ask();
+  m.take(() => true);
+  tab.b.waiting?.set("redundant");
+  assert.equal(m.pending(), false);
+  assert.equal(tab.updates.get().waiting, false, "the card goes: there is nothing to reload into");
+  m.take(() => true);
+  assert.equal(tab.reloads(), 0);
+});
+
+test("an update that arrives during an automatic reload is taken next", async () => {
+  const tab = await ruledTab({ waiting: true });
+  const m = tab.moments[0];
+  assert.ok(m);
+  m.take(() => true);
+  // A newer version installs while the first takes over and replaces it.
+  const newer = tab.install();
+  tab.b.waiting?.set("redundant");
+  assert.equal(m.pending(), true);
+  m.take(() => true);
+  assert.deepEqual(newer.messages, [{ type: "SKIP_WAITING" }]);
+  newer.set("activating");
+  tab.b.fire("controllerchange");
+  assert.equal(tab.reloads(), 1);
+});
+
+test("countWrites: a write in flight counts until it settles; reads never do", async () => {
+  let finish: (() => void) | undefined;
+  const target = {
+    fetch: ((_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST"
+        ? new Promise<Response>((resolve) => {
+            finish = () => resolve(new Response("{}"));
+          })
+        : Promise.resolve(new Response("{}"))) as typeof fetch,
+  };
+  const writing = countWrites(target);
+  await target.fetch("/api/me");
+  assert.equal(writing(), false);
+  const sent = target.fetch("/api/threads", { method: "POST" });
+  assert.equal(writing(), true);
+  finish?.();
+  await sent;
+  assert.equal(writing(), false);
+  const offline = { fetch: (() => Promise.reject(new Error("offline"))) as typeof fetch };
+  const failed = countWrites(offline);
+  await assert.rejects(offline.fetch("/api/threads", { method: "DELETE" }));
+  assert.equal(failed(), false, "a write that failed is no longer in flight");
 });
 
 test("keyboardInset: Safari's keyboard is what covers the layout viewport; Chrome's resize leaves none", () => {

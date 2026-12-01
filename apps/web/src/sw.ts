@@ -4,17 +4,27 @@
  * each request is in swPolicy.ts.
  *
  * A new version installs beside the running one and waits: it takes over
- * only when the person accepts the prompt (pwa.ts), never in the middle of
- * their work. Nothing here imports the console, and nothing exports, so the
- * built file is a classic worker script.
+ * only when a page asks, at a safe moment or from the card (pwa.ts), never
+ * in the middle of their work. Nothing here imports the console, and nothing
+ * exports, so the built file is a classic worker script.
  */
-import { cacheName, keeps, OFFLINE_PATH, staleCaches, strategyFor } from "./swPolicy.ts";
+import {
+  type CacheStore,
+  cacheName,
+  fromAnyVersion,
+  keeps,
+  OFFLINE_PATH,
+  type OpenPages,
+  rememberOpen,
+  strategyFor,
+  tidy,
+} from "./swPolicy.ts";
 
 /** The parts of the worker's global scope this file uses. */
 interface WorkerScope {
   location: { origin: string };
   skipWaiting(): Promise<void>;
-  clients: { claim(): Promise<void> };
+  clients: OpenPages & { claim(): Promise<void> };
   addEventListener(type: "install" | "activate", fn: (e: ExtendableEvent) => void): void;
   addEventListener(type: "fetch", fn: (e: FetchEvent) => void): void;
   addEventListener(type: "message", fn: (e: { data: unknown }) => void): void;
@@ -45,18 +55,21 @@ scope.addEventListener("install", (event) => {
   );
 });
 
+const store = caches as unknown as CacheStore;
+const tidyUp = () => tidy(store, scope.clients, manifest.version).catch(() => {});
+
+// Older versions' caches stay while a page open at the switch may still read
+// them, such as a tab that did not take this version yet; they go once all
+// those pages have moved on, checked again on each page load.
 scope.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((names) =>
-        Promise.all(staleCaches(names, manifest.version).map((n) => caches.delete(n))),
-      )
-      .then(() => scope.clients.claim()),
+    rememberOpen(store, scope.clients)
+      .then(() => scope.clients.claim())
+      .then(tidyUp),
   );
 });
 
-// The prompt's Reload: the waiting version takes over, then the page reloads.
+// A page takes the waiting version: it takes over, then that page reloads.
 scope.addEventListener("message", (event) => {
   const data = event.data as { type?: string } | null;
   if (data?.type === "SKIP_WAITING") void scope.skipWaiting();
@@ -66,6 +79,7 @@ scope.addEventListener("fetch", (event) => {
   const req = event.request;
   const strategy = strategyFor(req, scope.location.origin, precached);
   if (strategy === "page") {
+    event.waitUntil(tidyUp());
     event.respondWith(
       fetch(req).catch(async () => {
         const offline = await caches.match(OFFLINE_PATH, { cacheName: CACHE });
@@ -74,7 +88,7 @@ scope.addEventListener("fetch", (event) => {
     );
   } else if (strategy === "cache-first") {
     event.respondWith(
-      caches.match(req, { cacheName: CACHE }).then(
+      fromAnyVersion(store, req.url).then(
         (hit) =>
           hit ??
           fetch(req).then((res) => {

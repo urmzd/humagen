@@ -127,6 +127,9 @@ func refusalOf(req *http.Request, resp *http.Response, now time.Time, secrets ..
 	}
 	r.DocumentationURL = safeDocURL(body.DocumentationURL)
 	r.Class, r.Until = classify(r, now)
+	if r.Class == egressguard.Permanent && r.Status == http.StatusForbidden && strings.Contains(strings.ToLower(r.Message), "not accessible by integration") {
+		r.Hint = permissionHint(r.Path)
+	}
 
 	kept, _ := json.Marshal(map[string]any{"message": r.Message, "documentation_url": r.DocumentationURL, "status": r.Status, "request_id": r.RequestID})
 	resp.Body = io.NopCloser(bytes.NewReader(kept))
@@ -169,6 +172,34 @@ func classify(r *egressguard.Refusal, now time.Time) (egressguard.Class, time.Ti
 	// 401, 404, 410, 422 and the rest of 3xx and 4xx: the same request gets
 	// the same answer. Redirects are refused, so a 3xx is one too.
 	return egressguard.Permanent, time.Time{}
+}
+
+// permissionHint names the repository permission a GitHub App needs for a
+// write to path, from GitHub's list of the permissions each endpoint needs
+// (https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps).
+// A reaction on an issue, a pull request or an issue comment needs Issues,
+// even on a pull request; a reaction on a review comment needs Pull requests.
+func permissionHint(path string) string {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) < 4 || parts[0] != "repos" {
+		return ""
+	}
+	var permission string
+	switch parts[3] {
+	case "issues":
+		permission = "Issues"
+	case "pulls":
+		permission = "Pull requests"
+	case "check-runs", "check-suites":
+		permission = "Checks"
+	case "statuses":
+		permission = "Commit statuses"
+	case "contents", "git":
+		permission = "Contents"
+	default:
+		return ""
+	}
+	return `The GitHub App needs the "` + permission + `" repository permission with "Read and write" access. Add it in the App's settings, then approve the change on each installation. See https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps.`
 }
 
 // Classifier reads GitHub's answers for a guard.

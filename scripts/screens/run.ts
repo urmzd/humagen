@@ -15,7 +15,8 @@
  * console), SCREENS_OUT (where screenshots go, .screens at the root),
  * CHROMIUM (a Chromium or Chrome to use instead of the first one found),
  * SCREENS_ONLY (a comma-separated list of screen names), SCREENS_SHOWCASE=1
- * (also refresh the eight committed showcase images, using the gallery fixtures
+ * (also write the legacy showcase images to SCREENS_OUT/showcase, and the ui-approval.png
+ * upload fixture to showcase/, using the gallery fixtures
  * for primitives and approval; requires all screens). SCREENS_VIEWPORTS can
  * override sizes with comma-separated WIDTHxHEIGHT values; SCREENS_COLOR_SCHEME
  * accepts light (default) or dark for explicit responsive/theme acceptance.
@@ -2046,9 +2047,14 @@ function report(results: Result[], complete = false): void {
   );
 }
 
-/** Export seeded console screens and the console's existing component gallery. */
+/**
+ * Export seeded console screens and the console's existing component gallery
+ * to the output folder. Only ui-approval.png goes to the repository's
+ * showcase/, because the session suite uploads it as a fixture.
+ */
 async function exportShowcase(browser: Browser, base: string): Promise<void> {
-  const target = join(repo, "showcase");
+  const target = join(out, "showcase");
+  const fixtures = join(repo, "showcase");
   mkdirSync(target, { recursive: true });
   for (const [name, screen] of Object.entries({
     agents: "agents",
@@ -2138,8 +2144,8 @@ async function exportShowcase(browser: Browser, base: string): Promise<void> {
     await fixtureHues();
     const inbox = page.getByTestId("gallery-inbox");
     await inbox.getByRole("button", { name: /^Approve:/ }).waitFor();
-    await inbox.screenshot({ path: join(target, "ui-approval.png"), animations: "disabled" });
-    console.log(`Showcase images refreshed in ${target}`);
+    await inbox.screenshot({ path: join(fixtures, "ui-approval.png"), animations: "disabled" });
+    console.log(`Showcase images written to ${target}, and ui-approval.png to ${fixtures}`);
   } finally {
     await context.close();
     vite.kill();

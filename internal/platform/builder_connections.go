@@ -29,18 +29,37 @@ func (p *Platform) builderPerson(req runtime.Request) (auth.Principal, error) {
 	return p.byPolicy(req.Tenant, person), nil
 }
 
+// errConnectionsElsewhere is why the connection tools refuse a run: they
+// work only in the person's own private conversation in the console.
+var errConnectionsElsewhere = fmt.Errorf("%w: connections are listed and connected only in the person's own private conversation in the console", auth.ErrForbidden)
+
+// connectionsNote is what the model is told when it is not offered the
+// connection tools.
+const connectionsNote = "These work only in the person's own private conversation in the console. " +
+	"Tell them to connect an account in Settings > Connections, or to ask you there."
+
 // Personal status and consent links may reach only the initiating person in
 // their current private console session, even if the builder serves others too.
 func (p *Platform) builderConnectionPerson(req runtime.Request) (auth.Principal, error) {
 	who, err := p.builderPerson(req)
 	if err != nil || !who.Can(auth.RunsWrite) {
-		return auth.Principal{}, auth.ErrForbidden
+		return auth.Principal{}, errConnectionsElsewhere
 	}
 	run, person, err := p.ownPrivateConversation(req)
 	if err != nil || person != who.Subject || !p.Seer(who).Run(run) {
-		return auth.Principal{}, auth.ErrForbidden
+		return auth.Principal{}, errConnectionsElsewhere
 	}
 	return who, nil
+}
+
+// connectionsOffered offers list_connections and connect_connection only to
+// a turn where a call would work (builderConnectionPerson): elsewhere the
+// model would be offered a tool that answers only "forbidden".
+func (p *Platform) connectionsOffered(t *ToolTurn) error {
+	if _, err := p.builderConnectionPerson(t.Request); err != nil {
+		return &notOffered{err: err, note: connectionsNote}
+	}
+	return nil
 }
 
 func (p *Platform) builderConnectionsTool(req runtime.Request, connect bool) types.Tool {

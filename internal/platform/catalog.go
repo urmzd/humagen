@@ -363,13 +363,13 @@ func (p *Platform) catalogSearchTool(req runtime.Request) saigetypes.Tool {
 	return &saigetypes.ToolFunc{
 		Def: saigetypes.ToolDef{Name: ToolCatalogSearch,
 			Description: "Find tables and other objects in the workspace's connected systems, such as BigQuery, by what they hold. Returns each match's path, description and columns. It lists structure only, never data: query the object through its connector or tool to read it.",
-			Parameters: schema([]string{"query"}, map[string]string{
+			Parameters: integers(schema([]string{"query"}, map[string]string{
 				"query": "What you are looking for, such as churn by region, at most 1000 characters",
 				"limit": fmt.Sprintf("How many matches, 1 to %d. Defaults to 10", catalog.MaxHits),
-			})},
+			}), "limit")},
 		Fn: func(_ context.Context, args map[string]any) (string, error) {
 			limit := 10
-			if l := strings.TrimSpace(arg(args, "limit")); l != "" {
+			if l := numArg(args, "limit"); l != "" {
 				n, err := strconv.Atoi(l)
 				if err != nil || n < 1 || n > catalog.MaxHits {
 					return "", fmt.Errorf("limit must be a whole number from 1 to %d", catalog.MaxHits)

@@ -117,6 +117,7 @@ func (p *Platform) guardFor(c clients.Client) *egressguard.Guard {
 		Log:      p.log,
 		Attrs:    []any{"connector", string(c.Surface), "tenant", c.Tenant, "client", c.ID},
 		Failures: failures,
+		Role:     deliveryRole,
 		OnStopped: func(_ context.Context, k deliverystate.Key, r egressguard.Refusal) {
 			if err := p.deliveryStopped(c, k, r); err != nil {
 				p.log.Error("platform: a stopped delivery could not be shown to people", "tenant", c.Tenant, "client", c.ID, "run", k.Run, "error", err)
@@ -128,6 +129,21 @@ func (p *Platform) guardFor(c clients.Client) *egressguard.Guard {
 			}
 		},
 	})
+}
+
+// deliveryRole is what a run's message is to the run. A reaction only
+// acknowledges it: a refused one is named in the client's connection health
+// and told to no one. A GitHub check run shows its status and may be a
+// required check, so a refused one is also told once, as a check run. Both
+// stay out of the client's circuit. Everything else is the reply.
+func deliveryRole(k deliverystate.Key) egressguard.Role {
+	switch egressguard.MessageKind(k) {
+	case "reactions":
+		return egressguard.Acknowledgement
+	case "checks":
+		return egressguard.Status
+	}
+	return egressguard.Reply
 }
 
 // clientHTTP is the HTTP client a client's connector reaches its provider
@@ -157,22 +173,33 @@ func surfaceTitle(s clients.Surface) string {
 // refused the run's message and nothing more will be sent for it. The run
 // itself is unchanged: its answer is in its session.
 func (p *Platform) deliveryStopped(c clients.Client, k deliverystate.Key, r egressguard.Refusal) error {
+	// A check run is told apart from the reply, so neither hides the other.
+	what, dedup := "reply", "delivery-refused:"+c.ID+":"+k.Run
+	if deliveryRole(k) == egressguard.Status {
+		what, dedup = "check run", dedup+":checks"
+	}
 	m := inbox.Message{
-		Kind: inbox.KindFailure, Subject: surfaceTitle(c.Surface) + " refused a reply", From: inbox.From{Kind: "system", Name: SystemSender},
+		Kind: inbox.KindFailure, Subject: surfaceTitle(c.Surface) + " refused a " + what, From: inbox.From{Kind: "system", Name: SystemSender},
 		Severity: inbox.Warning, Source: inbox.Source{Run: k.Run},
 	}
-	part := inbox.FailurePart{Run: k.Run, Error: "The reply was not delivered to " + k.Target + " and will not be tried again. " + r.String()}
+	part := inbox.FailurePart{Run: k.Run, Error: "The " + what + " was not delivered to " + k.Target + " and will not be tried again. " + r.String()}
+	if r.Hint != "" {
+		part.Error += ". " + r.Hint
+	}
 	if run, err := p.Runs.Get(c.Tenant, k.Run); err == nil {
-		m.Subject = surfaceTitle(c.Surface) + " refused " + run.Agent + "'s reply"
+		m.Subject = surfaceTitle(c.Surface) + " refused " + run.Agent + "'s " + what
 		m.Source.Thread, m.Source.Agent, m.Source.Project = run.Thread, run.Agent, run.Project
 		part.Agent = run.Agent
 	}
 	m.Parts = []inbox.Part{{Type: inbox.PartFailure, Failure: &part}}
-	return p.completionInbox(c.Tenant, "delivery-refused:"+c.ID+":"+k.Run, m, p.now())
+	return p.completionInbox(c.Tenant, dedup, m, p.now())
 }
 
 // saveEgressHealth keeps what the guard says of a client's writes as the
-// client's connection health, where a manual check keeps its own.
+// client's connection health. The refused writes that are not a reply are
+// kept with it, by kind, so another process or a restarted one adds to them
+// and clears a kind when a write of it is accepted. A healthy guard keeps
+// nothing where nothing was kept.
 func (p *Platform) saveEgressHealth(c clients.Client, h egressguard.Health) error {
 	if !p.connectionHealth.Enabled() {
 		return nil
@@ -182,10 +209,37 @@ func (p *Platform) saveEgressHealth(c clients.Client, h egressguard.Health) erro
 	if revision == "" {
 		return nil
 	}
-	return p.putConnectionHealth(c.Tenant, connectionObservationKey(who, c.ID, true), connectionObservation{
-		Revision: revision,
-		Health:   ConnectionHealth{Healthy: h.Healthy, CheckedAt: p.now(), Message: h.Message()},
-	})
+	key := connectionObservationKey(who, c.ID, true)
+	for range 4 {
+		row, err := p.connectionHealth.Lookup(c.Tenant, key)
+		found := err == nil
+		if err != nil && !errors.Is(err, state.ErrNotFound) {
+			return err
+		}
+		var kept map[string]egressguard.Refusal
+		if found && row.Value.Revision == revision {
+			kept = row.Value.Partial
+		}
+		merged := h.Merge(kept)
+		if merged.Healthy && !found {
+			return nil
+		}
+		observation := connectionObservation{
+			Revision: revision,
+			Health:   ConnectionHealth{Healthy: merged.Healthy, CheckedAt: p.now(), Message: merged.Message()},
+			Partial:  merged.Partial,
+		}
+		batch := p.connectionHealth.Batch()
+		if found {
+			batch.PutAt(c.Tenant, key, observation, row.Version)
+		} else {
+			batch.Create(c.Tenant, key, observation)
+		}
+		if err = batch.Commit(); !errors.Is(err, state.ErrConflict) {
+			return err
+		}
+	}
+	return state.ErrConflict
 }
 
 // deliver gives the client's connector one event of a run. A write the guard

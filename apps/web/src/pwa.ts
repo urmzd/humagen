@@ -1,12 +1,9 @@
 /**
  * The installed app's service worker, from the page's side: registering it,
- * noticing a new version and handing the choice to the person. A new version
- * waits until they accept; only then does it take over and the page reload.
- * Nothing reloads on its own, so a draft or a decision in progress is never
- * lost to a deploy.
- *
- * The browser's objects come in as arguments, so the tests drive every step
- * without a real worker.
+ * noticing a new version and taking it. A new version waits until a safe
+ * moment (updateMoment.ts, read only once one is waiting), or until the
+ * person accepts the card. The browser's objects come in as arguments, so
+ * the tests drive every step without a real worker.
  */
 
 /** The part of a ServiceWorker this file uses. */
@@ -31,19 +28,31 @@ export interface ContainerLike {
   addEventListener(type: "controllerchange", fn: () => void): void;
 }
 
-/** What the prompt shows: nothing, or a new version waiting to be accepted. */
+/** What the card shows: nothing, or a new version waiting to be accepted. */
 export interface UpdateState {
   waiting: boolean;
 }
 
-/** A small store for the prompt, read with useSyncExternalStore. */
+/** A small store for the card, read with useSyncExternalStore. */
 export interface Updates {
   subscribe(fn: () => void): () => void;
   get(): UpdateState;
   /** Take the waiting version and reload once it is in control. */
   accept(): void;
-  /** Keep working on this version; the prompt comes back with the next one. */
+  /** Put the card away; a safe moment still takes the version. */
   dismiss(): void;
+}
+
+/** A version this page can take, handed to the rules that choose when. */
+export interface Moment {
+  pending(): boolean;
+  /**
+   * Hands control to the new version, then runs `load` (a reload) if `safe`
+   * still says so. A version another tab already put in control loads at once.
+   */
+  take(safe: () => boolean, load?: () => void): void;
+  /** Shows the card. */
+  ask(): void;
 }
 
 /** How often an open console asks whether there is a new version: hourly. */
@@ -51,42 +60,82 @@ export const CHECK_EVERY_MS = 60 * 60 * 1000;
 
 export interface StartOptions {
   container: ContainerLike;
-  /** Reloads the page. Called only after the person accepted. */
   reload: () => void;
   /** Runs `fn` every `ms`; setInterval in the browser. */
   every?: (fn: () => void, ms: number) => void;
   /** Calls `fn` when the page is shown again, such as an app brought back to the front. */
   onShown?: (fn: () => void) => void;
+  /** Gets the first version to take. Without it, every version shows the card. */
+  onReady?: (moment: Moment) => void;
 }
 
 /**
- * Registers /sw.js and returns the store the prompt reads. A first install
- * is not an update: with no worker in control yet there is nothing to
- * replace, so nothing is offered.
+ * Registers /sw.js and returns the card's store. A first install is not an
+ * update: with no worker in control yet there is nothing to replace.
  */
 export function startWorker(opts: StartOptions): Updates {
   const listeners = new Set<() => void>();
   let state: UpdateState = { waiting: false };
   let waiting: WorkerLike | null = null;
-  let accepted = false;
+  // Another tab put the new version in control: this page only needs a load.
+  let stale = false;
+  let taking: { worker: WorkerLike; safe: () => boolean; load: () => void } | null = null;
+  let controlled = !!opts.container.controller;
+  let told = false;
   const set = (next: UpdateState) => {
     state = next;
     for (const fn of listeners) fn();
   };
+  const ask = () => set({ waiting: true });
+  const moment: Moment = {
+    pending: () => stale || !!waiting,
+    take(safe, load = opts.reload) {
+      if (waiting) {
+        if (taking) return;
+        taking = { worker: waiting, safe, load };
+        waiting.postMessage({ type: "SKIP_WAITING" });
+      } else if (stale && safe()) load();
+    },
+    ask,
+  };
+  const ready = () => {
+    if (!opts.onReady) ask();
+    else if (!told) {
+      told = true;
+      opts.onReady(moment);
+    }
+  };
   const offer = (worker: WorkerLike) => {
     if (!opts.container.controller) return;
     waiting = worker;
-    set({ waiting: true });
+    worker.addEventListener("statechange", () => {
+      // It failed to take over, or a newer version replaced it.
+      if (worker.state !== "redundant") return;
+      if (taking?.worker === worker) taking = null;
+      if (waiting !== worker) return;
+      waiting = null;
+      if (!stale) set({ waiting: false });
+    });
+    ready();
   };
   const watch = (worker: WorkerLike | null) => {
-    if (!worker) return;
-    worker.addEventListener("statechange", () => {
+    worker?.addEventListener("statechange", () => {
       if (worker.state === "installed") offer(worker);
     });
   };
 
   opts.container.addEventListener("controllerchange", () => {
-    if (accepted) opts.reload();
+    if (!controlled) {
+      controlled = true;
+      return;
+    }
+    const took = taking;
+    taking = null;
+    if (waiting && (waiting === took?.worker || waiting.state !== "installed")) waiting = null;
+    if (took?.safe()) return took.load();
+    // Something to keep came up, or another tab took it: load at a later safe moment.
+    stale = true;
+    ready();
   });
 
   opts.container
@@ -111,15 +160,24 @@ export function startWorker(opts: StartOptions): Updates {
       return () => listeners.delete(fn);
     },
     get: () => state,
-    accept() {
-      if (!waiting) return;
-      accepted = true;
-      waiting.postMessage({ type: "SKIP_WAITING" });
-    },
+    accept: () => moment.take(() => true),
     dismiss() {
       set({ waiting: false });
     },
   };
+}
+
+/** Counts the writes `target.fetch` has in flight; a reload would cut them off. */
+export function countWrites(target: { fetch: typeof fetch }): () => boolean {
+  const send = target.fetch.bind(target);
+  let open = 0;
+  target.fetch = (input, init) => {
+    const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+    if (/^(get|head)$/i.test(method)) return send(input, init);
+    open++;
+    return send(input, init).finally(() => open--);
+  };
+  return () => open > 0;
 }
 
 /** A store that never offers anything, for development and browsers without workers. */
@@ -134,6 +192,7 @@ export const noUpdates: Updates = {
 /** Starts the worker in the browser, where there is one to start. */
 export function browserUpdates(): Updates {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return noUpdates;
+  const writing = countWrites(window);
   return startWorker({
     container: navigator.serviceWorker as unknown as ContainerLike,
     reload: () => window.location.reload(),
@@ -144,5 +203,11 @@ export function browserUpdates(): Updates {
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") fn();
       }),
+    // Precached with the shell, so it is there after a deploy; failing, the card asks.
+    onReady: (m) =>
+      import("./updateMoment.ts").then(
+        (rules) => rules.watchPage(m, writing),
+        () => m.ask(),
+      ),
   });
 }

@@ -674,6 +674,37 @@ func jsonArg(args map[string]any, key, kind string) (string, error) {
 	return string(raw), nil
 }
 
+// numArg is an argument a tool declares as an integer, as the text the tool
+// parses and bounds as it always has. A model sends a number, which arrives
+// as a float64, or as a json.Number from a caller that decodes with
+// UseNumber. A caller that does not check a call's arguments against the
+// schema may send the text, as every caller did while these properties were
+// declared as strings. Absent and null are "". Any other value is its text,
+// which the tool's parsing refuses.
+func numArg(args map[string]any, key string) string {
+	switch v := args[key].(type) {
+	case nil:
+		return ""
+	case string:
+		return strings.TrimSpace(v)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
+// integers declares the named properties of params as integers. Each was
+// built as a string by schema, which holds every property's description.
+func integers(params saigetypes.ParameterSchema, names ...string) saigetypes.ParameterSchema {
+	for _, name := range names {
+		prop := params.Properties[name]
+		prop.Type = saigetypes.SchemaInteger
+		params.Properties[name] = prop
+	}
+	return params
+}
+
 func schema(required []string, props map[string]string) saigetypes.ParameterSchema {
 	out := saigetypes.ParameterSchema{Type: "object", Required: required, Properties: map[string]saigetypes.PropertyDef{}}
 	for name, desc := range props {
@@ -768,6 +799,17 @@ func publishParams() saigetypes.ParameterSchema {
 		},
 	}
 	return params
+}
+
+// fileReadDescription is file_read's description for an agent with tools.
+// It reads the conversation's working files, not a repository; an agent
+// that has github_read_file is pointed to it for a repository's files.
+func fileReadDescription(tools []string) string {
+	desc := "Read a file from this conversation's working files: text, or the editable revision JSON of a native Office file. These are the files written, saved or attached in this conversation, not a repository."
+	if slices.Contains(tools, "github_read_file") {
+		desc += " To read a file in a GitHub repository, use github_read_file."
+	}
+	return desc + " Read a scratchpad people keep in this conversation with path scratch:<name>. To revise an immutable published version, use path artifact:<id>@<version>. Read a pinned skill's supporting file with path skill:<name>/<path>. Other conversations and unselected skills are never read."
 }
 
 // fileTool is one of the file tools (FileTools) for one turn. An agent has a
@@ -877,7 +919,7 @@ func (p *Platform) fileTool(name string, req runtime.Request, action func(event.
 			})
 	case ToolFileRead:
 		return tool(ToolFileRead,
-			"Read text or the editable revision JSON of a native Office file from this conversation. Read a scratchpad people keep in this conversation with path scratch:<name>. To revise an immutable published version, use path artifact:<id>@<version>. Read a pinned skill's supporting file with path skill:<name>/<path>. Other conversations and unselected skills are never read.",
+			fileReadDescription(req.Definition.Spec.Tools),
 			schema([]string{"path"}, map[string]string{"path": "Relative path of the file"}),
 			func(ctx context.Context, args map[string]any) (string, error) {
 				if requested := arg(args, "path"); strings.HasPrefix(requested, "skill:") {

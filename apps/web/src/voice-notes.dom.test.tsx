@@ -4,6 +4,7 @@ import { defaultCopy } from "@humagen/components";
 import { useQueue } from "@humagen/web";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Composer } from "./Composer.tsx";
+import { holding } from "./updateMoment.ts";
 import type { VoiceNotes } from "./voice.ts";
 
 const words = defaultCopy.voice;
@@ -133,6 +134,42 @@ test("a refused microphone or a failed transcription is said, and the draft is k
   assert.ok(await screen.findByText(words.failed("transcription is unavailable right now")));
   assert.equal(again.box.value, "");
   assert.ok(box);
+});
+
+// A new version is taken only when a reload would lose nothing (updateMoment.ts).
+const held = () => holding(window as unknown as Window, () => false);
+
+test("a recording in progress, and its transcription, hold a new version back", async () => {
+  install();
+  let finish: ((text: { text: string }) => void) | undefined;
+  const { box } = setup({
+    maxBytes: 1024,
+    transcribe: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  assert.equal(held(), false, "an empty composer holds nothing");
+  fireEvent.click(screen.getByRole("button", { name: words.record }));
+  const stop = await screen.findByRole("button", { name: words.stop });
+  assert.equal(held(), true, "the person is speaking with an empty draft");
+  await act(async () => fireEvent.click(stop));
+  assert.equal(held(), true, "the recording is being transcribed");
+  await act(async () => finish?.({ text: "Move standup to ten." }));
+  await waitFor(() => assert.match(box.value, /Move standup to ten\./));
+  assert.equal(held(), true, "the words are in the draft now");
+  fireEvent.change(box, { target: { value: "" } });
+  await waitFor(() => assert.equal(held(), false));
+});
+
+test("attachments with no text hold a new version back", async () => {
+  setup(undefined);
+  const picker = document.querySelector('form[aria-label="Message"] input[type="file"]');
+  assert.ok(picker);
+  fireEvent.change(picker, {
+    target: { files: [new File(["notes"], "notes.txt", { type: "text/plain" })] },
+  });
+  await waitFor(() => assert.equal(held(), true));
 });
 
 test("without voice notes from the server, the microphone dictates as before", () => {

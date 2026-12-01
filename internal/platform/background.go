@@ -303,6 +303,7 @@ func (p *Platform) goalStartTool(req runtime.Request) saigetypes.Tool {
 		"turns":     fmt.Sprintf("The most turns to take, this one included: 1 to %d. Defaults to %d", background.MaxTurns, background.DefaultTurns),
 		"for":       fmt.Sprintf("How long to keep going: up to %s, such as 2h. Defaults to %s", background.MaxGoalFor, background.DefaultGoal),
 	})
+	params = integers(params, "turns")
 	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
 		Name: ToolGoalStart,
 		Description: "Set a goal on this conversation and keep working toward it turn after turn, without the person asking again, when they want something finished rather than one step taken. " +
@@ -314,7 +315,7 @@ func (p *Platform) goalStartTool(req runtime.Request) saigetypes.Tool {
 			return "", err
 		}
 		turns := 0
-		if s := strings.TrimSpace(arg(args, "turns")); s != "" {
+		if s := numArg(args, "turns"); s != "" {
 			if turns, err = strconv.Atoi(s); err != nil || turns < 1 {
 				return "", fmt.Errorf("%w: turns is a whole number", background.ErrInvalid)
 			}

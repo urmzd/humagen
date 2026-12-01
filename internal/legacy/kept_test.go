@@ -60,6 +60,11 @@ func TestStoredNamesAreKept(t *testing.T) {
 	if got := legacy.BuiltinAgentKey("humagen"); got != "warp-builder" {
 		t.Errorf("the entry agent's color key = %q, want the builder's oldest", got)
 	}
+	// Stored agents' prompts ask for the review formats by these ids, and a
+	// review written in either is read as a v2 report.
+	if legacy.ReviewFormatV1 != "humagen.github.review.v1" || legacy.ReviewFormat != "warp.github.review.v1" {
+		t.Errorf("review formats = %q, %q", legacy.ReviewFormatV1, legacy.ReviewFormat)
+	}
 }
 
 // Fiber's stored names. A table, an activity or a record key here is what a

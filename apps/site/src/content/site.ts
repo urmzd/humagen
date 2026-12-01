@@ -81,12 +81,12 @@ export const hero = {
 export const screens = {
   demo: {
     label:
-      "A recording: a person tags @lead with a launch task. lead asks researcher and writer, and answers in about ten seconds with both parts.",
+      "A recording: a person tags @lead with a launch task. lead asks researcher and writer, each answers in the thread under its own mark, and lead answers with both parts.",
     caption: "Recorded on a local preview with real models. Idle pauses shortened, nothing else.",
   },
   answer: {
-    alt: "lead's answer: two rows for the researcher and writer it called, with their times, then the reasons and the launch note, and a line saying what was not verified.",
-    caption: "Every agent it called is one row you can open, with its time.",
+    alt: "The end of the thread: writer's launch note under its own mark, then lead's answer with the reasons teams self-host and the launch note.",
+    caption: "Each agent it calls answers in the thread, under its own mark.",
   },
   agents: {
     alt: "The Agents page: each agent with its health, runs, success rate and median time over 24 hours.",

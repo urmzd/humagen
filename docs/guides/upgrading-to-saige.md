@@ -10,7 +10,7 @@ orchagent has been folded into saige. Humagen now requires only
 | You | What to do |
 |-----|------------|
 | Run Humagen (an operator) | Nothing. There is nothing to migrate: the same database, the same settings and the same image. Postgres tables keep the `fiber_` prefix, and event type names and envelope fields are unchanged |
-| Build Humagen from source, or import it as a Go module | Use Go 1.26.11 or later. `go.mod` requires `github.com/urmzd/saige v0.45.0` and no longer requires `github.com/urmzd/orchagent` |
+| Build Humagen from source, or import it as a Go module | Use Go 1.27.4 or later. `go.mod` requires `github.com/urmzd/saige v0.45.0` and no longer requires `github.com/urmzd/orchagent` |
 | Import orchagent packages alongside Humagen | Switch the import paths: `github.com/urmzd/orchagent/flow/...`, `.../durable/...` and `.../sandbox/...` are the same paths under `github.com/urmzd/saige`. The packages that moved elsewhere or were not carried over are in the table in [the spec](../reference/spec.md#since-orchagent-moved-into-saige) |
 | Have a branch in flight | Merge main, then run `scripts/rewrite-orchagent-imports.sh` from the repository root. It rewrites the imports that map one to one, prints what it changed and what it left, and exits 1 if an orchagent reference is left. It edits files in place, so commit first |
 

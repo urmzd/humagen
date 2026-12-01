@@ -728,6 +728,8 @@ export function Composer({
       <form
         ref={form}
         aria-label="Message"
+        // A reload would lose these: a new version waits (updateMoment.ts).
+        data-unsent={recording || listening || transcribing || files.length > 0 || undefined}
         onSubmit={(e) => {
           e.preventDefault();
           send(false);

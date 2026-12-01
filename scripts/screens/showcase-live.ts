@@ -14,6 +14,12 @@
  * Every frame is the real console calling real models: nothing is seeded or
  * replayed. Idle stretches longer than MAX_GAP are shortened, nothing else.
  * Needs Chrome and ffmpeg. HUMAGEN_URL defaults to http://127.0.0.1:8080.
+ *
+ * SHOWCASE_PARTS picks what to make: any of light, dark and stills, comma
+ * separated (all three by default). Each recording should start from an empty
+ * Recent list, so restart the preview before each one:
+ *   SHOWCASE_PARTS=light make showcase      # then restart make dev-live
+ *   SHOWCASE_PARTS=dark,stills make showcase
  */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -28,6 +34,7 @@ const siteAssets = join(repo, "apps/site/src/assets/console");
 const sitePublic = join(repo, "apps/site/public/demo");
 const viewport = { width: 1280, height: 800 };
 const MAX_GAP = 0.9;
+const parts = (process.env.SHOWCASE_PARTS ?? "light,dark,stills").split(",");
 const HOLD = 4;
 
 const mention = "@lea";
@@ -90,6 +97,19 @@ async function record(browser: Browser, scheme: "light" | "dark", dir: string) {
   await page.keyboard.press("Enter");
   // A finished answer can be rated; a working one cannot.
   await page.getByRole("button", { name: "Helpful" }).first().waitFor({ timeout: 120_000 });
+  // Each called agent answers in the thread and can be rated before lead has
+  // answered, so the take ends only once nothing can be stopped any more.
+  const working = page.getByRole("button", { name: /^Stop( Run)?$|^Stop: / });
+  for (const end = Date.now() + 120_000; (await working.count()) > 0; ) {
+    if (Date.now() > end) throw new Error(`${scheme}: the run did not finish`);
+    await page.waitForTimeout(250);
+  }
+  // A finished turn can leave the thread at the start of the answer; go to its end.
+  const jump = page.locator('[data-layer="thread-jump"]');
+  if (await jump.isVisible()) {
+    await page.waitForTimeout(800);
+    await jump.click();
+  }
   await page.waitForTimeout(4500);
   await cdp.send("Page.stopScreencast");
   const answer = await page.locator("text=/agents?$/").count();
@@ -168,14 +188,17 @@ async function capture(browser: Browser) {
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   for (const scheme of ["light", "dark"] as const) {
+    if (!parts.includes(scheme)) continue;
     const dir = mkdtempSync(join(tmpdir(), `humagen-demo-${scheme}-`));
     const frames = await record(browser, scheme, dir);
     encode(scheme, dir, frames);
     rmSync(dir, { recursive: true, force: true });
     console.log(`${scheme}: ${frames.length} frames`);
   }
-  await warm();
-  await capture(browser);
+  if (parts.includes("stills")) {
+    await warm();
+    await capture(browser);
+  }
 } finally {
   await browser.close();
 }

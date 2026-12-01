@@ -22,6 +22,13 @@ URL is where the console that starts the sign-in is served, followed by
 `/connections/callback`; the profile assumes the server serves the built
 console at `http://localhost:8080`.
 
+Google's Workspace tool servers are in preview. Until that Google Cloud project
+is enrolled in the preview, Google refuses every call and says the project must
+be enrolled. Humagen cannot change
+this: an administrator of the project enrolls it at Google. The refused step
+says so, and the agent is told not to call that account's tools again for the
+request.
+
 The server does not start without these two, besides a provider key
 (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY`):
 

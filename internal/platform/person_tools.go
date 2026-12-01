@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +24,20 @@ import (
 )
 
 const personToolsGrant = "mcp:person_tools:write"
+
+// errNoPersonTools is a run granted the person's tools for a person who has
+// approved none: no connected server, none whose tools they approved, or none
+// this workspace allows.
+var errNoPersonTools = errors.New("platform: the person has no connected account with approved tools")
+
+// personToolsNote is what the model is told when it has none of the
+// person's tools, so it says what to do instead of guessing tool names.
+const personToolsNote = "The person you act for has no connected account with approved tools, so you have none of their tools, such as Gmail, Google Calendar or Notion. " +
+	"If they ask for one, tell them to connect it in Settings > Connections and approve its tools, then ask again."
+
+// actingForNobodyNote is what the model is told when the run acts for no
+// person, so it has no person's tools.
+const actingForNobodyNote = "These tools use the accounts of the person a request is made for, and this request was made for no one."
 
 // A personal server's MCP client stays in the trusted worker. Credentials use
 // the same resolver and person-scoped session option as workspace providers.
@@ -144,7 +160,7 @@ func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, a
 	// A pinned context can carry a caller's identity for policy checks only.
 	person := personOf(actor)
 	if person == "" {
-		return native.ToolGroup{}, mcptools.ErrNoPersonCredential
+		return native.ToolGroup{}, &notOffered{err: mcptools.ErrNoPersonCredential, note: actingForNobodyNote}
 	}
 	c, err := requestContext(req)
 	if err != nil {
@@ -206,6 +222,9 @@ func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, a
 			out = append(out, &personServerTool{Tool: tool, p: p, req: req, server: server, person: person})
 		}
 	}
+	if len(out) == 0 {
+		return native.ToolGroup{}, &notOffered{err: errNoPersonTools, note: personToolsNote}
+	}
 	return native.ToolGroup{Name: personToolsGrant, Tools: out}, nil
 }
 
@@ -254,7 +273,8 @@ func (t *personServerTool) Execute(ctx context.Context, args map[string]any) (st
 	if err := t.checkCurrent(ctx); err != nil {
 		return "", err
 	}
-	return t.Tool.Execute(ctx, args)
+	text, err := t.Tool.Execute(ctx, args)
+	return text, explainRefusal(t.server, err)
 }
 
 func (t *personServerTool) ExecuteRich(ctx context.Context, args map[string]any) (saigetypes.ToolResult, error) {
@@ -262,10 +282,47 @@ func (t *personServerTool) ExecuteRich(ctx context.Context, args map[string]any)
 		return saigetypes.ToolResult{}, err
 	}
 	if rich, ok := t.Tool.(saigetypes.RichTool); ok {
-		return rich.ExecuteRich(ctx, args)
+		result, err := rich.ExecuteRich(ctx, args)
+		return result, explainRefusal(t.server, err)
 	}
 	text, err := t.Tool.Execute(ctx, args)
-	return saigetypes.TextResult(text), err
+	return saigetypes.TextResult(text), explainRefusal(t.server, err)
+}
+
+// googleEnrollment matches the refusal Google's Workspace tool servers
+// (Gmail, Calendar, Drive, Docs, Sheets, Slides) answer every call with
+// while the Google Cloud project a deployment signs in through is not
+// enrolled in their preview. It is a setting of that project at Google.
+var googleEnrollment = regexp.MustCompile(`(?i)requires that your Google Cloud project .{0,40}enrolled in the Google Workspace`)
+
+// googleEnrollmentHelp says what to do about a googleEnrollment refusal, to
+// the model and to the person who reads the failed step.
+const googleEnrollmentHelp = "Google refused this tool because the Google Cloud project this workspace signs in to Google through is not enrolled in Google's Workspace preview for these tools. " +
+	"An administrator of the Google Cloud project must enroll it at Google; Humagen cannot change this, and trying again does not help. " +
+	"Do not call this account's tools again for this request. Tell the person, and ask them to pass this to their Google Cloud administrator."
+
+// googleToolServer reports whether server is one of Google's Workspace tool
+// servers: connected through a preset that signs in with the deployment's
+// Google application, at that preset's own host. A person's own server is
+// not, whatever it answers.
+func googleToolServer(server personctx.ToolServer) bool {
+	pr, ok := preset(server.OAuth)
+	if !ok || pr.client != GoogleClient {
+		return false
+	}
+	at, err := url.Parse(server.URL)
+	want, werr := url.Parse(pr.Endpoint)
+	return err == nil && werr == nil && at.Hostname() != "" && strings.EqualFold(at.Hostname(), want.Hostname())
+}
+
+// explainRefusal adds what to do to a refusal from one of Google's tool
+// servers that a person can act on, keeping the tool's own words and error.
+// Any other error, and any error from another server, is returned as it is.
+func explainRefusal(server personctx.ToolServer, err error) error {
+	if err != nil && googleToolServer(server) && googleEnrollment.MatchString(err.Error()) {
+		return fmt.Errorf("%s Google said: %w", googleEnrollmentHelp, err)
+	}
+	return err
 }
 
 var _ saigetypes.RichTool = (*personServerTool)(nil)

@@ -96,3 +96,14 @@ func TestBoundedSnapshotsAlwaysRoundtripIncludingEmptyWorkspaceOrigin(t *testing
 		t.Fatalf("accepted snapshot failed roundtrip: found=%t error=%v", found, err)
 	}
 }
+
+// The platform layer keeps a model from calling what it does not have: it
+// reads another session by an id it was given, never "current", and says
+// what it cannot do instead of guessing a tool's name.
+func TestPlatformTellsTheModelNotToGuess(t *testing.T) {
+	for _, want := range []string{"You already have this conversation", "Never guess a tool's name", "Settings > Connections"} {
+		if !strings.Contains(Platform, want) {
+			t.Errorf("the platform layer does not say %q", want)
+		}
+	}
+}

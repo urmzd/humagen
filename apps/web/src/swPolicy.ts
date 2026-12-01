@@ -141,3 +141,70 @@ export function precacheList(files: readonly string[], shell: ReadonlySet<string
 export function keeps(answer: { ok: boolean; type: string; contentType: string | null }): boolean {
   return answer.ok && answer.type === "basic" && !/^text\/html\b/i.test(answer.contentType ?? "");
 }
+
+/** The part of Cache Storage the worker's housekeeping uses. */
+export interface CacheStore {
+  keys(): Promise<string[]>;
+  delete(name: string): Promise<boolean>;
+  match(url: string): Promise<Response | undefined>;
+  open(name: string): Promise<{
+    put(url: string, res: Response): Promise<void>;
+    match(url: string): Promise<Response | undefined>;
+  }>;
+}
+
+/** The part of the worker's clients the housekeeping uses. */
+export interface OpenPages {
+  matchAll(options: { type: "window"; includeUncontrolled: boolean }): Promise<{ id: string }[]>;
+  get(id: string): Promise<unknown>;
+}
+
+/** Where the pages open when a version took over are listed. Not a version's cache. */
+const SWITCH = "humagen-switch";
+const SWITCH_PAGES = "/pages-open-at-switch";
+
+/** Versions kept for pages still open on them, besides the current one. */
+export const KEEP_OLDER = 2;
+
+/**
+ * A built file from whichever version kept it, newest first. A hashed name
+ * never changes, so an older page still running reads its own files after
+ * another tab took the new version; an unhashed one (the offline screen)
+ * comes from the newest copy.
+ */
+export async function fromAnyVersion(
+  store: CacheStore,
+  url: string,
+): Promise<Response | undefined> {
+  // Cache Storage lists caches in the order they were made.
+  const versions = (await store.keys()).filter((n) => n.startsWith(CACHE_PREFIX)).reverse();
+  for (const name of versions) {
+    const hit = await (await store.open(name)).match(url);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/** Lists the pages open as a version takes over: they may still read an older version's files. */
+export async function rememberOpen(store: CacheStore, pages: OpenPages): Promise<void> {
+  const open = await pages.matchAll({ type: "window", includeUncontrolled: true });
+  const list = await store.open(SWITCH);
+  await list.put(SWITCH_PAGES, new Response(JSON.stringify(open.map((p) => p.id))));
+}
+
+/**
+ * Deletes older versions' caches once no page open at the switch is left,
+ * and beyond the KEEP_OLDER newest at any time: a tab open through many
+ * deploys then reads its unread pages from the network, and updates when
+ * hidden or on a page move.
+ */
+export async function tidy(store: CacheStore, pages: OpenPages, version: string): Promise<void> {
+  const stale = staleCaches(await store.keys(), version);
+  const saved = await (await store.open(SWITCH)).match(SWITCH_PAGES);
+  const ids = saved ? ((await saved.json()) as string[]) : [];
+  let open = false;
+  for (const id of ids) if (await pages.get(id)) open = true;
+  const drop = open ? stale.slice(0, Math.max(0, stale.length - KEEP_OLDER)) : stale;
+  await Promise.all(drop.map((n) => store.delete(n)));
+  if (!open) await store.delete(SWITCH);
+}

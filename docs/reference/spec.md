@@ -1600,7 +1600,7 @@ events as the union too: each has a `type` and its `data` inline
 ### Since orchagent moved into saige
 
 orchagent has since been folded into saige. Humagen requires only
-`github.com/urmzd/saige` v0.45.0 and Go 1.26.11 or later, and a program built
+`github.com/urmzd/saige` v0.45.0 and Go 1.27.4 or later, and a program built
 on the `humagen` package drops `github.com/urmzd/orchagent` from its `go.mod`.
 `flow`, `durable` and `sandbox` keep their package paths under saige; a few
 packages moved into Humagen instead, and a few were not carried over. Stored

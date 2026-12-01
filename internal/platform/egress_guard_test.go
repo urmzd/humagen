@@ -340,6 +340,10 @@ func TestAPermissionRefusalIsSentOncePerMessageAndNeverAgain(t *testing.T) {
 			!strings.Contains(raised[0].Parts[0].Failure.Error, "403 Forbidden: Resource not accessible by integration") {
 			t.Fatalf("people were not told once: %+v", raised)
 		}
+		// What people are told of is the reply, not the reaction.
+		if failure := raised[0].Parts[0].Failure.Error; !strings.Contains(failure, "/issues/42/comments") || strings.Contains(failure, "/reactions") {
+			t.Fatalf("people were told of the reaction, not the reply: %s", failure)
+		}
 
 		// The log says what was refused, once per message, in GitHub's words,
 		// and nothing retried or gave up around it.
@@ -640,4 +644,174 @@ func TestASlackRefusalIsSentOnceAndNeverAgain(t *testing.T) {
 			t.Fatalf("people were told %d times, want 1", len(raised))
 		}
 	})
+}
+
+// The incident: an installation without the Issues permission. Every reaction
+// is refused, and the replies are accepted. A reaction acknowledges a run; it
+// is not its reply. So each refused reaction is sent once and stopped, every
+// reply is still written, nobody is told a reply was refused, the client's
+// writes are never paused, and the client's health names the permission to
+// add. A reply whose own write fails for a passing reason is still retried
+// until it lands.
+func TestARefusedReactionDoesNotStopTheReply(t *testing.T) {
+	reactionDenied := `{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest/reactions/reactions#create-reaction-for-an-issue","status":"403"}`
+	fake := newFakeProvider(t)
+	clock := &testClock{at: time.Unix(1_800_000_000, 0)}
+	var mu sync.Mutex
+	failedOnce := false
+	fake.answer(func(r *http.Request) (int, map[string]string, string) {
+		if strings.HasSuffix(r.URL.Path, "/reactions") {
+			return http.StatusForbidden, nil, reactionDenied
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !failedOnce {
+			failedOnce = true
+			return http.StatusBadGateway, nil, `{"message":"Server Error"}`
+		}
+		return 0, nil, ""
+	})
+	logs := &logBuffer{}
+	p := guardedPlatform(t, Backends{State: state.NewMemory()}, fake, clock, logs)
+	c := githubClient(true)
+	c.Name = "GitHub"
+	created, err := p.Clients.Create("t", c, clients.DefaultCaps(), clock.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// More runs than the circuit's threshold, so a reaction that counted
+	// against the client would pause its replies.
+	runIDs := []string{"r1", "r2", "r3", "r4", "r5", "r6", "r7"}
+	st := seatOf(t, p, created, githubTarget, runIDs...)
+	for _, run := range runIDs {
+		deliverAll(t, st, githubTarget, runEvents(run, githubTarget))
+	}
+	for range 60 {
+		clock.advance(time.Second)
+		flushTimes(t, st, 1)
+	}
+	if comments := fake.count(createComment); comments != len(runIDs)+1 {
+		t.Fatalf("%d comment creates, want one per run and the one that failed (%d)", comments, len(runIDs)+1)
+	}
+	if reactions := fake.count(addReaction); reactions != len(runIDs) {
+		t.Fatalf("%d reaction creates, want one per run (%d)", reactions, len(runIDs))
+	}
+	if raised := p.Inbox.OpenOf("t", inbox.KindFailure); len(raised) != 0 {
+		t.Fatalf("people were told a reply was refused: %+v", raised[0].Parts[0].Failure)
+	}
+	if opened := logs.lines("egress: circuit open"); len(opened) != 0 {
+		t.Fatalf("refused reactions opened the client's circuit:\n%s", strings.Join(opened, "\n"))
+	}
+	for _, run := range runIDs {
+		failures := p.DeliveryFailures("t", run)
+		if len(failures) != 1 || !strings.HasSuffix(failures[0].Path, "/reactions") {
+			t.Fatalf("run %s: stopped deliveries %+v, want its reaction alone", run, failures)
+		}
+	}
+	h := st.guard.Health()
+	if h.Healthy || h.State != "partly_refused" {
+		t.Fatalf("health: %+v", h)
+	}
+	who := auth.Principal{Tenant: "t", Subject: "owner", Kind: auth.User, Roles: []auth.Role{auth.Admin}}
+	kept, err := p.lastConnectionHealth(who, created.ID, true)
+	if err != nil || kept == nil || kept.Healthy || !strings.Contains(kept.Message, `"Issues" repository permission`) ||
+		!strings.Contains(kept.Message, "Resource not accessible by integration") || !strings.Contains(kept.Message, "Replies are still sent") {
+		t.Fatalf("the client's health does not name the permission to add: %+v, %v", kept, err)
+	}
+	if refused := logs.lines("egress: write refused", "kind=reactions", "level=WARN"); len(refused) != len(runIDs) {
+		t.Fatalf("the log does not name each refused reaction once as a warning:\n%s", strings.Join(logs.lines("egress:"), "\n"))
+	}
+}
+
+// A reaction acknowledges a run and a check run shows its status. A comment,
+// a review and a Slack message are the reply.
+func TestEachMessageHasItsRole(t *testing.T) {
+	for scope, role := range map[string]egressguard.Role{
+		"reactions:t:app": egressguard.Acknowledgement, "checks:t:app": egressguard.Status,
+		"comments:t:app": egressguard.Reply, "reviews:t:app": egressguard.Reply, "t:app": egressguard.Reply,
+	} {
+		if got := deliveryRole(deliverystate.Key{Scope: scope}); got != role {
+			t.Fatalf("%s: role %v, want %v", scope, got, role)
+		}
+	}
+}
+
+// A refused check run is told once as a check run, apart from the run's
+// reply: a refusal of one does not hide a refusal of the other.
+func TestARefusedCheckRunIsToldAsACheckRun(t *testing.T) {
+	clock := &testClock{at: time.Unix(1_800_000_000, 0)}
+	p := guardedPlatform(t, Backends{}, newFakeProvider(t), clock)
+	c := githubClient(false)
+	refused := egressguard.Refusal{Class: egressguard.Permanent, Provider: "github", Method: http.MethodPost, Path: "/repos/org/repo/check-runs", Status: 403, Message: "Resource not accessible by integration"}
+	check := deliverystate.Key{Tenant: "t", Scope: "checks:t:app", Run: "run", Channel: githubTarget.String(), Target: githubTarget.String()}
+	reply := check
+	reply.Scope = "comments:t:app"
+	for _, k := range []deliverystate.Key{check, check, reply} {
+		if err := p.deliveryStopped(c, k, refused); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raised := p.Inbox.OpenOf("t", inbox.KindFailure)
+	if len(raised) != 2 {
+		t.Fatalf("%d messages, want one for the check run and one for the reply", len(raised))
+	}
+	subjects := raised[0].Subject + " | " + raised[1].Subject
+	if !strings.Contains(subjects, "check run") || !strings.Contains(subjects, "a reply") {
+		t.Fatalf("subjects: %s", subjects)
+	}
+}
+
+// The client's health is kept in the state store, where every process and a
+// restarted one read it. A refused reaction kept there is cleared when a later
+// process has a reaction accepted.
+func TestAnAcceptedReactionClearsAKeptRefusalAfterARestart(t *testing.T) {
+	fake := newFakeProvider(t)
+	clock := &testClock{at: time.Unix(1_800_000_000, 0)}
+	fake.answer(func(r *http.Request) (int, map[string]string, string) {
+		if strings.HasSuffix(r.URL.Path, "/reactions") {
+			return http.StatusForbidden, nil, permissionDenied
+		}
+		return 0, nil, ""
+	})
+	b := Backends{State: state.NewMemory(), DeliveryState: deliverystate.NewMemory()}
+	p := guardedPlatform(t, b, fake, clock)
+	c := githubClient(true)
+	c.Name = "GitHub"
+	created, err := p.Clients.Create("t", c, clients.DefaultCaps(), clock.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := auth.Principal{Tenant: "t", Subject: "owner", Kind: auth.User, Roles: []auth.Role{auth.Admin}}
+	deliverAll(t, seatOf(t, p, created, githubTarget, "run"), githubTarget, runEvents("run", githubTarget))
+	if kept, err := p.lastConnectionHealth(who, created.ID, true); err != nil || kept == nil || kept.Healthy {
+		t.Fatalf("health after a refused reaction: %+v, %v", kept, err)
+	}
+
+	// A restart, on the same stores, with the permission granted.
+	fake.answer(nil)
+	clock.advance(time.Minute)
+	restarted := guardedPlatform(t, b, fake, clock)
+	deliverAll(t, seatOf(t, restarted, created, githubTarget, "next"), githubTarget, runEvents("next", githubTarget))
+	if kept, err := restarted.lastConnectionHealth(who, created.ID, true); err != nil || kept == nil || !kept.Healthy {
+		t.Fatalf("health after an accepted reaction in a new process: %+v, %v", kept, err)
+	}
+}
+
+// A client whose writes were never refused keeps no health of its own: an
+// accepted reaction says nothing where nothing was kept.
+func TestAnAcceptedReactionKeepsNoHealthWhereNoneWasKept(t *testing.T) {
+	fake := newFakeProvider(t)
+	clock := &testClock{at: time.Unix(1_800_000_000, 0)}
+	p := guardedPlatform(t, Backends{State: state.NewMemory()}, fake, clock)
+	c := githubClient(true)
+	c.Name = "GitHub"
+	created, err := p.Clients.Create("t", c, clients.DefaultCaps(), clock.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	deliverAll(t, seatOf(t, p, created, githubTarget, "run"), githubTarget, runEvents("run", githubTarget))
+	who := auth.Principal{Tenant: "t", Subject: "owner", Kind: auth.User, Roles: []auth.Role{auth.Admin}}
+	if kept, err := p.lastConnectionHealth(who, created.ID, true); err != nil || kept != nil {
+		t.Fatalf("health kept for a client never refused: %+v, %v", kept, err)
+	}
 }

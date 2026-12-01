@@ -89,7 +89,25 @@ type SystemTool struct {
 	// Run builds the tool for one turn of a run: what a tool offered to
 	// runs is, bound to the run's request.
 	Run func(t *ToolTurn) (saigetypes.Tool, error)
+	// Offered reports whether a turn is offered the tool at all, for a tool
+	// that works only for some people or in some places. A refusal is a
+	// notOffered: the tool is left out of the turn and the model is told
+	// why, so it does not call a tool that would refuse it. Nil offers the
+	// tool to every turn whose agent names it. A call is checked again.
+	Offered func(t *ToolTurn) error
 }
+
+// notOffered is a run tool a turn is not offered, with a note the model is
+// told beside its name (native.ModelNote). The note is written for the
+// model: what the person can do instead, the same every turn in one place.
+type notOffered struct {
+	err  error
+	note string
+}
+
+func (e *notOffered) Error() string     { return e.err.Error() }
+func (e *notOffered) Unwrap() error     { return e.err }
+func (e *notOffered) ModelNote() string { return e.note }
 
 // key is the tool's place in the registry.
 func (t SystemTool) key() string {
