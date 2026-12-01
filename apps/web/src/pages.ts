@@ -35,6 +35,11 @@ export const AgentDetail = lazyPage(
   () => import("./AgentDetail.tsx"),
   (m) => m.AgentDetail,
 );
+export const AlertsPage = lazyPage(
+  () => import("./AlertsPage.tsx"),
+  (m) => m.AlertsPage,
+  { title: () => defaultCopy.attention.table.label },
+);
 export const AgentNetwork = lazyPage(
   () => import("./AgentNetwork.tsx"),
   (m) => m.AgentNetwork,
@@ -265,6 +270,8 @@ function viewsOf(route: Route): Preloads {
       return [AgentBuilderStart];
     case "agent-create":
       return [AgentCreate];
+    case "alerts":
+      return [AlertsPage];
     case "automations":
       return [Automations];
     case "schedules":

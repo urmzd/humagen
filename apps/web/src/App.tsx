@@ -40,6 +40,7 @@ import {
   AgentOperations,
   AgentStore,
   Agents,
+  AlertsPage,
   Assignments,
   Audit,
   Automations,
@@ -87,7 +88,7 @@ import {
   useRoute,
 } from "./route.ts";
 import { reflects } from "./runsRead.ts";
-import { AlertsPage, HomeStarted, SessionsPage, useSessionAttention } from "./SessionCenter.tsx";
+import { HomeStarted, SessionsPage, useSessionAttention } from "./SessionCenter.tsx";
 import { DrawerButton, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
 import { DRAWER_BELOW, SIDEBAR_KEY, sidebarStartsOpen } from "./sidebarState.ts";
 import { syncThemeColor } from "./standalone.ts";

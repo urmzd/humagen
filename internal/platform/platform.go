@@ -595,6 +595,9 @@ type Platform struct {
 	admission sync.Mutex
 	// titling counts the session titles being generated (nameSession).
 	titling sync.WaitGroup
+	// triaging counts the triage agents being asked about alerts
+	// (alertRaised).
+	triaging sync.WaitGroup
 
 	// calls serializes Call, so two calls from one run cannot both pass a
 	// fan-out or budget check that only one of them fits under.
@@ -694,6 +697,8 @@ func New(cfg Config) (*Platform, error) {
 	if err := p.openStores(cfg); err != nil {
 		return nil, err
 	}
+	// Every alert is labelled as it opens (alert_triage.go).
+	p.Alerts.OnRaise(p.alertRaised)
 	if err := p.declareConnectors(cfg.Connectors); err != nil {
 		return nil, err
 	}

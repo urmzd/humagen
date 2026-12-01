@@ -569,6 +569,9 @@ func applyWorkspace(ctx context.Context, p *platform.Platform, doc spec.Platform
 	if w.MemoryAgent != nil {
 		s.MemoryAgent = *w.MemoryAgent
 	}
+	if w.TriageAgent != nil {
+		s.TriageAgent = *w.TriageAgent
+	}
 	if h := w.History; h != nil {
 		if h.Mode != "" {
 			s.History = platform.History(h.Mode)

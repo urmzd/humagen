@@ -3583,6 +3583,30 @@ export const defaultCopy = {
     snoozeSelected: "Snooze Selected for 1 Hour",
     doneWhen: (condition: string) => `Done when: ${condition}`,
     updated: (n: number) => `Updated ${n} ${n === 1 ? "alert" : "alerts"}.`,
+    /**
+     * What the rules, or the workspace's triage agent, suggest about an alert:
+     * shown on its row and opened under it. A suggestion only; it settles nothing.
+     */
+    triage: {
+      label: "Suggested triage",
+      show: (title: string) => `Show suggested triage for ${title}`,
+      severity: { info: "Info", warning: "Warning", critical: "Critical" } as Record<
+        "info" | "warning" | "critical",
+        string
+      >,
+      by: (agent?: string) => (agent ? `Suggested by ${agent}` : "Suggested by the rules"),
+      pending: (agent: string) =>
+        `${agent} is looking at it. The rules' suggestion shows until then.`,
+      cause: "Probable cause",
+      next: "Next step",
+      related: "Related alerts",
+      suggestion: "A suggestion only. Nothing on the alert was changed.",
+      /** The workspace setting that chooses the triage agent. */
+      setting: "Triage agent",
+      settingDescription:
+        "When an alert opens, this agent is asked for a probable cause, a severity, a next step and related alerts. It only suggests: it never resolves or changes an alert. With none, the rules suggest them.",
+      none: "None, the rules suggest",
+    },
   },
   /** A text file attached to a message, shown as a card that opens it. */
   attachedDocument: {

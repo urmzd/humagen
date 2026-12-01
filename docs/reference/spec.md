@@ -712,6 +712,7 @@ spec:
     person_credentials: {values: false}   # true lets people store a tool credential's value with humagen
     release_notes: true     # each release's breaking changes and features, posted once in the workspace's inbox from humagen
     inbox_retention: 180d   # how long the inbox keeps what was settled for everyone. Left out: 90d. At least 7d
+    triage_agent: humagen-analyst   # labels each alert as it opens, a suggestion only. Empty: the rules label alerts alone
 
   models:                   # each a slot: anthropic | openai | google | groq
     - name: anthropic       # what an agent names as its provider
@@ -1524,6 +1525,36 @@ Once a withdrawn announcement is dropped, a reply under its Slack post
 starts a thread as any other in the channel, and a thread started from it
 no longer shows it. The log lines each inbox decision writes
 (`platform: inbox`) are the operator's, and retention does not touch them.
+
+### Alert triage
+
+Every alert is labelled as it opens: a probable cause, a suggested
+severity (`info`, `warning` or `critical`), one next step and at most five
+recent alerts that look related (`triage` on the alert in the API). It is a
+suggestion. Writing it changes nothing else on the alert, and nothing
+resolves, snoozes or reopens an alert but a person.
+
+By default the rules label it, a pure function of the alert, the error of
+the run that raised it and the alerts of the last 7 days: the same on every
+process, with no model and no cost. A run error names its likely cause (a
+time limit, a provider's rate limit, a refused credential, a spend limit, a
+tool), and three related alerts raise a warning to critical.
+
+`workspace.triage_agent` names an agent that is asked as well. Left out, the
+console decides (Settings, Workspace, Triage agent); empty, the rules label
+alerts alone. The agent is asked once per alert in a housekeeping run of its
+own, metered and counted under every limit like any run, and it is sent the
+alert, the run's error, the checks and tools that failed, and the related
+alerts by what raised them. It is never sent the run's question or answer,
+nor a related alert's words. It answers with one JSON object (`cause`,
+`severity`, `next_step`, `related`), which replaces the rules' suggestion;
+while it works the rules' suggestion shows, marked pending, and an answer
+that fails or cannot be read leaves the rules' suggestion with a note. The
+run acts for nobody, so the alert tools refuse it even when its agent holds
+them. An alert raised by a housekeeping run, the triage agent's own failure
+among them, is labelled by the rules alone. A reader is shown only the
+related alerts they may read, and an agent that lives in a project is asked
+only about alerts there and below.
 
 ## Which level a knob lives at
 

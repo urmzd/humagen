@@ -245,6 +245,9 @@ func (p *Platform) ScoreOnline(run runs.Run) error { return p.scoreOnline(run) }
 // dropped.
 func (p *Platform) WaitTitles() { p.titling.Wait() }
 
+// WaitTriage waits for the triage agents being asked about alerts.
+func (p *Platform) WaitTriage() { p.triaging.Wait() }
+
 // CleanTitle is cleanTitle, for tests.
 func CleanTitle(answer string) string { return cleanTitle(answer) }
 

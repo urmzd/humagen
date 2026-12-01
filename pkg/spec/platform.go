@@ -55,6 +55,9 @@ type Workspace struct {
 	History     *History `json:"history,omitempty"`
 	TitleAgent  *string  `json:"title_agent,omitempty"`
 	MemoryAgent *string  `json:"memory_agent,omitempty"`
+	// TriageAgent labels each alert as it opens, as a suggestion only. Left
+	// out, the console decides; empty, the rules label alerts alone.
+	TriageAgent *string `json:"triage_agent,omitempty"`
 	// Instructions are the workspace's own, the root project's: sent first
 	// to every agent answering anywhere in it. Set here, the console cannot
 	// change them.

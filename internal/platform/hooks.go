@@ -445,10 +445,14 @@ func hookMeta(hook, target string, extra ...map[string]string) map[string]string
 // can read and remove.
 func (p *Platform) fileHook(run runs.Run) error {
 	meta := wire.Meta(run.Tag())
-	if meta[metaHook] == hookApproval {
+	switch meta[metaHook] {
+	case hookApproval:
 		// An approval run that failed still says so: its question is left
 		// for a person, and the hand-off is audited.
 		return p.fileApproval(context.Background(), run)
+	case hookTriage:
+		// A triage run that failed leaves the rules' suggestion, with a note.
+		return p.fileTriage(run)
 	}
 	if run.Status != runs.Completed {
 		return nil

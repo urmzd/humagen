@@ -1,0 +1,283 @@
+package alerts
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/urmzd/humagen/pkg/state"
+)
+
+// Triage is a suggestion about an alert: its probable cause, how severe it
+// looks, what to check next, and the alerts that look related. It is never a
+// decision. Writing it changes nothing else on the alert: not its state, its
+// priority, its severity or who it is for. Only a person resolves, snoozes or
+// reopens an alert.
+//
+// Every alert that opens is labelled by the rules first (Suggest), a pure
+// function of the alert and the alerts before it. A workspace that chose a
+// triage agent then asks it too, and its suggestion replaces the rules' when
+// it answers in the expected shape. Until then the rules' suggestion shows,
+// marked Pending.
+type Triage struct {
+	// Source is who suggested it: the rules, or the workspace's triage agent.
+	Source TriageSource `json:"source"`
+	// Agent is the triage agent asked, when one was.
+	Agent string `json:"agent,omitempty"`
+	// Pending says the triage agent was asked and has not answered yet.
+	Pending bool `json:"pending,omitempty"`
+	// Run is the triage agent's run, when one was started.
+	Run string `json:"run,omitempty"`
+	// Cause is the probable cause, in a sentence or two.
+	Cause string `json:"cause"`
+	// Severity is how severe the alert looks. It does not change the
+	// alert's own severity or priority.
+	Severity TriageSeverity `json:"severity"`
+	// NextStep is one suggested thing to check or do.
+	NextStep string `json:"next_step"`
+	// Related are recent alerts that look like the same problem, newest
+	// first. A reader is shown only those they may read.
+	Related []TriageRef `json:"related,omitempty"`
+	// Note says why the agent's suggestion is not the one shown, when it is
+	// not.
+	Note string    `json:"note,omitempty"`
+	At   time.Time `json:"at"`
+}
+
+// TriageSource is who suggested a triage.
+type TriageSource string
+
+const (
+	TriageRules TriageSource = "rules"
+	TriageAgent TriageSource = "agent"
+)
+
+// TriageSeverity is how severe a triage says an alert looks.
+type TriageSeverity string
+
+const (
+	SuggestInfo     TriageSeverity = "info"
+	SuggestWarning  TriageSeverity = "warning"
+	SuggestCritical TriageSeverity = "critical"
+)
+
+// TriageRef names a related alert.
+type TriageRef struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// Bounds on a triage.
+const (
+	// MaxTriageText bounds the cause, the next step and the note, in bytes.
+	MaxTriageText = 400
+	// MaxRelated is how many related alerts a triage names.
+	MaxRelated = 5
+	// RelatedWindow is how far back related alerts are looked for.
+	RelatedWindow = 7 * 24 * time.Hour
+	// repeats is how many related alerts make a warning look critical.
+	repeats = 3
+)
+
+func (t Triage) validate() error {
+	switch {
+	case t.Source != TriageRules && t.Source != TriageAgent:
+		return fmt.Errorf("%w: a triage comes from the rules or an agent", ErrInvalid)
+	case t.Source == TriageAgent && t.Agent == "":
+		return fmt.Errorf("%w: an agent's triage names the agent", ErrInvalid)
+	case t.Severity != SuggestInfo && t.Severity != SuggestWarning && t.Severity != SuggestCritical:
+		return fmt.Errorf("%w: a triage severity is info, warning or critical", ErrInvalid)
+	case strings.TrimSpace(t.Cause) == "" || strings.TrimSpace(t.NextStep) == "":
+		return fmt.Errorf("%w: a triage names a cause and a next step", ErrInvalid)
+	case len(t.Cause) > MaxTriageText || len(t.NextStep) > MaxTriageText || len(t.Note) > MaxTriageText:
+		return fmt.Errorf("%w: a triage's words are at most %d characters each", ErrInvalid, MaxTriageText)
+	case len(t.Related) > MaxRelated:
+		return fmt.Errorf("%w: a triage names at most %d related alerts", ErrInvalid, MaxRelated)
+	case t.At.IsZero():
+		return fmt.Errorf("%w: a triage has a time", ErrInvalid)
+	}
+	return nil
+}
+
+// UpdateTriage changes an alert's triage and nothing else, by compare and
+// set: fn sees the triage as it stands (nil when it has none) and returns the
+// next one, or false to leave it. It returns the alert as it then is.
+func (e *Engine) UpdateTriage(tenant, id string, fn func(cur *Triage) (Triage, bool)) (Alert, error) {
+	var out Alert
+	_, err := e.kept.Update(tenant, alertKey(id), func(s stored, exists bool) (stored, error) {
+		if !exists || s.Alert == nil || s.Alert.ID != id {
+			return s, fmt.Errorf("%w: alert %q", ErrNotFound, id)
+		}
+		a := *s.Alert
+		var cur *Triage
+		if a.Triage != nil {
+			c := *a.Triage
+			c.Related = slices.Clone(c.Related)
+			cur = &c
+		}
+		next, change := fn(cur)
+		if !change {
+			out = a.alert()
+			return s, state.ErrUnchanged
+		}
+		if err := next.validate(); err != nil {
+			return s, err
+		}
+		next.Related = slices.Clone(next.Related)
+		a.Triage = &next
+		s.Alert = &a
+		out = a.alert()
+		return s, nil
+	})
+	return out, wrap(err)
+}
+
+// OnRaise names a function told of every alert once it is kept: raised by a
+// rule, by the platform, by an agent or by a session's lifecycle. A retry
+// that raises nothing new tells it nothing. It is called after the write, in
+// the raiser's goroutine, so it must not block: anything slow it starts runs
+// on its own.
+func (e *Engine) OnRaise(fn func(tenant string, a Alert)) {
+	e.onRaise.Store(&fn)
+}
+
+// raised tells the watcher of the alerts just kept.
+func (e *Engine) raised(tenant string, raised []Alert) {
+	fn := e.onRaise.Load()
+	if fn == nil || *fn == nil {
+		return
+	}
+	for _, a := range raised {
+		(*fn)(tenant, a)
+	}
+}
+
+// Related are the alerts in all that look like the same problem as a: raised
+// from the same run, or by the same rule (or the same platform key) about the
+// same agent, within RelatedWindow before it. Newest first, at most
+// MaxRelated.
+func Related(a Alert, all []Alert) []TriageRef {
+	var found []Alert
+	for _, b := range all {
+		if b.ID == a.ID || b.At.After(a.At) || a.At.Sub(b.At) > RelatedWindow {
+			continue
+		}
+		sameRun := a.RunID != "" && b.RunID == a.RunID
+		sameRule := a.Rule != "" && b.Rule == a.Rule && b.Agent == a.Agent
+		sameSource := a.Rule == "" && b.Rule == "" && a.Kind == b.Kind && a.Agent != "" && b.Agent == a.Agent
+		if sameRun || sameRule || sameSource {
+			found = append(found, b)
+		}
+	}
+	slices.SortStableFunc(found, func(x, y Alert) int { return y.At.Compare(x.At) })
+	out := make([]TriageRef, 0, min(len(found), MaxRelated))
+	for _, b := range found {
+		if len(out) == MaxRelated {
+			break
+		}
+		out = append(out, TriageRef{ID: b.ID, Title: clipText(b.Title, 200)})
+	}
+	return out
+}
+
+// Suggest is the rules' triage of an alert: a pure function of it, of the
+// error of the run that raised it (runError, "" when there is none), and of
+// the alerts kept before it. It is what an alert shows when the workspace
+// chose no triage agent, and while the one it chose works.
+func Suggest(a Alert, runError string, all []Alert) Triage {
+	related := Related(a, all)
+	t := Triage{Source: TriageRules, Severity: SuggestWarning, Related: related, At: a.At}
+	switch {
+	case a.Severity == Critical || a.Priority == Urgent:
+		t.Severity = SuggestCritical
+	case a.Priority == Low:
+		t.Severity = SuggestInfo
+	}
+	who := a.Agent
+	if who == "" {
+		who = "The agent"
+	}
+	switch a.Kind {
+	case RunFailed:
+		t.Cause, t.NextStep = failureCause(who, runError)
+	case FailureRate:
+		t.Cause = "Several runs failed in the rule's window, so the problem is likely shared: a model provider, a credential or a tool they all use."
+		t.NextStep = "Open two of the failed runs and compare their errors."
+	case SlowRun:
+		t.Cause = "The run took longer than the rule allows: a slow model, a long tool call or many steps."
+		t.NextStep = "Open the run's trace and find the step that took longest."
+	case EvalBelow:
+		t.Cause = "An eval suite passed fewer cases than the rule expects, so a recent change to the agent, its model or its instructions may have made it worse."
+		t.NextStep = "Compare the failed cases with the last run that passed."
+	case Spend:
+		t.Cause = "Runs in scope spent more than the rule's threshold in its window."
+		t.NextStep = "Check which agent or conversation spent the most in Usage."
+	case Budget:
+		t.Cause = "A spend or run limit is close or was reached, so runs in its scope may be refused."
+		t.NextStep = "Check the limit in Settings, Limits, and raise it or wait for its period to reset."
+	default:
+		t.Cause = firstSentence(a.Body)
+		switch {
+		case t.Cause != "":
+		case a.Agent != "":
+			t.Cause = "Raised by " + a.Agent + " for a person to act on."
+		default:
+			t.Cause = "Raised for a person to act on."
+		}
+		t.NextStep = "Open the session the alert sits on and do what it asks."
+	}
+	if n := len(related); n >= repeats {
+		t.Cause = clipText(fmt.Sprintf("%s It happened %d times before in the last 7 days.", t.Cause, n), MaxTriageText)
+		if t.Severity == SuggestWarning {
+			t.Severity = SuggestCritical
+		}
+	}
+	t.Cause, t.NextStep = clipText(t.Cause, MaxTriageText), clipText(t.NextStep, MaxTriageText)
+	return t
+}
+
+// failureCause names what a run's error most likely means, and what to
+// check, from its words alone.
+func failureCause(who, runError string) (string, string) {
+	e := strings.ToLower(runError)
+	has := func(words ...string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(e, w) })
+	}
+	switch {
+	case has("deadline exceeded", "timeout", "timed out"):
+		return who + " reached a time limit before it answered.", "Open the run's trace and find the step that was still working when it stopped."
+	case has("429", "rate limit", "too many requests", "overloaded"):
+		return "The model provider refused requests at its rate limit.", "Check the provider's limits, or add a fallback model to the agent's model policy."
+	case has("401", "403", "api key", "api-key", "unauthorized", "forbidden", "credential"):
+		return "A credential was refused: a model provider's key or a connection's token.", "Check the key in Settings, Model providers, or reconnect the connection."
+	case has("402", "spend limit", "budget", "over its limit"):
+		return "A spend limit refused the run.", "Check the limit in Settings, Limits."
+	case has("tool"):
+		return who + " failed in a tool call.", "Open the run's trace and read the failing tool's error."
+	case strings.TrimSpace(runError) != "":
+		return clipText(who+" failed: "+firstSentence(runError), MaxTriageText), "Open the run and read its error and the steps before it."
+	}
+	return who + " failed.", "Open the run and read its error and the steps before it."
+}
+
+// firstSentence is text's first line, its first sentence, on one line.
+func firstSentence(s string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	line = strings.Join(strings.Fields(line), " ")
+	if i := strings.Index(line, ". "); i > 0 {
+		line = line[:i+1]
+	}
+	return clipText(line, 300)
+}
+
+// clipText shortens text to a limit in bytes, on a rune boundary.
+func clipText(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	for limit > 0 && s[limit]&0xC0 == 0x80 {
+		limit--
+	}
+	return strings.TrimSpace(s[:limit])
+}
