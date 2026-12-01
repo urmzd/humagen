@@ -286,6 +286,7 @@ func (s *Server) Handler() http.Handler {
 	s.corpusRoutes(mux)
 	s.preferenceRoutes(mux)
 	s.markRoutes(mux)
+	s.vitalRoutes(mux)
 	s.projectRoutes(mux)
 	s.peopleRoutes(mux)
 	s.voiceRoutes(mux)
@@ -381,7 +382,9 @@ func (s *Server) authed(perm auth.Permission, h handler) http.HandlerFunc {
 		r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 		// A route registered for GET also answers HEAD, and both are reads.
 		read := strings.HasPrefix(r.Pattern, http.MethodGet+" ")
-		if !read {
+		// A browser's report of itself changes nothing a person keeps, and
+		// one comes with every screen: it is counted, not logged.
+		if !read && r.Pattern != vitalsPattern {
 			s.Log.Info("httpapi: change", "subject", who.Subject, "kind", who.Kind, "tenant", who.Tenant,
 				"method", r.Method, "path", r.URL.Path)
 		}

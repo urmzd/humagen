@@ -1,8 +1,9 @@
 # Metrics
 
-A Humagen process counts what it does and how long each thing takes. This
-page names every metric, says how to read them, and gives the queries that
-answer "why is the console slow".
+A Humagen process counts what it does and how long each thing takes, and
+each console tab tells it what the browser measured. This page names every
+metric, says how to read them, and gives the queries that answer "why is the
+console slow".
 
 ## Three places to read
 
@@ -83,7 +84,64 @@ statement) takes at most 256 values. Later ones are counted under `other`.
 The process also reports the Go runtime (`go_*`) and itself (`process_*`):
 goroutines, heap, garbage collection pauses, CPU seconds and open files.
 
+## The browser
+
+The console measures itself in each tab and tells the server
+(`POST /api/vitals`). One report covers one page a tab showed. It leaves
+when a change of screen begins, when the tab is hidden, and once a minute while a
+page stays on view. It is a beacon, so it never holds a screen up.
+
+`page` is the name of the console page's route (`new` for Home, `sessions`,
+`conversation`),
+never its address. No person and no tenant is in these metrics.
+
+| Metric | Type | Labels | Meaning |
+|--------|------|--------|---------|
+| `humagen_web_load_seconds` | histogram | `page`, `mark` | A load of the console. `mark` is `ttfb` (the document's first byte) or `lcp` (largest contentful paint) |
+| `humagen_web_layout_shift` | histogram | `page` | Cumulative layout shift while the page was on view. No unit |
+| `humagen_web_screen_change_seconds` | histogram | `page` | A press that changes the screen, to the first frame of the next screen. `page` is the one arrived at |
+| `humagen_web_interactions_total` | counter | `page` | Presses, clicks and keys |
+| `humagen_web_slow_interaction_seconds` | histogram | `page` | A press, click or key to its next frame, for those of 40 ms or more |
+| `humagen_web_long_tasks_total` | counter | `page` | Tasks that held the main thread for 50 ms or more |
+| `humagen_web_long_task_seconds_total` | counter | `page` | Their time |
+| `humagen_web_api_requests_total` | counter | | API requests as browsers counted them |
+| `humagen_web_api_seconds_total` | counter | | Their time to the first byte as browsers saw it |
+| `humagen_web_api_server_seconds_total` | counter | | The server's part of that, from `Server-Timing` |
+| `humagen_web_reports_total` | counter | | Reports taken |
+
+A browser is not trusted. A report that names no page is refused, a value
+past its bound is cut to the bound, and a report holds at most 50 slow
+interactions.
+
 ## Queries
+
+How long a change of screen holds the screen, by the page arrived at:
+
+```promql
+histogram_quantile(0.75,
+  sum by (page, le) (rate(humagen_web_screen_change_seconds_bucket[30m])))
+```
+
+The share of presses that took 200 ms or more to show:
+
+```promql
+1 - (sum(rate(humagen_web_slow_interaction_seconds_bucket{le="0.2"}[30m]))
+  + sum(rate(humagen_web_interactions_total[30m])) - sum(rate(humagen_web_slow_interaction_seconds_count[30m])))
+  / sum(rate(humagen_web_interactions_total[30m]))
+```
+
+The network's share of the time browsers wait on the API. Near 1, the
+server is fast and the way to it is slow:
+
+```promql
+1 - rate(humagen_web_api_server_seconds_total[30m]) / rate(humagen_web_api_seconds_total[30m])
+```
+
+API requests for each page shown. A page should need a handful:
+
+```promql
+rate(humagen_web_api_requests_total[30m]) / rate(humagen_web_reports_total[30m])
+```
 
 The slowest routes, by 95th percentile over five minutes:
 

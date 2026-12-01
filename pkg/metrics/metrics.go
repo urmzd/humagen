@@ -1,7 +1,8 @@
 // Package metrics counts what a server does and how long it takes: HTTP
-// requests by route, SQL statements by table, and the database connection
-// pool. A Set holds the counts and serves them in the Prometheus text format
-// (docs/reference/metrics.md names each one).
+// requests by route, SQL statements by table, the database connection pool,
+// and what browsers report of the console (Vitals). A Set holds the counts
+// and serves them in the Prometheus text format (docs/reference/metrics.md
+// names each one).
 //
 // A nil *Set counts nothing: every method on it is safe and does no work, so
 // a server built without one behaves as it did.
@@ -45,6 +46,7 @@ type Set struct {
 	stmtFails *prometheus.CounterVec
 
 	namespaces bounded
+	web        *web
 }
 
 // New returns a Set that also reports the Go runtime and the process.
@@ -96,6 +98,7 @@ func New() *Set {
 		s.requests, s.duration, s.sent, s.inFlight, s.streams, s.slow,
 		s.stmts, s.stmtTime, s.stmtFails,
 	)
+	s.web = newWeb(s.reg)
 	return s
 }
 
