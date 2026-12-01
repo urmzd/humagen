@@ -162,6 +162,7 @@ func loadFiles(ctx context.Context, o Options, paths []string, keys credref.Reso
 	set("addr", sp.Server.Addr)
 	set("public-url", declaredPublicURL)
 	set("webhook-addr", sp.Server.WebhookAddr)
+	set("metrics-addr", sp.Server.MetricsAddr)
 	set("drain-grace", sp.Server.DrainGrace)
 	set("shutdown-timeout", sp.Server.ShutdownTimeout)
 	set("role", sp.Server.Role)
