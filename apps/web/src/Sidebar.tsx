@@ -72,7 +72,15 @@ import {
   sidebarCap,
   storedSidebarWidth,
 } from "./sidebarState.ts";
-import { AgentMark, type Flash, FlashNote, Popover, SkeletonRows, useFlash } from "./ui.tsx";
+import {
+  AgentMark,
+  dropPointerFocus,
+  type Flash,
+  FlashNote,
+  Popover,
+  SkeletonRows,
+  useFlash,
+} from "./ui.tsx";
 import { workspaceHub } from "./workspace-navigation.ts";
 
 /** A link to a view. A plain click opens it in place; a modified one, in a new tab. */
@@ -99,6 +107,7 @@ export function SidebarItem({
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
+    dropPointerFocus(e);
     onClick();
   };
   const link = (

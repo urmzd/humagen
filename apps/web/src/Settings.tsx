@@ -66,6 +66,7 @@ export { Avatar, workspaceSettingsRoute };
 const follow = (go: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
+  dropPointerFocus(e);
   go();
 };
 
@@ -631,10 +632,7 @@ export function SettingsNav({
                   <a
                     key={item.label}
                     href={href(item.route)}
-                    onClick={(e) => {
-                      dropPointerFocus(e);
-                      follow(() => onNavigate(item.route))(e);
-                    }}
+                    onClick={follow(() => onNavigate(item.route))}
                     aria-current={active === item.label ? "page" : undefined}
                     className={sectionLink}
                   >
@@ -651,10 +649,7 @@ export function SettingsNav({
                   <a
                     key={item.label}
                     href={href(item.route)}
-                    onClick={(e) => {
-                      dropPointerFocus(e);
-                      follow(() => onNavigate(item.route))(e);
-                    }}
+                    onClick={follow(() => onNavigate(item.route))}
                     aria-current={active === item.label ? "page" : undefined}
                     className={sectionLink}
                   >

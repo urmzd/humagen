@@ -30,7 +30,6 @@ export function WorkspaceTabs({
                   : undefined
               }
               onClick={(event) => {
-                dropPointerFocus(event);
                 if (
                   event.button === 0 &&
                   !event.metaKey &&
@@ -39,6 +38,7 @@ export function WorkspaceTabs({
                   !event.altKey
                 ) {
                   event.preventDefault();
+                  dropPointerFocus(event);
                   onGo(item.route);
                 }
               }}

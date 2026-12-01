@@ -6,7 +6,7 @@ import { agentLook, setAgentLooks, subscribeHues } from "./agentHues.ts";
 import { type AgentControl, type AgentLook, ApiError, api, type Revision } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { type AgentTab, href } from "./route.ts";
-import { AgentMark, button, field, Problem, textAction } from "./ui.tsx";
+import { AgentMark, button, dropPointerFocus, field, Problem, textAction } from "./ui.tsx";
 
 const words = defaultCopy.agentSettings;
 
@@ -93,6 +93,7 @@ export function AgentSettingsNav({
                 data-section={t}
                 onClick={(e) => {
                   e.preventDefault();
+                  dropPointerFocus(e);
                   onTab(t);
                 }}
                 className={`flex min-h-8 items-center justify-between gap-2 rounded-aui px-2.5 text-aui-sm transition-colors focus-visible:outline-2 focus-visible:outline-aui-accent ${

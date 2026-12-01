@@ -490,7 +490,10 @@ function SectionLayout({ sections, children }: { sections: PageSections; childre
               <button
                 type="button"
                 aria-current={i.id === sections.value ? "page" : undefined}
-                onClick={() => sections.onChange(i.id)}
+                onClick={(e) => {
+                  dropPointerFocus(e);
+                  sections.onChange(i.id);
+                }}
                 className="flex min-h-8 w-full items-center justify-between gap-2 rounded-aui px-2.5 text-left text-aui-sm text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-[current=page]:bg-aui-hover aria-[current=page]:font-medium aria-[current=page]:text-aui-fg"
               >
                 <span className="truncate">{i.label}</span>
