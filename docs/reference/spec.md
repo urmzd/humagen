@@ -1538,23 +1538,41 @@ By default the rules label it, a pure function of the alert, the error of
 the run that raised it and the alerts of the last 7 days: the same on every
 process, with no model and no cost. A run error names its likely cause (a
 time limit, a provider's rate limit, a refused credential, a spend limit, a
-tool), and three related alerts raise a warning to critical.
+tool). Three related alerts in the alert's own conversation (or session, or
+project when it has neither) raise a warning to critical and are counted in
+the cause; related alerts elsewhere are listed only to readers who may read
+them.
 
 `workspace.triage_agent` names an agent that is asked as well. Left out, the
 console decides (Settings, Workspace, Triage agent); empty, the rules label
-alerts alone. The agent is asked once per alert in a housekeeping run of its
-own, metered and counted under every limit like any run, and it is sent the
-alert, the run's error, the checks and tools that failed, and the related
-alerts by what raised them. It is never sent the run's question or answer,
-nor a related alert's words. It answers with one JSON object (`cause`,
-`severity`, `next_step`, `related`), which replaces the rules' suggestion;
-while it works the rules' suggestion shows, marked pending, and an answer
-that fails or cannot be read leaves the rules' suggestion with a note. The
-run acts for nobody, so the alert tools refuse it even when its agent holds
-them. An alert raised by a housekeeping run, the triage agent's own failure
-among them, is labelled by the rules alone. A reader is shown only the
-related alerts they may read, and an agent that lives in a project is asked
-only about alerts there and below.
+alerts alone. Labelling runs off the path that raised the alert, one batch
+at a time per workspace.
+
+- **Limits.** Each ask is a housekeeping run of its own, but unlike the
+  other housekeeping it is admitted under the workspace's spend, token and
+  run limits, and stopped at them, like any run. A refused ask leaves the
+  rules' suggestion, with a note.
+- **Rate.** A workspace asks at most 10 times at once, then once every 30
+  seconds, on each server. Alerts raised together by one rule about one
+  agent ask once. The others keep the rules' suggestion, with a note.
+- **What it reads.** The alert, the run's error, the checks and tools that
+  failed, and the related alerts in the alert's own place, by what raised
+  them, all fenced as data. It is never sent the run's question or answer,
+  nor a related alert's words.
+- **What it can do.** None of its agent's tools, calls or sources: it only
+  answers. The runtime's two session read verbs reach only the triage run's
+  own session. The run acts for nobody, so the alert tools refuse it, and an
+  alert tool's answer carries no triage.
+- **Its answer.** One JSON object (`cause`, `severity`, `next_step`,
+  `related`), which replaces the rules' suggestion. It names only related
+  alerts it was shown. While it works the rules' suggestion shows, marked
+  pending; an answer that fails or cannot be read leaves the rules'
+  suggestion with a note.
+
+An alert raised by a housekeeping run, the triage agent's own failure among
+them, is labelled by the rules alone. An agent that lives in a project is
+asked only about alerts there and below. A server that stops while alerts
+wait to be labelled leaves them unlabelled.
 
 ## Which level a knob lives at
 

@@ -335,7 +335,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await toggle.click();
         const panel = page.getByRole("region", { name: "Suggested triage", exact: true });
         await panel.waitFor();
-        await panel.getByText("A suggestion only. Nothing on the alert was changed.").waitFor();
+        await panel.getByText("Probable cause", { exact: true }).waitFor();
         assert.equal(await toggle.getAttribute("aria-expanded"), "true");
         assert.match(page.url(), /[?&]alert=al-/, "the open triage has an address");
       },

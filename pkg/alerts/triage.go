@@ -185,8 +185,19 @@ func Related(a Alert, all []Alert) []TriageRef {
 // error of the run that raised it (runError, "" when there is none), and of
 // the alerts kept before it. It is what an alert shows when the workspace
 // chose no triage agent, and while the one it chose works.
-func Suggest(a Alert, runError string, all []Alert) Triage {
+//
+// seen reports the related alerts the alert's own readers may read, nil for
+// all of them. Only those count as repeats: the cause and the severity say
+// nothing of an alert a reader may not see. Every related alert is still
+// named, and each reader is shown only those they may read.
+func Suggest(a Alert, runError string, all []Alert, seen func(Alert) bool) Triage {
 	related := Related(a, all)
+	repeated := 0
+	for _, r := range related {
+		if i := slices.IndexFunc(all, func(b Alert) bool { return b.ID == r.ID }); i >= 0 && (seen == nil || seen(all[i])) {
+			repeated++
+		}
+	}
 	t := Triage{Source: TriageRules, Severity: SuggestWarning, Related: related, At: a.At}
 	switch {
 	case a.Severity == Critical || a.Priority == Urgent:
@@ -239,7 +250,7 @@ func Suggest(a Alert, runError string, all []Alert) Triage {
 		}
 		t.NextStep = "Open the session the alert sits on and do what it asks."
 	}
-	if n := len(related); n >= repeats {
+	if n := repeated; n >= repeats {
 		t.Cause = clipText(fmt.Sprintf("%s It happened %d times before in the last 7 days.", t.Cause, n), MaxTriageText)
 		if t.Severity == SuggestWarning {
 			t.Severity = SuggestCritical

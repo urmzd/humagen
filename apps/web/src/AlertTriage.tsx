@@ -68,7 +68,6 @@ export function TriageDetail({
         )}
       </dl>
       {triage.note && <p className="text-aui-xs text-aui-muted">{triage.note}</p>}
-      <p className="text-aui-2xs text-aui-muted">{words.suggestion}</p>
     </section>
   );
 }

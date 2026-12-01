@@ -249,7 +249,6 @@ test("an alert's suggested triage shows on its row and opens under it, at an add
   const panel = await screen.findByRole("region", { name: "Suggested triage" });
   within(panel).getByText("Suggested by triager");
   within(panel).getByText("Shorten the history the agent is sent.");
-  within(panel).getByText("A suggestion only. Nothing on the alert was changed.");
   const related = within(panel).getByRole("link", { name: "lead failed" });
   assert.equal(related.getAttribute("href"), "/alerts?alert=al-1");
   // Opening the triage changes nothing on the alert.

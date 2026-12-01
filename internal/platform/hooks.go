@@ -83,7 +83,7 @@ func (p *Platform) ended(ctx context.Context, run runs.Run) {
 					return err
 				}
 			}
-			if run.Origin != runs.OriginSystem {
+			if countsUsage(run) {
 				_, _, err := p.Usage.Record(usage.Entry{Kind: usage.Ended, Tenant: run.Tenant, RunID: run.ID, At: run.UpdatedAt})
 				return err
 			}
@@ -176,9 +176,15 @@ func (p *Platform) over(change func() (runs.Run, bool)) (runs.Run, bool) {
 // free gives an ended run's place back. The caller holds p.admission.
 func (p *Platform) free(run runs.Run) {
 	p.releaseRoom(run)
-	if run.Origin != runs.OriginSystem {
+	if countsUsage(run) {
 		p.appendUsage(usage.Entry{Kind: usage.Ended, Tenant: run.Tenant, RunID: run.ID, At: p.now()})
 	}
+}
+
+// countsUsage reports whether admission counted a run, so its end is counted
+// too: every run but housekeeping, and a triage run among housekeeping.
+func countsUsage(run runs.Run) bool {
+	return run.Origin != runs.OriginSystem || wire.Meta(run.Tag())[metaHook] == hookTriage
 }
 
 // afterTurn starts the housekeeping a finished turn calls for.

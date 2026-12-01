@@ -3600,7 +3600,6 @@ export const defaultCopy = {
       cause: "Probable cause",
       next: "Next step",
       related: "Related alerts",
-      suggestion: "A suggestion only. Nothing on the alert was changed.",
       /** The workspace setting that chooses the triage agent. */
       setting: "Triage agent",
       settingDescription:

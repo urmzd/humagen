@@ -598,6 +598,9 @@ type Platform struct {
 	// triaging counts the triage agents being asked about alerts
 	// (alertRaised).
 	triaging sync.WaitGroup
+	// triage queues alerts to be labelled, with each tenant's rate
+	// (alert_triage.go).
+	triage triageQueue
 
 	// calls serializes Call, so two calls from one run cannot both pass a
 	// fan-out or budget check that only one of them fits under.

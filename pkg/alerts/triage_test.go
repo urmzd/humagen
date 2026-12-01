@@ -26,7 +26,7 @@ func TestTheRulesLabelARunFailureByItsError(t *testing.T) {
 	}
 	for _, c := range cases {
 		a := Alert{ID: "al-1", Kind: RunFailed, Severity: Warning, Agent: "lead", Title: "lead failed", At: t0}
-		got := Suggest(a, c.err, nil)
+		got := Suggest(a, c.err, nil, nil)
 		if got.Source != TriageRules || got.Pending || !strings.Contains(strings.ToLower(got.Cause), c.cause) {
 			t.Fatalf("%q: cause = %q, want it to name %q (%+v)", c.err, got.Cause, c.cause, got)
 		}
@@ -38,7 +38,7 @@ func TestTheRulesLabelARunFailureByItsError(t *testing.T) {
 
 func TestTheRulesLabelEveryKind(t *testing.T) {
 	for _, k := range []Kind{RunFailed, FailureRate, SlowRun, EvalBelow, Spend, Budget, Kind("session"), Kind("health"), Kind("approval"), Kind("clarification"), Kind("connection"), Kind("eval")} {
-		got := Suggest(Alert{ID: "al-1", Kind: k, Severity: Warning, Title: "something", Body: "Details here.", At: t0}, "", nil)
+		got := Suggest(Alert{ID: "al-1", Kind: k, Severity: Warning, Title: "something", Body: "Details here.", At: t0}, "", nil, nil)
 		if got.Cause == "" || got.NextStep == "" || got.validate() != nil {
 			t.Fatalf("%s: triage = %+v (%v)", k, got, got.validate())
 		}
@@ -47,22 +47,28 @@ func TestTheRulesLabelEveryKind(t *testing.T) {
 
 func TestTheRulesSuggestASeverityFromThePriorityAndRepeats(t *testing.T) {
 	a := Alert{ID: "al-9", Rule: "fail", Kind: RunFailed, Severity: Warning, Agent: "lead", Title: "lead failed", At: t0}
-	if got := Suggest(a, "", nil).Severity; got != SuggestWarning {
+	if got := Suggest(a, "", nil, nil).Severity; got != SuggestWarning {
 		t.Fatalf("a lone warning = %s", got)
 	}
-	if got := Suggest(Alert{Kind: RunFailed, Severity: Critical, At: t0}, "", nil).Severity; got != SuggestCritical {
+	if got := Suggest(Alert{Kind: RunFailed, Severity: Critical, At: t0}, "", nil, nil).Severity; got != SuggestCritical {
 		t.Fatalf("a critical alert = %s", got)
 	}
-	if got := Suggest(Alert{Kind: Kind("session"), Priority: Low, At: t0}, "", nil).Severity; got != SuggestInfo {
+	if got := Suggest(Alert{Kind: Kind("session"), Priority: Low, At: t0}, "", nil, nil).Severity; got != SuggestInfo {
 		t.Fatalf("a low priority alert = %s", got)
 	}
 	var history []Alert
 	for i, ago := range []time.Duration{time.Hour, 2 * time.Hour, 3 * time.Hour} {
 		history = append(history, Alert{ID: "al-" + string(rune('1'+i)), Rule: "fail", Kind: RunFailed, Agent: "lead", Title: "lead failed", At: t0.Add(-ago)})
 	}
-	got := Suggest(a, "", history)
+	got := Suggest(a, "", history, nil)
 	if got.Severity != SuggestCritical || len(got.Related) != 3 || !strings.Contains(got.Cause, "3") {
 		t.Fatalf("a warning that repeats = %+v", got)
+	}
+	// Repeats count only alerts the alert's own readers read: the others
+	// stay related, for whoever may read them, but say nothing here.
+	unseen := Suggest(a, "", history, func(b Alert) bool { return b.ID == history[0].ID })
+	if unseen.Severity != SuggestWarning || strings.Contains(unseen.Cause, "times") || len(unseen.Related) != 3 {
+		t.Fatalf("a warning repeated where its readers cannot see = %+v", unseen)
 	}
 }
 
@@ -99,7 +105,7 @@ func TestATriageIsASuggestionThatChangesNothingElse(t *testing.T) {
 	a := must(e.Evaluate(ended("lead", runs.Failed, time.Second), nil))[0]
 	before := must(e.Alert("acme", a.ID))
 	got, err := e.UpdateTriage("acme", a.ID, func(cur *Triage) (Triage, bool) {
-		return Suggest(before, "boom", nil), true
+		return Suggest(before, "boom", nil, nil), true
 	})
 	if err != nil || got.Triage == nil || got.Triage.Source != TriageRules {
 		t.Fatalf("update = %+v, %v", got, err)

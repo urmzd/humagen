@@ -525,7 +525,6 @@ var copyKeyList = []string{
 	"attention.triage.severity.critical",
 	"attention.triage.severity.info",
 	"attention.triage.severity.warning",
-	"attention.triage.suggestion",
 	"attention.view",
 	"audit.actions",
 	"audit.actor",
