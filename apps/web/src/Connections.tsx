@@ -38,6 +38,7 @@ import {
   whereReferences,
 } from "./connections.ts";
 import { consentReturn } from "./consentReturn.ts";
+import { rowFill } from "./DataTable.tsx";
 import { GitHubRules } from "./GitHubRules.tsx";
 import { InstalledClientSetup } from "./InstalledClientSetup.tsx";
 import { href, type Route } from "./route.ts";
@@ -844,7 +845,7 @@ export function Connections({
   const rows = (label: string, shown: Item[]) => (
     <ul
       aria-label={label}
-      className={`grid min-w-0 grid-cols-1 gap-x-8 ${scope === "apps" ? "" : "@3xl:grid-cols-2"}`}
+      className={`grid min-w-0 grid-cols-1 gap-x-8 gap-y-1.5 ${scope === "apps" ? "" : "@3xl:grid-cols-2"}`}
     >
       {shown.map((it) => (
         <li
@@ -853,7 +854,9 @@ export function Connections({
           // In a narrow column the status and the action drop under the name rather than squeeze it out.
           // A row whose menu is open rises over the rows after it, so the menu is not drawn
           // under the next row and its items take the click.
-          className="group/row relative isolate flex min-h-16 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-aui-border border-b py-3 hover:bg-aui-hover has-[[aria-expanded=true]]:z-20"
+          // A soft rounded row, as DataTable draws one; the row whose sheet is open stays lit.
+          data-current={selected === it.id || undefined}
+          className={`group/row relative isolate flex min-h-16 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-aui-lg px-3 py-3 transition-colors hover:bg-aui-hover data-current:bg-aui-hover has-[[aria-expanded=true]]:z-20 motion-reduce:transition-none ${rowFill}`}
         >
           <span className="flex size-9 shrink-0 items-center justify-center rounded-aui-lg border border-aui-border bg-aui-surface">
             <ConnectionLogo id={it.logo} name={it.name} />
@@ -868,7 +871,7 @@ export function Connections({
             aria-label={it.name}
             onClick={() => (it.go ? it.go() : open(it.id))}
             // Apps keep their actions as words, so the name gives up more room to stay on their line.
-            className={`flex min-h-6 ${scope === "apps" ? "min-w-16" : "min-w-28"} flex-1 flex-col justify-center text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-aui-accent pointer-coarse:min-h-11`}
+            className={`flex min-h-6 ${scope === "apps" ? "min-w-16" : "min-w-28"} flex-1 flex-col justify-center text-left outline-none after:absolute after:inset-0 after:rounded-aui-lg focus-visible:after:outline-2 focus-visible:after:outline-aui-accent pointer-coarse:min-h-11`}
           >
             <span className="w-full min-w-0 truncate font-medium text-aui-sm text-aui-fg">
               {it.name}

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.215.1 (2026-12-01)
+
+### Bug Fixes
+
+- **console**: soft rounded app rows, and no focus ring left by a pointer's click (#610) ([90b70d4](https://github.com/urmzd/humagen/commit/90b70d47917b41dd6d330051f401beba36310391))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.215.0...v0.215.1)
+
+
 ## 0.215.0 (2026-12-01)
 
 ### Features

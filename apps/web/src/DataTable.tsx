@@ -36,6 +36,9 @@ function endOf(later: { hide?: keyof typeof ends }[], control: boolean): string 
   return bp ? ends[bp] : "";
 }
 
+/** A soft row's fill at rest, for rows drawn outside a table too, such as Apps. */
+export const rowFill = "bg-[color-mix(in_oklab,var(--aui-hover)_55%,transparent)]";
+
 /**
  * Things to compare, as one table built from shadcn's Table: a quiet header,
  * then each thing as a soft rounded row with space between rows. The first
@@ -64,8 +67,7 @@ export function DataTable<T>({
 }) {
   const [first, ...rest] = columns;
   if (!first) return null;
-  const cell =
-    "bg-[color-mix(in_oklab,var(--aui-hover)_55%,transparent)] px-4 py-3 transition-colors group-hover:bg-aui-hover group-data-[current=true]:bg-aui-hover first:rounded-l-aui-lg last:rounded-r-aui-lg";
+  const cell = `${rowFill} px-4 py-3 transition-colors group-hover:bg-aui-hover group-data-[current=true]:bg-aui-hover first:rounded-l-aui-lg last:rounded-r-aui-lg`;
   return (
     <Table aria-label={label} className="border-separate border-spacing-y-1.5 text-aui-sm">
       <TableHeader className="[&_tr]:border-0">

@@ -286,6 +286,14 @@ export const tabStrip = "humagen-strip aui-scroll relative flex gap-1 overflow-x
 export const tabRule = "pointer-events-none absolute inset-x-0 bottom-0 border-aui-border border-b";
 export const tabItem =
   "inline-flex h-10 pointer-coarse:h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-transparent border-b-2 px-3 text-aui-sm text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent aria-selected:border-aui-accent aria-selected:text-aui-fg aria-[current=page]:border-aui-accent aria-[current=page]:text-aui-fg";
+/**
+ * A pointer's click on a tab or a navigation item leaves no focus on it: the
+ * item stays on screen, and Chrome draws its keyboard ring at the next key
+ * pressed. Enter and Space click with no detail, so a keyboard keeps focus.
+ */
+export const dropPointerFocus = (e: { detail: number; currentTarget: HTMLElement }) => {
+  if (e.detail > 0) e.currentTarget.blur();
+};
 /** The page column a hub's tab strip shares with the page under it. */
 export const pageColumn = "mx-auto w-full max-w-[68rem] px-5 md:px-10";
 
@@ -482,7 +490,10 @@ function SectionLayout({ sections, children }: { sections: PageSections; childre
               <button
                 type="button"
                 aria-current={i.id === sections.value ? "page" : undefined}
-                onClick={() => sections.onChange(i.id)}
+                onClick={(e) => {
+                  dropPointerFocus(e);
+                  sections.onChange(i.id);
+                }}
                 className="flex min-h-8 w-full items-center justify-between gap-2 rounded-aui px-2.5 text-left text-aui-sm text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-[current=page]:bg-aui-hover aria-[current=page]:font-medium aria-[current=page]:text-aui-fg"
               >
                 <span className="truncate">{i.label}</span>
@@ -1163,7 +1174,10 @@ export function Tabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={value === t.id}
-            onClick={() => onChange(t.id)}
+            onClick={(e) => {
+              dropPointerFocus(e);
+              onChange(t.id);
+            }}
             className={tabItem}
           >
             {t.label}

@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Me, Preferences } from "./api.ts";
 import { ClientSettings } from "./Clients.tsx";
 import { stubFetch, underTitle } from "./dom.ts";
+import { ModeSwitch } from "./ModeSwitch.tsx";
 import type { PrefsRead } from "./preferences.ts";
 import type { SettingsSection } from "./route.ts";
 import { Settings, SettingsNav } from "./Settings.tsx";
+import { SidebarItem } from "./Sidebar.tsx";
+import { Tabs } from "./ui.tsx";
 
 // The loader imports every DOM file into one process, where a top-level hook
 // runs after other files' tests too, so it acts only on what this file set up.
@@ -131,6 +134,67 @@ test("workspace settings have one audit destination alongside the deletion queue
   assert.equal(screen.getAllByText("Audit", { exact: true }).length, 1);
   assert.equal(screen.queryByText("Read Audit", { exact: true }), null);
   assert.ok(screen.getByText("Deletion queue", { exact: true }));
+});
+
+test("a pointer's click leaves no focus on a navigation item or a tab, and Enter keeps it", () => {
+  net = stubFetch({});
+  const went: string[] = [];
+  render(
+    <>
+      <SettingsNav
+        me={{ ...me, permissions: ["agents:write", "clients:write"] }}
+        active="Apps"
+        onSection={(s) => went.push(s)}
+        onNavigate={(r) => went.push(r.page)}
+      />
+      <Tabs
+        label="Kinds"
+        value="mcps"
+        tabs={[
+          { id: "mcps", label: "MCPs" },
+          { id: "skills", label: "Skills" },
+        ]}
+        onChange={(t) => went.push(t)}
+      />
+      <SidebarItem
+        icon={null}
+        label="Sessions"
+        href="/sessions"
+        active
+        open
+        onClick={() => went.push("sessions")}
+      />
+      <ModeSwitch current="chat" waiting={0} onGo={(r) => went.push(r.page)} />
+    </>,
+  );
+  const nav = screen.getByRole("navigation", { name: "Settings sections" });
+  const apps = within(nav).getByRole("link", { name: "Apps" });
+  const limits = within(nav).getByRole("button", { name: "Limits" });
+  const skills = screen.getByRole("tab", { name: "Skills" });
+  const sessions = screen.getByRole("link", { name: "Sessions" });
+  const work = within(screen.getByRole("navigation", { name: "Chat or work" })).getByRole("link", {
+    name: "Work",
+  });
+  // The selected item says so by aria-current, the console's selected style, not by focus.
+  assert.equal(apps.getAttribute("aria-current"), "page");
+  for (const item of [apps, limits, skills, sessions, work]) {
+    // A mouse click: focus lands on it, then is let go, so no later key draws a ring.
+    item.focus();
+    fireEvent.click(item, { detail: 1 });
+    assert.notEqual(document.activeElement, item, `${item.textContent} kept a pointer's focus`);
+    // Enter or Space clicks with no detail: a keyboard keeps its place.
+    item.focus();
+    fireEvent.click(item, { detail: 0 });
+    assert.equal(document.activeElement, item, `${item.textContent} lost a keyboard's focus`);
+  }
+  assert.deepEqual(went, [
+    ...["connections", "connections", "limits", "limits", "skills", "skills"],
+    ...["sessions", "sessions", "inbox", "inbox"],
+  ]);
+  // A modified click opens a new tab and leaves focus where it was.
+  sessions.focus();
+  fireEvent.click(sessions, { detail: 1, metaKey: true });
+  assert.equal(document.activeElement, sessions, "a Cmd+click let go of focus");
 });
 
 const everySection: SettingsSection[] = [

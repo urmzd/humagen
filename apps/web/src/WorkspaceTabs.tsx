@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { href, type Route } from "./route.ts";
-import { pageColumn, tabItem, tabRule, tabStrip } from "./ui.tsx";
+import { dropPointerFocus, pageColumn, tabItem, tabRule, tabStrip } from "./ui.tsx";
 
 export function WorkspaceTabs({
   label,
@@ -38,6 +38,7 @@ export function WorkspaceTabs({
                   !event.altKey
                 ) {
                   event.preventDefault();
+                  dropPointerFocus(event);
                   onGo(item.route);
                 }
               }}

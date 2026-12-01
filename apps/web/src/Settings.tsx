@@ -44,6 +44,7 @@ import {
   agentOptions,
   button,
   card,
+  dropPointerFocus,
   field,
   Label,
   Problem,
@@ -65,6 +66,7 @@ export { Avatar, workspaceSettingsRoute };
 const follow = (go: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
+  dropPointerFocus(e);
   go();
 };
 
@@ -614,7 +616,10 @@ export function SettingsNav({
                   key={s.id}
                   type="button"
                   aria-current={!active && section === s.id ? "page" : undefined}
-                  onClick={() => onSection(s.id)}
+                  onClick={(e) => {
+                    dropPointerFocus(e);
+                    onSection(s.id);
+                  }}
                   className={sectionLink}
                 >
                   {s.icon}

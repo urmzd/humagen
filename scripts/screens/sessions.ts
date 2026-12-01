@@ -380,6 +380,10 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         const action = await manage.boundingBox();
         const menu = await more.boundingBox();
         const row = await github.boundingBox();
+        // A soft rounded row keeps its controls inside its padding.
+        const inset = await github.evaluate((li) =>
+          Number.parseFloat(getComputedStyle(li).paddingRight),
+        );
         assert.ok(action && menu && row);
         assert.ok(
           Math.abs(menu.y + menu.height / 2 - (action.y + action.height / 2)) <= 1,
@@ -387,7 +391,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         );
         assert.ok(menu.x >= action.x + action.width, "the menu follows the status button");
         assert.ok(
-          Math.abs(menu.x + menu.width - (row.x + row.width)) <= 1,
+          Math.abs(menu.x + menu.width - (row.x + row.width - inset)) <= 1,
           "the menu ends the row",
         );
       },

@@ -1,4 +1,5 @@
 import { href, type Route } from "./route.ts";
+import { dropPointerFocus } from "./ui.tsx";
 
 /**
  * On a phone, Home's top center switches between the two things the console
@@ -33,6 +34,7 @@ export function ModeSwitch({
           onClick={(e) => {
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
             e.preventDefault();
+            dropPointerFocus(e);
             onGo(item.to);
           }}
           className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-aui-sm text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-[current=page]:bg-aui-hover aria-[current=page]:font-medium aria-[current=page]:text-aui-fg"
