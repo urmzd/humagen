@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"errors"
 	"net/url"
 	"strings"
 
@@ -55,6 +56,11 @@ func (p *Platform) OpenLink(who auth.Principal, kind sessionlinks.Kind, token st
 	}
 	id, err := p.Links.Resolve(who.Tenant, kind, token)
 	if err != nil {
+		// The answer is the same, but a failure that is not the token's
+		// is the operator's to know of.
+		if !errors.Is(err, sessionlinks.ErrNotFound) {
+			p.log.Error("platform: a link could not be resolved", "tenant", who.Tenant, "kind", kind, "error", err)
+		}
 		return "", sessionlinks.ErrNotFound
 	}
 	switch kind {

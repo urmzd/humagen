@@ -43,6 +43,8 @@ test("the worker never touches the API, sign-in or any other path the server ans
     "/branding/font/display.woff2",
     "/connectors/slack/events",
     "/healthz",
+    "/go/session/AEkowtjAK2wFMa12",
+    "/go/alert/AEkowtjAK2wFMa12",
   ]) {
     assert.equal(strategyFor(get(path), ORIGIN, precached), "network-only", path);
     // Not even a page load: /auth/login is navigated to, and must reach the server.
@@ -50,6 +52,7 @@ test("the worker never touches the API, sign-in or any other path the server ans
   }
   assert.equal(serverPath("/apiary"), false, "a page whose name only starts like one is the app's");
   assert.equal(serverPath("/authors"), false);
+  assert.equal(serverPath("/goals"), false);
 });
 
 test("a page always comes from the network, so a deploy is never hidden behind an old copy", () => {
