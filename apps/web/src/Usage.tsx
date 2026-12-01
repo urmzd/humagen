@@ -6,7 +6,6 @@ import {
   AgentMark,
   button,
   card,
-  figures,
   Menu,
   Page,
   SkeletonRows,
@@ -32,6 +31,10 @@ export function usageInterval(
     bucket: "24h",
   };
 }
+/** `figures`, with its columns set by its container's width. */
+const figuresByWidth =
+  "grid grid-cols-2 gap-x-8 gap-y-5 border-[var(--humagen-rule)] border-y py-5 @xl:grid-cols-3 @4xl:grid-cols-6";
+
 const dayName = (at: string) =>
   new Date(at).toLocaleDateString(undefined, {
     timeZone: "UTC",
@@ -447,21 +450,25 @@ export function Usage({
             selected && !dailyError && <SkeletonRows count={3} height="3rem" />
           ) : (
             <>
-              <div className={figures}>
-                <Stat label={words.runs} value={String(total.runs)} />
-                <Stat label={words.alone} value={String(total.completed_alone ?? 0)} />
-                <Stat label={words.needed} value={String(total.needed_person ?? 0)} />
-                <Stat label={words.failed} value={String(total.failed)} />
-                <Stat
-                  label={words.cost}
-                  value={`${money({ micros: total.usage?.spend ?? 0, currency: "USD" })}${total.usage?.unpriced_calls || total.usage?.other_currency_runs ? "+" : ""}`}
-                  note={
-                    total.usage?.unpriced_calls || total.usage?.other_currency_runs
-                      ? words.partialCost
-                      : words.priced
-                  }
-                />
-                <Stat label={words.tokens} value={String(total.usage?.tokens ?? 0)} />
+              {/* The row reflows by the width it has, not the window's: beside the
+                  settings menu a tablet leaves room for two figures, not three. */}
+              <div className="@container">
+                <div className={figuresByWidth}>
+                  <Stat label={words.runs} value={String(total.runs)} />
+                  <Stat label={words.alone} value={String(total.completed_alone ?? 0)} />
+                  <Stat label={words.needed} value={String(total.needed_person ?? 0)} />
+                  <Stat label={words.failed} value={String(total.failed)} />
+                  <Stat
+                    label={words.cost}
+                    value={`${money({ micros: total.usage?.spend ?? 0, currency: "USD" })}${total.usage?.unpriced_calls || total.usage?.other_currency_runs ? "+" : ""}`}
+                    note={
+                      total.usage?.unpriced_calls || total.usage?.other_currency_runs
+                        ? words.partialCost
+                        : words.priced
+                    }
+                  />
+                  <Stat label={words.tokens} value={String(total.usage?.tokens ?? 0)} />
+                </div>
               </div>
               {(total.human_help_unknown ?? 0) > 0 && (
                 <p className="text-aui-sm text-aui-muted">
