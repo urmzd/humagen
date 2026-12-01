@@ -54,6 +54,31 @@ test("a session's place: Slack by its surface, PRs by the root's parent, else th
     [pr.kind, pr.label, pr.url, pr.audience],
     ["github", "urmzd/humagen PR #5", "https://github.com/urmzd/humagen/pull/5", "shared"],
   );
+  // A GitHub session is on its client's surface too, and is GitHub's by its parent.
+  for (const [parent, ts, label, url] of [
+    [
+      "github://acme/handbook/pull/12",
+      "pull/12",
+      "acme/handbook PR #12",
+      "https://github.com/acme/handbook/pull/12",
+    ],
+    [
+      "github://acme/handbook/issues/7",
+      "issues/7",
+      "acme/handbook issue #7",
+      "https://github.com/acme/handbook/issues/7",
+    ],
+  ] as const) {
+    const gh = placeOf(
+      {
+        surface: { client: "github-acme", channel: "acme/handbook", ts },
+        session: { parent },
+        visibility: "private",
+      },
+      "T1",
+    );
+    assert.deepEqual(gh, { kind: "github", label, url, origin: parent, audience: "private" });
+  }
   assert.deepEqual(placeOf({ session: { parent: "s_abc" }, visibility: "private" }), {
     kind: "console",
     label: "Console",

@@ -110,7 +110,9 @@ export function audienceAt(kind: Place["kind"], audience: AudienceKind): Place["
 /**
  * A session's place, from its thread: a Slack thread by its surface (the
  * team, when known, opens it in Slack's web client), a PR, issue or schedule
- * by the root session's parent, or else the console. Its audience is the one
+ * by the root session's parent, or else the console. A GitHub issue's or pull
+ * request's session is on its client's surface too, and says so by its
+ * parent, as the server's `threadSource` reads it. Its audience is the one
  * the platform reported for the place (`reported`), when it did; otherwise a
  * Slack audience is a DM for a D-prefixed channel and a channel otherwise.
  */
@@ -131,7 +133,8 @@ export function placeOf(
 
 function guessPlace(thread: Parameters<typeof placeOf>[0], team: string): Place {
   const s = thread.surface;
-  if (s) {
+  const parent = thread.session?.parent ?? "";
+  if (s && !parent.startsWith("github://")) {
     const dm = s.channel.startsWith("D");
     return {
       kind: "slack",
@@ -141,7 +144,6 @@ function guessPlace(thread: Parameters<typeof placeOf>[0], team: string): Place 
       audience: dm ? "dm" : "channel",
     };
   }
-  const parent = thread.session?.parent ?? "";
   if (/^(slack|github|schedule):\/\//.test(parent)) {
     const ref = referenceOf(parent);
     return {
