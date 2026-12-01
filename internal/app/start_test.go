@@ -575,6 +575,9 @@ func TestTheSlackManifestHasALongDescriptionSlackAccepts(t *testing.T) {
 		if !strings.Contains(long, "@"+name) || strings.Contains(long, "/agent") || strings.Contains(long, "/skill") {
 			t.Errorf("the long description names the mention and no slash command:\n%s", long)
 		}
+		if !strings.Contains(long, "\n@"+name+" [your question or task]\n") {
+			t.Errorf("the long description has no line that shows how to ask:\n%s", long)
+		}
 	}
 }
 

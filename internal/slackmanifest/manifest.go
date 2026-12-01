@@ -106,11 +106,15 @@ func Build(name string, c Copy) Manifest {
 	if c.Description != "" {
 		m.DisplayInformation.Description = c.Description
 	}
-	// Slack shows the long description on the app's About page, and its App
-	// Directory asks for 175 to 4,000 characters. It names only what the manifest
-	// offers.
+	// Slack shows the long description on the app's About page, under "More
+	// about", and its App Directory asks for 175 to 4,000 characters. It takes
+	// Slack's message formatting. It names only what the manifest offers, and
+	// its example is one the app answers: the app reads the thread it is
+	// mentioned in (apps/slack/src/history.ts).
 	m.DisplayInformation.LongDescription = name + " puts your workspace's agents in Slack. " +
 		"Mention @" + name + " in a channel, a thread or a direct message. It brings in the agents that fit the question and answers in the thread where you asked.\n\n" +
+		"*How to ask*\n@" + name + " [your question or task]\n\n" +
+		"*Example*\n@" + name + " summarize this thread and list the open questions\n\n" +
 		"Answers stream in as the agents work, and a Stop button ends a run early. Attach files, images or a voice clip and the agents read them. " +
 		"Use the \"Ask about this\" shortcut on any message to get an answer in that message's thread.\n\n" +
 		"The Home tab shows what is waiting on you and what is new in your projects. Like or dislike an answer to say how it did."

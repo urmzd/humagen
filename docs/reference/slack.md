@@ -635,6 +635,51 @@ Slack sends events to `/connectors/slack` and command invocations to
 `/connectors/slack/commands`. Both are verified with the same signing secret
 before anything is parsed.
 
+## The About page
+
+Slack shows an app's About page when a person opens the app's name. The
+manifest that `humagen slack manifest` writes (`internal/slackmanifest`) sets
+most of it:
+
+| About page part | Where it comes from | Humagen |
+|-----------------|---------------------|---------|
+| "What can Humagen do?" | `display_information.description`, 140 characters at most | Set |
+| "More about Humagen" | `display_information.long_description`, 175 to 4,000 characters, in Slack's message formatting | Set, with a "How to ask" line (`@Humagen [your question or task]`) and an example |
+| Name color | `display_information.background_color` | Set |
+| Icon | Basic Information > Display Information > App icon. The manifest has no icon field | By hand |
+| Features: Assistant | `features.agent_view` | Set |
+| Shortcuts | `features.shortcuts` | Set: **Ask about this** |
+| Slash commands | `features.slash_commands` | None. People mention the app |
+| Picture at the top, categories, languages, support and developer links, pricing | The app's [Slack Marketplace listing](https://docs.slack.dev/slack-marketplace/is-your-slack-app-ready-for-the-slack-marketplace) | None |
+
+The manifest's `app_directory` group holds the listing's categories,
+languages, links and pricing, but Slack uses it only for a Marketplace
+listing. Humagen leaves it out: each deployment would carry Humagen's own
+support address and privacy policy.
+
+### The picture at the top
+
+The picture is a Marketplace listing image. Slack asks for 1600 by 1000
+pixels (8:5), PNG or JPEG, under 2 MB, that shows the app in Slack. No
+manifest field and no Web API method sets it, and Basic Information >
+Display Information has no field for it.
+
+Slack does not take a Socket Mode app into the Marketplace. The Slack app
+(`apps/slack`) uses Socket Mode, so its About page shows no picture. An app
+that answers through the [webhook connector](#two-ways-to-answer-in-slack)
+can be listed. To give that app the picture:
+
+1. Open the app at <https://api.slack.com/apps>.
+2. Turn Socket Mode off, and set the request URLs as in [App definition](#app-definition).
+3. Open **Manage Distribution** and select **Activate Public Distribution**.
+4. Open **Submit to Slack Marketplace** > **Prepare & Submit** > **1. Your App Listing**.
+5. Upload [`docs/assets/slack-app/preview.png`](../assets/slack-app/preview.png) as an app image.
+6. Complete steps 2 to 5 of the submission and submit it. Slack reviews it before the listing, and the picture, are shown.
+
+The picture's source is [`preview.html`](../assets/slack-app/preview.html),
+with example people and an example channel. Open it in a browser at 1600 by
+1000 pixels to make the picture again.
+
 ## Configuration
 
 Each Slack app is a [client](clients.md): its team and app id, its secrets, the

@@ -1,0 +1,130 @@
+<!doctype html>
+<!--
+  The source of preview.png, the picture for the Slack app's listing
+  (docs/reference/slack.md#the-about-page). Slack asks for 1600 by 1000 pixels,
+  PNG or JPEG, under 2 MB. The people, the channel and the thread are examples.
+  Humagen's reply uses what the app posts: the answer, the like and dislike
+  buttons, and the AI notice from packages/components/src/copy.ts.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Humagen in Slack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --brand: #2b50c8;
+    --ink: #1d1c1d;
+    --muted: #616061;
+    --rule: #e8e8e8;
+    --mention-bg: #e8f5fa;
+    --mention-ink: #1264a3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 1000px; }
+  body {
+    font-family: Lato, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1200px 800px at 0% 0%, #4a6ee0 0%, transparent 60%),
+      radial-gradient(900px 700px at 100% 100%, #1d3a99 0%, transparent 60%),
+      var(--brand);
+    display: flex;
+    align-items: center;
+    gap: 72px;
+    padding: 0 96px;
+    overflow: hidden;
+  }
+  .lead { width: 440px; color: #fff; flex: none; }
+  .mark { width: 72px; height: 72px; border-radius: 16px; background: #000; display: grid; place-items: center; margin-bottom: 40px; }
+  .lead h1 { font-size: 54px; line-height: 1.12; font-weight: 900; letter-spacing: -0.5px; }
+  .lead h1 span { color: #c9d6ff; }
+  .lead p { margin-top: 24px; font-size: 26px; line-height: 1.45; color: #e3e9ff; }
+
+  .window {
+    width: 896px; height: 820px; flex: none;
+    background: #fff; border-radius: 16px; overflow: hidden;
+    box-shadow: 0 30px 80px rgba(8, 20, 70, .45), 0 0 0 1px rgba(255,255,255,.08);
+    display: flex; flex-direction: column;
+  }
+  .bar { height: 64px; padding: 0 28px; border-bottom: 1px solid var(--rule); display: flex; align-items: center; gap: 12px; }
+  .bar b { font-size: 20px; font-weight: 900; }
+  .bar span { font-size: 17px; color: var(--muted); }
+  .thread { padding: 18px 0 0; flex: 1; }
+  .msg { display: flex; gap: 14px; padding: 12px 28px; }
+  .avatar { width: 44px; height: 44px; border-radius: 10px; flex: none; display: grid; place-items: center; color: #fff; font-weight: 900; font-size: 17px; }
+  .who { display: flex; align-items: baseline; gap: 8px; }
+  .who b { font-size: 18px; font-weight: 900; }
+  .who time { font-size: 14px; color: var(--muted); }
+  .tag { font-size: 11px; font-weight: 700; color: var(--muted); background: #eeeeee; border-radius: 3px; padding: 1px 4px; letter-spacing: .3px; }
+  .text { font-size: 18px; line-height: 1.5; margin-top: 2px; }
+  .mention { color: var(--mention-ink); background: var(--mention-bg); border-radius: 3px; padding: 0 2px; }
+  .replies { margin: 4px 28px 8px 86px; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 15px; }
+  .replies::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  ul { margin: 6px 0 0 24px; }
+  li { margin: 2px 0; }
+  .buttons { display: flex; gap: 8px; margin-top: 14px; }
+  .buttons span { width: 44px; height: 34px; border: 1px solid #d0d0d0; border-radius: 6px; display: grid; place-items: center; font-size: 17px; }
+  .notice { margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .composer { margin: 0 28px 24px; height: 56px; border: 1px solid #c8c8c8; border-radius: 10px; padding: 0 18px; display: flex; align-items: center; color: #8a8a8a; font-size: 17px; }
+</style>
+</head>
+<body>
+  <div class="lead">
+    <div class="mark" aria-hidden="true">
+      <svg width="44" height="44" viewBox="5 5 22 22"><g fill="#f4f4f5"><rect x="5" y="5" width="9" height="9" rx="2.5"/><rect x="18" y="5" width="9" height="9" rx="2.5"/><rect x="5" y="18" width="9" height="9" rx="2.5"/><rect x="18" y="18" width="9" height="9" rx="2.5"/></g></svg>
+    </div>
+    <h1>Mention <span>@Humagen</span> in any thread.</h1>
+    <p>It brings in the agents that fit the question and answers in the thread where you asked.</p>
+  </div>
+
+  <div class="window">
+    <div class="bar"><b>Thread</b><span>#launch-planning</span></div>
+    <div class="thread">
+      <div class="msg">
+        <div class="avatar" style="background:#e8912d">SR</div>
+        <div>
+          <div class="who"><b>Sam Rivera</b><time>10:02 AM</time></div>
+          <div class="text">Launch review is Thursday. The pricing page copy still needs sign-off, and we have not picked a date for the beta email.</div>
+        </div>
+      </div>
+      <div class="replies">3 replies</div>
+      <div class="msg">
+        <div class="avatar" style="background:#2bac76">PN</div>
+        <div>
+          <div class="who"><b>Priya Nair</b><time>10:05 AM</time></div>
+          <div class="text">Docs are ready except the API limits page. Who owns the support macros?</div>
+        </div>
+      </div>
+      <div class="msg">
+        <div class="avatar" style="background:#9b59b6">AK</div>
+        <div>
+          <div class="who"><b>Alex Kim</b><time>10:11 AM</time></div>
+          <div class="text"><span class="mention">@Humagen</span> summarize this thread and list the open questions</div>
+        </div>
+      </div>
+      <div class="msg">
+        <div class="avatar" style="background:#000">
+          <svg width="26" height="26" viewBox="5 5 22 22"><g fill="#f4f4f5"><rect x="5" y="5" width="9" height="9" rx="2.5"/><rect x="18" y="5" width="9" height="9" rx="2.5"/><rect x="5" y="18" width="9" height="9" rx="2.5"/><rect x="18" y="18" width="9" height="9" rx="2.5"/></g></svg>
+        </div>
+        <div>
+          <div class="who"><b>Humagen</b><span class="tag">APP</span><time>10:11 AM</time></div>
+          <div class="text">
+            The launch review is on Thursday. The docs are ready except the API limits page.<br><br>
+            <b>Open questions</b>
+            <ul>
+              <li>Who signs off on the pricing page copy?</li>
+              <li>What date does the beta email go out?</li>
+              <li>Who owns the support macros?</li>
+            </ul>
+          </div>
+          <div class="buttons"><span>👍</span><span>👎</span></div>
+          <div class="notice">Humagen is AI and can make mistakes. Double-check its answers before you rely on them.</div>
+        </div>
+      </div>
+    </div>
+    <div class="composer">Reply…</div>
+  </div>
+</body>
+</html>
