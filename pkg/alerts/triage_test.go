@@ -21,6 +21,8 @@ func TestTheRulesLabelARunFailureByItsError(t *testing.T) {
 		{"402: the workspace spend limit is reached", "spend limit"},
 		{"tool github_read_file failed: not found", "tool"},
 		{"boom", "boom"},
+		// Digits inside an id are not a status code.
+		{"durable: fiber.turn r-4021a9: the model stopped", "the model stopped"},
 	}
 	for _, c := range cases {
 		a := Alert{ID: "al-1", Kind: RunFailed, Severity: Warning, Agent: "lead", Title: "lead failed", At: t0}
@@ -35,7 +37,7 @@ func TestTheRulesLabelARunFailureByItsError(t *testing.T) {
 }
 
 func TestTheRulesLabelEveryKind(t *testing.T) {
-	for _, k := range []Kind{RunFailed, FailureRate, SlowRun, EvalBelow, Spend, Budget, Kind("session"), Kind("health")} {
+	for _, k := range []Kind{RunFailed, FailureRate, SlowRun, EvalBelow, Spend, Budget, Kind("session"), Kind("health"), Kind("approval"), Kind("clarification"), Kind("connection"), Kind("eval")} {
 		got := Suggest(Alert{ID: "al-1", Kind: k, Severity: Warning, Title: "something", Body: "Details here.", At: t0}, "", nil)
 		if got.Cause == "" || got.NextStep == "" || got.validate() != nil {
 			t.Fatalf("%s: triage = %+v (%v)", k, got, got.validate())

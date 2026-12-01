@@ -216,6 +216,18 @@ func Suggest(a Alert, runError string, all []Alert) Triage {
 	case Budget:
 		t.Cause = "A spend or run limit is close or was reached, so runs in its scope may be refused."
 		t.NextStep = "Check the limit in Settings, Limits, and raise it or wait for its period to reset."
+	case "approval":
+		t.Cause = who + " is waiting for a person to approve a tool call before it goes on."
+		t.NextStep = "Review the approval in its session, and allow or deny it."
+	case "clarification":
+		t.Cause = who + " asked a question only a person can answer, and waits for it."
+		t.NextStep = "Open the question in its session and answer it."
+	case "connection":
+		t.Cause = "A connection's credential was refused, so the tools that use it fail."
+		t.NextStep = "Reconnect the account in Settings, Connections."
+	case "eval":
+		t.Cause = "An answer failed the workspace's checks, so it may be incomplete or off its format."
+		t.NextStep = "Press Review to see which checks failed and why."
 	default:
 		t.Cause = firstSentence(a.Body)
 		switch {
@@ -244,14 +256,21 @@ func failureCause(who, runError string) (string, string) {
 	has := func(words ...string) bool {
 		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(e, w) })
 	}
+	// A status code counts only as a word of its own: an id in the error may
+	// hold the same digits.
+	code := func(codes ...string) bool {
+		return slices.ContainsFunc(strings.FieldsFunc(e, func(r rune) bool { return r < '0' || r > '9' }), func(f string) bool {
+			return slices.Contains(codes, f)
+		})
+	}
 	switch {
 	case has("deadline exceeded", "timeout", "timed out"):
 		return who + " reached a time limit before it answered.", "Open the run's trace and find the step that was still working when it stopped."
-	case has("429", "rate limit", "too many requests", "overloaded"):
+	case code("429") || has("rate limit", "too many requests", "overloaded"):
 		return "The model provider refused requests at its rate limit.", "Check the provider's limits, or add a fallback model to the agent's model policy."
-	case has("401", "403", "api key", "api-key", "unauthorized", "forbidden", "credential"):
+	case code("401", "403") || has("api key", "api-key", "unauthorized", "forbidden", "credential"):
 		return "A credential was refused: a model provider's key or a connection's token.", "Check the key in Settings, Model providers, or reconnect the connection."
-	case has("402", "spend limit", "budget", "over its limit"):
+	case code("402") || has("spend limit", "budget"):
 		return "A spend limit refused the run.", "Check the limit in Settings, Limits."
 	case has("tool"):
 		return who + " failed in a tool call.", "Open the run's trace and read the failing tool's error."
