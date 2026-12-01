@@ -2,17 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { useEffect, useRef, useState } from "react";
 import { api, type Bucket, type Group, type Summary } from "./api.ts";
 import { Burn } from "./Billing.tsx";
-import {
-  AgentMark,
-  button,
-  card,
-  Menu,
-  Page,
-  SkeletonRows,
-  Stat,
-  textLink,
-  took,
-} from "./ui.tsx";
+import { AgentMark, button, card, Menu, Page, SkeletonRows, Stat, textLink, took } from "./ui.tsx";
 import { defaultUsageView, money, type UsageView } from "./usage.ts";
 
 const words = defaultCopy.usagePage;
