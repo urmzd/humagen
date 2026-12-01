@@ -55,7 +55,9 @@ type ProjectRollup struct {
 func (p *Platform) RollupProject(who auth.Principal, name string) (ProjectRollup, error) {
 	tree := p.ProjectTree(who.Tenant)
 	name = projects.NameOf(name)
-	seer := p.Seer(who)
+	// One snapshot for the whole answer: it asks about every run of the
+	// last 30 days, and many of them are in the same conversations.
+	seer := p.Seer(who).Snapshot()
 	if !who.Can(auth.ProjectsRead) || !tree.Has(name) || !seer.Project(name) {
 		return ProjectRollup{}, projects.ErrNotFound
 	}
@@ -74,16 +76,21 @@ func (p *Platform) RollupProject(who auth.Principal, name string) (ProjectRollup
 	// Resolve passive source chains before entering the run index read lock:
 	// legacy source records can require an index lookup of their own.
 	inheritedAccess := map[string]bool{}
-	forks, err := p.Threads.Records(who.Tenant, func(th threads.Thread) bool { return th.Fork != nil })
+	// Every record is read here, a page of them a statement, and held: the
+	// runs below are placed and decided from these, not from a read a run.
+	recs, err := p.Threads.Records(who.Tenant, func(threads.Thread) bool { return true })
 	if err != nil {
 		return ProjectRollup{}, err
 	}
-	for _, th := range forks {
-		inheritedAccess[th.ID] = seer.Place(Place{Project: th.Project, Thread: th.ID})
+	seer.Hold(recs...)
+	for _, th := range recs {
+		if th.Fork != nil {
+			inheritedAccess[th.ID] = seer.Place(Place{Project: th.Project, Thread: th.ID})
+		}
 	}
 	if who.Can(auth.RunsRead) {
 		_, err := p.Runs.SummarizeWhere(who.Tenant, runs.SummaryQuery{Since: out.Since, Until: now.Add(time.Nanosecond), Bucket: 24 * time.Hour, AllProjects: true, Keep: func(run runs.Run) bool {
-			place := p.RunPlace(who.Tenant, run)
+			place := seer.current(placeOfRun(run))
 			readable, inherited := inheritedAccess[place.Thread]
 			if !inherited {
 				readable = seer.Run(run)
@@ -101,6 +108,11 @@ func (p *Platform) RollupProject(who auth.Principal, name string) (ProjectRollup
 			return ProjectRollup{}, err
 		}
 	}
+	// Every project's unread count in one read of the inbox.
+	unreads, err := p.Inbox.CountProjects(who.Tenant, p.inboxQuery(tree, who, inbox.Query{}))
+	if err != nil {
+		p.log.Warn("platform: the unread counts of projects could not be read", "tenant", who.Tenant, "project", name, "error", err)
+	}
 	for _, child := range children {
 		if !visible[child] {
 			continue
@@ -110,10 +122,7 @@ func (p *Platform) RollupProject(who auth.Principal, name string) (ProjectRollup
 			pr.Parent = ""
 		}
 		c := counts[child]
-		unread, err := p.Inbox.CountProject(who.Tenant, child, p.inboxQuery(tree, who, inbox.Query{}))
-		if err != nil {
-			p.log.Warn("platform: a project's unread count could not be read", "tenant", who.Tenant, "project", child, "error", err)
-		}
+		unread := unreads[child]
 		if child != name {
 			if len(out.Projects) < MaxRollupProjects {
 				out.Projects = append(out.Projects, ProjectRollupRow{Name: child, Title: cmp.Or(pr.Title, child), Parent: pr.Parent, Conversations: c.Threads, Active: c.Active, Unread: unread.Unread + unread.Updates, Needs: unread.Open, Runs30Days: monthly[child]})
@@ -136,13 +145,12 @@ func (p *Platform) RollupProject(who auth.Principal, name string) (ProjectRollup
 			}
 		}
 	}
-	reader := p.inboxReader(tree, who)
 	messages, next, err := p.ProjectInbox(who, name, true, inbox.Query{Needs: true, Limit: MaxRollupNeeds})
 	if err != nil {
 		return ProjectRollup{}, err
 	}
 	for _, message := range messages {
-		out.Needs = append(out.Needs, ProjectRollupNeed{ID: message.ID, Project: reader.ProjectOf(message.Source), Subject: message.Subject, Kind: message.Kind})
+		out.Needs = append(out.Needs, ProjectRollupNeed{ID: message.ID, Project: seer.inboxProject(message.Source), Subject: message.Subject, Kind: message.Kind})
 	}
 	out.MoreNeeds = next != ""
 	return out, nil
