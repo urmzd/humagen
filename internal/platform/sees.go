@@ -291,9 +291,13 @@ func (s *Seer) ReadRuns(ids ...string) {
 	if s.runs == nil {
 		s.runs = map[string]runPlace{}
 	}
+	// A count asks about every set of open messages at once, so the ids
+	// are told apart by a map, not by a search of those already wanted.
 	want := make([]string, 0, len(ids))
+	asked := make(map[string]bool, len(ids))
 	for _, id := range ids {
-		if _, held := s.runs[id]; !held && id != "" && !slices.Contains(want, id) {
+		if _, held := s.runs[id]; !held && id != "" && !asked[id] {
+			asked[id] = true
 			want = append(want, id)
 		}
 	}
@@ -364,8 +368,10 @@ func (s *Seer) Read(ids ...string) {
 		return
 	}
 	want := make([]string, 0, len(ids))
+	asked := make(map[string]bool, len(ids))
 	for _, id := range ids {
-		if _, held := s.records[id]; !held && id != "" && !slices.Contains(want, id) {
+		if _, held := s.records[id]; !held && id != "" && !asked[id] {
+			asked[id] = true
 			want = append(want, id)
 		}
 	}
