@@ -66,6 +66,9 @@ func newMintServer(t *testing.T) *mintServer {
 				return
 			}
 			_, _ = io.WriteString(w, `{"token":"`+narrowToken+`","expires_at":"2099-01-01T00:00:00Z","permissions":{"contents":"read","metadata":"read"},"repository_selection":"selected","repositories":[{"name":"web"}]}`)
+		case r.URL.Path == "/repos/acme/web":
+			s.seen = append(s.seen, r.Header.Get("Authorization"))
+			_, _ = io.WriteString(w, `{"default_branch":"main"}`)
 		case strings.HasPrefix(r.URL.Path, "/repos/acme/web/"):
 			s.seen = append(s.seen, r.Header.Get("Authorization"))
 			switch {

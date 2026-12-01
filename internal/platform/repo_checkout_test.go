@@ -11,12 +11,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	saigetypes "github.com/urmzd/saige/agent/types"
 	ghtransport "github.com/urmzd/saige/flow/connectors/github"
@@ -65,7 +65,9 @@ func newCodeHost(t *testing.T) *codeHost {
 		case len(parts) == 3 && parts[0] == "repos":
 			_, _ = io.WriteString(w, `{"default_branch":"main"}`)
 		case len(parts) == 5 && parts[0] == "repos" && parts[3] == "commits":
-			sha, ok := h.branches[parts[1]+"/"+parts[2]+"@"+parts[4]]
+			// The ref is sent escaped, a branch's slash as %2F.
+			ref, _ := url.PathUnescape(parts[4])
+			sha, ok := h.branches[parts[1]+"/"+parts[2]+"@"+ref]
 			if !ok {
 				http.NotFound(w, r)
 				return
@@ -77,18 +79,18 @@ func newCodeHost(t *testing.T) *codeHost {
 				return
 			}
 			http.Redirect(w, r, "/_codeload/"+parts[1]+"/"+parts[2]+"/"+parts[4]+"?token=signed", http.StatusFound)
-		case len(parts) == 5 && parts[0] == "_codeload":
+		case len(parts) == 4 && parts[0] == "_codeload":
 			if r.Header.Get("Authorization") != "" {
 				http.Error(w, "the download link carries its own signature", http.StatusBadRequest)
 				return
 			}
-			files, ok := h.trees[parts[1]+"/"+parts[2]+"@"+parts[4]]
+			files, ok := h.trees[parts[1]+"/"+parts[2]+"@"+parts[3]]
 			if !ok {
 				http.NotFound(w, r)
 				return
 			}
 			h.tarballs++
-			_, _ = w.Write(tarOf(t, parts[4], files))
+			_, _ = w.Write(tarOf(t, parts[3], files))
 		default:
 			http.NotFound(w, r)
 		}
@@ -161,14 +163,16 @@ type checkoutStage struct {
 }
 
 // stageCheckouts is an isolated deployment whose workspace has one GitHub
-// App covering acme/web and acme/api; stranger/secret is covered by nothing.
+// App covering acme/web and acme/api. The client also names other/docs,
+// so a session may choose it, but the App's installation does not cover
+// it, so no token can be minted for it.
 func stageCheckouts(t *testing.T, app bool) *checkoutStage {
 	t.Helper()
 	f := &fakes{}
 	host := newCodeHost(t)
 	host.add("acme/web", "main", repoCommit, map[string]string{"README.md": "# web\n", "src/main.go": "package main\n"})
 	host.add("acme/api", "release/1.0", pinCommit, map[string]string{"api.go": "package api\n"})
-	host.add("stranger/secret", "main", repoCommit, map[string]string{"secret.txt": "not yours\n"})
+	host.add("other/docs", "main", repoCommit, map[string]string{"secret.txt": "not yours\n"})
 	gh := &appInstallation{installation: &installation{Fake: f.githubFor("token-gh"), repos: []string{"acme/web", "acme/api"}}, host: host, app: app}
 	leaser := &isolationtest.Leaser{Dir: t.TempDir()}
 	logs := &lockedWriter{w: &bytes.Buffer{}}
@@ -181,6 +185,7 @@ func stageCheckouts(t *testing.T, app bool) *checkoutStage {
 		Client: clients.Client{
 			ID: "gh", Name: "gh", Surface: clients.GitHub, Enabled: true,
 			Identity: clients.Identity{Owners: []string{"acme"}}, DefaultAgent: "lead",
+			GitHub: &clients.GitHubOptions{ReadRepositories: []string{"other/docs"}},
 		},
 		Token: clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},
 	})
@@ -204,25 +209,15 @@ func (l *lockedWriter) Write(b []byte) (int, error) {
 	return l.w.Write(b)
 }
 
-// sessionRun is a completed run whose conversation is a session that chose
-// repos, and the request its tools are used with.
-func (s *checkoutStage) sessionRun(t *testing.T, id string, repos ...string) (runs.Run, runtime.Request) {
+// sessionRun is the completed first run of a session that chose repos,
+// and the request its tools are used with.
+func (s *checkoutStage) sessionRun(t *testing.T, text string, repos ...string) (runs.Run, runtime.Request) {
 	t.Helper()
-	run, err := s.p.Converse(t.Context(), tenant, platform.Turn{ID: id, Agent: "lead", Text: "Read the code"})
+	v, err := s.p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Agent: "lead", Text: text, Repos: repos})
 	if err != nil {
 		t.Fatal(err)
 	}
-	run = await(t, s.p, run.ID, runs.Completed)
-	th, err := s.p.Threads.Get(tenant, run.Thread)
-	if err != nil {
-		t.Fatalf("the run's conversation: %v", err)
-	}
-	if _, err := s.p.Threads.Update(tenant, th.ID, th.Version, time.Now(), func(th *threads.Thread) error {
-		th.Session = &threads.SessionIdentity{Agent: "lead", Repos: repos}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	run := await(t, s.p, sessionRun(t, v).ID, runs.Completed)
 	return run, runtime.Request{RunID: run.ID, Tenant: tenant, Definition: native.Revision{Spec: native.Spec{Name: "lead", Tools: []string{platform.ToolShell}}, Version: wire.VersionOf(1)}}
 }
 
@@ -255,7 +250,7 @@ func repoRecord(t *testing.T, p *platform.Platform, runID, repo string) runs.Rep
 // pinned. One no client may read is refused, and the run goes on.
 func TestASessionsRepositoriesAreCheckedOutIntoItsRunsSandbox(t *testing.T) {
 	s := stageCheckouts(t, true)
-	run, req := s.sessionRun(t, "co-1", "acme/web", "acme/api@release/1.0", "stranger/secret")
+	run, req := s.sessionRun(t, "co-1", "acme/web", "acme/api@release/1.0", "other/docs")
 	ctx, claim := s.p.Claim(t.Context(), req)
 	defer func() { _ = claim.Release(context.WithoutCancel(ctx)) }()
 
@@ -265,7 +260,7 @@ func TestASessionsRepositoriesAreCheckedOutIntoItsRunsSandbox(t *testing.T) {
 			t.Fatalf("the checkout is not in the instance: %q", out)
 		}
 	}
-	if strings.Contains(out, "stranger") {
+	if strings.Contains(out, "other") {
 		t.Fatalf("a repository no client reads was checked out: %q", out)
 	}
 
@@ -277,15 +272,15 @@ func TestASessionsRepositoriesAreCheckedOutIntoItsRunsSandbox(t *testing.T) {
 	if api.Status != runs.RepoCheckedOut || api.Commit != pinCommit || api.Ref != "release/1.0" {
 		t.Fatalf("acme/api = %+v", api)
 	}
-	secret := repoRecord(t, s.p, run.ID, "stranger/secret")
-	if secret.Status != runs.RepoRefused || secret.Commit != "" || !strings.Contains(secret.Reason, "no GitHub client") {
-		t.Fatalf("stranger/secret = %+v", secret)
+	secret := repoRecord(t, s.p, run.ID, "other/docs")
+	if secret.Status != runs.RepoRefused || secret.Commit != "" || !strings.Contains(secret.Reason, "does not cover it") {
+		t.Fatalf("other/docs = %+v", secret)
 	}
 	s.gh.mu.Lock()
 	minted := append([]string(nil), s.gh.minted...)
 	s.gh.mu.Unlock()
 	for _, m := range minted {
-		if m == "stranger/secret" {
+		if m == "other/docs" {
 			t.Fatal("a token was minted for a repository no client reads")
 		}
 	}
