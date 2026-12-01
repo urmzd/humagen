@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { href, type Route } from "./route.ts";
-import { pageColumn, tabItem, tabRule, tabStrip } from "./ui.tsx";
+import { dropPointerFocus, pageColumn, tabItem, tabRule, tabStrip } from "./ui.tsx";
 
 export function WorkspaceTabs({
   label,
@@ -30,6 +30,7 @@ export function WorkspaceTabs({
                   : undefined
               }
               onClick={(event) => {
+                dropPointerFocus(event);
                 if (
                   event.button === 0 &&
                   !event.metaKey &&

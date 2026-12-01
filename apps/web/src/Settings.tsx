@@ -44,6 +44,7 @@ import {
   agentOptions,
   button,
   card,
+  dropPointerFocus,
   field,
   Label,
   Problem,
@@ -614,7 +615,10 @@ export function SettingsNav({
                   key={s.id}
                   type="button"
                   aria-current={!active && section === s.id ? "page" : undefined}
-                  onClick={() => onSection(s.id)}
+                  onClick={(e) => {
+                    dropPointerFocus(e);
+                    onSection(s.id);
+                  }}
                   className={sectionLink}
                 >
                   {s.icon}
@@ -627,7 +631,10 @@ export function SettingsNav({
                   <a
                     key={item.label}
                     href={href(item.route)}
-                    onClick={follow(() => onNavigate(item.route))}
+                    onClick={(e) => {
+                      dropPointerFocus(e);
+                      follow(() => onNavigate(item.route))(e);
+                    }}
                     aria-current={active === item.label ? "page" : undefined}
                     className={sectionLink}
                   >
@@ -644,7 +651,10 @@ export function SettingsNav({
                   <a
                     key={item.label}
                     href={href(item.route)}
-                    onClick={follow(() => onNavigate(item.route))}
+                    onClick={(e) => {
+                      dropPointerFocus(e);
+                      follow(() => onNavigate(item.route))(e);
+                    }}
                     aria-current={active === item.label ? "page" : undefined}
                     className={sectionLink}
                   >
