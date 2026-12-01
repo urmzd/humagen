@@ -151,13 +151,7 @@ export function Composer({
   footer,
   note,
   hold,
-  postOnly = false,
-  onPostOnlySent,
 }: {
-  /** The next message is posted only: no agent answers it unless it tags one. */
-  postOnly?: boolean;
-  /** The message posted only has been sent, so the next is not. */
-  onPostOnlySent?: () => void;
   /** A line the bar says about the draft as it stands, such as what a "!" command will do. */
   note?: ReactNode;
   /** Why the draft, with its file count, may not be sent; the bar says it. */
@@ -508,11 +502,8 @@ export function Composer({
           : value,
         files,
       ) || "Please inspect the attached files.";
-    const chosen =
+    const pick =
       sessionPick && mentionsIn(text, [sessionPick.agent]).length ? sessionPick : undefined;
-    // Posted only, a message asks for no child session either.
-    const pick = postOnly ? { post_only: true } : chosen;
-    if (postOnly) onPostOnlySent?.();
     // The commands this message names lead the / menu next time.
     if (tags)
       rememberCommands(

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ThreadPage, WhoAnswers } from "./api.ts";
+import type { WhoAnswers } from "../../../packages/client/src/generated/types.ts";
+import type { ThreadPage } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import { HandoffEvent, WhoAnswersControl } from "./WhoAnswers.tsx";
 

@@ -1,14 +1,30 @@
 import { defaultCopy } from "@humagen/components";
 import { CheckIcon } from "@humagen/render-web";
 import { type KeyboardEvent, useEffect, useState } from "react";
-import {
-  ApiError,
-  coworking,
-  type Thread,
-  type ThreadPage,
-  type WhoAnswers,
-  type WhoAnswersMode,
-} from "./api.ts";
+import type {
+  AgentSession,
+  WhoAnswers,
+  WhoAnswersMode,
+} from "../../../packages/client/src/generated/types.ts";
+import { ApiError, call, type ThreadPage } from "./api.ts";
+import { sessionPage } from "./sessionAdapter.ts";
+
+/** Who answers the conversation's untagged messages; "" is its default. */
+const setWhoAnswers = (id: string, mode: WhoAnswersMode | "") =>
+  call<{ who_answers?: WhoAnswersMode }>(
+    "PUT",
+    `/api/threads/${encodeURIComponent(id)}/who-answers`,
+    {
+      mode,
+    },
+  );
+
+/** Hands a session to another agent from now on, recorded in its transcript. */
+const handOffSession = (id: string, agent: string) =>
+  call<AgentSession>("POST", `/api/sessions/${encodeURIComponent(id)}/handoff`, { agent }).then(
+    sessionPage,
+  );
+
 import { AgentMark, MenuSeparator, Popover } from "./ui.tsx";
 
 /** Quiet text under the composer: no box, no fill, as every control there (AGENTS.md). */
@@ -37,7 +53,7 @@ export function WhoAnswersControl({
   onHandedOff,
   canHandOff,
 }: {
-  thread: Pick<Thread, "id" | "who_answers">;
+  thread: { id: string };
   /** The agent that answers the session now. */
   agent: string;
   /** Who answers, as the session was read. */
@@ -69,7 +85,7 @@ export function WhoAnswersControl({
     const was = { mode, chosen };
     setMode(next);
     setChosen(true);
-    coworking.setWhoAnswers(thread.id, next).then(
+    setWhoAnswers(thread.id, next).then(
       (t) => {
         if (t.who_answers) setMode(t.who_answers);
       },
@@ -83,7 +99,7 @@ export function WhoAnswersControl({
   const handOff = (to: string) => {
     setProblem("");
     setBusy(true);
-    coworking.handOff(thread.id, to).then(
+    handOffSession(thread.id, to).then(
       (page) => {
         setBusy(false);
         onHandedOff?.(page);

@@ -278,18 +278,23 @@ const (
 // WhoAnswersModes are the modes a person may choose.
 var WhoAnswersModes = []string{AnswersAgent, AnswersDecide, AnswersNamed}
 
+// ConsolePlace starts the parent of a session the console started: a root a
+// person opened there.
+const ConsolePlace = "console://"
+
 // WhoAnswersOf is who answers t's untagged messages, and whether a person
-// chose it. Unchosen, a session with two or more people in it, or shared
-// with a project, answers only when an agent is named; any other session,
-// and every session on a surface or opened under another session, answers
-// by its agent. A thread that is no session answers as its own rules say
-// (AnswersAgent: its selected agents, then its default), until a person
-// chooses otherwise.
+// chose it. Unchosen, a session the console started with two or more people
+// in it, or shared with a project, answers only when an agent is named; any
+// other answers by its agent: a one-to-one session, a child session, and
+// every session a surface, a schedule, an alert or a client started, where
+// what asks is already a mention of the app or a schedule's own. A thread
+// that is no session answers as its own rules say (AnswersAgent: its selected
+// agents, then its default), until a person chooses otherwise.
 func WhoAnswersOf(t Thread) (mode string, chosen bool) {
 	if t.WhoAnswers != "" {
 		return t.WhoAnswers, true
 	}
-	if t.Session == nil || t.Surface != nil || SessionParent(t.Session.Parent) {
+	if t.Session == nil || t.Surface != nil || !strings.HasPrefix(t.Session.Parent, ConsolePlace) {
 		return AnswersAgent, false
 	}
 	people := 0

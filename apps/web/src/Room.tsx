@@ -381,13 +381,27 @@ function RoomComposer({
       }
     }
   }, [runs, waiting, queue.running, queue.adopt, queue.turnEnded]);
+  // A message sent while Post Only is on is posted only, as it is sent, and
+  // turns it off: the choice is the message's, whenever it goes.
+  const only = (pick?: QueuedMessage["pick"]): QueuedMessage["pick"] => {
+    if (!postOnly) return pick;
+    onPostOnlySent?.();
+    return { post_only: true };
+  };
+  const sent = {
+    ...queue,
+    send: (...[text, pick, uploads]: Parameters<typeof queue.send>) =>
+      queue.send(text, only(pick), uploads),
+    sendNow: (...[text, pick, uploads]: Parameters<typeof queue.sendNow>) =>
+      queue.sendNow(text, only(pick), uploads),
+  };
   return (
     <div className="flex flex-col gap-2">
       <Problem message={problem ?? session.problem} />
       {thread && <HumanActivityList conversation={thread} draft={draft} />}
       <Composer
         placeholder={placeholder}
-        queue={queue}
+        queue={sent}
         queuePlace={queuePlace}
         autoFocus={autoFocus}
         seed={seed}
@@ -401,8 +415,6 @@ function RoomComposer({
         voice={voice}
         trailing={trailing}
         footer={footer}
-        postOnly={postOnly}
-        onPostOnlySent={onPostOnlySent}
         note={commands !== undefined && commandHint(draft, commands)}
         hold={(text, files) => commandHold(text, files, commands)}
         stopAll={

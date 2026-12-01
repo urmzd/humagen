@@ -24,7 +24,7 @@ export function sessionPage(session: AgentSession): ThreadPage {
     next: session.next || null,
     answers: { agent: session.agent, from: "session" },
     sessionAgents: [...new Set([session.agent, ...session.children.map((child) => child.agent)])],
-    ...(session.who_answers ? { whoAnswers: session.who_answers } : {}),
+    whoAnswers: session.who_answers,
   };
 }
 
@@ -40,7 +40,7 @@ export function sessionPosted(session: AgentSession): ThreadPosted {
     runs: page.turns.slice(index + 1).flatMap((turn) => (turn.run ? [turn.run] : [])),
     notified: [],
     refused: message.mentions.filter((mention) => mention.refused),
-    rule: (session.posted?.rule as ThreadPosted["rule"] | undefined) ?? "default",
-    ...(session.posted?.reason ? { reason: session.posted.reason } : {}),
+    rule: (session.posted?.rule ?? "default") as ThreadPosted["rule"],
+    reason: session.posted?.reason,
   };
 }

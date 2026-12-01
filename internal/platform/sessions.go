@@ -299,13 +299,13 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 	if par == "" {
 		if strings.TrimSpace(in.Label) != "" {
 			sum := sha256.Sum256([]byte(who.Subject + "\x00" + project))
-			par = "console://" + hex.EncodeToString(sum[:16])
+			par = threads.ConsolePlace + hex.EncodeToString(sum[:16])
 		} else {
 			var b [16]byte
 			if _, err := rand.Read(b[:]); err != nil {
 				return SessionView{}, err
 			}
-			par = "console://" + hex.EncodeToString(b[:])
+			par = threads.ConsolePlace + hex.EncodeToString(b[:])
 		}
 	}
 	rec, err := p.Sessions.Open(ctx, who.Tenant, session.Open{Parent: par, Agent: agent, Label: in.Label, Fresh: in.Fresh, Channel: wire.Channel(who.Tenant)})

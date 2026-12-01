@@ -67,8 +67,6 @@ import type {
   ThreadUsage,
   VoiceSettings,
   VoiceTranscript,
-  WhoAnswers,
-  WhoAnswersMode,
 } from "../../../packages/client/src/generated/types.ts";
 import type { Run, RunEvent } from "./adapter.ts";
 import { sessionPage, sessionPosted } from "./sessionAdapter.ts";
@@ -118,8 +116,6 @@ export type {
   StoreAgent,
   StorePackage,
   ThreadFollowup,
-  WhoAnswers,
-  WhoAnswersMode,
 } from "../../../packages/client/src/generated/types.ts";
 
 import { openStream } from "./stream.ts";
@@ -2221,10 +2217,6 @@ export interface Thread {
    * approval agent approves and answers what the session settles for `by` (DES-057, DES-079).
    */
   approval?: { mode: "auto"; by: string; roles?: string[]; at: string };
-  /** Who answers its messages that tag no agent, as a person chose it; absent is the default. */
-  who_answers?: WhoAnswersMode;
-  /** How often a session was handed to another agent. */
-  handoffs?: number;
   /** The inbox id of the announcement a reply to which, in Slack, started the thread. */
   announcement?: string;
   /** The Slack thread this thread is, when it was started from Slack. It never changes. */
@@ -2270,7 +2262,6 @@ export interface ThreadMessage {
   attachments?: { name?: string; alt?: string; media_type: string; unread?: string }[];
   /** A command its author ran in the session's sandbox ("!" and the command), and how it came out. */
   command?: ThreadCommand;
-  /** The session handed from one agent to another by its author. It started no run. */
   handoff?: { from: string; to: string };
   at: string;
 }
@@ -2451,8 +2442,7 @@ export interface ThreadPage {
   answers: ThreadAnswers;
   /** Existing agent sessions offered by the canonical mention chooser. */
   sessionAgents?: string[];
-  /** Who answers a session's messages that tag no agent. */
-  whoAnswers?: WhoAnswers;
+  whoAnswers?: AgentSession["who_answers"];
 }
 
 export type ThreadRule =
@@ -2649,14 +2639,6 @@ export const coworking = {
   /** Sets how a conversation's gated tool actions are approved: ask, or auto or decide for the caller. */
   setApprovalMode: (id: string, mode: "ask" | "auto") =>
     call<Thread>("PUT", `${threadPath(id)}/approval`, { mode }),
-  /** Who answers the conversation's messages that tag no agent; "" is its default. */
-  setWhoAnswers: (id: string, mode: WhoAnswersMode | "") =>
-    call<Thread>("PUT", `${threadPath(id)}/who-answers`, { mode }),
-  /** Hands a session to another agent from now on, recorded in its transcript. */
-  handOff: (id: string, agent: string) =>
-    call<AgentSession>("POST", `/api/sessions/${encodeURIComponent(id)}/handoff`, { agent }).then(
-      sessionPage,
-    ),
   /** The skills a `$name` can pick in a project. */
   skills: (project: string) =>
     call<{ skills: Skill[] }>(

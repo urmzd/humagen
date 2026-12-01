@@ -190,7 +190,7 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
     "failed",
   );
   const who = (mode?: "decide" | "named") =>
-    start({ agent: "screens-writer", text: "Plan the launch review with me." }).then(
+    start({ agent: "screens-writer", text: INLINE_CODE_ASK }).then(
       async (session) => {
         if (mode)
           await call("PUT", `/api/threads/${session.id}/who-answers`, { mode } satisfies {
@@ -202,7 +202,7 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
   const whoAgent = await who();
   const whoDecide = await who("decide");
   const whoNamed = await who("named");
-  const handedOff = await start({ agent: "screens-writer", text: "Draft the launch notes." });
+  const handedOff = await start({ agent: "screens-writer", text: INLINE_CODE_ASK });
   await call("POST", `/api/sessions/${handedOff.id}/handoff`, { agent: "screens-reader" });
   return {
     work,
