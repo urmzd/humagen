@@ -730,6 +730,7 @@ var copyKeyList = []string{
 	"chat.placeholder",
 	"chat.plus",
 	"chat.project",
+	"chat.projectFromGitHub",
 	"chat.projectFromSlack",
 	"chat.projectShared",
 	"chat.projectStarter",

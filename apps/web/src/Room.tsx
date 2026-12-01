@@ -1042,7 +1042,9 @@ export function ThreadRoom({
   const fixedWhy = hasRuns
     ? defaultCopy.threads.shareProjectFixed
     : th.surface
-      ? defaultCopy.chat.projectFromSlack
+      ? place?.kind === "github"
+        ? defaultCopy.chat.projectFromGitHub
+        : defaultCopy.chat.projectFromSlack
       : th.visibility === "shared"
         ? defaultCopy.chat.projectShared
         : !started && !owner

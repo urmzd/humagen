@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { humanActivity, splitHumanActivity, type Turn } from "@humagen/core";
-import { WebSurface } from "@humagen/render-web";
+import { GitHubIcon, SlackIcon, WebSurface } from "@humagen/render-web";
 import { AgentMessage, StoppableMark } from "@humagen/web";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   api,
   type Revision,
@@ -1724,6 +1725,91 @@ test("a thread started in Slack says so, and so does each message posted there; 
       1,
       "the conversation has one page title",
     );
+  } finally {
+    restore();
+  }
+});
+
+/** The brand mark an element draws, by its path: the GitHub mark, the Slack mark, or neither. */
+function brandOf(el: Element | null): "github" | "slack" | "" {
+  const d = el?.querySelector("svg path")?.getAttribute("d") ?? "";
+  const pathOf = (html: string) => /<path d="([^"]+)"/.exec(html)?.[1];
+  if (d && d === pathOf(renderToStaticMarkup(<GitHubIcon />))) return "github";
+  if (d && d === pathOf(renderToStaticMarkup(<SlackIcon />))) return "slack";
+  return "";
+}
+
+test("a session from a GitHub pull request or issue says so with GitHub's mark, never Slack's, and links back to it", async () => {
+  // A GitHub session is on its client's surface too (internal/platform/github_sessions.go):
+  // the repository as its channel and the item as its ts, with the item as its session's parent.
+  const cases = [
+    {
+      parent: "github://urmzd/openlearn/pull/68",
+      surface: { client: "github-acme", channel: "urmzd/openlearn", ts: "pull/68" },
+      label: "urmzd/openlearn PR #68",
+      url: "https://github.com/urmzd/openlearn/pull/68",
+    },
+    {
+      parent: "github://urmzd/openlearn/issues/7",
+      surface: { client: "github-acme", channel: "urmzd/openlearn", ts: "issues/7" },
+      label: "urmzd/openlearn issue #7",
+      url: "https://github.com/urmzd/openlearn/issues/7",
+    },
+  ];
+  const restore = stubEventSource();
+  try {
+    for (const c of cases) {
+      const github: ThreadPage = {
+        ...page,
+        thread: {
+          ...page.thread,
+          visibility: "private",
+          surface: c.surface,
+          session: { agent: "helper", parent: c.parent },
+        },
+      };
+      net = stubFetch({
+        "GET /api/threads/th-0123456789abcdef": () => github,
+        "GET /api/projects/Globex/agents": () => ({
+          version: 1,
+          available: { all: true, names: [] },
+          homes: [],
+          default_resolved: null,
+        }),
+      });
+      render(
+        <ThreadRoom
+          id="th-0123456789abcdef"
+          me="ana"
+          initial={github}
+          tick={0}
+          agents={[helper]}
+          projects={tree}
+          root={null}
+          workspaceName="Acme"
+          canRun
+          onOpenChannel={() => {}}
+          onChanged={() => {}}
+        />,
+      );
+      const back = await screen.findByRole("link", {
+        name: defaultCopy.trace.place.openIn("GitHub"),
+      });
+      assert.equal(back.getAttribute("href"), c.url);
+      assert.equal(brandOf(back), "github", "the header's first icon is GitHub's mark");
+      assert.equal(
+        screen.queryByRole("link", { name: defaultCopy.trace.place.openIn("Slack") }),
+        null,
+        "a GitHub session offers no way to open it in Slack",
+      );
+      const place = screen.getByTestId("session-place");
+      assert.match(place.textContent ?? "", new RegExp(c.label));
+      assert.doesNotMatch(place.textContent ?? "", /Slack/);
+      assert.equal(brandOf(place), "github", "the meta line names it by GitHub's mark");
+      cleanup();
+      net.restore();
+      net = undefined;
+    }
   } finally {
     restore();
   }

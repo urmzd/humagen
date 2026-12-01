@@ -4256,6 +4256,8 @@ export const defaultCopy = {
       "Only the person who started this conversation, or an owner of its project, can move it.",
     /** Why a Slack conversation's project can't change. */
     projectFromSlack: "A conversation started in Slack stays in the project of its Slack channel.",
+    /** Why a GitHub issue's or pull request's conversation can't change project. */
+    projectFromGitHub: "A conversation started on GitHub stays in the project of its repository.",
     menu: "Add to this conversation",
     attach: "Attach Files",
     agents: "Agents",

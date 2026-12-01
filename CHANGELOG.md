@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.210.1 (2026-12-01)
+
+### Bug Fixes
+
+- **console**: a GitHub session's header says GitHub, not Slack (#604) ([fe99792](https://github.com/urmzd/humagen/commit/fe9979205be67c7c3c4e95fe1669455a5ac69e8c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.210.0...v0.210.1)
+
+
 ## 0.210.0 (2026-12-01)
 
 ### Features
