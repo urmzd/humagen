@@ -9,6 +9,7 @@ import (
 	"github.com/urmzd/humagen/pkg/alerts"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/sessionlinks"
 	"github.com/urmzd/humagen/pkg/threads"
 	"github.com/urmzd/saige/flow/connector"
 	transport "github.com/urmzd/saige/flow/connectors/github"
@@ -53,8 +54,16 @@ func TestFixPullContextUsesPinnedAlertAndCurrentSessionAccess(t *testing.T) {
 	}
 	record("valid", child.ID, a.ID)
 	link, err := p.fixPullContext(c)(connector.WithRunID(t.Context(), "valid"), transport.Ref{})
-	if err != nil || !strings.Contains(link.SessionURL, "/team/sessions/"+child.ID) || link.AlertURL != "https://console.example.test/team/alerts?alert="+a.ID {
+	if err != nil || !strings.HasPrefix(link.SessionURL, "https://console.example.test/team/go/session/") || !strings.HasPrefix(link.AlertURL, "https://console.example.test/team/go/alert/") ||
+		strings.Contains(link.SessionURL+link.AlertURL, child.ID) || strings.Contains(link.SessionURL+link.AlertURL, a.ID) {
 		t.Fatal(link, err)
+	}
+	// The links are opaque, and open the session and the alert.
+	if id, err := p.Links.Resolve("t", sessionlinks.Session, strings.TrimPrefix(link.SessionURL, "https://console.example.test/team/go/session/")); err != nil || id != child.ID {
+		t.Fatalf("the session link resolves to %q %v", id, err)
+	}
+	if id, err := p.Links.Resolve("t", sessionlinks.Alert, strings.TrimPrefix(link.AlertURL, "https://console.example.test/team/go/alert/")); err != nil || id != a.ID {
+		t.Fatalf("the alert link resolves to %q %v", id, err)
 	}
 	// Where GitHub posts may not link to the console, a fix pull request
 	// names neither.

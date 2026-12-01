@@ -23,6 +23,8 @@ import (
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/sessionlinks"
+	"github.com/urmzd/humagen/pkg/spec"
 )
 
 // githubAsked is a GitHub workspace whose client "acme-gh" serves acme and
@@ -55,7 +57,9 @@ func githubAsked(t *testing.T, opts ...func(*platform.Config)) (p *platform.Plat
 		}
 		return f.githubFor(token)
 	}
-	cfg.PublicURL, cfg.GitHubLinks = "https://console.example/", true
+	// The server's own decision for a console people sign in to with oidc.
+	cfg.PublicURL = "https://console.example/"
+	cfg.GitHubLinks = spec.GitHubLinksPublished(spec.GitHubLinksAuto, "oidc", cfg.PublicURL)
 	cfg.Limits = call.Limits{MaxDepth: 2, MaxFanOut: 4}
 	for _, opt := range opts {
 		opt(&cfg)
@@ -285,9 +289,15 @@ func TestARunAskedOnAPullRequestReadsItAndAnswersWithoutItsTrace(t *testing.T) {
 			t.Errorf("the comment shows the trace (%q):\n%s", trace, body)
 		}
 	}
-	want := "It retries the sink twice. [↗](https://console.example/sessions/" + root.Thread + ")"
-	if !strings.Contains(body, want) {
-		t.Errorf("the comment does not link its session %q:\n%s", want, body)
+	// The arrow's link is opaque: it opens the session, and shows no id.
+	const open = "It retries the sink twice. [↗](https://console.example/go/session/"
+	i := strings.Index(body, open)
+	if i < 0 || strings.Contains(body, root.Thread) {
+		t.Fatalf("the comment does not link its session by an opaque link:\n%s", body)
+	}
+	token, _, _ := strings.Cut(body[i+len(open):], ")")
+	if id, err := p.Links.Resolve(tenant, sessionlinks.Session, token); err != nil || id != root.Thread {
+		t.Errorf("the link's token resolves to %q %v, want %q", id, err, root.Thread)
 	}
 }
 
@@ -295,14 +305,17 @@ func TestARunAskedOnAPullRequestReadsItAndAnswersWithoutItsTrace(t *testing.T) {
 // signs in with tailscale, answers on GitHub with no link to the console:
 // neither its address nor the session's id is published.
 func TestAPrivateConsoleIsNotLinkedOnGitHub(t *testing.T) {
-	p, _, fake, post := githubAsked(t, func(cfg *platform.Config) { cfg.GitHubLinks = false })
+	p, _, fake, post := githubAsked(t, func(cfg *platform.Config) {
+		cfg.PublicURL = "https://humagen.tail1234.ts.net"
+		cfg.GitHubLinks = spec.GitHubLinksPublished(spec.GitHubLinksAuto, "tailscale", cfg.PublicURL)
+	})
 	post("d-pull", 7, true)
 	body := finalComment(t, fake.Fake, 7, "It retries the sink twice.").Body
 	root, ok := runOf(p, tenant, "reviewer")
 	if !ok {
 		t.Fatal("no run of reviewer")
 	}
-	for _, leak := range []string{"console.example", root.Thread, "↗"} {
+	for _, leak := range []string{"ts.net", "/go/", root.Thread, "↗"} {
 		if strings.Contains(body, leak) {
 			t.Errorf("the comment publishes %q:\n%s", leak, body)
 		}

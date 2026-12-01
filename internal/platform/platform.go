@@ -101,6 +101,7 @@ import (
 	"github.com/urmzd/humagen/pkg/rooms"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/scratchpads"
+	"github.com/urmzd/humagen/pkg/sessionlinks"
 	"github.com/urmzd/humagen/pkg/sourcelinks"
 	"github.com/urmzd/humagen/pkg/speech"
 	"github.com/urmzd/humagen/pkg/state"
@@ -483,6 +484,9 @@ type Platform struct {
 	setups                     *agentSetups
 
 	AuditReferences *auditrefs.Store
+	// Links seals the id a link posted outside the console names into an
+	// opaque token (session_links.go).
+	Links *sessionlinks.Store
 	// Clients is the external clients each tenant answers through.
 	Clients clients.Store
 	// Credentials is each person's own credentials for person-scoped tool

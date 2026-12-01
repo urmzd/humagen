@@ -481,7 +481,7 @@ last line links the session in the console, where the trace is, as Slack's
 messages end:
 
 ```markdown
-The pull request links GitHub and Slack accounts through OAuth. [↗](https://console.example/sessions/s_...)
+The pull request links GitHub and Slack accounts through OAuth. [↗](https://console.example/go/session/Kq3…)
 ```
 
 After a code block, a table, HTML (such as a review's evidence), a heading or
@@ -493,7 +493,16 @@ GitHub posts link to the console only where `server.github_links` lets them
 ([spec](spec.md#links-on-github)). By default that is a console people sign in
 to with `oidc` at an address that is not loopback. A console behind
 `tailscale`, `dev` or `mock` is posted no link, so a comment in a public
-repository does not publish its address or a session's id. A failure, a stop
+repository does not publish its address.
+
+The link is opaque: `/go/session/<token>`, where the token is the session's
+id sealed (AES-GCM) under a key of the workspace's own (`pkg/sessionlinks`),
+so a post shows no session id. The same session always gives the same
+token. Opening it needs a sign-in, and `runs:read`: a browser that is not
+signed in signs in and comes back. A person who may read the session is sent
+to it. A token from another workspace, a changed token, and a session the
+person may not read or that is gone are all the same 404, so the link says
+nothing of whether the session exists. A failure, a stop
 and a question a person must answer are still said in the comment. A
 structured review renders as described above.
 
@@ -1016,5 +1025,7 @@ source alert and both sessions, checks the requester's current access and their
 shared current project, and adds the source session and alert links. Links use
 the existing `server.public_url`; model arguments cannot supply these fields.
 Missing canonical URL omits console backlinks, and so does a console GitHub
-posts may not link to (`server.github_links`). An invalid or revoked pinned
+posts may not link to (`server.github_links`). The links are opaque, as the
+answer's arrow is: `/go/session/<token>` and `/go/alert/<token>`, which needs
+`alerts:read` and an alert the person may read. An invalid or revoked pinned
 source fails closed. No alert is guessed from other open alerts in a session.

@@ -3,12 +3,11 @@ package platform
 import (
 	"context"
 	"fmt"
-	"net/url"
-	"strings"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/sessionlinks"
 	"github.com/urmzd/saige/flow/connector"
 	transport "github.com/urmzd/saige/flow/connectors/github"
 )
@@ -41,23 +40,20 @@ func (p *Platform) fixPullContext(c clients.Client) func(context.Context, transp
 			}
 		}
 		// A fix pull request names its source session and alert only where
-		// GitHub posts may link to the console.
-		if p.cfg.PublicURL == "" || !p.cfg.GitHubLinks {
+		// GitHub posts may link to the console, and by opaque links, so the
+		// pull request shows neither id.
+		if !p.cfg.GitHubLinks {
 			return out, nil
 		}
-		base, err := url.Parse(p.cfg.PublicURL)
-		if err != nil || (base.Scheme != "https" && base.Scheme != "http") || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
+		if _, ok := p.consoleBase(); !ok {
+			if p.cfg.PublicURL == "" {
+				return out, nil
+			}
 			return out, fmt.Errorf("github: invalid canonical console URL")
 		}
-		base.Path = strings.TrimRight(base.Path, "/")
-		sessionURL := *base
-		sessionURL.Path += "/sessions/" + th.ID
-		out.SessionURL = sessionURL.String()
+		out.SessionURL = p.publicLink(c.Tenant, sessionlinks.Session, th.ID)
 		if alertID != "" {
-			alertURL := *base
-			alertURL.Path += "/alerts"
-			alertURL.RawQuery = url.Values{"alert": {alertID}}.Encode()
-			out.AlertURL = alertURL.String()
+			out.AlertURL = p.publicLink(c.Tenant, sessionlinks.Alert, alertID)
 		}
 		return out, nil
 	}

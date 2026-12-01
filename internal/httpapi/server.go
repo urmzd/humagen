@@ -59,6 +59,7 @@ import (
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/scratchpads"
+	"github.com/urmzd/humagen/pkg/sessionlinks"
 	"github.com/urmzd/humagen/pkg/sourcelinks"
 	"github.com/urmzd/saige/flow/bus"
 	"github.com/urmzd/saige/flow/connectors/cron"
@@ -100,6 +101,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /connectors/slack", s.P.Webhook("slack"))
 	mux.Handle("POST /connectors/slack/commands", s.P.Webhook("slack"))
 
+	// A link posted outside the console, such as the arrow under a GitHub
+	// comment, names what it opens by an opaque token (session_links.go).
+	mux.HandleFunc("GET /go/session/{token}", s.authed(auth.RunsRead, s.openLink(sessionlinks.Session)))
+	mux.HandleFunc("GET /go/alert/{token}", s.authed(auth.AlertsRead, s.openLink(sessionlinks.Alert)))
 	mux.HandleFunc("GET /auth/login", s.Authn.handleLogin)
 	mux.HandleFunc("GET /auth/callback", s.Authn.handleCallback)
 	mux.HandleFunc("POST /auth/logout", s.Authn.handleLogout)
@@ -335,6 +340,10 @@ func (s *Server) authed(perm auth.Permission, h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		who, err := s.callerOf(r)
 		if err != nil {
+			if page(r) {
+				signIn(w, r)
+				return
+			}
 			fail(w, http.StatusUnauthorized, "sign in to continue")
 			return
 		}

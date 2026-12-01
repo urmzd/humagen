@@ -641,7 +641,10 @@ session and alert.
 Under `tailscale` the console answers only on the owner's tailnet, and `dev`
 and `mock` answer only on loopback. A reader on GitHub cannot open a link to
 it, so under `auto` such a console posts no link, and its address is not
-published in public repositories. A sign-in kind a program built on the
+published in public repositories. A link that is posted is opaque: it
+carries a token, not the session's id, and opens only for someone signed in
+who may read the session ([GitHub](github.md#the-answer-comment)). A
+sign-in kind a program built on the
 `humagen` package adds also posts no link under `auto`. Slack is a private
 workspace, so its messages keep their link whatever this says.
 

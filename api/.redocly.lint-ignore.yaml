@@ -8,3 +8,5 @@ openapi.yaml:
   operation-2xx-response:
     - '#/paths/~1auth~1login/get/responses'
     - '#/paths/~1auth~1callback/get/responses'
+    - '#/paths/~1go~1session~1{token}/get/responses'
+    - '#/paths/~1go~1alert~1{token}/get/responses'

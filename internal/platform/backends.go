@@ -58,6 +58,7 @@ import (
 	"github.com/urmzd/humagen/pkg/rooms"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/scratchpads"
+	"github.com/urmzd/humagen/pkg/sessionlinks"
 	"github.com/urmzd/humagen/pkg/sourcelinks"
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -320,6 +321,8 @@ func (p *Platform) openStores(cfg Config) error {
 	keep("usage", err)
 	p.AuditReferences, err = auditrefs.Open(perRequest)
 	keep("audit references", err)
+	p.Links, err = sessionlinks.Open(perRequest)
+	keep("session links", err)
 	p.Audit, err = audit.Open(perRequest)
 	keep("audit", err)
 	p.ReadAudit, err = readaudit.Open(perRequest)

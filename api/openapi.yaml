@@ -1731,6 +1731,49 @@ paths:
               schema: {type: string, format: binary}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /go/session/{token}:
+    get:
+      operationId: openSessionLink
+      tags: [threads]
+      summary: Open a session from a link posted outside the console
+      description: |
+        The arrow under a GitHub comment or review links here. `token` is
+        the session's id sealed under a key of the workspace's own, so the
+        link shows no id. A browser that is not signed in (a request that
+        accepts `text/html`) is sent to sign in and back here; anything
+        else is answered 401. Signed in, the caller is sent to the session when
+        they may read it. A token from another workspace, one that was
+        changed, one made for an alert, and a session the caller may not
+        read or that is gone are all the same 404. A browser navigates
+        here; a script has no use for it.
+      x-permission: runs:read
+      parameters:
+        - {name: token, in: path, required: true, schema: {type: string, maxLength: 512}}
+      responses:
+        "302":
+          description: To `/sessions/{id}`, or, for a browser not signed in, to `/auth/login` with this path as `return_to`.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /go/alert/{token}:
+    get:
+      operationId: openAlertLink
+      tags: [alerts]
+      summary: Open an alert from a link posted outside the console
+      description: |
+        A fix pull request's source alert links here. It works as
+        `/go/session/{token}` does, and sends a caller who may read the
+        alert to `/alerts?alert={id}`.
+      x-permission: alerts:read
+      parameters:
+        - {name: token, in: path, required: true, schema: {type: string, maxLength: 512}}
+      responses:
+        "302":
+          description: To `/alerts?alert={id}`, or, for a browser not signed in, to `/auth/login` with this path as `return_to`.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
   /auth/login:
     get:
       operationId: startLogin

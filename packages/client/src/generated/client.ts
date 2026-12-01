@@ -1890,6 +1890,52 @@ replaced is no longer served. Anything else is the same 404.
     });
   }
 
+  /** The arrow under a GitHub comment or review links here. `token` is
+the session's id sealed under a key of the workspace's own, so the
+link shows no id. A browser that is not signed in (a request that
+accepts `text/html`) is sent to sign in and back here; anything
+else is answered 401. Signed in, the caller is sent to the session when
+they may read it. A token from another workspace, one that was
+changed, one made for an alert, and a session the caller may not
+read or that is gone are all the same 404. A browser navigates
+here; a script has no use for it.
+ */
+  async openSessionLink(token: string, options?: RequestOptions): Promise<void> {
+    let path = "/go/session/{token}";
+    path = path.replace("{token}", encodeURIComponent(String(token)));
+    await this.request<void>("GET", path, {
+      ...options,
+    });
+  }
+
+  async openSessionLinkRaw(token: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/go/session/{token}";
+    path = path.replace("{token}", encodeURIComponent(String(token)));
+    return this.rawRequest<void>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** A fix pull request's source alert links here. It works as
+`/go/session/{token}` does, and sends a caller who may read the
+alert to `/alerts?alert={id}`.
+ */
+  async openAlertLink(token: string, options?: RequestOptions): Promise<void> {
+    let path = "/go/alert/{token}";
+    path = path.replace("{token}", encodeURIComponent(String(token)));
+    await this.request<void>("GET", path, {
+      ...options,
+    });
+  }
+
+  async openAlertLinkRaw(token: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/go/alert/{token}";
+    path = path.replace("{token}", encodeURIComponent(String(token)));
+    return this.rawRequest<void>("GET", path, {
+      ...options,
+    });
+  }
+
   /** Redirects to the identity provider (authorization code flow with
 PKCE) and sets a short-lived `humagen_login` cookie. Under
 development auth it redirects straight to `/`. A browser navigates

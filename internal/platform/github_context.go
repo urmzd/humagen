@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/pkg/integrations/github"
+	"github.com/urmzd/humagen/pkg/sessionlinks"
 	"github.com/urmzd/humagen/pkg/threads"
 	"github.com/urmzd/saige/flow/address"
 )
@@ -274,32 +275,38 @@ func placeLine(channel string) string {
 }
 
 // runSessionLink is the link under a run's GitHub comment or review to the
-// session it answers in: runSessionURL when GitHub posts may link to the
-// console (Config.GitHubLinks), else empty.
+// session it answers in, when GitHub posts may link to the console
+// (Config.GitHubLinks): an opaque link (publicLink), so a post shows no
+// session id. Empty otherwise, for a run of another tenant, or one in no
+// session.
 func (p *Platform) runSessionLink(tenant, viewTenant, runID string) string {
-	if !p.cfg.GitHubLinks {
-		return ""
-	}
-	return p.runSessionURL(tenant, viewTenant, runID)
-}
-
-// runSessionURL is the console's address of the session run answers in.
-// Empty without a canonical console address, for a run of another tenant,
-// or one in no session. It is posted only through runSessionLink; a review
-// recovered from before reviews linked by arrow is reproduced with it,
-// since its body already carries it.
-func (p *Platform) runSessionURL(tenant, viewTenant, runID string) string {
-	if p.cfg.PublicURL == "" || viewTenant != tenant || runID == "" {
+	if !p.cfg.GitHubLinks || viewTenant != tenant || runID == "" {
 		return ""
 	}
 	run, err := p.Runs.Get(tenant, runID)
 	if err != nil || run.Thread == "" {
 		return ""
 	}
-	base, err := url.Parse(p.cfg.PublicURL)
-	if err != nil || (base.Scheme != "https" && base.Scheme != "http") || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
+	return p.publicLink(tenant, sessionlinks.Session, run.Thread)
+}
+
+// runSessionURL is the console's address of the session run answers in,
+// with its id. Nothing posts it now: a review recovered from before reviews
+// linked by arrow is reproduced with it, since its body already carries it.
+// Empty without a canonical console address, for a run of another tenant,
+// or one in no session.
+func (p *Platform) runSessionURL(tenant, viewTenant, runID string) string {
+	if viewTenant != tenant || runID == "" {
 		return ""
 	}
-	base.Path = strings.TrimRight(base.Path, "/") + "/sessions/" + url.PathEscape(run.Thread)
+	base, ok := p.consoleBase()
+	if !ok {
+		return ""
+	}
+	run, err := p.Runs.Get(tenant, runID)
+	if err != nil || run.Thread == "" {
+		return ""
+	}
+	base.Path += "/sessions/" + url.PathEscape(run.Thread)
 	return base.String()
 }
