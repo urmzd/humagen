@@ -5162,6 +5162,10 @@ export const defaultCopy = {
     files: "Files",
     browser: "Browser",
     repo: (repo: string) => repo,
+    /** A session's repository in its latest run's sandbox: the commit it was checked out at, or why it was not. */
+    checkedOut: (commit: string) => `Checked out at ${commit.slice(0, 7)}`,
+    notCheckedOut: (reason: string) => `Not checked out: ${reason}`,
+    pinnedTo: (ref: string) => `Pinned to ${ref}`,
     branch: "Branch",
     /** Context. */
     context: "Context",

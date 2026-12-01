@@ -515,6 +515,9 @@ type Platform struct {
 
 	// dir is the workspace directory, resolved once.
 	dir string
+	// checkoutsState is this host's cache of checked-out commits
+	// (repo_checkout.go).
+	checkoutsState
 	// waiting counts runs that are waiting on a run attached to them.
 	waiting atomic.Int64
 	// publishing makes a storage check and the write it allows one step.

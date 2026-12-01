@@ -41,6 +41,24 @@ export interface RunMemoryUse {
   finished?: boolean;
 }
 
+/** One repository a run's session chose, and what became of it in the
+run's instance: checked out read only at a commit under
+/project/repos/<owner>/<name>, failed, or refused because no
+client of the workspace may read it for this run.
+ */
+export interface RunRepoCheckout {
+  repo: string;
+  ref?: string;
+  commit?: string;
+  dir?: string;
+  status: "checked_out" | "failed" | "refused";
+  reason?: string;
+  files?: number;
+  bytes?: number;
+  cached?: boolean;
+  skipped?: string[];
+}
+
 export interface MemoryTreeView {
   kind: "person" | "project" | "agent";
   project?: string;
@@ -151,7 +169,7 @@ export interface RunSandboxRecord {
 
 export interface SandboxMount {
   dir: string;
-  kind: "session" | "person" | "project" | "agent";
+  kind: "session" | "person" | "project" | "agent" | "repo";
   name?: string;
   read_only?: boolean;
 }
@@ -203,6 +221,7 @@ export interface RunSandbox {
   files: SandboxFile[];
   more?: number;
   conflicts?: string[];
+  repos?: RunRepoCheckout[];
 }
 
 export interface ConversationSandboxes {
@@ -1503,6 +1522,7 @@ the schema.
   outcome?: RunOutcome;
   sandbox?: RunSandboxRecord;
   memory?: RunMemoryUse[];
+  repos?: RunRepoCheckout[];
   /** Connections the run needed and the person it acts for had not
 made: a tool group it was granted could not be opened without
 that person's own credential. A run that called another agent
@@ -6083,7 +6103,7 @@ export interface SessionInput {
   listen?: boolean;
   /** The id of a ready image from GET /api/sessions/options. "" and "default" are the deployment's own. Refused with surface. */
   image?: string;
-  /** Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. Refused with surface. */
+  /** Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. "owner/name@ref" pins a branch, tag or full commit SHA instead of the default branch's head; a pull request's ref is refused. Each is checked out read only into a run's sandbox. Refused with surface. */
   repos?: string[];
   /** Start the session with a command in place of a message to its agent: the text is `!` and the command, run in the new session's sandbox as for SessionPostInput.command. The session's first message is the command and how it came out, and no run starts. Refused with surface, act_as, post_only, listen, parent, source_alert and uploads, and where GET /api/sessions/options does not say `terminal` (409, and no session is made). */
   command?: boolean;

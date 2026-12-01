@@ -12172,6 +12172,25 @@ components:
         proposals: {type: array, maxItems: 16, items: {type: string}}
         dropped: {type: integer, minimum: 0}
         finished: {type: boolean}
+    RunRepoCheckout:
+      description: |
+        One repository a run's session chose, and what became of it in the
+        run's instance: checked out read only at a commit under
+        /project/repos/<owner>/<name>, failed, or refused because no
+        client of the workspace may read it for this run.
+      type: object
+      required: [repo, status]
+      properties:
+        repo: {type: string, maxLength: 200}
+        ref: {type: string, maxLength: 200}
+        commit: {type: string, maxLength: 64}
+        dir: {type: string}
+        status: {type: string, enum: [checked_out, failed, refused]}
+        reason: {type: string, maxLength: 512}
+        files: {type: integer, minimum: 0}
+        bytes: {type: integer, minimum: 0}
+        cached: {type: boolean}
+        skipped: {type: array, maxItems: 16, items: {type: string}}
     MemoryTreeView:
       type: object
       required: [kind, dir, head, files]
@@ -12324,7 +12343,7 @@ components:
       required: [dir, kind]
       properties:
         dir: {type: string}
-        kind: {type: string, enum: [session, person, project, agent]}
+        kind: {type: string, enum: [session, person, project, agent, repo]}
         name: {type: string}
         read_only: {type: boolean}
     SessionSandbox:
@@ -12371,6 +12390,7 @@ components:
         files: {type: array, maxItems: 64, items: {$ref: "#/components/schemas/SandboxFile"}}
         more: {type: integer, minimum: 0}
         conflicts: {type: array, maxItems: 16, items: {type: string, maxLength: 512}}
+        repos: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/RunRepoCheckout"}}
     ConversationSandboxes:
       type: object
       required: [session, runs, more]
@@ -14470,6 +14490,7 @@ components:
         outcome: {$ref: "#/components/schemas/RunOutcome"}
         sandbox: {$ref: "#/components/schemas/RunSandboxRecord"}
         memory: {type: array, maxItems: 16, items: {$ref: "#/components/schemas/RunMemoryUse"}}
+        repos: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/RunRepoCheckout"}}
         needs_connection:
           description: |
             Connections the run needed and the person it acts for had not
@@ -21473,7 +21494,7 @@ components:
           type: array
           maxItems: 10
           items: {type: string, maxLength: 200}
-          description: Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. Refused with surface.
+          description: Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. "owner/name@ref" pins a branch, tag or full commit SHA instead of the default branch's head; a pull request's ref is refused. Each is checked out read only into a run's sandbox. Refused with surface.
         command:
           description: "Start the session with a command in place of a message to its agent: the text is `!` and the command, run in the new session's sandbox as for SessionPostInput.command. The session's first message is the command and how it came out, and no run starts. Refused with surface, act_as, post_only, listen, parent, source_alert and uploads, and where GET /api/sessions/options does not say `terminal` (409, and no session is made)."
           type: boolean

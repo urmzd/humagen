@@ -642,6 +642,75 @@ removed is refused by GitHub at once, since the token no longer reaches it.
 A client with a personal token has no installation to list. It offers and
 reads only what its owners and `read_repositories` name.
 
+## A session's repositories in the sandbox
+
+A session's chosen repositories are checked out into each of its runs'
+sandbox instances, read only, one commit each:
+
+```
+/project/repos/<owner>/<name>/...   the commit's files, no .git
+/project/repos/checkouts.json       each repository's commit, or why it is missing
+```
+
+```
+run leases its instance
+  └─ for each repository the session chose
+       ├─ a GitHub App client of the workspace covers it?   no: refused
+       ├─ mint a token for it alone (contents and metadata: read)
+       ├─ resolve the commit: the run's recorded one, else the pinned ref, else the default branch head
+       ├─ this host has the commit?   no: download the archive (saige CheckoutAPI)
+       └─ copy it into /project/repos/<owner>/<name>
+```
+
+- **Which commit.** The default branch's head when the run's instance is
+  leased. A session pins a branch, tag or full commit SHA by choosing
+  `owner/name@ref`. A pull request's ref (`pull/...`, `refs/pull/...`) is
+  refused when the session is started: its head is whatever the person who
+  opened it pushed, from a fork or not. The commit is kept on the run's
+  record, so a retried attempt checks out the same commit after the branch
+  has moved.
+- **Which client.** The first enabled GitHub client of the workspace that
+  covers the repository (its installation, `read_repositories` or
+  `action_repositories`) and signs in as a GitHub App. A repository its
+  [settings](#repository-settings) keep to its own runs is refused, and so
+  is one only a personal-token client reads: GitHub cannot narrow such a
+  token to one repository.
+- **The token.** Minted for the one repository with `contents: read` and
+  `metadata: read`, never cached, and refused if GitHub's answer carries any
+  other permission or repository. It is used by the server process for the
+  download only. It never enters the instance, the run's record, a tool's
+  description or result, or the log. The archive's signed link is fetched
+  without it.
+- **Writes.** The checkout holds no credential, remote or `.git`, and
+  `/project` is read only inside the instance. To change a repository, an
+  agent copies what it needs into its working directory and proposes the
+  change with `github_create_fix_pr` ([Separate fix pull
+  requests](#separate-fix-pull-requests)).
+- **Cache.** A commit is downloaded once per workspace and kept in the
+  server's directory under `checkouts/`, at most 8 GiB, the least recently
+  used commit removed first. A commit never changes, so nothing goes stale.
+- **Failures.** A repository that cannot be checked out does not stop the
+  run. Its record says why (`repos` on the run, `status` `failed` or
+  `refused`), `checkouts.json` tells the agent, and the session's
+  Environment panel tells the person.
+- **Unisolated deployments.** A run there has no instance, so nothing is
+  checked out. The read tools still reach the repositories.
+
+| Bound | Value | Over it |
+|---|---|---|
+| One repository's files | 256 MiB, 20,000 files | that repository fails |
+| One file | 8 MiB | the file is skipped and listed |
+| All of a run's repositories | 1 GiB | the repository that passes it fails |
+| One download | 2 minutes | that repository fails |
+| All of a run's checkouts | 4 minutes | the rest fail |
+| Commits kept on one server | 8 GiB | the least recently used are removed |
+
+A checkout copies regular files only: links and special files in the
+repository are skipped and listed. The checkout is a tree on the server's
+disk, so a reader of a repository's own agent files (saige's
+`agent/projectcontext`, RFC 0014) can read it through `os.Root.FS()` at the
+same commit.
+
 ## Repository settings
 
 Each repository a GitHub client covers can have settings of its own, kept in

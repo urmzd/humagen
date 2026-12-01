@@ -71,6 +71,7 @@ func (p *Platform) runInstances(_ context.Context, req runtime.Request) *isolati
 		files = isolation.AllFiles(
 			&runFiles{p: p, tenant: req.Tenant, run: req.RunID},
 			&runMemory{p: p, tenant: req.Tenant, run: req.RunID},
+			&runRepos{p: p, tenant: req.Tenant, run: req.RunID},
 		)
 		// The run's session chose the image its tools run in; a run that
 		// is not a session's runs the deployment's own.
@@ -317,7 +318,8 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			Name: ToolShell,
 			Description: "Run a shell command (sh -c) in this run's sandbox, starting in the working directory the file tools use. " +
 				network + "files in the working directory are kept for the conversation. " +
-				fmt.Sprintf("A command may run for %s; the last %d bytes of its output are returned with its exit code.", ShellTimeout, MaxShellOutput),
+				fmt.Sprintf("A command may run for %s; the last %d bytes of its output are returned with its exit code.", ShellTimeout, MaxShellOutput) +
+				p.repoCheckoutNote(req.Tenant, req.RunID, req.Definition.Spec.Tools),
 			Parameters: schema([]string{"command"}, map[string]string{"command": "The command, run with sh -c"}),
 		},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
