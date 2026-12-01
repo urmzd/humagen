@@ -3917,20 +3917,18 @@ export const defaultCopy = {
     named: "Only when named",
     /** The menu's rows and the one line each says. */
     agentRow: (agent: string) => `@${agent}`,
-    agentHint: "The session's agent answers every message.",
+    agentHint: "The session's agent answers every message that tags no agent.",
     decideRow: "Agents decide",
     decideHint: "Agents that fit a message take it.",
     decideSearch: "No router is set up here, so search picks the best match.",
     namedRow: "Only when named",
     namedHint: "No agent answers until you @ one. People talk freely.",
-    /** Under the rows, when nobody chose the mode: why it is the default. */
+    /** Under the row of the mode the session takes when nobody chooses one. */
     byDefault: "The default for this session.",
     /** The one-message escape, and what the text under the composer says while it is on. */
     postOnly: "Post the next message only",
     postOnlyHint: "No agent answers it, unless it tags one.",
     postOnlyOn: "Next message: posted only",
-    /** Turns the escape off again. */
-    postOnlyCancel: "Cancel post only",
     /** The handoff's row, and the agents it lists. */
     handOff: "Hand to another agent",
     handOffTo: (agent: string) => `Hand to @${agent}`,
@@ -3940,6 +3938,11 @@ export const defaultCopy = {
     /** The transcript's line for a handoff. */
     handedOff: (who: string, from: string, to: string) =>
       `${who} handed this session from @${from} to @${to}`,
+    /** The transcript's line for a change of who answers. */
+    changed: (who: string, to: string) =>
+      `${who} set who answers to ${to === "agent" ? "the session's agent" : to === "decide" ? "Agents decide" : "Only when named"}`,
+    /** Under a message nothing answered because it named no agent. */
+    unanswered: "Nobody answers untagged messages here; tag an agent or change Who answers.",
   },
   /** Over Home's chat bar: the person's own project, where a conversation in no project is filed (DES-057). */
   noProject: "No project",

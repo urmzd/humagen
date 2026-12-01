@@ -184,10 +184,10 @@ func (p *Platform) SessionBrowserAvailability(ctx context.Context, who auth.Prin
 		return none, nil
 	}
 	none.Reason = "This session has no agent with a browser."
-	if th.Session.Agent == "" {
+	if th.Answering() == "" {
 		return none, nil
 	}
-	rev, err := p.Catalog().Get(ctx, who.Tenant, th.Session.Agent, 0)
+	rev, err := p.Catalog().Get(ctx, who.Tenant, th.Answering(), 0)
 	if err != nil {
 		return none, nil
 	}

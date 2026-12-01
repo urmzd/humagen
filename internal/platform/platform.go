@@ -991,7 +991,7 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 		rec, lookupErr := p.Sessions.Get(ctx, tag.Tenant, th.ID)
 		if lookupErr != nil {
 			err = lookupErr
-		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || th.Handoffs > 0 {
+		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || wire.Meta(tag)[metaHandedOff] == "true" {
 			// Another agent answering in the session's conversation (the one a
 			// message mentions, or the entry agent for several), or any agent
 			// once the session was handed off: the session's transcript stays

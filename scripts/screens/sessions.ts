@@ -688,6 +688,8 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: async (page) => {
         await readySession(page);
         await whoAnswers(page, defaultCopy.whoAnswers.named).waitFor();
+        await page.locator("[data-unanswered]").first().waitFor();
+        await page.locator('[data-who-answers-change="named"]').waitFor();
       },
     },
     {

@@ -1011,17 +1011,25 @@ offered to it.
   |------|--------------------|-------------|
   | `agent`, "@agent answers" | the session's agent answers it | a session with one person, a child session, and every session on Slack or GitHub |
   | `decide`, "Agents decide" | each agent the router asks that takes it answers (at most 5); without a router, search picks the best match and the poster is told so; with no match, the session's agent answers | nobody |
-  | `named`, "Only when named" | no agent answers (rule `named`); people talk freely | a session with two or more people, or one shared with its project |
+  | `named`, "Only when named" | no agent answers (rule `named`), and the message says so under it ("Nobody answers untagged messages here"); people talk freely | a console session started with two or more people, or shared with its project, when it starts |
 
-  The default is read from the session as it is, so adding a second person
-  or sharing it turns it to only when named until someone chooses. Whoever
-  may post in the session chooses (`PUT /api/threads/{id}/who-answers`,
-  audited), and the console shows it as quiet text under the composer. A tag
-  always wins, and Post Only always posts only.
+  A session one person started keeps the mode it had when a second person
+  joins or it is shared: the store pins it (`who_answers` is then set), so
+  agents are never turned off unasked. GitHub sessions are unaffected: their
+  mode is not chosen (400), and the console offers no control there; nor is
+  a thread that is no session. Only a person chooses
+  (`PUT /api/threads/{id}/who-answers`, audited, never a credential):
+  anyone who may post in the session for its agent or only when named, and
+  whoever started it or an owner of its project for `decide`, which may
+  start several runs a message. Each change is a line in the transcript, said
+  by who made it. The console shows the mode as quiet text under the
+  composer. A tag always wins, and Post Only always posts only.
 - **A session is handed to another agent** from then on with
   `POST /api/sessions/{id}/handoff`, by whoever started it or an owner of
-  its project, to an agent available where it is filed that everyone reading
-  it may read. Its transcript records the handoff as the person's message
+  its project (only an owner, for a session nobody started), to an agent
+  available where it is filed that everyone reading it may read. A child
+  session keeps the agent it was opened for. The person who hands it off
+  does not join it by doing so. Its transcript records the handoff as the person's message
   (`handoff`), which starts no run. The turns already taken keep their agent,
   and the session's identity (`session.agent`) stays the agent it started
   with, whose transcript it keeps; `default` and `agents` name the agent that

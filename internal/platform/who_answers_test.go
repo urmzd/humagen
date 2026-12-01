@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/platform"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/join"
 	"github.com/urmzd/humagen/pkg/projects"
@@ -39,7 +40,7 @@ func TestWhoAnswersASessionsUntaggedMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	await(t, p, sessionRun(t, root).ID, runs.Completed)
-	if root.WhoAnswers.Mode != threads.AnswersAgent || root.WhoAnswers.Chosen || !root.WhoAnswers.Router {
+	if root.WhoAnswers == nil || root.WhoAnswers.Mode != threads.AnswersAgent || root.WhoAnswers.Chosen || !root.WhoAnswers.Router || root.WhoAnswers.Default != threads.AnswersAgent {
 		t.Fatalf("a one-to-one session's default = %+v", root.WhoAnswers)
 	}
 	if got := postedIn(t, p, root.ID, "what next", false); got.Rule != threads.RuleRouted || len(got.Runs) != 1 || got.Runs[0].Agent != "lead" {
@@ -84,35 +85,6 @@ func TestWhoAnswersASessionsUntaggedMessages(t *testing.T) {
 	view, err := p.ReadSession(ctx, admin, root.ID, "", "", false)
 	if err != nil || view.WhoAnswers.Mode != threads.AnswersDecide || !view.WhoAnswers.Chosen {
 		t.Fatalf("the view says = %+v, %v", view.WhoAnswers, err)
-	}
-}
-
-// A session with two people answers only when an agent is named, until
-// someone chooses otherwise.
-func TestASessionWithTwoPeopleAnswersOnlyWhenNamed(t *testing.T) {
-	p := start(t, call.Limits{})
-	field(t, p)
-	ctx := t.Context()
-	root, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Begin"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	await(t, p, sessionRun(t, root).ID, runs.Completed)
-	if _, err := p.Threads.Join(tenant, root.ID, []threads.Participant{{Kind: threads.Person, Name: "grace"}}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	view, err := p.ReadSession(ctx, admin, root.ID, "", "", false)
-	if err != nil || view.WhoAnswers.Mode != threads.AnswersNamed || view.WhoAnswers.Chosen {
-		t.Fatalf("two people's default = %+v, %v", view.WhoAnswers, err)
-	}
-	if got := postedIn(t, p, root.ID, "grace, have a look", false); got.Rule != threads.RuleNamed || len(got.Runs) != 0 {
-		t.Fatalf("people talk freely: %+v", got)
-	}
-	if _, err := p.SetWhoAnswers(admin, root.ID, threads.AnswersAgent); err != nil {
-		t.Fatal(err)
-	}
-	if got := postedIn(t, p, root.ID, "and now the agent", false); len(got.Runs) != 1 || got.Runs[0].Agent != "lead" {
-		t.Fatalf("chosen back to the agent: %+v", got)
 	}
 }
 
@@ -183,14 +155,7 @@ func TestASessionIsHandedToAnotherAgent(t *testing.T) {
 		t.Fatalf("the transcript's handoff = %+v", handoff)
 	}
 
-	// Two people are in it now, so it answers only when named until someone
-	// chooses its agent: then the new agent answers, sent the conversation.
-	if got := postedIn(t, p, root.ID, "between us", false); got.Rule != threads.RuleNamed {
-		t.Fatalf("two people after the handoff: %+v", got)
-	}
-	if _, err := p.SetWhoAnswers(admin, root.ID, threads.AnswersAgent); err != nil {
-		t.Fatal(err)
-	}
+	// Its agent answers still, the new one, sent the conversation.
 	got := postedIn(t, p, root.ID, "carry on", false)
 	if len(got.Runs) != 1 || got.Runs[0].Agent != "helper" {
 		t.Fatalf("after the handoff: %+v", got)
@@ -221,4 +186,124 @@ func slicesContain(ids []string, id string) bool {
 		}
 	}
 	return false
+}
+
+// A message nothing answers because only a named agent answers says so on
+// itself, and a second person joining keeps the agent answering.
+func TestAnUnnamedMessageSaysNothingAnsweredIt(t *testing.T) {
+	p := start(t, call.Limits{})
+	field(t, p)
+	ctx := t.Context()
+	root, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Begin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, sessionRun(t, root).ID, runs.Completed)
+	if _, err := p.Threads.Join(tenant, root.ID, []threads.Participant{{Kind: threads.Person, Name: grace.Subject}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := postedIn(t, p, root.ID, "still the agent", false); len(got.Runs) != 1 || got.Message.Unanswered != "" {
+		t.Fatalf("a second person joining turned the agent off: %+v", got)
+	}
+	if _, err := p.SetWhoAnswers(admin, root.ID, threads.AnswersNamed); err != nil {
+		t.Fatal(err)
+	}
+	got := postedIn(t, p, root.ID, "between us", false)
+	kept, err := p.Threads.Message(tenant, root.ID, got.Message.ID)
+	if err != nil || kept.Unanswered != threads.RuleNamed || len(got.Runs) != 0 {
+		t.Fatalf("an unnamed message: %+v, %+v, %v", got, kept, err)
+	}
+	if got := postedIn(t, p, root.ID, "@helper you, though", false); got.Message.Unanswered != "" {
+		t.Fatalf("a tagged message marked: %+v", got.Message)
+	}
+}
+
+// Who may change who answers: a person, never a credential; anyone who posts
+// for only when named; whoever may change the session for the agents
+// deciding, which spends on every message. Each change is in the transcript.
+func TestWhoMayChangeWhoAnswersAndItIsRecorded(t *testing.T) {
+	p := start(t, call.Limits{})
+	field(t, p)
+	ctx := t.Context()
+	root, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Begin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, sessionRun(t, root).ID, runs.Completed)
+	if _, err := p.Threads.Join(tenant, root.ID, []threads.Participant{{Kind: threads.Person, Name: grace.Subject}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	machine := admin
+	machine.Kind = auth.Machine
+	if _, err := p.SetWhoAnswers(machine, root.ID, threads.AnswersNamed); err == nil {
+		t.Fatal("a credential changed who answers")
+	}
+	if _, err := p.SetWhoAnswers(grace, root.ID, threads.AnswersDecide); !errors.Is(err, projects.ErrForbidden) {
+		t.Fatalf("a participant who did not start it let the agents decide: %v", err)
+	}
+	if _, err := p.SetWhoAnswers(grace, root.ID, threads.AnswersNamed); err != nil {
+		t.Fatalf("a participant chose only when named: %v", err)
+	}
+	view, err := p.ReadSession(ctx, admin, root.ID, "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var line *threads.Message
+	for _, m := range view.Messages {
+		if m.Message != nil && m.Message.WhoAnswers != nil {
+			line = m.Message
+		}
+	}
+	if line == nil || line.By != grace.Subject || line.WhoAnswers.To != threads.AnswersNamed {
+		t.Fatalf("the transcript's line: %+v", line)
+	}
+}
+
+// Only a session's who answers is chosen, and not a GitHub session's; a
+// child session is not handed off, and a session nobody started is handed
+// off only by an owner of its project.
+func TestWhereWhoAnswersAndHandoffsApply(t *testing.T) {
+	p := start(t, call.Limits{})
+	field(t, p)
+	ctx := t.Context()
+	thread, err := p.StartThread(ctx, admin, platform.ThreadInput{Project: "Field", Visibility: threads.Private, Text: "@lead hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.SetWhoAnswers(admin, thread.Thread.ID, threads.AnswersNamed); !errors.Is(err, threads.ErrInvalid) {
+		t.Fatalf("a thread that is no session: %v", err)
+	}
+	const gh = "s_0000000000000000000000000000abcd"
+	if _, err := p.Threads.Create(tenant, threads.Thread{ID: gh, Project: "Field", Channel: "general", Visibility: threads.Shared, CreatedBy: admin.Subject, Default: "lead", Agents: []string{"lead"}, Session: &threads.SessionIdentity{Agent: "lead", Parent: "github://acme/site/pull/1"}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.SetWhoAnswers(admin, gh, threads.AnswersNamed); !errors.Is(err, threads.ErrInvalid) {
+		t.Fatalf("a GitHub session: %v", err)
+	}
+	ghTh, _ := p.Threads.Get(tenant, gh)
+	if p.WhoAnswersIn(tenant, ghTh) != nil {
+		t.Fatal("a GitHub session offers who answers")
+	}
+
+	root, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Begin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, sessionRun(t, root).ID, runs.Completed)
+	child, err := p.StartSession(ctx, admin, platform.SessionInput{Parent: root.ID, Agent: "lead", Text: "A part"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, sessionRun(t, child).ID, runs.Completed)
+	if _, err := p.HandOff(ctx, admin, child.ID, "helper"); !errors.Is(err, threads.ErrInvalid) {
+		t.Fatalf("a child session handed off: %v", err)
+	}
+
+	const nobody = "s_0000000000000000000000000000abce"
+	if _, err := p.Threads.Create(tenant, threads.Thread{ID: nobody, Project: "Field", Channel: "general", Visibility: threads.Shared, Default: "lead", Agents: []string{"lead"}, Session: &threads.SessionIdentity{Agent: "lead", Parent: threads.ConsolePlace + "nobody"}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.HandOff(ctx, grace, nobody, "helper"); err == nil {
+		t.Fatal("someone who owns nothing handed off a session nobody started")
+	}
 }

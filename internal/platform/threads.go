@@ -1090,6 +1090,13 @@ func (p *Platform) PostMessage(ctx context.Context, who auth.Principal, id strin
 			return Posted{}, err
 		}
 	}
+	// A message only a named agent would answer, that names none, says on
+	// itself that nothing answered it, as Decide decides it.
+	if !in.PostOnly && in.Answers == nil && !in.reply && msg.Followup == nil {
+		if d := threads.Decide(threads.Input{Mentions: msg.Mentions, WhoAnswers: whoAnswersFor(th, clientOf(in.ActAs), msg.Heard)}); d.Rule == threads.RuleNamed {
+			msg.Unanswered = threads.RuleNamed
+		}
+	}
 	if th, err = p.recordOf(who.Tenant, id, p.claimant(person, th.Project)); err != nil {
 		return Posted{}, err
 	}
@@ -1581,6 +1588,13 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 	if routed != "" {
 		meta[runs.MetaRouted] = routed
 	}
+	// Whether the session was handed off is read here once: the body below
+	// and admission (Invoke) both follow it, so a run sent its words alone
+	// always carries its agent's transcript.
+	handedOff := th.Session != nil && th.Handoffs > 0
+	if handedOff {
+		meta[metaHandedOff] = "true"
+	}
 	skills := p.skillsOfMessage(tenant, th, m, via, actor.User)
 	pinSkills(meta, skills)
 	type answer struct{ agent, tag, picked string }
@@ -1637,7 +1651,7 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 	bodyFor := func(agent string) string {
 		// A session once handed off is sent the room by whichever agent
 		// answers it: none of them carries the whole conversation.
-		if cfg.History == HistoryRecent && (th.Session == nil || th.Session.Agent != agent || th.Handoffs > 0 || adoptedFirst()) {
+		if cfg.History == HistoryRecent && (th.Session == nil || th.Session.Agent != agent || handedOff || adoptedFirst()) {
 			return room()
 		}
 		// The room's transcript carries the commands run before the

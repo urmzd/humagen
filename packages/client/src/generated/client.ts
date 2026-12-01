@@ -1031,8 +1031,10 @@ visible older history pages on reset.
   /** From now on the session's messages that tag no agent go to `agent`,
 which is sent the conversation as an agent joining it is. The
 session records the handoff as a message of the caller's, which
-starts no run, and the turns already taken keep their agent. Takes
-whoever started the session or an owner of its project, and an
+starts no run, and the turns already taken keep their agent. A child
+session keeps the agent it was opened for (400). Takes whoever
+started the session or an owner of its project (only an owner, for a
+session nobody started), and an
 agent the caller reads, available where the session is filed, that
 everyone reading the session may read and its surface may route to.
  */
@@ -4906,9 +4908,12 @@ whoever started the thread or an owner of its project (403).
   }
 
   /** `agent`, `decide` or `named` (see `WhoAnswersMode`), or an empty
-mode for the conversation's default. Takes a person who may post in
-the conversation, and is audited. A message's tags and `post_only`
-still decide for that message.
+mode for the session's default. Only for a session, other than a
+GitHub one (400). Takes a person, never a credential, who may post in
+the session; `decide`, which may start several runs a message, takes
+whoever started the session or an owner of its project. Audited, and
+said in the session's transcript as a message of the caller's. A
+message's tags and `post_only` still decide for that message.
  */
   async setWhoAnswers(id: string, body: SetWhoAnswersBody, options?: RequestOptions): Promise<Thread> {
     let path = "/api/threads/{id}/who-answers";

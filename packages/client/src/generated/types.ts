@@ -2003,6 +2003,10 @@ export interface ThreadMessage {
   edited_at?: string;
   command?: ThreadCommand;
   handoff?: ThreadHandoff;
+  /** The message records a change of who answers the conversation's untagged messages, by its author (PUT /api/threads/{id}/who-answers). It started no run, and its text says the same. */
+  who_answers?: ThreadMessageWhoAnswers;
+  /** `named`: it tagged no agent where only a named agent answers, so nothing answered it. */
+  unanswered: "named";
   at: string;
 }
 
@@ -2026,17 +2030,21 @@ always posts only.
 export type WhoAnswersMode = "agent" | "decide" | "named";
 
 /** Who answers a session's messages that tag no agent. Unchosen, a
-session with two or more people, or one shared with its project,
-answers only when named; any other, and every session on a surface
-or under another session, by its agent. On a surface a message
+console session started with two or more people, or shared with its
+project, answers only when named; any other, and every session on a
+surface, under another session or started by a schedule, an alert or
+a client, by its agent. A session one person started keeps the mode
+it had when a second person joins or it is shared: the mode is kept
+as chosen, and never changes unasked. On a surface a message
 reaches the platform by mentioning the app, which names the agent,
 so `named` there leaves only a heard reply, one that mentions
 nobody, unanswered, and asks no agent about it.
  */
 export interface WhoAnswers {
   mode: WhoAnswersMode;
-  /** A person chose it; otherwise it is the session's default. */
+  /** A person chose it, or it was kept as it was when a second person joined or the session was shared; otherwise it is the session's default. */
   chosen: boolean;
+  default: WhoAnswersMode;
   /** A router asks the agents whether they take a message. Without one, `decide` falls back to search. */
   router: boolean;
 }
@@ -6367,7 +6375,7 @@ export interface AgentSession {
   next?: string;
   cursor: string;
   summary?: string;
-  who_answers: WhoAnswers;
+  who_answers?: WhoAnswers;
 }
 
 export interface EvalTrace {
@@ -6750,6 +6758,11 @@ export interface ThreadForkContextItem {
   name?: string;
   text: string;
   at: string;
+}
+
+export interface ThreadMessageWhoAnswers {
+  from: WhoAnswersMode;
+  to: WhoAnswersMode;
 }
 
 export interface SessionPostedMessage {

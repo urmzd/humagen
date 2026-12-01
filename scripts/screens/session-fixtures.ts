@@ -200,6 +200,8 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
   const whoAgent = await who();
   const whoDecide = await who("decide");
   const whoNamed = await who("named");
+  // A message that names no agent there: nothing answers it, and it says so.
+  await call("POST", `/api/sessions/${whoNamed.id}/messages`, { text: "Just between us for now." });
   const handedOff = await start({ agent: "screens-writer", text: INLINE_CODE_ASK });
   await call("POST", `/api/sessions/${handedOff.id}/handoff`, { agent: "screens-reader" });
   return {

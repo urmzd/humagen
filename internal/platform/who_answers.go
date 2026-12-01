@@ -2,7 +2,6 @@ package platform
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -14,20 +13,35 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
-// WhoAnswers is who answers a conversation's messages that tag no agent, as
-// its readers are shown it: the mode (threads.WhoAnswersOf), whether a person
-// chose it, and whether a router asks the agents when they decide. Without
-// one, search picks for them.
+// WhoAnswers is who answers a session's messages that tag no agent, as its
+// readers are shown it: the mode (threads.WhoAnswersOf), whether a person
+// chose it, the mode the session would take unchosen, and whether a router
+// asks the agents when they decide. Without one, search picks for them.
 type WhoAnswers struct {
-	Mode   string `json:"mode"`
-	Chosen bool   `json:"chosen"`
-	Router bool   `json:"router"`
+	Mode    string `json:"mode"`
+	Chosen  bool   `json:"chosen"`
+	Default string `json:"default"`
+	Router  bool   `json:"router"`
 }
 
-// WhoAnswersIn is who answers th's untagged messages.
-func (p *Platform) WhoAnswersIn(tenant string, th threads.Thread) WhoAnswers {
+// whoAnswersChosen reports whether a person may choose who answers th: a
+// session, other than a GitHub one, where a comment that mentions the app is
+// what asks and the client's rules decide.
+func whoAnswersChosen(th threads.Thread) bool {
+	return th.Session != nil && !strings.HasPrefix(th.Session.Parent, "github://")
+}
+
+// WhoAnswersIn is who answers th's untagged messages, or nil where nobody
+// chooses it (whoAnswersChosen).
+func (p *Platform) WhoAnswersIn(tenant string, th threads.Thread) *WhoAnswers {
+	if !whoAnswersChosen(th) {
+		return nil
+	}
 	mode, chosen := threads.WhoAnswersOf(th)
-	return WhoAnswers{Mode: mode, Chosen: chosen, Router: p.asker(tenant) != nil}
+	unchosen := th
+	unchosen.WhoAnswers = ""
+	def, _ := threads.WhoAnswersOf(unchosen)
+	return &WhoAnswers{Mode: mode, Chosen: chosen, Default: def, Router: p.asker(tenant) != nil}
 }
 
 // whoAnswersFor is who answers a message that tags no agent, posted in th
@@ -47,10 +61,28 @@ func whoAnswersFor(th threads.Thread, via string, heard bool) string {
 	return mode
 }
 
-// SetWhoAnswers sets who answers a conversation's messages that tag no
-// agent: threads.AnswersAgent, AnswersDecide or AnswersNamed, or "" for the
-// default the conversation derives. Whoever may post in it may change it, as
-// whoever may post selects a thread's agents.
+// mayChangeSession is mayChangeThread for a session's agent and spending: a
+// session nobody started, from before sessions, is changed only by an owner
+// of its project, never by whoever comes first.
+func (p *Platform) mayChangeSession(who auth.Principal, th threads.Thread) error {
+	if th.CreatedBy != "" {
+		return p.mayChangeThread(who, th)
+	}
+	if err := p.changesThread(who, th); err != nil {
+		return err
+	}
+	_, _, err := p.ProjectRole(who, th.Project, projects.Owner)
+	return err
+}
+
+// SetWhoAnswers sets who answers a session's messages that tag no agent:
+// threads.AnswersAgent, AnswersDecide or AnswersNamed, or "" for the default
+// the session derives. Only a person chooses, in a session where it is chosen
+// (whoAnswersChosen). Whoever may post may choose its agent or only when
+// named, as whoever may post selects a thread's agents; letting the agents
+// decide, which may start several runs a message, takes what changing the
+// session takes (mayChangeSession). The change is audited and said in the
+// session's transcript, by the person who made it.
 func (p *Platform) SetWhoAnswers(who auth.Principal, id, mode string) (threads.Thread, error) {
 	th, err := p.ThreadRecord(who.Tenant, id)
 	if err != nil {
@@ -59,33 +91,39 @@ func (p *Platform) SetWhoAnswers(who auth.Principal, id, mode string) (threads.T
 	if mode != "" && !slices.Contains(threads.WhoAnswersModes, mode) {
 		return threads.Thread{}, fmt.Errorf("%w: who answers is %s", threads.ErrInvalid, strings.Join(threads.WhoAnswersModes, ", "))
 	}
+	if !whoAnswersChosen(th) {
+		return threads.Thread{}, fmt.Errorf("%w: who answers is chosen in a session, other than a GitHub one", threads.ErrInvalid)
+	}
 	if err := p.changesThread(who, th); err != nil {
 		return threads.Thread{}, err
+	}
+	if who.Kind != auth.User {
+		return threads.Thread{}, fmt.Errorf("%w: only a person chooses who answers", ErrForbidden)
 	}
 	if err := p.MayPost(who, Place{Project: th.Project, Thread: th.ID}); err != nil {
 		return threads.Thread{}, err
 	}
-	if _, err := p.Threads.Get(who.Tenant, id); errors.Is(err, threads.ErrNotFound) {
-		// A conversation from before threads has no record to keep it in.
-		if _, err := p.Threads.Create(who.Tenant, th, p.now()); err != nil && !errors.Is(err, threads.ErrExists) {
+	if mode == threads.AnswersDecide {
+		if err := p.mayChangeSession(who, th); err != nil {
 			return threads.Thread{}, err
 		}
 	}
-	before, _ := threads.WhoAnswersOf(th)
-	after := mode
-	if after == "" {
-		cleared := th
-		cleared.WhoAnswers = ""
-		after, _ = threads.WhoAnswersOf(cleared)
+	by, name, via, _, err := p.author(who, nil)
+	if err != nil {
+		return threads.Thread{}, err
 	}
+	before, _ := threads.WhoAnswersOf(th)
+	after := th
+	after.WhoAnswers = mode
+	to, _ := threads.WhoAnswersOf(after)
 	attempt, err := p.BeginAudit(who, audit.Change{
 		Action: "conversation.who_answers", Resource: "conversation", ID: id, Project: th.Project, Thread: id,
-		Before: map[string]string{"mode": before}, After: map[string]string{"mode": after, "chosen": fmt.Sprint(mode != "")},
+		Before: map[string]string{"mode": before}, After: map[string]string{"mode": to, "chosen": fmt.Sprint(mode != "")},
 	})
 	if err != nil {
 		return threads.Thread{}, err
 	}
-	got, err := p.Threads.SetWhoAnswers(who.Tenant, id, mode, p.now())
+	got, _, err := p.Threads.SetWhoAnswers(who.Tenant, id, mode, threads.Message{By: by, Name: name, Via: via}, p.now())
 	if ferr := attempt.Finish(err); ferr != nil {
 		p.LogAuditCompletionFailure(ferr)
 	}
@@ -114,8 +152,10 @@ func (p *Platform) HandOff(ctx context.Context, who auth.Principal, id, agent st
 		return SessionView{}, fmt.Errorf("%w: @%s already answers this session", threads.ErrInvalid, agent)
 	case th.ReadOnly:
 		return SessionView{}, fmt.Errorf("%w: this conversation is a read-only archive", ErrForbidden)
+	case threads.SessionParent(th.Session.Parent):
+		return SessionView{}, fmt.Errorf("%w: a child session keeps the agent it was opened for; open another for that agent", threads.ErrInvalid)
 	}
-	if err := p.mayChangeThread(who, th); err != nil {
+	if err := p.mayChangeSession(who, th); err != nil {
 		return SessionView{}, err
 	}
 	by, name, via, _, err := p.author(who, nil)
@@ -148,6 +188,11 @@ func (p *Platform) HandOff(ctx context.Context, who auth.Principal, id, agent st
 	}
 	return p.ReadSession(ctx, who, id, "", "", false)
 }
+
+// metaHandedOff marks a run answering in a session once handed off
+// (threads.Thread.Handoffs): it was sent the room, so admission keeps it out
+// of the first agent's transcript.
+const metaHandedOff = "humagen.handed_off"
 
 type decidingKey struct{}
 

@@ -1294,17 +1294,24 @@ agent answering, and a session's agent cannot change once it starts.
 - Under a session's composer, after the approval mode, one control in quiet
   text, no box: "@lead answers", "Agents decide" or "Only when named". It
   opens a menu under one question, each mode with one line on what happens.
-  A mode nobody chose says it is the default. Agents decide says when search
-  picks because no router is set up.
-- The default: a session with one person answers by its agent; with two or
-  more people, or shared with its project, only when named. A surface's
-  session and a child session answer by their agent.
+  The mode the session takes unchosen says so under its own row. Agents
+  decide says, in its row, when search picks because no router is set up.
+- The default: a session with one person answers by its agent, and keeps it
+  when a second person joins or it is shared. A console session started with
+  two or more people, or shared, answers only when named. A surface's
+  session and a child session answer by their agent. GitHub sessions, and
+  threads that are no session, have no control.
+- A change of who answers is one quiet line in the transcript, as a handoff
+  is. A message nothing answered because it named no agent says so under it:
+  "Nobody answers untagged messages here; tag an agent or change Who
+  answers."
 - Post the next message only: one row in the same menu, offered unless only
   a named agent answers. While it is on, the text says "Next message: posted
-  only"; sending a message turns it off.
-- Hand to another agent: rows in the same menu, one per agent that may answer
-  where the session is filed, shown to whoever started the session or an
-  owner of its project. The transcript shows the handoff as one centered line
+  only"; sending a message turns it off, and choosing Only when named turns
+  it off. A message that asks for a child session keeps that pick.
+- Hand to another agent: rows in the same menu, every agent that may answer
+  where the session is filed in a list that scrolls, shown to whoever started
+  the session or an owner of its project. The transcript shows the handoff as one centered line
   with the agent's mark, not as a message bubble.
 - Acceptance: the control is text at every width, never wraps the composer's
   footer row onto a second line of controls, and the menu fits a 390 pixel

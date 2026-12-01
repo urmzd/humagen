@@ -5,7 +5,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { WhoAnswers } from "../../../packages/client/src/generated/types.ts";
 import type { ThreadPage } from "./api.ts";
 import { stubFetch } from "./dom.ts";
-import { HandoffEvent, WhoAnswersControl } from "./WhoAnswers.tsx";
+import {
+  HandoffEvent,
+  postOnlyPick,
+  unansweredLine,
+  WhoAnswersControl,
+  WhoAnswersEvent,
+} from "./WhoAnswers.tsx";
 
 // Who answers a session's untagged messages: quiet text under the composer,
 // never a box, that opens a menu of the three modes, a one-message escape and
@@ -40,7 +46,11 @@ function control(
 
 test("it is quiet text naming who answers, and its menu offers the three modes", async () => {
   net = stubFetch({});
-  render(<WhoAnswersControl {...control({ mode: "agent", chosen: false, router: false })} />);
+  render(
+    <WhoAnswersControl
+      {...control({ mode: "agent", chosen: false, default: "agent", router: false })}
+    />,
+  );
   const face = screen.getByRole("button", { name: `${words.label}: ${words.agent("lead")}` });
   assert.equal(face.textContent, "@lead answers");
   // Text, not a box: no fill, no border, no pill.
@@ -75,7 +85,11 @@ test("choosing a mode sets it on the conversation, and the text follows", async 
       who_answers: (body as { mode: string }).mode,
     }),
   });
-  render(<WhoAnswersControl {...control({ mode: "agent", chosen: false, router: true })} />);
+  render(
+    <WhoAnswersControl
+      {...control({ mode: "agent", chosen: false, default: "agent", router: true })}
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: `${words.label}: @lead answers` }));
   await screen.findByRole("menu");
   const named = document.querySelector<HTMLElement>('[data-who-option="named"]');
@@ -92,7 +106,10 @@ test("choosing a mode sets it on the conversation, and the text follows", async 
   fireEvent.click(screen.getByRole("button", { name: `${words.label}: ${words.named}` }));
   const menu = await screen.findByRole("menu");
   assert.equal(menu.querySelector("[data-who-post-only]"), null);
-  assert.equal(menu.textContent?.includes(words.byDefault), false);
+  // The default stays said under its own row once another is chosen.
+  assert.ok(
+    menu.querySelector('[data-who-option="agent"]')?.textContent?.includes(words.byDefault),
+  );
 });
 
 test("the escape arms the next message, and the text says so until it is sent", async () => {
@@ -101,7 +118,7 @@ test("the escape arms the next message, and the text says so until it is sent", 
   const { rerender } = render(
     <WhoAnswersControl
       {...control(
-        { mode: "agent", chosen: true, router: true },
+        { mode: "agent", chosen: true, default: "agent", router: true },
         { onPostOnly: (on) => armed.push(on) },
       )}
     />,
@@ -114,7 +131,10 @@ test("the escape arms the next message, and the text says so until it is sent", 
   assert.deepEqual(armed, [true]);
   rerender(
     <WhoAnswersControl
-      {...control({ mode: "agent", chosen: true, router: true }, { postOnly: true })}
+      {...control(
+        { mode: "agent", chosen: true, default: "agent", router: true },
+        { postOnly: true },
+      )}
     />,
   );
   const face = screen.getByRole("button", { name: `${words.label}: ${words.postOnlyOn}` });
@@ -146,13 +166,13 @@ test("handing off posts to the session and gives back the session as it now read
       links: [],
       people: [],
       cursor: "",
-      who_answers: { mode: "agent", chosen: false, router: true },
+      who_answers: { mode: "agent", chosen: false, default: "agent", router: true },
     }),
   });
   render(
     <WhoAnswersControl
       {...control(
-        { mode: "agent", chosen: false, router: true },
+        { mode: "agent", chosen: false, default: "agent", router: true },
         { onHandedOff: (p) => page.push(p) },
       )}
     />,
@@ -173,7 +193,10 @@ test("someone who may not hand the session off is not offered it", async () => {
   net = stubFetch({});
   render(
     <WhoAnswersControl
-      {...control({ mode: "agent", chosen: false, router: true }, { canHandOff: false })}
+      {...control(
+        { mode: "agent", chosen: false, default: "agent", router: true },
+        { canHandOff: false },
+      )}
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: `${words.label}: @lead answers` }));
@@ -187,4 +210,80 @@ test("a handoff in the transcript is one quiet line naming who handed it and to 
   const note = screen.getByRole("note");
   assert.equal(note.textContent, words.handedOff("Ada", "lead", "helper"));
   assert.equal(note.getAttribute("data-handoff"), "helper");
+});
+
+test("the default is said under its own row, whatever is chosen", async () => {
+  net = stubFetch({});
+  render(
+    <WhoAnswersControl
+      {...control({ mode: "named", chosen: true, default: "agent", router: true })}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: `${words.label}: ${words.named}` }));
+  const menu = await screen.findByRole("menu");
+  const agentRow = menu.querySelector('[data-who-option="agent"]');
+  const namedRow = menu.querySelector('[data-who-option="named"]');
+  assert.ok(agentRow?.textContent?.includes(words.byDefault), "under the default's row");
+  assert.equal(namedRow?.textContent?.includes(words.byDefault), false);
+});
+
+test("choosing only when named turns a pending post only off", async () => {
+  const armed: boolean[] = [];
+  net = stubFetch({
+    "PUT /api/threads/s_1/who-answers": () => ({ id: "s_1", who_answers: "named" }),
+  });
+  render(
+    <WhoAnswersControl
+      {...control(
+        { mode: "agent", chosen: true, default: "agent", router: true },
+        { postOnly: true, onPostOnly: (on) => armed.push(on) },
+      )}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: `${words.label}: ${words.postOnlyOn}` }));
+  const named = (await screen.findByRole("menu")).querySelector<HTMLElement>(
+    '[data-who-option="named"]',
+  );
+  assert.ok(named);
+  fireEvent.click(named);
+  assert.deepEqual(armed, [false]);
+});
+
+test("every agent that may answer is offered for a handoff, in a list that scrolls", async () => {
+  net = stubFetch({});
+  const many = Array.from({ length: 12 }, (_, i) => ({ name: `agent-${i}` }));
+  render(
+    <WhoAnswersControl
+      {...control(
+        { mode: "agent", chosen: false, default: "agent", router: true },
+        { agents: [{ name: "lead" }, ...many] },
+      )}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: `${words.label}: @lead answers` }));
+  const menu = await screen.findByRole("menu");
+  assert.equal(menu.querySelectorAll("[data-hand-to]").length, 12);
+  assert.match(menu.querySelector("[data-hand-list]")?.className ?? "", /overflow-y-auto/);
+});
+
+test("a change of who answers is one quiet line in the transcript", () => {
+  render(<WhoAnswersEvent id="m-4" who="Grace" from="agent" to="named" />);
+  assert.equal(screen.getByRole("note").textContent, words.changed("Grace", "named"));
+});
+
+test("a message nothing answered because no agent was named says so", () => {
+  assert.equal(unansweredLine({ unanswered: "named" }), words.unanswered);
+  assert.equal(unansweredLine({}), "");
+});
+
+test("post only takes the next message, never a child session's pick", () => {
+  assert.deepEqual(postOnlyPick(true, undefined), { pick: { post_only: true }, used: true });
+  assert.deepEqual(postOnlyPick(true, { agent: "helper", fresh: true }), {
+    pick: { agent: "helper", fresh: true },
+    used: false,
+  });
+  assert.deepEqual(postOnlyPick(false, { agent: "helper" }), {
+    pick: { agent: "helper" },
+    used: false,
+  });
 });

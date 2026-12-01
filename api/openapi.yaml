@@ -706,8 +706,10 @@ paths:
         From now on the session's messages that tag no agent go to `agent`,
         which is sent the conversation as an agent joining it is. The
         session records the handoff as a message of the caller's, which
-        starts no run, and the turns already taken keep their agent. Takes
-        whoever started the session or an owner of its project, and an
+        starts no run, and the turns already taken keep their agent. A child
+        session keeps the agent it was opened for (400). Takes whoever
+        started the session or an owner of its project (only an owner, for a
+        session nobody started), and an
         agent the caller reads, available where the session is filed, that
         everyone reading the session may read and its surface may route to.
       x-permission: "runs:write"
@@ -5422,9 +5424,12 @@ paths:
       summary: Set who answers a conversation's messages that tag no agent
       description: |
         `agent`, `decide` or `named` (see `WhoAnswersMode`), or an empty
-        mode for the conversation's default. Takes a person who may post in
-        the conversation, and is audited. A message's tags and `post_only`
-        still decide for that message.
+        mode for the session's default. Only for a session, other than a
+        GitHub one (400). Takes a person, never a credential, who may post in
+        the session; `decide`, which may start several runs a message, takes
+        whoever started the session or an owner of its project. Audited, and
+        said in the session's transcript as a message of the caller's. A
+        message's tags and `post_only` still decide for that message.
       x-permission: runs:write
       parameters:
         - {$ref: "#/components/parameters/ThreadID"}
@@ -15394,6 +15399,17 @@ components:
           format: date-time
         command: {$ref: "#/components/schemas/ThreadCommand"}
         handoff: {$ref: "#/components/schemas/ThreadHandoff"}
+        who_answers:
+          description: The message records a change of who answers the conversation's untagged messages, by its author (PUT /api/threads/{id}/who-answers). It started no run, and its text says the same.
+          type: object
+          required: [from, to]
+          properties:
+            from: {$ref: "#/components/schemas/WhoAnswersMode"}
+            to: {$ref: "#/components/schemas/WhoAnswersMode"}
+        unanswered:
+          description: "`named`: it tagged no agent where only a named agent answers, so nothing answered it."
+          type: string
+          enum: [named]
         at: {type: string, format: date-time}
     ThreadHandoff:
       description: The message records a session handed from one agent to another by its author (POST /api/sessions/{id}/handoff). It started no run. Its text says the same, for the agents that read the conversation.
@@ -15417,18 +15433,24 @@ components:
     WhoAnswers:
       description: |
         Who answers a session's messages that tag no agent. Unchosen, a
-        session with two or more people, or one shared with its project,
-        answers only when named; any other, and every session on a surface
-        or under another session, by its agent. On a surface a message
+        console session started with two or more people, or shared with its
+        project, answers only when named; any other, and every session on a
+        surface, under another session or started by a schedule, an alert or
+        a client, by its agent. A session one person started keeps the mode
+        it had when a second person joins or it is shared: the mode is kept
+        as chosen, and never changes unasked. On a surface a message
         reaches the platform by mentioning the app, which names the agent,
         so `named` there leaves only a heard reply, one that mentions
         nobody, unanswered, and asks no agent about it.
       type: object
       additionalProperties: false
-      required: [mode, chosen, router]
+      required: [mode, chosen, default, router]
       properties:
         mode: {$ref: "#/components/schemas/WhoAnswersMode"}
-        chosen: {type: boolean, description: A person chose it; otherwise it is the session's default.}
+        chosen: {type: boolean, description: "A person chose it, or it was kept as it was when a second person joined or the session was shared; otherwise it is the session's default."}
+        default:
+          description: The mode the session takes when nobody chose one.
+          $ref: "#/components/schemas/WhoAnswersMode"
         router: {type: boolean, description: "A router asks the agents whether they take a message. Without one, `decide` falls back to search."}
     ThreadCommand:
       description: A command the message's author ran in the session's sandbox, typed as `!` and the command, which is the message's text, and how it came out. The message started no run; the agent that answers the next message is sent the command and the end of its output.
@@ -21952,7 +21974,6 @@ components:
       additionalProperties: false
       required:
         - conversation
-        - who_answers
         - "id"
         - "agent"
         - "parent"
@@ -22022,7 +22043,9 @@ components:
           type: "string"
         summary:
           type: "string"
-        who_answers: {$ref: "#/components/schemas/WhoAnswers"}
+        who_answers:
+          description: Absent where nobody chooses who answers, as in a GitHub session.
+          $ref: "#/components/schemas/WhoAnswers"
     EvalTrace:
       type: object
       required: [run, tools]

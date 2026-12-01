@@ -8,6 +8,7 @@ import type {
 } from "../../../packages/client/src/generated/types.ts";
 import { ApiError, call, type ThreadPage } from "./api.ts";
 import { sessionPage } from "./sessionAdapter.ts";
+import { AgentMark, MenuSeparator, Popover } from "./ui.tsx";
 
 /** Who answers the conversation's untagged messages; "" is its default. */
 const setWhoAnswers = (id: string, mode: WhoAnswersMode | "") =>
@@ -24,8 +25,6 @@ const handOffSession = (id: string, agent: string) =>
   call<AgentSession>("POST", `/api/sessions/${encodeURIComponent(id)}/handoff`, { agent }).then(
     sessionPage,
   );
-
-import { AgentMark, MenuSeparator, Popover } from "./ui.tsx";
 
 /** Quiet text under the composer: no box, no fill, as every control there (AGENTS.md). */
 const face =
@@ -82,6 +81,8 @@ export function WhoAnswersControl({
   const choose = (next: WhoAnswersMode) => {
     setProblem("");
     if (next === mode && chosen) return;
+    // Only a named agent answers: a message posted only would change nothing.
+    if (next === "named" && postOnly) onPostOnly(false);
     const was = { mode, chosen };
     setMode(next);
     setChosen(true);
@@ -110,7 +111,7 @@ export function WhoAnswersControl({
       },
     );
   };
-  const others = (agents ?? []).filter((a) => a.name !== agent).slice(0, 6);
+  const others = (agents ?? []).filter((a) => a.name !== agent);
   const options: { mode: WhoAnswersMode; name: string; hint: string }[] = [
     { mode: "agent", name: words.agentRow(agent), hint: words.agentHint },
     {
@@ -188,6 +189,9 @@ export function WhoAnswersControl({
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-aui-sm text-aui-fg">{o.name}</span>
                     <span className="text-aui-xs text-aui-muted">{o.hint}</span>
+                    {o.mode === who.default && (
+                      <span className="text-aui-xs text-aui-muted">{words.byDefault}</span>
+                    )}
                   </span>
                   <CheckIcon
                     size={16}
@@ -197,9 +201,6 @@ export function WhoAnswersControl({
                 </button>
               );
             })}
-            {!chosen && (
-              <p className="px-2.5 pt-1 pb-1 text-aui-xs text-aui-muted">{words.byDefault}</p>
-            )}
             {mode !== "named" && (
               <>
                 <MenuSeparator />
@@ -233,25 +234,27 @@ export function WhoAnswersControl({
                 {others.length === 0 ? (
                   <p className="px-2.5 pb-1.5 text-aui-xs text-aui-muted">{words.handOffNone}</p>
                 ) : (
-                  others.map((a) => (
-                    <button
-                      key={a.name}
-                      type="button"
-                      role="menuitem"
-                      disabled={busy}
-                      data-hand-to={a.name}
-                      onClick={() => {
-                        close();
-                        handOff(a.name);
-                      }}
-                      className={`${row} items-center`}
-                    >
-                      <AgentMark name={a.name} size={16} />
-                      <span className="min-w-0 flex-1 truncate text-aui-sm text-aui-fg">
-                        {words.handOffTo(a.name)}
-                      </span>
-                    </button>
-                  ))
+                  <div data-hand-list="" className="flex max-h-56 flex-col overflow-y-auto">
+                    {others.map((a) => (
+                      <button
+                        key={a.name}
+                        type="button"
+                        role="menuitem"
+                        disabled={busy}
+                        data-hand-to={a.name}
+                        onClick={() => {
+                          close();
+                          handOff(a.name);
+                        }}
+                        className={`${row} items-center`}
+                      >
+                        <AgentMark name={a.name} size={16} />
+                        <span className="min-w-0 flex-1 truncate text-aui-sm text-aui-fg">
+                          {words.handOffTo(a.name)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 )}
               </>
             )}
@@ -294,4 +297,49 @@ export function HandoffEvent({
       <span>{defaultCopy.whoAnswers.handedOff(who, from, to)}</span>
     </div>
   );
+}
+
+/**
+ * A change of who answers in the transcript: one quiet line, as a handoff is,
+ * naming the person who made it and the mode it is now.
+ */
+export function WhoAnswersEvent({
+  id,
+  who,
+  to,
+}: {
+  id: string;
+  who: string;
+  from: string;
+  to: string;
+}) {
+  return (
+    <div
+      id={`message-${id}`}
+      data-turn-id={id}
+      data-who-answers-change={to}
+      role="note"
+      className="flex items-center justify-center gap-2 py-1 text-aui-xs text-aui-muted"
+    >
+      <span>{defaultCopy.whoAnswers.changed(who, to)}</span>
+    </div>
+  );
+}
+
+/** What a message nothing answered, because it named no agent where one must be named, says under it. */
+export function unansweredLine(m: { unanswered?: string }): string {
+  return m.unanswered === "named" ? defaultCopy.whoAnswers.unanswered : "";
+}
+
+/**
+ * The pick a message is sent with while Post Only is on: posted only, unless
+ * it asks for a child session, which it keeps, and Post Only stays on for
+ * the next message (`used` is false).
+ */
+export function postOnlyPick<P extends { agent?: string; fresh?: boolean; label?: string }>(
+  postOnly: boolean,
+  pick: P | undefined,
+): { pick: P | { post_only: true } | undefined; used: boolean } {
+  if (!postOnly || pick?.agent) return { pick, used: false };
+  return { pick: { post_only: true }, used: true };
 }

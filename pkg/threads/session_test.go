@@ -139,17 +139,89 @@ func TestWhoAnswersIsSetOnItsOwnAndDefaultsByTheRoom(t *testing.T) {
 	if _, err := s.Update("acme", id, th.Version, t0, func(th *threads.Thread) error { th.WhoAnswers = threads.AnswersNamed; return nil }); !errors.Is(err, threads.ErrInvalid) {
 		t.Fatalf("Update setting who answers = %v", err)
 	}
-	if _, err := s.SetWhoAnswers("acme", id, "everyone", t0); !errors.Is(err, threads.ErrInvalid) {
+	if _, _, err := s.SetWhoAnswers("acme", id, "everyone", threads.Message{By: "ana"}, t0); !errors.Is(err, threads.ErrInvalid) {
 		t.Fatalf("an unknown mode = %v", err)
 	}
-	got, err := s.SetWhoAnswers("acme", id, threads.AnswersDecide, t0)
+	got, _, err := s.SetWhoAnswers("acme", id, threads.AnswersDecide, threads.Message{By: "ana"}, t0)
 	if err != nil || got.WhoAnswers != threads.AnswersDecide || got.Version != th.Version {
 		t.Fatalf("SetWhoAnswers = %+v, %v", got, err)
 	}
 	if mode, chosen := threads.WhoAnswersOf(got); mode != threads.AnswersDecide || !chosen {
 		t.Fatalf("chosen = %s, %v", mode, chosen)
 	}
-	if got, err = s.SetWhoAnswers("acme", id, "", t0); err != nil || got.WhoAnswers != "" {
+	if got, _, err = s.SetWhoAnswers("acme", id, "", threads.Message{By: "ana"}, t0); err != nil || got.WhoAnswers != "" {
 		t.Fatalf("back to the default = %+v, %v", got, err)
+	}
+}
+
+// A session one person started keeps who answers it when a second person
+// joins or it is shared: the mode it had is pinned, never changed silently.
+func TestASecondPersonOrASharePinsWhoAnswers(t *testing.T) {
+	s := threads.NewStore()
+	const id = "s_00000000000000000000000000000004"
+	th, err := s.Create("acme", threads.Thread{ID: id, Channel: "general", Visibility: threads.Private, CreatedBy: "ana", Default: "lead", Agents: []string{"lead"}, Participants: []threads.Participant{{Kind: threads.Person, Name: "ana", Owner: true}}, Session: &threads.SessionIdentity{Agent: "lead", Parent: threads.ConsolePlace + "ana"}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Post("acme", id, threads.Message{By: "ana", Text: "hello"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Get("acme", id); got.WhoAnswers != "" {
+		t.Fatalf("the starter posting pinned %q", got.WhoAnswers)
+	}
+	if _, _, err := s.Post("acme", id, threads.Message{By: "bo", Text: "hi all"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Get("acme", id)
+	if mode, _ := threads.WhoAnswersOf(got); got.WhoAnswers != threads.AnswersAgent || mode != threads.AnswersAgent {
+		t.Fatalf("a second person joining by posting: %q, %q", got.WhoAnswers, mode)
+	}
+
+	const other = "s_00000000000000000000000000000005"
+	if _, err := s.Create("acme", threads.Thread{ID: other, Channel: "general", Visibility: threads.Private, CreatedBy: "ana", Default: "lead", Agents: []string{"lead"}, Participants: []threads.Participant{{Kind: threads.Person, Name: "ana", Owner: true}}, Session: &threads.SessionIdentity{Agent: "lead", Parent: threads.ConsolePlace + "ana2"}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := s.Get("acme", other)
+	shared, err := s.Update("acme", other, cur.Version, t0, func(th *threads.Thread) error { th.Visibility = threads.Shared; return nil })
+	if err != nil || shared.WhoAnswers != threads.AnswersAgent {
+		t.Fatalf("shared: %q, %v", shared.WhoAnswers, err)
+	}
+	_ = th
+}
+
+// Handing a session off does not make the person who did it a participant,
+// so it changes nobody's default; only posting does.
+func TestAHandoffDoesNotAddItsActor(t *testing.T) {
+	s := threads.NewStore()
+	const id = "s_00000000000000000000000000000006"
+	th, err := s.Create("acme", threads.Thread{ID: id, Channel: "general", Visibility: threads.Private, CreatedBy: "ana", Default: "lead", Agents: []string{"lead"}, Participants: []threads.Participant{{Kind: threads.Person, Name: "ana", Owner: true}}, Session: &threads.SessionIdentity{Agent: "lead", Parent: threads.ConsolePlace + "ana"}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := s.HandOff("acme", id, th.Version, threads.Message{By: "owner", Text: threads.HandoffText("lead", "scribe"), Handoff: &threads.Handoff{From: "lead", To: "scribe"}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Participants) != 1 || got.WhoAnswers != "" {
+		t.Fatalf("after a project owner's handoff: %+v, %q", got.Participants, got.WhoAnswers)
+	}
+}
+
+// A change of who answers is recorded in the transcript, said by who made it.
+func TestAChangeOfWhoAnswersIsATranscriptLine(t *testing.T) {
+	s := threads.NewStore()
+	const id = "s_00000000000000000000000000000007"
+	if _, err := s.Create("acme", threads.Thread{ID: id, Channel: "general", Visibility: threads.Private, CreatedBy: "ana", Default: "lead", Agents: []string{"lead"}, Session: &threads.SessionIdentity{Agent: "lead", Parent: threads.ConsolePlace + "ana"}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	got, m, err := s.SetWhoAnswers("acme", id, threads.AnswersNamed, threads.Message{By: "ana", Name: "Ana"}, t0)
+	if err != nil || got.WhoAnswers != threads.AnswersNamed {
+		t.Fatalf("set: %+v, %v", got, err)
+	}
+	if m == nil || m.WhoAnswers == nil || m.WhoAnswers.From != threads.AnswersAgent || m.WhoAnswers.To != threads.AnswersNamed || m.Text != threads.WhoAnswersText(threads.AnswersAgent, threads.AnswersNamed) {
+		t.Fatalf("the line: %+v", m)
+	}
+	if _, m, err = s.SetWhoAnswers("acme", id, threads.AnswersNamed, threads.Message{By: "ana"}, t0); err != nil || m != nil {
+		t.Fatalf("setting it again wrote %+v, %v", m, err)
 	}
 }

@@ -387,9 +387,12 @@ Slack delivers only messages addressed to the app:
 
 | Mode | A mention of the app, or a direct message | A heard reply that mentions nobody |
 |------|-------------------------------------------|------------------------------------|
-| `agent` | The session's agent answers | The agent is asked whether it calls for it, as above |
-| `decide` | Each agent the router asks that takes it answers; without a router, search picks | As `agent` |
+| `agent` | The session's agent answers | The router asks the session's agent whether it calls for it, as above; without a router nothing is asked and nothing answers |
+| `decide` | Each agent the router asks that takes it answers; without a router, search picks the best match, and with no match the session's agent answers | The router asks the session's agent first, as for `agent`; if it calls for it, the agents decide who answers. Without a router nothing answers |
 | `named` | The session's agent answers: mentioning the app names it | Kept as what was said; no agent is asked and nothing answers |
+
+A change of the mode is said in the session's transcript in the console, not
+in Slack.
 
 Slack cannot make a mention of the app go unanswered, and the app never hears
 channel messages that address nobody, so "only when named" cannot let people

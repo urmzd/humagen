@@ -132,7 +132,13 @@ import {
   primary,
 } from "./ui.tsx";
 import { useVoiceNotes } from "./useVoiceNotes.ts";
-import { HandoffEvent, WhoAnswersControl } from "./WhoAnswers.tsx";
+import {
+  HandoffEvent,
+  postOnlyPick,
+  unansweredLine,
+  WhoAnswersControl,
+  WhoAnswersEvent,
+} from "./WhoAnswers.tsx";
 import { SessionWorkbench } from "./Workbench.tsx";
 import { BrowserCard } from "./WorkbenchBrowserCard.tsx";
 import { Workspace } from "./Workspace.tsx";
@@ -234,8 +240,7 @@ export function postedLine(p: ThreadPosted): string {
   if (p.notified.length > 0) parts.push(words.notified(p.notified));
   for (const r of p.refused)
     parts.push(words.refused(written(r, p.message?.text ?? ""), r.refused ?? ""));
-  // Where the agents decided by search, or none took it, the reason says so once.
-  if ((p.rule === "routed" || p.rule === "open") && p.reason) parts.push(p.reason);
+  if (p.rule === "routed" && p.reason) parts.push(p.reason);
   return parts.join(" ");
 }
 
@@ -384,9 +389,9 @@ function RoomComposer({
   // A message sent while Post Only is on is posted only, as it is sent, and
   // turns it off: the choice is the message's, whenever it goes.
   const only = (pick?: QueuedMessage["pick"]): QueuedMessage["pick"] => {
-    if (!postOnly) return pick;
-    onPostOnlySent?.();
-    return { post_only: true };
+    const out = postOnlyPick(!!postOnly, pick);
+    if (out.used) onPostOnlySent?.();
+    return out.pick;
   };
   const sent = {
     ...queue,
@@ -468,10 +473,22 @@ function MessageView({
   continued?: boolean;
   actions?: ReactNode;
 }) {
+  // Who answers' line and note, which the console's own message type leaves out.
+  const told = m as typeof m & { who_answers?: { from: string; to: string }; unanswered?: string };
   const command = m.command;
   if (command) return <CommandMessage m={{ ...m, command }} mine={mine} focused={focused} />;
   if (m.handoff)
     return <HandoffEvent id={m.id} who={m.name || m.by} from={m.handoff.from} to={m.handoff.to} />;
+  if (told.who_answers)
+    return (
+      <WhoAnswersEvent
+        id={m.id}
+        who={m.name || m.by}
+        from={told.who_answers.from}
+        to={told.who_answers.to}
+      />
+    );
+  const unanswered = unansweredLine(told);
   const who = m.name || m.by;
   const followup = followupNote(m);
   // What the person did by hand before sending is drawn closed, apart from their words.
@@ -505,6 +522,7 @@ function MessageView({
       {fromWeb && <span>{defaultCopy.trace.postedFromWeb}</span>}
       {m.answers && <span>{words.answered}</span>}
       {followup && <span data-followup={m.followup?.outcome}>{followup}</span>}
+      {unanswered && <span data-unanswered="">{unanswered}</span>}
     </>
   );
   const row = (
@@ -561,7 +579,7 @@ function MessageView({
             {notes}
           </p>
         ) : (
-          followup && (
+          (followup || unanswered) && (
             <p className="flex flex-wrap items-baseline gap-x-2 text-aui-xs text-aui-muted">
               {notes}
             </p>

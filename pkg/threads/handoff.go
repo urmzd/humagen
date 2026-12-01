@@ -11,31 +11,76 @@ import (
 
 // SetWhoAnswers sets who answers a conversation's messages that tag no
 // agent: one of WhoAnswersModes, or "" for the default WhoAnswersOf derives.
-// It is a setting, as the approval mode is: the record's version and when it
-// was last active stay. A read-only conversation takes no messages to answer.
-func (s *Store) SetWhoAnswers(tenantName, id, mode string, at time.Time) (Thread, error) {
+// When that changes who answers, the change is recorded in the conversation
+// as m, a message by the person who made it, in the same write; its text and
+// WhoAnswers are the store's. It returns that message, or nil when who
+// answers did not change. The record's version stays, as for the approval
+// mode. A read-only conversation takes no messages to answer.
+func (s *Store) SetWhoAnswers(tenantName, id, mode string, m Message, at time.Time) (Thread, *Message, error) {
 	if mode != "" && !slices.Contains(WhoAnswersModes, mode) {
-		return Thread{}, fmt.Errorf("%w: who answers is %s", ErrInvalid, strings.Join(WhoAnswersModes, ", "))
+		return Thread{}, nil, fmt.Errorf("%w: who answers is %s", ErrInvalid, strings.Join(WhoAnswersModes, ", "))
 	}
+	var said *Message
 	changed := false
-	h, err := s.edit(tenantName, id, func(h *head, _ *write) error {
-		changed = false
+	h, err := s.edit(tenantName, id, func(h *head, w *write) error {
+		changed, said = false, nil
 		if h.ReadOnly {
 			return fmt.Errorf("%w: a read-only conversation takes no messages", ErrInvalid)
 		}
 		if h.WhoAnswers == mode {
 			return state.ErrUnchanged
 		}
+		from, _ := WhoAnswersOf(h.Thread)
 		h.WhoAnswers, changed = mode, true
+		to, _ := WhoAnswersOf(h.Thread)
+		if from == to {
+			return nil
+		}
+		if h.Head >= MaxMessages {
+			return fmt.Errorf("%w: it holds %d messages", ErrFull, MaxMessages)
+		}
+		msg := m.clone()
+		msg.Text, msg.WhoAnswers = WhoAnswersText(from, to), &WhoAnswersChange{From: from, To: to}
+		msg, err := posting(msg, at)
+		if err != nil {
+			return err
+		}
+		h.appendMessage(w, tenantName, id, &msg, at)
+		said = &msg
 		return nil
 	})
 	if err != nil {
-		return Thread{}, err
+		return Thread{}, nil, err
 	}
 	if changed {
-		s.tell(tenantName, Notice{ID: id, At: at})
+		n := Notice{ID: id, At: at}
+		if said != nil {
+			n.Message = said.ID
+		}
+		s.tell(tenantName, n)
 	}
-	return h.Thread, nil
+	if said != nil {
+		out := settled(*said)
+		said = &out
+	}
+	return h.Thread, said, nil
+}
+
+// appendMessage numbers msg as the thread's next message, after its latest,
+// and writes it with the record. Its poster does not join: only posting
+// joins.
+func (h *head) appendMessage(w *write, tenantName, id string, msg *Message, at time.Time) {
+	n := h.Head + 1
+	msg.ID, msg.Thread, msg.Prev = MessageID(n), id, ""
+	if h.Head > 0 {
+		msg.Prev = MessageID(h.Head)
+	}
+	if n == 1 {
+		h.First = clipText(msg.Text, MaxTitle)
+	}
+	h.Head, h.UpdatedAt = n, at
+	w.at(tenantName, messageKey(id, n), *msg, 0)
+	w.said(tenantName, id, msg.Text)
 }
 
 // HandOff hands a session to another agent from now on, and records it in
@@ -43,8 +88,9 @@ func (s *Store) SetWhoAnswers(tenantName, id, mode string, at time.Time) (Thread
 // answered the session (Thread.Answering) and the one that answers it now,
 // posted by the person who handed it. Both are written at once, at the
 // version read (ErrVersion), and the version moves, as for a change of a
-// default. The turns already taken keep the agent that took them. The poster
-// joins, as by posting; the agent joins once it answers.
+// default. The turns already taken keep the agent that took them. Neither
+// the person who handed it off nor the agent joins by it: a person joins by
+// posting, an agent by answering.
 func (s *Store) HandOff(tenantName, id string, version int, m Message, at time.Time) (Thread, Message, error) {
 	if m.Handoff == nil {
 		return Thread{}, Message{}, fmt.Errorf("%w: a handoff names the agents it is between", ErrInvalid)
@@ -67,27 +113,14 @@ func (s *Store) HandOff(tenantName, id string, version int, m Message, at time.T
 		case next.Head >= MaxMessages:
 			return fmt.Errorf("%w: it holds %d messages", ErrFull, MaxMessages)
 		}
-		msg := m.clone()
-		n := next.Head + 1
-		msg.ID, msg.Thread, msg.Prev = MessageID(n), id, ""
-		if next.Head > 0 {
-			msg.Prev = MessageID(next.Head)
-		}
-		if n == 1 {
-			next.First = clipText(msg.Text, MaxTitle)
-		}
-		if !next.has(Person, msg.By) && len(next.Participants) < MaxHeld {
-			next.Participants = append(next.Participants, Participant{Kind: Person, Name: msg.By, At: at})
-		}
 		next.Default, next.Agents, next.Mode = m.Handoff.To, []string{m.Handoff.To}, ""
 		next.Handoffs++
 		next.Version++
-		next.Head, next.UpdatedAt = n, at
 		if err := next.validate(); err != nil {
 			return err
 		}
-		w.at(tenantName, messageKey(id, n), msg, 0)
-		w.said(tenantName, id, msg.Text)
+		msg := m.clone()
+		next.appendMessage(w, tenantName, id, &msg, at)
 		out = msg
 		return nil
 	})
@@ -96,4 +129,17 @@ func (s *Store) HandOff(tenantName, id string, version int, m Message, at time.T
 	}
 	s.tell(tenantName, Notice{ID: id, Message: out.ID, At: at})
 	return h.Thread, settled(out), nil
+}
+
+// pinWhoAnswers keeps who answers a session as it was when a change of its
+// people or visibility would change the default WhoAnswersOf derives: a
+// second person joining, or a share, never turns its agent off unasked.
+func pinWhoAnswers(cur Thread, next *Thread) {
+	if next.Session == nil || next.WhoAnswers != "" || cur.WhoAnswers != "" {
+		return
+	}
+	before, _ := WhoAnswersOf(cur)
+	if after, _ := WhoAnswersOf(*next); after != before {
+		next.WhoAnswers = before
+	}
 }

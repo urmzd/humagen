@@ -537,6 +537,7 @@ func (s *Store) edit(tenantName, id string, fn func(h *head, w *write) error) (h
 		} else if err != nil {
 			return err
 		}
+		pinWhoAnswers(cur.Thread, &next.Thread)
 		next.movedBy = ""
 		w := s.write()
 		w.at(tenantName, threadKey(id), next, v)
@@ -803,6 +804,7 @@ func (s *Store) Post(tenantName, id string, m Message, at time.Time) (Message, b
 		if !rec.has(Person, next.By) && len(rec.Participants) < MaxHeld {
 			rec.Participants = append(rec.Participants, Participant{Kind: Person, Name: next.By, At: at})
 		}
+		pinWhoAnswers(cur.Thread, &rec.Thread)
 		w := s.write()
 		w.at(tenantName, threadKey(id), rec, v)
 		w.moved(tenantName, &cur, rec)

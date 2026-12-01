@@ -141,7 +141,8 @@ type SessionView struct {
 	More     bool                  `json:"more,omitempty"`
 	Summary  string                `json:"summary,omitempty"`
 	// WhoAnswers is who answers the session's messages that tag no agent.
-	WhoAnswers WhoAnswers `json:"who_answers"`
+	// It is absent where nobody chooses it, as in a GitHub session.
+	WhoAnswers *WhoAnswers `json:"who_answers,omitempty"`
 	// Posted is what the message just posted did, on a surface's post only.
 	Posted *SessionPosted `json:"posted,omitempty"`
 }

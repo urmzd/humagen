@@ -554,8 +554,35 @@ type Message struct {
 	Command *Command `json:"command,omitempty"`
 	// Handoff is set on the message that records a session handed to
 	// another agent (Store.HandOff). It starts no run.
-	Handoff *Handoff  `json:"handoff,omitempty"`
-	At      time.Time `json:"at"`
+	Handoff *Handoff `json:"handoff,omitempty"`
+	// WhoAnswers is set on the message that records a change of who answers
+	// the conversation's untagged messages (Store.SetWhoAnswers). It starts
+	// no run.
+	WhoAnswers *WhoAnswersChange `json:"who_answers,omitempty"`
+	// Unanswered is RuleNamed on a message that tagged no agent where only a
+	// named agent answers, so nothing answered it.
+	Unanswered Rule      `json:"unanswered,omitempty"`
+	At         time.Time `json:"at"`
+}
+
+// WhoAnswersChange is who answered a conversation's untagged messages before
+// a person changed it, and after.
+type WhoAnswersChange struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// whoAnswersWords says a mode in a line of the transcript.
+var whoAnswersWords = map[string]string{
+	AnswersAgent:  "the session's agent",
+	AnswersDecide: "the agents decide",
+	AnswersNamed:  "only an agent named with @",
+}
+
+// WhoAnswersText is what the message recording a change of who answers
+// says, as the room's transcript reads it.
+func WhoAnswersText(from, to string) string {
+	return "Changed who answers untagged messages from " + whoAnswersWords[from] + " to " + whoAnswersWords[to] + "."
 }
 
 // Handoff is a session handed from one agent to another: the agent that
@@ -612,6 +639,10 @@ func (m Message) clone() Message {
 	if m.Handoff != nil {
 		h := *m.Handoff
 		m.Handoff = &h
+	}
+	if m.WhoAnswers != nil {
+		w := *m.WhoAnswers
+		m.WhoAnswers = &w
 	}
 	return m
 }
@@ -827,6 +858,12 @@ func (m Message) validate() error {
 		return fmt.Errorf("%w: a command's output is plain text of at most %d bytes", ErrInvalid, MaxCommandOutput)
 	case m.Handoff != nil && (m.Followup != nil || m.Answers != nil || m.Command != nil || len(m.Mentions) > 0 || m.SurfaceID != ""):
 		return fmt.Errorf("%w: a handoff's message records the handoff and nothing else", ErrInvalid)
+	case m.WhoAnswers != nil && (m.Handoff != nil || m.Followup != nil || m.Answers != nil || m.Command != nil || len(m.Mentions) > 0 || m.SurfaceID != ""):
+		return fmt.Errorf("%w: a change of who answers is recorded on its own", ErrInvalid)
+	case m.WhoAnswers != nil && (whoAnswersWords[m.WhoAnswers.From] == "" || whoAnswersWords[m.WhoAnswers.To] == "" || m.WhoAnswers.From == m.WhoAnswers.To || m.Text != WhoAnswersText(m.WhoAnswers.From, m.WhoAnswers.To)):
+		return fmt.Errorf("%w: who answers changes from one mode to another", ErrInvalid)
+	case m.Unanswered != "" && m.Unanswered != RuleNamed:
+		return fmt.Errorf("%w: a message goes unanswered only where an agent must be named", ErrInvalid)
 	case m.Handoff != nil && (!validAgentName(m.Handoff.From) || !validAgentName(m.Handoff.To) || m.Handoff.From == m.Handoff.To || m.Text != HandoffText(m.Handoff.From, m.Handoff.To)):
 		return fmt.Errorf("%w: a session is handed from one agent to another", ErrInvalid)
 	}
