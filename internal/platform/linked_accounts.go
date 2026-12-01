@@ -94,6 +94,12 @@ func (p *Platform) accountPreset(who auth.Principal, c *ConnectionPreset) error 
 	if who.Kind == auth.Machine {
 		return nil
 	}
+	// On GitHub a link acts only within the role the policy grants the
+	// person's subject (githubLinkFound): say so before and after linking
+	// when that role cannot start runs, since a group's role does not count.
+	if c.ID == GitHubAccount && !p.byPolicy(who.Tenant, who.Subject).Can(auth.RunsWrite) {
+		c.AskingNeedsGrant = true
+	}
 	held, err := p.Accounts.Of(who.Tenant, surface, who.Subject)
 	if errors.Is(err, accounts.ErrNotFound) {
 		return nil

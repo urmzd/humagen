@@ -97,6 +97,42 @@ test("a surface nobody set up is not shown, and nothing is shown with none", () 
   );
 });
 
+test("the GitHub row warns, before and after linking, when your subject may not start runs", () => {
+  const warning =
+    "Asking on GitHub needs runs:write granted to your own account, not only to a group. Once linked, you cannot ask there until an administrator grants it.";
+  render(
+    <ConnectedAccounts
+      presets={[github({ asking_needs_grant: true }), slack()]}
+      onConnect={() => {}}
+      onDisconnect={() => {}}
+    />,
+  );
+  const list = screen.getByRole("list", { name: "Connected accounts" });
+  const gh = within(list).getByRole("listitem", { name: "GitHub" });
+  assert.equal(within(gh).getByRole("note").textContent, warning);
+  assert.equal(
+    within(within(list).getByRole("listitem", { name: "Slack" })).queryByRole("note"),
+    null,
+  );
+  // The row's one control is still Connect.
+  assert.equal(within(gh).getAllByRole("button").length, 1);
+  cleanup();
+  render(
+    <ConnectedAccounts
+      presets={[{ ...linkedGitHub, asking_needs_grant: true }]}
+      onConnect={() => {}}
+      onDisconnect={() => {}}
+    />,
+  );
+  assert.equal(screen.getByRole("note").textContent, warning);
+  assert.ok(screen.getByText("@octocat"));
+  cleanup();
+  render(
+    <ConnectedAccounts presets={[linkedGitHub]} onConnect={() => {}} onDisconnect={() => {}} />,
+  );
+  assert.equal(screen.queryByRole("note"), null);
+});
+
 test("someone who may not connect sees the account and no control", () => {
   render(
     <ConnectedAccounts

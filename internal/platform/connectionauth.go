@@ -32,6 +32,12 @@ type ConnectionPreset struct {
 	// Account is the account a person linked through an account_oauth
 	// preset: who they are on GitHub or Slack. It holds no credential.
 	Account *accounts.Account `json:"account,omitempty"`
+	// AskingNeedsGrant says, on the GitHub account row, that the workspace's
+	// policy does not let this person's subject alone start runs
+	// (runs:write). A GitHub comment carries no sign-in, so a linked account
+	// acts only within that role: linking stops them asking on GitHub until
+	// an administrator grants it to their subject.
+	AskingNeedsGrant bool `json:"asking_needs_grant,omitempty"`
 	// client names the registered application a preset signs in through when
 	// its service takes no registration of its own: "google" for the Google
 	// Workspace tool servers, which share one Google Cloud OAuth client.

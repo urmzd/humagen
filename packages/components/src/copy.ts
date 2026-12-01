@@ -3623,6 +3623,12 @@ export const defaultCopy = {
       connect: "Connect",
       disconnect: "Disconnect",
       notConnected: "Not connected",
+      /**
+       * On the GitHub row, when the policy does not grant your own account
+       * runs:write: a linked account acts only within that role.
+       */
+      needsGrant:
+        "Asking on GitHub needs runs:write granted to your own account, not only to a group. Once linked, you cannot ask there until an administrator grants it.",
       /** On a GitHub or Slack app: who linked an account there. */
       linkedPeople: "Linked people",
       unlinkFailed: "The account could not be disconnected.",

@@ -28,6 +28,11 @@ The canonical artifact state is `artifacts` at `/artifacts`, replacing the old
 `connections` state then shows GitHub, in the browser only, as installed from the page, so one
 app's row has its More menu, which must share the Manage button's line at every width. Session
 rows must remain native links so modified clicks and opening another tab work.
+`settings-accounts`, `settings-accounts-needs-grant` and
+`settings-accounts-linked-needs-grant` dress Connected accounts in the browser
+only, since nothing links an account offline: GitHub ready to link, then the
+GitHub row's warning to a person whose subject may not start runs, before and
+after linking.
 
 The session suite builds `fixture-host`, which runs the normal Humagen serve and
 development-auth path with the existing in-memory GitHub API. One client grants

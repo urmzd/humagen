@@ -2193,6 +2193,7 @@ var copyKeyList = []string{
 	"plugins.accounts.disconnect",
 	"plugins.accounts.lede",
 	"plugins.accounts.linkedPeople",
+	"plugins.accounts.needsGrant",
 	"plugins.accounts.notConnected",
 	"plugins.accounts.title",
 	"plugins.accounts.unlinkFailed",

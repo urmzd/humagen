@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { AlertTriangleIcon } from "@humagen/render-web";
 import { useEffect, useState } from "react";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
 import { type ConnectionPreset, connectionApi, type LinkedAccount } from "./connectionApi.ts";
@@ -15,7 +16,8 @@ const surfaceOf = (id: string) => id.replace(/-account$/, "");
  * control. Not linked, the control is Connect; linked, the row shows the
  * account's login and picture, and the control is Disconnect. A surface the
  * deployment has not set up for linking, and that you have not linked, is
- * not shown.
+ * not shown. The GitHub row says, before and after linking, when the server
+ * reports that your own account may not start runs (`asking_needs_grant`).
  */
 export function ConnectedAccounts({
   presets,
@@ -93,6 +95,15 @@ export function ConnectedAccounts({
                     />
                   )}
                 </span>
+              )}
+              {p.asking_needs_grant && (
+                <p
+                  role="note"
+                  className="flex basis-full items-start gap-1.5 pl-12 text-aui-warn text-aui-xs"
+                >
+                  <AlertTriangleIcon size={14} className="mt-px shrink-0" />
+                  <span className="min-w-0">{words.needsGrant}</span>
+                </p>
               )}
             </li>
           );

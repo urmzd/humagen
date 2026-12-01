@@ -401,6 +401,58 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await page.getByRole("region", { name: "MCPs", exact: true }).waitFor();
       },
     },
+    // Connected accounts, dressed in the browser only, since nothing links an
+    // account offline: GitHub ready to link, then the warning a person whose
+    // subject may not start runs sees on the GitHub row, before and after
+    // linking.
+    ...(
+      [
+        ["settings-accounts", false, false],
+        ["settings-accounts-needs-grant", true, false],
+        ["settings-accounts-linked-needs-grant", true, true],
+      ] as const
+    ).map(([name, needsGrant, linked]) => ({
+      name,
+      path: "/settings/plugins",
+      act: async (page: Page) => {
+        await page.route(/\/api\/connections\/presets(?:\?|$)/, async (route) => {
+          const response = await route.fetch();
+          const presets = (await response.json()) as { id: string }[];
+          const github = {
+            id: "github-account",
+            name: "GitHub",
+            kind: "account_oauth",
+            available: true,
+            connected: linked,
+            scope: "person",
+            ...(needsGrant ? { asking_needs_grant: true } : {}),
+            ...(linked
+              ? {
+                  account: {
+                    surface: "github",
+                    id: "42",
+                    login: "octocat",
+                    subject: "dev",
+                    linked_at: "2026-11-30T10:00:00Z",
+                  },
+                }
+              : {}),
+          };
+          const slack = {
+            id: "slack-account",
+            name: "Slack",
+            kind: "account_oauth",
+            available: true,
+            connected: false,
+            scope: "person",
+          };
+          const rest = presets.filter((p) => p.id !== "github-account" && p.id !== "slack-account");
+          await route.fulfill({ response, json: [github, slack, ...rest] });
+        });
+        await page.reload();
+        await page.getByRole("list", { name: "Connected accounts", exact: true }).waitFor();
+      },
+    })),
     {
       name: "artifacts",
       path: "/artifacts",

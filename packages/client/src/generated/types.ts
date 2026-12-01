@@ -6500,6 +6500,8 @@ export interface ConnectionPreset {
   reconnect_required?: boolean;
   health?: ConnectionHealth;
   account?: LinkedAccount;
+  /** On the GitHub account preset, the workspace's policy does not grant the caller's subject runs:write. A GitHub comment carries no sign-in, so a linked account acts only within that role, and linking stops the caller asking on GitHub until an administrator grants it to their subject. Absent otherwise. */
+  asking_needs_grant?: boolean;
 }
 
 /** One GitHub or Slack user linked to one person in a workspace. The

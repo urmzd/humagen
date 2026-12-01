@@ -331,3 +331,37 @@ func TestLinkNotesExpireAndAreSwept(t *testing.T) {
 		t.Fatal("an expired note is not sent again")
 	}
 }
+
+// Connected accounts warns, on the GitHub row, a person whose subject alone
+// the policy does not let start runs: on GitHub a link acts only within
+// that role, so linking would stop them asking until an admin grants it.
+// The warning holds before and after linking, and is not on other rows.
+func TestTheGitHubRowWarnsWhenTheSubjectMayNotStartRuns(t *testing.T) {
+	p, _, _ := linkedFixture(t)
+	needs := func(who string) map[string]bool {
+		t.Helper()
+		all, err := p.ConnectionPresets(person("t", who))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, c := range all {
+			if c.AskingNeedsGrant {
+				out[c.ID] = true
+			}
+		}
+		return out
+	}
+	if got := needs("ana"); len(got) != 0 {
+		t.Fatalf("ana, an operator by subject, is warned on %v", got)
+	}
+	if got := needs("bob"); !got[GitHubAccount] || len(got) != 1 {
+		t.Fatalf("bob, with no role by subject, is warned on %v, want the GitHub row alone", got)
+	}
+	if _, err := p.Accounts.Link("t", accounts.Account{Surface: accounts.GitHub, ID: "77", Login: "bob", Subject: "bob"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := needs("bob"); !got[GitHubAccount] {
+		t.Fatal("bob is not warned once linked")
+	}
+}

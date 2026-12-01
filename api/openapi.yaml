@@ -22262,6 +22262,13 @@ components:
           description: For an account_oauth preset, the GitHub or Slack account
             the caller linked. It holds no credential.
           "$ref": "#/components/schemas/LinkedAccount"
+        asking_needs_grant:
+          description: On the GitHub account preset, the workspace's policy does
+            not grant the caller's subject runs:write. A GitHub comment carries
+            no sign-in, so a linked account acts only within that role, and
+            linking stops the caller asking on GitHub until an administrator
+            grants it to their subject. Absent otherwise.
+          type: boolean
     LinkedAccount:
       type: object
       additionalProperties: false
