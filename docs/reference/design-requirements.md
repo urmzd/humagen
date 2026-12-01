@@ -3187,9 +3187,12 @@ section, since the thread itself shows the progress:
   server (a `local` or `unisolated` deployment), Checking, or Unreachable
   with Try Again. The sandbox row opens the Terminal tab; Files, with how
   many, opens the Workspace pane's files; Browser, when the session used
-  one, opens the Browser tab. The repositories its pull requests are in, and
-  their branches, link to GitHub. humagen has no repository attached to a
-  session, so these are the ones the session's pull requests name.
+  one, opens the Browser tab. The repositories chosen for the session come
+  first, then those its pull requests are in, with their branches, each
+  linking to GitHub. A chosen repository's second line says what its
+  newest run did with it: "Checked out at" and the commit's first seven
+  characters, "Not checked out:" and why, or, before any run, the ref it is
+  pinned to (`owner/name@ref`).
 - **Context.** How full the context was at the latest model call, as a
   percent and a meter (`run.usage.context`). It opens in place to the window
   and model, and what all of the session's answers used: prompt, cached and
