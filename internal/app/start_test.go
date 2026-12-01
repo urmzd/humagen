@@ -23,6 +23,8 @@ import (
 	"github.com/urmzd/saige/flow/turn/native"
 
 	"github.com/urmzd/humagen/pkg/spec"
+
+	"github.com/urmzd/humagen/internal/platform"
 )
 
 func TestStartWorksWithNothingConfigured(t *testing.T) {
@@ -560,6 +562,46 @@ func TestTheSlackManifestAsksForCodeChannelsOnlyWhenTheSpecTurnsThemOn(t *testin
 	_ = json.Unmarshal(plain.Bytes(), &d)
 	if !reflect.DeepEqual(m.Settings, d.Settings) || !reflect.DeepEqual(m.OAuth.Scopes.Bot[:len(d.OAuth.Scopes.Bot)], d.OAuth.Scopes.Bot) {
 		t.Errorf("code channels changed more than the feature and its scopes:\n%s", on)
+	}
+}
+
+// Linking a Slack account signs in with Slack through the workspace's own
+// app, which needs the deployment's callback as a redirect URL and the
+// user scopes the sign-in asks for. CI builds the manifest without a spec,
+// so the URL is a flag; without it the manifest asks for neither.
+func TestTheSlackManifestAsksForAccountLinkingOnlyWithARedirectURL(t *testing.T) {
+	var plain, linked bytes.Buffer
+	if err := slackCmd([]string{"manifest"}, &plain); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain.String(), "redirect_urls") || strings.Contains(plain.String(), `"user"`) {
+		t.Errorf("without a redirect URL the manifest asks for linking:\n%s", plain.String())
+	}
+	const callback = "https://platform.example.com/connections/callback"
+	if err := slackCmd([]string{"manifest", "--redirect-url", callback}, &linked); err != nil {
+		t.Fatal(err)
+	}
+	var m, d SlackManifest
+	if err := json.Unmarshal(linked.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	_ = json.Unmarshal(plain.Bytes(), &d)
+	if !slices.Equal(m.OAuth.RedirectURLs, []string{callback}) || !slices.Equal(m.OAuth.Scopes.User, []string{"openid", "profile"}) {
+		t.Errorf("with a redirect URL the manifest lacks it or the user scopes:\n%s", linked.String())
+	}
+	// The scopes are the ones the link's sign-in asks for.
+	if want := platform.NativeConnectionProvider(platform.SlackAccount).Scopes; !slices.Equal(m.OAuth.Scopes.User, want) {
+		t.Errorf("manifest user scopes %v, the link asks for %v", m.OAuth.Scopes.User, want)
+	}
+	// Nothing else changes, and PKCE stays off: the app is a confidential client.
+	m.OAuth.RedirectURLs, m.OAuth.Scopes.User = nil, nil
+	if !reflect.DeepEqual(m, d) || m.OAuth.PKCE {
+		t.Errorf("a redirect URL changed more than the redirect and the user scopes:\n%s", linked.String())
+	}
+	for _, bad := range []string{"platform.example.com/connections/callback", "ftp://x/cb", "http://x/cb", "https://"} {
+		if err := slackCmd([]string{"manifest", "--redirect-url", bad}, io.Discard); err == nil {
+			t.Errorf("--redirect-url %q was taken", bad)
+		}
 	}
 }
 

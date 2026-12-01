@@ -34,6 +34,8 @@ Four rules hold for every field:
    string where a secret belongs is refused. `env:HUMAGEN_X` reads `HUMAGEN_X`,
    else the old name `WARP_X`, and `env:WARP_X` (the old prefix) reads the same
    variable ([upgrading-from-warp.md](../guides/upgrading-from-warp.md#settings)).
+   A value read through `env:` loses its leading and trailing whitespace, so a
+   secret stored with a trailing newline (`op read` without `-n`) still works.
 3. **Every replaceable part is a slot: `kind` plus a block named after it.**
    `kind: postgres` reads `postgres: {...}`. A program built on the `humagen` package
    registers more kinds (`humagen.WithKind`), and the file selects one by name
@@ -1123,6 +1125,11 @@ set, and the manifest is then the one every install already has. Turning it on
 changes the manifest, so push it and reinstall the app before the setting does
 anything: until then Slack refuses the call and conversations stay in their
 threads. See [the Slack app](https://github.com/urmzd/humagen/blob/main/apps/slack/README.md#code-channels).
+`-redirect-url https://HOST/connections/callback` adds what
+[linking a Slack account](connections.md#turning-it-on) needs: that URL under
+`oauth_config.redirect_urls`, and the user scopes `openid` and `profile`.
+Without it the manifest asks for neither. It is a flag, not a spec field, so
+a deployment's CI builds the manifest without a spec.
 What the app says in Slack itself (its tagline, disclaimer and suggested
 prompts) is the `SLACK_BRANDING` file's. The app's icon and its bot's
 picture are set on the app's page at api.slack.com.

@@ -46,6 +46,25 @@ func TestResolveReadsEveryTimeAndNeverEchoesTheValue(t *testing.T) {
 	}
 }
 
+// A value pasted or piped into a variable often keeps a newline (`op read`
+// without -n, `echo`), and a credential never legitimately ends in one: an
+// OAuth server refuses a client secret ending in "\n". The env: path trims
+// the value as the tool paths already do.
+func TestResolveTrimsAVariablesSurroundingWhitespace(t *testing.T) {
+	for _, raw := range []string{"secret\n", "secret\r\n", "  secret\t\n", "\nsecret"} {
+		r := Resolver{LookupEnv: func(string) (string, bool) { return raw, true }}
+		got, err := r.Resolve(context.Background(), "env:KEY")
+		if err != nil || got != "secret" {
+			t.Errorf("Resolve(%q) = %q, %v, want %q", raw, got, err, "secret")
+		}
+	}
+	// Whitespace inside the value is kept: only its ends are trimmed.
+	r := Resolver{LookupEnv: func(string) (string, bool) { return "-----BEGIN KEY-----\nabc\n-----END KEY-----\n", true }}
+	if got, _ := r.Resolve(context.Background(), "env:KEY"); got != "-----BEGIN KEY-----\nabc\n-----END KEY-----" {
+		t.Errorf("inner newlines changed: %q", got)
+	}
+}
+
 func TestResolveRunsTheRightTool(t *testing.T) {
 	var calls [][]string
 	run := func(_ context.Context, name string, args ...string) ([]byte, error) {

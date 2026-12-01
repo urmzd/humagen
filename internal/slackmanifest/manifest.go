@@ -42,9 +42,21 @@ type Manifest struct {
 		CodeChannels *CodeChannelsFeature `json:"code_channels,omitempty"`
 	} `json:"features"`
 	OAuth struct {
-		Scopes struct {
-			Bot []string `json:"bot"`
+		// RedirectURLs and the user scopes are present only when the
+		// manifest is built for account linking (Copy.RedirectURL), so the
+		// default manifest asks for nothing new.
+		RedirectURLs []string `json:"redirect_urls,omitempty"`
+		Scopes       struct {
+			Bot  []string `json:"bot"`
+			User []string `json:"user,omitempty"`
 		} `json:"scopes"`
+		// PKCE stays off. Humagen is a confidential client: Sign in with
+		// Slack takes its client secret, and openid.connect.token takes the
+		// PKCE verifier whenever the authorize request sent a challenge
+		// (https://docs.slack.dev/reference/methods/openid.connect.token).
+		// Turning PKCE on marks the app a public client, cannot be undone
+		// without Slack support, and makes every refresh token expire in 30
+		// days (https://docs.slack.dev/authentication/using-pkce).
 		PKCE bool `json:"pkce_enabled"`
 	} `json:"oauth_config"`
 	Settings struct {
@@ -106,7 +118,18 @@ type Copy struct {
 	// CodeChannels adds the code channels feature and its scopes. Off, the
 	// manifest is the one every install already has.
 	CodeChannels bool
+	// RedirectURL is where Sign in with Slack returns to link a person's
+	// Slack account: the deployment's /connections/callback. Set, the
+	// manifest lists it as the app's redirect URL and asks for the user
+	// scopes the link signs in with (LinkUserScopes). Empty, it asks for
+	// neither.
+	RedirectURL string
 }
+
+// LinkUserScopes are the user scopes "Sign in with Slack" asks for when a
+// person links their Slack account (platform.SlackAccount): who they are,
+// and nothing they can read or do.
+var LinkUserScopes = []string{"openid", "profile"}
 
 func Build(name string, c Copy) Manifest {
 	var m Manifest
@@ -146,6 +169,10 @@ func Build(name string, c Copy) Manifest {
 	if c.CodeChannels {
 		m.Features.CodeChannels = &CodeChannelsFeature{Enabled: true}
 		m.OAuth.Scopes.Bot = append(m.OAuth.Scopes.Bot, CodeChannelScopes...)
+	}
+	if c.RedirectURL != "" {
+		m.OAuth.RedirectURLs = []string{c.RedirectURL}
+		m.OAuth.Scopes.User = append([]string(nil), LinkUserScopes...)
 	}
 	m.Settings.Events.Bot = []string{"agent_session_stopped", "app_home_opened", "app_mention", "assistant_thread_started", "message.channels", "message.groups", "message.im", "message.mpim"}
 	m.Settings.Interactivity.Enabled = true

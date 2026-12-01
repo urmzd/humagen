@@ -17,6 +17,8 @@ import (
 	"github.com/urmzd/humagen/pkg/connectionauth"
 	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/personctx"
+
+	"github.com/urmzd/humagen/internal/slackmanifest"
 )
 
 // A person links their own GitHub or Slack account through the connection
@@ -71,7 +73,9 @@ func accountProvider(name string) connectionauth.Provider {
 		// The token is revoked after its one read (connectionauth.revoke).
 		return connectionauth.Provider{Name: name, Resource: "https://api.github.com/", Issuer: "https://github.com", AuthorizationURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token", Prompt: "select_account", Revoke: connectionauth.RevokeGitHubApp}
 	case SlackAccount:
-		return connectionauth.Provider{Name: name, Resource: "https://slack.com/api/", Issuer: "https://slack.com", AuthorizationURL: "https://slack.com/openid/connect/authorize", TokenURL: "https://slack.com/api/openid.connect.token", Scopes: []string{"openid", "profile"}, Revoke: connectionauth.RevokeSlack}
+		// The scopes are the ones the Slack app's manifest lists as its
+		// user scopes when it is built for linking, so the two cannot drift.
+		return connectionauth.Provider{Name: name, Resource: "https://slack.com/api/", Issuer: "https://slack.com", AuthorizationURL: "https://slack.com/openid/connect/authorize", TokenURL: "https://slack.com/api/openid.connect.token", Scopes: append([]string(nil), slackmanifest.LinkUserScopes...), Revoke: connectionauth.RevokeSlack}
 	}
 	return connectionauth.Provider{}
 }

@@ -127,10 +127,20 @@ Linking is off until all of this is set. Each surface is on by itself.
    | Surface | In the application's settings | Given to Humagen as |
    |---------|-------------------------------|---------------------|
    | GitHub | The GitHub App's **Callback URL** is `redirect_url`. Generate a **client secret**. **Expire user authorization tokens** on. No user permission is needed: only `GET /user` is read | `connections.github` (`client_id`, `client_secret`) where the console installs the app, else `HUMAGEN_GITHUB_CLIENT_ID` and `HUMAGEN_GITHUB_CLIENT_SECRET` |
-   | Slack | Under OAuth & Permissions, add `redirect_url` to **Redirect URLs**, and the **User Token Scopes** `openid` and `profile` | `connections.clients.slack` (`client_id`, `client_secret`) where the console installs the app, else `HUMAGEN_SLACK_OAUTH_CLIENT_ID` and `HUMAGEN_SLACK_OAUTH_CLIENT_SECRET` |
+   | Slack | Under OAuth & Permissions, add `redirect_url` to **Redirect URLs**, and the **User Token Scopes** `openid` and `profile`. `humagen slack manifest -redirect-url <redirect_url>` writes both into the manifest. Leave PKCE off: Humagen sends its client secret | `connections.clients.slack` (`client_id`, `client_secret`) where the console installs the app, else `HUMAGEN_SLACK_OAUTH_CLIENT_ID` and `HUMAGEN_SLACK_OAUTH_CLIENT_SECRET` |
 
 3. For Slack, an enabled Slack client of the workspace whose team is the one
    people sign in from.
+
+The client id and secret are the app's own: on the app's page at
+<https://api.slack.com/apps>, **Basic Information** > **App Credentials** >
+**Client ID** and **Client Secret**. Humagen sends a PKCE challenge and its
+client secret, as a confidential client. Slack's
+[`openid.connect.token`](https://docs.slack.dev/reference/methods/openid.connect.token)
+takes the verifier whenever the authorize request sent a challenge, so the
+app's PKCE setting stays off. Turning that setting on marks the app a public
+client, cannot be undone without Slack support, and makes every refresh token
+expire in 30 days ([Slack](https://docs.slack.dev/authentication/using-pkce)).
 
 A surface with no client is not offered: its row is not shown. A client id
 from the environment with no secret, or a secret that cannot be read, stops

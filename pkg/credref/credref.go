@@ -133,8 +133,13 @@ func (r Resolver) Resolve(ctx context.Context, raw string) (string, error) {
 		if look == nil {
 			look = legacy.LookupEnv
 		}
+		// The value's surrounding whitespace is trimmed: a credential never
+		// ends in a newline, but one written with `op read` without -n, or
+		// with echo, does, and an OAuth server refuses such a secret. Its
+		// inside is kept.
 		v, ok := look(ref.Name)
-		if !ok || strings.TrimSpace(v) == "" {
+		v = strings.TrimSpace(v)
+		if !ok || v == "" {
 			return "", fmt.Errorf("%w: %s is not set", ErrUnavailable, ref.Raw)
 		}
 		return v, nil

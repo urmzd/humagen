@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,18 +41,27 @@ func slackManifest(name string, c slackCopy) SlackManifest { return slackmanifes
 
 // slackCmd is `humagen slack manifest`. With -f, the name and copy come from
 // the spec: the workspace's Slack surface, else its display name, else the
-// deployment's. Flags win.
+// deployment's. Flags win. With -redirect-url, the manifest also asks for
+// what linking a Slack account needs: that URL as a redirect URL, and the
+// user scopes Sign in with Slack asks for. It is a flag so a deployment's CI
+// can build the manifest without a spec.
 func slackCmd(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] != "manifest" {
-		return errors.New("usage: humagen slack manifest [-f PATH] [-workspace NAME] [-name NAME]")
+		return errors.New("usage: humagen slack manifest [-f PATH] [-workspace NAME] [-name NAME] [-redirect-url URL]")
 	}
 	fs := flag.NewFlagSet("slack manifest", flag.ContinueOnError)
 	var paths files
 	fs.Var(&paths, "f", "a spec file or directory to take the name and copy from")
 	workspace := fs.String("workspace", "", "with -f, which Platform document. Empty means the first with Slack")
 	name := fs.String("name", "", `the app's name in Slack. Empty means the spec's, else "Humagen"`)
+	redirect := fs.String("redirect-url", "", "where Sign in with Slack returns to link an account: the deployment's https://HOST/connections/callback. Empty leaves linking out")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
+	}
+	if *redirect != "" {
+		if u, err := url.Parse(*redirect); err != nil || u.Scheme != "https" || u.Host == "" {
+			return fmt.Errorf("-redirect-url %q: want an absolute https URL, such as https://HOST/connections/callback", *redirect)
+		}
 	}
 	n := "Humagen"
 	var said slackCopy
@@ -82,6 +92,7 @@ func slackCmd(args []string, out io.Writer) error {
 	if *name == "" {
 		*name = n
 	}
+	said.RedirectURL = *redirect
 	b, err := json.MarshalIndent(slackManifest(*name, said), "", "  ")
 	if err != nil {
 		return err
