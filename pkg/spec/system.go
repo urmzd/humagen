@@ -214,9 +214,9 @@ func GitHubLinksPublished(setting, authKind, publicURL string) bool {
 }
 
 // privateSuffixes are the names reached only on a tailnet or a local
-// network: Tailscale's MagicDNS, mDNS, and the names reserved for private
-// and loopback use.
-var privateSuffixes = []string{".ts.net", ".local", ".internal", ".localhost"}
+// network: Tailscale's MagicDNS, mDNS, the names reserved for private and
+// loopback use and for home networks (home.arpa), and the common .lan.
+var privateSuffixes = []string{".ts.net", ".local", ".internal", ".localhost", ".home.arpa", ".lan"}
 
 // cgnat is the shared address space (RFC 6598), where Tailscale gives its
 // nodes their addresses.

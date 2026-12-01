@@ -37,6 +37,8 @@ func TestGitHubLinksPublished(t *testing.T) {
 		{"auto", "oidc", "https://humagen.corp.internal", false},
 		{"auto", "oidc", "https://app.localhost", false},
 		{"auto", "oidc", "https://humagen", false},
+		{"auto", "oidc", "https://humagen.home.arpa", false},
+		{"auto", "oidc", "https://humagen.lan", false},
 		{"auto", "oidc", "https://203.0.113.7", true},
 		{"auto", "oidc", "https://humagen.example.com:8443", true},
 		{"always", "tailscale", "https://humagen.tail1234.ts.net", true},

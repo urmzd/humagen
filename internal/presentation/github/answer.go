@@ -156,12 +156,22 @@ func lastBlock(text string) (closers string, inline bool) {
 	for _, line := range lines {
 		closedLast = false
 		quote, rest := quoted(line)
+		// A fence in a quote ends with the quote: on a blank line, or a
+		// line quoted less deeply. Nothing is left to close.
+		if fence != "" && fenceQuote != "" && (strings.TrimSpace(line) == "" || strings.Count(quote, ">") < strings.Count(fenceQuote, ">")) {
+			fence, fenceQuote = "", ""
+		}
+		// Inside a fence opened outside any quote, a ">" is code.
+		if fence != "" && fenceQuote == "" {
+			quote, rest = "", line
+		}
 		trimmed := strings.TrimLeft(rest, " ")
 		indented := len(rest)-len(trimmed) > 3
 		switch run := fenceRun(trimmed); {
 		case fence != "":
-			if !indented && run != "" && run[0] == fence[0] && len(run) >= len(fence) && strings.TrimSpace(trimmed[len(run):]) == "" {
-				fence, closedLast = "", true
+			if !indented && run != "" && run[0] == fence[0] && len(run) >= len(fence) && strings.TrimSpace(trimmed[len(run):]) == "" &&
+				strings.Count(quote, ">") == strings.Count(fenceQuote, ">") {
+				fence, fenceQuote, closedLast = "", "", true
 			}
 		case comment:
 			if strings.Contains(line, "-->") {
