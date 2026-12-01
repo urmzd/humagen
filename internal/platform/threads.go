@@ -1592,8 +1592,9 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 	// and admission (Invoke) both follow it, so a run sent its words alone
 	// always carries its agent's transcript.
 	handedOff := th.Session != nil && th.Handoffs > 0
+	invokeCtx := ctx
 	if handedOff {
-		meta[metaHandedOff] = "true"
+		invokeCtx = withHandedOff(ctx)
 	}
 	skills := p.skillsOfMessage(tenant, th, m, via, actor.User)
 	pinSkills(meta, skills)
@@ -1700,7 +1701,7 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 			mt = maps.Clone(mt)
 			mt[runs.MetaClient] = via
 		}
-		run, err := p.Invoke(ctx, wire.NewEvent(wire.Raise{
+		run, err := p.Invoke(invokeCtx, wire.NewEvent(wire.Raise{
 			ID: a.tag, Tenant: tenant, Agent: a.agent, Origin: runs.OriginAPI, Channel: surface.channel,
 			Attachments: m.Attachments, Actor: actor, Context: mt,
 			Text: p.turnContext(tenant, th.Project, th.Channel, a.agent, actor.User, text, mt),

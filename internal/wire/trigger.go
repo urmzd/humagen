@@ -397,6 +397,11 @@ const MetaSlackSenderTeam = "_humagen.slack_sender_team"
 // MetaSession is pinned by platform admission, never accepted from ingress.
 const MetaSession = "_humagen.session"
 
+// MetaHandedOff marks a run answering in a session that was handed off: it
+// was sent the room, so admission keeps it out of the first agent's
+// transcript. Pinned by platform admission, never accepted from ingress.
+const MetaHandedOff = "_humagen.handed_off"
+
 // MetaSourceAlert links a run to the authorized alert that initiated its session.
 // Ingress copies are stripped; only immutable session identity may pin it.
 const MetaSourceAlert = "_humagen.source_alert"

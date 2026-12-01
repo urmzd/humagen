@@ -1007,15 +1007,16 @@ offered to it.
 
 - **Who answers a session** is the session's to choose (`who_answers`):
 
-  | Mode | An untagged message | Default for |
-  |------|--------------------|-------------|
-  | `agent`, "@agent answers" | the session's agent answers it | a session with one person, a child session, and every session on Slack or GitHub |
-  | `decide`, "Agents decide" | each agent the router asks that takes it answers (at most 5); without a router, search picks the best match and the poster is told so; with no match, the session's agent answers | nobody |
-  | `named`, "Only when named" | no agent answers (rule `named`), and the message says so under it ("Nobody answers untagged messages here"); people talk freely | a console session started with two or more people, or shared with its project, when it starts |
+  | Mode | An untagged message |
+  |------|--------------------|
+  | `agent`, "@agent answers" (the default) | the session's agent answers it |
+  | `decide`, "Agents decide" | each agent the router asks that takes it answers (at most 5); without a router, search picks the best match; with no match, the session's agent answers |
+  | `named`, "Only when named" | no agent answers (rule `named`), and the message says so under it ("Nobody answers untagged messages here"); people talk freely |
 
-  A session one person started keeps the mode it had when a second person
-  joins or it is shared: the store pins it (`who_answers` is then set), so
-  agents are never turned off unasked. GitHub sessions are unaffected: their
+  Every session answers by its agent until a person chooses otherwise:
+  people joining or a share change nothing, so agents are never turned off
+  unasked, and a session that wants people to talk freely chooses only when
+  named. GitHub sessions are unaffected: their
   mode is not chosen (400), and the console offers no control there; nor is
   a thread that is no session. Only a person chooses
   (`PUT /api/threads/{id}/who-answers`, audited, never a credential):

@@ -3512,6 +3512,7 @@ var copyKeyList = []string{
 	"whoAnswers.byDefault",
 	"whoAnswers.decide",
 	"whoAnswers.decideHint",
+	"whoAnswers.decideNotYours",
 	"whoAnswers.decideRow",
 	"whoAnswers.decideSearch",
 	"whoAnswers.failed",

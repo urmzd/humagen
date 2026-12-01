@@ -887,6 +887,12 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 	}
 	wire.DeleteMeta(&tag, wire.MetaSession)
 	wire.DeleteMeta(&tag, wire.MetaSourceAlert)
+	wire.DeleteMeta(&tag, wire.MetaHandedOff)
+	if handedOffOf(ctx) {
+		meta := wire.Meta(tag)
+		meta[wire.MetaHandedOff] = "true"
+		wire.SetContext(&tag, meta)
+	}
 	if err := p.pinSessionSourceAlert(ctx, &tag); err != nil {
 		return runs.Run{}, err
 	}
@@ -991,7 +997,7 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 		rec, lookupErr := p.Sessions.Get(ctx, tag.Tenant, th.ID)
 		if lookupErr != nil {
 			err = lookupErr
-		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || wire.Meta(tag)[metaHandedOff] == "true" {
+		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || wire.Meta(tag)[wire.MetaHandedOff] == "true" {
 			// Another agent answering in the session's conversation (the one a
 			// message mentions, or the entry agent for several), or any agent
 			// once the session was handed off: the session's transcript stays

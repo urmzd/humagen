@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { CheckIcon } from "@humagen/render-web";
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type {
   AgentSession,
   WhoAnswers,
@@ -51,7 +51,10 @@ export function WhoAnswersControl({
   onPostOnly,
   onHandedOff,
   canHandOff,
+  canDecide,
 }: {
+  /** The reader may let the agents decide, which may start several runs a message: whoever started the session, or an owner of its project. */
+  canDecide: boolean;
   thread: { id: string };
   /** The agent that answers the session now. */
   agent: string;
@@ -112,6 +115,10 @@ export function WhoAnswersControl({
     );
   };
   const others = (agents ?? []).filter((a) => a.name !== agent);
+  // The handoff list scrolls: while more agents are below, its foot fades.
+  const list = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const measure = () => setMore(!!list.current && fadesBelow(list.current));
   const options: { mode: WhoAnswersMode; name: string; hint: string }[] = [
     { mode: "agent", name: words.agentRow(agent), hint: words.agentHint },
     {
@@ -171,24 +178,30 @@ export function WhoAnswersControl({
             </p>
             {options.map((o) => {
               const on = o.mode === mode;
+              const barred = o.mode === "decide" && !canDecide && !on;
               return (
                 <button
                   key={o.mode}
                   type="button"
                   role="menuitemradio"
                   aria-checked={on}
+                  aria-disabled={barred || undefined}
                   // biome-ignore lint/a11y/noAutofocus: an opened menu takes focus on its current row.
                   autoFocus={on}
                   data-who-option={o.mode}
                   onClick={() => {
+                    if (barred) return;
                     close();
                     choose(o.mode);
                   }}
-                  className={row}
+                  className={`${row} ${barred ? "cursor-default opacity-60 hover:bg-transparent" : ""}`}
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-aui-sm text-aui-fg">{o.name}</span>
                     <span className="text-aui-xs text-aui-muted">{o.hint}</span>
+                    {barred && (
+                      <span className="text-aui-xs text-aui-muted">{words.decideNotYours}</span>
+                    )}
                     {o.mode === who.default && (
                       <span className="text-aui-xs text-aui-muted">{words.byDefault}</span>
                     )}
@@ -234,7 +247,16 @@ export function WhoAnswersControl({
                 {others.length === 0 ? (
                   <p className="px-2.5 pb-1.5 text-aui-xs text-aui-muted">{words.handOffNone}</p>
                 ) : (
-                  <div data-hand-list="" className="flex max-h-56 flex-col overflow-y-auto">
+                  <div
+                    ref={(el) => {
+                      list.current = el;
+                      if (el) queueMicrotask(measure);
+                    }}
+                    onScroll={measure}
+                    data-hand-list=""
+                    data-more={more || undefined}
+                    className={`flex max-h-56 flex-col overflow-y-auto [scrollbar-width:thin] ${more ? "[mask-image:linear-gradient(to_bottom,black_75%,transparent)]" : ""}`}
+                  >
                     {others.map((a) => (
                       <button
                         key={a.name}
@@ -342,4 +364,9 @@ export function postOnlyPick<P extends { agent?: string; fresh?: boolean; label?
 ): { pick: P | { post_only: true } | undefined; used: boolean } {
   if (!postOnly || pick?.agent) return { pick, used: false };
   return { pick: { post_only: true }, used: true };
+}
+
+/** Whether a list that scrolls has more below what shows. */
+export function fadesBelow(el: { scrollHeight: number; scrollTop: number; clientHeight: number }) {
+  return el.scrollHeight - el.scrollTop - el.clientHeight > 4;
 }

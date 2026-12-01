@@ -2263,6 +2263,8 @@ export interface ThreadMessage {
   /** A command its author ran in the session's sandbox ("!" and the command), and how it came out. */
   command?: ThreadCommand;
   handoff?: { from: string; to: string };
+  who_answers?: { from: string; to: string };
+  unanswered?: string;
   at: string;
 }
 

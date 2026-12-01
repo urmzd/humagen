@@ -473,22 +473,20 @@ function MessageView({
   continued?: boolean;
   actions?: ReactNode;
 }) {
-  // Who answers' line and note, which the console's own message type leaves out.
-  const told = m as typeof m & { who_answers?: { from: string; to: string }; unanswered?: string };
   const command = m.command;
   if (command) return <CommandMessage m={{ ...m, command }} mine={mine} focused={focused} />;
   if (m.handoff)
     return <HandoffEvent id={m.id} who={m.name || m.by} from={m.handoff.from} to={m.handoff.to} />;
-  if (told.who_answers)
+  if (m.who_answers)
     return (
       <WhoAnswersEvent
         id={m.id}
         who={m.name || m.by}
-        from={told.who_answers.from}
-        to={told.who_answers.to}
+        from={m.who_answers.from}
+        to={m.who_answers.to}
       />
     );
-  const unanswered = unansweredLine(told);
+  const unanswered = unansweredLine(m);
   const who = m.name || m.by;
   const followup = followupNote(m);
   // What the person did by hand before sending is drawn closed, apart from their words.
@@ -1464,6 +1462,7 @@ export function ThreadRoom({
                                           postOnly={postOnly}
                                           onPostOnly={setPostOnly}
                                           canHandOff={started || owner}
+                                          canDecide={started || owner}
                                           onHandedOff={(next) => {
                                             setPage(next);
                                             setTurns((t) => mergeTurns(t, next.turns));

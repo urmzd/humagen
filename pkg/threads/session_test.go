@@ -118,13 +118,13 @@ func TestWhoAnswersIsSetOnItsOwnAndDefaultsByTheRoom(t *testing.T) {
 	}
 	two := th
 	two.Participants = []threads.Participant{{Kind: threads.Person, Name: "ana"}, {Kind: threads.Person, Name: "bo"}, {Kind: threads.Agent, Name: "lead"}}
-	if mode, _ := threads.WhoAnswersOf(two); mode != threads.AnswersNamed {
-		t.Fatalf("a session with two people = %s", mode)
+	if mode, chosen := threads.WhoAnswersOf(two); mode != threads.AnswersAgent || chosen {
+		t.Fatalf("a session with two people = %s, %v", mode, chosen)
 	}
 	shared := th
 	shared.Visibility = threads.Shared
-	if mode, _ := threads.WhoAnswersOf(shared); mode != threads.AnswersNamed {
-		t.Fatalf("a shared session = %s", mode)
+	if mode, chosen := threads.WhoAnswersOf(shared); mode != threads.AnswersAgent || chosen {
+		t.Fatalf("a shared session = %s, %v", mode, chosen)
 	}
 	slack := two
 	slack.Surface = &threads.Surface{Client: "slack", Channel: "C1", TS: "1.2"}
@@ -154,9 +154,10 @@ func TestWhoAnswersIsSetOnItsOwnAndDefaultsByTheRoom(t *testing.T) {
 	}
 }
 
-// A session one person started keeps who answers it when a second person
-// joins or it is shared: the mode it had is pinned, never changed silently.
-func TestASecondPersonOrASharePinsWhoAnswers(t *testing.T) {
+// A session keeps its agent answering when a second person joins or it is
+// shared: nothing changes who answers but a person choosing, and the mode
+// still reads as the default, not as chosen.
+func TestASecondPersonOrAShareKeepsTheAgentAnswering(t *testing.T) {
 	s := threads.NewStore()
 	const id = "s_00000000000000000000000000000004"
 	th, err := s.Create("acme", threads.Thread{ID: id, Channel: "general", Visibility: threads.Private, CreatedBy: "ana", Default: "lead", Agents: []string{"lead"}, Participants: []threads.Participant{{Kind: threads.Person, Name: "ana", Owner: true}}, Session: &threads.SessionIdentity{Agent: "lead", Parent: threads.ConsolePlace + "ana"}}, t0)
@@ -173,8 +174,8 @@ func TestASecondPersonOrASharePinsWhoAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := s.Get("acme", id)
-	if mode, _ := threads.WhoAnswersOf(got); got.WhoAnswers != threads.AnswersAgent || mode != threads.AnswersAgent {
-		t.Fatalf("a second person joining by posting: %q, %q", got.WhoAnswers, mode)
+	if mode, chosen := threads.WhoAnswersOf(got); got.WhoAnswers != "" || mode != threads.AnswersAgent || chosen {
+		t.Fatalf("a second person joining by posting: %q, %q, %v", got.WhoAnswers, mode, chosen)
 	}
 
 	const other = "s_00000000000000000000000000000005"
@@ -183,8 +184,8 @@ func TestASecondPersonOrASharePinsWhoAnswers(t *testing.T) {
 	}
 	cur, _ := s.Get("acme", other)
 	shared, err := s.Update("acme", other, cur.Version, t0, func(th *threads.Thread) error { th.Visibility = threads.Shared; return nil })
-	if err != nil || shared.WhoAnswers != threads.AnswersAgent {
-		t.Fatalf("shared: %q, %v", shared.WhoAnswers, err)
+	if mode, chosen := threads.WhoAnswersOf(shared); err != nil || mode != threads.AnswersAgent || chosen {
+		t.Fatalf("shared: %q, %v, %v", mode, chosen, err)
 	}
 	_ = th
 }

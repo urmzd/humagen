@@ -1296,11 +1296,12 @@ agent answering, and a session's agent cannot change once it starts.
   opens a menu under one question, each mode with one line on what happens.
   The mode the session takes unchosen says so under its own row. Agents
   decide says, in its row, when search picks because no router is set up.
-- The default: a session with one person answers by its agent, and keeps it
-  when a second person joins or it is shared. A console session started with
-  two or more people, or shared, answers only when named. A surface's
-  session and a child session answer by their agent. GitHub sessions, and
+- The default: every session answers by its agent until a person chooses
+  otherwise; people joining or a share change nothing. GitHub sessions, and
   threads that are no session, have no control.
+- Agents decide is disabled, saying who may choose it, for someone who is
+  neither the session's starter nor an owner of its project.
+- The handoff list scrolls, and its foot fades while more agents are below.
 - A change of who answers is one quiet line in the transcript, as a handoff
   is. A message nothing answered because it named no agent says so under it:
   "Nobody answers untagged messages here; tag an agent or change Who

@@ -130,16 +130,3 @@ func (s *Store) HandOff(tenantName, id string, version int, m Message, at time.T
 	s.tell(tenantName, Notice{ID: id, Message: out.ID, At: at})
 	return h.Thread, settled(out), nil
 }
-
-// pinWhoAnswers keeps who answers a session as it was when a change of its
-// people or visibility would change the default WhoAnswersOf derives: a
-// second person joining, or a share, never turns its agent off unasked.
-func pinWhoAnswers(cur Thread, next *Thread) {
-	if next.Session == nil || next.WhoAnswers != "" || cur.WhoAnswers != "" {
-		return
-	}
-	before, _ := WhoAnswersOf(cur)
-	if after, _ := WhoAnswersOf(*next); after != before {
-		next.WhoAnswers = before
-	}
-}

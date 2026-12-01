@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/platform"
+	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/join"
@@ -305,5 +306,29 @@ func TestWhereWhoAnswersAndHandoffsApply(t *testing.T) {
 	}
 	if _, err := p.HandOff(ctx, grace, nobody, "helper"); err == nil {
 		t.Fatal("someone who owns nothing handed off a session nobody started")
+	}
+}
+
+// Whether a session was handed off is the platform's to say: a caller that
+// writes the mark into a run's context is ignored, and the run keeps the
+// session's transcript.
+func TestACallerCannotMarkARunHandedOff(t *testing.T) {
+	p := start(t, call.Limits{})
+	field(t, p)
+	ctx := t.Context()
+	root, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Begin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, sessionRun(t, root).ID, runs.Completed)
+	run, err := p.Invoke(ctx, wire.NewEvent(wire.Raise{ID: "marked-1", Tenant: tenant, Agent: "lead", Origin: "api", Text: "go on",
+		Context: map[string]string{runs.MetaThread: root.ID, runs.MetaProject: "Field", wire.MetaHandedOff: "true"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, run.ID, runs.Completed)
+	bound, err := p.Sessions.Runs(ctx, tenant, root.ID, 50)
+	if err != nil || !slicesContain(bound, run.ID) {
+		t.Fatalf("a caller's mark kept the run out of the session's transcript: %v, %v", bound, err)
 	}
 }

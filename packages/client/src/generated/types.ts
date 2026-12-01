@@ -2029,20 +2029,16 @@ always posts only.
  */
 export type WhoAnswersMode = "agent" | "decide" | "named";
 
-/** Who answers a session's messages that tag no agent. Unchosen, a
-console session started with two or more people, or shared with its
-project, answers only when named; any other, and every session on a
-surface, under another session or started by a schedule, an alert or
-a client, by its agent. A session one person started keeps the mode
-it had when a second person joins or it is shared: the mode is kept
-as chosen, and never changes unasked. On a surface a message
+/** Who answers a session's messages that tag no agent. Unchosen, every
+session answers by its agent; people joining or a share change
+nothing. On a surface a message
 reaches the platform by mentioning the app, which names the agent,
 so `named` there leaves only a heard reply, one that mentions
 nobody, unanswered, and asks no agent about it.
  */
 export interface WhoAnswers {
   mode: WhoAnswersMode;
-  /** A person chose it, or it was kept as it was when a second person joined or the session was shared; otherwise it is the session's default. */
+  /** A person chose it; otherwise it is the session's default. */
   chosen: boolean;
   default: WhoAnswersMode;
   /** A router asks the agents whether they take a message. Without one, `decide` falls back to search. */

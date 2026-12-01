@@ -6,6 +6,7 @@ import type { WhoAnswers } from "../../../packages/client/src/generated/types.ts
 import type { ThreadPage } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import {
+  fadesBelow,
   HandoffEvent,
   postOnlyPick,
   unansweredLine,
@@ -40,6 +41,7 @@ function control(
     postOnly: false,
     onPostOnly: () => {},
     canHandOff: true,
+    canDecide: true,
     ...more,
   };
 }
@@ -286,4 +288,31 @@ test("post only takes the next message, never a child session's pick", () => {
     pick: { agent: "helper" },
     used: false,
   });
+});
+
+test("someone who may not let the agents decide sees the row disabled, saying why", async () => {
+  net = stubFetch({});
+  render(
+    <WhoAnswersControl
+      {...control(
+        { mode: "agent", chosen: false, default: "agent", router: true },
+        { canDecide: false, canHandOff: false },
+      )}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: `${words.label}: @lead answers` }));
+  const decide = (await screen.findByRole("menu")).querySelector<HTMLElement>(
+    '[data-who-option="decide"]',
+  );
+  assert.ok(decide);
+  assert.equal(decide.getAttribute("aria-disabled"), "true");
+  assert.ok(decide.textContent?.includes(words.decideNotYours));
+  fireEvent.click(decide);
+  assert.equal(net.seen.length, 0, "choosing it asks nothing of the server");
+});
+
+test("the handoff list fades at its foot while more agents are below", () => {
+  assert.equal(fadesBelow({ scrollHeight: 600, scrollTop: 0, clientHeight: 224 }), true);
+  assert.equal(fadesBelow({ scrollHeight: 600, scrollTop: 376, clientHeight: 224 }), false);
+  assert.equal(fadesBelow({ scrollHeight: 200, scrollTop: 0, clientHeight: 224 }), false);
 });

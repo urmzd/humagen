@@ -3921,6 +3921,8 @@ export const defaultCopy = {
     decideRow: "Agents decide",
     decideHint: "Agents that fit a message take it.",
     decideSearch: "No router is set up here, so search picks the best match.",
+    /** Under Agents decide, for someone who may not choose it. */
+    decideNotYours: "Only whoever started this session, or an owner of its project, chooses this.",
     namedRow: "Only when named",
     namedHint: "No agent answers until you @ one. People talk freely.",
     /** Under the row of the mode the session takes when nobody chooses one. */

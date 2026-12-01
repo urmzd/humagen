@@ -189,10 +189,19 @@ func (p *Platform) HandOff(ctx context.Context, who auth.Principal, id, agent st
 	return p.ReadSession(ctx, who, id, "", "", false)
 }
 
-// metaHandedOff marks a run answering in a session once handed off
-// (threads.Thread.Handoffs): it was sent the room, so admission keeps it out
-// of the first agent's transcript.
-const metaHandedOff = "humagen.handed_off"
+type handedOffKey struct{}
+
+// withHandedOff has Invoke mark the run it admits as answering in a session
+// once handed off (wire.MetaHandedOff): the one way the mark is set, read
+// from the same copy of the session its body was built from.
+func withHandedOff(ctx context.Context) context.Context {
+	return context.WithValue(ctx, handedOffKey{}, true)
+}
+
+func handedOffOf(ctx context.Context) bool {
+	on, _ := ctx.Value(handedOffKey{}).(bool)
+	return on
+}
 
 type decidingKey struct{}
 
