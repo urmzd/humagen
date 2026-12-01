@@ -414,7 +414,7 @@ function RoomComposer({
       {talking && thread && (
         <LiveVoiceView
           session={thread}
-          agent={tags.defaultAgent}
+          agent={sessionRuns.at(-1)?.agent ?? tags.defaultAgent}
           live={live === true}
           onFallback={talking.fallback}
           onEnd={() => setTalking(undefined)}

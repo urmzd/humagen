@@ -67,7 +67,7 @@ test("a refused microphone is told apart: blocked, blocked by the frame, or miss
 });
 
 test("the server's answer to the first ask says why it would not open", () => {
-  assert.equal(serverRefused(426), undefined);
+  assert.equal(serverRefused(204), undefined);
   assert.equal(serverRefused(409), "off");
   assert.equal(serverRefused(402), "spend");
   assert.equal(serverRefused(429), "busy");

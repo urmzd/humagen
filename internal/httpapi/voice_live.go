@@ -31,13 +31,13 @@ type liveControl struct {
 
 func (s *Server) liveVoice(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	// A request that is not an upgrade asks whether live voice would open,
-	// and opens nothing: 426 says it would. The console asks first, since a
+	// and opens nothing: 204 says it would. The console asks first, since a
 	// browser is not told why an upgrade was refused.
 	if r.Header.Get("Upgrade") == "" {
 		if s.liveRefused(w, who, s.P.CheckLive(r.Context(), who, r.PathValue("id"))) {
 			return
 		}
-		fail(w, http.StatusUpgradeRequired, "live voice is ready: open it as a WebSocket")
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	// Opened before the upgrade, so a refusal is an ordinary answer.

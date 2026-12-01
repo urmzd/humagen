@@ -3152,6 +3152,10 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		if !strings.HasPrefix(op.path, "/api/") || op.path == "/api/events" {
 			continue
 		}
+		if _, upgrade := op.schemas["101"]; upgrade {
+			// A WebSocket succeeds by upgrading, which TestLiveVoiceHearsPostsAndSpeaksTheAnswer checks.
+			continue
+		}
 		ok := false
 		for code := range op.schemas {
 			if strings.HasPrefix(code, "2") && c.seen[key+" "+code] {
@@ -3195,6 +3199,14 @@ var unexercised = map[string]string{
 	"POST /api/runs/{id}/speech 402":                   "a spend limit reached, the same check TestVoiceModeStopsAtTheSpendLimit covers",
 	"POST /api/runs/{id}/speech 422":                   "an answer with no words, covered by TestAFinishedAnswerIsOneClip",
 	"POST /api/runs/{id}/speech 503":                   "a provider that fails, covered by TestAFinishedAnswerIsOneClip",
+
+	// Live voice, a WebSocket the contract's plain requests cannot open; voice_live_test.go covers each.
+	"GET /api/sessions/{id}/voice/live 101": "the upgrade, covered by TestLiveVoiceHearsPostsAndSpeaksTheAnswer",
+	"GET /api/sessions/{id}/voice/live 204": "asked without an upgrade when it would open, covered by TestLiveVoiceHearsPostsAndSpeaksTheAnswer",
+	"GET /api/sessions/{id}/voice/live 409": "no realtime provider, covered by TestLiveVoiceIsRefusedWhereItMayNotOpen",
+	"GET /api/sessions/{id}/voice/live 429": "the workspace's live conversations at their bound, covered by TestLiveVoiceIsRefusedWhereItMayNotOpen",
+	"GET /api/sessions/{id}/voice/live 402": "a spend limit reached, the same speechAllowed check TestVoiceModeStopsAtTheSpendLimit covers",
+	"GET /api/sessions/{id}/voice/live 503": "a provider that refuses the connection, covered by TestLiveVoiceSaysAProviderDidNotAnswer",
 
 	"POST /api/voice/transcriptions 404":            "a deployment with speech left out, covered by TestWithoutSpeechTheConsoleHasNoVoiceNotes",
 	"POST /api/catalog/connectors/{name}/crawl 409": "a crawl asked for while another of the same connector runs; the guard is in platform.crawl",

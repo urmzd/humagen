@@ -1,6 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { MicIcon } from "@humagen/render-web";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Pill } from "./cards.tsx";
 import {
   dollars,
@@ -96,7 +97,8 @@ export const liveBrowser: LiveBrowser = {
       void ctx.close().catch(() => undefined);
     };
     try {
-      await ctx.audioWorklet.addModule(new URL("./pcmCapture.worklet.js", import.meta.url));
+      // A file of its own on this origin: the page's policy runs no script from a data: address.
+      await ctx.audioWorklet.addModule("/pcm-capture.worklet.js");
     } catch {
       release();
       throw new LiveRefusal("unsupported");
@@ -302,7 +304,8 @@ export function LiveVoice({
     }
   };
 
-  const who = agent ? `@${agent}` : "Agent";
+  // An open default ("*") names no one agent.
+  const who = agent && agent !== "*" ? `@${agent}` : "Agent";
   const label = words.state[state.phase] ?? "";
   const left = timeLeft(state, now);
   const reason = state.unavailable ? words.unavailable[state.unavailable] : undefined;
@@ -310,7 +313,8 @@ export function LiveVoice({
     state.unavailable !== undefined &&
     !["off", "insecure", "unsupported", "frame"].includes(state.unavailable);
 
-  return (
+  // On the page itself, above the shell: the composer that opens it is a stacking context of its own.
+  return createPortal(
     <div
       ref={dialog}
       role="dialog"
@@ -319,12 +323,13 @@ export function LiveVoice({
       tabIndex={-1}
       onKeyDown={onKeyDown}
       data-live-phase={state.unavailable ? `unavailable-${state.unavailable}` : state.phase}
-      className="fixed inset-0 z-50 flex bg-aui-bg text-aui-fg outline-none"
+      className="fixed inset-0 z-(--aui-z-sheet) flex bg-aui-bg text-aui-fg outline-none"
     >
       <div className="mx-auto flex h-full w-full max-w-lg min-w-0 flex-col items-center justify-between gap-6 px-4 py-6 sm:py-10">
         <header className="flex w-full min-w-0 items-center justify-between gap-3">
           <p className="min-w-0 truncate text-aui-sm text-aui-muted">
-            <span className="font-medium text-aui-fg">{words.title}</span> · {who}
+            <span className="font-medium text-aui-fg">{words.title}</span>
+            {who !== "Agent" && ` · ${who}`}
           </p>
           <Pill tone={open ? "ok" : state.unavailable ? "warn" : "neutral"}>
             {open
@@ -445,6 +450,7 @@ export function LiveVoice({
           )}
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

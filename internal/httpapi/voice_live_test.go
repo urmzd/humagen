@@ -94,6 +94,7 @@ func (l *liveConn) until(match func(liveMsg) bool) []liveMsg {
 	var seen []liveMsg
 	for range 200 {
 		m := l.read()
+		l.t.Logf("live: %+v (%d bytes of audio)", m.LiveOut, len(m.audio))
 		seen = append(seen, m)
 		if match(m) {
 			return seen
@@ -141,7 +142,7 @@ func TestLiveVoiceHearsPostsAndSpeaksTheAnswer(t *testing.T) {
 	}
 	id := liveSession(t, f, tok)
 	// Asked first without an upgrade, it says it would open, and opens nothing.
-	if res, _ := rawCall(t, f, tok, "GET", "/api/sessions/"+id+"/voice/live", ""); res != http.StatusUpgradeRequired || len(fake.Conns()) != 0 {
+	if res, _ := rawCall(t, f, tok, "GET", "/api/sessions/"+id+"/voice/live", ""); res != http.StatusNoContent || len(fake.Conns()) != 0 {
 		t.Fatalf("asked first = %d, %d opened", res, len(fake.Conns()))
 	}
 
@@ -290,7 +291,7 @@ func TestLiveVoiceIsRefusedWhereItMayNotOpen(t *testing.T) {
 	second.until(isState(platform.LiveListening))
 
 	// Someone who cannot see the session is told it is not there.
-	ben := f.person(t, "acme", "00u-ben", "Ben", "humagen-admins")
+	ben := f.person(t, "acme", "00u-ben", "Ben", "humagen-operators")
 	if _, status := dialLive(t, f, ben, id); status != http.StatusNotFound {
 		t.Fatalf("another person's session = %d, want 404", status)
 	}
@@ -321,5 +322,19 @@ func TestLiveVoiceRefusesAnotherOrigin(t *testing.T) {
 	}})
 	if err == nil || res == nil || res.StatusCode != http.StatusForbidden {
 		t.Fatalf("another origin: %v %v", res, err)
+	}
+}
+
+// A provider that refuses the connection is said to have not answered, and
+// frees its place.
+func TestLiveVoiceSaysAProviderDidNotAnswer(t *testing.T) {
+	fake := &realtime.Fake{Err: realtime.ErrUnavailable}
+	f := liveFixture(t, fake, func(l *platform.Live) { l.MaxLive = 1 })
+	tok := f.person(t, "acme", "00u-ada", "Ada", "humagen-admins")
+	id := liveSession(t, f, tok)
+	for range 2 {
+		if _, status := dialLive(t, f, tok, id); status != http.StatusServiceUnavailable {
+			t.Fatalf("a refusing provider = %d, want 503", status)
+		}
 	}
 }

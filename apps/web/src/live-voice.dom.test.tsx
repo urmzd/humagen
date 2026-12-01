@@ -19,7 +19,7 @@ function fakeBrowser(o: { env?: Partial<MicEnvironment>; status?: number; refuse
     environment: async () => ({ secure: true, capable: true, ...o.env }),
     ask: async (session) => {
       asked.push(session);
-      return o.status ?? 426;
+      return o.status ?? 204;
     },
     open: async (_session, on) => {
       if (o.refuse) throw o.refuse;

@@ -8929,7 +8929,7 @@ ledger. Refused before the upgrade: 409 when the server has no
 realtime provider, 402 when a spend limit is reached, 429 when the
 workspace has as many live conversations open as it may, 503 when
 the provider does not answer, 403 from another origin. Asked without
-an upgrade, it opens nothing and answers the same refusals, or 426
+an upgrade, it opens nothing and answers the same refusals, or 204
 when it would open: a browser is not told why an upgrade was
 refused, so the console asks first. It also needs `runs:write`,
 since it posts messages.

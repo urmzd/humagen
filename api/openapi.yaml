@@ -10304,7 +10304,7 @@ paths:
         realtime provider, 402 when a spend limit is reached, 429 when the
         workspace has as many live conversations open as it may, 503 when
         the provider does not answer, 403 from another origin. Asked without
-        an upgrade, it opens nothing and answers the same refusals, or 426
+        an upgrade, it opens nothing and answers the same refusals, or 204
         when it would open: a browser is not told why an upgrade was
         refused, so the console asks first. It also needs `runs:write`,
         since it posts messages.
@@ -10314,16 +10314,13 @@ paths:
       responses:
         "101":
           description: The WebSocket is open.
+        "204":
+          description: Asked without an upgrade, live voice would open.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "402": {$ref: "#/components/responses/Refused"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
-        "426":
-          description: Asked without an upgrade, live voice would open.
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/ErrorBody"}
         "429":
           description: The workspace has as many live conversations open as it may.
           content:
@@ -17109,7 +17106,7 @@ components:
     VoiceSettings:
       description: What voice a workspace has, and the largest recording taken.
       type: object
-      required: [transcribe, speak, max_bytes]
+      required: [transcribe, speak, max_bytes, live]
       properties:
         transcribe: {type: boolean}
         speak: {type: boolean}

@@ -3059,7 +3059,7 @@ export interface VoiceSettings {
   provider?: "groq" | "openai";
   max_bytes: number;
   /** Live voice is on, from the deployment's realtime voice provider. */
-  live?: boolean;
+  live: boolean;
   /** The longest one live conversation lasts. */
   live_max_seconds?: number;
   /** The most one live conversation spends, in micro-USD. */

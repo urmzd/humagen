@@ -135,7 +135,7 @@ function isNamed(v: unknown): v is { name: string } {
 /** Why the server would not open live voice, from its answer to the first ask. */
 export function serverRefused(status: number): Unavailable | undefined {
   switch (status) {
-    case 426:
+    case 204:
       return undefined;
     case 409:
       return "off";
@@ -152,7 +152,10 @@ export function serverRefused(status: number): Unavailable | undefined {
 /** What is left of the conversation, as m:ss. */
 export function timeLeft(s: LiveState, now: number): string | undefined {
   if (!s.readyAt || !s.maxSeconds) return undefined;
-  const left = Math.max(0, Math.ceil(s.maxSeconds - (now - s.readyAt) / 1000));
+  const left = Math.max(
+    0,
+    Math.min(s.maxSeconds, Math.ceil(s.maxSeconds - (now - s.readyAt) / 1000)),
+  );
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 
