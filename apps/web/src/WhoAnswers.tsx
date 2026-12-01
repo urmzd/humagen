@@ -110,7 +110,7 @@ export function WhoAnswersControl({
       },
     );
   };
-  const others = (agents ?? []).filter((a) => a.name !== agent).slice(0, 8);
+  const others = (agents ?? []).filter((a) => a.name !== agent).slice(0, 6);
   const options: { mode: WhoAnswersMode; name: string; hint: string }[] = [
     { mode: "agent", name: words.agentRow(agent), hint: words.agentHint },
     {

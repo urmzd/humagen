@@ -671,7 +671,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await whoAnswers(page, "@screens-writer answers").click();
         const menu = page.getByRole("menu", { name: defaultCopy.whoAnswers.label, exact: true });
         await menu.getByRole("menuitemradio", { name: /Agents decide/ }).waitFor();
-        await menu.locator('[data-hand-to="screens-reader"]').waitFor();
+        await menu.locator("[data-hand-to]").first().waitFor();
       },
     },
     {
