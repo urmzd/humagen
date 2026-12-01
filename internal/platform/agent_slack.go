@@ -78,9 +78,9 @@ func (p *Platform) AgentSlackApp(ctx context.Context, tenant, agent string) (Age
 		return AgentSlackApp{}, err
 	}
 	look := looks[agent]
-	var starters []string
+	var starters []slackmanifest.Prompt
 	for _, s := range look.Starters {
-		starters = append(starters, s.Title)
+		starters = append(starters, slackmanifest.Prompt{Title: s.Title, Message: s.Prompt})
 	}
 	m := slackmanifest.ForAgent(slackmanifest.Agent{
 		Name:        cmp.Or(look.DisplayName, agent),

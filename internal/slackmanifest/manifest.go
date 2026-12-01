@@ -35,7 +35,7 @@ type Manifest struct {
 		SlashCommands []Command  `json:"slash_commands,omitempty"`
 		AgentView     struct {
 			Description      string   `json:"agent_description"`
-			SuggestedPrompts []string `json:"suggested_prompts"`
+			SuggestedPrompts []Prompt `json:"suggested_prompts"`
 		} `json:"agent_view"`
 		// CodeChannels is present only when the Slack surface turns code
 		// channels on, so the default manifest asks for nothing new.
@@ -67,6 +67,15 @@ type Shortcut struct {
 	Type        string `json:"type"`
 	CallbackID  string `json:"callback_id"`
 	Description string `json:"description"`
+}
+
+// Prompt is one of an agent view's suggested prompts: an object with a
+// title and the message it sends, as the manifest reference gives it
+// (https://docs.slack.dev/reference/app-manifest, features.agent_view). Slack
+// takes four at most.
+type Prompt struct {
+	Title   string `json:"title"`
+	Message string `json:"message"`
 }
 
 type CodeChannelsFeature struct {
@@ -128,7 +137,7 @@ func Build(name string, c Copy) Manifest {
 		{Name: "Ask about this", Type: "message", CallbackID: "aui_ask_about", Description: "Answers in this message's thread, with the message as the question."},
 	}
 	m.Features.AgentView.Description = "Ask anything. " + name + " brings in the right agents and answers here."
-	m.Features.AgentView.SuggestedPrompts = []string{}
+	m.Features.AgentView.SuggestedPrompts = []Prompt{}
 	m.OAuth.Scopes.Bot = []string{
 		"app_mentions:read", "assistant:write", "channels:history", "chat:write", "chat:write.customize", "commands",
 		"groups:history", "im:history", "mpim:history", "reactions:write", "users:read",
@@ -145,13 +154,14 @@ func Build(name string, c Copy) Manifest {
 }
 
 // Agent is what an agent's own app says of itself: the name people call it,
-// one line about it, a greeting in its voice, the jobs it offers, and its
-// color as a hue (0 to 360), or a negative hue for none.
+// one line about it, a greeting in its voice, the jobs it offers as
+// suggested prompts, and its color as a hue (0 to 360), or a negative hue for
+// none.
 type Agent struct {
 	Name        string
 	Description string
 	Greeting    string
-	Starters    []string
+	Starters    []Prompt
 	Hue         float64
 }
 
@@ -173,10 +183,10 @@ func ForAgent(a Agent) Manifest {
 		m.DisplayInformation.BackgroundColor = hueHex(a.Hue)
 	}
 	m.Features.AgentView.Description = clip(firstOf(a.Greeting, about), 300)
-	prompts := []string{}
+	prompts := []Prompt{}
 	for _, s := range a.Starters {
-		if s != "" && len(prompts) < 4 {
-			prompts = append(prompts, clip(s, 75))
+		if s.Title != "" && len(prompts) < 4 {
+			prompts = append(prompts, Prompt{Title: clip(s.Title, 75), Message: firstOf(s.Message, s.Title)})
 		}
 	}
 	m.Features.AgentView.SuggestedPrompts = prompts

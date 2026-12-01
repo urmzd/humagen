@@ -59,7 +59,24 @@ func TestAnAgentsOwnSlackAppIsLinkedFromItsToken(t *testing.T) {
 	if app.Manifest.DisplayInformation.Name != "Barbara" || app.Client != "" || !strings.Contains(app.CreateURL, "manifest_json=") {
 		t.Fatalf("before linking the app is %+v", app)
 	}
-	if got := app.Manifest.Features.AgentView.SuggestedPrompts; len(got) != 1 || got[0] != "Summarize" {
+	// Slack takes each suggested prompt as an object with a title and the
+	// message it sends (docs.slack.dev/reference/app-manifest, features.agent_view):
+	// the starter's title and its prompt.
+	raw, err := json.Marshal(app.Manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Features struct {
+			AgentView struct {
+				SuggestedPrompts []map[string]string `json:"suggested_prompts"`
+			} `json:"agent_view"`
+		} `json:"features"`
+	}
+	if err := json.Unmarshal(raw, &sent); err != nil {
+		t.Fatalf("suggested prompts are not objects: %v\n%s", err, raw)
+	}
+	if got := sent.Features.AgentView.SuggestedPrompts; len(got) != 1 || got[0]["title"] != "Summarize" || got[0]["message"] != "Summarize." || len(got[0]) != 2 {
 		t.Fatalf("suggested prompts = %v", got)
 	}
 
