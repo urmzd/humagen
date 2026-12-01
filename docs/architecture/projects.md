@@ -1017,6 +1017,14 @@ offered to it.
   one passing word of a prompt, is never handed the message: it is refused
   with why the entry agent cannot run. A run that starts and then fails is a
   failed answer, not handed on.
+- **It reads what it was not sent with `get_context`.** It carries its own
+  transcript, which holds only what it was sent and said. In a session started
+  in the console, `get_context` answers with the conversation's own recent
+  turns: the newest 40 at most, each clipped to 2,000 characters and 12,000 in
+  all, oldest dropped first, as the person the run acts for reads them, and
+  without the run asking. A run acting for no one, or for someone who may not
+  read the session, reads nothing. A session from Slack or GitHub still reads
+  its place.
 - **It may call every other agent whose definition pins** (`Access.Spawn`,
   kept by the platform). A run pins its whole call tree, so an agent that no
   longer pins is left out rather than stopping the entry agent. The list is

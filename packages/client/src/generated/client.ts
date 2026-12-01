@@ -849,8 +849,11 @@ is 404.
 Slack thread or channel, the GitHub pull request or issue, a page),
 for what is asked in words. The place is the session's origin, never
 chosen by the caller. Resolvers read with the server's access and
-answer only what the place's audience may read. note says why nothing
-could be pulled, when nothing could.
+answer only what the place's audience may read. A session started in
+the console came from no other place: it answers with the
+conversation's own recent turns, as the caller reads them, newest
+kept within the bounds. note says why nothing could be pulled, when
+nothing could.
  */
   async getMessageContext(id: string, body: GetMessageContextBody, options?: RequestOptions): Promise<ContextResult> {
     let path = "/api/messages/{id}/context";
