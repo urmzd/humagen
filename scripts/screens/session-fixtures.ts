@@ -190,15 +190,13 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
     "failed",
   );
   const who = (mode?: "decide" | "named") =>
-    start({ agent: "screens-writer", text: INLINE_CODE_ASK }).then(
-      async (session) => {
-        if (mode)
-          await call("PUT", `/api/threads/${session.id}/who-answers`, { mode } satisfies {
-            mode: string;
-          });
-        return session;
-      },
-    );
+    start({ agent: "screens-writer", text: INLINE_CODE_ASK }).then(async (session) => {
+      if (mode)
+        await call("PUT", `/api/threads/${session.id}/who-answers`, { mode } satisfies {
+          mode: string;
+        });
+      return session;
+    });
   const whoAgent = await who();
   const whoDecide = await who("decide");
   const whoNamed = await who("named");
