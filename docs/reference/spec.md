@@ -133,6 +133,17 @@ spec:
       max_bytes: 26214400   # 25 MiB, the default and Groq's own cap; at most 100 MiB
       timeout: 60s          # one request; the default, at most 10m
 
+  realtime:                 # slot: none | openai. Left out: none, voice in a session is one message at a time
+    kind: openai            # live voice in a console session (Live voice)
+    openai:
+      key: {ref: env:OPENAI_API_KEY}   # the default; left out, the same
+      model: gpt-realtime-2.1          # the default: it reads answers aloud and never answers
+      transcription_model: whisper-1   # the default: it hears the person
+      voice: marin                     # the default
+      max_duration: 10m     # one live conversation; the default, 1m to 1h
+      max_cost_micros: 1000000         # $1 a live conversation, the default; at most $100
+      max_live: 4           # live conversations a workspace has open on one server; the default
+
   execution:
     workspace: ""           # agents' files. Empty is the user cache directory
     concurrency: 4          # a run that calls another agent waits in one place while it runs in another
@@ -479,6 +490,44 @@ what each call costs in the workspace's usage
 A model can be Groq too: `kind: groq` under `models` is `openai` with Groq's
 base URL and `env:GROQ_API_KEY` filled in, and an agent names it as its
 provider with a model such as `llama-3.3-70b-versatile`.
+
+### Live voice
+
+`realtime` turns on live voice in a console session: the person talks, the
+agent's answer is read aloud as it is written, and talking over it stops it
+at once. The provider only hears and speaks. What the person says is posted
+in the session as an ordinary message, marked spoken, and the session's agent
+answers it as it answers a typed one, with its own model, tools, approvals
+and history. The provider then reads that answer aloud. The browser's audio
+goes through Humagen's server, so the key never reaches a browser
+([docs/guides/voice.md](../guides/voice.md#live-voice)).
+
+| Kind | Block | Credentials |
+|------|-------|-------------|
+| `none` | none | Voice in a session is one message at a time, the default |
+| `openai` | `base_url`, `key`, `model`, `transcription_model`, `voice`, `language`, `max_duration`, `max_cost_micros`, `max_live`, `price`, every one optional | `key`, a reference, `env:OPENAI_API_KEY` when left out |
+
+`openai` opens one WebSocket to OpenAI's Realtime API
+([the WebSocket guide](https://developers.openai.com/api/docs/guides/realtime-websocket))
+for each live conversation, with `gpt-realtime-2.1`, `whisper-1` and the
+voice `marin` unless the block says otherwise. Server voice activity
+detection finds where the person starts and stops, with its automatic
+answers off (`create_response` and `interrupt_response` false). Each answer
+is read by a response outside the conversation, from the answer's text alone
+([Realtime conversations](https://developers.openai.com/api/docs/guides/realtime-conversations)).
+
+A live conversation ends after `max_duration` (10m, from 1m to 1h), once it
+has spent `max_cost_micros` (1000000, $1, at most $100), or when a spend limit
+over the session is reached. A workspace has at most `max_live` (4, at most
+100) open on one server. What each response and transcription costs is
+counted in the workspace's usage from `price`, OpenAI's published price when
+left out (micro-USD a million tokens: `text_in_per_million` 4000000,
+`cached_in_per_million` 400000, `text_out_per_million` 24000000,
+`audio_in_per_million` 32000000, `audio_out_per_million` 64000000; and
+`hear_per_hour` 360000 for `whisper-1`). With `none`, the session's voice
+button says live voice is off and offers the microphone, which sends one
+voice note at a time. A binary adds a kind with
+`humagen.WithKind(humagen.Realtime, ...)`, building a `realtime.Provider`.
 
 ### Catalog connectors
 

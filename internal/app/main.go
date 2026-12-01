@@ -423,6 +423,10 @@ func serve(o Options, args []string, d serveDefaults) error {
 	if err != nil {
 		return err
 	}
+	live, err := openRealtime(ctx, o, file, keys)
+	if err != nil {
+		return err
+	}
 	connectors, err := openConnectors(ctx, o, file.cfg)
 	if err != nil {
 		return err
@@ -500,6 +504,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		Blobs:                blobs,
 		Embedder:             embedder,
 		Speech:               transcriber,
+		Live:                 live,
 		Connectors:           connectors,
 		Bus:                  broker,
 		Workspace:            *workspaceDir,

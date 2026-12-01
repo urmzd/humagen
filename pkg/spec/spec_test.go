@@ -48,6 +48,10 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 		sp.Model != "whisper-large-v3-turbo" || sp.MaxBytes != 25<<20 || sp.TimeoutOr(0) != time.Minute {
 		t.Fatalf("the example's speech = %+v %+v %v", cfg.System.Spec.Speech, sp, err)
 	}
+	if rt, err := Block[RealtimeVoice](cfg.System.Spec.Realtime); err != nil || cfg.System.Spec.Realtime.Kind != "openai" || rt.KeyRef() != OpenAIRealtimeKey ||
+		rt.Duration() != 10*time.Minute || rt.CostMicros() != DefaultRealtimeCostMicros || rt.Live() != DefaultRealtimeLive || rt.Voice != "marin" {
+		t.Fatalf("the example's realtime = %+v %+v %v", cfg.System.Spec.Realtime, rt, err)
+	}
 	if g := cfg.Platforms[0].Spec.Models[3]; g.Kind != "groq" {
 		t.Fatalf("the example's groq model = %+v", g)
 	} else if b, err := Block[ModelBlock](g.Slot); err != nil || ModelDefaults(g.Kind, b).BaseURL != GroqBaseURL || ModelDefaults(g.Kind, b).Key.Ref != GroqKey {

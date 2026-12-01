@@ -35,6 +35,7 @@ const (
 	SlotTools      = "tools"
 	SlotConnectors = "connectors"
 	SlotSpeech     = "speech"
+	SlotRealtime   = "realtime"
 )
 
 // Builtin is the kinds each slot has with no extension. internal/app builds
@@ -53,6 +54,7 @@ var Builtin = map[string][]string{
 	SlotTools:      {"mcp"},
 	SlotConnectors: {"bigquery", "snowflake", "gcs", "s3"},
 	SlotSpeech:     {"none", "groq", "openai"},
+	SlotRealtime:   {"none", "openai"},
 }
 
 // System is how and where humagen runs.
@@ -76,7 +78,11 @@ type SystemSpec struct {
 	Knowledge Knowledge `json:"knowledge,omitzero"`
 	// Speech turns voice notes into text before a run starts: none (the
 	// default, audio stays an attachment no agent hears) or groq.
-	Speech    Slot      `json:"speech,omitzero"`
+	Speech Slot `json:"speech,omitzero"`
+	// Realtime is live voice in a console session: none (the default, voice
+	// stays one message at a time) or openai. The provider hears the person
+	// as they speak and reads the agent's answer aloud; it never answers.
+	Realtime  Slot      `json:"realtime,omitzero"`
 	Execution Execution `json:"execution,omitzero"`
 	// Sandbox is where a run's tools execute: the file tools, the shell
 	// and stdio MCP servers, in an instance of the run's own. docker (the
@@ -756,7 +762,7 @@ func (s System) check(kinds Kinds) error {
 	slots := []struct {
 		name string
 		slot Slot
-	}{{SlotAuth, sp.Auth.Slot}, {SlotStores, sp.Stores}, {SlotBus, sp.Bus}, {SlotBlobs, sp.Blobs}, {SlotEmbedder, sp.Knowledge.Embedder}, {SlotSpeech, sp.Speech}, {SlotDeploy, sp.Deploy}, {SlotSandbox, sp.Sandbox}, {SlotEgress, sp.Egress}}
+	}{{SlotAuth, sp.Auth.Slot}, {SlotStores, sp.Stores}, {SlotBus, sp.Bus}, {SlotBlobs, sp.Blobs}, {SlotEmbedder, sp.Knowledge.Embedder}, {SlotSpeech, sp.Speech}, {SlotRealtime, sp.Realtime}, {SlotDeploy, sp.Deploy}, {SlotSandbox, sp.Sandbox}, {SlotEgress, sp.Egress}}
 	for _, e := range sp.Extensions {
 		slots = append(slots, struct {
 			name string
@@ -802,6 +808,9 @@ func (s System) check(kinds Kinds) error {
 	if err := checkSpeech(sp.Speech); err != nil {
 		return err
 	}
+	if err := checkRealtime(sp.Realtime); err != nil {
+		return err
+	}
 	return checkEmbedder(sp.Knowledge.Embedder)
 }
 
@@ -828,7 +837,7 @@ func checkEmbedder(e Slot) error {
 // checked when the file is read.
 func builtinBlock(slot, kind string) (any, bool) {
 	switch slot + "." + kind {
-	case "auth.dev", "auth.tailscale", "stores.memory", "bus.memory", "blobs.memory", "deploy.local", "sandbox.unisolated", "embedder.none", "egress.none", "speech.none":
+	case "auth.dev", "auth.tailscale", "stores.memory", "bus.memory", "blobs.memory", "deploy.local", "sandbox.unisolated", "embedder.none", "egress.none", "speech.none", "realtime.none":
 		return &struct{}{}, true
 	case "deploy.compose":
 		return &Compose{}, true
@@ -859,6 +868,8 @@ func builtinBlock(slot, kind string) (any, bool) {
 		return &ModelBlock{}, true
 	case "speech.groq", "speech.openai":
 		return &GroqSpeech{}, true
+	case "realtime.openai":
+		return &RealtimeVoice{}, true
 	case "connectors.snowflake":
 		return &SnowflakeConnector{}, true
 	case "connectors.gcs", "connectors.s3":

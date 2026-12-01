@@ -8908,6 +8908,48 @@ voice provider, 402 when a spend limit is reached.
     });
   }
 
+  /** Opens live voice in a session: a WebSocket (`Upgrade: websocket`)
+relayed by this server to the deployment's realtime voice provider,
+whose key never reaches the client. The client sends its microphone
+as binary frames of 16-bit little-endian PCM, mono, at 24 kHz (at
+most 32 KiB a frame, and at most twice real time), and
+`LiveVoiceControl` JSON: `interrupt` stops what is being said, `end`
+ends the conversation. It is sent `LiveVoiceMessage` JSON (`ready`,
+`state`, `heard`, `said`, `interrupted`, `usage`, `problem`,
+`ended`) and the agent's spoken answer as binary frames of the same
+audio.
+
+What the person says is posted in the session as their own message,
+marked spoken, and answered by the session's agent as a typed
+message is. Talking over the answer stops it at once; its text stays
+in the session. The conversation ends after the deployment's
+`max_duration`, at its `max_cost_micros`, or once a spend limit over
+the session is reached, and every call is counted in the usage
+ledger. Refused before the upgrade: 409 when the server has no
+realtime provider, 402 when a spend limit is reached, 429 when the
+workspace has as many live conversations open as it may, 503 when
+the provider does not answer, 403 from another origin. Asked without
+an upgrade, it opens nothing and answers the same refusals, or 426
+when it would open: a browser is not told why an upgrade was
+refused, so the console asks first. It also needs `runs:write`,
+since it posts messages.
+ */
+  async liveVoice(id: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/sessions/{id}/voice/live";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    await this.request<void>("GET", path, {
+      ...options,
+    });
+  }
+
+  async liveVoiceRaw(id: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/sessions/{id}/voice/live";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<void>("GET", path, {
+      ...options,
+    });
+  }
+
   /** `provider` is left out until an admin sets one up; voice mode is off
 until then. Its key is never returned: `key_stored` says a value is
 kept, `key_ref` names the reference it is read from. `kinds` are the

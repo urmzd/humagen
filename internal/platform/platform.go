@@ -249,6 +249,9 @@ type Config struct {
 	// VoiceBuild builds a workspace's voice provider from its kind. Nil is
 	// speech.New: groq or openai.
 	VoiceBuild VoiceBuild
+	// Live is the deployment's realtime voice provider and its bounds, for
+	// live voice in a console session. The zero value is off.
+	Live Live
 	// Connectors are the catalog connectors the Platform documents declare.
 	// The store's connectors become exactly these at start.
 	Connectors []CatalogConnector
@@ -337,6 +340,9 @@ type Config struct {
 
 // Platform is the assembled system.
 type Platform struct {
+	// liveOpen counts each workspace's live voice conversations open in
+	// this process (voice_live.go).
+	liveOpen liveCount
 	// fileAgents is the agents the platform file (or an -agent flag)
 	// declares in this process, by workspace and name (DeclareFileAgent).
 	fileAgents sync.Map

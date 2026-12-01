@@ -3058,6 +3058,35 @@ export interface VoiceSettings {
   speak: boolean;
   provider?: "groq" | "openai";
   max_bytes: number;
+  /** Live voice is on, from the deployment's realtime voice provider. */
+  live?: boolean;
+  /** The longest one live conversation lasts. */
+  live_max_seconds?: number;
+  /** The most one live conversation spends, in micro-USD. */
+  live_max_cost_micros?: number;
+}
+
+/** A control the client sends in live voice. */
+export interface LiveVoiceControl {
+  type: "interrupt" | "end";
+}
+
+/** What live voice tells the client. `ready` carries the bounds;
+`state` what it is doing; `heard` the words posted, with their
+message; `said` the words being spoken, with their run;
+`interrupted` that speaking stopped; `usage` what the conversation
+has spent; `problem` something that went wrong; `ended` why it ended.
+ */
+export interface LiveVoiceMessage {
+  type: "ready" | "state" | "heard" | "said" | "interrupted" | "usage" | "problem" | "ended";
+  state?: "listening" | "hearing" | "thinking" | "speaking" | "waiting";
+  text?: string;
+  message?: string;
+  run?: string;
+  reason?: "closed" | "time_limit" | "cost_limit" | "spend_limit" | "provider";
+  max_seconds?: number;
+  max_cost_micros?: number;
+  cost_micros?: number;
 }
 
 /** What a voice provider charges, in micro-USD. Zero is unpriced. */
