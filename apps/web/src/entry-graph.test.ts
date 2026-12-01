@@ -118,8 +118,10 @@ function chain(seen: Map<string, string>, file: string): string {
  * when to take a new version (updateMoment.ts) are read only once one waits.
  * Raised by 1 kB for dropPointerFocus, which every tab strip and settings item
  * shares so a pointer's click leaves no keyboard ring behind.
+ * Raised by 1 kB for the composer's Talk Live button and the lazy live voice view's entry;
+ * the view itself, its hook and its audio code are read only when a session opens it.
  */
-const HOME_SOURCE_BUDGET = 875_000;
+const HOME_SOURCE_BUDGET = 876_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

@@ -36,7 +36,7 @@ func TestTheRealtimeSlotIsCheckedWhenRead(t *testing.T) {
 			t.Errorf("%+v: %v, want an error naming %q", bad, err, want)
 		}
 	}
-	if err := kinds.check(SlotRealtime, Slot{Kind: "groq"}); err == nil {
+	if err := (Kinds{}).check(SlotRealtime, Slot{Kind: "groq"}); err == nil {
 		t.Error("a realtime kind that does not exist was accepted")
 	}
 	if err := kinds.check(SlotRealtime, Slot{Kind: "openai", Block: []byte(`{"key":"sk_plain"}`)}); err == nil {

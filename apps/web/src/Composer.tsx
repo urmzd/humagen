@@ -145,6 +145,7 @@ export function Composer({
   sessionAgents,
   plus,
   voice,
+  onLiveVoice,
   held = false,
   onCancelHeld,
   stopAll,
@@ -176,6 +177,8 @@ export function Composer({
    * send. Without it the microphone dictates with the browser's recognizer.
    */
   voice?: VoiceNotes;
+  /** Opens live voice, given the microphone to fall back to. */
+  onLiveVoice?: (fallback?: () => void) => void;
   /** Text to start from, such as a question picked from a list. Each new object replaces what is typed. */
   seed?: ComposerSeed;
   placeholder: string;
@@ -1112,6 +1115,17 @@ export function Composer({
               ) : (
                 <Glyph d={MIC} />
               )}
+            </button>
+          )}
+          {onLiveVoice && (
+            <button
+              type="button"
+              className={tool}
+              aria-label={defaultCopy.liveVoice.open}
+              title={defaultCopy.liveVoice.open}
+              onClick={() => onLiveVoice(canDictate ? dictate : undefined)}
+            >
+              <Glyph d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
             </button>
           )}
         </div>

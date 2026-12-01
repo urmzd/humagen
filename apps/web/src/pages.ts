@@ -229,6 +229,11 @@ export const VoiceLevel = lazyView(
   () => import("./ComposerLight.tsx"),
   (m) => m.VoiceLevel,
 );
+// Live voice over a session.
+export const LiveVoiceView = lazyView(
+  () => import("./LiveVoice.tsx"),
+  (m) => m.LiveVoice,
+);
 export const SendRing = lazyView(
   () => import("./ComposerLight.tsx"),
   (m) => m.SendRing,
