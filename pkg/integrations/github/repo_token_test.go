@@ -131,7 +131,7 @@ func TestARepositoryReaderHoldsATokenForThatRepositoryAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	if _, err := reader.Checkout(t.Context(), "acme", "web", sha, root, transportLimits()); err != nil {
 		t.Fatal(err)
 	}

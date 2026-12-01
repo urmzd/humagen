@@ -54,7 +54,7 @@ func TestAnEntryIsFilledOnceAndReadAfter(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			defer e.Close()
+			defer func() { _ = e.Close() }()
 			b, err := fs.ReadFile(e.FS(), "src/main.go")
 			if err != nil || string(b) != "package main\n" {
 				t.Errorf("read = %q, %v", b, err)
@@ -69,7 +69,7 @@ func TestAnEntryIsFilledOnceAndReadAfter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer e.Close()
+	defer func() { _ = e.Close() }()
 	if !e.Cached || e.Meta.Files != 1 || e.Meta.Repo != "acme/web" || e.Meta.Commit != sha {
 		t.Fatalf("entry = %+v", e)
 	}
@@ -85,12 +85,12 @@ func TestTenantsHaveEntriesOfTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.Close()
+	defer func() { _ = a.Close() }()
 	b, err := c.Get(context.Background(), checkouts.Key{Tenant: "b", Repo: "acme/web", Commit: sha}, write(map[string]string{"x": "b"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	if b.Cached {
 		t.Fatal("tenant b read tenant a's entry")
 	}
