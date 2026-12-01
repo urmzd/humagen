@@ -59,6 +59,14 @@ type ResolverFunc func(ctx context.Context, ref string) (Secret, error)
 // Resolve implements Resolver.
 func (f ResolverFunc) Resolve(ctx context.Context, ref string) (Secret, error) { return f(ctx, ref) }
 
+// TrimCredential is the one rule for a credential's value read from where it
+// is kept: its surrounding whitespace is dropped, and its inside is kept. A
+// credential never legitimately begins or ends in whitespace, but one stored
+// with `op read` without -n, or with echo, ends in a newline, and an OAuth
+// server refuses such a secret. credref, the platform's tenant secrets and
+// EnvResolver all read through it.
+func TrimCredential(v string) string { return strings.TrimSpace(v) }
+
 // EnvResolver resolves references of the form "env:NAME" from this process's
 // environment. Other schemes are refused, so a deployment that also uses a
 // vault composes resolvers rather than having one guess.
@@ -69,6 +77,7 @@ func EnvResolver() Resolver {
 			return Secret{}, fmt.Errorf("%w: %q is not an env: reference", ErrCredential, ref)
 		}
 		v, ok := os.LookupEnv(name)
+		v = TrimCredential(v)
 		if !ok || v == "" {
 			return Secret{}, fmt.Errorf("%w: %q is not set", ErrCredential, ref)
 		}

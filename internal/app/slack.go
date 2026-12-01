@@ -59,8 +59,11 @@ func slackCmd(args []string, out io.Writer) error {
 		return err
 	}
 	if *redirect != "" {
-		if u, err := url.Parse(*redirect); err != nil || u.Scheme != "https" || u.Host == "" {
-			return fmt.Errorf("-redirect-url %q: want an absolute https URL, such as https://HOST/connections/callback", *redirect)
+		// Slack matches a redirect URL by prefix, so it is a plain https
+		// address and a path: no user, no query and no fragment.
+		if u, err := url.Parse(*redirect); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Opaque != "" ||
+			strings.Trim(u.Path, "/") == "" || strings.ContainsAny(*redirect, "?#") {
+			return fmt.Errorf("-redirect-url %q: want an https URL with a path and no user, query or fragment, such as https://HOST/connections/callback", *redirect)
 		}
 	}
 	n := "Humagen"

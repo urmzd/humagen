@@ -34,8 +34,9 @@ Four rules hold for every field:
    string where a secret belongs is refused. `env:HUMAGEN_X` reads `HUMAGEN_X`,
    else the old name `WARP_X`, and `env:WARP_X` (the old prefix) reads the same
    variable ([upgrading-from-warp.md](../guides/upgrading-from-warp.md#settings)).
-   A value read through `env:` loses its leading and trailing whitespace, so a
-   secret stored with a trailing newline (`op read` without `-n`) still works.
+   A referenced value loses its leading and trailing whitespace, whichever
+   scheme read it, and so does a tenant's `env:` secret, so a secret stored
+   with a trailing newline (`op read` without `-n`) still works.
 3. **Every replaceable part is a slot: `kind` plus a block named after it.**
    `kind: postgres` reads `postgres: {...}`. A program built on the `humagen` package
    registers more kinds (`humagen.WithKind`), and the file selects one by name

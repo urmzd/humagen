@@ -598,7 +598,10 @@ func TestTheSlackManifestAsksForAccountLinkingOnlyWithARedirectURL(t *testing.T)
 	if !reflect.DeepEqual(m, d) || m.OAuth.PKCE {
 		t.Errorf("a redirect URL changed more than the redirect and the user scopes:\n%s", linked.String())
 	}
-	for _, bad := range []string{"platform.example.com/connections/callback", "ftp://x/cb", "http://x/cb", "https://"} {
+	for _, bad := range []string{
+		"platform.example.com/connections/callback", "ftp://x/cb", "http://x/cb", "https://", "https://x", "https://x/",
+		"https://user:pw@x/cb", "https://x/cb?next=y", "https://x/cb#y", "https://x/cb?",
+	} {
 		if err := slackCmd([]string{"manifest", "--redirect-url", bad}, io.Discard); err == nil {
 			t.Errorf("--redirect-url %q was taken", bad)
 		}

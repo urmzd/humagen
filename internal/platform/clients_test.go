@@ -756,6 +756,22 @@ func TestAnAllowlistedSecretReferenceWorksForItsTenant(t *testing.T) {
 	eventually(t, "the run answered through the referenced token", func() bool { return said(f.slackFor("token-docs"), "By reference.") })
 }
 
+// A secret stored with a trailing newline (`op read` without -n) is read
+// without it, by the same rule as credref's: the webhook signed with the
+// value verifies, and the run answers through the token.
+func TestASecretReferenceIsReadWithoutItsTrailingNewline(t *testing.T) {
+	f := &fakes{}
+	c := &cast{says: map[string][][]saigetypes.Delta{"lead": {say("By reference.")}}}
+	cfg := refConfig(f)
+	cfg.Env = func(name string) (string, bool) { v, ok := testEnv[name]; return " " + v + "\r\n", ok }
+	p := stage(t, c, cfg)
+	create(t, p, tenant, byRef(slackClient("docs", "A0DOCS", team, "lead"), "env:HUMAGEN_SLACK_TOKEN_DOCS", "env:HUMAGEN_SLACK_SECRET_DOCS"))
+	if code := signedSlack(p.IngressHandler(), "secret-docs", mentionOf("A0DOCS", team, "Ev1", "C01", "1700000000.000100")); code != http.StatusOK {
+		t.Fatalf("answered %d", code)
+	}
+	eventually(t, "the run answered through the trimmed token", func() bool { return said(f.slackFor("token-docs"), "By reference.") })
+}
+
 // The environment is the whole process's. A tenant may name only the
 // variables the operator gave it: not another tenant's, not the ones behind
 // another tenant's default client, and with no entry at all, none.

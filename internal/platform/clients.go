@@ -19,6 +19,7 @@ import (
 	"github.com/urmzd/saige/flow/signature"
 
 	"github.com/urmzd/humagen/internal/legacy"
+	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/integrations/github"
@@ -340,7 +341,10 @@ func (p *Platform) envSecret(tenant, ref string) (string, bool) {
 	if err != nil || tenant == "" || p.cfg.Env == nil || !slices.ContainsFunc(p.cfg.SecretRefs[tenant], func(g string) bool { return legacy.SameVar(g, name) }) {
 		return "", false
 	}
+	// The same rule as credref's: a value stored with a trailing newline
+	// is read without it (mcptools.TrimCredential).
 	v, _ := p.cfg.Env(name)
+	v = mcptools.TrimCredential(v)
 	return v, v != ""
 }
 

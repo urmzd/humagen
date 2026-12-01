@@ -466,6 +466,16 @@ func TestACredentialIsRequiredWhenNamed(t *testing.T) {
 	if err != nil || got.Reveal() != token {
 		t.Fatalf("EnvResolver = %v, %v", got, err)
 	}
+	// The same rule as credref's: surrounding whitespace is not part of a
+	// credential (mcptools.TrimCredential).
+	t.Setenv("FLOW_MCPTOOLS_TEST_TOKEN", " "+token+"\r\n")
+	if got, err := mcptools.EnvResolver().Resolve(ctx, "env:FLOW_MCPTOOLS_TEST_TOKEN"); err != nil || got.Reveal() != token {
+		t.Fatalf("EnvResolver kept the surrounding whitespace (value not printed): %v", err)
+	}
+	t.Setenv("FLOW_MCPTOOLS_TEST_TOKEN", " \n")
+	if _, err := mcptools.EnvResolver().Resolve(ctx, "env:FLOW_MCPTOOLS_TEST_TOKEN"); !errors.Is(err, mcptools.ErrCredential) {
+		t.Fatalf("EnvResolver took a blank value: %v", err)
+	}
 	if _, err := mcptools.EnvResolver().Resolve(ctx, "op://vault/item"); !errors.Is(err, mcptools.ErrCredential) {
 		t.Fatalf("EnvResolver on another scheme: %v, want ErrCredential", err)
 	}
