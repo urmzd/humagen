@@ -225,7 +225,10 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         const alerts = page.getByRole("list", { name: "Alerts", exact: true });
         await alerts.getByRole("button", { name: "Review Approval", exact: true }).waitFor();
         const rows = alerts.getByRole("listitem");
-        assert.equal(await rows.count(), 2);
+        // The fixture's alert, the parked approval, the failure of the run
+        // that failed at its step limit, and the online eval of the run that
+        // answered there (step_limit).
+        assert.equal(await rows.count(), 4);
         const layout = () =>
           rows.evaluateAll((items) =>
             items.map((item) => {

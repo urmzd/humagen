@@ -73,7 +73,9 @@ func (p *Platform) evaluateCandidate(ctx context.Context, tenant string, spec wi
 		}
 		trigger := wire.NewEvent(wire.Raise{ID: "candidate-eval", Tenant: tenant, Agent: spec.Name, Origin: OriginEval, Text: c.Input})
 		out, err := engine.Turn(bounded, def, turn.Input{Tenant: tenant, Trigger: trigger, Accounting: "candidate:" + spec.Hash()}, func(context.Context, event.Body) error { return nil })
-		if err == nil && (out.Parked != nil || out.Stopped != nil) {
+		// An answer given at the step limit is not the candidate's whole
+		// answer, so it is not scored, as a parked or stopped one is not.
+		if err == nil && (out.Parked != nil || out.Stopped != nil || out.Forced) {
 			return "", fmt.Errorf("the evaluation did not finish")
 		}
 		return out.Text, err

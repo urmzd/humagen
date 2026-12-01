@@ -164,6 +164,7 @@ test("Analytics: spend leaves out calls with no price and other currencies, and 
     completed_alone: 0,
     needed_person: 0,
     human_help_unknown: 3,
+    step_limited: 0,
     avg_ms: 0,
     handoffs_out: 0,
     p50_ms: 0,

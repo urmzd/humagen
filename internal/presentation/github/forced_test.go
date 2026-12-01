@@ -26,14 +26,16 @@ func TestAForcedAnswerSaysItStoppedAtItsStepLimit(t *testing.T) {
 		t.Fatalf("a forced answer = %q", body)
 	}
 
-	encoded, _ := json.Marshal(testReport())
+	clean := testReport()
+	clean.Verdict = "approve"
+	encoded, _ := json.Marshal(clean)
 	review := render.View{Agent: "reviewer", Status: render.StatusDone, Text: string(encoded)}
 	if body := RenderReview(review); strings.Contains(body, stepLimitLine) {
 		t.Fatalf("a finished review says it stopped early: %q", body)
 	}
 	review.Forced, review.ForcedReason = true, "agent: max iterations reached"
 	body := RenderComment(review, "")
-	if !strings.Contains(body, "**1. Duplicate write**") || !strings.HasPrefix(body, "**This review stopped at its step limit.**") {
+	if !strings.Contains(body, "**1. Duplicate write**") || !strings.HasPrefix(body, "**This review stopped at its step limit.**") || strings.Contains(body, "Looks good to merge") {
 		t.Fatalf("a forced review = %q", body)
 	}
 }

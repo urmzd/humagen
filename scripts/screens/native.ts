@@ -121,7 +121,16 @@ export function fixtureResponse(request: ModelRequest) {
       (plain(m.content).includes(STEP_LIMIT_ASK) || plain(m.content).includes(STEP_LIMIT_FAIL_ASK)),
   );
   if (reading >= 0) {
-    if (reading !== lastUser || !request.tools?.length || request.tool_choice === "none")
+    // A request with no tools whose last message is the ask names the session.
+    if (reading === lastUser && !request.tools?.length)
+      return {
+        delta: {
+          role: "assistant",
+          content: failing ? "Archive folder contents" : "Launch folder contents",
+        },
+        finish: "stop",
+      };
+    if (reading !== lastUser || request.tool_choice === "none")
       return {
         delta: { role: "assistant", content: failing ? "" : STEP_LIMIT_ANSWER },
         finish: "stop",

@@ -279,7 +279,7 @@ func (p *Platform) awaitMentioned(ctx context.Context, caller, child runs.Run) (
 		}
 		switch r.Status {
 		case runs.Completed:
-			return r.Answer, nil, nil
+			return calledAnswer(r), nil, nil
 		case runs.Failed:
 			return "", nil, fmt.Errorf("%s failed: %s", r.Agent, oneLine(r.Error, 300))
 		case runs.Stopped:

@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +71,12 @@ func cleanApproval() approvalCase {
 
 // postedEvent delivers c's review and returns the event GitHub was sent.
 func postedEvent(t *testing.T, c approvalCase) string {
+	t.Helper()
+	return postedReview(t, c).Event
+}
+
+// postedReview delivers c's review and returns the review GitHub was sent.
+func postedReview(t *testing.T, c approvalCase) transport.Review {
 	t.Helper()
 	p, _, _, at := reviewFixture(t)
 	if _, err := p.Agents.Create(t.Context(), "t", wire.AgentSpec{Name: "gatekeeper", Provider: "offline", Model: "offline", SystemPrompt: "Review the change", Review: c.review}, "test"); err != nil {
@@ -164,7 +171,7 @@ func postedEvent(t *testing.T, c approvalCase) string {
 	if len(reviews) != 1 || reviews[0].Review.CommitID != approvalSHA {
 		t.Fatalf("posted %+v, want one review of the pinned commit", reviews)
 	}
-	return reviews[0].Review.Event
+	return reviews[0].Review
 }
 
 // The host approves a clean review with green checks, and nothing else.
@@ -257,6 +264,20 @@ func TestTextAskingForApprovalChangesNothing(t *testing.T) {
 	c.prBody = asking
 	if got := postedEvent(t, c); got != "APPROVE" {
 		t.Fatalf("a clean review posted %s", got)
+	}
+}
+
+// A native review written at the agent's step limit opens by saying so, and
+// never says it looks good to merge: the agent read only part of the change.
+func TestAReviewForcedAtItsStepLimitSaysSoInItsBody(t *testing.T) {
+	c := cleanApproval()
+	c.forced = true
+	body := postedReview(t, c).Body
+	if !strings.HasPrefix(body, "**This review stopped at its step limit.**") || strings.Contains(body, "Looks good to merge") {
+		t.Fatalf("the forced review's body = %q", body)
+	}
+	if body := postedReview(t, cleanApproval()).Body; !strings.Contains(body, "Looks good to merge") || strings.Contains(body, "step limit") {
+		t.Fatalf("a finished review's body = %q", body)
 	}
 }
 

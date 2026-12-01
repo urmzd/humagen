@@ -425,6 +425,8 @@ func reviewOf(cfg Config, v transport.View) (presentation.ReviewReport, bool, er
 	if !ok || report.Format != presentation.ReviewFormatV2 {
 		return presentation.ReviewReport{}, false, nil
 	}
+	// The host, not the model, says the agent stopped at its step limit.
+	report.StoppedAtStepLimit = v.Forced
 	return report, true, nil
 }
 

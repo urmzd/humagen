@@ -45,6 +45,11 @@ func (p *Platform) scoreOnline(run runs.Run) error {
 	result.Signals = signals.Fold(run.ID, events, nil)
 	evidence := len(run.Citations) > 0 || strings.Contains(run.Answer, "https://") || strings.Contains(run.Answer, "http://")
 	result.Verdicts = append(result.Verdicts, evals.CheckSignals(result.Signals, p.Settings(run.Tenant).EvalLimits, run.Status == runs.Completed, evidence)...)
+	if run.Status == runs.Completed && run.Forced {
+		// It completed, but its work did not: the answer was given at the
+		// agent's step limit, with its tools withheld.
+		result.Verdicts = append(result.Verdicts, evals.Verdict{Check: "step_limit", Passed: false, Reason: "The agent stopped at its step limit, so its answer may be incomplete"})
+	}
 	for _, v := range result.Verdicts {
 		result.Passed = result.Passed && v.Passed
 	}

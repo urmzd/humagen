@@ -3904,8 +3904,10 @@ export interface AnalyticsGroup {
   /** Runs that were stopped. They are neither completed, failed nor active. */
   stopped: number;
   active: number;
-  /** Completed with a fully observed history and no recorded human question in this run or its called work. */
+  /** Completed with a fully observed history and no recorded human question in this run or its called work. A run whose answer was given at its step limit is never counted here. */
   completed_alone: number;
+  /** Completed runs whose answer was given at the agent's step limit, with its tools withheld (`Run.forced`). They count in `completed`. */
+  step_limited: number;
   /** Runs with a recorded human question, regardless of final status. */
   needed_person: number;
   /** Runs whose complete assistance history is unavailable. */
@@ -3945,6 +3947,8 @@ export interface AnalyticsBucket {
   completed_alone: number;
   needed_person: number;
   human_help_unknown: number;
+  /** Completed runs whose answer was given at the agent's step limit. They count in `completed`. */
+  step_limited: number;
 }
 
 /** Run statistics over a window. */

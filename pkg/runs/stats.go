@@ -23,6 +23,11 @@ type Bucket struct {
 	CompletedAlone   int `json:"completed_alone"`
 	NeededPerson     int `json:"needed_person"`
 	HumanHelpUnknown int `json:"human_help_unknown"`
+
+	// StepLimited is completed runs whose answer was given at the agent's
+	// step limit, with its tools withheld (Run.Forced). They count in
+	// Completed and never in CompletedAlone.
+	StepLimited int `json:"step_limited"`
 }
 
 // Group is one slice of the runs: an agent, an origin or a schedule.
@@ -46,6 +51,9 @@ type Group struct {
 	// Usage is what the runs' own model calls used. Each run counts only
 	// its own calls, so a tree of runs is not counted twice.
 	Usage GroupUsage `json:"usage"`
+
+	// StepLimited is as Bucket.StepLimited.
+	StepLimited int `json:"step_limited"`
 }
 
 // GroupUsage is what some runs' own model calls used.
@@ -181,11 +189,14 @@ func (x *Index) summarize(tenant string, since, until time.Time, bucket time.Dur
 			case "needed":
 				a.g.NeededPerson++
 			case "none":
-				if r.Status == Completed {
+				if r.Status == Completed && !r.Forced {
 					a.g.CompletedAlone++
 				}
 			default:
 				a.g.HumanHelpUnknown++
+			}
+			if r.Status == Completed && r.Forced {
+				a.g.StepLimited++
 			}
 			switch r.Status {
 			case Completed:
@@ -210,11 +221,14 @@ func (x *Index) summarize(tenant string, since, until time.Time, bucket time.Dur
 			case "needed":
 				b.NeededPerson++
 			case "none":
-				if r.Status == Completed {
+				if r.Status == Completed && !r.Forced {
 					b.CompletedAlone++
 				}
 			default:
 				b.HumanHelpUnknown++
+			}
+			if r.Status == Completed && r.Forced {
+				b.StepLimited++
 			}
 			switch r.Status {
 			case Completed:

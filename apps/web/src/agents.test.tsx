@@ -247,6 +247,7 @@ test("the directory keeps empty and populated statistics in the same three field
     completed_alone: 3,
     needed_person: 0,
     human_help_unknown: 0,
+    step_limited: 0,
     avg_ms: 2000,
     handoffs_out: 0,
     p50_ms: 2000,

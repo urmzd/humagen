@@ -973,7 +973,10 @@ limit costs more per turn; a workspace's spending limits still apply. An
 agent that reaches its limit does not fail. It is asked once more, with its
 tools withheld, to answer from what it has found and to say it stopped early.
 The run completes, and its answer is marked as stopped at its step limit in
-the console, in Slack and on GitHub. A review marked so never approves a pull
+the console, in Slack and on GitHub, and for an agent that called it. Such a
+run counts as completed in an agent's success rate, but never as completed
+without help: usage counts it apart as `step_limited`, its online eval fails
+on `step_limit`, and an eval gate does not score it. A review marked so never approves a pull
 request. The run fails instead when that last answer is empty or does not
 match the agent's `output` schema, and the approval agent always fails at its
 limit, so the call it was deciding waits for a person. An `.agent.md` file

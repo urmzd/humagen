@@ -60,7 +60,7 @@ func (p *Platform) resolveCallPart(ctx context.Context, tenant string, part call
 		if r.Status != runs.Completed {
 			return "", fmt.Errorf("%w: referenced result is not completed", call.ErrInvalid)
 		}
-		return r.Answer, nil
+		return calledAnswer(r), nil
 	case call.ConversationRange:
 		var selected []runs.Run
 		id := v.Through
