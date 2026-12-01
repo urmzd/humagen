@@ -157,7 +157,7 @@ type checkoutStage struct {
 	host   *codeHost
 	gh     *appInstallation
 	leaser *isolationtest.Leaser
-	logs   *bytes.Buffer
+	logs   *lockedWriter
 }
 
 // stageCheckouts is an isolated deployment whose workspace has one GitHub
@@ -171,11 +171,11 @@ func stageCheckouts(t *testing.T, app bool) *checkoutStage {
 	host.add("stranger/secret", "main", repoCommit, map[string]string{"secret.txt": "not yours\n"})
 	gh := &appInstallation{installation: &installation{Fake: f.githubFor("token-gh"), repos: []string{"acme/web", "acme/api"}}, host: host, app: app}
 	leaser := &isolationtest.Leaser{Dir: t.TempDir()}
-	logs := &bytes.Buffer{}
+	logs := &lockedWriter{w: &bytes.Buffer{}}
 	cfg := f.config()
 	cfg.GitHubAPI = func(string) github.API { return gh }
 	cfg.Sandbox = isolation.Sandbox{Leaser: leaser, Name: "test"}
-	cfg.Log = slog.New(slog.NewTextHandler(&lockedWriter{w: logs}, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	cfg.Log = slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Done."), say("Done."), say("Done.")}}}, cfg)
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{
@@ -189,7 +189,13 @@ func stageCheckouts(t *testing.T, app bool) *checkoutStage {
 
 type lockedWriter struct {
 	mu sync.Mutex
-	w  io.Writer
+	w  *bytes.Buffer
+}
+
+func (l *lockedWriter) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.String()
 }
 
 func (l *lockedWriter) Write(b []byte) (int, error) {
@@ -275,7 +281,10 @@ func TestASessionsRepositoriesAreCheckedOutIntoItsRunsSandbox(t *testing.T) {
 	if secret.Status != runs.RepoRefused || secret.Commit != "" || !strings.Contains(secret.Reason, "no GitHub client") {
 		t.Fatalf("stranger/secret = %+v", secret)
 	}
-	for _, m := range s.gh.minted {
+	s.gh.mu.Lock()
+	minted := append([]string(nil), s.gh.minted...)
+	s.gh.mu.Unlock()
+	for _, m := range minted {
 		if m == "stranger/secret" {
 			t.Fatal("a token was minted for a repository no client reads")
 		}
@@ -371,8 +380,11 @@ func TestACommitIsDownloadedOnceAndARetryKeepsItsCommit(t *testing.T) {
 	if c := repoRecord(t, s.p, second.ID, "acme/web"); !c.Cached || c.Commit != repoCommit {
 		t.Fatalf("second run = %+v, want the cached commit", c)
 	}
-	if s.host.tarballs != 1 {
-		t.Fatalf("the commit was downloaded %d times", s.host.tarballs)
+	s.host.mu.Lock()
+	tarballs := s.host.tarballs
+	s.host.mu.Unlock()
+	if tarballs != 1 {
+		t.Fatalf("the commit was downloaded %d times", tarballs)
 	}
 
 	// The branch moves; a retried attempt of the second run keeps its
@@ -399,7 +411,9 @@ func TestACommitIsDownloadedOnceAndARetryKeepsItsCommit(t *testing.T) {
 func TestAFailedCheckoutDoesNotStopTheRun(t *testing.T) {
 	t.Run("download", func(t *testing.T) {
 		s := stageCheckouts(t, true)
+		s.host.mu.Lock()
 		s.host.fail["acme/web"] = true
+		s.host.mu.Unlock()
 		run, req := s.sessionRun(t, "co-fail", "acme/web")
 		ctx, claim := s.p.Claim(t.Context(), req)
 		defer func() { _ = claim.Release(context.WithoutCancel(ctx)) }()
