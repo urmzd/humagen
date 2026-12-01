@@ -182,7 +182,7 @@ func TestTheLegacyEnvironmentYieldsOneWorkingDefaultClientPerSurface(t *testing.
 	// Until then a start says the Slack client will start no runs.
 	noted := legacy.NewNotes(nil)
 	noteSlackPeople(p, noted)
-	if all := noted.All(); len(all) != 1 || !strings.Contains(all[0], defaultSlackClient) || !strings.Contains(all[0], "starts no runs until people are mapped") {
+	if all := noted.All(); len(all) != 1 || !strings.Contains(all[0], defaultSlackClient) || !strings.Contains(all[0], "starts no runs until people link their Slack accounts") {
 		t.Fatalf("notes at start = %q, want one about the Slack client's people", all)
 	}
 	if _, err := p.ApplySlackApp(ctx, "trial", "file", platform.SlackApp{Team: "T01ABCDEF", Machine: "svc-slack", People: map[string]string{"U01": "ana"}}); err != nil {

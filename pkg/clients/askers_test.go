@@ -58,6 +58,29 @@ func TestOnlyPeopleWhoMayWriteAsk(t *testing.T) {
 	}
 }
 
+// Someone who linked their GitHub account in the workspace asks as a mapped
+// person does, without write access, by user id, whatever their login is
+// now. Named askers still narrow it.
+func TestALinkedGitHubUserAsks(t *testing.T) {
+	gh := githubOf("gh", "acme")
+	gh.GitHub = &GitHubOptions{}
+	body := []byte(`{"action":"created","sender":{"login":"renamed","id":42},"comment":{"user":{"login":"renamed","id":42},"author_association":"NONE"}}`)
+	linked := func(id int64) bool { return id == 42 }
+	if _, ok, why := gh.GitHubAskerLinked("issue_comment", body, linked); !ok {
+		t.Fatalf("a linked user was refused: %s", why)
+	}
+	if _, ok, _ := gh.GitHubAskerLinked("issue_comment", body, func(int64) bool { return false }); ok {
+		t.Fatal("a user nobody linked asked without write access")
+	}
+	if _, ok, _ := gh.GitHubAsker("issue_comment", body); ok {
+		t.Fatal("GitHubAsker read a link")
+	}
+	gh.GitHub.Askers = []string{"someone-else"}
+	if _, ok, _ := gh.GitHubAskerLinked("issue_comment", body, linked); ok {
+		t.Fatal("a linked user who is not a named asker asked")
+	}
+}
+
 func TestAskersAreLogins(t *testing.T) {
 	gh := githubOf("gh", "acme")
 	gh.GitHub = &GitHubOptions{Askers: []string{"not a login"}}

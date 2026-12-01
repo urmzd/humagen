@@ -26,7 +26,7 @@ create the default client, `default-github`:
 | `HUMAGEN_GITHUB_LOGIN` | `github.login` |
 | `HUMAGEN_GITHUB_DEFAULT_AGENT` | `default_agent`: who answers `@humagen` when no agent is named, ahead of the entry agent, and who does automatic reviews. Optional |
 | `HUMAGEN_GITHUB_ASKERS` | `github.askers`: the only logins whose mentions, reviews and pull requests are acted on, comma separated. Optional |
-| `HUMAGEN_GITHUB_PEOPLE` | `github.people`: `login=subject` pairs, comma separated, such as `urmzd=tailscale:urmzd@github`. The subject is the person's console sign-in subject. A malformed or repeated entry stops the server. Optional |
+| `HUMAGEN_GITHUB_PEOPLE` | `github.people`: `login=subject` pairs, comma separated, such as `urmzd=tailscale:urmzd@github`. The subject is the person's console sign-in subject. A malformed or repeated entry stops the server. Optional, and read only for a GitHub user nobody linked: people [link their own accounts](#who-may-ask) instead |
 | `HUMAGEN_GITHUB_AUTO_REVIEW` | `github.auto_review.enabled`: `true` switches automatic review on, `false` off. Unset, it is off. A repository's [settings](#repository-settings) override it |
 | `HUMAGEN_GITHUB_AUTO_REVIEW_REPOSITORIES` | `github.auto_review.repositories`, as `owner/repo=on` or `owner/repo=off` pairs, comma separated |
 
@@ -42,17 +42,50 @@ names any other agent is refused when the client is saved.
 On a public repository anyone can comment, so the client acts only on people
 who may ask: those GitHub says can write to the repository (its owner, a
 member of its organization or a collaborator, read from the payload's
-`author_association`) and people the client maps (`github.people`). A
-comment, a review or a pull request from anyone else starts nothing, its
-event rules included, and the log says why. An issue from them still meets
-the client's event rules, which are written to read issues, but asks no
-agent. A review request counts as its requester's, since only people with
-write access may request one.
+`author_association`), people who linked their GitHub account in the
+workspace, and people the client maps (`github.people`). A comment, a review
+or a pull request from anyone else starts nothing, its event rules included,
+and the log says why. An issue from them still meets the client's event
+rules, which are written to read issues, but asks no agent. A review request
+counts as its requester's, since only people with write access may request
+one.
 
-A person may also [link their GitHub account](connections.md#accounts-a-person-links)
-in the console. A link records their GitHub user id beside their subject. It
-is not read here yet: who may ask, and whom a comment acts for, is
-`github.people` and the repository's own access, as above.
+### Whom a comment acts for
+
+A run a GitHub user asks for acts for one person, or for nobody:
+
+| Order | Read | Acts for |
+|-------|------|----------|
+| 1 | A [linked account](connections.md#accounts-a-person-links): the GitHub user id in the signed event, linked by a person in this workspace | That person, while they are still in the workspace's directory. A link that fails that check acts for nobody, and the map is not read in its place |
+| 2 | The client's people map (`github.people`, `HUMAGEN_GITHUB_PEOPLE`), by login, for a user nobody linked | The person it names |
+| 3 | Neither | Nobody, as an unmapped login always did |
+
+The link is read by user id, so a login renamed after linking still acts
+for the person. When a link and the map name different people, the link
+wins: it is the person's own claim, proved by signing in to GitHub, and the
+map is an administrator's claim about someone else. The server logs each
+disagreement (`the link wins`), so the map can be corrected.
+
+The people map is optional. A deployment that sets one keeps working;
+[retire it](../guides/upgrading.md#reading-linked-accounts) once people
+have linked.
+
+### Telling an asker how to link
+
+Someone who asks on an issue or a pull request without a linked account is
+told once in that conversation, in a reply that mentions them:
+
+```text
+@hubber To have Humagen act as you, link your GitHub account in Humagen under Settings, Connected accounts. You are told this once in each conversation.
+```
+
+The reply names no address, since the console can be private and the reply
+is public. It depends on the link alone, never on the people map, so it
+says nothing about whom anyone maps to: someone the map names and nobody
+linked gets the same reply. It is sent only while
+[GitHub account linking](connections.md#turning-it-on) is configured, and
+only to someone who may ask. The run still starts as it would without the
+reply.
 
 `github.askers` (`HUMAGEN_GITHUB_ASKERS`, comma separated) narrows this to
 the logins it lists:
@@ -150,8 +183,8 @@ mention asks, and can go.
 A review, a review comment and a new issue or pull request are read the same
 way. Every run is filed where the client files it: the project its repository
 is linked to, else the client's [home](clients.md#the-record). It acts for the
-person the client maps the GitHub login to (`github.people`), and for nobody
-when the client maps the login to nobody. A comment addressed to the app on a
+person [the asker is](#whom-a-comment-acts-for): the person who linked their
+GitHub account, else the one `github.people` names, else nobody. A comment addressed to the app on a
 pull request posts no guide, since the guide names the agent that answers; the
 next one that names an agent does.
 
@@ -167,7 +200,7 @@ the pull request's head commit is then:
 | Owner | The agent that answered first. Another agent asked there answers in the same session, with a conversation of its own |
 | Filed in | The project and channel the run is filed in: the repository's linked project, else the client's home |
 | Title | The pull request's or issue's title, else `<owner>/<repo>#<n>` |
-| People | Each person the client maps a login that asked there to, added when they ask |
+| People | Each person an asker there [acts for](#whom-a-comment-acts-for), added when they ask |
 | Visibility | Private to those people |
 
 The key is the one the runtime already keeps the agent's conversation under,
@@ -176,12 +209,13 @@ The console lists it in Sessions and in Recent for each person in it, with
 Where set to GitHub, linked to the pull request or issue.
 
 **Who reads it.** Only the people who asked there read the session in the
-console. A person is found by `github.people` (for the default
-client, `HUMAGEN_GITHUB_PEOPLE`), so map each login whose sessions should
-show in the console. GitHub showed each of them the repository, so the session shows
-them nothing they could not read. Humagen cannot check that anyone else can
-read the repository, so nobody else is added, and a login the client maps to
-nobody adds nobody. A workspace administrator reads it by exception, as any
+console. A person is found by their linked GitHub account, else by
+`github.people` (for the default client, `HUMAGEN_GITHUB_PEOPLE`), so each
+person whose sessions should show in the console links their account. GitHub
+showed each of them the repository, so the session shows them nothing they
+could not read. Humagen cannot check that anyone else can read the
+repository, so nobody else is added, and an asker who acts for nobody adds
+nobody. A workspace administrator reads it by exception, as any
 private session.
 
 **What an answer may use.** The session is on the client's surface, so a
@@ -842,7 +876,7 @@ and what it reads itself, and nothing the model or the pull request wrote:
 
 | Event | When |
 | :--- | :--- |
-| Approve | All of these hold: the agent's `review.approve` is `when_clean` and the repository's settings do not say `approve: never`; the verdict is `approve`; no finding is at or above `review.block_on`; the host read the reviewed commit's checks, found fewer than 1,000, and saige's `ChecksAllow` accepts them: leaving out every check of the app's own (a check run or suite of its app ID or slug, or a status its bot set), whatever its name or run, none is pending or failed (a check suite still running is pending; another app's check run that concluded neutral or skipped neither passes nor fails) and at least one concluded success; the pull request is open, not a draft and still on the reviewed commit, the app did not open it, and both the signed event and GitHub, when the approval is decided, give the author's GitHub user ID, the same one; the app has not approved this commit already, and every change request the app has outstanding is one the host recorded for this agent; and the run was an automatic review, or was asked (by a comment, or by requesting the review) or resumed by a person the client maps (`github.people` or `github.askers`) who is known by user ID, is not the author, and authored, committed or co-authored none of the pull request's commits |
+| Approve | All of these hold: the agent's `review.approve` is `when_clean` and the repository's settings do not say `approve: never`; the verdict is `approve`; no finding is at or above `review.block_on`; the host read the reviewed commit's checks, found fewer than 1,000, and saige's `ChecksAllow` accepts them: leaving out every check of the app's own (a check run or suite of its app ID or slug, or a status its bot set), whatever its name or run, none is pending or failed (a check suite still running is pending; another app's check run that concluded neutral or skipped neither passes nor fails) and at least one concluded success; the pull request is open, not a draft and still on the reviewed commit, the app did not open it, and both the signed event and GitHub, when the approval is decided, give the author's GitHub user ID, the same one; the app has not approved this commit already, and every change request the app has outstanding is one the host recorded for this agent; and the run was an automatic review, or was asked (by a comment, or by requesting the review) or resumed by a person the client acts for (a linked account, `github.people` or `github.askers`) who is known by user ID, is not the author, and authored, committed or co-authored none of the pull request's commits |
 | Request changes | The verdict is `request_changes`, or a finding is at or above `review.block_on` (`error` when the agent sets none) |
 | Comment | Anything else |
 
@@ -881,7 +915,8 @@ account, since GitHub links them by email, and the asker must be none of
 them. A commit GitHub's `web-flow` account committed, a merge or an edit
 made on the web, is read by its author alone. Each `Co-authored-by` trailer
 must name someone the host can tell: an address the client maps a person
-by (`github.people`), a GitHub no-reply address with a user ID, or a
+by (`github.people`, and the asker by the subject of the person who linked
+their user ID), a GitHub no-reply address with a user ID, or a
 login-only no-reply address whose login is a mapped person's current login
 (one from before a rename names no one the host can tell). A trailer with
 no address, or one nobody is known by, refuses the approval, and so does
@@ -987,7 +1022,9 @@ in `[humagen]`. Its body links the verified source issue or PR; issue links use
 
 The requester must have a verified GitHub identity with current repository write
 permission. For console/Slack requests, `github.people` maps their workspace
-subject to a GitHub login; ambiguous mappings deny. An explicit cross-surface
+subject to a GitHub login; ambiguous mappings deny. A linked account is not
+read here: a link keeps the login only for display, and a login can be
+renamed and taken by someone else, so it cannot vouch for write permission. An explicit cross-surface
 repository write grant is also required. Creating a fix PR asks for human approval
 by default. Only explicit allow policies for both `write_files` and
 `external_messages` skip that approval; a deny in either category wins.

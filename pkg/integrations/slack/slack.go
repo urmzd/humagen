@@ -63,6 +63,14 @@ type Config struct {
 	// its status only for them. Nil leaves the decision to the platform
 	// alone.
 	Sender SenderFunc
+	// NotConnected is the reply a refused slash command gets. Empty is the
+	// package's NotConnected.
+	NotConnected string
+	// NotLinked and Ephemeral tell a refused sender of a message or a
+	// mention how to link their account, as a message only they see. Either
+	// nil tells nobody.
+	NotLinked NotLinkedFunc
+	Ephemeral EphemeralAPI
 }
 type Connector struct {
 	*transport.Connector
@@ -72,6 +80,8 @@ type Connector struct {
 	statusSeq map[string]uint64
 	live      live
 	turned    turnAway
+	// notes counts the notes to refused senders still being posted.
+	notes sync.WaitGroup
 }
 
 func New(cfg Config) (*Connector, error) {

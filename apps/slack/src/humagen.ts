@@ -69,6 +69,16 @@ export interface ClientRecord {
   };
 }
 
+/**
+ * A Slack account a person linked to themselves in the workspace, as
+ * `GET /api/clients/{id}/accounts` lists them for the client's team.
+ */
+export interface LinkedAccount {
+  id: string;
+  team?: string;
+  subject: string;
+}
+
 /** A Slack person this app speaks for, as the client that maps them names them. */
 export interface ActAs {
   client: string;
@@ -264,6 +274,8 @@ export interface Humagen {
   ): Promise<{ agents: Revision[]; builtin?: string[]; looks?: Record<string, AgentLook> }>;
   /** One client record, or null when it does not exist for this caller. */
   getClient(id: string, options?: CallOptions): Promise<ClientRecord | null>;
+  /** The Slack accounts people linked in the client's team, at most 200. */
+  linkedAccounts(client: string, options?: CallOptions): Promise<LinkedAccount[]>;
   /** Start a conversation or continue one. The key goes only in the `Idempotency-Key` header. */
   createRun(body: RunRequest, idempotencyKey?: string, options?: CallOptions): Promise<Run>;
   /** A run's record, or null when it does not exist for this caller. */
@@ -501,6 +513,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
  * | getMe | `GET /api/me` |
  * | listAgents | `GET /api/agents` |
  * | getClient | `GET /api/clients/{id}` |
+ * | linkedAccounts | `GET /api/clients/{id}/accounts` |
  * | createRun | `POST /api/runs` with an `Idempotency-Key` header |
  * | getRun | `GET /api/runs/{id}` |
  * | getThread | `GET /api/threads/{id}` |
@@ -689,6 +702,10 @@ export function httpHumagen(cfg: {
         "/api/agents",
       ),
     getClient: (id) => orNull(http<ClientRecord>("GET", `/api/clients/${enc(id)}`)),
+    linkedAccounts: (id) =>
+      http<{ accounts?: LinkedAccount[] }>("GET", `/api/clients/${enc(id)}/accounts`).then(
+        (r) => r.accounts ?? [],
+      ),
     createRun: (body, key) =>
       http<Run>("POST", "/api/runs", body, key ? { "Idempotency-Key": key } : undefined),
     getRun: (id) => orNull(http<Run>("GET", `/api/runs/${enc(id)}`)),

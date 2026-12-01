@@ -16,20 +16,20 @@ import type { ActAs, ClientRecord, Humagen } from "./humagen.ts";
  * Humagen decides who may read. The run is read as the person the app's
  * client maps the Slack user to (`act_as_client`, `act_as_user`), never as
  * the app's own machine, so a person sees a run's usage in Slack only where
- * they may read the run in the console. A Slack user the client maps to
- * nobody is told so, and Humagen is not asked.
+ * they may read the run in the console. A Slack user nobody linked and the
+ * client maps to nobody is told so, and Humagen is not asked.
  */
 
-/** Whether this app can answer Run Details at all: its client names it and maps at least one person. */
+/**
+ * Whether this app can answer Run Details at all: its client is enabled and
+ * names it, so it acts for the people its client maps and the people who
+ * linked their Slack account in its team.
+ */
 export function offersRunDetails(
   client: ClientRecord | null | undefined,
   subject: string,
 ): boolean {
-  return (
-    !!client?.enabled &&
-    client.slack?.machine === subject &&
-    Object.keys(client.slack?.people ?? {}).length > 0
-  );
+  return !!client?.enabled && client.slack?.machine === subject;
 }
 
 export interface DetailsReply {

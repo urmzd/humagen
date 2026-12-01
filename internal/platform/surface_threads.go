@@ -163,7 +163,7 @@ func (p *Platform) surfaceText(tenant string, c clients.Client, ref SurfaceRef, 
 		return who.Handle, err == nil && who.Handle != ""
 	}}
 	if c.Slack != nil {
-		cx.People = c.Slack.People
+		cx.People, cx.PersonOf = c.Slack.People, p.slackPeopleOf(c)
 	}
 	cx.Deferred = p.ownAppBots(tenant, c)
 	out, refused := slackText(text, cx)

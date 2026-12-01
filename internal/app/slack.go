@@ -120,17 +120,21 @@ func slackMachine(mode string, s spec.Slack) string {
 	return s.Machine
 }
 
-// applySlackClients keeps, for each Slack app the Platform documents turn on
-// and map people for, the client record that makes it act for them, and
-// returns each workspace's record id. A workspace whose file maps nobody gets
-// no record, and one an earlier start kept loses its machine and its people.
-// A record that cannot be kept because another client holds its id is said
-// and left out: that app acts for nobody.
+// applySlackClients keeps, for each Slack app the Platform documents turn on,
+// the client record that makes it act for people, and returns each
+// workspace's record id. The app acts for the people who linked their Slack
+// account in its team, and for those the file maps, so a record is kept
+// when the file maps people, or names the team and the credential's subject
+// is known (the server's under tailscale, else the file's machine). A
+// workspace with neither gets no record, and one an earlier start kept
+// loses its machine and its people. A record that cannot be kept because
+// another client holds its id is said and left out: that app acts for
+// nobody.
 func applySlackClients(ctx context.Context, p *platform.Platform, cfg spec.Config, mode string, log *slog.Logger) (map[string]string, error) {
 	kept := map[string]string{}
 	for _, doc := range cfg.Platforms {
 		tenant := doc.Metadata.Name
-		if s := doc.Spec.Surfaces.Slack; s != nil && s.Enabled && len(s.People) > 0 {
+		if s := doc.Spec.Surfaces.Slack; s != nil && s.Enabled && (len(s.People) > 0 || spec.SlackTeamID(s.Team) && slackMachine(mode, *s) != "") {
 			c, err := p.ApplySlackApp(ctx, tenant, "file", platform.SlackApp{Team: s.Team, Machine: slackMachine(mode, *s), People: s.People})
 			switch {
 			case errors.Is(err, clients.ErrExists):

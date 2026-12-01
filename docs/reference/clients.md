@@ -88,20 +88,31 @@ so a Slack run reads GitHub only through a GitHub client that lists its agent.
 A Slack app built on the API (`apps/slack`) signs in as a machine. To ask for
 a run or answer a question as the Slack person who clicked, it sends
 `act_as: {"client": "<id>", "user": "<Slack user id>"}`. That is honoured only
-when the client:
+when the client is enabled and:
 
 | Field | Meaning |
 |-------|---------|
 | `slack.machine` | The subject of the credential the app signs in with. No other credential may act for the client's people. |
-| `slack.people` | Slack user ids in the client's team, each mapped to the principal it is in this workspace, by subject. At most 500. |
+| `slack.people` | Optional. Slack user ids in the client's team, each mapped to the principal it is in this workspace, by subject. At most 500. Read only for a Slack user nobody linked |
 
-For the app a server starts itself, both come from the Platform document
-(`surfaces.slack.people` and `machine`, see
+The person a Slack user is comes from a
+[linked account](connections.md#accounts-a-person-links) first: the person
+who linked that Slack user in the client's team, while an enabled Slack
+client serves the team and the person is still in the workspace's directory.
+A link that fails a check is nobody, and the map is not read in its place.
+Only a Slack user nobody linked is read from `slack.people`. When a link and
+the map name different people, the link wins: it is the person's own claim,
+proved by Sign in with Slack, and the map is an administrator's claim about
+someone else. The server logs each disagreement. On this page, "the people a
+client maps" means both.
+
+For the app a server starts itself, the machine and the map come from the
+Platform document (`surfaces.slack.people` and `machine`, see
 [the spec](spec.md#whom-the-slack-app-acts-for)), and the server tells the app
 which client it is.
 
-Anyone the map does not name is refused with 403, and the app does not ask on
-their behalf. To ask for a run or to answer, the person's own grant must include `runs:write`. A Slack click
+Anyone nobody linked and the map does not name is refused with 403, and the
+app does not ask on their behalf. To ask for a run or to answer, the person's own grant must include `runs:write`. A Slack click
 carries no groups, so someone who holds a role only through a group (`grant
 operator to group "..."`) holds nothing here and cannot ask or answer from Slack:
 grant them by `subject` too, or they use the console. A disabled client maps nobody. The mapped principal's roles, for
@@ -118,8 +129,9 @@ A run asked for this way also acts for the person: a tool that acts as each
 person (`credential_scope: person`, see [the spec](spec.md#tools-that-act-as-you))
 reaches its service with that person's own credential, and the app's own runs,
 asked as itself, act for nobody and get no such tools. A Slack connector's run
-acts for the one person the team's enabled Slack clients map its Slack user
-to; a user two clients map to different people acts for nobody.
+acts for the person who linked its Slack user in the team, else the one
+person the team's enabled Slack clients map the user to; a user nobody linked
+and two clients map to different people acts for nobody.
 
 The same credential, and no other, records where the app posted an inbox
 message: `PUT /api/inbox/{id}/deliveries/{client}` with `{channel, ts}`. The
@@ -132,10 +144,11 @@ from its receipts each time its event stream opens (see [Slack](slack.md)).
 For anyone else the answer is 404.
 
 The trust model: the credential named as `machine` holds the vote of every
-person mapped here and can raise runs as them, and so use the tools that act as
-them with their credentials. The platform cannot check which Slack user really
-clicked; it trusts the app. Treat that credential like the mapped people's own
-sign-ins. See [security](../architecture/security.md#rules-the-code-holds).
+person mapped here, and of every person who linked their Slack account in
+the client's team, and can raise runs as them, and so use the tools that act
+as them with their credentials. The platform cannot check which Slack user
+really clicked; it trusts the app. Treat that credential like those people's
+own sign-ins. See [security](../architecture/security.md#rules-the-code-holds).
 
 ## Routing a request to a client
 
@@ -452,12 +465,15 @@ the workspace's, keyed by the surface's own user id, and holds no credential.
 `GET /api/clients/{id}/accounts` (`clients:read`) lists who linked an account
 on a client's surface, and a Slack client lists its own team's.
 `DELETE /api/clients/{id}/accounts/{account}` (`clients:write`, audited)
-removes one, by the surface's user id. A link does not change whom a client
-acts for: its people map does.
+removes one, by the surface's user id. A link decides whom a client acts for
+before the client's people map does (above, and
+[GitHub](github.md#whom-a-comment-acts-for)). Removing a link is how an
+administrator stops someone who left from acting through a surface.
 
 GitHub installations may set `github.people`, a bounded exact GitHub-login to
-workspace-subject map. Only that verified installation's map applies. Bot,
-unmapped and disabled-installation actors act for nobody. A mapping does not
+workspace-subject map, read only for a GitHub user nobody linked. Only that
+verified installation's map applies. Bot, unlinked and unmapped, and
+disabled-installation actors act for nobody. A mapping does not
 grant membership or permissions; current project and policy checks still apply.
 Like a Slack client's `slack.people`, each subject a GitHub client maps is
 recorded in the workspace's people (source `github`) when the client is saved,

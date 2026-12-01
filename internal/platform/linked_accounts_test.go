@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,9 @@ type fakeSurfaces struct {
 	githubUser, slackUser string
 	// bearer is the token the last identity request carried.
 	bearer string
+	// revoked is each revocation asked for: how it was authorized, and the
+	// token it names.
+	revoked []string
 }
 
 func (f *fakeSurfaces) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -47,6 +51,14 @@ func (f *fakeSurfaces) RoundTrip(r *http.Request) (*http.Response, error) {
 			return answer(500, `{}`)
 		}
 		return answer(200, f.githubUser)
+	case "api.github.com/applications/app-client/token":
+		user, pass, _ := r.BasicAuth()
+		body, _ := io.ReadAll(r.Body)
+		f.revoked = append(f.revoked, r.Method+" "+user+":"+pass+" "+string(body))
+		return answer(204, ``)
+	case "slack.com/api/auth.revoke":
+		f.revoked = append(f.revoked, r.Method+" "+r.Header.Get("Authorization"))
+		return answer(200, `{"ok":true,"revoked":true}`)
 	case "slack.com/api/openid.connect.userInfo":
 		f.bearer = r.Header.Get("Authorization")
 		if f.slackUser == "" {
@@ -62,7 +74,7 @@ const (
 	slackAna = `{"ok":true,"sub":"U0ANA","https://slack.com/user_id":"U0ANA","https://slack.com/team_id":"T0TEAM","name":"Ana","picture":"https://avatars.slack-edge.com/ana.png"}`
 )
 
-func linkFixture(t *testing.T) (*Platform, *fakeSurfaces) {
+func linkFixture(t *testing.T, opts ...func(*Config)) (*Platform, *fakeSurfaces) {
 	t.Helper()
 	fake := &fakeSurfaces{githubUser: octocat, slackUser: slackAna}
 	var providers []connectionauth.Provider
@@ -71,7 +83,11 @@ func linkFixture(t *testing.T) (*Platform, *fakeSurfaces) {
 		p.ClientID, p.ClientSecret = "app-client", "app-secret"
 		providers = append(providers, p)
 	}
-	p, err := New(Config{Workspace: t.TempDir(), ConnectionAuth: &connectionauth.Config{Key: []byte(strings.Repeat("k", 32)), RedirectURL: "https://humagen.test/connections/callback", Providers: providers, HTTP: &http.Client{Transport: fake}}})
+	cfg := Config{Workspace: t.TempDir(), ConnectionAuth: &connectionauth.Config{Key: []byte(strings.Repeat("k", 32)), RedirectURL: "https://humagen.test/connections/callback", Providers: providers, HTTP: &http.Client{Transport: fake}}}
+	for _, o := range opts {
+		o(&cfg)
+	}
+	p, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,31 +305,31 @@ func TestAccountLinkRefusesMachinesAndSharedScope(t *testing.T) {
 	}
 }
 
-// Linking records who a person is on a surface and nothing else: whom a
-// client's connector acts for is still its people map alone, with or without
-// a link.
-func TestALinkedAccountLeavesWhoASurfaceUserIsUnchanged(t *testing.T) {
+// A link decides whom a surface user acts for: before it, the client's
+// people map alone; after it, the person who linked, on GitHub by user id
+// and on Slack in the client's team, while a user nobody linked keeps what
+// the map says. This replaced the test that pinned links as changing
+// nothing (TestALinkedAccountLeavesWhoASurfaceUserIsUnchanged).
+func TestALinkedAccountDecidesWhoASurfaceUserIs(t *testing.T) {
 	p, _ := linkFixture(t)
 	gh := clients.Client{ID: "github", Tenant: "t", Surface: clients.GitHub, Enabled: true, GitHub: &clients.GitHubOptions{People: map[string]string{"hubot": "from-map"}}}
 	sl, err := p.Clients.Create("t", clients.Client{ID: "slack", Name: "Slack", Surface: clients.Slack, Enabled: true, Identity: clients.Identity{Team: "T0TEAM"}, Slack: &clients.SlackOptions{Machine: "m", People: map[string]string{"U0BOB": "from-map"}}}, clients.DefaultCaps(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	tag := func(id string) event.Envelope { return wire.NewEvent(wire.Raise{Actor: event.Actor{ID: id}}) }
 	type answer struct {
 		octocat, hubot, ana, bob string
 		sender, acts             bool
 	}
 	read := func() answer {
-		_, acts := sl.ActsFor("m", "U0ANA")
+		_, acts := p.actsFor(sl, "m", "U0ANA")
 		return answer{
-			octocat: p.surfacePerson(gh, tag("octocat")), hubot: p.surfacePerson(gh, tag("hubot")),
-			ana: p.surfacePerson(sl, tag("U0ANA")), bob: p.surfacePerson(sl, tag("U0BOB")),
+			octocat: p.surfacePerson(gh, githubTag("octocat", 42)), hubot: p.surfacePerson(gh, githubTag("hubot", 7)),
+			ana: p.surfacePerson(sl, slackTag("U0ANA")), bob: p.surfacePerson(sl, slackTag("U0BOB")),
 			sender: p.slackSender(sl, "T0TEAM", "U0ANA"), acts: acts,
 		}
 	}
-	before := read()
-	if before != (answer{hubot: "from-map", bob: "from-map"}) {
+	if before := read(); before != (answer{hubot: "from-map", bob: "from-map"}) {
 		t.Fatalf("before linking: %+v", before)
 	}
 	ana := person("t", "ana")
@@ -323,9 +339,25 @@ func TestALinkedAccountLeavesWhoASurfaceUserIsUnchanged(t *testing.T) {
 	if err := p.CompleteAccount(t.Context(), ana, SlackAccount, beginLink(t, p, ana, SlackAccount), "code", browser(ana)); err != nil {
 		t.Fatal(err)
 	}
-	if after := read(); after != before {
-		t.Fatalf("linking changed who a surface user is: %+v, was %+v", after, before)
+	want := answer{octocat: "ana", hubot: "from-map", ana: "ana", bob: "from-map", sender: true, acts: true}
+	if after := read(); after != want {
+		t.Fatalf("after linking: %+v, want %+v", after, want)
 	}
+}
+
+// githubTag is a mention as the GitHub connector raises it: by a login,
+// with the sender's login and user id.
+func githubTag(login string, id int64) event.Envelope {
+	tag := wire.NewEvent(wire.Raise{Actor: event.Actor{ID: login}})
+	wire.SetMeta(&tag, metaGitHubSender, login)
+	if id > 0 {
+		wire.SetMeta(&tag, wire.MetaGitHubSenderID, strconv.FormatInt(id, 10))
+	}
+	return tag
+}
+
+func slackTag(user string) event.Envelope {
+	return wire.NewEvent(wire.Raise{Actor: event.Actor{ID: user}})
 }
 
 // An account link begins and ends only in the person's own browser: an agent's
@@ -445,5 +477,26 @@ func TestASlackNameIsCutBetweenCharacters(t *testing.T) {
 	}
 	if _, err := accounts.Open(nil).Link("t", accounts.Account{Surface: accounts.Slack, ID: a.ID, Team: a.Team, Login: a.Login, Subject: "ana"}); err != nil {
 		t.Fatalf("the cut name is not kept: %v", err)
+	}
+}
+
+// The identity token is revoked at the surface after its one read: GitHub's
+// as the app, Slack's with the token itself.
+func TestTheIdentityTokenIsRevokedAfterItsRead(t *testing.T) {
+	p, fake := linkFixture(t)
+	ana := person("t", "ana")
+	if _, err := p.Clients.Create("t", clients.Client{ID: "slack", Name: "Slack", Surface: clients.Slack, Enabled: true, Identity: clients.Identity{Team: "T0TEAM"}, Slack: &clients.SlackOptions{Machine: "m"}}, clients.DefaultCaps(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{GitHubAccount, SlackAccount} {
+		if err := p.CompleteAccount(t.Context(), ana, name, beginLink(t, p, ana, name), "code", browser(ana)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	want := []string{`DELETE app-client:app-secret {"access_token":"gh-user-token"}`, "POST Bearer slack-user-token"}
+	if strings.Join(fake.revoked, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("revoked %q, want %q", fake.revoked, want)
 	}
 }

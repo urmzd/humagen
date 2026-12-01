@@ -63,7 +63,7 @@ func (p *Platform) reviewGrant(ctx context.Context, c clients.Client, v transpor
 	authorID, _ := strconv.ParseInt(wire.Meta(tag)[wire.MetaGitHubAuthorID], 10, 64)
 	grant := github.ReviewGrant{Policy: policy, Trusted: trusted, Asker: asker, AskerID: askerID, Author: wire.SurfaceOf(tag).GitHubAuthor, AuthorID: authorID}
 	if asker != "" {
-		grant.People = current.GitHub.People
+		grant.People = p.reviewPeople(current, asker, askerID)
 	}
 	return grant, nil
 }
@@ -124,7 +124,7 @@ func (p *Platform) trustedReviewRun(c clients.Client, run runs.Run, repo string,
 		if state.ResumedBy == "" {
 			return true, "", 0
 		}
-		return mappedAsker(c, state.ResumedBy), state.ResumedBy, state.ResumedByID
+		return p.mappedAsker(c, state.ResumedBy, state.ResumedByID), state.ResumedBy, state.ResumedByID
 	}
 	login := strings.TrimSpace(run.Actor.ID)
 	if b, requested := tag.Data.(event.GitHubReviewRequested); requested && login == "" {
@@ -138,18 +138,41 @@ func (p *Platform) trustedReviewRun(c clients.Client, run runs.Run, repo string,
 	if sender := wire.Meta(tag)[metaGitHubSender]; strings.EqualFold(sender, login) {
 		id, _ = strconv.ParseInt(wire.Meta(tag)[wire.MetaGitHubSenderID], 10, 64)
 	}
-	return mappedAsker(c, login), login, id
+	return p.mappedAsker(c, login, id), login, id
 }
 
 // metaGitHubSender is the trigger key saige writes a GitHub event's sender
 // under.
 const metaGitHubSender = "github_sender"
 
-// mappedAsker reports whether login is a person the client maps: one in
-// its people, or one of its askers.
-func mappedAsker(c clients.Client, login string) bool {
+// mappedAsker reports whether login is a person the client acts for, as
+// githubPerson reads their GitHub user id (id) and login, or one of its
+// askers.
+func (p *Platform) mappedAsker(c clients.Client, login string, id int64) bool {
 	if c.GitHub == nil || login == "" {
 		return false
 	}
-	return c.GitHub.People[login] != "" || slices.ContainsFunc(c.GitHub.Askers, func(a string) bool { return strings.EqualFold(a, login) })
+	return p.githubPerson(c, login, id) != "" || slices.ContainsFunc(c.GitHub.Askers, func(a string) bool { return strings.EqualFold(a, login) })
+}
+
+// reviewPeople are the logins a review's co-authors are read against, each
+// with the address it maps them by: the client's people map, and the asker
+// by the person who linked their GitHub user id, when one did.
+func (p *Platform) reviewPeople(c clients.Client, asker string, id int64) map[string]string {
+	if c.GitHub == nil {
+		return nil
+	}
+	linked := ""
+	if id > 0 {
+		linked = p.githubLinkedPerson(c.Tenant, id)
+	}
+	if linked == "" {
+		return c.GitHub.People
+	}
+	out := make(map[string]string, len(c.GitHub.People)+1)
+	for login, who := range c.GitHub.People {
+		out[login] = who
+	}
+	out[asker] = linked
+	return out
 }

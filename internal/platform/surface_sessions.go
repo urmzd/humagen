@@ -104,7 +104,7 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 		}
 		// Who may post is checked before the root's people or audience
 		// change, so a message that is not taken keeps nothing.
-		if err := p.mayKeepFor(who, in.ActAs, th, postNeed(post), !adopted && vis == threads.Private && reportsMember(c, ref.Audience, person)); err != nil {
+		if err := p.mayKeepFor(who, in.ActAs, th, postNeed(post), !adopted && vis == threads.Private && p.reportsMember(c, ref.Audience, person)); err != nil {
 			return SessionView{}, false, err
 		}
 		if !adopted && vis == threads.Private && ref.Audience != nil && len(ref.Audience.Members) > 0 {
@@ -181,7 +181,7 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 	if !started {
 		// Another message started the root first: who may post is checked
 		// before its audience is kept, as above.
-		if err := p.mayKeepFor(who, in.ActAs, th, postNeed(post), !threads.Adopted(th) && vis == threads.Private && reportsMember(c, ref.Audience, person)); err != nil {
+		if err := p.mayKeepFor(who, in.ActAs, th, postNeed(post), !threads.Adopted(th) && vis == threads.Private && p.reportsMember(c, ref.Audience, person)); err != nil {
 			return SessionView{}, false, err
 		}
 	}
@@ -408,7 +408,7 @@ func (p *Platform) audienceOf(c clients.Client, ref SurfaceRef, person auth.Prin
 			machine = c.Slack.Machine
 		}
 		for _, u := range members {
-			s, ok := c.ActsFor(machine, u)
+			s, ok := p.actsFor(c, machine, u)
 			if !ok || s == "" {
 				aud.Unmapped++ // reads nothing here, and the knowledge gate fails closed on it
 				continue
@@ -455,13 +455,13 @@ func (p *Platform) keepAudience(tenant string, th threads.Thread, people []threa
 // reportsMember says whether a private channel's or a group direct
 // message's members, as the client reports them, include person. The person
 // a message is posted for is not one by posting it.
-func reportsMember(c clients.Client, a *SurfaceAudience, person auth.Principal) bool {
+func (p *Platform) reportsMember(c clients.Client, a *SurfaceAudience, person auth.Principal) bool {
 	if a == nil || (a.Type != ChannelPrivate && a.Type != ChannelGroupDM) || c.Slack == nil {
 		return false
 	}
 	self := humanSubject(person)
 	return slices.ContainsFunc(a.Members, func(u string) bool {
-		s, ok := c.ActsFor(c.Slack.Machine, u)
+		s, ok := p.actsFor(c, c.Slack.Machine, u)
 		return ok && s != "" && s == self
 	})
 }

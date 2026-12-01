@@ -1,6 +1,7 @@
 package slack
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -17,9 +18,32 @@ import (
 // platform decides again when it stamps what the connector raised.
 type SenderFunc func(team, user string) bool
 
-// NotConnected is the one reply a sender the client does not map gets, to a
-// slash command only.
+// NotConnected is the reply a sender the client does not map gets to a
+// slash command, when the host gives no text of its own
+// (Config.NotConnected).
 const NotConnected = "Your Slack account is not connected to Humagen, so nothing was started. Ask a workspace admin to connect your account."
+
+// NotLinkedFunc decides whether a sender the client acts for nobody is told
+// how to link their account, in a conversation (a channel, and the thread
+// in it, if any), and with what text. It is asked at most once for each
+// delivery the connector refuses; tell is false to say nothing.
+type NotLinkedFunc func(team, user, channel, thread string) (text string, tell bool)
+
+// Ephemeral is a message only one person in a channel sees.
+type Ephemeral struct {
+	Channel, User string
+	// ThreadTS puts it in a thread. Empty shows it in the channel.
+	ThreadTS string
+	Text     string
+}
+
+// EphemeralAPI posts a message only one person sees (chat.postEphemeral).
+type EphemeralAPI interface {
+	PostEphemeral(ctx context.Context, m Ephemeral) error
+}
+
+// notLinkedTimeout bounds posting one note to a sender.
+const notLinkedTimeout = 30 * time.Second
 
 // A sender the client does not map is told at most once in turnAwayEvery,
 // and at most turnAwayPerMinute senders are told in a minute.
@@ -36,6 +60,10 @@ type sender struct {
 	// noTeam says the delivery named the sender's team with something that
 	// is not a string, so they belong to none.
 	noTeam bool
+	// channel and thread are where a message or a mention was written: the
+	// channel, and the thread it replies in, if any. Empty for a command
+	// and an interactive payload.
+	channel, thread string
 }
 
 // requestSender reads who a verified delivery asks as: a slash command's
@@ -139,7 +167,7 @@ func (c *Connector) requestSender(path string, body []byte) (sender, bool, error
 	if !ok || !also {
 		return sender{user: ev.User, noTeam: true}, true, nil
 	}
-	return sender{team: first(userTeam, eventTeam, env.Team), user: ev.User}, true, nil
+	return sender{team: first(userTeam, eventTeam, env.Team), user: ev.User, channel: ev.Channel, thread: ev.ThreadTS}, true, nil
 }
 
 // errUnread is requestSender's answer for a delivery it cannot make out.
@@ -236,10 +264,38 @@ func (c *Connector) refuse(w http.ResponseWriter, who sender) bool {
 		now = c.cfg.Clock()
 	}
 	if who.command && c.turned.allow(who.team+"/"+who.user, now) {
+		text := c.cfg.NotConnected
+		if text == "" {
+			text = NotConnected
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"response_type": "ephemeral", "text": NotConnected})
+		_ = json.NewEncoder(w).Encode(map[string]string{"response_type": "ephemeral", "text": text})
 		return true
+	}
+	if !who.command && who.channel != "" && !who.noTeam && c.cfg.NotLinked != nil && c.cfg.Ephemeral != nil &&
+		c.turned.allow(who.team+"/"+who.user+"/"+who.channel+"/"+who.thread, now) {
+		if text, tell := c.cfg.NotLinked(who.team, who.user, who.channel, who.thread); tell && text != "" {
+			c.tellNotLinked(Ephemeral{Channel: who.channel, User: who.user, ThreadTS: who.thread, Text: text})
+		}
 	}
 	w.WriteHeader(http.StatusOK)
 	return true
 }
+
+// tellNotLinked posts a sender's note beside the delivery, which never waits
+// on it. A note that cannot be posted is logged and dropped.
+func (c *Connector) tellNotLinked(m Ephemeral) {
+	c.notes.Add(1)
+	go func() {
+		defer c.notes.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), notLinkedTimeout)
+		defer cancel()
+		if err := c.cfg.Ephemeral.PostEphemeral(ctx, m); err != nil && c.cfg.Log != nil {
+			c.cfg.Log.Warn("slack: a sender could not be told how to link their account", "channel", m.Channel, "error", err)
+		}
+	}()
+}
+
+// WaitNotes waits for the notes the connector is posting to senders. Tests
+// use it; nothing else needs to.
+func (c *Connector) WaitNotes() { c.notes.Wait() }

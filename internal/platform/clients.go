@@ -513,6 +513,23 @@ func (p *Platform) dial(c clients.Client, secrets resolved) (*seat, error) {
 		}
 		cfg.Feedback, cfg.ObserveDelivery = p.feedbackFor(c), p.deliveredFor(c)
 		cfg.Sender = func(team, user string) bool { return p.slackSender(c, team, user) }
+		// Someone refused is told how to link their Slack account, once in
+		// each conversation, while linking is configured (link_prompts.go).
+		cfg.NotConnected = p.slackNotConnected(c)
+		cfg.NotLinked = func(team, user, channel, thread string) (string, bool) {
+			return p.slackNotLinked(c, team, user, channel, thread)
+		}
+		// An API the embedding program supplied posts them only when it
+		// can itself.
+		if e, ok := api.(slack.EphemeralAPI); ok {
+			cfg.Ephemeral = e
+		} else if p.cfg.SlackAPI != nil {
+			cfg.Ephemeral = nil
+		} else if tokenSource != nil {
+			cfg.Ephemeral = slack.NewHTTPEphemeral("", guarded(p.slackOAuthClient(c, tokenSource), guard, slack.Classifier{}))
+		} else {
+			cfg.Ephemeral = slack.NewHTTPEphemeral(secrets.token, guarded(p.clientHTTP(), guard, slack.Classifier{}))
+		}
 		cfg.ContinueThread = func(team, channel, thread string) bool {
 			return p.continueSurface(c, address.Address{Connector: "slack", Workspace: team, Path: []string{channel}}.WithParam("thread", thread))
 		}
@@ -619,7 +636,7 @@ func (p *Platform) dial(c clients.Client, secrets resolved) (*seat, error) {
 		if err != nil {
 			return nil, refused(err)
 		}
-		st := &seat{client: c, peer: peer, verifier: cfg.Verifier, guard: guard, installed: installed}
+		st := &seat{client: c, peer: peer, verifier: cfg.Verifier, guard: guard, installed: installed, commenter: api}
 		if files, ok := api.(github.FileAPI); ok {
 			st.files = files
 		}

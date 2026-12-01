@@ -26,28 +26,36 @@ or where nothing may listen on a public address. Do not point both at the same
 Slack app: both would answer.
 
 The app acts for a person only as a client whose `slack.machine` is its
-credential and whose `slack.people` maps them. An app the server starts
-(`surfaces.slack`) gets that client from the Platform document: `people`, and
-under a sign-in other than `tailscale` also `machine`, make the server keep
-the record `slack-app-<team>` and start the app with `HUMAGEN_CLIENT` naming
-it. With no `people` there is no record and no `HUMAGEN_CLIENT`, and the app
-answers nobody. That record has no bot token, so files attached in Slack are
+credential, for a person who linked their Slack account in its team or whom
+its `slack.people` maps. On this page, "a person the client maps" means
+either. An app the server starts (`surfaces.slack`) gets that client from the
+Platform document: its `team` under `tailscale` sign-in, or `machine` under
+any other (with `people` or without), makes the server keep the record
+`slack-app-<team>` and start the app with `HUMAGEN_CLIENT` naming it. With
+neither there is no record and no `HUMAGEN_CLIENT`, and the app answers
+nobody. That record has no bot token, so files attached in Slack are
 not read through it. See
 [the spec](spec.md#whom-the-slack-app-acts-for).
 
 ## Who can start a run
 
-Only a Slack person the app's client maps. Anyone who can message the app can
-reach it: a new member of the workspace, a guest, or someone from another
-company in a Slack Connect channel. So the app refuses everyone else, and so
-does the server.
+Only a Slack person who linked their Slack account in the app's team, or
+whom the app's client maps. Anyone who can message the app can reach it: a
+new member of the workspace, a guest, or someone from another company in a
+Slack Connect channel. So the app refuses everyone else, and so does the
+server.
 
-A person may also [link their Slack account](connections.md#accounts-a-person-links)
-in the console. A link records their Slack user and team ids beside their
-subject. It is not read here yet: a linked person the client does not map
-starts nothing.
+A person [links their Slack account](connections.md#accounts-a-person-links)
+in the console, under Settings, Connected accounts. The link names their
+Slack user and team ids, and it comes first: a Slack user acts for the
+person who linked them, else for the person the client's `slack.people`
+names, else for nobody. When a link and a map name different people, the
+link wins and the server logs it. A link acts only while an enabled Slack
+client of the workspace serves its team and its person is still in the
+workspace's directory; a link that fails either check acts for nobody, and
+the map is not read in its place.
 
-| Entry | A mapped person | Anyone else |
+| Entry | A linked or mapped person | Anyone else |
 |---|---|---|
 | A direct message, a mention in any channel, a reply that mentions the app | Asks as themselves (`act_as`) | Told privately, nothing posted or run |
 | A reply that mentions nobody, in a session the app listens to | Offered to the agent as theirs | Dropped, and not answered |
@@ -55,24 +63,30 @@ starts nothing.
 | A button: Approve, Retry, Resume, Stop, an answer, a mode, a move, a rating | Acts as themselves | Told privately, nothing read or done |
 | **Ask agent about this** on someone else's message | Asked for nobody, at their asking (`asked_by`) | Told privately |
 
-A person is mapped when the client the app is (`HUMAGEN_CLIENT`) names the
-app's credential as its `slack.machine` and its `slack.people` maps their
-Slack user id. A delivery that names another team for the sender (Slack
-Connect) is nobody, whatever the map says. An app with no client answers
+The app acts for a person when the client it is (`HUMAGEN_CLIENT`) names the
+app's credential as its `slack.machine`, and the person linked their Slack
+user in the client's team or its `slack.people` maps their Slack user id. The
+app reads the team's links from `GET /api/clients/{id}/accounts` (at most
+200, read again every 30 seconds), and the server decides again on every
+call. A delivery that names another team for the sender (Slack Connect) is
+nobody, whatever a link or the map says. An app with no client answers
 nobody. There is no setting that opens the app to everyone.
 
-The reply says the person's Slack account is not connected and to ask a
-workspace admin to connect it. It is ephemeral where the person wrote, the
-command's own reply for a command, and a direct message from the app where
-there is no channel (the Home tab, a global shortcut). One person is told at
-most once in ten minutes, and the app tells at most twenty people a minute,
-so the reply cannot be used to flood a channel or Slack's rate limits.
+The reply says the person's Slack account is not linked and to link it under
+Settings, Connected accounts, with the console's address when the app knows
+it (`HUMAGEN_PUBLIC_URL`). Slack is a private workspace, so the address is
+shown. It is ephemeral where the person wrote, the command's own reply for a
+command, and a direct message from the app where there is no channel (the
+Home tab, a global shortcut). One person is told at most once in ten
+minutes, and the app tells at most twenty people a minute, so the reply
+cannot be used to flood a channel or Slack's rate limits.
 
 The server holds the app's credential to the same rule, whatever the app
 sends, so an old or forged app starts nothing either. `POST /api/runs` from a
 credential a Slack client names as its `slack.machine` (or the `slack-app:`
 credential the server makes) needs `act_as` or `asked_by` naming a person the
-client maps who holds `runs:write`; without one it answers 403. A run at a
+client acts for (linked or mapped) who holds `runs:write`; without one it
+answers 403. A run at a
 person's asking acts for nobody and records them as `requested_by`. The same
 credential makes no call (`POST /api/runs/{id}/calls`), runs no assignment
 (`POST /api/assignments/{id}/run`), tests no skill and asks no failed turn
@@ -82,22 +96,38 @@ again through the inbox. A stop that names no Slack user stops nothing. Runs the
 ### Who can start and stop a run on the webhook connector
 
 The webhook connector follows the same rule: it starts and continues runs
-only for a person the client's team maps, writing from the client's own
-Slack team.
+only for a person who linked their Slack account in the client's team, or
+whom the client's team maps, writing from the client's own Slack team.
 
-| Entry | A mapped person | Anyone else |
+| Entry | A linked or mapped person | Anyone else |
 |---|---|---|
-| A mention, a direct message, a message with a file | Starts a run that acts for them | Acknowledged to Slack, nothing read further, posted or run |
-| A reply in a thread the client answered in | Continues with the agent that answered | Acknowledged, nothing run |
-| A slash command (`/connectors/slack/commands`) | Starts a run that acts for them | Told privately that their Slack account is not connected, nothing run |
+| A mention, a direct message, a message with a file | Starts a run that acts for them | Acknowledged to Slack, nothing read further or run. While Slack account linking is configured, someone from the client's team whom nobody linked is told how to link, once in each conversation (below) |
+| A reply in a thread the client answered in | Continues with the agent that answered | Acknowledged, nothing run, told as above |
+| A slash command (`/connectors/slack/commands`) | Starts a run that acts for them | Told privately that their Slack account is not linked and how to link it (while linking is configured; else that it is not connected), nothing run |
 | A button or shortcut, where a program serves the connector's interactivity path (`humagen serve` does not) | Read as before (the connector acts on none today) | Acknowledged, not read |
 | The stop button, or a raised-hand reaction on an answer | Stops the run | Stops the run only if they asked for it |
 
-A person is mapped when an enabled Slack client of the workspace serving
-the client's team maps their Slack user id in `slack.people` (see
+A person is linked when they linked their Slack user in the client's team
+and the link passes its checks (above). Otherwise a person is mapped when an
+enabled Slack client of the workspace serving the client's team maps their
+Slack user id in `slack.people` (see
 [clients](clients.md#people-a-slack-app-answers-for)); the map may be on
 another client of the same team than the one the message reached. A user two
-clients map to different people is nobody. The sender's team is the one
+clients map to different people, and nobody linked, is nobody.
+
+The note to someone nobody linked is a message only they see
+(`chat.postEphemeral`), in the channel and the thread they wrote in, with
+the console's address when the server has one (`server.public_url`):
+
+```text
+Your Slack account is not linked to Humagen, so nothing was started. Link it in Humagen under <https://humagen.example.com/settings/connections|Connected accounts>, then ask again.
+```
+
+A conversation is a thread, or a channel or direct message for a message
+outside a thread. Whether they were told is kept in the store every process
+shares, so they are told once in it, whichever process takes the message.
+At most twenty people a minute are told by one connector. Someone a map
+names but nobody linked is never refused, so is never told. The sender's team is the one
 Slack names for them (`user_team`, then the event's `team`, then the
 delivery's `team_id`; for a command its `team_id`; for a button the user's
 `team_id`, then the payload's team), and it must be the client's `identity.team`: a mapped user id
@@ -189,7 +219,7 @@ A bridged outcome carries no steps, so it shows none of this.
 
 **Run details.** A turn never shows tokens or cost, since a whole channel reads
 it. A finished, failed or stopped turn offers **Run Details** instead, when the
-app's client names the app as its `slack.machine` and maps at least one person.
+app's client is enabled and names the app as its `slack.machine`.
 A click answers the person who clicked, alone, in an ephemeral message in the
 thread:
 

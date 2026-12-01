@@ -14,9 +14,10 @@ import (
 )
 
 // The directory of people: who is in the workspace, by name and handle. It is
-// recorded from three places, and nothing here decides who anyone is or what
-// they may do: a person signing in, a client mapping a Slack person to a
-// subject, and the policy granting a subject a role.
+// recorded from four places, and nothing here decides who anyone is or what
+// they may do: a person signing in, a person linking their GitHub or Slack
+// account (seeLinked), a client mapping a Slack person or a GitHub login to
+// a subject, and the policy granting a subject a role.
 
 // ErrNameTaken reports an agent named like a person's handle or a reserved
 // word, which tagging could not tell apart.

@@ -15,6 +15,7 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/connectionauth"
+	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/personctx"
 )
 
@@ -25,11 +26,13 @@ import (
 // and spent once. An agent's tool or an MCP client is refused. The callback
 // asks the surface who signed in (GitHub's GET /user, Slack's OpenID Connect
 // userInfo) and keeps only the answer, in Accounts. The token is used for
-// that one request and never written: nothing Humagen does needs to act as
-// the person on the surface, so nothing holds the means to.
+// that one request, revoked at the surface after it, and never written:
+// nothing Humagen does needs to act as the person on the surface, so
+// nothing holds the means to.
 //
-// A link is a record and no more. Whom a surface's user acts for is still
-// the client's people map (surfacePerson, slackPerson), which reads no link.
+// Whom a surface's user acts for reads the link first, then the client's
+// people map, each time it is asked (surface_people.go). A link puts its
+// person in the workspace's directory, seen on that surface.
 
 // The account-link connections, one per surface.
 const (
@@ -65,9 +68,10 @@ func accountProvider(name string) connectionauth.Provider {
 		// may do is the app's permissions, and it is used only for GET /user.
 		// GitHub shows the account choice on every sign-in (select_account).
 		// Slack's OpenID Connect authorize documents no prompt parameter.
-		return connectionauth.Provider{Name: name, Resource: "https://api.github.com/", Issuer: "https://github.com", AuthorizationURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token", Prompt: "select_account"}
+		// The token is revoked after its one read (connectionauth.revoke).
+		return connectionauth.Provider{Name: name, Resource: "https://api.github.com/", Issuer: "https://github.com", AuthorizationURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token", Prompt: "select_account", Revoke: connectionauth.RevokeGitHubApp}
 	case SlackAccount:
-		return connectionauth.Provider{Name: name, Resource: "https://slack.com/api/", Issuer: "https://slack.com", AuthorizationURL: "https://slack.com/openid/connect/authorize", TokenURL: "https://slack.com/api/openid.connect.token", Scopes: []string{"openid", "profile"}}
+		return connectionauth.Provider{Name: name, Resource: "https://slack.com/api/", Issuer: "https://slack.com", AuthorizationURL: "https://slack.com/openid/connect/authorize", TokenURL: "https://slack.com/api/openid.connect.token", Scopes: []string{"openid", "profile"}, Revoke: connectionauth.RevokeSlack}
 	}
 	return connectionauth.Provider{}
 }
@@ -236,8 +240,26 @@ func (p *Platform) linkAccount(ctx context.Context, who auth.Principal, name, no
 		return err
 	}
 	a.Subject, a.At = who.Subject, p.now()
-	_, err = p.Accounts.Link(who.Tenant, a)
-	return err
+	if _, err = p.Accounts.Link(who.Tenant, a); err != nil {
+		return err
+	}
+	p.seeLinked(who.Tenant, a)
+	return nil
+}
+
+// seeLinked records in the workspace's directory that a person was seen on
+// the surface they linked. The link holds either way.
+func (p *Platform) seeLinked(tenant string, a accounts.Account) {
+	source := people.GitHub
+	if a.Surface == accounts.Slack {
+		source = people.Slack
+	}
+	if p.People == nil {
+		return
+	}
+	if _, err := p.People.Ensure(tenant, a.Subject, source, p.now()); err != nil && !errors.Is(err, people.ErrLimit) {
+		p.log.Warn("platform: a linked person could not be recorded", "tenant", tenant, "surface", a.Surface, "error", err)
+	}
 }
 
 // disconnectAccount unlinks a person's own account, and drops any consent

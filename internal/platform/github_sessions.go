@@ -25,11 +25,12 @@ import (
 // session the console lists is the conversation the agent continues, and a
 // run from before sessions were filed is bound to the same record.
 //
-// The session is private to the people who asked in it: each person the
-// client maps a GitHub login to (GitHubOptions.People) is added when they
-// ask. GitHub lets them read the repository, which Humagen cannot check
-// for anyone else, so nobody else reads it, and an unmapped login adds
-// nobody. It is filed where the run is filed: the project the repository
+// The session is private to the people who asked in it: each person an
+// asker acts for (the person who linked their GitHub user id, else the one
+// the client's people map names their login, surfacePerson) is added when
+// they ask. GitHub lets them read the repository, which Humagen cannot
+// check for anyone else, so nobody else reads it, and an asker who acts for
+// nobody adds nobody. It is filed where the run is filed: the project the repository
 // is linked to, or else the client's home, as Slack files a thread in a
 // channel bound to no project. The session's surface is the client's, so
 // what an answer may use is held to what a GitHub thread may show

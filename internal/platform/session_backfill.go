@@ -12,6 +12,7 @@ import (
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/internal/wire/sessionstate"
+	"github.com/urmzd/humagen/pkg/accounts"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/projects"
@@ -217,16 +218,17 @@ func (p *Platform) warnGitHubClients(tenant string, past []runs.Run, rep *Backfi
 		switch {
 		case err != nil:
 			rep.Warnings = append(rep.Warnings, "GitHub client "+id+" is not in the store: its askers map to nobody, so its sessions get no people")
-		case c.GitHub == nil || len(c.GitHub.People) == 0:
-			rep.Warnings = append(rep.Warnings, "GitHub client "+id+" maps no GitHub login to a person (github.people, HUMAGEN_GITHUB_PEOPLE): its sessions get no people, and its past runs would be read by administrators alone. Start a server with the map first")
+		case (c.GitHub == nil || len(c.GitHub.People) == 0) && !p.someoneLinked(tenant, accounts.GitHub, ""):
+			rep.Warnings = append(rep.Warnings, "GitHub client "+id+" maps no GitHub login to a person (github.people, HUMAGEN_GITHUB_PEOPLE) and nobody in the workspace linked a GitHub account: its sessions get no people, and its past runs would be read by administrators alone. Have people link their GitHub accounts, or start a server with the map, first")
 		case !c.Enabled:
 			rep.Warnings = append(rep.Warnings, "GitHub client "+id+" is turned off: its askers map to nobody, so its sessions get no people")
 		}
 	}
 }
 
-// backfillPerson is the person a past GitHub run's asker is now: the
-// client's map of their login, as a mention now is read (surfacePerson).
+// backfillPerson is the person a past GitHub run's asker is now: the person
+// who linked their GitHub user id, else the client's map of their login, as
+// a mention now is read (surfacePerson).
 // A client removed or turned off maps nobody.
 func (p *Platform) backfillPerson(tenant string, r runs.Run) string {
 	c, err := p.Clients.Get(tenant, r.Client)

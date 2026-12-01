@@ -360,10 +360,11 @@ func list(s string) []string {
 }
 
 // noteSlackPeople says at start which Slack webhook clients will start no
-// run because nobody is mapped in their team: the webhook connector starts
-// one only for a person an enabled Slack client of the team maps.
+// run because nobody in their team is linked or mapped: the webhook
+// connector starts one only for a person who linked their Slack account in
+// the team, or an enabled Slack client of the team maps.
 func noteSlackPeople(p *platform.Platform, n *legacy.Notes) {
 	for _, c := range p.SlackClientsWithoutPeople() {
-		n.Add("Slack client %q in workspace %q maps no people, so its webhook connector starts no runs until people are mapped for its team (slack.people on a Slack client of the team; see docs/guides/upgrading.md#mapping-people-for-the-slack-webhook-connector)", c.ID, c.Tenant)
+		n.Add("Slack client %q in workspace %q maps no people and nobody linked a Slack account in its team, so its webhook connector starts no runs until people link their Slack accounts under Connected accounts or are mapped for its team (see docs/guides/upgrading.md#mapping-people-for-the-slack-webhook-connector)", c.ID, c.Tenant)
 	}
 }

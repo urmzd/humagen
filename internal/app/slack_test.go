@@ -601,35 +601,37 @@ func TestTheSlackAppTheServerStartsActsForThePeopleTheFileMaps(t *testing.T) {
 	}
 }
 
-// With nobody mapped nothing changes: no record, and no client named.
-func TestASlackAppThatMapsNobodyIsToldOfNoClient(t *testing.T) {
+// With nobody mapped the app is still told its client, so people who link
+// their Slack accounts are answered, and it acts for nobody until they do:
+// a run for someone nobody linked is refused.
+func TestASlackAppThatMapsNobodyActsForNobodyUntilPeopleLink(t *testing.T) {
 	addr, token, client := slackStandIn(t, strings.Replace(slackTailscaleFile, "%s", "", 1))
-	if client != "unset" {
+	if client != "slack-app-t0123acme" {
 		t.Fatalf("the app was told it is the client %q", client)
 	}
-	req, err := http.NewRequest("GET", "http://"+addr+"/api/clients", nil)
+	req, err := http.NewRequest("POST", "http://"+addr+"/api/runs", strings.NewReader(`{"text":"hello","act_as":{"client":"`+client+`","user":"U0123ANA"}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	var out struct {
-		Clients []map[string]any `json:"clients"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || resp.StatusCode != 200 || len(out.Clients) != 0 {
-		t.Fatalf("clients with nobody mapped: %d %v %v", resp.StatusCode, out.Clients, err)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("a run for someone nobody linked or mapped: %d", resp.StatusCode)
 	}
 }
 
-// Each start makes the app's record what the file says: made when people are
-// first mapped, people added and removed after, what an administrator chose
-// kept, and nobody left to act for once the file maps nobody.
+// Each start makes the app's record what the file says: made when the
+// surface is on and its credential is known, people added and removed after,
+// what an administrator chose kept, and nobody left to act for once the
+// surface is off.
 func TestTheSlackAppsRecordFollowsTheFileAtEveryStart(t *testing.T) {
 	st := state.NewMemory()
+	first := st
 	var logs bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logs, nil))
 	start := func(mode, surface string) (*platform.Platform, map[string]string) {
@@ -651,12 +653,24 @@ func TestTheSlackAppsRecordFollowsTheFileAtEveryStart(t *testing.T) {
 	}
 	const id = "slack-app-t0123acme"
 
-	// Nobody mapped: no record, and nothing to tell the app.
+	// Nobody mapped, under tailscale: the record is kept with the server's
+	// credential and no people, so the app acts for the people who link
+	// their Slack accounts in its team and for nobody else.
 	p, kept := start("tailscale", slackWith(""))
-	if all, err := p.Clients.List("default"); err != nil || len(all) != 0 || len(kept) != 0 {
-		t.Fatalf("with nobody mapped: %d clients, kept %v, %v", len(all), kept, err)
+	if c, err := p.Clients.Get("default", id); err != nil || kept["default"] != id || c.Slack.Machine != "slack-app:T0123ACME" || len(c.Slack.People) != 0 {
+		t.Fatalf("with nobody mapped: kept %v, %+v, %v", kept, c.Slack, err)
 	}
 	_ = p.Close()
+	// Under another sign-in with no machine, the credential is unknown: no
+	// record, and nothing to tell the app.
+	other := state.NewMemory()
+	st = other
+	p, kept = start("oidc", slackWith(", humagen_token: {ref: env:T}"))
+	if all, err := p.Clients.List("default"); err != nil || len(all) != 0 || len(kept) != 0 {
+		t.Fatalf("with nobody mapped and no machine: %d clients, kept %v, %v", len(all), kept, err)
+	}
+	_ = p.Close()
+	st = first
 
 	// Under tailscale the machine is the one the server makes a credential for.
 	p, kept = start("tailscale", slackWith(", people: {U0123ANA: 'tailscale:ana@github', U0123BEN: 'tailscale:ben@github'}"))
@@ -696,9 +710,9 @@ func TestTheSlackAppsRecordFollowsTheFileAtEveryStart(t *testing.T) {
 	}
 	_ = p.Close()
 
-	// A file that maps nobody, or has no Slack surface, leaves the credential
-	// nobody to act for and names no client to the app.
-	for name, surface := range map[string]string{"nobody mapped": slackWith(""), "the surface off": strings.Replace(slackWith(", people: {U0123ANA: ana}"), "enabled: true", "enabled: false", 1), "no surface": ""} {
+	// A file that turns the surface off, or has no Slack surface, leaves the
+	// credential nobody to act for and names no client to the app.
+	for name, surface := range map[string]string{"the surface off": strings.Replace(slackWith(", people: {U0123ANA: ana}"), "enabled: true", "enabled: false", 1), "no surface": ""} {
 		p, kept = start("tailscale", slackWith(", people: {U0123ANA: 'tailscale:ana@github'}"))
 		if c, _ = p.Clients.Get("default", id); len(kept) != 1 || len(c.Slack.People) != 1 {
 			t.Fatalf("%s: mapping again: kept %v, %+v", name, kept, c.Slack)
@@ -717,7 +731,7 @@ func TestTheSlackAppsRecordFollowsTheFileAtEveryStart(t *testing.T) {
 
 	// Another client under the record's id is left alone, said in the log,
 	// and the app is told of no client.
-	other := state.NewMemory()
+	other = state.NewMemory()
 	st = other
 	p, _ = start("tailscale", "")
 	if _, err := p.CreateClient(t.Context(), "default", "ada", platform.ClientInput{

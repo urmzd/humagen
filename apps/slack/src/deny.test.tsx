@@ -65,6 +65,33 @@ test("a direct message from someone the client maps to nobody starts nothing, an
   toldOnce(w, { channel: DM });
 });
 
+test("someone who linked their Slack account asks as themselves, though the client's map leaves them out", async () => {
+  const w = mappedWorld();
+  w.humagen.links.set("app", [{ id: STRANGER, team: TEAM, subject: "okta|linked" }]);
+  await w.app.handle(direct("what changed?", TS, { user: STRANGER }));
+  await settle();
+  assert.deepEqual(
+    w.humagen.posts.map((p) => p.act_as),
+    [{ client: "app", user: STRANGER }],
+    "their message is posted as theirs",
+  );
+  assert.equal(w.slack.of("chat.postEphemeral").length, 0, "they are not told to link");
+  for (const r of w.humagen.runs.values()) {
+    w.humagen.emit(r.id, "run.accepted.v1");
+    w.humagen.emit(r.id, "run.completed.v1", { text: "ok" });
+  }
+  await settle();
+  await w.app.idle();
+});
+
+test("a link from another team is nobody's here", async () => {
+  const w = mappedWorld();
+  w.humagen.links.set("app", [{ id: STRANGER, team: OTHER_TEAM, subject: "okta|linked" }]);
+  await deliver(w, direct("what changed?", TS, { user: STRANGER }));
+  nothingAsked(w);
+  toldOnce(w, { channel: DM });
+});
+
 test("a mention in a channel bound to nothing, from someone the client maps to nobody, starts nothing", async () => {
   const w = mappedWorld();
   await deliver(w, mention("@helper summarize the payroll sheet", TS, { user: STRANGER }));

@@ -634,12 +634,16 @@ type Slack struct {
 	// People maps a Slack user id in Team to the principal it is in this
 	// workspace, by subject. The server keeps a client record for the app
 	// with this map and tells the app which client it is, so the app acts
-	// for these people and for nobody else. Empty, the app acts for nobody.
+	// for these people, and for the people who linked their Slack account in
+	// Team. It is optional: with none, the record is kept when Team is a
+	// team id and the credential's subject is known, and the app acts for
+	// linked people alone.
 	People map[string]string `json:"people,omitempty"`
 	// Machine is the subject the app's own credential signs in as, the only
-	// credential that may act for People. Under tailscale sign-in the server
-	// makes that credential and knows its subject, so it is left empty. Under
-	// any other sign-in it is required with People.
+	// credential that may act for People and linked people. Under tailscale
+	// sign-in the server makes that credential and knows its subject, so it
+	// is left empty. Under any other sign-in it is required with People, and
+	// without People it is what lets the app act for linked people.
 	Machine string `json:"machine,omitempty"`
 
 	// OldClient and OldToken are humagen_client and humagen_token under the
@@ -707,6 +711,9 @@ var (
 	slackPerson = regexp.MustCompile(`^[UW][A-Z0-9]{2,31}$`)
 	slackTeam   = regexp.MustCompile(`^[A-Z][A-Z0-9]{2,29}$`)
 )
+
+// SlackTeamID reports whether s is a Slack team id, such as T0123ABCD.
+func SlackTeamID(s string) bool { return slackTeam.MatchString(s) }
 
 // checkPeople checks who the app acts for: Slack user ids mapped to
 // subjects, for a team whose id is one.

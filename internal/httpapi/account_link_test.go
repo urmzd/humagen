@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -159,6 +160,25 @@ func TestAnAccountLinkIsBoundToTheBrowserThatBeganIt(t *testing.T) {
 	}
 	if got, err := p.Accounts.Of("acme", accounts.GitHub, "ana"); err != nil || got.ID != "42" {
 		t.Fatalf("linked %+v %v", got, err)
+	}
+	// The directory lists the person who linked, recorded as seen on GitHub.
+	var listed struct {
+		People []struct {
+			Handle string `json:"handle"`
+		} `json:"people"`
+	}
+	if w := call("GET", "/api/people", "", nil); w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &listed) != nil {
+		t.Fatalf("the directory: %d %s", w.Code, w.Body)
+	}
+	if !slices.ContainsFunc(listed.People, func(p struct {
+		Handle string `json:"handle"`
+	}) bool {
+		return p.Handle == "ana"
+	}) {
+		t.Fatalf("the directory lists %+v, want ana among them", listed.People)
+	}
+	if seen, err := p.People.Get("acme", "ana"); err != nil || !slices.Contains(seen.Sources, "github") {
+		t.Fatalf("ana is recorded as %+v %v, want seen on GitHub", seen, err)
 	}
 	for _, c := range w.Result().Cookies() {
 		if c.Name == cookie.Name && c.MaxAge >= 0 {

@@ -2,19 +2,84 @@
 
 Steps an operator runs once, after a release that needs them.
 
+## Reading linked accounts
+
+From this release a GitHub or Slack user acts for the person who linked
+their account in the console (Settings, Connected accounts), and the
+client's people map is read only for a user nobody linked
+([connections](../reference/connections.md#reading-a-link)). Nothing changes
+for a deployment that keeps its map, except that a person who links and
+whom the map names otherwise now acts as themselves, and the server logs
+the disagreement. Someone who asks without a link is told once in each
+conversation how to link, while linking is configured.
+
+### Turning on GitHub account linking
+
+1. Set a `connections` block with an `encryption_key`
+   ([spec](../reference/spec.md#service-connection-authorization)). Its
+   `redirect_url` is `server.public_url` followed by `/connections/callback`
+   unless set.
+2. In the GitHub App's settings (General):
+   1. Set **Callback URL** to that `redirect_url`, for example
+      `https://humagen.example.com/connections/callback`.
+   2. Generate a **client secret**.
+   3. Turn on **Expire user authorization tokens**.
+   No user permission is needed: Humagen reads `GET /user` once and
+   revokes the token.
+3. Give Humagen the app's client: `connections.github` (`client_id`,
+   `client_secret`) where the console installs the app, else the
+   environment:
+
+   ```sh
+   export HUMAGEN_GITHUB_CLIENT_ID=Iv23li...
+   export HUMAGEN_GITHUB_CLIENT_SECRET=...
+   ```
+
+   A client id with no secret stops the server at start.
+4. Restart, and check that Settings, Connected accounts offers GitHub.
+
+Slack's Sign in with Slack is turned on the same way
+([connections](../reference/connections.md#turning-it-on)).
+
+### Retiring the people map
+
+The map (`github.people`, `HUMAGEN_GITHUB_PEOPLE`, `slack.people`,
+`surfaces.slack.people`) is optional. Retire it once the people it names
+have linked:
+
+1. Have each person in the map link their account under Settings,
+   Connected accounts. Someone the map names who has not linked is told how
+   in the next conversation they ask in.
+2. Check who linked: an administrator lists them on the GitHub or Slack
+   app's sheet, or with `GET /api/clients/{id}/accounts`.
+3. Compare the list with the map. A log line `the link wins` names a user
+   whose link and map disagree; the link is the one read.
+4. Remove the map: unset `HUMAGEN_GITHUB_PEOPLE`, clear `github.people` or
+   `slack.people` on the client, or drop `surfaces.slack.people`. An app the
+   server starts under `tailscale` sign-in keeps its client record with no
+   `people`; under another sign-in, keep `machine` so it does.
+5. Restart. A user nobody linked now acts for nobody, as an unmapped one
+   always did.
+
+`humagen migrate sessions` reads links too, so run it after people link if
+past GitHub runs should be filed for them.
+
 ## Mapping people for the Slack webhook connector
 
 The Slack webhook connector (`/connectors/slack`) starts and continues runs
-only for a person the client's team maps
+only for a person who linked their Slack account in the client's team, or
+whom the team maps
 ([who can start and stop a run](../reference/slack.md#who-can-start-and-stop-a-run-on-the-webhook-connector)).
-After this release a Slack client whose team maps nobody starts no runs, and
-the server says so at start, once for each such client:
+After this release a Slack client whose team nobody linked or mapped in
+starts no runs, and the server says so at start, once for each such client:
 
 ```
-humagen: Slack client "default-slack" in workspace "default" maps no people, so its webhook connector starts no runs until people are mapped for its team ...
+humagen: Slack client "default-slack" in workspace "default" maps no people and nobody linked a Slack account in its team, so its webhook connector starts no runs until people link their Slack accounts under Connected accounts or are mapped for its team ...
 ```
 
-Map the people who should ask, and grant each one `runs:write`:
+Have the people who should ask link their Slack accounts
+([reading linked accounts](#reading-linked-accounts)), or map them, and
+grant each one `runs:write`:
 
 1. Map each Slack user id to the person it is, in `slack.people` of an
    enabled Slack client of the same team: on the client itself through

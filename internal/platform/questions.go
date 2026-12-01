@@ -14,6 +14,7 @@ import (
 	"github.com/urmzd/saige/flow/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/accounts"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/authz"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -184,6 +185,11 @@ func (p *Platform) resolveRequester(tenant string, tag event.Envelope, client st
 	}
 	if team == "" {
 		return out
+	}
+	// The person who linked the Slack user is one of their names, whether
+	// or not the link acts for anyone now: more names only refuse more.
+	if held, err := p.Accounts.Get(tenant, accounts.Slack, team, id); err == nil && held.Subject != "" && !slices.Contains(out, held.Subject) {
+		out = append(out, held.Subject)
 	}
 	all, err := p.Clients.List(tenant)
 	if err != nil {
@@ -858,7 +864,7 @@ func (p *Platform) answerer(who auth.Principal, as *ActAs) (inbox.Reader, string
 	if err != nil {
 		return inbox.Reader{}, "", fmt.Errorf("%w: this credential does not answer for people of that client", ErrForbidden)
 	}
-	subject, ok := c.ActsFor(who.Subject, as.User)
+	subject, ok := p.actsFor(c, who.Subject, as.User)
 	if !ok {
 		return inbox.Reader{}, "", fmt.Errorf("%w: that person is not mapped to anyone in this workspace", ErrForbidden)
 	}

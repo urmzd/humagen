@@ -3,6 +3,7 @@
 package connectionauth
 
 import (
+	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -55,7 +56,20 @@ type Provider struct {
 	// provider that takes one: GitHub's select_account shows the account
 	// choice even where the application was authorized before.
 	Prompt string
+	// Revoke is how an identity token is revoked after its one read
+	// (CompleteIdentity): RevokeGitHubApp or RevokeSlack. Empty revokes
+	// nothing.
+	Revoke string
 }
+
+// How CompleteIdentity revokes an identity token after its one read.
+const (
+	// RevokeGitHubApp deletes a GitHub App user token:
+	// DELETE /applications/{client_id}/token, as the app (basic auth).
+	RevokeGitHubApp = "github_app"
+	// RevokeSlack calls Slack's auth.revoke with the token itself.
+	RevokeSlack = "slack"
+)
 
 // Config contains the encryption key and the one registered callback URL.
 // Key must have 32 bytes and be kept outside the state database. HTTP, when set,
@@ -98,6 +112,8 @@ type transaction struct {
 	// Binding is a digest of a secret the browser that began the consent
 	// holds (BeginBound). Its callback must present the same secret.
 	Binding string `json:",omitempty"`
+	// Revoke is the provider's Revoke, for an identity read.
+	Revoke string `json:",omitempty"`
 }
 
 type account struct {
@@ -259,7 +275,7 @@ func (m *Manager) begin(ctx context.Context, tenant, person, owner, provider str
 	}
 	nonceText := base64.RawURLEncoding.EncodeToString(nonce)
 	verifier := oauth2.GenerateVerifier()
-	tx := transaction{Grant: nonceText, Native: p.AuthorizationURL != "", Owner: owner, Provider: provider, Person: person, Resource: p.Resource, Issuer: md.Issuer, ClientID: clientID, ClientSecret: clientSecret, TokenURL: md.TokenEndpoint, AuthStyle: style, Verifier: verifier, Expires: m.now().Add(10 * time.Minute), Binding: bindingDigest(binding)}
+	tx := transaction{Grant: nonceText, Native: p.AuthorizationURL != "", Owner: owner, Provider: provider, Person: person, Resource: p.Resource, Issuer: md.Issuer, ClientID: clientID, ClientSecret: clientSecret, TokenURL: md.TokenEndpoint, AuthStyle: style, Verifier: verifier, Expires: m.now().Add(10 * time.Minute), Binding: bindingDigest(binding), Revoke: p.Revoke}
 	// The state hash is stored with the encrypted transaction. It is not a key
 	// supplied by the callback and cannot select another person's record.
 	pending := struct {
@@ -482,6 +498,9 @@ func (m *Manager) CompleteIdentity(ctx context.Context, tenant, person, provider
 	}
 	req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
 	req.Header.Set("Accept", "application/json")
+	// The token is good for this one read: it is revoked after it, read or
+	// not, where the provider says how.
+	defer m.revoke(ctx, tx, tok.AccessToken)
 	resp, err := m.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the service could not be reached; connect again", ErrReconnect)
@@ -492,6 +511,50 @@ func (m *Manager) CompleteIdentity(ctx context.Context, tenant, person, provider
 		return nil, fmt.Errorf("%w: the service did not say who signed in; connect again", ErrReconnect)
 	}
 	return raw, nil
+}
+
+// revokeTimeout bounds revoking an identity token.
+const revokeTimeout = 10 * time.Second
+
+// revoke revokes an identity token at its provider, best effort: a token
+// that cannot be revoked expires on its own, and the link holds either way.
+// Nothing about it is kept or returned.
+func (m *Manager) revoke(ctx context.Context, tx transaction, token string) {
+	if token == "" || tx.Revoke == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revokeTimeout)
+	defer cancel()
+	base := strings.TrimRight(tx.Resource, "/") + "/"
+	var req *http.Request
+	var err error
+	switch tx.Revoke {
+	case RevokeGitHubApp:
+		if tx.ClientID == "" || tx.ClientSecret == "" {
+			return
+		}
+		body, _ := json.Marshal(map[string]string{"access_token": token})
+		req, err = http.NewRequestWithContext(ctx, http.MethodDelete, base+"applications/"+url.PathEscape(tx.ClientID)+"/token", bytes.NewReader(body))
+		if err == nil {
+			req.SetBasicAuth(tx.ClientID, tx.ClientSecret)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/vnd.github+json")
+		}
+	case RevokeSlack:
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, base+"auth.revoke", nil)
+		if err == nil {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+	default:
+		return
+	}
+	if err != nil {
+		return
+	}
+	if resp, err := m.client.Do(req); err == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		_ = resp.Body.Close()
+	}
 }
 
 // exchange consumes a pending authorization once, before the code is

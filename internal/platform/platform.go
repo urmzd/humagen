@@ -347,6 +347,11 @@ type Platform struct {
 	// (egress_guard.go).
 	deliveryFailures *state.Table[deliveryFailure]
 	memoryFailures   *egressguard.MemoryFailures
+	// linkPrompts remembers who was told how to link an account, in which
+	// conversation (link_prompts.go), and notes counts the notes being
+	// posted on GitHub.
+	linkPrompts *state.Table[linkPrompt]
+	notes       sync.WaitGroup
 	// pullReviews keeps automatic review's count and pause per pull request.
 	pullReviews *state.Table[PullReview]
 	// approvalClaims is where one approval of each commit is claimed, in
@@ -483,7 +488,8 @@ type Platform struct {
 	// providers. Values are kept in the store client secrets are kept in.
 	Credentials *credentials.Store
 	// Accounts is the GitHub and Slack accounts people linked to
-	// themselves. Nothing resolves a surface's user through it yet.
+	// themselves. A surface's user acts for the person who linked them
+	// (surface_people.go).
 	Accounts *accounts.Store
 	// Blobs holds the bytes of published files.
 	Blobs blob.Store

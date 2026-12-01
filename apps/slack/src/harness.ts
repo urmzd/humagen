@@ -20,6 +20,7 @@ import {
   type Humagen,
   HumagenError,
   type InboxNotice,
+  type LinkedAccount,
   type Receipt,
   type RunRequest,
   type StreamItem,
@@ -313,6 +314,16 @@ export class FakeHumagen implements Humagen {
   async getClient(id: string) {
     return this.clients.get(id) ?? null;
   }
+  /** The Slack accounts people linked, by client, as the platform lists them. */
+  links = new Map<string, LinkedAccount[]>();
+  async linkedAccounts(id: string) {
+    return this.links.get(id) ?? [];
+  }
+  /** As the platform reads a Slack user: the person who linked them, else the client's map. */
+  private personFor(client: string, user: string): string | undefined {
+    const linked = this.links.get(client)?.find((a) => a.id === user)?.subject;
+    return linked ?? this.clients.get(client)?.slack?.people?.[user];
+  }
 
   async createRun(body: RunRequest, key = "random"): Promise<Run> {
     const t: Asked = { ...body, idempotencyKey: key };
@@ -328,12 +339,12 @@ export class FakeHumagen implements Humagen {
       ? { id: SUBJECT, display: "Developer", user: SUBJECT }
       : { id: SUBJECT, bot: true };
     if (t.act_as) {
-      const person = this.clients.get(t.act_as.client)?.slack?.people?.[t.act_as.user];
+      const person = this.personFor(t.act_as.client, t.act_as.user);
       if (!person) throw new HumagenError(403, "this client does not map that person");
       actor = { id: person, display: person, user: person };
     } else if (t.asked_by) {
       // As the real route does: a run for nobody at a person's asking, who must be mapped.
-      if (!this.clients.get(t.asked_by.client)?.slack?.people?.[t.asked_by.user])
+      if (!this.personFor(t.asked_by.client, t.asked_by.user))
         throw new HumagenError(403, "this client does not map that person");
     } else if ([...this.clients.values()].some((c) => c.slack?.machine === SUBJECT)) {
       // As the real route does: a Slack app's credential starts nothing as itself.
@@ -425,7 +436,7 @@ export class FakeHumagen implements Humagen {
     this.routes.push("thread");
     const client = this.clients.get(body.surface.client);
     if (!client || client.slack?.machine !== SUBJECT) throw new HumagenError(404, "not found");
-    if (!client.slack?.people?.[body.act_as.user]) {
+    if (!this.personFor(client.id, body.act_as.user)) {
       throw new HumagenError(403, "that person is not mapped to anyone in this workspace");
     }
     this.posts.push(body);
@@ -517,13 +528,13 @@ export class FakeHumagen implements Humagen {
   /** As the platform does: only for a person the client maps, as them. */
   async setApprovalMode(thread: string, mode: "ask" | "auto", as: ActAs) {
     const client = this.clients.get(as.client);
-    if (!client?.slack?.people?.[as.user])
+    if (!client || !this.personFor(as.client, as.user))
       throw new HumagenError(403, "that person is not mapped to anyone in this workspace");
     if (this.refuseMode) throw new HumagenError(this.refuseMode.status, this.refuseMode.message);
     this.modes.push({ thread, mode, as });
     return {
       id: thread,
-      ...(mode === "auto" ? { approval: { mode, by: client.slack.people[as.user] } } : {}),
+      ...(mode === "auto" ? { approval: { mode, by: this.personFor(as.client, as.user) } } : {}),
     };
   }
 
@@ -558,7 +569,7 @@ export class FakeHumagen implements Humagen {
 
   async inboxMessageFor(id: string, actAs: ActAs) {
     this.readFor.push(actAs);
-    const subject = this.clients.get(actAs.client)?.slack?.people?.[actAs.user];
+    const subject = this.personFor(actAs.client, actAs.user);
     const m = subject ? (this.personal.get(subject) ?? []).find((x) => x.id === id) : undefined;
     return (m as WireMessage | undefined) ?? null;
   }
@@ -569,7 +580,7 @@ export class FakeHumagen implements Humagen {
 
   async resolveFor(id: string, part: string, body: Record<string, unknown>, actAs: ActAs) {
     this.resolvedFor.push({ id, part, body, as: actAs });
-    const subject = this.clients.get(actAs.client)?.slack?.people?.[actAs.user] ?? "";
+    const subject = this.personFor(actAs.client, actAs.user) ?? "";
     const m = (this.personal.get(subject) ?? []).find((x) => x.id === id);
     if (!m) throw new HumagenError(404, "not found");
     m.state = "resolved";
@@ -659,7 +670,7 @@ export class FakeHumagen implements Humagen {
   ) {
     this.readFor.push(actAs);
     this.inboxQueries.push(query);
-    const subject = this.clients.get(actAs.client)?.slack?.people?.[actAs.user];
+    const subject = this.personFor(actAs.client, actAs.user);
     if (!subject)
       throw new HumagenError(403, "that person is not mapped to anyone in this workspace");
     const all = this.personal.get(subject) ?? [];
@@ -689,7 +700,7 @@ export class FakeHumagen implements Humagen {
 
   async projectsFor(actAs: ActAs) {
     this.projectsReadFor.push(actAs);
-    const subject = this.clients.get(actAs.client)?.slack?.people?.[actAs.user];
+    const subject = this.personFor(actAs.client, actAs.user);
     if (!subject)
       throw new HumagenError(403, "that person is not mapped to anyone in this workspace");
     const seen = this.projects.get(subject);
@@ -751,7 +762,7 @@ export class FakeHumagen implements Humagen {
       this.refuseBatch = null;
       throw e;
     }
-    const person = this.clients.get(as.client)?.slack?.people?.[as.user] ?? as.user;
+    const person = this.personFor(as.client, as.user) ?? as.user;
     const message = (id: string, action: string, by: string) => ({
       parts: [
         {
@@ -794,7 +805,7 @@ export class FakeHumagen implements Humagen {
     }
     // Settled before this answer came: nothing changes, and what was recorded is returned.
     if (this.recorded) return this.recorded;
-    const by = this.clients.get(as.client)?.slack?.people?.[as.user] ?? as.user;
+    const by = this.personFor(as.client, as.user) ?? as.user;
     const { action, choice, text } = answer.body;
     this.emit(answer.run, "run.resumed.v1", {
       attempt: 2,

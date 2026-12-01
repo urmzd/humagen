@@ -15,6 +15,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/accounts"
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -39,8 +40,9 @@ import (
 //     runs, and otherwise it acts for nobody (Schedules.Authored);
 //   - a run a surface asks for a person its client maps (act_as) acts for
 //     that person (PersonActor);
-//   - a run a Slack connector raised acts for the one person the team's
-//     Slack clients map its Slack user to (surface.stamp);
+//   - a run a Slack or GitHub connector raised acts for the person who
+//     linked the surface's user, else the one person the client's people
+//     map names (surface.stamp, surface_people.go);
 //   - a run a message in a shared thread starts acts for the person who
 //     posted it, or for whom a surface's credential posted it, and never
 //     for another participant, though it is sent the room (carryOut);
@@ -49,8 +51,9 @@ import (
 //     in a shared thread answers that message again (retryAnswer);
 //   - everything else acts for nobody: a machine asking as itself, a
 //     schedule firing on its own clock, the platform's own housekeeping, an
-//     eval, a run another agent called, and an unmapped GitHub actor. GitHub logins are mapped only by
-//     their own verified installation.
+//     eval, a run another agent called, and a GitHub user nobody linked
+//     and the client maps to nobody. A GitHub user is read only from their
+//     own verified installation's delivery.
 //
 // What a person answers a run steers what its tools are asked next, and a
 // called run's answer is its caller's. So a run that uses the credential of
@@ -159,29 +162,28 @@ func PersonActor(subject string) event.Actor {
 	return event.Actor{ID: subject, Display: subject, User: subject}
 }
 
-// surfacePerson is the person a tag a client's connector raised acts for:
-// the one subject that the enabled Slack clients serving the client's team
-// map the tag's Slack user to. The map is often on another client than the
-// one that received the message (a people map needs a machine, so an app
-// built on the API holds it). No mapping, or two clients mapping the user to
-// different people, is nobody. GitHub uses only its own installation’s exact
-// verified login map. A bot always acts for nobody.
+// surfacePerson is the person a tag a client's connector raised acts for.
+// On GitHub it is the person who linked the asker's GitHub user id, else
+// the person the client's own people map names their login
+// (githubPerson); on Slack it is slackPerson's. A bot always acts for
+// nobody, and so does a disabled GitHub client.
 func (p *Platform) surfacePerson(c clients.Client, tag event.Envelope) string {
-	id := strings.TrimSpace(wire.ActorOf(tag).ID)
+	actor := wire.ActorOf(tag)
+	id := strings.TrimSpace(actor.ID)
 	if c.Surface == clients.GitHub {
-		if !c.Enabled || wire.ActorOf(tag).Bot || c.GitHub == nil {
+		if !c.Enabled || actor.Bot || c.GitHub == nil {
 			return ""
 		}
-		return c.GitHub.People[wire.ActorOf(tag).ID]
+		return p.githubPerson(c, actor.ID, githubAskerID(tag))
 	}
-	if c.Surface != clients.Slack || wire.ActorOf(tag).Bot {
+	if c.Surface != clients.Slack || actor.Bot {
 		return ""
 	}
 	return p.slackPerson(c, id)
 }
 
 // slackSender reports whether a Slack user in team may ask through client c:
-// the team is the client's, and the user is a person its team maps. The
+// the team is the client's, and the user is someone it acts for. The
 // connector asks it before it reads a request any further.
 func (p *Platform) slackSender(c clients.Client, team, user string) bool {
 	current, enabled := p.currentInstallation(c)
@@ -189,21 +191,33 @@ func (p *Platform) slackSender(c clients.Client, team, user string) bool {
 }
 
 // slackPerson is the one place a Slack user becomes a person for a client's
-// connector: the subject the enabled Slack clients serving the client's team
-// map the user to, or "" for nobody. A Slack user in another team is nobody
-// here whatever the map says; the caller checks the team (slackSender).
-// The accounts people link (Accounts) are not read yet; when they are, they
-// are read here too.
+// connector: the person who linked the user in the client's team, else the
+// subject the enabled Slack clients serving the team map the user to, or ""
+// for nobody. A Slack user in another team is nobody here whatever a link
+// or a map says; the caller checks the team (slackSender).
 func (p *Platform) slackPerson(c clients.Client, id string) string {
 	id = strings.TrimSpace(id)
 	if c.Surface != clients.Slack || id == "" || c.Identity.Team == "" {
 		return ""
 	}
-	person := ""
+	mapped, ok := p.slackMapped(c, id)
+	if linked, found := p.slackLinked(c.Tenant, c.Identity.Team, id, mapped); found {
+		return linked
+	}
+	if !ok {
+		return ""
+	}
+	return mapped
+}
+
+// slackMapped is the one subject the people maps of the enabled Slack
+// clients serving c's team give a Slack user. ok is false when they cannot
+// be read or two of them disagree; mapped is "" for nobody.
+func (p *Platform) slackMapped(c clients.Client, id string) (mapped string, ok bool) {
 	all, err := p.Clients.List(c.Tenant)
 	if err != nil {
 		p.log.Error("platform: clients could not be read, so the run acts for nobody", "tenant", c.Tenant, "error", err)
-		return ""
+		return "", false
 	}
 	for _, other := range all {
 		if other.Surface != clients.Slack || !other.Enabled || other.Identity.Team != c.Identity.Team || other.Slack == nil {
@@ -212,15 +226,15 @@ func (p *Platform) slackPerson(c clients.Client, id string) string {
 		who := other.Slack.People[id]
 		switch {
 		case who == "":
-		case person == "":
-			person = who
-		case person != who:
+		case mapped == "":
+			mapped = who
+		case mapped != who:
 			p.log.Warn("platform: two Slack clients map one Slack user to different people, so the run acts for nobody",
 				"tenant", c.Tenant, "team", c.Identity.Team, "user", id)
-			return ""
+			return "", false
 		}
 	}
-	return person
+	return mapped, true
 }
 
 // refAllowed reports whether subject, one of tenant's people, may give ref:
@@ -503,9 +517,10 @@ func (p *Platform) DisconnectTool(_ context.Context, who auth.Principal, provide
 }
 
 // SlackClientsWithoutPeople lists the Slack clients seated on the webhook
-// connector whose team no enabled Slack client of their workspace maps
-// anyone in, oldest first. Such a client starts no run: a Slack connector
-// starts one only for a person its team maps.
+// connector whose team nobody linked an account in and no enabled Slack
+// client of their workspace maps anyone in, oldest first. Such a client
+// starts no run until someone links: a Slack connector starts one only for
+// a person its team links or maps.
 func (p *Platform) SlackClientsWithoutPeople() []clients.Client {
 	s := p.surfaces[string(clients.Slack)]
 	if s == nil {
@@ -522,11 +537,15 @@ func (p *Platform) SlackClientsWithoutPeople() []clients.Client {
 	return out
 }
 
-// slackTeamMapsSomeone reports whether an enabled Slack client of c's
-// workspace, serving c's team, maps at least one person.
+// slackTeamMapsSomeone reports whether someone linked a Slack account in
+// c's team, or an enabled Slack client of c's workspace, serving c's team,
+// maps at least one person.
 func (p *Platform) slackTeamMapsSomeone(c clients.Client) bool {
 	if c.Identity.Team == "" {
 		return false
+	}
+	if p.someoneLinked(c.Tenant, accounts.Slack, c.Identity.Team) {
+		return true
 	}
 	all, err := p.Clients.List(c.Tenant)
 	if err != nil {

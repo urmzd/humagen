@@ -44,8 +44,10 @@ type slackContext struct {
 	// Bots maps a bot user id to the agent it stands for: the client's Bots.
 	Bots map[string]string
 	// People maps a Slack user id to the subject it is here: the client's
-	// slack.people.
-	People map[string]string
+	// slack.people. PersonOf, when set, is read in its place: the person
+	// who linked the user, else the map's (actsFor).
+	People   map[string]string
+	PersonOf func(user string) (string, bool)
 	// HandleOf is a subject's handle in the workspace's directory, if they
 	// have one.
 	HandleOf func(subject string) (string, bool)
@@ -126,7 +128,7 @@ func slackWord(inner, label string, cx slackContext, tags *int, refused *[]slack
 		}
 		if agent, ok := cx.Bots[user]; ok && agent != "" {
 			tag = "@" + agent
-		} else if who, ok := cx.People[user]; ok && who != "" && cx.HandleOf != nil {
+		} else if who, ok := cx.person(user); ok && who != "" && cx.HandleOf != nil {
 			if handle, ok := cx.HandleOf(who); ok && handle != "" {
 				tag = "@" + handle
 			}
@@ -201,4 +203,13 @@ func codeSegments(text string) []segment {
 		})
 	})
 	return out
+}
+
+// person is the subject a Slack user is here: PersonOf's, else People's.
+func (cx slackContext) person(user string) (string, bool) {
+	if cx.PersonOf != nil {
+		return cx.PersonOf(user)
+	}
+	who, ok := cx.People[user]
+	return who, ok
 }

@@ -168,7 +168,7 @@ func (p *Platform) ProjectInbox(who auth.Principal, project string, children boo
 }
 
 // SurfaceNoticesFor reports, for a client's machine, a notice of a message
-// addressed to people its clients map, and who each of them is there: a
+// addressed to people its clients act for (linked or mapped), and who each of them is there: a
 // mention of them, a question they may answer, or an alert for them, named
 // by subject or sent to a role they hold, as experts named by a role are. The machine reads it
 // for each of them (act_as) and tells them in a direct message. Nothing
@@ -202,10 +202,18 @@ func (p *Platform) SurfaceNoticesFor(ctx context.Context, who auth.Principal, n 
 		if !machineOf(c, who) || c.Slack == nil {
 			continue
 		}
-		for _, user := range slices.Sorted(maps.Keys(c.Slack.People)) {
+		// The Slack users the client acts for: those linked in its team
+		// and those its map names, each read as actsFor reads them.
+		users := append(slices.Collect(maps.Keys(c.Slack.People)), p.linkedSlackUsers(c)...)
+		slices.Sort(users)
+		for _, user := range slices.Compact(users) {
+			subject, ok := p.actsFor(c, c.Slack.Machine, user)
+			if !ok {
+				continue
+			}
 			// Who the message names is read first, by subject and roles,
 			// so nobody else's projects are walked.
-			named := p.mapped(who, c.Slack.People[user])
+			named := p.mapped(who, subject)
 			m, err := p.Inbox.GetAs(who.Tenant, n.ID, named)
 			if err != nil || !addressedTo(m, named) {
 				continue

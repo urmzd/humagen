@@ -209,7 +209,7 @@ test("a person who may not read the run is refused in Humagen's answer, with no 
   assert.equal(shown?.blocks, undefined);
 });
 
-test("an app whose client maps nobody offers no Run Details, and answers nobody", async () => {
+test("an app with no client offers no Run Details, and answers nobody", async () => {
   const w = world();
   await deliver(w, mention("fix the refund rounding", TS));
   await w.app.idle();
@@ -226,12 +226,14 @@ test("an app whose client maps nobody offers no Run Details, and answers nobody"
   assert.equal(offersRunDetails(client, SUBJECT), true);
   assert.equal(offersRunDetails(client, "another-machine"), false);
   assert.equal(offersRunDetails({ ...client, enabled: false }, SUBJECT), false);
+  // A client that maps nobody still offers it: people who linked their
+  // Slack account are its people.
   assert.equal(
     offersRunDetails(
       { ...client, slack: { machine: SUBJECT, people: {} } } as ClientRecord,
       SUBJECT,
     ),
-    false,
+    true,
   );
 });
 

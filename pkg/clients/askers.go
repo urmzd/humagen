@@ -19,6 +19,13 @@ var writeAccess = []string{"OWNER", "MEMBER", "COLLABORATOR"}
 // one of them. A delivery nobody asks through (a push, a check run) is
 // allowed. why says why someone may not.
 func (c Client) GitHubAsker(kind string, body []byte) (login string, allowed bool, why string) {
+	return c.GitHubAskerLinked(kind, body, nil)
+}
+
+// GitHubAskerLinked is GitHubAsker where linked also reports whether a
+// GitHub user id is a person in the client's workspace, as the people map
+// does for a login: a linked account. Nil links nobody.
+func (c Client) GitHubAskerLinked(kind string, body []byte, linked func(id int64) bool) (login string, allowed bool, why string) {
 	if c.Surface != GitHub || c.GitHub == nil {
 		return "", true, ""
 	}
@@ -63,7 +70,7 @@ func (c Client) GitHubAsker(kind string, body []byte) (login string, allowed boo
 	if login == "" {
 		return "", false, "it names nobody who asks"
 	}
-	mapped := c.GitHub.People[login] != ""
+	mapped := c.GitHub.People[login] != "" || linked != nil && linked(GitHubAskerID(kind, body))
 	if !mapped && !slices.Contains(writeAccess, who.Association) {
 		return login, false, login + " has no write access to the repository (" + strings.ToLower(cmpOr(who.Association, "none")) + ")"
 	}

@@ -779,7 +779,7 @@ spec:
         audience: ""        # set when the provider needs one named
       # humagen_token: {ref: env:HUMAGEN_SLACK_API_TOKEN}   # instead: a bearer token that does not expire
       machine: humagen-slack   # the subject that credential signs in as. Under tailscale leave it out
-      people:               # whom the app acts for: a Slack user id to their subject here. None is nobody
+      people:               # optional: a Slack user id to their subject here, for people who have not linked their Slack account
         U0123456: "issuer|person-subject"
     github:
       enabled: false
@@ -1050,9 +1050,10 @@ A review approves only when all of these hold:
 4. The pull request is open, not a draft and still on the reviewed commit,
    and its author is not the app.
 5. The run was an automatic review, or asked (by a comment or a review
-   request) or resumed by a person the GitHub client maps (`github.people`
-   or `github.askers`) who is known by GitHub user ID and wrote neither the
-   pull request nor any of its commits, as author, committer or co-author.
+   request) or resumed by a person the GitHub client acts for (a linked
+   account, `github.people` or `github.askers`) who is known by GitHub user
+   ID and wrote neither the pull request nor any of its commits, as author,
+   committer or co-author.
    The app has not approved the commit already, and no change request it
    posted for another agent is outstanding
    ([GitHub](github.md#native-reviews-and-feedback) says which runs approve
@@ -1114,19 +1115,27 @@ file does not give.
 
 #### Whom the Slack app acts for
 
-By default the app answers nobody: only a person its client maps starts
-anything ([who can start a run](slack.md#who-can-start-a-run)). `people` names who is who, a Slack user id (`U...` or `W...`)
-in `team` to the subject that person signs in to Humagen with. With it the
-server keeps a [client](clients.md#people-a-slack-app-answers-for) for the app
-and starts the app with `HUMAGEN_CLIENT` set to that client's id, so a mapped
-person's message, runs, Home tab and answers to a run's questions are theirs.
-A Slack user the map does not name is told their account is not connected,
-and nothing starts for them.
+The app answers only a person who
+[linked their Slack account](connections.md#accounts-a-person-links) in
+`team`, or whom `people` names ([who can start a run](slack.md#who-can-start-a-run)).
+The server keeps a [client](clients.md#people-a-slack-app-answers-for) for
+the app, and starts the app with `HUMAGEN_CLIENT` set to that client's id,
+when `team` is a team id and the app's credential is known (under `tailscale`
+sign-in the server's; under any other, `machine`), or when `people` is set.
+A linked or mapped person's message, runs, Home tab and answers to a run's
+questions are then theirs. Anyone else is told their Slack account is not
+linked and how to link it, and nothing starts for them.
+
+`people` is optional. It names who is who for people who have not linked, a
+Slack user id (`U...` or `W...`) in `team` to the subject that person signs in
+to Humagen with. A link comes first: when a link and `people` name different
+people, the link wins and the server logs it. Once everyone has linked,
+[retire the map](../guides/upgrading.md#reading-linked-accounts).
 
 | Field | Default | Meaning |
 |-------|---------|---------|
-| `people` | none: the app answers nobody, with no client record and no `HUMAGEN_CLIENT` | At most 500 Slack user ids, each mapped to a subject of 1 to 200 characters. `team` must then be a team id of at most 30 characters |
-| `machine` | under `tailscale`, `slack-app:<team>`, the subject of the credential the server makes | The subject the app's own credential signs in as, the only credential that may act for `people`. Under `tailscale` it is refused, since the server knows it. Under every other sign-in it is required with `people`: the subject is the identity provider's to choose, so the server cannot know it |
+| `people` | none: the app answers the people who linked their Slack account in `team`, and nobody else | At most 500 Slack user ids, each mapped to a subject of 1 to 200 characters. `team` must then be a team id of at most 30 characters |
+| `machine` | under `tailscale`, `slack-app:<team>`, the subject of the credential the server makes | The subject the app's own credential signs in as, the only credential that may act for linked people and `people`. Under `tailscale` it is refused, since the server knows it. Under every other sign-in it is required with `people`, and without `people` it is what lets the app answer linked people: the subject is the identity provider's to choose, so the server cannot know it. Left out with no `people`, there is no client record and no `HUMAGEN_CLIENT`, and the app answers nobody |
 
 The record is `slack-app-<team id in lowercase>`, such as `slack-app-t0123456`,
 in the workspace the document names. It holds no secret and has no connector:

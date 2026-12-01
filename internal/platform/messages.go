@@ -655,7 +655,7 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 	// Who reads the root, and may post there, is checked before its people
 	// or audience change, so a message that is not taken keeps nothing. A
 	// member the surface reports is one of its people once they are kept.
-	member := !adopted && c != nil && vis == threads.Private && reportsMember(*c, origin.Audience, who)
+	member := !adopted && c != nil && vis == threads.Private && p.reportsMember(*c, origin.Audience, who)
 	if !created && !p.SeesSession(who, th.ID) && !member {
 		return threads.Thread{}, false, threads.ErrNotFound
 	}

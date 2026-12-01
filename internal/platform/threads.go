@@ -296,9 +296,9 @@ func threadSource(th threads.Thread) string {
 // author is who a message is posted as: the caller, or the person a
 // surface's credential acts for. A credential that is not a person posts
 // only for one (ErrThreadAuthor), and the person it acts for must hold
-// runs:write themselves. slack is that client's map of Slack people, for
-// Slack's own mentions.
-func (p *Platform) author(who auth.Principal, as *ActAs) (subject, name, via string, slack map[string]string, err error) {
+// runs:write themselves. slack reads a Slack user as that client does (its
+// team's links, then its map of Slack people), for Slack's own mentions.
+func (p *Platform) author(who auth.Principal, as *ActAs) (subject, name, via string, slack func(user string) (string, bool), err error) {
 	if as == nil {
 		if who.Kind == auth.Machine {
 			return "", "", "", nil, fmt.Errorf("%w: a credential posts only for a person it acts for (act_as)", ErrThreadAuthor)
@@ -317,7 +317,7 @@ func (p *Platform) author(who auth.Principal, as *ActAs) (subject, name, via str
 		return "", "", "", nil, err
 	}
 	if c.Slack != nil {
-		slack = c.Slack.People
+		slack = p.slackPeopleOf(c)
 	}
 	return reader.Subject, p.nameOf(who.Tenant, reader.Subject), c.ID, slack, nil
 }
@@ -501,7 +501,7 @@ type tagLookup struct {
 	ctx    context.Context
 	p      *Platform
 	tenant string
-	slack  map[string]string
+	slack  func(user string) (string, bool)
 	sees   func(agent string) bool
 	// tree and project are where the message is posted, for the skills its
 	// chain offers.
@@ -562,8 +562,10 @@ func (l tagLookup) Person(handle string) (string, bool) {
 }
 
 func (l tagLookup) Slack(user string) (string, bool) {
-	who, ok := l.slack[user]
-	return who, ok
+	if l.slack == nil {
+		return "", false
+	}
+	return l.slack(user)
 }
 
 // tagRefusal says why an agent cannot answer in a project, or "" when it
