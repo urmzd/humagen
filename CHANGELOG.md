@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.216.0 (2026-12-01)
+
+### Features
+
+- **metrics**: count requests by route and SQL statements by table, and say the server's time on every response (#611) ([da61271](https://github.com/urmzd/humagen/commit/da61271be83f822cc69bee1d52d51f552da2e84a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.215.1...v0.216.0)
+
+
 ## 0.215.1 (2026-12-01)
 
 ### Bug Fixes

@@ -5217,6 +5217,31 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/ServerError"}
 
+  /api/vitals:
+    post:
+      operationId: reportVitals
+      tags: [observe]
+      summary: Report what a browser measured of one console page
+      description: |
+        The console sends one report for each page a tab showed: when a
+        change of screen begins, when the tab is hidden, and once a minute while a
+        page stays on view. The server keeps it as counts and histograms by
+        page name (docs/reference/metrics.md), with no person and no tenant
+        in them. A value past its bound is cut to the bound. A server with
+        no metrics takes the report and keeps nothing.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Vitals"}
+      responses:
+        "204":
+          description: The report was taken.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
   /api/deletions:
     get:
       operationId: listDeletions
@@ -14742,6 +14767,63 @@ components:
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
 
+    Vitals:
+      description: |
+        What one browser tab measured on one console page since it last
+        reported. Times are milliseconds, as the browser gives them.
+      type: object
+      additionalProperties: false
+      required: [page]
+      properties:
+        page:
+          description: The console page measured, by its route's name (`sessions`, `conversation`), never by its address.
+          type: string
+          pattern: "^[a-z][a-z-]{0,31}$"
+        ttfb_ms:
+          description: The document's first byte, from the start of the load. Sent once, for the page the tab opened on.
+          type: number
+          minimum: 0
+        lcp_ms:
+          description: The largest contentful paint, from the start of the load. Sent once, for the page the tab opened on.
+          type: number
+          minimum: 0
+        cls:
+          description: The layout shift summed while the page was on view. It has no unit.
+          type: number
+          minimum: 0
+        screen_change_ms:
+          description: How long the change of screen that led to this page held the screen before, from the press to this page's first frame.
+          type: number
+          minimum: 0
+        interactions:
+          description: How many presses, clicks and keys the page took.
+          type: integer
+          minimum: 0
+        slow_interactions_ms:
+          description: How long each press, click or key of 40 ms or more took to its next frame, slowest first.
+          type: array
+          maxItems: 50
+          items: {type: number, minimum: 0}
+        long_tasks:
+          description: How many tasks held the main thread for 50 ms or more.
+          type: integer
+          minimum: 0
+        long_task_ms:
+          description: The sum of those tasks.
+          type: number
+          minimum: 0
+        api_requests:
+          description: How many API requests the page made.
+          type: integer
+          minimum: 0
+        api_ms:
+          description: Their time to the first byte as the browser saw it, summed.
+          type: number
+          minimum: 0
+        api_server_ms:
+          description: The server's part of `api_ms`, from each response's `Server-Timing` header. The rest is the network.
+          type: number
+          minimum: 0
     Marks:
       description: |
         What the caller marked on the conversations they read. Archived
