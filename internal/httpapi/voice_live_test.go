@@ -218,8 +218,9 @@ func TestLiveVoiceStopsWhenTalkedOver(t *testing.T) {
 	l.until(isState(platform.LiveListening))
 	conn := fake.Conns()[0]
 	conn.Hear("Read me the plan", 1_000)
-	l.until(isType("audio"))
+	// The part is captioned, the state says speaking, then its audio arrives.
 	l.until(isState(platform.LiveSpeaking))
+	l.until(isType("audio"))
 
 	conn.Talk()
 	l.until(isType("interrupted"))
