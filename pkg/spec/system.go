@@ -191,12 +191,13 @@ func CheckGitHubLinks(v string) error {
 
 // GitHubLinksPublished reports whether posts on GitHub may link to the
 // console, from server.github_links, the sign-in kind and the console's
-// public URL. auto links only under oidc (or its alias okta) at an address
-// that is not loopback: under tailscale the console is on the owner's
-// tailnet, and dev and mock answer on loopback, so a reader on GitHub could
-// not open the link, and it would only publish the console's address.
-// Any other kind, one a program built on humagen added among them, links
-// nothing under auto. An unknown setting links nothing.
+// public URL. auto links only under oidc (or its alias okta) at a public
+// address (publicHost): under tailscale the console is on the owner's
+// tailnet, dev and mock answer on loopback, and a private address cannot
+// be opened from the internet either, so a reader on GitHub could not open
+// the link, and it would only publish the console's address. Any other
+// kind, one a program built on humagen added among them, links nothing
+// under auto. An unknown setting links nothing.
 func GitHubLinksPublished(setting, authKind, publicURL string) bool {
 	switch setting {
 	case GitHubLinksAlways:
@@ -209,13 +210,38 @@ func GitHubLinksPublished(setting, authKind, publicURL string) bool {
 		return false
 	}
 	u, err := url.Parse(publicURL)
-	if err != nil || u.Hostname() == "" {
+	return err == nil && publicHost(u.Hostname())
+}
+
+// privateSuffixes are the names reached only on a tailnet or a local
+// network: Tailscale's MagicDNS, mDNS, and the names reserved for private
+// and loopback use.
+var privateSuffixes = []string{".ts.net", ".local", ".internal", ".localhost"}
+
+// cgnat is the shared address space (RFC 6598), where Tailscale gives its
+// nodes their addresses.
+var cgnat = net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+// publicHost reports a host a reader on the internet may reach: not an IP
+// address that is loopback, private, shared (CGNAT), link-local or
+// unspecified, and not a name of one label or under privateSuffixes.
+func publicHost(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if host == "" {
 		return false
 	}
-	if host := u.Hostname(); host == "localhost" {
+	if ip := net.ParseIP(host); ip != nil {
+		private := ip.IsLoopback() || ip.IsPrivate() || cgnat.Contains(ip) || ip.IsLinkLocalUnicast() ||
+			ip.IsLinkLocalMulticast() || ip.IsUnspecified()
+		return !private
+	}
+	if !strings.Contains(host, ".") || host == "localhost" {
 		return false
-	} else if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		return false
+	}
+	for _, suffix := range privateSuffixes {
+		if strings.HasSuffix(host, suffix) {
+			return false
+		}
 	}
 	return true
 }

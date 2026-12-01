@@ -485,13 +485,18 @@ The pull request links GitHub and Slack accounts through OAuth. [↗](https://co
 ```
 
 After a code block, a table, HTML (such as a review's evidence), a heading or
-a rule, the arrow is a line of its own, and a code block left open is closed
-first. A check run's summary ends the same way.
+a rule, the arrow is a line of its own. What the answer leaves open is closed
+first, so the arrow is not code, hidden or folded away: a code fence (in a
+quote too), an HTML comment, and HTML elements such as `<details>`. A check
+run's summary ends the same way: the text is kept 1 KB under GitHub's limit,
+within the transport's limit for a summary, so the arrow is never cut. The
+arrow is plain Markdown, so an answer can contain a lookalike arrow; Markdown
+gives no way to prevent that.
 
 The arrow needs the console's canonical address (`server.public_url`), and
 GitHub posts link to the console only where `server.github_links` lets them
 ([spec](spec.md#links-on-github)). By default that is a console people sign in
-to with `oidc` at an address that is not loopback. A console behind
+to with `oidc` at a public address. A console behind
 `tailscale`, `dev` or `mock` is posted no link, so a comment in a public
 repository does not publish its address or a session's id. A failure, a stop
 and a question a person must answer are still said in the comment. A
