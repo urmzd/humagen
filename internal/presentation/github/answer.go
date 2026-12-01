@@ -19,7 +19,7 @@ import (
 // empty links nothing.
 func RenderComment(v transport.View, session string) string {
 	if isReview(v) {
-		return linkWithin(RenderReview(v), session, MaxBodyChars)
+		return linkWithin(RenderReview(v), session, MaxRenderedChars)
 	}
 	clean := transport.View{
 		Agent: v.Agent, RunID: v.RunID, Version: v.Version, Channel: v.Channel, Tenant: v.Tenant,
@@ -38,8 +38,14 @@ func RenderComment(v transport.View, session string) string {
 		// A finished answer is the answer alone.
 		clean.Agent = ""
 	}
-	return linkWithin(transport.RenderDefault(clean), session, MaxBodyChars)
+	return linkWithin(transport.RenderDefault(clean), session, MaxRenderedChars)
 }
+
+// MaxRenderedChars is the most RenderComment writes. The same text is a
+// comment and a check run's summary, and the transport clamps a summary
+// to 1024 bytes under MaxBodyChars (saige's flow/connectors/github
+// checks.go), which would cut the arrow off; within this, nothing is cut.
+const MaxRenderedChars = MaxBodyChars - 1024
 
 // isReview reports whether v is, or is becoming, a structured review.
 func isReview(v transport.View) bool {
@@ -92,11 +98,11 @@ func WithSessionLink(body, session string) string {
 		return body
 	}
 	visible, hidden := splitHidden(body)
-	switch fence, inline := lastBlock(visible); {
+	switch closers, inline := lastBlock(visible); {
 	case visible == "":
 		visible = arrow
-	case fence != "":
-		visible += "\n" + fence + "\n\n" + arrow
+	case closers != "":
+		visible += closers + "\n\n" + arrow
 	case inline:
 		visible += " " + arrow
 	default:
@@ -128,30 +134,65 @@ func splitHidden(body string) (visible, hidden string) {
 	return visible, strings.TrimLeft(body[len(visible):], " \t\r\n")
 }
 
-// lastBlock reads the end of text, which has no trailing space. fence is
-// the fence that closes a code block text leaves open, or "". inline
+// lastBlock reads the end of text, which has no trailing space. closers
+// are the lines that close what text leaves open, each after a newline: a
+// code fence (in a quote, with its quote), an HTML comment, and the HTML
+// block elements still open (details, div and the like), innermost first.
+// The arrow after them would be code, hidden or folded away. inline
 // reports whether the arrow may end the last line: false after a code
 // block, a table, HTML, a heading or a rule, where it would show as typed,
-// join the table, or read as part of a heading.
-func lastBlock(text string) (fence string, inline bool) {
+// join the table, or read as part of a heading, and whenever there are
+// closers.
+func lastBlock(text string) (closers string, inline bool) {
 	lines := strings.Split(text, "\n")
-	closedLast := false
+	var (
+		fence, fenceQuote string   // the open fence and the quote it is in
+		comment           bool     // an HTML comment block is open
+		html              bool     // the last line is in an HTML block
+		open              []string // the HTML block elements open
+		closedLast        bool     // the last line closes a fence or a comment
+	)
+	blank := true
 	for _, line := range lines {
 		closedLast = false
-		trimmed := strings.TrimLeft(line, " ")
-		if len(line)-len(trimmed) > 3 {
-			continue
+		quote, rest := quoted(line)
+		trimmed := strings.TrimLeft(rest, " ")
+		indented := len(rest)-len(trimmed) > 3
+		switch run := fenceRun(trimmed); {
+		case fence != "":
+			if !indented && run != "" && run[0] == fence[0] && len(run) >= len(fence) && strings.TrimSpace(trimmed[len(run):]) == "" {
+				fence, closedLast = "", true
+			}
+		case comment:
+			if strings.Contains(line, "-->") {
+				comment, closedLast = false, true
+			}
+		case !indented && run != "":
+			fence, fenceQuote, html = run, quote, false
+		case !indented && strings.HasPrefix(trimmed, "<!--"):
+			comment, html = !strings.Contains(trimmed[4:], "-->"), false
+			closedLast = !comment
+		default:
+			if strings.TrimSpace(line) == "" {
+				html = false
+			} else if blank && !indented && htmlStart.MatchString(trimmed) {
+				html = true
+			}
+			open = htmlTags(inlineCode.ReplaceAllString(line, ""), open)
 		}
-		run := fenceRun(trimmed)
-		switch {
-		case fence == "" && run != "":
-			fence = run
-		case fence != "" && run != "" && run[0] == fence[0] && len(run) >= len(fence) && strings.TrimSpace(trimmed[len(run):]) == "":
-			fence, closedLast = "", true
-		}
+		blank = strings.TrimSpace(line) == ""
 	}
-	if fence != "" || closedLast {
-		return fence, false
+	switch {
+	case fence != "":
+		closers = "\n" + fenceQuote + fence
+	case comment:
+		closers = "\n-->"
+	}
+	for i := len(open) - 1; i >= 0; i-- {
+		closers += "\n</" + open[i] + ">"
+	}
+	if closers != "" || closedLast || html {
+		return closers, false
 	}
 	last := strings.TrimRight(lines[len(lines)-1], "\r")
 	trimmed := strings.TrimLeft(last, " ")
@@ -166,6 +207,33 @@ func lastBlock(text string) (fence string, inline bool) {
 		}
 	}
 	return "", true
+}
+
+// quoted splits line into its blockquote markers ("> > ") and the rest.
+func quoted(line string) (quote, rest string) {
+	m := quoteMarks.FindString(line)
+	return m, line[len(m):]
+}
+
+// htmlTags is open after the HTML block element tags in line: an opening
+// tag pushes its element, a closing one pops back to it. A self-closing
+// tag, and a closing tag of an element not open, change nothing.
+func htmlTags(line string, open []string) []string {
+	for _, m := range blockTag.FindAllStringSubmatch(line, -1) {
+		name := strings.ToLower(m[2])
+		switch {
+		case m[1] == "" && !strings.HasSuffix(m[0], "/>"):
+			open = append(open, name)
+		case m[1] == "/":
+			for i := len(open) - 1; i >= 0; i-- {
+				if open[i] == name {
+					open = open[:i]
+					break
+				}
+			}
+		}
+	}
+	return open
 }
 
 // fenceRun is the run of backticks or tildes, three or more, that opens a
@@ -187,6 +255,15 @@ func fenceRun(line string) string {
 var (
 	// rule is a thematic break, or a setext heading's underline.
 	rule = regexp.MustCompile(`^(?:([-*_])(?:[ \t]*[-*_]){2,}|=+)[ \t]*\r?$`)
+	// quoteMarks are a line's blockquote markers.
+	quoteMarks = regexp.MustCompile(`^(?: {0,3}>[ ]?)+`)
+	// htmlStart opens an HTML block: a tag at the start of a line.
+	htmlStart = regexp.MustCompile(`^</?[A-Za-z]`)
+	// blockTag is a tag of an HTML element that holds blocks, which an
+	// arrow after it would be folded into or nested in while it is open.
+	blockTag = regexp.MustCompile(`(?i)<(/?)(details|div|section|blockquote|table|ul|ol|dl|pre)\b[^>]*>`)
+	// inlineCode is inline code, where a tag is text.
+	inlineCode = regexp.MustCompile("`+[^`]*`+")
 	// delimiterRow is a table's row under its header.
 	delimiterRow = regexp.MustCompile(`^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*\r?$`)
 )

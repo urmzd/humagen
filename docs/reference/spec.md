@@ -634,7 +634,7 @@ session and alert.
 
 | Value | Links |
 |-------|-------|
-| `auto` (the default) | only when people sign in with `oidc` and `server.public_url` is not loopback |
+| `auto` (the default) | only when people sign in with `oidc` and `server.public_url` is a public address: not an IP address that is loopback, private, shared (100.64.0.0/10), link-local or unspecified, and not a name of one label or under `.ts.net`, `.local`, `.internal` or `.localhost` |
 | `always` | always, for example for a `tailscale` console that posts only in private repositories |
 | `never` | never |
 
