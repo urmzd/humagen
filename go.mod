@@ -18,7 +18,7 @@ require (
 	github.com/klauspost/compress v1.20.5
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/urmzd/saige v0.57.2-0.20261201214304-1c704ce98f0c
+	github.com/urmzd/saige v0.57.2-0.20261201233457-cf7378a0c56e
 	go.yaml.in/yaml/v3 v3.0.6
 	go.yaml.in/yaml/v4 v4.0.0-rc.2
 	golang.org/x/net v0.63.0

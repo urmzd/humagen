@@ -73,8 +73,16 @@ const (
 	// RunCheckoutTimeout bounds all of a run's checkouts, so a run waits at
 	// most this long for its repositories before its first tool runs.
 	RunCheckoutTimeout = 4 * time.Minute
-	// MaxCheckoutCacheBytes bounds the commits kept on one host.
+	// MaxCheckoutCacheBytes bounds the commits kept on one host, as the
+	// cache charges them (blocks and inodes, pkg/checkouts).
 	MaxCheckoutCacheBytes = 8 << 30
+	// MaxCheckoutTenantBytes is one workspace's share of them.
+	MaxCheckoutTenantBytes = 2 << 30
+	// MaxCheckoutFills is how many commits one host downloads at once.
+	MaxCheckoutFills = 4
+	// checkoutReserve is what a download in flight is charged: the most
+	// one repository's checkout can take on disk.
+	checkoutReserve = MaxCheckoutBytes + MaxCheckoutFiles*checkouts.BlockBytes + 2*MaxCheckoutFiles*checkouts.EntryBytes
 )
 
 // repoReader is a GitHub client that can read one repository through a
@@ -135,11 +143,40 @@ func (p *Platform) sessionRepos(tenant, thread string) []SessionRepo {
 
 // checkoutCache is this host's cache of checked-out commits, opened on
 // first use under the platform's directory.
+// It is held by this process alone (checkouts.ErrLocked for another
+// process given the same directory) and released by Close.
 func (p *Platform) checkoutCache() (*checkouts.Cache, error) {
-	p.checkoutsOnce.Do(func() {
-		p.checkouts, p.checkoutsErr = checkouts.Open(filepath.Join(p.dir, "checkouts"), MaxCheckoutCacheBytes)
+	p.checkoutsMu.Lock()
+	defer p.checkoutsMu.Unlock()
+	if p.checkouts != nil {
+		return p.checkouts, nil
+	}
+	if p.checkoutsClosed {
+		return nil, errors.New("platform: closed")
+	}
+	c, err := checkouts.Open(filepath.Join(p.dir, "checkouts"), checkouts.Options{
+		MaxBytes: MaxCheckoutCacheBytes, TenantBytes: MaxCheckoutTenantBytes,
+		Reserve: checkoutReserve, MaxFills: MaxCheckoutFills,
 	})
-	return p.checkouts, p.checkoutsErr
+	if err != nil {
+		// Asked again on the next checkout: another process may let go.
+		return nil, err
+	}
+	p.checkouts = c
+	return c, nil
+}
+
+// closeCheckouts lets another process open this server's checkouts.
+func (p *Platform) closeCheckouts() error {
+	p.checkoutsMu.Lock()
+	defer p.checkoutsMu.Unlock()
+	p.checkoutsClosed = true
+	if p.checkouts == nil {
+		return nil
+	}
+	err := p.checkouts.Close()
+	p.checkouts = nil
+	return err
 }
 
 // repoReaderFor is the reader of owner/name for the tenant: the first
@@ -239,6 +276,12 @@ func (p *Platform) checkoutRepo(ctx context.Context, tenant string, w SessionRep
 		rec.Status, rec.Reason = status, reason
 		return rec
 	}
+	// broke records a failure in words safe for the agent and the person,
+	// and keeps the error itself in the server's log.
+	broke := func(stage string, err error) runs.RepoCheckout {
+		p.log.Warn("platform: a session's repository was not checked out", "repo", w.Repo, "stage", stage, "error", err)
+		return failed(runs.RepoFailed, stage+": "+checkoutReason(err))
+	}
 	reader, refused := p.repoReaderFor(ctx, tenant, owner, name)
 	if reader == nil {
 		return failed(runs.RepoRefused, refused)
@@ -250,24 +293,24 @@ func (p *Platform) checkoutRepo(ctx context.Context, tenant string, w SessionRep
 	case errors.Is(err, github.ErrNotCovered):
 		return failed(runs.RepoRefused, "the GitHub App's installation does not cover it")
 	case err != nil:
-		return failed(runs.RepoFailed, "no token could be minted for it: "+err.Error())
+		return broke("no token could be minted for it", err)
 	}
 	if rec.Commit == "" {
 		sha, err := api.ResolveCommit(ctx, owner, name, w.Ref)
 		if err != nil {
-			return failed(runs.RepoFailed, "its commit could not be read: "+err.Error())
+			return broke("its commit could not be read", err)
 		}
 		rec.Commit = sha
 	}
 	cache, err := p.checkoutCache()
 	if err != nil {
-		return failed(runs.RepoFailed, "this host cannot keep checkouts: "+err.Error())
+		return broke("this server cannot keep checkouts", err)
 	}
 	entry, err := cache.Get(ctx, checkouts.Key{Tenant: tenant, Repo: w.Repo, Commit: rec.Commit}, func(ctx context.Context, root *os.Root) (checkouts.Meta, error) {
 		ctx, cancel := context.WithTimeout(ctx, CheckoutTimeout)
 		defer cancel()
 		c, err := api.Checkout(ctx, owner, name, rec.Commit, root, ghtransport.CheckoutLimits{
-			Bytes: MaxCheckoutBytes, Files: MaxCheckoutFiles, FileBytes: MaxCheckoutFileBytes, Timeout: CheckoutTimeout,
+			Bytes: MaxCheckoutBytes, Files: MaxCheckoutFiles, Entries: 2 * MaxCheckoutFiles, FileBytes: MaxCheckoutFileBytes, Timeout: CheckoutTimeout,
 		})
 		if err != nil {
 			return checkouts.Meta{}, err
@@ -279,20 +322,43 @@ func (p *Platform) checkoutRepo(ctx context.Context, tenant string, w SessionRep
 		return m, nil
 	})
 	if err != nil {
-		return failed(runs.RepoFailed, "it could not be downloaded: "+err.Error())
+		return broke("it could not be downloaded", err)
 	}
 	defer func() { _ = entry.Close() }()
 	if *placed+entry.Meta.Bytes > MaxRunCheckoutBytes {
 		return failed(runs.RepoFailed, fmt.Sprintf("the run's repositories would hold more than %d bytes together", MaxRunCheckoutBytes))
 	}
 	if err := placeCheckout(ctx, entry.FS(), inst, dir); err != nil {
-		return failed(runs.RepoFailed, "it could not be placed in the sandbox: "+err.Error())
+		return broke("it could not be placed in the sandbox", err)
 	}
 	*placed += entry.Meta.Bytes
 	rec.Status, rec.Dir = runs.RepoCheckedOut, isolation.ProjectDir+"/"+dir
 	rec.Files, rec.Bytes, rec.Cached = entry.Meta.Files, entry.Meta.Bytes, entry.Cached
 	rec.Skipped = entry.Meta.Skipped
 	return rec
+}
+
+// checkoutReason says why a checkout failed in words the agent and the
+// person may read. An error's own text, which can name a URL or a path on
+// the server, stays in the log.
+func checkoutReason(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "it took too long"
+	case errors.Is(err, context.Canceled):
+		return "the run ended first"
+	case errors.Is(err, ghtransport.ErrCheckoutTooLarge):
+		return "it is larger than a checkout may be"
+	case errors.Is(err, ghtransport.ErrCheckoutRef):
+		return "the ref is not a branch, a tag, or a commit on the default branch"
+	case errors.Is(err, ghtransport.ErrCheckoutNotFound):
+		return "GitHub did not find it, or the ref, for this workspace's App"
+	case errors.Is(err, ghtransport.ErrCheckoutArchive):
+		return "GitHub's archive was not the commit's tree"
+	case errors.Is(err, checkouts.ErrLocked):
+		return "another server process holds this server's checkouts"
+	}
+	return "GitHub could not be read"
 }
 
 // placeCheckout copies a checked-out tree into the instance's ProjectDir
@@ -350,7 +416,7 @@ func (p *Platform) repoCheckoutNote(tenant, runID string, tools []string) string
 
 // checkoutsState is the platform's cache of checked-out commits.
 type checkoutsState struct {
-	checkoutsOnce sync.Once
-	checkouts     *checkouts.Cache
-	checkoutsErr  error
+	checkoutsMu     sync.Mutex
+	checkouts       *checkouts.Cache
+	checkoutsClosed bool
 }

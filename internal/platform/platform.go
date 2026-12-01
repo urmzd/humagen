@@ -774,6 +774,7 @@ func New(cfg Config) (*Platform, error) {
 		return nil, err
 	}
 	p.closers = append(p.closers, closeGroups)
+	p.closers = append(p.closers, p.closeCheckouts)
 
 	if p.cfg.Sandbox.Isolated() {
 		p.log.Info("platform: sandbox: each run's tools execute in an instance of their own", "sandbox", p.cfg.Sandbox.String())

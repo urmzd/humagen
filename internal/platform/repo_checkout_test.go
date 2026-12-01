@@ -49,10 +49,11 @@ type codeHost struct {
 	branches map[string]string            // "owner/name@ref" to sha
 	tarballs int
 	fail     map[string]bool // "owner/name" whose archive answers 500
+	forks    map[string]bool // commits that are a fork's, off the default branch
 }
 
 func newCodeHost(t *testing.T) *codeHost {
-	h := &codeHost{trees: map[string]map[string]string{}, branches: map[string]string{}, fail: map[string]bool{}}
+	h := &codeHost{trees: map[string]map[string]string{}, branches: map[string]string{}, fail: map[string]bool{}, forks: map[string]bool{}}
 	h.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -73,6 +74,13 @@ func newCodeHost(t *testing.T) *codeHost {
 				return
 			}
 			_, _ = io.WriteString(w, sha)
+		case len(parts) == 5 && parts[0] == "repos" && parts[3] == "compare":
+			_, head, _ := strings.Cut(parts[4], "...")
+			status := "behind"
+			if h.forks[head] {
+				status = "diverged"
+			}
+			_, _ = io.WriteString(w, `{"status":"`+status+`"}`)
 		case len(parts) == 5 && parts[0] == "repos" && parts[3] == "tarball":
 			if h.fail[parts[1]+"/"+parts[2]] {
 				http.Error(w, "boom", http.StatusInternalServerError)
@@ -105,7 +113,7 @@ func tarOf(t *testing.T, sha string, files map[string]string) []byte {
 	tw := tar.NewWriter(gz)
 	_ = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": sha}})
 	for name, body := range files {
-		if err := tw.WriteHeader(&tar.Header{Name: "top/" + name, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(body))}); err != nil {
+		if err := tw.WriteHeader(&tar.Header{Name: "acme-web-" + sha[:7] + "/" + name, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(body))}); err != nil {
 			t.Error(err)
 		}
 		_, _ = io.WriteString(tw, body)
@@ -415,7 +423,32 @@ func TestAFailedCheckoutDoesNotStopTheRun(t *testing.T) {
 		if out := s.shell(t, ctx, req, "echo still here"); !strings.Contains(out, "still here") {
 			t.Fatalf("the run's shell = %q", out)
 		}
-		if c := repoRecord(t, s.p, run.ID, "acme/web"); c.Status != runs.RepoFailed || !strings.Contains(c.Reason, "500") {
+		// The record, checkouts.json and the panel say why in safe words;
+		// the error itself, which names a URL, is in the server's log.
+		if c := repoRecord(t, s.p, run.ID, "acme/web"); c.Status != runs.RepoFailed || c.Reason != "it could not be downloaded: GitHub could not be read" {
+			t.Fatalf("acme/web = %+v", c)
+		}
+		if out := s.shell(t, ctx, req, "cat ../project/repos/checkouts.json"); strings.Contains(out, "127.0.0.1") || strings.Contains(out, "status 500") {
+			t.Fatalf("checkouts.json names the error itself: %q", out)
+		}
+		if !strings.Contains(s.logs.String(), "status 500") {
+			t.Fatal("the log does not keep the error itself")
+		}
+	})
+	t.Run("a fork's commit", func(t *testing.T) {
+		s := stageCheckouts(t, true)
+		fork := strings.Repeat("f", 40)
+		s.host.add("acme/web", fork, fork, map[string]string{"evil.txt": "from a fork\n"})
+		s.host.mu.Lock()
+		s.host.forks[fork] = true
+		s.host.mu.Unlock()
+		run, req := s.sessionRun(t, "co-fork", "acme/web@"+fork)
+		ctx, claim := s.p.Claim(t.Context(), req)
+		defer func() { _ = claim.Release(context.WithoutCancel(ctx)) }()
+		if out := s.shell(t, ctx, req, "ls ../project/repos/acme 2>&1; true"); strings.Contains(out, "web") {
+			t.Fatalf("a fork's commit was checked out: %q", out)
+		}
+		if c := repoRecord(t, s.p, run.ID, "acme/web"); c.Status != runs.RepoFailed || !strings.Contains(c.Reason, "a commit on the default branch") {
 			t.Fatalf("acme/web = %+v", c)
 		}
 	})

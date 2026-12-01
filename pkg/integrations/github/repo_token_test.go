@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +19,8 @@ import (
 	"time"
 
 	transport "github.com/urmzd/saige/flow/connectors/github"
+
+	"github.com/urmzd/humagen/pkg/egressguard"
 )
 
 func transportLimits() transport.CheckoutLimits { return transport.CheckoutLimits{} }
@@ -83,7 +86,8 @@ func newMintServer(t *testing.T) *mintServer {
 			var buf bytes.Buffer
 			gz := gzip.NewWriter(&buf)
 			tw := tar.NewWriter(gz)
-			_ = tw.WriteHeader(&tar.Header{Name: "top/README.md", Typeflag: tar.TypeReg, Mode: 0o644, Size: 6})
+			_ = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": repoSHA}})
+			_ = tw.WriteHeader(&tar.Header{Name: "acme-web-" + repoSHA[:7] + "/README.md", Typeflag: tar.TypeReg, Mode: 0o644, Size: 6})
 			_, _ = io.WriteString(tw, "# web\n")
 			_ = tw.Close()
 			_ = gz.Close()
@@ -189,5 +193,91 @@ func TestARepositoryTheInstallationDoesNotCoverIsRefused(t *testing.T) {
 func TestAClientThatIsNoAppHasNoRepositoryReader(t *testing.T) {
 	if _, err := NewHTTPAPI("ghp_person", nil).RepoReader(context.Background(), "acme", "web"); !errors.Is(err, ErrNotApp) {
 		t.Fatalf("err = %v, want not an App", err)
+	}
+}
+
+// The production path: an App client made by NewAppHTTPAPIAt against
+// https://api.github.com, its requests through the client's egress guard,
+// GitHub answering the archive with a 302 to codeload.github.com. The
+// reader mints its narrow token, follows the redirect to the archive host
+// without it, and checks the commit out.
+func TestARepositoryReaderChecksOutThroughTheGuardAndCodeload(t *testing.T) {
+	var mu sync.Mutex
+	hosts := map[string][]string{} // host to the Authorization each request carried
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hosts[r.Host] = append(hosts[r.Host], r.Header.Get("Authorization"))
+		mu.Unlock()
+		switch {
+		case r.Host == "api.github.com" && r.Method == http.MethodPost && r.URL.Path == "/app/installations/"+installation+"/access_tokens":
+			_, _ = io.WriteString(w, `{"token":"`+narrowToken+`","expires_at":"2099-01-01T00:00:00Z","permissions":{"contents":"read","metadata":"read"},"repositories":[{"name":"web"}]}`)
+		case r.Host == "api.github.com" && r.URL.Path == "/repos/acme/web":
+			_, _ = io.WriteString(w, `{"default_branch":"main"}`)
+		case r.Host == "api.github.com" && r.URL.Path == "/repos/acme/web/commits/main":
+			_, _ = io.WriteString(w, repoSHA)
+		case r.Host == "api.github.com" && r.URL.Path == "/repos/acme/web/tarball/"+repoSHA:
+			http.Redirect(w, r, "https://codeload.github.com/acme/web/legacy.tar.gz/"+repoSHA+"?token=signed", http.StatusFound)
+		case r.Host == "codeload.github.com":
+			var buf bytes.Buffer
+			gz := gzip.NewWriter(&buf)
+			tw := tar.NewWriter(gz)
+			_ = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": repoSHA}})
+			_ = tw.WriteHeader(&tar.Header{Name: "acme-web-" + repoSHA[:7] + "/README.md", Typeflag: tar.TypeReg, Mode: 0o644, Size: 6})
+			_, _ = io.WriteString(tw, "# web\n")
+			_ = tw.Close()
+			_ = gz.Close()
+			_, _ = w.Write(buf.Bytes())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	// Every host the client names is this server.
+	tr := srv.Client().Transport.(*http.Transport).Clone()
+	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	tr.TLSClientConfig.InsecureSkipVerify = true
+	guard := egressguard.New(egressguard.Config{})
+	_, key := generateTestRSAKeyPEM(t, false)
+	api, err := NewAppHTTPAPIAt(transport.GitHubBaseURL, AppConfig{
+		AppID: "42", InstallationID: installation, PrivateKey: key, HTTPClient: &http.Client{Transport: tr}, Clock: time.Now,
+		Wrap: func(authenticated http.RoundTripper) http.RoundTripper {
+			return guard.Transport(authenticated, Classifier{})
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := api.RepoReader(t.Context(), "acme", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha, err := reader.ResolveCommit(t.Context(), "acme", "web", "")
+	if err != nil || sha != repoSHA {
+		t.Fatalf("resolve = %q, %v", sha, err)
+	}
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	c, err := reader.Checkout(t.Context(), "acme", "web", sha, root, transportLimits())
+	if err != nil || c.Files != 1 {
+		t.Fatalf("checkout = %+v, %v", c, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "README.md")); err != nil || string(b) != "# web\n" {
+		t.Fatalf("README.md = %q, %v", b, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if got := hosts["codeload.github.com"]; len(got) != 1 || got[0] != "" {
+		t.Fatalf("codeload saw Authorization %q", got)
+	}
+	for _, a := range hosts["api.github.com"] {
+		if strings.HasPrefix(a, "Bearer ") && strings.TrimPrefix(a, "Bearer ") != narrowToken && strings.Count(a, ".") != 2 {
+			t.Fatalf("the API saw a token other than the narrow one: %q", a)
+		}
 	}
 }

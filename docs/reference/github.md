@@ -666,7 +666,9 @@ run leases its instance
   leased. A session pins a branch, tag or full commit SHA by choosing
   `owner/name@ref`. A pull request's ref (`pull/...`, `refs/pull/...`) is
   refused when the session is started: its head is whatever the person who
-  opened it pushed, from a fork or not. The commit is kept on the run's
+  opened it pushed, from a fork or not. A commit SHA pin must be on the
+  default branch's history, since GitHub serves a fork's commit through its
+  parent repository too; pin a branch or tag for any other commit. The commit is kept on the run's
   record, so a retried attempt checks out the same commit after the branch
   has moved.
 - **Which client.** The first enabled GitHub client of the workspace that
@@ -687,18 +689,27 @@ run leases its instance
   change with `github_create_fix_pr` ([Separate fix pull
   requests](#separate-fix-pull-requests)).
 - **Cache.** A commit is downloaded once per workspace and kept in the
-  server's directory under `checkouts/`, at most 8 GiB, the least recently
-  used commit removed first. A commit never changes, so nothing goes stale.
+  server's directory under `checkouts/`. It is charged what it takes on
+  disk: each file rounded up to a 4 KiB block, and 4 KiB more for each file
+  and directory. The cache holds at most 8 GiB, and one workspace at most
+  2 GiB. A workspace over its share loses its own least recently used
+  commits first; past the whole, the workspace holding most gives first.
+  At most 4 downloads run at once, each charged the most it could take
+  until it ends. One server process holds the directory: a second process
+  given the same directory reports every checkout as failed until the
+  first lets go. A commit never changes, so nothing goes stale.
 - **Failures.** A repository that cannot be checked out does not stop the
   run. Its record says why (`repos` on the run, `status` `failed` or
   `refused`), `checkouts.json` tells the agent, and the session's
-  Environment panel tells the person.
+  Environment panel tells the person. The reason is one of a fixed set of
+  phrases; the error itself, which can name a URL or a path on the server,
+  is only in the server's log.
 - **Unisolated deployments.** A run there has no instance, so nothing is
   checked out. The read tools still reach the repositories.
 
 | Bound | Value | Over it |
 |---|---|---|
-| One repository's files | 256 MiB, 20,000 files | that repository fails |
+| One repository's files | 256 MiB, 20,000 files, 40,000 entries | that repository fails |
 | One file | 8 MiB | the file is skipped and listed |
 | All of a run's repositories | 1 GiB | the repository that passes it fails |
 | One download | 2 minutes | that repository fails |
