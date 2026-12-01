@@ -7,6 +7,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/accounts"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/saige/flow/event"
 )
@@ -82,14 +83,21 @@ func (p *Platform) githubLinked(tenant string, id int64) bool {
 	return !errors.Is(err, accounts.ErrNotFound)
 }
 
-// githubLinkedPerson is the person who linked a GitHub user id in a
-// workspace, checked now, or "" for nobody. It reads no map.
-func (p *Platform) githubLinkedPerson(tenant string, id int64) string {
+// githubLinkFound is the person who linked a GitHub user id in a
+// workspace, checked now, and whether a link exists at all. A link never
+// widens trust past the person's own role: a person the workspace's policy
+// does not let start runs (runs:write, by subject, since a GitHub event
+// carries no sign-in) is found with nobody. It reads no map.
+func (p *Platform) githubLinkFound(tenant string, id int64) (string, bool) {
 	if id <= 0 {
-		return ""
+		return "", false
 	}
-	who, _ := p.linkedPerson(tenant, accounts.GitHub, "", strconv.FormatInt(id, 10))
-	return who
+	who, found := p.linkedPerson(tenant, accounts.GitHub, "", strconv.FormatInt(id, 10))
+	if who != "" && !p.byPolicy(tenant, who).Can(auth.RunsWrite) {
+		p.log.Info("platform: a GitHub link's person may not start runs, so its user acts for nobody", "tenant", tenant)
+		return "", true
+	}
+	return who, found
 }
 
 // githubPerson is the person a GitHub user acts for through client c: the
@@ -103,7 +111,7 @@ func (p *Platform) githubPerson(c clients.Client, login string, id int64) string
 	if id <= 0 {
 		return mapped
 	}
-	linked, found := p.linkedPerson(c.Tenant, accounts.GitHub, "", strconv.FormatInt(id, 10))
+	linked, found := p.githubLinkFound(c.Tenant, id)
 	if !found {
 		return mapped
 	}
@@ -168,23 +176,57 @@ func (p *Platform) slackPeopleOf(c clients.Client) func(user string) (string, bo
 	}
 }
 
-// linkedSlackUsers is up to accounts.MaxList Slack users linked in a team
-// who act for someone now, by user id, beside every user a client's map
-// names: the people a Slack app may be asked for.
+// maxLinkedPages bounds how many pages of a team's links one read walks:
+// MaxList each, so 10,000 Slack users.
+const maxLinkedPages = 50
+
+// linkedSlackUsers is every Slack user linked in a client's team, by user
+// id, a page at a time up to maxLinkedPages: the people a Slack app may be
+// asked for beside those its map names. Each is read again through actsFor.
 func (p *Platform) linkedSlackUsers(c clients.Client) []string {
 	if c.Identity.Team == "" {
 		return nil
 	}
-	all, err := p.Accounts.List(c.Tenant, accounts.Slack, c.Identity.Team, accounts.MaxList)
-	if err != nil {
-		p.log.Warn("platform: linked Slack accounts could not be listed", "tenant", c.Tenant, "client", c.ID, "error", err)
-		return nil
+	var out []string
+	after := ""
+	for range maxLinkedPages {
+		page, next, err := p.Accounts.Page(c.Tenant, accounts.Slack, c.Identity.Team, accounts.MaxList, after)
+		if err != nil {
+			p.log.Warn("platform: linked Slack accounts could not be listed", "tenant", c.Tenant, "client", c.ID, "error", err)
+			return out
+		}
+		for _, a := range page {
+			out = append(out, a.ID)
+		}
+		if next == "" || len(page) < accounts.MaxList {
+			return out
+		}
+		after = next
 	}
-	out := make([]string, 0, len(all))
-	for _, a := range all {
-		out = append(out, a.ID)
-	}
+	p.log.Warn("platform: a Slack team has more linked accounts than one read walks; the rest are left out", "tenant", c.Tenant, "client", c.ID, "pages", maxLinkedPages)
 	return out
+}
+
+// LinkedAccount is the account one surface user linked on a client's
+// surface (a Slack client's own team), for a caller that resolves one user
+// at a time, such as the Slack app. Another tenant's client, or a user
+// nobody linked there, is not found. It reads the link and no check: who
+// the user acts for is decided again on every call that acts.
+func (p *Platform) LinkedAccount(who auth.Principal, client, id string) (accounts.Account, error) {
+	c, err := p.Clients.Get(who.Tenant, client)
+	if err != nil {
+		return accounts.Account{}, err
+	}
+	switch c.Surface {
+	case clients.GitHub:
+		return p.Accounts.Get(who.Tenant, accounts.GitHub, "", id)
+	case clients.Slack:
+		if c.Identity.Team == "" {
+			return accounts.Account{}, accounts.ErrNotFound
+		}
+		return p.Accounts.Get(who.Tenant, accounts.Slack, c.Identity.Team, id)
+	}
+	return accounts.Account{}, accounts.ErrNotFound
 }
 
 // someoneLinked reports whether anyone in a workspace linked an account on

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/urmzd/humagen/pkg/accounts"
@@ -46,20 +47,93 @@ func promptKey(surface string, parts ...string) string {
 	return surface + "/" + hex.EncodeToString(sum[:])
 }
 
+// linkPromptKeep is how long a note is remembered. Past it the record is
+// swept, and the user may be told again in that conversation.
+const linkPromptKeep = 30 * 24 * time.Hour
+
+// linkPromptSweepEvery is how often a tenant's notes are swept, one page at
+// a time, as notes are claimed.
+const linkPromptSweepEvery = time.Minute
+
+// promptSweeper walks each tenant's notes a page at a time, past where the
+// last sweep stopped, so the table holds about what is kept, however many
+// notes a tenant sends.
+type promptSweeper struct {
+	mu   sync.Mutex
+	last map[string]time.Time
+	at   map[string]string
+}
+
 // claimPrompt reports whether a user is to be told in a conversation: true
-// once, for the first caller in any process. A store that cannot be written
-// tells nobody.
+// once, for the first caller in any process, until linkPromptKeep passes. A
+// store that cannot be written tells nobody.
 func (p *Platform) claimPrompt(tenant, key string) bool {
 	if p.linkPrompts == nil {
 		return false
 	}
-	b := p.linkPrompts.Batch()
-	b.Create(tenant, key, linkPrompt{At: p.now()})
-	err := b.Commit()
-	if err != nil && !errors.Is(err, state.ErrConflict) {
+	p.sweepPrompts(tenant)
+	err := state.Retry(func() error {
+		b := p.linkPrompts.Batch()
+		held, err := p.linkPrompts.Lookup(tenant, key)
+		switch {
+		case errors.Is(err, state.ErrNotFound):
+			b.Create(tenant, key, linkPrompt{At: p.now()})
+		case err != nil:
+			return err
+		case p.now().Sub(held.Value.At) < linkPromptKeep:
+			return errTold
+		default:
+			b.PutAt(tenant, key, linkPrompt{At: p.now()}, held.Version)
+		}
+		return b.Commit()
+	})
+	if err != nil && !errors.Is(err, errTold) && !errors.Is(err, state.ErrConflict) {
 		p.log.Warn("platform: a link note could not be recorded, so it is not sent", "tenant", tenant, "error", err)
 	}
 	return err == nil
+}
+
+// errTold reports a note already sent in the conversation.
+var errTold = errors.New("told already")
+
+// sweepPrompts deletes one page of a tenant's notes past linkPromptKeep, at
+// most once in linkPromptSweepEvery, starting where the last sweep stopped
+// and starting over at the end.
+func (p *Platform) sweepPrompts(tenant string) {
+	sw := &p.promptSweep
+	sw.mu.Lock()
+	if sw.last == nil {
+		sw.last, sw.at = map[string]time.Time{}, map[string]string{}
+	}
+	if p.now().Sub(sw.last[tenant]) < linkPromptSweepEvery {
+		sw.mu.Unlock()
+		return
+	}
+	sw.last[tenant] = p.now()
+	after := sw.at[tenant]
+	sw.mu.Unlock()
+	page, next, err := p.linkPrompts.List(tenant, state.Query{After: after, Limit: state.MaxList})
+	if err != nil {
+		p.log.Warn("platform: link notes could not be swept", "tenant", tenant, "error", err)
+		return
+	}
+	b := p.linkPrompts.Batch()
+	for _, it := range page {
+		if p.now().Sub(it.Value.At) >= linkPromptKeep {
+			b.DeleteAt(tenant, it.Key, it.Version)
+		}
+	}
+	if b.Len() > 0 {
+		if err := b.Commit(); err != nil && !errors.Is(err, state.ErrConflict) {
+			p.log.Warn("platform: link notes could not be swept", "tenant", tenant, "error", err)
+		}
+	}
+	if len(page) < state.MaxList {
+		next = ""
+	}
+	sw.mu.Lock()
+	sw.at[tenant] = next
+	sw.mu.Unlock()
 }
 
 // githubLinkNote is the reply that tells a GitHub user how to link. It
@@ -112,13 +186,28 @@ func (p *Platform) slackNotLinked(c clients.Client, team, user, channel, thread 
 }
 
 // slackNotConnected is the reply a refused slash command gets: how to link,
-// while Slack account linking is configured, else "" for the connector's
-// own.
-func (p *Platform) slackNotConnected(c clients.Client) string {
-	if !p.ConnectionAuth.Available(SlackAccount) {
+// with the console's address, for a sender of the client's own team while
+// Slack account linking is configured; else "" for the connector's own. A
+// Slack Connect user from another team cannot link here, and is not sent
+// the console's address.
+func (p *Platform) slackNotConnected(c clients.Client, team string) string {
+	current, enabled := p.currentInstallation(c)
+	if !enabled || !p.ConnectionAuth.Available(SlackAccount) || current.Identity.Team == "" || team != current.Identity.Team {
 		return ""
 	}
-	return p.slackLinkNote(c.Tenant)
+	return p.slackLinkNote(current.Tenant)
+}
+
+// AccountLinking reports whether people may link their own account on a
+// client's surface now: the surface's OAuth client is configured.
+func (p *Platform) AccountLinking(c clients.Client) bool {
+	switch c.Surface {
+	case clients.GitHub:
+		return p.ConnectionAuth.Available(GitHubAccount)
+	case clients.Slack:
+		return p.ConnectionAuth.Available(SlackAccount)
+	}
+	return false
 }
 
 // commenter posts a comment on an issue or pull request.

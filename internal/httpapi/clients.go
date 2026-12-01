@@ -23,6 +23,7 @@ func (s *Server) clientRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/clients/{id}", s.authed(auth.ClientsRead, s.getClient))
 	mux.HandleFunc("GET /api/clients/{id}/bindings", s.authed(auth.ClientsRead, s.clientBindings))
 	mux.HandleFunc("GET /api/clients/{id}/accounts", s.authed(auth.ClientsRead, s.clientLinkedAccounts))
+	mux.HandleFunc("GET /api/clients/{id}/accounts/{account}", s.authed(auth.ClientsRead, s.clientLinkedAccount))
 	mux.HandleFunc("DELETE /api/clients/{id}/accounts/{account}", s.authed(auth.ClientsWrite, s.unlinkClientAccount))
 	mux.HandleFunc("PUT /api/clients/{id}", s.authed(auth.ClientsWrite, s.updateClient))
 	mux.HandleFunc("DELETE /api/clients/{id}", s.authed(auth.ClientsWrite, s.deleteClient))
@@ -67,6 +68,9 @@ type clientView struct {
 	// Limits is the client's own policy, if it has one. It is set through
 	// /api/policies with a scope of kind "client".
 	Limits *policy.Policy `json:"limits,omitempty"`
+	// AccountLinking says people may link their own account on the
+	// client's surface now.
+	AccountLinking bool `json:"account_linking"`
 }
 
 // view is a client as seer's reader reads it (platform.Seer.Client): a home
@@ -74,7 +78,7 @@ type clientView struct {
 // is, and so is every agent it names that lives in one. The client reads as
 // one with no home of its own and without those agents.
 func (s *Server) view(seer *platform.Seer, tenant string, c clients.Client) (clientView, error) {
-	v := clientView{Client: seer.Client(c)}
+	v := clientView{Client: seer.Client(c), AccountLinking: s.P.AccountLinking(c)}
 	if c.Managed == clients.ManagedInstall {
 		v.Credentials.Token.Ref = ""
 		v.Credentials.SigningSecret.Ref = ""
@@ -234,6 +238,17 @@ func (s *Server) clientLinkedAccounts(w http.ResponseWriter, r *http.Request, wh
 		return
 	}
 	ok(w, http.StatusOK, map[string]any{"accounts": out})
+}
+
+// clientLinkedAccount is the account one surface user linked on a client's
+// surface, so a caller resolves one user without listing them all.
+func (s *Server) clientLinkedAccount(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	a, err := s.P.LinkedAccount(who, r.PathValue("id"), r.PathValue("account"))
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, a)
 }
 
 // unlinkClientAccount removes the account a surface user linked on a

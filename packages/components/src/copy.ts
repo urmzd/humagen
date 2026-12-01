@@ -3449,6 +3449,9 @@ export const defaultCopy = {
     none: "This run recorded no model usage.",
     onlyYou: "Only you can see this.",
     notConnected:
+      "Run details are shown only to people whose Slack account is connected to this workspace. Ask an admin to connect yours.",
+    /** The same, where people link their own Slack account. */
+    notLinked:
       "Run details are shown only to people whose Slack account is linked to this workspace. Link yours under Settings, Connected accounts.",
     notReadable: "You do not have access to this run's details.",
     unavailable: "Run details could not be read. Try again in a moment.",
@@ -5890,7 +5893,13 @@ export const defaultCopy = {
      * In Slack, privately, to someone the app's client maps to nobody, on any
      * message, command, shortcut or button: nothing was started for them.
      */
-    notConnected: (product: string, link?: string) =>
+    notConnected: (product: string) =>
+      `Your Slack account is not connected to ${product}, so nothing was started. Ask a workspace admin to connect your account.`,
+    /**
+     * The same, where people link their own Slack account: how to, with the
+     * console's address when the app knows it.
+     */
+    notLinked: (product: string, link?: string) =>
       `Your Slack account is not linked to ${product}, so nothing was started. Link it in ${product} under ${link ? `<${link}|Connected accounts>` : "Settings, Connected accounts"}, then ask again.`,
     /** In a Slack channel bound to a project, to someone asking about another person's message. */
     notTheirsInBound:

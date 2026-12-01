@@ -68,10 +68,19 @@ func TestAGitHubSessionsPeopleComeFromLinks(t *testing.T) {
 		t.Fatalf("an asker nobody linked made the session %q's with %+v", th.CreatedBy, th.Participants)
 	}
 
+	// bob linked an account and may not start runs: his link acts for
+	// nobody, and no run starts for nobody in its place.
+	link(t, p, accounts.Account{Surface: accounts.GitHub, ID: "77", Login: "bob", Subject: "bob"})
+	refused := withSender(mentionAt("gh-link-bob", "docs", pull, "bob"), "bob", 77)
+	r.raise(t, refused)
+
 	// The linked user asks under a login they renamed to since linking.
 	asked := withSender(mentionAt("gh-link-ana", "docs", pull, "octocat-renamed"), "octocat-renamed", 42)
 	r.raise(t, asked)
 	run, th := filedRun(t, p, r, asked)
+	if got, err := p.Runs.Get(tenant, runIDOf(refused)); err == nil {
+		t.Fatalf("a link that acts for nobody started a run for %q", got.Actor.User)
+	}
 	if run.Actor.User != "ana" {
 		t.Fatalf("the linked asker's run acts for %q, want ana", run.Actor.User)
 	}

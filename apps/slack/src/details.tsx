@@ -47,13 +47,19 @@ export async function runDetailsReply(
     /** Who the Slack user is to the app's client, or null (see `App.actAs`). */
     actAs: (user: string) => Promise<ActAs | null>;
     copy?: Copy;
+    /** Whether the person who clicked may link their own Slack account now. */
+    linking?: boolean;
   },
   runId: string,
   user: string,
 ): Promise<DetailsReply> {
   const copy = deps.copy ?? defaultCopy;
   const as = await deps.actAs(user).catch(() => null);
-  if (!as) return { refused: "not-connected", text: copy.runDetails.notConnected };
+  if (!as)
+    return {
+      refused: "not-connected",
+      text: deps.linking ? copy.runDetails.notLinked : copy.runDetails.notConnected,
+    };
   let run: Awaited<ReturnType<Humagen["getRunFor"]>>;
   try {
     run = await deps.humagen.getRunFor(runId, as);

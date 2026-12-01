@@ -3,6 +3,7 @@ package accounts_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -228,5 +229,41 @@ func TestUnlinkRemovesEveryAccountAPersonLinked(t *testing.T) {
 		if _, err := s.Get("t", accounts.Slack, fmt.Sprintf("T%03d", i), "U0ANA"); !errors.Is(err, accounts.ErrNotFound) {
 			t.Fatalf("team %d is still linked: %v", i, err)
 		}
+	}
+}
+
+// Page walks a team's links a page at a time, past the cursor the page
+// before gave, and refuses a cursor outside the surface and team.
+func TestPageWalksEveryLink(t *testing.T) {
+	s := accounts.Open(nil)
+	for i := range 5 {
+		id := "U0" + string(rune('A'+i))
+		if _, err := s.Link("t", accounts.Account{Surface: accounts.Slack, ID: id, Team: "T1", Login: id, Subject: "p" + id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Link("t", accounts.Account{Surface: accounts.Slack, ID: "U0Z", Team: "T2", Login: "z", Subject: "pz"}); err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	after := ""
+	for range 10 {
+		page, next, err := s.Page("t", accounts.Slack, "T1", 2, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range page {
+			seen = append(seen, a.ID)
+		}
+		if next == "" || len(page) < 2 {
+			break
+		}
+		after = next
+	}
+	if strings.Join(seen, ",") != "U0A,U0B,U0C,U0D,U0E" {
+		t.Fatalf("paged %v, want the team's five", seen)
+	}
+	if _, _, err := s.Page("t", accounts.Slack, "T1", 2, "a/slack/T2/U0Z"); err == nil {
+		t.Fatal("a cursor from another team was taken")
 	}
 }

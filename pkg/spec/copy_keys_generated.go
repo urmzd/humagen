@@ -2703,6 +2703,7 @@ var copyKeyList = []string{
 	"runDetails.model",
 	"runDetails.none",
 	"runDetails.notConnected",
+	"runDetails.notLinked",
 	"runDetails.notPriced",
 	"runDetails.notReadable",
 	"runDetails.onlyYou",

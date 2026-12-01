@@ -66,16 +66,19 @@ the map is not read in its place.
 The app acts for a person when the client it is (`HUMAGEN_CLIENT`) names the
 app's credential as its `slack.machine`, and the person linked their Slack
 user in the client's team or its `slack.people` maps their Slack user id. The
-app reads the team's links from `GET /api/clients/{id}/accounts` (at most
-200, read again every 30 seconds), and the server decides again on every
-call. A delivery that names another team for the sender (Slack Connect) is
+app reads one sender's link at a time from
+`GET /api/clients/{id}/accounts/{account}`, kept for 30 seconds, and the
+server decides again on every call. A link that cannot be read leaves the
+sender unknown, never mapped. A delivery that names another team for the sender (Slack Connect) is
 nobody, whatever a link or the map says. An app with no client answers
 nobody. There is no setting that opens the app to everyone.
 
-The reply says the person's Slack account is not linked and to link it under
-Settings, Connected accounts, with the console's address when the app knows
-it (`HUMAGEN_PUBLIC_URL`). Slack is a private workspace, so the address is
-shown. It is ephemeral where the person wrote, the command's own reply for a
+While the client says people may link (`account_linking`), the reply to
+someone of the client's team says their Slack account is not linked and to
+link it under Settings, Connected accounts, with the console's address when
+the app knows it (`HUMAGEN_PUBLIC_URL`). Otherwise, and to anyone from
+another team, it says the account is not connected and to ask a workspace
+admin. It is ephemeral where the person wrote, the command's own reply for a
 command, and a direct message from the app where there is no channel (the
 Home tab, a global shortcut). One person is told at most once in ten
 minutes, and the app tells at most twenty people a minute, so the reply
@@ -117,7 +120,10 @@ clients map to different people, and nobody linked, is nobody.
 
 The note to someone nobody linked is a message only they see
 (`chat.postEphemeral`), in the channel and the thread they wrote in, with
-the console's address when the server has one (`server.public_url`):
+the console's address when the server has one (`server.public_url`). Only
+someone writing from the client's own team gets it; a Slack Connect user
+from another team cannot link here, is told nothing for a message, and gets
+the connector's own "not connected" reply to a command, with no address:
 
 ```text
 Your Slack account is not linked to Humagen, so nothing was started. Link it in Humagen under <https://humagen.example.com/settings/connections|Connected accounts>, then ask again.
@@ -126,6 +132,8 @@ Your Slack account is not linked to Humagen, so nothing was started. Link it in 
 A conversation is a thread, or a channel or direct message for a message
 outside a thread. Whether they were told is kept in the store every process
 shares, so they are told once in it, whichever process takes the message.
+The record is kept 30 days and then swept, a page at a time, so it stays
+bounded; after that they may be told again.
 At most twenty people a minute are told by one connector. Someone a map
 names but nobody linked is never refused, so is never told. The sender's team is the one
 Slack names for them (`user_team`, then the event's `team`, then the

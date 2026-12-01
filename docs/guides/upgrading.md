@@ -10,7 +10,9 @@ client's people map is read only for a user nobody linked
 ([connections](../reference/connections.md#reading-a-link)). Nothing changes
 for a deployment that keeps its map, except that a person who links and
 whom the map names otherwise now acts as themselves, and the server logs
-the disagreement. Someone who asks without a link is told once in each
+the disagreement. On GitHub a linked person acts for themselves only while
+the policy grants their subject `runs:write`; otherwise their link acts for
+nobody, and the map is not read in its place. Someone who asks without a link is told once in each
 conversation how to link, while linking is configured.
 
 ### Turning on GitHub account linking
@@ -50,15 +52,19 @@ have linked:
 1. Have each person in the map link their account under Settings,
    Connected accounts. Someone the map names who has not linked is told how
    in the next conversation they ask in.
-2. Check who linked: an administrator lists them on the GitHub or Slack
+2. Grant each of them `runs:write` by subject in the workspace's policy
+   (`grant operator to subject "..."`). A GitHub or Slack event carries no
+   sign-in, so a role held through a group does not count, and on GitHub a
+   linked person without it acts for nobody and may not ask.
+3. Check who linked: an administrator lists them on the GitHub or Slack
    app's sheet, or with `GET /api/clients/{id}/accounts`.
-3. Compare the list with the map. A log line `the link wins` names a user
+4. Compare the list with the map. A log line `the link wins` names a user
    whose link and map disagree; the link is the one read.
-4. Remove the map: unset `HUMAGEN_GITHUB_PEOPLE`, clear `github.people` or
+5. Remove the map: unset `HUMAGEN_GITHUB_PEOPLE`, clear `github.people` or
    `slack.people` on the client, or drop `surfaces.slack.people`. An app the
    server starts under `tailscale` sign-in keeps its client record with no
    `people`; under another sign-in, keep `machine` so it does.
-5. Restart. A user nobody linked now acts for nobody, as an unmapped one
+6. Restart. A user nobody linked now acts for nobody, as an unmapped one
    always did.
 
 `humagen migrate sessions` reads links too, so run it after people link if

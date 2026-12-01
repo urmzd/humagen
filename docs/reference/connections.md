@@ -58,7 +58,7 @@ callback ◀───────  code + state                    ◀─── 
 | Start | `POST /api/connections/{provider}/authorize`, from the person's browser session only: a call with a bearer token, and one an agent or the MCP endpoint dispatched, is refused with 403. The answer is the provider's consent address with a `state` of 32 random bytes and a PKCE challenge (S256); GitHub's also asks for the account choice (`prompt=select_account`), and Slack's carries no prompt, since Slack documents none for it. The browser is given an HttpOnly cookie, one per provider, that the consent is bound to. A person has one pending consent per provider, good for 10 minutes; starting again replaces it |
 | Return | The provider redirects to `redirect_url`, which is configuration. The console takes `code` and `state` from the address before anything else runs and puts `/connections` there, then posts them to `POST /api/connections/{provider}/callback`. A person signed out on the callback page signs in and comes back to it with none of its query, and starts again. A tab that began no link posts the state alone to `POST /api/connections/consents/end` (`runs:read`), which ends the account link consent it names, whoever began it, and answers the same whether it ended one; the page says the connection was not authorized |
 | Finish | The consent is completed only by the person who started it, in the browser that started it, once, before it expires. A callback for it from anywhere else (another person, another browser, no link cookie, a bearer token or a dispatched call) is refused and ends the consent, and is logged and audited under the provider the consent was for; the state then completes nothing, and the person starts again. The code is exchanged with the application's client id and secret and the PKCE verifier |
-| Identity | One read with the new token: `GET /user` on GitHub, `openid.connect.userInfo` on Slack, of at most 1 MiB. The token is not written anywhere, logged or returned. After the read it is revoked, best effort: on GitHub as the app (`DELETE /applications/{client_id}/token`), on Slack with `auth.revoke`. A token that cannot be revoked expires on its own. A GitHub answer that is not a user, and a Slack team that none of the workspace's enabled Slack clients is in, are refused |
+| Identity | One read with the new token: `GET /user` on GitHub, `openid.connect.userInfo` on Slack, of at most 1 MiB. The token is not written anywhere, logged or returned. After the read it is revoked, best effort: on GitHub as the app (`DELETE /applications/{client_id}/token`), on Slack with `auth.revoke`. A token that cannot be revoked expires on its own, and the server logs the provider and the answer's status, never the token. A GitHub answer that is not a user, and a Slack team that none of the workspace's enabled Slack clients is in, are refused |
 | Record | The surface's user id (and on Slack the team id) beside the person's subject, in the person's workspace |
 
 ### The rules
@@ -70,7 +70,7 @@ callback ◀───────  code + state                    ◀─── 
 | One account per person | Linking another GitHub account replaces the first. A person has one Slack account per Slack team |
 | Workspace | A link belongs to the person's workspace, which comes from their sign-in. Another workspace may link the same user to its own person |
 | Disconnect | `DELETE /api/connections/{provider}`, by the person, in their browser. An administrator removes one on the GitHub or Slack app's sheet: `DELETE /api/clients/{id}/accounts/{account}` (`clients:write`, audited) |
-| Who sees links | The person sees their own in `GET /api/connections/presets` (`account`). `GET /api/clients/{id}/accounts` (`clients:read`) lists up to 200 on a client's surface; a Slack client lists its own team's. Another workspace's client is not found |
+| Who sees links | The person sees their own in `GET /api/connections/presets` (`account`). `GET /api/clients/{id}/accounts` (`clients:read`) lists up to 200 on a client's surface; a Slack client lists its own team's. `GET /api/clients/{id}/accounts/{account}` (`clients:read`) reads one surface user's link, which is how the Slack app resolves a sender. A client's `account_linking` says whether people may link on its surface now. Another workspace's client is not found |
 | Machines | A machine credential links nothing |
 | Directory | Linking records the person in the workspace's directory as seen on that surface (`sources`: `github` or `slack`) |
 
@@ -88,7 +88,12 @@ Every time a surface user asks, the link is read again:
 |---------------------|------------|
 | The person is in the workspace | The workspace's directory holds no record of the subject the link names. Humagen removes nobody from the directory, so an administrator stops someone who left by removing their link (`DELETE /api/clients/{id}/accounts/{account}`) |
 | A Slack client serves the team | No enabled Slack client of the workspace is installed in the link's team, for example after the team's only client is turned off |
+| The person may start runs, on GitHub | The workspace's policy does not grant the person's subject `runs:write` (`grant ... to subject "..."`; a GitHub event carries no sign-in, so a role held through a group does not count). A link never gives more trust than the person's own role: it does not let them ask, resume an automatic review or count as a trusted asker for an approval. On Slack, the same role is checked when the run starts |
 | The link is readable | The store cannot be read: the user acts for nobody, and the server logs it |
+
+A link that is found and fails a check is not read past: the map is not
+read in its place, the user may not ask on GitHub even with write access to
+the repository, and no run starts for nobody in their name.
 
 When a link and a map name different people, the link wins. The link is the
 person's own claim, proved by signing in to the surface; the map is an
@@ -96,8 +101,16 @@ administrator's claim about someone else, and a login in it can be renamed
 and taken. The server logs each disagreement with `the link wins`, without
 either subject. A link from another workspace is never read.
 
+Turning linking off (removing the surface's OAuth client) stops new links
+and stops telling people how to link. Links already made keep acting: a
+link is a record of who someone is, proved when it was made, and is read
+whether or not people may still make one. To stop a link acting, remove it
+(`DELETE /api/clients/{id}/accounts/{account}`), or the person disconnects
+it.
+
 Someone who asks without a link is told how to link once in each
-conversation: on GitHub in a reply with no address
+conversation, and again after 30 days, when the record of the note is
+swept: on GitHub in a reply with no address
 ([GitHub](github.md#telling-an-asker-how-to-link)), and in Slack in a
 message only they see, with the console's address
 ([Slack](slack.md#who-can-start-and-stop-a-run-on-the-webhook-connector)).

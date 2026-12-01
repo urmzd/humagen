@@ -5019,6 +5019,12 @@ export interface ClientHome {
 
 /** A Slack app or GitHub installation the workspace answers through, and the limits on the runs it raises. */
 export interface ClientView {
+  /** Whether people may link their own account on the client's surface
+now (Settings, Connected accounts): the surface's OAuth client is
+configured. A surface user who has not linked is told how to only
+while it is true.
+ */
+  account_linking: boolean;
   capabilities?: ClientCapabilityPolicy;
   id: string;
   name: string;

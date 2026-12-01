@@ -19,13 +19,16 @@ var writeAccess = []string{"OWNER", "MEMBER", "COLLABORATOR"}
 // one of them. A delivery nobody asks through (a push, a check run) is
 // allowed. why says why someone may not.
 func (c Client) GitHubAsker(kind string, body []byte) (login string, allowed bool, why string) {
-	return c.GitHubAskerLinked(kind, body, nil)
+	return c.GitHubAskerResolved(kind, body, nil)
 }
 
-// GitHubAskerLinked is GitHubAsker where linked also reports whether a
-// GitHub user id is a person in the client's workspace, as the people map
-// does for a login: a linked account. Nil links nobody.
-func (c Client) GitHubAskerLinked(kind string, body []byte, linked func(id int64) bool) (login string, allowed bool, why string) {
+// GitHubAskerResolved is GitHubAsker where resolve also reads a linked
+// account: the person a GitHub user id (and login) is linked to, and
+// whether a link exists at all. A link found is read in place of the people
+// map: one that names a person counts as mapped, and one that names nobody
+// (it failed its checks) refuses the asker, whatever their access. Nil
+// resolves nobody.
+func (c Client) GitHubAskerResolved(kind string, body []byte, resolve func(login string, id int64) (person string, found bool)) (login string, allowed bool, why string) {
 	if c.Surface != GitHub || c.GitHub == nil {
 		return "", true, ""
 	}
@@ -70,7 +73,15 @@ func (c Client) GitHubAskerLinked(kind string, body []byte, linked func(id int64
 	if login == "" {
 		return "", false, "it names nobody who asks"
 	}
-	mapped := c.GitHub.People[login] != "" || linked != nil && linked(GitHubAskerID(kind, body))
+	mapped := c.GitHub.People[login] != ""
+	if resolve != nil {
+		if person, found := resolve(login, GitHubAskerID(kind, body)); found {
+			if person == "" {
+				return login, false, login + "'s linked account acts for nobody in this workspace"
+			}
+			mapped = true
+		}
+	}
 	if !mapped && !slices.Contains(writeAccess, who.Association) {
 		return login, false, login + " has no write access to the repository (" + strings.ToLower(cmpOr(who.Association, "none")) + ")"
 	}

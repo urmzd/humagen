@@ -515,7 +515,7 @@ func (p *Platform) dial(c clients.Client, secrets resolved) (*seat, error) {
 		cfg.Sender = func(team, user string) bool { return p.slackSender(c, team, user) }
 		// Someone refused is told how to link their Slack account, once in
 		// each conversation, while linking is configured (link_prompts.go).
-		cfg.NotConnected = p.slackNotConnected(c)
+		cfg.NotConnected = func(team string) string { return p.slackNotConnected(c, team) }
 		cfg.NotLinked = func(team, user, channel, thread string) (string, bool) {
 			return p.slackNotLinked(c, team, user, channel, thread)
 		}

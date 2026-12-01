@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -11,8 +12,10 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/accounts"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/people"
+	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/saige/flow/event"
 )
 
@@ -40,7 +43,10 @@ func (b *lockedBuffer) String() string {
 func linkedFixture(t *testing.T) (*Platform, clients.Client, *lockedBuffer) {
 	t.Helper()
 	logs := &lockedBuffer{}
-	p, _ := linkFixture(t, func(cfg *Config) { cfg.Log = slog.New(slog.NewTextHandler(logs, nil)) })
+	p, _ := linkFixture(t, func(cfg *Config) {
+		cfg.Log = slog.New(slog.NewTextHandler(logs, nil))
+		cfg.Policy = linkPolicy
+	})
 	sl, err := p.Clients.Create("t", clients.Client{ID: "slack", Name: "Slack", Surface: clients.Slack, Enabled: true, Identity: clients.Identity{Team: "T0TEAM"}, Slack: &clients.SlackOptions{Machine: "m"}}, clients.DefaultCaps(), time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +58,58 @@ func linkedFixture(t *testing.T) (*Platform, clients.Client, *lockedBuffer) {
 		}
 	}
 	return p, sl, logs
+}
+
+// linkPolicy lets ana start runs, by subject, as a GitHub comment carries no
+// sign-in. Nobody else holds anything.
+var linkPolicy = func() *auth.Policy {
+	pol, err := auth.ParsePolicy("test", "role operator { allow read on *\n allow write on runs }\ngrant operator to subject \"ana\"\n")
+	if err != nil {
+		panic(err)
+	}
+	return pol
+}()
+
+// A link never widens trust past the linked person's own role: a linked
+// GitHub user whose person may not start runs acts for nobody, may not ask
+// by the link, and is not a trusted asker for a review, whatever the map
+// says; and a link that fails is never read past to the map.
+func TestALinkGrantsNothingPastThePersonsRole(t *testing.T) {
+	p, _, _ := linkedFixture(t)
+	// bob linked GitHub user 77 and holds no role.
+	link := func(id, subject string) {
+		t.Helper()
+		if _, err := p.Accounts.Link("t", accounts.Account{Surface: accounts.GitHub, ID: id, Login: subject, Subject: subject}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.People.Ensure("t", subject, people.GitHub, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link("77", "bob")
+	gh := clients.Client{ID: "github", Tenant: "t", Surface: clients.GitHub, Enabled: true, GitHub: &clients.GitHubOptions{People: map[string]string{"bob": "ana", "octocat": "ana"}}}
+	if got := p.surfacePerson(gh, githubTag("bob", 77)); got != "" {
+		t.Fatalf("a linked person with no role acts for %q", got)
+	}
+	if p.mappedAsker(gh, "bob", 77) {
+		t.Fatal("a linked person with no role is a trusted asker, by the map their login is in")
+	}
+	if !p.mappedAsker(gh, "octocat", 42) {
+		t.Fatal("ana, linked and an operator, is not a trusted asker")
+	}
+	resolve := func(_ string, id int64) (string, bool) { return p.githubLinkFound("t", id) }
+	body := func(login string, id int) []byte {
+		return []byte(`{"action":"created","comment":{"user":{"login":"` + login + `","id":` + strconv.Itoa(id) + `},"author_association":"MEMBER"}}`)
+	}
+	if _, ok, _ := gh.GitHubAskerResolved("issue_comment", body("bob", 77), resolve); ok {
+		t.Fatal("a member whose link acts for nobody may ask")
+	}
+	if _, ok, why := gh.GitHubAskerResolved("issue_comment", body("octocat", 42), resolve); !ok {
+		t.Fatalf("ana may not ask: %s", why)
+	}
+	if _, ok, _ := gh.GitHubAskerResolved("issue_comment", body("hubot", 5), resolve); !ok {
+		t.Fatal("a member nobody linked may not ask")
+	}
 }
 
 // A linked GitHub user acts for the person who linked them with no people
@@ -224,5 +282,52 @@ func TestASlackTeamSomeoneLinkedInIsNotListedAsMappingNobody(t *testing.T) {
 	other := clients.Client{Tenant: "t", Surface: clients.Slack, Enabled: true, Identity: clients.Identity{Team: "T0EMPTY"}}
 	if p.slackTeamMapsSomeone(other) {
 		t.Fatal("a team nobody linked or mapped in reads as mapping someone")
+	}
+}
+
+// The console's address goes only to a sender of the client's own team: a
+// Slack Connect user from another team cannot link here, and is told what
+// anyone else is.
+func TestTheLinkNoteNamesTheConsoleOnlyToTheClientsTeam(t *testing.T) {
+	p, sl, _ := linkedFixture(t)
+	p.cfg.PublicURL = "https://humagen.test"
+	if got := p.slackNotConnected(sl, "T0TEAM"); !strings.Contains(got, "https://humagen.test/settings/connections") {
+		t.Fatalf("the client's own team is told %q", got)
+	}
+	if got := p.slackNotConnected(sl, "T0OTHER"); got != "" {
+		t.Fatalf("another team is told %q", got)
+	}
+	if got, tell := p.slackNotLinked(sl, "T0OTHER", "U0X", "C01", ""); tell || got != "" {
+		t.Fatalf("another team's sender is noted %q", got)
+	}
+}
+
+// A note is remembered for linkPromptKeep and then swept, so the record of
+// who was told stays bounded; the user may be told again after it.
+func TestLinkNotesExpireAndAreSwept(t *testing.T) {
+	now := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	p, _ := linkFixture(t, func(cfg *Config) { cfg.Now = clock })
+	for i := range 3 {
+		if !p.claimPrompt("t", promptKey("slack", "c", strconv.Itoa(i))) {
+			t.Fatalf("note %d was not claimed", i)
+		}
+	}
+	if p.claimPrompt("t", promptKey("slack", "c", "0")) {
+		t.Fatal("a note was sent twice in one conversation")
+	}
+	mu.Lock()
+	now = now.Add(linkPromptKeep + time.Hour)
+	mu.Unlock()
+	if !p.claimPrompt("t", promptKey("slack", "c", "new")) {
+		t.Fatal("a new note was not claimed")
+	}
+	left, _, err := p.linkPrompts.List("t", state.Query{Limit: 10})
+	if err != nil || len(left) != 1 {
+		t.Fatalf("after the sweep %d notes are kept, want the new one: %v", len(left), err)
+	}
+	if !p.claimPrompt("t", promptKey("slack", "c", "0")) {
+		t.Fatal("an expired note is not sent again")
 	}
 }

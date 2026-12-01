@@ -271,6 +271,15 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope) []eve
 	if actor := wire.ActorOf(tag); c.Surface == clients.GitHub && onRepo && repoNumber > 0 && !actor.Bot {
 		s.promptGitHubLink(st, c, actor.ID, githubAskerID(tag), repo, repoNumber)
 	}
+	// A GitHub user whose link acts for nobody (its person left, or may not
+	// start runs) starts nothing: the link is not read past to the map, and
+	// no run starts for nobody in its place.
+	if actor := wire.ActorOf(tag); c.Surface == clients.GitHub && !actor.Bot && person == "" {
+		if _, found := s.p.githubLinkFound(c.Tenant, githubAskerID(tag)); found {
+			s.p.log.Warn("platform: a client's message was refused", "surface", s.name, "tenant", c.Tenant, "client", c.ID, "event", tag.ID, "why", "the asker's linked account acts for nobody")
+			return nil
+		}
+	}
 	if c.Surface == clients.Slack {
 		why := ""
 		switch {
@@ -761,13 +770,13 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 			if repo, number, head, ok := current.PullPushed(kind, body); ok {
 				s.dismissApprovalsBefore(st, repo, number, head)
 			}
-			// Only people who may ask are acted on (GitHubAskerLinked: write
+			// Only people who may ask are acted on (GitHubAskerResolved: write
 			// access, a linked account or the people map). A comment, a
 			// review or a pull request from anyone else starts nothing at
 			// all; an issue from them still meets the client's own rules,
 			// which are written to read issues, but asks no agent.
-			linked := func(id int64) bool { return s.p.githubLinkedPerson(current.Tenant, id) != "" }
-			if _, allowed, why := current.GitHubAskerLinked(kind, body, linked); !allowed {
+			linked := func(_ string, id int64) (string, bool) { return s.p.githubLinkFound(current.Tenant, id) }
+			if _, allowed, why := current.GitHubAskerResolved(kind, body, linked); !allowed {
 				if kind != "issues" {
 					s.logIgnored(r, body, &current, http.StatusOK, why)
 					w.WriteHeader(http.StatusOK)
@@ -802,7 +811,7 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 					}
 				}
 				if repo, number, ok := current.MentionOnPullRequest(kind, body); ok {
-					by, _, _ := current.GitHubAskerLinked(kind, body, linked)
+					by, _, _ := current.GitHubAskerResolved(kind, body, linked)
 					if err := s.p.resumeAutoReview(current, repo, number, by, clients.GitHubAskerID(kind, body)); err != nil {
 						http.Error(w, "automatic review could not resume", http.StatusServiceUnavailable)
 						return

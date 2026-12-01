@@ -290,24 +290,34 @@ func (s *Store) Remove(tenant, surface, team, id string) (Account, error) {
 // List is up to limit of a workspace's accounts on a surface, by user id. A
 // Slack team narrows it to that team's; on GitHub team is empty.
 func (s *Store) List(tenant, surface, team string, limit int) ([]Account, error) {
+	out, _, err := s.Page(tenant, surface, team, limit, "")
+	return out, err
+}
+
+// Page is List from past the cursor after, which a page before gave as
+// next. next is "" on the last page.
+func (s *Store) Page(tenant, surface, team string, limit int, after string) (out []Account, next string, err error) {
 	if s == nil {
-		return []Account{}, nil
+		return []Account{}, "", nil
 	}
 	if tenant == "" || !known(surface) || !part(team, true) {
-		return nil, ErrInvalid
+		return nil, "", ErrInvalid
 	}
 	prefix := "a/" + surface + "/"
 	if surface == Slack && team != "" {
 		prefix += team + "/"
 	}
-	limit = min(max(limit, 1), MaxList)
-	items, _, err := s.records.List(tenant, state.Query{Prefix: prefix, Limit: limit})
-	if err != nil {
-		return nil, err
+	if after != "" && !strings.HasPrefix(after, prefix) {
+		return nil, "", ErrInvalid
 	}
-	out := make([]Account, 0, len(items))
+	limit = min(max(limit, 1), MaxList)
+	items, next, err := s.records.List(tenant, state.Query{Prefix: prefix, After: after, Limit: limit})
+	if err != nil {
+		return nil, "", err
+	}
+	out = make([]Account, 0, len(items))
 	for _, it := range items {
 		out = append(out, it.Value)
 	}
-	return out, nil
+	return out, next, nil
 }

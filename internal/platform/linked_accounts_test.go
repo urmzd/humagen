@@ -3,6 +3,7 @@ package platform
 import (
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -32,6 +33,8 @@ type fakeSurfaces struct {
 	// revoked is each revocation asked for: how it was authorized, and the
 	// token it names.
 	revoked []string
+	// refuseRevoke makes Slack refuse a revocation.
+	refuseRevoke bool
 }
 
 func (f *fakeSurfaces) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -58,6 +61,9 @@ func (f *fakeSurfaces) RoundTrip(r *http.Request) (*http.Response, error) {
 		return answer(204, ``)
 	case "slack.com/api/auth.revoke":
 		f.revoked = append(f.revoked, r.Method+" "+r.Header.Get("Authorization"))
+		if f.refuseRevoke {
+			return answer(200, `{"ok":false,"error":"invalid_auth"}`)
+		}
 		return answer(200, `{"ok":true,"revoked":true}`)
 	case "slack.com/api/openid.connect.userInfo":
 		f.bearer = r.Header.Get("Authorization")
@@ -311,7 +317,7 @@ func TestAccountLinkRefusesMachinesAndSharedScope(t *testing.T) {
 // the map says. This replaced the test that pinned links as changing
 // nothing (TestALinkedAccountLeavesWhoASurfaceUserIsUnchanged).
 func TestALinkedAccountDecidesWhoASurfaceUserIs(t *testing.T) {
-	p, _ := linkFixture(t)
+	p, _ := linkFixture(t, func(cfg *Config) { cfg.Policy = linkPolicy })
 	gh := clients.Client{ID: "github", Tenant: "t", Surface: clients.GitHub, Enabled: true, GitHub: &clients.GitHubOptions{People: map[string]string{"hubot": "from-map"}}}
 	sl, err := p.Clients.Create("t", clients.Client{ID: "slack", Name: "Slack", Surface: clients.Slack, Enabled: true, Identity: clients.Identity{Team: "T0TEAM"}, Slack: &clients.SlackOptions{Machine: "m", People: map[string]string{"U0BOB": "from-map"}}}, clients.DefaultCaps(), time.Now())
 	if err != nil {
@@ -498,5 +504,24 @@ func TestTheIdentityTokenIsRevokedAfterItsRead(t *testing.T) {
 	want := []string{`DELETE app-client:app-secret {"access_token":"gh-user-token"}`, "POST Bearer slack-user-token"}
 	if strings.Join(fake.revoked, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("revoked %q, want %q", fake.revoked, want)
+	}
+}
+
+// A revocation the surface refuses is logged with the provider and status,
+// never the token, and the link holds.
+func TestARefusedRevocationIsLoggedWithoutTheToken(t *testing.T) {
+	logs := &lockedBuffer{}
+	p, fake := linkFixture(t, func(cfg *Config) { cfg.Log = slog.New(slog.NewTextHandler(logs, nil)) })
+	fake.refuseRevoke = true
+	if _, err := p.Clients.Create("t", clients.Client{ID: "slack", Name: "Slack", Surface: clients.Slack, Enabled: true, Identity: clients.Identity{Team: "T0TEAM"}, Slack: &clients.SlackOptions{Machine: "m"}}, clients.DefaultCaps(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ana := person("t", "ana")
+	if err := p.CompleteAccount(t.Context(), ana, SlackAccount, beginLink(t, p, ana, SlackAccount), "code", browser(ana)); err != nil {
+		t.Fatal(err)
+	}
+	got := logs.String()
+	if !strings.Contains(got, "could not be revoked") || !strings.Contains(got, "provider="+SlackAccount) || strings.Contains(got, "slack-user-token") {
+		t.Fatalf("the refused revocation was logged as:\n%s", got)
 	}
 }

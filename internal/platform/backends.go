@@ -373,6 +373,9 @@ func (p *Platform) openStores(cfg Config) error {
 		connectionConfig := *cfg.ConnectionAuth
 		connectionConfig.OnAuthFailure = p.RecordConnectionAuthFailure
 		connectionConfig.OnAuthRecovered = p.ResolveConnectionAuthFailure
+		if connectionConfig.Log == nil {
+			connectionConfig.Log = p.log
+		}
 		p.ConnectionAuth, err = connectionauth.New(perRequest, connectionConfig)
 		keep("connection authorization", err)
 	}

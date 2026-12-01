@@ -65,18 +65,25 @@ func TestALinkedGitHubUserAsks(t *testing.T) {
 	gh := githubOf("gh", "acme")
 	gh.GitHub = &GitHubOptions{}
 	body := []byte(`{"action":"created","sender":{"login":"renamed","id":42},"comment":{"user":{"login":"renamed","id":42},"author_association":"NONE"}}`)
-	linked := func(id int64) bool { return id == 42 }
-	if _, ok, why := gh.GitHubAskerLinked("issue_comment", body, linked); !ok {
+	linked := func(_ string, id int64) (string, bool) { return "ana", id == 42 }
+	if _, ok, why := gh.GitHubAskerResolved("issue_comment", body, linked); !ok {
 		t.Fatalf("a linked user was refused: %s", why)
 	}
-	if _, ok, _ := gh.GitHubAskerLinked("issue_comment", body, func(int64) bool { return false }); ok {
+	if _, ok, _ := gh.GitHubAskerResolved("issue_comment", body, func(string, int64) (string, bool) { return "", false }); ok {
 		t.Fatal("a user nobody linked asked without write access")
 	}
+	// A link that fails is not read past to the map, nor to write access.
+	gh.GitHub.People = map[string]string{"renamed": "mona"}
+	member := []byte(`{"action":"created","comment":{"user":{"login":"renamed","id":42},"author_association":"MEMBER"}}`)
+	if _, ok, _ := gh.GitHubAskerResolved("issue_comment", member, func(string, int64) (string, bool) { return "", true }); ok {
+		t.Fatal("a failed link asked through the map or write access")
+	}
+	gh.GitHub.People = nil
 	if _, ok, _ := gh.GitHubAsker("issue_comment", body); ok {
 		t.Fatal("GitHubAsker read a link")
 	}
 	gh.GitHub.Askers = []string{"someone-else"}
-	if _, ok, _ := gh.GitHubAskerLinked("issue_comment", body, linked); ok {
+	if _, ok, _ := gh.GitHubAskerResolved("issue_comment", body, linked); ok {
 		t.Fatal("a linked user who is not a named asker asked")
 	}
 }

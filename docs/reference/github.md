@@ -56,12 +56,15 @@ A run a GitHub user asks for acts for one person, or for nobody:
 
 | Order | Read | Acts for |
 |-------|------|----------|
-| 1 | A [linked account](connections.md#accounts-a-person-links): the GitHub user id in the signed event, linked by a person in this workspace | That person, while they are still in the workspace's directory. A link that fails that check acts for nobody, and the map is not read in its place |
+| 1 | A [linked account](connections.md#accounts-a-person-links): the GitHub user id in the signed event, linked by a person in this workspace | That person, while they are still in the workspace's directory and the policy grants their subject `runs:write`. A link that fails a check acts for nobody: the map is not read in its place, the user may not ask even with write access, and no run starts |
 | 2 | The client's people map (`github.people`, `HUMAGEN_GITHUB_PEOPLE`), by login, for a user nobody linked | The person it names |
 | 3 | Neither | Nobody, as an unmapped login always did |
 
 The link is read by user id, so a login renamed after linking still acts
-for the person. When a link and the map name different people, the link
+for the person. A link never gives more trust than the person's own role:
+it lets someone ask, resume a paused automatic review and count as a
+trusted asker for an approval only while the policy grants their subject
+`runs:write`. When a link and the map name different people, the link
 wins: it is the person's own claim, proved by signing in to GitHub, and the
 map is an administrator's claim about someone else. The server logs each
 disagreement (`the link wins`), so the map can be corrected.

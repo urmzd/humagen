@@ -316,8 +316,11 @@ export class FakeHumagen implements Humagen {
   }
   /** The Slack accounts people linked, by client, as the platform lists them. */
   links = new Map<string, LinkedAccount[]>();
-  async linkedAccounts(id: string) {
-    return this.links.get(id) ?? [];
+  /** What the next link read answers instead, as a failing platform would. */
+  refuseLinks: HumagenError | null = null;
+  async linkedAccount(id: string, user: string) {
+    if (this.refuseLinks) throw this.refuseLinks;
+    return this.links.get(id)?.find((a) => a.id === user) ?? null;
   }
   /** As the platform reads a Slack user: the person who linked them, else the client's map. */
   private personFor(client: string, user: string): string | undefined {

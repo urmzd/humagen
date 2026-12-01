@@ -264,7 +264,10 @@ func (c *Connector) refuse(w http.ResponseWriter, who sender) bool {
 		now = c.cfg.Clock()
 	}
 	if who.command && c.turned.allow(who.team+"/"+who.user, now) {
-		text := c.cfg.NotConnected
+		text := ""
+		if c.cfg.NotConnected != nil {
+			text = c.cfg.NotConnected(who.team)
+		}
 		if text == "" {
 			text = NotConnected
 		}

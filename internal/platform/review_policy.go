@@ -145,14 +145,19 @@ func (p *Platform) trustedReviewRun(c clients.Client, run runs.Run, repo string,
 // under.
 const metaGitHubSender = "github_sender"
 
-// mappedAsker reports whether login is a person the client acts for, as
-// githubPerson reads their GitHub user id (id) and login, or one of its
-// askers.
+// mappedAsker reports whether login is a person the client acts for: the
+// person who linked their GitHub user id (id), within that person's role,
+// else one in its people, or one of its askers.
 func (p *Platform) mappedAsker(c clients.Client, login string, id int64) bool {
 	if c.GitHub == nil || login == "" {
 		return false
 	}
-	return p.githubPerson(c, login, id) != "" || slices.ContainsFunc(c.GitHub.Askers, func(a string) bool { return strings.EqualFold(a, login) })
+	// A link found decides alone: its person, within their own role, or
+	// nobody. Only a user nobody linked is read from the map and askers.
+	if who, found := p.githubLinkFound(c.Tenant, id); found {
+		return who != ""
+	}
+	return c.GitHub.People[login] != "" || slices.ContainsFunc(c.GitHub.Askers, func(a string) bool { return strings.EqualFold(a, login) })
 }
 
 // reviewPeople are the logins a review's co-authors are read against, each
@@ -164,7 +169,7 @@ func (p *Platform) reviewPeople(c clients.Client, asker string, id int64) map[st
 	}
 	linked := ""
 	if id > 0 {
-		linked = p.githubLinkedPerson(c.Tenant, id)
+		linked, _ = p.githubLinkFound(c.Tenant, id)
 	}
 	if linked == "" {
 		return c.GitHub.People

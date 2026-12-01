@@ -2298,6 +2298,12 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	// An administrator unlinks one; a viewer may not, and another tenant
 	// finds no such client.
 	unlink := "/api/clients/{id}/accounts/{account}"
+	// One sender's link is read on its own, in the client's team only.
+	if one := c.call(acme, "GET", unlink, "/api/clients/app/accounts/U01ANA", "", http.StatusOK); one.field("subject") != "00u-ana" {
+		t.Errorf("one linked account is %s", one.raw)
+	}
+	c.call(acme, "GET", unlink, "/api/clients/app/accounts/U01ELSE", "", http.StatusNotFound)
+	c.call(globex, "GET", unlink, "/api/clients/app/accounts/U01ANA", "", http.StatusNotFound)
 	c.call(vic, "DELETE", unlink, "/api/clients/app/accounts/U01ANA", "", http.StatusForbidden)
 	c.call(globex, "DELETE", unlink, "/api/clients/app/accounts/U01ANA", "", http.StatusNotFound)
 	c.call(acme, "DELETE", unlink, "/api/clients/app/accounts/U01ANA", "", http.StatusNoContent)

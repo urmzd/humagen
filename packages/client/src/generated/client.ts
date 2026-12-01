@@ -126,6 +126,7 @@ import type {
   LibrarySkill,
   LinkAgentSlackAppBody,
   LinkSessionBody,
+  LinkedAccount,
   ListAgentRevisionsResponse,
   ListAgentsResponse,
   ListAlertRulesResponse,
@@ -9138,9 +9139,10 @@ is left out.
   }
 
   /** The GitHub or Slack accounts people in the workspace linked to
-themselves. A link records who a person is on the surface; it does
-not change whom the client acts for. A Slack client lists its own
-team's. At most 200.
+themselves. A surface user acts for the person who linked them,
+before the client's people map. A Slack client lists its own
+team's. At most 200: to resolve one user, read
+`/api/clients/{id}/accounts/{account}`.
  */
   async listClientLinkedAccounts(id: string, options?: RequestOptions): Promise<ListClientLinkedAccountsResponse> {
     let path = "/api/clients/{id}/accounts";
@@ -9154,6 +9156,30 @@ team's. At most 200.
     let path = "/api/clients/{id}/accounts";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<ListClientLinkedAccountsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** The link one GitHub or Slack user (the surface's user id; a Slack
+client's own team) made to a person in the workspace, so a caller
+such as the Slack app resolves one user at a time. It reports the
+link as recorded: whom the user acts for is decided again, with the
+link's checks, on every call that acts for them.
+ */
+  async getClientLinkedAccount(id: string, account: string, options?: RequestOptions): Promise<LinkedAccount> {
+    let path = "/api/clients/{id}/accounts/{account}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{account}", encodeURIComponent(String(account)));
+    return this.request<LinkedAccount>("GET", path, {
+      ...options,
+    });
+  }
+
+  async getClientLinkedAccountRaw(id: string, account: string, options?: RequestOptions): Promise<ApiResponse<LinkedAccount>> {
+    let path = "/api/clients/{id}/accounts/{account}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{account}", encodeURIComponent(String(account)));
+    return this.rawRequest<LinkedAccount>("GET", path, {
       ...options,
     });
   }

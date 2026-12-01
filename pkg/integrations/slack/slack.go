@@ -63,9 +63,10 @@ type Config struct {
 	// its status only for them. Nil leaves the decision to the platform
 	// alone.
 	Sender SenderFunc
-	// NotConnected is the reply a refused slash command gets. Empty is the
-	// package's NotConnected.
-	NotConnected string
+	// NotConnected is the reply a refused slash command gets from a sender
+	// of a team, so the host can say how to link to its own team's people
+	// alone. Nil, or an empty answer, is the package's NotConnected.
+	NotConnected func(team string) string
 	// NotLinked and Ephemeral tell a refused sender of a message or a
 	// mention how to link their account, as a message only they see. Either
 	// nil tells nobody.

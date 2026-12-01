@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -84,6 +85,9 @@ type Config struct {
 	// It runs after releasing credential refresh leases.
 	OnAuthFailure   func(context.Context, string, string, string) error
 	OnAuthRecovered func(context.Context, string, string, string) error
+	// Log records what a caller cannot see, such as an identity token that
+	// could not be revoked. Nil logs nothing.
+	Log *slog.Logger
 }
 
 type Manager struct {
@@ -549,11 +553,34 @@ func (m *Manager) revoke(ctx context.Context, tx transaction, token string) {
 		return
 	}
 	if err != nil {
+		m.revokeFailed(tx, 0)
 		return
 	}
-	if resp, err := m.client.Do(req); err == nil {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-		_ = resp.Body.Close()
+	resp, err := m.client.Do(req)
+	if err != nil {
+		m.revokeFailed(tx, 0)
+		return
+	}
+	defer resp.Body.Close()
+	var answer struct {
+		OK *bool `json:"ok"`
+	}
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	failed := resp.StatusCode < 200 || resp.StatusCode >= 300
+	if tx.Revoke == RevokeSlack && (json.Unmarshal(raw, &answer) != nil || answer.OK == nil || !*answer.OK) {
+		failed = true
+	}
+	if failed {
+		m.revokeFailed(tx, resp.StatusCode)
+	}
+}
+
+// revokeFailed logs an identity token that could not be revoked: the
+// provider and the answer's status (0 when there was none), never the
+// token. It expires on its own.
+func (m *Manager) revokeFailed(tx transaction, status int) {
+	if m.cfg.Log != nil {
+		m.cfg.Log.Warn("connectionauth: an identity token could not be revoked; it expires on its own", "provider", tx.Provider, "status", status)
 	}
 }
 
