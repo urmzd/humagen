@@ -1778,6 +1778,7 @@ export const defaultCopy = {
     table: "Show Table",
     chartTitle: "Work by day",
     chartLabel: "Select a day to inspect its recorded work",
+    stepLimited: "Stopped at the step limit",
     other: "Other work",
     otherNote:
       "Other work includes in-flight, failed or stopped runs without a recorded question, and runs with unavailable assistance history.",

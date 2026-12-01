@@ -43,7 +43,10 @@ const totalOf = (b: Bucket) => b.completed + b.failed + b.stopped + b.active;
 function values(b: Bucket) {
   const alone = b.completed_alone ?? 0;
   const needed = b.needed_person ?? 0;
-  return { alone, needed, other: Math.max(totalOf(b) - alone - needed, 0) };
+  // Answered at the step limit, with tools withheld: completed, never alone.
+  // Bounded so a run that also needed a person is not drawn twice.
+  const limited = Math.min(b.step_limited ?? 0, Math.max(totalOf(b) - alone - needed, 0));
+  return { alone, needed, limited, other: Math.max(totalOf(b) - alone - needed - limited, 0) };
 }
 
 function DayChart({
@@ -105,6 +108,12 @@ function DayChart({
                       style={{ height: `${(v.other / maximum) * 100}%` }}
                     />
                   )}
+                  {v.limited > 0 && (
+                    <span
+                      className="block bg-aui-muted"
+                      style={{ height: `${(v.limited / maximum) * 100}%` }}
+                    />
+                  )}
                   {v.needed > 0 && (
                     <span
                       className="block bg-aui-warn"
@@ -128,6 +137,7 @@ function DayChart({
         {[
           { label: words.alone, color: "bg-aui-accent" },
           { label: words.needed, color: "bg-aui-warn" },
+          { label: words.stepLimited, color: "bg-aui-muted" },
           { label: words.other, color: "bg-aui-border" },
         ].map((s) => (
           <li key={s.label} className="flex items-center gap-1.5">
@@ -154,11 +164,13 @@ function DaysTable({
       <caption className="sr-only">{words.chartTitle}</caption>
       <thead>
         <tr className="text-left align-bottom text-aui-muted">
-          {[words.day, words.runs, words.alone, words.needed, words.other].map((label) => (
-            <th key={label} scope="col" className="break-words px-1 pb-2 font-medium">
-              {label}
-            </th>
-          ))}
+          {[words.day, words.runs, words.alone, words.needed, words.stepLimited, words.other].map(
+            (label) => (
+              <th key={label} scope="col" className="break-words px-1 pb-2 font-medium">
+                {label}
+              </th>
+            ),
+          )}
         </tr>
       </thead>
       <tbody>
@@ -181,7 +193,7 @@ function DaysTable({
                   {dayName(b.start)}
                 </button>
               </th>
-              {[totalOf(b), v.alone, v.needed, v.other].map((count, index) => (
+              {[totalOf(b), v.alone, v.needed, v.limited, v.other].map((count, index) => (
                 <td key={index} className="px-1 py-2">
                   {count}
                 </td>

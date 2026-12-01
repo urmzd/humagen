@@ -137,6 +137,17 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
+      // Usage over the fixtures: the reader's answer at its step limit is
+      // its own series, apart from runs completed without help.
+      name: "usage-step-limit",
+      path: "/settings/usage",
+      act: async (page) => {
+        const legend = page.getByText(defaultCopy.usagePage.stepLimited, { exact: true }).first();
+        await legend.waitFor();
+        await page.getByRole("group", { name: defaultCopy.usagePage.chartLabel }).waitFor();
+      },
+    },
+    {
       name: "session-uploads",
       path: session,
       act: async (page) => {

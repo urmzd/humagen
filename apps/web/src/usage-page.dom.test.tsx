@@ -119,6 +119,36 @@ test("Usage requests bounded UTC ranges with 24h buckets and switches chart/tabl
   assert.equal(requests().length, count);
 });
 
+test("Usage shows runs stopped at their step limit as their own series, apart from other work", async () => {
+  serve((query) => {
+    const s = summary(query);
+    s.buckets = s.buckets.map((b) => ({ ...b, completed: 3, step_limited: 1 }));
+    return s;
+  });
+  rendered = true;
+  render(<Usage agents={[]} tick={0} onOpenAgent={() => {}} onOpenRun={() => {}} />);
+  await screen.findByRole("button", { name: "overview-agent" });
+  assert.ok(screen.getByText(words.stepLimited, { selector: "li" }));
+  fireEvent.click(screen.getByRole("button", { name: words.table }));
+  const table = screen.getByRole("table", { name: words.chartTitle });
+  const headers = within(table)
+    .getAllByRole("columnheader")
+    .map((h) => h.textContent);
+  assert.deepEqual(headers, [
+    words.day,
+    words.runs,
+    words.alone,
+    words.needed,
+    words.stepLimited,
+    words.other,
+  ]);
+  // 5 runs a day: 1 alone, 1 needed a person, 1 stopped at its step limit, 2 other.
+  const cells = within(within(table).getAllByRole("row")[1]!)
+    .getAllByRole("cell")
+    .map((c) => c.textContent);
+  assert.deepEqual(cells, ["5", "1", "1", "1", "2"]);
+});
+
 test("Usage keyboard and pointer day selection request exact UTC intervals and open real agent/failure targets", async () => {
   serve((query) =>
     summary(

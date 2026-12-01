@@ -3453,6 +3453,7 @@ var copyKeyList = []string{
 	"usagePage.retry",
 	"usagePage.run",
 	"usagePage.runs",
+	"usagePage.stepLimited",
 	"usagePage.table",
 	"usagePage.timezone",
 	"usagePage.title",
