@@ -110,11 +110,9 @@ export function audienceAt(kind: Place["kind"], audience: AudienceKind): Place["
 /**
  * A session's place, from its thread: a Slack thread by its surface (the
  * team, when known, opens it in Slack's web client), a PR, issue or schedule
- * by the root session's parent, or else the console. A GitHub issue's or pull
- * request's session is on its client's surface too, and says so by its
- * parent, as the server's `threadSource` reads it. Its audience is the one
- * the platform reported for the place (`reported`), when it did; otherwise a
- * Slack audience is a DM for a D-prefixed channel and a channel otherwise.
+ * by the root session's parent, even with a surface, or else the console. Its
+ * audience is the one reported for the place, when it was; otherwise a Slack
+ * audience is a DM in a D channel, else a channel.
  */
 export function placeOf(
   thread: {
