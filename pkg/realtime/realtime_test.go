@@ -248,8 +248,18 @@ func TestOpenAIRefusalNamesNoKey(t *testing.T) {
 	if !errors.Is(err, realtime.ErrUnavailable) || strings.Contains(err.Error(), "sk-secret") || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := realtime.NewOpenAI(realtime.OpenAIConfig{BaseURL: "https://api.openai.com", Key: func(context.Context) (string, error) { return "", nil }}); err == nil {
+	noKey := func(context.Context) (string, error) { return "", nil }
+	if _, err := realtime.NewOpenAI(realtime.OpenAIConfig{BaseURL: "https://api.openai.com", Key: noKey}); err == nil {
 		t.Fatal("an https base URL was taken")
+	}
+	// The key travels only over TLS, but to this machine.
+	if _, err := realtime.NewOpenAI(realtime.OpenAIConfig{BaseURL: "ws://api.openai.com/v1/realtime", Key: noKey}); err == nil {
+		t.Fatal("a plain ws:// base URL to another host was taken")
+	}
+	for _, ok := range []string{"wss://api.openai.com/v1/realtime", "ws://127.0.0.1:9/v1", "ws://localhost:9/v1", "ws://[::1]:9/v1"} {
+		if _, err := realtime.NewOpenAI(realtime.OpenAIConfig{BaseURL: ok, Key: noKey}); err != nil {
+			t.Fatalf("%s: %v", ok, err)
+		}
 	}
 	if _, err := realtime.NewOpenAI(realtime.OpenAIConfig{}); err == nil {
 		t.Fatal("no key was taken")

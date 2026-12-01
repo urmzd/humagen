@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/realtime"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -222,6 +223,9 @@ func (p *Platform) checkLive(ctx context.Context, who auth.Principal, id string)
 	return th, nil
 }
 
+// PublicURL is the console's configured address, empty when none is set.
+func (p *Platform) PublicURL() string { return p.cfg.PublicURL }
+
 // safetyID is a stable id of a person a provider can tell apart from others
 // by, which names nobody.
 func safetyID(who auth.Principal) string {
@@ -377,8 +381,9 @@ func (r *live) handle(ctx context.Context, ev realtime.Event) (LiveEnd, bool) {
 	}
 	switch ev.Kind {
 	case realtime.SpeechStarted:
-		// Talking over the agent stops it at once.
-		if r.speaking != "" {
+		// Talking over the agent stops it at once: what is being said, and
+		// what of the answer is still to be said.
+		if r.speaking != "" || r.follow != "" {
 			if !r.interrupt() {
 				return LiveClosed, true
 			}
@@ -418,7 +423,7 @@ func (r *live) heard(ctx context.Context, text string) bool {
 	if text == "" {
 		return r.set(r.idle())
 	}
-	posted, err := r.p.postSession(ctx, r.who, r.th.ID, MessageInput{Text: text, Spoken: true}, SessionMessageOptions{})
+	posted, err := r.post(ctx, text)
 	if err != nil {
 		r.p.log.Info("platform: live voice could not post what was heard", "tenant", r.who.Tenant, "session", r.th.ID, "error", err)
 		if r.send(LiveOut{Type: "problem", Text: liveProblem(err)}) != nil {
@@ -448,6 +453,30 @@ func (r *live) heard(ctx context.Context, text string) bool {
 		return r.set(LiveListening)
 	}
 	return r.set(LiveThinking)
+}
+
+// post posts what was heard as the person's message, audited as a message
+// posted through the API is logged: a WebSocket's messages pass no route of
+// their own.
+func (r *live) post(ctx context.Context, text string) (Posted, error) {
+	if r.p.Audit == nil {
+		return r.p.postSession(ctx, r.who, r.th.ID, MessageInput{Text: text, Spoken: true}, SessionMessageOptions{})
+	}
+	attempt, err := r.p.BeginAudit(r.who, audit.Change{
+		Route: "GET /api/sessions/{id}/voice/live", Rule: string(auth.RunsWrite),
+		Action: "session.voice.message", Resource: "session", ID: r.th.ID, Scope: "project",
+		Project: r.th.Project, Thread: r.th.ID, Agent: r.th.Session.Agent,
+		After: map[string]string{"chars": fmt.Sprint(utf8.RuneCountInString(text))},
+	})
+	if err != nil {
+		return Posted{}, err
+	}
+	posted, err := r.p.postSession(ctx, r.who, r.th.ID, MessageInput{Text: text, Spoken: true}, SessionMessageOptions{})
+	if ferr := attempt.Finish(err); ferr != nil {
+		r.p.LogAuditCompletionFailure(ferr)
+	}
+	r.p.log.Info("platform: live voice posted a message", "subject", r.who.Subject, "tenant", r.who.Tenant, "session", r.th.ID, "message", posted.Message.ID)
+	return posted, err
 }
 
 // liveProblem is why a message could not be posted, said to its author.

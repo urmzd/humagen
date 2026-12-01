@@ -96,9 +96,14 @@ is the one read aloud; every answer stays written in the session.
 Audio goes through Humagen's server (`GET /api/sessions/{id}/voice/live`, a
 WebSocket), so the provider's key stays on the server. A live conversation
 ends after `max_duration` (10 minutes), once it has spent `max_cost_micros`
-($1), or when a spend limit over the session is reached. Each response and
+($1), or when a spend limit over the session is reached. Cost is known when
+the provider reports a response, so the one response that crosses a bound is
+still counted, and can take the total a little past it. Each response and
 transcription is counted in the workspace's usage and on the session's voice
-usage. A workspace has at most `max_live` (4) open on one server. It takes
+usage. A workspace has at most `max_live` (4) open on each server process.
+Live voice opens only from the console's own address (`server.public_url`),
+and each message it posts is audited as `session.voice.message`. In
+development, the console's Vite server proxies the WebSocket to the API. It takes
 `speech:write`, and `runs:write` to post.
 
 When live voice cannot start, the view says why and what to do:

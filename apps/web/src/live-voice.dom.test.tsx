@@ -114,6 +114,9 @@ test("a conversation shows its state, captions both sides, and stops and ends", 
   await f.server({ type: "state", state: "speaking" });
   await f.server({ type: "usage", cost_micros: 65_600 });
   await screen.findAllByText(words.state.speaking ?? "");
+  // While it speaks, the answering agent is drawn as its own mark, not a plain disc.
+  assert.ok(document.querySelector('[data-live-mark="helper"]'), "the agent's mark is shown");
+  assert.equal(document.querySelector("[data-live-disc]"), null);
   assert.ok(screen.getByText("What is due today?"));
   assert.ok(screen.getByText("Two reviews."));
   assert.ok(screen.getByText(/\$0\.07 spent/));

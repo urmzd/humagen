@@ -518,13 +518,23 @@ is read by a response outside the conversation, from the answer's text alone
 
 A live conversation ends after `max_duration` (10m, from 1m to 1h), once it
 has spent `max_cost_micros` (1000000, $1, at most $100), or when a spend limit
-over the session is reached. A workspace has at most `max_live` (4, at most
-100) open on one server. What each response and transcription costs is
+over the session is reached. Cost is known only when the provider reports a
+response, so a conversation can go past `max_cost_micros` or a spend limit by
+the one response that crossed it. A workspace has at most `max_live` (4, at
+most 100) open on one server process: with several replicas, the workspace's
+bound is `max_live` on each. `base_url` is a `wss://` address; `ws://` is
+taken only on loopback, since the key travels in the request. The console
+opens live voice only from `server.public_url` (any loopback origin when that
+is a loopback address). Each message it posts is audited as
+`session.voice.message`. What each response and transcription costs is
 counted in the workspace's usage from `price`, OpenAI's published price when
 left out (micro-USD a million tokens: `text_in_per_million` 4000000,
 `cached_in_per_million` 400000, `text_out_per_million` 24000000,
 `audio_in_per_million` 32000000, `audio_out_per_million` 64000000; and
-`hear_per_hour` 360000 for `whisper-1`). With `none`, the session's voice
+`hear_per_hour` 360000 for `whisper-1`). A kind a binary registers reads
+no block of these fields: it takes the default bounds and is unpriced, so
+its calls are counted as unpriced and `max_cost_micros` does not bound it;
+`max_duration` and spend limits on unpriced calls still do. With `none`, the session's voice
 button says live voice is off and offers the microphone, which sends one
 voice note at a time. A binary adds a kind with
 `humagen.WithKind(humagen.Realtime, ...)`, building a `realtime.Provider`.

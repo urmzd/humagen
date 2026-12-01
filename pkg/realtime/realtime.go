@@ -310,6 +310,19 @@ func (c *FakeConn) Finish(id string) {
 	}
 }
 
+// FinishAll ends everything being said, as a provider that has said it in full.
+func (c *FakeConn) FinishAll() {
+	c.mu.Lock()
+	var ids []string
+	for id := range c.open {
+		ids = append(ids, id)
+	}
+	c.mu.Unlock()
+	for _, id := range ids {
+		c.Finish(id)
+	}
+}
+
 // Cancel ends speaking id, recorded.
 func (c *FakeConn) Cancel(id string) error {
 	c.mu.Lock()

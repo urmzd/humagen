@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -72,8 +73,8 @@ func NewOpenAI(c OpenAIConfig) (*OpenAI, error) {
 	c.TranscriptionModel = cmp.Or(c.TranscriptionModel, OpenAITranscriptionModel)
 	c.Voice = cmp.Or(c.Voice, OpenAIVoice)
 	u, err := url.Parse(c.BaseURL)
-	if err != nil || (u.Scheme != "wss" && u.Scheme != "ws") || u.Host == "" {
-		return nil, fmt.Errorf("realtime: openai: base_url %q is not a ws:// or wss:// address", c.BaseURL)
+	if err != nil || u.Host == "" || (u.Scheme != "wss" && !(u.Scheme == "ws" && loopback(u.Hostname()))) {
+		return nil, fmt.Errorf("realtime: openai: base_url %q is not a wss:// address (ws:// only on loopback)", c.BaseURL)
 	}
 	return &OpenAI{c: c}, nil
 }
@@ -393,4 +394,14 @@ func transcribed(raw json.RawMessage) Usage {
 		return Usage{HeardMS: int64(t.Seconds * 1000)}
 	}
 	return Usage{TranscribeIn: t.InputTokens, TranscribeOut: t.OutputTokens}
+}
+
+// loopback says a host is this machine, where an unencrypted socket carries
+// the key nowhere.
+func loopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

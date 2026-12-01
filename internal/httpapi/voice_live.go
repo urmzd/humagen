@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
@@ -40,6 +43,11 @@ func (s *Server) liveVoice(w http.ResponseWriter, r *http.Request, who auth.Prin
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	// Another site's page is refused before anything is dialed.
+	if !liveOrigin(r, s.P.PublicURL()) {
+		fail(w, http.StatusForbidden, "live voice opens only from this console's own address")
+		return
+	}
 	// Opened before the upgrade, so a refusal is an ordinary answer.
 	l, err := s.P.OpenLive(r.Context(), who, r.PathValue("id"))
 	if s.liveRefused(w, who, err) {
@@ -50,7 +58,8 @@ func (s *Server) liveVoice(w http.ResponseWriter, r *http.Request, who auth.Prin
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Time{})
 	_ = rc.SetWriteDeadline(time.Time{})
-	c, err := websocket.Accept(w, r, nil)
+	// The origin is checked above, against the console's address.
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return
 	}
@@ -117,4 +126,41 @@ func (s *Server) liveRefused(w http.ResponseWriter, who auth.Principal, err erro
 		return s.voiceRefused(w, who, err)
 	}
 	return true
+}
+
+// liveOrigin says whether a live conversation may open from the request's
+// Origin. A request with none is not a browser's. With the console's address
+// configured, the Origin is that address, scheme and host: a page another
+// name resolves to this server (DNS rebinding) is refused, though its Host
+// matches. A loopback address takes any loopback origin, as a development
+// console on another port is. With no address configured, the Origin's host
+// is the request's.
+func liveOrigin(r *http.Request, public string) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	o, err := url.Parse(origin)
+	if err != nil || o.Host == "" {
+		return false
+	}
+	if public == "" {
+		return strings.EqualFold(o.Host, r.Host)
+	}
+	p, err := url.Parse(public)
+	if err != nil || p.Host == "" {
+		return false
+	}
+	if strings.EqualFold(o.Scheme, p.Scheme) && strings.EqualFold(o.Host, p.Host) {
+		return true
+	}
+	return loopback(p.Hostname()) && loopback(o.Hostname())
+}
+
+func loopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

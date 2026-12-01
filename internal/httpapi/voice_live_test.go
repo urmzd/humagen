@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -229,13 +230,39 @@ func TestLiveVoiceStopsWhenTalkedOver(t *testing.T) {
 		t.Fatalf("cancelled = %v", got)
 	}
 
-	// The console's Stop does the same.
-	conn.Hear("Again please", 1_000)
+	// The provider has said a part in full, and the person talks before the
+	// next: the rest of that answer is not said over them.
+	conn.Hear("And the second point?", 1_000)
+	seen := l.until(isType("said"))
+	first := seen[len(seen)-1].Run
+	l.until(isType("audio"))
+	conn.FinishAll()
+	conn.Talk()
+	l.until(isState(platform.LiveHearing))
+	conn.Hear("Never mind that", 1_000)
+	seen = l.until(isType("said"))
+	if said := seen[len(seen)-1]; said.Run == first {
+		t.Fatalf("the answer talked over went on: %+v", said)
+	}
 	l.until(isState(platform.LiveSpeaking))
+
+	// The console's Stop does the same.
 	l.send(websocket.MessageText, []byte(`{"type":"interrupt"}`))
 	l.until(isType("interrupted"))
 	if got := conn.Cancelled(); len(got) != 2 {
 		t.Fatalf("cancelled = %v", got)
+	}
+
+	// Each message posted over the socket is audited, as a route's change is.
+	got := want(t, f, tok, "GET", "/api/audit?resource=session", "", http.StatusOK)
+	posted := 0
+	for _, rec := range got["records"].([]any) {
+		if rec.(map[string]any)["action"] == "session.voice.message" {
+			posted++
+		}
+	}
+	if posted != 3 {
+		t.Fatalf("%d voice messages audited, want 3: %v", posted, got)
 	}
 }
 
@@ -313,7 +340,8 @@ func TestLiveVoiceIsRefusedWhereItMayNotOpen(t *testing.T) {
 // The upgrade is refused from another origin, so another site cannot open
 // a person's microphone conversation with their cookie.
 func TestLiveVoiceRefusesAnotherOrigin(t *testing.T) {
-	f := liveFixture(t, &realtime.Fake{}, nil)
+	fake := &realtime.Fake{}
+	f := liveFixture(t, fake, nil)
 	tok := f.person(t, "acme", "00u-ada", "Ada", "humagen-admins")
 	id := liveSession(t, f, tok)
 	url := "ws" + strings.TrimPrefix(f.srv.URL, "http") + "/api/sessions/" + id + "/voice/live"
@@ -324,6 +352,36 @@ func TestLiveVoiceRefusesAnotherOrigin(t *testing.T) {
 	}})
 	if err == nil || res == nil || res.StatusCode != http.StatusForbidden {
 		t.Fatalf("another origin: %v %v", res, err)
+	}
+	// Refused before the provider is dialed: no key is spent on it.
+	if n := len(fake.Conns()); n != 0 {
+		t.Fatalf("the provider was dialed %d times for another origin", n)
+	}
+}
+
+// With the console's address configured, the Origin is that address: a page
+// another name resolves to this server is refused though its Host matches.
+func TestLiveVoiceOpensOnlyFromTheConsolesAddress(t *testing.T) {
+	for _, c := range []struct {
+		public, origin, host string
+		ok                   bool
+	}{
+		{"https://humagen.example", "https://humagen.example", "humagen.example", true},
+		{"https://humagen.example", "http://humagen.example", "humagen.example", false},
+		{"https://humagen.example", "https://rebound.example", "rebound.example", false},
+		{"http://localhost:8080", "http://localhost:5173", "localhost:5173", true},
+		{"http://127.0.0.1:8080", "http://evil.example", "127.0.0.1:8080", false},
+		{"", "http://a.example:1", "a.example:1", true},
+		{"", "http://evil.example", "a.example:1", false},
+		{"https://humagen.example", "", "humagen.example", true},
+	} {
+		r := httptest.NewRequest("GET", "http://"+c.host+"/api/sessions/s/voice/live", nil)
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
+		}
+		if got := liveOrigin(r, c.public); got != c.ok {
+			t.Errorf("public %q, origin %q, host %q: %v, want %v", c.public, c.origin, c.host, got, c.ok)
+		}
 	}
 }
 

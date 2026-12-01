@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { MicIcon } from "@humagen/render-web";
+import type { OrbState } from "@humagen/web";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Pill } from "./cards.tsx";
@@ -15,11 +16,12 @@ import {
   micRefused,
   micUnavailable,
   moves,
+  type Phase,
   serverRefused,
   timeLeft,
   type Unavailable,
 } from "./liveVoice.ts";
-import { button, Problem, primary } from "./ui.tsx";
+import { AgentMark, button, Problem, primary } from "./ui.tsx";
 
 const words = defaultCopy.liveVoice;
 
@@ -182,6 +184,17 @@ export const liveBrowser: LiveBrowser = {
   },
 };
 
+/** What the agent's mark shows in each phase: it works only on its own turn. */
+const markState: Record<Phase, OrbState> = {
+  connecting: "idle",
+  listening: "idle",
+  hearing: "idle",
+  thinking: "thinking",
+  speaking: "composing",
+  waiting: "waiting",
+  ended: "done",
+};
+
 const reducedMotion = () => !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /**
@@ -305,7 +318,8 @@ export function LiveVoice({
   };
 
   // An open default ("*") names no one agent.
-  const who = agent && agent !== "*" ? `@${agent}` : "Agent";
+  const named = agent && agent !== "*" ? agent : undefined;
+  const who = named ? `@${named}` : "Agent";
   const label = words.state[state.phase] ?? "";
   const left = timeLeft(state, now);
   const reason = state.unavailable ? words.unavailable[state.unavailable] : undefined;
@@ -361,17 +375,25 @@ export function LiveVoice({
                 !still && state.phase === "thinking" ? "motion-safe:animate-pulse" : ""
               }`}
             >
-              <div
-                ref={orb}
-                data-phase={state.phase}
-                className={`size-24 rounded-full transition-colors ${
-                  state.phase === "ended" || state.phase === "connecting"
-                    ? "bg-aui-muted/40"
-                    : state.phase === "waiting"
-                      ? "bg-aui-warn"
-                      : "bg-aui-accent"
-                }`}
-              />
+              {named ? (
+                // The answering agent, as its own mark: it works while it thinks and speaks.
+                <div ref={orb} data-phase={state.phase} data-live-mark={named}>
+                  <AgentMark name={named} size={96} state={markState[state.phase]} />
+                </div>
+              ) : (
+                <div
+                  ref={orb}
+                  data-phase={state.phase}
+                  data-live-disc
+                  className={`size-24 rounded-full transition-colors ${
+                    state.phase === "ended" || state.phase === "connecting"
+                      ? "bg-aui-muted/40"
+                      : state.phase === "waiting"
+                        ? "bg-aui-warn"
+                        : "bg-aui-accent"
+                  }`}
+                />
+              )}
             </div>
             <div className="flex flex-col items-center gap-2 text-center">
               <p aria-hidden className="humagen-display font-medium text-2xl">

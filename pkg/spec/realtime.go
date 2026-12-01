@@ -106,7 +106,7 @@ func checkRealtime(s Slot) error {
 	}
 	if b.BaseURL != "" {
 		if _, err := realtime.NewOpenAI(realtime.OpenAIConfig{BaseURL: b.BaseURL, Key: noKey}); err != nil {
-			return fmt.Errorf("system: realtime: %s: base_url is a ws:// or wss:// address", s.Kind)
+			return fmt.Errorf("system: realtime: %s: base_url is a wss:// address (ws:// only on loopback)", s.Kind)
 		}
 	}
 	for field, v := range map[string]string{"model": b.Model, "transcription_model": b.TranscriptionModel, "voice": b.Voice} {

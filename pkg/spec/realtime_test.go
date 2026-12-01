@@ -27,6 +27,7 @@ func TestTheRealtimeSlotIsCheckedWhenRead(t *testing.T) {
 		"max_cost_micros": {MaxCostMicros: MaxRealtimeCostMicros + 1},
 		"max_live":        {MaxLive: -1},
 		"base_url":        {BaseURL: "https://api.openai.com/v1/realtime"},
+		"wss://":          {BaseURL: "ws://proxy.example/v1/realtime"},
 		"language":        {Language: "english"},
 		"voice":           {Voice: "a voice"},
 		"price":           {Price: &realtime.Price{TextIn: -1}},
