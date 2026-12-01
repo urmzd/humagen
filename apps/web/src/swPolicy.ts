@@ -14,7 +14,14 @@
  * Paths the server answers itself. The worker never reads, caches or answers them.
  * `/go` opens a link posted outside the console, and may send a browser to sign in.
  */
-export const SERVER_PATHS = ["/api", "/auth", "/branding", "/connectors", "/go", "/healthz"] as const;
+export const SERVER_PATHS = [
+  "/api",
+  "/auth",
+  "/branding",
+  "/connectors",
+  "/go",
+  "/healthz",
+] as const;
 
 /** The offline screen, built with the console (vite.config.ts) and precached. */
 export const OFFLINE_PATH = "/offline.html";
