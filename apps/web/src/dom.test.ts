@@ -71,6 +71,7 @@ await loadTests([
   "/src/wave.dom.test.tsx",
   "/src/sidebar-views.dom.test.tsx",
   "/src/approval-toggle.dom.test.tsx",
+  "/src/who-answers.dom.test.tsx",
   "/src/replay.dom.test.tsx",
   "/src/usage-page.dom.test.tsx",
   "/src/operations.dom.test.tsx",

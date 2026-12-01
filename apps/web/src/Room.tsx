@@ -132,6 +132,7 @@ import {
   primary,
 } from "./ui.tsx";
 import { useVoiceNotes } from "./useVoiceNotes.ts";
+import { HandoffEvent, WhoAnswersControl } from "./WhoAnswers.tsx";
 import { SessionWorkbench } from "./Workbench.tsx";
 import { BrowserCard } from "./WorkbenchBrowserCard.tsx";
 import { Workspace } from "./Workspace.tsx";
@@ -233,7 +234,8 @@ export function postedLine(p: ThreadPosted): string {
   if (p.notified.length > 0) parts.push(words.notified(p.notified));
   for (const r of p.refused)
     parts.push(words.refused(written(r, p.message?.text ?? ""), r.refused ?? ""));
-  if (p.rule === "routed" && p.reason) parts.push(p.reason);
+  // Where the agents decided by search, or none took it, the reason says so once.
+  if ((p.rule === "routed" || p.rule === "open") && p.reason) parts.push(p.reason);
   return parts.join(" ");
 }
 
@@ -260,7 +262,12 @@ function RoomComposer({
   footer,
   sessionAgents,
   commands,
+  postOnly,
+  onPostOnlySent,
 }: {
+  /** The next message is posted only (Composer's postOnly). */
+  postOnly?: boolean;
+  onPostOnlySent?: () => void;
   /**
    * Whether a "!" message may run its command here: null when it may, else
    * why not. Left out, "!" is plain text.
@@ -394,6 +401,8 @@ function RoomComposer({
         voice={voice}
         trailing={trailing}
         footer={footer}
+        postOnly={postOnly}
+        onPostOnlySent={onPostOnlySent}
         note={commands !== undefined && commandHint(draft, commands)}
         hold={(text, files) => commandHold(text, files, commands)}
         stopAll={
@@ -449,6 +458,8 @@ function MessageView({
 }) {
   const command = m.command;
   if (command) return <CommandMessage m={{ ...m, command }} mine={mine} focused={focused} />;
+  if (m.handoff)
+    return <HandoffEvent id={m.id} who={m.name || m.by} from={m.handoff.from} to={m.handoff.to} />;
   const who = m.name || m.by;
   const followup = followupNote(m);
   // What the person did by hand before sending is drawn closed, apart from their words.
@@ -1018,6 +1029,8 @@ export function ThreadRoom({
 
   const th = page.thread;
   const place = usePlace(th);
+  // The next message is posted only: chosen under the composer, cleared once sent.
+  const [postOnly, setPostOnly] = useState(false);
   // The root message: the first a person posted. Its sender and origin head the session.
   const rootMessage = turns.find((t) => t.message)?.message;
   const tags = useCompletion(
@@ -1400,6 +1413,8 @@ export function ThreadRoom({
                               turn.run && actedFor(turn.run) === me ? [turn.run] : [],
                             )}
                             thread={id}
+                            postOnly={postOnly}
+                            onPostOnlySent={() => setPostOnly(false)}
                             footer={(() => {
                               // The ring reads again as runs end.
                               const runs = turns.flatMap((turn) => (turn.run ? [turn.run] : []));
@@ -1410,6 +1425,21 @@ export function ThreadRoom({
                                     <>
                                       {footerStart}
                                       <ApprovalToggle thread={th} me={handle || me} />
+                                      {page.whoAnswers && id.startsWith("s_") && (
+                                        <WhoAnswersControl
+                                          thread={th}
+                                          agent={page.answers.agent}
+                                          who={page.whoAnswers}
+                                          agents={tags.agents}
+                                          postOnly={postOnly}
+                                          onPostOnly={setPostOnly}
+                                          canHandOff={started || owner}
+                                          onHandedOff={(next) => {
+                                            setPage(next);
+                                            setTurns((t) => mergeTurns(t, next.turns));
+                                          }}
+                                        />
+                                      )}
                                     </>
                                   }
                                   usage={

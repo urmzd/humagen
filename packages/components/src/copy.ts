@@ -3901,6 +3901,46 @@ export const defaultCopy = {
     nowAsk: (who: string) =>
       `${who} set this thread to Manual. A person approves every gated action again.`,
   },
+  /**
+   * Who answers a session's messages that tag no agent, as quiet text under
+   * the composer, with a menu of the three modes, a one-message escape and a
+   * handoff to another agent (DES-093).
+   */
+  whoAnswers: {
+    /** The control's name for assistive technology, and the menu's heading. */
+    label: "Who answers",
+    /** The question over the menu's rows. */
+    question: "Who answers messages that tag no agent?",
+    /** The text under the composer, in each mode. */
+    agent: (agent: string) => `@${agent} answers`,
+    decide: "Agents decide",
+    named: "Only when named",
+    /** The menu's rows and the one line each says. */
+    agentRow: (agent: string) => `@${agent}`,
+    agentHint: "The session's agent answers every message.",
+    decideRow: "Agents decide",
+    decideHint: "Agents that fit a message take it.",
+    decideSearch: "No router is set up here, so search picks the best match.",
+    namedRow: "Only when named",
+    namedHint: "No agent answers until you @ one. People talk freely.",
+    /** Under the rows, when nobody chose the mode: why it is the default. */
+    byDefault: "The default for this session.",
+    /** The one-message escape, and what the text under the composer says while it is on. */
+    postOnly: "Post the next message only",
+    postOnlyHint: "No agent answers it, unless it tags one.",
+    postOnlyOn: "Next message: posted only",
+    /** Turns the escape off again. */
+    postOnlyCancel: "Cancel post only",
+    /** The handoff's row, and the agents it lists. */
+    handOff: "Hand to another agent",
+    handOffTo: (agent: string) => `Hand to @${agent}`,
+    handOffNone: "No other agent can answer here.",
+    failed: "Could not change who answers. Try again.",
+    handOffFailed: "Could not hand the session off. Try again.",
+    /** The transcript's line for a handoff. */
+    handedOff: (who: string, from: string, to: string) =>
+      `${who} handed this session from @${from} to @${to}`,
+  },
   /** Over Home's chat bar: the person's own project, where a conversation in no project is filed (DES-057). */
   noProject: "No project",
   /**

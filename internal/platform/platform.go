@@ -991,10 +991,12 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 		rec, lookupErr := p.Sessions.Get(ctx, tag.Tenant, th.ID)
 		if lookupErr != nil {
 			err = lookupErr
-		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) {
+		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || th.Handoffs > 0 {
 			// Another agent answering in the session's conversation (the one a
-			// message mentions, or the entry agent for several): the session's
-			// transcript stays its owner's, and this run keeps one of its own.
+			// message mentions, or the entry agent for several), or any agent
+			// once the session was handed off: the session's transcript stays
+			// its first agent's, and this run keeps one of its own, sent the
+			// conversation in its place.
 			acc, err = p.rt.AcceptOwn(ctx, tag, agent)
 		} else {
 			meta := wire.Meta(tag)

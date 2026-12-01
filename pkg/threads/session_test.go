@@ -46,3 +46,110 @@ func TestSessionIdentitySurvivesRestartAndCannotBeReassigned(t *testing.T) {
 		t.Fatalf("cross tenant read = %v", err)
 	}
 }
+
+func TestASessionIsHandedOffOnlyByHandOffAndTheTranscriptSaysSo(t *testing.T) {
+	db := state.NewMemory()
+	s, err := threads.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "s_00000000000000000000000000000002"
+	th, err := s.Create("acme", threads.Thread{ID: id, Channel: "general", Visibility: threads.Private, CreatedBy: "ana", Default: "lead", Agents: []string{"lead"}, Session: &threads.SessionIdentity{Agent: "lead", Parent: "console://ana"}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Post("acme", id, threads.Message{By: "ana", Text: "hello"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	// Update never changes who answers a session: only HandOff does, with a record.
+	if _, err := s.Update("acme", id, th.Version, t0, func(th *threads.Thread) error {
+		th.Default, th.Agents = "scribe", []string{"scribe"}
+		return nil
+	}); !errors.Is(err, threads.ErrInvalid) {
+		t.Fatalf("Update changing a session's agent = %v", err)
+	}
+	handoff := func(from, to string) threads.Message {
+		return threads.Message{By: "ana", Name: "Ana", Text: threads.HandoffText(from, to), Handoff: &threads.Handoff{From: from, To: to}}
+	}
+	if _, _, err := s.HandOff("acme", id, th.Version, handoff("scribe", "lead"), t0); !errors.Is(err, threads.ErrInvalid) {
+		t.Fatalf("handing off from an agent that does not answer = %v", err)
+	}
+	if _, _, err := s.HandOff("acme", id, th.Version+1, handoff("lead", "scribe"), t0); !errors.Is(err, threads.ErrVersion) {
+		t.Fatalf("handing off at a stale version = %v", err)
+	}
+	bad := handoff("lead", "scribe")
+	bad.Text = "something else"
+	if _, _, err := s.HandOff("acme", id, th.Version, bad, t0); !errors.Is(err, threads.ErrInvalid) {
+		t.Fatalf("a handoff saying something else = %v", err)
+	}
+	got, m, err := s.HandOff("acme", id, th.Version, handoff("lead", "scribe"), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Answering() != "scribe" || got.Session.Agent != "lead" || got.Handoffs != 1 || got.Version != th.Version+1 {
+		t.Fatalf("after a handoff: %+v", got)
+	}
+	if m.ID != "m-2" || m.Prev != "m-1" || m.Handoff == nil || m.Handoff.To != "scribe" {
+		t.Fatalf("handoff message = %+v", m)
+	}
+	reopened, err := threads.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := reopened.Get("acme", id); err != nil || kept.Answering() != "scribe" || kept.Agents[0] != "scribe" {
+		t.Fatalf("stored handoff = %+v, %v", kept, err)
+	}
+	// Handed back, the session's first agent answers again; the count stays.
+	back, _, err := s.HandOff("acme", id, got.Version, handoff("scribe", "lead"), t0)
+	if err != nil || back.Answering() != "lead" || back.Handoffs != 2 {
+		t.Fatalf("handed back = %+v, %v", back, err)
+	}
+}
+
+func TestWhoAnswersIsSetOnItsOwnAndDefaultsByTheRoom(t *testing.T) {
+	s := threads.NewStore()
+	const id = "s_00000000000000000000000000000003"
+	th, err := s.Create("acme", threads.Thread{ID: id, Channel: "general", Visibility: threads.Private, CreatedBy: "ana", Default: "lead", Agents: []string{"lead"}, Session: &threads.SessionIdentity{Agent: "lead", Parent: "console://ana"}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode, chosen := threads.WhoAnswersOf(th); mode != threads.AnswersAgent || chosen {
+		t.Fatalf("a one-to-one session = %s, %v", mode, chosen)
+	}
+	two := th
+	two.Participants = []threads.Participant{{Kind: threads.Person, Name: "ana"}, {Kind: threads.Person, Name: "bo"}, {Kind: threads.Agent, Name: "lead"}}
+	if mode, _ := threads.WhoAnswersOf(two); mode != threads.AnswersNamed {
+		t.Fatalf("a session with two people = %s", mode)
+	}
+	shared := th
+	shared.Visibility = threads.Shared
+	if mode, _ := threads.WhoAnswersOf(shared); mode != threads.AnswersNamed {
+		t.Fatalf("a shared session = %s", mode)
+	}
+	slack := two
+	slack.Surface = &threads.Surface{Client: "slack", Channel: "C1", TS: "1.2"}
+	if mode, _ := threads.WhoAnswersOf(slack); mode != threads.AnswersAgent {
+		t.Fatalf("a surface's session = %s", mode)
+	}
+	child := two
+	child.Session = &threads.SessionIdentity{Agent: "lead", Parent: "s_00000000000000000000000000000009"}
+	if mode, _ := threads.WhoAnswersOf(child); mode != threads.AnswersAgent {
+		t.Fatalf("a child session = %s", mode)
+	}
+	if _, err := s.Update("acme", id, th.Version, t0, func(th *threads.Thread) error { th.WhoAnswers = threads.AnswersNamed; return nil }); !errors.Is(err, threads.ErrInvalid) {
+		t.Fatalf("Update setting who answers = %v", err)
+	}
+	if _, err := s.SetWhoAnswers("acme", id, "everyone", t0); !errors.Is(err, threads.ErrInvalid) {
+		t.Fatalf("an unknown mode = %v", err)
+	}
+	got, err := s.SetWhoAnswers("acme", id, threads.AnswersDecide, t0)
+	if err != nil || got.WhoAnswers != threads.AnswersDecide || got.Version != th.Version {
+		t.Fatalf("SetWhoAnswers = %+v, %v", got, err)
+	}
+	if mode, chosen := threads.WhoAnswersOf(got); mode != threads.AnswersDecide || !chosen {
+		t.Fatalf("chosen = %s, %v", mode, chosen)
+	}
+	if got, err = s.SetWhoAnswers("acme", id, "", t0); err != nil || got.WhoAnswers != "" {
+		t.Fatalf("back to the default = %+v, %v", got, err)
+	}
+}

@@ -140,6 +140,8 @@ type SessionView struct {
 	Cursor   string                `json:"cursor"`
 	More     bool                  `json:"more,omitempty"`
 	Summary  string                `json:"summary,omitempty"`
+	// WhoAnswers is who answers the session's messages that tag no agent.
+	WhoAnswers WhoAnswers `json:"who_answers"`
 	// Posted is what the message just posted did, on a surface's post only.
 	Posted *SessionPosted `json:"posted,omitempty"`
 }
@@ -393,7 +395,7 @@ func (p *Platform) PostSession(ctx context.Context, who auth.Principal, id strin
 	if err != nil {
 		return SessionView{}, err
 	}
-	if _, _, err = p.sessionAgent(ctx, reader, th.Project, th.Session.Agent, text); err != nil {
+	if _, _, err = p.sessionAgent(ctx, reader, th.Project, th.Answering(), text); err != nil {
 		return SessionView{}, err
 	}
 	p.retitleAfterGreeting(ctx, who.Tenant, th, text, in.Command)
@@ -401,7 +403,7 @@ func (p *Platform) PostSession(ctx context.Context, who auth.Principal, id strin
 	// that agent or, for several, by the entry agent with what each said
 	// (carryOut). Only a request that asks for a child session by option
 	// (an agent with fresh or a label) opens one, for the agent it names.
-	if !in.PostOnly && in.Answers == nil && (option.Fresh || option.Label != "" || (option.Agent != "" && option.Agent != th.Session.Agent)) {
+	if !in.PostOnly && in.Answers == nil && (option.Fresh || option.Label != "" || (option.Agent != "" && option.Agent != th.Answering())) {
 		mentions, parseErr := threads.Parse(text, tagLookup{ctx: ctx, p: p, tenant: who.Tenant, sees: p.Seer(reader).Agent, tree: p.Projects.Tree(who.Tenant), project: th.Project, person: reader.Subject, console: true})
 		if parseErr != nil {
 			return SessionView{}, parseErr
@@ -433,10 +435,16 @@ func (p *Platform) PostSession(ctx context.Context, who auth.Principal, id strin
 		}
 		return p.ReadSession(ctx, who, id, "", "", false)
 	}
-	if _, err = p.PostMessage(ctx, who, id, in); err != nil {
+	posted, err := p.PostMessage(ctx, who, id, in)
+	if err != nil {
 		return SessionView{}, err
 	}
-	return p.ReadSession(ctx, who, id, "", "", false)
+	// What the message did, as a surface's post is told: the rule that
+	// decided it and why nothing, or whom, it started.
+	view, err := p.ReadSession(ctx, who, id, "", "", false)
+	sp := sessionPosted(posted)
+	view.Posted = &sp
+	return view, err
 }
 func sessionStatus(rr []runs.Run) string {
 	status := "done"
@@ -732,7 +740,7 @@ func (p *Platform) summarizeSession(who auth.Principal, row sessionRow, rr []run
 			conversation.LastAgent = false
 		}
 	}
-	return SessionSummary{Conversation: conversation, ID: th.ID, Agent: th.Session.Agent, Parent: th.Session.Parent, Label: th.Session.Label, Project: th.Project, Title: th.Title, Status: sessionStatus(rr), UpdatedAt: at, rank: row.rank}
+	return SessionSummary{Conversation: conversation, ID: th.ID, Agent: th.Answering(), Parent: th.Session.Parent, Label: th.Session.Label, Project: th.Project, Title: th.Title, Status: sessionStatus(rr), UpdatedAt: at, rank: row.rank}
 }
 
 // sessionRows is the sessions a query selects, ordered as a listing shows
@@ -1077,6 +1085,7 @@ func (p *Platform) ReadSession(ctx context.Context, who auth.Principal, id, sinc
 	view := SessionView{SessionSummary: p.sessionSummary(who, th), Messages: []SessionMessage{}, Children: []SessionSummary{}, Links: []session.Link{}, People: []threads.Participant{}, Next: next}
 	shown := p.ShowThread(who.Tenant, seer.Thread(th))
 	view.Thread = shown
+	view.WhoAnswers = p.WhoAnswersIn(who.Tenant, th)
 	if store, ok := p.Sessions.(session.UsageStore); ok {
 		usage, e := store.Usage(ctx, who.Tenant, id)
 		if e != nil {

@@ -1718,6 +1718,9 @@ not selected. Absent when none is selected.
  */
   agents?: string[];
   mode?: ThreadMode;
+  who_answers?: WhoAnswersMode;
+  /** How often a session was handed to another agent (POST /api/sessions/{id}/handoff). Once it was, `default` and `agents` name the agent that answers it now, `session.agent` stays the agent it was started for, and every agent answering it is sent the conversation. */
+  handoffs?: number;
   surface?: ThreadSurface;
   /** The thread on its surface began with a message addressed to the app, a mention in a Slack channel thread's first message. It is listened to once the app has answered there. Absent for a thread a later mention started, where each mention is answered once, and for a direct message. */
   addressed?: boolean;
@@ -1999,7 +2002,43 @@ export interface ThreadMessage {
   /** When its author last corrected a spoken message's words. */
   edited_at?: string;
   command?: ThreadCommand;
+  handoff?: ThreadHandoff;
   at: string;
+}
+
+/** The message records a session handed from one agent to another by its author (POST /api/sessions/{id}/handoff). It started no run. Its text says the same, for the agents that read the conversation. */
+export interface ThreadHandoff {
+  /** The agent that answered the session. */
+  from: string;
+  /** The agent that answers it from then on. */
+  to: string;
+}
+
+/** Who answers a conversation's messages that tag no agent. `agent`:
+the conversation's own agent (a session's, or a thread's selected
+agents and default). `decide`: the agents decide; each agent the
+router asks that takes the message answers, and where no router is
+set up search picks the best match; with no match the conversation's
+agent answers. `named`: no agent answers until a message names one
+with @, so people talk freely. A tag always wins, and `post_only`
+always posts only.
+ */
+export type WhoAnswersMode = "agent" | "decide" | "named";
+
+/** Who answers a session's messages that tag no agent. Unchosen, a
+session with two or more people, or one shared with its project,
+answers only when named; any other, and every session on a surface
+or under another session, by its agent. On a surface a message
+reaches the platform by mentioning the app, which names the agent,
+so `named` there leaves only a heard reply, one that mentions
+nobody, unanswered, and asks no agent about it.
+ */
+export interface WhoAnswers {
+  mode: WhoAnswersMode;
+  /** A person chose it; otherwise it is the session's default. */
+  chosen: boolean;
+  /** A router asks the agents whether they take a message. Without one, `decide` falls back to search. */
+  router: boolean;
 }
 
 /** A command the message's author ran in the session's sandbox, typed as `!` and the command, which is the message's text, and how it came out. The message started no run; the agent that answers the next message is sent the command and the end of its output. */
@@ -2245,13 +2284,16 @@ export interface ThreadParticipantsUpdate {
 `tagged` (the agents it tags answer), `people` (it tags only people
 or experts), `reply` (it answers a question or replies to a
 mention), `post_only`, `routed` (it tags no agent, and the thread's
-selected agents answer it, see `ThreadMode`), `untagged` (posted by
+selected agents answer it, see `ThreadMode`), `named` (it tags no
+agent where only a named agent answers, see `WhoAnswersMode`),
+`open` (it tags no agent where the agents decide, so each agent
+that takes it answers), `untagged` (posted by
 a person as themselves, as the console does, and it tags no agent,
 so nothing runs), `default` (the inherited default answers, if
 there is one), or `followup` (it was posted while agents worked in
 the thread, so its `followup` decides what it starts and when).
  */
-export type ThreadRule = "tagged" | "people" | "reply" | "post_only" | "routed" | "untagged" | "default" | "followup";
+export type ThreadRule = "tagged" | "people" | "reply" | "post_only" | "named" | "open" | "routed" | "untagged" | "default" | "followup";
 
 /** What posting a message did. */
 export interface ThreadPosted {
@@ -6325,6 +6367,7 @@ export interface AgentSession {
   next?: string;
   cursor: string;
   summary?: string;
+  who_answers?: WhoAnswers;
 }
 
 export interface EvalTrace {
@@ -6828,6 +6871,10 @@ export interface InviteSessionPersonBody {
   person: string;
 }
 
+export interface HandOffSessionBody {
+  agent: string;
+}
+
 export interface StopSessionBody {
   children?: boolean;
 }
@@ -7115,6 +7162,10 @@ export interface PublishThreadSummaryBody {
   channel?: string;
   summary: string;
   placement_token: string;
+}
+
+export interface SetWhoAnswersBody {
+  mode: "" | "agent" | "decide" | "named";
 }
 
 export interface SetApprovalModeBody {
