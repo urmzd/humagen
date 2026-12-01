@@ -35,7 +35,10 @@ export const ActionId = {
   report: "aui.report",
   /** Open a delegated run. `turnId` is the turn it was called from; `target` the child run id. */
   openRun: "aui.run.open",
-  /** What a finished run used, for the person who asks alone. `turnId` is the run. */
+  /**
+   * What a finished run used, for the person who asks alone. `turnId` is the
+   * run. Nothing offers it now; Slack answers it from buttons on old messages.
+   */
   runDetails: "aui.run.details",
   openAssignment: "aui.assignment.open",
   openHandoff: "aui.handoff.open",

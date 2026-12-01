@@ -3435,7 +3435,6 @@ export const defaultCopy = {
   conversationLink: "↗︎",
   /** What a run used, shown on request to the one person who asked. */
   runDetails: {
-    button: "Run Details",
     title: "Run details",
     agent: "Agent",
     model: "Model",

@@ -18,7 +18,7 @@
 | Background work and `notify` | No | A reply in the app's Slack thread the work was asked from, naming the person, with its one line and Open Session; else in their direct messages. See [background results](#background-results) |
 | Who asked | Recorded on the run, and the run acts for the person the team's clients map the Slack user to. Only someone they map asks at all (see [the webhook connector](#who-can-start-and-stop-a-run-on-the-webhook-connector)) | Recorded as the person, and acts for them (`act_as`): their message is theirs in the Humagen thread, and so are the runs it starts. Only someone the app's client maps asks at all. Someone else's words they ask about are asked for nobody, at their asking (`asked_by`). Tools that act as a person use the person's own credential |
 | Questions a run waits on | No | In the run's thread, answered for the person the client maps. See below |
-| Tokens and cost | No | Never on a turn. A finished turn offers **Run Details** to a person the client maps, answered to them alone. See [steps, command output and run details](#steps-command-output-and-run-details) |
+| Tokens and cost | No | Never on a turn. The arrow at the end of an answer opens its conversation in the console. See [steps, command output and run details](#steps-command-output-and-run-details) |
 
 Use the connector for several apps per workspace, and where a public URL is
 fine. Use the Slack app for the console's experience in Slack,
@@ -226,10 +226,14 @@ and the exit code from that first line (`commandResult` in
 A bridged outcome carries no steps, so it shows none of this.
 
 **Run details.** A turn never shows tokens or cost, since a whole channel reads
-it. A finished, failed or stopped turn offers **Run Details** instead, when the
-app's client is enabled and names the app as its `slack.machine`.
-A click answers the person who clicked, alone, in an ephemeral message in the
-thread:
+it, and it offers no button for them. The arrow (↗) at the end of an answer
+opens its conversation in the console, where the run's Activity shows what it
+used. The arrow needs `HUMAGEN_PUBLIC_URL` set to an address people can reach:
+without it, or with a loopback address, an answer has no link.
+
+Answers posted before the button was dropped still carry **Run Details**. A
+click on one answers the person who clicked, alone, in an ephemeral message in
+the thread:
 
 | Shown | From `GET /api/runs/{id}` |
 |-------|---------------------------|
@@ -247,8 +251,7 @@ The run is read as the person who clicked (`act_as_client` and `act_as_user`),
 never as the app's machine, so Humagen decides: a person sees a run's usage in
 Slack only where they may read the run. A person who may not is told they have
 no access, with no figures. A Slack user the client maps to nobody is told
-their account is not connected, and Humagen is not asked. A bridged
-outcome does not offer the button.
+their account is not connected, and Humagen is not asked.
 
 ### Questions a run waits on
 

@@ -92,12 +92,6 @@ export interface TurnCapabilities {
    */
   codeChannel?: boolean;
   /**
-   * Run Details on a finished turn: what the run used, shown only to the
-   * person who asks. Unlike the others it is offered only when a host says
-   * it can answer (`true`), since usage is never shown on the turn itself.
-   */
-  runDetails?: boolean;
-  /**
    * "Let the approval agent decide in this thread" in a menu on an approval
    * that waits for a person. Offered only when a host says it can (`true`):
    * the console sets the mode with its own toggle under the composer.
@@ -1432,17 +1426,6 @@ export function TurnView({
           blockId={`feedback:${turn.id}`}
         />
       )}
-      {capabilities?.runDetails === true &&
-        (final || turn.status === "failed" || turn.status === "stopped") && (
-          <Only surface="slack">
-            <Actions blockId={`details:${turn.id}`}>
-              <Button
-                label={copy.runDetails.button}
-                action={{ id: ActionId.runDetails, payload: { turnId: turn.id, target: turn.id } }}
-              />
-            </Actions>
-          </Only>
-        )}
       {/*
         Every message ends the same way, whatever happened in it: the references, then the
         one link to the run, then the disclaimer. Nothing sits between them and nothing

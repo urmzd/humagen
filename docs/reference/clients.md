@@ -312,17 +312,18 @@ chip, and nothing in `@humagen/components` draws it on a turn. So the adapter
 leaves `Turn.usage` unset and the two agree. The run's `usage` is on the API
 for any client that wants it.
 
-On request is another matter. A finished turn in Slack offers Run Details to a
-person the client maps, and the answer (agent, model, tokens, cost, elapsed
-time) goes to that person alone, read from the run as them. See
+A Slack answer links to its conversation in the console instead (the ↗ at
+its end). The Run Details button older Slack answers carry still answers a
+click: the agent, model, tokens, cost and elapsed time go to that person alone,
+read from the run as them. See
 [steps, command output and run details](slack.md#steps-command-output-and-run-details).
 
 What Humagen should have for this:
 
 - The web's use of the `RunDetailsView` summary in `@humagen/components`,
   which takes integer micros and a currency (`formatMicros` in
-  `@humagen/core`) so no surface formats money itself. Slack uses it for Run
-  Details. `Turn.usage.costUsd` is still a float of dollars.
+  `@humagen/core`) so no surface formats money itself. Slack uses it to
+  answer the Run Details button on older answers. `Turn.usage.costUsd` is still a float of dollars.
 - A context gauge (`ContextWindow` exists in `@humagen/core` session state,
   with no component that renders it from a run).
 - A limit meter with a lower-bound state, for spend that left calls out.

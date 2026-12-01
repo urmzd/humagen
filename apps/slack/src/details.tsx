@@ -8,10 +8,11 @@ import type { ActAs, ClientRecord, Humagen } from "./humagen.ts";
  * Run details: what a finished run used, on request.
  *
  * A turn in Slack never shows tokens or cost, since a whole channel reads it.
- * A finished turn offers Run Details instead, and a click answers the person
- * who clicked, alone, in an ephemeral message: the run's agent, model,
- * tokens, cost and elapsed time, read from the run's record
- * (`GET /api/runs/{id}`).
+ * Answers no longer offer a Run Details button: the arrow at the end of an
+ * answer opens its conversation in the console. Messages posted before then
+ * still carry the button, and a click on one answers the person who clicked,
+ * alone, in an ephemeral message: the run's agent, model, tokens, cost and
+ * elapsed time, read from the run's record (`GET /api/runs/{id}`).
  *
  * Humagen decides who may read. The run is read as the person the app's
  * client maps the Slack user to (`act_as_client`, `act_as_user`), never as
@@ -21,14 +22,11 @@ import type { ActAs, ClientRecord, Humagen } from "./humagen.ts";
  */
 
 /**
- * Whether this app can answer Run Details at all: its client is enabled and
- * names it, so it acts for the people its client maps and the people who
- * linked their Slack account in its team.
+ * Whether this app acts for people at all: its client is enabled and names
+ * it, so it acts for the people its client maps and the people who linked
+ * their Slack account in its team.
  */
-export function offersRunDetails(
-  client: ClientRecord | null | undefined,
-  subject: string,
-): boolean {
+export function actsForPeople(client: ClientRecord | null | undefined, subject: string): boolean {
   return !!client?.enabled && client.slack?.machine === subject;
 }
 
@@ -40,7 +38,7 @@ export interface DetailsReply {
   blocks?: Block[];
 }
 
-/** The ephemeral message that answers one person's click on Run Details. */
+/** The ephemeral message that answers one person's click on an old Run Details button. */
 export async function runDetailsReply(
   deps: {
     humagen: Pick<Humagen, "getRunFor">;

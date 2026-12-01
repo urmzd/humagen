@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { workTurn } from "@humagen/core/fixtures";
-import { offersRunDetails, runDetailsReply } from "./details.tsx";
+import { actsForPeople, runDetailsReply } from "./details.tsx";
 import {
   CHANNEL,
   click,
@@ -46,8 +46,8 @@ async function emit(w: World, kind: string, payload?: unknown) {
 const blocksOf = (args: Record<string, unknown> | undefined) => (args?.blocks ?? []) as unknown[];
 
 /** A world whose client names this app and maps two Slack people. */
-function mapped(): World {
-  const w = world({ clientId: CLIENT });
+function mapped(opts: Parameters<typeof world>[0] = {}): World {
+  const w = world({ clientId: CLIENT, ...opts });
   w.humagen.clients.set(CLIENT, {
     id: CLIENT,
     surface: "slack",
@@ -110,7 +110,60 @@ test("a shell command that exits non-zero reaches Slack with its command, exit c
   collect("failed command", w.slack);
 });
 
-test("Run Details answers the person who clicked, alone, with what the run used", async () => {
+const CONSOLE = "https://humagen.example.com";
+
+/**
+ * The Run Details button as messages posted before it was dropped carry it,
+ * verbatim. Slack keeps those messages, so a click on one still arrives.
+ */
+function oldRunDetails(run: string): unknown[] {
+  return [
+    {
+      type: "actions",
+      block_id: `details:${run}`,
+      elements: [
+        {
+          type: "button",
+          text: { type: "plain_text", text: "Run Details", emoji: true },
+          action_id: "aui.run.details#0",
+          value: JSON.stringify({ turnId: run, target: run }),
+        },
+      ],
+    },
+  ];
+}
+const clickOld = (run: string, at: { ts: string; threadTs: string; user: string }) =>
+  click(oldRunDetails(run), "Run Details", at);
+
+test("a finished streamed answer has no Run Details button and ends with the arrow to its conversation", async () => {
+  const w = mapped({ publicUrl: CONSOLE });
+  const final = await runWithCommands(w);
+  const sent = JSON.stringify(w.slack.calls);
+  assert.doesNotMatch(sent, /Run Details|aui\.run\.details/);
+  const link = `[${defaultCopy.conversationLink}](${CONSOLE}/conversations/`;
+  const said = JSON.stringify([w.slack.streamed, final.chunks, blocksOf(final)]);
+  assert.ok(said.includes(link), `no ${link} in ${said}`);
+});
+
+test("a finished posted answer has no Run Details button and ends with the arrow to its conversation", async () => {
+  const w = mapped({ publicUrl: CONSOLE });
+  // Slack refused to stream, so the answer is posted and edited.
+  w.slack.failing["chat.startStream"] = "not_allowed";
+  await deliver(w, mention("why did the refund test fail?", TS));
+  await emit(w, "run.accepted.v1");
+  await emit(w, "run.started.v1", { attempt: 1 });
+  await emit(w, "run.completed.v1", { text: "It rounded each line before summing." });
+  await w.app.idle();
+  const last = [...w.slack.calls]
+    .reverse()
+    .find((c) => c.method === "chat.update" || c.method === "chat.postMessage");
+  const text = JSON.stringify(blocksOf(last?.args));
+  assert.doesNotMatch(JSON.stringify(w.slack.calls), /Run Details|aui\.run\.details/);
+  assert.ok(text.includes(`[${defaultCopy.conversationLink}](${CONSOLE}/conversations/`), text);
+  collect("posted answer", w.slack);
+});
+
+test("Run Details on an old message answers the person who clicked, alone, with what the run used", async () => {
   const w = mapped();
   const final = await runWithCommands(w);
   const run = w.humagen.last.id;
@@ -136,7 +189,7 @@ test("Run Details answers the person who clicked, alone, with what the run used"
   };
   await deliver(
     w,
-    click(blocksOf(final), defaultCopy.runDetails.button, {
+    clickOld(w.humagen.last.id, {
       ts: String(final.ts),
       threadTs: TS,
       user: OTHER_USER,
@@ -176,7 +229,7 @@ test("someone the client maps to nobody is told so, and Humagen is not asked", a
   };
   await deliver(
     w,
-    click(blocksOf(final), defaultCopy.runDetails.button, {
+    clickOld(w.humagen.last.id, {
       ts: String(final.ts),
       threadTs: TS,
       user: STRANGER,
@@ -197,7 +250,7 @@ test("a person who may not read the run is refused in Humagen's answer, with no 
   w.humagen.getRunFor = async () => null;
   await deliver(
     w,
-    click(blocksOf(final), defaultCopy.runDetails.button, {
+    clickOld(w.humagen.last.id, {
       ts: String(final.ts),
       threadTs: TS,
       user: OTHER_USER,
@@ -209,13 +262,13 @@ test("a person who may not read the run is refused in Humagen's answer, with no 
   assert.equal(shown?.blocks, undefined);
 });
 
-test("an app with no client offers no Run Details, and answers nobody", async () => {
+test("an app with no client acts for nobody", async () => {
   const w = world();
   await deliver(w, mention("fix the refund rounding", TS));
   await w.app.idle();
   assert.equal(w.humagen.asked.length, 0, "nobody is mapped, so nothing starts");
   assert.ok(!w.slack.methods.includes("chat.startStream"));
-  assert.equal(offersRunDetails(undefined, SUBJECT), false);
+  assert.equal(actsForPeople(undefined, SUBJECT), false);
   const client = {
     id: CLIENT,
     surface: "slack",
@@ -223,39 +276,34 @@ test("an app with no client offers no Run Details, and answers nobody", async ()
     agents: [],
     slack: { machine: SUBJECT, people: { [USER]: "ana" } },
   } as ClientRecord;
-  assert.equal(offersRunDetails(client, SUBJECT), true);
-  assert.equal(offersRunDetails(client, "another-machine"), false);
-  assert.equal(offersRunDetails({ ...client, enabled: false }, SUBJECT), false);
+  assert.equal(actsForPeople(client, SUBJECT), true);
+  assert.equal(actsForPeople(client, "another-machine"), false);
+  assert.equal(actsForPeople({ ...client, enabled: false }, SUBJECT), false);
   // A client that maps nobody still offers it: people who linked their
   // Slack account are its people.
   assert.equal(
-    offersRunDetails(
-      { ...client, slack: { machine: SUBJECT, people: {} } } as ClientRecord,
-      SUBJECT,
-    ),
+    actsForPeople({ ...client, slack: { machine: SUBJECT, people: {} } } as ClientRecord, SUBJECT),
     true,
   );
 });
 
-test("a bridged outcome offers no Run Details and shows no command output", async () => {
+test("a bridged outcome shows no command output, and a posted turn counts its work", async () => {
   const slack = new FakeSlack();
   const presenter = new Presenter(
     slack,
     { channel: CHANNEL, threadTs: TS, triggerTs: TS, recipientUser: USER, recipientTeam: TEAM },
-    { outcomesOnly: true, capabilities: { runDetails: true } },
+    { outcomesOnly: true },
   );
   await presenter.finish(workTurn);
   const text = JSON.stringify(slack.of("chat.postMessage").at(-1)?.blocks);
-  assert.doesNotMatch(text, /Run Details/);
   assert.doesNotMatch(text, /biome check/);
   const direct = new FakeSlack();
   await new Presenter(
     direct,
     { channel: CHANNEL, threadTs: TS, triggerTs: TS, recipientUser: USER, recipientTeam: TEAM },
-    { native: false, capabilities: { runDetails: true } },
+    { native: false },
   ).finish(workTurn);
   const posted = JSON.stringify(direct.of("chat.postMessage").at(-1)?.blocks);
-  assert.match(posted, /Run Details/);
   assert.match(
     posted,
     /Ran 2 searches, read 3 files, ran 3 commands \(2 failed\), updated 2 files \(\+4\)/,

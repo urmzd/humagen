@@ -50,7 +50,7 @@ app's credential any run that names no such person. See
 | `/agent canvas RUN_ID` | Publishes a finished answer from this channel as a Slack canvas, shared with the channel (or just you in a DM). |
 | A plan, in a code channel | The turn's plan is kept as a checklist on one canvas, attached to the channel as the **Plan** tab, where people may comment and only the app writes. See [The plan tab](#the-plan-tab). |
 | Uploaded files and images | A mapped person's triggering message is reread through its client on the server and ingested as agent attachments, including file-only DMs. Unread files are explained to the agent. |
-| **Run Details** on a finished turn | Shows you alone, in an ephemeral message, the run's agent, model, tokens, cost and elapsed time. Offered when the app's client maps people; the run is read as you, so you see it only where you may read the run. |
+| ↗ at the end of an answer | Opens the answer's conversation in the console, when `HUMAGEN_PUBLIC_URL` is set to an address people can reach. |
 | Stop button | Stops the run, confirms in the thread, sets the session to active. |
 | Home tab | For a person the client maps, the shared Home read as them: what needs them, what's new in their projects and their projects, with Ask a Question, Build an Agent and Search Context. Anyone else sees the mailbox (an operator the whole inbox, anyone else nothing) and acts on none of it. |
 

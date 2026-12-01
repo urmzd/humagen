@@ -2698,7 +2698,6 @@ var copyKeyList = []string{
 	"roles.unarchive",
 	"roles.viewer",
 	"runDetails.agent",
-	"runDetails.button",
 	"runDetails.cost",
 	"runDetails.elapsed",
 	"runDetails.input",

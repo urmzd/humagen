@@ -67,7 +67,7 @@ import { type Branding, brandedCopy, brandedWords, DEFAULT_BRANDING } from "./br
 import { bridgePolicy, subscribed } from "./bridge.ts";
 import { CodeChannels } from "./codechannel.ts";
 import { CodeChannels as CodeChannelOpener } from "./codechannel-open.ts";
-import { offersRunDetails, runDetailsReply } from "./details.tsx";
+import { actsForPeople, runDetailsReply } from "./details.tsx";
 import { withBlockFallback } from "./fallback.ts";
 import { inThread, Names, readThread, sinceLastTurn, withHistory } from "./history.ts";
 import { homeModel } from "./home.ts";
@@ -2151,15 +2151,18 @@ export class App {
 
   /**
    * What this app can act on from a turn, where its client acts for people
-   * (see details.tsx): Run Details, and letting the approval agent decide a
-   * thread's actions, which is set as the person who chose it.
+   * (see details.tsx): letting the approval agent decide a thread's actions,
+   * which is set as the person who chose it.
    */
   private get capabilities() {
-    const people = offersRunDetails(this.clientRecord?.client, this.opts.subject);
-    return { runDetails: people, approvalAgent: people };
+    return { approvalAgent: actsForPeople(this.clientRecord?.client, this.opts.subject) };
   }
 
-  /** What a run used, for the person who clicked alone, read as them (see details.tsx). */
+  /**
+   * What a run used, for the person who clicked alone, read as them (see
+   * details.tsx). No answer offers the button now; this answers the ones on
+   * messages posted before it was dropped.
+   */
   private async onRunDetails(ui: UiAction, p: ActionPayload) {
     const channel = p.channel?.id ?? p.container?.channel_id;
     if (!channel) return;

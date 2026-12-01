@@ -135,17 +135,18 @@ describe("a command that failed", () => {
 });
 
 describe("Run Details", () => {
-  it("is offered on a finished turn only where the host can answer it", () => {
-    expect(buttons(blocks(workTurn))).not.toContain("Run Details");
-    expect(buttons(blocks(workTurn, { capabilities: { runDetails: true } }))).toContain(
-      "Run Details",
-    );
-    expect(
-      buttons(blocks(workTurn, { capabilities: { runDetails: true }, streamed: true })),
-    ).toContain("Run Details");
-    expect(buttons(blocks(workingTurn, { capabilities: { runDetails: true } }))).not.toContain(
-      "Run Details",
-    );
+  it("is not offered on a finished turn, which links its conversation instead", () => {
+    const sessionUrl = "https://humagen.example.com/conversations/c1";
+    const turn: Turn = { ...workTurn, sessionUrl };
+    // Posted; streamed with the arrow left to the final blocks; streamed with it in the answer.
+    for (const props of [{}, { streamed: true }, { streamed: true, linked: true }]) {
+      const bs = blocks(turn, props);
+      expect(buttons(bs)).not.toContain("Run Details");
+      expect(JSON.stringify(bs)).not.toContain("aui.run.details");
+    }
+    // The arrow: in the answer's markdown when posted, in the disclaimer's mrkdwn when streamed.
+    expect(JSON.stringify(blocks(turn))).toContain(`](${sessionUrl})`);
+    expect(JSON.stringify(blocks(turn, { streamed: true }))).toContain(`<${sessionUrl}|`);
   });
 
   it("puts no tokens or cost on the turn itself", () => {
@@ -153,7 +154,7 @@ describe("Run Details", () => {
       ...workTurn,
       usage: { model: "m", inputTokens: 10, outputTokens: 5, costUsd: 1.5 },
     };
-    const text = JSON.stringify(blocks(turn, { capabilities: { runDetails: true } }));
+    const text = JSON.stringify(blocks(turn));
     expect(text).not.toMatch(/token|\$1\.5|Cost/i);
   });
 
