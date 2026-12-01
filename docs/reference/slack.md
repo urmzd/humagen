@@ -377,6 +377,26 @@ nobody: one that opens the message is the address and is dropped, with the
 colon or comma after it, and anywhere else it reads as the app's name, so
 "could @Humagen take a look" asks "could Humagen take a look".
 
+#### Who answers a Slack thread
+
+A Slack thread's root session has the same "who answers" setting as a
+console session (`who_answers`), changed from that session in the console:
+Slack has no control for it. Unchosen, a Slack root answers by its agent, as
+it always has. What Slack can honour is narrower than the console, because
+Slack delivers only messages addressed to the app:
+
+| Mode | A mention of the app, or a direct message | A heard reply that mentions nobody |
+|------|-------------------------------------------|------------------------------------|
+| `agent` | The session's agent answers | The agent is asked whether it calls for it, as above |
+| `decide` | Each agent the router asks that takes it answers; without a router, search picks | As `agent` |
+| `named` | The session's agent answers: mentioning the app names it | Kept as what was said; no agent is asked and nothing answers |
+
+Slack cannot make a mention of the app go unanswered, and the app never hears
+channel messages that address nobody, so "only when named" cannot let people
+talk in a Slack channel without the app reading along beyond what it already
+hears. A handoff of the root session in the console changes which agent
+answers the Slack thread from then on, within the client's allow-list.
+
 #### Naming an agent
 
 `@Humagen`, the app's bot user, is the one trigger, as `@humagen` is on

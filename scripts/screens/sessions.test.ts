@@ -15,6 +15,10 @@ const ids = {
   inlineCode: { id: "s_inline" },
   stepLimit: { id: "s_step" },
   stepLimitFailed: { id: "s_step_failed" },
+  whoAgent: { id: "s_who_agent" },
+  whoDecide: { id: "s_who_decide" },
+  whoNamed: { id: "s_who_named" },
+  handedOff: { id: "s_handed_off" },
 } as SessionFixtures;
 
 /** Runs selector actions without starting Playwright or claiming browser validation. */
@@ -56,11 +60,11 @@ function recorder({ pickerVisible = true, fileContent = "" } = {}) {
   return { page, calls };
 }
 
-test("the canonical session suite keeps 30 unique states at all five widths", () => {
+test("the canonical session suite keeps 35 unique states at all five widths", () => {
   const screens = sessionScreens(ids);
-  assert.equal(screens.length, 30);
-  assert.equal(new Set(screens.map((screen) => screen.name)).size, 30);
-  assert.equal(screens.length * viewports().length, 150);
+  assert.equal(screens.length, 35);
+  assert.equal(new Set(screens.map((screen) => screen.name)).size, 35);
+  assert.equal(screens.length * viewports().length, 175);
   for (const [name, path] of Object.entries({
     new: "/",
     sessions: "/sessions",

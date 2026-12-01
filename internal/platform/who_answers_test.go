@@ -183,7 +183,14 @@ func TestASessionIsHandedToAnotherAgent(t *testing.T) {
 		t.Fatalf("the transcript's handoff = %+v", handoff)
 	}
 
-	// Mode agent (one person): the new agent answers, sent the conversation.
+	// Two people are in it now, so it answers only when named until someone
+	// chooses its agent: then the new agent answers, sent the conversation.
+	if got := postedIn(t, p, root.ID, "between us", false); got.Rule != threads.RuleNamed {
+		t.Fatalf("two people after the handoff: %+v", got)
+	}
+	if _, err := p.SetWhoAnswers(admin, root.ID, threads.AnswersAgent); err != nil {
+		t.Fatal(err)
+	}
 	got := postedIn(t, p, root.ID, "carry on", false)
 	if len(got.Runs) != 1 || got.Runs[0].Agent != "helper" {
 		t.Fatalf("after the handoff: %+v", got)

@@ -28,6 +28,10 @@ export interface SessionScreen {
 
 const composer = (page: Page) => page.locator('form[aria-label="Message"] textarea');
 
+/** The session's who-answers control under the composer, by what it says. */
+const whoAnswers = (page: Page, says: string) =>
+  page.getByRole("button", { name: `${defaultCopy.whoAnswers.label}: ${says}`, exact: true });
+
 async function readySession(page: Page): Promise<void> {
   await composer(page).waitFor();
   // The Details button says how many calls are running ("Details, 1 working").
@@ -656,6 +660,55 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           0,
           "no activity control under an answer",
         );
+      },
+    },
+    // DES-093: who answers a session's untagged messages, as quiet text under the composer.
+    {
+      name: "composer-who-answers",
+      path: `/messages/${ids.whoAgent.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await whoAnswers(page, "@screens-writer answers").click();
+        const menu = page.getByRole("menu", { name: defaultCopy.whoAnswers.label, exact: true });
+        await menu.getByRole("menuitemradio", { name: /Agents decide/ }).waitFor();
+        await menu.locator('[data-hand-to="screens-reader"]').waitFor();
+      },
+    },
+    {
+      name: "composer-who-answers-decide",
+      path: `/messages/${ids.whoDecide.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await whoAnswers(page, defaultCopy.whoAnswers.decide).waitFor();
+      },
+    },
+    {
+      name: "composer-who-answers-named",
+      path: `/messages/${ids.whoNamed.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await whoAnswers(page, defaultCopy.whoAnswers.named).waitFor();
+      },
+    },
+    {
+      name: "composer-post-only",
+      path: `/messages/${ids.whoAgent.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await whoAnswers(page, "@screens-writer answers").click();
+        await page
+          .getByRole("menuitemcheckbox", { name: new RegExp(defaultCopy.whoAnswers.postOnly) })
+          .click();
+        await whoAnswers(page, defaultCopy.whoAnswers.postOnlyOn).waitFor();
+      },
+    },
+    {
+      name: "session-handoff",
+      path: `/messages/${ids.handedOff.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await page.locator('[data-handoff="screens-reader"]').waitFor();
+        await whoAnswers(page, "@screens-reader answers").waitFor();
       },
     },
     {

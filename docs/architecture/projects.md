@@ -374,8 +374,13 @@ What a message starts, first rule that applies:
    people.
 3. It answers a question or replies to a mention: no run. It is a human
    response.
-4. The poster chose **Post Only**: no run.
-5. It was posted in the console and the thread selects agents (rule
+4. The poster chose **Post Only**: no run. In a session the console offers
+   it for one message, under the composer ("Post the next message only").
+5. The conversation chose who answers its untagged messages
+   (see "Who answers a session" under Sessions): with **only when named** no run
+   (rule `named`), and with **agents decide** each agent that takes it
+   answers (rule `open`). With **its agent**, the rules below decide.
+6. It was posted in the console and the thread selects agents (rule
    `routed`): with `join` (the default
    with two or more) each of them decides whether to take the message, as
    [the dynamic router](#the-dynamic-router) asks, and each that does
@@ -386,12 +391,12 @@ What a message starts, first rule that applies:
    skill goes to them too, and they are told to use it; tags in a message
    always win over the selection. An agent the poster may not read is
    passed over for them.
-6. It was posted in the console, by a person as themselves: no run (rule
+7. It was posted in the console, by a person as themselves: no run (rule
    `untagged`). Console messages run only when they tag an agent, so a
    person can write several messages and nothing runs until they name one;
    the agent they name is then sent the conversation so far. `post_only` is
    still accepted there and means the same.
-7. Otherwise, for a message a client posts from Slack or GitHub, the
+8. Otherwise, for a message a client posts from Slack or GitHub, the
    inherited default answers: a named agent alone, or for `*` each agent
    that joins. With none, no run.
 
@@ -1000,6 +1005,28 @@ offered to it.
   says why on its node of the message's trace (`pick`), never as a line of the
   conversation.
 
+- **Who answers a session** is the session's to choose (`who_answers`):
+
+  | Mode | An untagged message | Default for |
+  |------|--------------------|-------------|
+  | `agent`, "@agent answers" | the session's agent answers it | a session with one person, a child session, and every session on Slack or GitHub |
+  | `decide`, "Agents decide" | each agent the router asks that takes it answers (at most 5); without a router, search picks the best match and the poster is told so; with no match, the session's agent answers | nobody |
+  | `named`, "Only when named" | no agent answers (rule `named`); people talk freely | a session with two or more people, or one shared with its project |
+
+  The default is read from the session as it is, so adding a second person
+  or sharing it turns it to only when named until someone chooses. Whoever
+  may post in the session chooses (`PUT /api/threads/{id}/who-answers`,
+  audited), and the console shows it as quiet text under the composer. A tag
+  always wins, and Post Only always posts only.
+- **A session is handed to another agent** from then on with
+  `POST /api/sessions/{id}/handoff`, by whoever started it or an owner of
+  its project, to an agent available where it is filed that everyone reading
+  it may read. Its transcript records the handoff as the person's message
+  (`handoff`), which starts no run. The turns already taken keep their agent,
+  and the session's identity (`session.agent`) stays the agent it started
+  with, whose transcript it keeps; `default` and `agents` name the agent that
+  answers now. Once handed off, every agent that answers the session is sent
+  the conversation, as an agent joining a room is.
 - **Who answers a console session**, in order: an agent the message mentions;
   a default that names an agent (thread, client, workspace); the entry agent;
   without one (a server that ships no agents of its own), routing by search

@@ -2470,7 +2470,7 @@ export interface SurfaceAudience {
   members?: string[];
 }
 
-/** What one message posted to a chat surface's root session did. */
+/** What one message posted to a session did, as a chat surface's root session or the console posts it. */
 export interface SessionPosted {
   message: SessionPostedMessage;
   /** The runs it started, in the root or in the child of the agent it named. */
@@ -6367,7 +6367,7 @@ export interface AgentSession {
   next?: string;
   cursor: string;
   summary?: string;
-  who_answers?: WhoAnswers;
+  who_answers: WhoAnswers;
 }
 
 export interface EvalTrace {

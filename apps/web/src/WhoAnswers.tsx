@@ -140,11 +140,7 @@ export function WhoAnswersControl({
         up
         label={`${words.label}: ${postOnly ? words.postOnlyOn : said}`}
         className={face}
-        button={
-          <span className="truncate" data-label>
-            {postOnly ? words.postOnlyOn : said}
-          </span>
-        }
+        button={<span className="truncate">{postOnly ? words.postOnlyOn : said}</span>}
       >
         {(close) => (
           <div

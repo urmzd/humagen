@@ -16019,7 +16019,7 @@ components:
           maxItems: 500
           items: {type: string, maxLength: 32}
     SessionPosted:
-      description: What one message posted to a chat surface's root session did.
+      description: What one message posted to a session did, as a chat surface's root session or the console posts it.
       type: object
       additionalProperties: false
       required: [message, runs, notified, refused, rule]
@@ -21952,6 +21952,7 @@ components:
       additionalProperties: false
       required:
         - conversation
+        - who_answers
         - "id"
         - "agent"
         - "parent"
@@ -21968,7 +21969,7 @@ components:
       properties:
         posted:
           $ref: "#/components/schemas/SessionPosted"
-          description: Only on POST /api/sessions with a surface.
+          description: What the message just posted did, on POST /api/sessions with a surface and on POST /api/sessions/{id}/messages.
         more:
           type: boolean
           description: More changed messages remain after cursor; continue with since until false.
