@@ -32,12 +32,20 @@ import { rememberDock, useDockArrival } from "./dockArrival.ts";
 import type { HelpSuggestion } from "./FindHelp.tsx";
 import { type HomeAnnouncement, HomePage } from "./HomePage.tsx";
 import { LazyFrame } from "./lazy.tsx";
-import { PlusMenu, RunsConversation, SettingsMenu, SkillSuggestions, ThreadRoom } from "./pages.ts";
+import {
+  PlusMenu,
+  preloadConversation,
+  RunsConversation,
+  SettingsMenu,
+  SkillSuggestions,
+  ThreadRoom,
+} from "./pages.ts";
 import { emptySelection, mentionPicks, type Selection } from "./plusSelection.ts";
 import { type ConversationPanel, type ConversationView, href } from "./route.ts";
 import { rebuildLast } from "./runTurns.ts";
 import { ComposerFooter } from "./SessionUsage.tsx";
 import { DEFAULT_SETUP, type SessionSetup, useSessionOptions } from "./sessionOptions.ts";
+import { keepStarted, startedPage } from "./started.ts";
 import { mentionsIn } from "./tags.ts";
 import { topicsOf } from "./topics.ts";
 import { readFromStart } from "./turns.ts";
@@ -45,6 +53,11 @@ import { isWorking, Page, Problem, textAction } from "./ui.tsx";
 import { useVoiceNotes } from "./useVoiceNotes.ts";
 
 const words = defaultCopy.threads;
+
+/** The runs of a conversation's page, in its order. */
+function runsOf(page: ThreadPage): Run[] {
+  return page.turns.flatMap((t) => (t.run ? [t.run] : []));
+}
 
 /** The answers to one point in the conversation, oldest first. */
 export function siblingsOf(turns: Run[], run: Run): Run[] {
@@ -343,9 +356,12 @@ export function Chat({
   onChanged: () => void;
   onProjectCreated: (project: ProjectView) => void;
 }) {
-  const [turns, setTurns] = useState<Run[]>([]);
+  // The session Home's Send has just started and opened here: drawn as the
+  // server answered the post, with no read and no loading state (started.ts).
+  const [arrival] = useState(() => (threadId ? startedPage(threadId) : undefined));
+  const [turns, setTurns] = useState<Run[]>(() => (arrival ? runsOf(arrival) : []));
   // The thread as the platform reads it: its record, and its people's messages besides its runs.
-  const [room, setRoom] = useState<ThreadPage | null>(null);
+  const [room, setRoom] = useState<ThreadPage | null>(arrival ?? null);
   const [chosen, setChosen] = useState<Record<string, string>>({});
   // An agent a link named is mentioned at the start of the draft, ahead of what it asks.
   // The end of the conversation, where messages that wait are shown.
@@ -414,10 +430,10 @@ export function Chat({
   // conversation, and one the reader may not see is not there: the server
   // answers both alike (404), and so does the page.
   const [read, setRead] = useState<"reading" | "read" | "missing" | "failed">(
-    threadId ? "reading" : "read",
+    threadId && !arrival ? "reading" : "read",
   );
   // The conversation whose first screen has been drawn: a refresh of it does not wait on journals.
-  const opened = useRef<string | null>(null);
+  const opened = useRef<string | null>(arrival && threadId ? threadId : null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick is the refresh signal
   useEffect(() => {
     if (!threadId) {
@@ -425,6 +441,10 @@ export function Chat({
       setRead("read");
       return setTurns([]);
     }
+    // A session is read here once, to open it. Its room then keeps it
+    // current from its own stream and refreshes (Room.tsx), so reading it
+    // here as well would only read it twice.
+    if (threadId.startsWith("s_") && opened.current === threadId) return;
     let live = true;
     // The branch on screen is walked from the conversation's start, so every
     // page is read, not only the newest.
@@ -453,7 +473,7 @@ export function Chat({
       .then((p) => {
         if (!live) return;
         setRoom(p);
-        setTurns(p.turns.flatMap((t) => (t.run ? [t.run] : [])));
+        setTurns(runsOf(p));
         setRead("read");
       })
       .catch((e) => {
@@ -630,6 +650,8 @@ export function Chat({
     // its address, where the next message goes. A command starts the
     // session and runs in its sandbox.
     if (!threadId) {
+      // Read already when the person turned to the bar; this covers a send that never focused it.
+      preloadConversation();
       coworking
         .start({
           project: project ?? "",
@@ -641,6 +663,8 @@ export function Chat({
           ...(command ? { command } : {}),
         })
         .then((p) => {
+          // The conversation opens on the session as the server answered.
+          if (p.page) keepStarted(p.page);
           // Run, chosen before the session started, is applied to it now.
           if (pendingApproval !== "ask")
             void coworking.setApprovalMode(p.thread.id, pendingApproval).catch(() => undefined);
@@ -884,6 +908,8 @@ export function Chat({
         held={holding}
         onCancelHeld={unhold}
         autoFocus={!threadId}
+        // The conversation a first message opens is read ahead as the person turns to the bar.
+        onEngage={threadId ? undefined : preloadConversation}
         seed={seed}
         onDraft={(text) => {
           draft.current = text;

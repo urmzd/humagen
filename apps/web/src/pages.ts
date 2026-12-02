@@ -358,6 +358,16 @@ export function preloadLink(route: Route): void {
 }
 
 /**
+ * Read ahead the conversation a first message opens, as soon as the person
+ * turns to Home's composer: focuses it, presses in it or writes in it. Also
+ * for a person saving data, unlike `preloadLink`: they are about to go there,
+ * and the code is read once either way.
+ */
+export function preloadConversation(): void {
+  void ThreadRoom.preload();
+}
+
+/**
  * Read ahead what the sidebar leads to and the search, once Home is on
  * screen and the browser is idle, so going there waits on nothing. A person
  * saving data, or on a slow connection, is not sent what they did not ask for.

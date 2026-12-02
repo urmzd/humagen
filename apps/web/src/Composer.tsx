@@ -137,6 +137,7 @@ export function Composer({
   emptyText,
   autoFocus,
   onDraft,
+  onEngage,
   leading,
   inputEnd,
   hasMessages = false,
@@ -196,6 +197,11 @@ export function Composer({
   autoFocus?: boolean;
   /** Called as the text changes, for anything that previews it. */
   onDraft?: (text: string) => void;
+  /**
+   * Called when the person turns to the box: focuses it or presses in it,
+   * or it holds text. A focus `autoFocus` gives is not theirs, and does not count.
+   */
+  onEngage?: () => void;
   /** Controls beside the plus, such as where the conversation is filed. */
   leading?: ReactNode;
   /** An action beside the input, before Send and voice. */
@@ -365,7 +371,10 @@ export function Composer({
   const change = (next: string) => {
     setValue(next);
     onDraft?.(next);
+    if (next) onEngage?.();
   };
+  // Set while the box is focused for the person rather than by them (autoFocus).
+  const focusingFor = useRef(false);
 
   const caretAfter = useRef<number | null>(null);
   // A picked starter fills the box and puts the cursor at its end, ready to
@@ -460,7 +469,10 @@ export function Composer({
   }, [value, tokens.length > 0]);
 
   useEffect(() => {
-    if (autoFocus) input.current?.focus();
+    if (!autoFocus) return;
+    focusingFor.current = true;
+    input.current?.focus();
+    focusingFor.current = false;
   }, [autoFocus]);
 
   useEffect(
@@ -1056,6 +1068,10 @@ export function Composer({
                 follow(value);
             }}
             onClick={() => follow(value)}
+            onFocus={() => {
+              if (!focusingFor.current) onEngage?.();
+            }}
+            onPointerDown={() => onEngage?.()}
             onBlur={() => setTyping(null)}
             onScroll={(e) => {
               if (backdrop.current) backdrop.current.scrollTop = e.currentTarget.scrollTop;

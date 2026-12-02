@@ -2688,7 +2688,9 @@ export const coworking = {
   /**
    * Starts a thread: private unless `visibility` says shared, read then by
    * the people in it alone until it is shared. A message starts a run only
-   * for the agents it tags.
+   * for the agents it tags. A private session answers with the whole
+   * session, so `page` is what reading it would give: its conversation opens
+   * on it without a read.
    */
   start: (t: {
     uploads?: { name: string; data: string; kind?: string }[];
@@ -2704,7 +2706,7 @@ export const coworking = {
     repos?: string[];
     /** The text is "!" and a command to run in the new session's sandbox, in place of a message to its agent. */
     command?: boolean;
-  }) =>
+  }): Promise<ThreadPosted & { page?: ThreadPage }> =>
     t.visibility === "shared"
       ? call<ThreadPosted>("POST", "/api/threads", t)
       : call<AgentSession>("POST", "/api/sessions", {
@@ -2715,7 +2717,7 @@ export const coworking = {
           ...(t.image && t.image !== "default" ? { image: t.image } : {}),
           ...(t.repos?.length ? { repos: t.repos } : {}),
           ...(t.command ? { command: true } : {}),
-        }).then(sessionPosted),
+        }).then((session) => ({ ...sessionPosted(session), page: sessionPage(session) })),
   /**
    * Shares a private thread in a project's channel (general unless named)
    * and adds people by handle. The project may change only while the thread

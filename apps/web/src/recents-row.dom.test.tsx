@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import type { ThreadPage } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import { useRecentsRow } from "./recents.ts";
+import { forgetStarted, keepStarted } from "./started.ts";
 
 let net: ReturnType<typeof stubFetch> | undefined;
 afterEach(() => {
   cleanup();
+  forgetStarted();
   net?.restore();
   net = undefined;
 });
@@ -52,4 +55,20 @@ test("an agent's session the list does not hold is shown as its root's row, foun
     server.seen.map((s) => s.path),
     ["/api/sessions/s_child", "/api/sessions/s_root"],
   );
+});
+
+test("a session Send has just started is its own row at once, with no read to find its root", async () => {
+  const server = stubFetch({});
+  net = server;
+  keepStarted({
+    thread: { id: "s_new", session: { agent: "lead", parent: "console://tab" } },
+    turns: [],
+    next: null,
+    answers: { agent: "lead", from: "session" },
+  } as unknown as ThreadPage);
+  // The list was read before the session existed, so it does not hold it yet.
+  const { result } = renderHook(() => useRecentsRow("s_new", false, false));
+  assert.equal(result.current, "s_new");
+  await settle();
+  assert.equal(server.seen.length, 0, "the session Send started is not read to find its root");
 });
