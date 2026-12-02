@@ -174,3 +174,50 @@ test("why an answer came from where it did is never a line of the conversation",
   assert.equal(screen.queryByRole("region", { name: /^Picked by/ }), null);
   assert.equal(screen.queryByRole("link", { name: /open session/i }), null);
 });
+
+/** An event source whose frames a test sends by hand. */
+function sessionEvents() {
+  const g = globalThis as { EventSource?: unknown };
+  const real = g.EventSource;
+  const open: { url: string; named: Map<string, (m: { data: string }) => void> }[] = [];
+  g.EventSource = class {
+    onopen: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onmessage: ((m: { data: string }) => void) | null = null;
+    me: (typeof open)[number];
+    constructor(url: string) {
+      this.me = { url, named: new Map() };
+      open.push(this.me);
+    }
+    addEventListener(name: string, fn: (m: { data: string }) => void) {
+      this.me.named.set(name, fn);
+    }
+    close() {}
+  };
+  return { open, restore: () => (g.EventSource = real) };
+}
+
+test("a session's room reads nothing on arrival, and shows what its stream brings without a read", async () => {
+  setEntryAgent("humagen", "Acme");
+  const events = sessionEvents();
+  restoreEvents = events.restore;
+  // The page read the session and opened the room with it: only Ana's message so far.
+  open(() => rootSession([]));
+  await screen.findByRole("article", { name: "Message from Ana" });
+  const stream = await waitFor(() => {
+    const found = events.open.find((s) => s.url === `/api/sessions/${root}/stream`);
+    assert.ok(found, "the room follows its session's stream");
+    return found;
+  });
+  const reads = () => net?.seen.filter((s) => s.path.startsWith(`/api/sessions/${root}`)) ?? [];
+  assert.deepEqual(reads(), [], "the session the page had just read is not read again");
+  // The stream opens with the session as it stands, then sends it as it changes.
+  stream.named.get("session")?.({ data: JSON.stringify(rootSession([])) });
+  stream.named.get("session")?.({
+    data: JSON.stringify(rootSession([answer("humagen", "Globex renews on May 3.")])),
+  });
+  assert.ok(await screen.findByText("Globex renews on May 3."));
+  // Long enough for a read asked for after a moment to have been made.
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(reads(), [], "what the stream brought is not read again");
+});

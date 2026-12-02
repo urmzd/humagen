@@ -961,6 +961,7 @@ export function Sidebar({
   const openRow = useRecentsRow(
     route.page === "conversation" ? route.id : null,
     route.page === "conversation" && recents.some((t) => t.id === route.id),
+    loading === "first",
   );
   // A pin that did not take is said beside the conversation it was for, in whichever
   // list the conversation is in by then.

@@ -179,9 +179,17 @@ async function rootOf(id: string): Promise<string> {
  * people started; an agent's own session under one is part of it, so it is
  * shown as its root's row rather than as a second row with the same title.
  * Null while that is being found out, when no row is marked.
+ *
+ * While the list itself is still being read (`reading`), nothing is asked: a
+ * session opened at its address is most often one the list is about to hold,
+ * and finding its root reads the whole session, which the page reads too.
  */
-export function useRecentsRow(open: string | null, listed: boolean): string | null {
-  const direct = !open || listed || !open.startsWith("s_") || roots.has(open);
+export function useRecentsRow(
+  open: string | null,
+  listed: boolean,
+  reading = false,
+): string | null {
+  const direct = !open || listed || reading || !open.startsWith("s_") || roots.has(open);
   const [found, setFound] = useState<{ of: string; root: string } | null>(null);
   useEffect(() => {
     if (direct || !open) return;

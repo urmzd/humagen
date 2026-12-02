@@ -112,6 +112,7 @@ import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./Sessio
 import { ComposerFooter, UsageRing } from "./SessionUsage.tsx";
 import { type SessionView, SessionViews, useUnavailableViews } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
+import { sessionPage } from "./sessionAdapter.ts";
 import { type Alert, openAlert } from "./sessionCenter.ts";
 import { useSessionOptions } from "./sessionOptions.ts";
 import { useItemStops, useSessionBackground, useSessionStop } from "./stops.tsx";
@@ -1019,10 +1020,32 @@ export function ThreadRoom({
   // What the conversation's own stream heard (roomFollow.ts): in a large
   // room, a page every few seconds rather than each message.
   const [heard, setHeard] = useState(0);
-  useEffect(() => followRoom(id, () => setHeard((n) => n + 1)), [id]);
+  // A session's stream brings the session itself when it opens and each time
+  // it changes, so that is shown as it comes, and nothing is read again.
+  useEffect(
+    () =>
+      followRoom(
+        id,
+        () => setHeard((n) => n + 1),
+        undefined,
+        (session) => {
+          const p = sessionPage(session);
+          setPage(p);
+          setTurns((t) => mergeTurns(t, p.turns));
+        },
+      ),
+    [id],
+  );
 
+  // The page opened this room with the session it had just read, and the
+  // stream brings it up to date, so a session is not read again on arrival.
+  const arrived = useRef(id.startsWith("s_"));
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick and heard are the refresh signals
   useEffect(() => {
+    if (arrived.current) {
+      arrived.current = false;
+      return;
+    }
     let live = true;
     coworking
       .thread(id)
