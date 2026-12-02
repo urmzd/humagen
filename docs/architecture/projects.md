@@ -1022,7 +1022,8 @@ offered to it.
   in the console, `get_context` answers with the conversation's own recent
   turns: the newest 40 at most, each clipped to 2,000 characters and 12,000 in
   all, oldest dropped first, as the person the run acts for reads them, and
-  without the run asking. A run acting for no one, or for someone who may not
+  without the run asking. Each turn is one JSON object on its own line (`by`,
+  `agent`, `text`), so what someone wrote cannot pass for another turn. A run acting for no one, or for someone who may not
   read the session, reads nothing. A session from Slack or GitHub still reads
   its place.
 - **It may call every other agent whose definition pins** (`Access.Spawn`,

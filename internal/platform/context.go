@@ -159,6 +159,15 @@ const (
 	maxConsoleTurnText = 2000
 )
 
+// consoleTurn is one turn of a console conversation as get_context gives
+// it: one JSON object a line, so what someone wrote stays inside its text
+// and cannot pass for another turn.
+type consoleTurn struct {
+	By    string `json:"by"`
+	Agent bool   `json:"agent,omitempty"`
+	Text  string `json:"text"`
+}
+
 // consoleContext is get_context for a conversation started in the console:
 // the newest turns of session, as subject is shown them, oldest first and
 // newest kept within the bounds. The run asking (run) and any turn not yet
@@ -185,15 +194,16 @@ func (p *Platform) consoleContext(tenant, subject, session, origin, run string) 
 	_, turns = p.ShowTurns(tenant, seer.Thread(th), turns)
 	var lines []string
 	for _, t := range turns {
-		var name, text string
+		var turn consoleTurn
 		switch {
 		case t.Message != nil:
-			name, text = cmp.Or(t.Message.Name, "Someone"), t.Message.Text
+			turn = consoleTurn{By: cmp.Or(t.Message.Name, "Someone"), Text: t.Message.Text}
 		case t.Run != nil && t.Run.ID != run && t.Run.Answer != "":
-			name, text = t.Run.Agent+" (agent)", t.Run.Answer
+			turn = consoleTurn{By: t.Run.Agent, Agent: true, Text: t.Run.Answer}
 		default:
 			continue
 		}
+		text := turn.Text
 		text = strings.TrimSpace(text)
 		if text == "" {
 			continue
@@ -201,7 +211,12 @@ func (p *Platform) consoleContext(tenant, subject, session, origin, run string) 
 		if utf8.RuneCountInString(text) > maxConsoleTurnText {
 			text, out.Truncated = clipText(text, maxConsoleTurnText), true
 		}
-		lines = append(lines, name+": "+text)
+		turn.Text = text
+		line, err := json.Marshal(turn)
+		if err != nil {
+			continue
+		}
+		lines = append(lines, string(line))
 	}
 	if len(lines) > maxConsoleTurns {
 		lines, out.Truncated = lines[len(lines)-maxConsoleTurns:], true
@@ -223,7 +238,7 @@ func (p *Platform) consoleContext(tenant, subject, session, origin, run string) 
 		out.Note = "Nothing has been said in this conversation yet."
 		return out
 	}
-	out.Text = strings.Join(lines, "\n\n")
+	out.Text = strings.Join(lines, "\n")
 	out.Sources = []ContextSource{{Title: cmp.Or(th.Title, "This conversation")}}
 	return out
 }
@@ -262,7 +277,8 @@ func (p *Platform) getContextTool(def SystemTool, req runtime.Request) saigetype
 			if run.Thread == "" {
 				return "", fmt.Errorf("this run answers in no conversation, so it has no place to pull from")
 			}
-			out, err := p.contextFor(ctx, req.Tenant, run.Actor.User, run.Thread, arg(args, "request"), run.ID)
+			// As personOf reads the actor: a bot acts for nobody, whatever user it names.
+			out, err := p.contextFor(ctx, req.Tenant, personOf(run.Actor), run.Thread, arg(args, "request"), run.ID)
 			if err != nil {
 				return "", err
 			}

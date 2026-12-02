@@ -852,7 +852,8 @@ chosen by the caller. Resolvers read with the server's access and
 answer only what the place's audience may read. A session started in
 the console came from no other place: it answers with the
 conversation's own recent turns, as the caller reads them, newest
-kept within the bounds. note says why nothing could be pulled, when
+kept within the bounds, one JSON object a line (`by`, `agent`,
+`text`). note says why nothing could be pulled, when
 nothing could.
  */
   async getMessageContext(id: string, body: GetMessageContextBody, options?: RequestOptions): Promise<ContextResult> {
