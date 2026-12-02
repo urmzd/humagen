@@ -1,0 +1,35 @@
+package platform
+
+import (
+	"testing"
+
+	"github.com/urmzd/saige/agent/provider/catalog"
+	saigetypes "github.com/urmzd/saige/agent/types"
+)
+
+// Every model the built-in chain names is declared in saige's catalog, with
+// a context window, an output cap and a rate card, and none is superseded.
+func TestBuiltinChainModelsAreKnownAndPriced(t *testing.T) {
+	want := []string{"anthropic/claude-sonnet-5-5", "openai/gpt-6.2-sol", "google/gemini-3.8-flash"}
+	if len(BuiltinChain) != len(want) {
+		t.Fatalf("chain has %d models, want %d", len(BuiltinChain), len(want))
+	}
+	for i, ref := range BuiltinChain {
+		if got := ref.Provider + "/" + ref.Model; got != want[i] {
+			t.Fatalf("chain[%d] = %s, want %s", i, got, want[i])
+		}
+		caps, ok := catalog.Lookup(saigetypes.ProviderName(ref.Provider), ref.Model)
+		if !ok || !caps.Known {
+			t.Fatalf("%s/%s is not a declared model: %+v", ref.Provider, ref.Model, caps)
+		}
+		if caps.ContextWindow <= 0 || caps.MaxOutputTokens <= 0 {
+			t.Errorf("%s/%s has no context window or output cap: %+v", ref.Provider, ref.Model, caps)
+		}
+		if caps.Pricing.InputPerMTok <= 0 || caps.Pricing.OutputPerMTok <= 0 {
+			t.Errorf("%s/%s is unpriced: %+v", ref.Provider, ref.Model, caps.Pricing)
+		}
+		if next, ok := catalog.Successor(saigetypes.ProviderName(ref.Provider), ref.Model); ok {
+			t.Errorf("%s/%s is superseded by %s", ref.Provider, ref.Model, next)
+		}
+	}
+}

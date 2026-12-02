@@ -28,7 +28,7 @@ spec:
         provider: anthropic
         model: claude-sonnet-5-5
         fallbacks:
-          - {provider: openai, model: gpt-5.1}
+          - {provider: openai, model: gpt-6.2-sol}
           - {provider: google, model: gemini-pro-latest}
         fallback_on: [unavailable, rate_limit]
         system_prompt: >-

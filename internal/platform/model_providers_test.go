@@ -338,7 +338,7 @@ func TestBuiltinsShipWithAChainAndRunOnWhatIsEnabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := run()
-	if err != nil || s.Provider != workspaceRef("acme", "openai") || s.Model != "gpt-5.1" || len(s.Fallbacks) != 0 {
+	if err != nil || s.Provider != workspaceRef("acme", "openai") || s.Model != "gpt-6.2-sol" || len(s.Fallbacks) != 0 {
 		t.Fatalf("with openai enabled = %+v, %v", s, err)
 	}
 	if _, err := p.SetModelProvider(ctx, admin("acme"), "google", ModelProviderInput{Kind: KindGoogle, Vertex: &spec.Vertex{Project: "p", Location: "us-central1"}}); err != nil {
@@ -407,7 +407,7 @@ func TestRemovingAPresetTheShippedAgentsRunOn(t *testing.T) {
 	if err := p.DeleteModelProvider(ctx, admin("acme"), KindAnthropic); !errors.Is(err, ErrModelProviderInUse) || !strings.Contains(err.Error(), "@mine") || strings.Contains(err.Error(), "@"+BuiltinWriter) {
 		t.Fatalf("remove under a person's own agent = %v", err)
 	}
-	if _, err := p.Agents.Revise(ctx, "acme", wire.AgentSpec{Name: "mine", Provider: KindOpenAI, Model: "gpt-5.1", SystemPrompt: "Write."}, 1, "ada"); err != nil {
+	if _, err := p.Agents.Revise(ctx, "acme", wire.AgentSpec{Name: "mine", Provider: KindOpenAI, Model: "gpt-6.2-sol", SystemPrompt: "Write."}, 1, "ada"); err != nil {
 		t.Fatal(err)
 	}
 	// Only the platform's agents name it now, so it goes, with its key.
@@ -417,7 +417,7 @@ func TestRemovingAPresetTheShippedAgentsRunOn(t *testing.T) {
 	if _, ok := p.secrets.Get("acme", secretsOwner(KindAnthropic), "key"); ok {
 		t.Fatal("the removed preset's key is still kept")
 	}
-	if s, err := run(); err != nil || s.Provider != workspaceRef("acme", KindOpenAI) || s.Model != "gpt-5.1" {
+	if s, err := run(); err != nil || s.Provider != workspaceRef("acme", KindOpenAI) || s.Model != "gpt-6.2-sol" {
 		t.Fatalf("a shipped agent after the removal = %+v, %v", s, err)
 	}
 	// The last one a shipped agent could use is held only by the person's agent.

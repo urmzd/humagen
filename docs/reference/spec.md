@@ -834,7 +834,7 @@ spec:
         name: lead
         provider: anthropic     # a model, never a nickname: the chain is the agent's own
         model: claude-sonnet-5-5
-        fallbacks: [{provider: openai, model: gpt-5.1}]
+        fallbacks: [{provider: openai, model: gpt-6.2-sol}]
         system_prompt: You coordinate work.
         access: {spawn: [helper]}
         tools: [use_skill]

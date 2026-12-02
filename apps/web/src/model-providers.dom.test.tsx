@@ -219,8 +219,8 @@ test("a chain no enabled provider answers says which it needs", async () => {
   });
   const models: ModelRef[] = [
     { provider: "anthropic", model: "claude-sonnet-5-5" },
-    { provider: "openai", model: "gpt-5.1" },
-    { provider: "google", model: "gemini-3-flash-preview" },
+    { provider: "openai", model: "gpt-6.2-sol" },
+    { provider: "google", model: "gemini-3.8-flash" },
   ];
   render(<ModelChain models={models} fallbackOn={[]} editable={false} onChange={() => {}} />);
   await waitFor(() =>

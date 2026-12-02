@@ -9,8 +9,8 @@ const chain = {
   provider: "anthropic",
   model: "claude-sonnet-5-5",
   fallbacks: [
-    { provider: "openai", model: "gpt-5.1" },
-    { provider: "google", model: "gemini-3-flash-preview" },
+    { provider: "openai", model: "gpt-6.2-sol" },
+    { provider: "google", model: "gemini-3.8-flash" },
   ],
 };
 
@@ -156,7 +156,7 @@ export function generatedPackages(): StorePackage[] {
         agent("researcher", "Reads the web and your sources", {
           tools: ["web_search", "web_fetch", "source_search"],
           provider: "openai",
-          model: "gpt-5.1",
+          model: "gpt-6.2-sol",
           fallbacks: [],
         }),
         agent("brief-writer", "Writes a cited brief", { tools: writing }),

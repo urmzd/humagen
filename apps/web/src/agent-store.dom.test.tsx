@@ -88,14 +88,14 @@ const review = (): StorePackage => ({
   installed: false,
   agents: [
     agent("code-reviewer", {
-      fallbacks: [{ provider: "openai", model: "gpt-5.1" }],
+      fallbacks: [{ provider: "openai", model: "gpt-6.2-sol" }],
       tools: ["file_read", "mcp:docs"],
       access: { spawn: ["qa-reviewer"] },
       connectors: ["github"],
       tool_servers: ["docs"],
     }),
     agent("qa-reviewer", {
-      fallbacks: [{ provider: "openai", model: "gpt-5.1" }],
+      fallbacks: [{ provider: "openai", model: "gpt-6.2-sol" }],
       tools: ["file_read", "mcp:docs"],
       connectors: ["github"],
       tool_servers: ["docs"],
@@ -155,7 +155,7 @@ test("a package's page says once what every agent shares, and nests the agents o
   );
   assert.equal(facts[words.needs], `${words.connector("github")}${words.toolServer("docs")}`);
   assert.equal(words.connector("github"), "GitHub connection");
-  assert.equal(facts[words.runsOn], "anthropic / claude-sonnet-5-5, then openai / gpt-5.1");
+  assert.equal(facts[words.runsOn], "anthropic / claude-sonnet-5-5, then openai / gpt-6.2-sol");
   assert.equal(facts[words.everyAgentTools], "file_read, mcp:docs");
   assert.equal(facts.Version, "abcdef1");
   // Said once above, so no agent repeats its model or tools.
@@ -173,7 +173,7 @@ test("agents that differ each say their own model and tools", async () => {
   const mixed = core({
     agents: [
       agent("humagen-writer", { tools: ["file_write"] }),
-      agent("humagen-analyst", { provider: "openai", model: "gpt-5.1", tools: ["runs_summary"] }),
+      agent("humagen-analyst", { provider: "openai", model: "gpt-6.2-sol", tools: ["runs_summary"] }),
     ],
   });
   net = stubFetch({ "GET /api/store/packages": () => ({ packages: [mixed] }) });
@@ -185,7 +185,7 @@ test("agents that differ each say their own model and tools", async () => {
   assert.ok(writer.includes("anthropic / claude-sonnet-5-5"));
   assert.ok(writer.includes("file_write"));
   const analyst = container.querySelector('[data-agent="humagen-analyst"]')?.textContent ?? "";
-  assert.ok(analyst.includes("openai / gpt-5.1"));
+  assert.ok(analyst.includes("openai / gpt-6.2-sol"));
   assert.ok(analyst.includes("runs_summary"));
 });
 

@@ -9,7 +9,7 @@ export const MAX_FALLBACKS = 4;
 /** A model each provider kind starts on when picked. */
 export const defaultModel: Record<string, string> = {
   anthropic: "claude-sonnet-5-5",
-  openai: "gpt-5.1",
+  openai: "gpt-6.2-sol",
 };
 
 /** A provider as a person picks it: its name, the models offered under it, and a note. */
@@ -39,12 +39,12 @@ export const providerCatalog: ProviderInfo[] = [
     id: "openai",
     name: "OpenAI",
     hint: "Or a server that speaks its API, such as Ollama or vLLM",
-    models: [{ id: "gpt-5.1", name: "GPT-5.1" }],
+    models: [{ id: "gpt-6.2-sol", name: "GPT-6.2 Sol" }],
   },
   {
     id: "google",
     name: "Google",
-    models: [{ id: "gemini-3-flash-preview", name: "Gemini 3 Flash (preview)" }],
+    models: [{ id: "gemini-3.8-flash", name: "Gemini 3.8 Flash" }],
   },
 ];
 
