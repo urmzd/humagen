@@ -120,8 +120,10 @@ function chain(seen: Map<string, string>, file: string): string {
  * shares so a pointer's click leaves no keyboard ring behind.
  * Raised by 7 kB for vitals.ts, which measures the load itself and each
  * change of screen, so it cannot wait for a page to ask for it.
+ * Raised by 1 kB for transition.ts, which numbers the reads in flight so a
+ * change of screen waits on its own and not on every read there is.
  */
-const HOME_SOURCE_BUDGET = 882_000;
+const HOME_SOURCE_BUDGET = 883_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

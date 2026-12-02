@@ -797,21 +797,16 @@ button.humagen-tick:focus-visible {
 }
 
 /*
- * Changing screens (transition.ts). The sidebar and the page's title are
- * named, so they hold their place; only the content area gives way, and the
- * next screen rises into it. Nothing else on the page is animated by it.
+ * Changing screens (transition.ts). Only the content area is pictured, so
+ * only it gives way, and the next screen rises into it. The page's title is
+ * named too, so it holds its place. The rest of the page, the sidebar with
+ * it, is not pictured: it stays the live page, and a press on it during the
+ * fade is taken, since a pictured element takes none.
  */
-.humagen-sidebar { view-transition-name: humagen-sidebar; }
+:root { view-transition-name: none; }
 .humagen-content { view-transition-name: humagen-content; }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-::view-transition-group(humagen-sidebar),
-::view-transition-old(humagen-sidebar),
-::view-transition-new(humagen-sidebar) {
-  animation-duration: var(--aui-dur-route-out);
-}
+/* The pictures lie over the page. A press goes through them to the page. */
+::view-transition { pointer-events: none; }
 ::view-transition-old(humagen-content) {
   animation: humagen-route-out var(--aui-dur-route-out) var(--aui-ease-leave) both;
 }

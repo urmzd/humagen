@@ -5,12 +5,12 @@ import { flushSync } from "react-dom";
  *
  * Every read the console makes goes through `track`, so it knows how many are
  * in flight. Going to another screen (`swap`) keeps the screen on view until
- * the next one has read what it needs, up to `HOLD_MS`, then cross-fades the
- * content area to it with the View Transitions API. The sidebar and the
- * page's title are named, so they stay put while only the content moves. A
- * load slower than the hold shows the next screen's skeleton, which every
- * page draws at the shape of what it is waiting for. Where view transitions
- * are not supported, the swap is instant, as it was.
+ * the next one has read what it starts reading, up to `HOLD_MS`, then
+ * cross-fades the content area to it with the View Transitions API. The
+ * sidebar and the page's title are named, so they stay put while only the
+ * content moves. A load slower than the hold shows the next screen's
+ * skeleton, which every page draws at the shape of what it is waiting for.
+ * Where view transitions are not supported, the swap is instant, as it was.
  */
 
 /** How long a screen may wait on its reads before it shows anyway, with its skeleton. */
@@ -23,7 +23,11 @@ export const HOLD_MS = 320;
  */
 export const FIRST_HOLD_MS = 400;
 
-let inflight = 0;
+/** The reads in flight, by the number each started as. */
+const open = new Set<number>();
+let started = 0;
+/** How long each of the last few reads took, in milliseconds. */
+const took: number[] = [];
 const listeners = new Set<() => void>();
 
 function changed() {
@@ -32,10 +36,13 @@ function changed() {
 
 /** Count a read while it is in flight. What it resolves to is unchanged. */
 export function track<T>(read: Promise<T>): Promise<T> {
-  inflight++;
+  const n = ++started;
+  const began = performance.now();
+  open.add(n);
   changed();
   const done = () => {
-    inflight--;
+    open.delete(n);
+    if (took.push(performance.now() - began) > 9) took.shift();
     changed();
   };
   read.then(done, done);
@@ -44,15 +51,21 @@ export function track<T>(read: Promise<T>): Promise<T> {
 
 /** How many reads are in flight. */
 export function pending(): number {
-  return inflight;
+  return open.size;
+}
+
+/** The last read started: `settled` can wait only on those after it. */
+export function mark(): number {
+  return started;
 }
 
 /**
  * Resolves once no read has been in flight for a moment (so a read that
  * starts another is waited for too, and React has drawn what arrived), or
- * after `maxMs`, whichever is first.
+ * after `maxMs`, whichever is first. With `since` (a `mark`), only reads
+ * started after it count: a change of screen waits on its own reads.
  */
-export function settled(maxMs: number, quietMs = 32): Promise<void> {
+export function settled(maxMs: number, quietMs = 32, since = 0): Promise<void> {
   return new Promise((resolve) => {
     let quiet: ReturnType<typeof setTimeout> | undefined;
     const finish = () => {
@@ -63,12 +76,25 @@ export function settled(maxMs: number, quietMs = 32): Promise<void> {
     };
     const check = () => {
       clearTimeout(quiet);
-      if (inflight === 0) quiet = setTimeout(finish, quietMs);
+      for (const n of open) if (n > since) return;
+      quiet = setTimeout(finish, quietMs);
     };
     const cap = setTimeout(finish, maxMs);
     listeners.add(check);
     check();
   });
+}
+
+/**
+ * How long a change of screen may hold the screen before. A hold bridges the
+ * next screen's reads only where reads land well inside it. Where a read
+ * takes half the hold or more, as on a slow connection, the screen's reads
+ * outlast it and the hold is only a delay: then the next screen shows after
+ * a moment, with its skeleton.
+ */
+export function holdFor(): number {
+  const typical = [...took].sort((a, b) => a - b)[took.length >> 1] ?? 0;
+  return typical * 2 >= HOLD_MS ? 64 : HOLD_MS;
 }
 
 type ViewTransitionDocument = Document & {
@@ -114,8 +140,10 @@ export function swap(update: () => void): void {
   try {
     const transition = doc.startViewTransition(async () => {
       if (before) before.style.viewTransitionName = "";
+      // A read already in flight is another screen's: it holds nothing.
+      const since = mark();
       flushSync(update);
-      await settled(HOLD_MS);
+      await settled(holdFor(), undefined, since);
       nameTitle();
     });
     // Ready is the next screen's first frame. A transition that is skipped shows it at once.
