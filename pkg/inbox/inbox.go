@@ -1091,15 +1091,27 @@ func (s *Store) HistoryFor(tenantName, id, subject string, ownDelivery func(clie
 // key order or with desc the reverse, until fn returns false or most were
 // read. It reports whether it stopped at most.
 func scan(st state.Store, tenantName, prefix, after string, desc bool, most int, fn func(state.Record) (bool, error)) (bool, error) {
+	return scanPages(st, tenantName, prefix, after, desc, most, nil, fn)
+}
+
+// scanPages is scan that first hands each page of records it reads, at most
+// 200, to page, so what fn needs for every record of a page can be read
+// together. A nil page is not called.
+func scanPages(st state.Store, tenantName, prefix, after string, desc bool, most int, page func([]state.Record) error, fn func(state.Record) (bool, error)) (bool, error) {
 	read := 0
 	for read < most {
 		c, cancel := ctx()
-		page, next, err := st.List(c, namespace, tenantName, state.Query{Prefix: prefix, After: after, Limit: min(most-read, 200), Desc: desc})
+		records, next, err := st.List(c, namespace, tenantName, state.Query{Prefix: prefix, After: after, Limit: min(most-read, 200), Desc: desc})
 		cancel()
 		if err != nil {
 			return false, err
 		}
-		for _, r := range page {
+		if page != nil && len(records) > 0 {
+			if err := page(records); err != nil {
+				return false, err
+			}
+		}
+		for _, r := range records {
 			read++
 			more, err := fn(r)
 			if err != nil || !more {
@@ -1242,9 +1254,14 @@ type Query struct {
 	// agent: Count asks it once for all the open messages alike in those.
 	ProjectOf func(Source) string
 	Sees      func(Message) bool
-	Now       time.Time
-	Limit     int
-	Before    string
+	// About, when set, is told what the messages a read is about to ask
+	// Sees and ProjectOf of are about, a batch at a time and before it asks,
+	// so a caller reads the threads and runs of a batch together in place
+	// of a read a message. It decides nothing.
+	About  func([]Source)
+	Now    time.Time
+	Limit  int
+	Before string
 }
 
 // All is the State that matches every message.
@@ -1440,12 +1457,38 @@ func (s *Store) Page(tenantName string, q Query) ([]Message, string, error) {
 	out := []Message{}
 	var last *Message
 	next := ""
-	capped, err := scan(s.st, tenantName, prefix, after, true, maxScan, func(r state.Record) (bool, error) {
-		var km keptMessage
-		if err := json.Unmarshal(r.Value, &km); err != nil {
-			return false, fmt.Errorf("inbox: %q: %w", r.Key, err)
+	// Each page of messages is decoded once. The reader's marks on them are
+	// read together, and the caller is told what they are about before it
+	// is asked of any of them.
+	decoded := map[string]*Message{}
+	capped, err := scanPages(s.st, tenantName, prefix, after, true, maxScan, func(records []state.Record) error {
+		clear(decoded)
+		marks := make([]string, 0, len(records))
+		about := make([]Source, 0, len(records))
+		for _, r := range records {
+			var km keptMessage
+			if json.Unmarshal(r.Value, &km) != nil {
+				// Told of where the read reaches it, if it does.
+				continue
+			}
+			m := km.message(tenantName)
+			decoded[r.Key] = m
+			marks = append(marks, markKey(m.ID, q.Reader))
+			about = append(about, m.Source)
 		}
-		m := km.message(tenantName)
+		if q.About != nil {
+			q.About(about)
+		}
+		return x.prime(marks)
+	}, func(r state.Record) (bool, error) {
+		m := decoded[r.Key]
+		if m == nil {
+			var km keptMessage
+			if err := json.Unmarshal(r.Value, &km); err != nil {
+				return false, fmt.Errorf("inbox: %q: %w", r.Key, err)
+			}
+			m = km.message(tenantName)
+		}
 		last = m
 		if !matchShared(m, f) {
 			return true, nil
@@ -1514,6 +1557,25 @@ func (s *Store) CountProject(tenantName, project string, q Query) (Counts, error
 		return current == project && (sees == nil || sees(m))
 	}
 	return s.Count(tenantName, q)
+}
+
+// CountProjects is CountProject for every project at once: what is open for
+// a reader in each project that holds any of it, by the project each message
+// is in now (q.ProjectOf). It makes the statements of one Count and asks
+// q.Sees once for each set of messages alike, however many projects there
+// are. A project with nothing in it is not in the answer, and counts as zero.
+func (s *Store) CountProjects(tenantName string, q Query) (map[string]Counts, error) {
+	q.State, q.Kind, q.Kinds, q.Projects, q.Shared, q.Alert, q.Agent, q.Unread, q.Needs, q.News, q.View = Open, "", nil, nil, false, "", "", false, false, false, ""
+	by, err := newTx(s.st, tenantName).countBy(q.filter(), func(m *Message) string {
+		if q.ProjectOf != nil {
+			return q.ProjectOf(m.Source)
+		}
+		return m.Source.Project
+	})
+	if err != nil {
+		return nil, fmt.Errorf("inbox: count: %w", err)
+	}
+	return by, nil
 }
 
 // Bounds of an announcement.

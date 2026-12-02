@@ -98,7 +98,8 @@ func (c *countingStore) during(fn func()) reads {
 	fn()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return reads{c.lookups.Load() - before.lookups, c.many.Load() - before.many, c.lists.Load() - before.lists, c.writes.Load() - before.writes, c.by}
+	// A copy: the store goes on counting into its own after this returns.
+	return reads{c.lookups.Load() - before.lookups, c.many.Load() - before.many, c.lists.Load() - before.lists, c.writes.Load() - before.writes, maps.Clone(c.by)}
 }
 
 // quietFixture is a workspace whose store counts only what requests ask of
@@ -190,6 +191,16 @@ func TestListReadsAreBoundedByThePageNotTheWorkspace(t *testing.T) {
 			{"/api/sessions?limit=5&status=done", 80, 8},
 			{"/api/alerts?mine=true&state=open", 10, 6},
 			{"/api/alerts/count", 8, 5},
+			// The inbox reads the threads and runs its messages are about
+			// together, and a reader's marks on a page together.
+			{"/api/inbox", 24, 9},
+			{"/api/inbox/count", 16, 6},
+			// Every project's counts and unread messages come from one read
+			// of the threads and one of the inbox, however many projects:
+			// what is left for each project is its role and its files.
+			{"/api/projects", 40, 20},
+			{"/api/projects/~", 48, 26},
+			{"/api/projects/~/rollup", 48, 22},
 		} {
 			// The first read of a path may warm what later ones reuse.
 			f.do(t, nil, "GET", c.path, tok, "")
@@ -219,7 +230,7 @@ func TestListReadsAreBoundedByThePageNotTheWorkspace(t *testing.T) {
 // their alerts raise rows in.
 func TestRunLinkedAlertsAreReadTogetherHoweverMany(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
-		paths := []string{"/api/alerts?mine=true&state=open", "/api/alerts/count", "/api/sessions?limit=5", "/api/sessions?limit=5&status=done"}
+		paths := []string{"/api/alerts?mine=true&state=open", "/api/alerts/count", "/api/sessions?limit=5", "/api/sessions?limit=5&status=done", "/api/inbox", "/api/inbox/count", "/api/projects", "/api/projects/~", "/api/projects/~/rollup"}
 		cost := map[int]map[string]reads{}
 		for _, n := range []int{1, 10, 30} {
 			reader := auth.Principal{Subject: "ana", Tenant: "acme", Kind: auth.User, Name: "Ana", Roles: []auth.Role{auth.Operator}}
@@ -247,8 +258,19 @@ func TestRunLinkedAlertsAreReadTogetherHoweverMany(t *testing.T) {
 			if thirty.total() != ten.total() || one.total() > ten.total() {
 				t.Errorf("GET %s made %d, %d and %d statements with 1, 10 and 30 alerts raised by runs; want no more for more alerts: %v", path, one.total(), ten.total(), thirty.total(), thirty.by)
 			}
-			if n := thirty.by["lookup runs.v2"]; n != 0 {
-				t.Errorf("GET %s read %d runs one at a time with 30 alerts: %v", path, n, thirty.by)
+			// A read of projects reads the run index's head, one record,
+			// to mark the moment its counts are as of.
+			head := 0
+			if strings.HasPrefix(path, "/api/projects") {
+				head = 1
+			}
+			if n := thirty.by["lookup runs.v2"]; n != head {
+				t.Errorf("GET %s read %d runs one at a time with 30 alerts, want %d: %v", path, n, head, thirty.by)
+			}
+			// The inbox and the project reads place what they count from
+			// thread records read together.
+			if n := thirty.by["lookup threads"]; n != 0 && (head == 1 || strings.HasPrefix(path, "/api/inbox")) {
+				t.Errorf("GET %s read %d threads one at a time with 30 alerts: %v", path, n, thirty.by)
 			}
 		}
 	})

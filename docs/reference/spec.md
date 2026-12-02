@@ -62,6 +62,7 @@ spec:
     addr: 127.0.0.1:8080
     public_url: http://localhost:8080   # where browsers reach the server. Unset, $HUMAGEN_PUBLIC_URL, then this default
     webhook_addr: ""        # a second listener that serves only signed webhooks
+    metrics_addr: ""        # a second listener that serves only /metrics, with no sign-in (metrics.md)
     console: {enabled: true, dir: auto}      # auto finds a built apps/web
     drain_grace: 25s        # after SIGTERM, how long runs in flight may finish before they are handed back
     shutdown_timeout: 10s   # then how long open requests and event streams may take to end
@@ -589,9 +590,9 @@ million people in one room").
 
 | Role | Runs | Listens |
 |------|------|---------|
-| `all` (the default) | the API and the turns, in one process | `server.addr`, and `webhook_addr` when set |
+| `all` (the default) | the API and the turns, in one process | `server.addr`, and `webhook_addr` and `metrics_addr` when set |
 | `api` | the API, sign-in, the event stream and webhooks; it admits runs onto the queue and executes none | as `all` |
-| `worker` | the turns on the run queue (anchor's worker) and what they need: models, tools, the sandbox | nothing |
+| `worker` | the turns on the run queue (anchor's worker) and what they need: models, tools, the sandbox | nothing but `metrics_addr` when set |
 
 `humagen worker` is `humagen serve` with the `worker` role, whatever the
 file's `server.role` says; a different `-role` on its command line is
@@ -669,6 +670,7 @@ spec:
   workspace:                # a field left out is left to the console
     history: {mode: recent, limit: 8000}
     agents: {default: "*"}  # the workspace's own: each agent decides on untagged messages, anywhere
+    router: {enabled: true, provider: anthropic, model: claude-haiku-4-5}   # the model that asks them; see The router
     instructions: Acme sells warehouse robots. Answer plainly.   # the workspace's own, sent first
     channels: [{name: announcements, purpose: Company news}]      # the workspace's own; every project has general
     experts: [{who: "role:security", topics: [security]}]         # answer anywhere a nearer project names nobody
@@ -851,6 +853,52 @@ so one call may pass the budget by up to this much output.
 
 A provider a workspace's administrators set up in the console has no such
 field: it runs as a block that leaves it out.
+
+### The router
+
+`workspace.router` is the model that asks the workspace's agents whether to
+take a message that names none, and reads what a message posted while agents
+work does to that work (queue, replace or stop). It is off by default: then
+no agent takes a message on its own, a console message goes to the best
+search match, a reply a Slack thread listens to is kept unanswered, and
+every follow-up queues.
+
+| Field | What it is | Left out |
+|-------|------------|----------|
+| `enabled` | Turns the router on | Off |
+| `provider` | A provider in `models`, or one the workspace's administrators set up in the console and left on. Not `policy` | None. Required when enabled |
+| `model` | One of the provider's models. A small, fast one is enough | None. Required when enabled |
+
+The key is the provider's, read as its reference says when each question is
+asked. It is never part of the router's setting. A provider that is not set
+up fails the start.
+
+Each question is bounded: one call with no tools, low reasoning effort where
+the model takes it, an answer of at most 256 tokens where the provider takes
+a cap, a reply of at most 4 KiB, and 8 seconds. How many are asked is
+bounded on every path:
+
+| Path | Who is asked |
+|------|--------------|
+| A message that names no agent where the default is `*` | the best 3 matches search finds; none when nothing matches |
+| A reply a Slack thread listens to | the thread's own agents (those it selected, its default, the Slack app's named `default_agent`, else those that answered in it), at most 5; a thread with none asks the best 3 matches, and none when nothing matches. A reply its poster may not post is refused first, and asks nothing |
+| A message posted while agents work | one question, about the follow-up |
+| `GET /api/join` | the best 3 matches, and only for a caller who holds `runs:write`; anyone else gets what search found, with nothing asked |
+
+Each call is counted in the usage ledger as a model call, toward the
+workspace, the project and the agent it asked about. A call the provider
+reports no usage for is counted at a conservative estimate: a token for every
+three bytes sent, and the whole output cap. A scope at its spend or token
+limit asks nothing: every agent stays out and a follow-up queues. Limits on
+runs started or in flight do not apply, since a question starts no run. A
+question that fails or times out is a no.
+
+Set here, it is applied at every start; left out, it is the console's
+(Settings, Workspace, Routing). It changes through its own route,
+`PUT /api/settings/router`, which takes `clients:write`; a workspace settings
+write keeps it as it is.
+A program built on Humagen may pass its own asker as `platform.Config.Router`,
+which comes first.
 
 ### Branding
 

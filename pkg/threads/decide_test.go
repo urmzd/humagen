@@ -38,6 +38,13 @@ func TestTheFirstRuleThatAppliesDecides(t *testing.T) {
 		{"post only in the console", threads.Input{TagsOnly: true, PostOnly: true, Default: ignite}, threads.RulePostOnly, []string{}},
 		{"a skill in the console goes to the agents that join", threads.Input{TagsOnly: true, Mentions: threads.WithSkillAgent([]threads.Mention{skillOf("triage"), person("okta|dana")}), Default: ignite}, threads.RuleTagged, []string{threads.OpenName}},
 		{"a skill with an agent goes to that agent", threads.Input{TagsOnly: true, Mentions: threads.WithSkillAgent([]threads.Mention{skillOf("triage"), agent("scribe")}), Default: ignite}, threads.RuleTagged, []string{"scribe"}},
+		{"only when named: nobody answers what names no agent", threads.Input{WhoAnswers: threads.AnswersNamed, Routed: []string{"ignite"}, Default: ignite}, threads.RuleNamed, []string{}},
+		{"only when named: a named agent answers", threads.Input{WhoAnswers: threads.AnswersNamed, Mentions: []threads.Mention{agent("scribe")}, Routed: []string{"ignite"}}, threads.RuleTagged, []string{"scribe"}},
+		{"only when named: people talk freely", threads.Input{WhoAnswers: threads.AnswersNamed, Mentions: []threads.Mention{person("okta|dana")}, Routed: []string{"ignite"}}, threads.RulePeople, []string{}},
+		{"agents decide: every agent is asked", threads.Input{WhoAnswers: threads.AnswersDecide, Routed: []string{"ignite"}, Default: ignite}, threads.RuleOpen, []string{threads.OpenName}},
+		{"agents decide: a tag still wins", threads.Input{WhoAnswers: threads.AnswersDecide, Mentions: []threads.Mention{agent("scribe")}, Routed: []string{"ignite"}}, threads.RuleTagged, []string{"scribe"}},
+		{"agents decide: post only still posts only", threads.Input{WhoAnswers: threads.AnswersDecide, PostOnly: true, Routed: []string{"ignite"}}, threads.RulePostOnly, []string{}},
+		{"the agent answers: the selected agent", threads.Input{WhoAnswers: threads.AnswersAgent, Routed: []string{"ignite"}}, threads.RuleRouted, []string{"ignite"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := threads.Decide(c.in)

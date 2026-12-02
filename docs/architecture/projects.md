@@ -374,8 +374,13 @@ What a message starts, first rule that applies:
    people.
 3. It answers a question or replies to a mention: no run. It is a human
    response.
-4. The poster chose **Post Only**: no run.
-5. It was posted in the console and the thread selects agents (rule
+4. The poster chose **Post Only**: no run. In a session the console offers
+   it for one message, under the composer ("Post the next message only").
+5. The conversation chose who answers its untagged messages
+   (see "Who answers a session" under Sessions): with **only when named** no run
+   (rule `named`), and with **agents decide** each agent that takes it
+   answers (rule `open`). With **its agent**, the rules below decide.
+6. It was posted in the console and the thread selects agents (rule
    `routed`): with `join` (the default
    with two or more) each of them decides whether to take the message, as
    [the dynamic router](#the-dynamic-router) asks, and each that does
@@ -386,12 +391,12 @@ What a message starts, first rule that applies:
    skill goes to them too, and they are told to use it; tags in a message
    always win over the selection. An agent the poster may not read is
    passed over for them.
-6. It was posted in the console, by a person as themselves: no run (rule
+7. It was posted in the console, by a person as themselves: no run (rule
    `untagged`). Console messages run only when they tag an agent, so a
    person can write several messages and nothing runs until they name one;
    the agent they name is then sent the conversation so far. `post_only` is
    still accepted there and means the same.
-7. Otherwise, for a message a client posts from Slack or GitHub, the
+8. Otherwise, for a message a client posts from Slack or GitHub, the
    inherited default answers: a named agent alone, or for `*` each agent
    that joins. With none, no run.
 
@@ -1004,6 +1009,37 @@ them ([spec](../reference/spec.md#personal-tool-server-grants)).
   says why on its node of the message's trace (`pick`), never as a line of the
   conversation.
 
+- **Who answers a session** is the session's to choose (`who_answers`):
+
+  | Mode | An untagged message |
+  |------|--------------------|
+  | `agent`, "@agent answers" (the default) | the session's agent answers it |
+  | `decide`, "Agents decide" | each agent the router asks that takes it answers (at most 5); without a router, search picks the best match; with no match, the session's agent answers |
+  | `named`, "Only when named" | no agent answers (rule `named`), and the message says so under it ("Nobody answers untagged messages here"); people talk freely |
+
+  Every session answers by its agent until a person chooses otherwise:
+  people joining or a share change nothing, so agents are never turned off
+  unasked, and a session that wants people to talk freely chooses only when
+  named. GitHub sessions are unaffected: their
+  mode is not chosen (400), and the console offers no control there; nor is
+  a thread that is no session. Only a person chooses
+  (`PUT /api/threads/{id}/who-answers`, audited, never a credential):
+  anyone who may post in the session for its agent or only when named, and
+  whoever started it or an owner of its project for `decide`, which may
+  start several runs a message. Each change is a line in the transcript, said
+  by who made it. The console shows the mode as quiet text under the
+  composer. A tag always wins, and Post Only always posts only.
+- **A session is handed to another agent** from then on with
+  `POST /api/sessions/{id}/handoff`, by whoever started it or an owner of
+  its project (only an owner, for a session nobody started), to an agent
+  available where it is filed that everyone reading it may read. A child
+  session keeps the agent it was opened for. The person who hands it off
+  does not join it by doing so. Its transcript records the handoff as the person's message
+  (`handoff`), which starts no run. The turns already taken keep their agent,
+  and the session's identity (`session.agent`) stays the agent it started
+  with, whose transcript it keeps; `default` and `agents` name the agent that
+  answers now. Once handed off, every agent that answers the session is sent
+  the conversation, as an agent joining a room is.
 - **Who answers a console session**, in order: an agent the message mentions;
   a default that names an agent (thread, client, workspace); the entry agent;
   without one (a server that ships no agents of its own), routing by search
@@ -1021,6 +1057,15 @@ them ([spec](../reference/spec.md#personal-tool-server-grants)).
   one passing word of a prompt, is never handed the message: it is refused
   with why the entry agent cannot run. A run that starts and then fails is a
   failed answer, not handed on.
+- **It reads what it was not sent with `get_context`.** It carries its own
+  transcript, which holds only what it was sent and said. In a session started
+  in the console, `get_context` answers with the conversation's own recent
+  turns: the newest 40 at most, each clipped to 2,000 characters and 12,000 in
+  all, oldest dropped first, as the person the run acts for reads them, and
+  without the run asking. Each turn is one JSON object on its own line (`by`,
+  `agent`, `text`), so what someone wrote cannot pass for another turn. A run acting for no one, or for someone who may not
+  read the session, reads nothing. A session from Slack or GitHub still reads
+  its place.
 - **It may call every other agent whose definition pins** (`Access.Spawn`,
   kept by the platform). A run pins its whole call tree, so an agent that no
   longer pins is left out rather than stopping the entry agent. The list is
@@ -1108,12 +1153,19 @@ ask refuses the message.
 - **An agent opts out** with `tagged_only: true` in its spec (fiber's
   `AgentSpec`): it runs only when a message names it, and is never asked
   about one that does not. Off by default.
-- **No workspace setting chooses the model that asks**: routing moves to
-  the entry agent, a built-in that picks on its own model chain. Until it
-  lands, no agent takes a message on its own unless a program built on
-  Humagen supplies its own asker through
-  `platform.Config.Router`; `join.Words` is a deterministic one, with no
-  model, that tests use.
+- **The workspace chooses the model that asks** in its settings,
+  `router: {enabled, provider, model}` (Settings, Workspace, Routing, or
+  `workspace.router` in a Platform file). It is off by default, and then no
+  agent takes a message on its own. On, it runs on a provider the deployment
+  declares or the workspace set up and left on, with that provider's key,
+  never one kept in the setting. Each question is one short, low-effort call
+  with a deadline, counted in usage and held to the spend and token limits
+  of the workspace, the project and the agent asked about; at a limit
+  nothing is asked. It changes through `PUT /api/settings/router`
+  (`clients:write`); a settings write keeps it. A program built on
+  Humagen may supply its own asker through `platform.Config.Router`, which
+  comes first; `join.Words` is a deterministic one, with no model, that
+  tests use.
 - An asker that fails, or an answer it cannot read, counts as no.
 - A run that joined on its own records `warp.picked`, "Joined on its own:
   <reason>".
@@ -1528,7 +1580,7 @@ mirror. `{name}` is `~` for the root (a name cannot start with `~`).
 | `PUT /api/agents/{name}/home` | `agents:write` | `{project}` ("" is none); 409 in use |
 | `GET /api/agents/{name}` | `agents:read` | gains `home` |
 | `GET /api/join` | `agents:read` | `?q=&project=`, each agent's answer without starting anything; replaces `GET /api/pick` |
-| `POST /api/runs` | `runs:write` | `agent` omitted uses the default chain; none is 409; `*` (or `auto`) asks every agent available, and none taking it is 409; not available is 403 |
+| `POST /api/runs` | `runs:write` | `agent` omitted uses the default chain; none is 409; `*` (or `auto`) asks the best few agents search finds through the workspace's router, and none taking it is 409; not available is 403 |
 | `PUT /api/settings` | `agents:write` | `baseline` removed (400) |
 
 ### Phase 4

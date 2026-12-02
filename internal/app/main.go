@@ -33,6 +33,7 @@ import (
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/credref"
+	"github.com/urmzd/humagen/pkg/metrics"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/rooms"
 	"github.com/urmzd/humagen/pkg/spec"
@@ -219,6 +220,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:8080", "listen address")
 	webhookAddr := fs.String("webhook-addr", "", "optional separate listener exposing only signed connector webhooks")
+	metricsAddr := fs.String("metrics-addr", "", "optional separate listener serving this process's metrics at /metrics in the Prometheus text format, with no sign-in (docs/reference/metrics.md). Give it an address only a scraper reaches. Empty serves none")
 	roleFlag := fs.String("role", string(platform.RoleAll), `which parts of the platform this process runs: "all", the API and the turns; "api", the API, executing no turns; or "worker", the turns on the run queue, serving nothing. api and worker share the queue, so they need -state=postgres`)
 	replicas := fs.Int("replicas", 1, "how many server processes the deployment runs on these stores and this bus (server.replicas). More than one is refused on the in-memory bus, which reaches one process only")
 	githubLinks := fs.String("github-links", spec.GitHubLinksAuto, `whether GitHub posts link to the console (server.github_links): "auto", only under -auth=oidc at a -public-url with a public address; "always"; or "never"`)
@@ -234,6 +236,10 @@ func serve(o Options, args []string, d serveDefaults) error {
 	storage := addStorageFlags(fs)
 	sandboxing := addSandboxFlags(fs, d.sandboxRuntime, d.sandboxInsecure)
 	stateKind := addStateFlags(fs, os.Getenv)
+	// What this process does is counted whether or not anything reads it:
+	// the count is what a slow request is logged from.
+	counted := metrics.New()
+	stateKind.metrics = counted
 	mockAddr := fs.String("mock-idp-addr", "127.0.0.1:8081", "with -auth=mock, the loopback address the development identity provider listens on")
 	mockPersonas := fs.String("mock-personas", "", `with -auth=mock, a JSON file of {"people": [...], "machines": [...]} to sign in as. Empty means the built-in set`)
 	publicURL := fs.String("public-url", or(strings.TrimSpace(legacy.Getenv(publicURLEnv)), "http://localhost:8080"), "where browsers reach this server. The default is $"+publicURLEnv+" when that is set")
@@ -600,11 +606,23 @@ func serve(o Options, args []string, d serveDefaults) error {
 	// The listeners, sign-in's clients and the seed are the API's. A worker
 	// runs the platform's loops, the turns among them, and the extensions,
 	// and listens on nothing; it stops through the same path as a server.
-	var srv, ingress *http.Server
+	var srv, ingress, scrape *http.Server
+	// A worker has metrics too: its statements and its pool.
+	if *metricsAddr != "" {
+		mux := http.NewServeMux()
+		mux.Handle("GET /metrics", counted.Handler())
+		scrape = &http.Server{Addr: *metricsAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 16}
+		go func() {
+			log.Info("metrics listening", "addr", *metricsAddr)
+			if err := scrape.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+				errc <- err
+			}
+		}()
+	}
 	if serves {
 		srv = &http.Server{
 			Addr:              *addr,
-			Handler:           (&httpapi.Server{P: p, Authn: authn, Log: log, WebDir: *webDir, Branding: brand, Ready: gate}).Handler(),
+			Handler:           (&httpapi.Server{P: p, Authn: authn, Log: log, WebDir: *webDir, Branding: brand, Ready: gate, Metrics: counted}).Handler(),
 			ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout:       15 * time.Second,
 			WriteTimeout:      30 * time.Second,
@@ -678,6 +696,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	if ingress != nil {
 		_ = ingress.Shutdown(shutdown)
+	}
+	if scrape != nil {
+		_ = scrape.Shutdown(shutdown)
 	}
 	// The platform writes what it has not written yet as it stops, so the
 	// state it keeps is let go only after.

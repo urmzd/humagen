@@ -38,6 +38,7 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-084 | An agent's health says what is checked and what to do next: one row (status pill, recent pass rate, a How evaluation works icon with the docs, an icon Refresh health that spins while it reads and says when it last read), checks on recent runs beside each eval suite's last result, schedule and Run Now, runs flagged for review linking to the queue, a schedule editor with presets inside the one hour to thirty day bound that says who the schedule runs as, and figures that show a value or an explained dash | Implemented: `AgentHealth.tsx` (`AgentHealth`, `AgentStats`), `evalHealth.ts`, the schedule editor in `Evals.tsx`, `next_run_at` and `created_by_name` on `GET /api/evals` and `flagged` on agent health, words in `copy.agentHealth`, `copy.agentStats` and `copy.evalSchedule`. Composes with #480's health row: one header row with an actions slot, pills, no separators and no explanatory paragraph. Evidence: `TestNextRunCountsFromTheLatestStart`, `TestAgentHealthCountsTheRunsFlaggedForReview`, `TestASuiteListingSaysWhenItsScheduleNextRunsAndForWhom`, `agent-health.dom.test.tsx`, `evalHealth.test.tsx`; before and after captures at 1280 and 390, light and dark, in pull request 482. Pass-rate bars are neutral when a run reached its threshold, warn below it and bad only when it could not run, each labelled by how long ago it ran; the schedule presets wrap rather than scroll at phone width. The refresh glyph turning is the one spinner on the page; it is a control's own state, and the content it refreshes stays on view. |
 | DES-090 | An agent's mascot feels alive and says what it is doing without drawing the eye: a small idle mark makes a rare blink or glance, finishes its move on open eyes when the pointer leaves or its work stops, and from 24px holds a prop that names its activity; a mascot never carries the orb | Implemented: `useIdleGlance`, `useSettle`, `eyesOpen`, `AgentProp`, `agentPropOf` and `PropMark` in `packages/web/src/AgentOrb.tsx`, `.aui-prop` in `packages/render-web/src/theme.css`. Evidence: `agent-props.dom.test.tsx`; gallery and transcript captures at 2x, light and dark, before and after, in the pull request text; in Chrome, 30 seconds sampled showed glances of 1.2 to 2 seconds and none under reduced motion, and frames after the pointer left a mark showed it land its hop and hold still with open eyes. The orb stays only where no mascot is drawn: an `AgentMark` under 16px, a host's avatar picture and the status line. |
 | DES-091 | One component vocabulary (shadcn/ui) and one layout rule for every page: one row of tabs at most, an item's sections as a side list, the path on the title line, rows for things to compare and act on, cards only for things browsed by picture, one control per row (a split button for the rest), and drawers with one job | Implemented for the parts and the pages named in its section: `packages/render-web/src/ui/` (item, card, field, button-group, breadcrumb, table), `SplitButton.tsx`, `Page` `sections` and the breadcrumb title line in `ui.tsx`; Knowledge, a source, a skill, the Store, Connections, the People drawer and the session drawers follow it; web tests pass; checked in the browser at 1280 and 390, light and dark. The pages listed under "Not yet" in its section still use their own parts |
+| DES-093 | A session says under its composer who answers its untagged messages, in quiet text, and changes it: its agent, the agents decide, or only when named; a one-message Post Only; and a handoff to another agent from then on, recorded as one line in the transcript | Implemented: `apps/web/src/WhoAnswers.tsx` (in `Room.tsx`'s composer footer, after the approval mode), `pkg/threads/handoff.go`, `internal/platform/who_answers.go`, `PUT /api/threads/{id}/who-answers`, `POST /api/sessions/{id}/handoff`; `who-answers.dom.test.tsx` and the Go tests pass; screens `composer-who-answers`, `composer-who-answers-decide`, `composer-who-answers-named`, `composer-post-only` and `session-handoff`, light and dark, at 390 and 1280. Not in Slack: the setting is changed from the session in the console |
 | DES-092 | A GitHub app lists its repositories, and each repository has its own settings: automatic review and on which events, the agent that answers a mention naming none, instructions, reads made before a run, and whether runs elsewhere may read it; the app's settings are the defaults | Implemented: `apps/web/src/GitHubRepositories.tsx` (a `DataTable` at `/settings/apps/github/<client>/repositories`, one repository's form at `.../<owner>/<repo>`), linked from the app's sheet under Apps; `pkg/reposettings`, `internal/platform/github_repo_settings.go`, `internal/httpapi/github_repos.go`. Evidence: `github-repositories.dom.test.tsx`, `route.test.ts`, `pkg/reposettings` store tests, `TestARepositorysSettingsDecideItsAutomaticReview`, `TestAMentionFollowsTheRepositorysAgentInstructionsAndReads`, `TestARepositoryKeptToItsOwnRunsIsNotReadElsewhere`; browser captures at 1440x900 and 390x844, light and dark, list, form, empty and loading. Not seen: the list from a real App installation (a local token client has none, so the page shows its "not listed" line). |
 | DES-089 | A session has no Side Chat: a second line of questions is a new session that refers to this one | Implemented: `WorkbenchSidechat.tsx`, `sidechat.ts`, the `sidechat` tab id, its header view and its key are removed; `session-context-panel.dom.test.tsx` and `route.test.ts` pass; checked in the browser that More Views and the workbench strip no longer list it |
 | DES-088 | The destination for work an agent starts without being asked is Automations, with a lightning mark, and has no Background tab: a session's background work is a section of that session's Details | Implemented: `Automations.tsx`, the entry in `Sidebar.tsx`, `/automations` in `route.ts` (old `/scheduled` addresses open it), `SessionBackground` in `Background.tsx` shown by `SessionPanel.tsx`; `automations.dom.test.tsx`, `background.dom.test.tsx`, `route.test.ts` and the sidebar tests pass; the page and the sidebar checked in the browser, the Background section by DOM tests only |
@@ -61,7 +62,7 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-010 | Notifications consolidates actionable work and delivered updates | Implemented; one Notifications feed, one status/type filter panel and a permission-aware Alert Rules companion tab |
 | DES-011 | Conversation drawers reflow desktop content, with a compact header and consistent controls | Implemented; shared inspector dock, mobile native dialogs and responsive browser regressions |
 | DES-012 | Workspace search is a centered modal with indexed content and native destinations | Implemented; permission-confined content indexes, API contract, replay and search interaction tests |
-| DES-013 | Project selection is directly editable before starting work; every starter suggestion remains available | Implemented; stacked project glyph, searchable drawer, draft-preserving selection and wrapping starters |
+| DES-013 | Project selection is directly editable before starting work; every starter suggestion remains available | Implemented; searchable project selection and draft-preserving prompts in the + menu |
 | DES-014 | Composer context choices use named categories and scoped subpanes | Implemented; Agents, Projects and Skills preserve the draft, and channel choices stay inside their project |
 | DES-015 | Shared web controls use one semantic theme, font and responsive sizing | Implemented; standard shadcn Radix controls, renderer adapters and foundation stories |
 | DES-016 | Skills packages and managed Memory chains have browsable, scoped files | Implemented; immutable packages, folder import/editor, native memory review and private contextual chat |
@@ -223,10 +224,9 @@ connection control is implied.
 
 - The console fills the dynamic viewport. Main content scrolls inside its own
   column without moving the sidebar or the document.
-- New, Search and the section links stay fixed. Only the session lists
-  scroll, and only when that area is scrolled. Below 600px of viewport height
-  the fixed block would leave the lists no room, so the whole navigation
-  scrolls instead. Reaching the boundary must not scroll the main content.
+- New, Search, section links and sessions share one scroll area at every height.
+  Space separates navigation from Recent. Scrolling over either group moves
+  the entire list. Reaching its boundary leaves the main content in place.
 - Keep the sidebar header and account controls visible while its lists scroll,
   including in the phone drawer.
 - Evidence: `App.tsx`, `Sidebar.tsx`, and `styles.css` constrain the shell and
@@ -588,19 +588,14 @@ browser state checks centering, keyboard traversal and focus return.
 
 ### DES-013: Project selection and starter suggestions
 
-Projects use a folder with a small second edge underneath. The composer footer
-opens a searchable project drawer directly, including when Personal is selected.
-Personal and Company remain explicit homes; selecting another project resets
-only the channel. Draft text and attachments stay in the mounted composer.
-Existing conversations retain their fixed placement and Share review.
+The + menu opens the project picker before a session starts. It shows the
+current project. Choosing a different project preserves the draft and its files.
+An existing conversation keeps its project.
 
-Starter suggestions wrap with consistent marks and touch targets. They stay
-visible while the person edits a draft and change context only when the project
-changes. No action is hidden at phone widths. A suggestion fills an editable draft with its agent
-@mentioned first while retaining the project (DES-041); sending remains explicit. DOM regressions cover
-Personal selection, preserved drafts and project-aware starters. The
-`home-project-picker` screen exercises the complete selection flow and checks
-all three suggestion buttons fit within the phone viewport.
+On the first visit, + offers Suggested prompts when a starter agent is available
+in the selected project. Choosing a prompt appends its agent and text, closes
+the menu and returns focus to the draft. Sending requires a separate action.
+The `home-starters` screen checks that each choice fits at phone width.
 
 Validation for DES-011 through DES-013: production build; 15 workspace
 typechecks; 593 console tests; complete text-index, thread, run and artifact
@@ -1153,7 +1148,7 @@ Owner request, 2026-11-21: add "Humagen is AI and can make mistakes." under the
 composer, as the Claude app shows it, with a link to the terms where there are
 any. This reverses the first point of DES-030.
 
-- A composer ends with one line: "{name} is AI and can make mistakes.", where
+- An unsent first draft has no notice. After the first posted message or run, the composer shows one line: "{name} is AI and can make mistakes.", where
   {name} is the product's name from the branding (`branding.name`), not the
   copy key `product`, which names the sender of the product's own messages.
   A workspace may reword the sentence with the copy key `dock.aiNotice`.
@@ -1284,6 +1279,38 @@ is one small dot where the unread dot sits, never a boxed icon: amber when
 it needs you, red when it failed, a soft pulse while it works, grey
 otherwise. The reason is the dot's title and is read out with the row.
 
+
+### DES-093: Who answers a session
+
+Owner request, 2026-12-01: a person cannot talk in a conversation without an
+agent answering, and a session's agent cannot change once it starts.
+
+- Under a session's composer, after the approval mode, one control in quiet
+  text, no box: "@lead answers", "Agents decide" or "Only when named". It
+  opens a menu under one question, each mode with one line on what happens.
+  The mode the session takes unchosen says so under its own row. Agents
+  decide says, in its row, when search picks because no router is set up.
+- The default: every session answers by its agent until a person chooses
+  otherwise; people joining or a share change nothing. GitHub sessions, and
+  threads that are no session, have no control.
+- Agents decide is disabled, saying who may choose it, for someone who is
+  neither the session's starter nor an owner of its project.
+- The handoff list scrolls, and its foot fades while more agents are below.
+- A change of who answers is one quiet line in the transcript, as a handoff
+  is. A message nothing answered because it named no agent says so under it:
+  "Nobody answers untagged messages here; tag an agent or change Who
+  answers."
+- Post the next message only: one row in the same menu, offered unless only
+  a named agent answers. While it is on, the text says "Next message: posted
+  only"; sending a message turns it off, and choosing Only when named turns
+  it off. A message that asks for a child session keeps that pick.
+- Hand to another agent: rows in the same menu, every agent that may answer
+  where the session is filed in a list that scrolls, shown to whoever started
+  the session or an owner of its project. The transcript shows the handoff as one centered line
+  with the agent's mark, not as a message bubble.
+- Acceptance: the control is text at every width, never wraps the composer's
+  footer row onto a second line of controls, and the menu fits a 390 pixel
+  screen.
 
 ### DES-092: Repositories of a GitHub app
 
@@ -1513,11 +1540,15 @@ same activity again makes no sense.
 
 ### DES-036: The composer holds the pick; the first message goes first
 
+- The composer has one + menu. Attach Files and Agents come first in new
+  and existing conversations. A new conversation also offers Project,
+  Repositories and Image. Each choice opens in the same scrollable menu.
+  Manual and Auto remain visible beside the input on New.
+
 - A project picked from the plus menu shows inside the prompt bar, not under
   it, so the bar keeps its height. Nothing is below it. An agent
   picked there is a mention in the box (DES-041).
-- Starter suggestions are centered. When they overflow, they scroll sideways
-  with fades and chevrons at the ends.
+- Suggested prompts open inside + on demand. Selecting a prompt appends its agent and text to the draft.
 - A new conversation's first message posts before anything queued behind it.
   If it fails, its words return to the composer and nothing queued is sent.
 - Binary image, PDF, Office, audio and video files travel as bounded uploads,
@@ -2287,8 +2318,8 @@ Rules:
 - Home holds its project picker in the composer toolbar at every width. The
   person's own project reads **No project** on desktop and uses its folder on
   a phone (DES-045). One picker is drawn at a time.
-- A conversation's composer has one approval mode control, **Ask** or
-  **Auto** with its icon, before Send. Its menu, headed **Approval mode**,
+- A conversation's composer has one approval mode control, **Manual** or
+  **Auto**, as a text button. Its menu, headed **Approval mode**,
   says what each does (DES-079). Someone else's choice reads "Auto, chosen
   by <name>". A refused change puts it back and says so.
 - **Approve for Me** answers, as the person who chose it, an approval of a
@@ -2502,7 +2533,7 @@ Removed 2026-11-07 with DES-067: agents no longer offer per-message choices.
 DES-017 and DES-062 retain page h1 headings across Customize, Library and
 Operations; the current hub link is visually hidden until focused, retaining
 its accessible name and destination. Agent metrics have one shared header.
-DES-013 and DES-057 keep starters immediately after the composer, with
+At that review, DES-013 and DES-057 kept starters immediately after the composer, with
 the project picker inside the toolbar.
 DES-069 groups sandbox workspace links under each agent without raw IDs and
 shows context percentage once. Thread content reserves space beneath the
@@ -2678,8 +2709,8 @@ provider behavior are not claimed by these automated tests.
 ### DES-074: Navigation recovery, readable context and priority preferences
 
 Unknown addresses stay on a Page not found screen with a Home link; compatibility
-routes retain their canonical destination. New and Search stay outside the
-sidebar's scrolling session list. Recents, Projects and Archived are directly
+routes retain their canonical destination. New and Search scroll with the
+sidebar's sessions. Recents, Projects and Archived are directly
 selectable, and Failed has the same meaning in the sidebar and Sessions. A touch
 row reveals its menu when selected or previewed; keyboard focus keeps it usable.
 Appearance owns theme changes; the account menu links there. Normal navigation
@@ -2720,6 +2751,11 @@ and split-pane visual acceptance, live provider behavior and measured browser
 request totals remain open.
 
 ### DES-075: A calm Home and states that say whose move it is
+
+New centers the workspace logo and one question above the composer. The approval mode sits beside the input.
+Available first-visit prompts open on demand inside +. The AI notice first appears after a message is posted.
+The returning view keeps the prompt in the same place.
+[Light and dark phone and desktop captures](../assets/flat-landing/) cover the ready, loading, failed and empty agent states.
 
 Home is the greeting and the composer, with nothing listed under them (owner
 request, 2026-11-21: "no need to show projects or anything"). The Projects
@@ -3085,14 +3121,12 @@ Rules:
   under the answer, or **Approval agent: Asked a person** with the reason
   above the options. The answer is recorded as the person's, so they see it
   and can correct the agent in the session.
-- The composer shows one control under the bar: a pill with the mode's icon
-  (a hand for **Manual**, fast-forward for **Auto**) and its word. It opens a
-  menu headed by one question, "Who approves gated actions?", with the two,
-  each with its icon, one line on what happens in that mode and a check on
-  the one in use; Auto's row carries the warning tint. Someone else's choice
-  reads "Auto, chosen by <name>", and the menu says so; it also says when the
-  approval agent has no model to run on. Slack sets a thread to Auto from a
-  waiting call's menu and back with **Switch to Manual** (DES-057).
+- The composer shows the current approval mode as a text button.
+  Its menu describes Manual and Auto and checks the selected mode.
+  The Auto row explains when a person still handles approvals.
+  The menu identifies another person who selected Auto.
+  Slack sets a thread to Auto from a waiting call's menu and back with
+  **Switch to Manual** (DES-057).
 - A workspace's own output schema for the approval agent keeps working: the
   `answer` field is optional, and a schema without it decides calls only, so
   every question goes to a person.
@@ -3189,9 +3223,12 @@ section, since the thread itself shows the progress:
   server (a `local` or `unisolated` deployment), Checking, or Unreachable
   with Try Again. The sandbox row opens the Terminal tab; Files, with how
   many, opens the Workspace pane's files; Browser, when the session used
-  one, opens the Browser tab. The repositories its pull requests are in, and
-  their branches, link to GitHub. humagen has no repository attached to a
-  session, so these are the ones the session's pull requests name.
+  one, opens the Browser tab. The repositories chosen for the session come
+  first, then those its pull requests are in, with their branches, each
+  linking to GitHub. A chosen repository's second line says what its
+  newest run did with it: "Checked out at" and the commit's first seven
+  characters, "Not checked out:" and why, or, before any run, the ref it is
+  pinned to (`owner/name@ref`).
 - **Context.** How full the context was at the latest model call, as a
   percent and a meter (`run.usage.context`). It opens in place to the window
   and model, and what all of the session's answers used: prompt, cached and

@@ -3878,16 +3878,16 @@ export const defaultCopy = {
     /** The menu's heading, and the control's name for assistive technology. */
     label: "Approval mode",
     /** The question over the menu's rows. */
-    question: "Who approves gated actions?",
+    question: "Who approves actions?",
     /** The two modes, each with the one line its menu row says. The API calls Manual "ask". */
     ask: "Manual",
-    askHint: "You approve every gated action.",
+    askHint: "You review each approval request.",
     auto: "Auto",
-    autoHint: "The approval agent approves and answers for you, and asks when unsure.",
+    autoHint: "The approval agent reviews requests and asks you when unsure.",
     autoFor: (name: string) => `Auto, chosen by ${name}`,
     /** Under the menu's rows, when someone else set the session's mode. */
     chosenBy: (name: string) => `Chosen by ${name}.`,
-    waiting: "No model is enabled for the approval agent yet, so every action waits for a person.",
+    waiting: "Auto needs a configured approval agent. Until then, you review each request.",
     failed: "Could not change the approval mode. Try again.",
     /** In the menu of an approval waiting in a Slack thread: sets the conversation, not the call. */
     letAgentDecide: "Set this thread to Auto",
@@ -3900,6 +3900,51 @@ export const defaultCopy = {
       `${who} set this thread to Auto. The approval agent now approves gated actions and answers questions the thread already settles, as ${who} could, and asks a person when unsure. An action already waiting still waits for a person.`,
     nowAsk: (who: string) =>
       `${who} set this thread to Manual. A person approves every gated action again.`,
+  },
+  /**
+   * Who answers a session's messages that tag no agent, as quiet text under
+   * the composer, with a menu of the three modes, a one-message escape and a
+   * handoff to another agent (DES-093).
+   */
+  whoAnswers: {
+    /** The control's name for assistive technology, and the menu's heading. */
+    label: "Who answers",
+    /** The question over the menu's rows. */
+    question: "Who answers messages that tag no agent?",
+    /** The text under the composer, in each mode. */
+    agent: (agent: string) => `@${agent} answers`,
+    decide: "Agents decide",
+    named: "Only when named",
+    /** The menu's rows and the one line each says. */
+    agentRow: (agent: string) => `@${agent}`,
+    agentHint: "The session's agent answers every message that tags no agent.",
+    decideRow: "Agents decide",
+    decideHint: "Agents that fit a message take it.",
+    decideSearch: "No router is set up here, so search picks the best match.",
+    /** Under Agents decide, for someone who may not choose it. */
+    decideNotYours: "Only whoever started this session, or an owner of its project, chooses this.",
+    namedRow: "Only when named",
+    namedHint: "No agent answers until you @ one. People talk freely.",
+    /** Under the row of the mode the session takes when nobody chooses one. */
+    byDefault: "The default for this session.",
+    /** The one-message escape, and what the text under the composer says while it is on. */
+    postOnly: "Post the next message only",
+    postOnlyHint: "No agent answers it, unless it tags one.",
+    postOnlyOn: "Next message: posted only",
+    /** The handoff's row, and the agents it lists. */
+    handOff: "Hand to another agent",
+    handOffTo: (agent: string) => `Hand to @${agent}`,
+    handOffNone: "No other agent can answer here.",
+    failed: "Could not change who answers. Try again.",
+    handOffFailed: "Could not hand the session off. Try again.",
+    /** The transcript's line for a handoff. */
+    handedOff: (who: string, from: string, to: string) =>
+      `${who} handed this session from @${from} to @${to}`,
+    /** The transcript's line for a change of who answers. */
+    changed: (who: string, to: string) =>
+      `${who} set who answers to ${to === "agent" ? "the session's agent" : to === "decide" ? "Agents decide" : "Only when named"}`,
+    /** Under a message nothing answered because it named no agent. */
+    unanswered: "Nobody answers untagged messages here; tag an agent or change Who answers.",
   },
   /** Over Home's chat bar: the person's own project, where a conversation in no project is filed (DES-057). */
   noProject: "No project",
@@ -4180,6 +4225,23 @@ export const defaultCopy = {
   },
   /** The chat bar's + menu and what it selects for a conversation. */
   /** Voice notes recorded in the composer and transcribed by the deployment's speech kind. */
+  routerSettings: {
+    /** The group on the Workspace settings page. */
+    title: "Routing",
+    enabled: "Let agents join on their own",
+    enabledHint:
+      "When a message names no agent, a model asks the best few agents whether to take it, and reads what a message sent while agents work means for their work. Each question is a short call counted in usage and limits. Off, search picks who answers and every follow-up waits its turn.",
+    provider: "Router provider",
+    providerHint:
+      "A model provider the deployment declares or the workspace set up. Its key stays with the provider.",
+    noProvider: "None",
+    model: "Router model",
+    modelHint: "A small, fast model is enough: each answer is one line.",
+    modelPlaceholder: "Model name",
+    /** Why the controls are off for someone who may change other settings. */
+    denied: "Only someone who can manage model providers can change routing.",
+    failed: "Routing could not be saved.",
+  },
   voiceSettings: {
     /** The settings section and its nav entry. */
     title: "Voice",
@@ -4252,7 +4314,7 @@ export const defaultCopy = {
   },
   chat: {
     /** The + button, which opens the menu. */
-    plus: "Add files or agents",
+    plus: "Add to conversation",
     /** The shortcut that opens it, said in its tooltip: Cmd+/ on a Mac, Ctrl+/ elsewhere. */
     plusShortcut: (mac: boolean) => (mac ? "Cmd+/" : "Ctrl+/"),
     /** The sidebar's filter of conversations, and how many filters are on. */
@@ -4337,7 +4399,7 @@ export const defaultCopy = {
     /** The agents could not be read. The draft stays in the bar. */
     agentsFailed: "Agents could not be loaded.",
     /** Home's suggestions, as a list. */
-    suggestions: "Suggestions",
+    suggestions: "Suggested prompts",
     scrollBack: "Scroll Back",
     scrollOn: "Scroll On",
     /** The selection could not be saved on the conversation. */
@@ -5162,6 +5224,10 @@ export const defaultCopy = {
     files: "Files",
     browser: "Browser",
     repo: (repo: string) => repo,
+    /** A session's repository in its latest run's sandbox: the commit it was checked out at, or why it was not. */
+    checkedOut: (commit: string) => `Checked out at ${commit.slice(0, 7)}`,
+    notCheckedOut: (reason: string) => `Not checked out: ${reason}`,
+    pinnedTo: (ref: string) => `Pinned to ${ref}`,
     branch: "Branch",
     /** Context. */
     context: "Context",
@@ -5227,7 +5293,7 @@ export const defaultCopy = {
     collapse: (what: string) => `Hide ${what}`,
   },
   /**
-   * A new session's setup beside the composer's plus (SessionPickers.tsx):
+   * A new session's setup in the composer's plus menu (SettingsMenu.tsx):
    * where its tools run, and the repositories it works in.
    */
   sessionSetup: {

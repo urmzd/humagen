@@ -36,6 +36,16 @@ func exerciseSessionContract(t *testing.T, c *contract) map[string]string {
 	c.call(token, "POST", "/api/sessions/{id}/messages", path+"/messages", `{"text":"@helper independent check","agent":"helper","fresh":true}`, 201)
 	c.call(token, "POST", "/api/sessions/{id}/people", path+"/people", `{"person":"ben"}`, 200)
 	c.call(token, "POST", "/api/sessions/{id}/links", path+"/links", fmt.Sprintf(`{"target":%q,"kind":"evidence"}`, child.str("id")), 204)
+	// Who answers the session's untagged messages, and a handoff to another agent.
+	c.call(token, "PUT", "/api/threads/{id}/who-answers", "/api/threads/"+id+"/who-answers", `{"mode":"named"}`, 200)
+	c.call(token, "PUT", "/api/threads/{id}/who-answers", "/api/threads/"+id+"/who-answers", `{"mode":"everyone"}`, 400)
+	c.call(token, "PUT", "/api/threads/{id}/who-answers", "/api/threads/"+id+"/who-answers", `{"mode":""}`, 200)
+	c.call(token, "POST", "/api/agents", "/api/agents", `{"name":"scribe","model":"offline","provider":"offline","system_prompt":"Write."}`, 201)
+	handed := c.call(token, "POST", "/api/sessions/{id}/handoff", path+"/handoff", `{"agent":"scribe"}`, 200)
+	if handed.str("agent") != "scribe" {
+		t.Fatalf("handed off: %s", handed.raw)
+	}
+	c.call(token, "POST", "/api/sessions/{id}/handoff", path+"/handoff", `{"agent":"scribe"}`, 400)
 	runID := ""
 	for _, msg := range sliceOf(root.field("messages")) {
 		if run := obj(obj(msg)["run"]); run != nil {

@@ -41,6 +41,24 @@ export interface RunMemoryUse {
   finished?: boolean;
 }
 
+/** One repository a run's session chose, and what became of it in the
+run's instance: checked out read only at a commit under
+/project/repos/<owner>/<name>, failed, or refused because no
+client of the workspace may read it for this run.
+ */
+export interface RunRepoCheckout {
+  repo: string;
+  ref?: string;
+  commit?: string;
+  dir?: string;
+  status: "checked_out" | "failed" | "refused";
+  reason?: string;
+  files?: number;
+  bytes?: number;
+  cached?: boolean;
+  skipped?: string[];
+}
+
 export interface MemoryTreeView {
   kind: "person" | "project" | "agent";
   project?: string;
@@ -151,7 +169,7 @@ export interface RunSandboxRecord {
 
 export interface SandboxMount {
   dir: string;
-  kind: "session" | "person" | "project" | "agent";
+  kind: "session" | "person" | "project" | "agent" | "repo";
   name?: string;
   read_only?: boolean;
 }
@@ -203,6 +221,7 @@ export interface RunSandbox {
   files: SandboxFile[];
   more?: number;
   conflicts?: string[];
+  repos?: RunRepoCheckout[];
 }
 
 export interface ConversationSandboxes {
@@ -1503,6 +1522,7 @@ the schema.
   outcome?: RunOutcome;
   sandbox?: RunSandboxRecord;
   memory?: RunMemoryUse[];
+  repos?: RunRepoCheckout[];
   /** Connections the run needed and the person it acts for had not
 made: a tool group it was granted could not be opened without
 that person's own credential. A run that called another agent
@@ -1649,6 +1669,36 @@ export interface ThreadSummary {
   updated_at: string;
 }
 
+/** What one browser tab measured on one console page since it last
+reported. Times are milliseconds, as the browser gives them.
+ */
+export interface Vitals {
+  /** The console page measured, by its route's name (`sessions`, `conversation`), never by its address. */
+  page: string;
+  /** The document's first byte, from the start of the load. Sent once, for the page the tab opened on. */
+  ttfb_ms?: number;
+  /** The largest contentful paint, from the start of the load. Sent once, for the page the tab opened on. */
+  lcp_ms?: number;
+  /** The layout shift summed while the page was on view. It has no unit. */
+  cls?: number;
+  /** How long the change of screen that led to this page held the screen before, from the press to this page's first frame. */
+  screen_change_ms?: number;
+  /** How many presses, clicks and keys the page took. */
+  interactions?: number;
+  /** How long each press, click or key of 40 ms or more took to its next frame, slowest first. */
+  slow_interactions_ms?: number[];
+  /** How many tasks held the main thread for 50 ms or more. */
+  long_tasks?: number;
+  /** The sum of those tasks. */
+  long_task_ms?: number;
+  /** How many API requests the page made. */
+  api_requests?: number;
+  /** Their time to the first byte as the browser saw it, summed. */
+  api_ms?: number;
+  /** The server's part of `api_ms`, from each response's `Server-Timing` header. The rest is the network. */
+  api_server_ms?: number;
+}
+
 /** What the caller marked on the conversations they read. Archived
 here is for the caller alone: anyone else still sees the
 conversation. Bounded: 500 archived, the last read of 500
@@ -1718,6 +1768,9 @@ not selected. Absent when none is selected.
  */
   agents?: string[];
   mode?: ThreadMode;
+  who_answers?: WhoAnswersMode;
+  /** How often a session was handed to another agent (POST /api/sessions/{id}/handoff). Once it was, `default` and `agents` name the agent that answers it now, `session.agent` stays the agent it was started for, and every agent answering it is sent the conversation. */
+  handoffs?: number;
   surface?: ThreadSurface;
   /** The thread on its surface began with a message addressed to the app, a mention in a Slack channel thread's first message. It is listened to once the app has answered there. Absent for a thread a later mention started, where each mention is answered once, and for a direct message. */
   addressed?: boolean;
@@ -1999,7 +2052,47 @@ export interface ThreadMessage {
   /** When its author last corrected a spoken message's words. */
   edited_at?: string;
   command?: ThreadCommand;
+  handoff?: ThreadHandoff;
+  /** The message records a change of who answers the conversation's untagged messages, by its author (PUT /api/threads/{id}/who-answers). It started no run, and its text says the same. */
+  who_answers?: ThreadMessageWhoAnswers;
+  /** `named`: it tagged no agent where only a named agent answers, so nothing answered it. */
+  unanswered: "named";
   at: string;
+}
+
+/** The message records a session handed from one agent to another by its author (POST /api/sessions/{id}/handoff). It started no run. Its text says the same, for the agents that read the conversation. */
+export interface ThreadHandoff {
+  /** The agent that answered the session. */
+  from: string;
+  /** The agent that answers it from then on. */
+  to: string;
+}
+
+/** Who answers a conversation's messages that tag no agent. `agent`:
+the conversation's own agent (a session's, or a thread's selected
+agents and default). `decide`: the agents decide; each agent the
+router asks that takes the message answers, and where no router is
+set up search picks the best match; with no match the conversation's
+agent answers. `named`: no agent answers until a message names one
+with @, so people talk freely. A tag always wins, and `post_only`
+always posts only.
+ */
+export type WhoAnswersMode = "agent" | "decide" | "named";
+
+/** Who answers a session's messages that tag no agent. Unchosen, every
+session answers by its agent; people joining or a share change
+nothing. On a surface a message
+reaches the platform by mentioning the app, which names the agent,
+so `named` there leaves only a heard reply, one that mentions
+nobody, unanswered, and asks no agent about it.
+ */
+export interface WhoAnswers {
+  mode: WhoAnswersMode;
+  /** A person chose it; otherwise it is the session's default. */
+  chosen: boolean;
+  default: WhoAnswersMode;
+  /** A router asks the agents whether they take a message. Without one, `decide` falls back to search. */
+  router: boolean;
 }
 
 /** A command the message's author ran in the session's sandbox, typed as `!` and the command, which is the message's text, and how it came out. The message started no run; the agent that answers the next message is sent the command and the end of its output. */
@@ -2245,13 +2338,16 @@ export interface ThreadParticipantsUpdate {
 `tagged` (the agents it tags answer), `people` (it tags only people
 or experts), `reply` (it answers a question or replies to a
 mention), `post_only`, `routed` (it tags no agent, and the thread's
-selected agents answer it, see `ThreadMode`), `untagged` (posted by
+selected agents answer it, see `ThreadMode`), `named` (it tags no
+agent where only a named agent answers, see `WhoAnswersMode`),
+`open` (it tags no agent where the agents decide, so each agent
+that takes it answers), `untagged` (posted by
 a person as themselves, as the console does, and it tags no agent,
 so nothing runs), `default` (the inherited default answers, if
 there is one), or `followup` (it was posted while agents worked in
 the thread, so its `followup` decides what it starts and when).
  */
-export type ThreadRule = "tagged" | "people" | "reply" | "post_only" | "routed" | "untagged" | "default" | "followup";
+export type ThreadRule = "tagged" | "people" | "reply" | "post_only" | "named" | "open" | "routed" | "untagged" | "default" | "followup";
 
 /** What posting a message did. */
 export interface ThreadPosted {
@@ -2428,7 +2524,7 @@ export interface SurfaceAudience {
   members?: string[];
 }
 
-/** What one message posted to a chat surface's root session did. */
+/** What one message posted to a session did, as a chat surface's root session or the console posts it. */
 export interface SessionPosted {
   message: SessionPostedMessage;
   /** The runs it started, in the root or in the child of the agent it named. */
@@ -3241,6 +3337,27 @@ key. A settings write keeps them as they are; they change through
   setup_by?: string;
   eval_limits?: EvaluationLimits;
   prompts?: PromptLayers;
+  router: RouterSettings;
+}
+
+/** The model that asks the workspace's agents whether to take a message
+that names none, and reads what a message posted while agents work
+does to that work. Off by default: then no agent takes a message on
+its own and every follow-up queues. On, it runs on a provider the
+deployment declares or the workspace set up and left on, with that
+provider's key, which is never part of the settings. Each question
+is one short, low-effort call about one of the best few agents
+search finds, counted in usage and held to the spend and token
+limits. Always returned. A settings write keeps it as it is; it
+changes through `PUT /api/settings/router`, which takes
+`clients:write`.
+ */
+export interface RouterSettings {
+  enabled: boolean;
+  /** A provider from `GET /api/model-providers`. Required when enabled. */
+  provider: string;
+  /** One of the provider's models, such as a small, fast one. Required when enabled. */
+  model: string;
 }
 
 /** The caller's interaction accent. Existing saved choices remain supported. workspace is the workspace's branded accent, red when its branding sets none. */
@@ -6083,7 +6200,7 @@ export interface SessionInput {
   listen?: boolean;
   /** The id of a ready image from GET /api/sessions/options. "" and "default" are the deployment's own. Refused with surface. */
   image?: string;
-  /** Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. Refused with surface. */
+  /** Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. "owner/name@ref" pins a branch, tag or full commit SHA instead of the default branch's head; a pull request's ref is refused. Each is checked out read only into a run's sandbox. Refused with surface. */
   repos?: string[];
   /** Start the session with a command in place of a message to its agent: the text is `!` and the command, run in the new session's sandbox as for SessionPostInput.command. The session's first message is the command and how it came out, and no run starts. Refused with surface, act_as, post_only, listen, parent, source_alert and uploads, and where GET /api/sessions/options does not say `terminal` (409, and no session is made). */
   command?: boolean;
@@ -6325,6 +6442,7 @@ export interface AgentSession {
   next?: string;
   cursor: string;
   summary?: string;
+  who_answers?: WhoAnswers;
 }
 
 export interface EvalTrace {
@@ -6709,6 +6827,11 @@ export interface ThreadForkContextItem {
   at: string;
 }
 
+export interface ThreadMessageWhoAnswers {
+  from: WhoAnswersMode;
+  to: WhoAnswersMode;
+}
+
 export interface SessionPostedMessage {
   id: string;
   text: string;
@@ -6826,6 +6949,10 @@ export interface LinkSessionBody {
 
 export interface InviteSessionPersonBody {
   person: string;
+}
+
+export interface HandOffSessionBody {
+  agent: string;
 }
 
 export interface StopSessionBody {
@@ -7115,6 +7242,10 @@ export interface PublishThreadSummaryBody {
   channel?: string;
   summary: string;
   placement_token: string;
+}
+
+export interface SetWhoAnswersBody {
+  mode: "" | "agent" | "decide" | "named";
 }
 
 export interface SetApprovalModeBody {

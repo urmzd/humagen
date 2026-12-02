@@ -108,6 +108,10 @@ type seat struct {
 	// commenter posts the note that tells a GitHub user how to link their
 	// account (link_prompts.go). Nil for a surface without.
 	commenter commenter
+	// repos reads one repository through a token limited to it, for a
+	// session's checkout (repo_checkout.go). Nil for a client that is no
+	// GitHub App.
+	repos repoReader
 	// guard holds the client's writes to its surface to the egress policy
 	// (egress_guard.go). Nil for a Connection, and for a client whose API
 	// the embedding program supplied: their calls are not the platform's.

@@ -1078,8 +1078,12 @@ func (s *Store) update(tenantName, id string, version int, at time.Time, fn func
 			return fmt.Errorf("%w: archive and deletion are changed on their own", ErrInvalid)
 		case !sameApproval(next.Approval, cur.Approval):
 			return fmt.Errorf("%w: the approval mode is changed on its own", ErrInvalid)
-		case next.Moves != cur.Moves:
-			return fmt.Errorf("%w: placement history is server managed", ErrInvalid)
+		case next.Moves != cur.Moves || next.Handoffs != cur.Handoffs:
+			return fmt.Errorf("%w: placement and handoff history are server managed", ErrInvalid)
+		case next.WhoAnswers != cur.WhoAnswers:
+			return fmt.Errorf("%w: who answers is changed on its own", ErrInvalid)
+		case next.Session != nil && (next.Default != cur.Default || !slices.Equal(next.Agents, cur.Agents) || next.Mode != cur.Mode):
+			return fmt.Errorf("%w: a session's agent changes by handing the session off", ErrInvalid)
 		case next.ID != cur.ID || !sameSurface(next.Surface, cur.Surface) || next.Announcement != cur.Announcement || !sameFork(next.Fork, cur.Fork) || !sameImport(next.Import, cur.Import):
 			return fmt.Errorf("%w: a thread stays where it was started", ErrInvalid)
 		case moves && (!moving || cur.Visibility != Private || next.Visibility != Private || cur.Surface != nil || cur.Announcement != ""):

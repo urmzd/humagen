@@ -580,6 +580,13 @@ export interface JoinDecision {
  * Workspace settings. Who answers a message that tags no agent is not one of
  * them: it is the workspace's default, on the root's agents.
  */
+/** Who asks agents to join a message naming none. */
+export interface RouterSettings {
+  enabled: boolean;
+  provider: string;
+  model: string;
+}
+
 export interface Settings {
   history: "recent" | "none";
   history_limit: number;
@@ -591,6 +598,7 @@ export interface Settings {
   model_policies?: ModelPolicy[];
   /** The model providers the workspace's administrators set up, with no key. */
   model_providers?: ModelProvider[];
+  router: RouterSettings;
   /** Set once by the server when an admin first saves settings. */
   setup_at?: string;
   setup_by?: string;
@@ -1389,7 +1397,7 @@ export const api = {
       `/api/join?${new URLSearchParams(project ? { q, project } : { q })}`,
     ).then((r) => r.decisions),
   settings: () => call<Settings>("GET", "/api/settings"),
-  saveSettings: (s: Settings) => call<Settings>("PUT", "/api/settings", s),
+  saveSettings: (s: Omit<Settings, "router">) => call<Settings>("PUT", "/api/settings", s),
   history: (name: string) =>
     call<{ revisions: Revision[] }>("GET", `/api/agents/${encodeURIComponent(name)}/history`).then(
       (r) => r.revisions,
@@ -2262,6 +2270,9 @@ export interface ThreadMessage {
   attachments?: { name?: string; alt?: string; media_type: string; unread?: string }[];
   /** A command its author ran in the session's sandbox ("!" and the command), and how it came out. */
   command?: ThreadCommand;
+  handoff?: { from: string; to: string };
+  who_answers?: { from: string; to: string };
+  unanswered?: string;
   at: string;
 }
 
@@ -2441,6 +2452,7 @@ export interface ThreadPage {
   answers: ThreadAnswers;
   /** Existing agent sessions offered by the canonical mention chooser. */
   sessionAgents?: string[];
+  whoAnswers?: AgentSession["who_answers"];
 }
 
 export type ThreadRule =
@@ -2448,6 +2460,8 @@ export type ThreadRule =
   | "people"
   | "reply"
   | "post_only"
+  | "named"
+  | "open"
   | "routed"
   | "untagged"
   | "default"
