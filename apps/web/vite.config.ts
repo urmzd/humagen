@@ -3,8 +3,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { defineConfig, type Plugin, type Rollup } from "vite";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
+import { MarkIntro } from "../../packages/web/src/MarkIntro.tsx";
+import { bootMarkup } from "./src/boot.ts";
 import { apiTarget } from "./src/legacy.ts";
 import { offlinePage } from "./src/offlinePage.ts";
 import { type BuiltScript, precacheList, shellFiles, shellPreloads } from "./src/swPolicy.ts";
@@ -110,8 +114,28 @@ function shellPreload(): Plugin {
   };
 }
 
+/**
+ * Humagen's mark at the first paint (src/boot.ts): the landing alone, which
+ * reads well however soon the console takes over, written into index.html
+ * as markup and a stylesheet before any script has run.
+ */
+function bootMark(): Plugin {
+  const marker = "<!--humagen-boot-->";
+  return {
+    name: "humagen-boot-mark",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        if (!html.includes(marker)) return html;
+        const mark = renderToStaticMarkup(createElement(MarkIntro, { landing: true }));
+        return html.replace(marker, () => bootMarkup(mark, defaultCopy.app.loading));
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serviceWorker(), shellPreload()],
+  plugins: [react(), tailwindcss(), serviceWorker(), bootMark(), shellPreload()],
   resolve: {
     // Shared workspace packages use the console's React instance.
     dedupe: ["react", "react-dom"],

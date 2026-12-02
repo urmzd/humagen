@@ -24,6 +24,7 @@ import {
   type ThreadSummary,
   type Settings as Workspace,
 } from "./api.ts";
+import { dismissBoot } from "./boot.ts";
 import { accentAttribute, agentShown, brandCopy, servedBranding } from "./branding.ts";
 import { Chat } from "./Chat.tsx";
 import { CONNECT_PERMISSION } from "./connections.ts";
@@ -71,6 +72,7 @@ import {
   Schedules,
   Settings,
   SettingsFrame,
+  SignedOut,
   SkillsLibrary,
   Splash,
   Storage,
@@ -95,6 +97,7 @@ import { DrawerButton, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { DRAWER_BELOW, SIDEBAR_KEY, sidebarStartsOpen } from "./sidebarState.ts";
 import { syncThemeColor } from "./standalone.ts";
+import { TitleCard } from "./TitleCard.tsx";
 import { arrive, FIRST_HOLD_MS, settled } from "./transition.ts";
 import {
   type AgentProfile,
@@ -118,7 +121,8 @@ drawAgentLooks();
 
 type Session =
   | { state: "loading" }
-  | { state: "signed-out" }
+  // branding is the workspace's, when the person was signed in to one.
+  | { state: "signed-out"; branding?: Branding; problem?: string }
   | { state: "error"; message: string }
   | { state: "ready"; me: Me; branding: Branding };
 
@@ -127,7 +131,14 @@ function signInUrl(): string {
   return signInAddress(window.location);
 }
 
-export function App({ preloaded = null }: { preloaded?: Branding | null } = {}) {
+export function App({
+  preloaded = null,
+  problem,
+}: {
+  preloaded?: Branding | null;
+  /** Why the last sign-in did not finish (signInProblem.ts): shown on the sign-in card. */
+  problem?: string;
+} = {}) {
   const [session, setSession] = useState<Session>({ state: "loading" });
 
   useEffect(() => {
@@ -163,36 +174,57 @@ export function App({ preloaded = null }: { preloaded?: Branding | null } = {}) 
         if (e instanceof ApiError && e.status === 401) {
           // Arriving signed out goes straight to sign-in. Signing out, below,
           // does not, or a provider that remembers the person would sign them
-          // straight back in.
+          // straight back in. Nor does coming back from a sign-in that did
+          // not finish: another would end the same way, so the card says why.
+          if (problem) {
+            setSession({ state: "signed-out", problem });
+            return;
+          }
           window.location.assign(signInUrl());
           return;
         }
-        setSession({
-          state: "error",
-          message: "The platform is not reachable. Is the server running?",
-        });
+        setSession({ state: "error", message: defaultCopy.splash.unreachable });
       });
-  }, [preloaded]);
+  }, [preloaded, problem]);
+
+  // Humagen's mark from the first paint (boot.ts) stays until there is a
+  // screen to show. The title cards take it away themselves once their code
+  // has loaded, so no empty frame shows between the two.
+  const titleCard =
+    session.state === "signed-out" ||
+    (session.state === "ready" &&
+      session.me.permissions.length === 0 &&
+      session.me.principal.kind === "user");
+  useEffect(() => {
+    if (session.state !== "loading" && !titleCard) dismissBoot(document);
+  }, [session.state, titleCard]);
 
   if (session.state === "loading") return <ShellLoading />;
-  if (session.state === "error") return <Centered>{session.message}</Centered>;
-  if (session.state === "signed-out") {
+  if (session.state === "error") {
     return (
-      <Centered>
-        <h1 className="text-aui-lg font-medium text-aui-fg">{servedBranding().name}</h1>
-        <p className="text-aui-sm text-aui-muted">You are signed out.</p>
-        <a className={primary} href={signInUrl()}>
-          Sign In
-        </a>
-      </Centered>
+      <TitleCard branding={preloaded ?? servedBranding()} line={session.message}>
+        <button type="button" className={primary} onClick={() => window.location.reload()}>
+          {defaultCopy.splash.tryAgain}
+        </button>
+      </TitleCard>
     );
   }
+  if (session.state === "signed-out") {
+    return (
+      <SignedOut
+        branding={session.branding ?? servedBranding()}
+        signIn={signInUrl()}
+        line={session.problem}
+      />
+    );
+  }
+  const branding = session.branding;
   const signedOut = () => {
     configureAgentHues(undefined);
-    setSession({ state: "signed-out" });
+    setSession({ state: "signed-out", branding });
   };
   // Signed in, and no rule grants a role: there is no console to show.
-  if (session.me.permissions.length === 0 && session.me.principal.kind === "user")
+  if (titleCard)
     return (
       <Splash
         me={session.me}
@@ -223,14 +255,6 @@ function ShellLoading() {
       />
       <main aria-hidden className="humagen-content flex min-h-0 min-w-0 flex-1 flex-col" />
     </div>
-  );
-}
-
-function Centered({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-aui-sm text-aui-muted">
-      {children}
-    </main>
   );
 }
 

@@ -24,9 +24,11 @@ import (
 // not a person: it presents the token MintMachine made for it.
 type proxyAuth struct {
 	// name is the proxy as people know it, and hint what a person refused
-	// is told to do.
+	// is told to do. reason names the refusal to the console, which shows a
+	// browser its own line for it (signInProblem).
 	name   string
 	hint   string
+	reason string
 	tenant string
 	host   string
 	policy *auth.Policy
@@ -280,7 +282,7 @@ func loopbackHost(hostport string) bool {
 // proxyLogin has nothing to start: the proxy already signed the person in.
 func (a *Authn) proxyLogin(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.Authenticate(r); err != nil {
-		http.Error(w, a.proxy.hint, http.StatusUnauthorized)
+		a.signInProblem(w, r, r.URL.Query().Get("return_to"), a.proxy.reason, a.proxy.hint, http.StatusUnauthorized)
 		return
 	}
 	http.Redirect(w, r, safeReturn(r.URL.Query().Get("return_to")), http.StatusFound)

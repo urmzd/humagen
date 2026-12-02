@@ -379,10 +379,19 @@ func (s *Set) darkIcons() bool {
 	return false
 }
 
+// bootPlain hides Humagen's mark on the page the console shows before its
+// script has run (apps/web/src/boot.ts), for a deployment with a logo of its
+// own: the page stays empty until the console draws its own logo.
+const bootPlain = `<style id="humagen-boot-plain">#boot .mark-intro{visibility:hidden}</style>`
+
 // Page is the console's index.html with the deployment's branding: its
 // name in the title and the installed app's, its theme color, and its
-// stylesheet after the console's own.
+// stylesheet after the console's own. A deployment with a logo of its own
+// does not show Humagen's mark while the console loads.
 func (s *Set) Page(index []byte) []byte {
+	if s.System.Logo != nil {
+		index = []byte(strings.Replace(string(index), "</head>", bootPlain+"</head>", 1))
+	}
 	if s.plain() {
 		return index
 	}

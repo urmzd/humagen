@@ -96,6 +96,7 @@ func NewIAPAuthn(ctx context.Context, c IAPConfig) (*Authn, error) {
 	p.ready = keys.ready
 	p.name = "IAP"
 	p.hint = "open Humagen at its public URL, where Google Cloud Identity-Aware Proxy signs you in"
+	p.reason = "iap"
 	p.policy = c.Policy
 	p.person = func(r *http.Request) (auth.Principal, error) {
 		a, err := verifyIAP(r, keys, c)

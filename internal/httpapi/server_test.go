@@ -505,6 +505,40 @@ func TestCrossOriginWritesAreRefused(t *testing.T) {
 	}
 }
 
+func TestASignInThatDidNotFinishShowsWhyOnTheConsole(t *testing.T) {
+	ask := func(a *Authn, method, accept, returnTo string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/auth/callback", nil)
+		if accept != "" {
+			r.Header.Set("Accept", accept)
+		}
+		w := httptest.NewRecorder()
+		a.signInProblem(w, r, returnTo, "expired", "sign-in expired, start again", http.StatusBadRequest)
+		return w
+	}
+	page := "text/html,application/xhtml+xml,*/*;q=0.8"
+
+	// A browser goes back to the page it was on, and the console says why.
+	w := ask(&Authn{console: true}, http.MethodGet, page, "/runs?tab=open")
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/runs?signin=expired&tab=open" {
+		t.Fatalf("browser = %d to %q", w.Code, w.Header().Get("Location"))
+	}
+	// Only to a page of this site.
+	if w := ask(&Authn{console: true}, http.MethodGet, page, "//evil.test/x"); w.Header().Get("Location") != "/?signin=expired" {
+		t.Fatalf("an outside return went to %q", w.Header().Get("Location"))
+	}
+	// A caller that is not a browser, or a server with no console, reads the reason.
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"no console":  ask(&Authn{}, http.MethodGet, page, "/"),
+		"not a page":  ask(&Authn{console: true}, http.MethodGet, "application/json", "/"),
+		"no accept":   ask(&Authn{console: true}, http.MethodGet, "", "/"),
+		"not a fetch": ask(&Authn{console: true}, http.MethodPost, page, "/"),
+	} {
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "sign-in expired") {
+			t.Errorf("%s = %d %q", name, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestSafeReturn(t *testing.T) {
 	for in, want := range map[string]string{
 		"/runs":             "/runs",

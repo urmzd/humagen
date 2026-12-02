@@ -101,6 +101,11 @@ func (s *Server) Handler() http.Handler {
 // no sign-in to check machines with. The machine listener serves a route only
 // when the pattern this mux picks for the request is one the Slack app calls.
 func (s *Server) Handlers() (public, machine http.Handler) {
+	// A browser's sign-in problem is shown on the console's own card when
+	// there is a console to show it.
+	if s.Authn != nil {
+		s.Authn.console = s.WebDir != ""
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /readyz", s.readyz)

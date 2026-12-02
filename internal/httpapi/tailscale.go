@@ -16,6 +16,7 @@ func NewTailscaleAuthn(addr, publicURL, tenant string, policy *auth.Policy) (*Au
 	}
 	p.name = "Tailscale"
 	p.hint = "open Humagen through its Tailscale Serve URL from a user-owned tailnet device"
+	p.reason = "tailnet"
 	p.policy = policy
 	p.person = func(r *http.Request) (auth.Principal, error) {
 		login, err := identityHeader(r, "Tailscale-User-Login")

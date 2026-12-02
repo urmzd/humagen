@@ -43,6 +43,28 @@ func TestNothingSetIsHumagen(t *testing.T) {
 	}
 }
 
+func TestALogoOfItsOwnHidesHumagensMarkWhileTheConsoleLoads(t *testing.T) {
+	built := `<html><head><title>Humagen</title></head><body><div id="root"></div><div id="boot"></div></body></html>`
+	var cfg spec.Config
+	cfg.System.Spec.Branding.Logo = &spec.Logo{Path: write(t, filepath.Join(t.TempDir(), "logo.svg"), logo)}
+	s, err := Load(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(s.Page([]byte(built)))
+	if strings.Count(page, `<style id="humagen-boot-plain">`) != 1 || !strings.Contains(page, "</style></head>") {
+		t.Fatalf("a deployment's own logo still shows Humagen's mark while the console loads:\n%s", page)
+	}
+
+	plain, err := Load(spec.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := string(plain.Page([]byte(built))); strings.Contains(page, "humagen-boot-plain") {
+		t.Fatalf("Humagen's own deployment hides its mark:\n%s", page)
+	}
+}
+
 func TestTheDisplayNameNamesTheProduct(t *testing.T) {
 	var cfg spec.Config
 	cfg.System.Metadata.DisplayName = "Acme"

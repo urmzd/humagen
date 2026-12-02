@@ -3,8 +3,12 @@ import { test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Me } from "./api.ts";
+import { MarkIntro } from "@humagen/web/MarkIntro";
+import { bootMarkup } from "./boot.ts";
 import { brandCopy, servedBranding } from "./branding.ts";
-import { Splash } from "./Splash.tsx";
+import { signInProblemLine } from "./signInProblem.ts";
+import { SignedOut, Splash } from "./Splash.tsx";
+import { TitleCard } from "./TitleCard.tsx";
 
 const nell = {
   principal: { subject: "mock-nobody", tenant: "default", kind: "user", name: "Nell Nobody" },
@@ -161,4 +165,77 @@ test("a person with no name is named by their address, then by their subject", (
     );
   assert.match(by({ email: "nell@example.test" }), /Signed in as nell@example\.test\./);
   assert.match(by({}), /Signed in as mock-nobody\./);
+});
+
+/** The classes of the first element that carries cls, in a card's markup. */
+const classesOf = (html: string, cls: string) =>
+  html.match(new RegExp(`class="([^"]*\\b${cls}\\b[^"]*)"`))?.[1] ?? "";
+
+test("signed out, the card says so and the way back in is there from the start", () => {
+  const html = renderToStaticMarkup(
+    <SignedOut branding={servedBranding("Humagen")} signIn="/auth/login?return_to=%2F" />,
+  );
+  assert.match(html, /<h1[^>]*>Humagen<\/h1>/);
+  assert.ok(text(html).includes(defaultCopy.splash.signedOut));
+  assert.match(html, /<a [^>]*href="\/auth\/login\?return_to=%2F"[^>]*>Sign In<\/a>/);
+  // The mark lands alone, and the foot does not wait for the card to settle.
+  assert.match(html, /class="mark-intro mark-intro-landing /);
+  assert.doesNotMatch(classesOf(html, "bottom-8"), /splash-foot/);
+});
+
+test("a sign-in that did not finish says why on the same card", () => {
+  const line = signInProblemLine("expired");
+  assert.equal(line, defaultCopy.splash.problems.expired);
+  assert.equal(signInProblemLine("<script>"), defaultCopy.splash.problems.unknown);
+  assert.equal(signInProblemLine("toString"), defaultCopy.splash.problems.unknown);
+  const html = renderToStaticMarkup(
+    <SignedOut branding={servedBranding("Humagen")} signIn="/auth/login" line={line} />,
+  );
+  assert.ok(text(html).includes(line));
+  assert.ok(!text(html).includes(defaultCopy.splash.signedOut));
+});
+
+test("every title card stands on one centre line, at one size and one spacing", () => {
+  const cards = {
+    splash: renderToStaticMarkup(
+      <Splash me={nell} branding={servedBranding("Humagen")} onSignOut={noop} />,
+    ),
+    signedOut: renderToStaticMarkup(
+      <SignedOut branding={servedBranding("Humagen")} signIn="/auth/login" />,
+    ),
+    unreachable: renderToStaticMarkup(
+      <TitleCard branding={servedBranding("Humagen")} line={defaultCopy.splash.unreachable}>
+        <button type="button">{defaultCopy.splash.tryAgain}</button>
+      </TitleCard>,
+    ),
+  };
+  const shape = (html: string) => ({
+    page: html.match(/<main class="([^"]*)" style="([^"]*)"/)?.slice(1),
+    name: classesOf(html, "text-\\[calc").replace(/\bsplash-name\b/, "").trim(),
+    line: html
+      .match(/<p class="([^"]*)"/)?.[1]
+      ?.replace(/\bsplash-soon\b/, "")
+      .trim(),
+    foot: classesOf(html, "bottom-8").replace(/\bsplash-foot\b/, "").trim(),
+  });
+  const want = shape(cards.splash);
+  assert.ok(want.page && want.name && want.line && want.foot, JSON.stringify(want));
+  for (const [name, html] of Object.entries(cards)) {
+    assert.deepEqual(shape(html), want, `${name} is laid out unlike the splash`);
+  }
+  // Still, the mark is drawn at the size the intro lands at.
+  assert.match(cards.unreachable, /size-\[var\(--splash-mark\)\][^"]*\[&amp;&gt;svg\]:size-full/);
+  assert.doesNotMatch(cards.unreachable, /<style>/, "the still card carries motion");
+});
+
+test("the first paint is the landing mark at the splash's size, said as loading", () => {
+  const mark = renderToStaticMarkup(<MarkIntro landing />);
+  const html = bootMarkup(mark, "Loading <now>");
+  assert.match(html, /^<div id="boot" role="status"><style>/);
+  assert.match(html, /--mark-intro-size:clamp\(6rem, 4rem \+ 6vw, 8\.5rem\)/);
+  assert.match(html, /<span class="boot-said">Loading &lt;now&gt;<\/span>/);
+  assert.ok(html.includes(mark));
+  assert.doesNotMatch(html, /<script/i, "the console allows no inline script");
+  // A person who asked for less motion sees the overlay go at once.
+  assert.match(html, /@media \(prefers-reduced-motion: reduce\)\{#boot\{transition:none\}\}/);
 });
