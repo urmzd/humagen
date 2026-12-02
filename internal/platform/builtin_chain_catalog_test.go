@@ -10,7 +10,7 @@ import (
 // Every model the built-in chain names is declared in saige's catalog, with
 // a context window, an output cap and a rate card, and none is superseded.
 func TestBuiltinChainModelsAreKnownAndPriced(t *testing.T) {
-	want := []string{"anthropic/claude-sonnet-5-5", "openai/gpt-6.2-sol", "google/gemini-3.8-flash"}
+	want := []string{"anthropic/claude-sonnet-5-5", "openai/gpt-6.2-sol", "google/gemini-4-hydrogen"}
 	if len(BuiltinChain) != len(want) {
 		t.Fatalf("chain has %d models, want %d", len(BuiltinChain), len(want))
 	}
@@ -27,6 +27,12 @@ func TestBuiltinChainModelsAreKnownAndPriced(t *testing.T) {
 		}
 		if caps.Pricing.InputPerMTok <= 0 || caps.Pricing.OutputPerMTok <= 0 {
 			t.Errorf("%s/%s is unpriced: %+v", ref.Provider, ref.Model, caps.Pricing)
+		}
+		if ref.Provider == "google" {
+			o, ok := catalog.LookupOffering("google-vertex", saigetypes.ProviderName(ref.Provider), ref.Model)
+			if !ok || o.ID == "" {
+				t.Errorf("%s/%s has no Vertex AI offering", ref.Provider, ref.Model)
+			}
 		}
 		if next, ok := catalog.Successor(saigetypes.ProviderName(ref.Provider), ref.Model); ok {
 			t.Errorf("%s/%s is superseded by %s", ref.Provider, ref.Model, next)

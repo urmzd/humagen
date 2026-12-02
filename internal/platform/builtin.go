@@ -171,7 +171,7 @@ func IsBuiltin(name string) bool {
 var BuiltinChain = []wire.ModelRef{
 	{Provider: KindAnthropic, Model: "claude-sonnet-5-5"},
 	{Provider: KindOpenAI, Model: "gpt-6.2-sol"},
-	{Provider: KindGoogle, Model: "gemini-3.8-flash"},
+	{Provider: KindGoogle, Model: "gemini-4-hydrogen"},
 }
 
 // builtinSpecs are the platform's agents, each on BuiltinChain, or on the

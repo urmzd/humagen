@@ -44,7 +44,7 @@ export const providerCatalog: ProviderInfo[] = [
   {
     id: "google",
     name: "Google",
-    models: [{ id: "gemini-3.8-flash", name: "Gemini 3.8 Flash" }],
+    models: [{ id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }],
   },
 ];
 

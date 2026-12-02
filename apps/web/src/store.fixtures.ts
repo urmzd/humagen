@@ -10,7 +10,7 @@ const chain = {
   model: "claude-sonnet-5-5",
   fallbacks: [
     { provider: "openai", model: "gpt-6.2-sol" },
-    { provider: "google", model: "gemini-3.8-flash" },
+    { provider: "google", model: "gemini-4-hydrogen" },
   ],
 };
 
