@@ -71,6 +71,9 @@ type SystemTool struct {
 	// client deciding whether to ask its person first. Parallel reports
 	// that calls may run side by side.
 	ReadOnly, Destructive, Idempotent, Parallel bool
+	// Group is the grant a tool of a group came through (mcp:<provider>,
+	// person_tools), "" for a registry tool.
+	Group string
 	// ActsForPerson reports that a call runs with the credential of the
 	// person the run acts for.
 	ActsForPerson bool

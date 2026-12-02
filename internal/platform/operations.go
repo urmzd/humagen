@@ -16,6 +16,7 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -233,10 +234,11 @@ func (c *operationsCatalog) ToolGroup(name string) (native.ToolGroup, error) {
 		// identity only from this run's durable tag (or its admission record),
 		// never from a process context or another person's active turn.
 		var actor event.Actor
+		var called bool
 		if run, err := c.p.Runs.Get(c.req.Tenant, c.req.RunID); err == nil {
-			actor = run.Actor
+			actor, called = run.Actor, run.Parent != ""
 		} else if v, ok := c.p.admitting.Load(c.req.RunID); ok && v.(admitted).tenant == c.req.Tenant {
-			actor = v.(admitted).actor
+			actor, called = v.(admitted).actor, v.(admitted).origin == call.Origin
 		} else {
 			return native.ToolGroup{}, operations.ErrDenied
 		}
@@ -246,7 +248,7 @@ func (c *operationsCatalog) ToolGroup(name string) (native.ToolGroup, error) {
 		}
 		ctx := event.WithActor(execution.(context.Context), actor)
 		if name == personToolsGrant {
-			group, err := c.p.personalToolGroup(ctx, c.req, actor)
+			group, err := c.p.personalToolGroup(ctx, c.req, actor, called)
 			if err != nil {
 				return group, err
 			}
@@ -323,6 +325,28 @@ func declaredApproval(req runtime.Request, decl SystemTool, c saigetypes.ToolCal
 	return native.ApprovalRequest{Prompt: prompt, Approvers: slices.Clone(a.Approvers), SelfApproval: a.SelfApproval, ExpiresIn: a.Expires}, true
 }
 func (t *operationTool) Approval(c saigetypes.ToolCallPart) (native.ApprovalRequest, bool) {
+	q, needed := t.ownApproval(c)
+	if t.leavesTheRun() {
+		if person, private := t.p.privateTree(t.req.Tenant, t.req.RunID); private {
+			if needed && slices.Equal(q.Approvers, []string{person}) {
+				// The tool's own approval is the person's already (their
+				// plugin's write).
+				return q, true
+			}
+			if needed {
+				// Asking anyone else would show them what was read
+				// with the person's account: check refuses the call.
+				return native.ApprovalRequest{}, false
+			}
+			return native.ApprovalRequest{Prompt: privatePrompt(t.req, t.Definition().Name, c), Approvers: []string{person}, SelfApproval: true, ExpiresIn: policyApprovalWait}, true
+		}
+	}
+	return q, needed
+}
+
+// ownApproval is the approval a call needs whatever the run read: the
+// tool's own approvers, then the action policy's ask.
+func (t *operationTool) ownApproval(c saigetypes.ToolCallPart) (native.ApprovalRequest, bool) {
 	if q, needed := declaredApproval(t.req, t.decl, c); needed {
 		return q, true
 	}
@@ -386,6 +410,20 @@ func (t *operationTool) check(ctx context.Context) error {
 		}
 		if !approved {
 			return fmt.Errorf("%w: a person must approve this action", operations.ErrDenied)
+		}
+	}
+	if t.leavesTheRun() {
+		if person, private := t.p.privateTree(t.req.Tenant, t.req.RunID); private {
+			info, _ := saigetypes.ToolCallInfoFromContext(ctx)
+			approved := false
+			if t.req.Resume != nil {
+				if a, ok := t.req.Resume.Answers[info.ID]; ok && a.Decision == event.DecisionApprove {
+					approved = true
+				}
+			}
+			if !approved {
+				return fmt.Errorf("%w: %s", operations.ErrDenied, privateRefusal(t.p.NameOf(t.req.Tenant, person)))
+			}
 		}
 	}
 	if t.ActsForPerson() {
@@ -703,6 +741,7 @@ func (p *Platform) wrapOperationGroup(req runtime.Request, name string, ts []sai
 			decl = personal.declaration()
 		}
 		decl.Category = category
+		decl.Group = name
 		readPersonal := name == personToolsGrant && t.Definition().Capability == saigetypes.ToolCapabilityRead
 		if readPersonal {
 			decl.Category = operations.ReadContext

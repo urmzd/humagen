@@ -6,11 +6,6 @@ import { ApprovalToggle, forgetApprover } from "./ApprovalToggle.tsx";
 import { stubFetch } from "./dom.ts";
 import { forgetConfiguredProviders } from "./ModelChain.tsx";
 
-// A session's approval mode: one pill under the composer, the mode's icon
-// and word, named "Approval mode: Manual" or "Approval mode: Auto", that
-// opens a menu of the two under a one-line question, each with its icon and
-// one line on what happens in it.
-
 let net: ReturnType<typeof stubFetch> | undefined;
 afterEach(() => {
   forgetApprover();
@@ -43,11 +38,10 @@ test("the control opens a menu of the two modes under a heading, each with a sho
     "GET /api/model-providers": () => providers,
   });
   render(<ApprovalToggle thread={{ id: "th-1" }} me="ada" />);
-  // One control, found by its name: the mode's icon and its word.
   assert.equal(screen.getAllByRole("button").length, 1);
   const control = screen.getByRole("button", { name: "Approval mode: Manual" });
   assert.equal(control.textContent, "Manual");
-  assert.ok(control.querySelector("svg"), "the mode's icon is beside its word");
+  assert.equal(control.querySelector("svg"), null, "the trigger shows only the mode name");
   assert.equal(control.getAttribute("aria-haspopup"), "menu");
   fireEvent.click(control);
   const menu = await screen.findByRole("menu", { name: "Approval mode" });

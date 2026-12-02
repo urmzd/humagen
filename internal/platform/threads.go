@@ -1090,6 +1090,13 @@ func (p *Platform) PostMessage(ctx context.Context, who auth.Principal, id strin
 			return Posted{}, err
 		}
 	}
+	// A message only a named agent would answer, that names none, says on
+	// itself that nothing answered it, as Decide decides it.
+	if !in.PostOnly && in.Answers == nil && !in.reply && msg.Followup == nil {
+		if d := threads.Decide(threads.Input{Mentions: msg.Mentions, WhoAnswers: whoAnswersFor(th, clientOf(in.ActAs), msg.Heard)}); d.Rule == threads.RuleNamed {
+			msg.Unanswered = threads.RuleNamed
+		}
+	}
 	if th, err = p.recordOf(who.Tenant, id, p.claimant(person, th.Project)); err != nil {
 		return Posted{}, err
 	}
@@ -1266,7 +1273,7 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 	root := ""
 	if th.Session != nil {
 		tagsOnly = false
-		owner := th.Session.Agent
+		owner := th.Answering()
 		var others, barred []string
 		if !postOnly && !reply {
 			// An answer is limited to what its place's readers may read: an
@@ -1315,7 +1322,7 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 	if len(routed) < 2 {
 		mode = ""
 	}
-	d := threads.Decide(threads.Input{Mentions: m.Mentions, Reply: reply, PostOnly: postOnly, TagsOnly: tagsOnly, Routed: routed, Mode: mode, Default: def, Unavailable: unavailable})
+	d := threads.Decide(threads.Input{Mentions: m.Mentions, Reply: reply, PostOnly: postOnly, TagsOnly: tagsOnly, Routed: routed, Mode: mode, Default: def, Unavailable: unavailable, WhoAnswers: whoAnswersFor(th, via, m.Heard)})
 	out := Posted{Runs: []runs.Run{}, Notified: []string{}, Refused: []threads.Mention{}, Rule: d.Rule, Reason: d.Reason}
 	mentions := d.Mentions
 	// The runs a message starts act for the person who posted it, and for
@@ -1339,6 +1346,11 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 		startCtx := ctx
 		if agent == root && len(mentioned) > 0 {
 			startCtx = withMentioned(ctx, mentioned)
+		}
+		if d.Rule == threads.RuleOpen {
+			// The agents decide; with none taking it, the conversation's
+			// agent answers.
+			startCtx = withDeciding(startCtx, th.Answering())
 		}
 		started, err := p.answerMessage(startCtx, tenant, th, m, via, agent, d.Among, routedBy, actor, answerTagID(th.ID, m.ID, agent), keeps, sees)
 		for _, run := range started {
@@ -1378,7 +1390,7 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 				continue
 			}
 			mn.Run = started[0].ID
-			if th.Session != nil && mn.Name != th.Session.Agent && len(d.Agents) == 1 {
+			if th.Session != nil && mn.Name != th.Answering() && len(d.Agents) == 1 {
 				p.keepPick(tenant, th.ID, m.ID, pickRecord{Pick: Pick{Decision: PickDelegate, Agents: []string{mn.Name}, Reason: "@" + mn.Name + " was mentioned."}, Run: started[0].ID})
 			}
 		}
@@ -1394,6 +1406,17 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 			out.Reason = "No selected agent could answer: " + strings.Join(refused, "; ") + "."
 		case len(refused) > 0:
 			out.Reason = "Not every selected agent could answer: " + strings.Join(refused, "; ") + "."
+		}
+	case d.Rule == threads.RuleOpen:
+		started, err := start(Open)
+		switch {
+		case err != nil:
+			out.Reason = fmt.Sprintf("No agent could answer: %s.", refusalOf(err))
+		case len(started) > 0 && strings.HasPrefix(started[0].Picked, pickedNoRouter):
+			// Said once, where the poster reads what the message did.
+			out.Reason = "No router asks the agents here, so search picked @" + started[0].Agent + "."
+		case len(started) > 0 && started[0].Picked == pickedNoTaker:
+			out.Reason = "No agent took it, so @" + started[0].Agent + " answered."
 		}
 	case d.Default && len(d.Agents) == 1 && d.Agents[0] == Open:
 		if _, err := start(Open); err != nil {
@@ -1565,6 +1588,14 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 	if routed != "" {
 		meta[runs.MetaRouted] = routed
 	}
+	// Whether the session was handed off is read here once: the body below
+	// and admission (Invoke) both follow it, so a run sent its words alone
+	// always carries its agent's transcript.
+	handedOff := th.Session != nil && th.Handoffs > 0
+	invokeCtx := ctx
+	if th.Session != nil {
+		invokeCtx = withHandedOff(ctx, handedOff)
+	}
 	skills := p.skillsOfMessage(tenant, th, m, via, actor.User)
 	pinSkills(meta, skills)
 	type answer struct{ agent, tag, picked string }
@@ -1577,7 +1608,13 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 		keep := func(a string) bool {
 			return (len(among) == 0 || slices.Contains(among, a)) && (sees == nil || sees(a)) && p.mayRoute(tenant, th, via, a) == nil
 		}
-		landed, err := p.land(ctx, tenant, th.Project, pickText(m.Text, skills), keep)
+		var landed []Answerer
+		var err error
+		if fallback, deciding := decidingOf(ctx); deciding {
+			landed, err = p.decideAmong(ctx, tenant, th.Project, pickText(m.Text, skills), keep, fallback)
+		} else {
+			landed, err = p.land(ctx, tenant, th.Project, pickText(m.Text, skills), keep)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1613,7 +1650,9 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 		return err == nil && len(bound) == 0
 	})
 	bodyFor := func(agent string) string {
-		if cfg.History == HistoryRecent && (th.Session == nil || th.Session.Agent != agent || adoptedFirst()) {
+		// A session once handed off is sent the room by whichever agent
+		// answers it: none of them carries the whole conversation.
+		if cfg.History == HistoryRecent && (th.Session == nil || th.Session.Agent != agent || handedOff || adoptedFirst()) {
 			return room()
 		}
 		// The room's transcript carries the commands run before the
@@ -1662,7 +1701,7 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 			mt = maps.Clone(mt)
 			mt[runs.MetaClient] = via
 		}
-		run, err := p.Invoke(ctx, wire.NewEvent(wire.Raise{
+		run, err := p.Invoke(invokeCtx, wire.NewEvent(wire.Raise{
 			ID: a.tag, Tenant: tenant, Agent: a.agent, Origin: runs.OriginAPI, Channel: surface.channel,
 			Attachments: m.Attachments, Actor: actor, Context: mt,
 			Text: p.turnContext(tenant, th.Project, th.Channel, a.agent, actor.User, text, mt),

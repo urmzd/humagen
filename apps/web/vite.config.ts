@@ -82,7 +82,8 @@ export default defineConfig({
     port: 5173,
     fs: { allow: ["../.."] },
     proxy: {
-      "/api": { target: api, changeOrigin: false },
+      // ws: live voice is a WebSocket under /api.
+      "/api": { target: api, changeOrigin: false, ws: true },
       "/auth": { target: api, changeOrigin: false },
     },
   },

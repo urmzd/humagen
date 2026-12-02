@@ -64,6 +64,8 @@ export type Section = SettingsSection;
 export { Avatar, workspaceSettingsRoute };
 
 /** A plain link's click: in place on a plain click, left to the browser on a modified one. */
+const triageWords = defaultCopy.attention.triage;
+
 const follow = (go: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
@@ -388,6 +390,29 @@ export function Settings({
                         disabled={!canAdmin || !workspace.memory_agent}
                         onCheckedChange={(on) => saveWorkspace({ memory_auto_approve: on })}
                       />
+                    </SettingsFormRow>
+                    <SettingsFormRow
+                      id="workspace-triage-agent"
+                      label={triageWords.setting}
+                      icon={<BellIcon size={18} />}
+                      description={triageWords.settingDescription}
+                    >
+                      <NativeSelect
+                        id="workspace-triage-agent"
+                        aria-describedby="workspace-triage-agent-hint"
+                        value={workspace.triage_agent}
+                        disabled={!canAdmin}
+                        onChange={(event) => saveWorkspace({ triage_agent: event.target.value })}
+                      >
+                        {agentOptions(
+                          agents.map((a) => a.spec.name),
+                          triageWords.none,
+                        ).map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </NativeSelect>
                     </SettingsFormRow>
                   </section>
 

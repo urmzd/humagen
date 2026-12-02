@@ -156,7 +156,11 @@ has not been exercised.
 Each of these is a vendor's own MCP server. A person connects it in Settings,
 Connections, signs in with the vendor, reviews the tools it offers and
 approves the list. An agent then uses them when it is granted `person_tools`
-and the workspace's `tool_servers` ceiling allows the server's host.
+and the workspace's `tool_servers` ceiling allows the server's host. The
+entry agent holds the grant, so a person reaches their plugins by asking it.
+Plugins work only where the person alone reads the conversation: their own
+private conversation in the console, or a direct message with the Slack app.
+An agent another agent called acts for nobody and never uses them.
 
 A person keeps at most 16 servers. Their approved lists, input schemas
 included, are at most 512 KiB together. One Google Workspace server's list

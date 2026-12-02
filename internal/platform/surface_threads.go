@@ -218,8 +218,9 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 			if err := p.mayKeepFor(who, in.ActAs, th, postNeed(post), false); err != nil {
 				return Posted{}, err
 			}
-			// Heard either way; answered only when the agent says it is for it.
-			post.PostOnly = post.PostOnly || !p.callsFor(ctx, who.Tenant, th, c.DefaultAgent, in.Text)
+			// Heard either way; answered only when the agent says it is for it,
+			// and never where only a named agent answers: that asks nobody.
+			post.PostOnly = post.PostOnly || whoAnswersFor(th, c.ID, true) == threads.AnswersNamed || !p.callsFor(ctx, who.Tenant, th, c.DefaultAgent, in.Text)
 		}
 		return p.PostMessage(ctx, who, th.ID, post)
 	}
@@ -267,8 +268,8 @@ func (p *Platform) callsFor(ctx context.Context, tenant string, th threads.Threa
 	if th.Default != "" && th.Default != Open && !slices.Contains(names, th.Default) {
 		names = append(names, th.Default)
 	}
-	if th.Session != nil && th.Session.Agent != "" && !slices.Contains(names, th.Session.Agent) {
-		names = append(names, th.Session.Agent)
+	if th.Session != nil && th.Answering() != "" && !slices.Contains(names, th.Answering()) {
+		names = append(names, th.Answering())
 	}
 	if clientDefault != "" && clientDefault != Open && !slices.Contains(names, clientDefault) {
 		names = append(names, clientDefault)

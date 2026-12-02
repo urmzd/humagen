@@ -273,7 +273,7 @@ func (p *Platform) builderReplaySuiteAllowed(req runtime.Request, suite evals.Su
 			return ErrForbidden
 		}
 		run, err := p.Runs.Get(req.Tenant, c.Trace.Run)
-		if err != nil || run.UsesPrivateContext() || !visible(run) {
+		if err != nil || p.privateRun(run) || !visible(run) {
 			return ErrForbidden
 		}
 		if c.Trace.Retrieval == nil {
@@ -305,7 +305,7 @@ func (p *Platform) builderEvalRunsView(req runtime.Request, name string) ([]eval
 		allowed := true
 		for _, source := range record.Access.Replay {
 			run, err := p.Runs.Get(req.Tenant, source.Run)
-			if err != nil || run.UsesPrivateContext() || !visible(run) {
+			if err != nil || p.privateRun(run) || !visible(run) {
 				allowed = false
 				break
 			}

@@ -33,7 +33,8 @@ Connecting alone grants nothing to an agent. A builder change may explicitly
 include `person_tools`; its card and approval disclose that grant and the same
 eval gate applies. Each initiating person's connection still needs its own
 authorization, approved tool list and current host policy. Leaving it out
-removes the grant. New agents start without it. Package agents such as the writer
+removes the grant. New agents start without it; the entry agent ships with
+it and cannot be changed by the builder. Package agents such as the writer
 remain customizable; the builder and analyst stay protected, and no built-in
 agent can be paused or retired through the builder.
 

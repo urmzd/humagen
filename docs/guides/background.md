@@ -95,6 +95,9 @@ Spans read as `15m`, `2h` or `3d`.
 
 - Every run acts for the person who asked, with their access. A run is refused
   if they can no longer work in the project, and three refusals end the work.
+- A watch's check and a task's run are in a session only the person reads, so
+  an agent granted `person_tools` uses their plugins there. A goal's turns
+  use them only when its conversation is one the person alone reads.
 - Evaluation runs, housekeeping runs and runs that act for nobody cannot start
   background work or send notices.
 - Background work does not start more background work.

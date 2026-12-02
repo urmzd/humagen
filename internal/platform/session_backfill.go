@@ -176,7 +176,7 @@ func (p *Platform) backfillGitHub(ctx context.Context, tenant string, apply bool
 		case !ok:
 			rep.add(BackfillRunLeft, r.ID, "", "no mention on an issue or pull request started it, as an automation or the automatic review starts one")
 			continue
-		case r.UsesPrivateContext():
+		case p.privateRun(r):
 			// Filed with the others who asked there, it would be read by them.
 			rep.add(BackfillRunLeft, r.ID, "", "it used its asker's private context")
 			continue

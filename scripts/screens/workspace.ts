@@ -23,25 +23,20 @@ export function workspaceScreens(call: Call): Screen[] {
       // The bar says only what it is for, on every width.
       assert.equal(await input.getAttribute("placeholder"), defaultCopy.chat.placeholder);
       const suggestions = page.getByRole("list", { name: defaultCopy.chat.suggestions });
-      await suggestions.waitFor();
-      // Analyst, writer and code reviewer; building an agent is /agent-creator.
-      assert.equal(await suggestions.getByRole("button").count(), 3);
-      const beforeTyping = await suggestions.boundingBox();
+      assert.equal(await suggestions.count(), 0);
       await input.fill("Prepare the launch brief.");
-      const afterTyping = await suggestions.boundingBox();
-      assert.ok(beforeTyping && afterTyping, "Starters remain visible while composing");
-      assert.ok(
-        Math.abs(beforeTyping.y - afterTyping.y) < 1 &&
-          Math.abs(beforeTyping.height - afterTyping.height) < 1,
-        "Typing a short draft does not move or collapse the starter suggestions",
-      );
-      // Starters scroll sideways when they overflow; each fits once scrolled to.
+      await page.getByRole("button", { name: defaultCopy.chat.plus, exact: true }).click();
+      await page.getByRole("button", { name: defaultCopy.chat.suggestions, exact: true }).click();
+      await suggestions.waitFor();
+      assert.equal(await suggestions.getByRole("button").count(), 3);
+      assert.equal(await input.inputValue(), "Prepare the launch brief.");
+      // Every starter fits the column, including on a phone.
       for (const choice of await suggestions.getByRole("button").all()) {
         await choice.scrollIntoViewIfNeeded();
         const box = await choice.boundingBox();
         assert.ok(
           box && box.x >= 0 && box.x + box.width <= (page.viewportSize()?.width ?? 0),
-          "Every starter fits the viewport once scrolled to",
+          "Every starter fits the viewport",
         );
       }
     },
@@ -341,14 +336,12 @@ export function workspaceScreens(call: Call): Screen[] {
           const draft = "Keep this message while I choose the right agent.";
           await composer.fill(draft);
           assert.equal(await page.getByRole("region", { name: c.title, exact: true }).count(), 0);
-          // Find an agent sits under Agents in the session settings menu beside +.
+          // Find an agent sits under Agents in the session settings menu under +.
           const menu = page.getByRole("dialog", {
-            name: defaultCopy.chat.setup.label,
+            name: defaultCopy.chat.menu,
             exact: true,
           });
-          await page
-            .getByRole("button", { name: defaultCopy.chat.setup.label, exact: true })
-            .click();
+          await page.getByRole("button", { name: defaultCopy.chat.plus, exact: true }).click();
           await menu.locator('[data-pane-row="agents"]').click();
           await menu.getByRole("button", { name: c.title, exact: true }).click();
           let posts = 0;

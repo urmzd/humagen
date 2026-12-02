@@ -135,7 +135,7 @@ func (p *Platform) ListRootMessages(ctx context.Context, who auth.Principal, lim
 			continue
 		}
 		n := r.sessionNode(th, 0)
-		all = append(all, RootMessage{ID: th.ID, Title: th.Title, Status: n.Status, Agent: th.Session.Agent, Author: n.Author, Parent: th.Session.Parent, Project: th.Project, LatestAt: n.LatestAt, ChildrenCount: n.ChildrenCount, Audience: p.messageAudience(who.Tenant, th.ID)})
+		all = append(all, RootMessage{ID: th.ID, Title: th.Title, Status: n.Status, Agent: th.Answering(), Author: n.Author, Parent: th.Session.Parent, Project: th.Project, LatestAt: n.LatestAt, ChildrenCount: n.ChildrenCount, Audience: p.messageAudience(who.Tenant, th.ID)})
 	}
 	return pageRoots(all, limit, after)
 }
@@ -362,7 +362,7 @@ func (r *treeReader) turns(th threads.Thread) []*treeTurn {
 // standIn heads a session no message is shown in yet: its title, said by
 // whoever started it, else by its agent.
 func (r *treeReader) standIn(th threads.Thread) treeItem {
-	author := SessionAuthor{Kind: "agent", Name: th.Session.Agent}
+	author := SessionAuthor{Kind: "agent", Name: th.Answering()}
 	if th.CreatedBy != "" {
 		author = SessionAuthor{Kind: "person", Name: r.p.shower(r.who.Tenant).name(th.CreatedBy)}
 	}

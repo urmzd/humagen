@@ -30,7 +30,8 @@ type SessionSandbox struct {
 }
 
 // SandboxMount is a directory a run's instance is given: its work directory
-// from the session sandbox, or a memory tree.
+// from the session sandbox, a memory tree, or a repository checked out read
+// only (Kind "repo", Name "owner/name").
 type SandboxMount struct {
 	Dir      string `json:"dir"`
 	Kind     string `json:"kind"`
@@ -51,6 +52,9 @@ type RunSandbox struct {
 	Files     []runs.SandboxFile `json:"files"`
 	More      int                `json:"more,omitempty"`
 	Conflicts []string           `json:"conflicts,omitempty"`
+	// Repos is what became of the session's repositories in this run's
+	// instance: checked out at a commit, or why not (repo_checkout.go).
+	Repos []runs.RepoCheckout `json:"repos,omitempty"`
 }
 
 // ConversationSandboxes is a conversation's session sandbox and the nested
@@ -114,6 +118,12 @@ func (p *Platform) Sandboxes(ctx context.Context, who auth.Principal, id string)
 				rs.Mounts = append(rs.Mounts, SandboxMount{Dir: "/" + m.Dir, Kind: string(m.Tree.Kind), Name: name, ReadOnly: m.ReadOnly})
 			}
 		}
+		for _, c := range r.Repos {
+			if c.Status == runs.RepoCheckedOut && c.Dir != "" {
+				rs.Mounts = append(rs.Mounts, SandboxMount{Dir: c.Dir, Kind: "repo", Name: c.Repo, ReadOnly: true})
+			}
+		}
+		rs.Repos = slices.Clone(r.Repos)
 		if r.Sandbox != nil {
 			rs.Isolated = r.Sandbox.Isolated
 			rs.Files = slices.Clone(r.Sandbox.Files)
