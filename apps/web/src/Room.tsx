@@ -88,7 +88,7 @@ import { openPane } from "./pane.ts";
 import { ConversationActivity, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
 import { useRunStop } from "./RunStop.tsx";
-import { useRunTurn } from "./Runs.tsx";
+import { useOnView, useRunTurn } from "./Runs.tsx";
 import { traceSource } from "./responseSource.ts";
 import { followRoom } from "./roomFollow.ts";
 import {
@@ -731,7 +731,9 @@ function AnswerView({
     onBackgroundChanged,
     agentStop: stop ? { onStop: stop.onStop, pending: !!stop.pending } : undefined,
   });
-  const turn = useRunTurn(run);
+  // An answer's journal is read when the answer comes on view.
+  const { at, seen } = useOnView<HTMLElement>();
+  const turn = useRunTurn(run, seen);
   const answered = useAnswered(run.id);
   // The entry agent answers under the workspace's name; its mark is drawn from that name.
   const name = brandShown(run.agent);
@@ -750,6 +752,7 @@ function AnswerView({
   }, [drawn, run, me, ask]);
   return (
     <article
+      ref={at}
       id={`turn-${run.id}`}
       data-turn-id={run.id}
       className={`flex flex-col gap-2 ${focused ? "rounded-aui outline-2 outline-offset-4 outline-aui-accent" : ""}`}

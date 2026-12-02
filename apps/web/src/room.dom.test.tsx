@@ -15,7 +15,7 @@ import {
   type ThreadPage,
   type ThreadTurn,
 } from "./api.ts";
-import { liveEventSource, stubEventSource, stubFetch } from "./dom.ts";
+import { liveEventSource, stubEventSource, stubFetch, stubOnView } from "./dom.ts";
 import { PlusMenu, SelectionChips } from "./Plus.tsx";
 import { globex, tree } from "./projects.fixtures.ts";
 import { ChannelPage, ChannelsTab, postedLine, ThreadRoom } from "./Room.tsx";
@@ -236,7 +236,12 @@ afterEach(() => {
   cleanup();
   net?.restore();
   net = undefined;
+  view?.restore();
+  view = undefined;
 });
+
+// What says an answer is on view, for a test that reads what an answer reads only then.
+let view: ReturnType<typeof stubOnView> | undefined;
 
 function room(routes: Record<string, (body: unknown) => unknown> = {}, initial: ThreadPage = page) {
   net = stubFetch({
@@ -1879,6 +1884,7 @@ test("retained uploads remain visible on the author's and another reader's messa
 
 test("a run a message in the room answered is read from its journal, so its question shows though turns came after it", async () => {
   const restore = stubEventSource();
+  view = stubOnView();
   try {
     const answeredBy: ThreadTurn = {
       kind: "message",
@@ -3865,6 +3871,7 @@ const owned = (id: string, user: string, more: Record<string, unknown> = {}): Th
 });
 
 test("Retry on a failed call asks its own agent alone, for the person the run acted for, and Connect shows only to them", async () => {
+  view = stubOnView();
   const brief = "Check CI, then ask @releaser to ship it.";
   const initial: ThreadPage = {
     ...page,
@@ -3910,4 +3917,46 @@ test("Retry on a failed call asks its own agent alone, for the person the run ac
   );
   net?.restore();
   net = undefined;
+});
+
+test("an answer's journal is read when the answer comes on view, and not again when it is shown a second time", async () => {
+  const restore = stubEventSource();
+  view = stubOnView(false);
+  try {
+    const journal = failedCall("r-view", "writer", "Draft the renewal note");
+    const withAnswer: ThreadPage = {
+      ...page,
+      turns: [page.turns[0] as ThreadTurn, owned("r-view", "ana")],
+    };
+    const reads = () => net?.seen.filter((r) => r.path === "/api/runs/r-view/events").length ?? 0;
+    room({ "GET /api/runs/r-view/events": () => journal }, withAnswer);
+    const shown = () =>
+      waitFor(() => {
+        const el = document.getElementById("turn-r-view");
+        assert.ok(el, "the answer is drawn");
+        return el;
+      });
+    const answer = await shown();
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(reads(), 0, "an answer that is not on view reads nothing");
+    assert.equal(within(answer).queryByText(/Draft the renewal note/), null);
+    // It comes on view: its journal is read once, and its steps are drawn.
+    view.show(answer);
+    await waitFor(() => assert.equal(reads(), 1));
+    assert.ok(
+      (await within(answer).findAllByText(/writer/i)).length > 0,
+      "the call it made is drawn",
+    );
+    // The room is shown again, as on coming back to the conversation: what was read is kept.
+    cleanup();
+    net?.restore();
+    view.restore();
+    view = stubOnView();
+    room({ "GET /api/runs/r-view/events": () => journal }, withAnswer);
+    await shown();
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(reads(), 0, "an ended run's journal is not read a second time");
+  } finally {
+    restore();
+  }
 });

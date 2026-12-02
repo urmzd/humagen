@@ -1,6 +1,6 @@
 import { endedRunTurn, replay as fold, settled } from "@humagen/adapter";
 import { emptyTurn, reduce, type Turn } from "@humagen/core";
-import { useEffect, useReducer, useRef } from "react";
+import { type RefObject, useEffect, useReducer, useRef, useState } from "react";
 import { adapter, type Run, type RunEvent, turnOf } from "./adapter.ts";
 import { api, subscribe } from "./api.ts";
 import { followSession } from "./sessionStream.ts";
@@ -8,11 +8,6 @@ import { hueOf, isEnded } from "./ui.tsx";
 
 type Action = { type: "seed"; turn: Turn } | { type: "open" } | { type: "event"; event: RunEvent };
 
-/**
- * One run's live turn. It starts from the run record, then the stream takes
- * over: every connect replays the run from its first event, so the turn is
- * rebuilt from empty on each open rather than appended to.
- */
 /** An adapter that colors a call to another agent as that agent. */
 const make = () => adapter({ hue: hueOf, writing: true });
 
@@ -21,7 +16,44 @@ export function replay(run: Run, events: RunEvent[]): Turn | undefined {
   return fold(run, events, { hue: hueOf });
 }
 
-export function useRunTurn(run: Run | undefined): Turn | undefined {
+/**
+ * The turns of ended runs already rebuilt from the journal, by run and when it
+ * last changed. An ended run's journal does not change, so an answer shown
+ * again, in this conversation or on coming back to it, is not read again.
+ */
+const rebuilt = new Map<string, Turn>();
+const MOST_REBUILT = 300;
+
+/**
+ * Whether an element has been on view: once it is, it stays so. Where the
+ * browser cannot say, it is taken to be, so nothing waits for ever.
+ */
+export function useOnView<T extends Element>(): { at: RefObject<T | null>; seen: boolean } {
+  const at = useRef<T>(null);
+  const [seen, setSeen] = useState(typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (seen || !at.current) return;
+    const watch = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        setSeen(true);
+        watch.disconnect();
+      }
+    });
+    watch.observe(at.current);
+    return () => watch.disconnect();
+  }, [seen]);
+  return { at, seen };
+}
+
+/**
+ * One run's live turn. It starts from the run record, then the stream takes
+ * over: every connect replays the run from its first event, so the turn is
+ * rebuilt from empty on each open rather than appended to. `seen` says
+ * the answer is on view (useOnView): an answer that had already ended when
+ * it was drawn reads its journal only then, so opening a long conversation
+ * reads the journals of the answers on screen, not of every answer in it.
+ */
+export function useRunTurn(run: Run | undefined, seen = true): Turn | undefined {
   const [state, dispatch] = useReducer(
     (s: { turn?: Turn; to: ReturnType<typeof adapter>; fresh: boolean }, a: Action) => {
       switch (a.type) {
@@ -45,7 +77,12 @@ export function useRunTurn(run: Run | undefined): Turn | undefined {
   latest.current = run;
   const id = run?.id;
   const agent = run?.agent;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reseed only when the selected run changes, not on every poll of its record
+  // Only an answer that had ended when it was first drawn waits to be seen.
+  // One that ends while it is followed keeps what its stream brought.
+  const first = useRef<{ id?: string; ended: boolean }>({ ended: false });
+  if (first.current.id !== id) first.current = { id, ended: !!run && isEnded(run) };
+  const ready = seen || !first.current.ended;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reseed only when the selected run changes or comes on view, not on every poll of its record
   useEffect(() => {
     if (!run || !id || !agent) return;
     dispatch({ type: "seed", turn: turnOf(run) });
@@ -55,10 +92,17 @@ export function useRunTurn(run: Run | undefined): Turn | undefined {
     // before each one into its first line. Its record stands in until then, and
     // stays if the journal no longer holds the run whole.
     if (isEnded(run)) {
+      const key = `${id}:${run.updated_at}`;
+      const kept = rebuilt.get(key);
+      if (kept) return dispatch({ type: "seed", turn: kept });
+      if (!ready) return;
       let on = true;
       endedRunTurn(run, api.runEvents, { hue: hueOf })
         .then((turn) => {
-          if (on && turn) dispatch({ type: "seed", turn });
+          if (!turn) return;
+          rebuilt.set(key, turn);
+          if (rebuilt.size > MOST_REBUILT) rebuilt.delete(rebuilt.keys().next().value ?? key);
+          if (on) dispatch({ type: "seed", turn });
         })
         .catch(() => {});
       return () => {
@@ -83,7 +127,7 @@ export function useRunTurn(run: Run | undefined): Turn | undefined {
         onEvent: (event) => dispatch({ type: "event", event }),
       },
     );
-  }, [id, agent]);
+  }, [id, agent, ready]);
 
   if (!run || !state.turn) return undefined;
   const recorded = turnOf(run);

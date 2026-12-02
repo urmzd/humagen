@@ -60,6 +60,46 @@ export function underTitle(): string[] {
 }
 
 /**
+ * Installs an IntersectionObserver a test controls. happy-dom's own never
+ * says anything is on view, so what waits to be seen never is. With `all`,
+ * each element is on view as soon as it is watched; without, it is on view
+ * when the test calls `show`, for one element or for every one watched.
+ * Returns `show` and a way to put back whatever was there.
+ */
+export function stubOnView(all = true): { show: (el?: Element) => void; restore: () => void } {
+  const g = globalThis as { IntersectionObserver?: unknown };
+  const real = g.IntersectionObserver;
+  type Told = (entries: { isIntersecting: boolean; target: Element }[]) => void;
+  const watched = new Map<Element, Told>();
+  const show = (el?: Element) => {
+    for (const [target, tell] of [...watched])
+      if (!el || el === target) tell([{ isIntersecting: true, target }]);
+  };
+  g.IntersectionObserver = class {
+    tell: Told;
+    constructor(tell: Told) {
+      this.tell = tell;
+    }
+    observe(el: Element) {
+      watched.set(el, this.tell);
+      if (all) queueMicrotask(() => watched.get(el)?.([{ isIntersecting: true, target: el }]));
+    }
+    unobserve(el: Element) {
+      watched.delete(el);
+    }
+    disconnect() {
+      for (const [el, tell] of [...watched]) if (tell === this.tell) watched.delete(el);
+    }
+  };
+  return {
+    show,
+    restore: () => {
+      g.IntersectionObserver = real;
+    },
+  };
+}
+
+/**
  * Installs an EventSource that never delivers anything, for a page that
  * follows a run's events while a test looks at it. Returns a way to put back
  * whatever was there.
