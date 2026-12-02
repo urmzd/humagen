@@ -135,7 +135,8 @@ export function Inspector({
       {shown.lead && (
         <div className="shrink-0 border-aui-border border-b px-5 py-4">{shown.lead}</div>
       )}
-      {shown.tabs && <div className="shrink-0 px-2">{shown.tabs}</div>}
+      {/* On a phone the tabs keep the 16px side gutter every control keeps. */}
+      {shown.tabs && <div className="shrink-0 px-2 max-sm:px-4">{shown.tabs}</div>}
       {fill ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{shown.children}</div>
       ) : (

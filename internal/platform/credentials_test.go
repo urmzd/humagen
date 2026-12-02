@@ -1186,3 +1186,51 @@ func TestARunCallsThePersonItActsForByName(t *testing.T) {
 		}
 	}
 }
+
+// A session's notes reach every agent answering in it, whoever it acts for,
+// so a turn that acted with a person's own credential is not taught to them,
+// while a turn in a session that reached no credential is.
+func TestWhatAPersonsCredentialReachedIsNotTaughtToASessionsNotes(t *testing.T) {
+	w := newWorld(t, platform.Config{OfflineHooks: true})
+	w.model.mu.Lock()
+	w.model.recall = true
+	w.model.mu.Unlock()
+	ctx := t.Context()
+	if _, err := w.p.Agents.Create(ctx, tenant, wire.AgentSpec{Name: "scribe", Model: "offline", Provider: "offline", SystemPrompt: "x"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.p.SetSettings(ctx, tenant, platform.Settings{MemoryAgent: "scribe", MemoryAutoApprove: true}); err != nil {
+		t.Fatal(err)
+	}
+	w.connect(t, ana, credentials.Input{Ref: "env:HUMAGEN_PERSON_ANA_ISSUES"})
+	start := func(agent, text string) runs.Run {
+		t.Helper()
+		v, err := w.p.StartSession(ctx, ana, platform.SessionInput{Agent: agent, Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range v.Messages {
+			if m.Run != nil {
+				return await(t, w.p, m.Run.ID, runs.Completed)
+			}
+		}
+		t.Fatal("the session started no run")
+		return runs.Run{}
+	}
+	private := start("worker", "Any open bugs?")
+	if private.Answer != found {
+		t.Fatalf("ana's turn answered %q", private.Answer)
+	}
+	plain := start("lead", "Plan the launch")
+	within(t, "a session that reached no credential is taught", func() bool {
+		return len(notesOf(t, w.p.Memory, tenant, memory.ConversationOwner(plain.Thread))) > 0
+	})
+	for _, r := range w.p.Runs.List(tenant, 200) {
+		if r.Origin == runs.OriginSystem && r.TagID == "sys-conversation-memory-"+private.ID {
+			t.Fatal("the memory agent was asked about a turn that used ana's credential")
+		}
+	}
+	if got := notesOf(t, w.p.Memory, tenant, memory.ConversationOwner(private.Thread)); len(got) != 0 {
+		t.Fatalf("the session kept %+v", got)
+	}
+}

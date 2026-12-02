@@ -266,3 +266,124 @@ func TestCorrectionRetainsProvenanceReviewAndExpiryAcrossReplay(t *testing.T) {
 		}
 	})
 }
+
+// A conversation's notes are a tree of their own: no agent's name is their
+// owner, another conversation holds none of them, and their proposals are
+// decided in the conversation, not with the workspace's.
+func TestAConversationsNotesAreItsOwn(t *testing.T) {
+	owner := ConversationOwner("s_1")
+	if err := wire.Addressable(owner); err == nil {
+		t.Fatalf("the owner %q is a name an agent can take", owner)
+	}
+	if got, ok := OwnerConversation(owner); !ok || got != "s_1" {
+		t.Fatalf("OwnerConversation(%q) = %q, %v", owner, got, ok)
+	}
+	if _, ok := OwnerConversation("lead"); ok {
+		t.Fatal("an agent's name is a conversation")
+	}
+	tree, err := TreeOf(owner)
+	if err != nil || tree.Thread != "s_1" {
+		t.Fatalf("TreeOf = %+v, %v", tree, err)
+	}
+	if back, ok := OwnerOf(tree); !ok || back != owner {
+		t.Fatalf("OwnerOf = %q, %v", back, ok)
+	}
+	if _, err := TreeOf(ConversationOwner("")); err == nil {
+		t.Fatal("a conversation with no id is an owner")
+	}
+	s := NewStore()
+	if _, err := s.Add("acme", owner, "We chose the blue design.", Person, Approved, "ada", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add("acme", owner, "Ship it on Friday.", Consolidated, Pending, "run-1", now); err != nil {
+		t.Fatal(err)
+	}
+	if got := promptOf(t, s, "acme", ConversationOwner("s_2")); got != "" {
+		t.Fatalf("another conversation is sent %q", got)
+	}
+	if got := promptOf(t, s, "acme", owner); !strings.Contains(got, "blue design") || strings.Contains(got, "Friday") {
+		t.Fatalf("the conversation is sent %q", got)
+	}
+	for _, p := range pendingOf(t, s, "acme") {
+		if _, ok := OwnerConversation(p.Agent); ok {
+			t.Fatalf("a conversation's proposal is among the workspace's: %+v", p)
+		}
+	}
+}
+
+// What a turn is sent of one owner's notes is bounded however many are kept:
+// the newest that fit MaxPrompt, in their order, and a line that counts the
+// rest, so the agent knows something was left out.
+func TestAPromptIsBoundedAndKeepsTheNewest(t *testing.T) {
+	s := NewStore()
+	line := strings.Repeat("x", MaxChars-20)
+	n := MaxPrompt/MaxChars + 5
+	if n > MaxNotes {
+		t.Fatalf("MaxNotes %d of MaxChars %d never pass MaxPrompt %d", MaxNotes, MaxChars, MaxPrompt)
+	}
+	for i := range n {
+		if _, err := s.Add("acme", "lead", fmt.Sprintf("%03d %s", i, line), Person, Approved, "ada", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := promptOf(t, s, "acme", "lead")
+	if len(got) > MaxPrompt+200 {
+		t.Fatalf("the prompt is %d characters, past %d", len(got), MaxPrompt)
+	}
+	if !strings.Contains(got, fmt.Sprintf("%03d ", n-1)) || strings.Contains(got, "000 ") {
+		t.Fatalf("the newest note is not kept first: %q", got[:200])
+	}
+	if !strings.Contains(got, "more earlier notes not sent)") {
+		t.Fatalf("what was left out is not counted: %q", got[len(got)-80:])
+	}
+	if strings.Index(got, fmt.Sprintf("%03d ", n-2)) > strings.Index(got, fmt.Sprintf("%03d ", n-1)) {
+		t.Fatal("the notes sent are not in their order")
+	}
+}
+
+// A note as long as MaxChars is kept, and one past it is refused.
+func TestANoteHoldsMaxChars(t *testing.T) {
+	s := NewStore()
+	if _, err := s.Add("acme", "lead", strings.Repeat("y", MaxChars), Person, Approved, "ada", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add("acme", "lead", strings.Repeat("z", MaxChars+1), Person, Approved, "ada", now); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a note past MaxChars: %v", err)
+	}
+}
+
+// A note's length is counted in characters, not bytes.
+func TestANotesLengthIsCountedInCharacters(t *testing.T) {
+	s := NewStore()
+	if _, err := s.Add("acme", "lead", strings.Repeat("é", MaxChars), Person, Approved, "ada", now); err != nil {
+		t.Fatalf("a note of %d two-byte characters: %v", MaxChars, err)
+	}
+}
+
+// Forget drops a conversation's notes and takes its tree out of the
+// tenant's listing.
+func TestForgetTakesATreeOutOfTheListing(t *testing.T) {
+	s := NewStore()
+	owner := ConversationOwner("s_gone")
+	if _, err := s.Add("acme", owner, "Kept here.", Person, Approved, "ada", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add("acme", owner, "Proposed here.", Consolidated, Pending, "run", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Forget("acme", owner); err != nil {
+		t.Fatal(err)
+	}
+	if got := listOf(t, s, "acme", owner); len(got) != 0 {
+		t.Fatalf("a forgotten conversation holds %+v", got)
+	}
+	trees, _, err := s.drive.Trees(t.Context(), "acme", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tr := range trees {
+		if o, _ := OwnerOf(tr); o == owner {
+			t.Fatal("a forgotten conversation's tree is still listed")
+		}
+	}
+}

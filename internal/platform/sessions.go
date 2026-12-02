@@ -272,6 +272,9 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 		if err = p.MayPost(who, Place{Project: parent.Project, Thread: parent.ID}); err != nil {
 			return SessionView{}, err
 		}
+		if threads.Side(parent) {
+			return SessionView{}, fmt.Errorf("%w: a side thread opens no sessions of its own", threads.ErrInvalid)
+		}
 		if project != "" && projects.NameOf(project) != parent.Project {
 			return SessionView{}, fmt.Errorf("%w: a child stays in its parent's project", threads.ErrInvalid)
 		}

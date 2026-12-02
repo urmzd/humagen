@@ -61,7 +61,9 @@ const marker = "zqx"
 
 // hidden is what one workspace holds that an outsider must not see.
 type hidden struct {
-	session, sessionMessage                                       string
+	session, sessionMessage string
+	// sessionNote is a note the hidden session keeps for its agents.
+	sessionNote                                                   string
 	setup                                                         string
 	handoff                                                       string
 	notificationID                                                string
@@ -454,6 +456,15 @@ func hidePrivate(t *testing.T, f *fixture, owner string) hidden {
 	ended(t, f, ana, h.run)
 	h.rateDown(t, f, ana)
 	h.seedSession(t, f, ana)
+	h.hideInThread(t, f, owner)
+	return h
+}
+
+// hideInThread fills the hidden conversation with what lives in it: a
+// handoff, an assignment, a published file, a scratchpad, and the alert its
+// run raised with the inbox message about that.
+func (h *hidden) hideInThread(t *testing.T, f *fixture, owner string) {
+	t.Helper()
 	h.handoff = "private-handoff-" + marker
 	if _, err := f.p.Operations.SetHandoff("acme", operations.Handoff{ID: h.handoff, From: h.agent, To: h.agent, Project: h.project, Thread: h.thread, Owner: "00u-ana", Goal: "Contract " + marker, DoneWhen: "Review " + marker, State: operations.Result, RunID: h.run, Chain: []string{"root", h.agent}, Inputs: []operations.Input{}}, 0, time.Now()); err != nil {
 		t.Fatal(err)
@@ -499,7 +510,6 @@ func hidePrivate(t *testing.T, f *fixture, owner string) hidden {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	return h
 }
 
 // Seed a real canonical session and completed answer, so the session routes
@@ -520,6 +530,11 @@ func (h *hidden) seedSession(t *testing.T, f *fixture, owner string) {
 			if run, ok := message["run"].(map[string]any); ok {
 				h.sessionMessage = message["id"].(string)
 				ended(t, f, owner, run["id"].(string))
+				note, err := f.p.Memory.Add("acme", memory.ConversationOwner(h.session), "Session note "+marker, memory.Person, memory.Approved, "canary-memory-owner", time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.sessionNote = note.ID
 				return
 			}
 		}
@@ -762,6 +777,10 @@ func (h hidden) value(path, param string) (string, bool) {
 	case "mid":
 		if prefix("/api/sessions/") {
 			return h.sessionMessage, h.sessionMessage != ""
+		}
+	case "note":
+		if prefix("/api/sessions/") {
+			return h.sessionNote, h.sessionNote != ""
 		}
 	case "n":
 		// The first file attached to the hidden session's message.

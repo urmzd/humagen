@@ -1810,6 +1810,26 @@ export const defaultCopy = {
   },
   /** The product, as a sender: what every system message is shown from, whatever name its record keeps. */
   product: "Humagen",
+  /** A private side thread: one person's own conversation with one agent, opened from a shared one. */
+  sideThread: {
+    open: "Side Thread",
+    title: "Side Thread",
+    hint: "Only you and the agent read it. It starts with this conversation so far. Nothing of it shows here unless you post it back.",
+    agent: "Agent",
+    message: "Message",
+    start: "Start Side Thread",
+    failed: "The side thread could not be opened.",
+    /** Heading a side thread: whose it is, and the way back to where it came from. */
+    only: "Side thread, only you",
+    from: "Open Conversation",
+    /** Under that heading: what the side thread started with. */
+    seeded: "The conversation as it stood when you opened this. Replies continue here.",
+    /** When the oldest turns of a long conversation did not fit. */
+    cut: (n: number) => `Its oldest ${n === 1 ? "turn was" : `${n} turns were`} left out to fit.`,
+    postBack: "Post to Conversation",
+    postHint:
+      "Post this as your own message in the conversation the side thread came from. Nothing else of the side thread shows there.",
+  },
   forking: {
     fromHere: "Fork",
     /** Replay with another agent (DES-058): the same prompt, in a fork at that turn. */
@@ -5347,6 +5367,18 @@ export const defaultCopy = {
       cost: "Cost",
     },
     contextUsed: (used: string, window: string) => `${used} of ${window} tokens`,
+    /** Memory: what this session keeps for every agent answering in it. */
+    memory: "Memory",
+    memoryEmpty: "Nothing kept yet",
+    memoryPlaceholder: "Add a note",
+    memoryAdd: "Keep",
+    memoryProposed: "Proposed",
+    memoryApprove: "Approve",
+    memoryRemove: "Remove",
+    memoryDiscard: "Discard",
+    memoryFailed: "Memory could not be read.",
+    memorySaveFailed: "That change was not kept. Try again.",
+    memoryCount: (n: number) => `${n} kept`,
     /** Connectors. */
     connectors: "Connectors",
     connected: (n: number) => `${n} connected`,

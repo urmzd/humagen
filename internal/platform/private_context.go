@@ -2,11 +2,13 @@ package platform
 
 import (
 	"context"
+	"errors"
 
 	"github.com/urmzd/saige/flow/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/threads"
 )
 
 // MarkPrivateContext must succeed before a person-scoped tool executes. It
@@ -20,7 +22,25 @@ import (
 func (p *Platform) MarkPrivateContext(tenant, run string) error {
 	p.admission.Lock()
 	defer p.admission.Unlock()
-	return p.markPrivateLocked(tenant, run)
+	if err := p.markPrivateLocked(tenant, run); err != nil {
+		return err
+	}
+	// The run itself reads with its person's account: its conversation
+	// records whose answer it holds, so another person's later turns are
+	// not sent it (withheld, admitForeign).
+	got, err := p.Runs.Get(tenant, run)
+	if err != nil {
+		return err
+	}
+	if person := personOf(got.Actor); person != "" && got.Thread != "" {
+		// A conversation from before threads keeps no record: its later
+		// turns are sent its runs, which carry their own marks (withheld).
+		transcript := wire.Meta(got.Tag())[wire.MetaSession] != ""
+		if err := p.Threads.MarkPrivateFor(tenant, got.Thread, person, transcript); err != nil && !errors.Is(err, threads.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
 }
 
 // markPrivateLocked is MarkPrivateContext for a caller holding admission.

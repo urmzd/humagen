@@ -28,6 +28,7 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/sessions/{id}/browser", s.authed(auth.RunsRead, s.seenSession(s.sessionBrowserAvailable)))
 	mux.HandleFunc("GET /api/sessions/{id}", s.authed(auth.RunsRead, s.seenSession(s.getSession)))
 	mux.HandleFunc("POST /api/sessions/{id}/messages", s.authed(auth.RunsWrite, s.seenSession(s.postSession)))
+	mux.HandleFunc("POST /api/sessions/{id}/side", s.authed(auth.RunsWrite, s.seenSession(s.openSideThread)))
 	mux.HandleFunc("GET /api/sessions/{id}/stream", s.authed(auth.RunsRead, s.seenSession(s.sessionEvents)))
 	mux.HandleFunc("POST /api/sessions/{id}/stop", s.authed(auth.RunsWrite, s.seenSession(s.stopSession)))
 	mux.HandleFunc("POST /api/sessions/{id}/browser", s.authed(auth.RunsWrite, s.seenSession(s.sessionBrowser)))
@@ -40,6 +41,7 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/alerts/{id}", s.authed(auth.AlertsWrite, s.seenAlert(s.patchAlert)))
 	mux.HandleFunc("POST /api/alerts/{id}/review", s.authed(auth.RunsWrite, s.seenAlert(s.reviewAlert)))
 	mux.HandleFunc("GET /api/sessions/{id}/messages/{mid}/attachments/{n}", s.authed(auth.RunsRead, s.seenSession(s.messageAttachment)))
+	s.conversationMemoryRoutes(mux)
 }
 
 // messageAttachment opens a text file attached to a message in a session.
@@ -99,6 +101,21 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, who auth.P
 		return
 	}
 	v, err := s.P.StartSession(r.Context(), who, in)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusCreated, v)
+}
+
+// openSideThread opens a private side thread from a session, for the
+// person who asks, with one agent (platform.OpenSideThread).
+func (s *Server) openSideThread(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var in platform.SideInput
+	if !decode(w, r, &in) {
+		return
+	}
+	v, err := s.P.OpenSideThread(r.Context(), who, r.PathValue("id"), in)
 	if err != nil {
 		s.problem(w, err)
 		return

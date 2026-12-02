@@ -1072,10 +1072,12 @@ export interface Note {
 
 /** A memory tree. Project "" is the workspace. */
 export interface DriveTree {
-  kind: "person" | "project" | "agent";
+  kind: "person" | "project" | "agent" | "conversation";
   person?: string;
   project?: string;
   agent?: string;
+  /** The conversation a conversation's tree belongs to. */
+  thread?: string;
 }
 
 export interface DriveEntry {
@@ -1182,6 +1184,12 @@ export interface MemoryDecisionInput {
 
 export interface NoteList {
   notes: Note[];
+}
+
+/** A session's own notes, and whether the caller may add, approve and remove them. */
+export interface SessionNoteList {
+  notes: Note[];
+  can_write: boolean;
 }
 
 export interface NoteInput {
@@ -1869,6 +1877,8 @@ export interface ThreadFork {
   by: string;
   at: string;
   context: ThreadForkContextItem[];
+  /** How many of the source's oldest turns were left out so the rest fit 200 turns and 128 KiB, as a side thread opened from a long session is seeded. Absent when none were. */
+  cut?: number;
 }
 
 /** One fork of a conversation at a glance, without its saved history. */
@@ -5932,6 +5942,8 @@ export interface SessionIdentity {
   image?: string;
   /** Repositories ("owner/name") the session works on. */
   repos?: string[];
+  /** A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from. */
+  side?: boolean;
 }
 
 export interface MessageFeedbackInput {
@@ -6406,6 +6418,15 @@ export interface BrowserView {
   elements: BrowserElement[];
   /** How many elements were left out for being over the limit. */
   more?: number;
+}
+
+/** A private side thread's agent and first message. */
+export interface SideThreadInput {
+  /** The agent to talk to. Empty is the session's own. */
+  agent?: string;
+  text: string;
+  /** Inline uploaded files, at most 25 MiB decoded bytes in total. */
+  uploads?: Upload[];
 }
 
 /** A session message with optional routing to a mentioned agent. */

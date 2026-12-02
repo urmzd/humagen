@@ -5,11 +5,11 @@ sign-in and the deterministic local model, and captures the canonical session
 interface. No live OAuth connection or model provider is used.
 
 The `Console screens (light)` and `Console screens (dark)` CI jobs each capture
-33 focused states at 390, 480, 768, 1024 and 1280 pixels wide: the seven navigation
+39 focused states at 390, 480, 768, 1024 and 1280 pixels wide: the seven navigation
 entries, Home's strip of recent artifacts (answered in the browser, since nothing
 publishes one offline), the Audit page over generated records (changes and break-glass
 reads, answered in the browser, since nothing seeds a read), the composer with attachments, retained uploads in a reloaded
-session, composer and session menus, feedback, all four Details sections, an
+session, composer and session menus, feedback, all four Details sections, a session's Memory in Details (`session-details-memory`), an
 actual parked approval, a review v2 answer, and an answer given at the agent's
 step limit (`session-step-limit`) a run that failed there (`session-step-limit-failed`), and Usage with that
 run as its own series (`usage-step-limit`). `sidebar-sources` dresses the
@@ -17,7 +17,10 @@ sidebar, in the browser only, with sessions from Slack, GitHub, a schedule and t
 console, two pinned, one selected and one hovered, beside the keyboard-focused
 conversation; `sidebar-resized` drags the sidebar's edge wider; `session-log-focus` is that
 focus alone. A child session, alert and
-scratchpad files are created through the real session APIs. Details assertions
+scratchpad files are created through the real session APIs. `session-shared` is a
+session shared in Launch, whose header offers Side Thread; `side-thread-sheet` opens
+that sheet over it, and `side-thread` is a side thread opened from it through
+`POST /api/sessions/{id}/side`. A server without side threads captures `session-shared` alone. Details assertions
 check modal behavior below 1024 and composer reflow beside the desktop pane.
 The inline-code session replays the confirmed clipped message and a long path;
 every rendered code fragment must stay inside its paragraph's text column.

@@ -7,6 +7,7 @@ import {
   FINDING_TITLE,
   REVIEW_TITLE,
   type SessionFixtures,
+  SIDE_ASK,
   STEP_LIMIT_ANSWER,
 } from "./session-fixtures.ts";
 import {
@@ -88,9 +89,78 @@ async function filesReady(page: Page): Promise<void> {
 }
 
 /** A bounded acceptance set. Every state is captured at each configured width and theme. */
+/**
+ * A session's Details with its Memory section in view. Two notes are kept
+ * through the session's real memory route; a proposal, which only the memory
+ * agent makes, is added in the browser. A console from before the section
+ * shows Details as it was, so the same state captures both.
+ */
+async function memoryReady(page: Page, session: string): Promise<void> {
+  await readySession(page);
+  const section = page.locator('[data-section="memory"]');
+  const details = page.getByTestId("session-panel").first();
+  await details.waitFor();
+  await page.locator('[data-section="environment"]').first().waitFor();
+  if ((await section.count()) === 0) {
+    await page.waitForTimeout(500);
+    if ((await section.count()) === 0) return;
+  }
+  const id = session.split("/").pop() ?? "";
+  const origin = new URL(page.url()).origin;
+  const path = `/api/sessions/${id}/memory`;
+  const held = await page.request.get(`${origin}${path}`);
+  const notes = ((await held.json()) as { notes: { text: string }[] }).notes;
+  for (const text of [
+    "We keep the launch on November 12; marketing has booked the press slot.",
+    "The developer owns the briefing; review the draft with Lena on Monday.",
+  ])
+    if (!notes.some((n) => n.text === text)) {
+      const r = await page.request.post(`${origin}${path}`, {
+        data: { text },
+        headers: { origin },
+      });
+      assert.equal(r.status(), 201, await r.text());
+    }
+  await page.route(new RegExp(`${path}$`), async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.notes.push({
+      id: "m_screens_proposal",
+      text: "Open question: does the press kit need the pricing page?",
+      source: "consolidated",
+      status: "pending",
+      at: new Date().toISOString(),
+    });
+    await route.fulfill({ response, json: body });
+  });
+  // Beside the sidebar and the docked Details at 1024, the session's header
+  // has no room left for its title (a fault of the header, not of Memory):
+  // the sidebar is folded there, as a person reading Details would.
+  const width = page.viewportSize()?.width ?? 0;
+  if (width >= 1024 && width < 1280)
+    await page.evaluate(() => localStorage.setItem("humagen.sidebar", "0"));
+  await page.reload();
+  await readySession(page);
+  await page.evaluate(() => localStorage.removeItem("humagen.sidebar"));
+  await section.getByText(defaultCopy.sessionPanel.memoryProposed, { exact: true }).waitFor();
+  await section.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+}
+
 export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
   const session = `/messages/${ids.work.id}`;
   return [
+    // A shared session's menu, which offers Side Thread; before side threads, without it.
+    {
+      name: "session-shared",
+      path: `/messages/${ids.shared.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await page.locator('h1 button[aria-haspopup="menu"]').click();
+        await page.getByRole("menu", { name: "Session actions" }).waitFor();
+      },
+    },
+    ...(ids.side ? sideThreadScreens(ids.shared.id, ids.side.id) : []),
     {
       name: "session-inline-code",
       path: `/messages/${ids.inlineCode.id}`,
@@ -806,6 +876,12 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: filesReady,
     },
     {
+      // DES-093: a session's own memory, in its Details.
+      name: "session-details-memory",
+      path: `${session}?panel=details`,
+      act: (page) => memoryReady(page, session),
+    },
+    {
       name: "session-approval",
       path: `/messages/${ids.approval.id}`,
       act: async (page) => {
@@ -825,6 +901,32 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await page.getByText(REVIEW_TITLE, { exact: true }).waitFor();
         await page.getByText(FINDING_TITLE, { exact: true }).waitFor();
         assert.equal(await page.getByText('"format"', { exact: true }).count(), 0);
+      },
+    },
+  ];
+}
+
+/** The Side Thread sheet over a shared session, and a side thread opened from it. */
+function sideThreadScreens(shared: string, side: string): SessionScreen[] {
+  const words = defaultCopy.sideThread;
+  return [
+    {
+      name: "side-thread-sheet",
+      path: `/messages/${shared}?side=1`,
+      act: async (page) => {
+        await readySession(page);
+        const sheet = page.getByRole("dialog", { name: words.title, exact: true });
+        await sheet.getByRole("option", { name: "screens-writer" }).waitFor({ state: "attached" });
+        await sheet.getByLabel(words.message).fill(SIDE_ASK);
+      },
+    },
+    {
+      name: "side-thread",
+      path: `/messages/${side}`,
+      act: async (page) => {
+        await readySession(page);
+        await page.getByText(words.only, { exact: true }).waitFor();
+        await page.getByRole("link", { name: words.from, exact: true }).waitFor();
       },
     },
   ];

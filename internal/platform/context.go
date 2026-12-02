@@ -211,7 +211,9 @@ func (p *Platform) consoleContext(tenant, subject, session, origin, run string) 
 		case t.Message != nil:
 			turn = consoleTurn{By: cmp.Or(t.Message.Name, "Someone"), Text: t.Message.Text}
 		case t.Run != nil && t.Run.ID != run && t.Run.Answer != "":
-			turn = consoleTurn{By: t.Run.Agent, Agent: true, Text: t.Run.Answer}
+			// An answer that used someone else's own account is a note for
+			// a request made for subject (withheld).
+			turn = consoleTurn{By: t.Run.Agent, Agent: true, Text: p.withheldText(tenant, *t.Run, subject)}
 		default:
 			continue
 		}

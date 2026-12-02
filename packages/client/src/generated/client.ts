@@ -264,6 +264,7 @@ import type {
   SearchKnowledgeResponse,
   SearchMemoryResponse,
   SessionInput,
+  SessionNoteList,
   SessionOptions,
   SessionPostInput,
   SetAgentHomeBody,
@@ -275,6 +276,7 @@ import type {
   SetModelProviderEnabledBody,
   SetWhoAnswersBody,
   Settings,
+  SideThreadInput,
   SkillUsage,
   SnoozeInboxMessageBody,
   SnowflakeSetupInput,
@@ -1013,6 +1015,84 @@ visible older history pages on reset.
     });
   }
 
+  /** What every agent answering in the session is sent beside it. Readable by whoever reads the session. */
+  async listSessionMemory(id: string, options?: RequestOptions): Promise<SessionNoteList> {
+    let path = "/api/sessions/{id}/memory";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<SessionNoteList>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listSessionMemoryRaw(id: string, options?: RequestOptions): Promise<ApiResponse<SessionNoteList>> {
+    let path = "/api/sessions/{id}/memory";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<SessionNoteList>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** A note a person writes is in use at once. Takes posting in the session. */
+  async addSessionMemory(id: string, body: NoteInput, options?: RequestOptions): Promise<Note> {
+    let path = "/api/sessions/{id}/memory";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<Note>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async addSessionMemoryRaw(id: string, body: NoteInput, options?: RequestOptions): Promise<ApiResponse<Note>> {
+    let path = "/api/sessions/{id}/memory";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<Note>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Approve proposed notes of a session's memory */
+  async approveSessionMemory(id: string, body: NoteSelection, options?: RequestOptions): Promise<Approved> {
+    let path = "/api/sessions/{id}/memory/approve";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<Approved>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async approveSessionMemoryRaw(id: string, body: NoteSelection, options?: RequestOptions): Promise<ApiResponse<Approved>> {
+    let path = "/api/sessions/{id}/memory/approve";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<Approved>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Remove a note or a proposal from a session's memory */
+  async forgetSessionMemory(id: string, note: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/sessions/{id}/memory/{note}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{note}", encodeURIComponent(String(note)));
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async forgetSessionMemoryRaw(id: string, note: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/sessions/{id}/memory/{note}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{note}", encodeURIComponent(String(note)));
+    return this.rawRequest<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
   /** Invite session person */
   async inviteSessionPerson(id: string, body: InviteSessionPersonBody, options?: RequestOptions): Promise<AgentSession> {
     let path = "/api/sessions/{id}/people";
@@ -1247,6 +1327,27 @@ afterwards. Nothing is sent to the agent.
 
   async postSessionMessageRaw(id: string, body: SessionPostInput, options?: RequestOptions): Promise<ApiResponse<AgentSession>> {
     let path = "/api/sessions/{id}/messages";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<AgentSession>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Opens a side thread from a session the caller reads and posts in: a private session of the caller's alone with one agent (`agent`, the session's own when it is empty), seeded with the session's history up to now as passive context (`thread.fork`), and posts `text` there as its first message. Only a person opens one. The session shows nothing of it: no message, child, link, usage or notification reaches its other readers, and the side thread answers them 404. It refuses tags of people, experts, roles and other agents, and refuses sharing, invitations and child sessions (400). Post an answer back to the session with POST /api/threads/{id}/bring-back on the side thread. */
+  async openSideThread(id: string, body: SideThreadInput, options?: RequestOptions): Promise<AgentSession> {
+    let path = "/api/sessions/{id}/side";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<AgentSession>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async openSideThreadRaw(id: string, body: SideThreadInput, options?: RequestOptions): Promise<ApiResponse<AgentSession>> {
+    let path = "/api/sessions/{id}/side";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<AgentSession>("POST", path, {
       body,
@@ -4673,7 +4774,7 @@ with `POST /api/agents` and styled with `PUT /api/agents/{name}/look`.
     });
   }
 
-  /** The caller explicitly posts a completed result as their own passive message. Requires posting access to the parent and read access to both conversations. Tags are plain text, not routing or notification instructions. */
+  /** The caller explicitly posts a completed result as their own passive message. Requires posting access to the parent and read access to both conversations. Tags are plain text, not routing or notification instructions. From a side thread the message reads "From a side thread with <agent>:" and names neither the side thread nor its run. */
   async bringBackThreadResult(id: string, body: BringBackThreadResultBody, options?: RequestOptions): Promise<ThreadMessage> {
     let path = "/api/threads/{id}/bring-back";
     path = path.replace("{id}", encodeURIComponent(String(id)));

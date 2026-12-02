@@ -1,5 +1,5 @@
 // Package drive keeps versioned file trees: a person's memory, a project's
-// memory, and an agent's memory in a project.
+// memory, an agent's memory in a project, and one conversation's memory.
 //
 // A file is two records: its place and its content. The place is a manifest
 // entry, a path and the SHA-256 of the content, kept with the tree's version
@@ -92,6 +92,9 @@ const (
 	// AgentKind is one agent's memory in a project, mounted at
 	// /project/memory/<agent>.
 	AgentKind Kind = "agent"
+	// ConversationKind is one conversation's memory: what everyone answering
+	// in that conversation is sent, read by whoever reads the conversation.
+	ConversationKind Kind = "conversation"
 )
 
 // Tree names a tree. Project "" is the workspace, the root project.
@@ -100,6 +103,8 @@ type Tree struct {
 	Person  string `json:"person,omitempty"`
 	Project string `json:"project,omitempty"`
 	Agent   string `json:"agent,omitempty"`
+	// Thread is the conversation a ConversationKind tree belongs to.
+	Thread string `json:"thread,omitempty"`
 }
 
 // Person is a person's tree.
@@ -111,18 +116,23 @@ func Project(name string) Tree { return Tree{Kind: ProjectKind, Project: name} }
 // Agent is an agent's tree in a project.
 func Agent(project, agent string) Tree { return Tree{Kind: AgentKind, Project: project, Agent: agent} }
 
+// Conversation is one conversation's tree.
+func Conversation(thread string) Tree { return Tree{Kind: ConversationKind, Thread: thread} }
+
 // Valid reports whether the tree names exactly one owner.
 func (t Tree) Valid() error {
 	ok := false
 	switch t.Kind {
 	case PersonKind:
-		ok = t.Person != "" && t.Project == "" && t.Agent == ""
+		ok = t.Person != "" && t.Project == "" && t.Agent == "" && t.Thread == ""
 	case ProjectKind:
-		ok = t.Person == "" && t.Agent == ""
+		ok = t.Person == "" && t.Agent == "" && t.Thread == ""
 	case AgentKind:
-		ok = t.Person == "" && t.Agent != ""
+		ok = t.Person == "" && t.Agent != "" && t.Thread == ""
+	case ConversationKind:
+		ok = t.Thread != "" && t.Person == "" && t.Project == "" && t.Agent == ""
 	}
-	for _, s := range []string{t.Person, t.Project, t.Agent} {
+	for _, s := range []string{t.Person, t.Project, t.Agent, t.Thread} {
 		if len(s) > 255 || strings.ContainsRune(s, 0) {
 			ok = false
 		}
@@ -134,13 +144,17 @@ func (t Tree) Valid() error {
 }
 
 // Key is the tree's stored name. Each part is escaped, so no name reaches
-// another tree's key.
+// another tree's key. A conversation's tree is under "thread/", which sorts
+// after every other kind, so the trees of many conversations never fill a
+// page of a tenant's trees ahead of its agents', projects' and people's.
 func (t Tree) Key() string {
 	switch t.Kind {
 	case PersonKind:
 		return "person/" + url.PathEscape(t.Person)
 	case AgentKind:
 		return "agent/" + url.PathEscape(t.Project) + "/" + url.PathEscape(t.Agent)
+	case ConversationKind:
+		return "thread/" + url.PathEscape(t.Thread)
 	}
 	return "project/" + url.PathEscape(t.Project)
 }
@@ -150,8 +164,13 @@ func (t Tree) Key() string {
 // collides with an agent's directory.
 const ProjectMount = "@project"
 
+// ConversationMount is the directory, under /project/memory, that a
+// conversation's tree is installed at, read-only.
+const ConversationMount = "@conversation"
+
 // Mount is where the tree is installed in a run's files: /me/memory for a
-// person, /project/memory/<agent> for an agent, and
+// person, /project/memory/<agent> for an agent,
+// /project/memory/@conversation for a conversation, and
 // /project/memory/@project for the project's shared tree.
 func (t Tree) Mount() string {
 	switch t.Kind {
@@ -159,6 +178,8 @@ func (t Tree) Mount() string {
 		return "me/memory"
 	case AgentKind:
 		return "project/memory/" + t.Agent
+	case ConversationKind:
+		return "project/memory/" + ConversationMount
 	}
 	return "project/memory/" + ProjectMount
 }

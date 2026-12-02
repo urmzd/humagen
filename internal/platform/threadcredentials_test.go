@@ -326,11 +326,11 @@ func TestWhatAPersonsCredentialReachedInARoomIsNotTaughtToMemory(t *testing.T) {
 	if first.Answer != found {
 		t.Fatalf("ana's turn answered %q", first.Answer)
 	}
-	// Ben asks an agent with no tools in the same room: it is sent what
-	// ana's turn found, and repeats it.
+	// Ben asks an agent with no tools in the same room: it is sent a note in
+	// place of what ana's turn found, so it cannot repeat it.
 	later := post(t, w.p, ben, room.Thread.ID, platform.MessageInput{Text: "@lead say that again"})
 	second := await(t, w.p, later.Runs[0].ID, runs.Completed)
-	if second.Answer != found || second.Actor.User != "ben" {
+	if strings.Contains(second.Answer, "PRIV-7") || second.Actor.User != "ben" {
 		t.Fatalf("ben's turn in the room = %q for %+v", second.Answer, second.Actor)
 	}
 	// In another room, nothing reached anyone's credential.
