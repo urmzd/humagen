@@ -20,7 +20,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/urmzd/humagen/internal/mcptools"
+	"github.com/urmzd/humagen/pkg/secret"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 
@@ -96,8 +96,8 @@ func (c *Connector) uri(key string) string {
 // gs://bucket/prefix or s3://bucket/prefix, supplied by the reader.
 type Provider struct{ System string }
 
-func (p Provider) Fetch(ctx context.Context, origin string, secret mcptools.Secret) (docs []knowledge.ImportDocument, err error) {
-	if secret.Empty() {
+func (p Provider) Fetch(ctx context.Context, origin string, credential secret.Secret) (docs []knowledge.ImportDocument, err error) {
+	if credential.Empty() {
 		return nil, knowledge.ProviderError{Cause: knowledge.AuthExpired}
 	}
 	u, err := url.Parse(origin)
@@ -114,7 +114,7 @@ func (p Provider) Fetch(ctx context.Context, origin string, secret mcptools.Secr
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	b, err := c.open(ctx, secret.Reveal())
+	b, err := c.open(ctx, credential.Reveal())
 	if err != nil {
 		return nil, knowledge.ProviderError{Cause: knowledge.AuthExpired}
 	}

@@ -91,14 +91,28 @@ func (c *faceCheck) name(t types.Type, where string) {
 			// A name this package gives: the caller writes the name, and
 			// then implements or fills what it stands for.
 			c.shape(types.Unalias(t), where+", "+t.Obj().Name())
-		case internalPath(p.Path()):
-			c.bad = append(c.bad, fmt.Sprintf("%s names %s.%s", where, p.Path(), t.Obj().Name()))
 		default:
+			// Another package's alias, an internal one included, is as
+			// good as what it stands for: the caller writes that.
 			c.name(t.Rhs(), where)
 		}
 	case *types.Named:
-		if p := t.Obj().Pkg(); p != nil && p != c.pkg && internalPath(p.Path()) {
+		p := t.Obj().Pkg()
+		switch {
+		case p == nil: // error
+		case internalPath(p.Path()):
 			c.bad = append(c.bad, fmt.Sprintf("%s names %s.%s", where, p.Path(), t.Obj().Name()))
+		case p == c.pkg:
+			// A type declared here has a public name. Only a struct's
+			// fields are written by a caller; an Option's inside is this
+			// package's own.
+			if s, ok := t.Underlying().(*types.Struct); ok {
+				c.fields(s, where+", "+t.Obj().Name())
+			}
+		case strings.HasPrefix(p.Path(), c.pkg.Path()+"/"):
+			// A public type of this module. The caller implements it, fills
+			// it or writes it, so what it is made of is checked too.
+			c.shape(t, where+", "+p.Name()+"."+t.Obj().Name())
 		}
 		for i := range t.TypeArgs().Len() {
 			c.name(t.TypeArgs().At(i), where)
