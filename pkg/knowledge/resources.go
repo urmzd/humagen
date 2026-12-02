@@ -2,7 +2,7 @@ package knowledge
 
 import (
 	"context"
-	"github.com/urmzd/humagen/internal/mcptools"
+	"github.com/urmzd/humagen/pkg/secret"
 	"net/url"
 	"slices"
 	"strings"
@@ -19,11 +19,11 @@ type Resource struct {
 	UnsupportedReason string `json:"unsupported_reason,omitempty"`
 }
 type ResourceProvider interface {
-	Resources(context.Context, string, mcptools.Secret) ([]Resource, error)
-	FetchSelected(context.Context, string, []string, mcptools.Secret) ([]ImportDocument, error)
+	Resources(context.Context, string, secret.Secret) ([]Resource, error)
+	FetchSelected(context.Context, string, []string, secret.Secret) ([]ImportDocument, error)
 }
 
-func (p HTTPProvider) Resources(ctx context.Context, origin string, secret mcptools.Secret) ([]Resource, error) {
+func (p HTTPProvider) Resources(ctx context.Context, origin string, credential secret.Secret) ([]Resource, error) {
 	if !validResourceID(p.Kind, origin) {
 		return nil, ProviderError{Unsupported}
 	}
@@ -31,7 +31,7 @@ func (p HTTPProvider) Resources(ctx context.Context, origin string, secret mcpto
 	switch p.Kind {
 	case "onedrive":
 		var err error
-		if resources, err = p.oneDriveResources(ctx, origin, secret); err != nil {
+		if resources, err = p.oneDriveResources(ctx, origin, credential); err != nil {
 			return nil, err
 		}
 	case "drive":
@@ -41,7 +41,7 @@ func (p HTTPProvider) Resources(ctx context.Context, origin string, secret mcpto
 			Files      []struct{ ID, Name, MimeType string }
 		}
 		q := url.Values{"q": {"'" + origin + "' in parents and trashed = false"}, "pageSize": {"200"}, "fields": {"nextPageToken,incompleteSearch,files(id,name,mimeType,webViewLink)"}}
-		if _, err := p.read(ctx, secret, "https://www.googleapis.com/drive/v3/files?"+q.Encode(), &listing); err != nil {
+		if _, err := p.read(ctx, credential, "https://www.googleapis.com/drive/v3/files?"+q.Encode(), &listing); err != nil {
 			return nil, err
 		}
 		if listing.Files == nil || listing.Next != "" || listing.Incomplete || len(listing.Files) > MaxImportDocuments {
@@ -70,7 +70,7 @@ func (p HTTPProvider) Resources(ctx context.Context, origin string, secret mcpto
 				}
 			}
 		}
-		if _, err := p.read(ctx, secret, "https://api.notion.com/v1/pages/"+origin, &page); err != nil {
+		if _, err := p.read(ctx, credential, "https://api.notion.com/v1/pages/"+origin, &page); err != nil {
 			return nil, err
 		}
 		if page.Object != "page" || !resourceID.MatchString(page.ID) {
@@ -93,11 +93,11 @@ func (p HTTPProvider) Resources(ctx context.Context, origin string, secret mcpto
 		return nil, ProviderError{Unsupported}
 	}
 	for i := range resources {
-		resources[i].Name = strings.ReplaceAll(resources[i].Name, secret.Reveal(), mcptools.Redacted)
+		resources[i].Name = strings.ReplaceAll(resources[i].Name, credential.Reveal(), secret.Redacted)
 	}
-	return SafeResources(resources, secret)
+	return SafeResources(resources, credential)
 }
-func (p HTTPProvider) FetchSelected(ctx context.Context, origin string, selected []string, secret mcptools.Secret) ([]ImportDocument, error) {
+func (p HTTPProvider) FetchSelected(ctx context.Context, origin string, selected []string, credential secret.Secret) ([]ImportDocument, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	if len(selected) > MaxImportDocuments {
@@ -112,18 +112,18 @@ func (p HTTPProvider) FetchSelected(ctx context.Context, origin string, selected
 		if len(selected) > 0 && (len(selected) != 1 || selected[0] != origin) {
 			return nil, ProviderError{Unsupported}
 		}
-		return p.Fetch(ctx, origin, secret)
+		return p.Fetch(ctx, origin, credential)
 	}
 	if p.Kind != "drive" && p.Kind != "onedrive" {
 		return nil, ProviderError{Unsupported}
 	}
-	return p.folderFiles(ctx, origin, selected, secret)
+	return p.folderFiles(ctx, origin, selected, credential)
 }
 
 // folderFiles reads a Drive or OneDrive folder's direct children, or only the
 // selected ones. An unsupported or missing selected file fails the whole read.
-func (p HTTPProvider) folderFiles(ctx context.Context, origin string, selected []string, secret mcptools.Secret) ([]ImportDocument, error) {
-	resources, err := p.Resources(ctx, origin, secret)
+func (p HTTPProvider) folderFiles(ctx context.Context, origin string, selected []string, credential secret.Secret) ([]ImportDocument, error) {
+	resources, err := p.Resources(ctx, origin, credential)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (p HTTPProvider) folderFiles(ctx context.Context, origin string, selected [
 		}
 		var body []byte
 		if p.Kind == "onedrive" {
-			body, err = p.oneDriveContent(ctx, secret, r.ID)
+			body, err = p.oneDriveContent(ctx, credential, r.ID)
 		} else {
 			address := "https://www.googleapis.com/drive/v3/files/" + r.ID
 			if r.Kind == "application/vnd.google-apps.document" {
@@ -148,7 +148,7 @@ func (p HTTPProvider) folderFiles(ctx context.Context, origin string, selected [
 			} else {
 				address += "?alt=media"
 			}
-			body, err = p.read(ctx, secret, address, nil)
+			body, err = p.read(ctx, credential, address, nil)
 		}
 		if err != nil {
 			return nil, err
@@ -171,7 +171,7 @@ func (p HTTPProvider) folderFiles(ctx context.Context, origin string, selected [
 
 // SafeResources bounds provider metadata and prevents echoed credentials from
 // becoming display names or link targets, including decoded JSON escapes.
-func SafeResources(resources []Resource, secret mcptools.Secret) ([]Resource, error) {
+func SafeResources(resources []Resource, credential secret.Secret) ([]Resource, error) {
 	if len(resources) > MaxImportDocuments {
 		return nil, ProviderError{Unsupported}
 	}
@@ -185,14 +185,14 @@ func SafeResources(resources []Resource, secret mcptools.Secret) ([]Resource, er
 		if err != nil || parsed.User != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 			return nil, ProviderError{Unsupported}
 		}
-		if !secret.Empty() {
-			value := secret.Reveal()
+		if !credential.Empty() {
+			value := credential.Reveal()
 			if strings.Contains(r.ID+r.URI, value) {
 				return nil, ProviderError{Unsupported}
 			}
-			r.Name = strings.ReplaceAll(r.Name, value, mcptools.Redacted)
-			r.Kind = strings.ReplaceAll(r.Kind, value, mcptools.Redacted)
-			r.UnsupportedReason = strings.ReplaceAll(r.UnsupportedReason, value, mcptools.Redacted)
+			r.Name = strings.ReplaceAll(r.Name, value, secret.Redacted)
+			r.Kind = strings.ReplaceAll(r.Kind, value, secret.Redacted)
+			r.UnsupportedReason = strings.ReplaceAll(r.UnsupportedReason, value, secret.Redacted)
 		}
 		out[i] = r
 	}

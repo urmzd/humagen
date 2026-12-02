@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/urmzd/humagen/internal/mcptools"
+	"github.com/urmzd/humagen/pkg/secret"
 )
 
 // OneDrive is read through Microsoft Graph v1.0 with the reader's delegated
@@ -57,7 +57,7 @@ func facet(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "nu
 // oneDriveResources lists a folder's direct children, following @odata.nextLink
 // within Graph. A folder with more children than one import can hold fails
 // rather than returning a partial inventory.
-func (p HTTPProvider) oneDriveResources(ctx context.Context, origin string, secret mcptools.Secret) ([]Resource, error) {
+func (p HTTPProvider) oneDriveResources(ctx context.Context, origin string, credential secret.Secret) ([]Resource, error) {
 	address := oneDriveAPI + "me/drive/items/" + origin + "/children"
 	if origin == "root" {
 		address = oneDriveAPI + "me/drive/root/children"
@@ -72,7 +72,7 @@ func (p HTTPProvider) oneDriveResources(ctx context.Context, origin string, secr
 			Next  string         `json:"@odata.nextLink"`
 			Value []oneDriveItem `json:"value"`
 		}
-		if _, err := p.read(ctx, secret, address, &listing); err != nil {
+		if _, err := p.read(ctx, credential, address, &listing); err != nil {
 			return nil, err
 		}
 		if listing.Value == nil || len(resources)+len(listing.Value) > MaxImportDocuments {
@@ -126,11 +126,11 @@ func (item oneDriveItem) resource() (Resource, error) {
 // oneDriveContent reads one file's bytes. Graph answers /content with 302 Found
 // and a preauthenticated download URL, which is read without the bearer token.
 // The text must be UTF-8.
-func (p HTTPProvider) oneDriveContent(ctx context.Context, secret mcptools.Secret, id string) ([]byte, error) {
-	if secret.Empty() {
+func (p HTTPProvider) oneDriveContent(ctx context.Context, credential secret.Secret, id string) ([]byte, error) {
+	if credential.Empty() {
 		return nil, ProviderError{AuthExpired}
 	}
-	response, err := p.send(ctx, secret, oneDriveAPI+"me/drive/items/"+id+"/content", true)
+	response, err := p.send(ctx, credential, oneDriveAPI+"me/drive/items/"+id+"/content", true)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func (p HTTPProvider) oneDriveContent(ctx context.Context, secret mcptools.Secre
 		if err != nil || !oneDriveDownload(location) {
 			return nil, ProviderError{Unavailable}
 		}
-		download, err := p.send(ctx, secret, location.String(), false)
+		download, err := p.send(ctx, credential, location.String(), false)
 		if err != nil {
 			return nil, err
 		}
@@ -155,7 +155,7 @@ func (p HTTPProvider) oneDriveContent(ctx context.Context, secret mcptools.Secre
 			return nil, ProviderError{p.failure(response)}
 		}
 	}
-	body, err := decodeBody(response, secret, nil)
+	body, err := decodeBody(response, credential, nil)
 	if err != nil {
 		return nil, err
 	}

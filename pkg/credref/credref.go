@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/mcptools"
+	"github.com/urmzd/humagen/pkg/secret"
 
 	"github.com/urmzd/humagen/internal/legacy"
 )
@@ -196,12 +197,12 @@ func (r Resolver) run(ctx context.Context, ref Ref, name string, args ...string)
 
 // MCP adapts the resolver to fiber's MCP dialer, which resolves a tool
 // provider's credential when a session opens.
-func (r Resolver) MCP() mcptools.Resolver {
-	return mcptools.ResolverFunc(func(ctx context.Context, ref string) (mcptools.Secret, error) {
+func (r Resolver) MCP() secret.Resolver {
+	return secret.ResolverFunc(func(ctx context.Context, ref string) (secret.Secret, error) {
 		v, err := r.Resolve(ctx, ref)
 		if err != nil {
-			return mcptools.Secret{}, fmt.Errorf("%w: %v", mcptools.ErrCredential, err)
+			return secret.Secret{}, fmt.Errorf("%w: %v", mcptools.ErrCredential, err)
 		}
-		return mcptools.NewSecret(v), nil
+		return secret.New(v), nil
 	})
 }

@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/urmzd/humagen/internal/mcptools"
+	"github.com/urmzd/humagen/pkg/secret"
 )
 
 // Provider imports one explicitly selected resource with the current reader's credential.
 // It must honor context cancellation and fail rather than return a truncated
 // snapshot. Implementations must not log credentials.
 type Provider interface {
-	Fetch(context.Context, string, mcptools.Secret) ([]ImportDocument, error)
+	Fetch(context.Context, string, secret.Secret) ([]ImportDocument, error)
 }
 
 // ProviderError exposes a safe cause, never the upstream response body.
@@ -47,13 +47,13 @@ type HTTPProvider struct {
 
 // send performs one GET. The bearer credential is attached only when bearer is
 // set, so a preauthenticated download URL never receives it.
-func (p HTTPProvider) send(ctx context.Context, secret mcptools.Secret, address string, bearer bool) (*http.Response, error) {
+func (p HTTPProvider) send(ctx context.Context, credential secret.Secret, address string, bearer bool) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, ProviderError{Unsupported}
 	}
 	if bearer {
-		req.Header.Set("Authorization", "Bearer "+secret.Reveal())
+		req.Header.Set("Authorization", "Bearer "+credential.Reveal())
 	}
 	if p.Kind == "notion" {
 		req.Header.Set("Notion-Version", "2022-06-28")
@@ -127,11 +127,11 @@ func (p HTTPProvider) limited(response *http.Response) bool {
 	return false
 }
 
-func (p HTTPProvider) read(ctx context.Context, secret mcptools.Secret, address string, out any) ([]byte, error) {
-	if secret.Empty() {
+func (p HTTPProvider) read(ctx context.Context, credential secret.Secret, address string, out any) ([]byte, error) {
+	if credential.Empty() {
 		return nil, ProviderError{AuthExpired}
 	}
-	response, err := p.send(ctx, secret, address, true)
+	response, err := p.send(ctx, credential, address, true)
 	if err != nil {
 		return nil, err
 	}
@@ -139,17 +139,17 @@ func (p HTTPProvider) read(ctx context.Context, secret mcptools.Secret, address 
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, ProviderError{p.failure(response)}
 	}
-	return decodeBody(response, secret, out)
+	return decodeBody(response, credential, out)
 }
 
 // decodeBody reads a bounded body, redacts an echoed credential and decodes it into out.
-func decodeBody(response *http.Response, secret mcptools.Secret, out any) ([]byte, error) {
+func decodeBody(response *http.Response, credential secret.Secret, out any) ([]byte, error) {
 	b, err := io.ReadAll(io.LimitReader(response.Body, MaxImportBytes+1))
 	if err != nil || len(b) > MaxImportBytes {
 		return nil, ProviderError{Unsupported}
 	}
-	if !secret.Empty() {
-		b = []byte(strings.ReplaceAll(string(b), secret.Reveal(), mcptools.Redacted))
+	if !credential.Empty() {
+		b = []byte(strings.ReplaceAll(string(b), credential.Reveal(), secret.Redacted))
 	}
 	if out != nil && json.Unmarshal(b, out) != nil {
 		return nil, ProviderError{Unsupported}
@@ -158,7 +158,7 @@ func decodeBody(response *http.Response, secret mcptools.Secret, out any) ([]byt
 }
 
 // Fetch reads only the configured folder/page, without granting access to a workspace.
-func (p HTTPProvider) Fetch(ctx context.Context, origin string, secret mcptools.Secret) ([]ImportDocument, error) {
+func (p HTTPProvider) Fetch(ctx context.Context, origin string, credential secret.Secret) ([]ImportDocument, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	if !validResourceID(p.Kind, origin) {
@@ -168,9 +168,9 @@ func (p HTTPProvider) Fetch(ctx context.Context, origin string, secret mcptools.
 	var err error
 	switch p.Kind {
 	case "drive", "onedrive":
-		docs, err = p.folderFiles(ctx, origin, nil, secret)
+		docs, err = p.folderFiles(ctx, origin, nil, credential)
 	case "notion":
-		docs, err = p.notion(ctx, origin, secret)
+		docs, err = p.notion(ctx, origin, credential)
 	default:
 		return nil, ProviderError{Unsupported}
 	}
@@ -178,17 +178,17 @@ func (p HTTPProvider) Fetch(ctx context.Context, origin string, secret mcptools.
 		return nil, err
 	}
 	// Decode first as well: JSON escapes must not bypass credential redaction.
-	if !secret.Empty() {
+	if !credential.Empty() {
 		for i := range docs {
-			docs[i].ID = strings.ReplaceAll(docs[i].ID, secret.Reveal(), mcptools.Redacted)
-			docs[i].Title = strings.ReplaceAll(docs[i].Title, secret.Reveal(), mcptools.Redacted)
-			docs[i].URI = strings.ReplaceAll(docs[i].URI, secret.Reveal(), mcptools.Redacted)
-			docs[i].Text = strings.ReplaceAll(docs[i].Text, secret.Reveal(), mcptools.Redacted)
+			docs[i].ID = strings.ReplaceAll(docs[i].ID, credential.Reveal(), secret.Redacted)
+			docs[i].Title = strings.ReplaceAll(docs[i].Title, credential.Reveal(), secret.Redacted)
+			docs[i].URI = strings.ReplaceAll(docs[i].URI, credential.Reveal(), secret.Redacted)
+			docs[i].Text = strings.ReplaceAll(docs[i].Text, credential.Reveal(), secret.Redacted)
 		}
 	}
 	return docs, nil
 }
-func (p HTTPProvider) notion(ctx context.Context, origin string, secret mcptools.Secret) ([]ImportDocument, error) {
+func (p HTTPProvider) notion(ctx context.Context, origin string, credential secret.Secret) ([]ImportDocument, error) {
 	queue := []string{origin}
 	seen := map[string]bool{}
 	var text strings.Builder
@@ -204,7 +204,7 @@ func (p HTTPProvider) notion(ctx context.Context, origin string, secret mcptools
 			HasMore bool              `json:"has_more"`
 			Results []json.RawMessage `json:"results"`
 		}
-		_, err := p.read(ctx, secret, "https://api.notion.com/v1/blocks/"+id+"/children?page_size=100", &response)
+		_, err := p.read(ctx, credential, "https://api.notion.com/v1/blocks/"+id+"/children?page_size=100", &response)
 		if err != nil {
 			return nil, err
 		}
