@@ -27,19 +27,22 @@ distribution builds against the saige version Humagen requires.
 `api/public-face.txt` is written from the code. It holds:
 
 - one line for each exported name of package `humagen`;
+- one line for the type a kind returns in each slot (`kind blobs returns
+  pkg/blob.Store`);
 - one block for each type of this module that an option or a kind reaches: an
   interface's methods, a struct's exported fields, and the methods a program
   calls on a value.
 
-Three checks keep it true:
+Four checks keep it true:
 
 | Check | What fails it |
 |---|---|
 | `TestPublicFaceNamesNoInternalType` | A type under `internal/` in something a program must write. Go refuses that import from another module |
+| `TestEverySlotSaysWhatItsKindsReturn` | A slot constant with no kind type, or a kind type that needs a type under `internal/` |
 | `TestPublicFaceIsRecorded` | The code and the record differ |
 | The `Public face` job in CI | A line removed from the record, without a breaking title and a note in the upgrading guide |
 
-The `Distribution` job is the fourth check: it builds
+The `Distribution` job is the fifth check: it builds
 `examples/distribution` from its own module.
 
 ## Change the public face
