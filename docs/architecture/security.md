@@ -629,7 +629,8 @@ Humagen checks, on every request:
   a set already stale on arrival is refused. A read is due at half the freshness, for an unknown key id at
   most every 30 seconds, and after a failed read only once the backoff has
   passed (1 second, doubling, up to 5 minutes), whether scheduled or on
-  demand. Keys past their freshness are never used: if the keys cannot be
+  demand. The half-life is counted from when the keys are installed, so a
+  slow read does not make the next one due at once. Keys past their freshness are never used: if the keys cannot be
   read, nobody is let in.
 - **Claims.** `iss` is `https://cloud.google.com/iap`. `aud` is one string
   equal to `-iap-audience`, which must have the form
@@ -660,9 +661,10 @@ click, a GitHub comment and a background run act for a person with no
 sign-in of theirs, so there the server knows only their subject. A grant
 that matched more, with an allow or a deny in its roles, would decide
 differently there than in the console. Decide who may sign in at all with
-IAP's IAM members (for example `domain:example.com`) and `-iap-domain`. The
-group flags (`-admin-group` and the others) and `auth.groups.roles` are not
-applied: IAP signs no groups.
+IAP's IAM members (for example `domain:example.com`) and `-iap-domain`. IAP
+signs no groups: the group flags' defaults are not applied, and a group flag
+given on purpose (`-admin-group` and the others) or `auth.groups.roles` is
+refused. Every process role checks this, a worker too.
 
 To grant someone a role:
 
@@ -701,9 +703,10 @@ starts (`surfaces.slack`):
   new one. Each workspace's app has its own, and so does each replica.
 - **When it is taken.** Only on the machine listener: a second loopback
   listener, on a port the system picks, that the server opens for the Slack
-  apps it starts and passes to them as `HUMAGEN_URL`. It serves only the API,
-  under `/api/`, and checks the token before anything runs: not the console,
-  the probes, sign-in or the signed webhooks. The proxy is never
+  apps it starts and passes to them as `HUMAGEN_URL`. It serves only the
+  routes the Slack app calls, and checks the token before anything runs: no
+  other API route, and not the console, the probes, sign-in or the signed
+  webhooks. The proxy is never
   pointed at it, and the listener the proxy forwards to takes no token at
   all. There it is taken from a loopback peer, naming a loopback host, with
   one `Authorization: Bearer` header and no `Tailscale-`, `X-Goog-Iap-` or

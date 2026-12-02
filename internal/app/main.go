@@ -372,6 +372,13 @@ func serve(o Options, args []string, d serveDefaults) error {
 		return err
 	}
 	maps.Copy(groupRoles, file.roles)
+	if *authMode == "iap" {
+		explicit := len(file.roles) > 0
+		fs.Visit(func(f *flag.Flag) { explicit = explicit || strings.HasSuffix(f.Name, "-group") })
+		if err := checkIAPPolicy(pol, explicit); err != nil {
+			return err
+		}
+	}
 	if *authMode == "oidc" || *authMode == "okta" {
 		noteOldGroups(groupRoles, o.notes)
 	}
@@ -623,6 +630,14 @@ func serve(o Options, args []string, d serveDefaults) error {
 	// runs the platform's loops, the turns among them, and the extensions,
 	// and listens on nothing; it stops through the same path as a server.
 	var srv, ingress, scrape, machines *http.Server
+	// The API's sockets are bound before anything listens, the metrics too,
+	// so a failure leaves nothing open.
+	var ln, mln net.Listener
+	if serves {
+		if ln, mln, err = bindListeners(*addr, spec.ProxiedSignIn(*authMode) && len(slack) > 0, net.Listen); err != nil {
+			return err
+		}
+	}
 	// A worker has metrics too: its statements and its pool.
 	if *metricsAddr != "" {
 		mux := http.NewServeMux()
@@ -646,16 +661,11 @@ func serve(o Options, args []string, d serveDefaults) error {
 			MaxHeaderBytes:    1 << 16,
 		}
 
-		// Both sockets are bound before anything is served or reported ready,
-		// and a failure closes what was bound. Under Tailscale or IAP sign-in
+		// Under Tailscale or IAP sign-in
 		// the listener the proxy forwards to takes people only; the Slack apps
 		// this server starts call it on a listener of their own, on a loopback
 		// port the proxy is never pointed at, which serves only the API and
 		// only to the tokens MintMachine made.
-		ln, mln, err := bindListeners(*addr, spec.ProxiedSignIn(*authMode) && len(slack) > 0, net.Listen)
-		if err != nil {
-			return err
-		}
 		appURL := "http://" + ln.Addr().String()
 		if mln != nil {
 			appURL = "http://" + mln.Addr().String()

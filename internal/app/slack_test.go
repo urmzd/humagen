@@ -235,15 +235,16 @@ spec:
 		t.Errorf("the app reading agents: %d", status)
 	}
 	for name, got := range map[string]int{
-		"no credential":         first(call("/api/me", "")),
-		"a wrong token":         first(call("/api/me", strings.Repeat("A", len(token)))),
-		"a token and a login":   first(call("/api/me", token, "Tailscale-User-Login", "alice@example.com")),
-		"a token and a name":    first(call("/api/me", token, "Tailscale-User-Name", "Alice")),
-		"an admin's permission": first(call("/api/audit", token)),
+		"no credential":          first(call("/api/me", "")),
+		"a wrong token":          first(call("/api/me", strings.Repeat("A", len(token)))),
+		"a token and a login":    first(call("/api/me", token, "Tailscale-User-Login", "alice@example.com")),
+		"a token and a name":     first(call("/api/me", token, "Tailscale-User-Name", "Alice")),
+		"a route it never calls": first(call("/api/audit", token)),
 	} {
 		want := 401
-		if name == "an admin's permission" {
-			want = 403
+		if name == "a route it never calls" {
+			// The machine listener serves only the Slack app's routes.
+			want = 404
 		}
 		if got != want {
 			t.Errorf("%s: %d, want %d", name, got, want)

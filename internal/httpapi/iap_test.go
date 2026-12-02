@@ -755,6 +755,9 @@ func TestIAPKeysReadinessWakeAndAbsoluteExpiry(t *testing.T) {
 	clock := &testClock{t: iapNow}
 	s.down.Store(true)
 	a := newIAPAt(t, s, clock, "", nil)
+	// A sign-in waits for the read in flight, or starts one, so the failed
+	// read is recorded before the clock moves.
+	refused(t, a, map[string]*http.Request{"keys down": iapRequest(s.sign(t, nil))})
 	if err := a.SignInReady(t.Context()); err == nil {
 		t.Fatal("ready with no keys")
 	}
@@ -780,8 +783,10 @@ func TestIAPKeysReadinessWakeAndAbsoluteExpiry(t *testing.T) {
 	slowClock := &testClock{t: iapNow}
 	var maxAge atomic.Value
 	maxAge.Store("60")
+	var slowBy atomic.Int64
+	slowBy.Store(int64(2 * time.Second))
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slowClock.Add(2 * time.Second)
+		slowClock.Add(time.Duration(slowBy.Load()))
 		w.Header().Set("Cache-Control", "max-age="+maxAge.Load().(string))
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &s.key.PublicKey, KeyID: "k1", Algorithm: "ES256"}}})
 	}))
@@ -799,6 +804,27 @@ func TestIAPKeysReadinessWakeAndAbsoluteExpiry(t *testing.T) {
 	if woken != 1 {
 		t.Fatal("a read did not wake the scheduler")
 	}
+
+	// Fourth review: a read that ends past the request's midpoint does not
+	// make the next one due at once; it is due halfway through what is left.
+	maxAge.Store("60")
+	slowBy.Store(int64(40 * time.Second))
+	k = newIAPKeys(t.Context(), IAPConfig{KeysURL: slow.URL, FetchTimeout: time.Second, Now: slowClock.Now})
+	asked := slowClock.Now()
+	if _, err := k.key(t.Context(), "k1"); err != nil {
+		t.Fatal(err)
+	}
+	k.mu.Lock()
+	again := k.start(false)
+	expires, half := k.expires, k.halfLife()
+	k.mu.Unlock()
+	if again != nil {
+		t.Fatal("a read was due again the moment a slow one ended")
+	}
+	if !expires.Equal(asked.Add(time.Minute)) || !half.Equal(asked.Add(50*time.Second)) {
+		t.Fatalf("expires %s and next read %s, want %s and %s", expires, half, asked.Add(time.Minute), asked.Add(50*time.Second))
+	}
+	slowBy.Store(int64(2 * time.Second))
 	maxAge.Store("1")
 	k = newIAPKeys(t.Context(), IAPConfig{KeysURL: slow.URL, FetchTimeout: time.Second, Now: slowClock.Now})
 	if _, err := k.key(t.Context(), "k1"); err == nil {
@@ -837,12 +863,17 @@ func TestIAPMachineServer(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	if got := call("GET", "/api/runs", tok, false); got != 200 || reached != 1 {
+	if got := call("GET", "/api/runs/r1", tok, false); got != 200 || reached != 1 {
 		t.Fatalf("the app's own call: %d, reached %d", got, reached)
 	}
 	for name, got := range map[string]int{
-		"no token":         call("GET", "/api/runs", "", false),
-		"a wrong token":    call("GET", "/api/runs", tok+"x", false),
+		"no token":      call("GET", "/api/runs/r1", "", false),
+		"a wrong token": call("GET", "/api/runs/r1", tok+"x", false),
+		// Fourth review: routes the token's runs:read would allow, which the
+		// Slack app never calls.
+		"listing runs":     call("GET", "/api/runs", tok, false),
+		"assignments":      call("GET", "/api/assignments", tok, false),
+		"another method":   call("DELETE", "/api/runs/r1", tok, false),
 		"a person":         call("GET", "/api/me", "", true),
 		"the console":      call("GET", "/", tok, false),
 		"the probe":        call("GET", "/readyz", tok, false),

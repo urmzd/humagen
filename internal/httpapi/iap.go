@@ -305,7 +305,10 @@ func (k *iapKeys) read() {
 	}
 	switch {
 	case err == nil:
-		k.keys, k.fetched, k.expires, k.failures = keys, asked, expires, 0
+		// The next read is due halfway through the freshness left when the
+		// keys are installed, not from the request: a slow read that ends
+		// past the request's midpoint does not make the next one due at once.
+		k.keys, k.fetched, k.expires, k.failures = keys, now, expires, 0
 	case k.ctx.Err() != nil:
 		// The server is stopping: not Google's failure.
 	default:

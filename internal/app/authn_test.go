@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -51,13 +52,24 @@ func TestTailscaleServeAuth(t *testing.T) {
 	}
 }
 
+// iapKeysStandIn serves an empty key set, so a test's IAP sign-in reads keys
+// from here, never from Google.
+func iapKeysStandIn(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"keys":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
 func TestIAPAuthNeedsAnAudience(t *testing.T) {
-	base := authConfig{mode: "iap", addr: "127.0.0.1:8080", publicURL: "https://platform.example.com", tenant: "acme", policy: auth.DefaultPolicy(), getenv: env(nil)}
-	if _, _, err := newAuthn(context.Background(), base); err == nil {
+	base := authConfig{mode: "iap", addr: "127.0.0.1:8080", publicURL: "https://platform.example.com", tenant: "acme", policy: auth.DefaultPolicy(), getenv: env(nil), iapKeysURL: iapKeysStandIn(t)}
+	if _, _, err := newAuthn(t.Context(), base); err == nil {
 		t.Fatal("started IAP sign-in with no audience")
 	}
 	base.getenv = env(map[string]string{"HUMAGEN_IAP_AUDIENCE": "/projects/1/global/backendServices/2"})
-	a, stop, err := newAuthn(context.Background(), base)
+	a, stop, err := newAuthn(t.Context(), base)
 	stop()
 	if err != nil {
 		t.Fatal(err)
@@ -75,11 +87,11 @@ func TestIAPAuthNeedsAnAudience(t *testing.T) {
 		t.Fatalf("IAP sign-in mints the Slack app's credential: %v", err)
 	}
 	base.tenantClaim = "tenant"
-	if _, _, err := newAuthn(context.Background(), base); err == nil {
+	if _, _, err := newAuthn(t.Context(), base); err == nil {
 		t.Fatal("accepted a tenant claim in IAP mode")
 	}
 	base.tenantClaim, base.addr = "", "0.0.0.0:8080"
-	if _, _, err := newAuthn(context.Background(), base); err == nil {
+	if _, _, err := newAuthn(t.Context(), base); err == nil {
 		t.Fatal("IAP sign-in listened beyond loopback")
 	}
 }
@@ -505,7 +517,7 @@ func TestTheSpecSetsIAPSignIn(t *testing.T) {
 // a deny, would decide there unlike the console.
 func TestIAPRefusesGrantsBeyondSubjects(t *testing.T) {
 	base := authConfig{mode: "iap", addr: "127.0.0.1:8080", publicURL: "https://platform.example.com", tenant: "acme",
-		iapAudience: "/projects/1/global/backendServices/2", getenv: env(nil)}
+		iapAudience: "/projects/1/global/backendServices/2", getenv: env(nil), iapKeysURL: iapKeysStandIn(t)}
 	policy := func(grant string) *auth.Policy {
 		t.Helper()
 		pol, err := auth.ParsePolicy("iap", "role viewer { allow read on * }\nrole outside { deny write on runs }\n"+grant+"\n")
@@ -522,14 +534,14 @@ func TestIAPRefusesGrantsBeyondSubjects(t *testing.T) {
 	} {
 		c := base
 		c.policy = policy(grant)
-		if _, _, err := newAuthn(context.Background(), c); err == nil || !strings.Contains(err.Error(), "names only a subject") {
+		if _, _, err := newAuthn(t.Context(), c); err == nil || !strings.Contains(err.Error(), "names only a subject") {
 			t.Errorf("%s: %v", grant, err)
 		}
 	}
 	for _, grant := range []string{`grant viewer to subject "iap:accounts.google.com:1"`, `grant viewer to anyone`} {
 		c := base
 		c.policy = policy(grant)
-		_, stop, err := newAuthn(context.Background(), c)
+		_, stop, err := newAuthn(t.Context(), c)
 		stop()
 		if err != nil {
 			t.Errorf("%s: %v", grant, err)
@@ -538,7 +550,7 @@ func TestIAPRefusesGrantsBeyondSubjects(t *testing.T) {
 	// Other sign-ins are as they were.
 	c := base
 	c.mode, c.publicURL, c.policy = "tailscale", "https://humagen.example.ts.net", policy(`grant viewer to email domain "urmzd.com"`)
-	_, stop, err := newAuthn(context.Background(), c)
+	_, stop, err := newAuthn(t.Context(), c)
 	stop()
 	if err != nil {
 		t.Fatalf("tailscale with a domain grant: %v", err)
@@ -578,4 +590,33 @@ func TestBindListenersClosesWhatItBoundOnFailure(t *testing.T) {
 		t.Fatalf("no machines: %v %v %v", ln, mln, err)
 	}
 	_ = ln.Close()
+}
+
+// Fourth review: every process role checks the IAP policy, a worker too, and
+// a group mapped on purpose is refused while the flags' defaults are not.
+func TestIAPPolicyIsCheckedForEveryRole(t *testing.T) {
+	dir := t.TempDir()
+	policy := filepath.Join(dir, "iap.authz")
+	if err := os.WriteFile(policy, []byte("role viewer { allow read on * }\ngrant viewer to email domain \"urmzd.com\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(policyEnv, policy)
+	t.Setenv(postgresURLEnv, "postgres://unused") // named, never dialed: the check comes first
+	args := []string{"-auth=iap", "-iap-audience=/projects/1/global/backendServices/2", "-public-url=https://platform.example.com", "-addr=127.0.0.1:0", "-state=postgres"}
+	for _, role := range []string{"worker", "api", "all"} {
+		err := serve(Options{}, append([]string{"-role=" + role}, args...), serveDefaults{})
+		if err == nil || !strings.Contains(err.Error(), "names only a subject") {
+			t.Errorf("role %s: %v", role, err)
+		}
+	}
+	if err := os.WriteFile(policy, []byte("role viewer { allow read on * }\ngrant viewer to anyone\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := serve(Options{}, append([]string{"-role=worker", "-admin-group=ops"}, args...), serveDefaults{})
+	if err == nil || !strings.Contains(err.Error(), "group mapped to a role") {
+		t.Errorf("an explicit group flag: %v", err)
+	}
+	if err := checkIAPPolicy(auth.DefaultPolicy(), false); err != nil {
+		t.Errorf("the built-in policy, the group flags' defaults: %v", err)
+	}
 }

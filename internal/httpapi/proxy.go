@@ -127,13 +127,50 @@ func (a *Authn) SignInReady(ctx context.Context) error {
 	return a.proxy.ready(ctx)
 }
 
-// MachineServer is the machine listener's handler: only the API, under /api/,
-// and only for a process this server started, authenticated by the token
-// MintMachine made before anything else runs. The console, the probes, the
-// sign-in routes and the signed webhooks are not served there.
+// machineRoutes are the calls the Slack app makes (apps/slack/src/humagen.ts)
+// and the only ones the machine listener serves: a route its token's scopes
+// would allow but the app never calls is not served there.
+var machineRoutes = []string{
+	"GET /api/me",
+	"GET /api/me/credentials",
+	"PUT /api/me/credentials/{provider}",
+	"DELETE /api/me/credentials/{provider}",
+	"GET /api/agents",
+	"GET /api/clients/{id}",
+	"GET /api/clients/{id}/accounts/{account}",
+	"GET /api/clients/{id}/bindings",
+	"GET /api/clients/{id}/delivery",
+	"POST /api/runs",
+	"GET /api/runs/{id}",
+	"POST /api/runs/{id}/stop",
+	"PUT /api/runs/{id}/feedback",
+	"POST /api/runs/{id}/questions/{question}/answer",
+	"POST /api/runs/{id}/answers",
+	"POST /api/threads",
+	"GET /api/threads/{id}",
+	"PUT /api/threads/{id}/approval",
+	"POST /api/sessions",
+	"GET /api/inbox",
+	"GET /api/inbox/{id}",
+	"POST /api/inbox/{id}/parts/{part}/resolve",
+	"PUT /api/inbox/{id}/deliveries/{client}",
+	"GET /api/projects",
+	"GET /api/projects/{name}/inbox",
+	"GET /api/events",
+}
+
+// MachineServer is the machine listener's handler: only the routes the Slack
+// app calls (machineRoutes), and only for a process this server started,
+// authenticated by the token MintMachine made before anything else runs. The
+// console, the probes, the sign-in routes, the signed webhooks and every other
+// API route are not served there.
 func (a *Authn) MachineServer(api http.Handler) http.Handler {
+	routes := http.NewServeMux()
+	for _, r := range machineRoutes {
+		routes.Handle(r, api)
+	}
 	return MachineListener(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/api/") {
+		if _, pattern := routes.Handler(r); pattern == "" {
 			http.NotFound(w, r)
 			return
 		}
@@ -141,7 +178,7 @@ func (a *Authn) MachineServer(api http.Handler) http.Handler {
 			fail(w, http.StatusUnauthorized, "a process this server started signs in here with its token")
 			return
 		}
-		api.ServeHTTP(w, r)
+		routes.ServeHTTP(w, r)
 	}))
 }
 
