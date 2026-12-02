@@ -37,6 +37,13 @@ const (
 	// that work has ended, or, for a stop, never. The platform applies it
 	// before Decide.
 	RuleFollowup Rule = "followup"
+	// RuleNamed: it tags no agent where only a named agent answers
+	// (AnswersNamed), so none does.
+	RuleNamed Rule = "named"
+	// RuleOpen: it tags no agent where the agents decide (AnswersDecide):
+	// each agent that takes it answers (OpenName), which the platform
+	// resolves.
+	RuleOpen Rule = "open"
 )
 
 // Where a default is set.
@@ -92,6 +99,10 @@ type Input struct {
 	// being available where the thread is. The next default along is never
 	// tried in its place.
 	Unavailable string
+	// WhoAnswers is who answers an untagged message where it is posted
+	// (WhoAnswersOf, as the platform reads it for the message's surface): ""
+	// and AnswersAgent leave the rules after it to decide.
+	WhoAnswers string
 }
 
 // Decision is what a message starts.
@@ -120,12 +131,15 @@ type Decision struct {
 //     names a skill in a thread with selected agents;
 //  3. so does one that answers a question or replies to a mention;
 //  4. and one posted only;
-//  5. one posted in the console (TagsOnly) in a thread with selected agents
+//  5. one posted where only a named agent answers (AnswersNamed) starts no
+//     run, and one where the agents decide (AnswersDecide) is answered by
+//     each agent that takes it (OpenName);
+//  6. one posted in the console (TagsOnly) in a thread with selected agents
 //     is answered by them: the one that fits it best (Among, through
 //     OpenName), or each of them (ModeAll);
-//  6. one posted in the console (TagsOnly) starts no run, whatever the
+//  7. one posted in the console (TagsOnly) starts no run, whatever the
 //     default;
-//  7. otherwise the inherited default answers. With none, or with one that
+//  8. otherwise the inherited default answers. With none, or with one that
 //     has stopped being available, no agent answers, and the reason says so.
 //
 // A refused tag still counts as a tag of its kind, so a tag that names
@@ -169,6 +183,10 @@ func Decide(in Input) Decision {
 		d.Rule, d.Reason = RuleReply, "A reply to a person starts no run."
 	case in.PostOnly:
 		d.Rule, d.Reason = RulePostOnly, "Posted only, so no agent answers."
+	case in.WhoAnswers == AnswersNamed:
+		d.Rule, d.Reason = RuleNamed, "Only a named agent answers here, so none does; tag one with @."
+	case in.WhoAnswers == AnswersDecide:
+		d.Rule, d.Agents = RuleOpen, []string{OpenName}
 	case routed && (len(in.Routed) == 1 || in.Mode == ModeAll):
 		d.Rule, d.Agents = RuleRouted, slices.Clone(in.Routed[:min(len(in.Routed), MaxAll)])
 	case routed:

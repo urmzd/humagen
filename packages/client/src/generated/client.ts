@@ -106,6 +106,7 @@ import type {
   GitHubRepositoryInput,
   GraphNodeView,
   GraphView,
+  HandOffSessionBody,
   HandoffContract,
   HandoffUpdate,
   Health,
@@ -246,6 +247,7 @@ import type {
   ReviseAgentBody,
   Revision,
   RootMessagePage,
+  RouterSettings,
   Run,
   RunFeedback,
   RunList,
@@ -271,6 +273,7 @@ import type {
   SetKnowledgeSyncSettingsBody,
   SetModelProviderBody,
   SetModelProviderEnabledBody,
+  SetWhoAnswersBody,
   Settings,
   SkillUsage,
   SnoozeInboxMessageBody,
@@ -850,8 +853,12 @@ is 404.
 Slack thread or channel, the GitHub pull request or issue, a page),
 for what is asked in words. The place is the session's origin, never
 chosen by the caller. Resolvers read with the server's access and
-answer only what the place's audience may read. note says why nothing
-could be pulled, when nothing could.
+answer only what the place's audience may read. A session started in
+the console came from no other place: it answers with the
+conversation's own recent turns, as the caller reads them, newest
+kept within the bounds, one JSON object a line (`by`, `agent`,
+`text`). note says why nothing could be pulled, when
+nothing could.
  */
   async getMessageContext(id: string, body: GetMessageContextBody, options?: RequestOptions): Promise<ContextResult> {
     let path = "/api/messages/{id}/context";
@@ -1019,6 +1026,36 @@ visible older history pages on reset.
 
   async inviteSessionPersonRaw(id: string, body: InviteSessionPersonBody, options?: RequestOptions): Promise<ApiResponse<AgentSession>> {
     let path = "/api/sessions/{id}/people";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<AgentSession>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** From now on the session's messages that tag no agent go to `agent`,
+which is sent the conversation as an agent joining it is. The
+session records the handoff as a message of the caller's, which
+starts no run, and the turns already taken keep their agent. A child
+session keeps the agent it was opened for (400). Takes whoever
+started the session or an owner of its project (only an owner, for a
+session nobody started), and an
+agent the caller reads, available where the session is filed, that
+everyone reading the session may read and its surface may route to.
+ */
+  async handOffSession(id: string, body: HandOffSessionBody, options?: RequestOptions): Promise<AgentSession> {
+    let path = "/api/sessions/{id}/handoff";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<AgentSession>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async handOffSessionRaw(id: string, body: HandOffSessionBody, options?: RequestOptions): Promise<ApiResponse<AgentSession>> {
+    let path = "/api/sessions/{id}/handoff";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<AgentSession>("POST", path, {
       body,
@@ -3605,12 +3642,15 @@ such as BigQuery, use your connection instead and refuse this (400).
     });
   }
 
-  /** Each agent available in the project that takes untagged messages
-(its spec is not `tagged_only`) is asked, all at once, whether it
-should be involved. Each that says yes would answer, side by side.
-When none does, a message still lands, on the entry agent or the
-best match (see createRun). Nothing is started.
-Agents the caller may not read are left out.
+  /** The agents available in the project that take untagged messages
+(their spec is not `tagged_only`) are searched, and the best few
+search finds are asked, all at once, through the workspace's router,
+whether they should be involved. Each that says yes would answer,
+side by side. When none does, a message still lands, on the entry
+agent or the best match (see createRun). Nothing is started.
+Asking spends, so only a caller who also holds `runs:write` has the
+router asked; anyone else gets what search found, with nothing
+asked. Agents the caller may not read are left out.
  */
   async previewJoin(q: string, project?: string, options?: RequestOptions): Promise<PreviewJoinResponse> {
     let path = "/api/join";
@@ -4901,6 +4941,34 @@ whoever started the thread or an owner of its project (403).
     });
   }
 
+  /** `agent`, `decide` or `named` (see `WhoAnswersMode`), or an empty
+mode for the session's default. Only for a session, other than a
+GitHub one (400). Takes a person, never a credential, who may post in
+the session; `decide`, which may start several runs a message, takes
+whoever started the session or an owner of its project. Audited, and
+said in the session's transcript as a message of the caller's. A
+message's tags and `post_only` still decide for that message.
+ */
+  async setWhoAnswers(id: string, body: SetWhoAnswersBody, options?: RequestOptions): Promise<Thread> {
+    let path = "/api/threads/{id}/who-answers";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<Thread>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async setWhoAnswersRaw(id: string, body: SetWhoAnswersBody, options?: RequestOptions): Promise<ApiResponse<Thread>> {
+    let path = "/api/threads/{id}/who-answers";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<Thread>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** Two modes. `ask` (Ask) asks a person, the default. `auto` (Auto)
 lets the approval agent act for the caller: it approves what they may
 approve themselves, through the same checks as their own answer (the
@@ -5088,6 +5156,30 @@ name none in its place.
   async updateSettingsRaw(body: Settings, options?: RequestOptions): Promise<ApiResponse<Settings>> {
     const path = "/api/settings";
     return this.rawRequest<Settings>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Turns the router on or off, or changes its provider or model. On, it
+needs a model and a provider the deployment declares or the
+workspace set up and left on (400 otherwise). It takes
+`clients:write`, as managing model providers does: the router
+spends on their keys.
+ */
+  async updateRouter(body: RouterSettings, options?: RequestOptions): Promise<RouterSettings> {
+    const path = "/api/settings/router";
+    return this.request<RouterSettings>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async updateRouterRaw(body: RouterSettings, options?: RequestOptions): Promise<ApiResponse<RouterSettings>> {
+    const path = "/api/settings/router";
+    return this.rawRequest<RouterSettings>("PUT", path, {
       body,
       contentType: "application/json",
       ...options,
@@ -8930,6 +9022,48 @@ voice provider, 402 when a spend limit is reached.
     return this.rawRequest<VoiceSpeech>("POST", path, {
       body,
       contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Opens live voice in a session: a WebSocket (`Upgrade: websocket`)
+relayed by this server to the deployment's realtime voice provider,
+whose key never reaches the client. The client sends its microphone
+as binary frames of 16-bit little-endian PCM, mono, at 24 kHz (at
+most 32 KiB a frame, and at most twice real time), and
+`LiveVoiceControl` JSON: `interrupt` stops what is being said, `end`
+ends the conversation. It is sent `LiveVoiceMessage` JSON (`ready`,
+`state`, `heard`, `said`, `interrupted`, `usage`, `problem`,
+`ended`) and the agent's spoken answer as binary frames of the same
+audio.
+
+What the person says is posted in the session as their own message,
+marked spoken, and answered by the session's agent as a typed
+message is. Talking over the answer stops it at once; its text stays
+in the session. The conversation ends after the deployment's
+`max_duration`, at its `max_cost_micros`, or once a spend limit over
+the session is reached, and every call is counted in the usage
+ledger. Refused before the upgrade: 409 when the server has no
+realtime provider, 402 when a spend limit is reached, 429 when the
+workspace has as many live conversations open as it may, 503 when
+the provider does not answer, 403 from another origin. Asked without
+an upgrade, it opens nothing and answers the same refusals, or 204
+when it would open: a browser is not told why an upgrade was
+refused, so the console asks first. It also needs `runs:write`,
+since it posts messages.
+ */
+  async liveVoice(id: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/sessions/{id}/voice/live";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    await this.request<void>("GET", path, {
+      ...options,
+    });
+  }
+
+  async liveVoiceRaw(id: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/sessions/{id}/voice/live";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<void>("GET", path, {
       ...options,
     });
   }

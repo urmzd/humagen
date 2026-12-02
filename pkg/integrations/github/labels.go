@@ -25,6 +25,9 @@ type HTTPAPI struct {
 	http  *http.Client
 	// app is the App's token source, nil for a client that is no App.
 	app *AppTokenSource
+	// narrow is the transport a repository reader sends through: the
+	// client's own, under its egress guard, with no token of the App's.
+	narrow http.RoundTripper
 }
 
 // AppLogin is the login of the App's bot account as GitHub names it, read

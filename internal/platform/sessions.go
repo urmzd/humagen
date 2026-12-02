@@ -140,6 +140,9 @@ type SessionView struct {
 	Cursor   string                `json:"cursor"`
 	More     bool                  `json:"more,omitempty"`
 	Summary  string                `json:"summary,omitempty"`
+	// WhoAnswers is who answers the session's messages that tag no agent.
+	// It is absent where nobody chooses it, as in a GitHub session.
+	WhoAnswers *WhoAnswers `json:"who_answers,omitempty"`
 	// Posted is what the message just posted did, on a surface's post only.
 	Posted *SessionPosted `json:"posted,omitempty"`
 }
@@ -297,13 +300,13 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 	if par == "" {
 		if strings.TrimSpace(in.Label) != "" {
 			sum := sha256.Sum256([]byte(who.Subject + "\x00" + project))
-			par = "console://" + hex.EncodeToString(sum[:16])
+			par = threads.ConsolePlace + hex.EncodeToString(sum[:16])
 		} else {
 			var b [16]byte
 			if _, err := rand.Read(b[:]); err != nil {
 				return SessionView{}, err
 			}
-			par = "console://" + hex.EncodeToString(b[:])
+			par = threads.ConsolePlace + hex.EncodeToString(b[:])
 		}
 	}
 	rec, err := p.Sessions.Open(ctx, who.Tenant, session.Open{Parent: par, Agent: agent, Label: in.Label, Fresh: in.Fresh, Channel: wire.Channel(who.Tenant)})
@@ -375,36 +378,55 @@ func firstWords(text string, n int) string {
 	return text
 }
 func (p *Platform) PostSession(ctx context.Context, who auth.Principal, id string, in MessageInput, options ...SessionMessageOptions) (SessionView, error) {
-	ctx = context.WithValue(ctx, sessionReaderKey{}, who)
 	var option SessionMessageOptions
 	if len(options) > 0 {
 		option = options[0]
 	}
+	posted, err := p.postSession(ctx, who, id, in, option)
+	if err != nil {
+		return SessionView{}, err
+	}
+	view, err := p.ReadSession(ctx, who, id, "", "", false)
+	// What a message posted here did, as a surface's post is told: the rule
+	// that decided it and why nothing, or whom, it started. A message that
+	// opened a child session says it in the child.
+	if posted.Message.ID != "" {
+		sp := sessionPosted(posted)
+		view.Posted = &sp
+	}
+	return view, err
+}
+
+// postSession posts a message in a session as PostSession does, and says what
+// it did. A message that opens a child session says nothing: what it
+// started is in the child.
+func (p *Platform) postSession(ctx context.Context, who auth.Principal, id string, in MessageInput, option SessionMessageOptions) (Posted, error) {
+	ctx = context.WithValue(ctx, sessionReaderKey{}, who)
 	if (in.PostOnly || in.Answers != nil || in.Command) && (option.Agent != "" || option.Fresh || option.Label != "") {
-		return SessionView{}, fmt.Errorf("%w: child routing is only for a new agent request", threads.ErrInvalid)
+		return Posted{}, fmt.Errorf("%w: child routing is only for a new agent request", threads.ErrInvalid)
 	}
 	th, err := p.SessionRecord(ctx, who, id)
 	if err != nil {
-		return SessionView{}, err
+		return Posted{}, err
 	}
 	// A chat surface's message is read in its own grammar, as the person it
 	// is posted for, so its markup is never taken for a mention here.
 	text, reader, err := p.sessionReading(who, in)
 	if err != nil {
-		return SessionView{}, err
+		return Posted{}, err
 	}
-	if _, _, err = p.sessionAgent(ctx, reader, th.Project, th.Session.Agent, text); err != nil {
-		return SessionView{}, err
+	if _, _, err = p.sessionAgent(ctx, reader, th.Project, th.Answering(), text); err != nil {
+		return Posted{}, err
 	}
 	p.retitleAfterGreeting(ctx, who.Tenant, th, text, in.Command)
 	// A message that mentions another agent is answered in this session, by
 	// that agent or, for several, by the entry agent with what each said
 	// (carryOut). Only a request that asks for a child session by option
 	// (an agent with fresh or a label) opens one, for the agent it names.
-	if !in.PostOnly && in.Answers == nil && (option.Fresh || option.Label != "" || (option.Agent != "" && option.Agent != th.Session.Agent)) {
+	if !in.PostOnly && in.Answers == nil && (option.Fresh || option.Label != "" || (option.Agent != "" && option.Agent != th.Answering())) {
 		mentions, parseErr := threads.Parse(text, tagLookup{ctx: ctx, p: p, tenant: who.Tenant, sees: p.Seer(reader).Agent, tree: p.Projects.Tree(who.Tenant), project: th.Project, person: reader.Subject, console: true})
 		if parseErr != nil {
-			return SessionView{}, parseErr
+			return Posted{}, parseErr
 		}
 		target := ""
 		for _, mention := range mentions {
@@ -415,28 +437,25 @@ func (p *Platform) PostSession(ctx context.Context, who auth.Principal, id strin
 			break
 		}
 		if target == "" {
-			return SessionView{}, fmt.Errorf("%w: child routing must name an @agent in the message", threads.ErrInvalid)
+			return Posted{}, fmt.Errorf("%w: child routing must name an @agent in the message", threads.ErrInvalid)
 		}
 		if in.Surface != nil || in.ActAs != nil {
 			if _, err := p.postSurfaceChild(ctx, who, th, in, text, target, option); err != nil {
-				return SessionView{}, err
+				return Posted{}, err
 			}
-			return p.ReadSession(ctx, who, id, "", "", false)
+			return Posted{}, nil
 		}
 		posted := in
 		posted.PostOnly = true
 		if _, err := p.PostMessage(ctx, who, id, posted); err != nil {
-			return SessionView{}, err
+			return Posted{}, err
 		}
 		if _, err := p.StartSession(ctx, who, SessionInput{Text: in.Text, Uploads: in.Uploads, Agent: target, Parent: id, Fresh: option.Fresh, Label: option.Label}); err != nil {
-			return SessionView{}, err
+			return Posted{}, err
 		}
-		return p.ReadSession(ctx, who, id, "", "", false)
+		return Posted{}, nil
 	}
-	if _, err = p.PostMessage(ctx, who, id, in); err != nil {
-		return SessionView{}, err
-	}
-	return p.ReadSession(ctx, who, id, "", "", false)
+	return p.PostMessage(ctx, who, id, in)
 }
 func sessionStatus(rr []runs.Run) string {
 	status := "done"
@@ -732,7 +751,7 @@ func (p *Platform) summarizeSession(who auth.Principal, row sessionRow, rr []run
 			conversation.LastAgent = false
 		}
 	}
-	return SessionSummary{Conversation: conversation, ID: th.ID, Agent: th.Session.Agent, Parent: th.Session.Parent, Label: th.Session.Label, Project: th.Project, Title: th.Title, Status: sessionStatus(rr), UpdatedAt: at, rank: row.rank}
+	return SessionSummary{Conversation: conversation, ID: th.ID, Agent: th.Answering(), Parent: th.Session.Parent, Label: th.Session.Label, Project: th.Project, Title: th.Title, Status: sessionStatus(rr), UpdatedAt: at, rank: row.rank}
 }
 
 // sessionRows is the sessions a query selects, ordered as a listing shows
@@ -1077,6 +1096,7 @@ func (p *Platform) ReadSession(ctx context.Context, who auth.Principal, id, sinc
 	view := SessionView{SessionSummary: p.sessionSummary(who, th), Messages: []SessionMessage{}, Children: []SessionSummary{}, Links: []session.Link{}, People: []threads.Participant{}, Next: next}
 	shown := p.ShowThread(who.Tenant, seer.Thread(th))
 	view.Thread = shown
+	view.WhoAnswers = p.WhoAnswersIn(who.Tenant, th)
 	if store, ok := p.Sessions.(session.UsageStore); ok {
 		usage, e := store.Usage(ctx, who.Tenant, id)
 		if e != nil {

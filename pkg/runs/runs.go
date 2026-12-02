@@ -359,6 +359,9 @@ type Run struct {
 	// Memory is the memory trees the run's instance was given and what it
 	// wrote to them.
 	Memory []MemoryUse `json:"memory,omitempty"`
+	// Repos is what became of the repositories the run's session works on:
+	// each checked out into its instance at a commit, or why not.
+	Repos []RepoCheckout `json:"repos,omitempty"`
 	// NeedsConnection is the connections the run needed and the person it
 	// acts for had not made (RecordConnectionNeed). A run that called
 	// another agent carries what that agent's run needed as well, so the

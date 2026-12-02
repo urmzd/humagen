@@ -249,6 +249,9 @@ type Config struct {
 	// VoiceBuild builds a workspace's voice provider from its kind. Nil is
 	// speech.New: groq or openai.
 	VoiceBuild VoiceBuild
+	// Live is the deployment's realtime voice provider and its bounds, for
+	// live voice in a console session. The zero value is off.
+	Live Live
 	// Connectors are the catalog connectors the Platform documents declare.
 	// The store's connectors become exactly these at start.
 	Connectors []CatalogConnector
@@ -337,6 +340,9 @@ type Config struct {
 
 // Platform is the assembled system.
 type Platform struct {
+	// liveOpen counts each workspace's live voice conversations open in
+	// this process (voice_live.go).
+	liveOpen liveCount
 	// fileAgents is the agents the platform file (or an -agent flag)
 	// declares in this process, by workspace and name (DeclareFileAgent).
 	fileAgents sync.Map
@@ -346,6 +352,9 @@ type Platform struct {
 	// renamedProviders notes, once per workspace and name, a stored model
 	// provider name read as the name it was renamed to (readProvider).
 	renamedProviders sync.Map
+	// unknownTurns notes, once per conversation, that a turn before one
+	// could not be read (completionPersonData).
+	unknownTurns     sync.Map
 	surfaceRecords   *surfaceRecords
 	ConnectionAuth   *connectionauth.Manager
 	GitHubInstall    *githubinstall.Manager
@@ -515,6 +524,9 @@ type Platform struct {
 
 	// dir is the workspace directory, resolved once.
 	dir string
+	// checkoutsState is this host's cache of checked-out commits
+	// (repo_checkout.go).
+	checkoutsState
 	// waiting counts runs that are waiting on a run attached to them.
 	waiting atomic.Int64
 	// publishing makes a storage check and the write it allows one step.
@@ -595,6 +607,12 @@ type Platform struct {
 	admission sync.Mutex
 	// titling counts the session titles being generated (nameSession).
 	titling sync.WaitGroup
+	// triaging counts the triage agents being asked about alerts
+	// (alertRaised).
+	triaging sync.WaitGroup
+	// triage queues alerts to be labelled, with each tenant's rate
+	// (alert_triage.go).
+	triage triageQueue
 
 	// calls serializes Call, so two calls from one run cannot both pass a
 	// fan-out or budget check that only one of them fits under.
@@ -694,6 +712,8 @@ func New(cfg Config) (*Platform, error) {
 	if err := p.openStores(cfg); err != nil {
 		return nil, err
 	}
+	// Every alert is labelled as it opens (alert_triage.go).
+	p.Alerts.OnRaise(p.alertRaised)
 	if err := p.declareConnectors(cfg.Connectors); err != nil {
 		return nil, err
 	}
@@ -771,6 +791,7 @@ func New(cfg Config) (*Platform, error) {
 		return nil, err
 	}
 	p.closers = append(p.closers, closeGroups)
+	p.closers = append(p.closers, p.closeCheckouts)
 
 	if p.cfg.Sandbox.Isolated() {
 		p.log.Info("platform: sandbox: each run's tools execute in an instance of their own", "sandbox", p.cfg.Sandbox.String())
@@ -887,6 +908,12 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 	}
 	wire.DeleteMeta(&tag, wire.MetaSession)
 	wire.DeleteMeta(&tag, wire.MetaSourceAlert)
+	wire.DeleteMeta(&tag, wire.MetaHandedOff)
+	if p.handedOffAt(ctx, tag) {
+		meta := wire.Meta(tag)
+		meta[wire.MetaHandedOff] = "true"
+		wire.SetContext(&tag, meta)
+	}
 	if err := p.pinSessionSourceAlert(ctx, &tag); err != nil {
 		return runs.Run{}, err
 	}
@@ -991,10 +1018,12 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 		rec, lookupErr := p.Sessions.Get(ctx, tag.Tenant, th.ID)
 		if lookupErr != nil {
 			err = lookupErr
-		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) {
+		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || wire.Meta(tag)[wire.MetaHandedOff] == "true" {
 			// Another agent answering in the session's conversation (the one a
-			// message mentions, or the entry agent for several): the session's
-			// transcript stays its owner's, and this run keeps one of its own.
+			// message mentions, or the entry agent for several), or any agent
+			// once the session was handed off: the session's transcript stays
+			// its first agent's, and this run keeps one of its own, sent the
+			// conversation in its place.
 			acc, err = p.rt.AcceptOwn(ctx, tag, agent)
 		} else {
 			meta := wire.Meta(tag)
@@ -1015,6 +1044,13 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 	}
 	if err := p.Runs.Record(acc.RunID, tag, wire.RevOf(acc.Version)); err != nil {
 		return runs.Run{}, err
+	}
+	// A run a tree that read with a person's own account calls, and a later
+	// turn of a conversation that did, carries that mark (private_tree.go).
+	if p.admittedPrivate(tag, edge) {
+		if err := p.markPrivateLocked(tag.Tenant, acc.RunID); err != nil {
+			return runs.Run{}, err
+		}
 	}
 	p.recordContextUse(tag, project)
 	// Who asked, by every name they go by now: a mapping removed later does

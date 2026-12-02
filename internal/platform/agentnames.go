@@ -335,6 +335,9 @@ func (s *Seer) Settings(st Settings) Settings {
 	if st.MemoryAgent != "" && !s.Agent(st.MemoryAgent) {
 		st.MemoryAgent = ""
 	}
+	if st.TriageAgent != "" && !s.Agent(st.TriageAgent) {
+		st.TriageAgent = ""
+	}
 	return st
 }
 
@@ -345,7 +348,7 @@ func (s *Seer) Settings(st Settings) Settings {
 // refusal does not name it.
 func (p *Platform) SetSettingsBy(ctx context.Context, who auth.Principal, next Settings) error {
 	seer := p.Seer(who)
-	for _, name := range []string{next.TitleAgent, next.MemoryAgent} {
+	for _, name := range []string{next.TitleAgent, next.MemoryAgent, next.TriageAgent} {
 		if name == "" {
 			continue
 		}
@@ -354,11 +357,17 @@ func (p *Platform) SetSettingsBy(ctx context.Context, who auth.Principal, next S
 		}
 	}
 	stored := p.Settings(who.Tenant)
+	// The router has a route of its own, which takes clients:write
+	// (SetRouter): a person's settings write keeps it as it is.
+	next.Router = stored.Router
 	if next.TitleAgent == "" && !seer.Agent(stored.TitleAgent) {
 		next.TitleAgent = stored.TitleAgent
 	}
 	if next.MemoryAgent == "" && !seer.Agent(stored.MemoryAgent) {
 		next.MemoryAgent = stored.MemoryAgent
+	}
+	if next.TriageAgent == "" && !seer.Agent(stored.TriageAgent) {
+		next.TriageAgent = stored.TriageAgent
 	}
 	return p.setSettings(ctx, who.Tenant, next, seer.Agent)
 }

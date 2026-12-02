@@ -3,8 +3,7 @@ import type { Page } from "playwright-core";
 
 /**
  * Stress the real shell with long content, then wheel each column separately.
- * In the sidebar the top row, New, Search and the section links
- * (`data-sidebar-start`) and the account stay put while the session list scrolls.
+ * The primary links and sessions scroll together between the header and account.
  */
 export async function sidebarScroll(page: Page): Promise<void> {
   const phone = (page.viewportSize()?.width ?? 0) < 768;
@@ -39,13 +38,11 @@ export async function sidebarScroll(page: Page): Promise<void> {
         .find((child) => child.getAttribute("role") !== "separator")
         ?.getBoundingClientRect();
       const footer = element.lastElementChild?.getBoundingClientRect();
-      const start = element.querySelector("[data-sidebar-start]")?.getBoundingClientRect();
       return {
         top: box.top,
         bottom: box.bottom,
         header: header?.height,
         footer: footer?.bottom,
-        start: start?.top,
       };
     });
   const initial = await geometry();
@@ -53,7 +50,10 @@ export async function sidebarScroll(page: Page): Promise<void> {
   assert.equal(initial.bottom, page.viewportSize()?.height, "sidebar fits the viewport");
   assert.equal(initial.header, 48, "sidebar header does not shrink");
   assert.equal(initial.footer, initial.bottom, "account controls stay at the bottom");
-  await list.hover();
+  const start = list.locator("[data-sidebar-start]");
+  const startTop = () => start.evaluate((element) => element.getBoundingClientRect().top);
+  const initialTop = await startTop();
+  await start.hover();
   await page.mouse.wheel(0, 600);
   await page.waitForFunction(
     () => (document.querySelector("[data-sidebar-scroll]")?.scrollTop ?? 0) > 0,
@@ -63,11 +63,8 @@ export async function sidebarScroll(page: Page): Promise<void> {
     0,
     "sidebar scroll leaves content still",
   );
-  assert.deepEqual(
-    await geometry(),
-    initial,
-    "sidebar chrome, New, Search and the sections stay fixed",
-  );
+  assert.ok((await startTop()) < initialTop, "the section links scroll with the sessions");
+  assert.deepEqual(await geometry(), initial, "header and account stay fixed");
   await list.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });

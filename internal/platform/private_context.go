@@ -3,16 +3,42 @@ package platform
 import (
 	"context"
 
+	"github.com/urmzd/saige/flow/runtime"
+
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/runs"
 )
 
 // MarkPrivateContext must succeed before a person-scoped tool executes. It
 // shares admission with publication and never changes accepted tag identity.
+//
+// When the run answers where its person alone reads, its conversation is
+// marked too (privateThread), so every later turn of it is admitted private
+// (private_tree.go). In a conversation others read, what the run found was
+// answered to all of them, and each later turn is its own poster's request:
+// the run alone carries the mark.
 func (p *Platform) MarkPrivateContext(tenant, run string) error {
 	p.admission.Lock()
 	defer p.admission.Unlock()
-	return p.Runs.MarkPrivateContext(tenant, run)
+	return p.markPrivateLocked(tenant, run)
+}
+
+// markPrivateLocked is MarkPrivateContext for a caller holding admission.
+func (p *Platform) markPrivateLocked(tenant, runID string) error {
+	if err := p.Runs.MarkPrivateContext(tenant, runID); err != nil {
+		return err
+	}
+	run, err := p.Runs.Get(tenant, runID)
+	if err != nil {
+		return err
+	}
+	if run.Thread == "" || p.ContextFlags == nil {
+		return nil
+	}
+	if person := personOf(run.Actor); person == "" || p.aloneWith(runtime.Request{Tenant: tenant, RunID: runID}, person) != nil {
+		return nil
+	}
+	return p.ContextFlags.Mark(tenant, privateThread(run.Thread))
 }
 
 func (p *Platform) runNeedsSummary(ctx context.Context, run runs.Run, destination string) bool {

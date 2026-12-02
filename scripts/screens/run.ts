@@ -129,12 +129,9 @@ const more = (page: Page) =>
 
 /** The chat bar's textarea. */
 const bar = (page: Page) => page.locator("form[aria-label='Message'] textarea");
-const plus = (page: Page) => page.getByRole("button", { name: defaultCopy.chat.plus });
-/** Home's session settings: the control beside +, and the menu it opens. */
-const settings = (page: Page) =>
-  page.getByRole("button", { name: defaultCopy.chat.setup.label, exact: true });
+const plus = (page: Page) => page.getByRole("button", { name: defaultCopy.chat.plus, exact: true });
 const settingsMenu = (page: Page) =>
-  page.getByRole("dialog", { name: defaultCopy.chat.setup.label, exact: true });
+  page.getByRole("dialog", { name: defaultCopy.chat.menu, exact: true });
 
 /** Open an installed-app form without sending credentials to an external service. */
 async function connectSystem(page: Page, surface: "slack" | "github" = "slack"): Promise<void> {
@@ -158,14 +155,6 @@ async function submitConnection(page: Page): Promise<void> {
  * conversation or a channel in the + menu.
  */
 async function twoAgents(page: Page): Promise<void> {
-  if (await settings(page).count()) {
-    await settings(page).click();
-    const menu = settingsMenu(page);
-    await menu.locator('[data-pane-row="agents"]').click();
-    await menu.getByRole("checkbox", { name: /^helper/ }).click();
-    await menu.getByRole("checkbox", { name: /^lead/ }).click();
-    return;
-  }
   await plus(page).click();
   const menu = page.getByRole("dialog", { name: "Add to this conversation" });
   await menu.getByRole("button", { name: /^Agents\b/ }).click();
@@ -883,13 +872,13 @@ function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
       },
     },
     {
-      // On Home, + attaches files at once; the agents are picked in the settings menu.
+      // Home opens files and agents from the same + menu.
       name: "chat-plus",
       path: "/",
       act: async (page) => {
-        assert.equal(await plus(page).count(), 0, "Home has no + menu");
+        await plus(page).click();
         const chooser = page.waitForEvent("filechooser");
-        await page.getByRole("button", { name: "Attach files", exact: true }).click();
+        await page.getByRole("button", { name: defaultCopy.chat.attach, exact: true }).click();
         await chooser;
         await twoAgents(page);
       },
@@ -899,11 +888,11 @@ function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
       name: "composer-menu-root",
       path: "/",
       act: async (page) => {
-        await settings(page).click();
+        await plus(page).click();
         const menu = settingsMenu(page);
-        for (const id of ["project", "agents", "repos", "image"])
+        for (const id of ["attach", "agents", "project", "repos", "image"])
           await menu.locator(`[data-pane-row="${id}"]`).waitFor();
-        assert.equal(await menu.locator("[data-pane-row]").count(), 4);
+        assert.equal(await menu.locator('[data-pane-row="attach"]').count(), 1);
         // Skills are typed with /, never a row here.
         assert.equal(await menu.getByRole("button", { name: /^Skills\b/ }).count(), 0);
         assert.equal(await menu.getByRole("radio").count(), 0);

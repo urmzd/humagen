@@ -34,11 +34,11 @@ const maxFollowupContext = 8000
 // release reads. Those past it are read by the next.
 const maxPendingFollowups = 50
 
-// followupAsker is what classifies a follow-up for a workspace: the model
-// that asks agents whether to join (asker), when it can. Nil queues every
-// follow-up.
-func (p *Platform) followupAsker(tenant string) join.FollowupAsker {
-	a, _ := p.asker(tenant).(join.FollowupAsker)
+// followupAsker is what classifies a follow-up posted in project: the
+// model that asks agents whether to join there (asker), when it can. Nil
+// queues every follow-up.
+func (p *Platform) followupAsker(tenant, project string) join.FollowupAsker {
+	a, _ := p.asker(tenant, project).(join.FollowupAsker)
 	return a
 }
 
@@ -53,7 +53,7 @@ func (p *Platform) followupAsker(tenant string) join.FollowupAsker {
 func (p *Platform) startsWork(tenant string, th threads.Thread, mentions []threads.Mention, via string, sees func(string) bool) bool {
 	def, unavailable := p.defaultOf(tenant, th, sees)
 	routed := slices.DeleteFunc(slices.Clone(th.Agents), func(a string) bool { return sees != nil && !sees(a) })
-	d := threads.Decide(threads.Input{Mentions: mentions, TagsOnly: via == "" && th.Session == nil, Routed: routed, Mode: th.Mode, Default: def, Unavailable: unavailable})
+	d := threads.Decide(threads.Input{Mentions: mentions, TagsOnly: via == "" && th.Session == nil, Routed: routed, Mode: th.Mode, Default: def, Unavailable: unavailable, WhoAnswers: whoAnswersFor(th, via, false)})
 	return len(d.Agents) > 0
 }
 
@@ -93,7 +93,7 @@ func (p *Platform) followupOf(ctx context.Context, person auth.Principal, th thr
 	if len(waiting) == 0 {
 		return nil, nil
 	}
-	d := join.Classify(ctx, p.followupAsker(person.Tenant), current.String(), text)
+	d := join.Classify(ctx, p.followupAsker(person.Tenant, th.Project), current.String(), text)
 	return &threads.Followup{
 		Outcome: d.Outcome, Reason: d.Reason, Waiting: waiting,
 		// A stop is carried out as it is posted: there is nothing to release.

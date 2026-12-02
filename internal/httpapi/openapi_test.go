@@ -654,7 +654,7 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 		"ModelProvider": {typ: platform.ModelProvider{}},
 		"VoiceSettings": {typ: platform.VoiceSettings{}}, "VoiceProvider": {typ: platform.VoiceProvider{}}, "VoiceKind": {typ: platform.VoiceKind{}},
 		"VoiceProviderInput": {typ: platform.VoiceProviderInput{}, written: true}, "VoicePrice": {typ: speech.Price{}}, "VoiceCheck": {typ: platform.VoiceCheck{}},
-		"VoiceUsage": {typ: platform.VoiceUsage{}}, "VoiceSpeech": {typ: platform.VoiceSpeech{}}, "VoiceSpeechInput": {typ: speakInput{}, written: true}, "SpokenCorrection": {typ: correction{}, written: true}, "SpokenAnswer": {typ: platform.SpokenAnswer{}},
+		"VoiceUsage": {typ: platform.VoiceUsage{}}, "VoiceSpeech": {typ: platform.VoiceSpeech{}}, "VoiceSpeechInput": {typ: speakInput{}, written: true}, "SpokenCorrection": {typ: correction{}, written: true}, "SpokenAnswer": {typ: platform.SpokenAnswer{}}, "LiveVoiceMessage": {typ: platform.LiveOut{}}, "LiveVoiceControl": {typ: liveControl{}, written: true},
 		"ProjectInput": {typ: platform.ProjectInput{}, written: true}, "ProjectUpdate": {typ: platform.ProjectUpdate{}, written: true},
 		"ProjectAgents": {typ: projects.Agents{}}, "AgentAvailability": {typ: projects.Availability{}}, "AgentOffer": {typ: platform.Offer{}},
 		"DefaultResolved": {typ: platform.Nearer{}}, "ProjectAgentsView": {typ: platform.ProjectAgents{}},
@@ -669,7 +669,7 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 			Text     string `json:"text"`
 			Severity string `json:"severity,omitempty"`
 		}{}, written: true},
-		"Settings": {typ: platform.Settings{}}, "Preferences": {typ: prefs.Preferences{}},
+		"Settings": {typ: platform.Settings{}}, "RouterSettings": {typ: platform.Router{}}, "Preferences": {typ: prefs.Preferences{}},
 		"ConnectionHealth": {typ: platform.ConnectionHealth{}}, "ConnectionPreset": {typ: platform.ConnectionPreset{}}, "ConnectionAuthorization": {typ: connectionauth.Authorization{}},
 		"ConnectionAuthorizationInput": {typ: platform.ConnectionAuthorizationInput{}, written: true},
 		"ConnectionRegistration":       {typ: connectionauth.Registration{}, written: true},
@@ -2564,6 +2564,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "PUT", "/api/settings", "/api/settings", `{"baseline":"ghost","history":"recent","history_limit":10}`, http.StatusBadRequest)
 	// Projects left settings for their own routes.
 	c.call(acme, "PUT", "/api/settings", "/api/settings", `{"history":"recent","history_limit":10,"projects":[]}`, http.StatusBadRequest)
+	c.call(acme, "PUT", "/api/settings/router", "/api/settings/router", `{"enabled":false,"provider":"","model":"tiny-1"}`, http.StatusOK)
+	c.call(acme, "PUT", "/api/settings/router", "/api/settings/router", `{"enabled":true,"provider":"nowhere","model":"tiny-1"}`, http.StatusBadRequest)
 	c.call(acme, "PUT", "/api/preferences", "/api/preferences", `{"display_name":"Service","theme":"dark","accent":"teal","onboarded":true}`, http.StatusOK)
 	c.call(acme, "PUT", "/api/preferences", "/api/preferences", `{"theme":"neon"}`, http.StatusBadRequest)
 	// A restored consent record can outlive an operator's relay configuration.
@@ -2894,6 +2896,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/sessions/{id}/stop":                           {"id": sessionContract["id"]},
 		"/api/sessions/{id}/browser":                        {"id": sessionContract["id"]},
 		"/api/sessions/{id}/people":                         {"id": sessionContract["id"]},
+		"/api/sessions/{id}/handoff":                        {"id": sessionContract["id"]},
 		"/api/sessions/{id}/links":                          {"id": sessionContract["id"]},
 		"/api/sessions/{id}/alerts":                         {"id": sessionContract["id"]},
 		"/api/alerts/{id}":                                  {"id": sessionContract["alert"]},
@@ -3010,7 +3013,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/projects/{name}/experts": `{"version":1,"experts":[]}`, "/api/projects/{name}/knowledge": `{"version":1,"knowledge":[]}`, "/api/projects/{name}/corpora": `{"version":1,"corpora":[]}`, "/api/projects/{name}/skills": `{"version":1,"skills":[]}`, "/api/threads/{id}": `{"version":1}`,
 		"/api/threads/{id}/messages": `{"text":"x"}`, "/api/threads/{id}/participants": `{"version":1}`,
 		"/api/threads/{id}/fork": `{"through":"m-1"}`, "/api/threads/{id}/bring-back": `{"run":"r00000000000000000000000000000000"}`,
-		"/api/threads/{id}/share": `{}`, "/api/threads/{id}/marks": `{"read":true}`, "/api/threads/{id}/approval": `{"mode":"ask"}`,
+		"/api/threads/{id}/share": `{}`, "/api/threads/{id}/marks": `{"read":true}`, "/api/threads/{id}/approval": `{"mode":"ask"}`, "/api/threads/{id}/who-answers": `{"mode":"agent"}`, "/api/sessions/{id}/handoff": `{"agent":"helper"}`,
 		"/api/projects/{name}/members": `{"version":1,"members":[{"who":"*","role":"member"}]}`, "/api/projects/{name}/move": `{"version":1,"parent":""}`,
 		"/api/projects/{name}/limits": `{"period":"day","max_runs":1}`, "/api/projects/{name}/announcements": `{"subject":"Hi","text":"Hi."}`,
 		"/api/memory/files/proposals/{id}": `{"scope":"project","decision":"discard"}`,
@@ -3154,6 +3157,10 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		if !strings.HasPrefix(op.path, "/api/") || op.path == "/api/events" {
 			continue
 		}
+		if _, upgrade := op.schemas["101"]; upgrade {
+			// A WebSocket succeeds by upgrading, which TestLiveVoiceHearsPostsAndSpeaksTheAnswer checks.
+			continue
+		}
 		ok := false
 		for code := range op.schemas {
 			if strings.HasPrefix(code, "2") && c.seen[key+" "+code] {
@@ -3182,6 +3189,9 @@ var unexercised = map[string]string{
 	"POST /api/messages 409":                                "a place nobody answers (no entry agent, no client default, no mention), covered by TestAPlaceNobodyAnswersIsRefusedSayingWhy",
 	"POST /api/sessions/{id}/messages 409":                  "deleted-project admission uses the same PostMessage path tested by thread/run responses",
 	"POST /api/sessions/{id}/people 409":                    "concurrent participant changes fail thread version CAS covered by participant race tests",
+	"POST /api/sessions/{id}/handoff 403":                   "someone in the session who did not start it, covered by TestASessionIsHandedToAnotherAgent",
+	"POST /api/sessions/{id}/handoff 409":                   "a handoff at a stale version fails the thread's CAS, covered by TestASessionIsHandedOffOnlyByHandOffAndTheTranscriptSaysSo",
+	"PUT /api/threads/{id}/who-answers 403":                 "someone who may not post in the conversation, covered by TestWhoAnswersASessionsUntaggedMessages",
 	"POST /api/sessions/{id}/alerts 409":                    "random alert identity collision fails CreateSession CAS; callers cannot supply the ID",
 	"POST /api/alerts/{id}/review 400":                      "a review session whose key another source alert holds, the same StartSession check POST /api/sessions makes",
 	"POST /api/alerts/{id}/review 409":                      "deleted-project admission, the same StartSession path POST /api/sessions takes",
@@ -3197,6 +3207,14 @@ var unexercised = map[string]string{
 	"POST /api/runs/{id}/speech 402":                   "a spend limit reached, the same check TestVoiceModeStopsAtTheSpendLimit covers",
 	"POST /api/runs/{id}/speech 422":                   "an answer with no words, covered by TestAFinishedAnswerIsOneClip",
 	"POST /api/runs/{id}/speech 503":                   "a provider that fails, covered by TestAFinishedAnswerIsOneClip",
+
+	// Live voice, a WebSocket the contract's plain requests cannot open; voice_live_test.go covers each.
+	"GET /api/sessions/{id}/voice/live 101": "the upgrade, covered by TestLiveVoiceHearsPostsAndSpeaksTheAnswer",
+	"GET /api/sessions/{id}/voice/live 204": "asked without an upgrade when it would open, covered by TestLiveVoiceHearsPostsAndSpeaksTheAnswer",
+	"GET /api/sessions/{id}/voice/live 409": "no realtime provider, covered by TestLiveVoiceIsRefusedWhereItMayNotOpen",
+	"GET /api/sessions/{id}/voice/live 429": "the workspace's live conversations at their bound, covered by TestLiveVoiceIsRefusedWhereItMayNotOpen",
+	"GET /api/sessions/{id}/voice/live 402": "a spend limit reached, the same speechAllowed check TestVoiceModeStopsAtTheSpendLimit covers",
+	"GET /api/sessions/{id}/voice/live 503": "a provider that refuses the connection, covered by TestLiveVoiceSaysAProviderDidNotAnswer",
 
 	"POST /api/voice/transcriptions 404":            "a deployment with speech left out, covered by TestWithoutSpeechTheConsoleHasNoVoiceNotes",
 	"POST /api/catalog/connectors/{name}/crawl 409": "a crawl asked for while another of the same connector runs; the guard is in platform.crawl",

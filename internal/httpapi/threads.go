@@ -36,6 +36,7 @@ func (s *Server) threadRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/threads/{id}/publication", s.authed(auth.RunsWrite, s.seenThread(s.publishSummary)))
 	mux.HandleFunc("POST /api/threads/{id}/share", s.authed(auth.RunsWrite, s.seenThread(s.shareThread)))
 	mux.HandleFunc("PUT /api/threads/{id}/approval", s.authed(auth.RunsWrite, s.seenThread(s.putApprovalMode)))
+	mux.HandleFunc("PUT /api/threads/{id}/who-answers", s.authed(auth.RunsWrite, s.seenThread(s.putWhoAnswers)))
 	s.archiveRoutes(mux)
 }
 
@@ -241,6 +242,23 @@ func (s *Server) putApprovalMode(w http.ResponseWriter, r *http.Request, who aut
 		who = person
 	}
 	got, err := s.P.SetApprovalMode(who, r.PathValue("id"), in.Mode)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, s.P.Seer(who).Thread(s.P.ShowThread(who.Tenant, got)))
+}
+
+// putWhoAnswers sets who answers the conversation's messages that tag no
+// agent: agent, decide or named, or "" for the conversation's default.
+func (s *Server) putWhoAnswers(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var in struct {
+		Mode string `json:"mode"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	got, err := s.P.SetWhoAnswers(who, r.PathValue("id"), in.Mode)
 	if err != nil {
 		s.problem(w, err)
 		return

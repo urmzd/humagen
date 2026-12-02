@@ -12,6 +12,7 @@ import (
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/internal/toolprovider"
 	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/flow/runtime"
 
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
@@ -21,6 +22,7 @@ import (
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/credentials"
 	"github.com/urmzd/humagen/pkg/credref"
+	"github.com/urmzd/humagen/pkg/personctx"
 	"github.com/urmzd/humagen/pkg/runs"
 )
 
@@ -119,19 +121,53 @@ func personOf(a event.Actor) string {
 
 // ownCredentialOf is the person whose own credentials a run's tools use: the
 // person it acts for, when its agent's revision grants a provider that takes
-// each person's own credential. "" when it acts for nobody, or reaches only
-// shared credentials. A revision that cannot be read counts as one that
-// does, and so does a granted provider that cannot be found.
+// each person's own credential, or grants that person's own plugins where
+// the run may use them (mayUsePersonTools). "" when it acts for nobody, or
+// reaches only shared credentials. A revision that cannot be read counts as
+// one that does, and so does a granted provider that cannot be found.
 func (p *Platform) ownCredentialOf(ctx context.Context, run runs.Run) string {
 	person := personOf(run.Actor)
 	if person == "" {
 		return ""
 	}
 	rev, err := p.Catalog().Get(ctx, run.Tenant, run.Agent, run.Rev)
-	if err != nil || p.grantsPersonScoped(ctx, run.Tenant, rev.Spec.Tools, time.Time{}) {
+	if err != nil || p.mayUsePersonTools(run, rev.Spec.Tools) || p.grantsPersonScoped(ctx, run.Tenant, rev.Spec.Tools, time.Time{}) {
 		return person
 	}
 	return ""
+}
+
+// grantsPersonTools reports whether tools grant the person's own plugins,
+// as a spec writes it or as a run's context rewrites it.
+func grantsPersonTools(tools []string) bool {
+	return slices.Contains(tools, "person_tools") || slices.Contains(tools, personToolsGrant)
+}
+
+// mayUsePersonTools reports whether a run granted the person's own plugins
+// may have reached them: it already used a tool acting with a person's own
+// account, or its pinned context holds a server of theirs it may reach and
+// it answers where that person alone reads (aloneWith), the one place they
+// are offered. A run granted them for a person who connected none, or in a
+// conversation others read, reaches no one's account. A context or an
+// audience that cannot be read counts as one that may.
+func (p *Platform) mayUsePersonTools(run runs.Run, tools []string) bool {
+	if !grantsPersonTools(tools) {
+		return false
+	}
+	if run.UsesPrivateContext() {
+		return true
+	}
+	c, err := p.contextOfRun(run)
+	if err != nil {
+		return true
+	}
+	if !slices.ContainsFunc(c.ToolServers, func(s personctx.ToolServer) bool {
+		return s.Tools != nil && c.Settings.Ceilings.AllowsToolServer(s.Host())
+	}) {
+		return false
+	}
+	a, err := p.corpusAudienceOf(runtime.Request{Tenant: run.Tenant, RunID: run.ID})
+	return err != nil || a.direct()
 }
 
 // steeredFor is the person whose own credentials an answer to what a run

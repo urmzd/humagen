@@ -41,6 +41,24 @@ export interface RunMemoryUse {
   finished?: boolean;
 }
 
+/** One repository a run's session chose, and what became of it in the
+run's instance: checked out read only at a commit under
+/project/repos/<owner>/<name>, failed, or refused because no
+client of the workspace may read it for this run.
+ */
+export interface RunRepoCheckout {
+  repo: string;
+  ref?: string;
+  commit?: string;
+  dir?: string;
+  status: "checked_out" | "failed" | "refused";
+  reason?: string;
+  files?: number;
+  bytes?: number;
+  cached?: boolean;
+  skipped?: string[];
+}
+
 export interface MemoryTreeView {
   kind: "person" | "project" | "agent";
   project?: string;
@@ -151,7 +169,7 @@ export interface RunSandboxRecord {
 
 export interface SandboxMount {
   dir: string;
-  kind: "session" | "person" | "project" | "agent";
+  kind: "session" | "person" | "project" | "agent" | "repo";
   name?: string;
   read_only?: boolean;
 }
@@ -203,6 +221,7 @@ export interface RunSandbox {
   files: SandboxFile[];
   more?: number;
   conflicts?: string[];
+  repos?: RunRepoCheckout[];
 }
 
 export interface ConversationSandboxes {
@@ -1503,6 +1522,7 @@ the schema.
   outcome?: RunOutcome;
   sandbox?: RunSandboxRecord;
   memory?: RunMemoryUse[];
+  repos?: RunRepoCheckout[];
   /** Connections the run needed and the person it acts for had not
 made: a tool group it was granted could not be opened without
 that person's own credential. A run that called another agent
@@ -1748,6 +1768,9 @@ not selected. Absent when none is selected.
  */
   agents?: string[];
   mode?: ThreadMode;
+  who_answers?: WhoAnswersMode;
+  /** How often a session was handed to another agent (POST /api/sessions/{id}/handoff). Once it was, `default` and `agents` name the agent that answers it now, `session.agent` stays the agent it was started for, and every agent answering it is sent the conversation. */
+  handoffs?: number;
   surface?: ThreadSurface;
   /** The thread on its surface began with a message addressed to the app, a mention in a Slack channel thread's first message. It is listened to once the app has answered there. Absent for a thread a later mention started, where each mention is answered once, and for a direct message. */
   addressed?: boolean;
@@ -2029,7 +2052,47 @@ export interface ThreadMessage {
   /** When its author last corrected a spoken message's words. */
   edited_at?: string;
   command?: ThreadCommand;
+  handoff?: ThreadHandoff;
+  /** The message records a change of who answers the conversation's untagged messages, by its author (PUT /api/threads/{id}/who-answers). It started no run, and its text says the same. */
+  who_answers?: ThreadMessageWhoAnswers;
+  /** `named`: it tagged no agent where only a named agent answers, so nothing answered it. */
+  unanswered: "named";
   at: string;
+}
+
+/** The message records a session handed from one agent to another by its author (POST /api/sessions/{id}/handoff). It started no run. Its text says the same, for the agents that read the conversation. */
+export interface ThreadHandoff {
+  /** The agent that answered the session. */
+  from: string;
+  /** The agent that answers it from then on. */
+  to: string;
+}
+
+/** Who answers a conversation's messages that tag no agent. `agent`:
+the conversation's own agent (a session's, or a thread's selected
+agents and default). `decide`: the agents decide; each agent the
+router asks that takes the message answers, and where no router is
+set up search picks the best match; with no match the conversation's
+agent answers. `named`: no agent answers until a message names one
+with @, so people talk freely. A tag always wins, and `post_only`
+always posts only.
+ */
+export type WhoAnswersMode = "agent" | "decide" | "named";
+
+/** Who answers a session's messages that tag no agent. Unchosen, every
+session answers by its agent; people joining or a share change
+nothing. On a surface a message
+reaches the platform by mentioning the app, which names the agent,
+so `named` there leaves only a heard reply, one that mentions
+nobody, unanswered, and asks no agent about it.
+ */
+export interface WhoAnswers {
+  mode: WhoAnswersMode;
+  /** A person chose it; otherwise it is the session's default. */
+  chosen: boolean;
+  default: WhoAnswersMode;
+  /** A router asks the agents whether they take a message. Without one, `decide` falls back to search. */
+  router: boolean;
 }
 
 /** A command the message's author ran in the session's sandbox, typed as `!` and the command, which is the message's text, and how it came out. The message started no run; the agent that answers the next message is sent the command and the end of its output. */
@@ -2275,13 +2338,16 @@ export interface ThreadParticipantsUpdate {
 `tagged` (the agents it tags answer), `people` (it tags only people
 or experts), `reply` (it answers a question or replies to a
 mention), `post_only`, `routed` (it tags no agent, and the thread's
-selected agents answer it, see `ThreadMode`), `untagged` (posted by
+selected agents answer it, see `ThreadMode`), `named` (it tags no
+agent where only a named agent answers, see `WhoAnswersMode`),
+`open` (it tags no agent where the agents decide, so each agent
+that takes it answers), `untagged` (posted by
 a person as themselves, as the console does, and it tags no agent,
 so nothing runs), `default` (the inherited default answers, if
 there is one), or `followup` (it was posted while agents worked in
 the thread, so its `followup` decides what it starts and when).
  */
-export type ThreadRule = "tagged" | "people" | "reply" | "post_only" | "routed" | "untagged" | "default" | "followup";
+export type ThreadRule = "tagged" | "people" | "reply" | "post_only" | "named" | "open" | "routed" | "untagged" | "default" | "followup";
 
 /** What posting a message did. */
 export interface ThreadPosted {
@@ -2458,7 +2524,7 @@ export interface SurfaceAudience {
   members?: string[];
 }
 
-/** What one message posted to a chat surface's root session did. */
+/** What one message posted to a session did, as a chat surface's root session or the console posts it. */
 export interface SessionPosted {
   message: SessionPostedMessage;
   /** The runs it started, in the root or in the child of the agent it named. */
@@ -3088,6 +3154,35 @@ export interface VoiceSettings {
   speak: boolean;
   provider?: "groq" | "openai";
   max_bytes: number;
+  /** Live voice is on, from the deployment's realtime voice provider. */
+  live: boolean;
+  /** The longest one live conversation lasts. */
+  live_max_seconds?: number;
+  /** The most one live conversation spends, in micro-USD. */
+  live_max_cost_micros?: number;
+}
+
+/** A control the client sends in live voice. */
+export interface LiveVoiceControl {
+  type: "interrupt" | "end";
+}
+
+/** What live voice tells the client. `ready` carries the bounds;
+`state` what it is doing; `heard` the words posted, with their
+message; `said` the words being spoken, with their run;
+`interrupted` that speaking stopped; `usage` what the conversation
+has spent; `problem` something that went wrong; `ended` why it ended.
+ */
+export interface LiveVoiceMessage {
+  type: "ready" | "state" | "heard" | "said" | "interrupted" | "usage" | "problem" | "ended";
+  state?: "listening" | "hearing" | "thinking" | "speaking" | "waiting";
+  text?: string;
+  message?: string;
+  run?: string;
+  reason?: "closed" | "time_limit" | "cost_limit" | "spend_limit" | "provider";
+  max_seconds?: number;
+  max_cost_micros?: number;
+  cost_micros?: number;
 }
 
 /** What a voice provider charges, in micro-USD. Zero is unpriced. */
@@ -3252,6 +3347,8 @@ export interface Settings {
   title_agent: string;
   /** Writes notes after a turn. Empty as `title_agent` is. */
   memory_agent: string;
+  /** Labels each alert as it opens with a suggested cause, severity, next step and related alerts. It never resolves or changes an alert. Empty, the default, leaves the labelling to the rules alone. Empty too when it lives in a project the caller may not read. */
+  triage_agent: string;
   memory_auto_approve: boolean;
   workspace_name: string;
   /** Named, ordered lists of models with the errors that move a call from
@@ -3271,6 +3368,27 @@ key. A settings write keeps them as they are; they change through
   setup_by?: string;
   eval_limits?: EvaluationLimits;
   prompts?: PromptLayers;
+  router: RouterSettings;
+}
+
+/** The model that asks the workspace's agents whether to take a message
+that names none, and reads what a message posted while agents work
+does to that work. Off by default: then no agent takes a message on
+its own and every follow-up queues. On, it runs on a provider the
+deployment declares or the workspace set up and left on, with that
+provider's key, which is never part of the settings. Each question
+is one short, low-effort call about one of the best few agents
+search finds, counted in usage and held to the spend and token
+limits. Always returned. A settings write keeps it as it is; it
+changes through `PUT /api/settings/router`, which takes
+`clients:write`.
+ */
+export interface RouterSettings {
+  enabled: boolean;
+  /** A provider from `GET /api/model-providers`. Required when enabled. */
+  provider: string;
+  /** One of the provider's models, such as a small, fast one. Required when enabled. */
+  model: string;
 }
 
 /** The caller's interaction accent. Existing saved choices remain supported. workspace is the workspace's branded accent, red when its branding sets none. */
@@ -4115,6 +4233,42 @@ export interface Alert {
   /** What whoever acknowledged it is called, their name, else their handle, never a subject that holds an address. `acked_by` is the subject. */
   acked_by_name?: string;
   acked_at?: string;
+  triage?: AlertTriage;
+}
+
+/** A suggestion about an alert, never a decision on it: its probable
+cause, how severe it looks, a next step and the recent alerts that
+look related. The rules label every alert as it opens; a workspace
+that chose a `triage_agent` asks it too, and its answer replaces the
+rules' when it can be read. Writing it changes nothing else on the
+alert. Absent until the alert is labelled.
+ */
+export interface AlertTriage {
+  /** Who suggested it. */
+  source: "rules" | "agent";
+  /** The triage agent asked, when one was. */
+  agent?: string;
+  /** The triage agent was asked and has not answered; the rules' suggestion shows meanwhile. */
+  pending?: boolean;
+  /** The triage agent's run. */
+  run?: string;
+  /** The probable cause, at most 400 characters. */
+  cause: string;
+  /** How severe the alert looks. It does not change the alert's own severity or priority. */
+  severity: "info" | "warning" | "critical";
+  /** One thing to check or do next, at most 400 characters. */
+  next_step: string;
+  /** Recent alerts that look like the same problem, newest first. Only those the reader may read are listed. */
+  related?: AlertTriageRef[];
+  /** Why the triage agent's suggestion is not the one shown, when it is not. */
+  note?: string;
+  at: string;
+}
+
+/** A related alert. */
+export interface AlertTriageRef {
+  id: string;
+  title: string;
 }
 
 /** `corpus` scores a corpus's search as an agent runs it, with the access of whoever starts the run; its cases name the documents (by title) a query should return. */
@@ -6113,7 +6267,7 @@ export interface SessionInput {
   listen?: boolean;
   /** The id of a ready image from GET /api/sessions/options. "" and "default" are the deployment's own. Refused with surface. */
   image?: string;
-  /** Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. Refused with surface. */
+  /** Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. "owner/name@ref" pins a branch, tag or full commit SHA instead of the default branch's head; a pull request's ref is refused. Each is checked out read only into a run's sandbox. Refused with surface. */
   repos?: string[];
   /** Start the session with a command in place of a message to its agent: the text is `!` and the command, run in the new session's sandbox as for SessionPostInput.command. The session's first message is the command and how it came out, and no run starts. Refused with surface, act_as, post_only, listen, parent, source_alert and uploads, and where GET /api/sessions/options does not say `terminal` (409, and no session is made). */
   command?: boolean;
@@ -6355,6 +6509,7 @@ export interface AgentSession {
   next?: string;
   cursor: string;
   summary?: string;
+  who_answers?: WhoAnswers;
 }
 
 export interface EvalTrace {
@@ -6739,6 +6894,11 @@ export interface ThreadForkContextItem {
   at: string;
 }
 
+export interface ThreadMessageWhoAnswers {
+  from: WhoAnswersMode;
+  to: WhoAnswersMode;
+}
+
 export interface SessionPostedMessage {
   id: string;
   text: string;
@@ -6856,6 +7016,10 @@ export interface LinkSessionBody {
 
 export interface InviteSessionPersonBody {
   person: string;
+}
+
+export interface HandOffSessionBody {
+  agent: string;
 }
 
 export interface StopSessionBody {
@@ -7145,6 +7309,10 @@ export interface PublishThreadSummaryBody {
   channel?: string;
   summary: string;
   placement_token: string;
+}
+
+export interface SetWhoAnswersBody {
+  mode: "" | "agent" | "decide" | "named";
 }
 
 export interface SetApprovalModeBody {

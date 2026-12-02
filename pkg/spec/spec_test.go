@@ -48,6 +48,10 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 		sp.Model != "whisper-large-v3-turbo" || sp.MaxBytes != 25<<20 || sp.TimeoutOr(0) != time.Minute {
 		t.Fatalf("the example's speech = %+v %+v %v", cfg.System.Spec.Speech, sp, err)
 	}
+	if rt, err := Block[RealtimeVoice](cfg.System.Spec.Realtime); err != nil || cfg.System.Spec.Realtime.Kind != "openai" || rt.KeyRef() != OpenAIRealtimeKey ||
+		rt.Duration() != 10*time.Minute || rt.CostMicros() != DefaultRealtimeCostMicros || rt.Live() != DefaultRealtimeLive || rt.Voice != "marin" {
+		t.Fatalf("the example's realtime = %+v %+v %v", cfg.System.Spec.Realtime, rt, err)
+	}
 	if g := cfg.Platforms[0].Spec.Models[3]; g.Kind != "groq" {
 		t.Fatalf("the example's groq model = %+v", g)
 	} else if b, err := Block[ModelBlock](g.Slot); err != nil || ModelDefaults(g.Kind, b).BaseURL != GroqBaseURL || ModelDefaults(g.Kind, b).Key.Ref != GroqKey {
@@ -62,6 +66,9 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 	}
 	if c := cfg.System.Spec.Connections; c == nil || c.EncryptionKey.Ref != "env:HUMAGEN_CONNECTION_KEY" || c.Redirect(cfg.System.Spec.Server.PublicURL) != "http://localhost:8080/connections/callback" {
 		t.Fatalf("the example's connections = %+v", c)
+	}
+	if r := cfg.Platforms[0].Spec.Workspace.Router; r == nil || !r.Enabled || r.Provider != "anthropic" || r.Model != "claude-haiku-4-5" {
+		t.Fatalf("the example's router = %+v", r)
 	}
 	if sl := cfg.Platforms[0].Spec.Surfaces.Slack; sl.Machine != "humagen-slack" || len(sl.People) != 1 || sl.People["U0123456"] != "issuer|person-subject" {
 		t.Fatalf("the example's Slack app acts for %v as %q", sl.People, sl.Machine)
@@ -83,6 +90,9 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 	w := cfg.Platforms[0].Spec.Workspace
 	if w.Instructions == nil || len(w.Projects) != 3 || !w.ReleaseNotes || w.Retention() != 180*24*time.Hour {
 		t.Fatalf("workspace = %+v", w)
+	}
+	if w.TriageAgent == nil || *w.TriageAgent != "humagen-analyst" {
+		t.Fatalf("the example's triage agent = %v", w.TriageAgent)
 	}
 	if g := w.Projects[2]; g.Parent != "Field" || g.Kind != ProjectAccount || g.Account == nil || g.Account.URL != "https://crm.example.com/globex" {
 		t.Fatalf("the example's account project = %+v", g)
@@ -135,6 +145,9 @@ func TestMistakesAreRefusedWithTheirPlace(t *testing.T) {
 		"a person-scoped tool with a credential": {plat + "  tools: [{name: d, kind: mcp, mcp: {transport: http, endpoint: 'https://a', credential_scope: person, credential: {ref: env:X}}}]\n",
 			"names no credential"},
 		"an unknown credential scope": {plat + "  tools: [{name: d, kind: mcp, mcp: {transport: http, endpoint: 'https://a', credential_scope: team}}]\n", "shared or person"},
+		"a router with no model":      {plat + "  workspace: {router: {enabled: true, provider: anthropic}}\n", "workspace.router needs a provider and a model"},
+		"a router on a model policy":  {plat + "  workspace: {router: {enabled: true, provider: policy, model: default}}\n", "not a model policy"},
+		"a router's key":              {plat + "  workspace: {router: {enabled: true, provider: anthropic, model: m, key: {ref: env:K}}}\n", `unknown field "key"`},
 		"a person-scoped stdio tool with nowhere to send it": {plat + "  tools: [{name: d, kind: mcp, mcp: {transport: stdio, endpoint: srv, credential_scope: person}}]\n",
 			"credential_as"},
 		"a person-scoped tool without its form": {plat + "  tools: [{name: d, kind: mcp, mcp: {transport: http, endpoint: 'https://a', credential_scope: person, accept: [{name: s, schema_hash: abc}]}}]\n",

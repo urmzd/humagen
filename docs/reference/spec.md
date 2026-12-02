@@ -134,6 +134,17 @@ spec:
       max_bytes: 26214400   # 25 MiB, the default and Groq's own cap; at most 100 MiB
       timeout: 60s          # one request; the default, at most 10m
 
+  realtime:                 # slot: none | openai. Left out: none, voice in a session is one message at a time
+    kind: openai            # live voice in a console session (Live voice)
+    openai:
+      key: {ref: env:OPENAI_API_KEY}   # the default; left out, the same
+      model: gpt-realtime-2.1          # the default: it reads answers aloud and never answers
+      transcription_model: whisper-1   # the default: it hears the person
+      voice: marin                     # the default
+      max_duration: 10m     # one live conversation; the default, 1m to 1h
+      max_cost_micros: 1000000         # $1 a live conversation, the default; at most $100
+      max_live: 4           # live conversations a workspace has open on one server; the default
+
   execution:
     workspace: ""           # agents' files. Empty is the user cache directory
     concurrency: 4          # a run that calls another agent waits in one place while it runs in another
@@ -481,6 +492,54 @@ A model can be Groq too: `kind: groq` under `models` is `openai` with Groq's
 base URL and `env:GROQ_API_KEY` filled in, and an agent names it as its
 provider with a model such as `llama-3.3-70b-versatile`.
 
+### Live voice
+
+`realtime` turns on live voice in a console session: the person talks, the
+agent's answer is read aloud as it is written, and talking over it stops it
+at once. The provider only hears and speaks. What the person says is posted
+in the session as an ordinary message, marked spoken, and the session's agent
+answers it as it answers a typed one, with its own model, tools, approvals
+and history. The provider then reads that answer aloud. The browser's audio
+goes through Humagen's server, so the key never reaches a browser
+([docs/guides/voice.md](../guides/voice.md#live-voice)).
+
+| Kind | Block | Credentials |
+|------|-------|-------------|
+| `none` | none | Voice in a session is one message at a time, the default |
+| `openai` | `base_url`, `key`, `model`, `transcription_model`, `voice`, `language`, `max_duration`, `max_cost_micros`, `max_live`, `price`, every one optional | `key`, a reference, `env:OPENAI_API_KEY` when left out |
+
+`openai` opens one WebSocket to OpenAI's Realtime API
+([the WebSocket guide](https://developers.openai.com/api/docs/guides/realtime-websocket))
+for each live conversation, with `gpt-realtime-2.1`, `whisper-1` and the
+voice `marin` unless the block says otherwise. Server voice activity
+detection finds where the person starts and stops, with its automatic
+answers off (`create_response` and `interrupt_response` false). Each answer
+is read by a response outside the conversation, from the answer's text alone
+([Realtime conversations](https://developers.openai.com/api/docs/guides/realtime-conversations)).
+
+A live conversation ends after `max_duration` (10m, from 1m to 1h), once it
+has spent `max_cost_micros` (1000000, $1, at most $100), or when a spend limit
+over the session is reached. Cost is known only when the provider reports a
+response, so a conversation can go past `max_cost_micros` or a spend limit by
+the one response that crossed it. A workspace has at most `max_live` (4, at
+most 100) open on one server process: with several replicas, the workspace's
+bound is `max_live` on each. `base_url` is a `wss://` address; `ws://` is
+taken only on loopback, since the key travels in the request. The console
+opens live voice only from `server.public_url` (any loopback origin when that
+is a loopback address). Each message it posts is audited as
+`session.voice.message`. What each response and transcription costs is
+counted in the workspace's usage from `price`, OpenAI's published price when
+left out (micro-USD a million tokens: `text_in_per_million` 4000000,
+`cached_in_per_million` 400000, `text_out_per_million` 24000000,
+`audio_in_per_million` 32000000, `audio_out_per_million` 64000000; and
+`hear_per_hour` 360000 for `whisper-1`). A kind a binary registers reads
+no block of these fields: it takes the default bounds and is unpriced, so
+its calls are counted as unpriced and `max_cost_micros` does not bound it;
+`max_duration` and spend limits on unpriced calls still do. With `none`, the session's voice
+button says live voice is off and offers the microphone, which sends one
+voice note at a time. A binary adds a kind with
+`humagen.WithKind(humagen.Realtime, ...)`, building a `realtime.Provider`.
+
 ### Catalog connectors
 
 `connectors` in a Platform document are the systems the catalog lists
@@ -670,6 +729,7 @@ spec:
   workspace:                # a field left out is left to the console
     history: {mode: recent, limit: 8000}
     agents: {default: "*"}  # the workspace's own: each agent decides on untagged messages, anywhere
+    router: {enabled: true, provider: anthropic, model: claude-haiku-4-5}   # the model that asks them; see The router
     instructions: Acme sells warehouse robots. Answer plainly.   # the workspace's own, sent first
     channels: [{name: announcements, purpose: Company news}]      # the workspace's own; every project has general
     experts: [{who: "role:security", topics: [security]}]         # answer anywhere a nearer project names nobody
@@ -713,6 +773,7 @@ spec:
     person_credentials: {values: false}   # true lets people store a tool credential's value with humagen
     release_notes: true     # each release's breaking changes and features, posted once in the workspace's inbox from humagen
     inbox_retention: 180d   # how long the inbox keeps what was settled for everyone. Left out: 90d. At least 7d
+    triage_agent: humagen-analyst   # labels each alert as it opens, a suggestion only. Empty: the rules label alerts alone
 
   models:                   # each a slot: anthropic | openai | google | groq
     - name: anthropic       # what an agent names as its provider
@@ -852,6 +913,52 @@ so one call may pass the budget by up to this much output.
 
 A provider a workspace's administrators set up in the console has no such
 field: it runs as a block that leaves it out.
+
+### The router
+
+`workspace.router` is the model that asks the workspace's agents whether to
+take a message that names none, and reads what a message posted while agents
+work does to that work (queue, replace or stop). It is off by default: then
+no agent takes a message on its own, a console message goes to the best
+search match, a reply a Slack thread listens to is kept unanswered, and
+every follow-up queues.
+
+| Field | What it is | Left out |
+|-------|------------|----------|
+| `enabled` | Turns the router on | Off |
+| `provider` | A provider in `models`, or one the workspace's administrators set up in the console and left on. Not `policy` | None. Required when enabled |
+| `model` | One of the provider's models. A small, fast one is enough | None. Required when enabled |
+
+The key is the provider's, read as its reference says when each question is
+asked. It is never part of the router's setting. A provider that is not set
+up fails the start.
+
+Each question is bounded: one call with no tools, low reasoning effort where
+the model takes it, an answer of at most 256 tokens where the provider takes
+a cap, a reply of at most 4 KiB, and 8 seconds. How many are asked is
+bounded on every path:
+
+| Path | Who is asked |
+|------|--------------|
+| A message that names no agent where the default is `*` | the best 3 matches search finds; none when nothing matches |
+| A reply a Slack thread listens to | the thread's own agents (those it selected, its default, the Slack app's named `default_agent`, else those that answered in it), at most 5; a thread with none asks the best 3 matches, and none when nothing matches. A reply its poster may not post is refused first, and asks nothing |
+| A message posted while agents work | one question, about the follow-up |
+| `GET /api/join` | the best 3 matches, and only for a caller who holds `runs:write`; anyone else gets what search found, with nothing asked |
+
+Each call is counted in the usage ledger as a model call, toward the
+workspace, the project and the agent it asked about. A call the provider
+reports no usage for is counted at a conservative estimate: a token for every
+three bytes sent, and the whole output cap. A scope at its spend or token
+limit asks nothing: every agent stays out and a follow-up queues. Limits on
+runs started or in flight do not apply, since a question starts no run. A
+question that fails or times out is a no.
+
+Set here, it is applied at every start; left out, it is the console's
+(Settings, Workspace, Routing). It changes through its own route,
+`PUT /api/settings/router`, which takes `clients:write`; a workspace settings
+write keeps it as it is.
+A program built on Humagen may pass its own asker as `platform.Config.Router`,
+which comes first.
 
 ### Branding
 
@@ -1526,6 +1633,54 @@ starts a thread as any other in the channel, and a thread started from it
 no longer shows it. The log lines each inbox decision writes
 (`platform: inbox`) are the operator's, and retention does not touch them.
 
+### Alert triage
+
+Every alert is labelled as it opens: a probable cause, a suggested
+severity (`info`, `warning` or `critical`), one next step and at most five
+recent alerts that look related (`triage` on the alert in the API). It is a
+suggestion. Writing it changes nothing else on the alert, and nothing
+resolves, snoozes or reopens an alert but a person.
+
+By default the rules label it, a pure function of the alert, the error of
+the run that raised it and the alerts of the last 7 days: the same on every
+process, with no model and no cost. A run error names its likely cause (a
+time limit, a provider's rate limit, a refused credential, a spend limit, a
+tool). Three related alerts in the alert's own conversation (or session, or
+project when it has neither) raise a warning to critical and are counted in
+the cause; related alerts elsewhere are listed only to readers who may read
+them.
+
+`workspace.triage_agent` names an agent that is asked as well. Left out, the
+console decides (Settings, Workspace, Triage agent); empty, the rules label
+alerts alone. Labelling runs off the path that raised the alert, one batch
+at a time per workspace.
+
+- **Limits.** Each ask is a housekeeping run of its own, but unlike the
+  other housekeeping it is admitted under the workspace's spend, token and
+  run limits, and stopped at them, like any run. A refused ask leaves the
+  rules' suggestion, with a note.
+- **Rate.** A workspace asks at most 10 times at once, then once every 30
+  seconds, on each server. Alerts raised together by one rule about one
+  agent ask once. The others keep the rules' suggestion, with a note.
+- **What it reads.** The alert, the run's error, the checks and tools that
+  failed, and the related alerts in the alert's own place, by what raised
+  them, all fenced as data. It is never sent the run's question or answer,
+  nor a related alert's words.
+- **What it can do.** None of its agent's tools, calls or sources: it only
+  answers. The runtime's two session read verbs reach only the triage run's
+  own session. The run acts for nobody, so the alert tools refuse it, and an
+  alert tool's answer carries no triage.
+- **Its answer.** One JSON object (`cause`, `severity`, `next_step`,
+  `related`), which replaces the rules' suggestion. It names only related
+  alerts it was shown. While it works the rules' suggestion shows, marked
+  pending; an answer that fails or cannot be read leaves the rules'
+  suggestion with a note.
+
+An alert raised by a housekeeping run, the triage agent's own failure among
+them, is labelled by the rules alone. An agent that lives in a project is
+asked only about alerts there and below. A server that stops while alerts
+wait to be labelled leaves them unlabelled.
+
 ## Which level a knob lives at
 
 | Concern | Level | Why |
@@ -1715,6 +1870,67 @@ servers and reviews their tool lists in Customize. Changes to schemas,
 metadata or read-only hints require another review; every write tool asks
 that person for approval. MCP clients and credential resolution run in the
 trusted worker, outside the agent sandbox.
+
+Only a run the person's own request started uses their tools. A run another
+agent called acts for nobody and gets none, even when its agent holds
+`person_tools`: a direct call, a nested call, a handoff and a background call
+alike. A person's own background task, a root run in a session only they
+read, still uses them.
+
+They are used only where that person alone reads the answer: their own
+private conversation in the console, with no other participant, or a direct
+message with a Slack app. In a shared conversation, a private one someone
+else takes part in, or a public or private Slack channel, the agent has none
+of their tools and is told to ask the person for a direct message. Each call
+checks this again, so sharing a conversation or adding a participant after
+the tools were offered stops them.
+
+A run that may reach them (it used a person's account, or it answers where
+that person alone reads with a server of theirs) is answered by that person
+alone: a reply or a choice it asks, or its callees ask, is theirs, and anyone
+else approves its calls only as asked, as for a person-scoped provider ([Who is
+asked](../architecture/overview.md#who-is-asked)). What such a run read is not
+taught to shared memory, and a write never goes to the approval agent in Auto:
+it waits for the person.
+
+A conversation that has read with a person's own account keeps it in. From
+the turn that read it, in that turn, every later turn of a conversation that
+person alone reads, and every run any of them calls:
+
+- a call to another agent, and every tool that sends what it is given out of
+  the run (the web, messages, publishing, the shell, new background work or
+  schedules, changes to agents, a query sent with the person's account such
+  as `catalog_query` or `source_search`, and every tool of a tool provider,
+  reads included), waits for that person's approval, which shows the call's
+  arguments: the agent called and its brief, or the address fetched. Nobody
+  else may approve it;
+- a call that also needs someone else's approval is refused, since asking
+  them would show them what was read;
+- a run it calls carries the same mark, so its own outbound tools wait for
+  the person too, and nothing it says is taught to shared memory;
+- Auto hands nothing in it to the approval agent.
+
+Reads and file writes inside the run, and the person's own plugin tools their
+server marks read-only, do not wait; a plugin's other tools wait for the
+person, as they always do. Plugins are not offered in a conversation that
+holds a message from anyone else, even after they were removed from it.
+
+The mark is kept on the run, set when it first reads with a person's account
+or is admitted into such a tree, and on its conversation when that person
+alone reads it, so every later turn there is admitted marked. In a
+conversation others read, what a run found was answered to all of them and
+each later turn is its own poster's request, so only the run that read is
+marked. A call reads two small records to decide. A conversation whose plugins
+were used before this release is marked when they are next used. When a turn
+before one cannot be read, the conversation is kept out of shared memory for
+good, and the server logs it once (`a turn before this one cannot be read`).
+
+The entry agent (`humagen`, or `branding.entry_agent`) ships with
+`person_tools`, so a person reaches their plugins through it without a
+separate agent. It opens nothing on its own: with no `tool_servers` ceiling no
+host is allowed, and a person who connected nothing has no tools. To take the
+grant away, list the tools runs keep in `run.ceilings.tools` and leave
+`person_tools` out.
 
 ### Prompt and evaluation policy
 

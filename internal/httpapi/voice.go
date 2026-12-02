@@ -28,6 +28,9 @@ func (s *Server) voiceRoutes(mux *http.ServeMux) {
 	// spoken a few sentences at a time.
 	mux.HandleFunc("POST /api/sessions/{id}/voice/transcriptions", s.authed(auth.SpeechWrite, s.seenSession(s.hearInSession)))
 	mux.HandleFunc("POST /api/sessions/{id}/voice/speech", s.authed(auth.SpeechWrite, s.seenSession(s.speakInSession)))
+	// Live voice: the person's audio and the agent's spoken answer, both
+	// ways at once, over a WebSocket relayed to the realtime provider.
+	mux.HandleFunc("GET /api/sessions/{id}/voice/live", s.authed(auth.SpeechWrite, s.seenSession(s.liveVoice)))
 	// A finished run's answer as one clip, for a surface that replies with a
 	// file: a Slack thread answers a voice clip with one.
 	mux.HandleFunc("POST /api/runs/{id}/speech", s.authed(auth.SpeechWrite, s.seenRun(s.speakAnswer)))
