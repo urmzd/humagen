@@ -73,7 +73,9 @@ func NewOpenAI(c OpenAIConfig) (*OpenAI, error) {
 	c.TranscriptionModel = cmp.Or(c.TranscriptionModel, OpenAITranscriptionModel)
 	c.Voice = cmp.Or(c.Voice, OpenAIVoice)
 	u, err := url.Parse(c.BaseURL)
-	if err != nil || u.Host == "" || (u.Scheme != "wss" && !(u.Scheme == "ws" && loopback(u.Hostname()))) {
+	// The key travels in the request: over TLS, or to this machine.
+	secure := err == nil && (u.Scheme == "wss" || u.Scheme == "ws" && loopback(u.Hostname()))
+	if !secure || u.Host == "" {
 		return nil, fmt.Errorf("realtime: openai: base_url %q is not a wss:// address (ws:// only on loopback)", c.BaseURL)
 	}
 	return &OpenAI{c: c}, nil
