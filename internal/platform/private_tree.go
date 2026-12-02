@@ -132,6 +132,11 @@ func (p *Platform) privateTree(tenant, runID string) (person string, private boo
 	if person = personOf(root.Actor); person == "" || p.foreign(tenant, root.ID) {
 		return nobody, true
 	}
+	// A conversation marked by someone else's own account, or holding a
+	// turn that read with it, is theirs to let out, not this person's.
+	if p.privateForOthers(tenant, root.Thread, person, false) || (run.Thread != root.Thread && p.privateForOthers(tenant, run.Thread, person, false)) {
+		return nobody, true
+	}
 	return person, true
 }
 
@@ -145,15 +150,64 @@ func (p *Platform) foreign(tenant, run string) bool {
 	return p.ContextFlags != nil && p.ContextFlags.Has(tenant, foreignRun(run))
 }
 
+// privateForOthers reports whether a turn in thread read with the own
+// account of anyone but person: any turn, or with transcript only the
+// session agent's own (threads.PrivateForOthers). A thread whose turns were
+// never scanned, one from before its record kept this, is scanned once
+// (scanPrivateFor). What cannot be read counts as such a turn; a thread
+// with no record, a conversation from before threads, holds none, since its
+// later turns are sent its runs, which carry their own marks (withheld).
+func (p *Platform) privateForOthers(tenant, thread, person string, transcript bool) bool {
+	if thread == "" {
+		return false
+	}
+	if err := p.scanPrivateFor(tenant, thread); err != nil {
+		return true
+	}
+	others, err := p.Threads.PrivateForOthers(tenant, thread, person, transcript)
+	if errors.Is(err, threads.ErrNotFound) {
+		return false
+	}
+	return err != nil || others
+}
+
+// scannedPrivateFor is the key a thread is marked under once its turns'
+// private marks were recorded on it (scanPrivateFor).
+func scannedPrivateFor(thread string) string { return "private-for:" + thread }
+
+// scanPrivateFor records on a thread the person of every turn of it that
+// read with their own account, once: a turn since records itself
+// (MarkPrivateContext), but one from before the thread kept this did not.
+func (p *Platform) scanPrivateFor(tenant, thread string) error {
+	if p.ContextFlags == nil || p.ContextFlags.Has(tenant, scannedPrivateFor(thread)) {
+		return nil
+	}
+	turns, err := p.Runs.Conversation(tenant, thread)
+	if err != nil && !errors.Is(err, runs.ErrNotFound) {
+		return err
+	}
+	for _, turn := range turns {
+		person := personOf(turn.Actor)
+		if !turn.UsesPrivateContext() || person == "" {
+			continue
+		}
+		transcript := wire.Meta(turn.Tag())[wire.MetaSession] != ""
+		if err := p.Threads.MarkPrivateFor(tenant, thread, person, transcript); err != nil && !errors.Is(err, threads.ErrNotFound) {
+			return err
+		}
+	}
+	return p.ContextFlags.Mark(tenant, scannedPrivateFor(thread))
+}
+
 // admitForeign marks a run that answers from its session's transcript when
-// a turn there read with the own account of someone other than the person
-// it acts for. The transcript holds that answer whatever the room shows,
+// a turn of that transcript read with the own account of someone other than
+// the person it acts for. A turn another agent answered, one a message
+// mentioned, keeps its own transcript and does not count. The transcript holds that answer whatever the room shows,
 // and no one but its owner may let it out, so nothing the run does may
 // leave it: its outbound calls are refused without asking (privateTree's
 // nobody). A thread that cannot be read counts as holding one.
 func (p *Platform) admitForeign(tenant, runID, thread, person string) error {
-	others, err := p.Threads.PrivateForOthers(tenant, thread, person)
-	if err == nil && !others {
+	if !p.privateForOthers(tenant, thread, person, true) {
 		return nil
 	}
 	if err := p.Runs.MarkPrivateContext(tenant, runID); err != nil {
@@ -185,6 +239,16 @@ func (p *Platform) withheld(tenant string, turns []threads.Turn, person string) 
 		out[i] = threads.RunTurn(r)
 	}
 	return out
+}
+
+// withheldText is a run's answer as a request made for person is shown it:
+// a note in its place when it used someone else's own account.
+func (p *Platform) withheldText(tenant string, r runs.Run, person string) string {
+	owner := personOf(r.Actor)
+	if !r.UsesPrivateContext() || (owner != "" && owner == person) {
+		return r.Answer
+	}
+	return withheldAnswer(p.NameOf(tenant, owner))
 }
 
 // withheldAnswer is what a request someone else posted is sent in place of

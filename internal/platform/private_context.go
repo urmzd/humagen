@@ -35,7 +35,8 @@ func (p *Platform) MarkPrivateContext(tenant, run string) error {
 	if person := personOf(got.Actor); person != "" && got.Thread != "" {
 		// A conversation from before threads keeps no record: its later
 		// turns are sent its runs, which carry their own marks (withheld).
-		if err := p.Threads.MarkPrivateFor(tenant, got.Thread, person); err != nil && !errors.Is(err, threads.ErrNotFound) {
+		transcript := wire.Meta(got.Tag())[wire.MetaSession] != ""
+		if err := p.Threads.MarkPrivateFor(tenant, got.Thread, person, transcript); err != nil && !errors.Is(err, threads.ErrNotFound) {
 			return err
 		}
 	}

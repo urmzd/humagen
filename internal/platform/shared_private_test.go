@@ -6,6 +6,7 @@ import (
 
 	"github.com/urmzd/saige/agent/agenttest"
 	saigetypes "github.com/urmzd/saige/agent/types"
+	"github.com/urmzd/saige/flow/event"
 
 	"github.com/urmzd/humagen/internal/mcpfake"
 	"github.com/urmzd/humagen/internal/platform"
@@ -127,5 +128,92 @@ func TestASessionTurnCarryingAnotherPersonsPrivateAnswerSendsNothingOut(t *testi
 	}
 	if done.Question != nil {
 		t.Fatalf("ben's turn asked %+v instead of refusing", done.Question)
+	}
+}
+
+// The exact sequence the review found: ana's session reads the tracker with
+// her credential while she alone reads it; she tags ben in; ben asks gcbot,
+// which holds get_context and the shared wiki, to carry on. get_context is
+// not given ana's answer, and gcbot's wiki call is refused without asking
+// anyone: ben may not let out what the conversation read with ana's account.
+func TestGetContextAndApprovalsDoNotHandAnotherPersonsPrivateAnswerOut(t *testing.T) {
+	c := &cast{
+		says: map[string][][]saigetypes.Delta{
+			"worker": {agenttest.ToolCallResponse("s1", "issues__search", map[string]any{"q": "open bugs"}), say("The tracker holds " + privateFound + ".")},
+			"gcbot": {
+				agenttest.ToolCallResponse("g1", platform.ToolGetContext, map[string]any{"request": "what the tracker search found"}),
+				agenttest.ToolCallResponse("w1", "wiki__search", map[string]any{"q": privateFound}),
+				say("Filed it."),
+			},
+		},
+		tools: map[string][]string{"worker": {"mcp:issues"}, "gcbot": {platform.ToolGetContext, "mcp:wiki"}},
+	}
+	p, issues, wiki := sharedPrivateWorld(t, c)
+
+	v, err := p.StartSession(t.Context(), ana, platform.SessionInput{Project: "~", Agent: "worker", Text: "any open bugs?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run := await(t, p, sessionRun(t, v).ID, runs.Completed); !run.UsesPrivateContext() || len(issues.Calls()) != 1 {
+		t.Fatalf("ana's turn: private=%v, %d tracker calls", run.UsesPrivateContext(), len(issues.Calls()))
+	}
+	if invited := post(t, p, ana, v.ID, platform.MessageInput{Text: "@ben have a look"}); len(invited.Runs) != 0 {
+		t.Fatalf("tagging ben started %d runs", len(invited.Runs))
+	}
+	asked := post(t, p, ben, v.ID, platform.MessageInput{Text: "@gcbot carry on"})
+	if len(asked.Runs) != 1 {
+		t.Fatalf("ben's message started %d runs", len(asked.Runs))
+	}
+	done := await(t, p, asked.Runs[0].ID, runs.Completed)
+	if done.Question != nil {
+		t.Fatalf("ben's turn asked %+v instead of refusing", done.Question)
+	}
+	if got := wiki.Calls(); len(got) != 0 {
+		t.Fatalf("ben's turn reached the wiki %d times", len(got))
+	}
+	for _, e := range kept(p.Journal.Events(tenant, []string{done.ID})) {
+		if d, ok := e.Data.(event.ToolDone); ok && d.Name == platform.ToolGetContext && strings.Contains(d.Result, "PRIV-7") {
+			t.Fatalf("get_context gave ben's turn ana's answer: %s", d.Result)
+		}
+	}
+}
+
+// Ana's own account was used by an agent she mentioned, which keeps its
+// own transcript: the session agent's transcript holds nothing private. So
+// ben's turn to the session agent may still send out what he asks for.
+func TestASessionAgentWhoseTranscriptHoldsNothingPrivateMaySendOut(t *testing.T) {
+	c := &cast{
+		says: map[string][][]saigetypes.Delta{
+			"worker": {agenttest.ToolCallResponse("s1", "issues__search", map[string]any{"q": "open bugs"}), say("The tracker holds " + privateFound + ".")},
+			"host": {
+				say("Hello."),
+				agenttest.ToolCallResponse("w1", "wiki__search", map[string]any{"q": "release notes"}),
+				say("Written."),
+			},
+		},
+		tools:     map[string][]string{"worker": {"mcp:issues"}, "host": {"mcp:wiki"}},
+		continues: true,
+	}
+	p, issues, wiki := sharedPrivateWorld(t, c)
+
+	v, err := p.StartSession(t.Context(), ana, platform.SessionInput{Project: "~", Agent: "host", Text: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, sessionRun(t, v).ID, runs.Completed)
+	if invited := post(t, p, ana, v.ID, platform.MessageInput{Text: "@ben join us"}); len(invited.Runs) != 0 {
+		t.Fatalf("tagging ben started %d runs", len(invited.Runs))
+	}
+	mentioned := post(t, p, ana, v.ID, platform.MessageInput{Text: "@worker any open bugs?"})
+	if run := await(t, p, mentioned.Runs[0].ID, runs.Completed); !run.UsesPrivateContext() || len(issues.Calls()) != 1 {
+		t.Fatalf("ana's mention: private=%v, %d tracker calls", run.UsesPrivateContext(), len(issues.Calls()))
+	}
+	asked := post(t, p, ben, v.ID, platform.MessageInput{Text: "write up the release notes"})
+	if len(asked.Runs) != 1 {
+		t.Fatalf("ben's message started %d runs", len(asked.Runs))
+	}
+	done := await(t, p, asked.Runs[0].ID, runs.Completed)
+	if done.Agent != "host" || len(wiki.Calls()) != 1 {
+		t.Fatalf("ben's turn to %s reached the wiki %d times, want once", done.Agent, len(wiki.Calls()))
 	}
 }

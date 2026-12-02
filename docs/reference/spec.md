@@ -1930,13 +1930,21 @@ conversation others read, only the run that read is marked, and what it
 answered stays with its person:
 
 - a later turn someone else posts is sent the conversation with a note in
-  place of that answer ("This answer used Ana's own account..."), so nothing
-  it found reaches their request; the person's own later turns are sent it,
-  and so is a fork they make;
-- a turn a session's agent answers from the session's own transcript, which
-  holds that answer whatever the room shows, is refused every call out of the
-  run (agents, the web, tool providers, messages) when its poster is not that
-  person, without asking anyone.
+  place of that answer ("This answer used Ana's own account..."), and so is
+  `get_context`, so nothing it found reaches their request; the person's own
+  later turns are sent it, and so is a fork they make;
+- a turn a session's agent answers from its own transcript, when that
+  transcript holds such an answer of someone else's, is refused every call
+  out of the run (agents, the web, tool providers, messages) without asking
+  anyone. An answer another agent gave, one a message mentioned, is not in
+  that transcript and holds nothing back;
+- a turn in a conversation marked by someone else's own account (one that
+  person alone read when it was used) is refused every call out of the run
+  too: only the person whose account it was may let it out, and they are not
+  the one asking.
+
+A conversation from before its record kept whose accounts its turns read is
+scanned once, the first time this is asked of it, and the result recorded.
 
 A call reads two small records to decide. A conversation whose plugins
 were used before this release is marked when they are next used. When a turn

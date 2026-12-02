@@ -122,6 +122,10 @@ type head struct {
 	// account, at most maxPosters, and PrivateForMore that more did.
 	PrivateFor     []string `json:"private_for,omitempty"`
 	PrivateForMore bool     `json:"private_for_more,omitempty"`
+	// TranscriptPrivateFor are those of them whose turn was the session
+	// agent's own, so its transcript holds what their account returned.
+	TranscriptPrivateFor     []string `json:"transcript_private_for,omitempty"`
+	TranscriptPrivateForMore bool     `json:"transcript_private_for_more,omitempty"`
 }
 
 // counts is how many threads a tenant holds records of, and each project,
@@ -1691,9 +1695,10 @@ func (h head) posted(by string) head {
 }
 
 // MarkPrivateFor records that a turn in a thread read with person's own
-// account. Marking someone already marked writes nothing. The thread's
-// version is unchanged.
-func (s *Store) MarkPrivateFor(tenantName, id, person string) error {
+// account; transcript says the turn was the session agent's own, answered
+// from its transcript. Marking someone already marked writes nothing. The
+// thread's version is unchanged.
+func (s *Store) MarkPrivateFor(tenantName, id, person string, transcript bool) error {
 	if person == "" {
 		return fmt.Errorf("%w: a private turn names its person", ErrInvalid)
 	}
@@ -1702,15 +1707,17 @@ func (s *Store) MarkPrivateFor(tenantName, id, person string) error {
 		if err != nil {
 			return err
 		}
-		if slices.Contains(cur.PrivateFor, person) || (cur.PrivateForMore && len(cur.PrivateFor) >= maxPosters) {
-			return nil
-		}
 		rec := cur
 		rec.Thread = cur.clone()
-		if len(cur.PrivateFor) < maxPosters {
-			rec.PrivateFor = append(slices.Clone(cur.PrivateFor), person)
-		} else {
-			rec.PrivateForMore = true
+		changed := false
+		rec.PrivateFor, rec.PrivateForMore, changed = addCapped(cur.PrivateFor, cur.PrivateForMore, person)
+		if transcript {
+			var more bool
+			rec.TranscriptPrivateFor, rec.TranscriptPrivateForMore, more = addCapped(cur.TranscriptPrivateFor, cur.TranscriptPrivateForMore, person)
+			changed = changed || more
+		}
+		if !changed {
+			return nil
 		}
 		w := s.write()
 		w.at(tenantName, threadKey(id), rec, v)
@@ -1718,15 +1725,32 @@ func (s *Store) MarkPrivateFor(tenantName, id, person string) error {
 	})
 }
 
+// addCapped is names with name added, at most maxPosters of them, and more
+// set past that; changed says whether anything was added.
+func addCapped(names []string, more bool, name string) ([]string, bool, bool) {
+	switch {
+	case slices.Contains(names, name), more && len(names) >= maxPosters:
+		return names, more, false
+	case len(names) >= maxPosters:
+		return names, true, true
+	}
+	return append(slices.Clone(names), name), more, true
+}
+
 // PrivateForOthers reports whether a turn in a thread read with the own
-// account of anyone but person.
-func (s *Store) PrivateForOthers(tenantName, id, person string) (bool, error) {
+// account of anyone but person: any turn, or with transcript only the
+// session agent's own.
+func (s *Store) PrivateForOthers(tenantName, id, person string, transcript bool) (bool, error) {
 	h, _, err := s.lookup(tenantName, id)
 	if err != nil {
 		return false, err
 	}
-	if h.PrivateForMore {
+	names, more := h.PrivateFor, h.PrivateForMore
+	if transcript {
+		names, more = h.TranscriptPrivateFor, h.TranscriptPrivateForMore
+	}
+	if more {
 		return true, nil
 	}
-	return slices.ContainsFunc(h.PrivateFor, func(who string) bool { return who != person }), nil
+	return slices.ContainsFunc(names, func(who string) bool { return who != person }), nil
 }

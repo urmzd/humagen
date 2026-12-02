@@ -502,3 +502,45 @@ func TestALaterTurnOfAConversationThatReadPrivateContextIsPrivate(t *testing.T) 
 		t.Fatal("another conversation became private")
 	}
 }
+
+// A conversation from before threads recorded whose own accounts its turns
+// read is scanned once: a session turn whose transcript holds such a turn
+// of someone else's is held as carrying it.
+func TestAnOlderSessionWhosePrivateTurnsWereNeverRecordedIsScanned(t *testing.T) {
+	p, err := New(Config{Workspace: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	th := threads.Thread{ID: fmt.Sprintf("th-%016x", threadSeq.Add(1)), Channel: "general", CreatedBy: "ana", Visibility: threads.Private, Participants: participantsNamed("ana", "ben")}
+	if _, err := p.Threads.Create("acme", th, p.now()); err != nil {
+		t.Fatal(err)
+	}
+	record := func(id, person string) {
+		t.Helper()
+		tag := wire.NewEvent(wire.Raise{ID: id, Origin: runs.OriginAPI, Tenant: "acme", Agent: "host", Actor: PersonActor(person), At: p.now(), Context: map[string]string{runs.MetaThread: th.ID, wire.MetaSession: th.ID}})
+		if err := p.Runs.Record(id, tag, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Ana's older transcript turn read with her account, before the thread
+	// kept a record of it: only the run is marked.
+	record("older", "ana")
+	if err := p.Runs.MarkPrivateContext("acme", "older"); err != nil {
+		t.Fatal(err)
+	}
+	record("bens", "ben")
+	if err := p.admitForeign("acme", "bens", th.ID, "ben"); err != nil {
+		t.Fatal(err)
+	}
+	if !p.foreign("acme", "bens") {
+		t.Fatal("ben's turn on a transcript holding ana's older private turn was let through")
+	}
+	record("anas", "ana")
+	if err := p.admitForeign("acme", "anas", th.ID, "ana"); err != nil {
+		t.Fatal(err)
+	}
+	if p.foreign("acme", "anas") {
+		t.Fatal("ana's own later turn was held as carrying someone else's answer")
+	}
+}
