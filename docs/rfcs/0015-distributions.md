@@ -111,10 +111,11 @@ makes it unnecessary for the cases an enterprise has.
 
 ### 2. A template distribution, built from another module
 
-`examples/distribution` is a complete distribution with its own `go.mod`:
+A new directory, `distribution`, beside the other examples is a complete
+distribution with its own `go.mod`:
 
 ```
-examples/distribution/
+distribution/
 ├── go.mod           requires github.com/urmzd/humagen
 ├── main.go          humagen.Main with one option of each kind below
 ├── kinds/embedder   a registered `embedder` kind, with its strict block
@@ -217,7 +218,7 @@ before work starts.
 | Piece | Where | New or changed |
 |---|---|---|
 | Public option types | `pkg/toolprovider`, `pkg/secret`, `humagen.go`, `options_test.go` | packages moved; `Peer`, `Embedder`, `Connectors` added; `WithPlatform` removed |
-| Template | `examples/distribution`, `.github/workflows/ci.yml`, `sr.yaml`, `docs/guides/distribution.md` | new module, new CI job |
+| Template | the `distribution` example, `.github/workflows/ci.yml`, `sr.yaml`, `docs/guides/distribution.md` | new module, new CI job |
 | Console delivery | `.github/workflows/release.yml`, `apps/web` build, `internal/httpapi/server.go` (`spa`) | public image; version check at start |
 | Sign-in slot | `pkg/auth` (`Verifier`), `internal/app/authn.go`, `internal/httpapi`, `docs/reference/spec.md` | new interface; the switch's default reads the registry |
 | Extension routes | `internal/app/config.go` (`Extension`), `internal/httpapi/server.go`, `pkg/authz` | optional routes; extension resources |
@@ -232,7 +233,7 @@ to 6 make it enough for an enterprise.
 | # | Step | Accepted when |
 |---|---|---|
 | 1 | Public option types | `TestPublicFaceNamesNoInternalType` passes. A program in another module calls every option in `humagen.go` and builds |
-| 2 | Template | The CI job builds `examples/distribution`, checks its spec, starts it and reads `/healthz`. Adding an internal type to an option fails that job |
+| 2 | Template | The CI job builds the `distribution` example, checks its spec, starts it and reads `/healthz`. Adding an internal type to an option fails that job |
 | 3 | Console delivery | The template's image is built without a checkout of Humagen and serves the console with the template's branding. A console from another version stops the start, and the error gives both versions |
 | 4 | Contract | `apidiff` fails a pull request that removes an exported name from the stable surface without a breaking commit |
 | 5 | Sign-in slot | A registered `auth` kind signs a person in. A caller it verifies who is in no mapped group is refused on every route. A kind cannot set a role or a tenant the policy does not grant, and a test holds that |
