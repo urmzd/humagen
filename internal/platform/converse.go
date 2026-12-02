@@ -73,6 +73,10 @@ type Settings struct {
 	// MemoryAutoApprove keeps what the memory agent writes without asking.
 	// Off, which is the default, every note it writes waits for a person.
 	MemoryAutoApprove bool `json:"memory_auto_approve"`
+	// TriageAgent labels each alert as it opens with a probable cause, a
+	// severity, a next step and related alerts, as a suggestion only. Empty,
+	// the default, leaves it to the rules (alert_triage.go).
+	TriageAgent string `json:"triage_agent"`
 	// WorkspaceName is what the workspace calls itself.
 	WorkspaceName string `json:"workspace_name"`
 	// ModelPolicies are the workspace's named lists of models, with when a
@@ -310,7 +314,7 @@ func (p *Platform) setSettings(ctx context.Context, tenant string, next Settings
 	}
 	// Each agent is kept by its own name, whatever spelling named it, as a
 	// home and a list are.
-	for _, name := range []*string{&next.TitleAgent, &next.MemoryAgent} {
+	for _, name := range []*string{&next.TitleAgent, &next.MemoryAgent, &next.TriageAgent} {
 		if *name == "" {
 			continue
 		}

@@ -10428,6 +10428,60 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorBody"}
+  /api/sessions/{id}/voice/live:
+    get:
+      operationId: liveVoice
+      tags: [voice]
+      summary: Talk with the session's agent live, over a WebSocket
+      description: |
+        Opens live voice in a session: a WebSocket (`Upgrade: websocket`)
+        relayed by this server to the deployment's realtime voice provider,
+        whose key never reaches the client. The client sends its microphone
+        as binary frames of 16-bit little-endian PCM, mono, at 24 kHz (at
+        most 32 KiB a frame, and at most twice real time), and
+        `LiveVoiceControl` JSON: `interrupt` stops what is being said, `end`
+        ends the conversation. It is sent `LiveVoiceMessage` JSON (`ready`,
+        `state`, `heard`, `said`, `interrupted`, `usage`, `problem`,
+        `ended`) and the agent's spoken answer as binary frames of the same
+        audio.
+
+        What the person says is posted in the session as their own message,
+        marked spoken, and answered by the session's agent as a typed
+        message is. Talking over the answer stops it at once; its text stays
+        in the session. The conversation ends after the deployment's
+        `max_duration`, at its `max_cost_micros`, or once a spend limit over
+        the session is reached, and every call is counted in the usage
+        ledger. Refused before the upgrade: 409 when the server has no
+        realtime provider, 402 when a spend limit is reached, 429 when the
+        workspace has as many live conversations open as it may, 503 when
+        the provider does not answer, 403 from another origin. Asked without
+        an upgrade, it opens nothing and answers the same refusals, or 204
+        when it would open: a browser is not told why an upgrade was
+        refused, so the console asks first. It also needs `runs:write`,
+        since it posts messages.
+      x-permission: speech:write
+      parameters:
+        - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}
+      responses:
+        "101":
+          description: The WebSocket is open.
+        "204":
+          description: Asked without an upgrade, live voice would open.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "402": {$ref: "#/components/responses/Refused"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "429":
+          description: The workspace has as many live conversations open as it may.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorBody"}
+        "503":
+          description: The realtime voice provider did not answer.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorBody"}
   /api/voice/provider:
     get:
       operationId: getVoiceProvider
@@ -17340,12 +17394,47 @@ components:
     VoiceSettings:
       description: What voice a workspace has, and the largest recording taken.
       type: object
-      required: [transcribe, speak, max_bytes]
+      required: [transcribe, speak, max_bytes, live]
       properties:
         transcribe: {type: boolean}
         speak: {type: boolean}
         provider: {type: string, enum: [groq, openai]}
         max_bytes: {type: integer, format: int64}
+        live:
+          type: boolean
+          description: Live voice is on, from the deployment's realtime voice provider.
+        live_max_seconds:
+          type: integer
+          description: The longest one live conversation lasts.
+        live_max_cost_micros:
+          type: integer
+          format: int64
+          description: The most one live conversation spends, in micro-USD.
+    LiveVoiceControl:
+      description: A control the client sends in live voice.
+      type: object
+      required: [type]
+      properties:
+        type: {type: string, enum: [interrupt, end]}
+    LiveVoiceMessage:
+      description: |
+        What live voice tells the client. `ready` carries the bounds;
+        `state` what it is doing; `heard` the words posted, with their
+        message; `said` the words being spoken, with their run;
+        `interrupted` that speaking stopped; `usage` what the conversation
+        has spent; `problem` something that went wrong; `ended` why it ended.
+      type: object
+      required: [type]
+      properties:
+        type: {type: string, enum: [ready, state, heard, said, interrupted, usage, problem, ended]}
+        state: {type: string, enum: [listening, hearing, thinking, speaking, waiting]}
+        text: {type: string}
+        message: {type: string}
+        run: {type: string}
+        reason: {type: string, enum: [closed, time_limit, cost_limit, spend_limit, provider]}
+        max_seconds: {type: integer}
+        max_cost_micros: {type: integer, format: int64}
+        cost_micros: {type: integer, format: int64}
     VoicePrice:
       description: What a voice provider charges, in micro-USD. Zero is unpriced.
       type: object
@@ -17530,6 +17619,7 @@ components:
         - history_limit
         - title_agent
         - memory_agent
+        - triage_agent
         - memory_auto_approve
         - workspace_name
         - model_policies
@@ -17550,6 +17640,9 @@ components:
           type: string
         memory_agent:
           description: Writes notes after a turn. Empty as `title_agent` is.
+          type: string
+        triage_agent:
+          description: Labels each alert as it opens with a suggested cause, severity, next step and related alerts. It never resolves or changes an alert. Empty, the default, leaves the labelling to the rules alone. Empty too when it lives in a project the caller may not read.
           type: string
         memory_auto_approve:
           type: boolean
@@ -18764,6 +18857,61 @@ components:
           description: What whoever acknowledged it is called, their name, else their handle, never a subject that holds an address. `acked_by` is the subject.
           type: string
         acked_at: {type: string, format: date-time}
+        triage: {$ref: "#/components/schemas/AlertTriage"}
+
+    AlertTriage:
+      description: |
+        A suggestion about an alert, never a decision on it: its probable
+        cause, how severe it looks, a next step and the recent alerts that
+        look related. The rules label every alert as it opens; a workspace
+        that chose a `triage_agent` asks it too, and its answer replaces the
+        rules' when it can be read. Writing it changes nothing else on the
+        alert. Absent until the alert is labelled.
+      type: object
+      required: [source, cause, severity, next_step, at]
+      properties:
+        source:
+          description: Who suggested it.
+          type: string
+          enum: [rules, agent]
+        agent:
+          description: The triage agent asked, when one was.
+          type: string
+        pending:
+          description: The triage agent was asked and has not answered; the rules' suggestion shows meanwhile.
+          type: boolean
+        run:
+          description: The triage agent's run.
+          type: string
+        cause:
+          description: The probable cause, at most 400 characters.
+          type: string
+          maxLength: 400
+        severity:
+          description: How severe the alert looks. It does not change the alert's own severity or priority.
+          type: string
+          enum: [info, warning, critical]
+        next_step:
+          description: One thing to check or do next, at most 400 characters.
+          type: string
+          maxLength: 400
+        related:
+          description: Recent alerts that look like the same problem, newest first. Only those the reader may read are listed.
+          type: array
+          maxItems: 5
+          items: {$ref: "#/components/schemas/AlertTriageRef"}
+        note:
+          description: Why the triage agent's suggestion is not the one shown, when it is not.
+          type: string
+          maxLength: 400
+        at: {type: string, format: date-time}
+    AlertTriageRef:
+      description: A related alert.
+      type: object
+      required: [id, title]
+      properties:
+        id: {type: string}
+        title: {type: string}
 
     EvalTarget:
       type: string

@@ -3583,6 +3583,29 @@ export const defaultCopy = {
     snoozeSelected: "Snooze Selected for 1 Hour",
     doneWhen: (condition: string) => `Done when: ${condition}`,
     updated: (n: number) => `Updated ${n} ${n === 1 ? "alert" : "alerts"}.`,
+    /**
+     * What the rules, or the workspace's triage agent, suggest about an alert:
+     * shown on its row and opened under it. A suggestion only; it settles nothing.
+     */
+    triage: {
+      label: "Suggested triage",
+      show: (title: string) => `Show suggested triage for ${title}`,
+      severity: { info: "Info", warning: "Warning", critical: "Critical" } as Record<
+        "info" | "warning" | "critical",
+        string
+      >,
+      by: (agent?: string) => (agent ? `Suggested by ${agent}` : "Suggested by the rules"),
+      pending: (agent: string) =>
+        `${agent} is looking at it. The rules' suggestion shows until then.`,
+      cause: "Probable cause",
+      next: "Next step",
+      related: "Related alerts",
+      /** The workspace setting that chooses the triage agent. */
+      setting: "Triage agent",
+      settingDescription:
+        "When an alert opens, this agent is asked for a probable cause, a severity, a next step and related alerts. It only suggests: it never resolves or changes an alert. With none, the rules suggest them.",
+      none: "None, the rules suggest",
+    },
   },
   /** A text file attached to a message, shown as a card that opens it. */
   attachedDocument: {
@@ -4311,6 +4334,87 @@ export const defaultCopy = {
     failed: (why: string) => `The voice note could not be transcribed: ${why}`,
     /** What marks a transcript in a message, as the server marks one from Slack. */
     mark: (language?: string) => (language ? `[Voice note, ${language}]` : "[Voice note]"),
+  },
+  liveVoice: {
+    /** The composer's button that opens live voice, and its tooltip. */
+    open: "Talk Live",
+    /** The view's name, for assistive technology and its header. */
+    title: "Live voice",
+    /** The one large line that says what is happening. */
+    state: {
+      connecting: "Connecting",
+      listening: "Listening",
+      hearing: "Hearing you",
+      thinking: "Thinking",
+      speaking: "Speaking",
+      waiting: "Waiting for you in the session",
+      ended: "Ended",
+    } as Record<string, string>,
+    /** Short hints under the state. */
+    hint: {
+      listening: "Talk any time. Talking over the agent stops it.",
+      waiting: "An approval or a question is open in the session. Answer it there.",
+    } as Record<string, string>,
+    you: "You",
+    /** The state of the conversation as a whole, in the header. */
+    pill: { live: "Live", ended: "Ended", off: "Off", unavailable: "Unavailable" },
+    /** Buttons. */
+    stop: "Stop Speaking",
+    end: "End",
+    close: "Close",
+    retry: "Try Again",
+    useMic: "Use Voice Note",
+    /** What is left of the conversation's time, and what it has spent. */
+    left: (time: string) => `${time} left`,
+    spent: (dollars: string) => `${dollars} spent`,
+    /** Why live voice cannot start, each with its title and one line. */
+    unavailable: {
+      off: [
+        "Live voice is off",
+        "This server has no realtime voice provider. Send a voice note with the microphone instead.",
+      ],
+      insecure: [
+        "Live voice needs a secure page",
+        "The browser gives a microphone only to pages served over https or from localhost.",
+      ],
+      unsupported: [
+        "This browser cannot use a microphone here",
+        "Open the console in a current browser to talk live.",
+      ],
+      frame: [
+        "The microphone is not allowed in this frame",
+        "This page is shown inside another one that does not allow the microphone. Open the console in its own tab.",
+      ],
+      blocked: [
+        "Microphone access is blocked",
+        "Allow the microphone for this site in the browser's settings, then try again.",
+      ],
+      missing: [
+        "No microphone was found",
+        "Connect a microphone, or check that another app is not using it, then try again.",
+      ],
+      busy: [
+        "Too many live conversations",
+        "The workspace has as many live conversations open as it may. End one, then try again.",
+      ],
+      spend: [
+        "A spend limit is reached",
+        "Voice calls are paused until the limit resets or an admin raises it.",
+      ],
+      provider: [
+        "The voice provider did not answer",
+        "The realtime voice provider could not be reached. Try again in a moment.",
+      ],
+      failed: ["Live voice could not start", "Try again in a moment."],
+    } as Record<string, [string, string]>,
+    /** Why a live conversation ended, when it did not end by End. */
+    ended: {
+      time_limit: "Live voice ended at its time limit. Start it again to go on.",
+      cost_limit: "Live voice ended at its cost limit. Start it again to go on.",
+      spend_limit: "Live voice ended: a spend limit is reached.",
+      provider: "The voice provider stopped answering. Start live voice again to go on.",
+      lost: "The connection to the server was lost.",
+    } as Record<string, string>,
   },
   chat: {
     /** The + button, which opens the menu. */

@@ -98,7 +98,11 @@ func (e *Engine) CreateSession(tenant string, a Alert) (Alert, error) {
 		out = w.raised[0]
 		return nil
 	})
-	return out, wrap(err)
+	if err != nil {
+		return out, wrap(err)
+	}
+	e.raised(tenant, []Alert{out})
+	return out, nil
 }
 
 // ChangeState resolves, snoozes or reopens an alert atomically across processes.
@@ -176,7 +180,9 @@ func (e *Engine) ProjectSession(tenant, key string, a Alert) (Alert, error) {
 	}
 	record := "session-event/" + hash(key)
 	var out Alert
+	fresh := false
 	err := state.Retry(func() error {
+		fresh = false
 		cur, err := e.kept.Lookup(tenant, record)
 		if err == nil && len(cur.Value.Completion) > 0 {
 			out = cur.Value.Completion[0]
@@ -200,10 +206,16 @@ func (e *Engine) ProjectSession(tenant, key string, a Alert) (Alert, error) {
 		if err = w.commit(); err != nil {
 			return err
 		}
-		out = w.raised[0]
+		out, fresh = w.raised[0], true
 		return nil
 	})
-	return out, wrap(err)
+	if err != nil {
+		return out, wrap(err)
+	}
+	if fresh {
+		e.raised(tenant, []Alert{out})
+	}
+	return out, nil
 }
 
 // SetReview records the session where an alert is reviewed. An alert keeps

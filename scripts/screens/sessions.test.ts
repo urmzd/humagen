@@ -60,11 +60,11 @@ function recorder({ pickerVisible = true, fileContent = "" } = {}) {
   return { page, calls };
 }
 
-test("the canonical session suite keeps 35 unique states at all five widths", () => {
+test("the canonical session suite keeps 36 unique states at all five widths", () => {
   const screens = sessionScreens(ids);
-  assert.equal(screens.length, 35);
-  assert.equal(new Set(screens.map((screen) => screen.name)).size, 35);
-  assert.equal(screens.length * viewports().length, 175);
+  assert.equal(screens.length, 36);
+  assert.equal(new Set(screens.map((screen) => screen.name)).size, 36);
+  assert.equal(screens.length * viewports().length, 180);
   for (const [name, path] of Object.entries({
     new: "/",
     sessions: "/sessions",

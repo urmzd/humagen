@@ -168,6 +168,18 @@ type consoleTurn struct {
 	Text  string `json:"text"`
 }
 
+// turnLine is a turn as one line of JSON, its text as written: <, > and &
+// are not escaped as HTML, so a turn costs the budget about what it says.
+func turnLine(turn consoleTurn) (string, error) {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(turn); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(b.String(), "\n"), nil
+}
+
 // consoleContext is get_context for a conversation started in the console:
 // the newest turns of session, as subject is shown them, oldest first and
 // newest kept within the bounds. The run asking (run) and any turn not yet
@@ -212,11 +224,11 @@ func (p *Platform) consoleContext(tenant, subject, session, origin, run string) 
 			text, out.Truncated = clipText(text, maxConsoleTurnText), true
 		}
 		turn.Text = text
-		line, err := json.Marshal(turn)
+		line, err := turnLine(turn)
 		if err != nil {
 			continue
 		}
-		lines = append(lines, string(line))
+		lines = append(lines, line)
 	}
 	if len(lines) > maxConsoleTurns {
 		lines, out.Truncated = lines[len(lines)-maxConsoleTurns:], true

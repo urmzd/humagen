@@ -592,6 +592,7 @@ export interface Settings {
   history_limit: number;
   title_agent: string;
   memory_agent: string;
+  triage_agent: string;
   memory_auto_approve: boolean;
   workspace_name?: string;
   /** Named model lists agents run on with provider "policy". */

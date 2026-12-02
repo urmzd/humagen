@@ -60,6 +60,16 @@ func (p *Platform) markPrivateLocked(tenant, runID string) error {
 	return p.ContextFlags.Mark(tenant, privateThread(run.Thread))
 }
 
+// privateRun reports whether a run used anything private: a person's own
+// skill or personal memory pinned on it (MetaPrivateLibraryContext,
+// MetaPersonalMemoryContext, recorded in ContextFlags), or private context
+// it read mid-run (runs.Run.UsesPrivateContext). Memory, replay, evals and
+// routing leave such a run out.
+func (p *Platform) privateRun(run runs.Run) bool {
+	meta := wire.Meta(run.Tag())
+	return run.UsesPrivateContext() || meta[MetaPrivateLibraryContext] == "true" || meta[MetaPersonalMemoryContext] == "true" || p.ContextFlags.Has(run.Tenant, run.ID)
+}
+
 func (p *Platform) runNeedsSummary(ctx context.Context, run runs.Run, destination string) bool {
 	// A source name can be deleted and recreated with different authority.
 	// Publication also checks retained query-time proofs so a later local
@@ -74,7 +84,7 @@ func (p *Platform) runNeedsSummary(ctx context.Context, run runs.Run, destinatio
 			return true
 		}
 	}
-	if run.UsesPrivateContext() || wire.Meta(run.Tag())[MetaPersonalMemoryContext] == "true" || wire.Meta(run.Tag())[MetaPrivateLibraryContext] == "true" || p.ContextFlags.Has(run.Tenant, run.ID) || p.RunUsesPersonalSources(ctx, run) {
+	if p.privateRun(run) || p.RunUsesPersonalSources(ctx, run) {
 		return true
 	}
 	revision, err := p.Catalog().Get(ctx, run.Tenant, run.Agent, run.Rev)

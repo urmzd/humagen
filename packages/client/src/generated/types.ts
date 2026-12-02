@@ -3154,6 +3154,35 @@ export interface VoiceSettings {
   speak: boolean;
   provider?: "groq" | "openai";
   max_bytes: number;
+  /** Live voice is on, from the deployment's realtime voice provider. */
+  live: boolean;
+  /** The longest one live conversation lasts. */
+  live_max_seconds?: number;
+  /** The most one live conversation spends, in micro-USD. */
+  live_max_cost_micros?: number;
+}
+
+/** A control the client sends in live voice. */
+export interface LiveVoiceControl {
+  type: "interrupt" | "end";
+}
+
+/** What live voice tells the client. `ready` carries the bounds;
+`state` what it is doing; `heard` the words posted, with their
+message; `said` the words being spoken, with their run;
+`interrupted` that speaking stopped; `usage` what the conversation
+has spent; `problem` something that went wrong; `ended` why it ended.
+ */
+export interface LiveVoiceMessage {
+  type: "ready" | "state" | "heard" | "said" | "interrupted" | "usage" | "problem" | "ended";
+  state?: "listening" | "hearing" | "thinking" | "speaking" | "waiting";
+  text?: string;
+  message?: string;
+  run?: string;
+  reason?: "closed" | "time_limit" | "cost_limit" | "spend_limit" | "provider";
+  max_seconds?: number;
+  max_cost_micros?: number;
+  cost_micros?: number;
 }
 
 /** What a voice provider charges, in micro-USD. Zero is unpriced. */
@@ -3318,6 +3347,8 @@ export interface Settings {
   title_agent: string;
   /** Writes notes after a turn. Empty as `title_agent` is. */
   memory_agent: string;
+  /** Labels each alert as it opens with a suggested cause, severity, next step and related alerts. It never resolves or changes an alert. Empty, the default, leaves the labelling to the rules alone. Empty too when it lives in a project the caller may not read. */
+  triage_agent: string;
   memory_auto_approve: boolean;
   workspace_name: string;
   /** Named, ordered lists of models with the errors that move a call from
@@ -4202,6 +4233,42 @@ export interface Alert {
   /** What whoever acknowledged it is called, their name, else their handle, never a subject that holds an address. `acked_by` is the subject. */
   acked_by_name?: string;
   acked_at?: string;
+  triage?: AlertTriage;
+}
+
+/** A suggestion about an alert, never a decision on it: its probable
+cause, how severe it looks, a next step and the recent alerts that
+look related. The rules label every alert as it opens; a workspace
+that chose a `triage_agent` asks it too, and its answer replaces the
+rules' when it can be read. Writing it changes nothing else on the
+alert. Absent until the alert is labelled.
+ */
+export interface AlertTriage {
+  /** Who suggested it. */
+  source: "rules" | "agent";
+  /** The triage agent asked, when one was. */
+  agent?: string;
+  /** The triage agent was asked and has not answered; the rules' suggestion shows meanwhile. */
+  pending?: boolean;
+  /** The triage agent's run. */
+  run?: string;
+  /** The probable cause, at most 400 characters. */
+  cause: string;
+  /** How severe the alert looks. It does not change the alert's own severity or priority. */
+  severity: "info" | "warning" | "critical";
+  /** One thing to check or do next, at most 400 characters. */
+  next_step: string;
+  /** Recent alerts that look like the same problem, newest first. Only those the reader may read are listed. */
+  related?: AlertTriageRef[];
+  /** Why the triage agent's suggestion is not the one shown, when it is not. */
+  note?: string;
+  at: string;
+}
+
+/** A related alert. */
+export interface AlertTriageRef {
+  id: string;
+  title: string;
 }
 
 /** `corpus` scores a corpus's search as an agent runs it, with the access of whoever starts the run; its cases name the documents (by title) a query should return. */

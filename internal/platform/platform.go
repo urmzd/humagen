@@ -249,6 +249,9 @@ type Config struct {
 	// VoiceBuild builds a workspace's voice provider from its kind. Nil is
 	// speech.New: groq or openai.
 	VoiceBuild VoiceBuild
+	// Live is the deployment's realtime voice provider and its bounds, for
+	// live voice in a console session. The zero value is off.
+	Live Live
 	// Connectors are the catalog connectors the Platform documents declare.
 	// The store's connectors become exactly these at start.
 	Connectors []CatalogConnector
@@ -337,6 +340,9 @@ type Config struct {
 
 // Platform is the assembled system.
 type Platform struct {
+	// liveOpen counts each workspace's live voice conversations open in
+	// this process (voice_live.go).
+	liveOpen liveCount
 	// fileAgents is the agents the platform file (or an -agent flag)
 	// declares in this process, by workspace and name (DeclareFileAgent).
 	fileAgents sync.Map
@@ -601,6 +607,12 @@ type Platform struct {
 	admission sync.Mutex
 	// titling counts the session titles being generated (nameSession).
 	titling sync.WaitGroup
+	// triaging counts the triage agents being asked about alerts
+	// (alertRaised).
+	triaging sync.WaitGroup
+	// triage queues alerts to be labelled, with each tenant's rate
+	// (alert_triage.go).
+	triage triageQueue
 
 	// calls serializes Call, so two calls from one run cannot both pass a
 	// fan-out or budget check that only one of them fits under.
@@ -700,6 +712,8 @@ func New(cfg Config) (*Platform, error) {
 	if err := p.openStores(cfg); err != nil {
 		return nil, err
 	}
+	// Every alert is labelled as it opens (alert_triage.go).
+	p.Alerts.OnRaise(p.alertRaised)
 	if err := p.declareConnectors(cfg.Connectors); err != nil {
 		return nil, err
 	}

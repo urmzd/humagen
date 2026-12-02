@@ -82,6 +82,7 @@ import { MessageTime } from "./MessageTime.tsx";
 import { OutcomeActions } from "./OutcomeActions.tsx";
 import { PersonMark } from "./PersonMark.tsx";
 import { mentionPicks, PlusMenu } from "./Plus.tsx";
+import { LiveVoiceView } from "./pages.ts";
 import { openPane } from "./pane.ts";
 import { ConversationActivity, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
@@ -131,6 +132,7 @@ import {
   Problem,
   primary,
 } from "./ui.tsx";
+import { useLiveVoice } from "./useLiveVoice.ts";
 import { useVoiceNotes } from "./useVoiceNotes.ts";
 import {
   HandoffEvent,
@@ -316,6 +318,10 @@ function RoomComposer({
   const [draft, setDraft] = useState("");
   // People's messages never wait for an agent: each is posted as it is sent.
   const voice = useVoiceNotes();
+  // Live voice, in a session, for someone who may use voice: with no realtime
+  // provider its view says so and offers the voice note.
+  const live = useLiveVoice();
+  const [talking, setTalking] = useState<{ fallback?: () => void }>();
   const session = useSessionStop({
     session: thread,
     runs: sessionRuns,
@@ -421,6 +427,9 @@ function RoomComposer({
         sessionAgents={sessionAgents}
         plus={plus}
         voice={voice}
+        onLiveVoice={
+          thread && live !== undefined ? (fallback) => setTalking({ fallback }) : undefined
+        }
         trailing={trailing}
         footer={footer}
         note={commands !== undefined && commandHint(draft, commands)}
@@ -431,6 +440,15 @@ function RoomComposer({
             : undefined
         }
       />
+      {talking && thread && (
+        <LiveVoiceView
+          session={thread}
+          agent={sessionRuns.at(-1)?.agent ?? tags.defaultAgent}
+          live={live === true}
+          onFallback={talking.fallback}
+          onEnd={() => setTalking(undefined)}
+        />
+      )}
     </div>
   );
 }

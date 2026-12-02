@@ -71,7 +71,7 @@ func (p *Platform) sessionAlertCreateTool(req runtime.Request) saigetypes.Tool {
 		if err != nil {
 			return "", err
 		}
-		b, err := json.Marshal(p.Names(req.Tenant).Alert(a))
+		b, err := json.Marshal(toolAlert(p.Names(req.Tenant).Alert(a)))
 		return string(b), err
 	}}
 }
@@ -90,7 +90,14 @@ func (p *Platform) sessionAlertResolveTool(req runtime.Request) saigetypes.Tool 
 		if err != nil {
 			return "", err
 		}
-		b, err := json.Marshal(p.Names(req.Tenant).Alert(a.View(p.now())))
+		b, err := json.Marshal(toolAlert(p.Names(req.Tenant).Alert(a.View(p.now()))))
 		return string(b), err
 	}}
+}
+
+// toolAlert is an alert as a run's model is sent it: without its triage,
+// whose related alerts may sit where the run's readers may not read.
+func toolAlert(a alerts.Alert) alerts.Alert {
+	a.Triage = nil
+	return a
 }

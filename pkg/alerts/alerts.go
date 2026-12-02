@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/urmzd/humagen/pkg/evals"
@@ -269,6 +270,10 @@ type Alert struct {
 	// AckedBy and AckedAt are set once a person has seen it.
 	AckedBy string    `json:"acked_by,omitempty"`
 	AckedAt time.Time `json:"acked_at,omitzero"`
+	// Triage is a suggestion about the alert (triage.go): its probable
+	// cause, how severe it looks, a next step and related alerts. Nil until
+	// the rules or the workspace's triage agent label it.
+	Triage *Triage `json:"triage,omitempty"`
 	// Notify is the rule's notify list when the alert was raised: who the
 	// message about it is for. It is not part of the alert's wire form.
 	Notify []string `json:"-"`
@@ -280,6 +285,8 @@ func (a Alert) Open() bool { return a.State != Resolved && a.AckedBy == "" }
 // Engine keeps every tenant's rules and alerts in a state.Store.
 type Engine struct {
 	kept *state.Table[stored]
+	// onRaise is told of every alert once it is kept (OnRaise).
+	onRaise atomic.Pointer[func(tenant string, a Alert)]
 }
 
 // namespace is where rules and alerts are kept. The tenant is the shard key;
@@ -756,13 +763,14 @@ func (e *Engine) EvaluateOnce(run runs.Run, recent Recent) ([]Alert, error) {
 
 func (e *Engine) evaluate(run runs.Run, recent Recent, once bool) ([]Alert, error) {
 	var raised []Alert
+	replayed := false
 	err := state.Retry(func() error {
-		raised = nil
+		raised, replayed = nil, false
 		key := ""
 		if once {
 			key = "completion/" + run.ID
 			if rec, err := e.kept.Lookup(run.Tenant, key); err == nil {
-				raised = rec.Value.Completion
+				raised, replayed = rec.Value.Completion, true
 				return nil
 			} else if !errors.Is(err, state.ErrNotFound) {
 				return err
@@ -839,6 +847,9 @@ func (e *Engine) evaluate(run runs.Run, recent Recent, once bool) ([]Alert, erro
 	if err != nil {
 		return nil, wrap(err)
 	}
+	if !replayed {
+		e.raised(run.Tenant, raised)
+	}
 	return raised, nil
 }
 
@@ -898,6 +909,7 @@ func (e *Engine) EvaluateEval(tenantName string, run evals.Run) ([]Alert, error)
 	if err != nil {
 		return nil, wrap(err)
 	}
+	e.raised(tenantName, raised)
 	return raised, nil
 }
 
@@ -933,6 +945,9 @@ func (e *Engine) Raise(tenantName, key string, a Alert) (Alert, bool, error) {
 	})
 	if err != nil {
 		return Alert{}, false, wrap(err)
+	}
+	if ok {
+		e.raised(tenantName, []Alert{out})
 	}
 	return out, ok, nil
 }

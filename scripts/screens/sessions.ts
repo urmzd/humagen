@@ -248,9 +248,10 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           rows.evaluateAll((items) =>
             items.map((item) => {
               const { top, height: rowHeight, right } = item.getBoundingClientRect();
-              const boxes = [...item.querySelectorAll("button")].map((button) =>
-                button.getBoundingClientRect(),
-              );
+              // The row's actions; the triage line under the title opens a panel, not an action.
+              const boxes = [
+                ...item.querySelectorAll("button:not([aria-controls^='triage-'])"),
+              ].map((button) => button.getBoundingClientRect());
               const lead = boxes[0]?.y ?? top;
               const title = item.querySelector("a > span");
               return {
@@ -300,7 +301,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         const secondRow = rows.nth(1);
         await secondRow.evaluate((row) => {
           const title = row.querySelector("a > span");
-          const action = row.querySelector("button > span");
+          const action = row.querySelector("button:not([aria-controls^='triage-']) > span");
           if (title)
             title.textContent = "A title for an alert with unusually long details ".repeat(5);
           if (action)
@@ -322,6 +323,25 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         }
         await page.reload();
         await alerts.getByRole("button", { name: "Review Approval", exact: true }).waitFor();
+      },
+    },
+    {
+      // Every alert is labelled as it opens: here by the rules, since the
+      // fixture's workspace chose no triage agent. Its line opens the panel.
+      name: "alerts-triage",
+      path: "/alerts",
+      act: async (page) => {
+        await page.getByText(ALERT_TITLE, { exact: true }).waitFor();
+        const toggle = page.getByRole("button", {
+          name: `Show suggested triage for ${ALERT_TITLE}`,
+          exact: true,
+        });
+        await toggle.click();
+        const panel = page.getByRole("region", { name: "Suggested triage", exact: true });
+        await panel.waitFor();
+        await panel.getByText("Probable cause", { exact: true }).waitFor();
+        assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+        assert.match(page.url(), /[?&]alert=al-/, "the open triage has an address");
       },
     },
     {

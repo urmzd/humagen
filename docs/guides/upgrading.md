@@ -31,6 +31,16 @@ leave `person_tools` out. The list takes away every tool it does not name,
 background tools included, so name each tool your agents use. To turn plugins
 off for every agent, remove the hosts from `run.ceilings.tool_servers`.
 
+## An agent that loads any skill also loads a person's own
+
+From this release an agent whose `skills.loadable` is `[*]` may also load the
+published personal skills of the person it works for, in that person's own
+private conversation in the console or a direct message with the app, never
+where others read. A workspace or project skill of the same name always
+wins, and an agent that lists skills by name loads only those from the
+project chain, as before. To keep an agent to the project chain, list its
+skills by name instead of `[*]`.
+
 ## Reading linked accounts
 
 From this release a GitHub or Slack user acts for the person who linked

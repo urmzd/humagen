@@ -89,7 +89,7 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-036 | The composer holds what is picked, and the first message posts before anything else runs | Implemented in `Composer.tsx` and `Chat.tsx`; web tests and the `home` screens pass |
 | DES-037 | Health reports active model providers and dependencies. Workspace settings group configured and available providers, put Add in the header and offer a reversible switch for workspace-managed providers | Implemented: `GET /api/health`, `Health.tsx`, `ModelProviders.tsx`, `PATCH /api/model-providers/{name}`; platform, HTTP and web DOM coverage |
 | DES-038 | Screens open ready to read, filter once, and keep message actions quiet at rest | Implemented in #112; web, core and Slack tests pass; phone and desktop screens pass |
-| DES-039 | Changing screens never blanks or jumps; chrome is glass on one app frame | Implemented: `transition.ts`, delayed skeletons, frame and chrome glass; web tests and Console screens pass; navigation CLS measured 0 at no added latency |
+| DES-039 | Changing screens never blanks or jumps; chrome is glass on one app frame | Implemented: `transition.ts`, delayed skeletons, frame and chrome glass; web tests and Console screens pass; navigation CLS measured 0 at no added latency. Revised 2026-12-01: a change of screen waits on its own reads alone, drops the hold where reads are too slow for it to bridge, and pictures only the content area, so a press on the sidebar during the fade is taken; the hold measured about 95ms where it was about 350ms at 250ms a read |
 | DES-040 | The console works on a phone and installs as an app: touch targets, the keyboard, safe areas, a modal drawer, an Inspector sheet, an offline screen and a prompt for new versions | Implemented: `styles.css`, `viewport.ts`, `pwa.ts`, `sw.ts`; web and Go tests pass; Console screens pass at 320, 375, 390, 430 and 844x390 with 44px touch targets and 16px fields; iOS keyboard and install need a real device |
 | DES-041 | Agents a message goes to are its @mentions, never chips beside the project; a message has no cap on mentioned agents | Implemented: `mentionsIn`, `withMention`, `withoutMention` in `tags.ts`, `mentionPicks` in `Plus.tsx`; `pkg/threads.Decide` runs every tagged agent; web, tags and platform tests pass; `chat-mentions`, `channel-plus` and `workspace-find-help-selection` screens pass |
 | DES-042 | On a phone the console fills the installed app's screen, the drawer button floats instead of taking a row, and Home keeps the chat bar in reach of a thumb | Implemented: `viewport.ts`, `styles.css`, `HomePage.tsx`; web tests pass; Console screens pass at 320x568, 390x844 and 844x390; the iOS height needs a real device |
@@ -1645,11 +1645,24 @@ Rules:
   is about) runs through `swap` in `transition.ts`. The current screen stays
   on view while the next one's reads are in flight, up to `HOLD_MS` (320ms),
   then the content area cross-fades and rises into place with the View
-  Transitions API. The sidebar (`humagen-sidebar`) and the page's title
-  (`humagen-title`) are named, so only the content moves. A tab, a filter or
-  anything written with `replace` changes in place, and the address changes
-  in the same step as the screen. Without view transitions the swap is
-  instant.
+  Transitions API. Only the content area (`humagen-content`) and the page's
+  title (`humagen-title`) are pictured, so only the content moves. A tab, a
+  filter or anything written with `replace` changes in place, and the address
+  changes in the same step as the screen. Without view transitions the swap
+  is instant.
+- The hold is for the next screen's reads, and only where it can bridge them
+  (revised 2026-12-01). A read already in flight when the screen changes, a
+  poll or a list being reloaded, is another screen's and holds nothing: a
+  screen that starts no read shows after one quiet moment. Where a read takes
+  half the hold or more, as on a slow connection, a screen's reads outlast
+  the hold and it is only a delay, so the hold is dropped (`holdFor`): the
+  next screen shows after a moment with its skeleton, which still waits its
+  own `--aui-skeleton-delay`.
+- A press during the fade is taken (revised 2026-12-01). An element pictured
+  by a view transition takes no press until the transition ends, so the page
+  itself and the sidebar are not pictured (`:root` has no transition name):
+  they stay the live page under the pictures, which let a press through.
+  The sidebar shows its new selection at once in place of a cross-fade.
 - Reads are counted where they are made (`call` in `api.ts`, `mail.ts`,
   `storage.ts`). The first screen is drawn hidden until they land, up to
   `FIRST_HOLD_MS`, then fades in once; the session read draws the empty
@@ -1690,6 +1703,30 @@ Projects, recorded with Playwright, with layout shift summed from
 The remaining 0.006 at 300ms per read is the Agents roster's state chip,
 which arrives after two sequential reads, past the hold. `cd apps/web &&
 pnpm test` and `make screens` pass.
+
+Evidence for the 2026-12-01 revision: six changes of screen (Sessions, a
+conversation, Home, Agents, Projects) in Chrome at 1280px, on a workspace of
+360 sessions and 4,000 runs, timed from `startViewTransition` to its `ready`
+(the next screen's first frame) and to `finished`:
+
+| Case | Before | After |
+|------|--------|-------|
+| Held, 250ms added to each read | 337 to 371ms on all six | 57 to 110ms |
+| Fade finished, 250ms added to each read | 593 to 652ms | 315 to 406ms |
+| Held, no added latency, a screen with no read of its own (Home) | 87ms | 81ms |
+| Held, no added latency, a screen whose reads outlast the hold (Agents) | 356ms | 360ms |
+| Layout shift, no added latency | 0 on four, 0.023 on two | 0 on five, 0.023 on one |
+| A press on the sidebar 60ms into the fade | lost | taken |
+
+With no added latency the hold is as it was: fast reads keep it. The shift
+of 0.023 is opening a conversation, in both. A frame
+from the middle of the fade, slowed to four seconds, is the same in the
+content area before and after on a desktop and a phone, light and dark; the
+sidebar shows its new selection at once where it cross-faded.
+`apps/web/src/transition.test.ts` holds that a change of screen waits on the
+reads it starts and not on one already in flight, that a read its own read
+starts is waited for too, and that the hold is kept where reads are fast and
+dropped where they outlast it.
 
 
 ### DES-040: A phone, and an installed app
