@@ -312,3 +312,35 @@ func TestABotsRunReadsNothingOfAConsoleSession(t *testing.T) {
 		t.Fatalf("a bot's run read the session: %s", pulled)
 	}
 }
+
+// A turn's text is kept as written: <, > and & are not escaped, so a turn
+// of them costs the budget what it says, and older turns still fit.
+func TestAConsoleTurnIsNotEscapedPastItsBudget(t *testing.T) {
+	p, ana := slackWorkspace(t)
+	console, err := p.SendMessages(t.Context(), ana, sayIn("the first thing said", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	angles := strings.Repeat("<", 1990)
+	if _, err := p.SendMessagesUnder(t.Context(), ana, console.ID, sayIn(angles, nil)); err != nil {
+		t.Fatal(err)
+	}
+	res, err := p.GetContext(t.Context(), ana, console.ID, "what happened before?")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if escaped := "\\u003c"; !strings.Contains(res.Text, angles) || strings.Contains(res.Text, escaped) {
+		t.Fatalf("the turn of angle brackets was escaped: %d runes", len([]rune(res.Text)))
+	}
+	if !strings.Contains(res.Text, "the first thing said") || res.Truncated {
+		t.Fatalf("an escaped turn pushed the older one out: truncated %v, %d runes", res.Truncated, len([]rune(res.Text)))
+	}
+	for line := range strings.SplitSeq(res.Text, "\n") {
+		var turn struct {
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal([]byte(line), &turn); err != nil {
+			t.Fatalf("a line is not one turn: %v", err)
+		}
+	}
+}
