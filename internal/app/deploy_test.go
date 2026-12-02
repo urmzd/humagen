@@ -490,3 +490,37 @@ func TestTheReferenceExampleDeploysItsPeoplesReferences(t *testing.T) {
 		t.Fatalf("the reference's example cannot be deployed as it says: %v", err)
 	}
 }
+
+// IAP's audience left out of the spec is read from the server's environment,
+// so the compose project passes the shell's on; one the spec names is not.
+func TestDeployToComposePassesTheIAPAudienceOn(t *testing.T) {
+	write := func(block string) string {
+		t.Helper()
+		dir := t.TempDir()
+		path := filepath.Join(dir, "humagen.yaml")
+		if err := os.WriteFile(path, []byte(`api_version: humagen/v1
+kind: System
+metadata: {name: acme}
+spec:
+  server: {public_url: "https://platform.example.com"}
+  auth: {kind: iap, iap: {`+block+`}}
+  deploy:
+    kind: compose
+    compose: {image: "ghcr.io/urmzd/humagen:dev"}
+`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out := filepath.Join(dir, "out")
+		if err := deployCmd(Options{}, []string{"-f", path, "-o", out}, strings.NewReader(""), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		project, _ := os.ReadFile(filepath.Join(out, "compose.yaml"))
+		return string(project)
+	}
+	if got := write("domain: urmzd.com"); !strings.Contains(got, "HUMAGEN_IAP_AUDIENCE: ${HUMAGEN_IAP_AUDIENCE:-}") {
+		t.Errorf("no audience in the spec, none passed on:\n%s", got)
+	}
+	if got := write("audience: /projects/1/global/backendServices/2"); strings.Contains(got, "HUMAGEN_IAP_AUDIENCE") {
+		t.Errorf("the spec's audience, and the shell's passed on too:\n%s", got)
+	}
+}
