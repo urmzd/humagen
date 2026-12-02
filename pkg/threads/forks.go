@@ -23,6 +23,10 @@ type Fork struct {
 	By           string     `json:"by"`
 	At           time.Time  `json:"at"`
 	Context      []ForkTurn `json:"context"`
+	// Cut is how many of the source's oldest turns were left out so the
+	// rest fit a fork's bounds, as a side thread opened from a long
+	// session is seeded.
+	Cut int `json:"cut,omitempty"`
 }
 
 // ForkTurn preserves attribution without actions, tags, tools or approvals.
@@ -55,14 +59,14 @@ func sameFork(a, b *Fork) bool {
 		return a == b
 	}
 	sameSources := a.Sources == nil && b.Sources == nil || a.Sources != nil && b.Sources != nil && slices.Equal(*a.Sources, *b.Sources)
-	return sameSources && a.SourceThread == b.SourceThread && a.Through == b.Through && a.By == b.By && a.At.Equal(b.At) && slices.Equal(a.Context, b.Context)
+	return sameSources && a.SourceThread == b.SourceThread && a.Through == b.Through && a.By == b.By && a.At.Equal(b.At) && slices.Equal(a.Context, b.Context) && a.Cut == b.Cut
 }
 
 func (f *Fork) validate(id string) error {
 	if f == nil {
 		return nil
 	}
-	if !ValidID(f.SourceThread) || f.SourceThread == id || (!validRun.MatchString(f.Through) && !validInboxID.MatchString(f.Through)) || strings.TrimSpace(f.By) == "" || f.At.IsZero() || len(f.Context) == 0 || len(f.Context) > MaxForkTurns {
+	if !ValidID(f.SourceThread) || f.SourceThread == id || (!validRun.MatchString(f.Through) && !validInboxID.MatchString(f.Through)) || strings.TrimSpace(f.By) == "" || f.At.IsZero() || len(f.Context) == 0 || len(f.Context) > MaxForkTurns || f.Cut < 0 {
 		return fmt.Errorf("%w: a fork names another conversation, a saved turn, its author and bounded history", ErrInvalid)
 	}
 	if f.Sources != nil {

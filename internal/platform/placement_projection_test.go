@@ -223,3 +223,51 @@ func TestPrivateSourceHistoryPublishesOnlyReviewedSummaryCopy(t *testing.T) {
 
 	})
 }
+
+// A fork, and so a side thread, is seeded with a run as its reader is shown
+// it where the conversation lives now: the project it was first filed in is
+// not carried into the passive history.
+func TestForkHistoryCarriesTheRunAsItIsShownNow(t *testing.T) {
+	p, err := newOn(t, state.NewMemory())
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := auth.Principal{Tenant: tenant, Subject: "ada", Kind: auth.User, Roles: []auth.Role{auth.Operator}}
+	personal, err := p.PersonalProject(who)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Projects.Create(tenant, projects.Project{Name: "Field"}, projects.Writer{By: who.Subject}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: "helper", Model: "offline", Provider: "offline", SystemPrompt: "Help."}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	th, _, err := p.Threads.Start(tenant, threads.Thread{Project: personal.Name, Channel: "general", Visibility: threads.Private}, threads.Message{By: "ada", Name: "Ada", Text: "a draft"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := runtime.RunID(tenant, "seed-run")
+	tag := wire.NewEvent(wire.Raise{ID: "seed-run", Tenant: tenant, Agent: "helper", Origin: runs.OriginAPI, Text: "check " + personal.Name, Context: map[string]string{runs.MetaProject: personal.Name, runs.MetaThread: th.ID}, At: time.Now()})
+	if err := p.Runs.Record(id, tag, 1); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]string{"text": "filed in " + personal.Name})
+	p.Runs.Observe(event.Envelope{Tenant: tenant, Run: id, Type: event.TypeCompleted, Data: wire.BodyOf(event.TypeCompleted, body), Time: time.Now()})
+	preview, err := p.PreviewPlacement(t.Context(), who, th.ID, "Field", "general")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Share(t.Context(), who, th.ID, platform.ThreadShare{Project: "Field", PlacementToken: preview.Token}); err != nil {
+		t.Fatal(err)
+	}
+	fork, err := p.ForkThread(t.Context(), who, th.ID, platform.ForkInput{Through: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, turn := range fork.Fork.Context {
+		if strings.Contains(turn.Text, personal.Name) {
+			t.Fatalf("the fork carries the project the run was first filed in: %+v", fork.Fork.Context)
+		}
+	}
+}

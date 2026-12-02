@@ -13,6 +13,7 @@ test("canonical session selections survive copied links", () => {
     { page: "new", project: "launch" },
     { page: "conversation", id: "t-1" },
     { page: "conversation", id: "t-1", share: true },
+    { page: "conversation", id: "t-1", side: true },
     { page: "conversation", id: "t-1", fork: "m-5" },
     { page: "conversation", id: "t-1", bringBack: "r/1" },
     { page: "conversation", id: "t-1", panel: "context" },
@@ -251,6 +252,7 @@ test("a change of screen is told from a change on the same screen", () => {
   assert.ok(
     same({ page: "conversation", id: "a" }, { page: "conversation", id: "a", share: true }),
   );
+  assert.ok(same({ page: "conversation", id: "a" }, { page: "conversation", id: "a", side: true }));
   assert.ok(same({ page: "projects" }, { page: "projects", q: "launch" }));
   // The old inbox address is the Notifications screen.
   assert.ok(same({ page: "inbox" }, { page: "notifications" }));

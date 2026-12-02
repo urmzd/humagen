@@ -11,6 +11,10 @@ import {
   REVIEW_STEP,
   REVIEW_ANSWER as SESSION_REVIEW_ANSWER,
   REVIEW_ASK as SESSION_REVIEW_ASK,
+  SHARED_ANSWER,
+  SHARED_ASK,
+  SIDE_ANSWER,
+  SIDE_ASK,
   STEP_LIMIT_ANSWER,
   STEP_LIMIT_ASK,
   STEP_LIMIT_FAIL_ASK,
@@ -108,6 +112,11 @@ export function fixtureResponse(request: ModelRequest) {
   const lastUser = request.messages.findLastIndex((message) => message.role === "user");
   if (plain(request.messages[lastUser]?.content).includes(INLINE_CODE_ASK))
     return { delta: { role: "assistant", content: INLINE_CODE_ANSWER }, finish: "stop" };
+  // A side thread's first message carries the session it came from ahead of it.
+  if (plain(request.messages[lastUser]?.content).includes(SIDE_ASK))
+    return { delta: { role: "assistant", content: SIDE_ANSWER }, finish: "stop" };
+  if (plain(request.messages[lastUser]?.content).includes(SHARED_ASK))
+    return { delta: { role: "assistant", content: SHARED_ANSWER }, finish: "stop" };
   // The reader lists the folder on every step it may call a tool. At its
   // limit the runtime asks once more, as a last message of its own, with
   // tools withheld, and it answers.

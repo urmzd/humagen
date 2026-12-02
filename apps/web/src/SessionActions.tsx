@@ -1,3 +1,4 @@
+import { defaultCopy } from "@humagen/components";
 import { ChevronDownIcon, EllipsisIcon } from "@humagen/render-web";
 import { Modal } from "@humagen/web";
 import { useRef, useState } from "react";
@@ -13,6 +14,7 @@ export function SessionActions({
   onChanged,
   onUpdated,
   onShare,
+  onSide,
   projects,
   personalProject,
   shownTitle,
@@ -28,6 +30,8 @@ export function SessionActions({
   onChanged: () => void;
   onUpdated: (thread: Thread) => void;
   onShare?: () => void;
+  /** Opens a private side thread from the session, where it offers one. */
+  onSide?: () => void;
   /** The projects the reader may file in. Given, the menu offers Move to Project. */
   projects?: ProjectView[] | null;
   personalProject?: string;
@@ -151,6 +155,19 @@ export function SessionActions({
                 }}
               >
                 Share
+              </button>
+            )}
+            {onSide && (
+              <button
+                type="button"
+                role="menuitem"
+                className={menuRow()}
+                onClick={() => {
+                  close();
+                  onSide();
+                }}
+              >
+                {defaultCopy.sideThread.open}
               </button>
             )}
             {canManage && (

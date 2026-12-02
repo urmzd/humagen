@@ -17,6 +17,13 @@ export const ALERT_TITLE = "Confirm the launch briefing owner";
 export const INLINE_CODE_ASK = "Show the inline-code wrapping example.";
 export const INLINE_CODE_ANSWER =
   "**Green.** The repo's tests also pass (`go test ./...` → `ok example.com/calc`, cached).\n\nRetained file: `workspace/reports/november-2026/budget-reconciliation-notes-approved-for-review.csv`.";
+/** A session shared in Launch, and the side thread opened from it, with their answers. */
+export const SHARED_ASK = "Plan the launch budget with the team.";
+export const SHARED_ANSWER =
+  "Budget plan: hold the November 12 date, keep the briefing within the current budget, and review it on Monday.";
+export const SIDE_ASK = "Between us, is the budget too tight?";
+export const SIDE_ANSWER =
+  "It is tight but workable. The November 12 date holds if the briefing stays within budget; the risk is the retail kit.";
 /** A reader that lists one folder a step and reaches its step limit of 2 (max_steps). */
 export const STEP_LIMIT_ASK = "Read every file in the launch folder and say what is in it.";
 export const STEP_LIMIT_ANSWER =
@@ -69,6 +76,9 @@ export interface SessionFixtures {
   inlineCode: AgentSession;
   stepLimit: AgentSession;
   stepLimitFailed: AgentSession;
+  /** A session shared in Launch, which offers a side thread, and the side thread opened from it. */
+  shared: AgentSession;
+  side?: AgentSession;
   /** DES-093: sessions answered by their agent, by the agents, only when named, and one handed off. */
   whoAgent: AgentSession;
   whoDecide: AgentSession;
@@ -189,6 +199,32 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
     { agent: "screens-reader", text: STEP_LIMIT_FAIL_ASK },
     "failed",
   );
+  const shared = await start({
+    agent: "screens-writer",
+    text: SHARED_ASK,
+    project: "Launch",
+  });
+  const preview = await call<{ token: string }>(
+    "GET",
+    `/api/threads/${shared.id}/placement?${new URLSearchParams({ project: "Launch", channel: "general" })}`,
+  );
+  await call("POST", `/api/threads/${shared.id}/share`, { placement_token: preview.token });
+  // A side thread where the server opens one: a checkout from before side
+  // threads captures the shared session alone, as the "before" picture.
+  let side: AgentSession | undefined;
+  try {
+    const opened = await call<AgentSession>("POST", `/api/sessions/${shared.id}/side`, {
+      text: SIDE_ASK,
+    });
+    for (let i = 0; i < 300 && !side; i++) {
+      const read = await call<AgentSession>("GET", `/api/sessions/${opened.id}`);
+      if (read.status === "done") side = read;
+      else await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(side, "The side thread fixture must be answered");
+  } catch (error) {
+    if (!(error instanceof Error) || !/side: (404|405) /.test(error.message)) throw error;
+  }
   const who = (mode?: "decide" | "named") =>
     start({ agent: "screens-writer", text: INLINE_CODE_ASK }).then(async (session) => {
       if (mode)
@@ -216,6 +252,8 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
     whoDecide,
     whoNamed,
     handedOff,
+    shared,
+    ...(side ? { side } : {}),
   };
 }
 

@@ -56,6 +56,11 @@ func exerciseSessionContract(t *testing.T, c *contract) map[string]string {
 		t.Fatal("session has no accepted run")
 	}
 	c.settled(token, runID)
+	// A side thread, the caller's alone, from the session as it stands.
+	side := c.call(token, "POST", "/api/sessions/{id}/side", path+"/side", `{"text":"Between us, is it healthy?"}`, 201)
+	if th := obj(side.field("thread")); obj(th["session"])["side"] != true || th["visibility"] != "private" {
+		t.Fatalf("the side thread is %s", side.raw)
+	}
 	c.call(token, "GET", "/api/sessions/{id}", path+"?around="+runID, "", 200)
 	c.call(token, "GET", "/api/sessions/{id}", path+"?around=missing", "", 404)
 	c.call(token, "GET", "/api/sessions/{id}", path+"?around="+runID+"&before=bad", "", 400)

@@ -7,6 +7,7 @@ import {
   FINDING_TITLE,
   REVIEW_TITLE,
   type SessionFixtures,
+  SIDE_ASK,
   STEP_LIMIT_ANSWER,
 } from "./session-fixtures.ts";
 import {
@@ -91,6 +92,17 @@ async function filesReady(page: Page): Promise<void> {
 export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
   const session = `/messages/${ids.work.id}`;
   return [
+    // A shared session's menu, which offers Side Thread; before side threads, without it.
+    {
+      name: "session-shared",
+      path: `/messages/${ids.shared.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await page.locator('h1 button[aria-haspopup="menu"]').click();
+        await page.getByRole("menu", { name: "Session actions" }).waitFor();
+      },
+    },
+    ...(ids.side ? sideThreadScreens(ids.shared.id, ids.side.id) : []),
     {
       name: "session-inline-code",
       path: `/messages/${ids.inlineCode.id}`,
@@ -825,6 +837,32 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await page.getByText(REVIEW_TITLE, { exact: true }).waitFor();
         await page.getByText(FINDING_TITLE, { exact: true }).waitFor();
         assert.equal(await page.getByText('"format"', { exact: true }).count(), 0);
+      },
+    },
+  ];
+}
+
+/** The Side Thread sheet over a shared session, and a side thread opened from it. */
+function sideThreadScreens(shared: string, side: string): SessionScreen[] {
+  const words = defaultCopy.sideThread;
+  return [
+    {
+      name: "side-thread-sheet",
+      path: `/messages/${shared}?side=1`,
+      act: async (page) => {
+        await readySession(page);
+        const sheet = page.getByRole("dialog", { name: words.title, exact: true });
+        await sheet.getByRole("option", { name: "screens-writer" }).waitFor({ state: "attached" });
+        await sheet.getByLabel(words.message).fill(SIDE_ASK);
+      },
+    },
+    {
+      name: "side-thread",
+      path: `/messages/${side}`,
+      act: async (page) => {
+        await readySession(page);
+        await page.getByText(words.only, { exact: true }).waitFor();
+        await page.getByRole("link", { name: words.from, exact: true }).waitFor();
       },
     },
   ];
