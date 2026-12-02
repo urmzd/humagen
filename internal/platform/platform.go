@@ -990,6 +990,9 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 	// drains, so the caller can finish.
 	p.drain.called(edge.Parent, runID)
 	var acc runtime.Acceptance
+	// transcript is the session whose transcript the run answers from, if
+	// any (admitForeign).
+	var transcript string
 	if child, ok := ctx.Value(sessionCallKey{}).(admittedSessionCall); ok {
 		meta := wire.Meta(tag)
 		meta[wire.MetaSession] = child.call.Session.ID
@@ -1016,6 +1019,7 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 			meta[wire.MetaSession] = rec.ID
 			wire.SetContext(&tag, meta)
 			acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, rec)
+			transcript = th.ID
 		}
 	} else {
 		acc, err = p.rt.AcceptOwn(ctx, tag, agent)
@@ -1035,6 +1039,11 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 	// turn of a conversation that did, carries that mark (private_tree.go).
 	if p.admittedPrivate(tag, edge) {
 		if err := p.markPrivateLocked(tag.Tenant, acc.RunID); err != nil {
+			return runs.Run{}, err
+		}
+	}
+	if transcript != "" {
+		if err := p.admitForeign(tag.Tenant, acc.RunID, transcript, personOf(wire.ActorOf(tag))); err != nil {
 			return runs.Run{}, err
 		}
 	}

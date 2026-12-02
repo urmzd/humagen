@@ -1636,7 +1636,7 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 	// for the entry agent) has none there, so it is sent the conversation up
 	// to the message, as an agent in a room is.
 	room := sync.OnceValue(func() string {
-		return threads.Ask(p.roomBefore(tenant, th, m), cfg.HistoryLimit, p.shower(tenant), threads.Asker{Person: m.By, Name: m.Name}, m.Text)
+		return threads.Ask(p.withheld(tenant, p.roomBefore(tenant, th, m), m.By), cfg.HistoryLimit, p.shower(tenant), threads.Asker{Person: m.By, Name: m.Name}, m.Text)
 	})
 	// A conversation adopted as a session (threads.Adopted) has no
 	// transcript of its agent's until that agent first answers it as the

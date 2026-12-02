@@ -14,6 +14,7 @@ import (
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/threads"
 )
 
 // What a run read with a person's own account (their plugins, a source
@@ -128,10 +129,71 @@ func (p *Platform) privateTree(tenant, runID string) (person string, private boo
 			return nobody, true
 		}
 	}
-	if person = personOf(root.Actor); person == "" {
+	if person = personOf(root.Actor); person == "" || p.foreign(tenant, root.ID) {
 		return nobody, true
 	}
 	return person, true
+}
+
+// foreignRun is the key a run is marked under when it carries what another
+// person's own account returned (admitForeign).
+func foreignRun(run string) string { return "foreign:" + run }
+
+// foreign reports whether a run carries another person's private answer: a
+// mark that cannot be read counts as set.
+func (p *Platform) foreign(tenant, run string) bool {
+	return p.ContextFlags != nil && p.ContextFlags.Has(tenant, foreignRun(run))
+}
+
+// admitForeign marks a run that answers from its session's transcript when
+// a turn there read with the own account of someone other than the person
+// it acts for. The transcript holds that answer whatever the room shows,
+// and no one but its owner may let it out, so nothing the run does may
+// leave it: its outbound calls are refused without asking (privateTree's
+// nobody). A thread that cannot be read counts as holding one.
+func (p *Platform) admitForeign(tenant, runID, thread, person string) error {
+	others, err := p.Threads.PrivateForOthers(tenant, thread, person)
+	if err == nil && !others {
+		return nil
+	}
+	if err := p.Runs.MarkPrivateContext(tenant, runID); err != nil {
+		return err
+	}
+	if p.ContextFlags == nil {
+		return nil
+	}
+	return p.ContextFlags.Mark(tenant, foreignRun(runID))
+}
+
+// withheld is the room as a request person posted is sent it: an answer
+// that used someone else's own account is replaced by a note saying so, so
+// nothing it found reaches what they ask for. person "" is nobody's request,
+// and is shown no such answer.
+func (p *Platform) withheld(tenant string, turns []threads.Turn, person string) []threads.Turn {
+	out := make([]threads.Turn, len(turns))
+	for i, turn := range turns {
+		out[i] = turn
+		if turn.Run == nil || !turn.Run.UsesPrivateContext() {
+			continue
+		}
+		owner := personOf(turn.Run.Actor)
+		if owner != "" && owner == person {
+			continue
+		}
+		r := *turn.Run
+		r.Answer = withheldAnswer(p.NameOf(tenant, owner))
+		out[i] = threads.RunTurn(r)
+	}
+	return out
+}
+
+// withheldAnswer is what a request someone else posted is sent in place of
+// an answer that used owner's own account.
+func withheldAnswer(owner string) string {
+	if owner == "" {
+		owner = "another person"
+	}
+	return fmt.Sprintf("(This answer used %s's own account, so it is not shown to requests other people make. Ask %s for what you need from it.)", owner, owner)
 }
 
 // privatePrompt asks the person to let a call out of a run that read with
@@ -148,5 +210,8 @@ func privatePrompt(req runtime.Request, tool string, c saigetypes.ToolCallPart) 
 // privateRefusal is what the model is told when a call out of a private
 // tree was not let through.
 func privateRefusal(name string) string {
+	if name == nobody || name == "" {
+		return "this conversation holds what another person's own account returned, so nothing may be sent out of it from your request; ask in a conversation of your own"
+	}
 	return fmt.Sprintf("this conversation read %s's own accounts, so a call that sends anything out of it needs %s's approval, and one that needs anyone else's is refused; tell %s, who can start a conversation that has not used their accounts", name, name, name)
 }

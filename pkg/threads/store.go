@@ -118,6 +118,10 @@ type head struct {
 	Posters     []string `json:"posters,omitempty"`
 	PostersMore bool     `json:"posters_more,omitempty"`
 	PostersKept bool     `json:"posters_kept,omitempty"`
+	// PrivateFor are the people one of whose turns here read with their own
+	// account, at most maxPosters, and PrivateForMore that more did.
+	PrivateFor     []string `json:"private_for,omitempty"`
+	PrivateForMore bool     `json:"private_for_more,omitempty"`
 }
 
 // counts is how many threads a tenant holds records of, and each project,
@@ -1684,4 +1688,45 @@ func (h head) posted(by string) head {
 	}
 	h.Posters = append(slices.Clone(h.Posters), by)
 	return h
+}
+
+// MarkPrivateFor records that a turn in a thread read with person's own
+// account. Marking someone already marked writes nothing. The thread's
+// version is unchanged.
+func (s *Store) MarkPrivateFor(tenantName, id, person string) error {
+	if person == "" {
+		return fmt.Errorf("%w: a private turn names its person", ErrInvalid)
+	}
+	return state.Retry(func() error {
+		cur, v, err := s.writable(tenantName, id)
+		if err != nil {
+			return err
+		}
+		if slices.Contains(cur.PrivateFor, person) || (cur.PrivateForMore && len(cur.PrivateFor) >= maxPosters) {
+			return nil
+		}
+		rec := cur
+		rec.Thread = cur.clone()
+		if len(cur.PrivateFor) < maxPosters {
+			rec.PrivateFor = append(slices.Clone(cur.PrivateFor), person)
+		} else {
+			rec.PrivateForMore = true
+		}
+		w := s.write()
+		w.at(tenantName, threadKey(id), rec, v)
+		return w.commit(s)
+	})
+}
+
+// PrivateForOthers reports whether a turn in a thread read with the own
+// account of anyone but person.
+func (s *Store) PrivateForOthers(tenantName, id, person string) (bool, error) {
+	h, _, err := s.lookup(tenantName, id)
+	if err != nil {
+		return false, err
+	}
+	if h.PrivateForMore {
+		return true, nil
+	}
+	return slices.ContainsFunc(h.PrivateFor, func(who string) bool { return who != person }), nil
 }

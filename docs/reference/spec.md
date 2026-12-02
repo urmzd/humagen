@@ -1810,9 +1810,19 @@ holds a message from anyone else, even after they were removed from it.
 The mark is kept on the run, set when it first reads with a person's account
 or is admitted into such a tree, and on its conversation when that person
 alone reads it, so every later turn there is admitted marked. In a
-conversation others read, what a run found was answered to all of them and
-each later turn is its own poster's request, so only the run that read is
-marked. A call reads two small records to decide. A conversation whose plugins
+conversation others read, only the run that read is marked, and what it
+answered stays with its person:
+
+- a later turn someone else posts is sent the conversation with a note in
+  place of that answer ("This answer used Ana's own account..."), so nothing
+  it found reaches their request; the person's own later turns are sent it,
+  and so is a fork they make;
+- a turn a session's agent answers from the session's own transcript, which
+  holds that answer whatever the room shows, is refused every call out of the
+  run (agents, the web, tool providers, messages) when its poster is not that
+  person, without asking anyone.
+
+A call reads two small records to decide. A conversation whose plugins
 were used before this release is marked when they are next used. When a turn
 before one cannot be read, the conversation is kept out of shared memory for
 good, and the server logs it once (`a turn before this one cannot be read`).
