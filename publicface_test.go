@@ -116,10 +116,9 @@ func (c *faceCheck) name(t types.Type, where string) {
 	c.seen[t] = true
 	switch t := t.(type) {
 	case *types.Alias:
-		p := t.Obj().Pkg()
-		switch {
-		case p == nil: // any
-		case p == c.pkg:
+		switch t.Obj().Pkg() {
+		case nil: // any
+		case c.pkg:
 			// A name this package gives: the caller writes the name, and
 			// then implements or fills what it stands for.
 			c.reach(t.Obj())
