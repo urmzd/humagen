@@ -165,12 +165,10 @@ var machineRoutes = []string{
 // console, the probes, the sign-in routes, the signed webhooks and every other
 // API route are not served there.
 func (a *Authn) MachineServer(api http.Handler) http.Handler {
-	routes := http.NewServeMux()
-	for _, r := range machineRoutes {
-		routes.Handle(r, api)
-	}
 	return MachineListener(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, pattern := routes.Handler(r); pattern == "" {
+		// The escaped path, as the API's own mux splits it: an id holding an
+		// encoded "/" is one segment.
+		if !machineRoute(r.Method, r.URL.EscapedPath()) {
 			http.NotFound(w, r)
 			return
 		}
@@ -178,8 +176,34 @@ func (a *Authn) MachineServer(api http.Handler) http.Handler {
 			fail(w, http.StatusUnauthorized, "a process this server started signs in here with its token")
 			return
 		}
-		routes.ServeHTTP(w, r)
+		api.ServeHTTP(w, r)
 	}))
+}
+
+// machineRoute reports whether method and path are one of machineRoutes: the
+// same method, and the same segments, where {name} stands for one segment
+// that is not empty.
+func machineRoute(method, path string) bool {
+	got := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	for _, route := range machineRoutes {
+		m, pattern, _ := strings.Cut(route, " ")
+		want := strings.Split(strings.TrimPrefix(pattern, "/"), "/")
+		if m != method || len(want) != len(got) {
+			continue
+		}
+		match := true
+		for i, seg := range want {
+			if strings.HasPrefix(seg, "{") {
+				match = match && got[i] != ""
+			} else {
+				match = match && got[i] == seg
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
 }
 
 // machineListenerKey marks a request that came in on the machine listener.

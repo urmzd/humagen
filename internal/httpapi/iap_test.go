@@ -866,6 +866,9 @@ func TestIAPMachineServer(t *testing.T) {
 	if got := call("GET", "/api/runs/r1", tok, false); got != 200 || reached != 1 {
 		t.Fatalf("the app's own call: %d, reached %d", got, reached)
 	}
+	if got := call("GET", "/api/threads/slack%3A%2F%2FT1%2FC1", tok, false); got != 200 || reached != 2 {
+		t.Fatalf("an id holding an encoded slash: %d, reached %d", got, reached)
+	}
 	for name, got := range map[string]int{
 		"no token":      call("GET", "/api/runs/r1", "", false),
 		"a wrong token": call("GET", "/api/runs/r1", tok+"x", false),
@@ -884,7 +887,7 @@ func TestIAPMachineServer(t *testing.T) {
 			t.Errorf("%s: served", name)
 		}
 	}
-	if reached != 1 {
-		t.Fatalf("the API was reached %d times, want 1", reached)
+	if reached != 2 {
+		t.Fatalf("the API was reached %d times, want 2", reached)
 	}
 }
