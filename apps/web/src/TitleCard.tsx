@@ -65,7 +65,7 @@ export function TitleCard({
       {moving && <style>{reveal}</style>}
       <div className="flex flex-col items-center">
         <span className="grid size-[var(--splash-mark)] place-items-center [&>svg]:size-full">
-          {markless ? null : own ? <BrandMark branding={branding} prominent /> : <HumagenMark />}
+          {markless ? null : own ? <BrandMark branding={branding} fill /> : <HumagenMark />}
         </span>
         <div className="relative mt-[calc(var(--splash-mark)*0.36)]">
           <h1

@@ -134,6 +134,35 @@ test("a workspace with its own logo shows that logo, still, and never Humagen's 
   }
 });
 
+test("a logo fills the mark's place: an SVG at its size, a raster no larger than its pixels", () => {
+  const img = (html: string) => html.match(/<img[^>]*class="([^"]*)"/)?.[1] ?? "";
+  for (const vector of [true, false]) {
+    const b = { ...acme, logo_vector: vector };
+    for (const html of [
+      signedOut({ branding: b }),
+      unreachable(b),
+      renderToStaticMarkup(<Splash me={nell} branding={b} onSignOut={noop} />),
+    ]) {
+      // In the mark's own place, centred, in its own proportions.
+      assert.match(
+        html,
+        /<span class="grid size-\[var\(--splash-mark\)\] place-items-center[^"]*"><img/,
+      );
+      const cls = img(html).split(/\s+/);
+      for (const want of ["max-h-full", "max-w-full", "object-contain"]) {
+        assert.ok(cls.includes(want), `${want} missing: ${cls.join(" ")}`);
+      }
+      // Never the sidebar's 36px.
+      assert.ok(!cls.includes("h-9"), `drawn at 36px: ${cls.join(" ")}`);
+      assert.equal(
+        cls.includes("size-full"),
+        vector,
+        vector ? "an SVG does not fill" : "a raster is enlarged",
+      );
+    }
+  }
+});
+
 test("a logo that cannot be drawn leaves its place empty, never Humagen's mark", () => {
   for (const html of [signedOut({ markless: true }), unreachable(acme, true)]) {
     assert.doesNotMatch(html, /hm-mark|<img/);

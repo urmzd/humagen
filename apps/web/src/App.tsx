@@ -200,11 +200,11 @@ export function App({
 
   if (session.state === "loading") return <ShellLoading />;
   if (session.state === "error") {
-    // A logo cannot be read from a platform that is not reachable: its place
-    // is kept empty, and Humagen's mark is never drawn in its stead.
-    const branding = preloaded ?? servedBranding();
+    // A logo the browser still holds is drawn; one that cannot be read from a
+    // platform that is not reachable leaves its place empty (BrandMark), and
+    // Humagen's mark is never drawn in its stead.
     return (
-      <TitleCard branding={branding} line={session.message} markless={Boolean(branding.logo)}>
+      <TitleCard branding={preloaded ?? servedBranding()} line={session.message}>
         <button type="button" className={primary} onClick={() => window.location.reload()}>
           {defaultCopy.splash.tryAgain}
         </button>

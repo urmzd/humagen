@@ -57,7 +57,7 @@ func TestALogoOfItsOwnHidesHumagensMarkWhileTheConsoleLoads(t *testing.T) {
 	}
 	// The console draws the logo on its title cards before anyone signs in,
 	// from the address that serves it to anyone.
-	for _, want := range []string{`<meta name="humagen-logo" content="/branding/logo" />`, `<meta name="humagen-logo-alt" content="`} {
+	for _, want := range []string{`<meta name="humagen-logo" content="/branding/logo" />`, `<meta name="humagen-logo-vector" content="true" />`, `<meta name="humagen-logo-alt" content="`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q:\n%s", want, page)
 		}

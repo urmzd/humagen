@@ -3472,6 +3472,8 @@ export interface Branding {
   logo_dark: string | null;
   /** The logo's text for a screen reader. */
   logo_alt: string;
+  /** Whether the logo is an SVG, drawn at any size. A raster logo is never drawn larger than its pixels. */
+  logo_vector?: boolean;
   /** Where the stylesheet of the palette and typefaces is served. Null when the branding sets neither. */
   style: string | null;
   /** The suggestions on an empty conversation, each shown only where its agent can answer. Null is the console's own; empty shows none. */

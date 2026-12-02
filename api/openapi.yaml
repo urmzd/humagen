@@ -18041,6 +18041,7 @@ components:
           type: [string, "null"]
           description: Where the logo for the dark theme is served. Null draws logo in both themes.
         logo_alt: {type: string, description: The logo's text for a screen reader.}
+        logo_vector: {type: boolean, description: "Whether the logo is an SVG, drawn at any size. A raster logo is never drawn larger than its pixels."}
         style:
           type: [string, "null"]
           description: Where the stylesheet of the palette and typefaces is served. Null when the branding sets neither.

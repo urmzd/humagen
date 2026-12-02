@@ -31,6 +31,7 @@ export function servedBranding(name = servedName()): Branding {
     logo: served("humagen-logo"),
     logo_dark: served("humagen-logo-dark"),
     logo_alt: served("humagen-logo-alt") ?? name,
+    logo_vector: served("humagen-logo-vector") === "true",
     style: null,
     starters: null,
     copy: {},

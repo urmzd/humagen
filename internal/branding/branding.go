@@ -394,6 +394,9 @@ func (s *Set) publicLogo() string {
 	if b.LogoDark != nil {
 		out += `<meta name="humagen-logo-dark" content="/branding/logo/dark" />`
 	}
+	if b.Logo.Type == spec.LogoTypes[".svg"] {
+		out += `<meta name="humagen-logo-vector" content="true" />`
+	}
 	return out + `<meta name="humagen-logo-alt" content="` + html.EscapeString(b.LogoAlt) + `" />`
 }
 

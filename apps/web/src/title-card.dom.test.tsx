@@ -87,15 +87,17 @@ test("signed out, a deployment's own logo brands the card, and Humagen's mark is
   const b = servedBranding("Acme");
   assert.equal(b.logo, "/branding/logo");
   assert.equal(b.logo_dark, null);
+  assert.equal(b.logo_vector, false, "a logo the server does not call a vector is a raster");
   net = stubFetch({ "GET /api/me": () => new Response("{}", { status: 401 }) });
   render(<App problem={defaultCopy.splash.problems.expired} />);
   await screen.findByText(defaultCopy.splash.problems.expired);
   const logo = document.querySelector("main img") as HTMLImageElement | null;
   assert.equal(logo?.getAttribute("src"), "/branding/logo");
+  assert.ok(logo?.classList.contains("max-h-full"), "the logo does not fill the mark's place");
   assert.equal(document.querySelector("main svg.hm-mark"), null, "Humagen's mark is drawn");
 });
 
-test("the platform not reachable keeps a logo's place empty rather than draw Humagen's mark", async () => {
+test("the platform not reachable draws the logo it can, and an empty place where it cannot", async () => {
   window.history.replaceState(null, "", "/");
   const m = document.createElement("meta");
   m.name = "humagen-logo";
@@ -105,6 +107,11 @@ test("the platform not reachable keeps a logo's place empty rather than draw Hum
   render(<App />);
   await screen.findByText(defaultCopy.splash.unreachable);
   assert.equal(document.querySelector("main svg.hm-mark"), null, "Humagen's mark is drawn");
-  assert.equal(document.querySelector("main img"), null, "a logo that cannot load is drawn");
+  const logo = document.querySelector("main img") as HTMLImageElement | null;
+  assert.equal(logo?.getAttribute("src"), "/branding/logo");
+  assert.notEqual(logo?.style.visibility, "hidden");
+  // The platform cannot serve it: the place is kept, empty, not a broken picture.
+  logo?.dispatchEvent(new Event("error"));
+  assert.equal(logo?.style.visibility, "hidden");
   assert.ok(screen.getByRole("button", { name: defaultCopy.splash.tryAgain }));
 });

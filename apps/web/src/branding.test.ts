@@ -26,6 +26,7 @@ test("before the workspace's branding is read, the served name brands the consol
     logo: null,
     logo_dark: null,
     logo_alt: "Humagen",
+    logo_vector: false,
     style: null,
     starters: null,
     copy: {},

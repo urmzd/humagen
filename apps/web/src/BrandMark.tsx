@@ -17,12 +17,19 @@ export function BrandMark({
   prominent = false,
   size: given,
   motion,
+  fill = false,
 }: {
   branding?: Branding | null;
   prominent?: boolean;
   /** A size other than the sidebar's 26px or Home's 36px. */
   size?: number;
   motion?: HumagenMarkMotion;
+  /**
+   * Fill the place it is drawn in, centred and in its own proportions, as a
+   * title card's mark does: an SVG logo at the place's size, a raster logo
+   * no larger than its pixels.
+   */
+  fill?: boolean;
 }) {
   const told = useEntryAgent().logo;
   const size = given ?? (prominent ? 36 : 26);
@@ -31,14 +38,29 @@ export function BrandMark({
   const dark = branding ? branding.logo_dark : told?.dark;
   if (!logo) return <HumagenMark size={size} motion={motion} />;
   const alt = !branding || branding.wordmark ? "" : branding.logo_alt;
-  const img = `w-auto shrink-0 object-contain ${given ? "max-w-32" : prominent ? "h-9 max-w-24" : "h-[26px] max-w-32"}`;
+  const img = fill
+    ? `max-h-full max-w-full object-contain ${branding?.logo_vector ? "size-full" : ""}`
+    : `w-auto shrink-0 object-contain ${given ? "max-w-32" : prominent ? "h-9 max-w-24" : "h-[26px] max-w-32"}`;
   const style = given ? { height: given } : undefined;
-  if (!dark) return <img src={logo} alt={alt} className={img} style={style} />;
+  // Filling a title card, a logo that cannot be read (the platform is not
+  // reachable) leaves its place empty rather than a broken picture.
+  const onError = fill
+    ? (e: { currentTarget: HTMLImageElement }) => {
+        e.currentTarget.style.visibility = "hidden";
+      }
+    : undefined;
+  if (!dark) return <img src={logo} alt={alt} className={img} style={style} onError={onError} />;
   // One per theme, so a logo in dark ink is not lost on a dark sidebar.
   return (
     <>
-      <img src={logo} alt={alt} className={`${img} dark:hidden`} style={style} />
-      <img src={dark} alt={alt} className={`${img} hidden dark:block`} style={style} />
+      <img src={logo} alt={alt} className={`${img} dark:hidden`} style={style} onError={onError} />
+      <img
+        src={dark}
+        alt={alt}
+        className={`${img} hidden dark:block`}
+        style={style}
+        onError={onError}
+      />
     </>
   );
 }
