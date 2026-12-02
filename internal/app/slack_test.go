@@ -188,7 +188,9 @@ spec:
 			t.Fatal("the Slack app was not started")
 		}
 	}
-	if url != "http://"+addr || len(token) < 43 {
+	// The app calls a loopback machine listener of its own, not the one the
+	// proxy forwards to.
+	if !strings.HasPrefix(url, "http://127.0.0.1:") || url == "http://"+addr || len(token) < 43 {
 		t.Fatalf("the app was given the address %q and a token of %d characters", url, len(token))
 	}
 
@@ -309,7 +311,10 @@ func TestTheServerMintsOneCredentialForEachSlackApp(t *testing.T) {
 		r := httptest.NewRequest("GET", "http://127.0.0.1:8080/api/me", nil)
 		r.RemoteAddr = "127.0.0.1:2345"
 		r.Header.Set("Authorization", "Bearer "+app.token)
-		who, err := authn.Authenticate(r)
+		var who auth.Principal
+		httpapi.MachineListener(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			who, err = authn.Authenticate(r)
+		})).ServeHTTP(httptest.NewRecorder(), r)
 		if err != nil || who.Tenant != app.tenant || who.Subject != slackMachineSubject(app.choice.Team) {
 			t.Errorf("%s: %+v, %v", app.tenant, who, err)
 		}
@@ -442,6 +447,9 @@ func TestTheSlackAppIsToldItsClientOnlyWhenTheServerKeepsOne(t *testing.T) {
 // slackStandIn starts a server from a file with a stand-in for the Slack
 // app's node, and returns the server's address and what the app was given:
 // its token and the client it was told it is.
+// slackStandIn serves the file with a stand-in for the Slack app's node, and
+// returns where the app was told to call the server (HUMAGEN_URL), the token
+// and the client it was given.
 func slackStandIn(t *testing.T, file string) (addr, token, client string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -459,7 +467,7 @@ func slackStandIn(t *testing.T, file string) (addr, token, client string) {
 	if err := os.Mkdir(filepath.Join(appDir, "node_modules"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	node := "#!/bin/sh\nprintf '%s\\n%s' \"$HUMAGEN_TOKEN\" \"${HUMAGEN_CLIENT-unset}\" > given.tmp && mv given.tmp given\nexec sleep 600\n"
+	node := "#!/bin/sh\nprintf '%s\\n%s\\n%s' \"$HUMAGEN_TOKEN\" \"${HUMAGEN_CLIENT-unset}\" \"$HUMAGEN_URL\" > given.tmp && mv given.tmp given\nexec sleep 600\n"
 	if err := os.WriteFile(filepath.Join(bin, "node"), []byte(node), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -473,10 +481,33 @@ func slackStandIn(t *testing.T, file string) (addr, token, client string) {
 			t.Error("the Slack app's goroutine did not end with the server")
 		}
 	})
-	addr = serveFor(t, Options{slackDone: func(string, error) { close(appDone) }}, "-f", path, "-addr", "127.0.0.1:0", "-public-url", "https://humagen.example.ts.net")
+	served := serveFor(t, Options{slackDone: func(string, error) { close(appDone) }}, "-f", path, "-addr", "127.0.0.1:0", "-public-url", "https://humagen.example.ts.net")
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if b, err := os.ReadFile(filepath.Join(appDir, "given")); err == nil {
-			token, client, _ = strings.Cut(string(b), "\n")
+			parts := strings.SplitN(string(b), "\n", 3)
+			if len(parts) != 3 {
+				t.Fatalf("the app was given %q", b)
+			}
+			token, client = parts[0], parts[1]
+			addr = strings.TrimPrefix(parts[2], "http://")
+			// The app calls a machine listener of its own: the listener a
+			// proxy forwards to takes no token, even from loopback.
+			if addr == served || addr == parts[2] {
+				t.Fatalf("the app was told to call %q, the listener at %q", parts[2], served)
+			}
+			req, err := http.NewRequest("GET", "http://"+served+"/api/me", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer "+token)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("the app's token off its machine listener: %d", resp.StatusCode)
+			}
 			return addr, token, client
 		}
 		if time.Now().After(deadline) {

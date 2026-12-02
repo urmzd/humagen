@@ -617,7 +617,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	// The listeners, sign-in's clients and the seed are the API's. A worker
 	// runs the platform's loops, the turns among them, and the extensions,
 	// and listens on nothing; it stops through the same path as a server.
-	var srv, ingress, scrape *http.Server
+	var srv, ingress, scrape, machines *http.Server
 	// A worker has metrics too: its statements and its pool.
 	if *metricsAddr != "" {
 		mux := http.NewServeMux()
@@ -663,6 +663,32 @@ func serve(o Options, args []string, d serveDefaults) error {
 		if o.ready != nil {
 			o.ready(ln.Addr().String())
 		}
+		// Under Tailscale or IAP sign-in the listener the proxy forwards to
+		// takes people only. The Slack apps this server starts call it on a
+		// listener of their own, on a loopback port the proxy is never
+		// pointed at, which takes only the tokens MintMachine made.
+		appURL := "http://" + ln.Addr().String()
+		if spec.ProxiedSignIn(*authMode) && len(slack) > 0 {
+			mln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				return err
+			}
+			machines = &http.Server{
+				Handler:           httpapi.MachineListener(srv.Handler),
+				ReadHeaderTimeout: 5 * time.Second,
+				ReadTimeout:       15 * time.Second,
+				WriteTimeout:      30 * time.Second,
+				IdleTimeout:       2 * time.Minute,
+				MaxHeaderBytes:    1 << 16,
+			}
+			go func() {
+				log.Info("machine listener", "addr", mln.Addr().String())
+				if err := machines.Serve(mln); !errors.Is(err, http.ErrServerClosed) {
+					errc <- err
+				}
+			}()
+			appURL = "http://" + mln.Addr().String()
+		}
 		// Each Slack app is a client of this server, started once it listens.
 		// One that cannot start is logged and left off: the server, the console
 		// and every other surface keep running without it. A Slack app holds
@@ -677,7 +703,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 				})
 				if err == nil {
 					err = runLeased(ctx, lease, &slackHeld, log, key, func(ctx context.Context) error {
-						return app.run(ctx, "http://"+ln.Addr().String(), *publicURL, log)
+						return app.run(ctx, appURL, *publicURL, log)
 					})
 				}
 				if err != nil {
@@ -707,6 +733,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	if ingress != nil {
 		_ = ingress.Shutdown(shutdown)
+	}
+	if machines != nil {
+		_ = machines.Shutdown(shutdown)
 	}
 	if scrape != nil {
 		_ = scrape.Shutdown(shutdown)

@@ -46,7 +46,7 @@ func (p *Platform) SeePerson(who auth.Principal) {
 	for i, r := range who.Roles {
 		roles[i] = string(r)
 	}
-	if _, err := p.People.Seen(who.Tenant, people.Sighting{Subject: who.Subject, Name: who.Name, Roles: roles, Source: people.SignIn}, p.now()); err != nil && !errors.Is(err, people.ErrLimit) {
+	if _, err := p.People.Seen(who.Tenant, people.Sighting{Subject: who.Subject, Name: who.Name, Roles: roles, Source: people.SignIn, Verified: who.Verified()}, p.now()); err != nil && !errors.Is(err, people.ErrLimit) {
 		p.log.Warn("platform: a person could not be recorded", "tenant", who.Tenant, "subject", who.Subject, "error", err)
 	}
 }

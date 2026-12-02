@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -133,13 +134,27 @@ func TestTailscaleConfiguration(t *testing.T) {
 
 // The Slack app the server starts cannot come through Serve, so it presents
 // the token the server made for it, from loopback, at the loopback address.
+// childRequest is a call the server's own child makes on the machine
+// listener.
 func childRequest(path, token string) *http.Request {
 	r := httptest.NewRequest("GET", "http://127.0.0.1:8080"+path, nil)
 	r.RemoteAddr = "127.0.0.1:23456"
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
 	}
-	return r
+	return onMachines(r)
+}
+
+// onMachines is r as the machine listener (MachineListener) passes it on.
+func onMachines(r *http.Request) *http.Request {
+	var out *http.Request
+	MachineListener(http.HandlerFunc(func(_ http.ResponseWriter, in *http.Request) { out = in })).ServeHTTP(httptest.NewRecorder(), r)
+	return out
+}
+
+// offMachines is r as the listener the proxy forwards to passes it on.
+func offMachines(r *http.Request) *http.Request {
+	return r.WithContext(context.Background())
 }
 
 func TestTailscaleMintedMachine(t *testing.T) {
@@ -225,6 +240,11 @@ grant admin to anyone
 		})
 	}
 
+	// The token is refused on the listener the proxy forwards to, from the
+	// child's own loopback address too.
+	if who, err := a.Authenticate(offMachines(childRequest("/api/me", acme))); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("a machine token off the machine listener: %+v, %v", who, err)
+	}
 	// A person through Serve is who they were, and a token does not help them.
 	alice, err := a.Authenticate(tailnetRequest("/api/me", "alice@example.com"))
 	if err != nil || alice.Kind != auth.User || alice.Subject != "tailscale:alice@example.com" {
@@ -246,7 +266,7 @@ grant admin to anyone
 	// Through the routes: the token is a 200 with the machine's permissions,
 	// a wrong one a 401, and a permission it lacks a 403.
 	f := newFixture(t)
-	h := (&Server{P: f.p, Authn: a, Log: slog.New(slog.DiscardHandler)}).Handler()
+	h := MachineListener((&Server{P: f.p, Authn: a, Log: slog.New(slog.DiscardHandler)}).Handler())
 	for _, tc := range []struct {
 		path, token string
 		status      int

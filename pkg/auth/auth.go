@@ -151,7 +151,21 @@ type Principal struct {
 	// the grant is the policy's own statement, not anything from the token.
 	// Empty when the roles were not derived from claims.
 	held []authz.HeldRole
+	// verified is what the sign-in verified that a grant can match, kept with
+	// the person so a check made with no sign-in matches the same grants.
+	verified authz.Attributes
 }
+
+// WithVerified returns the caller with these verified attributes, as an
+// authenticator sets them. Roles are not recomputed.
+func (p Principal) WithVerified(a authz.Attributes) Principal {
+	p.verified = a.Clone()
+	return p
+}
+
+// Verified is what the caller's sign-in verified that a grant can match:
+// email, groups and the claims a grant names. Empty for a machine.
+func (p Principal) Verified() authz.Attributes { return p.verified.Clone() }
 
 // WithPolicy returns the caller decided by pol instead of the built-in policy.
 // Nil restores the built-in one.

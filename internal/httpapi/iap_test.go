@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -215,6 +216,35 @@ grant viewer to subject "iap:accounts.google.com:1234"
 	})
 }
 
+// Second review, finding 1: an email-domain grant matches only an account
+// Google signs hd for, with hd naming the email's domain. IAP also signs for
+// personal accounts and external identities, whose address may end anywhere.
+func TestIAPDomainGrantsNeedSignedHD(t *testing.T) {
+	pol, err := auth.ParsePolicy("iap", `
+role viewer { allow read on * }
+grant viewer to email domain "urmzd.com"
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newIAPStandIn(t)
+	a := newIAP(t, s, "", pol)
+	member, err := a.Authenticate(iapRequest(s.sign(t, nil)))
+	if err != nil || !member.Can(auth.RunsRead) || member.Verified().Email != "hello@urmzd.com" {
+		t.Fatalf("a urmzd.com Workspace account: %+v, %v", member, err)
+	}
+	for name, edit := range map[string]func(map[string]any){
+		"no hd":         func(c map[string]any) { delete(c, "hd") },
+		"another hd":    func(c map[string]any) { c["hd"] = "other.com" },
+		"hd, not email": func(c map[string]any) { c["email"] = "hello@other.com" },
+	} {
+		who, err := a.Authenticate(iapRequest(s.sign(t, edit)))
+		if err != nil || who.Can(auth.RunsRead) || who.Verified().Email != "" {
+			t.Errorf("%s: %+v (verified %+v), %v", name, who, who.Verified(), err)
+		}
+	}
+}
+
 // Finding 1: a person is their signed sub. Another account that later holds
 // the same address does not get the first one's grants, and a grant can name
 // a whole domain by verified email but never one address.
@@ -391,18 +421,130 @@ func TestIAPKeys(t *testing.T) {
 		}
 	})
 
-	if got := maxAge("public, max-age=22118, must-revalidate"); got != 22118*time.Second {
-		t.Errorf("max-age = %s", got)
+}
+
+// Second review, finding 4: freshness is max-age less Age, never raised, and
+// kept apart from retry timing.
+func TestIAPKeysFreshness(t *testing.T) {
+	h := func(cc, age string) http.Header {
+		out := http.Header{}
+		if cc != "" {
+			out.Set("Cache-Control", cc)
+		}
+		if age != "" {
+			out.Set("Age", age)
+		}
+		return out
 	}
-	if got := maxAge("max-age=1"); got != iapKeysMinTTL {
-		t.Errorf("a short max-age = %s", got)
+	for _, c := range []struct {
+		cc, age string
+		want    time.Duration
+	}{
+		{"public, max-age=22118, must-revalidate", "", 22118 * time.Second},
+		{"public, max-age=22118", "118", 22000 * time.Second},
+		{"max-age=1", "", time.Second},
+		{"max-age=60", "30", 30 * time.Second},
+		{"max-age=9999999", "", iapKeysMaxTTL},
+		{"", "", iapKeysTTL},
+		{"", "600", iapKeysTTL - 10*time.Minute},
+	} {
+		got, err := freshness(h(c.cc, c.age))
+		if err != nil || got != c.want {
+			t.Errorf("Cache-Control %q Age %q: %s, %v; want %s", c.cc, c.age, got, err, c.want)
+		}
 	}
-	if got := maxAge("max-age=9999999"); got != iapKeysMaxTTL {
-		t.Errorf("a long max-age = %s", got)
+	for _, c := range [][2]string{{"max-age=60", "60"}, {"max-age=60", "90"}, {"max-age=0", ""}, {"max-age=x", ""}, {"max-age=60", "soon"}, {"max-age=60", "-1"}} {
+		if got, err := freshness(h(c[0], c[1])); err == nil {
+			t.Errorf("Cache-Control %q Age %q: fresh for %s", c[0], c[1], got)
+		}
 	}
-	if got := maxAge(""); got != iapKeysTTL {
-		t.Errorf("no max-age = %s", got)
+
+	// A one-second max-age is one second: keys read then are not used ten
+	// seconds later, and a read is due then.
+	s := newIAPStandIn(t)
+	short := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.reads.Add(1)
+		w.Header().Set("Cache-Control", "public, max-age=1")
+		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &s.key.PublicKey, KeyID: "k1", Algorithm: "ES256"}}})
+	}))
+	t.Cleanup(short.Close)
+	clock := &testClock{t: iapNow}
+	a, err := NewIAPAuthn(t.Context(), IAPConfig{Addr: "127.0.0.1:8080", PublicURL: iapOrigin, Tenant: "acme",
+		Audience: iapAudience, KeysURL: short.URL, FetchTimeout: time.Second, Now: clock.Now})
+	if err != nil {
+		t.Fatal(err)
 	}
+	if _, err := a.Authenticate(iapRequest(s.sign(t, nil))); err != nil {
+		t.Fatal(err)
+	}
+	before := s.reads.Load()
+	clock.Add(10 * time.Second)
+	if _, err := a.Authenticate(iapRequest(s.sign(t, nil))); err != nil {
+		t.Fatal(err)
+	}
+	if s.reads.Load() == before {
+		t.Fatal("keys past a one-second max-age were used without a read")
+	}
+}
+
+// Second review, finding 3: one read at a time under the server's context. A
+// request that gives up stops waiting, and neither stops the read nor counts
+// as a failure; a scheduled read passes the same gate as one on demand.
+func TestIAPKeysReadIsShared(t *testing.T) {
+	s := newIAPStandIn(t)
+	release := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.reads.Add(1)
+		<-release
+		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &s.key.PublicKey, KeyID: "k1", Algorithm: "ES256"}}})
+	}))
+	t.Cleanup(slow.Close)
+	k := newIAPKeys(t.Context(), IAPConfig{KeysURL: slow.URL, FetchTimeout: 5 * time.Second, Now: func() time.Time { return iapNow }})
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := k.key(gone, "k1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a request that gave up: %v", err)
+	}
+	waiting := make(chan error, 3)
+	for range 3 {
+		go func() { _, err := k.key(t.Context(), "k1"); waiting <- err }()
+	}
+	close(release)
+	for range 3 {
+		if err := <-waiting; err != nil {
+			t.Fatalf("a request waiting on the shared read: %v", err)
+		}
+	}
+	k.mu.Lock()
+	failures := k.failures
+	k.mu.Unlock()
+	if got := s.reads.Load(); got != 1 || failures != 0 {
+		t.Fatalf("4 requests, one gone: %d reads and %d failures, want 1 and 0", got, failures)
+	}
+
+	// The gate: right after a failed read, neither a scheduled read nor one on
+	// demand starts until the backoff passes.
+	clock := &testClock{t: iapNow}
+	s.down.Store(true)
+	k = newIAPKeys(t.Context(), IAPConfig{KeysURL: s.url, FetchTimeout: time.Second, Now: clock.Now})
+	if _, err := k.key(t.Context(), "k1"); err == nil {
+		t.Fatal("keys read while Google is down")
+	}
+	k.mu.Lock()
+	scheduled, onDemand := k.start(false), k.start(true)
+	k.mu.Unlock()
+	if scheduled != nil || onDemand != nil {
+		t.Fatal("a read started inside the backoff")
+	}
+	clock.Add(backoff(1))
+	k.mu.Lock()
+	again := k.start(false)
+	k.mu.Unlock()
+	if again == nil {
+		t.Fatal("the scheduled read did not start after the backoff")
+	}
+	<-again
 }
 
 func TestIAPWithoutADomainLetsInWhomIAPLetsIn(t *testing.T) {
@@ -438,6 +580,20 @@ func TestIAPHostIsNormalized(t *testing.T) {
 	r := iapRequest(s.sign(t, nil))
 	r.Host = "platform.example.com:8443"
 	refused(t, a, map[string]*http.Request{"another port": r})
+
+	// Second review, finding 5: the hostname and port are split first.
+	for in, want := range map[string]string{
+		"Platform.Example.com.:8443": "platform.example.com:8443",
+		"platform.example.com.:443":  "platform.example.com",
+		"platform.example.com.":      "platform.example.com",
+		"[::1]:443":                  "[::1]",
+		"[::1]:8443":                 "[::1]:8443",
+		"[::1]":                      "[::1]",
+	} {
+		if got := normalHost(in); got != want {
+			t.Errorf("normalHost(%q) = %q, want %q", in, got, want)
+		}
+	}
 }
 
 func TestIAPMintedMachine(t *testing.T) {
@@ -458,7 +614,7 @@ grant admin to anyone
 		r := httptest.NewRequest("GET", "http://127.0.0.1:8080/api/runs", nil)
 		r.RemoteAddr = "127.0.0.1:5555"
 		r.Header.Set("Authorization", "Bearer "+tok)
-		return r
+		return onMachines(r)
 	}
 	who, err := a.Authenticate(child())
 	if err != nil || who.Subject != "slack-app:T1" || who.Kind != auth.Machine || !who.Can(auth.RunsRead) || who.Can(auth.RunsWrite) {
@@ -487,7 +643,12 @@ grant admin to anyone
 		"not loopback":     remote,
 		"wrong token":      wrong,
 		"two credentials":  twice,
+		// Second review, finding 6: the listener the proxy forwards to takes
+		// no token, even the right one from loopback.
+		"off the machine listener": offMachines(child()),
 	})
+	// And the machine listener takes no person.
+	refused(t, a, map[string]*http.Request{"a person on the machine listener": onMachines(iapRequest(s.sign(t, nil)))})
 }
 
 // Finding 5: an Authorization header, even empty or repeated, never falls
@@ -572,7 +733,7 @@ func TestTailscaleRefusesEveryProxyMark(t *testing.T) {
 		r.RemoteAddr = "127.0.0.1:5555"
 		r.Header.Set("Authorization", "Bearer "+tok)
 		r.Header.Set(key, value)
-		return r
+		return onMachines(r)
 	}
 	if who, err := a.Authenticate(child("X-Unrelated", "1")); err != nil || who.Subject != "slack-app:T1" {
 		t.Fatalf("machine: %+v, %v", who, err)

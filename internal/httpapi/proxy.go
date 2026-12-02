@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
@@ -98,10 +99,15 @@ func (t *proxyAuth) authenticate(r *http.Request) (auth.Principal, error) {
 	if err != nil || !net.ParseIP(host).IsLoopback() {
 		return auth.Principal{}, auth.ErrUnauthenticated
 	}
-	// Any Authorization header, even an empty one, makes the request a
-	// machine's: it never falls through to a person's sign-in.
-	if _, ok := r.Header["Authorization"]; ok {
+	// The machine listener takes machines only, and the listener the proxy
+	// forwards to takes people only: a request with any Authorization header
+	// there, even an empty one, is refused and never falls through to a
+	// person's sign-in.
+	if onMachineListener(r.Context()) {
 		return t.machine(r)
+	}
+	if _, ok := r.Header["Authorization"]; ok {
+		return auth.Principal{}, auth.ErrUnauthenticated
 	}
 	if normalHost(r.Host) != t.host {
 		return auth.Principal{}, auth.ErrUnauthenticated
@@ -109,8 +115,28 @@ func (t *proxyAuth) authenticate(r *http.Request) (auth.Principal, error) {
 	return t.person(r)
 }
 
+// machineListenerKey marks a request that came in on the machine listener.
+type machineListenerKey struct{}
+
+// MachineListener serves h as the machine listener: the loopback listener,
+// apart from the one the signing-in proxy forwards to, where processes this
+// server started call it with the token MintMachine made. Under Tailscale or
+// IAP sign-in it takes only those tokens, and the proxy's listener takes no
+// token at all. Serve it on a loopback address the proxy is never pointed at.
+func MachineListener(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), machineListenerKey{}, true)))
+	})
+}
+
+func onMachineListener(ctx context.Context) bool {
+	on, _ := ctx.Value(machineListenerKey{}).(bool)
+	return on
+}
+
 // machine authenticates a process this server started, by the token
-// MintMachine gave it. The peer is already known to be loopback. A request
+// MintMachine gave it, on the machine listener. The peer is already known to
+// be loopback. A request
 // that came through the proxy is refused whatever it carries: it has one of
 // the proxy's headers, or it names the public host, where the child calls this
 // server at its loopback address. Every other credential is refused as it
@@ -150,12 +176,22 @@ func (t *proxyAuth) machine(r *http.Request) (auth.Principal, error) {
 	return who, nil
 }
 
-// normalHost is a Host as compared with the public URL's: lower case, without
-// a trailing dot or the HTTPS default port.
+// normalHost is a Host as compared with the public URL's: the hostname in
+// lower case without a trailing dot, and the port unless it is HTTPS's 443.
+// The hostname and port are split first, so "host.:8443" is "host:8443".
 func normalHost(hostport string) string {
-	h := strings.ToLower(hostport)
-	h = strings.TrimSuffix(h, ":443")
-	return strings.TrimSuffix(h, ".")
+	host, port, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host, port = hostport, ""
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if port == "" || port == "443" {
+		if strings.Contains(host, ":") {
+			return "[" + strings.Trim(host, "[]") + "]"
+		}
+		return host
+	}
+	return net.JoinHostPort(strings.Trim(host, "[]"), port)
 }
 
 // loopbackHost reports whether a request's Host names this machine's loopback

@@ -36,10 +36,9 @@ const (
 	iapSkew        = 30 * time.Second
 	iapMaxLifetime = 10*time.Minute + 2*iapSkew
 
-	// How long keys are kept when Google's response names no max-age, and
-	// the bounds on one it names.
+	// How long keys stay fresh when Google's response names no max-age, and
+	// the longest they are kept whatever it names.
 	iapKeysTTL    = time.Hour
-	iapKeysMinTTL = 5 * time.Minute
 	iapKeysMaxTTL = 24 * time.Hour
 	// iapFetchTimeout bounds one read of the keys.
 	iapFetchTimeout = 10 * time.Second
@@ -95,8 +94,8 @@ func NewIAPAuthn(ctx context.Context, c IAPConfig) (*Authn, error) {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	keys := newIAPKeys(c)
-	go keys.run(ctx)
+	keys := newIAPKeys(ctx, c)
+	go keys.run()
 	p.name = "IAP"
 	p.hint = "open Humagen at its public URL, where Google Cloud Identity-Aware Proxy signs you in"
 	p.policy = c.Policy
@@ -105,7 +104,7 @@ func NewIAPAuthn(ctx context.Context, c IAPConfig) (*Authn, error) {
 		if err != nil {
 			return auth.Principal{}, err
 		}
-		return auth.IAPPrincipal(c.Tenant, a.Sub, a.Email, c.Policy)
+		return auth.IAPPrincipal(c.Tenant, a.Sub, a.Email, a.HD, c.Policy)
 	}
 	return &Authn{Secure: true, proxy: p}, nil
 }
@@ -164,26 +163,34 @@ func verifyIAP(r *http.Request, keys *iapKeys, c IAPConfig) (iapAssertionClaims,
 	return a, nil
 }
 
-// iapKeys is IAP's signing keys, read from Google in the background and kept
-// until they expire. A key id it does not hold makes it read the keys again,
-// at most every iapUnknownKidEvery. Expired keys are never used: until a read
-// succeeds, nobody is let in.
+// iapKeys is IAP's signing keys, read from Google and kept while fresh.
+//
+// There is at most one read at a time, and it runs under the server's
+// context with a bounded wait, never a request's: a request that gives up
+// stops waiting for it, and neither stops the read nor counts as a failure.
+// Every read, scheduled or on demand, passes one gate (due): after a failure
+// it waits out the backoff; while the keys are fresh it reads again only past
+// their half-life, or for an unknown key id at most every iapUnknownKidEvery.
+// Keys past their freshness are never used: until a read succeeds, nobody is
+// let in.
 type iapKeys struct {
+	// ctx is the server's. A read runs under it.
+	ctx    context.Context
 	url    string
 	client *http.Client
 	now    func() time.Time
 
-	// fetch is held for one read, so concurrent misses make one request.
-	fetch sync.Mutex
-
 	mu       sync.Mutex
 	keys     map[string]*ecdsa.PublicKey
+	fetched  time.Time
 	expires  time.Time
 	lastTry  time.Time
 	failures int
+	// reading is closed when the read in flight ends; nil when none is.
+	reading chan struct{}
 }
 
-func newIAPKeys(c IAPConfig) *iapKeys {
+func newIAPKeys(ctx context.Context, c IAPConfig) *iapKeys {
 	url := c.KeysURL
 	if url == "" {
 		url = IAPKeysURL
@@ -192,7 +199,7 @@ func newIAPKeys(c IAPConfig) *iapKeys {
 	if timeout <= 0 {
 		timeout = iapFetchTimeout
 	}
-	return &iapKeys{url: url, client: &http.Client{Timeout: timeout}, now: c.Now}
+	return &iapKeys{ctx: ctx, url: url, client: &http.Client{Timeout: timeout}, now: c.Now}
 }
 
 // backoff is how long to wait after n failed reads in a row.
@@ -206,23 +213,25 @@ func backoff(n int) time.Duration {
 	return min(time.Second<<(n-1), iapMaxBackoff)
 }
 
-// run reads the keys now and again before they expire, backing off after a
-// failed read, until ctx ends.
-func (k *iapKeys) run(ctx context.Context) {
+// run reads the keys whenever the gate says they are due, until the server's
+// context ends.
+func (k *iapKeys) run() {
 	for {
-		var wait time.Duration
-		if err := k.refresh(ctx); err != nil {
-			k.mu.Lock()
-			wait = backoff(k.failures)
-			k.mu.Unlock()
-		} else {
-			k.mu.Lock()
-			wait = max(k.expires.Sub(k.now())/2, time.Second)
-			k.mu.Unlock()
+		k.mu.Lock()
+		done := k.start(false)
+		wait := k.untilDue()
+		k.mu.Unlock()
+		if done != nil {
+			select {
+			case <-done:
+				continue
+			case <-k.ctx.Done():
+				return
+			}
 		}
 		t := time.NewTimer(wait)
 		select {
-		case <-ctx.Done():
+		case <-k.ctx.Done():
 			t.Stop()
 			return
 		case <-t.C:
@@ -230,36 +239,71 @@ func (k *iapKeys) run(ctx context.Context) {
 	}
 }
 
-// key returns the key with id kid, reading the keys again when they have
-// expired or do not hold it, as backoff and iapUnknownKidEvery allow.
-func (k *iapKeys) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
-	if key, ok := k.cached(kid); ok {
-		return key, nil
+// due reports whether a read may start now. unknownKid is a request's for a
+// key id the fresh keys do not hold. The caller holds mu.
+func (k *iapKeys) due(unknownKid bool) bool {
+	now := k.now()
+	switch {
+	case k.lastTry.IsZero():
+		return true
+	case k.failures > 0:
+		return !now.Before(k.lastTry.Add(backoff(k.failures)))
+	case !now.Before(k.expires), !now.Before(k.halfLife()):
+		return true
+	case unknownKid:
+		return !now.Before(k.lastTry.Add(iapUnknownKidEvery))
 	}
-	if !k.mayRead() {
-		return nil, errors.New("iap: no current key with that id")
-	}
-	k.fetch.Lock()
-	defer k.fetch.Unlock()
-	// Another request may have read them while this one waited.
-	if key, ok := k.cached(kid); ok {
-		return key, nil
-	}
-	if !k.mayRead() {
-		return nil, errors.New("iap: no current key with that id")
-	}
-	if err := k.read(ctx); err != nil {
-		return nil, err
-	}
-	if key, ok := k.cached(kid); ok {
-		return key, nil
-	}
-	return nil, errors.New("iap: no key with that id")
+	return false
 }
 
-func (k *iapKeys) cached(kid string) (*ecdsa.PublicKey, bool) {
+// untilDue is how long until a scheduled read is due. The caller holds mu.
+func (k *iapKeys) untilDue() time.Duration {
+	at := k.halfLife()
+	if k.failures > 0 {
+		at = k.lastTry.Add(backoff(k.failures))
+	}
+	return max(at.Sub(k.now()), 10*time.Millisecond)
+}
+
+// halfLife is when fresh keys are read again ahead of their expiry.
+func (k *iapKeys) halfLife() time.Time { return k.fetched.Add(k.expires.Sub(k.fetched) / 2) }
+
+// start begins a read if none is in flight and the gate allows one, and
+// returns the channel closed when the read in flight ends, or nil when there
+// is none. The caller holds mu.
+func (k *iapKeys) start(unknownKid bool) chan struct{} {
+	if k.reading != nil {
+		return k.reading
+	}
+	if !k.due(unknownKid) {
+		return nil
+	}
+	k.reading = make(chan struct{})
+	go k.read()
+	return k.reading
+}
+
+// read fetches the key set under the server's context and records the result.
+func (k *iapKeys) read() {
+	keys, fresh, err := k.get(k.ctx)
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	now := k.now()
+	k.lastTry = now
+	switch {
+	case err == nil:
+		k.keys, k.fetched, k.expires, k.failures = keys, now, now.Add(fresh), 0
+	case k.ctx.Err() != nil:
+		// The server is stopping: not Google's failure.
+	default:
+		k.failures++
+	}
+	close(k.reading)
+	k.reading = nil
+}
+
+// fresh is the key with id kid while the keys are fresh. The caller holds mu.
+func (k *iapKeys) fresh(kid string) (*ecdsa.PublicKey, bool) {
 	if !k.now().Before(k.expires) {
 		return nil, false
 	}
@@ -267,44 +311,30 @@ func (k *iapKeys) cached(kid string) (*ecdsa.PublicKey, bool) {
 	return key, ok
 }
 
-// mayRead reports whether a read on demand is allowed now: not within the
-// backoff of a failed read, and, while the keys are current, not within
-// iapUnknownKidEvery of the last read.
-func (k *iapKeys) mayRead() bool {
+// key returns the fresh key with id kid. When the keys are stale or do not
+// hold it, it waits for a read the gate allows, or for ctx to end.
+func (k *iapKeys) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
+	k.mu.Lock()
+	if key, ok := k.fresh(kid); ok {
+		k.mu.Unlock()
+		return key, nil
+	}
+	done := k.start(true)
+	k.mu.Unlock()
+	if done == nil {
+		return nil, errors.New("iap: no fresh key with that id")
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	now := k.now()
-	if k.lastTry.IsZero() {
-		return true
+	if key, ok := k.fresh(kid); ok {
+		return key, nil
 	}
-	if k.failures > 0 {
-		return !now.Before(k.lastTry.Add(backoff(k.failures)))
-	}
-	if now.Before(k.expires) {
-		return !now.Before(k.lastTry.Add(iapUnknownKidEvery))
-	}
-	return true
-}
-
-// refresh reads the keys, one read at a time.
-func (k *iapKeys) refresh(ctx context.Context) error {
-	k.fetch.Lock()
-	defer k.fetch.Unlock()
-	return k.read(ctx)
-}
-
-// read fetches the key set and keeps its P-256 keys. The caller holds fetch.
-func (k *iapKeys) read(ctx context.Context) error {
-	keys, ttl, err := k.get(ctx)
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.lastTry = k.now()
-	if err != nil {
-		k.failures++
-		return err
-	}
-	k.keys, k.expires, k.failures = keys, k.lastTry.Add(ttl), 0
-	return nil
+	return nil, errors.New("iap: no fresh key with that id")
 }
 
 func (k *iapKeys) get(ctx context.Context) (map[string]*ecdsa.PublicKey, time.Duration, error) {
@@ -319,6 +349,10 @@ func (k *iapKeys) get(ctx context.Context) (map[string]*ecdsa.PublicKey, time.Du
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return nil, 0, fmt.Errorf("iap: reading keys: %s", resp.Status)
+	}
+	fresh, err := freshness(resp.Header)
+	if err != nil {
+		return nil, 0, err
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, iapMaxKeysBody+1))
 	if err != nil {
@@ -342,22 +376,38 @@ func (k *iapKeys) get(ctx context.Context) (map[string]*ecdsa.PublicKey, time.Du
 	if len(keys) == 0 {
 		return nil, 0, errors.New("iap: key set holds no ES256 key")
 	}
-	return keys, maxAge(resp.Header.Get("Cache-Control")), nil
+	return keys, fresh, nil
 }
 
-// maxAge is how long a key set may be kept, from its Cache-Control max-age,
-// bounded, or iapKeysTTL when it names none.
-func maxAge(cacheControl string) time.Duration {
-	for _, part := range strings.Split(cacheControl, ",") {
+// freshness is how long a key set stays fresh from now (RFC 9111 section
+// 4.2): its Cache-Control max-age, or iapKeysTTL when it names none, less its
+// Age, and at most iapKeysMaxTTL. A set already stale, or an Age that is not
+// a number, is an error: nobody is let in with keys whose freshness is
+// unknown.
+func freshness(h http.Header) (time.Duration, error) {
+	life := iapKeysTTL
+	for _, part := range strings.Split(h.Get("Cache-Control"), ",") {
 		v, ok := strings.CutPrefix(strings.TrimSpace(strings.ToLower(part)), "max-age=")
 		if !ok {
 			continue
 		}
-		n, err := strconv.Atoi(v)
+		n, err := strconv.ParseInt(strings.Trim(v, `"`), 10, 64)
 		if err != nil || n < 0 {
-			return iapKeysTTL
+			return 0, fmt.Errorf("iap: key set max-age %q", v)
 		}
-		return min(max(time.Duration(n)*time.Second, iapKeysMinTTL), iapKeysMaxTTL)
+		life = time.Duration(min(n, int64(iapKeysMaxTTL/time.Second))) * time.Second
+		break
 	}
-	return iapKeysTTL
+	if raw := h.Get("Age"); raw != "" {
+		n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+		if err != nil || n < 0 {
+			return 0, fmt.Errorf("iap: key set Age %q", raw)
+		}
+		life -= time.Duration(min(n, int64(iapKeysMaxTTL/time.Second))) * time.Second
+	}
+	life = min(life, iapKeysMaxTTL)
+	if life <= 0 {
+		return 0, errors.New("iap: key set is already stale")
+	}
+	return life, nil
 }
