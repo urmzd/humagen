@@ -1,16 +1,23 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
+import { useQueue } from "@humagen/web";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import type { ConversationSandboxes } from "../../../packages/client/src/generated/types.ts";
 import { coworking } from "./api.ts";
+import { Composer } from "./Composer.tsx";
 import { stubFetch } from "./dom.ts";
 import { useHumanActivity } from "./humanActivity.tsx";
-import { type SessionOptions, SessionSettings, type SessionSetup } from "./SessionPickers.tsx";
 import { EnvironmentSection } from "./SessionSections.tsx";
 import { type SessionView, SessionViews, useUnavailableViews } from "./SessionViews.tsx";
-import { DEFAULT_SETUP, useSessionOptions } from "./sessionOptions.ts";
+import { SettingsMenu } from "./SettingsMenu.tsx";
+import {
+  DEFAULT_SETUP,
+  type SessionOptions,
+  type SessionSetup,
+  useSessionOptions,
+} from "./sessionOptions.ts";
 import { summarize } from "./sessionSummary.ts";
 import { type TerminalApi, WorkbenchTerminal } from "./WorkbenchTerminal.tsx";
 
@@ -88,34 +95,47 @@ function Settings({
   maxRepos?: number;
 }) {
   const [value, setValue] = useState<SessionSetup>(DEFAULT_SETUP);
+  const queue = useQueue({
+    onStart: () => assert.fail("the menu sent the message"),
+    onInterrupt: () => {},
+  });
   return (
-    <form aria-label="Message" onSubmit={() => assert.fail("the menu sent the message")}>
-      <SessionSettings
-        project={{
-          projects: [],
-          value: "personal",
-          personalProject: "personal",
-          onChange: () => {},
-          onCreated: () => {},
-        }}
-        agents={{ available: agents, mentioned, onMention }}
-        options={given}
-        setup={value}
-        onSetup={(next) => {
-          seen.push(next);
-          setValue(next);
-        }}
-        fixed={fixed}
-        connectHref="/settings/connections"
-        maxRepos={maxRepos}
-      />
-    </form>
+    <Composer
+      queue={queue}
+      placeholder="Message"
+      plus={{
+        menu: (close, attach, leave) => (
+          <SettingsMenu
+            onClose={close}
+            onAttach={attach}
+            onLeave={leave}
+            project={{
+              projects: [],
+              value: "personal",
+              personalProject: "personal",
+              onChange: () => {},
+              onCreated: () => {},
+            }}
+            agents={{ available: agents, mentioned, onMention }}
+            options={given}
+            setup={value}
+            onSetup={(next) => {
+              seen.push(next);
+              setValue(next);
+            }}
+            fixed={fixed}
+            connectHref="/settings/connections"
+            maxRepos={maxRepos}
+          />
+        ),
+      }}
+    />
   );
 }
 
 const open = async () => {
-  fireEvent.click(screen.getByRole("button", { name: setup.label }));
-  return await screen.findByRole("dialog", { name: setup.label });
+  fireEvent.click(screen.getByRole("button", { name: defaultCopy.chat.plus }));
+  return await screen.findByRole("dialog", { name: defaultCopy.chat.menu });
 };
 const row = (menu: HTMLElement, id: string) =>
   menu.querySelector<HTMLElement>(`[data-pane-row="${id}"]`) as HTMLElement;
@@ -127,8 +147,9 @@ test("the settings menu has a row for every setting, each with its value", async
     r.textContent?.trim(),
   );
   assert.deepEqual(rows, [
-    `${defaultCopy.chat.project}${defaultCopy.projects.personalTitle}`,
+    defaultCopy.chat.attach,
     `${defaultCopy.chat.agents}${setup.anyAgent}`,
+    `${defaultCopy.chat.project}${defaultCopy.projects.personalTitle}`,
     `${picker.repos}${setup.noRepos}`,
     // The default alone is still named.
     `${words.image}${words.defaultImage}`,
@@ -138,7 +159,7 @@ test("the settings menu has a row for every setting, each with its value", async
 test("every row is there before the options are read, and a row that cannot change says why", async () => {
   render(<Settings seen={[]} given={undefined} />);
   let menu = await open();
-  assert.equal(menu.querySelectorAll("[data-pane-row]").length, 4, "nothing pops in later");
+  assert.equal(menu.querySelectorAll("[data-pane-row]").length, 5, "nothing pops in later");
   cleanup();
   render(<Settings seen={[]} given={{ ...options, isolated: false }} />);
   menu = await open();
@@ -147,7 +168,7 @@ test("every row is there before the options are read, and a row that cannot chan
   cleanup();
   render(<Settings seen={[]} given={null} />);
   menu = await open();
-  assert.equal(menu.querySelectorAll("[data-pane-row]").length, 4);
+  assert.equal(menu.querySelectorAll("[data-pane-row]").length, 5);
   assert.match(menu.textContent ?? "", new RegExp(setup.unreadable));
   cleanup();
   render(<Settings seen={[]} fixed={setup.channelFixed} />);
@@ -178,7 +199,7 @@ test("a new session runs the Default image until a ready one of the workspace's 
   fireEvent.click(rows[1] as HTMLElement);
   assert.deepEqual(seen.at(-1), { image: "img_a", repos: [] });
   // A single pick closes the menu; the row says the new image.
-  assert.equal(screen.queryByRole("dialog", { name: setup.label }), null);
+  assert.equal(screen.queryByRole("dialog", { name: defaultCopy.chat.menu }), null);
   assert.match(row(await open(), "image").textContent ?? "", /Agent tools/);
 });
 
@@ -257,12 +278,15 @@ test("repositories are any number up to the most, and the picker stays open", as
   assert.deepEqual(seen.at(-1)?.repos, ["acme/billing", "acme/web"]);
   fireEvent.click(within(group).getByRole("checkbox", { name: /acme\/web/ }));
   assert.deepEqual(seen.at(-1)?.repos, ["acme/billing"]);
-  assert.ok(screen.getByRole("dialog", { name: setup.label }), "a multi-select picker stays open");
+  assert.ok(
+    screen.getByRole("dialog", { name: defaultCopy.chat.menu }),
+    "a multi-select picker stays open",
+  );
   // Escape steps back to the rows, which say the count; Escape again closes.
   fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
   assert.match(row(menu, "repos").textContent ?? "", new RegExp(setup.repos(1)));
   fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
-  assert.equal(screen.queryByRole("dialog", { name: setup.label }), null);
+  assert.equal(screen.queryByRole("dialog", { name: defaultCopy.chat.menu }), null);
 });
 
 test("with no repository connected the picker says so and leads to Connections", async () => {
@@ -299,7 +323,10 @@ test("agents: search has focus, marks matches, Enter picks the first, and the wo
   assert.deepEqual(picked, ["code-reviewer"]);
   fireEvent.click(within(menu).getByRole("checkbox", { name: /^qa-/ }));
   assert.deepEqual(picked, ["code-reviewer", "qa-reviewer"]);
-  assert.ok(screen.getByRole("dialog", { name: setup.label }), "the agents picker stays open");
+  assert.ok(
+    screen.getByRole("dialog", { name: defaultCopy.chat.menu }),
+    "the agents picker stays open",
+  );
 });
 
 test("a private session is started with its image and repositories, and the default is not sent", async () => {

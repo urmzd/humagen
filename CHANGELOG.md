@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.218.0 (2026-12-02)
+
+### Features
+
+- **router**: a workspace router setting that asks agents whether to join (#614) ([e6fc748](https://github.com/urmzd/humagen/commit/e6fc748aae6903d9f6629776ff89c8481bd37f03))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.217.0...v0.218.0)
+
+
 ## 0.217.0 (2026-12-01)
 
 ### Features

@@ -200,14 +200,8 @@ func (p *Platform) triageBatch(tenant string, batch []alerts.Alert) {
 		if agent == "" || run != nil && (run.Origin == runs.OriginSystem || IsEvaluation(*run)) {
 			continue
 		}
-		group := triageGroup(a)
-		if first, ok := asked[group]; ok {
-			p.noteTriage(tenant, a.ID, triageNoteWith(first))
-			continue
-		}
-		asked[group] = a.ID
-		if !p.triage.take(tenant, p.now()) {
-			p.noteTriage(tenant, a.ID, triageNoteBusy)
+		if note := triageDecision(asked, a, func() bool { return p.triage.take(tenant, p.now()) }); note != "" {
+			p.noteTriage(tenant, a.ID, note)
 			continue
 		}
 		var related []alerts.Alert
@@ -220,6 +214,22 @@ func (p *Platform) triageBatch(tenant string, batch []alerts.Alert) {
 		p.askTriage(ctx, tenant, agent, a, run, related)
 		cancel()
 	}
+}
+
+// triageDecision says whether the triage agent is asked about a, "" when it
+// is, else the note that says why not: another alert of its group raised
+// with it was asked, or take found no token left. Only an alert that is
+// asked speaks for its group.
+func triageDecision(asked map[string]string, a alerts.Alert, take func() bool) string {
+	group := triageGroup(a)
+	if first, ok := asked[group]; ok {
+		return triageNoteWith(first)
+	}
+	if !take() {
+		return triageNoteBusy
+	}
+	asked[group] = a.ID
+	return ""
 }
 
 // triageGroup is what alerts raised together share when they are about one
@@ -253,17 +263,27 @@ type alertPlaces map[string]*runs.Run
 
 func (p *Platform) placesOf(tenant string, all, batch []alerts.Alert) alertPlaces {
 	out := alertPlaces{}
+	var ids []string
 	for _, list := range [][]alerts.Alert{batch, all} {
 		for _, a := range list {
 			if _, seen := out[a.RunID]; a.RunID == "" || seen {
 				continue
 			}
-			if r, err := p.Runs.Get(tenant, a.RunID); err == nil {
-				out[a.RunID] = &r
-			} else {
-				out[a.RunID] = nil
-			}
+			// A run not found stays nil: a place nothing else shares.
+			out[a.RunID] = nil
+			ids = append(ids, a.RunID)
 		}
+	}
+	if len(ids) == 0 {
+		return out
+	}
+	found, err := p.Runs.Many(tenant, ids)
+	if err != nil {
+		p.log.Warn("platform: the runs behind alerts could not be read", "tenant", tenant, "error", err)
+		return out
+	}
+	for id, r := range found {
+		out[id] = &r
 	}
 	return out
 }

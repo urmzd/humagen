@@ -104,3 +104,22 @@ func TestAnAlertCannotCloseTheFenceItsFactsSitIn(t *testing.T) {
 		t.Fatalf("the document can close its fence: %s", doc)
 	}
 }
+
+// An alert's group is spoken for only by an alert the agent was asked
+// about: one turned away by the rate leaves its group open, and its note
+// never names an ask that did not happen.
+func TestOnlyAnAskedAlertSpeaksForItsGroup(t *testing.T) {
+	asked := map[string]string{}
+	first := alerts.Alert{ID: "al-1", Rule: "failures", Agent: "lead"}
+	second := alerts.Alert{ID: "al-2", Rule: "failures", Agent: "lead"}
+	third := alerts.Alert{ID: "al-3", Rule: "failures", Agent: "lead"}
+	if note := triageDecision(asked, first, func() bool { return false }); note != triageNoteBusy {
+		t.Fatalf("the first, with no token = %q", note)
+	}
+	if note := triageDecision(asked, second, func() bool { return true }); note != "" {
+		t.Fatalf("the second, with a token, was not asked: %q", note)
+	}
+	if note := triageDecision(asked, third, func() bool { t.Fatal("a token was spent on an alert already spoken for"); return true }); note != triageNoteWith("al-2") {
+		t.Fatalf("the third = %q, want it to name al-2", note)
+	}
+}

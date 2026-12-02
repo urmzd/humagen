@@ -230,12 +230,6 @@ export const BUILTIN_ANALYST = "humagen-analyst";
 /** The helper that builds agents with you: the entry agent, which took over from the builder. */
 export const BUILTIN_BUILDER = "humagen";
 
-function greeting(name: string): string {
-  const h = new Date().getHours();
-  const part = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-  return name ? `${part}, ${name.split(" ")[0]}` : part;
-}
-
 /** Whether the window is narrow enough that the sidebar is a drawer. */
 function useNarrow(): boolean {
   const query = `(max-width: ${DRAWER_BELOW - 1}px)`;
@@ -1115,6 +1109,7 @@ function Console({
                         `new:${route.page === "new" ? JSON.stringify([route.project, route.channel, route.agent, route.ask]) : ""}`
                       }
                       threadId={thread}
+                      branding={branding}
                       starters={hasSessions === false ? branding.starters : []}
                       me={me.principal.subject}
                       handle={me.handle ?? ""}
@@ -1186,7 +1181,7 @@ function Console({
                         memory: can("artifacts:read") && can("runs:write"),
                       }}
                       canCreateProject={can("projects:write")}
-                      greeting={greeting(shownName)}
+                      greeting={defaultCopy.home.askLabel}
                       personalProject={me.personal_project}
                       findHelp={can("projects:read") ? api.findHelp : undefined}
                       // Home is the greeting and the chat bar: nothing is listed under it.

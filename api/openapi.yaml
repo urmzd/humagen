@@ -393,8 +393,12 @@ paths:
         Slack thread or channel, the GitHub pull request or issue, a page),
         for what is asked in words. The place is the session's origin, never
         chosen by the caller. Resolvers read with the server's access and
-        answer only what the place's audience may read. note says why nothing
-        could be pulled, when nothing could.
+        answer only what the place's audience may read. A session started in
+        the console came from no other place: it answers with the
+        conversation's own recent turns, as the caller reads them, newest
+        kept within the bounds, one JSON object a line (`by`, `agent`,
+        `text`). note says why nothing could be pulled, when
+        nothing could.
       x-permission: "runs:read"
       x-readonly: true
       parameters:
@@ -680,6 +684,56 @@ paths:
       responses:
         "200":
           description: "Successful session operation"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/sessions/{id}/handoff:
+    post:
+      operationId: "handOffSession"
+      tags:
+        - "sessions"
+      summary: "Hand a session to another agent"
+      description: |
+        From now on the session's messages that tag no agent go to `agent`,
+        which is sent the conversation as an agent joining it is. The
+        session records the handoff as a message of the caller's, which
+        starts no run, and the turns already taken keep their agent. A child
+        session keeps the agent it was opened for (400). Takes whoever
+        started the session or an owner of its project (only an owner, for a
+        session nobody started), and an
+        agent the caller reads, available where the session is filed, that
+        everyone reading the session may read and its surface may route to.
+      x-permission: "runs:write"
+      parameters:
+        - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required:
+                - "agent"
+              properties:
+                agent:
+                  type: "string"
+      responses:
+        "200":
+          description: "The session, handed off"
           content:
             application/json:
               schema:
@@ -5395,6 +5449,45 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+  /api/threads/{id}/who-answers:
+    put:
+      operationId: setWhoAnswers
+      tags: [threads]
+      summary: Set who answers a conversation's messages that tag no agent
+      description: |
+        `agent`, `decide` or `named` (see `WhoAnswersMode`), or an empty
+        mode for the session's default. Only for a session, other than a
+        GitHub one (400). Takes a person, never a credential, who may post in
+        the session; `decide`, which may start several runs a message, takes
+        whoever started the session or an owner of its project. Audited, and
+        said in the session's transcript as a message of the caller's. A
+        message's tags and `post_only` still decide for that message.
+      x-permission: runs:write
+      parameters:
+        - {$ref: "#/components/parameters/ThreadID"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode]
+              properties:
+                mode:
+                  type: string
+                  enum: ["", agent, decide, named]
+      responses:
+        "200":
+          description: The conversation.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Thread"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/threads/{id}/approval:
     put:
       operationId: setApprovalMode
@@ -12230,6 +12323,25 @@ components:
         proposals: {type: array, maxItems: 16, items: {type: string}}
         dropped: {type: integer, minimum: 0}
         finished: {type: boolean}
+    RunRepoCheckout:
+      description: |
+        One repository a run's session chose, and what became of it in the
+        run's instance: checked out read only at a commit under
+        /project/repos/<owner>/<name>, failed, or refused because no
+        client of the workspace may read it for this run.
+      type: object
+      required: [repo, status]
+      properties:
+        repo: {type: string, maxLength: 200}
+        ref: {type: string, maxLength: 200}
+        commit: {type: string, maxLength: 64}
+        dir: {type: string}
+        status: {type: string, enum: [checked_out, failed, refused]}
+        reason: {type: string, maxLength: 512}
+        files: {type: integer, minimum: 0}
+        bytes: {type: integer, minimum: 0}
+        cached: {type: boolean}
+        skipped: {type: array, maxItems: 16, items: {type: string}}
     MemoryTreeView:
       type: object
       required: [kind, dir, head, files]
@@ -12382,7 +12494,7 @@ components:
       required: [dir, kind]
       properties:
         dir: {type: string}
-        kind: {type: string, enum: [session, person, project, agent]}
+        kind: {type: string, enum: [session, person, project, agent, repo]}
         name: {type: string}
         read_only: {type: boolean}
     SessionSandbox:
@@ -12429,6 +12541,7 @@ components:
         files: {type: array, maxItems: 64, items: {$ref: "#/components/schemas/SandboxFile"}}
         more: {type: integer, minimum: 0}
         conflicts: {type: array, maxItems: 16, items: {type: string, maxLength: 512}}
+        repos: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/RunRepoCheckout"}}
     ConversationSandboxes:
       type: object
       required: [session, runs, more]
@@ -14528,6 +14641,7 @@ components:
         outcome: {$ref: "#/components/schemas/RunOutcome"}
         sandbox: {$ref: "#/components/schemas/RunSandboxRecord"}
         memory: {type: array, maxItems: 16, items: {$ref: "#/components/schemas/RunMemoryUse"}}
+        repos: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/RunRepoCheckout"}}
         needs_connection:
           description: |
             Connections the run needed and the person it acts for had not
@@ -14961,6 +15075,13 @@ components:
           maxItems: 5
           items: {type: string}
         mode: {$ref: "#/components/schemas/ThreadMode"}
+        who_answers:
+          description: Who answers its messages that tag no agent, as a person chose it with PUT /api/threads/{id}/who-answers. Absent is the conversation's default (see `WhoAnswers`).
+          $ref: "#/components/schemas/WhoAnswersMode"
+        handoffs:
+          description: How often a session was handed to another agent (POST /api/sessions/{id}/handoff). Once it was, `default` and `agents` name the agent that answers it now, `session.agent` stays the agent it was started for, and every agent answering it is sent the conversation.
+          type: integer
+          minimum: 0
         surface: {$ref: "#/components/schemas/ThreadSurface"}
         addressed:
           description: The thread on its surface began with a message addressed to the app, a mention in a Slack channel thread's first message. It is listened to once the app has answered there. Absent for a thread a later mention started, where each mention is answered once, and for a direct message.
@@ -15417,7 +15538,56 @@ components:
           type: string
           format: date-time
         command: {$ref: "#/components/schemas/ThreadCommand"}
+        handoff: {$ref: "#/components/schemas/ThreadHandoff"}
+        who_answers:
+          description: The message records a change of who answers the conversation's untagged messages, by its author (PUT /api/threads/{id}/who-answers). It started no run, and its text says the same.
+          type: object
+          required: [from, to]
+          properties:
+            from: {$ref: "#/components/schemas/WhoAnswersMode"}
+            to: {$ref: "#/components/schemas/WhoAnswersMode"}
+        unanswered:
+          description: "`named`: it tagged no agent where only a named agent answers, so nothing answered it."
+          type: string
+          enum: [named]
         at: {type: string, format: date-time}
+    ThreadHandoff:
+      description: The message records a session handed from one agent to another by its author (POST /api/sessions/{id}/handoff). It started no run. Its text says the same, for the agents that read the conversation.
+      type: object
+      required: [from, to]
+      properties:
+        from: {type: string, description: The agent that answered the session.}
+        to: {type: string, description: The agent that answers it from then on.}
+    WhoAnswersMode:
+      description: |
+        Who answers a conversation's messages that tag no agent. `agent`:
+        the conversation's own agent (a session's, or a thread's selected
+        agents and default). `decide`: the agents decide; each agent the
+        router asks that takes the message answers, and where no router is
+        set up search picks the best match; with no match the conversation's
+        agent answers. `named`: no agent answers until a message names one
+        with @, so people talk freely. A tag always wins, and `post_only`
+        always posts only.
+      type: string
+      enum: [agent, decide, named]
+    WhoAnswers:
+      description: |
+        Who answers a session's messages that tag no agent. Unchosen, every
+        session answers by its agent; people joining or a share change
+        nothing. On a surface a message
+        reaches the platform by mentioning the app, which names the agent,
+        so `named` there leaves only a heard reply, one that mentions
+        nobody, unanswered, and asks no agent about it.
+      type: object
+      additionalProperties: false
+      required: [mode, chosen, default, router]
+      properties:
+        mode: {$ref: "#/components/schemas/WhoAnswersMode"}
+        chosen: {type: boolean, description: "A person chose it; otherwise it is the session's default."}
+        default:
+          description: The mode the session takes when nobody chose one, today always `agent`.
+          $ref: "#/components/schemas/WhoAnswersMode"
+        router: {type: boolean, description: "A router asks the agents whether they take a message. Without one, `decide` falls back to search."}
     ThreadCommand:
       description: A command the message's author ran in the session's sandbox, typed as `!` and the command, which is the message's text, and how it came out. The message started no run; the agent that answers the next message is sent the command and the end of its output.
       type: object
@@ -15752,13 +15922,16 @@ components:
         `tagged` (the agents it tags answer), `people` (it tags only people
         or experts), `reply` (it answers a question or replies to a
         mention), `post_only`, `routed` (it tags no agent, and the thread's
-        selected agents answer it, see `ThreadMode`), `untagged` (posted by
+        selected agents answer it, see `ThreadMode`), `named` (it tags no
+        agent where only a named agent answers, see `WhoAnswersMode`),
+        `open` (it tags no agent where the agents decide, so each agent
+        that takes it answers), `untagged` (posted by
         a person as themselves, as the console does, and it tags no agent,
         so nothing runs), `default` (the inherited default answers, if
         there is one), or `followup` (it was posted while agents worked in
         the thread, so its `followup` decides what it starts and when).
       type: string
-      enum: [tagged, people, reply, post_only, routed, untagged, default, followup]
+      enum: [tagged, people, reply, post_only, named, open, routed, untagged, default, followup]
     ThreadPosted:
       description: What posting a message did.
       type: object
@@ -16004,7 +16177,7 @@ components:
           maxItems: 500
           items: {type: string, maxLength: 32}
     SessionPosted:
-      description: What one message posted to a chat surface's root session did.
+      description: What one message posted to a session did, as a chat surface's root session or the console posts it.
       type: object
       additionalProperties: false
       required: [message, runs, notified, refused, rule]
@@ -21675,7 +21848,7 @@ components:
           type: array
           maxItems: 10
           items: {type: string, maxLength: 200}
-          description: Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. Refused with surface.
+          description: Repositories ("owner/name") the session works on, each listed by GET /api/sessions/options. "owner/name@ref" pins a branch, tag or full commit SHA instead of the default branch's head; a pull request's ref is refused. Each is checked out read only into a run's sandbox. Refused with surface.
         command:
           description: "Start the session with a command in place of a message to its agent: the text is `!` and the command, run in the new session's sandbox as for SessionPostInput.command. The session's first message is the command and how it came out, and no run starts. Refused with surface, act_as, post_only, listen, parent, source_alert and uploads, and where GET /api/sessions/options does not say `terminal` (409, and no session is made)."
           type: boolean
@@ -22040,7 +22213,7 @@ components:
       properties:
         posted:
           $ref: "#/components/schemas/SessionPosted"
-          description: Only on POST /api/sessions with a surface.
+          description: What the message just posted did, on POST /api/sessions with a surface and on POST /api/sessions/{id}/messages.
         more:
           type: boolean
           description: More changed messages remain after cursor; continue with since until false.
@@ -22093,6 +22266,9 @@ components:
           type: "string"
         summary:
           type: "string"
+        who_answers:
+          description: Absent where nobody chooses who answers, as in a GitHub session.
+          $ref: "#/components/schemas/WhoAnswers"
     EvalTrace:
       type: object
       required: [run, tools]
