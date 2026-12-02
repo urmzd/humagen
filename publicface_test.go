@@ -48,6 +48,29 @@ func TestPublicFaceCheckFindsAnInternalType(t *testing.T) {
 	}
 }
 
+// The check follows this module's own public types, not only their names: an
+// interface a program implements is made of its methods. It did not, once,
+// because the package was checked under the path "." and no type of the
+// module looked like the module's.
+func TestPublicFaceCheckFollowsTheModulesTypes(t *testing.T) {
+	pkg := publicFace(t)
+	if pkg.Path() != "github.com/urmzd/humagen" {
+		t.Fatalf("the package was checked as %q", pkg.Path())
+	}
+	option := pkg.Scope().Lookup("WithBlobStore").Type().(*types.Signature)
+	store, ok := option.Params().At(0).Type().Underlying().(*types.Interface)
+	if !ok || store.NumMethods() == 0 {
+		t.Fatal("WithBlobStore no longer takes an interface with methods; check another option")
+	}
+	c := &faceCheck{pkg: pkg, seen: map[types.Type]bool{}}
+	c.name(option, "its signature")
+	for i := range store.NumMethods() {
+		if m := store.Method(i); !c.seen[m.Type()] {
+			t.Errorf("the check on WithBlobStore did not reach blob.Store's %s", m.Name())
+		}
+	}
+}
+
 // mustWrite lists the internal types a caller would have to name to use obj.
 func mustWrite(pkg *types.Package, obj types.Object) []string {
 	c := &faceCheck{pkg: pkg, seen: map[types.Type]bool{}}
@@ -200,11 +223,29 @@ func publicFace(t *testing.T) *types.Package {
 		return os.Open(file)
 	}
 	conf := types.Config{Importer: importer.ForCompiler(fset, "gc", lookup)}
-	pkg, err := conf.Check(bp.ImportPath, fset, files, nil)
+	pkg, err := conf.Check(modulePath(t), fset, files, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return pkg
+}
+
+// modulePath is this module's path, which is this package's import path: the
+// package is the module's root. The check tells this module's public
+// packages from another module's by it.
+func modulePath(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if path, ok := strings.CutPrefix(strings.TrimSpace(line), "module "); ok {
+			return strings.TrimSpace(path)
+		}
+	}
+	t.Fatal("go.mod names no module")
+	return ""
 }
 
 // exportFiles is where the go command keeps the export data of each package
