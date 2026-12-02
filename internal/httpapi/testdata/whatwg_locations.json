@@ -1,0 +1,154 @@
+[
+ {
+  "location": "/",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/runs",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/runs x",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/?signin=iap",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "///evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "////evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "/\\evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "\\/evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "\\\\evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "/\t/evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "/\n/evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "/\r\n/evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "\t\n//evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": " //evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "  /evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "\u0000//evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "//user@evil.test/x",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "//evil.test@platform.example/",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/@evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/%2Fevil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/%252Fevil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/%5Cevil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/%2F/evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/∕evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/／evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/⁄evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "https://evil.test/",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "https:evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "https:/evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "https:\\\\evil.test",
+  "origin": "https://evil.test"
+ },
+ {
+  "location": "http:evil.test",
+  "origin": "http://evil.test"
+ },
+ {
+  "location": "HTTP://evil.test",
+  "origin": "http://evil.test"
+ },
+ {
+  "location": "javascript:alert(1)",
+  "origin": "null"
+ },
+ {
+  "location": "evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "?x=1",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "#top",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/%09/evil.test",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "/runs%20x",
+  "origin": "https://platform.example"
+ }
+]

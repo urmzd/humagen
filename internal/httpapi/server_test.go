@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -521,6 +522,8 @@ func TestASignInThatDidNotFinishShowsWhyOnTheConsole(t *testing.T) {
 	// and the console says why.
 	if w := ask(&Authn{console: true}, http.MethodGet, page); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/?signin=expired" {
 		t.Fatalf("browser = %d to %q", w.Code, w.Header().Get("Location"))
+	} else {
+		assertStaysOnTheConsole(t, "a sign-in that did not finish", w.Header().Get("Location"))
 	}
 	// A caller that is not a browser, or a server with no console, reads the reason.
 	for name, w := range map[string]*httptest.ResponseRecorder{
@@ -546,6 +549,7 @@ func TestAProxyRefusalShowsItsReasonOnTheConsole(t *testing.T) {
 		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/?signin="+reason {
 			t.Errorf("%s: browser = %d to %q", reason, w.Code, w.Header().Get("Location"))
 		}
+		assertStaysOnTheConsole(t, reason+" refusal", w.Header().Get("Location"))
 		// A caller that is not a browser reads the proxy's own words, as before.
 		r = httptest.NewRequest(http.MethodGet, "/auth/login", nil)
 		r.RemoteAddr = "203.0.113.9:1234"
@@ -566,43 +570,64 @@ func TestSafeReturn(t *testing.T) {
 		"/runs%2Fopen":      "/runs%2Fopen",
 		"":                  "/",
 		"https://evil.test": "/",
+		"https:evil.test":   "/",
 		"//evil.test":       "/",
+		"///evil.test":      "/",
+		"////evil.test":     "/",
 		"/\\evil.test":      "/",
+		"/\\\\evil.test":    "/",
+		"\\\\evil.test":     "/",
 		"runs":              "/",
-		// A browser drops tabs and newlines and reads a backslash as a slash.
+		// A browser drops tabs and newlines, and leading spaces, and reads a
+		// backslash as a slash.
 		"/\t/evil.test":   "/",
 		"/\n/evil.test":   "/",
 		"/\r/evil.test":   "/",
+		"/\r\n/evil.test": "/",
 		"/ \t/evil.test":  "/",
 		"/\x00/evil.test": "/",
 		"/\x7f/evil.test": "/",
 		"/\t\\evil.test":  "/",
+		" /evil.test":     "/",
+		"  //evil.test":   "/",
+		"\t//evil.test":   "/",
 		// An encoded slash or backslash that would make a second leading slash.
-		"/%2Fevil.test":    "/",
-		"/%2fevil.test":    "/",
-		"/%5Cevil.test":    "/",
-		"/%5cevil.test":    "/",
-		"/%2F%2Fevil.test": "/",
-		"/%09/evil.test":   "/",
-		"/%2Fevil.test x":  "/",
-		"/%2F evil.test":   "/",
-		"/%2Fevil%2Etest":  "/",
-		"/%zz":             "/",
+		"/%2Fevil.test":       "/",
+		"/%2fevil.test":       "/",
+		"/%5Cevil.test":       "/",
+		"/%5cevil.test":       "/",
+		"/%2F%2Fevil.test":    "/",
+		"/%2Fevil.test x":     "/",
+		"/%2F evil.test":      "/",
+		"/%2Fevil%2Etest":     "/",
+		"/a/../%2F/evil.test": "/",
+		"/%zz":                "/",
+		// Encoded tabs and newlines, alone and mixed.
+		"/%09/evil.test":       "/",
+		"/%0A/evil.test":       "/",
+		"/%0D/evil.test":       "/",
+		"/%09%0A%0D/evil.test": "/",
+		"/%0d%0a/evil.test":    "/",
+		// Encoded twice: a browser decodes nothing in a path, so this stays here.
+		"/%252Fevil.test": "/%252Fevil.test",
+		"/%255Cevil.test": "/%255Cevil.test",
+		// Slashes that are not ASCII are only characters of a path.
+		"/\u2215evil.test": "/\u2215evil.test",
+		"/\uff0fevil.test": "/\uff0fevil.test",
+		"/\u2044evil.test": "/\u2044evil.test",
+		// Userinfo is a host's only after two slashes.
+		"/@evil.test":        "/@evil.test",
+		"//user@evil.test":   "/",
+		"//user@evil.test/x": "/",
 	} {
-		if got := safeReturn(in); got != want {
+		got := safeReturn(in)
+		if got != want {
 			t.Errorf("safeReturn(%q) = %q, want %q", in, got, want)
 		}
-	}
-	// What a browser reads from every Location a safe return can give stays on this site.
-	base, _ := url.Parse("https://platform.example/auth/login")
-	for _, in := range []string{"/runs", "/runs x", "/%2Fevil.test", "/\t/evil.test", "/%5C%5Cevil.test", "/a/../%2F/evil.test"} {
+		// Every Location a safe return gives keeps a browser on the console.
 		w := httptest.NewRecorder()
-		http.Redirect(w, httptest.NewRequest(http.MethodGet, "/auth/login", nil), safeReturn(in), http.StatusFound)
-		seen := strings.NewReplacer("\t", "", "\n", "", "\r", "", "\\", "/").Replace(w.Header().Get("Location"))
-		ref, err := url.Parse(seen)
-		if err != nil || base.ResolveReference(ref).Host != base.Host {
-			t.Errorf("safeReturn(%q) leaves the site as %q", in, w.Header().Get("Location"))
-		}
+		http.Redirect(w, httptest.NewRequest(http.MethodGet, "/auth/login", nil), got, http.StatusFound)
+		assertStaysOnTheConsole(t, fmt.Sprintf("safeReturn(%q)", in), w.Header().Get("Location"))
 	}
 }
 

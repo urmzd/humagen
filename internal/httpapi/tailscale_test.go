@@ -113,6 +113,9 @@ func TestTailscaleRoutes(t *testing.T) {
 			if w.Code != tc.status || w.Header().Get("Location") != tc.location {
 				t.Fatalf("status %d location %q: %s", w.Code, w.Header().Get("Location"), w.Body.String())
 			}
+			if loc := w.Header().Get("Location"); loc != "" {
+				assertStaysOnTheConsole(t, tc.path, loc)
+			}
 		})
 	}
 }
@@ -146,6 +149,7 @@ func TestARefusedSignInEndsOnTheCardInOneRedirect(t *testing.T) {
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/?signin=tailnet" {
 		t.Fatalf("sign-in = %d to %q", w.Code, w.Header().Get("Location"))
 	}
+	assertStaysOnTheConsole(t, "refused sign-in", w.Header().Get("Location"))
 	// And the root is the console, which shows the card: no redirect again.
 	if w = get("/?signin=tailnet"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "id=root") {
 		t.Fatalf("root = %d %q to %q", w.Code, w.Body.String(), w.Header().Get("Location"))

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -308,10 +309,14 @@ func safeReturn(p string) string {
 	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" {
 		return "/"
 	}
-	d, err := url.PathUnescape(u.EscapedPath())
-	if err != nil || strings.HasPrefix(d, "//") || strings.HasPrefix(d, "/\\") ||
-		strings.ContainsFunc(d, func(c rune) bool { return c < 0x20 || c == 0x7f }) {
-		return "/"
+	// http.Redirect sends the path cleaned of dot segments, so that is
+	// checked too: "/a/../%2F/evil.test" leaves as "/%2F/evil.test".
+	for _, sent := range []string{u.EscapedPath(), path.Clean(u.EscapedPath())} {
+		d, err := url.PathUnescape(sent)
+		if err != nil || strings.HasPrefix(d, "//") || strings.HasPrefix(d, "/\\") ||
+			strings.ContainsFunc(d, func(c rune) bool { return c < 0x20 || c == 0x7f }) {
+			return "/"
+		}
 	}
 	return p
 }
