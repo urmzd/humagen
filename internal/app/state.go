@@ -16,6 +16,8 @@ import (
 	"github.com/urmzd/humagen/internal/ready"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/leader"
+	"github.com/urmzd/humagen/pkg/metrics"
+	"github.com/urmzd/humagen/pkg/state"
 )
 
 // postgresURLEnv names the database everything is kept in with
@@ -26,6 +28,9 @@ const postgresURLEnv = "HUMAGEN_POSTGRES_URL"
 // stateFlags say where the platform keeps what must outlive the process.
 type stateFlags struct {
 	kind *string
+	// metrics, when set, counts the statements the database is sent and
+	// reports its connection pool. It is not a flag: the command sets it.
+	metrics *metrics.Set
 }
 
 func addStateFlags(fs *flag.FlagSet, getenv func(string) string) stateFlags {
@@ -70,6 +75,11 @@ func openStateBackends(ctx context.Context, f stateFlags, getenv func(string) st
 		// The error could quote the URL, password and all.
 		return platform.Backends{}, nil, nil, fmt.Errorf("state: $%s is not a Postgres URL", postgresURLEnv)
 	}
+	// The stores, the run queue and the bus share this pool, so its tracer
+	// counts every statement the process sends.
+	if tracer := f.metrics.Tracer(state.TableName); tracer != nil {
+		cfg.ConnConfig.Tracer = tracer
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return platform.Backends{}, nil, nil, fmt.Errorf("state: postgres: %w", err)
@@ -78,6 +88,7 @@ func openStateBackends(ctx context.Context, f stateFlags, getenv func(string) st
 		pool.Close()
 		return platform.Backends{}, nil, nil, fmt.Errorf("state: postgres: %w", err)
 	}
+	f.metrics.Pool(pool)
 	b, release, err := platform.OpenPostgres(ctx, pool, providerNames...)
 	if err != nil {
 		pool.Close()

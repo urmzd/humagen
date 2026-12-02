@@ -16,6 +16,10 @@ import (
 // has used, so an older binary on the same schema reads the same rows.
 const table = "warp_state"
 
+// TableName is the table every namespace's records are kept in. A statement
+// on it takes the namespace as its first argument.
+const TableName = table
+
 // schema is the one table every namespace shares. Values are bytes, not
 // jsonb: a store writes JSON, but jsonb refuses a NUL in a string, and an
 // event's text is whatever a model or a person wrote.

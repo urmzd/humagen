@@ -117,12 +117,11 @@ function chain(seen: Map<string, string>, file: string): string {
  * count writes and follow the worker from the first moment; the rules for
  * when to take a new version (updateMoment.ts) are read only once one waits.
  * Raised by 1 kB for dropPointerFocus, which every tab strip and settings item
- * shares so a pointer's click leaves no keyboard ring behind. Raised by
- * 0.5 kB for who answers a session (DES-093): the message and page types
- * every conversation reads declare its fields, the transcript's lines and
- * the note on a message nothing answered.
+ * shares so a pointer's click leaves no keyboard ring behind.
+ * Raised by 7 kB for vitals.ts, which measures the load itself and each
+ * change of screen, so it cannot wait for a page to ask for it.
  */
-const HOME_SOURCE_BUDGET = 875_500;
+const HOME_SOURCE_BUDGET = 882_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

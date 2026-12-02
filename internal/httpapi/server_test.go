@@ -35,6 +35,9 @@ type fixture struct {
 	srv *httptest.Server
 	iss *authtest.Issuer
 	p   *platform.Platform
+	// authn is the sign-in the server was built with, for a test that
+	// builds a second server on the same platform.
+	authn *Authn
 }
 
 // newFixture runs a platform behind real OIDC verification against an
@@ -105,7 +108,7 @@ func serveFixture(t *testing.T, p *platform.Platform, pol *auth.Policy) *fixture
 		t.Fatal(err)
 	}
 	mux.Handle("/", (&Server{P: p, Authn: authn, Log: slog.New(slog.DiscardHandler), Branding: fixtureBranding(t)}).Handler())
-	return &fixture{srv: srv, iss: iss, p: p}
+	return &fixture{srv: srv, iss: iss, p: p, authn: authn}
 }
 
 // fixtureRoles are the built-in policy's roles, which newFixtureGranting's

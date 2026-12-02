@@ -159,10 +159,11 @@ func (p *Platform) ProjectInbox(who auth.Principal, project string, children boo
 	if children {
 		q.Projects = tree.Subtree(pr.Name)
 	}
-	msgs, next, err := p.Inbox.Page(who.Tenant, p.inboxQuery(tree, who, q))
+	seer := p.Seer(who).Snapshot()
+	msgs, next, err := p.Inbox.Page(who.Tenant, p.inboxQueryWith(seer, tree, who, q))
 	names := p.Names(who.Tenant)
 	for i := range msgs {
-		msgs[i] = p.ownDeliveries(who, p.seenBy(tree, names, msgs[i], who))
+		msgs[i] = p.ownDeliveries(who, p.seenWith(seer, tree, names, msgs[i], who))
 	}
 	return msgs, next, err
 }

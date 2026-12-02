@@ -308,6 +308,7 @@ import type {
   ToolCredentialInput,
   ToolCredentials,
   UpdatePreferencesBody,
+  Vitals,
   VoiceCheck,
   VoiceProvider,
   VoiceProviderInput,
@@ -4772,6 +4773,31 @@ with `POST /api/agents` and styled with `PUT /api/agents/{name}/look`.
   async dismissTipRaw(body: DismissTipBody, options?: RequestOptions): Promise<ApiResponse<Marks>> {
     const path = "/api/marks/tips";
     return this.rawRequest<Marks>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** The console sends one report for each page a tab showed: when a
+change of screen begins, when the tab is hidden, and once a minute while a
+page stays on view. The server keeps it as counts and histograms by
+page name (docs/reference/metrics.md), with no person and no tenant
+in them. A value past its bound is cut to the bound. A server with
+no metrics takes the report and keeps nothing.
+ */
+  async reportVitals(body: Vitals, options?: RequestOptions): Promise<void> {
+    const path = "/api/vitals";
+    await this.request<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async reportVitalsRaw(body: Vitals, options?: RequestOptions): Promise<ApiResponse<void>> {
+    const path = "/api/vitals";
+    return this.rawRequest<void>("POST", path, {
       body,
       contentType: "application/json",
       ...options,

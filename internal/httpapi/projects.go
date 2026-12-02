@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -150,11 +151,16 @@ type projectFacts struct {
 	// corpora remembers, for this one read, whether the caller may read
 	// each corpus a project attaches.
 	corpora map[string]bool
+	// unread is how many unread messages and announcements each project
+	// holds in the caller's inbox, read once for every project.
+	unread func() map[string]int
 }
 
 func (s *Server) projectFacts(who auth.Principal) projectFacts {
 	tenant := who.Tenant
 	f := projectFacts{tenant: tenant, who: who, seer: s.P.Seer(who), tree: s.P.ProjectTree(tenant), named: map[string]bool{}, counts: s.P.ProjectCounts(who), schedules: map[string]int{}, corpora: map[string]bool{}}
+	// Read the first time a view asks, and once for every project after.
+	f.unread = sync.OnceValue(func() map[string]int { return s.P.ProjectUnreads(who) })
 	f.access = f.tree.Roles(platform.ReaderOf(who))
 	for _, name := range f.tree.Named(platform.ReaderOf(who)) {
 		f.named[name] = true
@@ -240,7 +246,7 @@ func (s *Server) projectView(f projectFacts, p projects.Project) projectView {
 			v.Children++
 		}
 	}
-	v.Unread = s.P.ProjectUnread(f.who, p.Name)
+	v.Unread = f.unread()[p.Name]
 	v.RowAgents = []string{}
 	for _, name := range s.P.CurrentAgentHomes(f.who.Tenant, p.Name) {
 		if f.seer.Agent(name) {

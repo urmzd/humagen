@@ -62,6 +62,7 @@ spec:
     addr: 127.0.0.1:8080
     public_url: http://localhost:8080   # where browsers reach the server. Unset, $HUMAGEN_PUBLIC_URL, then this default
     webhook_addr: ""        # a second listener that serves only signed webhooks
+    metrics_addr: ""        # a second listener that serves only /metrics, with no sign-in (metrics.md)
     console: {enabled: true, dir: auto}      # auto finds a built apps/web
     drain_grace: 25s        # after SIGTERM, how long runs in flight may finish before they are handed back
     shutdown_timeout: 10s   # then how long open requests and event streams may take to end
@@ -589,9 +590,9 @@ million people in one room").
 
 | Role | Runs | Listens |
 |------|------|---------|
-| `all` (the default) | the API and the turns, in one process | `server.addr`, and `webhook_addr` when set |
+| `all` (the default) | the API and the turns, in one process | `server.addr`, and `webhook_addr` and `metrics_addr` when set |
 | `api` | the API, sign-in, the event stream and webhooks; it admits runs onto the queue and executes none | as `all` |
-| `worker` | the turns on the run queue (anchor's worker) and what they need: models, tools, the sandbox | nothing |
+| `worker` | the turns on the run queue (anchor's worker) and what they need: models, tools, the sandbox | nothing but `metrics_addr` when set |
 
 `humagen worker` is `humagen serve` with the `worker` role, whatever the
 file's `server.role` says; a different `-role` on its command line is
