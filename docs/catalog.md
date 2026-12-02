@@ -44,6 +44,7 @@
 | [The Humagen spec](reference/spec.md) | Reference | The System and Platform configuration documents |
 | [API contract](reference/api.md) | Reference | The OpenAPI contract, events, commands and the generated client |
 | [Authorization](reference/authorization.md) | Reference | The policy language: grammar, roles and grants |
+| [The public face](reference/extending.md) | Reference | What a program built on the `humagen` package can depend on, the record of it, and how a breaking change is caught |
 | [Metrics](reference/metrics.md) | Reference | Request, database and pool metrics, the Server-Timing header and the queries that find a slow read |
 | [Clients](reference/clients.md) | Reference | The client record for Slack apps and GitHub installations |
 | [Slack agent delivery](reference/slack.md) | Reference | The Slack webhook connector and Slack app: configuration and behavior |

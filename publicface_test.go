@@ -72,6 +72,15 @@ type faceCheck struct {
 	pkg  *types.Package
 	seen map[types.Type]bool
 	bad  []string
+	// reached is each named type of this module the walk came to: what the
+	// public face is made of (publicface_record_test.go).
+	reached map[*types.TypeName]bool
+}
+
+func (c *faceCheck) reach(o *types.TypeName) {
+	if c.reached != nil {
+		c.reached[o] = true
+	}
 }
 
 func internalPath(p string) bool { return strings.Contains("/"+p+"/", "/internal/") }
@@ -90,6 +99,7 @@ func (c *faceCheck) name(t types.Type, where string) {
 		case p == c.pkg:
 			// A name this package gives: the caller writes the name, and
 			// then implements or fills what it stands for.
+			c.reach(t.Obj())
 			c.shape(types.Unalias(t), where+", "+t.Obj().Name())
 		default:
 			// Another package's alias, an internal one included, is as
@@ -106,12 +116,14 @@ func (c *faceCheck) name(t types.Type, where string) {
 			// A type declared here has a public name. Only a struct's
 			// fields are written by a caller; an Option's inside is this
 			// package's own.
+			c.reach(t.Obj())
 			if s, ok := t.Underlying().(*types.Struct); ok {
 				c.fields(s, where+", "+t.Obj().Name())
 			}
 		case strings.HasPrefix(p.Path(), c.pkg.Path()+"/"):
 			// A public type of this module. The caller implements it, fills
 			// it or writes it, so what it is made of is checked too.
+			c.reach(t.Obj())
 			c.shape(t, where+", "+p.Name()+"."+t.Obj().Name())
 		}
 		for i := range t.TypeArgs().Len() {

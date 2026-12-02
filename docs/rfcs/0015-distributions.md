@@ -1,7 +1,7 @@
 # Distributions: adapt Humagen without a fork
 
-Status: steps 1 (public option types) and 2 (the template) are built. Steps 3
-to 6 are proposed.
+Status: steps 1 (public option types), 2 (the template) and 4 (the contract)
+are built. Steps 3, 5 and 6 are proposed.
 
 ## Goal
 
@@ -206,9 +206,13 @@ before work starts.
   `auth.Verifier`, `clients.Store`, `clients.Secrets`, `toolprovider.Store`,
   `secret.Resolver`). Other packages
   under `pkg/` can be imported and are not promised.
-- CI compares the stable surface with the last release (`apidiff`). A
-  breaking change needs a breaking conventional commit and an entry in
-  `docs/guides/upgrading.md`.
+- `api/public-face.txt` records that surface, written from the code: each
+  exported name of package `humagen`, and each type of this module a program
+  must implement, fill or write. A test holds the record to the code. CI
+  fails a pull request that removes a line from it, unless the pull request
+  has a breaking title and adds to `docs/guides/upgrading.md`. This replaces
+  the `apidiff` comparison first proposed here: the record needs no second
+  checkout, and a reviewer reads the change in the pull request.
 - Several of those types come from saige (`bus.Bus`, `native.ProviderFunc`,
   `runtime.Catalog`, `turn.Runtime`, `isolation.Leaser`). A distribution
   builds against the saige version Humagen requires. A saige release that
@@ -225,7 +229,7 @@ before work starts.
 | Sign-in slot | `pkg/auth` (`Verifier`), `internal/app/authn.go`, `internal/httpapi`, `docs/reference/spec.md` | new interface; the switch's default reads the registry |
 | Extension routes | `internal/app/config.go` (`Extension`), `internal/httpapi/server.go`, `pkg/authz` | optional routes; extension resources |
 | Extension pages | `api/openapi.yaml` (`/api/extensions`), `apps/web/src/route.ts`, `pages.ts`, the sidebar | new route, page and manifest |
-| Contract | `docs/reference/extending.md`, `.github/workflows/ci.yml` | new document; `apidiff` job |
+| Contract | `docs/reference/extending.md`, `api/public-face.txt`, `publicface_record_test.go`, `scripts/public-face-breaking.sh`, `.github/workflows/ci.yml` | new document, record, test and CI job |
 
 ## Sequence and acceptance
 
@@ -237,7 +241,7 @@ to 6 make it enough for an enterprise.
 | 1 | Public option types | `TestPublicFaceNamesNoInternalType` passes. A program in another module calls every option in `humagen.go` and builds |
 | 2 | Template | The CI job builds `examples/distribution`, checks its spec, starts it and reads `/healthz`. Adding an internal type to an option fails that job |
 | 3 | Console delivery | The template's image is built without a checkout of Humagen and serves the console with the template's branding. A console from another version stops the start, and the error gives both versions |
-| 4 | Contract | `apidiff` fails a pull request that removes an exported name from the stable surface without a breaking commit |
+| 4 | Contract | The `Public face` job fails a pull request that removes a line from `api/public-face.txt` without a breaking title and a note in the upgrading guide. `TestPublicFaceIsRecorded` fails when the record and the code differ |
 | 5 | Sign-in slot | A registered `auth` kind signs a person in. A caller it verifies who is in no mapped group is refused on every route. A kind cannot set a role or a tenant the policy does not grant, and a test holds that |
 | 6 | Extension routes and pages | An extension route refuses a caller without its permission and answers 404 for another tenant's object. A route with no permission stops the start. An extension page opens at its address, and a request from its frame to `/api/` carries no credential |
 

@@ -208,6 +208,23 @@ jobs:
           curl -fsS http://127.0.0.1:18615/api/agents | grep -q '"glossary_lookup"' \
             || { echo "the agent with the template's tool is not served"; cat serve.log; exit 1; }
 
+  # api/public-face.txt records what a program built on the humagen package
+  # builds against, and a test holds it to the code. A line removed from it
+  # is a breaking change for that program, which needs a breaking title and
+  # a note in the upgrading guide (docs/reference/extending.md).
+  public-face:
+    name: Public face
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: A breaking change says so
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: scripts/public-face-breaking.sh "origin/${{ github.base_ref }}" "$TITLE"
+
   image:
     name: Container image
     # On pull requests that change what the image is built from, and on every
