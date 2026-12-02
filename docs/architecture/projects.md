@@ -1140,12 +1140,19 @@ ask refuses the message.
 - **An agent opts out** with `tagged_only: true` in its spec (fiber's
   `AgentSpec`): it runs only when a message names it, and is never asked
   about one that does not. Off by default.
-- **No workspace setting chooses the model that asks**: routing moves to
-  the entry agent, a built-in that picks on its own model chain. Until it
-  lands, no agent takes a message on its own unless a program built on
-  Humagen supplies its own asker through
-  `platform.Config.Router`; `join.Words` is a deterministic one, with no
-  model, that tests use.
+- **The workspace chooses the model that asks** in its settings,
+  `router: {enabled, provider, model}` (Settings, Workspace, Routing, or
+  `workspace.router` in a Platform file). It is off by default, and then no
+  agent takes a message on its own. On, it runs on a provider the deployment
+  declares or the workspace set up and left on, with that provider's key,
+  never one kept in the setting. Each question is one short, low-effort call
+  with a deadline, counted in usage and held to the spend and token limits
+  of the workspace, the project and the agent asked about; at a limit
+  nothing is asked. It changes through `PUT /api/settings/router`
+  (`clients:write`); a settings write keeps it. A program built on
+  Humagen may supply its own asker through `platform.Config.Router`, which
+  comes first; `join.Words` is a deterministic one, with no model, that
+  tests use.
 - An asker that fails, or an answer it cannot read, counts as no.
 - A run that joined on its own records `warp.picked`, "Joined on its own:
   <reason>".
@@ -1560,7 +1567,7 @@ mirror. `{name}` is `~` for the root (a name cannot start with `~`).
 | `PUT /api/agents/{name}/home` | `agents:write` | `{project}` ("" is none); 409 in use |
 | `GET /api/agents/{name}` | `agents:read` | gains `home` |
 | `GET /api/join` | `agents:read` | `?q=&project=`, each agent's answer without starting anything; replaces `GET /api/pick` |
-| `POST /api/runs` | `runs:write` | `agent` omitted uses the default chain; none is 409; `*` (or `auto`) asks every agent available, and none taking it is 409; not available is 403 |
+| `POST /api/runs` | `runs:write` | `agent` omitted uses the default chain; none is 409; `*` (or `auto`) asks the best few agents search finds through the workspace's router, and none taking it is 409; not available is 403 |
 | `PUT /api/settings` | `agents:write` | `baseline` removed (400) |
 
 ### Phase 4

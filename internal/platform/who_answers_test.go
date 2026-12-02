@@ -332,3 +332,30 @@ func TestACallerCannotMarkARunHandedOff(t *testing.T) {
 		t.Fatalf("a caller's mark kept the run out of the session's transcript: %v, %v", bound, err)
 	}
 }
+
+// A run admitted again without the context it was first started with, as a
+// recovery does, still keeps out of the first agent's transcript once the
+// session was handed off: admission reads the stored session.
+func TestARunReadmittedAfterAHandoffKeepsOutOfTheTranscript(t *testing.T) {
+	p := start(t, call.Limits{})
+	field(t, p)
+	ctx := t.Context()
+	root, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Begin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, sessionRun(t, root).ID, runs.Completed)
+	if _, err := p.HandOff(ctx, admin, root.ID, "helper"); err != nil {
+		t.Fatal(err)
+	}
+	run, err := p.Invoke(ctx, wire.NewEvent(wire.Raise{ID: "readmitted-1", Tenant: tenant, Agent: "lead", Origin: "api", Text: "again",
+		Context: map[string]string{runs.MetaThread: root.ID, runs.MetaProject: "Field"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, run.ID, runs.Completed)
+	bound, err := p.Sessions.Runs(ctx, tenant, root.ID, 50)
+	if err != nil || slicesContain(bound, run.ID) {
+		t.Fatalf("a run admitted without its context took the first agent's transcript: %v, %v", bound, err)
+	}
+}

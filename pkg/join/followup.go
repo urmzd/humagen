@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	saigetypes "github.com/urmzd/saige/agent/types"
 )
 
 // What a message that arrives while an agent works does to that work.
@@ -190,39 +188,15 @@ Answer with exactly one JSON object and nothing else:
 {"outcome": "queue", "reason": "one short sentence"}`
 
 // Followup asks the model what message does to the work on current. It
-// sends no tools and no options, so any provider can answer, and it reads
-// only an answer that is one JSON object with an outcome and a reason, and
-// nothing else.
+// sends no tools, so any provider can answer, and it reads only an answer
+// that is one JSON object with an outcome and a reason, and nothing else.
 func (m Model) Followup(ctx context.Context, current, message string) (Followup, error) {
-	if m.Provider == nil {
-		return Followup{}, fmt.Errorf("join: no model")
-	}
 	body := "The current request:\n<current>\n" + clip(current, maxMessage) + "\n</current>\n\nThe new message:\n<message>\n" + clip(message, maxMessage) + "\n</message>"
-	ch, err := m.Provider.Stream(ctx, saigetypes.Request{Messages: []saigetypes.Message{
-		saigetypes.SystemMsg(saigetypes.Text(followupQuestion)),
-		saigetypes.UserMsg(saigetypes.Text(body)),
-	}})
+	reply, err := m.complete(ctx, followupQuestion, body, maxFollowupAnswer)
 	if err != nil {
 		return Followup{}, err
 	}
-	var text strings.Builder
-	var serr error
-	for d := range ch {
-		switch v := d.(type) {
-		case saigetypes.PartDelta:
-			if text.Len()+len(v.Text) > maxFollowupAnswer {
-				serr = firstErr(serr, errors.New("join: the answer is too long"))
-				continue
-			}
-			text.WriteString(v.Text)
-		case saigetypes.ErrorDelta:
-			serr = firstErr(serr, v.Error)
-		}
-	}
-	if serr != nil {
-		return Followup{}, serr
-	}
-	return parseFollowup(text.String())
+	return parseFollowup(reply)
 }
 
 func firstErr(was, err error) error {

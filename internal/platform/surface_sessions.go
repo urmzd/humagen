@@ -99,14 +99,17 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 			if !p.listensTo(who, th, in.ActAs) {
 				return SessionView{}, false, ErrNotListening
 			}
-			// Heard either way; answered only when the agent says it is for it,
-			// and never where only a named agent answers: that asks nobody.
-			post.PostOnly = post.PostOnly || whoAnswersFor(th, c.ID, true) == threads.AnswersNamed || !p.callsFor(ctx, who.Tenant, th, in.Text)
 		}
 		// Who may post is checked before the root's people or audience
-		// change, so a message that is not taken keeps nothing.
+		// change, so a message that is not taken keeps nothing, and before
+		// a listened reply is asked about, so a refused one spends nothing.
 		if err := p.mayKeepFor(who, in.ActAs, th, postNeed(post), !adopted && vis == threads.Private && p.reportsMember(c, ref.Audience, person)); err != nil {
 			return SessionView{}, false, err
+		}
+		if in.Listen {
+			// Heard either way; answered only when the agent says it is for it,
+			// and never where only a named agent answers: that asks nobody.
+			post.PostOnly = post.PostOnly || whoAnswersFor(th, c.ID, true) == threads.AnswersNamed || !p.callsFor(ctx, who.Tenant, th, c.DefaultAgent, in.Text)
 		}
 		if !adopted && vis == threads.Private && ref.Audience != nil && len(ref.Audience.Members) > 0 {
 			if err := p.keepAudience(who.Tenant, th, people); err != nil {

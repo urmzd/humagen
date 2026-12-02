@@ -1593,8 +1593,8 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 	// always carries its agent's transcript.
 	handedOff := th.Session != nil && th.Handoffs > 0
 	invokeCtx := ctx
-	if handedOff {
-		invokeCtx = withHandedOff(ctx)
+	if th.Session != nil {
+		invokeCtx = withHandedOff(ctx, handedOff)
 	}
 	skills := p.skillsOfMessage(tenant, th, m, via, actor.User)
 	pinSkills(meta, skills)

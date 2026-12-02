@@ -6,10 +6,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/urmzd/saige/flow/event"
+
+	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/join"
 	"github.com/urmzd/humagen/pkg/projects"
+	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -41,7 +45,7 @@ func (p *Platform) WhoAnswersIn(tenant string, th threads.Thread) *WhoAnswers {
 	unchosen := th
 	unchosen.WhoAnswers = ""
 	def, _ := threads.WhoAnswersOf(unchosen)
-	return &WhoAnswers{Mode: mode, Chosen: chosen, Default: def, Router: p.asker(tenant) != nil}
+	return &WhoAnswers{Mode: mode, Chosen: chosen, Default: def, Router: p.asker(tenant, th.Project) != nil}
 }
 
 // whoAnswersFor is who answers a message that tags no agent, posted in th
@@ -191,16 +195,24 @@ func (p *Platform) HandOff(ctx context.Context, who auth.Principal, id, agent st
 
 type handedOffKey struct{}
 
-// withHandedOff has Invoke mark the run it admits as answering in a session
-// once handed off (wire.MetaHandedOff): the one way the mark is set, read
-// from the same copy of the session its body was built from.
-func withHandedOff(ctx context.Context) context.Context {
-	return context.WithValue(ctx, handedOffKey{}, true)
+// withHandedOff tells Invoke whether the run it admits answers in a session
+// once handed off (wire.MetaHandedOff), as read from the same copy of the
+// session its body was built from.
+func withHandedOff(ctx context.Context, on bool) context.Context {
+	return context.WithValue(ctx, handedOffKey{}, on)
 }
 
-func handedOffOf(ctx context.Context) bool {
-	on, _ := ctx.Value(handedOffKey{}).(bool)
-	return on
+// handedOffAt is whether admission marks tag as answering in a session once
+// handed off: as its starter read it, when it says (withHandedOff), else
+// from the stored session, so a run admitted again without that context, as
+// a recovery does, keeps out of the first agent's transcript too. A
+// caller's own mark is never read.
+func (p *Platform) handedOffAt(ctx context.Context, tag event.Envelope) bool {
+	if on, told := ctx.Value(handedOffKey{}).(bool); told {
+		return on
+	}
+	th, err := p.Threads.Get(tag.Tenant, wire.Meta(tag)[runs.MetaThread])
+	return err == nil && th.Session != nil && th.Handoffs > 0
 }
 
 type decidingKey struct{}
@@ -235,7 +247,7 @@ func (p *Platform) decideAmong(ctx context.Context, tenant, project, message str
 		return nil, err
 	}
 	found := join.Search(cs, message, join.Shortlist)
-	if asker := p.asker(tenant); asker != nil {
+	if asker := p.asker(tenant, project); asker != nil {
 		if joined := join.Joined(join.Route(ctx, asker, join.Candidates(found), message)); len(joined) > 0 {
 			out := make([]Answerer, 0, min(len(joined), maxJoined))
 			for _, d := range joined[:min(len(joined), maxJoined)] {

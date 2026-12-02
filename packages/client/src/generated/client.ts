@@ -247,6 +247,7 @@ import type {
   ReviseAgentBody,
   Revision,
   RootMessagePage,
+  RouterSettings,
   Run,
   RunFeedback,
   RunList,
@@ -3637,12 +3638,15 @@ such as BigQuery, use your connection instead and refuse this (400).
     });
   }
 
-  /** Each agent available in the project that takes untagged messages
-(its spec is not `tagged_only`) is asked, all at once, whether it
-should be involved. Each that says yes would answer, side by side.
-When none does, a message still lands, on the entry agent or the
-best match (see createRun). Nothing is started.
-Agents the caller may not read are left out.
+  /** The agents available in the project that take untagged messages
+(their spec is not `tagged_only`) are searched, and the best few
+search finds are asked, all at once, through the workspace's router,
+whether they should be involved. Each that says yes would answer,
+side by side. When none does, a message still lands, on the entry
+agent or the best match (see createRun). Nothing is started.
+Asking spends, so only a caller who also holds `runs:write` has the
+router asked; anyone else gets what search found, with nothing
+asked. Agents the caller may not read are left out.
  */
   async previewJoin(q: string, project?: string, options?: RequestOptions): Promise<PreviewJoinResponse> {
     let path = "/api/join";
@@ -5148,6 +5152,30 @@ name none in its place.
   async updateSettingsRaw(body: Settings, options?: RequestOptions): Promise<ApiResponse<Settings>> {
     const path = "/api/settings";
     return this.rawRequest<Settings>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Turns the router on or off, or changes its provider or model. On, it
+needs a model and a provider the deployment declares or the
+workspace set up and left on (400 otherwise). It takes
+`clients:write`, as managing model providers does: the router
+spends on their keys.
+ */
+  async updateRouter(body: RouterSettings, options?: RequestOptions): Promise<RouterSettings> {
+    const path = "/api/settings/router";
+    return this.request<RouterSettings>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async updateRouterRaw(body: RouterSettings, options?: RequestOptions): Promise<ApiResponse<RouterSettings>> {
+    const path = "/api/settings/router";
+    return this.rawRequest<RouterSettings>("PUT", path, {
       body,
       contentType: "application/json",
       ...options,

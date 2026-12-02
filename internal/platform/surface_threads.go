@@ -213,9 +213,14 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 			if !p.listensTo(who, th, in.ActAs) {
 				return Posted{}, ErrNotListening
 			}
+			// Refused before anything is asked, so a reply its poster may
+			// not post spends nothing. PostMessage checks it again.
+			if err := p.mayKeepFor(who, in.ActAs, th, postNeed(post), false); err != nil {
+				return Posted{}, err
+			}
 			// Heard either way; answered only when the agent says it is for it,
 			// and never where only a named agent answers: that asks nobody.
-			post.PostOnly = post.PostOnly || whoAnswersFor(th, c.ID, true) == threads.AnswersNamed || !p.callsFor(ctx, who.Tenant, th, in.Text)
+			post.PostOnly = post.PostOnly || whoAnswersFor(th, c.ID, true) == threads.AnswersNamed || !p.callsFor(ctx, who.Tenant, th, c.DefaultAgent, in.Text)
 		}
 		return p.PostMessage(ctx, who, th.ID, post)
 	}
@@ -250,10 +255,15 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 
 // callsFor asks the agents that answer a thread whether a message that
 // addressed nobody calls for one of them: the question a message that names
-// no agent is routed by (join.Route), asked of the thread's own agents. No
-// agent to ask, an asker that fails, and a no all read the same: the message
-// is kept and nobody answers. An agent never joins by accident.
-func (p *Platform) callsFor(ctx context.Context, tenant string, th threads.Thread, message string) bool {
+// no agent is routed by (join.Route), asked of the thread's own agents (those
+// it selected, its default, its session's and the client's named default,
+// else those that answered in it),
+// at most threads.MaxRouted. A thread with none of its own asks only the
+// best few search finds for the message (join.Shortlist), as land does, so a
+// reply no agent matches asks nobody. No agent to ask, an asker that fails,
+// and a no all read the same: the message is kept and nobody answers. An
+// agent never joins by accident.
+func (p *Platform) callsFor(ctx context.Context, tenant string, th threads.Thread, clientDefault, message string) bool {
 	names := slices.Clone(th.Agents)
 	if th.Default != "" && th.Default != Open && !slices.Contains(names, th.Default) {
 		names = append(names, th.Default)
@@ -261,12 +271,34 @@ func (p *Platform) callsFor(ctx context.Context, tenant string, th threads.Threa
 	if th.Session != nil && th.Answering() != "" && !slices.Contains(names, th.Answering()) {
 		names = append(names, th.Answering())
 	}
+	if clientDefault != "" && clientDefault != Open && !slices.Contains(names, clientDefault) {
+		names = append(names, clientDefault)
+	}
+	if len(names) == 0 {
+		// A thread that chose no agent is answered by whoever answered
+		// there: the agents of its own top-level runs, newest first.
+		if rr, err := p.Runs.Conversation(tenant, th.ID); err == nil {
+			for i := len(rr) - 1; i >= 0 && len(names) < threads.MaxRouted; i-- {
+				if a := rr[i].Agent; rr[i].Parent == "" && a != "" && !slices.Contains(names, a) {
+					names = append(names, a)
+				}
+			}
+		}
+	}
 	keep := func(name string) bool { return len(names) == 0 || slices.Contains(names, name) }
 	cs, err := p.candidates(ctx, tenant, p.Projects.Tree(tenant), th.Project, keep)
 	if err != nil || len(cs) == 0 {
 		return false
 	}
-	return len(join.Joined(join.Route(ctx, p.asker(tenant), cs, message))) > 0
+	if len(names) == 0 {
+		cs = join.Candidates(join.Search(cs, message, join.Shortlist))
+	} else if len(cs) > threads.MaxRouted {
+		cs = cs[:threads.MaxRouted]
+	}
+	if len(cs) == 0 {
+		return false
+	}
+	return len(join.Joined(join.Route(ctx, p.asker(tenant, th.Project), cs, message))) > 0
 }
 
 // surfaced is a message's surface, as the platform has checked it, and the

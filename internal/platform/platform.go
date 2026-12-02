@@ -888,7 +888,7 @@ func (p *Platform) Invoke(ctx context.Context, tag event.Envelope) (runs.Run, er
 	wire.DeleteMeta(&tag, wire.MetaSession)
 	wire.DeleteMeta(&tag, wire.MetaSourceAlert)
 	wire.DeleteMeta(&tag, wire.MetaHandedOff)
-	if handedOffOf(ctx) {
+	if p.handedOffAt(ctx, tag) {
 		meta := wire.Meta(tag)
 		meta[wire.MetaHandedOff] = "true"
 		wire.SetContext(&tag, meta)

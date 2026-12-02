@@ -3317,6 +3317,27 @@ key. A settings write keeps them as they are; they change through
   setup_by?: string;
   eval_limits?: EvaluationLimits;
   prompts?: PromptLayers;
+  router: RouterSettings;
+}
+
+/** The model that asks the workspace's agents whether to take a message
+that names none, and reads what a message posted while agents work
+does to that work. Off by default: then no agent takes a message on
+its own and every follow-up queues. On, it runs on a provider the
+deployment declares or the workspace set up and left on, with that
+provider's key, which is never part of the settings. Each question
+is one short, low-effort call about one of the best few agents
+search finds, counted in usage and held to the spend and token
+limits. Always returned. A settings write keeps it as it is; it
+changes through `PUT /api/settings/router`, which takes
+`clients:write`.
+ */
+export interface RouterSettings {
+  enabled: boolean;
+  /** A provider from `GET /api/model-providers`. Required when enabled. */
+  provider: string;
+  /** One of the provider's models, such as a small, fast one. Required when enabled. */
+  model: string;
 }
 
 /** The caller's interaction accent. Existing saved choices remain supported. workspace is the workspace's branded accent, red when its branding sets none. */

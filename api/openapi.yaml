@@ -3802,12 +3802,15 @@ paths:
       tags: [agents]
       summary: Preview which agents would take a message on their own
       description: |
-        Each agent available in the project that takes untagged messages
-        (its spec is not `tagged_only`) is asked, all at once, whether it
-        should be involved. Each that says yes would answer, side by side.
-        When none does, a message still lands, on the entry agent or the
-        best match (see createRun). Nothing is started.
-        Agents the caller may not read are left out.
+        The agents available in the project that take untagged messages
+        (their spec is not `tagged_only`) are searched, and the best few
+        search finds are asked, all at once, through the workspace's router,
+        whether they should be involved. Each that says yes would answer,
+        side by side. When none does, a message still lands, on the entry
+        agent or the best match (see createRun). Nothing is started.
+        Asking spends, so only a caller who also holds `runs:write` has the
+        router asked; anyone else gets what search found, with nothing
+        asked. Agents the caller may not read are left out.
       x-permission: agents:read
       parameters:
         - {name: q, in: query, required: true, description: The message., schema: {type: string}}
@@ -5756,6 +5759,36 @@ paths:
         "500": {$ref: "#/components/responses/ServerError"}
         '409':
           $ref: '#/components/responses/Conflict'
+
+  /api/settings/router:
+    put:
+      operationId: updateRouter
+      tags: [settings]
+      summary: Replace the workspace's router
+      description: |
+        Turns the router on or off, or changes its provider or model. On, it
+        needs a model and a provider the deployment declares or the
+        workspace set up and left on (400 otherwise). It takes
+        `clients:write`, as managing model providers does: the router
+        spends on their keys.
+      x-permission: clients:write
+      x-idempotent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RouterSettings"}
+      responses:
+        "200":
+          description: The router as saved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RouterSettings"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
 
   /api/schedules:
     get:
@@ -17476,6 +17509,7 @@ components:
         - workspace_name
         - model_policies
         - model_providers
+        - router
       properties:
         history:
           description: Whether an agent is sent the conversation so far.
@@ -17526,6 +17560,33 @@ components:
           $ref: "#/components/schemas/EvaluationLimits"
         prompts:
           $ref: "#/components/schemas/PromptLayers"
+        router:
+          $ref: "#/components/schemas/RouterSettings"
+    RouterSettings:
+      description: |
+        The model that asks the workspace's agents whether to take a message
+        that names none, and reads what a message posted while agents work
+        does to that work. Off by default: then no agent takes a message on
+        its own and every follow-up queues. On, it runs on a provider the
+        deployment declares or the workspace set up and left on, with that
+        provider's key, which is never part of the settings. Each question
+        is one short, low-effort call about one of the best few agents
+        search finds, counted in usage and held to the spend and token
+        limits. Always returned. A settings write keeps it as it is; it
+        changes through `PUT /api/settings/router`, which takes
+        `clients:write`.
+      type: object
+      required: [enabled, provider, model]
+      properties:
+        enabled: {type: boolean}
+        provider:
+          description: A provider from `GET /api/model-providers`. Required when enabled.
+          type: string
+          maxLength: 200
+        model:
+          description: One of the provider's models, such as a small, fast one. Required when enabled.
+          type: string
+          maxLength: 200
     Accent:
       description: The caller's interaction accent. Existing saved choices remain supported. workspace is the workspace's branded accent, red when its branding sets none.
       type: string
