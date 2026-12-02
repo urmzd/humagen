@@ -1,9 +1,11 @@
+import { defaultCopy } from "@humagen/components";
 import { HumagenMark } from "@humagen/web/HumagenMark";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
 import type { Branding } from "./api.ts";
 import { BrandMark } from "./BrandMark.tsx";
-import { dismissBoot } from "./boot.ts";
+import { CARD_LIFT, CARD_MARK } from "./boot.ts";
 import { syncThemeColor } from "./standalone.ts";
+import { primary } from "./ui.tsx";
 
 /*
  * The title card: every page Humagen shows in place of the console. The
@@ -12,67 +14,30 @@ import { syncThemeColor } from "./standalone.ts";
  * them, so they read as one family: the mark, the name and one line stand
  * on the page's centre line, and what to do is at its foot.
  *
- * It is here, apart from the cards' own code, so a card that must show when
- * nothing else loads (the platform is not reachable) needs no other file.
- */
-
-/*
- * The card's motion, timed from when the mark stands (rest, in
- * milliseconds). It is here, not in the console's stylesheet, so it is read
- * only by someone who sees a card that moves. Every rule is inside the
- * no-preference query: without it the page is its last frame.
- */
-const motion = (REST: number) => `
-@media (prefers-reduced-motion: no-preference) {
-  .splash-card { animation: splash-settle 1100ms cubic-bezier(0.65, 0, 0.35, 1) ${REST + 150}ms both; }
-  .splash-rule {
-    animation:
-      splash-rule 520ms cubic-bezier(0.65, 0, 0.35, 1) ${REST + 200}ms both,
-      splash-edge 620ms cubic-bezier(0.5, 0, 0.2, 1) ${REST + 780}ms forwards;
-  }
-  .splash-name { animation: splash-flip 620ms cubic-bezier(0.5, 0, 0.2, 1) ${REST + 780}ms both; }
-  .splash-soon { animation: splash-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) ${REST + 1500}ms both; }
-  .splash-foot { animation: splash-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) ${REST + 2000}ms both; }
-}
-@keyframes splash-settle { from { translate: 0 var(--splash-shift); } }
-/* The line is drawn from its middle out. */
-@keyframes splash-rule { from { opacity: 1; scale: 0 1; } to { opacity: 1; scale: 1 1; } }
-/* It turns over about its own length, away from the viewer, and is edge on to nothing. */
-@keyframes splash-edge {
-  from { opacity: 1; transform: perspective(40rem) rotateX(0deg); }
-  to { opacity: 0; transform: perspective(40rem) rotateX(90deg); }
-}
-/* The name turns up about the same line, from edge on to face on. */
-@keyframes splash-flip {
-  0% { opacity: 0; transform: perspective(40rem) rotateX(-90deg); }
-  1% { opacity: 1; transform: perspective(40rem) rotateX(-89deg); }
-  100% { opacity: 1; transform: perspective(40rem) rotateX(0deg); }
-}
-@keyframes splash-rise { from { opacity: 0; translate: 0 6px; } }
-`;
-
-/**
- * The card. intro is Humagen's mark arriving (MarkIntro), with rest the
- * moment it stands; the name and line follow it. Without intro the mark, or
- * the workspace's own logo, stands still and nothing moves. lateFoot holds
- * the foot back until the card has settled; otherwise what to do is there
- * from the start.
+ * The mark stands still, where the first paint's mark landed (boot.ts): the
+ * card continues from that frame and never plays it again. A card waits on
+ * a person, so nothing on it moves; Splash alone reveals its name once
+ * (`reveal`, in its own file, so the shell carries none of it).
+ *
+ * A workspace with a logo of its own shows that logo, still, and never
+ * Humagen's mark. Where its logo cannot be drawn (`markless`: signed out of
+ * a workspace whose logo is behind sign-in, or the platform not reachable),
+ * the place is kept empty.
  */
 export function TitleCard({
   branding,
   line,
-  intro,
-  lateFoot = false,
+  markless = false,
+  reveal,
   children,
 }: {
   branding: Branding;
   line: string;
-  intro?: { mark: ReactNode; rest: number };
-  lateFoot?: boolean;
+  markless?: boolean;
+  /** Splash's one reveal of its name: its stylesheet, and the parts take its classes. */
+  reveal?: string;
   children: ReactNode;
 }) {
-  // The card is drawn: the mark from the first paint can go (boot.ts).
-  useEffect(() => dismissBoot(document), []);
   // The console sets the theme from a person's settings. Nobody here has
   // any to read, so the page follows the device.
   useEffect(() => {
@@ -87,32 +52,21 @@ export function TitleCard({
     return () => media.removeEventListener("change", apply);
   }, []);
 
-  // Humagen's own mark may arrive. A workspace's logo is shown as it is.
-  const moving = intro && !branding.logo ? intro : undefined;
+  const own = Boolean(branding.logo);
+  const moving = reveal !== undefined && !own;
   return (
-    // --splash-shift is half of what stands under the mark, so the card can
-    // begin with the mark alone at the centre of the page. The line keeps
-    // room for two lines, so a longer one never moves the mark: every card
-    // puts it at one height.
     <main
       className="relative flex h-full flex-col items-center justify-center overflow-clip px-6 text-center"
-      style={
-        {
-          // The mark is 6rem on a phone and grows with the page to 8.5rem.
-          "--splash-mark": "clamp(6rem, 4rem + 6vw, 8.5rem)",
-          "--splash-shift": "calc(var(--splash-mark) * 0.45 + 2.25rem)",
-        } as CSSProperties
-      }
+      // The mark is 6rem on a phone and grows with the page to 8.5rem. The
+      // line keeps room for two lines, so a longer one never moves the mark:
+      // every card puts it where the first paint's mark stands (CARD_LIFT).
+      style={{ "--splash-mark": CARD_MARK, "--splash-lift": CARD_LIFT } as CSSProperties}
     >
-      {moving && <style>{motion(moving.rest)}</style>}
-      <div className={`${moving ? "splash-card" : ""} flex flex-col items-center`}>
-        {moving ? (
-          moving.mark
-        ) : (
-          <span className="grid size-[var(--splash-mark)] place-items-center [&>svg]:size-full">
-            {branding.logo ? <BrandMark branding={branding} prominent /> : <HumagenMark />}
-          </span>
-        )}
+      {moving && <style>{reveal}</style>}
+      <div className="flex flex-col items-center">
+        <span className="grid size-[var(--splash-mark)] place-items-center [&>svg]:size-full">
+          {markless ? null : own ? <BrandMark branding={branding} prominent /> : <HumagenMark />}
+        </span>
         <div className="relative mt-[calc(var(--splash-mark)*0.36)]">
           <h1
             className={`${moving ? "splash-name" : ""} text-[calc(var(--splash-mark)*0.54)] leading-none font-semibold tracking-tight text-aui-fg`}
@@ -133,10 +87,35 @@ export function TitleCard({
         </p>
       </div>
       <div
-        className={`${moving && lateFoot ? "splash-foot" : ""} absolute inset-x-6 bottom-8 flex flex-wrap items-center justify-center gap-3 text-aui-sm text-aui-muted`}
+        className={`${moving ? "splash-foot" : ""} absolute inset-x-6 bottom-8 flex flex-wrap items-center justify-center gap-3 text-aui-sm text-aui-muted`}
       >
         {children}
       </div>
     </main>
+  );
+}
+
+/**
+ * The card once a person has signed out, or when a sign-in did not finish:
+ * the name, the line that says which, and the way back in, still.
+ */
+export function SignedOut({
+  branding,
+  signIn,
+  line,
+  markless = false,
+}: {
+  branding: Branding;
+  signIn: string;
+  line?: string;
+  markless?: boolean;
+}) {
+  const words = defaultCopy.splash;
+  return (
+    <TitleCard branding={branding} line={line ?? words.signedOut} markless={markless}>
+      <a className={primary} href={signIn}>
+        {words.signIn}
+      </a>
+    </TitleCard>
   );
 }

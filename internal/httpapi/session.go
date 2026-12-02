@@ -273,9 +273,6 @@ func (a *Authn) handleLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// safeReturn keeps a post-sign-in redirect on this site. Anything that is not a
-// plain local path becomes "/", so sign-in cannot be used to bounce a person to
-// another origin.
 // signInProblem tells a person why their sign-in did not finish. A browser
 // goes back to the page it was on, where the console shows the sign-in card
 // with the reason and the way to start again (apps/web: SignedOut). Any other
@@ -297,6 +294,9 @@ func (a *Authn) signInProblem(w http.ResponseWriter, r *http.Request, returnTo, 
 	http.Redirect(w, r, u.String(), http.StatusSeeOther)
 }
 
+// safeReturn keeps a post-sign-in redirect on this site. Anything that is not a
+// plain local path becomes "/", so sign-in cannot be used to bounce a person to
+// another origin.
 func safeReturn(p string) string {
 	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n") {
 		return "/"

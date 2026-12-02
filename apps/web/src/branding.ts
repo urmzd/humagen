@@ -12,15 +12,25 @@ function servedName(): string {
   return meta?.content || "Humagen";
 }
 
-/** What the console calls itself before the workspace's branding is read. */
+/** A meta tag the server wrote into the page, or null. */
+function served(meta: string): string | null {
+  if (typeof document === "undefined") return null;
+  return document.querySelector<HTMLMetaElement>(`meta[name="${meta}"]`)?.content || null;
+}
+
+/**
+ * What the console calls itself before the workspace's branding is read: the
+ * deployment's name, and its logo when it has one, at the address that serves
+ * it to anyone (internal/branding, publicLogo).
+ */
 export function servedBranding(name = servedName()): Branding {
   return {
     name,
     wordmark: name,
     title: name,
-    logo: null,
-    logo_dark: null,
-    logo_alt: name,
+    logo: served("humagen-logo"),
+    logo_dark: served("humagen-logo-dark"),
+    logo_alt: served("humagen-logo-alt") ?? name,
     style: null,
     starters: null,
     copy: {},

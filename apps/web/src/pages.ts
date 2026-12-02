@@ -216,12 +216,6 @@ export const SkillsLibrary = lazyPage(
   (m) => m.SkillsLibrary as ComponentType<NonNullable<Parameters<typeof m.SkillsLibrary>[0]>>,
   { title: () => nav.skills },
 );
-/** In place of the console, for a person who has signed out. */
-export const SignedOut = lazyPage(
-  () => import("./Splash.tsx"),
-  (m) => m.SignedOut,
-  { frame: "rows" },
-);
 /** In place of the console, for a person who is signed in and holds no role. */
 export const Splash = lazyPage(
   () => import("./Splash.tsx"),

@@ -42,7 +42,7 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-092 | A GitHub app lists its repositories, and each repository has its own settings: automatic review and on which events, the agent that answers a mention naming none, instructions, reads made before a run, and whether runs elsewhere may read it; the app's settings are the defaults | Implemented: `apps/web/src/GitHubRepositories.tsx` (a `DataTable` at `/settings/apps/github/<client>/repositories`, one repository's form at `.../<owner>/<repo>`), linked from the app's sheet under Apps; `pkg/reposettings`, `internal/platform/github_repo_settings.go`, `internal/httpapi/github_repos.go`. Evidence: `github-repositories.dom.test.tsx`, `route.test.ts`, `pkg/reposettings` store tests, `TestARepositorysSettingsDecideItsAutomaticReview`, `TestAMentionFollowsTheRepositorysAgentInstructionsAndReads`, `TestARepositoryKeptToItsOwnRunsIsNotReadElsewhere`; browser captures at 1440x900 and 390x844, light and dark, list, form, empty and loading. Not seen: the list from a real App installation (a local token client has none, so the page shows its "not listed" line). |
 | DES-093 | A session's Details has a Memory section: the notes every agent answering in the session is sent, proposals marked and approved or discarded in place, a note added in one line, and for someone who may only read, the notes alone | Implemented: `MemorySection` in `apps/web/src/SessionSections.tsx`, `GET`, `POST /api/sessions/{id}/memory`, `POST .../approve`, `DELETE .../{note}`. Evidence: `session-memory.dom.test.tsx`, `TestASessionsMemoryIsItsReadersAlone`; captures of the section before and after at 1280 and 390, light and dark, in the pull request text. |
 | DES-094 | The product's mark is the mark of work under way: the entry agent, which answers when a person names no agent, is drawn as Humagen's mark, not a mascot, at every size, and the status line and a host avatar's small mark are that mark too; the mark is always the theme's own black or white, never an agent's color and never an outcome's; every other agent keeps its mascot, and under 16px its orb in its own color; its four squares grade round while the agent thinks and hop in turn while it works, and it is still at rest, while waiting on a person, when ended, and under reduced motion; a mark given no state does not move; the default agent's own mark at rest makes one small hop about every 7 seconds only where it is the subject, on Home and on its own pages, and Home's headline mark thinks from Send until the conversation opens; an agent with a character of its own keeps it, and a workspace with a logo of its own shows that logo, still, and never Humagen's squares | Implemented: `HumagenMark` with `motion` (`packages/web/src/HumagenMark.tsx`), `markMotionOf`, `AgentOrb` and `AgentInitials` (`packages/web/src/AgentOrb.tsx`), `configureEntryAgent` (`packages/web/src/entryAgent.ts`) told by `brandCopy` (`apps/web/src/branding.ts`), `.hm-mark` in `packages/render-web/src/theme.css`. `BrandMark` with `motion` and `HomePage`'s `sending` (`apps/web/src/BrandMark.tsx`, `HomePage.tsx`, `Chat.tsx`). Evidence: `entry-mark.dom.test.tsx` and the Home test in `chat.dom.test.tsx`; gallery and transcript captures, light and dark, at 1280 and 390 wide, before and after, with frames of thinking and working held at 0.5 s and of the idle hop held 0.3 s in, in the pull request text; in Chrome, the running animations counted per state, with and without reduced motion, and counted on Home, an agent list and a transcript; Home at rest and thinking after Send, light and dark, at 1280 and 390 wide. Not seen: a run of the entry agent thinking on a real model; the frames are driven from fixtures. |
-| DES-095 | Humagen is never a blank page: its mark lands at the centre from the first paint while the console loads, and every page in place of the console (no role yet, signed out, a sign-in that did not finish, the platform not reachable) is one title card, the mark, the name and one line on one centre line with what to do at its foot, at one size and spacing, light and dark, desktop and phone | Implemented: `apps/web/src/boot.ts` written into `index.html` by `vite.config.ts`, `TitleCard.tsx`, `SignedOut` in `Splash.tsx`, `signInProblem.ts`; `signInProblem` in `internal/httpapi/session.go`; `bootPlain` in `internal/branding`. Evidence: `splash.test.tsx`, `mark-intro.test.tsx`, `TestASignInThatDidNotFinishShowsWhyOnTheConsole`, `TestALogoOfItsOwnHidesHumagensMarkWhileTheConsoleLoads`; captures before and after, light and dark, at 1280 and 390, in the pull request text. Not seen: Google's own sign-in page under IAP, which Humagen does not draw |
+| DES-095 | Humagen is never a blank page: its mark lands from the first paint, where a title card's mark stands, while the console loads; every page in place of the console (no role yet, signed out, a sign-in that did not finish, the platform not reachable) is one still title card that continues from that frame, the mark, the name and one line on one centre line with what to do at its foot, at one size and spacing, light and dark, desktop and phone; a deployment or workspace with a logo of its own never shows Humagen's mark | Implemented: `apps/web/src/bootPage.ts` written into `index.html` by `vite.config.ts`, `boot.ts`, `TitleCard.tsx` (`TitleCard`, `SignedOut`), `Splash.tsx`, `signInProblem.ts`; `signInProblem` in `internal/httpapi/session.go`; `bootPlain` and `publicLogo` in `internal/branding`. Evidence: `splash.test.tsx`, `title-card.dom.test.tsx`, `mark-intro.test.tsx`, `TestASignInThatDidNotFinishShowsWhyOnTheConsole`, `TestALogoOfItsOwnHidesHumagensMarkWhileTheConsoleLoads`; captures before and after, light and dark, at 1280 and 390, in the pull request text. Not seen: Google's own sign-in page under IAP, which Humagen does not draw |
 | DES-089 | A session has no Side Chat: a second line of questions is a new session that refers to this one | Implemented: `WorkbenchSidechat.tsx`, `sidechat.ts`, the `sidechat` tab id, its header view and its key are removed; `session-context-panel.dom.test.tsx` and `route.test.ts` pass; checked in the browser that More Views and the workbench strip no longer list it |
 | DES-088 | The destination for work an agent starts without being asked is Automations, with a lightning mark, and has no Background tab: a session's background work is a section of that session's Details | Implemented: `Automations.tsx`, the entry in `Sidebar.tsx`, `/automations` in `route.ts` (old `/scheduled` addresses open it), `SessionBackground` in `Background.tsx` shown by `SessionPanel.tsx`; `automations.dom.test.tsx`, `background.dom.test.tsx`, `route.test.ts` and the sidebar tests pass; the page and the sidebar checked in the browser, the Background section by DOM tests only |
 | DES-087 | The composer is flat: the AI notice is in the middle of the footer row, the sentence is the link to the terms, messages that wait show greyed at the end of the conversation with Send now, and the box keeps its placeholder while agents work | Implemented: `NoticeSlotContext` and `queuePlace` in `Composer.tsx`, `ComposerFooter` in `SessionUsage.tsx`, `QueuedMessages` in `packages/web`, `.humagen-composer-footer` in `styles.css`; `composer-notice.dom.test.tsx`, `queued-messages.dom.test.tsx` and `composer-overlay.dom.test.tsx` pass; checked in the browser in a session and on Home, light and dark, at 1280 and 390 wide, with a real run and two waiting messages |
@@ -1278,21 +1278,37 @@ load - our animated page", and the same day: make every sign-in and sign-out
 surface look professional throughout, one family on one centre line.
 
 - From the first paint, before any script has run, Humagen's mark plays its
-  landing alone at the centre of the page, at the title card's size, and
-  then stands still. It is markup and a stylesheet the build writes into
-  `index.html` (`boot.ts`); the console's content security policy allows no
-  inline script. The page follows the device's theme until the console reads
-  the person's own. The mark stays over the console's loading frame and goes
-  in 160 ms once there is a screen to show; the console never waits for it.
-- A deployment with a logo of its own never shows Humagen's mark there: the
-  server hides it as it serves the page. A workspace's own logo is known only
-  once the console has read the workspace's branding; the mark is hidden then.
+  landing alone and then stands still, at the title card's size and where a
+  title card's mark stands (`CARD_MARK`, `CARD_LIFT` in `boot.ts`). It is
+  markup and a stylesheet the build writes into `index.html`
+  (`bootPage.ts`); the console's content security policy allows no inline
+  script. The page follows the device's theme until the console reads the
+  person's own. The mark stays over the console's loading frame and goes in
+  160 ms on every screen the console can end on: the console, a title card,
+  the platform not reachable, or a page whose code could not be read. The
+  console never waits for it.
+- This landing is the only time the mark moves on these pages. Every title
+  card continues from its last frame and never plays it again: the card's
+  mark is the still mark, in the same place.
 - Every page in place of the console is one `TitleCard`: no role yet
   (Splash), signed out, a sign-in that did not finish, and the platform not
   reachable. The mark, the name and one line stand on the page's centre line
-  at one size and spacing, and what to do is at its foot in one control
-  style. Splash plays the whole intro; the signed-out card plays the landing
-  and shows Sign In at once; the unreachable card is still, with Try Again.
+  at one size and spacing, the line keeps room for two lines so the mark
+  never moves, and what to do is at its foot in one control style.
+- A card waits on a person, so it does not move ("Anything waiting on a
+  person must not animate"). The signed-out, sign-in and unreachable cards
+  are still, with Sign In or Try Again at the foot from the start. Splash,
+  which waits on an admin rather than on the person, keeps the one reveal of
+  its name that #642 gave it: a line drawn under the mark that turns over
+  into the name, then its line and foot rise, once; nothing under reduced
+  motion. Its stylesheet is in Splash's own code, not in the shell.
+- A deployment with a logo of its own never shows Humagen's mark: the server
+  hides the first paint's mark as it serves the page, and names the logo at
+  the addresses that serve it to anyone (`/branding/logo`), so a card drawn
+  before sign-in shows that logo, still. A workspace's own logo is behind
+  sign-in: signed out of such a workspace on a deployment without one, and
+  whenever the platform is not reachable, the logo's place is kept empty.
+  Humagen's mark is never drawn in its stead.
 - A sign-in that does not finish sends a browser back to its page with
   `?signin=` and the reason, and the card says why with Sign In, instead of a
   page of plain text or another sign-in that would end the same way. A

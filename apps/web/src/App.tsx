@@ -72,7 +72,6 @@ import {
   Schedules,
   Settings,
   SettingsFrame,
-  SignedOut,
   SkillsLibrary,
   Splash,
   Storage,
@@ -97,7 +96,7 @@ import { DrawerButton, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { DRAWER_BELOW, SIDEBAR_KEY, sidebarStartsOpen } from "./sidebarState.ts";
 import { syncThemeColor } from "./standalone.ts";
-import { TitleCard } from "./TitleCard.tsx";
+import { SignedOut, TitleCard } from "./TitleCard.tsx";
 import { arrive, FIRST_HOLD_MS, settled } from "./transition.ts";
 import {
   type AgentProfile,
@@ -122,7 +121,8 @@ drawAgentLooks();
 type Session =
   | { state: "loading" }
   // branding is the workspace's, when the person was signed in to one.
-  | { state: "signed-out"; branding?: Branding; problem?: string }
+  // markless: the workspace had a logo of its own that cannot be drawn signed out.
+  | { state: "signed-out"; problem?: string; markless?: boolean }
   | { state: "error"; message: string }
   | { state: "ready"; me: Me; branding: Branding };
 
@@ -162,7 +162,11 @@ export function App({
                 brandCopy(defaultCopy, branding);
                 return branding;
               });
-        return read.then((branding) => {
+        // A person with no role sees Splash, whose code is read first, so the
+        // first paint's mark hands over to it with nothing between. If it
+        // cannot be read, the page's own failure shows instead.
+        const card = noRole(me) ? Splash.preload().catch(() => {}) : Promise.resolve();
+        return Promise.all([read, card]).then(([branding]) => {
           setSession({
             state: "ready",
             me: { ...me, permissions: me.permissions ?? [] },
@@ -188,21 +192,19 @@ export function App({
   }, [preloaded, problem]);
 
   // Humagen's mark from the first paint (boot.ts) stays until there is a
-  // screen to show. The title cards take it away themselves once their code
-  // has loaded, so no empty frame shows between the two.
-  const titleCard =
-    session.state === "signed-out" ||
-    (session.state === "ready" &&
-      session.me.permissions.length === 0 &&
-      session.me.principal.kind === "user");
+  // screen to show, and goes on every one: the console, a title card, the
+  // platform not reachable, or a page whose code could not be read.
   useEffect(() => {
-    if (session.state !== "loading" && !titleCard) dismissBoot(document);
-  }, [session.state, titleCard]);
+    if (session.state !== "loading") dismissBoot(document);
+  }, [session.state]);
 
   if (session.state === "loading") return <ShellLoading />;
   if (session.state === "error") {
+    // A logo cannot be read from a platform that is not reachable: its place
+    // is kept empty, and Humagen's mark is never drawn in its stead.
+    const branding = preloaded ?? servedBranding();
     return (
-      <TitleCard branding={preloaded ?? servedBranding()} line={session.message}>
+      <TitleCard branding={branding} line={session.message} markless={Boolean(branding.logo)}>
         <button type="button" className={primary} onClick={() => window.location.reload()}>
           {defaultCopy.splash.tryAgain}
         </button>
@@ -212,19 +214,23 @@ export function App({
   if (session.state === "signed-out") {
     return (
       <SignedOut
-        branding={session.branding ?? servedBranding()}
+        branding={servedBranding()}
         signIn={signInUrl()}
         line={session.problem}
+        markless={session.markless}
       />
     );
   }
   const branding = session.branding;
   const signedOut = () => {
     configureAgentHues(undefined);
-    setSession({ state: "signed-out", branding });
+    // Signed out, the workspace's branding is behind sign-in, and the card
+    // shows the deployment's. A workspace logo that cannot be drawn there
+    // leaves its place empty rather than show Humagen's mark.
+    setSession({ state: "signed-out", markless: Boolean(branding.logo) && !servedBranding().logo });
   };
   // Signed in, and no rule grants a role: there is no console to show.
-  if (titleCard)
+  if (noRole(session.me))
     return (
       <Splash
         me={session.me}
@@ -245,6 +251,11 @@ export function App({
  * page's, so the console draws into a frame already there rather than over a
  * blank page. It shows only after a beat, so a fast start never flashes it.
  */
+/** Signed in, and no rule grants a role: Splash, in place of the console. */
+function noRole(me: Pick<Me, "permissions" | "principal">): boolean {
+  return (me.permissions ?? []).length === 0 && me.principal.kind === "user";
+}
+
 function ShellLoading() {
   return (
     <div className="humagen-shell flex h-full min-h-0 overflow-hidden" role="status">

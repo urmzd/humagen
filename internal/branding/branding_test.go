@@ -52,15 +52,25 @@ func TestALogoOfItsOwnHidesHumagensMarkWhileTheConsoleLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := string(s.Page([]byte(built)))
-	if strings.Count(page, `<style id="humagen-boot-plain">`) != 1 || !strings.Contains(page, "</style></head>") {
+	if strings.Count(page, `<style id="humagen-boot-plain">`) != 1 {
 		t.Fatalf("a deployment's own logo still shows Humagen's mark while the console loads:\n%s", page)
+	}
+	// The console draws the logo on its title cards before anyone signs in,
+	// from the address that serves it to anyone.
+	for _, want := range []string{`<meta name="humagen-logo" content="/branding/logo" />`, `<meta name="humagen-logo-alt" content="`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, "humagen-logo-dark") {
+		t.Errorf("a logo with no dark variant names one:\n%s", page)
 	}
 
 	plain, err := Load(spec.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page := string(plain.Page([]byte(built))); strings.Contains(page, "humagen-boot-plain") {
+	if page := string(plain.Page([]byte(built))); strings.Contains(page, "humagen-boot-plain") || strings.Contains(page, "humagen-logo") {
 		t.Fatalf("Humagen's own deployment hides its mark:\n%s", page)
 	}
 }

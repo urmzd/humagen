@@ -127,11 +127,13 @@ function chain(seen: Map<string, string>, file: string): string {
  * the view itself, its hook and its audio code are read only when a session opens it.
  * Raised by 1 kB for transition.ts, which numbers the reads in flight so a
  * change of screen waits on its own and not on every read there is.
- * Raised by 9.5 kB for the first paint's mark (boot.ts) and the title card
- * (TitleCard.tsx): the card that says the platform is not reachable must be in
- * the installed app's shell, or it could not load when the server cannot be reached.
+ * Raised by 7.5 kB for what the console does with the first paint's mark
+ * (boot.ts; the mark itself is written into index.html by the build) and for
+ * the still title cards (TitleCard.tsx): the card that says the platform is
+ * not reachable must be in the installed app's shell, or it could not load
+ * when the server cannot be reached.
  */
-const HOME_SOURCE_BUDGET = 894_000;
+const HOME_SOURCE_BUDGET = 892_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

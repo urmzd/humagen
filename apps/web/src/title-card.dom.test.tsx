@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { defaultCopy } from "@humagen/components";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { App } from "./App.tsx";
+import { BOOT_ID } from "./boot.ts";
+import { servedBranding } from "./branding.ts";
+import { stubFetch } from "./dom.ts";
+import { Splash } from "./pages.ts";
+
+/*
+ * The first paint's mark (boot.ts) and the title cards, in a DOM: the mark
+ * goes on every screen the console can end on, and the cards are branded
+ * from what the server serves to anyone.
+ */
+
+let net: ReturnType<typeof stubFetch> | undefined;
+const realPreload = Splash.preload;
+afterEach(() => {
+  cleanup();
+  net?.restore();
+  net = undefined;
+  Splash.preload = realPreload;
+  document.getElementById(BOOT_ID)?.remove();
+  for (const m of document.head.querySelectorAll('meta[name^="humagen-logo"]')) m.remove();
+});
+
+/** The first paint's overlay, as the build writes it into index.html. */
+function boot() {
+  const el = document.createElement("div");
+  el.id = BOOT_ID;
+  el.setAttribute("role", "status");
+  document.body.append(el);
+}
+
+const gone = () =>
+  waitFor(() => assert.equal(document.getElementById(BOOT_ID), null), { timeout: 2000 });
+const nobody = {
+  principal: { subject: "nell", tenant: "acme", kind: "user", name: "Nell" },
+  permissions: null,
+};
+
+test("the first paint's mark goes when Splash's code cannot be read", async () => {
+  window.history.replaceState(null, "", "/");
+  boot();
+  // The chunk answers 404: its read fails, and the page's own failure shows.
+  Splash.preload = () => Promise.reject(new Error("404 /assets/Splash.js"));
+  net = stubFetch({
+    "GET /api/me": () => nobody,
+    "GET /api/branding": () => servedBranding("Humagen"),
+  });
+  render(<App />);
+  await gone();
+});
+
+test("the first paint's mark goes on Splash, the sign-in card and the unreachable card", async () => {
+  for (const [name, me, path] of [
+    ["splash", () => nobody, "/"],
+    ["sign-in problem", () => new Response("{}", { status: 401 }), "/"],
+    ["unreachable", () => new Response("bad gateway", { status: 502 }), "/"],
+  ] as const) {
+    window.history.replaceState(null, "", path);
+    boot();
+    net = stubFetch({
+      "GET /api/me": me,
+      "GET /api/branding": () => servedBranding("Humagen"),
+    });
+    render(<App problem={name === "sign-in problem" ? "Sign in again." : undefined} />);
+    await gone();
+    cleanup();
+    net.restore();
+    net = undefined;
+  }
+});
+
+test("signed out, a deployment's own logo brands the card, and Humagen's mark is never drawn", async () => {
+  window.history.replaceState(null, "", "/");
+  for (const [name, content] of [
+    ["humagen-logo", "/branding/logo"],
+    ["humagen-logo-alt", "Acme"],
+  ]) {
+    const m = document.createElement("meta");
+    m.name = name ?? "";
+    m.content = content ?? "";
+    document.head.append(m);
+  }
+  const b = servedBranding("Acme");
+  assert.equal(b.logo, "/branding/logo");
+  assert.equal(b.logo_dark, null);
+  net = stubFetch({ "GET /api/me": () => new Response("{}", { status: 401 }) });
+  render(<App problem={defaultCopy.splash.problems.expired} />);
+  await screen.findByText(defaultCopy.splash.problems.expired);
+  const logo = document.querySelector("main img") as HTMLImageElement | null;
+  assert.equal(logo?.getAttribute("src"), "/branding/logo");
+  assert.equal(document.querySelector("main svg.hm-mark"), null, "Humagen's mark is drawn");
+});
+
+test("the platform not reachable keeps a logo's place empty rather than draw Humagen's mark", async () => {
+  window.history.replaceState(null, "", "/");
+  const m = document.createElement("meta");
+  m.name = "humagen-logo";
+  m.content = "/branding/logo";
+  document.head.append(m);
+  net = stubFetch({ "GET /api/me": () => new Response("bad gateway", { status: 502 }) });
+  render(<App />);
+  await screen.findByText(defaultCopy.splash.unreachable);
+  assert.equal(document.querySelector("main svg.hm-mark"), null, "Humagen's mark is drawn");
+  assert.equal(document.querySelector("main img"), null, "a logo that cannot load is drawn");
+  assert.ok(screen.getByRole("button", { name: defaultCopy.splash.tryAgain }));
+});

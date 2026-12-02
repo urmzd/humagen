@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { defineConfig, type Plugin, type Rollup } from "vite";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
 import { MarkIntro } from "../../packages/web/src/MarkIntro.tsx";
-import { bootMarkup } from "./src/boot.ts";
+import { bootMarkup } from "./src/bootPage.ts";
 import { apiTarget } from "./src/legacy.ts";
 import { offlinePage } from "./src/offlinePage.ts";
 import { type BuiltScript, precacheList, shellFiles, shellPreloads } from "./src/swPolicy.ts";
