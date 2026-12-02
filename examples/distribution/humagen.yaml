@@ -1,0 +1,45 @@
+# The template distribution's spec. Each part main.go registers is selected
+# here by its kind, the same way a built-in kind is.
+#
+#   distribution config check -f humagen.yaml    # validates without starting
+#   distribution start -f humagen.yaml           # a laptop's defaults
+api_version: humagen/v1
+kind: System
+metadata:
+  name: acme
+spec:
+  knowledge:
+    # Registered in main.go: kinds/embedder. An unknown field in its block is
+    # an error, as it is for a built-in kind.
+    embedder: {kind: trigram, trigram: {dimensions: 128}}
+  branding:
+    name: Acme
+    palette:
+      accent: {light: "#c2185b", dark: "#f06292"}
+---
+api_version: humagen/v1
+kind: Platform
+metadata:
+  name: default
+  display_name: Acme
+spec:
+  models:
+    - name: anthropic
+      kind: anthropic
+      anthropic: {key: {ref: env:ANTHROPIC_API_KEY}}
+  tools:
+    # Registered in main.go: kinds/glossary. It gives agents glossary_lookup.
+    - name: glossary
+      kind: glossary
+      glossary:
+        terms:
+          SLA: The response time a customer contract promises.
+          Runbook: The written steps for handling one kind of incident.
+  agents:
+    - spec:
+        name: guide
+        description: Answers questions in the company's own terms
+        provider: anthropic
+        model: claude-haiku-5-5
+        system_prompt: Answer briefly. Look up a company term before you explain it.
+        tools: [glossary_lookup]

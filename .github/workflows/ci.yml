@@ -172,6 +172,42 @@ jobs:
           name: tested-tree
           path: tested-tree
 
+  # The template distribution (examples/distribution) is a module of its own,
+  # so it builds the way a program in another repository does. An option of
+  # the humagen package that names a type under internal/ fails here, which
+  # no test inside the module can see (docs/rfcs/0015-distributions.md).
+  distribution:
+    name: Distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet, test and build the template from its own module
+        run: make distribution
+      - name: Its spec is valid for the binary it built
+        run: ./bin/distribution config check -f examples/distribution/humagen.yaml
+      # The spec selects kinds only the template registers. If the stock
+      # binary took it, the template would prove nothing.
+      - name: The stock binary refuses that spec
+        run: |
+          if go run ./cmd/humagen config check -f examples/distribution/humagen.yaml 2> refused.txt; then
+            echo "humagen accepted a spec that selects the template's own kinds"
+            exit 1
+          fi
+          grep -q 'kind "trigram" is not one this binary has' refused.txt || { cat refused.txt; exit 1; }
+      - name: It starts and serves the spec's agent with the template's tool
+        run: |
+          ./bin/distribution serve -auth=dev -state=memory -storage=memory \
+            -sandbox-runtime=runc -sandbox-insecure-development-runtime \
+            -workspace "$RUNNER_TEMP/distribution" \
+            -f examples/distribution/humagen.yaml -addr 127.0.0.1:18615 > serve.log 2>&1 &
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:18615/healthz \
+            || { cat serve.log; exit 1; }
+          curl -fsS http://127.0.0.1:18615/api/agents | grep -q '"glossary_lookup"' \
+            || { echo "the agent with the template's tool is not served"; cat serve.log; exit 1; }
+
   image:
     name: Container image
     # On pull requests that change what the image is built from, and on every

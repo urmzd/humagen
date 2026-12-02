@@ -1,6 +1,7 @@
 # Distributions: adapt Humagen without a fork
 
-Status: step 1 (public option types) is built. Steps 2 to 6 are proposed.
+Status: steps 1 (public option types) and 2 (the template) are built. Steps 3
+to 6 are proposed.
 
 ## Goal
 
@@ -124,15 +125,17 @@ examples/distribution/
 └── Dockerfile
 ```
 
-- CI builds it against the commit under test (`replace` to the repository
-  root), runs `config check -f humagen.yaml` with the built binary, starts it,
-  and reads `/healthz`.
+- Its `go.mod` replaces Humagen with the repository root, so CI builds it
+  against the commit under test (`make distribution`). CI then runs
+  `config check -f humagen.yaml` with the built binary, checks that the stock
+  binary refuses that spec, starts the template, and reads `/healthz`.
 - The template is the compile contract. It fails when an option stops being
   callable from outside, which the in-module tests cannot see.
 - `docs/guides/distribution.md` tells an enterprise how to start: copy the
   directory, set the module path and the Humagen version, add kinds.
-- A release sets the Humagen version in the template's `go.mod`
-  (`version_files` in `sr.yaml`).
+- A copy drops the `replace` line and requires a release with `go get`. No
+  release step edits the template: `sr` sets versions in package manifests,
+  not in a `go.mod` requirement.
 
 ### 3. The console ships with each release
 
@@ -217,7 +220,7 @@ before work starts.
 | Piece | Where | New or changed |
 |---|---|---|
 | Public option types | `pkg/toolprovider`, `pkg/secret`, `humagen.go`, `options_test.go` | packages moved; `Peer`, `Embedder`, `Connectors` added; `WithPlatform` removed |
-| Template | `examples/distribution`, `.github/workflows/ci.yml`, `sr.yaml`, `docs/guides/distribution.md` | new module, new CI job |
+| Template | `examples/distribution`, `Makefile`, `.github/workflows/ci.yml`, `docs/guides/distribution.md` | new module, new CI job |
 | Console delivery | `.github/workflows/release.yml`, `apps/web` build, `internal/httpapi/server.go` (`spa`) | public image; version check at start |
 | Sign-in slot | `pkg/auth` (`Verifier`), `internal/app/authn.go`, `internal/httpapi`, `docs/reference/spec.md` | new interface; the switch's default reads the registry |
 | Extension routes | `internal/app/config.go` (`Extension`), `internal/httpapi/server.go`, `pkg/authz` | optional routes; extension resources |
