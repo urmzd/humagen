@@ -145,6 +145,9 @@ type Cache struct {
 type filling struct {
 	done chan struct{}
 	err  error
+	// gaveUp says the filler's own caller was done when the fill ended,
+	// so its failure is no answer for a waiter whose caller is not.
+	gaveUp bool
 }
 
 // Open returns the cache in dir, made if missing, and holds it until
@@ -218,8 +221,9 @@ func (e *Entry) Close() error {
 
 // Get returns the entry for k, filling it with fill when it is not on disk.
 // A fill that fails leaves nothing behind, and the next Get fills again. A
-// fill that ended because its caller gave up is filled again by a waiter
-// whose own context is live.
+// fill that failed while its caller's context was done is filled again by
+// a waiter whose own context is live; a fill that failed on its own (its
+// timeout included) fails every waiter.
 func (c *Cache) Get(ctx context.Context, k Key, fill Fill) (*Entry, error) {
 	id := k.id()
 	for {
@@ -238,7 +242,7 @@ func (c *Cache) Get(ctx context.Context, k Key, fill Fill) (*Entry, error) {
 				return nil, ctx.Err()
 			}
 			if f.err != nil {
-				if gaveUp(f.err) && ctx.Err() == nil {
+				if f.gaveUp && ctx.Err() == nil {
 					continue
 				}
 				return nil, f.err
@@ -250,6 +254,7 @@ func (c *Cache) Get(ctx context.Context, k Key, fill Fill) (*Entry, error) {
 		c.mu.Unlock()
 
 		f.err = c.fill(ctx, id, k, fill)
+		f.gaveUp = f.err != nil && ctx.Err() != nil
 
 		c.mu.Lock()
 		delete(c.filling, id)
@@ -265,12 +270,6 @@ func (c *Cache) Get(ctx context.Context, k Key, fill Fill) (*Entry, error) {
 		c.evict(k.Tenant)
 		return e, nil
 	}
-}
-
-// gaveUp reports an error that is a caller's context ending, not the fill's
-// own failure.
-func gaveUp(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // Usage is what the cache holds, as charged, and what its fills in flight

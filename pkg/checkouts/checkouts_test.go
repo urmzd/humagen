@@ -338,3 +338,46 @@ func TestOneProcessHoldsACacheDirectory(t *testing.T) {
 	}
 	_ = b.Close()
 }
+
+// A fill that fails on its own timeout, while its caller still waits, is a
+// failure for every waiter too: only a filler whose caller gave up hands
+// the fill to a waiter.
+func TestAFillsOwnTimeoutIsNotRetriedByWaiters(t *testing.T) {
+	c, err := checkouts.Open(t.TempDir(), checkouts.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	k := checkouts.Key{Tenant: "t", Repo: "o/r", Commit: sha}
+	started, release := make(chan struct{}), make(chan struct{})
+	var fills atomic.Int32
+	timedOut := func(context.Context, *os.Root) (checkouts.Meta, error) {
+		if fills.Add(1) == 1 {
+			close(started)
+			<-release
+		}
+		return checkouts.Meta{}, fmt.Errorf("download: %w", context.DeadlineExceeded)
+	}
+	first := make(chan error, 1)
+	go func() {
+		_, err := c.Get(context.Background(), k, timedOut)
+		first <- err
+	}()
+	<-started
+	waiter := make(chan error, 1)
+	go func() {
+		_, err := c.Get(context.Background(), k, timedOut)
+		waiter <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	if err := <-first; !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("first = %v", err)
+	}
+	if err := <-waiter; !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("waiter = %v", err)
+	}
+	if n := fills.Load(); n != 1 {
+		t.Fatalf("the fill ran %d times; a waiter refilled after the fill's own timeout", n)
+	}
+}
