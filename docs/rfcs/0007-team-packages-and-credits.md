@@ -2,7 +2,7 @@
 
 Status: proposed. The agent store and its platform packages are built
 ([platform agent packages](../architecture/overview.md#platform-agent-packages)).
-Publishing by a workspace's own teams, the spend report per published agent and
+Publishing by a workspace's own teams, the spend report per package and
 package export are not.
 
 This RFC replaces an earlier draft that described a hosted service with paid
