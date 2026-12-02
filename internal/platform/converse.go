@@ -458,7 +458,7 @@ func NoProjectCalled(name string) error {
 // message people posted, the room up to it, each turn with who asked or said
 // it, fenced off from the words it answers, which follow with who asks them
 // (threads.Ask); ahead of it is what the conversation's project chain, its
-// channel and the agent itself bring (see contextIn).
+// channel and the agent itself bring (see turnContext).
 func (p *Platform) Converse(ctx context.Context, tenant string, t Turn) (runs.Run, error) {
 	// Refused before anything is posted, so a refused turn leaves no
 	// message without a run behind it.

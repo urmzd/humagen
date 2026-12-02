@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.224.0 (2026-12-02)
+
+### Features
+
+- **sessions**: private side threads with one agent inside a shared session (#617) ([53c9827](https://github.com/urmzd/humagen/commit/53c9827a715a86a6cccc0c71b32989813d71b94f))
+
+### Bug Fixes
+
+- **platform**: keep a person's private answer from other people's later turns in a shared conversation (#634) ([fead163](https://github.com/urmzd/humagen/commit/fead1631ff878e94c0dad29001399e50a2ef890f))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.223.0...v0.224.0)
+
+
 ## 0.223.0 (2026-12-02)
 
 ### Features

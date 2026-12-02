@@ -531,7 +531,7 @@ test("Details in the workbench draws the sections, and their rows open the workb
   await waitFor(() =>
     assert.deepEqual(
       [...document.querySelectorAll("[data-section]")].map((s) => s.getAttribute("data-section")),
-      ["environment", "context", "connectors"],
+      ["environment", "context", "connectors", "memory"],
     ),
   );
   fetch.restore();

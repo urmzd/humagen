@@ -22,9 +22,10 @@ import (
 // writes it. A note's text is the file's body, and its provenance is a short
 // header above it. Which tree an owner is:
 //
-//	an agent's name    drive.Agent("", agent)  /project/memory/<agent>
-//	project:<name>     drive.Project(name)     /project/memory/@project
-//	person:<subject>   drive.Person(subject)   /me/memory
+//	an agent's name       drive.Agent("", agent)        /project/memory/<agent>
+//	project:<name>        drive.Project(name)           /project/memory/@project
+//	person:<subject>      drive.Person(subject)         /me/memory
+//	conversation:<id>     drive.Conversation(id)        /project/memory/@conversation
 //
 // An agent's notes are the workspace's, as they always were: the root
 // project's tree for that agent.
@@ -47,6 +48,8 @@ func TreeOf(owner string) (drive.Tree, error) {
 		t = drive.Person(strings.TrimPrefix(owner, "person:"))
 	case strings.HasPrefix(owner, projectPrefix):
 		t = drive.Project(strings.TrimPrefix(owner, projectPrefix))
+	case strings.HasPrefix(owner, conversationPrefix):
+		t = drive.Conversation(strings.TrimPrefix(owner, conversationPrefix))
 	default:
 		t = drive.Agent("", owner)
 	}
@@ -64,6 +67,8 @@ func OwnerOf(t drive.Tree) (string, bool) {
 		return PersonalOwner(t.Person), true
 	case drive.ProjectKind:
 		return ProjectOwner(t.Project), true
+	case drive.ConversationKind:
+		return ConversationOwner(t.Thread), true
 	case drive.AgentKind:
 		if t.Project == "" {
 			return t.Agent, true

@@ -264,6 +264,7 @@ import type {
   SearchKnowledgeResponse,
   SearchMemoryResponse,
   SessionInput,
+  SessionNoteList,
   SessionOptions,
   SessionPostInput,
   SetAgentHomeBody,
@@ -1010,6 +1011,84 @@ visible older history pages on reset.
     return this.rawRequest<void>("POST", path, {
       body,
       contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** What every agent answering in the session is sent beside it. Readable by whoever reads the session. */
+  async listSessionMemory(id: string, options?: RequestOptions): Promise<SessionNoteList> {
+    let path = "/api/sessions/{id}/memory";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<SessionNoteList>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listSessionMemoryRaw(id: string, options?: RequestOptions): Promise<ApiResponse<SessionNoteList>> {
+    let path = "/api/sessions/{id}/memory";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<SessionNoteList>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** A note a person writes is in use at once. Takes posting in the session. */
+  async addSessionMemory(id: string, body: NoteInput, options?: RequestOptions): Promise<Note> {
+    let path = "/api/sessions/{id}/memory";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<Note>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async addSessionMemoryRaw(id: string, body: NoteInput, options?: RequestOptions): Promise<ApiResponse<Note>> {
+    let path = "/api/sessions/{id}/memory";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<Note>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Approve proposed notes of a session's memory */
+  async approveSessionMemory(id: string, body: NoteSelection, options?: RequestOptions): Promise<Approved> {
+    let path = "/api/sessions/{id}/memory/approve";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<Approved>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async approveSessionMemoryRaw(id: string, body: NoteSelection, options?: RequestOptions): Promise<ApiResponse<Approved>> {
+    let path = "/api/sessions/{id}/memory/approve";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<Approved>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Remove a note or a proposal from a session's memory */
+  async forgetSessionMemory(id: string, note: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/sessions/{id}/memory/{note}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{note}", encodeURIComponent(String(note)));
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async forgetSessionMemoryRaw(id: string, note: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/sessions/{id}/memory/{note}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{note}", encodeURIComponent(String(note)));
+    return this.rawRequest<void>("DELETE", path, {
       ...options,
     });
   }

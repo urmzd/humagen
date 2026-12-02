@@ -41,6 +41,7 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/alerts/{id}", s.authed(auth.AlertsWrite, s.seenAlert(s.patchAlert)))
 	mux.HandleFunc("POST /api/alerts/{id}/review", s.authed(auth.RunsWrite, s.seenAlert(s.reviewAlert)))
 	mux.HandleFunc("GET /api/sessions/{id}/messages/{mid}/attachments/{n}", s.authed(auth.RunsRead, s.seenSession(s.messageAttachment)))
+	s.conversationMemoryRoutes(mux)
 }
 
 // messageAttachment opens a text file attached to a message in a session.

@@ -146,6 +146,12 @@ func (p *Platform) ApproveDeletion(who auth.Principal, id string) error {
 	if !th.Archive.Due(p.now()) {
 		return fmt.Errorf("%w: only an archived conversation that is due is deleted", threads.ErrInvalid)
 	}
+	// Its notes go first: when they cannot be removed nothing is deleted,
+	// and approving again tries again, so no conversation is deleted with
+	// notes left behind.
+	if err := p.forgetConversation(who.Tenant, id); err != nil {
+		return fmt.Errorf("platform: the conversation's notes could not be removed, so it was not deleted: %w", err)
+	}
 	if err := p.Threads.Purge(who.Tenant, id, who.Subject, p.now()); err != nil {
 		return err
 	}

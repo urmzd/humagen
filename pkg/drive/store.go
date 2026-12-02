@@ -1059,6 +1059,24 @@ func (s *Store) Edit(ctx context.Context, tenant string, who Actor, tree Tree, f
 	return r.version, nil
 }
 
+// Delist takes a tree that holds nothing out of a tenant's listing of trees,
+// so a tree gone for good is not read again by every listing. A tree that
+// holds a head is left listed; a write to a delisted tree lists it again.
+func (s *Store) Delist(ctx context.Context, tenant string, tree Tree) error {
+	if err := tree.Valid(); err != nil {
+		return err
+	}
+	if _, rev, err := s.head(ctx, tenant, tree); err != nil {
+		return err
+	} else if rev != state.Missing {
+		return nil
+	}
+	if err := s.st.Write(ctx, nsDir, state.Delete(tenant, tree.Key())); err != nil && !errors.Is(err, state.ErrNotFound) {
+		return fmt.Errorf("drive: delist: %w", err)
+	}
+	return nil
+}
+
 // Drop forgets a tree: its head, its proposals and its versions, in one
 // write at the head it read. The content stays in the blob store, where
 // other trees may share it. The tree stays listed, as an empty tree. Origin

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/urmzd/humagen/pkg/toolprovider"
 	"github.com/urmzd/saige/flow/event"
@@ -38,9 +39,14 @@ const (
 	// metaKeepsNotes names the project whose notes the person a turn was
 	// for may change, on the turn and on the memory run after it.
 	metaKeepsNotes = "warp.keeps_notes"
+	// metaHookTurn is, on a housekeeping run, the turn it is about.
+	metaHookTurn = "_humagen.hook.turn"
 
 	hookTitle  = "title"
 	hookMemory = "memory"
+	// hookConversation proposes what a turn settled for its conversation's
+	// own notes.
+	hookConversation = "conversation-memory"
 )
 
 // maxTitle bounds a conversation's name.
@@ -53,6 +59,16 @@ const memoryPrompt = "Below is one exchange between a person and the agent %q. "
 	"List what that agent should remember for later conversations: lasting facts about the person, " +
 	"their work or their preferences. One per line, at most three lines, each a full sentence. " +
 	"Leave out anything that only mattered in this exchange. Reply NONE if there is nothing.\n\n" +
+	"Person: %s\n%s: %s"
+
+// conversationMemoryPrompt asks what one exchange settled for the rest of
+// its conversation: the agents answering later in it are sent the notes a
+// person keeps.
+const conversationMemoryPrompt = "Below is one exchange in a conversation, between a person and the agent %q. " +
+	"List what anyone answering later in this same conversation should keep in mind: decisions made, " +
+	"constraints agreed, open questions, names of things being worked on. One per line, at most three lines, " +
+	"each a full sentence. Leave out what the conversation's own text already makes plain and anything " +
+	"about the people themselves. Reply NONE if there is nothing.\n\n" +
 	"Person: %s\n%s: %s"
 
 // ended resumes the durable completion actions for a terminal run.
@@ -230,6 +246,30 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 			return err
 		}
 	}
+	// What a turn settled is proposed for its session's own notes, in a
+	// private session as in a shared one: they are read only by whoever
+	// reads the session, and sent only to the runs answering in it. So
+	// nothing said in a private thread reaches project memory this way. A
+	// thread that is not a session keeps no notes: nothing could list or
+	// remove them.
+	if cfg.MemoryAgent != "" && run.Thread != "" {
+		th, err := p.Threads.Get(run.Tenant, run.Thread)
+		if err != nil && !errors.Is(err, threads.ErrNotFound) {
+			return err
+		}
+		if err == nil && th.Session != nil {
+			learn, err := p.conversationNotesMayLearn(ctx, run)
+			if err != nil {
+				return err
+			}
+			if learn {
+				if err := p.startHook(ctx, run, cfg.MemoryAgent, hookConversation, memory.ConversationOwner(run.Thread),
+					fmt.Sprintf(conversationMemoryPrompt, run.Agent, clip(run.Text, 4000), run.Agent, clip(run.Answer, 4000))); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	// A person's opt-in to remember how they work creates private proposals,
 	// never shared project memory. Review is still required.
 	if cfg.MemoryAgent != "" && run.Actor.User != "" && !run.Actor.Bot && private && remember {
@@ -265,6 +305,43 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 			fmt.Sprintf(memoryPrompt, run.Agent, clip(run.Text, 4000), run.Agent, clip(run.Answer, 4000)), meta)
 	}
 	return nil
+}
+
+// conversationNotesMayLearn reports whether the memory agent may be asked
+// what a turn settled for its session's notes. A session's notes reach every
+// agent answering there, whoever it acts for, so a turn is not taught when
+// it, or a turn before it on its branch, acted with a person's own
+// credential (completionPersonData) or carried anything private
+// (carriesPrivate).
+func (p *Platform) conversationNotesMayLearn(ctx context.Context, run runs.Run) (bool, error) {
+	sensitive, err := p.completionPersonData(ctx, run)
+	if err != nil || sensitive {
+		return false, err
+	}
+	// The same turns completionPersonData reads: the branch, and in a
+	// shared thread every turn before it. One that cannot be read counts.
+	path, known, err := p.turnsBefore(run)
+	if err != nil || !known {
+		return false, err
+	}
+	for _, turn := range path {
+		if p.carriesPrivate(ctx, turn) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// carriesPrivate reports whether a turn carried anything private: what
+// privateTree reads as a person's private context (its own reads with their
+// account, its conversation's mark), what privateRun reads (a person's own
+// skill or notes pinned on it, a context flag, private context), and a
+// person's own sources, as a reviewed summary asks (runNeedsSummary).
+func (p *Platform) carriesPrivate(ctx context.Context, turn runs.Run) bool {
+	if _, private := p.privateTree(turn.Tenant, turn.ID); private {
+		return true
+	}
+	return p.privateRun(turn) || p.RunUsesPersonalSources(ctx, turn)
 }
 
 // mayCarryPersonData reports whether a turn's answer may carry what a
@@ -457,7 +534,7 @@ func (p *Platform) startHook(ctx context.Context, turn runs.Run, agent, hook, ta
 		Actor:  event.Actor{ID: "system:" + hook, Display: "platform " + hook, Bot: true},
 		// The housekeeping run is sent the turn's words, so it is read
 		// where the turn is: in its project and its conversation.
-		Context: hookMeta(hook, target, append([]map[string]string{{metaPlaceProject: turn.Project, metaPlaceThread: turn.Thread}, contextMeta}, extra...)...),
+		Context: hookMeta(hook, target, append([]map[string]string{{metaPlaceProject: turn.Project, metaPlaceThread: turn.Thread, metaHookTurn: turn.ID}, contextMeta}, extra...)...),
 		Text:    prompt,
 	}))
 	return err
@@ -499,11 +576,40 @@ func (p *Platform) fileHook(run runs.Run) error {
 		if title := oneLine(run.Answer, maxTitle); title != "" {
 			return p.Runs.SetTitleChecked(run.Tenant, target, title)
 		}
-	case hookMemory:
+	case hookMemory, hookConversation:
 		kept := 0
 		var proposed []memory.Note
 		_, personal := memory.OwnerPerson(target)
 		_, projectMemory := memory.OwnerProject(target)
+		_, conversation := memory.OwnerConversation(target)
+		if meta[metaHook] == hookConversation && !conversation || meta[metaHook] == hookMemory && conversation {
+			// Each hook writes only where it is for.
+			return nil
+		}
+		if conversation {
+			// A session deleted since the turn keeps nothing: filing would
+			// bring back the tree its deletion removed.
+			thread, _ := memory.OwnerConversation(target)
+			th, err := p.Threads.Get(run.Tenant, thread)
+			if err != nil || th.Session == nil {
+				return nil
+			}
+			// What the turn carried is checked again before anything is
+			// kept: a private result or person data found since it ended
+			// keeps it out of the session's notes.
+			turn, err := p.Runs.Get(run.Tenant, meta[metaHookTurn])
+			if err != nil {
+				return nil
+			}
+			learn, err := p.conversationNotesMayLearn(context.Background(), turn)
+			if err != nil {
+				return err
+			}
+			if !learn || p.RunRequiresReviewedSummary(context.Background(), turn, p.RunPlace(run.Tenant, turn).Project) {
+				p.log.Info("platform: a session's proposed notes were not kept: the turn carried private context", "tenant", run.Tenant, "run", turn.ID)
+				return nil
+			}
+		}
 		cfg, err := p.settings.get(run.Tenant)
 		if err != nil {
 			return err
@@ -514,7 +620,7 @@ func (p *Platform) fileHook(run runs.Run) error {
 			if line == "" || strings.EqualFold(strings.Trim(line, ".-* "), "none") || kept == 3 {
 				continue
 			}
-			if len(line) > memory.MaxChars {
+			if utf8.RuneCountInString(line) > memory.MaxChars {
 				continue
 			}
 			// A proposal waits for a person unless the workspace chose
@@ -538,7 +644,9 @@ func (p *Platform) fileHook(run runs.Run) error {
 				p.log.Info("platform: a proposed memory was not kept", "agent", target, "reason", err)
 			}
 		}
-		if !personal {
+		// A conversation's proposals wait in its Memory, where the people
+		// who read it decide them; the inbox reaches people who may not.
+		if !personal && !conversation {
 			return p.inboxMemoryCompletion(run, target, proposed)
 		}
 	}

@@ -453,3 +453,44 @@ func TestAFilesHistoryIsTheVersionsThatChangedIt(t *testing.T) {
 		}
 	})
 }
+
+// A conversation's tree names one conversation and nothing else, and its key
+// sorts after every other kind, so a tenant's first page of trees holds its
+// agents', people's and projects' before any conversation's.
+func TestAConversationsTreeNamesOneConversation(t *testing.T) {
+	tree := drive.Conversation("s_1")
+	if err := tree.Valid(); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []drive.Tree{
+		{Kind: drive.ConversationKind},
+		{Kind: drive.ConversationKind, Thread: "s_1", Project: "Field"},
+		{Kind: drive.ConversationKind, Thread: "s_1", Agent: "lead"},
+		{Kind: drive.ProjectKind, Project: "Field", Thread: "s_1"},
+		{Kind: drive.AgentKind, Agent: "lead", Thread: "s_1"},
+		{Kind: drive.PersonKind, Person: "ada", Thread: "s_1"},
+	} {
+		if bad.Valid() == nil {
+			t.Errorf("%+v is valid", bad)
+		}
+	}
+	if tree.Mount() != "project/memory/@conversation" {
+		t.Fatalf("mount %q", tree.Mount())
+	}
+	ctx := context.Background()
+	d, _ := drive.Open(state.NewMemory(), blob.NewMemory())
+	for _, tr := range []drive.Tree{drive.Conversation("a"), drive.Project("Zeta"), drive.Person("zed"), drive.Agent("", "zz")} {
+		if _, err := d.Commit(ctx, "acme", drive.System, tr, drive.CommitInput{Base: drive.Head, Changes: []drive.Change{put("a.md", "x")}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trees, _, err := d.Trees(ctx, "acme", "", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tr := range trees {
+		if tr.Kind == drive.ConversationKind {
+			t.Fatalf("a conversation's tree is on the first page: %+v", trees)
+		}
+	}
+}

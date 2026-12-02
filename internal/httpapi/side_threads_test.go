@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/urmzd/humagen/pkg/memory"
 )
 
 // hideSide is the private sweep's fixture with what is hidden in a side
@@ -34,6 +36,12 @@ func hideSide(t *testing.T, f *fixture, owner string) (hidden, string) {
 		t.Fatalf("the side thread is %v", th)
 	}
 	h.run, h.sessionMessage = sessionRun(t, f, ana, h.session)
+	// A note the side thread keeps, so its memory routes have one to hide.
+	note, err := f.p.Memory.Add("acme", memory.ConversationOwner(h.session), "Side note "+marker, memory.Person, memory.Approved, "ana", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.sessionNote = note.ID
 	h.rateDown(t, f, ana)
 	h.hideInThread(t, f, owner)
 	return h, parent

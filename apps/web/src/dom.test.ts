@@ -30,6 +30,7 @@ await loadTests([
   "/src/agent-builder.dom.test.tsx",
   "/src/session-panel.dom.test.tsx",
   "/src/session-context-panel.dom.test.tsx",
+  "/src/session-memory.dom.test.tsx",
   "/src/session-setup.dom.test.tsx",
   "/src/image-settings.dom.test.tsx",
   "/src/github-repositories.dom.test.tsx",

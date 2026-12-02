@@ -5367,6 +5367,18 @@ export const defaultCopy = {
       cost: "Cost",
     },
     contextUsed: (used: string, window: string) => `${used} of ${window} tokens`,
+    /** Memory: what this session keeps for every agent answering in it. */
+    memory: "Memory",
+    memoryEmpty: "Nothing kept yet",
+    memoryPlaceholder: "Add a note",
+    memoryAdd: "Keep",
+    memoryProposed: "Proposed",
+    memoryApprove: "Approve",
+    memoryRemove: "Remove",
+    memoryDiscard: "Discard",
+    memoryFailed: "Memory could not be read.",
+    memorySaveFailed: "That change was not kept. Try again.",
+    memoryCount: (n: number) => `${n} kept`,
     /** Connectors. */
     connectors: "Connectors",
     connected: (n: number) => `${n} connected`,

@@ -61,7 +61,9 @@ const marker = "zqx"
 
 // hidden is what one workspace holds that an outsider must not see.
 type hidden struct {
-	session, sessionMessage                                       string
+	session, sessionMessage string
+	// sessionNote is a note the hidden session keeps for its agents.
+	sessionNote                                                   string
 	setup                                                         string
 	handoff                                                       string
 	notificationID                                                string
@@ -528,6 +530,11 @@ func (h *hidden) seedSession(t *testing.T, f *fixture, owner string) {
 			if run, ok := message["run"].(map[string]any); ok {
 				h.sessionMessage = message["id"].(string)
 				ended(t, f, owner, run["id"].(string))
+				note, err := f.p.Memory.Add("acme", memory.ConversationOwner(h.session), "Session note "+marker, memory.Person, memory.Approved, "canary-memory-owner", time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.sessionNote = note.ID
 				return
 			}
 		}
@@ -770,6 +777,10 @@ func (h hidden) value(path, param string) (string, bool) {
 	case "mid":
 		if prefix("/api/sessions/") {
 			return h.sessionMessage, h.sessionMessage != ""
+		}
+	case "note":
+		if prefix("/api/sessions/") {
+			return h.sessionNote, h.sessionNote != ""
 		}
 	case "n":
 		// The first file attached to the hidden session's message.

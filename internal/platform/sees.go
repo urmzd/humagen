@@ -788,6 +788,11 @@ func (s *Seer) MemoryOwner(owner string) bool {
 	if project, ok := memory.OwnerProject(owner); ok {
 		return s.Project(project)
 	}
+	if thread, ok := memory.OwnerConversation(owner); ok {
+		// A conversation's notes are read by whoever reads the conversation.
+		th, err := s.record(thread)
+		return thread != "" && err == nil && s.Place(Place{Project: th.Project, Thread: thread})
+	}
 	return s.Agent(owner)
 }
 

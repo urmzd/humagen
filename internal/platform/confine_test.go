@@ -114,11 +114,19 @@ func TestAPrivateThreadsHousekeepingStaysInIt(t *testing.T) {
 		return counted > 0 && counted == listed
 	})
 
-	// The private thread sent nothing to be remembered.
+	// The private thread sent nothing to be remembered anywhere but in
+	// itself: the one housekeeping run its words reach proposes the
+	// conversation's own notes, and is read only where the thread is.
 	time.Sleep(100 * time.Millisecond)
 	for _, r := range p.Runs.List(tenant, 50) {
-		if r.Origin == runs.OriginSystem && strings.Contains(r.Text, "secret launch") {
+		if r.Origin != runs.OriginSystem || !strings.Contains(r.Text, "secret launch") {
+			continue
+		}
+		if r.Actor.ID != "system:conversation-memory" {
 			t.Fatalf("a private thread's words went to housekeeping: %+v", r)
+		}
+		if p.Seer(outsider).Run(r) || !p.Seer(operator).Run(r) {
+			t.Fatalf("the conversation's memory run is read where its thread is not")
 		}
 	}
 	for _, owner := range []string{"lead", "project:Field"} {

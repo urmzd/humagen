@@ -86,6 +86,13 @@ func exerciseSessionContract(t *testing.T, c *contract) map[string]string {
 	c.call(token, "GET", "/api/sessions/{id}/messages/{mid}/attachments/{n}", attached+"1", "", 404)
 	c.call(token, "GET", "/api/sessions/{id}/messages/{mid}/attachments/{n}", attached+"x", "", 400)
 	c.call(token, "PATCH", "/api/alerts/{id}", "/api/alerts/"+alert.str("id"), `{"state":"resolved"}`, 200)
+	// The session's own memory: kept, read, approved and removed.
+	kept := c.call(token, "POST", "/api/sessions/{id}/memory", path+"/memory", `{"text":"The service runs in two regions.","kind":"fact"}`, 201)
+	c.call(token, "POST", "/api/sessions/{id}/memory", path+"/memory", `{"text":""}`, 400)
+	c.call(token, "GET", "/api/sessions/{id}/memory", path+"/memory", "", 200)
+	c.call(token, "POST", "/api/sessions/{id}/memory/approve", path+"/memory/approve", fmt.Sprintf(`{"ids":[%q]}`, kept.str("id")), 200)
+	c.call(token, "DELETE", "/api/sessions/{id}/memory/{note}", path+"/memory/"+kept.str("id"), "", 204)
+	c.call(token, "DELETE", "/api/sessions/{id}/memory/{note}", path+"/memory/"+kept.str("id"), "", 404)
 	c.call(token, "POST", "/api/sessions/{id}/stop", path+"/stop", `{"children":true}`, 204)
 	exerciseMessagesContract(t, c, token, f.person(t, "session-contract", "cy", "Cy", "humagen-operators"))
 	// Streaming bodies have their own reconnect test. Validate the first real

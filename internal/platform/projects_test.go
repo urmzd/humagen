@@ -701,6 +701,15 @@ func TestContextLayersInOrderAndWithinBudget(t *testing.T) {
 			t.Fatalf("layer exceeds its cap: %+v", l)
 		}
 	}
+	// The turn fences its notes off with a line before and after them; the
+	// preview lists the layers alone.
+	var unfenced []string
+	for _, part := range strings.Split(text, "\n\n") {
+		if !strings.HasPrefix(part, "Notes kept in memory follow") && part != "End of the notes kept in memory." {
+			unfenced = append(unfenced, part)
+		}
+	}
+	text = strings.Join(unfenced, "\n\n")
 	if composed := strings.Join(rendered, "\n\n"); !strings.HasPrefix(text, composed) {
 		t.Fatalf("preview and real turn differ:\n%s\n---\n%s", composed, text)
 	}
