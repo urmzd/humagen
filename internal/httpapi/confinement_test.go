@@ -454,6 +454,15 @@ func hidePrivate(t *testing.T, f *fixture, owner string) hidden {
 	ended(t, f, ana, h.run)
 	h.rateDown(t, f, ana)
 	h.seedSession(t, f, ana)
+	h.hideInThread(t, f, owner)
+	return h
+}
+
+// hideInThread fills the hidden conversation with what lives in it: a
+// handoff, an assignment, a published file, a scratchpad, and the alert its
+// run raised with the inbox message about that.
+func (h *hidden) hideInThread(t *testing.T, f *fixture, owner string) {
+	t.Helper()
 	h.handoff = "private-handoff-" + marker
 	if _, err := f.p.Operations.SetHandoff("acme", operations.Handoff{ID: h.handoff, From: h.agent, To: h.agent, Project: h.project, Thread: h.thread, Owner: "00u-ana", Goal: "Contract " + marker, DoneWhen: "Review " + marker, State: operations.Result, RunID: h.run, Chain: []string{"root", h.agent}, Inputs: []operations.Input{}}, 0, time.Now()); err != nil {
 		t.Fatal(err)
@@ -499,7 +508,6 @@ func hidePrivate(t *testing.T, f *fixture, owner string) hidden {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	return h
 }
 
 // Seed a real canonical session and completed answer, so the session routes

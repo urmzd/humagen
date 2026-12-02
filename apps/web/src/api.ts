@@ -2211,6 +2211,7 @@ export interface Thread {
     by: string;
     at: string;
     sources?: string[];
+    cut?: number;
     context: {
       kind: "person" | "agent" | "system";
       by: string;
@@ -2238,6 +2239,7 @@ export interface Thread {
     source_alert?: string;
     image?: string;
     repos?: string[];
+    side?: boolean;
   };
   version: number;
   created_by: string;

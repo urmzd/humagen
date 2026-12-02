@@ -220,6 +220,32 @@ type SessionIdentity struct {
 	// deployment's own) and the repositories it works on.
 	Image string   `json:"image,omitempty"`
 	Repos []string `json:"repos,omitempty"`
+	// Side marks a private side thread: one person's conversation with one
+	// agent, opened from a session they read (Parent) and seeded with what
+	// it held then. It is its starter's alone for as long as it exists: it
+	// is never shared and no other person takes part in it (sideHeld).
+	Side bool `json:"side,omitempty"`
+}
+
+// Side reports whether a conversation is a private side thread.
+func Side(t Thread) bool { return t.Session != nil && t.Session.Side }
+
+// sideHeld refuses a side thread that is no longer its starter's alone: one
+// that is shared, has no starter, sits under no session, or has another
+// person taking part.
+func (t Thread) sideHeld() error {
+	if !Side(t) {
+		return nil
+	}
+	if t.Visibility != Private || strings.TrimSpace(t.CreatedBy) == "" || !SessionParent(t.Session.Parent) {
+		return fmt.Errorf("%w: a side thread is its starter's alone, under the session it was opened from", ErrInvalid)
+	}
+	for _, p := range t.Participants {
+		if p.Kind == Person && p.Name != t.CreatedBy {
+			return fmt.Errorf("%w: a side thread is its starter's alone; no one else takes part in it", ErrInvalid)
+		}
+	}
+	return nil
 }
 
 // Bounds on a session's chosen image and repositories.
@@ -757,6 +783,9 @@ func (t Thread) validate() error {
 	case t.CreatedBy != "" && strings.TrimSpace(t.CreatedBy) == "":
 		return fmt.Errorf("%w: a thread is started by someone", ErrInvalid)
 	}
+	if err := t.sideHeld(); err != nil {
+		return err
+	}
 	if err := t.Fork.validate(t.ID); err != nil {
 		return err
 	}
@@ -868,7 +897,7 @@ func (m Message) validate() error {
 // same reports whether two identities are equal.
 func (s *SessionIdentity) same(o SessionIdentity) bool {
 	return s.Agent == o.Agent && s.Parent == o.Parent && s.Label == o.Label && s.SourceAlert == o.SourceAlert &&
-		s.Image == o.Image && slices.Equal(s.Repos, o.Repos)
+		s.Image == o.Image && slices.Equal(s.Repos, o.Repos) && s.Side == o.Side
 }
 
 // Listener is the person an addressed thread listens to, and their mention

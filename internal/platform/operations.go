@@ -328,6 +328,10 @@ func (t *operationTool) Approval(c saigetypes.ToolCallPart) (native.ApprovalRequ
 	q, needed := t.ownApproval(c)
 	if t.leavesTheRun() {
 		if person, private := t.p.privateTree(t.req.Tenant, t.req.RunID); private {
+			if person == nobody {
+				// No one may let it out: check refuses the call.
+				return native.ApprovalRequest{}, false
+			}
 			if needed && slices.Equal(q.Approvers, []string{person}) {
 				// The tool's own approval is the person's already (their
 				// plugin's write).
@@ -422,7 +426,11 @@ func (t *operationTool) check(ctx context.Context) error {
 				}
 			}
 			if !approved {
-				return fmt.Errorf("%w: %s", operations.ErrDenied, privateRefusal(t.p.NameOf(t.req.Tenant, person)))
+				name := person
+				if person != nobody {
+					name = t.p.NameOf(t.req.Tenant, person)
+				}
+				return fmt.Errorf("%w: %s", operations.ErrDenied, privateRefusal(name))
 			}
 		}
 	}

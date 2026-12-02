@@ -135,6 +135,18 @@ parent.
   one that does not exist, left out of the view, and kept when the caller
   rewrites the selection, while it still fits beside theirs and can answer
   there (otherwise their selection wins, and no refusal names it).
+- A person who reads and posts in a session may open a **side thread** from
+  it (`POST /api/sessions/{id}/side`): their own private conversation with
+  one agent, the session's unless they name another, which starts with the
+  session's history so far as passive context. It is theirs alone for as
+  long as it exists: it is never shared, nobody else is invited or told
+  (a tag of a person, an expert, a role or another agent there is refused),
+  and it opens no sessions of its own. It is read only while its starter
+  still reads the session it came from, and the session shows its other
+  readers nothing of it: no message, child, link, usage or notification.
+  What its starter wants the others to know they post back, as their own
+  message ("From a side thread with helper:"), which names nothing the
+  others cannot open.
 - A turn is either a **human message** (a person posted; no run) or an
   **agent's run** answering a message. A person posts only as themselves; no
   route lets anyone post as an agent, and agent turns exist only as runs.

@@ -8,6 +8,7 @@ import { href } from "./route.ts";
 import { AgentMark, button, field, Label, Problem, primary } from "./ui.tsx";
 
 const words = defaultCopy.forking;
+const sided = defaultCopy.sideThread;
 const imported = defaultCopy.continueImport;
 
 /** Saved branch creation. The host owns navigation to the resulting thread. */
@@ -218,7 +219,7 @@ function ContextTurns({ turns }: { turns: ContextTurn[] }) {
             {turn.at && <time dateTime={turn.at}>{new Date(turn.at).toLocaleString()}</time>}
             {turn.cut && <span>{imported.turnCut}</span>}
           </div>
-          <p className="mt-2 whitespace-pre-wrap break-words text-aui-sm">{turn.text}</p>
+          <p className="mt-2 whitespace-pre-wrap break-words pr-1 text-aui-sm">{turn.text}</p>
         </li>
       ))}
     </ol>
@@ -227,19 +228,22 @@ function ContextTurns({ turns }: { turns: ContextTurn[] }) {
 
 export function ForkContext({ thread }: { thread: Thread }) {
   if (!thread.fork) return null;
+  const side = !!thread.session?.side;
+  const cut = thread.fork.cut ?? 0;
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <h3 className="text-aui-sm font-medium">
-        {thread.read_only ? words.archive : words.context}
+        {side ? sided.only : thread.read_only ? words.archive : words.context}
       </h3>
       <a
-        className="text-aui-sm text-aui-accent underline"
+        className="inline-flex min-h-9 items-center self-start text-aui-sm text-aui-accent underline pointer-coarse:min-h-11"
         href={href({ page: "conversation", id: thread.fork.source_thread })}
       >
-        {words.parent}
+        {side ? sided.from : words.parent}
       </a>
       <p className="text-aui-xs text-aui-muted">
-        Saved context through the selected message. Replies continue here.
+        {side ? sided.seeded : "Saved context through the selected message. Replies continue here."}
+        {side && cut > 0 && ` ${sided.cut(cut)}`}
       </p>
       <ContextTurns
         turns={thread.fork.context.map((turn, index) => ({
@@ -390,10 +394,11 @@ export function BringBackResult({
   onPosted: () => void;
 }) {
   const [text, setText] = useState(initial);
+  const side = !!thread.session?.side;
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   return (
-    <Inspector open={open} title={words.bringBack} onClose={onClose}>
+    <Inspector open={open} title={side ? sided.postBack : words.bringBack} onClose={onClose}>
       <form
         className="flex min-w-0 flex-col gap-4"
         onSubmit={(event) => {
@@ -409,7 +414,7 @@ export function BringBackResult({
             .finally(() => setSaving(false));
         }}
       >
-        <p className="text-aui-sm text-aui-muted">{words.bringHint}</p>
+        <p className="text-aui-sm text-aui-muted">{side ? sided.postHint : words.bringHint}</p>
         <Label text={words.result}>
           <textarea
             className={`${field} min-h-64`}
@@ -420,7 +425,7 @@ export function BringBackResult({
         </Label>
         <Problem message={problem} />
         <button type="submit" className={primary} disabled={saving || !text.trim()}>
-          {words.bringBack}
+          {side ? sided.postBack : words.bringBack}
         </button>
       </form>
     </Inspector>
