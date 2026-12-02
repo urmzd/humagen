@@ -42,6 +42,9 @@ test("the landing starts with every cube in its place, in front of the page, in 
   // The cubes go and the flat mark comes at one moment: the landing's end.
   assert.match(css, new RegExp(`mark-intro-gone 1ms linear ${markIntroLandingRest}ms forwards`));
   assert.match(css, new RegExp(`mark-intro-there 1ms linear ${markIntroLandingRest}ms backwards`));
+  // Hidden from the first moment of going, so a browser that stops the 1ms
+  // a hair short of its end does not leave the cubes drawn round the mark.
+  assert.match(css, /@keyframes mark-intro-gone \{ from, to \{ visibility: hidden; \} \}/);
 });
 
 test("the landing moves nothing for someone who asked for less motion, and is far lighter", () => {

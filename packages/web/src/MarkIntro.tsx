@@ -241,10 +241,18 @@ ${cubes
 }
 ${act(from, key)}
 @keyframes mark-intro-blink { 50% { scale: 1 0.1; } }
-${whole ? "@keyframes mark-intro-focus { from { filter: blur(12px); } to { filter: blur(0); } }\n" : ""}@keyframes mark-intro-gone { to { visibility: hidden; } }
+${whole ? "@keyframes mark-intro-focus { from { filter: blur(12px); } to { filter: blur(0); } }\n" : ""}@keyframes mark-intro-gone { from, to { visibility: hidden; } }
 @keyframes mark-intro-there { from { visibility: hidden; } }
 `;
 }
+
+/*
+ * The cubes go hidden from the first moment of mark-intro-gone, not only at
+ * its end: a browser may stop a 1ms animation a hair short of its end (the
+ * landing's 1220ms delay ends at 1220.9999999999998 in Chrome), and between
+ * visible and hidden it keeps visible until the very end, so the cubes would
+ * stay drawn round the flat mark's edges.
+ */
 
 /** A stylesheet is made when it is first asked for, and once. */
 const sheets = new Map<number, string>();
