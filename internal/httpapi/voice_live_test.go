@@ -374,6 +374,12 @@ func TestLiveVoiceOpensOnlyFromTheConsolesAddress(t *testing.T) {
 		{"", "http://a.example:1", "a.example:1", true},
 		{"", "http://evil.example", "a.example:1", false},
 		{"https://humagen.example", "", "humagen.example", true},
+		// A scheme's default port is the same address, written or not.
+		{"https://humagen.example:443", "https://humagen.example", "humagen.example", true},
+		{"https://humagen.example", "https://humagen.example:443", "humagen.example", true},
+		{"http://humagen.example:80", "http://humagen.example", "humagen.example", true},
+		{"https://humagen.example:8443", "https://humagen.example", "humagen.example", false},
+		{"http://humagen.example:443", "https://humagen.example", "humagen.example", false},
 	} {
 		r := httptest.NewRequest("GET", "http://"+c.host+"/api/sessions/s/voice/live", nil)
 		if c.origin != "" {

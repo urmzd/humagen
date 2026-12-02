@@ -151,10 +151,25 @@ func liveOrigin(r *http.Request, public string) bool {
 	if err != nil || p.Host == "" {
 		return false
 	}
-	if strings.EqualFold(o.Scheme, p.Scheme) && strings.EqualFold(o.Host, p.Host) {
+	if strings.EqualFold(o.Scheme, p.Scheme) && strings.EqualFold(hostPort(o), hostPort(p)) {
 		return true
 	}
 	return loopback(p.Hostname()) && loopback(o.Hostname())
+}
+
+// hostPort is an address's host and port, the scheme's default port written
+// out, so https://h.example and https://h.example:443 are one address.
+func hostPort(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		switch strings.ToLower(u.Scheme) {
+		case "https", "wss":
+			port = "443"
+		case "http", "ws":
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
 }
 
 func loopback(host string) bool {
