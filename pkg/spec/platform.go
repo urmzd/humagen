@@ -58,6 +58,11 @@ type Workspace struct {
 	// TriageAgent labels each alert as it opens, as a suggestion only. Left
 	// out, the console decides; empty, the rules label alerts alone.
 	TriageAgent *string `json:"triage_agent,omitempty"`
+	// Router is the model that asks the workspace's agents whether to take
+	// a message that names none, and reads follow-ups. Set here, it is
+	// applied at every start, as title_agent is. Left out, it is the
+	// console's, which starts off.
+	Router *Router `json:"router,omitempty"`
 	// Instructions are the workspace's own, the root project's: sent first
 	// to every agent answering anywhere in it. Set here, the console cannot
 	// change them.
@@ -200,6 +205,15 @@ type Agents struct {
 	// Default answers a message that tags no agent, here and below: an
 	// agent available here, or "*" to let every agent decide. Left out, it inherits.
 	Default string `json:"default,omitempty"`
+}
+
+// Router is the workspace's router: off, or on a provider the deployment
+// declares or the workspace set up, and one of its models. Its key is the
+// provider's, never set here.
+type Router struct {
+	Enabled  bool   `json:"enabled,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
 }
 
 // History is how much of a conversation the next turn sees.
@@ -836,6 +850,14 @@ func (p Platform) check(kinds Kinds) error {
 	sp := p.Spec
 	if h := sp.Workspace.History; h != nil && h.Mode != "" && h.Mode != "recent" && h.Mode != "none" {
 		return fmt.Errorf("%s: workspace.history.mode is recent or none", where)
+	}
+	if r := sp.Workspace.Router; r != nil && r.Enabled {
+		switch {
+		case strings.TrimSpace(r.Provider) == "" || strings.TrimSpace(r.Model) == "":
+			return fmt.Errorf("%s: workspace.router needs a provider and a model when it is enabled", where)
+		case r.Provider == "policy":
+			return fmt.Errorf("%s: workspace.router runs on one model, not a model policy", where)
+		}
 	}
 	if _, err := ParseRetention(sp.Workspace.InboxRetention); err != nil {
 		return fmt.Errorf("%s: workspace.inbox_retention: %w", where, err)

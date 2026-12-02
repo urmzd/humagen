@@ -266,91 +266,132 @@ func shift(was, now bool) int {
 // the buckets, the reader's own counts, and with a time the messages
 // snoozed for everyone and the reader's own snoozes.
 func (x *tx) count(f filter) (Counts, error) {
-	var c Counts
+	by, err := x.countBy(f, nil)
+	return by[""], err
+}
+
+// countBy is count with what it adds up kept apart by group: each set of
+// messages alike is asked of once, and counted under the group its
+// representative is in. A nil group counts everything under "". The
+// statements it makes are those of one count, however many groups there are.
+func (x *tx) countBy(f filter, group func(*Message) string) (map[string]Counts, error) {
+	by := map[string]*Counts{}
+	in := func(m *Message) *Counts {
+		g := ""
+		if group != nil {
+			g = group(m)
+		}
+		if by[g] == nil {
+			by[g] = &Counts{}
+		}
+		return by[g]
+	}
+	done := func() map[string]Counts {
+		out := make(map[string]Counts, len(by))
+		for g, c := range by {
+			out[g] = *c
+		}
+		return out
+	}
 	items, err := x.list("b:", maxBuckets)
 	if err != nil {
-		return c, err
+		return nil, err
 	}
 	buckets := make(map[string]*bucketRec, len(items))
-	admitted := make(map[string]bool, len(items))
+	// admitted holds, for each bucket the reader is shown, the counts of
+	// the group it is in.
+	admitted := make(map[string]*Counts, len(items))
 	for _, it := range items {
 		var b bucketRec
 		if err := unmarshal(it, &b); err != nil {
-			return c, err
+			return nil, err
 		}
 		buckets[it.key[len("b:"):]] = &b
 	}
 	outs, err := x.list(outPrefix(f.Reader), maxBuckets)
 	if err != nil {
-		return c, err
+		return nil, err
 	}
 	out := make(map[string]int, len(outs))
 	for _, it := range outs {
 		var o outRec
 		if err := unmarshal(it, &o); err != nil {
-			return c, err
+			return nil, err
 		}
 		out[it.key[len(outPrefix(f.Reader)):]] = o.N
 	}
 	asides, err := x.list(asidePrefix(f.Reader), maxBuckets)
 	if err != nil {
-		return c, err
+		return nil, err
 	}
 	aside := make(map[string]int, len(asides))
 	for _, it := range asides {
 		var o outRec
 		if err := unmarshal(it, &o); err != nil {
-			return c, err
+			return nil, err
 		}
 		aside[it.key[len(asidePrefix(f.Reader)):]] = o.N
 	}
+	if f.About != nil {
+		about := make([]Source, 0, len(buckets))
+		for _, b := range buckets {
+			about = append(about, b.Rep.message("").Source)
+		}
+		f.About(about)
+	}
 	for h, b := range buckets {
 		rep := b.Rep.message("")
-		if admitted[h] = f.admits(rep); !admitted[h] {
+		if !f.admits(rep) {
 			continue
 		}
+		c := in(rep)
+		admitted[h] = c
 		unread := max(b.Open-out[h], 0)
-		in := max(b.Open-aside[h], 0)
-		c.Inbox += in
+		shown := max(b.Open-aside[h], 0)
+		c.Inbox += shown
 		if rep.Broadcast {
 			c.Updates += unread
 			continue
 		}
-		c.Open += in
+		c.Open += shown
 		c.Unread += unread
 	}
-	if c.Hidden, err = x.countHidden(f); err != nil {
-		return c, err
+	if err := x.countHidden(f, in); err != nil {
+		return nil, err
 	}
 	if f.Now.IsZero() {
-		return c, nil
+		return done(), nil
 	}
 	sleeping, err := x.list("z:", maxSnoozed)
 	if err != nil {
-		return c, err
+		return nil, err
 	}
-	asked := map[string]bool{}
+	// asked holds, for each set of snoozed messages alike, the counts of
+	// its group, nil when the reader is not shown it.
+	asked := map[string]*Counts{}
 	for _, it := range sleeping {
 		var z sleepRec
 		if err := unmarshal(it, &z); err != nil {
-			return c, err
+			return nil, err
 		}
 		if f.Now.Before(z.Until) {
 			continue
 		}
 		h := hash(z.Sig)
-		ok, seen := asked[h]
+		c, seen := asked[h]
 		if !seen {
-			ok = f.admits(z.Rep.message(""))
-			asked[h] = ok
+			if rep := z.Rep.message(""); f.admits(rep) {
+				c = in(rep)
+			}
+			asked[h] = c
 		}
-		if !ok {
+		if c == nil {
 			continue
 		}
 		id := idOfKey(it.key)
 		k, err := x.markOf(id, f.Reader)
 		if err != nil {
-			return c, err
+			return nil, err
 		}
 		if isAside(k) {
 			continue
@@ -363,23 +404,24 @@ func (x *tx) count(f filter) (Counts, error) {
 	}
 	mine, err := x.list(ownSnoozePrefix(f.Reader), maxBuckets)
 	if err != nil {
-		return c, err
+		return nil, err
 	}
 	for _, it := range mine {
 		var y ownSnooze
 		if err := unmarshal(it, &y); err != nil {
-			return c, err
+			return nil, err
 		}
 		if f.Now.Before(y.Until) {
 			continue
 		}
 		h := hash(y.Sig)
-		if buckets[h] == nil || !admitted[h] {
+		c := admitted[h]
+		if buckets[h] == nil || c == nil {
 			continue
 		}
 		k, err := x.markOf(idOfKey(it.key), f.Reader)
 		if err != nil {
-			return c, err
+			return nil, err
 		}
 		if k.Deleted {
 			continue
@@ -389,15 +431,15 @@ func (x *tx) count(f filter) (Counts, error) {
 			c.Updates++
 		}
 	}
-	return c, nil
+	return done(), nil
 }
 
 // countHidden adds up a reader's Hidden view from their "h:" records, at
-// most MaxHiddenCount, asking who may read each set alike once. A snooze
-// that has run out is in their Inbox again, not here.
-func (x *tx) countHidden(f filter) (int, error) {
-	n := 0
-	asked := map[string]bool{}
+// most MaxHiddenCount, asking who may read each set alike once, into the
+// counts in gives for each set's representative. A snooze that has run out
+// is in their Inbox again, not here.
+func (x *tx) countHidden(f filter, in func(*Message) *Counts) error {
+	asked := map[string]*Counts{}
 	_, err := scan(x.st, x.tenant, hiddenPrefix(f.Reader), "", false, MaxHiddenCount, func(r state.Record) (bool, error) {
 		var h hiddenRec
 		if err := json.Unmarshal(r.Value, &h); err != nil {
@@ -407,17 +449,19 @@ func (x *tx) countHidden(f filter) (int, error) {
 			return true, nil
 		}
 		sig := hash(h.Sig)
-		ok, seen := asked[sig]
+		c, seen := asked[sig]
 		if !seen {
-			ok = f.admits(h.Rep.message(""))
-			asked[sig] = ok
+			if rep := h.Rep.message(""); f.admits(rep) {
+				c = in(rep)
+			}
+			asked[sig] = c
 		}
-		if ok {
-			n++
+		if c != nil {
+			c.Hidden++
 		}
 		return true, nil
 	})
-	return n, err
+	return err
 }
 
 // scopeParts retains only the independent configuration scopes needed by read

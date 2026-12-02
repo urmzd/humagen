@@ -359,6 +359,7 @@ test("settings no longer edit projects: the workspace section links to Projects 
     memory_agent: "",
     triage_agent: "",
     memory_auto_approve: false,
+    router: { enabled: false, provider: "", model: "" },
   };
   const out = html(
     <Settings

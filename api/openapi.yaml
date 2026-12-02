@@ -3752,12 +3752,15 @@ paths:
       tags: [agents]
       summary: Preview which agents would take a message on their own
       description: |
-        Each agent available in the project that takes untagged messages
-        (its spec is not `tagged_only`) is asked, all at once, whether it
-        should be involved. Each that says yes would answer, side by side.
-        When none does, a message still lands, on the entry agent or the
-        best match (see createRun). Nothing is started.
-        Agents the caller may not read are left out.
+        The agents available in the project that take untagged messages
+        (their spec is not `tagged_only`) are searched, and the best few
+        search finds are asked, all at once, through the workspace's router,
+        whether they should be involved. Each that says yes would answer,
+        side by side. When none does, a message still lands, on the entry
+        agent or the best match (see createRun). Nothing is started.
+        Asking spends, so only a caller who also holds `runs:write` has the
+        router asked; anyone else gets what search found, with nothing
+        asked. Agents the caller may not read are left out.
       x-permission: agents:read
       parameters:
         - {name: q, in: query, required: true, description: The message., schema: {type: string}}
@@ -5217,6 +5220,31 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/ServerError"}
 
+  /api/vitals:
+    post:
+      operationId: reportVitals
+      tags: [observe]
+      summary: Report what a browser measured of one console page
+      description: |
+        The console sends one report for each page a tab showed: when a
+        change of screen begins, when the tab is hidden, and once a minute while a
+        page stays on view. The server keeps it as counts and histograms by
+        page name (docs/reference/metrics.md), with no person and no tenant
+        in them. A value past its bound is cut to the bound. A server with
+        no metrics takes the report and keeps nothing.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Vitals"}
+      responses:
+        "204":
+          description: The report was taken.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
   /api/deletions:
     get:
       operationId: listDeletions
@@ -5642,6 +5670,36 @@ paths:
         "500": {$ref: "#/components/responses/ServerError"}
         '409':
           $ref: '#/components/responses/Conflict'
+
+  /api/settings/router:
+    put:
+      operationId: updateRouter
+      tags: [settings]
+      summary: Replace the workspace's router
+      description: |
+        Turns the router on or off, or changes its provider or model. On, it
+        needs a model and a provider the deployment declares or the
+        workspace set up and left on (400 otherwise). It takes
+        `clients:write`, as managing model providers does: the router
+        spends on their keys.
+      x-permission: clients:write
+      x-idempotent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RouterSettings"}
+      responses:
+        "200":
+          description: The router as saved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RouterSettings"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
 
   /api/schedules:
     get:
@@ -14742,6 +14800,63 @@ components:
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
 
+    Vitals:
+      description: |
+        What one browser tab measured on one console page since it last
+        reported. Times are milliseconds, as the browser gives them.
+      type: object
+      additionalProperties: false
+      required: [page]
+      properties:
+        page:
+          description: The console page measured, by its route's name (`sessions`, `conversation`), never by its address.
+          type: string
+          pattern: "^[a-z][a-z-]{0,31}$"
+        ttfb_ms:
+          description: The document's first byte, from the start of the load. Sent once, for the page the tab opened on.
+          type: number
+          minimum: 0
+        lcp_ms:
+          description: The largest contentful paint, from the start of the load. Sent once, for the page the tab opened on.
+          type: number
+          minimum: 0
+        cls:
+          description: The layout shift summed while the page was on view. It has no unit.
+          type: number
+          minimum: 0
+        screen_change_ms:
+          description: How long the change of screen that led to this page held the screen before, from the press to this page's first frame.
+          type: number
+          minimum: 0
+        interactions:
+          description: How many presses, clicks and keys the page took.
+          type: integer
+          minimum: 0
+        slow_interactions_ms:
+          description: How long each press, click or key of 40 ms or more took to its next frame, slowest first.
+          type: array
+          maxItems: 50
+          items: {type: number, minimum: 0}
+        long_tasks:
+          description: How many tasks held the main thread for 50 ms or more.
+          type: integer
+          minimum: 0
+        long_task_ms:
+          description: The sum of those tasks.
+          type: number
+          minimum: 0
+        api_requests:
+          description: How many API requests the page made.
+          type: integer
+          minimum: 0
+        api_ms:
+          description: Their time to the first byte as the browser saw it, summed.
+          type: number
+          minimum: 0
+        api_server_ms:
+          description: The server's part of `api_ms`, from each response's `Server-Timing` header. The rest is the network.
+          type: number
+          minimum: 0
     Marks:
       description: |
         What the caller marked on the conversations they read. Archived
@@ -17247,6 +17362,7 @@ components:
         - workspace_name
         - model_policies
         - model_providers
+        - router
       properties:
         history:
           description: Whether an agent is sent the conversation so far.
@@ -17300,6 +17416,33 @@ components:
           $ref: "#/components/schemas/EvaluationLimits"
         prompts:
           $ref: "#/components/schemas/PromptLayers"
+        router:
+          $ref: "#/components/schemas/RouterSettings"
+    RouterSettings:
+      description: |
+        The model that asks the workspace's agents whether to take a message
+        that names none, and reads what a message posted while agents work
+        does to that work. Off by default: then no agent takes a message on
+        its own and every follow-up queues. On, it runs on a provider the
+        deployment declares or the workspace set up and left on, with that
+        provider's key, which is never part of the settings. Each question
+        is one short, low-effort call about one of the best few agents
+        search finds, counted in usage and held to the spend and token
+        limits. Always returned. A settings write keeps it as it is; it
+        changes through `PUT /api/settings/router`, which takes
+        `clients:write`.
+      type: object
+      required: [enabled, provider, model]
+      properties:
+        enabled: {type: boolean}
+        provider:
+          description: A provider from `GET /api/model-providers`. Required when enabled.
+          type: string
+          maxLength: 200
+        model:
+          description: One of the provider's models, such as a small, fast one. Required when enabled.
+          type: string
+          maxLength: 200
     Accent:
       description: The caller's interaction accent. Existing saved choices remain supported. workspace is the workspace's branded accent, red when its branding sets none.
       type: string

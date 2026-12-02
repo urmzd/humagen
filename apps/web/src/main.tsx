@@ -53,6 +53,8 @@ async function start() {
       <UpdatePrompt updates={updates} />
     </StrictMode>,
   );
+  // What this tab measures of itself, told to the server (vitals.ts).
+  void import("./vitals.ts").then((m) => m.startVitals());
 }
 
 void start();

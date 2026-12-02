@@ -135,6 +135,10 @@ type Seer struct {
 	// runs holds where each run a snapshot has read lives, found or not
 	// (ReadRuns).
 	runs map[string]runPlace
+	// runRecords holds each run record a snapshot has read from the index
+	// (run). A run the index does not hold yet is not kept: it is asked of
+	// again, since one being admitted is indexed a moment later.
+	runRecords map[string]runs.Run
 	// held, when set, keeps back the records of reads made by exception
 	// until what they granted is disclosed (Holding).
 	held *heldReads
@@ -174,6 +178,7 @@ type threadRead struct {
 func (s *Seer) Snapshot() *Seer {
 	if s.records == nil {
 		s.records = map[string]threadRead{}
+		s.runRecords = map[string]runs.Run{}
 	}
 	return s
 }
@@ -286,9 +291,13 @@ func (s *Seer) ReadRuns(ids ...string) {
 	if s.runs == nil {
 		s.runs = map[string]runPlace{}
 	}
+	// A count asks about every set of open messages at once, so the ids
+	// are told apart by a map, not by a search of those already wanted.
 	want := make([]string, 0, len(ids))
+	asked := make(map[string]bool, len(ids))
 	for _, id := range ids {
-		if _, held := s.runs[id]; !held && id != "" && !slices.Contains(want, id) {
+		if _, held := s.runs[id]; !held && id != "" && !asked[id] {
+			asked[id] = true
 			want = append(want, id)
 		}
 	}
@@ -303,9 +312,28 @@ func (s *Seer) ReadRuns(ids ...string) {
 	for id, r := range found {
 		at := placeOfRun(r)
 		s.runs[id] = runPlace{at: at, ok: true}
+		s.runRecords[id] = r
 		threads = append(threads, at.Thread)
 	}
 	s.Read(threads...)
+}
+
+// readSources gives a snapshot what a batch of inbox messages is about: the
+// runs they name, read together, and the threads those runs and the
+// messages themselves are in, read together (inbox.Query.About). It does
+// nothing on a seer that is not a snapshot.
+func (s *Seer) readSources(sources []inbox.Source) {
+	if s.records == nil {
+		return
+	}
+	runIDs := make([]string, 0, len(sources))
+	threadIDs := make([]string, 0, len(sources))
+	for _, source := range sources {
+		runIDs = append(runIDs, source.Run)
+		threadIDs = append(threadIDs, source.Thread)
+	}
+	s.ReadRuns(runIDs...)
+	s.Read(threadIDs...)
 }
 
 // placeOfRunID is Platform.placeOfRunID, from what a snapshot has read.
@@ -340,8 +368,10 @@ func (s *Seer) Read(ids ...string) {
 		return
 	}
 	want := make([]string, 0, len(ids))
+	asked := make(map[string]bool, len(ids))
 	for _, id := range ids {
-		if _, held := s.records[id]; !held && id != "" && !slices.Contains(want, id) {
+		if _, held := s.records[id]; !held && id != "" && !asked[id] {
+			asked[id] = true
 			want = append(want, id)
 		}
 	}
@@ -371,6 +401,31 @@ func (s *Seer) record(id string) (threads.Thread, error) {
 	th, err := s.p.Threads.Get(s.who.Tenant, id)
 	s.records[id] = threadRead{th: th, err: err}
 	return th, err
+}
+
+// run is a run's record from the index: read once by a snapshot, else read
+// now.
+func (s *Seer) run(id string) (runs.Run, error) {
+	if r, held := s.runRecords[id]; held {
+		return r, nil
+	}
+	r, err := s.p.Runs.Get(s.who.Tenant, id)
+	if err == nil && s.runRecords != nil {
+		s.runRecords[id] = r
+	}
+	return r, err
+}
+
+// inboxProject is Platform.inboxProject, from the seer's reads: the project
+// an inbox message's subject is in now.
+func (s *Seer) inboxProject(source inbox.Source) string {
+	at := Place{Project: source.Project, Thread: source.Thread}
+	if at.Thread == "" && source.Run != "" {
+		if run, err := s.run(source.Run); err == nil {
+			at = placeOfRun(run)
+		}
+	}
+	return s.current(at).Project
 }
 
 // threadGone reports whether a conversation was deleted: no one sees it, or
@@ -642,23 +697,17 @@ func (s *Seer) Message(m inbox.Message) bool {
 			return false
 		}
 		if part.Question != nil && m.Source.Run != "" {
-			if run, err := s.p.Runs.Get(s.who.Tenant, m.Source.Run); err == nil && s.p.RunPlace(s.who.Tenant, run).Project != run.Project && !s.Project(run.Project) {
+			if run, err := s.run(m.Source.Run); err == nil && s.current(placeOfRun(run)).Project != run.Project && !s.Project(run.Project) {
 				return false
 			}
 		}
 	}
 	if m.Source.Run != "" {
-		if r, err := s.p.Runs.Get(s.who.Tenant, m.Source.Run); err == nil {
+		if r, err := s.run(m.Source.Run); err == nil {
 			return s.Run(r)
 		}
 	}
-	at := placeOfSource(m.Source)
-	if at.Thread != "" {
-		if th, err := s.p.Threads.Get(s.who.Tenant, at.Thread); err == nil {
-			at.Project = th.Project
-		}
-	}
-	return s.Place(at) && (m.Source.Agent == "" || s.Agent(m.Source.Agent))
+	return s.Place(s.current(placeOfSource(m.Source))) && (m.Source.Agent == "" || s.Agent(m.Source.Agent))
 }
 
 // Scope reports whether the reader sees what a limit is set on: an agent's
@@ -784,8 +833,10 @@ func (p *Platform) ProjectCounts(who auth.Principal) map[string]runs.ProjectCoun
 	if len(hidden) > 0 {
 		keep = func(thread string) bool { return !hidden[thread] }
 	}
+	// Where each conversation is now comes from the records already held,
+	// not from a read a conversation.
 	return p.Runs.ProjectCountsPlaced(who.Tenant, mark, keep, func(thread, original string) string {
-		return p.CurrentPlace(who.Tenant, Place{Project: original, Thread: thread}).Project
+		return seer.current(Place{Project: original, Thread: thread}).Project
 	})
 }
 

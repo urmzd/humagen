@@ -118,8 +118,10 @@ function chain(seen: Map<string, string>, file: string): string {
  * when to take a new version (updateMoment.ts) are read only once one waits.
  * Raised by 1 kB for dropPointerFocus, which every tab strip and settings item
  * shares so a pointer's click leaves no keyboard ring behind.
+ * Raised by 7 kB for vitals.ts, which measures the load itself and each
+ * change of screen, so it cannot wait for a page to ask for it.
  */
-const HOME_SOURCE_BUDGET = 875_000;
+const HOME_SOURCE_BUDGET = 882_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

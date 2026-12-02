@@ -242,7 +242,7 @@ The first word after any leading mentions forces the outcome: `queue`, `replace`
 or `stop`, in any case, with an optional colon. After `stop` the rest is the
 reason; after `queue` or `replace` the rest is what runs, with the leading
 mentions kept. A message that starts with `stop` is a follow-up even when it
-would start no work itself. Otherwise the workspace's router model decides,
+would start no work itself. Otherwise the workspace's router model decides ([the router](spec.md#the-router)),
 given both texts as data. No model, a timeout, an error or an answer that is not
 exactly one JSON object with a known outcome and a reason all queue.
 

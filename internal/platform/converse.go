@@ -87,6 +87,9 @@ type Settings struct {
 	// administrators set up. Dedicated provider operations change them; a
 	// settings write keeps them as they are.
 	ModelProviders []ModelProvider `json:"model_providers"`
+	// Router is the model that asks the workspace's agents whether to take
+	// a message that names none, and reads follow-ups. Off by default.
+	Router Router `json:"router"`
 	// SetupAt and SetupBy record the first time an admin saved the
 	// workspace's settings. The server sets them once. A value sent by a
 	// client is ignored.
@@ -301,6 +304,10 @@ func (p *Platform) setSettings(ctx context.Context, tenant string, next Settings
 		}
 	}
 	next.SetupAt, next.SetupBy = stored.SetupAt, stored.SetupBy
+	next.Router = normalRouter(next.Router)
+	if err := p.checkRouter(tenant, next.Router); err != nil {
+		return err
+	}
 	next.WorkspaceName = strings.TrimSpace(next.WorkspaceName)
 	if len(next.WorkspaceName) > 80 || strings.ContainsAny(next.WorkspaceName, "\r\n\t<>") {
 		return fmt.Errorf("%w: a workspace name is plain text on one line, at most 80 characters", ErrSettings)

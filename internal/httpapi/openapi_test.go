@@ -669,7 +669,7 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 			Text     string `json:"text"`
 			Severity string `json:"severity,omitempty"`
 		}{}, written: true},
-		"Settings": {typ: platform.Settings{}}, "Preferences": {typ: prefs.Preferences{}},
+		"Settings": {typ: platform.Settings{}}, "RouterSettings": {typ: platform.Router{}}, "Preferences": {typ: prefs.Preferences{}},
 		"ConnectionHealth": {typ: platform.ConnectionHealth{}}, "ConnectionPreset": {typ: platform.ConnectionPreset{}}, "ConnectionAuthorization": {typ: connectionauth.Authorization{}},
 		"ConnectionAuthorizationInput": {typ: platform.ConnectionAuthorizationInput{}, written: true},
 		"ConnectionRegistration":       {typ: connectionauth.Registration{}, written: true},
@@ -1491,6 +1491,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "PATCH", "/api/threads/{id}/marks", "/api/threads/"+first.str("thread")+"/marks", `{"archived":true,"read":true}`, http.StatusOK)
 	c.call(acme, "POST", "/api/marks/tips", "/api/marks/tips", `{"name":"search"}`, http.StatusOK)
 	c.call(acme, "POST", "/api/marks/tips", "/api/marks/tips", `{"name":"a b"}`, http.StatusBadRequest)
+	c.call(acme, "POST", "/api/vitals", "/api/vitals", `{"page":"sessions","lcp_ms":812,"screen_change_ms":340,"interactions":3,"slow_interactions_ms":[120],"api_requests":30,"api_ms":900,"api_server_ms":400}`, http.StatusNoContent)
+	c.call(acme, "POST", "/api/vitals", "/api/vitals", `{"page":"sessions","person":"ana"}`, http.StatusBadRequest)
 	c.call(acme, "GET", "/api/threads", "/api/threads?limit=1", "", http.StatusOK)
 	c.call(acme, "GET", "/api/threads", "/api/threads?limit=0", "", http.StatusBadRequest)
 	c.call(acme, "GET", "/api/threads", "/api/threads?before=nonsense", "", http.StatusBadRequest)
@@ -2562,6 +2564,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "PUT", "/api/settings", "/api/settings", `{"baseline":"ghost","history":"recent","history_limit":10}`, http.StatusBadRequest)
 	// Projects left settings for their own routes.
 	c.call(acme, "PUT", "/api/settings", "/api/settings", `{"history":"recent","history_limit":10,"projects":[]}`, http.StatusBadRequest)
+	c.call(acme, "PUT", "/api/settings/router", "/api/settings/router", `{"enabled":false,"provider":"","model":"tiny-1"}`, http.StatusOK)
+	c.call(acme, "PUT", "/api/settings/router", "/api/settings/router", `{"enabled":true,"provider":"nowhere","model":"tiny-1"}`, http.StatusBadRequest)
 	c.call(acme, "PUT", "/api/preferences", "/api/preferences", `{"display_name":"Service","theme":"dark","accent":"teal","onboarded":true}`, http.StatusOK)
 	c.call(acme, "PUT", "/api/preferences", "/api/preferences", `{"theme":"neon"}`, http.StatusBadRequest)
 	// A restored consent record can outlive an operator's relay configuration.

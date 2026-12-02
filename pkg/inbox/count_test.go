@@ -55,11 +55,32 @@ func scanned(s *Store, tenantName string, q Query) Counts {
 	return c
 }
 
-// count is Count, for a store that writes nowhere that fails.
+// count is Count, for a store that writes nowhere that fails. Every count a
+// test makes also checks CountProjects, which counts each project in the
+// same pass: its projects add up to the whole, and each is what
+// CountProject says of it alone.
 func count(s *Store, tenantName string, q Query) Counts {
 	c, err := s.Count(tenantName, q)
 	if err != nil {
 		panic(err)
+	}
+	by, err := s.CountProjects(tenantName, q)
+	if err != nil {
+		panic(err)
+	}
+	var sum Counts
+	for project, got := range by {
+		sum.Open, sum.Unread, sum.Updates, sum.Inbox, sum.Hidden = sum.Open+got.Open, sum.Unread+got.Unread, sum.Updates+got.Updates, sum.Inbox+got.Inbox, sum.Hidden+got.Hidden
+		one, err := s.CountProject(tenantName, project, q)
+		if err != nil {
+			panic(err)
+		}
+		if one != got {
+			panic(fmt.Sprintf("CountProjects[%q] = %+v, CountProject = %+v", project, got, one))
+		}
+	}
+	if sum != c {
+		panic(fmt.Sprintf("CountProjects adds up to %+v, Count = %+v: %+v", sum, c, by))
 	}
 	return c
 }
@@ -400,8 +421,15 @@ func TestACountAsksOnceForMessagesAlike(t *testing.T) {
 	q := readerIn("ada", "Field")
 	q.Now = t0.Add(2 * time.Hour)
 	q.Sees = func(Message) bool { asked++; return true }
-	if c := count(s, acme, q); c != (Counts{Open: 70, Unread: 70, Updates: 50, Inbox: 120}) || asked != 3 {
-		t.Fatalf("counts %+v, asking %d times", c, asked)
+	// The store's own Count: the helper asks again to check the projects.
+	if c, err := s.Count(acme, q); err != nil || c != (Counts{Open: 70, Unread: 70, Updates: 50, Inbox: 120}) || asked != 3 {
+		t.Fatalf("counts %+v, asking %d times, %v", c, asked, err)
+	}
+	// Counting every project at once asks no more than counting the whole.
+	asked = 0
+	// The alerts name no project, and the announcements are Field's.
+	if by, err := s.CountProjects(acme, q); err != nil || by[""] != (Counts{Open: 70, Unread: 70, Inbox: 70}) || by["Field"] != (Counts{Updates: 50, Inbox: 50}) || len(by) != 2 || asked != 3 {
+		t.Fatalf("counts by project %+v, asking %d times, %v", by, asked, err)
 	}
 }
 
@@ -426,10 +454,18 @@ func TestOperationCountsUseTheExactContractScope(t *testing.T) {
 }
 
 // countProject is CountProject, for a store that writes nowhere that fails.
+// It also checks that CountProjects says the same of the project.
 func countProject(s *Store, tenantName, project string, q Query) Counts {
 	c, err := s.CountProject(tenantName, project, q)
 	if err != nil {
 		panic(err)
+	}
+	by, err := s.CountProjects(tenantName, q)
+	if err != nil {
+		panic(err)
+	}
+	if by[project] != c {
+		panic(fmt.Sprintf("CountProjects[%q] = %+v, CountProject = %+v", project, by[project], c))
 	}
 	return c
 }

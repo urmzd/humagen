@@ -312,6 +312,32 @@ func (x *tx) raw(key string) ([]byte, error) {
 	return r.Value, nil
 }
 
+// prime reads the records of several keys together, so that reading each
+// of them after makes no statement. A key already read is not read again.
+func (x *tx) prime(keys []string) error {
+	want := make([]string, 0, len(keys))
+	for _, key := range keys {
+		if _, read := x.seen[key]; !read && !x.dirty[key] && !slices.Contains(want, key) {
+			want = append(want, key)
+		}
+	}
+	for chunk := range slices.Chunk(want, state.MaxList) {
+		c, cancel := ctx()
+		recs, err := state.LookupMany(c, x.st, namespace, x.tenant, chunk)
+		cancel()
+		if err != nil {
+			return err
+		}
+		for _, key := range chunk {
+			x.seen[key] = state.Missing
+		}
+		for _, r := range recs {
+			x.seen[r.Key], x.vals[r.Key] = r.Version, r.Value
+		}
+	}
+	return nil
+}
+
 // get reads one record into v, and reports whether it has one.
 func (x *tx) get(key string, v any) (bool, error) {
 	raw, err := x.raw(key)

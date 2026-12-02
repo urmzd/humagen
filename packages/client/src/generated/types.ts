@@ -1649,6 +1649,36 @@ export interface ThreadSummary {
   updated_at: string;
 }
 
+/** What one browser tab measured on one console page since it last
+reported. Times are milliseconds, as the browser gives them.
+ */
+export interface Vitals {
+  /** The console page measured, by its route's name (`sessions`, `conversation`), never by its address. */
+  page: string;
+  /** The document's first byte, from the start of the load. Sent once, for the page the tab opened on. */
+  ttfb_ms?: number;
+  /** The largest contentful paint, from the start of the load. Sent once, for the page the tab opened on. */
+  lcp_ms?: number;
+  /** The layout shift summed while the page was on view. It has no unit. */
+  cls?: number;
+  /** How long the change of screen that led to this page held the screen before, from the press to this page's first frame. */
+  screen_change_ms?: number;
+  /** How many presses, clicks and keys the page took. */
+  interactions?: number;
+  /** How long each press, click or key of 40 ms or more took to its next frame, slowest first. */
+  slow_interactions_ms?: number[];
+  /** How many tasks held the main thread for 50 ms or more. */
+  long_tasks?: number;
+  /** The sum of those tasks. */
+  long_task_ms?: number;
+  /** How many API requests the page made. */
+  api_requests?: number;
+  /** Their time to the first byte as the browser saw it, summed. */
+  api_ms?: number;
+  /** The server's part of `api_ms`, from each response's `Server-Timing` header. The rest is the network. */
+  api_server_ms?: number;
+}
+
 /** What the caller marked on the conversations they read. Archived
 here is for the caller alone: anyone else still sees the
 conversation. Bounded: 500 archived, the last read of 500
@@ -3243,6 +3273,27 @@ key. A settings write keeps them as they are; they change through
   setup_by?: string;
   eval_limits?: EvaluationLimits;
   prompts?: PromptLayers;
+  router: RouterSettings;
+}
+
+/** The model that asks the workspace's agents whether to take a message
+that names none, and reads what a message posted while agents work
+does to that work. Off by default: then no agent takes a message on
+its own and every follow-up queues. On, it runs on a provider the
+deployment declares or the workspace set up and left on, with that
+provider's key, which is never part of the settings. Each question
+is one short, low-effort call about one of the best few agents
+search finds, counted in usage and held to the spend and token
+limits. Always returned. A settings write keeps it as it is; it
+changes through `PUT /api/settings/router`, which takes
+`clients:write`.
+ */
+export interface RouterSettings {
+  enabled: boolean;
+  /** A provider from `GET /api/model-providers`. Required when enabled. */
+  provider: string;
+  /** One of the provider's models, such as a small, fast one. Required when enabled. */
+  model: string;
 }
 
 /** The caller's interaction accent. Existing saved choices remain supported. workspace is the workspace's branded accent, red when its branding sets none. */

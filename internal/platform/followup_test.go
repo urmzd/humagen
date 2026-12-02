@@ -3,11 +3,13 @@ package platform
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/flow/turn/native"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -15,6 +17,7 @@ import (
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
+	"github.com/urmzd/humagen/pkg/usage"
 )
 
 // followupModel classifies every follow-up as it says, with a reason, and
@@ -45,17 +48,22 @@ type followupBench struct {
 
 func newFollowupBench(t *testing.T, router join.Asker) *followupBench {
 	t.Helper()
+	return newFollowupBenchWith(t, Config{Router: func(string) join.Asker { return router }})
+}
+
+// newFollowupBenchWith is newFollowupBench on cfg, whose workspace and stops
+// the bench sets.
+func newFollowupBenchWith(t *testing.T, cfg Config) *followupBench {
+	t.Helper()
 	b := &followupBench{ctx: t.Context(), tenantID: "acme"}
-	p, err := New(Config{
-		Workspace: t.TempDir(),
-		Router:    func(string) join.Asker { return router },
-		Stops: func(_ context.Context, req runtime.StopRequest) error {
-			b.mu.Lock()
-			defer b.mu.Unlock()
-			b.stops = append(b.stops, req)
-			return nil
-		},
-	})
+	cfg.Workspace = t.TempDir()
+	cfg.Stops = func(_ context.Context, req runtime.StopRequest) error {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.stops = append(b.stops, req)
+		return nil
+	}
+	p, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,5 +334,38 @@ func TestAccessRevokedBeforeReleaseStartsNothing(t *testing.T) {
 	}
 	if pending, _ := b.p.Threads.Pending(b.tenantID, b.thread, 0); len(pending) != 0 {
 		t.Fatalf("pending = %+v", pending)
+	}
+}
+
+// With the workspace's router on, a follow-up is read by its model: a
+// replace stops the working run with the model's reason, and the call is
+// counted as the workspace's usage.
+func TestTheWorkspaceRouterClassifiesAFollowup(t *testing.T) {
+	stub := &RouterStub{Outcome: join.FollowupReplace}
+	b := newFollowupBenchWith(t, Config{Ext: Extensions{Providers: map[string]native.ProviderFunc{"small": stub.Func()}}})
+	s := b.p.Settings(b.tenantID)
+	s.Router = Router{Enabled: true, Provider: "small", Model: "tiny-1"}
+	if err := b.p.SetSettings(b.ctx, b.tenantID, s); err != nil {
+		t.Fatal(err)
+	}
+	posted := b.post(t, b.ana, "@helper the quarterly one instead")
+	if f := posted.Message.Followup; f == nil || f.Outcome != threads.FollowupReplace || f.Reason != "The person changed the request." {
+		t.Fatalf("follow-up = %+v", posted.Message.Followup)
+	}
+	if stops := b.stopped(); len(stops) != 1 || stops[0].RunID != b.first.ID {
+		t.Fatalf("stops = %+v", stops)
+	}
+	if stub.Calls() != 1 {
+		t.Fatalf("the router was asked %d times, want once", stub.Calls())
+	}
+	entries, err := b.p.Usage.Entries(b.tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted := slices.ContainsFunc(entries, func(e usage.Entry) bool {
+		return strings.HasPrefix(e.Key, "router:") && e.Project == "Field" && e.Spend != nil && e.Spend.Tokens == 60
+	})
+	if !counted {
+		t.Fatalf("the follow-up's question is not on record: %+v", entries)
 	}
 }

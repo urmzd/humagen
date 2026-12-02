@@ -357,6 +357,9 @@ func (p *Platform) SetSettingsBy(ctx context.Context, who auth.Principal, next S
 		}
 	}
 	stored := p.Settings(who.Tenant)
+	// The router has a route of its own, which takes clients:write
+	// (SetRouter): a person's settings write keeps it as it is.
+	next.Router = stored.Router
 	if next.TitleAgent == "" && !seer.Agent(stored.TitleAgent) {
 		next.TitleAgent = stored.TitleAgent
 	}
