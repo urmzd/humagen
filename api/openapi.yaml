@@ -1019,6 +1019,41 @@ paths:
           $ref: "#/components/responses/ServerError"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/sessions/{id}/side:
+    post:
+      operationId: "openSideThread"
+      tags:
+        - "sessions"
+      summary: "Open a private side thread"
+      description: "Opens a side thread from a session the caller reads and posts in: a private session of the caller's alone with one agent (`agent`, the session's own when it is empty), seeded with the session's history up to now as passive context (`thread.fork`), and posts `text` there as its first message. Only a person opens one. The session shows nothing of it: no message, child, link, usage or notification reaches its other readers, and the side thread answers them 404. It refuses tags of people, experts, roles and other agents, and refuses sharing, invitations and child sessions (400). Post an answer back to the session with POST /api/threads/{id}/bring-back on the side thread."
+      x-permission: "runs:write"
+      parameters:
+        - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SideThreadInput"
+      responses:
+        "201":
+          description: "The side thread, with its first message"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/sessions/{id}:
     get:
       operationId: "getSession"
@@ -5124,7 +5159,7 @@ paths:
       operationId: bringBackThreadResult
       tags: [threads]
       summary: Post a completed fork result to its parent without executing actions
-      description: The caller explicitly posts a completed result as their own passive message. Requires posting access to the parent and read access to both conversations. Tags are plain text, not routing or notification instructions.
+      description: "The caller explicitly posts a completed result as their own passive message. Requires posting access to the parent and read access to both conversations. Tags are plain text, not routing or notification instructions. From a side thread the message reads \"From a side thread with <agent>:\" and names neither the side thread nor its run."
       x-permission: runs:write
       parameters:
         - {$ref: "#/components/parameters/ThreadID"}
@@ -15328,6 +15363,10 @@ components:
               name: {type: string}
               text: {type: string}
               at: {type: string, format: date-time}
+        cut:
+          type: integer
+          minimum: 0
+          description: How many of the source's oldest turns were left out so the rest fit 200 turns and 128 KiB, as a side thread opened from a long session is seeded. Absent when none were.
     ThreadForkSummary:
       description: One fork of a conversation at a glance, without its saved history.
       type: object
@@ -21532,6 +21571,9 @@ components:
           maxItems: 10
           items: {type: string, maxLength: 200}
           description: Repositories ("owner/name") the session works on.
+        side:
+          type: boolean
+          description: "A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from."
     MessageFeedbackInput:
       type: object
       additionalProperties: false
@@ -22111,6 +22153,19 @@ components:
         more:
           description: How many elements were left out for being over the limit.
           type: integer
+    SideThreadInput:
+      description: A private side thread's agent and first message.
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        agent: {type: string, description: "The agent to talk to. Empty is the session's own."}
+        text: {type: string, maxLength: 8000}
+        uploads:
+          type: array
+          maxItems: 5
+          description: Inline uploaded files, at most 25 MiB decoded bytes in total.
+          items: {$ref: "#/components/schemas/Upload"}
     SessionPostInput:
       description: A session message with optional routing to a mentioned agent.
       type: object

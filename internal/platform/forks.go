@@ -112,7 +112,9 @@ func (p *Platform) ForksOf(who auth.Principal, id string) ([]ForkSummary, error)
 		return nil, threads.ErrNotFound
 	}
 	found, err := p.Threads.Records(who.Tenant, func(th threads.Thread) bool {
-		return th.Fork != nil && th.Fork.SourceThread == id && th.Archive == nil && !th.ReadOnly
+		// A side thread is listed with the session's children, to its
+		// starter alone, not as a fork.
+		return th.Fork != nil && th.Fork.SourceThread == id && th.Archive == nil && !th.ReadOnly && !threads.Side(th)
 	})
 	if err != nil {
 		return nil, err
@@ -174,7 +176,13 @@ func (p *Platform) BringBackResult(ctx context.Context, who auth.Principal, id s
 	if text == "" {
 		text = run.Answer
 	}
-	text = "Result brought back from " + id + " (" + run.Agent + ", " + run.ID + "):\n\n" + text
+	if threads.Side(fork) {
+		// A side thread is its starter's alone: what they post back names
+		// the agent, and nothing the others cannot open.
+		text = "From a side thread with " + run.Agent + ":\n\n" + text
+	} else {
+		text = "Result brought back from " + id + " (" + run.Agent + ", " + run.ID + "):\n\n" + text
+	}
 	if err = threads.CheckText(text); err != nil {
 		return threads.Message{}, err
 	}
@@ -260,30 +268,45 @@ func (p *Platform) forkSourceSelection(tenant, thread string) *[]string {
 // forkHistory is the passive snapshot used by interactive forks and read-only
 // project archives. The caller holds the source placement lock.
 func (p *Platform) forkHistory(ctx context.Context, who auth.Principal, source threads.Thread, through, destination string) ([]threads.ForkTurn, error) {
+	history, _, err := p.forkHistoryOf(ctx, who, source, through, destination, false)
+	return history, err
+}
+
+// forkHistoryOf is forkHistory. For a side thread (side), it keeps the
+// newest turns that fit a fork's bounds (threads.MaxForkTurns,
+// threads.MaxForkBytes) where forkHistory refuses a longer history, and
+// reports how many it left out; and a turn that used private context is
+// carried when it is the opener's own, since the side thread is theirs
+// alone. Every run is carried as the reader is shown it where the
+// conversation lives now (ShownRun).
+func (p *Platform) forkHistoryOf(ctx context.Context, who auth.Principal, source threads.Thread, through, destination string, side bool) ([]threads.ForkTurn, int, error) {
 	if err := p.checkForkDepth(who.Tenant, source); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var turns []threads.Turn
 	if strings.HasPrefix(through, "m-") {
 		message, err := p.Threads.Message(who.Tenant, source.ID, through)
 		if err != nil {
-			return nil, threads.ErrNotFound
+			return nil, 0, threads.ErrNotFound
 		}
 		turns = append(p.roomBefore(who.Tenant, source, message), threads.MessageTurn(message))
 	} else {
 		run, err := p.Runs.Get(who.Tenant, through)
 		if err != nil || run.Thread != source.ID || !p.Seer(who).Run(run) {
-			return nil, threads.ErrNotFound
+			return nil, 0, threads.ErrNotFound
 		}
 		if !run.Status.Terminal() {
-			return nil, fmt.Errorf("%w: fork from a completed turn", threads.ErrInvalid)
+			return nil, 0, fmt.Errorf("%w: fork from a completed turn", threads.ErrInvalid)
 		}
 		path, err := p.Runs.Path(who.Tenant, run.ID)
 		if err != nil {
-			return nil, threads.ErrNotFound
+			return nil, 0, threads.ErrNotFound
 		}
 		turns = p.branchBefore(who.Tenant, source, path)
 	}
+	// A fork's history goes to runs the forker asks for: an answer that
+	// used someone else's own account is a note there (withheld).
+	turns = p.withheld(who.Tenant, turns, who.Subject)
 	history := []threads.ForkTurn{}
 	seer := p.Seer(who)
 	for _, turn := range turns {
@@ -291,20 +314,26 @@ func (p *Platform) forkHistory(ctx context.Context, who auth.Principal, source t
 		case turn.Message != nil:
 			m := turn.Message
 			if m.Thread != source.ID {
-				return nil, threads.ErrNotFound
+				return nil, 0, threads.ErrNotFound
 			}
 			history = append(history, threads.ForkTurn{Kind: threads.Person, By: m.By, Name: m.Name, Text: m.Text, At: m.At})
 		case turn.Run != nil:
-			r := turn.Run
-			if r.Thread != source.ID {
-				return nil, threads.ErrNotFound
+			if turn.Run.Thread != source.ID {
+				return nil, 0, threads.ErrNotFound
 			}
-			if !seer.Run(*r) {
+			if !seer.Run(*turn.Run) {
 				continue
 			}
-			if p.RunRequiresReviewedSummary(ctx, *r, destination) {
-				return nil, fmt.Errorf("%w: private-context results require a reviewed summary", threads.ErrInvalid)
+			if p.RunRequiresReviewedSummary(ctx, *turn.Run, destination) {
+				switch {
+				case !side:
+					return nil, 0, fmt.Errorf("%w: private-context results require a reviewed summary", threads.ErrInvalid)
+				case runs.AskedBy(*turn.Run) != who.Subject:
+					return nil, 0, fmt.Errorf("%w: a turn here used another person's private context, which is theirs to share; it is not carried into your side thread", threads.ErrInvalid)
+				}
 			}
+			shown := p.ShownRun(who.Tenant, *turn.Run)
+			r := &shown
 			if !r.Status.Terminal() {
 				continue
 			}
@@ -320,11 +349,28 @@ func (p *Platform) forkHistory(ctx context.Context, who auth.Principal, source t
 			ann := turn.Announcement
 			history = append(history, threads.ForkTurn{Kind: ann.Kind, By: ann.By, Name: ann.Name, Text: ann.Text, At: ann.At})
 		}
-		if len(history) > threads.MaxForkTurns {
-			return nil, fmt.Errorf("%w: fork history exceeds %d turns", threads.ErrInvalid, threads.MaxForkTurns)
+		if len(history) > threads.MaxForkTurns && !side {
+			return nil, 0, fmt.Errorf("%w: fork history exceeds %d turns", threads.ErrInvalid, threads.MaxForkTurns)
 		}
 	}
-	return history, nil
+	if side {
+		kept := newestFitting(history)
+		return kept, len(history) - len(kept), nil
+	}
+	return history, 0, nil
+}
+
+// newestFitting is the newest turns of a history that fit a fork's bounds.
+func newestFitting(history []threads.ForkTurn) []threads.ForkTurn {
+	start, size := len(history), 0
+	for start > 0 && len(history)-start < threads.MaxForkTurns {
+		t := history[start-1]
+		if size += len(t.Text) + len(t.By) + len(t.Name); size > threads.MaxForkBytes {
+			break
+		}
+		start--
+	}
+	return history[start:]
 }
 
 func (p *Platform) checkForkDepth(tenant string, source threads.Thread) error {

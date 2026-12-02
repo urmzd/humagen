@@ -10,6 +10,7 @@ import {
 import {
   ActionsExtraContext,
   BellIcon,
+  BringBackIcon,
   ForkIcon,
   GitHubRefKindsContext,
   githubRefKinds,
@@ -112,6 +113,7 @@ import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./Sessio
 import { ComposerFooter, UsageRing } from "./SessionUsage.tsx";
 import { type SessionView, SessionViews, useUnavailableViews } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
+import { offersSideThread } from "./SideThread.tsx";
 import { type Alert, openAlert } from "./sessionCenter.ts";
 import { useSessionOptions } from "./sessionOptions.ts";
 import { useItemStops, useSessionBackground, useSessionStop } from "./stops.tsx";
@@ -1265,6 +1267,11 @@ export function ThreadRoom({
                   onChanged={onChanged}
                   onUpdated={(next) => setPage((p) => ({ ...p, thread: next }))}
                   onShare={shareable ? () => onSharing?.(!sharing) : undefined}
+                  onSide={
+                    posts && forkActions?.onSide && offersSideThread(th, me)
+                      ? forkActions.onSide
+                      : undefined
+                  }
                   projects={projects}
                   personalProject={personalProject}
                 />
@@ -1592,20 +1599,16 @@ export function ThreadRoom({
                             focused={focus === t.message.id}
                             fromWeb={place?.kind !== "console" && t.message.via === "console"}
                             actions={
-                              posts ? (
-                                <>
-                                  {forkActions?.onFork && (
-                                    <button
-                                      type="button"
-                                      className={messageActionButton}
-                                      aria-label={defaultCopy.forking.fromHere}
-                                      title={defaultCopy.forking.fromHere}
-                                      onClick={() => forkActions.onFork?.(t.message!.id)}
-                                    >
-                                      <ForkIcon size={16} />
-                                    </button>
-                                  )}
-                                </>
+                              posts && forkActions?.onFork && !th.session?.side ? (
+                                <button
+                                  type="button"
+                                  className={messageActionButton}
+                                  aria-label={defaultCopy.forking.fromHere}
+                                  title={defaultCopy.forking.fromHere}
+                                  onClick={() => forkActions.onFork?.(t.message!.id)}
+                                >
+                                  <ForkIcon size={16} />
+                                </button>
                               ) : undefined
                             }
                           />
@@ -1633,7 +1636,18 @@ export function ThreadRoom({
                               !th.read_only && t.run.status === "completed" ? (
                                 <>
                                   <OutcomeActions run={t.run} canWrite={canLearn} />
-                                  {posts && forkActions?.onFork && (
+                                  {posts && th.session?.side && forkActions?.onBringBack && (
+                                    <button
+                                      type="button"
+                                      className={messageActionButton}
+                                      aria-label={defaultCopy.sideThread.postBack}
+                                      title={defaultCopy.sideThread.postBack}
+                                      onClick={() => forkActions.onBringBack?.(t.run!.id)}
+                                    >
+                                      <BringBackIcon size={16} />
+                                    </button>
+                                  )}
+                                  {posts && !th.session?.side && forkActions?.onFork && (
                                     <button
                                       type="button"
                                       className={messageActionButton}

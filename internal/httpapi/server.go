@@ -365,7 +365,7 @@ func (s *Server) authed(perm auth.Permission, h handler) http.HandlerFunc {
 		}
 		bodyLimit := int64(maxBody)
 		switch r.Pattern {
-		case "POST /api/messages", "POST /api/messages/{id}", "POST /api/sessions", "POST /api/sessions/{id}/messages", "POST /api/threads", "POST /api/threads/{id}/messages":
+		case "POST /api/messages", "POST /api/messages/{id}", "POST /api/sessions", "POST /api/sessions/{id}/messages", "POST /api/sessions/{id}/side", "POST /api/threads", "POST /api/threads/{id}/messages":
 			bodyLimit = 4*(platform.MaxUploadBytes/3+1) + maxBody
 		case "POST /api/library/skills":
 			// A package's files travel as base64, beside its other fields.
