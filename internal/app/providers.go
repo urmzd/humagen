@@ -155,6 +155,34 @@ func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, effort, envBaseUR
 	return a, nil
 }
 
+// openaiAdapter builds the adapter an OpenAI model block asks for. A server
+// that speaks the OpenAI API is read as openai, whichever vendor's models it
+// hosts. A model the catalog says calls tools only through the Responses API,
+// such as gpt-6.2-sol, is served there for every request: Chat Completions
+// refuses its tools before the request is sent, and every built-in agent has
+// tools. Any other model stays on Chat Completions. This is the choice saige's
+// provider.Build makes, which Humagen cannot call: it takes no workload
+// identity. Both adapters take the same Config and options, so the identity,
+// address, environment headers and output cap reach either. more is added
+// last, for a test that points the adapter at its own server.
+func openaiAdapter(cfg openai.Config, b spec.ModelBlock, more ...openai.Option) (saigetypes.Provider, error) {
+	opts := []openai.Option{openai.WithBaseURL(cmp.Or(b.BaseURL, native.DefaultOpenAIBaseURL))}
+	// Sent as max_completion_tokens, or max_output_tokens to the Responses
+	// API.
+	if n, set := outputCap(b, outputLimit("openai", string(cfg.Model))); set {
+		opts = append(opts, openai.WithMaxTokens(int64(n)))
+	}
+	opts = append(opts, more...)
+	a, err := openai.New(cfg, opts...)
+	if err != nil {
+		return nil, err
+	}
+	if a.Capabilities().ChatCompletionsTools == saigetypes.ChatToolsResponsesOnly {
+		return openai.NewResponses(cfg, opts...)
+	}
+	return a, nil
+}
+
 // outputCap is the output cap a model block sets (max_output_tokens) for a
 // model whose own limit is limit, which is zero for a model the catalog gives
 // none. A block serves many models, and an adapter refuses a cap past its
@@ -233,17 +261,7 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf platform.KeyFu
 			}
 			p, err = google.New(context.Background(), google.Config{APIKey: key, Model: saigetypes.ModelID(s.Model)}, opts...)
 		default:
-			base := b.BaseURL
-			if base == "" {
-				base = native.DefaultOpenAIBaseURL
-			}
-			opts := []openai.Option{openai.WithBaseURL(base)}
-			// Sent as max_completion_tokens. A server that speaks the OpenAI
-			// API is read as openai, whichever vendor's models it hosts.
-			if n, set := outputCap(b, outputLimit("openai", s.Model)); set {
-				opts = append(opts, openai.WithMaxTokens(int64(n)))
-			}
-			p, err = openai.New(openai.Config{APIKey: key, Identity: id, Model: saigetypes.ModelID(s.Model)}, opts...)
+			p, err = openaiAdapter(openai.Config{APIKey: key, Identity: id, Model: saigetypes.ModelID(s.Model)}, b)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: agent %q: %v", native.ErrInvalid, s.Name, err)
