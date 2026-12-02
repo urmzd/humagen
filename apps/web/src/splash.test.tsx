@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultCopy } from "@humagen/components";
+import { MarkIntro } from "@humagen/web/MarkIntro";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Me } from "./api.ts";
-import { MarkIntro } from "@humagen/web/MarkIntro";
 import { bootMarkup } from "./boot.ts";
 import { brandCopy, servedBranding } from "./branding.ts";
-import { signInProblemLine } from "./signInProblem.ts";
 import { SignedOut, Splash } from "./Splash.tsx";
+import { signInProblemLine } from "./signInProblem.ts";
 import { TitleCard } from "./TitleCard.tsx";
 
 const nell = {
@@ -211,12 +211,16 @@ test("every title card stands on one centre line, at one size and one spacing", 
   };
   const shape = (html: string) => ({
     page: html.match(/<main class="([^"]*)" style="([^"]*)"/)?.slice(1),
-    name: classesOf(html, "text-\\[calc").replace(/\bsplash-name\b/, "").trim(),
+    name: classesOf(html, "text-\\[calc")
+      .replace(/\bsplash-name\b/, "")
+      .trim(),
     line: html
       .match(/<p class="([^"]*)"/)?.[1]
       ?.replace(/\bsplash-soon\b/, "")
       .trim(),
-    foot: classesOf(html, "bottom-8").replace(/\bsplash-foot\b/, "").trim(),
+    foot: classesOf(html, "bottom-8")
+      .replace(/\bsplash-foot\b/, "")
+      .trim(),
   });
   const want = shape(cards.splash);
   assert.ok(want.page && want.name && want.line && want.foot, JSON.stringify(want));
