@@ -1,6 +1,8 @@
 package spec
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -66,5 +68,34 @@ func TestGitHubLinksSetting(t *testing.T) {
 	}
 	if err := (Server{GitHubLinks: "yes"}).check(); err == nil || !strings.Contains(err.Error(), "github_links") {
 		t.Fatalf("github_links yes: %v", err)
+	}
+}
+
+// config check and the server refuse the same malformed IAP audience; an
+// empty one is $HUMAGEN_IAP_AUDIENCE, read at start.
+func TestIAPAudienceIsCheckedWhereTheFileIsRead(t *testing.T) {
+	dir := t.TempDir()
+	load := func(aud string) error {
+		t.Helper()
+		path := filepath.Join(dir, "humagen.yaml")
+		doc := "api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n  auth: {kind: iap, iap: {audience: '" + aud + "'}}\n"
+		if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Load(path)
+		return err
+	}
+	for _, aud := range []string{"/projects/", "/projects/p/global/backendServices/1", "123.apps.googleusercontent.com", "/projects/1/global/backendServices/2/"} {
+		if err := load(aud); err == nil || !strings.Contains(err.Error(), "backendServices") {
+			t.Errorf("%q: %v", aud, err)
+		}
+		if CheckIAPAudience(aud) == nil {
+			t.Errorf("CheckIAPAudience(%q) passed", aud)
+		}
+	}
+	for _, aud := range []string{"", "/projects/1/global/backendServices/2"} {
+		if err := load(aud); err != nil {
+			t.Errorf("%q: %v", aud, err)
+		}
 	}
 }

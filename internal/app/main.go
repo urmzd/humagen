@@ -651,9 +651,10 @@ func serve(o Options, args []string, d serveDefaults) error {
 		}()
 	}
 	if serves {
+		public, machine := (&httpapi.Server{P: p, Authn: authn, Log: log, WebDir: *webDir, Branding: brand, Ready: gate, Metrics: counted}).Handlers()
 		srv = &http.Server{
 			Addr:              *addr,
-			Handler:           (&httpapi.Server{P: p, Authn: authn, Log: log, WebDir: *webDir, Branding: brand, Ready: gate, Metrics: counted}).Handler(),
+			Handler:           public,
 			ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout:       15 * time.Second,
 			WriteTimeout:      30 * time.Second,
@@ -688,7 +689,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		}()
 		if mln != nil {
 			machines = &http.Server{
-				Handler:           authn.MachineServer(srv.Handler),
+				Handler:           machine,
 				ReadHeaderTimeout: 5 * time.Second,
 				ReadTimeout:       15 * time.Second,
 				WriteTimeout:      30 * time.Second,

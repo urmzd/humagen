@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +18,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 
 	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/spec"
 )
 
 const (
@@ -50,9 +50,6 @@ const (
 	// iapMaxKeysBody caps the size of the key set read.
 	iapMaxKeysBody = 1 << 20
 )
-
-// iapAudiencePattern is the aud IAP writes for a global backend service.
-var iapAudiencePattern = regexp.MustCompile(`^/projects/[0-9]+/global/backendServices/[0-9]+$`)
 
 // IAPConfig is what -auth=iap needs.
 type IAPConfig struct {
@@ -88,8 +85,8 @@ func NewIAPAuthn(ctx context.Context, c IAPConfig) (*Authn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !iapAudiencePattern.MatchString(c.Audience) {
-		return nil, fmt.Errorf("-auth=iap requires -iap-audience, /projects/<number>/global/backendServices/<id>, not %q", c.Audience)
+	if err := spec.CheckIAPAudience(c.Audience); err != nil {
+		return nil, fmt.Errorf("-auth=iap requires -iap-audience: %w", err)
 	}
 	if c.Now == nil {
 		c.Now = time.Now

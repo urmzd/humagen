@@ -580,15 +580,16 @@ func TestTheSlackAppTheServerStartsActsForThePeopleTheFileMaps(t *testing.T) {
 	if agents, _ := record["agents"].([]any); record["default_agent"] != nil || len(agents) != 1 || agents[0] != "*" {
 		t.Fatalf("the record routes to default %v and %v", record["default_agent"], record["agents"])
 	}
-	// A mapped Slack user is that person; anyone else is nobody.
+	// A mapped Slack user is that person; anyone else is nobody. The app reads
+	// a person's inbox as it does for Home (GET /api/inbox).
 	as := func(user string) string { return "?act_as_client=" + client + "&act_as_user=" + user }
-	if status, out := call("GET", "/api/inbox/count"+as("U0123ANA"), ""); status != 200 {
+	if status, out := call("GET", "/api/inbox"+as("U0123ANA"), ""); status != 200 {
 		t.Fatalf("reading for a mapped person: %d %v", status, out)
 	}
-	if status, out := call("GET", "/api/inbox/count"+as("U0123EVE"), ""); status != 403 {
+	if status, out := call("GET", "/api/inbox"+as("U0123EVE"), ""); status != 403 {
 		t.Fatalf("reading for an unmapped person: %d %v", status, out)
 	}
-	if status, out := call("GET", "/api/inbox/count?act_as_client=slack-app-t0999none&act_as_user=U0123ANA", ""); status != 404 {
+	if status, out := call("GET", "/api/inbox?act_as_client=slack-app-t0999none&act_as_user=U0123ANA", ""); status != 404 {
 		t.Fatalf("reading through a client that is not there: %d %v", status, out)
 	}
 	if status, out := call("POST", "/api/runs", `{"text":"hello","act_as":{"client":"`+client+`","user":"U0123EVE"}}`); status != 403 {

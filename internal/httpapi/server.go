@@ -92,6 +92,15 @@ type Server struct {
 
 // Handler returns the server's routes.
 func (s *Server) Handler() http.Handler {
+	public, _ := s.Handlers()
+	return public
+}
+
+// Handlers is the handler for the listener people reach, and the machine
+// listener's (Authn.machineServer) over the same routes, or nil when there is
+// no sign-in to check machines with. The machine listener serves a route only
+// when the pattern this mux picks for the request is one the Slack app calls.
+func (s *Server) Handlers() (public, machine http.Handler) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /readyz", s.readyz)
@@ -305,7 +314,11 @@ func (s *Server) Handler() http.Handler {
 	// A cookie authenticates a browser without the page's consent, so a
 	// state-changing request from another origin is refused before it reaches
 	// a handler. Bearer callers are not browsers and are unaffected.
-	return s.Metrics.HTTP(s.Log, headers(http.NewCrossOriginProtection().Handler(mux)))
+	public = s.Metrics.HTTP(s.Log, headers(http.NewCrossOriginProtection().Handler(mux)))
+	if s.Authn != nil {
+		machine = s.Authn.machineServer(mux, public)
+	}
+	return public, machine
 }
 
 // headers sets the response headers every route should carry.

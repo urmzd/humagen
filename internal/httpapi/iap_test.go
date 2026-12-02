@@ -8,6 +8,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -838,19 +839,24 @@ func TestIAPKeysReadinessWakeAndAbsoluteExpiry(t *testing.T) {
 	}
 }
 
-// Third review: the machine listener serves only the API, and only to a
-// minted token, checked before anything runs.
+// The machine listener serves exactly the routes the Slack app calls, chosen
+// by the pattern the server's own mux picks, and only to a minted token,
+// checked before anything runs.
 func TestIAPMachineServer(t *testing.T) {
 	s := newIAPStandIn(t)
 	a := newIAP(t, s, "", nil)
-	tok, err := a.MintMachine("acme", "slack-app:T1", "Slack app", []auth.Permission{auth.RunsRead})
+	tok, err := a.MintMachine("acme", "slack-app:T1", "Slack app", []auth.Permission{auth.RunsRead, auth.RunsWrite, auth.AgentsRead, auth.ClientsRead, auth.ProjectsRead})
 	if err != nil {
 		t.Fatal(err)
 	}
-	reached := 0
-	h := a.MachineServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++ }))
-	call := func(method, path, bearer string, assertion bool) int {
-		r := httptest.NewRequest(method, "http://127.0.0.1:9999"+path, nil)
+	f := newFixture(t)
+	_, h := (&Server{P: f.p, Authn: a, Log: slog.New(slog.DiscardHandler)}).Handlers()
+	const notServed = "404 page not found\n"
+	call := func(method, path, bearer string, assertion bool) (int, string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		defer cancel()
+		r := httptest.NewRequestWithContext(ctx, method, "http://127.0.0.1:9999"+path, strings.NewReader("{}"))
 		r.RemoteAddr = "127.0.0.1:5555"
 		if bearer != "" {
 			r.Header.Set("Authorization", "Bearer "+bearer)
@@ -861,33 +867,47 @@ func TestIAPMachineServer(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		return w.Code
+		return w.Code, w.Body.String()
 	}
-	if got := call("GET", "/api/runs/r1", tok, false); got != 200 || reached != 1 {
-		t.Fatalf("the app's own call: %d, reached %d", got, reached)
-	}
-	if got := call("GET", "/api/threads/slack%3A%2F%2FT1%2FC1", tok, false); got != 200 || reached != 2 {
-		t.Fatalf("an id holding an encoded slash: %d, reached %d", got, reached)
-	}
-	for name, got := range map[string]int{
-		"no token":      call("GET", "/api/runs/r1", "", false),
-		"a wrong token": call("GET", "/api/runs/r1", tok+"x", false),
-		// Fourth review: routes the token's runs:read would allow, which the
-		// Slack app never calls.
-		"listing runs":     call("GET", "/api/runs", tok, false),
-		"assignments":      call("GET", "/api/assignments", tok, false),
-		"another method":   call("DELETE", "/api/runs/r1", tok, false),
-		"a person":         call("GET", "/api/me", "", true),
-		"the console":      call("GET", "/", tok, false),
-		"the probe":        call("GET", "/readyz", tok, false),
-		"a signed webhook": call("POST", "/connectors/slack", tok, false),
-		"sign-in":          call("GET", "/auth/login", tok, false),
-	} {
-		if got == 200 {
-			t.Errorf("%s: served", name)
+	// Every route the app calls is served to its token: an answer from the
+	// route itself, never the listener's plain 404 or a 401.
+	fill := strings.NewReplacer("{id}", "x1", "{provider}", "github", "{account}", "U1", "{question}", "q1",
+		"{part}", "p1", "{client}", "c1", "{name}", "~")
+	for _, route := range machineRoutes {
+		method, pattern, _ := strings.Cut(route, " ")
+		if code, body := call(method, fill.Replace(pattern), tok, false); body == notServed || code == http.StatusUnauthorized {
+			t.Errorf("%s: %d %q", route, code, body)
 		}
 	}
-	if reached != 2 {
-		t.Fatalf("the API was reached %d times, want 2", reached)
+	// An id holding an encoded slash is one segment, as the server routes it.
+	if _, body := call("GET", "/api/threads/slack%3A%2F%2FT1%2FC1", tok, false); body == notServed {
+		t.Error("an id holding an encoded slash was not served")
+	}
+	type answer struct {
+		code int
+		body string
+	}
+	ask := func(method, path, bearer string, assertion bool) answer {
+		code, body := call(method, path, bearer, assertion)
+		return answer{code, body}
+	}
+	for name, got := range map[string]answer{
+		"no token":      ask("GET", "/api/runs/x1", "", false),
+		"a wrong token": ask("GET", "/api/runs/x1", tok+"x", false),
+		"a person":      ask("GET", "/api/me", "", true),
+		// Routes the token's scopes would allow, which the app never calls,
+		// among them the literal route a {id} pattern would also match.
+		"the inbox count":  ask("GET", "/api/inbox/count", tok, false),
+		"listing runs":     ask("GET", "/api/runs", tok, false),
+		"assignments":      ask("GET", "/api/assignments", tok, false),
+		"another method":   ask("DELETE", "/api/runs/x1", tok, false),
+		"the console":      ask("GET", "/", tok, false),
+		"the probe":        ask("GET", "/readyz", tok, false),
+		"a signed webhook": ask("POST", "/connectors/slack", tok, false),
+		"sign-in":          ask("GET", "/auth/login", tok, false),
+	} {
+		if got.code != http.StatusNotFound && got.code != http.StatusUnauthorized {
+			t.Errorf("%s: %d %q", name, got.code, got.body)
+		}
 	}
 }

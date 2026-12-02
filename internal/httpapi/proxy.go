@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 
@@ -127,9 +128,11 @@ func (a *Authn) SignInReady(ctx context.Context) error {
 	return a.proxy.ready(ctx)
 }
 
-// machineRoutes are the calls the Slack app makes (apps/slack/src/humagen.ts)
-// and the only ones the machine listener serves: a route its token's scopes
-// would allow but the app never calls is not served there.
+// machineRoutes are the API patterns, exactly as the server registers them,
+// that the Slack app calls (apps/slack/src/humagen.ts and the adapter's inbox
+// transport, packages/adapter/src/mail.ts), and the only ones the machine
+// listener serves: a route its token's scopes would allow but the app never
+// calls is not served there.
 var machineRoutes = []string{
 	"GET /api/me",
 	"GET /api/me/credentials",
@@ -151,7 +154,13 @@ var machineRoutes = []string{
 	"PUT /api/threads/{id}/approval",
 	"POST /api/sessions",
 	"GET /api/inbox",
+	"POST /api/inbox/marks",
+	"POST /api/inbox/read-all",
 	"GET /api/inbox/{id}",
+	"POST /api/inbox/{id}/read",
+	"POST /api/inbox/{id}/dismiss",
+	"POST /api/inbox/{id}/unhide",
+	"POST /api/inbox/{id}/snooze",
 	"POST /api/inbox/{id}/parts/{part}/resolve",
 	"PUT /api/inbox/{id}/deliveries/{client}",
 	"GET /api/projects",
@@ -159,16 +168,15 @@ var machineRoutes = []string{
 	"GET /api/events",
 }
 
-// MachineServer is the machine listener's handler: only the routes the Slack
-// app calls (machineRoutes), and only for a process this server started,
-// authenticated by the token MintMachine made before anything else runs. The
-// console, the probes, the sign-in routes, the signed webhooks and every other
-// API route are not served there.
-func (a *Authn) MachineServer(api http.Handler) http.Handler {
+// machineServer is the machine listener's handler over the server's routes:
+// a request is served only when the pattern routes picks for it, as the
+// server itself would, is one of machineRoutes, and only for a process this
+// server started, authenticated by the token MintMachine made before anything
+// else runs. The console, the probes, the sign-in routes, the signed webhooks
+// and every other API route are not served there.
+func (a *Authn) machineServer(routes *http.ServeMux, api http.Handler) http.Handler {
 	return MachineListener(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The escaped path, as the API's own mux splits it: an id holding an
-		// encoded "/" is one segment.
-		if !machineRoute(r.Method, r.URL.EscapedPath()) {
+		if _, pattern := routes.Handler(r); !slices.Contains(machineRoutes, pattern) {
 			http.NotFound(w, r)
 			return
 		}
@@ -178,32 +186,6 @@ func (a *Authn) MachineServer(api http.Handler) http.Handler {
 		}
 		api.ServeHTTP(w, r)
 	}))
-}
-
-// machineRoute reports whether method and path are one of machineRoutes: the
-// same method, and the same segments, where {name} stands for one segment
-// that is not empty.
-func machineRoute(method, path string) bool {
-	got := strings.Split(strings.TrimPrefix(path, "/"), "/")
-	for _, route := range machineRoutes {
-		m, pattern, _ := strings.Cut(route, " ")
-		want := strings.Split(strings.TrimPrefix(pattern, "/"), "/")
-		if m != method || len(want) != len(got) {
-			continue
-		}
-		match := true
-		for i, seg := range want {
-			if strings.HasPrefix(seg, "{") {
-				match = match && got[i] != ""
-			} else {
-				match = match && got[i] == seg
-			}
-		}
-		if match {
-			return true
-		}
-	}
-	return false
 }
 
 // machineListenerKey marks a request that came in on the machine listener.
