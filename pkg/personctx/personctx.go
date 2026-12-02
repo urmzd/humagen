@@ -24,7 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/urmzd/humagen/internal/toolprovider"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 	"net/url"
 	"regexp"
 	"slices"

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/urmzd/humagen/internal/toolprovider"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 	saigetypes "github.com/urmzd/saige/agent/types"
 	"github.com/urmzd/saige/flow/definition"
 	"github.com/urmzd/saige/flow/event"

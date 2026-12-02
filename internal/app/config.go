@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/urmzd/humagen/internal/toolprovider"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 	"github.com/urmzd/saige/flow/bus"
 	"github.com/urmzd/saige/flow/event"
 	"github.com/urmzd/saige/flow/runtime"

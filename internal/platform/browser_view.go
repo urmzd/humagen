@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/urmzd/humagen/internal/toolprovider"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/operations"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 	saigetypes "github.com/urmzd/saige/agent/types"
 )
 

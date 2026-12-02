@@ -9,7 +9,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/urmzd/humagen"
+	"github.com/urmzd/humagen/internal/app"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/integrations/github"
 )
@@ -82,5 +82,8 @@ func fixtureConfig(cfg *platform.Config) error {
 }
 
 func main() {
-	os.Exit(humagen.Main(humagen.Version{Version: "screen-fixture"}, humagen.WithPlatform(fixtureConfig)))
+	// The fixture sets the platform's configuration directly, which only a
+	// program inside this module can do: the humagen package gives a program
+	// outside it named options instead.
+	os.Exit(app.Execute(app.Options{Version: app.Version{Version: "screen-fixture"}, Platform: fixtureConfig}, os.Args[1:]))
 }

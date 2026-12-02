@@ -14,7 +14,7 @@ import (
 	"github.com/urmzd/saige/sandbox/isolate/docker"
 
 	"github.com/urmzd/humagen/internal/mcptools"
-	"github.com/urmzd/humagen/internal/toolprovider"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 	"github.com/urmzd/saige/flow/isolation"
 	poolleaser "github.com/urmzd/saige/flow/isolation/isolate"
 )

@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/urmzd/humagen/internal/toolprovider"
-	"github.com/urmzd/humagen/internal/toolprovider/toolprovidertest"
+	"github.com/urmzd/humagen/pkg/toolprovider"
+	"github.com/urmzd/humagen/pkg/toolprovider/toolprovidertest"
 )
 
 // The Store contract, against every backend this package has: Memory always,

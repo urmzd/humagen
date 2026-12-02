@@ -1,6 +1,6 @@
 # Distributions: adapt Humagen without a fork
 
-Status: proposed. Nothing described here is implemented by this RFC.
+Status: step 1 (public option types) is built. Steps 2 to 6 are proposed.
 
 ## Goal
 

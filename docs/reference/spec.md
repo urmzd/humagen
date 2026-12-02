@@ -1646,14 +1646,26 @@ when a run uses it, so there is nothing to read or pass when deploying:
 |------|----------|---------------------------|
 | `system.blobs` | disk, memory, s3, gcs | a `blob.Store` |
 | `system.bus` | memory, postgres | a `bus.Bus` |
+| `system.knowledge.embedder` | none, hashing, openai, vertex | a `knowledge.Embedder` |
+| `system.sandbox` | docker, local, unisolated | an `isolation.Leaser` |
+| `system.speech` | none, groq, openai | a `speech.Transcriber` |
 | `system.extensions[]` | none | something with `Run(ctx) error`, run beside the server |
-| `platform.models[]` | anthropic, openai, google | a `native.ProviderFunc` |
+| `platform.models[]` | anthropic, openai, google, groq | a `native.ProviderFunc` |
 | `platform.tools[]` | mcp | a `runtime.Catalog` |
+| `platform.connectors[]` | bigquery, snowflake, gcs, s3 | a `catalog.Crawler`, a `catalog.Querier`, or both |
 
-`humagen.WithKind(slot, name, factory)` registers one. The factory is given its
-block as JSON and decodes it strictly itself, so its fields get the same
-unknown-field errors as the built-ins'. Sign-in and stores are built in only,
-for now.
+`humagen.WithKind(slot, name, factory)` registers one, and the `humagen` package
+has a constant for each slot (`humagen.Embedder`, `humagen.Connectors` and the
+rest). The factory is given its block as JSON and decodes it strictly itself,
+so its fields get the same unknown-field errors as the built-ins'. Sign-in,
+stores, egress and deploy are built in only
+([RFC 0015](../rfcs/0015-distributions.md) says why, and what changes).
+
+Every option of the `humagen` package takes types a program in another module
+can name: `toolprovider.Provider`, `toolprovider.Tool` and `toolprovider.Store`
+from `github.com/urmzd/humagen/pkg/toolprovider`, `secret.Resolver` from
+`pkg/secret`, and `humagen.Peer` for a connector. `TestPublicFaceNamesNoInternalType`
+fails when an option names a type under `internal/`.
 
 `humagen.WithRuntime(rt)` runs every turn on your own `turn.Runtime`
 (`github.com/urmzd/saige/flow/turn`) in place of the native saige
@@ -1708,7 +1720,8 @@ file:
 | `github.com/urmzd/orchagent/sandbox/...` | `github.com/urmzd/saige/sandbox/...` |
 | `flow/turn/native/saigetypes`, `ragtypes`, `agenttest` | `github.com/urmzd/saige/agent/types`, `rag/types`, `agent/agenttest` |
 | `flow/runschema` | Humagen's `internal/runschema` |
-| `flow/toolprovider`, `flow/mcptools` | Humagen's `internal/toolprovider`, `internal/mcptools` |
+| `flow/toolprovider` | `github.com/urmzd/humagen/pkg/toolprovider` |
+| `flow/mcptools` | Humagen's `internal/mcptools`; its `Secret` and `Resolver` are `github.com/urmzd/humagen/pkg/secret` |
 | the embedders of `flow/knowledge` | `github.com/urmzd/humagen/pkg/dense` |
 | orchagent's `flow` root package (`flow.New`, `flow.App`) | gone: compose `runtime.New(durable.New(ledger, queue), resolver, bus, ...)` from `saige/flow/runtime`, as `internal/platform/platform.go` does |
 | `flow/dispatch`, the Jira, webhook and author connectors, the knowledge store | not carried into saige, and not used by Humagen |

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/internal/mcptools"
-	"github.com/urmzd/humagen/internal/toolprovider"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 	"github.com/urmzd/saige/flow/isolation"
 	"github.com/urmzd/saige/flow/isolation/isolationtest"
 )

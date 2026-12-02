@@ -229,7 +229,7 @@ fiber is `saige/flow`, pinned with the rest of saige in `go.mod`
 - model fallbacks with `fallback_on`, and per-call approvals through
   `native.Approving` (`github.com/urmzd/saige/flow/turn/native`);
 - `mcp:<provider>[:write]` grants from the tool provider store, which is
-  Humagen's `internal/toolprovider`;
+  Humagen's `pkg/toolprovider`;
 - unavailable tools and tool groups dropped with a warning rather than
   failing the run.
 

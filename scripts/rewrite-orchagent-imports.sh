@@ -18,7 +18,7 @@
 #   flow/turn/native/ragtypes                     -> saige/rag/types   (imported as ragtypes)
 #   flow/turn/native/agenttest                    -> saige/agent/agenttest
 #   flow/runschema                                -> humagen/internal/runschema
-#   flow/toolprovider[/toolprovidertest]          -> humagen/internal/toolprovider[/toolprovidertest]
+#   flow/toolprovider[/toolprovidertest]          -> humagen/pkg/toolprovider[/toolprovidertest]
 #   flow/mcptools                                 -> humagen/internal/mcptools
 #   flow/internal/legacy                          -> humagen/internal/legacy
 #   flow/knowledge (its embedders)                -> humagen/pkg/dense
@@ -74,7 +74,7 @@ while IFS= read -r f; do
 		s{"$O/flow/turn/native/agenttest"}{"github.com/urmzd/saige/agent/agenttest"}g;
 		# Packages that live in humagen now.
 		s{"$O/flow/runschema"}{"github.com/urmzd/humagen/internal/runschema"}g;
-		s{"$O/flow/toolprovider(/toolprovidertest)?"}{"\"github.com/urmzd/humagen/internal/toolprovider" . ($1 // "") . "\""}ge;
+		s{"$O/flow/toolprovider(/toolprovidertest)?"}{"\"github.com/urmzd/humagen/pkg/toolprovider" . ($1 // "") . "\""}ge;
 		s{"$O/flow/mcptools"}{"github.com/urmzd/humagen/internal/mcptools"}g;
 		s{"$O/flow/internal/legacy"}{"github.com/urmzd/humagen/internal/legacy"}g;
 		s{^(\s*)(?:(\w+)\s+)?"$O/flow/knowledge"}{$1 . ($2 // "knowledge") . " \"github.com/urmzd/humagen/pkg/dense\""}gme;

@@ -11,7 +11,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/mcpfake"
 	"github.com/urmzd/humagen/internal/platform"
-	"github.com/urmzd/humagen/internal/toolprovider"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 )
 
 // A tool server that is not up when Humagen starts, such as a browser pod

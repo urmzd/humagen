@@ -26,7 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/urmzd/humagen/internal/toolprovider"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 	"github.com/urmzd/saige/durable"
 	"github.com/urmzd/saige/durable/ledger"
 	dqueue "github.com/urmzd/saige/durable/queue"

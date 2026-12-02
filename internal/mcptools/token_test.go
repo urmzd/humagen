@@ -3,7 +3,7 @@ package mcptools
 import (
 	"context"
 	"errors"
-	"github.com/urmzd/humagen/internal/toolprovider"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 	"io"
 	"net/http"
 	"strings"

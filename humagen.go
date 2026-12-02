@@ -28,8 +28,6 @@ import (
 
 	saigetypes "github.com/urmzd/saige/agent/types"
 
-	"github.com/urmzd/humagen/internal/mcptools"
-	"github.com/urmzd/humagen/internal/toolprovider"
 	"github.com/urmzd/saige/flow/event"
 	"github.com/urmzd/saige/flow/runtime"
 	"github.com/urmzd/saige/flow/turn"
@@ -40,7 +38,9 @@ import (
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/knowledge"
+	"github.com/urmzd/humagen/pkg/secret"
 	"github.com/urmzd/humagen/pkg/spec"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 )
 
 // Version is the build metadata `humagen version` reports.
@@ -131,7 +131,8 @@ func WithToolProvider(p toolprovider.Provider, accept ...toolprovider.Tool) Opti
 }
 
 // WithToolProviderStore keeps tool provider records and accepted snapshots
-// in s, such as fiber's toolprovider.NewPostgres. Nil keeps them in memory.
+// in s, such as toolprovider.NewPostgres, or a store of the program's own
+// that passes the toolprovidertest suite. Nil keeps them in memory.
 func WithToolProviderStore(s toolprovider.Store) Option {
 	return func(o *app.Options) { o.Ext.ToolStore = s }
 }
@@ -139,13 +140,19 @@ func WithToolProviderStore(s toolprovider.Store) Option {
 // WithCredentialResolver replaces how a tool provider's credential reference
 // is read when a session opens. The default reads env:, keychain: and op://
 // references, each time.
-func WithCredentialResolver(r mcptools.Resolver) Option {
+func WithCredentialResolver(r secret.Resolver) Option {
 	return func(o *app.Options) { o.Ext.Resolver = r }
 }
 
+// Peer is one client's connector: a trigger, a sink and an actor behind an
+// http.Handler, which also says whether it is taking events in (Ingesting)
+// and delivers what it holds (Flush). The first three are saige's
+// (github.com/urmzd/saige/flow/connector).
+type Peer = platform.Peer
+
 // WithConnector seats a connector the program built itself for one tenant:
 // a client the API does not manage, answering on its surface.
-func WithConnector(tenant string, peer platform.Peer) Option {
+func WithConnector(tenant string, peer Peer) Option {
 	return func(o *app.Options) {
 		if peer != nil {
 			o.Connections = append(o.Connections, platform.Connection{Tenant: tenant, Peer: peer})
@@ -162,7 +169,7 @@ func WithBlobStore(s blob.Store) Option {
 // WithStore keeps client records and their secrets in the given stores
 // instead of the ones the configuration selects. Either may be nil.
 func WithStore(c clients.Store, secrets clients.Secrets) Option {
-	return WithPlatform(func(cfg *platform.Config) error {
+	return withPlatform(func(cfg *platform.Config) error {
 		if c != nil {
 			cfg.Clients = c
 		}
@@ -182,16 +189,17 @@ func WithRuntime(rt turn.Runtime) Option {
 	if rt == nil {
 		return nil
 	}
-	return WithPlatform(func(cfg *platform.Config) error {
+	return withPlatform(func(cfg *platform.Config) error {
 		cfg.Runtime = rt
 		return nil
 	})
 }
 
-// WithPlatform edits the platform's configuration after flags and files are
-// applied. It reaches every seam platform.Config has, including ones no
-// option names yet.
-func WithPlatform(fn func(*platform.Config) error) Option {
+// withPlatform edits the platform's configuration after flags and files are
+// applied. It is not exported: platform.Config is an internal type, which a
+// program in another module cannot name, so each seam such a program needs
+// is an option of its own (docs/rfcs/0015-distributions.md).
+func withPlatform(fn func(*platform.Config) error) Option {
 	return func(o *app.Options) {
 		if fn == nil {
 			return
@@ -212,6 +220,8 @@ func WithPlatform(fn func(*platform.Config) error) Option {
 const (
 	Blobs      = spec.SlotBlobs
 	Bus        = spec.SlotBus
+	Connectors = spec.SlotConnectors
+	Embedder   = spec.SlotEmbedder
 	Extensions = spec.SlotExtensions
 	Models     = spec.SlotModels
 	Sandbox    = spec.SlotSandbox
@@ -223,7 +233,9 @@ const (
 // decodes strictly itself. What it returns depends on the slot: a blob.Store
 // for Blobs, a bus.Bus for Bus, a native.ProviderFunc for Models, a
 // runtime.Catalog for Tools, an isolation.Leaser for Sandbox, a
-// speech.Transcriber for Speech, and an Extension for Extensions.
+// speech.Transcriber for Speech, a knowledge.Embedder for Embedder, a
+// catalog.Crawler, a catalog.Querier or both for Connectors, and an Extension
+// for Extensions.
 type Factory = app.Factory
 
 // Extension is a process-wide part, run beside the server until its context
