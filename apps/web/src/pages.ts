@@ -357,10 +357,7 @@ export function preloadLink(route: Route): void {
   if (!sparing()) preloadRoute(route);
 }
 
-/**
- * Read ahead the conversation Home's first message opens, once the person
- * turns to the composer. Also when `sparing()`: they are about to go there.
- */
+/** The conversation Home's Send opens; read even when `sparing()`, as Send needs it. */
 export function preloadConversation(): void {
   void ThreadRoom.preload();
 }

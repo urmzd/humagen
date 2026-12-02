@@ -160,12 +160,14 @@ export function useRecents(
 
 const roots = new Map<string, string>();
 
-/** A session's root known without a read: found before, or one Send just started (started.ts). */
+/** A root known without a read: found before, or Send's (started.ts). */
 function knownRoot(id: string): string | undefined {
   const found = roots.get(id);
   if (found) return found;
   const parent = startedPage(id)?.thread.session?.parent;
-  return parent !== undefined && !parent.startsWith("s_") ? id : undefined;
+  if (parent === undefined || parent.startsWith("s_")) return undefined;
+  roots.set(id, id);
+  return id;
 }
 
 /** The root of a session: the one a person started, which Recents lists. */

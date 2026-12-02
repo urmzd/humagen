@@ -1,9 +1,9 @@
 import type { ThreadPage } from "./api.ts";
 
 /*
- * The session Home's Send just started, as the post answered: the
- * conversation it opens draws it at once (Chat.tsx), and the sidebar knows
- * it is a root (recents.ts), with no read. Kept for a moment only.
+ * The session Home's Send just started, as the post answered: its
+ * conversation draws it (Chat.tsx) and the sidebar knows its root
+ * (recents.ts) with no read. Kept for a moment, until used.
  */
 
 export const STARTED_KEEP_MS = 10_000;
@@ -22,6 +22,7 @@ export function startedPage(id: string): ThreadPage | undefined {
   return kept && Date.now() - kept.at <= STARTED_KEEP_MS ? kept.page : undefined;
 }
 
-export function forgetStarted(): void {
-  started.clear();
+export function forgetStarted(id?: string): void {
+  if (id === undefined) started.clear();
+  else started.delete(id);
 }

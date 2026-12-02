@@ -129,9 +129,11 @@ afterEach(() => {
 });
 
 /** Home, opening the conversation its first message starts at its own key, as App does. */
-function Host({ tick = 0 }: { tick?: number }) {
+function Host({ tick = 0, away = false }: { tick?: number; away?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const noop = () => {};
+  // Another page, such as Agents: the conversation is gone until Back.
+  if (away) return null;
   return (
     <Chat
       key={open ?? "new"}
@@ -153,7 +155,7 @@ function Host({ tick = 0 }: { tick?: number }) {
   );
 }
 
-function serve() {
+function serve(routes: Parameters<typeof stubFetch>[0] = {}) {
   restore.push(stubEventSource());
   net = stubFetch({
     "GET /api/projects/~/agents": () => workspace,
@@ -162,6 +164,7 @@ function serve() {
     "GET /api/people": () => ({ people: [] }),
     "POST /api/sessions": (body) => session((body as { text: string }).text),
     [`GET /api/sessions/${ID}`]: () => session("Plan the launch"),
+    ...routes,
   });
   return net;
 }
@@ -197,23 +200,35 @@ function saveData() {
   });
 }
 
-test("the conversation's code is read as the person turns to Home's bar, even saving data, and not for the bar's own focus", async () => {
+test("the conversation's code is read once as the person turns to Home's bar, even saving data, and once more at Send", async () => {
   saveData();
   const preloads = countPreloads();
-  serve();
+  // The send fails, so Home stays, and Send can be pressed again.
+  serve({ "POST /api/sessions": () => new Response("{}", { status: 500 }) });
   render(<Host />);
   await waitFor(() => assert.equal(document.activeElement, box()));
   assert.equal(preloads.count(), 0, "the focus Home gives its bar is not the person's");
 
   fireEvent.pointerDown(box());
   assert.equal(preloads.count(), 1, "pressing in the bar reads it");
-
   fireEvent.blur(box());
   fireEvent.focus(box());
-  assert.equal(preloads.count(), 2, "focusing the bar reads it");
+  for (const typed of ["P", "Pl", "Pla", "Plan", "Plan "])
+    fireEvent.change(box(), { target: { value: typed } });
+  assert.equal(preloads.count(), 1, "focusing again and each key read nothing more");
 
-  fireEvent.change(box(), { target: { value: "P" } });
-  assert.equal(preloads.count(), 3, "writing in the bar reads it");
+  // A read ahead that failed is tried again once, at Send.
+  fireEvent.change(box(), { target: { value: "Plan the launch" } });
+  await act(async () => {
+    fireEvent.keyDown(box(), { key: "Enter" });
+  });
+  await waitFor(() => assert.equal(box().value, "Plan the launch"));
+  assert.equal(preloads.count(), 2, "Send reads it once more");
+  await act(async () => {
+    fireEvent.keyDown(box(), { key: "Enter" });
+  });
+  await waitFor(() => assert.equal(net?.seen.filter((r) => r.method === "POST").length, 2));
+  assert.equal(preloads.count(), 2, "a second Send does not read it again");
 });
 
 test("Send opens the conversation on the session the post answered: no loading state, and the session is not read again", async () => {
@@ -248,4 +263,46 @@ test("Send opens the conversation on the session the post answered: no loading s
   await waitFor(() => assert.equal(sessionReads(), 1));
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(sessionReads(), 1);
+});
+
+test("coming back to the conversation after its answer ended reads the session and shows it ended", async () => {
+  let ended = false;
+  serve({
+    [`GET /api/sessions/${ID}`]: () => {
+      const s = session("Plan the launch");
+      if (!ended) return s;
+      return {
+        ...s,
+        status: "done",
+        messages: s.messages.map((m) =>
+          m.run
+            ? {
+                ...m,
+                status: "done",
+                run: { ...m.run, status: "completed", answer: "Launch planned." },
+              }
+            : m,
+        ),
+      };
+    },
+  });
+  await ThreadRoom.preload();
+  const view = render(<Host />);
+  fireEvent.change(box(), { target: { value: "Plan the launch" } });
+  await act(async () => {
+    fireEvent.keyDown(box(), { key: "Enter" });
+  });
+  await screen.findByLabelText(/^Message from/);
+  assert.ok(
+    screen.queryAllByRole("button", { name: /^Stop/ }).length > 0,
+    "the answer is under way",
+  );
+  assert.equal(sessionReads(), 0);
+
+  // The answer ends while the person is on another page; then Back.
+  ended = true;
+  view.rerender(<Host away />);
+  view.rerender(<Host />);
+  await waitFor(() => assert.equal(sessionReads(), 1, "the session is read as it is now"));
+  await waitFor(() => assert.equal(screen.queryAllByRole("button", { name: /^Stop/ }).length, 0));
 });

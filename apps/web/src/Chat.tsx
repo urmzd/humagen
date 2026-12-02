@@ -45,7 +45,7 @@ import { type ConversationPanel, type ConversationView, href } from "./route.ts"
 import { rebuildLast } from "./runTurns.ts";
 import { ComposerFooter } from "./SessionUsage.tsx";
 import { DEFAULT_SETUP, type SessionSetup, useSessionOptions } from "./sessionOptions.ts";
-import { keepStarted, startedPage } from "./started.ts";
+import { forgetStarted, keepStarted, startedPage } from "./started.ts";
 import { mentionsIn } from "./tags.ts";
 import { topicsOf } from "./topics.ts";
 import { readFromStart } from "./turns.ts";
@@ -355,8 +355,11 @@ export function Chat({
   onChanged: () => void;
   onProjectCreated: (project: ProjectView) => void;
 }) {
-  // The session Home's Send just started: drawn as the post answered, with no read (started.ts).
+  // Drawn as Send's post answered (started.ts), once.
   const [arrival] = useState(() => (threadId ? startedPage(threadId) : undefined));
+  useEffect(() => {
+    if (arrival) forgetStarted(arrival.thread.id);
+  }, [arrival]);
   const [turns, setTurns] = useState<Run[]>(() => (arrival ? runsOf(arrival) : []));
   // The thread as the platform reads it: its record, and its people's messages besides its runs.
   const [room, setRoom] = useState<ThreadPage | null>(arrival ?? null);
@@ -439,7 +442,7 @@ export function Chat({
       setRead("read");
       return setTurns([]);
     }
-    // A session is read here only to open it: its room keeps it current (Room.tsx).
+    // A session is read here only to open it: its room keeps it current.
     if (threadId.startsWith("s_") && opened.current === threadId) return;
     let live = true;
     // The branch on screen is walked from the conversation's start, so every
@@ -623,6 +626,13 @@ export function Chat({
     }
   }, [agentsReady, agentsFailed]);
 
+  // Read once on engaging, again only at the first Send.
+  const ahead = useRef(0);
+  const engage = () => {
+    if (!ahead.current) preloadConversation();
+    ahead.current ||= 1;
+  };
+
   function begin(m: QueuedMessage) {
     setProblem(null);
     replying.current = { ids: [], stop: false };
@@ -646,7 +656,8 @@ export function Chat({
     // its address, where the next message goes. A command starts the
     // session and runs in its sandbox.
     if (!threadId) {
-      preloadConversation();
+      if (ahead.current < 2) preloadConversation();
+      ahead.current = 2;
       coworking
         .start({
           project: project ?? "",
@@ -902,7 +913,7 @@ export function Chat({
         held={holding}
         onCancelHeld={unhold}
         autoFocus={!threadId}
-        onEngage={threadId ? undefined : preloadConversation}
+        onEngage={threadId ? undefined : engage}
         seed={seed}
         onDraft={(text) => {
           draft.current = text;
