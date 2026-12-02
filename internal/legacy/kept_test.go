@@ -147,7 +147,7 @@ func TestFiberTablesAreKept(t *testing.T) {
 		}
 		return nil
 	}
-	for _, root := range []string{filepath.Join(dir, "flow"), filepath.Join("..", "runschema"), filepath.Join("..", "toolprovider")} {
+	for _, root := range []string{filepath.Join(dir, "flow"), filepath.Join("..", "runschema"), filepath.Join("..", "..", "pkg", "toolprovider")} {
 		if err := filepath.WalkDir(root, walk); err != nil {
 			t.Fatal(err)
 		}
