@@ -26,6 +26,18 @@ func humagen.WithToolProvider(p pkg/toolprovider.Provider, accept ...pkg/toolpro
 func humagen.WithToolProviderStore(s pkg/toolprovider.Store) humagen.Option
 func humagen.WithToolSource(c github.com/urmzd/saige/flow/runtime.Catalog) humagen.Option
 func humagen.WithTools(tools ...github.com/urmzd/saige/agent/types.Tool) humagen.Option
+kind blobs returns pkg/blob.Store
+kind bus returns github.com/urmzd/saige/flow/bus.Bus
+kind connectors returns pkg/catalog.Crawler
+kind connectors returns pkg/catalog.Querier
+kind connectors returns pkg/catalog.ReaderQuerier
+kind embedder returns pkg/knowledge.Embedder
+kind extensions returns humagen.Extension
+kind models returns github.com/urmzd/saige/flow/turn/native.ProviderFunc
+kind realtime returns pkg/realtime.Provider
+kind sandbox returns github.com/urmzd/saige/flow/isolation.Leaser
+kind speech returns pkg/speech.Transcriber
+kind tools returns github.com/urmzd/saige/flow/runtime.Catalog
 
 type humagen.Extension interface, 1 methods
 	humagen.Extension.Run(ctx context.Context) error
@@ -60,6 +72,45 @@ type pkg/blob.Store interface, 5 methods
 	pkg/blob.Store.List(ctx context.Context, tenant string, prefix string) ([]pkg/blob.Info, error)
 	pkg/blob.Store.Put(ctx context.Context, tenant string, key string, r io.Reader, max int64) (pkg/blob.Info, error)
 	pkg/blob.Store.Stat(ctx context.Context, tenant string, key string) (pkg/blob.Info, error)
+
+type pkg/catalog.Column struct
+	pkg/catalog.Column.Name string
+	pkg/catalog.Column.Type string
+	pkg/catalog.Column.Mode string
+	pkg/catalog.Column.Description string
+	pkg/catalog.Column.Fields []pkg/catalog.Column
+
+type pkg/catalog.Crawler interface, 1 methods
+	pkg/catalog.Crawler.Crawl(ctx context.Context) ([]pkg/catalog.Entry, error)
+
+type pkg/catalog.Entry struct
+	pkg/catalog.Entry.System string
+	pkg/catalog.Entry.Kind string
+	pkg/catalog.Entry.Path string
+	pkg/catalog.Entry.Title string
+	pkg/catalog.Entry.Description string
+	pkg/catalog.Entry.Schema []pkg/catalog.Column
+	pkg/catalog.Entry.Stats pkg/catalog.Stats
+	pkg/catalog.Entry.Connector string
+	pkg/catalog.Entry.SeenAt time.Time
+
+type pkg/catalog.Querier interface, 1 methods
+	pkg/catalog.Querier.Query(ctx context.Context, sql string) (pkg/catalog.Result, error)
+
+type pkg/catalog.ReaderQuerier interface, 1 methods
+	pkg/catalog.ReaderQuerier.QueryAs(ctx context.Context, token func(context.Context) (string, error), sql string) (pkg/catalog.Result, error)
+
+type pkg/catalog.Result struct
+	pkg/catalog.Result.Columns []string
+	pkg/catalog.Result.Rows [][]any
+	pkg/catalog.Result.Truncated bool
+	pkg/catalog.Result.EstimatedBytes int64
+	pkg/catalog.Result.BilledBytes int64
+
+type pkg/catalog.Stats struct
+	pkg/catalog.Stats.Rows *int64
+	pkg/catalog.Stats.Bytes *int64
+	pkg/catalog.Stats.Modified *time.Time
 
 type pkg/clients.AutoReview struct
 	pkg/clients.AutoReview.Enabled *bool
@@ -184,6 +235,11 @@ type pkg/clients.Store interface, 6 methods
 
 type pkg/clients.Surface string
 
+type pkg/dense.Embedder interface, 3 methods
+	pkg/dense.Embedder.Dimensions() int
+	pkg/dense.Embedder.Embed(ctx context.Context, texts []string) ([][]float32, error)
+	pkg/dense.Embedder.Model() string
+
 type pkg/knowledge.ImportDocument struct
 	pkg/knowledge.ImportDocument.ID string
 	pkg/knowledge.ImportDocument.Title string
@@ -192,6 +248,42 @@ type pkg/knowledge.ImportDocument struct
 
 type pkg/knowledge.Provider interface, 1 methods
 	pkg/knowledge.Provider.Fetch(context.Context, string, pkg/secret.Secret) ([]pkg/knowledge.ImportDocument, error)
+
+type pkg/realtime.Conn interface, 5 methods
+	pkg/realtime.Conn.Append(pcm []byte) error
+	pkg/realtime.Conn.Cancel(id string) error
+	pkg/realtime.Conn.Close() error
+	pkg/realtime.Conn.Events() <-chan pkg/realtime.Event
+	pkg/realtime.Conn.Speak(id string, text string) error
+
+type pkg/realtime.Event struct
+	pkg/realtime.Event.Kind pkg/realtime.Kind
+	pkg/realtime.Event.Text string
+	pkg/realtime.Event.Speech string
+	pkg/realtime.Event.Audio []byte
+	pkg/realtime.Event.Usage pkg/realtime.Usage
+	pkg/realtime.Event.Err error
+	pkg/realtime.Event.Fatal bool
+
+type pkg/realtime.Kind string
+
+type pkg/realtime.Options struct
+	pkg/realtime.Options.Language string
+	pkg/realtime.Options.Safety string
+
+type pkg/realtime.Provider interface, 1 methods
+	pkg/realtime.Provider.Open(ctx context.Context, o pkg/realtime.Options) (pkg/realtime.Conn, error)
+
+type pkg/realtime.Usage struct
+	pkg/realtime.Usage.TextIn int64
+	pkg/realtime.Usage.AudioIn int64
+	pkg/realtime.Usage.CachedIn int64
+	pkg/realtime.Usage.TextOut int64
+	pkg/realtime.Usage.AudioOut int64
+	pkg/realtime.Usage.HeardMS int64
+	pkg/realtime.Usage.TranscribeIn int64
+	pkg/realtime.Usage.TranscribeOut int64
+	pkg/realtime.Usage.Zero() bool
 
 type pkg/secret.Resolver interface, 1 methods
 	pkg/secret.Resolver.Resolve(ctx context.Context, ref string) (pkg/secret.Secret, error)
@@ -205,6 +297,9 @@ type pkg/secret.Secret struct
 	pkg/secret.Secret.MarshalText() ([]byte, error)
 	pkg/secret.Secret.Reveal() string
 	pkg/secret.Secret.String() string
+
+type pkg/speech.Transcriber interface, 1 methods
+	pkg/speech.Transcriber.Transcribe(ctx context.Context, audio io.Reader, mime string) (text string, language string, err error)
 
 type pkg/toolprovider.Class string
 	pkg/toolprovider.Class.Effective() pkg/toolprovider.Class
