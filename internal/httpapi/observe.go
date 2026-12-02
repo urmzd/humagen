@@ -388,6 +388,12 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request, who auth.Pri
 	}
 	seer.Read(sessions...)
 	seer.ReadRuns(raised...)
+	// A triage names only the related alerts the reader may read.
+	visible := make(map[string]bool, len(all))
+	for _, a := range all {
+		visible[a.ID] = seer.Alert(a)
+	}
+	sees := func(id string) bool { return visible[id] }
 	for _, a := range all {
 		a = a.View(time.Now().UTC())
 		if v := q.Get("state"); v != "" && string(a.State) != v {
@@ -405,8 +411,8 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request, who auth.Pri
 		if q.Get("mine") == "true" && !alertFor(a, who) {
 			continue
 		}
-		if seer.Alert(a) {
-			out = append(out, viewAlert(names, a))
+		if visible[a.ID] {
+			out = append(out, viewAlert(names, seenTriage(a, sees)))
 		}
 	}
 	rank := func(p alerts.Priority) int {
@@ -465,7 +471,7 @@ func (s *Server) ackAlert(w http.ResponseWriter, r *http.Request, who auth.Princ
 		s.problem(w, err)
 		return
 	}
-	ok(w, http.StatusOK, viewAlert(s.P.Names(who.Tenant), a.View(time.Now().UTC())))
+	ok(w, http.StatusOK, viewAlert(s.P.Names(who.Tenant), seenTriage(a.View(time.Now().UTC()), s.seesAlert(who))))
 }
 
 func (s *Server) listRules(w http.ResponseWriter, _ *http.Request, who auth.Principal) {
@@ -1009,6 +1015,27 @@ func sourceConfigOf(src knowledge.Source) *knowledge.SourceConfig {
 	}
 	cfg := src.Lifecycle.SourceConfig
 	return &cfg
+}
+
+// seenTriage is an alert whose triage names only the related alerts sees
+// reports the reader may read.
+func seenTriage(a alerts.Alert, sees func(id string) bool) alerts.Alert {
+	if a.Triage == nil || len(a.Triage.Related) == 0 {
+		return a
+	}
+	t := *a.Triage
+	t.Related = slices.DeleteFunc(slices.Clone(t.Related), func(r alerts.TriageRef) bool { return !sees(r.ID) })
+	a.Triage = &t
+	return a
+}
+
+// seesAlert reports, alert by alert, whether who may read it.
+func (s *Server) seesAlert(who auth.Principal) func(id string) bool {
+	seer := s.P.Seer(who)
+	return func(id string) bool {
+		a, err := s.P.Alerts.Alert(who.Tenant, id)
+		return err == nil && seer.Alert(a)
+	}
 }
 
 func viewAlert(names platform.Names, a alerts.Alert) alertView {

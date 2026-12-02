@@ -16,6 +16,7 @@ import (
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/personctx"
+	"github.com/urmzd/humagen/pkg/threads"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 	saigetypes "github.com/urmzd/saige/agent/types"
 	"github.com/urmzd/saige/flow/event"
@@ -38,6 +39,21 @@ const personToolsNote = "The person you act for has no connected account with ap
 // actingForNobodyNote is what the model is told when the run acts for no
 // person, so it has no person's tools.
 const actingForNobodyNote = "These tools use the accounts of the person a request is made for, and this request was made for no one."
+
+// errNotAlone refuses a person's own tools in a conversation someone else
+// may read.
+var errNotAlone = errors.New("platform: a person's plugins work only in a conversation they alone read")
+
+// notAloneNote is what the model is told when someone besides the person
+// may read the conversation, so it says where to ask instead.
+const notAloneNote = "The person's plugins work only in a conversation they alone read, and others may read this one, so you have none of their tools here. " +
+	"Tell them to ask you in a direct message, or in a private conversation of their own in the console, and you can use their plugins there."
+
+// calledRunNote is what the model is told when another agent called the
+// run: a called run acts for nobody, so it has no person's tools, whoever
+// started the conversation. The person can ask this agent themselves.
+const calledRunNote = "These tools use the accounts of the person a request is made for. Another agent called you, so this request acts for no one and you have none of their tools. " +
+	"Tell the agent that called you, so it can use the person's tools itself or tell the person to ask you directly."
 
 // A personal server's MCP client stays in the trusted worker. Credentials use
 // the same resolver and person-scoped session option as workspace providers.
@@ -152,9 +168,17 @@ func samePersonTools(a, b []toolprovider.Tool) bool {
 	})
 }
 
-func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, actor event.Actor) (native.ToolGroup, error) {
+// personalToolGroup is the tools of the servers the person a run acts for
+// connected and approved. Only a run a person's own request started gets
+// them: a run another agent called (called: a subagent, a handoff or a
+// delegation, at any depth) acts for nobody, whatever its caller's person,
+// its own grant or its pinned context say (docs/architecture/security.md).
+func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, actor event.Actor, called bool) (native.ToolGroup, error) {
 	if !slices.Contains(req.Definition.Spec.Tools, personToolsGrant) {
 		return native.ToolGroup{}, ErrForbidden
+	}
+	if called {
+		return native.ToolGroup{}, &notOffered{err: mcptools.ErrNoPersonCredential, note: calledRunNote}
 	}
 	// The catalog resolves the run's actor from its record or admission.
 	// A pinned context can carry a caller's identity for policy checks only.
@@ -168,6 +192,9 @@ func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, a
 	}
 	if c.Person != person {
 		return native.ToolGroup{}, mcptools.ErrNoPersonCredential
+	}
+	if err := p.aloneWith(req, person); err != nil {
+		return native.ToolGroup{}, err
 	}
 	out := []saigetypes.Tool{}
 	for _, server := range c.ToolServers {
@@ -249,7 +276,69 @@ func (t *personServerTool) declaration() SystemTool {
 	}
 	return d
 }
+
+// aloneWith refuses a person's own tools unless that person alone reads the
+// conversation run answers in: their own private console conversation, or
+// a direct message with a surface's app (corpusAudienceOf's direct
+// audience). Reads need no approval, so this is what keeps what a person's
+// account returns from anyone else who reads the answer. A run whose record
+// or conversation cannot be read is refused.
+//
+// What the agent reads must be the person's alone too: a conversation that
+// holds a message from anyone else, someone removed from it or a
+// conversation shared and then made private again, would let their words
+// steer what is read with the person's account.
+func (p *Platform) aloneWith(req runtime.Request, person string) error {
+	refused := &notOffered{err: errNotAlone, note: notAloneNote}
+	a, err := p.corpusAudienceOf(req)
+	if err != nil || !a.direct() || a.person != person {
+		return refused
+	}
+	run, err := p.Runs.Get(req.Tenant, req.RunID)
+	if err != nil {
+		return refused
+	}
+	if others, err := p.othersPosted(req.Tenant, run.Thread, person); err != nil || others {
+		return refused
+	}
+	return nil
+}
+
+// othersPosted reports whether a conversation holds a message anyone but
+// person posted: read from the thread's record (threads.PostedOnlyBy), or,
+// for a record from before it kept who posted, from its messages, at most
+// threads.MaxMessages a page at a time.
+func (p *Platform) othersPosted(tenant, thread, person string) (bool, error) {
+	if only, known, err := p.Threads.PostedOnlyBy(tenant, thread, person); err != nil {
+		return false, err
+	} else if known {
+		return !only, nil
+	}
+	after := ""
+	for range threads.MaxMessages/threads.MaxPage + 1 {
+		msgs, next, err := p.Threads.Messages(tenant, thread, after, threads.MaxPage)
+		if err != nil {
+			return false, err
+		}
+		for _, m := range msgs {
+			if m.By != person {
+				return true, nil
+			}
+		}
+		if next == "" {
+			return false, nil
+		}
+		after = next
+	}
+	return true, nil
+}
+
 func (t *personServerTool) checkCurrent(ctx context.Context) error {
+	// The conversation may have been shared, or joined, since the tools
+	// were offered.
+	if err := t.p.aloneWith(t.req, t.person); err != nil {
+		return err
+	}
 	own, err := t.p.PersonContexts.Get(t.req.Tenant, t.person)
 	if err != nil {
 		return err

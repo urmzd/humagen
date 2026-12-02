@@ -592,6 +592,7 @@ export interface Settings {
   history_limit: number;
   title_agent: string;
   memory_agent: string;
+  triage_agent: string;
   memory_auto_approve: boolean;
   workspace_name?: string;
   /** Named model lists agents run on with provider "policy". */
@@ -2270,6 +2271,9 @@ export interface ThreadMessage {
   attachments?: { name?: string; alt?: string; media_type: string; unread?: string }[];
   /** A command its author ran in the session's sandbox ("!" and the command), and how it came out. */
   command?: ThreadCommand;
+  handoff?: { from: string; to: string };
+  who_answers?: { from: string; to: string };
+  unanswered?: string;
   at: string;
 }
 
@@ -2449,6 +2453,7 @@ export interface ThreadPage {
   answers: ThreadAnswers;
   /** Existing agent sessions offered by the canonical mention chooser. */
   sessionAgents?: string[];
+  whoAnswers?: AgentSession["who_answers"];
 }
 
 export type ThreadRule =
@@ -2456,6 +2461,8 @@ export type ThreadRule =
   | "people"
   | "reply"
   | "post_only"
+  | "named"
+  | "open"
   | "routed"
   | "untagged"
   | "default"

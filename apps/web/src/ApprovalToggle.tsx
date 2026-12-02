@@ -6,9 +6,9 @@ import { useConfiguredProviders } from "./ModelChain.tsx";
 import { POLICY } from "./models.ts";
 import { Popover } from "./ui.tsx";
 
-/** The approval control: the mode's icon and word in a quiet pill, as tall as the composer's controls. */
+/** Keep the mode name large enough to tap at either label length. */
 const pill =
-  "inline-flex h-8 pointer-coarse:h-11 shrink-0 items-center gap-1.5 rounded-full bg-aui-hover/60 px-2.5 text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-expanded:bg-aui-hover aria-expanded:text-aui-fg";
+  "inline-flex h-8 pointer-coarse:h-11 shrink-0 min-w-11 items-center justify-center rounded-aui px-2 text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-expanded:bg-aui-hover aria-expanded:text-aui-fg";
 
 /**
  * How a session's gated actions are approved: ✋ Ask, a person, or ⏩ Auto,
@@ -59,8 +59,7 @@ export function useApproverReady(): boolean | null {
 }
 
 /**
- * A session's approval mode under the composer, always shown: one control,
- * the mode's icon (✋ Ask or ⏩ Auto), named "Approval
+ * The composer shows the current approval mode in a dropdown named "Approval
  * mode: <mode>" for assistive technology and in a tooltip on hover and
  * focus, that opens a menu of the two under an "Approval mode" heading. Each row says in one line what happens in that
  * mode (DES-057, DES-079), so the choice is read before it is made
@@ -144,31 +143,31 @@ export function ApprovalToggle({
     e.preventDefault();
     rows[to]?.focus();
   };
-  const Icon = mode === "ask" ? HandIcon : FastForwardIcon;
-  // The mode's icon and its word, in a quiet pill.
-  const face = (
-    <>
-      <Icon size={14} className={mode === "auto" ? "text-aui-warn" : undefined} />
-      <span>{mode === "ask" ? words.ask : words.auto}</span>
-    </>
-  );
+
+  const modeName = mode === "ask" ? words.ask : words.auto;
   if (disabled)
     return (
       <span className="inline-flex min-w-0 items-center gap-1" data-approval-mode="loading">
         <button
           type="button"
           // The name starts with the words the pill shows, as the enabled one's does.
-          aria-label={`${mode === "ask" ? words.ask : words.auto}, ${words.label}`}
+          aria-label={`${modeName}, ${words.label}`}
           aria-disabled
           className={`${pill} cursor-default opacity-60 hover:bg-aui-hover/60 hover:text-aui-muted`}
         >
-          {face}
+          {modeName}
         </button>
       </span>
     );
   return (
     <span className="inline-flex min-w-0 items-center gap-1" data-approval-mode={mode}>
-      <Popover popup="menu" label={`${words.label}: ${label}`} className={pill} button={face}>
+      <Popover
+        align="right"
+        popup="menu"
+        label={`${words.label}: ${label}`}
+        className={pill}
+        button={modeName}
+      >
         {(close) => (
           <div
             role="menu"
@@ -205,7 +204,9 @@ export function ApprovalToggle({
                   />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-aui-sm text-aui-fg">{o.name}</span>
-                    <span className="text-aui-xs text-aui-muted">{o.hint}</span>
+                    <span className="text-aui-xs text-aui-muted">
+                      {o.mode === "auto" && ready === false ? words.waiting : o.hint}
+                    </span>
                   </span>
                   <CheckIcon
                     size={16}
@@ -215,11 +216,9 @@ export function ApprovalToggle({
                 </button>
               );
             })}
-            {(ready === false || someoneElse) && (
+            {someoneElse && (
               <p className="mt-1 border-[var(--humagen-rule)] border-t px-2.5 pt-2 pb-1 text-aui-xs text-aui-muted">
-                {[someoneElse && words.chosenBy(someoneElse), ready === false && words.waiting]
-                  .filter(Boolean)
-                  .join(" ")}
+                {words.chosenBy(someoneElse)}
               </p>
             )}
           </div>

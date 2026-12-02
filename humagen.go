@@ -226,6 +226,7 @@ const (
 	Models     = spec.SlotModels
 	Sandbox    = spec.SlotSandbox
 	Speech     = spec.SlotSpeech
+	Realtime   = spec.SlotRealtime
 	Tools      = spec.SlotTools
 )
 
@@ -233,9 +234,9 @@ const (
 // decodes strictly itself. What it returns depends on the slot: a blob.Store
 // for Blobs, a bus.Bus for Bus, a native.ProviderFunc for Models, a
 // runtime.Catalog for Tools, an isolation.Leaser for Sandbox, a
-// speech.Transcriber for Speech, a knowledge.Embedder for Embedder, a
-// catalog.Crawler, a catalog.Querier or both for Connectors, and an Extension
-// for Extensions.
+// speech.Transcriber for Speech, a realtime.Provider for Realtime, a
+// knowledge.Embedder for Embedder, a catalog.Crawler, a catalog.Querier or
+// both for Connectors, and an Extension for Extensions.
 type Factory = app.Factory
 
 // Extension is a process-wide part, run beside the server until its context

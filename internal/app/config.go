@@ -570,6 +570,9 @@ func applyWorkspace(ctx context.Context, p *platform.Platform, doc spec.Platform
 	if w.MemoryAgent != nil {
 		s.MemoryAgent = *w.MemoryAgent
 	}
+	if w.TriageAgent != nil {
+		s.TriageAgent = *w.TriageAgent
+	}
 	if r := w.Router; r != nil {
 		s.Router = platform.Router{Enabled: r.Enabled, Provider: r.Provider, Model: r.Model}
 	}

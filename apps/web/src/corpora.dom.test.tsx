@@ -1295,7 +1295,7 @@ test("Isolated or Shared is on the Access tab, where the owner changes it", asyn
 });
 
 test("a knowledge alert reads as one and opens where its decision is made, with or without a session", async () => {
-  const { AlertsPage } = await import("./SessionCenter.tsx");
+  const { AlertsPage } = await import("./AlertsPage.tsx");
   const knowledgeAlert = (id: string, action: string, session?: string) => ({
     id,
     rule: "knowledge",

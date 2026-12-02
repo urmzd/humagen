@@ -53,7 +53,7 @@ func (p *Platform) followupAsker(tenant, project string) join.FollowupAsker {
 func (p *Platform) startsWork(tenant string, th threads.Thread, mentions []threads.Mention, via string, sees func(string) bool) bool {
 	def, unavailable := p.defaultOf(tenant, th, sees)
 	routed := slices.DeleteFunc(slices.Clone(th.Agents), func(a string) bool { return sees != nil && !sees(a) })
-	d := threads.Decide(threads.Input{Mentions: mentions, TagsOnly: via == "" && th.Session == nil, Routed: routed, Mode: th.Mode, Default: def, Unavailable: unavailable})
+	d := threads.Decide(threads.Input{Mentions: mentions, TagsOnly: via == "" && th.Session == nil, Routed: routed, Mode: th.Mode, Default: def, Unavailable: unavailable, WhoAnswers: whoAnswersFor(th, via, false)})
 	return len(d.Agents) > 0
 }
 

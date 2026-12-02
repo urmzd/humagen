@@ -55,6 +55,9 @@ type Workspace struct {
 	History     *History `json:"history,omitempty"`
 	TitleAgent  *string  `json:"title_agent,omitempty"`
 	MemoryAgent *string  `json:"memory_agent,omitempty"`
+	// TriageAgent labels each alert as it opens, as a suggestion only. Left
+	// out, the console decides; empty, the rules label alerts alone.
+	TriageAgent *string `json:"triage_agent,omitempty"`
 	// Router is the model that asks the workspace's agents whether to take
 	// a message that names none, and reads follow-ups. Set here, it is
 	// applied at every start, as title_agent is. Left out, it is the

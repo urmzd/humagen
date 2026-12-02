@@ -31,7 +31,7 @@ func (p *Platform) RefreshGoodAsk(tenant, runID string) {
 		return
 	}
 	up := false
-	if !run.UsesPrivateContext() {
+	if !p.privateRun(run) {
 		var after int64
 		for page := 0; page < 10 && !up; page++ {
 			records, err := p.Feedback.List(tenant, runID, after)

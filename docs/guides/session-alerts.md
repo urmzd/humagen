@@ -42,3 +42,10 @@ endpoint, token or signing reference. Concurrent processes reuse the alert;
 a provider-confirmed reauthorization resolves the matching alert, and a later
 failure can raise new attention. A missing
 connection or transient network failure does not create reconnect attention.
+
+Every alert carries a suggested triage once it opens: a probable cause, a
+severity, a next step and related alerts. The rules write it by default, and
+a workspace may choose a triage agent to write it instead. It never resolves
+or changes an alert. The Alerts page shows it on the row, and opens it under
+the row at `/alerts?alert=<id>`. See
+[alert triage](../reference/spec.md#alert-triage).

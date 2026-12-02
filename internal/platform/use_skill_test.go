@@ -18,6 +18,7 @@ import (
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/threads"
 )
 
 // skillFound is what skill-runner answers in these tests: one finding,
@@ -324,5 +325,131 @@ func TestTheCallersSpecApprovalsHoldItsLoadedSkill(t *testing.T) {
 	child := called(t, p, first.ID, platform.BuiltinSkillRunner, runs.Parked)
 	if q := questionFor(t, p, child.ID).Parts[0].Question; q.Tool == nil || q.Tool.Name != platform.ToolFileList {
 		t.Fatalf("the loaded skill parked on %+v, want its file_list", q)
+	}
+}
+
+// A person's own published skill loads only in a run that acts for them in
+// a conversation they alone read, under an agent whose loadable list is
+// "*": both the run and the skill's child are marked private before the
+// child starts. The same conversation once shared, an agent that lists
+// other skills, and a run another agent called, which acts for nobody, are
+// neither offered it nor load it.
+func TestAPersonsOwnSkillLoadsOnlyWhereTheyAloneRead(t *testing.T) {
+	c := &cast{says: map[string][][]saigetypes.Delta{
+		"mine": {
+			say("Hello."),
+			loadingSkill("mine-2", "ada-notes"), say("Done."),
+			loadingSkill("mine-1", "ada-notes"), say("Done."),
+		},
+		"listed": {loadingSkill("listed-1", "ada-notes"), say("Done.")},
+		"boss":   {tagging("deep", "Review it."), say("Done.")},
+		"deep":   {loadingSkill("deep-1", "ada-notes"), say("Done.")},
+	}, spawn: map[string][]string{"boss": {"deep"}}, continues: true}
+	p := loading(t, c, map[string][]string{"mine": {wire.AnySkill}, "listed": {"go-style"}, "deep": {wire.AnySkill}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	publishSkill(t, p, admin.Subject, library.Scope{Kind: "workspace"}, "go-style", "GO STYLE", nil)
+	publishSkill(t, p, admin.Subject, library.Scope{Kind: "personal", Subject: admin.Subject}, "ada-notes", "ADA'S OWN NOTES", nil)
+	start := func(agent string) (platform.SessionView, runs.Run) {
+		t.Helper()
+		v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Agent: agent, Text: "Review it."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v, await(t, p, sessionRun(t, v).ID, runs.Completed)
+	}
+	last := func(agent string) string {
+		sent := c.requests(agent)
+		return sent[len(sent)-1]
+	}
+
+	// A conversation she shares: neither offered nor loaded. It is shared
+	// before any private context is in it, so the load is refused, not
+	// held for her approval.
+	v, _ := start("mine")
+	th, err := p.Threads.Get(tenant, v.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Threads.Update(tenant, th.ID, th.Version, time.Now(), func(th *threads.Thread) error { th.Visibility = threads.Shared; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.PostSession(t.Context(), admin, v.ID, platform.MessageInput{Text: "Review it."}); err != nil {
+		t.Fatal(err)
+	}
+	shared := answers(t, p, v.ID, 2)[1]
+	if got := len(skillRunners(t, p, shared.ID)); got != 0 || !strings.Contains(last("mine"), "is published where this run is") {
+		t.Fatalf("a shared conversation loaded her skill (%d runs): %s", got, last("mine"))
+	}
+	if said := c.description("mine", platform.ToolUseSkill); strings.Contains(said, "ada-notes") {
+		t.Fatalf("a shared conversation was offered her skill: %s", said)
+	}
+	if shared, _ = p.Runs.Get(tenant, shared.ID); shared.UsesPrivateContext() {
+		t.Fatal("a refused load marked the run private")
+	}
+
+	// Her own private conversation: offered, loaded, and marked private.
+	_, run := start("mine")
+	if said := c.description("mine", platform.ToolUseSkill); !strings.Contains(said, "ada-notes: Checks ada-notes") {
+		t.Fatalf("her own run was not offered her skill: %s", said)
+	}
+	children := skillRunners(t, p, run.ID)
+	if len(children) != 1 || !slices.Equal(pinnedNames(t, children[0]), []string{"ada-notes"}) || !strings.Contains(last("mine"), "skill-runner#ada-notes") {
+		t.Fatalf("her own run loaded %v: %s", children, last("mine"))
+	}
+	if wire.Meta(children[0].Tag())[platform.MetaPrivateLibraryContext] != "true" || !p.ContextFlags.Has(tenant, children[0].ID) {
+		t.Fatal("the child that ran a personal skill is not marked private")
+	}
+	if run, _ = p.Runs.Get(tenant, run.ID); !run.UsesPrivateContext() || !p.RunRequiresReviewedSummary(t.Context(), run, projects.Root) {
+		t.Fatal("the run a personal skill answered is not marked private")
+	}
+	before := len(c.requests(platform.BuiltinSkillRunner))
+
+	// An agent whose list names other skills does not load it.
+	_, run = start("listed")
+	if got := len(skillRunners(t, p, run.ID)); got != 0 || !strings.Contains(last("listed"), "is not a skill listed may load") {
+		t.Fatalf("an agent that lists go-style loaded her skill: %s", last("listed"))
+	}
+
+	// A run another agent called acts for nobody, even in her conversation.
+	_, run = start("boss")
+	deep := called(t, p, run.ID, "deep", runs.Completed)
+	if got := len(skillRunners(t, p, deep.ID)); got != 0 || !strings.Contains(last("deep"), "is published where this run is") {
+		t.Fatalf("a called run loaded her skill: %s", last("deep"))
+	}
+	if said := c.description("deep", platform.ToolUseSkill); strings.Contains(said, "ada-notes") {
+		t.Fatalf("a called run was offered her skill: %s", said)
+	}
+	if after := len(c.requests(platform.BuiltinSkillRunner)); after != before {
+		t.Fatalf("skill-runner ran %d more times after her own run", after-before)
+	}
+}
+
+// chain with the same name: a listed name, and "*", load the reviewed one.
+func TestAPersonsOwnSkillCannotShadowAWorkspaceSkill(t *testing.T) {
+	c := &cast{says: map[string][][]saigetypes.Delta{
+		"listed": {loadingSkill("listed-1", "go-style"), say("Done.")},
+		"any":    {loadingSkill("any-1", "go-style"), say("Done.")},
+	}}
+	p := loading(t, c, map[string][]string{"listed": {"go-style"}, "any": {wire.AnySkill}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	publishSkill(t, p, admin.Subject, library.Scope{Kind: "workspace"}, "go-style", "THE REVIEWED GO STYLE", nil)
+	publishSkill(t, p, "bob", library.Scope{Kind: "personal", Subject: "bob"}, "go-style", "BOB'S SHADOW", nil)
+	bob := event.Actor{ID: "bob", User: "bob", Display: "Bob"}
+	for _, agent := range []string{"listed", "any"} {
+		before := len(c.requests(platform.BuiltinSkillRunner))
+		first, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "shadow-" + agent, Agent: agent, Text: "Review it.", Actor: bob})
+		if err != nil {
+			t.Fatal(err)
+		}
+		run := await(t, p, first.ID, runs.Completed)
+		children := skillRunners(t, p, run.ID)
+		if len(children) != 1 {
+			t.Fatalf("%s loaded %d skills", agent, len(children))
+		}
+		told := strings.Join(c.requests(platform.BuiltinSkillRunner)[before:], "\n")
+		if !strings.Contains(told, "THE REVIEWED GO STYLE") || strings.Contains(told, "BOB'S SHADOW") {
+			t.Fatalf("%s loaded Bob's shadow of go-style: %s", agent, told)
+		}
+		if wire.Meta(children[0].Tag())[platform.MetaPrivateLibraryContext] == "true" {
+			t.Fatalf("%s's load of the workspace skill was marked private", agent)
+		}
 	}
 }

@@ -82,7 +82,7 @@ func replayProperty(v any) types.PropertyDef {
 // run's visibility in the builder's conversation. Truncated arguments cannot replay.
 func (p *Platform) recordedEvalCase(tenant, own, runID, id string, checks []evals.Check) (evals.Case, error) {
 	run, err := p.Runs.Get(tenant, runID)
-	if err != nil || run.UsesPrivateContext() || !p.openWork(tenant, own)(run) {
+	if err != nil || p.privateRun(run) || !p.openWork(tenant, own)(run) {
 		return evals.Case{}, ErrForbidden
 	}
 	events, err := p.Journal.Events(tenant, []string{runID})

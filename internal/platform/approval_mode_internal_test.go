@@ -30,6 +30,7 @@ func TestAutoApprovableIsOnlyAPolicyAskAboutATool(t *testing.T) {
 		{"a run forced to ask", tool("file_write"), nil, true, operations.Ask, false},
 		{"the policy allows without asking", tool("file_write"), nil, false, operations.Allow, false},
 		{"the policy never allows", tool("file_write"), nil, false, operations.Never, false},
+		{"a write with a person's own account", event.Question{ID: "q", Kind: event.QuestionApproval, Tool: &event.QuestionTool{Name: "person-notes__save_note", ActsForPerson: true}}, nil, false, operations.Ask, false},
 	} {
 		if got, why := autoApprovable(c.q, c.always, c.forced, c.level); got != c.want {
 			t.Errorf("%s: got %v (%s), want %v", c.name, got, why, c.want)

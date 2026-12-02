@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/urmzd/saige/flow/attachment"
 	filesblob "github.com/urmzd/saige/flow/blob"
@@ -125,11 +126,20 @@ type VoiceSettings struct {
 	// Provider is the voice provider's kind, groq or openai, when it has one.
 	Provider string `json:"provider,omitempty"`
 	MaxBytes int64  `json:"max_bytes"`
+	// Live is whether live voice is on: this server has a realtime voice
+	// provider. LiveMaxSeconds and LiveMaxMicros bound one live
+	// conversation.
+	Live           bool  `json:"live"`
+	LiveMaxSeconds int   `json:"live_max_seconds,omitempty"`
+	LiveMaxMicros  int64 `json:"live_max_cost_micros,omitempty"`
 }
 
 // Voice says what voice a workspace has.
 func (p *Platform) Voice(tenant string) VoiceSettings {
 	out := VoiceSettings{MaxBytes: MaxRecordingBytes}
+	if live := p.cfg.Live; live.On() {
+		out.Live, out.LiveMaxSeconds, out.LiveMaxMicros = true, int(live.MaxDuration/time.Second), live.MaxMicros
+	}
 	if _, vp, ok := p.workspaceVoice(tenant); ok {
 		out.Transcribe, out.Speak, out.Provider = true, true, vp.Kind
 		return out

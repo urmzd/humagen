@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { AlertsPage } from "./AlertsPage.tsx";
 import { ItemCard } from "./cards.tsx";
 import { stubFetch } from "./dom.ts";
 import { unreadPrefs } from "./preferences.ts";
-import { AlertsPage, HomeStarted, SessionsPage, useSessionAttention } from "./SessionCenter.tsx";
+import { HomeStarted, SessionsPage, useSessionAttention } from "./SessionCenter.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import type { AgentSessionSummary, Alert } from "./sessionCenter.ts";
 
@@ -198,6 +199,61 @@ test("Alerts opens the decision for review", async () => {
   assert.deepEqual(went, [{ page: "conversation", id: "s_root", message: "msg1" }]);
   assert.equal(
     net.seen.some(({ method }) => method === "PATCH"),
+    false,
+  );
+});
+
+test("an alert's suggested triage shows on its row and opens under it, at an address", async () => {
+  const triage: Alert["triage"] = {
+    source: "agent",
+    agent: "triager",
+    cause: "The model's context window was exceeded.",
+    severity: "critical",
+    next_step: "Shorten the history the agent is sent.",
+    related: [{ id: "al-1", title: "lead failed" }],
+    at: now,
+  };
+  net = stubFetch({
+    "GET /api/alerts": () => ({ alerts: [{ ...alert("al-2"), triage }, alert("al-3")] }),
+  });
+  const went: unknown[] = [];
+  const { rerender } = render(
+    <AlertsPage
+      route={{ page: "alerts" }}
+      go={(route) => went.push(route)}
+      canWrite
+      onChanged={() => {}}
+      tick={0}
+    />,
+  );
+  const line = await screen.findByRole("button", { name: "Show suggested triage for Alert al-2" });
+  assert.match(line.textContent ?? "", /Critical/);
+  assert.match(line.textContent ?? "", /context window was exceeded/);
+  assert.equal(line.getAttribute("aria-expanded"), "false");
+  // An alert not yet labelled has no line.
+  assert.equal(
+    screen.queryByRole("button", { name: "Show suggested triage for Alert al-3" }),
+    null,
+  );
+  fireEvent.click(line);
+  assert.deepEqual([...went], [{ page: "alerts", alert: "al-2" }]);
+  rerender(
+    <AlertsPage
+      route={{ page: "alerts", alert: "al-2" }}
+      go={(route) => went.push(route)}
+      canWrite
+      onChanged={() => {}}
+      tick={0}
+    />,
+  );
+  const panel = await screen.findByRole("region", { name: "Suggested triage" });
+  within(panel).getByText("Suggested by triager");
+  within(panel).getByText("Shorten the history the agent is sent.");
+  const related = within(panel).getByRole("link", { name: "lead failed" });
+  assert.equal(related.getAttribute("href"), "/alerts?alert=al-1");
+  // Opening the triage changes nothing on the alert.
+  assert.equal(
+    net.seen.some(({ method }) => method !== "GET"),
     false,
   );
 });

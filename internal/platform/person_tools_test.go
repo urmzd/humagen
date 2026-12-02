@@ -144,17 +144,17 @@ func TestPersonalToolsTrustedWorkerSnapshotsAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := requestWith(t, c)
-	req.Tenant = "acme"
+	req.Tenant, req.RunID = "acme", ownPrivateRun(t, p, "acme", "ana")
 	req.Definition.Spec.Tools = []string{personToolsGrant}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	for _, actor := range []event.Actor{{}, PersonActor("another-person")} {
-		group, err := p.personalToolGroup(ctx, req, actor)
+		group, err := p.personalToolGroup(ctx, req, actor, false)
 		if !errors.Is(err, mcptools.ErrNoPersonCredential) || len(group.Tools) != 0 {
 			t.Fatalf("group for actor %+v: got %d tools and %v, want no credential", actor, len(group.Tools), err)
 		}
 	}
-	group, err := p.personalToolGroup(ctx, req, PersonActor(who.Subject))
+	group, err := p.personalToolGroup(ctx, req, PersonActor(who.Subject), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,11 +244,11 @@ func TestPersonalToolsKeepSchemasThatTheRunDoesNotPin(t *testing.T) {
 		t.Fatalf("pinned servers = %+v, want the tool without its schema but with its hash", c.ToolServers)
 	}
 	req := requestWith(t, c)
-	req.Tenant = "acme"
+	req.Tenant, req.RunID = "acme", ownPrivateRun(t, p, "acme", "ana")
 	req.Definition.Spec.Tools = []string{personToolsGrant}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	group, err := p.personalToolGroup(ctx, req, PersonActor(who.Subject))
+	group, err := p.personalToolGroup(ctx, req, PersonActor(who.Subject), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,9 +278,9 @@ func TestPersonalToolsWithNoneApprovedTellTheModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := requestWith(t, c)
-	req.Tenant = "acme"
+	req.Tenant, req.RunID = "acme", ownPrivateRun(t, p, "acme", "ana")
 	req.Definition.Spec.Tools = []string{personToolsGrant}
-	group, err := p.personalToolGroup(t.Context(), req, PersonActor("ana"))
+	group, err := p.personalToolGroup(t.Context(), req, PersonActor("ana"), false)
 	var note native.ModelNote
 	if !errors.As(err, &note) || len(group.Tools) != 0 {
 		t.Fatalf("no approved server: %d tools, err %v; want a note for the model", len(group.Tools), err)
@@ -292,7 +292,7 @@ func TestPersonalToolsWithNoneApprovedTellTheModel(t *testing.T) {
 	}
 	// A run that acts for nobody is told so too, and is still a missing
 	// credential to the code that reads it.
-	_, err = p.personalToolGroup(t.Context(), req, event.Actor{})
+	_, err = p.personalToolGroup(t.Context(), req, event.Actor{}, false)
 	if !errors.Is(err, mcptools.ErrNoPersonCredential) || !errors.As(err, &note) {
 		t.Fatalf("acting for nobody: %v", err)
 	}
@@ -365,11 +365,11 @@ func TestAnOwnServerRefusalIsNotExplainedAsGoogle(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := requestWith(t, c)
-	req.Tenant = "acme"
+	req.Tenant, req.RunID = "acme", ownPrivateRun(t, p, "acme", "ana")
 	req.Definition.Spec.Tools = []string{personToolsGrant}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	group, err := p.personalToolGroup(ctx, req, PersonActor(who.Subject))
+	group, err := p.personalToolGroup(ctx, req, PersonActor(who.Subject), false)
 	if err != nil || len(group.Tools) != 1 {
 		t.Fatalf("group: %d tools, %v", len(group.Tools), err)
 	}

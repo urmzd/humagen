@@ -138,13 +138,15 @@ export function Composer({
   autoFocus,
   onDraft,
   leading,
-  beside,
+  inputEnd,
+  hasMessages = false,
   trailing,
   seed,
   tags,
   sessionAgents,
   plus,
   voice,
+  onLiveVoice,
   held = false,
   onCancelHeld,
   stopAll,
@@ -176,6 +178,8 @@ export function Composer({
    * send. Without it the microphone dictates with the browser's recognizer.
    */
   voice?: VoiceNotes;
+  /** Opens live voice, given the microphone to fall back to. */
+  onLiveVoice?: (fallback?: () => void) => void;
   /** Text to start from, such as a question picked from a list. Each new object replaces what is typed. */
   seed?: ComposerSeed;
   placeholder: string;
@@ -194,8 +198,10 @@ export function Composer({
   onDraft?: (text: string) => void;
   /** Controls beside the plus, such as where the conversation is filed. */
   leading?: ReactNode;
-  /** A control right after + in the row, such as a new session's settings. */
-  beside?: ReactNode;
+  /** An action beside the input, before Send and voice. */
+  inputEnd?: ReactNode;
+  /** The conversation already contains a posted message or run. */
+  hasMessages?: boolean;
   /** Controls before the send or speak button. */
   trailing?: ReactNode;
   /**
@@ -271,8 +277,8 @@ export function Composer({
       )
         setMenu(false);
     };
-    document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
   }, [menu]);
   const records = voice !== undefined && canRecord();
   const canDictate = records || recognizer() !== undefined;
@@ -1022,7 +1028,6 @@ export function Composer({
               <Glyph d={PLUS} />
             </button>
           )}
-          {beside}
           <textarea
             id="composer-input"
             ref={input}
@@ -1066,6 +1071,7 @@ export function Composer({
             }
             className={`humagen-composer-input relative max-h-[200px] min-h-9 pointer-coarse:min-h-11 min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-1.5 text-aui-base text-aui-fg outline-none placeholder:text-aui-muted${held ? " opacity-60" : ""}`}
           />
+          {inputEnd}
           {running ? (
             // While anything in the session runs, Send is Stop, for all of it. Esc does too.
             <button
@@ -1114,6 +1120,17 @@ export function Composer({
               )}
             </button>
           )}
+          {onLiveVoice && (
+            <button
+              type="button"
+              className={tool}
+              aria-label={defaultCopy.liveVoice.open}
+              title={defaultCopy.liveVoice.open}
+              onClick={() => onLiveVoice(canDictate ? dictate : undefined)}
+            >
+              <Glyph d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
+            </button>
+          )}
         </div>
         {(leading || plus?.chips || trailing) && (
           <div className="humagen-composer-bar flex items-center gap-1">
@@ -1125,7 +1142,7 @@ export function Composer({
         )}
       </form>
       <NoticeSlotContext.Provider value={setNoticeSlot}>{footer}</NoticeSlotContext.Provider>
-      {noticeSlot ? createPortal(<AiNotice />, noticeSlot) : <AiNotice />}
+      {hasMessages && (noticeSlot ? createPortal(<AiNotice />, noticeSlot) : <AiNotice />)}
       {queuePlace && createPortal(<QueuedMessages queue={queue} />, queuePlace)}
     </div>
   );

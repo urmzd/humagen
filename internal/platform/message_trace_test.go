@@ -111,7 +111,7 @@ func TestAMessagesTraceShowsTheRootAndWhatTheAgentItCalledDid(t *testing.T) {
 		t.Fatalf("the child's context reads = %+v", child.Context)
 	}
 	read := child.Context[0]
-	if read.Request != "what they said about the release" || !strings.HasPrefix(read.Reference, "console://") || !strings.Contains(read.Summary, "did not come from another place") || len(read.Sources) != 0 || read.Withheld {
+	if read.Request != "what they said about the release" || !strings.HasPrefix(read.Reference, "console://") || !strings.Contains(read.Summary, "made for no one") || len(read.Sources) != 0 || read.Withheld {
 		t.Fatalf("the context read = %+v", read)
 	}
 	if len(child.Approvals) != 1 {

@@ -130,6 +130,7 @@ const workspace: Workspace = {
   history_limit: 12000,
   title_agent: "",
   memory_agent: "",
+  triage_agent: "",
   memory_auto_approve: false,
   router: { enabled: true, provider: "small", model: "tiny-1" },
 };

@@ -18,10 +18,12 @@ import {
 } from "./SessionSections.tsx";
 import { type SessionView, SessionViews } from "./SessionViews.tsx";
 import {
+  checkoutOf,
   contextUse,
   localChanges,
   pullFacts,
   pullsOf,
+  repoChoice,
   reposOf,
   sandboxState,
 } from "./sessionContext.ts";
@@ -252,6 +254,66 @@ test("the sandbox says whether it is isolated, not started, on the server, unrea
 
 test("local changes count the files the session wrote and their lines", () => {
   assert.deepEqual(localChanges(undefined), { files: 0, additions: 0, deletions: 0 });
+});
+
+test("a chosen repository reads as owner/name, its pin apart, and the newest run's checkout wins", () => {
+  assert.deepEqual(repoChoice("acme/web"), { repo: "acme/web" });
+  assert.deepEqual(repoChoice("acme/web@release/1.0"), { repo: "acme/web", ref: "release/1.0" });
+  const answer = boxes({}, 2);
+  answer.runs[0]!.repos = [
+    { repo: "acme/web", status: "failed", reason: "it could not be downloaded" },
+  ];
+  answer.runs[1]!.repos = [{ repo: "Acme/Web", status: "checked_out", commit: "a".repeat(40) }];
+  assert.equal(checkoutOf(answer, "acme/web")?.status, "failed");
+  assert.equal(checkoutOf(answer, "acme/api"), undefined);
+  assert.equal(checkoutOf(undefined, "acme/web"), undefined);
+});
+
+test("Environment: each chosen repository says the commit its sandbox has, or why it has none", async () => {
+  const answer = () => {
+    const b = boxes();
+    b.runs[0]!.repos = [
+      {
+        repo: "acme/web",
+        status: "checked_out",
+        commit: "0123456789abcdef0123456789abcdef01234567",
+        dir: "/project/repos/acme/web",
+      },
+      {
+        repo: "acme/api",
+        status: "refused",
+        reason: "no GitHub client of this workspace reads it",
+      },
+    ];
+    return b;
+  };
+  const fetch = stubFetch({ [`GET /api/threads/${thread}/sandboxes`]: answer });
+  render(
+    <ul>
+      <EnvironmentSection
+        thread={thread}
+        summary={summarize([], {})}
+        pulls={[]}
+        facts={{}}
+        open={{ tab: () => {} }}
+        chosen={{ repos: ["acme/web", "acme/api@release/1.0", "acme/docs@v2"] }}
+      />
+    </ul>,
+  );
+  await waitFor(() => assert.match(document.body.textContent ?? "", /Checked out at 0123456/));
+  const rows = screen.getAllByTestId("panel-repo");
+  assert.deepEqual(
+    rows.map((r) => [r.getAttribute("href"), r.textContent]),
+    [
+      ["https://github.com/acme/web", "acme/webChecked out at 0123456"],
+      [
+        "https://github.com/acme/api",
+        "acme/apiNot checked out: no GitHub client of this workspace reads it",
+      ],
+      ["https://github.com/acme/docs", "acme/docsPinned to v2"],
+    ],
+  );
+  fetch.restore();
 });
 
 function environment(answer: () => unknown, summary = summaryWithPulls()) {

@@ -101,7 +101,7 @@ func (p *Platform) raiseOnlineHealth(run runs.Run, result evals.Online) error {
 			return err
 		}
 		// Private source content never reaches a shared builder session.
-		if run.UsesPrivateContext() && owner == "" {
+		if p.privateRun(run) && owner == "" {
 			return nil
 		}
 		if !p.openWork(run.Tenant, run.Project)(run) && owner == "" {

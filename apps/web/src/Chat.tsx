@@ -24,6 +24,7 @@ import {
 } from "./api.ts";
 import { asksOf } from "./asks.ts";
 import { bangCommand, commandHint, commandHold, commandsHere } from "./BangCommand.tsx";
+import type { Branding } from "./branding.ts";
 import { aiNoticeHeight, Composer, type ComposerSeed } from "./Composer.tsx";
 import type { ConversationForkActions } from "./ConversationForkPanels.tsx";
 import { type Completion, useCompletion } from "./completion.ts";
@@ -31,17 +32,15 @@ import { rememberDock, useDockArrival } from "./dockArrival.ts";
 import type { HelpSuggestion } from "./FindHelp.tsx";
 import { type HomeAnnouncement, HomePage } from "./HomePage.tsx";
 import { LazyFrame } from "./lazy.tsx";
-import { PlusMenu, RunsConversation, ThreadRoom } from "./pages.ts";
+import { PlusMenu, RunsConversation, SettingsMenu, ThreadRoom } from "./pages.ts";
 import { emptySelection, mentionPicks, type Selection } from "./plusSelection.ts";
 import { type ConversationPanel, type ConversationView, href } from "./route.ts";
-import { Scroller } from "./Scroller.tsx";
-import { SessionSettings } from "./SessionPickers.tsx";
 import { ComposerFooter } from "./SessionUsage.tsx";
 import { DEFAULT_SETUP, type SessionSetup, useSessionOptions } from "./sessionOptions.ts";
 import { mentionsIn } from "./tags.ts";
 import { topicsOf } from "./topics.ts";
 import { readFromStart } from "./turns.ts";
-import { AgentMark, isWorking, Page, Problem, textAction } from "./ui.tsx";
+import { isWorking, Page, Problem, textAction } from "./ui.tsx";
 import { useVoiceNotes } from "./useVoiceNotes.ts";
 
 const words = defaultCopy.threads;
@@ -150,13 +149,10 @@ function ChatBar({
   me,
   handle,
   plus,
-  besideFor,
   onAvailable,
   agentsRead,
   ...rest
 }: Omit<Parameters<typeof Composer>[0], "tags" | "plus"> & {
-  /** The row under the bar, built from what the bar completes, in place of `footer`. */
-  besideFor?: (choices: Completion) => ReactNode;
   /** Called with the agents that may answer in the project, once they are read. */
   onAvailable?: (available: { name: string }[]) => void;
   project: string;
@@ -169,7 +165,7 @@ function ChatBar({
   me: string;
   handle?: string;
   plus?: (
-    choices: Pick<Completion, "agents" | "skills" | "skillsFailed">,
+    choices: Pick<Completion, "agents" | "skills" | "skillsFailed" | "defaultAgent">,
   ) => NonNullable<Parameters<typeof Composer>[0]["plus"]>;
 }) {
   const tags = useCompletion(
@@ -186,9 +182,7 @@ function ChatBar({
     if (tags.agents) onAvailable?.(tags.agents);
   }, [tags.agents]);
   const voice = useVoiceNotes();
-  return (
-    <Composer {...rest} beside={besideFor?.(tags)} tags={tags} plus={plus?.(tags)} voice={voice} />
-  );
+  return <Composer {...rest} tags={tags} plus={plus?.(tags)} voice={voice} />;
 }
 
 /**
@@ -240,9 +234,11 @@ export function Chat({
   findHelp,
   personalProject,
   starters: ownStarters,
+  branding,
 }: {
   /** The workspace's suggestions on an empty conversation. Null or left out is the console's own. */
   starters?: Starter[] | null;
+  branding?: Branding;
   /**
    * Only the composer that starts a session, as Home draws it but without its
    * greeting, suggestions or lists: a project's page starts sessions with it.
@@ -427,6 +423,7 @@ export function Chat({
   // runs becomes a room with its next message, so the room is on hand by then.
   useEffect(() => {
     if (threadId) void ThreadRoom.preload();
+    else void SettingsMenu.preload();
   }, [threadId]);
 
   // A different conversation starts from its newest branch.
@@ -756,6 +753,12 @@ export function Chat({
     send: (text, _pick, uploads) => queue.send(text, undefined, uploads),
     sendNow: (text, _pick, uploads) => queue.sendNow(text, undefined, uploads),
   };
+  const onLanding = !threadId && !composerOnly;
+  const approvalControl = threadId ? (
+    <ApprovalToggle thread={room?.thread} disabled={!room?.thread} me={handle || me} />
+  ) : (
+    <ApprovalToggle me={handle || me} pending={pendingApproval} onPending={setPendingApproval} />
+  );
   // Drawn with the page: only sending and mentions wait for the agents.
   const composer = canRun && (agents.length > 0 || !agentsRead || agentsFailed) && (
     <div
@@ -845,31 +848,56 @@ export function Chat({
           commandHint(commandDraft, commandsRefused, !threadId)
         }
         hold={(text, files) => commandHold(text, files, commandsRefused)}
-        // Under the bar, its approval mode, always in the same place: in a
-        // conversation once its mode is read (until then it waits, disabled),
-        // and on Home held for the session it starts.
-        footer={
-          <ComposerFooter
-            start={
-              threadId ? (
-                <ApprovalToggle thread={room?.thread} disabled={!room?.thread} me={handle || me} />
-              ) : (
-                <ApprovalToggle
-                  me={handle || me}
-                  pending={pendingApproval}
-                  onPending={setPendingApproval}
-                />
-              )
-            }
-          />
-        }
-        // On Home, beside +, the new session's settings: one menu of rows.
-        besideFor={
+        hasMessages={!!threadId && path.length > 0}
+        inputEnd={onLanding ? approvalControl : undefined}
+        footer={onLanding ? undefined : <ComposerFooter start={approvalControl} />}
+        // An agent the project picked does not offer is not kept for it.
+        onAvailable={
           threadId
             ? undefined
-            : ({ agents: available, defaultAgent }) => {
-                return (
-                  <SessionSettings
+            : (available) => {
+                const names = new Set(available.map((a) => a.name));
+                setOffered(names);
+                // A mention of an agent that cannot answer here says so; its words stay the person's.
+                const dropped = mentionsIn(
+                  draft.current,
+                  agents.map((a) => a.spec.name),
+                ).filter((a) => !names.has(a));
+                if (dropped.length > 0) setProblem(defaultCopy.chat.notHere(dropped));
+              }
+        }
+        plus={
+          threadId
+            ? ({ agents: available }) => ({
+                menu: (close, attach, leave, draft) => (
+                  <PlusMenu
+                    onLeave={leave}
+                    agents={available}
+                    {...mentionPicks(draft, available, setSeed)}
+                    onAttach={attach}
+                    onClose={close}
+                  />
+                ),
+              })
+            : ({ agents: available, defaultAgent }) => ({
+                menu: (close, attach, leave) => (
+                  <SettingsMenu
+                    onAttach={attach}
+                    onClose={close}
+                    onLeave={leave}
+                    onUnavailable={close}
+                    prompts={
+                      onLanding && starters.length
+                        ? {
+                            items: starters,
+                            choose: (starter) =>
+                              setSeed({
+                                text: `@${starter.agent} ${starter.text}`,
+                                mode: "append",
+                              }),
+                          }
+                        : undefined
+                    }
                     project={{
                       projects,
                       value: project,
@@ -910,41 +938,8 @@ export function Chat({
                     fixed={startChannel ? defaultCopy.chat.setup.channelFixed : undefined}
                     connectHref={href({ page: "settings", section: "connections" })}
                   />
-                );
-              }
-        }
-        // An agent the project picked does not offer is not kept for it.
-        onAvailable={
-          threadId
-            ? undefined
-            : (available) => {
-                const names = new Set(available.map((a) => a.name));
-                setOffered(names);
-                // A mention of an agent that cannot answer here says so; its words stay the person's.
-                const dropped = mentionsIn(
-                  draft.current,
-                  agents.map((a) => a.spec.name),
-                ).filter((a) => !names.has(a));
-                if (dropped.length > 0) setProblem(defaultCopy.chat.notHere(dropped));
-              }
-        }
-        // In a conversation of runs, + is a menu that selects its agents as a
-        // room does, so a follow-up goes to them; its project is fixed by its
-        // runs. On Home, + attaches files and the row under the bar holds the rest.
-        plus={
-          threadId
-            ? ({ agents: available }) => ({
-                menu: (close, attach, leave, draft) => (
-                  <PlusMenu
-                    onLeave={leave}
-                    agents={available}
-                    {...mentionPicks(draft, available, setSeed)}
-                    onAttach={attach}
-                    onClose={close}
-                  />
                 ),
               })
-            : undefined
         }
       />
     </div>
@@ -1027,35 +1022,12 @@ export function Chat({
       <HomePage
         banner={banner}
         greeting={greeting}
+        branding={branding}
         canRun={canRun}
         hasAgents={!agentsRead || agentsFailed || agents.length > 0}
         below={home}
       >
         {composer}
-        {/*
-          Suggestions stay with the chat bar while the person writes. A pick writes its words with its agent
-          @mentioned at the start, the one way a message names who answers it.
-        */}
-        {canRun && starters.length > 0 && (
-          // Centered under the bar; past its width the row scrolls, with chevrons.
-          <Scroller
-            label={defaultCopy.chat.suggestions}
-            className="mx-auto w-full max-w-4xl px-4 sm:px-5"
-          >
-            {starters.map((st) => (
-              <li key={`${st.agent}:${st.label}`} className="shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setSeed({ text: `@${st.agent} ${st.text}`, mode: "append" })}
-                  className="inline-flex min-h-10 pointer-coarse:min-h-11 max-w-[calc(100vw-2rem)] items-center gap-2 whitespace-nowrap rounded-aui border border-aui-border px-3 py-2 text-left text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-                >
-                  <AgentMark name={st.agent} size={14} />
-                  <span className="min-w-0 truncate">{st.label}</span>
-                </button>
-              </li>
-            ))}
-          </Scroller>
-        )}
       </HomePage>
     );
   }
