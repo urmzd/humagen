@@ -20,6 +20,7 @@ package join
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -123,11 +124,113 @@ func Joined(ds []Decision) []Decision {
 }
 
 // Model is an Asker that puts the question to a model, and expects a short
-// JSON answer back. It sends no tools and no options, so any provider can
-// answer it, and it reads the first JSON object in the reply, so a model
-// that wraps it in prose or a fence is still understood.
+// JSON answer back. It sends no tools, so any provider can answer it, and it
+// reads the first JSON object in the reply, so a model that wraps it in prose
+// or a fence is still understood.
+//
+// Its cost is bounded: each question waits at most Timeout, asks for at
+// most MaxOutput tokens of a provider that takes options, and reads an answer
+// of at most 4 KiB. Meter, when set, hears what each call used, once; a call
+// the provider reported nothing for is heard at a conservative estimate.
 type Model struct {
 	Provider saigetypes.Provider
+	// Timeout bounds one question. Zero leaves the caller's deadline.
+	Timeout time.Duration
+	// MaxOutput caps the answer's tokens, for a provider that takes
+	// request options. Zero sends no cap.
+	MaxOutput int64
+	// Meter hears each call's usage, merged, after its stream ends. A call
+	// the provider reported no usage for is heard at estimate: a prompt
+	// token for every three bytes sent, and the output cap (or a token for
+	// every three bytes read), so limits still accrue.
+	Meter func(saigetypes.UsageDelta)
+}
+
+// complete sends one system and user message and returns the answer's text.
+// limit, when above zero, refuses an answer longer than it.
+func (m Model) complete(ctx context.Context, system, user string, limit int) (string, error) {
+	if m.Provider == nil {
+		return "", fmt.Errorf("join: no model")
+	}
+	if m.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, m.Timeout)
+		defer cancel()
+	}
+	req := saigetypes.Request{Messages: []saigetypes.Message{
+		saigetypes.SystemMsg(saigetypes.Text(system)),
+		saigetypes.UserMsg(saigetypes.Text(user)),
+	}}
+	if m.MaxOutput > 0 && saigetypes.AcceptsOptions(m.Provider) {
+		n := m.MaxOutput
+		req.Options = &saigetypes.RequestOptions{MaxOutputTokens: &n}
+	}
+	sent := len(system) + len(user)
+	ch, err := m.Provider.Stream(ctx, req)
+	if err != nil {
+		if m.Meter != nil {
+			m.Meter(m.estimate(saigetypes.UsageDelta{}, sent, 0))
+		}
+		return "", err
+	}
+	var text strings.Builder
+	var used saigetypes.UsageDelta
+	var serr error
+	for d := range ch {
+		switch v := d.(type) {
+		case saigetypes.PartDelta:
+			if limit > 0 && text.Len()+len(v.Text) > limit {
+				serr = firstErr(serr, errors.New("join: the answer is too long"))
+				continue
+			}
+			text.WriteString(v.Text)
+		case saigetypes.UsageDelta:
+			used = mergeUsage(used, v)
+		case saigetypes.ErrorDelta:
+			serr = firstErr(serr, v.Error)
+		}
+	}
+	if m.Meter != nil {
+		m.Meter(m.estimate(used, sent, text.Len()))
+	}
+	if serr != nil {
+		return "", serr
+	}
+	return text.String(), nil
+}
+
+// estimate is used as it was reported, or, when the provider reported no
+// tokens for a call it did not serve from a cache, a conservative guess
+// from the bytes sent and read: a token for every three bytes, and the
+// whole output cap when there is one.
+func (m Model) estimate(used saigetypes.UsageDelta, sent, read int) saigetypes.UsageDelta {
+	if used.CacheHit || used.PromptTokens+used.CompletionTokens > 0 {
+		return used
+	}
+	used.PromptTokens = (sent + 2) / 3
+	used.CompletionTokens = (read + 2) / 3
+	if m.MaxOutput > 0 {
+		used.CompletionTokens = int(m.MaxOutput)
+	}
+	return used
+}
+
+// mergeUsage adds b to a, or takes b when it is a provider's running total.
+func mergeUsage(a, b saigetypes.UsageDelta) saigetypes.UsageDelta {
+	if b.Cumulative {
+		return b
+	}
+	a.PromptTokens += b.PromptTokens
+	a.CachedPromptTokens += b.CachedPromptTokens
+	a.CacheWriteTokens += b.CacheWriteTokens
+	a.CompletionTokens += b.CompletionTokens
+	a.TotalTokens += b.TotalTokens
+	a.Requests += b.Requests
+	a.CacheHit = a.CacheHit || b.CacheHit
+	if b.ResponseModel != "" {
+		a.ResponseModel = b.ResponseModel
+	}
+	return a
 }
 
 const question = `You decide whether one agent on a team should take part in answering a message nobody addressed to anyone in particular.
@@ -139,9 +242,6 @@ Answer with one line of JSON and nothing else:
 
 // Ask asks the model whether c should take message.
 func (m Model) Ask(ctx context.Context, c Candidate, message string) (Decision, error) {
-	if m.Provider == nil {
-		return Decision{}, fmt.Errorf("join: no model")
-	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Agent: %s\n", c.Name)
 	if c.Description != "" {
@@ -151,29 +251,11 @@ func (m Model) Ask(ctx context.Context, c Candidate, message string) (Decision, 
 		fmt.Fprintf(&b, "Its instructions:\n<instructions>\n%s\n</instructions>\n", clip(c.Prompt, maxPrompt))
 	}
 	fmt.Fprintf(&b, "\nThe message:\n<message>\n%s\n</message>", clip(message, maxMessage))
-	ch, err := m.Provider.Stream(ctx, saigetypes.Request{Messages: []saigetypes.Message{
-		saigetypes.SystemMsg(saigetypes.Text(question)),
-		saigetypes.UserMsg(saigetypes.Text(b.String())),
-	}})
+	reply, err := m.complete(ctx, question, b.String(), maxFollowupAnswer)
 	if err != nil {
 		return Decision{}, err
 	}
-	var text strings.Builder
-	var serr error
-	for d := range ch {
-		switch v := d.(type) {
-		case saigetypes.PartDelta:
-			text.WriteString(v.Text)
-		case saigetypes.ErrorDelta:
-			if serr == nil {
-				serr = v.Error
-			}
-		}
-	}
-	if serr != nil {
-		return Decision{}, serr
-	}
-	return parse(text.String())
+	return parse(reply)
 }
 
 // parse reads the first JSON object in a reply.
@@ -193,7 +275,7 @@ func parse(reply string) (Decision, error) {
 	if v.Join == nil {
 		return Decision{}, fmt.Errorf("join: the answer did not say whether to join")
 	}
-	return Decision{Join: *v.Join, Reason: clip(strings.TrimSpace(v.Reason), 300)}, nil
+	return Decision{Join: *v.Join, Reason: reason(v.Reason)}, nil
 }
 
 func clip(s string, n int) string {

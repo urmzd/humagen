@@ -210,17 +210,6 @@ func (p *Platform) candidates(ctx context.Context, tenant string, tree *projects
 	}
 }
 
-// asker is what asks a workspace's agents whether to join: a program's own
-// (Config.Router), else nobody, so no agent takes a message on its own.
-// Routing moves to the entry agent, which picks on its own chain; until then
-// only a program, or a test, routes.
-func (p *Platform) asker(tenant string) join.Asker {
-	if p.cfg.Router != nil {
-		return p.cfg.Router(tenant)
-	}
-	return nil
-}
-
 // Route is what would happen to a message posted in a project ("" or "~"
 // is the root), without starting anything: each agent available there that
 // takes untagged messages is asked whether it would, and its answer is
@@ -235,7 +224,26 @@ func (p *Platform) Route(ctx context.Context, tenant, project, message string) (
 	if err != nil {
 		return nil, err
 	}
-	return routePreview(ctx, p.asker(tenant), cs, message), nil
+	return routePreview(ctx, p.asker(tenant, project), cs, message), nil
+}
+
+// SearchRoute is Route without asking anyone: what search found for the
+// message, and why nothing was asked. Asking spends, so a preview asks only
+// for someone who may start runs.
+func (p *Platform) SearchRoute(ctx context.Context, tenant, project, message string) ([]join.Decision, error) {
+	project = projects.NameOf(project)
+	tree := p.Projects.Tree(tenant)
+	if !tree.Has(project) {
+		return nil, fmt.Errorf("%w: %q", projects.ErrNotFound, project)
+	}
+	cs, err := p.candidates(ctx, tenant, tree, project, nil)
+	if err != nil {
+		return nil, err
+	}
+	unasked := join.AskerFunc(func(_ context.Context, c join.Candidate, _ string) (join.Decision, error) {
+		return join.Decision{Agent: c.Name, Reason: "Found by search. Only someone who may start runs has it asked in a preview."}, nil
+	})
+	return routePreview(ctx, unasked, cs, message), nil
 }
 
 // land is who answers a message that names no agent where nothing names one
@@ -258,7 +266,7 @@ func (p *Platform) land(ctx context.Context, tenant, project, message string, ke
 		return nil, err
 	}
 	if found := join.Search(cs, message, join.Shortlist); len(found) > 0 {
-		joined := join.Joined(join.Route(ctx, p.asker(tenant), join.Candidates(found), message))
+		joined := join.Joined(join.Route(ctx, p.asker(tenant, project), join.Candidates(found), message))
 		if len(joined) == 0 {
 			return []Answerer{{Agent: found[0].Name, Picked: "Picked by search: matched " + strings.Join(found[0].Terms, ", ") + "."}}, nil
 		}

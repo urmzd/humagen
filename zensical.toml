@@ -27,6 +27,7 @@ nav = [
     { "Commands" = "reference/cli.md" },
     { "HTTP API" = "reference/api.md" },
     { "Permissions" = "reference/authorization.md" },
+    { "Metrics" = "reference/metrics.md" },
     { "Documentation index" = "catalog.md" },
   ] },
 ]

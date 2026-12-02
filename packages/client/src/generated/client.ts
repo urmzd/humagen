@@ -246,6 +246,7 @@ import type {
   ReviseAgentBody,
   Revision,
   RootMessagePage,
+  RouterSettings,
   Run,
   RunFeedback,
   RunList,
@@ -306,6 +307,7 @@ import type {
   ToolCredentialInput,
   ToolCredentials,
   UpdatePreferencesBody,
+  Vitals,
   VoiceCheck,
   VoiceProvider,
   VoiceProviderInput,
@@ -3604,12 +3606,15 @@ such as BigQuery, use your connection instead and refuse this (400).
     });
   }
 
-  /** Each agent available in the project that takes untagged messages
-(its spec is not `tagged_only`) is asked, all at once, whether it
-should be involved. Each that says yes would answer, side by side.
-When none does, a message still lands, on the entry agent or the
-best match (see createRun). Nothing is started.
-Agents the caller may not read are left out.
+  /** The agents available in the project that take untagged messages
+(their spec is not `tagged_only`) are searched, and the best few
+search finds are asked, all at once, through the workspace's router,
+whether they should be involved. Each that says yes would answer,
+side by side. When none does, a message still lands, on the entry
+agent or the best match (see createRun). Nothing is started.
+Asking spends, so only a caller who also holds `runs:write` has the
+router asked; anyone else gets what search found, with nothing
+asked. Agents the caller may not read are left out.
  */
   async previewJoin(q: string, project?: string, options?: RequestOptions): Promise<PreviewJoinResponse> {
     let path = "/api/join";
@@ -4746,6 +4751,31 @@ with `POST /api/agents` and styled with `PUT /api/agents/{name}/look`.
     });
   }
 
+  /** The console sends one report for each page a tab showed: when a
+change of screen begins, when the tab is hidden, and once a minute while a
+page stays on view. The server keeps it as counts and histograms by
+page name (docs/reference/metrics.md), with no person and no tenant
+in them. A value past its bound is cut to the bound. A server with
+no metrics takes the report and keeps nothing.
+ */
+  async reportVitals(body: Vitals, options?: RequestOptions): Promise<void> {
+    const path = "/api/vitals";
+    await this.request<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async reportVitalsRaw(body: Vitals, options?: RequestOptions): Promise<ApiResponse<void>> {
+    const path = "/api/vitals";
+    return this.rawRequest<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** Up to 100 readable archived conversations, those due for approval first. One is due when deletion was asked for, or 30 days after it was archived. Reload after reviewing a batch to read the next items. */
   async listDeletions(options?: RequestOptions): Promise<ListDeletionsResponse> {
     const path = "/api/deletions";
@@ -5062,6 +5092,30 @@ name none in its place.
   async updateSettingsRaw(body: Settings, options?: RequestOptions): Promise<ApiResponse<Settings>> {
     const path = "/api/settings";
     return this.rawRequest<Settings>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Turns the router on or off, or changes its provider or model. On, it
+needs a model and a provider the deployment declares or the
+workspace set up and left on (400 otherwise). It takes
+`clients:write`, as managing model providers does: the router
+spends on their keys.
+ */
+  async updateRouter(body: RouterSettings, options?: RequestOptions): Promise<RouterSettings> {
+    const path = "/api/settings/router";
+    return this.request<RouterSettings>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async updateRouterRaw(body: RouterSettings, options?: RequestOptions): Promise<ApiResponse<RouterSettings>> {
+    const path = "/api/settings/router";
+    return this.rawRequest<RouterSettings>("PUT", path, {
       body,
       contentType: "application/json",
       ...options,

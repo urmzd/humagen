@@ -4180,6 +4180,23 @@ export const defaultCopy = {
   },
   /** The chat bar's + menu and what it selects for a conversation. */
   /** Voice notes recorded in the composer and transcribed by the deployment's speech kind. */
+  routerSettings: {
+    /** The group on the Workspace settings page. */
+    title: "Routing",
+    enabled: "Let agents join on their own",
+    enabledHint:
+      "When a message names no agent, a model asks the best few agents whether to take it, and reads what a message sent while agents work means for their work. Each question is a short call counted in usage and limits. Off, search picks who answers and every follow-up waits its turn.",
+    provider: "Router provider",
+    providerHint:
+      "A model provider the deployment declares or the workspace set up. Its key stays with the provider.",
+    noProvider: "None",
+    model: "Router model",
+    modelHint: "A small, fast model is enough: each answer is one line.",
+    modelPlaceholder: "Model name",
+    /** Why the controls are off for someone who may change other settings. */
+    denied: "Only someone who can manage model providers can change routing.",
+    failed: "Routing could not be saved.",
+  },
   voiceSettings: {
     /** The settings section and its nav entry. */
     title: "Voice",
