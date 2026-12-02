@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -17,7 +18,7 @@ const consoleOrigin = "https://platform.example"
 // Two slashes, however many more follow, start another host (the relative
 // slash state), which Go's url package reads as a path. Only what a
 // redirect test needs is here: http and https, userinfo, ports and
-// non-special schemes, whose origin is "null".
+// non-special schemes, whose origin is "null"; ports are read as numbers.
 func browserOrigin(location string) string {
 	s := strings.TrimFunc(location, func(c rune) bool { return c <= 0x20 })
 	s = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(s)
@@ -62,8 +63,21 @@ func authority(scheme, rest string) string {
 		rest = rest[i+1:]
 	}
 	rest = strings.ToLower(rest)
-	if port := map[string]string{"http": ":80", "https": ":443"}[scheme]; strings.HasSuffix(rest, port) {
-		rest = strings.TrimSuffix(rest, port)
+	// The port as a number, as the port state reads it: "0443" is 443, and
+	// the scheme's own port is no port at all.
+	if i := strings.LastIndexByte(rest, ':'); i >= 0 && !strings.HasSuffix(rest, "]") {
+		host, digits := rest[:i], rest[i+1:]
+		port, err := strconv.Atoi(digits)
+		switch {
+		case digits == "":
+			rest = host
+		case err != nil || port > 65535:
+			return "invalid"
+		case port == map[string]int{"http": 80, "https": 443}[scheme]:
+			rest = host
+		default:
+			rest = host + ":" + strconv.Itoa(port)
+		}
 	}
 	return scheme + "://" + rest
 }

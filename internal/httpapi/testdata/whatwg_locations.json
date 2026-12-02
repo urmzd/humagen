@@ -150,5 +150,37 @@
  {
   "location": "/runs%20x",
   "origin": "https://platform.example"
+ },
+ {
+  "location": "//platform.example:0443/",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "//platform.example:443/runs",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "//platform.example:00443",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "//platform.example:8443/",
+  "origin": "https://platform.example:8443"
+ },
+ {
+  "location": "//platform.example:0/",
+  "origin": "https://platform.example:0"
+ },
+ {
+  "location": "https://platform.example:0443/",
+  "origin": "https://platform.example"
+ },
+ {
+  "location": "http://platform.example:080/",
+  "origin": "http://platform.example"
+ },
+ {
+  "location": "//PLATFORM.example:0443/x",
+  "origin": "https://platform.example"
  }
 ]
