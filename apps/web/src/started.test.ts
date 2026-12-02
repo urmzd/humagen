@@ -24,12 +24,14 @@ test("a started session opens its conversation for a moment, then is let go", (t
   assert.equal(startedPage("s_a"), undefined, "a conversation opened later reads afresh");
 });
 
-test("keeping a session lets go of those kept long ago, and forgetting lets go of all", (t) => {
+test("a newer session replaces the one kept, and forgetting lets it go", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
   keepStarted(page("s_old"));
-  t.mock.timers.tick(STARTED_KEEP_MS + 1);
   keepStarted(page("s_new"));
+  assert.equal(startedPage("s_old"), undefined);
   assert.ok(startedPage("s_new"));
-  forgetStarted();
+  forgetStarted("s_old");
+  assert.ok(startedPage("s_new"), "forgetting another session keeps this one");
+  forgetStarted("s_new");
   assert.equal(startedPage("s_new"), undefined);
 });

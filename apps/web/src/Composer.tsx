@@ -197,7 +197,7 @@ export function Composer({
   autoFocus?: boolean;
   /** Called as the text changes, for anything that previews it. */
   onDraft?: (text: string) => void;
-  /** The person focuses, presses or writes in the box (not `autoFocus`). */
+  /** The person focuses, presses or writes (not autoFocus). */
   onEngage?: () => void;
   /** Controls beside the plus, such as where the conversation is filed. */
   leading?: ReactNode;

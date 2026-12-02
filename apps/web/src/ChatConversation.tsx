@@ -12,9 +12,9 @@ import { type Dispatch, type ReactNode, type SetStateAction, useMemo } from "rea
 import { citationOf, type Run, turnOf } from "./adapter.ts";
 import { useAnswered, withAnswered } from "./answered.ts";
 import type { ProjectView, ThreadAsk, ThreadPage, ThreadSummary } from "./api.ts";
+import { notAskable, siblingsOf } from "./askable.ts";
 import { askedOf, copyFor } from "./asks.ts";
 import { agentShown } from "./branding.ts";
-import { notAskable, siblingsOf } from "./Chat.tsx";
 import type { ComposerSeed } from "./Composer.tsx";
 import { type ConversationForkActions, ConversationForkPanels } from "./ConversationForkPanels.tsx";
 import { ConversationInfo, ConversationPage } from "./ConversationShell.tsx";

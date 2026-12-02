@@ -1,28 +1,18 @@
 import type { ThreadPage } from "./api.ts";
 
-/*
- * The session Home's Send just started, as the post answered: its
- * conversation draws it (Chat.tsx) and the sidebar knows its root
- * (recents.ts) with no read. Kept for a moment, until used.
- */
-
+// Send's session as its post answered, until its conversation opens on it (Chat.tsx, recents.ts).
 export const STARTED_KEEP_MS = 10_000;
-
-const started = new Map<string, { page: ThreadPage; at: number }>();
+let kept: { page: ThreadPage; at: number } | undefined;
 
 export function keepStarted(page: ThreadPage): void {
-  const now = Date.now();
-  for (const [id, kept] of started) if (now - kept.at > STARTED_KEEP_MS) started.delete(id);
-  started.set(page.thread.id, { page, at: now });
+  kept = { page, at: Date.now() };
 }
 
-/** The session Send started with this id a moment ago, or undefined. */
 export function startedPage(id: string): ThreadPage | undefined {
-  const kept = started.get(id);
-  return kept && Date.now() - kept.at <= STARTED_KEEP_MS ? kept.page : undefined;
+  const k = kept;
+  return k?.page.thread.id === id && Date.now() - k.at <= STARTED_KEEP_MS ? k.page : undefined;
 }
 
 export function forgetStarted(id?: string): void {
-  if (id === undefined) started.clear();
-  else started.delete(id);
+  if (id === undefined || kept?.page.thread.id === id) kept = undefined;
 }

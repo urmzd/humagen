@@ -160,7 +160,6 @@ export function useRecents(
 
 const roots = new Map<string, string>();
 
-/** A root known without a read: found before, or Send's (started.ts). */
 function knownRoot(id: string): string | undefined {
   const found = roots.get(id);
   if (found) return found;
