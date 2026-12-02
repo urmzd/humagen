@@ -228,7 +228,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	if authDefault == "" {
 		authDefault = "oidc"
 	}
-	authMode := fs.String("auth", authDefault, `who may call: "oidc" (or "okta") for SSO; "tailscale" behind local Tailscale Serve; "mock" for the loopback development identity provider; "dev" for a loopback preview with no sign-in`)
+	authMode := fs.String("auth", authDefault, `who may call: "oidc" (or "okta") for SSO; "tailscale" behind local Tailscale Serve; "iap" behind Google Cloud Identity-Aware Proxy; "mock" for the loopback development identity provider; "dev" for a loopback preview with no sign-in`)
 	tenant := fs.String("tenant", "default", "tenant every caller is confined to, unless -tenant-claim is set")
 	tenantClaim := fs.String("tenant-claim", "", "token claim that carries the caller's tenant")
 	groupsClaim := fs.String("groups-claim", "groups", "token claim that lists a person's groups")
@@ -241,6 +241,8 @@ func serve(o Options, args []string, d serveDefaults) error {
 	counted := metrics.New()
 	stateKind.metrics = counted
 	mockAddr := fs.String("mock-idp-addr", "127.0.0.1:8081", "with -auth=mock, the loopback address the development identity provider listens on")
+	iapAudience := fs.String("iap-audience", "", "with -auth=iap, the aud IAP signs for: /projects/<number>/global/backendServices/<id>. Empty reads HUMAGEN_IAP_AUDIENCE")
+	iapDomain := fs.String("iap-domain", "", "with -auth=iap, the only Google Workspace or Cloud Identity domain (the hd claim) let in. Empty lets in whoever IAP lets through")
 	mockPersonas := fs.String("mock-personas", "", `with -auth=mock, a JSON file of {"people": [...], "machines": [...]} to sign in as. Empty means the built-in set`)
 	publicURL := fs.String("public-url", or(strings.TrimSpace(legacy.Getenv(publicURLEnv)), "http://localhost:8080"), "where browsers reach this server. The default is $"+publicURLEnv+" when that is set")
 	webDir := fs.String("web", d.web, "directory of a built web console to serve")
@@ -378,6 +380,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		tenant: *tenant, tenantClaim: *tenantClaim, groups: *groupsClaim,
 		policy: pol, groupRoles: groupRoles,
 		mockAddr: *mockAddr, mockPersonas: *mockPersonas,
+		iapAudience: *iapAudience, iapDomain: *iapDomain,
 		getenv: getenv, log: log,
 	}
 	// Sign-in is for callers of the API, which a worker does not serve.
@@ -388,8 +391,8 @@ func serve(o Options, args []string, d serveDefaults) error {
 			return err
 		}
 		defer stopAuthn()
-		// Tailscale sign-in has no credential a process can be given from
-		// outside, so the server makes one for each Slack app it starts.
+		// Tailscale and IAP sign-in have no credential a process can be given
+		// from outside, so the server makes one for each Slack app it starts.
 		if err := mintSlackCredentials(*authMode, authn, slack); err != nil {
 			return err
 		}

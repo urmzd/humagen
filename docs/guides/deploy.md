@@ -56,7 +56,10 @@ process with its stores beside it.
   and register `public_url` plus `/auth/callback` with your identity provider.
   The exception is `tailscale` in the chart with its Tailscale proxy container
   in the same pod: Humagen listens on the pod's loopback and the proxy is the
-  only way in (see [Tailscale sign-in](#tailscale-sign-in)).
+  only way in (see [Tailscale sign-in](#tailscale-sign-in)). `iap` also
+  listens on loopback, behind a proxy in the pod that a load balancer with
+  Identity-Aware Proxy reaches; the chart does not render it yet (see
+  [security](../architecture/security.md#identity-aware-proxy-google-signs-people-in)).
   See [security](../architecture/security.md).
 - **Stores.** `stores.kind: postgres` with `url: {ref: env:HUMAGEN_POSTGRES_URL}`
   puts every store in Postgres; `memory` loses them on restart. The event bus

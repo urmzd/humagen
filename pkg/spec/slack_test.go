@@ -58,8 +58,8 @@ func TestASlackSurfaceHasACredentialForTheSignIn(t *testing.T) {
 // one the server makes again with the kind it runs.
 func TestCheckSignInTakesTheKindTheServerRuns(t *testing.T) {
 	bare := Slack{Enabled: true, Team: "T1"}
-	// Under tailscale the server gives the app it starts its credential.
-	for _, kind := range []string{"", "dev", "tailscale"} {
+	// Under tailscale and iap the server gives the app it starts its credential.
+	for _, kind := range []string{"", "dev", "tailscale", "iap"} {
 		if err := bare.CheckSignIn(kind); err != nil {
 			t.Errorf("%q: %v", kind, err)
 		}
@@ -74,8 +74,10 @@ func TestCheckSignInTakesTheKindTheServerRuns(t *testing.T) {
 		t.Errorf("okta with a token: %v", err)
 	}
 	// One in the file could not be verified, so it is refused, not ignored.
-	if err := withToken.CheckSignIn("tailscale"); err == nil {
-		t.Error("tailscale took a token nothing could verify")
+	for _, kind := range []string{"tailscale", "iap"} {
+		if err := withToken.CheckSignIn(kind); err == nil {
+			t.Errorf("%s took a token nothing could verify", kind)
+		}
 	}
 }
 

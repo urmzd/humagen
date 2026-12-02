@@ -585,6 +585,66 @@ identity. Reloading the console signs the user in again. Remove the policy
 grant or tailnet access to revoke access. This mode does not accept OIDC
 machine tokens; use OIDC mode for those deployments.
 
+## Identity-Aware Proxy: Google signs people in
+
+Run Humagen behind [Google Cloud Identity-Aware Proxy](https://cloud.google.com/iap/docs/concepts-overview)
+(IAP) on an external HTTPS load balancer. IAP signs people in with their
+Google account and lets through only those its IAM policy allows, for example
+`domain:example.com` with the role `IAP-secured Web App User`. It signs an
+assertion for every request it lets through. Humagen verifies that assertion
+itself, so nothing between IAP and Humagen is trusted to vouch for anyone.
+
+A proxy in the same pod, such as Caddy, takes the load balancer's traffic and
+forwards it to Humagen on the pod's loopback. It must keep the `Host` header
+and pass `X-Goog-Iap-Jwt-Assertion` through unchanged.
+
+```sh
+export HUMAGEN_AUTHZ_POLICY=/etc/warp/iap.authz
+humagen serve -auth=iap -addr 127.0.0.1:8080 \
+  -public-url https://platform.example.com -tenant acme \
+  -iap-audience /projects/123456/global/backendServices/7890 \
+  -iap-domain example.com
+```
+
+In a System document:
+
+```yaml
+auth:
+  kind: iap
+  iap:
+    audience: /projects/123456/global/backendServices/7890
+    domain: example.com    # optional: the only hd claim let in
+```
+
+Humagen checks, on every request:
+
+- **One assertion.** Exactly one `X-Goog-Iap-Jwt-Assertion` header. The
+  unsigned `X-Goog-Authenticated-User-*` headers are never read.
+- **Signature.** ES256, by a key Google publishes at
+  `https://www.gstatic.com/iap/verify/public_key-jwk`. Keys are cached and
+  read again for a key id not seen yet. If the keys cannot be read, nobody is
+  let in.
+- **Claims.** `iss` is `https://cloud.google.com/iap`, `aud` is
+  `-iap-audience`, `exp` has not passed, `iat` is not more than a minute
+  ahead, and `sub` and `email` are set. With `-iap-domain`, `hd` must equal
+  it, so a personal Google account is refused even if IAP's policy lets it in.
+- **The listener.** The peer is loopback and `Host` is the `-public-url`
+  host. The server refuses a non-loopback listener, a non-HTTPS public URL, a
+  missing or malformed audience, or `-tenant-claim` in this mode.
+
+The policy receives the subject `iap:<email>`. No role is granted by default:
+
+```text
+role admin { allow * on * }
+grant admin to subject "iap:hello@example.com"
+```
+
+Signing out clears Humagen cookies but not the IAP session: reloading the
+console signs the person in again. Remove the IAM binding or the policy grant
+to revoke access. The Slack app gets its credential as it does under
+Tailscale, below: a bearer token is refused on a request that carries an
+`X-Goog-Iap-` or `X-Goog-Authenticated-` header or names the public host.
+
 ### The Slack app under Tailscale
 
 The Slack app is a process, and a process cannot sign in through Serve. So

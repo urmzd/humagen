@@ -244,7 +244,7 @@ func (c carried) environ() []string {
 // loopbackAuth reports whether the spec's sign-in only answers on loopback.
 func loopbackAuth(cfg spec.Config) bool {
 	switch cfg.System.Spec.Auth.Kind {
-	case "dev", "mock", "tailscale":
+	case "dev", "mock", "tailscale", "iap":
 		return true
 	}
 	return false

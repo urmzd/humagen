@@ -41,7 +41,7 @@ const (
 // Builtin is the kinds each slot has with no extension. internal/app builds
 // every one of them.
 var Builtin = map[string][]string{
-	SlotAuth:       {"dev", "tailscale", "oidc", "mock"},
+	SlotAuth:       {"dev", "tailscale", "iap", "oidc", "mock"},
 	SlotStores:     {"memory", "postgres"},
 	SlotBus:        {"memory", "postgres"},
 	SlotBlobs:      {"disk", "gcs", "memory", "s3"},
@@ -200,7 +200,7 @@ func CheckGitHubLinks(v string) error {
 
 // GitHubLinksPublished reports whether posts on GitHub may link to the
 // console, from server.github_links, the sign-in kind and the console's
-// public URL. auto links only under oidc (or its alias okta) at a public
+// public URL. auto links only under oidc (or its alias okta) or iap at a public
 // address (publicHost): under tailscale the console is on the owner's
 // tailnet, dev and mock answer on loopback, and a private address cannot
 // be opened from the internet either, so a reader on GitHub could not open
@@ -215,7 +215,7 @@ func GitHubLinksPublished(setting, authKind, publicURL string) bool {
 	default:
 		return false
 	}
-	if authKind != "oidc" && authKind != "okta" {
+	if authKind != "oidc" && authKind != "okta" && authKind != "iap" {
 		return false
 	}
 	u, err := url.Parse(publicURL)
@@ -343,6 +343,22 @@ type OIDC struct {
 	ClientSecret *Ref   `json:"client_secret,omitempty"`
 	Audience     string `json:"audience"`
 }
+
+// IAP is the iap kind's block: Google Cloud Identity-Aware Proxy in front of
+// a proxy in the same pod, which forwards to humagen on loopback.
+type IAP struct {
+	// Audience is the aud IAP signs for:
+	// /projects/<number>/global/backendServices/<id>.
+	Audience string `json:"audience"`
+	// Domain, when set, is the only Google Workspace or Cloud Identity
+	// domain (the hd claim) let in.
+	Domain string `json:"domain,omitempty"`
+}
+
+// ProxiedSignIn reports whether, under the sign-in kind auth, a proxy on this
+// host signs people in and the server makes the credential of each process it
+// starts itself: tailscale and iap.
+func ProxiedSignIn(auth string) bool { return auth == "tailscale" || auth == "iap" }
 
 // Mock is the mock kind's block: a loopback development identity provider.
 type Mock struct {
@@ -848,6 +864,8 @@ func builtinBlock(slot, kind string) (any, bool) {
 		return &Kubernetes{}, true
 	case "auth.oidc":
 		return &OIDC{}, true
+	case "auth.iap":
+		return &IAP{}, true
 	case "auth.mock":
 		return &Mock{}, true
 	case "bus.postgres":

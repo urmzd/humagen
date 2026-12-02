@@ -22,6 +22,7 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/auth/authtest"
 	"github.com/urmzd/humagen/pkg/call"
+	"github.com/urmzd/humagen/pkg/credref"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -46,6 +47,39 @@ func TestTailscaleServeAuth(t *testing.T) {
 	base.tenantClaim = "tenant"
 	if _, _, err := newAuthn(context.Background(), base); err == nil {
 		t.Fatal("accepted a tenant claim in Tailscale mode")
+	}
+}
+
+func TestIAPAuthNeedsAnAudience(t *testing.T) {
+	base := authConfig{mode: "iap", addr: "127.0.0.1:8080", publicURL: "https://platform.example.com", tenant: "acme", policy: auth.DefaultPolicy(), getenv: env(nil)}
+	if _, _, err := newAuthn(context.Background(), base); err == nil {
+		t.Fatal("started IAP sign-in with no audience")
+	}
+	base.getenv = env(map[string]string{"HUMAGEN_IAP_AUDIENCE": "/projects/1/global/backendServices/2"})
+	a, stop, err := newAuthn(context.Background(), base)
+	stop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := http.NewRequest("GET", base.publicURL+"/api/me", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.RemoteAddr = "127.0.0.1:1234"
+	r.Header.Set("X-Goog-Authenticated-User-Email", "accounts.google.com:hello@urmzd.com")
+	if who, err := a.Authenticate(r); err == nil {
+		t.Fatalf("trusted the unsigned IAP header: %+v", who)
+	}
+	if _, err := a.MintMachine("acme", "slack-app:T1", "Slack app", nil); err != nil {
+		t.Fatalf("IAP sign-in mints the Slack app's credential: %v", err)
+	}
+	base.tenantClaim = "tenant"
+	if _, _, err := newAuthn(context.Background(), base); err == nil {
+		t.Fatal("accepted a tenant claim in IAP mode")
+	}
+	base.tenantClaim, base.addr = "", "0.0.0.0:8080"
+	if _, _, err := newAuthn(context.Background(), base); err == nil {
+		t.Fatal("IAP sign-in listened beyond loopback")
 	}
 }
 
@@ -443,5 +477,24 @@ grant admin to subject "okta|bob-of-other"
 	seeGranted(one, "home", authConfig{mode: "oidc"}.claimed(), pol, log)
 	if bob, err := one.People.Get("home", "okta|bob-of-other"); err != nil || !slices.Equal(bob.Roles, []string{"admin"}) {
 		t.Fatalf("with one tenant, the granted subject = %+v, %v", bob, err)
+	}
+}
+
+// A System document's iap block becomes the server's -iap-* flags.
+func TestTheSpecSetsIAPSignIn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "humagen.yaml")
+	doc := "api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n" +
+		"  auth: {kind: iap, iap: {audience: /projects/1/global/backendServices/2, domain: urmzd.com}}\n"
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := loadFiles(t.Context(), Options{}, []string{path}, credref.Resolver{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"-auth=iap", "-iap-audience=/projects/1/global/backendServices/2", "-iap-domain=urmzd.com"} {
+		if !slices.Contains(l.args, want) {
+			t.Errorf("args %v lack %s", l.args, want)
+		}
 	}
 }

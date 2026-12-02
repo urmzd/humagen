@@ -70,7 +70,7 @@ spec:
     replicas: 1             # how many server processes the deployment runs; more than 1 is refused on the memory bus (Process roles)
     github_links: auto      # auto | always | never: whether GitHub posts link to the console (Links on GitHub)
 
-  auth:                     # slot: dev | tailscale | oidc | mock
+  auth:                     # slot: dev | tailscale | iap | oidc | mock
     kind: oidc
     oidc:
       issuer: https://login.example.com
@@ -697,7 +697,7 @@ session and alert.
 
 | Value | Links |
 |-------|-------|
-| `auto` (the default) | only when people sign in with `oidc` and `server.public_url` is a public address: not an IP address that is loopback, private, shared (100.64.0.0/10), link-local or unspecified, and not a name of one label or under `.ts.net`, `.local`, `.internal`, `.localhost`, `.home.arpa` or `.lan` |
+| `auto` (the default) | only when people sign in with `oidc` or `iap` and `server.public_url` is a public address: not an IP address that is loopback, private, shared (100.64.0.0/10), link-local or unspecified, and not a name of one label or under `.ts.net`, `.local`, `.internal`, `.localhost`, `.home.arpa` or `.lan` |
 | `always` | always, for example for a `tailscale` console that posts only in private repositories |
 | `never` | never |
 

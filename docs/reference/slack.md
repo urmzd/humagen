@@ -6,7 +6,7 @@
 |---|---|---|
 | Where | Go, in `humagen serve` (`pkg/integrations/slack`) | TypeScript, `apps/slack`, a separate process |
 | How Slack reaches it | Signed webhooks to a public URL | Socket Mode, no public URL |
-| How it reaches Humagen | In process | The HTTP API, as a machine. Under `tailscale` sign-in the server that starts it makes its credential ([security](../architecture/security.md#the-slack-app-under-tailscale)) |
+| How it reaches Humagen | In process | The HTTP API, as a machine. Under `tailscale` or `iap` sign-in the server that starts it makes its credential ([security](../architecture/security.md#the-slack-app-under-tailscale)) |
 | A run looks like | One plain message per run, edited with `chat.update` | Humagen components: native streaming, plans, tool steps, failures with Retry, files. See [steps, command output and run details](#steps-command-output-and-run-details) |
 | Agent session status and the stop button | Yes | Yes |
 | Code channel slash commands | Yes | Yes: each command in the client's `slack.commands`, registered with `agents.conversations.setCommands` when a message is accepted in the channel. Ordinary channels use `/skill` |
@@ -29,7 +29,7 @@ The app acts for a person only as a client whose `slack.machine` is its
 credential, for a person who linked their Slack account in its team or whom
 its `slack.people` maps. On this page, "a person the client maps" means
 either. An app the server starts (`surfaces.slack`) gets that client from the
-Platform document: its `team` under `tailscale` sign-in, or `machine` under
+Platform document: its `team` under `tailscale` or `iap` sign-in, or `machine` under
 any other (with `people` or without), makes the server keep the record
 `slack-app-<team>` and start the app with `HUMAGEN_CLIENT` naming it. With
 neither there is no record and no `HUMAGEN_CLIENT`, and the app answers
@@ -270,8 +270,8 @@ credential and the people it answers for:
 "slack": {"machine": "<subject of the app's machine credential>", "people": {"U01ANA": "ana@example.com"}}
 ```
 
-Under `tailscale` sign-in the app's subject is `slack-app:<team id>`, such as
-`slack-app:T0123ABCD`, and a mapped person is `tailscale:<login>`.
+Under `tailscale` or `iap` sign-in the app's subject is `slack-app:<team id>`, such as
+`slack-app:T0123ABCD`, and a mapped person is `tailscale:<login>` or `iap:<email>`.
 
 **How the cards are drawn.** In a message, the app uses Slack's own blocks
 (`packages/render-slack/src/native.tsx`):

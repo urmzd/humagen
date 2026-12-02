@@ -187,6 +187,10 @@ func loadFiles(ctx context.Context, o Options, paths []string, keys credref.Reso
 		if err := secret("HUMAGEN_OIDC_CLIENT_SECRET", b.ClientSecret); err != nil {
 			return l, err
 		}
+	case "iap":
+		b, _ := spec.Block[spec.IAP](sp.Auth.Slot)
+		set("iap-audience", b.Audience)
+		set("iap-domain", b.Domain)
 	case "mock":
 		b, _ := spec.Block[spec.Mock](sp.Auth.Slot)
 		set("mock-idp-addr", b.Addr)

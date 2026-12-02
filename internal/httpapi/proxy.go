@@ -1,0 +1,167 @@
+package httpapi
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+
+	"github.com/urmzd/humagen/pkg/auth"
+)
+
+// proxyAuth trusts a proxy on this host that signs people in: Tailscale Serve
+// or Google Cloud Identity-Aware Proxy, reached through a proxy in the same
+// pod. Local processes must be trusted: loopback prevents remote callers from
+// reaching the listener, but does not authenticate the local process making
+// the request. A process the server starts itself is the one caller that is
+// not a person: it presents the token MintMachine made for it.
+type proxyAuth struct {
+	// name is the proxy as people know it, and hint what a person refused
+	// is told to do.
+	name   string
+	hint   string
+	tenant string
+	host   string
+	policy *auth.Policy
+	// person identifies the person the proxy vouched for. The peer is already
+	// known to be loopback and the Host to be the public one.
+	person func(*http.Request) (auth.Principal, error)
+	// marks are the header prefixes, lower case, only the proxy sets. A
+	// request carrying one came through the proxy, so it is never a process
+	// this server started.
+	marks []string
+
+	mu       sync.RWMutex
+	machines []localMachine
+}
+
+// localMachine is a process this server started and the hash of the token it
+// was handed. The token itself is not kept.
+type localMachine struct {
+	hash [sha256.Size]byte
+	who  auth.Principal
+}
+
+// newProxyAuth checks what every proxied sign-in needs: a loopback listener,
+// an HTTPS public origin and a tenant. flag names the mode in errors.
+func newProxyAuth(flag, addr, publicURL, tenant string) (*proxyAuth, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || (host != "localhost" && !net.ParseIP(host).IsLoopback()) {
+		return nil, fmt.Errorf("-auth=%s requires a loopback listener, not %q", flag, addr)
+	}
+	u, err := url.Parse(publicURL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return nil, fmt.Errorf("-auth=%s requires an HTTPS origin as -public-url", flag)
+	}
+	if tenant == "" {
+		return nil, fmt.Errorf("-auth=%s requires a tenant", flag)
+	}
+	return &proxyAuth{tenant: tenant, host: u.Host}, nil
+}
+
+// MintMachine makes a credential for a process this server starts itself,
+// such as the Slack app, which cannot sign in through the proxy. It returns a
+// new random token that authenticates as a machine with exactly these scopes
+// and no role, for as long as this process lives. The token is accepted only
+// from a loopback peer that did not come through the proxy (see machine). The
+// caller hands it to its child and writes it nowhere.
+func (a *Authn) MintMachine(tenant, subject, name string, scopes []auth.Permission) (string, error) {
+	t := a.proxy
+	if t == nil {
+		return "", errors.New("httpapi: only Tailscale or IAP sign-in mints a credential for a process the server starts")
+	}
+	if tenant == "" || subject == "" {
+		return "", errors.New("httpapi: a machine needs a tenant and a subject")
+	}
+	who := auth.Principal{Subject: subject, Tenant: tenant, Kind: auth.Machine, Name: name,
+		Scopes: append([]auth.Permission(nil), scopes...)}.WithPolicy(t.policy)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, m := range t.machines {
+		if m.who.Tenant == tenant && m.who.Subject == subject {
+			return "", fmt.Errorf("httpapi: machine %q of %q already has a credential", subject, tenant)
+		}
+	}
+	tok := token()
+	t.machines = append(t.machines, localMachine{hash: sha256.Sum256([]byte(tok)), who: who})
+	return tok, nil
+}
+
+func (t *proxyAuth) authenticate(r *http.Request) (auth.Principal, error) {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil || !net.ParseIP(host).IsLoopback() {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	if r.Header.Get("Authorization") != "" {
+		return t.machine(r)
+	}
+	if r.Host != t.host {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	return t.person(r)
+}
+
+// machine authenticates a process this server started, by the token
+// MintMachine gave it. The peer is already known to be loopback. A request
+// that came through the proxy is refused whatever it carries: it has one of
+// the proxy's headers, or it names the public host, where the child calls this
+// server at its loopback address. Every other credential is refused as it
+// always was.
+func (t *proxyAuth) machine(r *http.Request) (auth.Principal, error) {
+	for key := range r.Header {
+		k := strings.ToLower(key)
+		for _, mark := range t.marks {
+			if strings.HasPrefix(k, mark) {
+				return auth.Principal{}, auth.ErrUnauthenticated
+			}
+		}
+	}
+	values := r.Header.Values("Authorization")
+	if len(values) != 1 || !loopbackHost(r.Host) {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	raw, ok := strings.CutPrefix(values[0], "Bearer ")
+	if !ok || raw == "" {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	// Hashes are compared, each in constant time and all of them, so neither
+	// a token's bytes nor which machine it is shows in how long this takes.
+	sum := sha256.Sum256([]byte(raw))
+	var who auth.Principal
+	found := 0
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for _, m := range t.machines {
+		if subtle.ConstantTimeCompare(sum[:], m.hash[:]) == 1 {
+			who, found = m.who, 1
+		}
+	}
+	if found != 1 {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	return who, nil
+}
+
+// loopbackHost reports whether a request's Host names this machine's loopback
+// address, with or without a port.
+func loopbackHost(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = strings.TrimSuffix(strings.TrimPrefix(hostport, "["), "]")
+	}
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
+}
+
+// proxyLogin has nothing to start: the proxy already signed the person in.
+func (a *Authn) proxyLogin(w http.ResponseWriter, r *http.Request) {
+	if _, err := a.Authenticate(r); err != nil {
+		http.Error(w, a.proxy.hint, http.StatusUnauthorized)
+		return
+	}
+	http.Redirect(w, r, safeReturn(r.URL.Query().Get("return_to")), http.StatusFound)
+}

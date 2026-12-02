@@ -2,7 +2,6 @@ package spec
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -953,21 +952,21 @@ type ClientCredentials struct {
 // CheckSignIn reports whether the app can call humagen's API under the sign-in
 // kind auth, where empty is dev, the default, and whether the server can know
 // which credential acts for People. Dev needs no credential. Under tailscale
-// the server gives the app it starts a credential of its own, new at every
+// and iap (ProxiedSignIn) the server gives the app it starts a credential of its own, new at every
 // start, so one in the file is refused: nothing could verify it. Every other
 // kind needs humagen_client or humagen_token.
 //
-// The machine follows the credential. Under tailscale the server made it and
+// The machine follows the credential. Under those the server made it and
 // knows its subject, so a machine in the file is refused. Under every other
 // kind the subject is the identity provider's to choose, so people need a
 // machine written beside them.
 func (s Slack) CheckSignIn(auth string) error {
-	if auth == "tailscale" {
+	if ProxiedSignIn(auth) {
 		if s.HumagenClient != nil || s.HumagenToken.Set() {
-			return errors.New("under tailscale sign-in the server gives the Slack app it starts its own credential, and nothing could verify another; remove humagen_client and humagen_token")
+			return fmt.Errorf("under %s sign-in the server gives the Slack app it starts its own credential, and nothing could verify another; remove humagen_client and humagen_token", auth)
 		}
 		if s.Machine != "" {
-			return errors.New("under tailscale sign-in the server makes the Slack app's credential and knows its subject, slack-app:<team>; remove machine")
+			return fmt.Errorf("under %s sign-in the server makes the Slack app's credential and knows its subject, slack-app:<team>; remove machine", auth)
 		}
 		return nil
 	}

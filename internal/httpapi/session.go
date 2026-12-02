@@ -23,7 +23,8 @@ const (
 	loginTTL   = 10 * time.Minute
 )
 
-// Authn authenticates requests using OIDC, Tailscale Serve or development auth.
+// Authn authenticates requests using OIDC, Tailscale Serve, Identity-Aware
+// Proxy or development auth.
 //
 // A browser never holds a token. Sign-in runs the authorization code flow with
 // PKCE on the server, and the browser gets an opaque, HttpOnly session cookie.
@@ -32,8 +33,8 @@ type Authn struct {
 	// Dev, when set, is who every request is. It exists so the platform can
 	// be previewed before an identity provider is configured, and the server
 	// refuses to start with it on anything but a loopback address.
-	Dev       *auth.Principal
-	tailscale *tailscaleAuth
+	Dev   *auth.Principal
+	proxy *proxyAuth
 
 	Verifier *auth.Verifier
 	OAuth    *oauth2.Config
@@ -132,8 +133,8 @@ func (a *Authn) Authenticate(r *http.Request) (auth.Principal, error) {
 	if a.Dev != nil {
 		return *a.Dev, nil
 	}
-	if a.tailscale != nil {
-		return a.tailscale.authenticate(r)
+	if a.proxy != nil {
+		return a.proxy.authenticate(r)
 	}
 	if h := r.Header.Get("Authorization"); h != "" {
 		raw, ok := strings.CutPrefix(h, "Bearer ")
@@ -161,8 +162,8 @@ func (a *Authn) Authenticate(r *http.Request) (auth.Principal, error) {
 
 // handleLogin starts a sign-in and redirects to the identity provider.
 func (a *Authn) handleLogin(w http.ResponseWriter, r *http.Request) {
-	if a.tailscale != nil {
-		a.tailscaleLogin(w, r)
+	if a.proxy != nil {
+		a.proxyLogin(w, r)
 		return
 	}
 	if a.Dev != nil {
@@ -198,8 +199,8 @@ func (a *Authn) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 // handleCallback finishes a sign-in.
 func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
-	if a.tailscale != nil {
-		http.Error(w, "Tailscale authentication has no callback", http.StatusBadRequest)
+	if a.proxy != nil {
+		http.Error(w, a.proxy.name+" sign-in has no callback", http.StatusBadRequest)
 		return
 	}
 	if a.Dev != nil {

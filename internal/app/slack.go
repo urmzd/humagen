@@ -116,7 +116,7 @@ type slackApp struct {
 	// dir is apps/slack. Empty means not found.
 	dir string
 	// token is the credential the server made for this app at start, under
-	// tailscale sign-in (httpapi.Authn.MintMachine). It lives in memory and in
+	// tailscale or iap sign-in (httpapi.Authn.MintMachine). It lives in memory and in
 	// the app's environment only: never in a file, a log line or an error.
 	token string
 	// client is the id of the client record the server keeps for this app,
@@ -126,9 +126,9 @@ type slackApp struct {
 }
 
 // slackMachine is the subject the app's credential signs in as: the one the
-// server makes under tailscale sign-in, else the one the file names.
+// server makes under tailscale or iap sign-in, else the one the file names.
 func slackMachine(mode string, s spec.Slack) string {
-	if mode == "tailscale" {
+	if spec.ProxiedSignIn(mode) {
 		return slackMachineSubject(s.Team)
 	}
 	return s.Machine
@@ -139,7 +139,7 @@ func slackMachine(mode string, s spec.Slack) string {
 // workspace's record id. The app acts for the people who linked their Slack
 // account in its team, and for those the file maps, so a record is kept
 // when the file maps people, or names the team and the credential's subject
-// is known (the server's under tailscale, else the file's machine). A
+// is known (the server's under tailscale or iap, else the file's machine). A
 // workspace with neither gets no record, and one an earlier start kept
 // loses its machine and its people. A record that cannot be kept because
 // another client holds its id is said and left out: that app acts for
@@ -167,7 +167,7 @@ func applySlackClients(ctx context.Context, p *platform.Platform, cfg spec.Confi
 }
 
 // slackMachineSubject is who the Slack app the server starts is under
-// tailscale sign-in, where the server makes its credential. It is the same at
+// tailscale or iap sign-in, where the server makes its credential. It is the same at
 // every start, so a client can name it as its slack.machine.
 func slackMachineSubject(team string) string { return platform.SlackAppMachine(team) }
 
@@ -178,9 +178,9 @@ var slackMachineScopes = []auth.Permission{
 }
 
 // mintSlackCredentials gives each Slack app the server will start a credential
-// of its own, under the one sign-in that has no other way to give it one.
+// of its own, under the sign-ins that have no other way to give it one.
 func mintSlackCredentials(mode string, authn *httpapi.Authn, apps []*slackApp) error {
-	if mode != "tailscale" || authn == nil {
+	if !spec.ProxiedSignIn(mode) || authn == nil {
 		return nil
 	}
 	for _, app := range apps {
