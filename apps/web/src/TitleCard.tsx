@@ -91,14 +91,16 @@ export function TitleCard({
   const moving = intro && !branding.logo ? intro : undefined;
   return (
     // --splash-shift is half of what stands under the mark, so the card can
-    // begin with the mark alone at the centre of the page.
+    // begin with the mark alone at the centre of the page. The line keeps
+    // room for two lines, so a longer one never moves the mark: every card
+    // puts it at one height.
     <main
       className="relative flex h-full flex-col items-center justify-center overflow-clip px-6 text-center"
       style={
         {
           // The mark is 6rem on a phone and grows with the page to 8.5rem.
           "--splash-mark": "clamp(6rem, 4rem + 6vw, 8.5rem)",
-          "--splash-shift": "calc(var(--splash-mark) * 0.45 + 1.5rem)",
+          "--splash-shift": "calc(var(--splash-mark) * 0.45 + 2.25rem)",
         } as CSSProperties
       }
     >
@@ -125,7 +127,7 @@ export function TitleCard({
           )}
         </div>
         <p
-          className={`${moving ? "splash-soon" : ""} mt-6 max-w-md text-aui-base leading-6 text-balance text-aui-muted`}
+          className={`${moving ? "splash-soon" : ""} mt-6 min-h-12 max-w-md text-aui-base leading-6 text-balance text-aui-muted`}
         >
           {line}
         </p>
