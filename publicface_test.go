@@ -213,6 +213,14 @@ func (c *faceCheck) methods(in *types.Interface, where string) {
 // the go command built for what they import.
 func publicFace(t *testing.T) *types.Package {
 	t.Helper()
+	pkg, _ := loadFace(t)
+	return pkg
+}
+
+// loadFace is publicFace with the importer it read through, for a type the
+// package's own files do not name: what a registered kind returns.
+func loadFace(t *testing.T) (*types.Package, types.Importer) {
+	t.Helper()
 	bp, err := build.ImportDir(".", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -234,12 +242,13 @@ func publicFace(t *testing.T) *types.Package {
 		}
 		return os.Open(file)
 	}
-	conf := types.Config{Importer: importer.ForCompiler(fset, "gc", lookup)}
+	imp := importer.ForCompiler(fset, "gc", lookup)
+	conf := types.Config{Importer: imp}
 	pkg, err := conf.Check(modulePath(t), fset, files, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pkg
+	return pkg, imp
 }
 
 // modulePath is this module's path, which is this package's import path: the

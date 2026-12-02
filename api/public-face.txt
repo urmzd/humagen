@@ -13,17 +13,17 @@ const humagen.Sandbox = "sandbox"
 const humagen.Speech = "speech"
 const humagen.Tools = "tools"
 func humagen.Main(v humagen.Version, opts ...humagen.Option) int
-func humagen.WithBlobStore(s github.com/urmzd/humagen/pkg/blob.Store) humagen.Option
+func humagen.WithBlobStore(s pkg/blob.Store) humagen.Option
 func humagen.WithConnector(tenant string, peer humagen.Peer) humagen.Option
-func humagen.WithCredentialResolver(r github.com/urmzd/humagen/pkg/secret.Resolver) humagen.Option
+func humagen.WithCredentialResolver(r pkg/secret.Resolver) humagen.Option
 func humagen.WithKind(slot string, name string, f humagen.Factory) humagen.Option
 func humagen.WithModelProvider(name string, fn github.com/urmzd/saige/flow/turn/native.ProviderFunc) humagen.Option
 func humagen.WithOpenAICompatible(ep github.com/urmzd/saige/flow/turn/native.OpenAICompatible) humagen.Option
 func humagen.WithRuntime(rt github.com/urmzd/saige/flow/turn.Runtime) humagen.Option
-func humagen.WithSourceProvider(name string, provider github.com/urmzd/humagen/pkg/knowledge.Provider) humagen.Option
-func humagen.WithStore(c github.com/urmzd/humagen/pkg/clients.Store, secrets github.com/urmzd/humagen/pkg/clients.Secrets) humagen.Option
-func humagen.WithToolProvider(p github.com/urmzd/humagen/pkg/toolprovider.Provider, accept ...github.com/urmzd/humagen/pkg/toolprovider.Tool) humagen.Option
-func humagen.WithToolProviderStore(s github.com/urmzd/humagen/pkg/toolprovider.Store) humagen.Option
+func humagen.WithSourceProvider(name string, provider pkg/knowledge.Provider) humagen.Option
+func humagen.WithStore(c pkg/clients.Store, secrets pkg/clients.Secrets) humagen.Option
+func humagen.WithToolProvider(p pkg/toolprovider.Provider, accept ...pkg/toolprovider.Tool) humagen.Option
+func humagen.WithToolProviderStore(s pkg/toolprovider.Store) humagen.Option
 func humagen.WithToolSource(c github.com/urmzd/saige/flow/runtime.Catalog) humagen.Option
 func humagen.WithTools(tools ...github.com/urmzd/saige/agent/types.Tool) humagen.Option
 
@@ -47,3 +47,206 @@ type humagen.Version struct
 	humagen.Version.Version string
 	humagen.Version.Commit string
 	humagen.Version.Date string
+
+type pkg/blob.Info struct
+	pkg/blob.Info.Key string
+	pkg/blob.Info.Size int64
+	pkg/blob.Info.SHA256 string
+	pkg/blob.Info.At time.Time
+
+type pkg/blob.Store interface, 5 methods
+	pkg/blob.Store.Delete(ctx context.Context, tenant string, key string) error
+	pkg/blob.Store.Get(ctx context.Context, tenant string, key string) (io.ReadCloser, pkg/blob.Info, error)
+	pkg/blob.Store.List(ctx context.Context, tenant string, prefix string) ([]pkg/blob.Info, error)
+	pkg/blob.Store.Put(ctx context.Context, tenant string, key string, r io.Reader, max int64) (pkg/blob.Info, error)
+	pkg/blob.Store.Stat(ctx context.Context, tenant string, key string) (pkg/blob.Info, error)
+
+type pkg/clients.AutoReview struct
+	pkg/clients.AutoReview.Enabled *bool
+	pkg/clients.AutoReview.Repositories map[string]bool
+	pkg/clients.AutoReview.Reviews(repo string) bool
+
+type pkg/clients.Capabilities struct
+	pkg/clients.Capabilities.Events []string
+	pkg/clients.Capabilities.Actions []string
+	pkg/clients.Capabilities.DeliverOutcomes bool
+
+type pkg/clients.Caps struct
+	pkg/clients.Caps.Max int
+	pkg/clients.Caps.MaxPerSurface int
+
+type pkg/clients.Client struct
+	pkg/clients.Client.Capabilities *pkg/clients.Capabilities
+	pkg/clients.Client.ID string
+	pkg/clients.Client.Tenant string
+	pkg/clients.Client.Name string
+	pkg/clients.Client.Surface pkg/clients.Surface
+	pkg/clients.Client.Identity pkg/clients.Identity
+	pkg/clients.Client.Credentials pkg/clients.Credentials
+	pkg/clients.Client.DefaultAgent string
+	pkg/clients.Client.Agents []string
+	pkg/clients.Client.Bots map[string]string
+	pkg/clients.Client.Slack *pkg/clients.SlackOptions
+	pkg/clients.Client.GitHub *pkg/clients.GitHubOptions
+	pkg/clients.Client.Home *pkg/clients.Home
+	pkg/clients.Client.Enabled bool
+	pkg/clients.Client.Managed string
+	pkg/clients.Client.Version int
+	pkg/clients.Client.CreatedBy string
+	pkg/clients.Client.CreatedAt time.Time
+	pkg/clients.Client.UpdatedAt time.Time
+	pkg/clients.Client.ActsFor(machine string, user string) (string, bool)
+	pkg/clients.Client.AllowsAction(id string) bool
+	pkg/clients.Client.AllowsEvent(id string) bool
+	pkg/clients.Client.AllowsOutcomes() bool
+	pkg/clients.Client.Claims(claim pkg/clients.Claim) bool
+	pkg/clients.Client.GitHubAsker(kind string, body []byte) (login string, allowed bool, why string)
+	pkg/clients.Client.GitHubAskerResolved(kind string, body []byte, resolve func(login string, id int64) (person string, found bool)) (login string, allowed bool, why string)
+	pkg/clients.Client.HomeOf() pkg/clients.Home
+	pkg/clients.Client.MatchAutoReview(kind string, body []byte) (pkg/clients.AutoReviewRequest, bool)
+	pkg/clients.Client.MatchAutomations(kind string, body []byte) []pkg/clients.GitHubAutomation
+	pkg/clients.Client.MentionOnPullRequest(kind string, body []byte) (repo string, number int, ok bool)
+	pkg/clients.Client.PullPushed(kind string, body []byte) (repo string, number int, head string, ok bool)
+	pkg/clients.Client.Routes(agent string) bool
+	pkg/clients.Client.Serves(workspace string) bool
+	pkg/clients.Client.Triggers() []string
+	pkg/clients.Client.Validate() error
+
+type pkg/clients.Command struct
+	pkg/clients.Command.Name string
+	pkg/clients.Command.Description string
+	pkg/clients.Command.ArgumentHint string
+
+type pkg/clients.Credentials struct
+	pkg/clients.Credentials.Token pkg/clients.SecretRef
+	pkg/clients.Credentials.SigningSecret pkg/clients.SecretRef
+
+type pkg/clients.GitHubAutomation struct
+	pkg/clients.GitHubAutomation.Name string
+	pkg/clients.GitHubAutomation.Repository string
+	pkg/clients.GitHubAutomation.Event string
+	pkg/clients.GitHubAutomation.Action string
+	pkg/clients.GitHubAutomation.Conclusion string
+	pkg/clients.GitHubAutomation.Agent string
+	pkg/clients.GitHubAutomation.Instructions string
+	pkg/clients.GitHubAutomation.Shape string
+	pkg/clients.GitHubAutomation.Paused bool
+	pkg/clients.GitHubAutomation.Note string
+	pkg/clients.GitHubAutomation.AnswerShape() string
+	pkg/clients.GitHubAutomation.UnmarshalJSON(b []byte) error
+
+type pkg/clients.GitHubOptions struct
+	pkg/clients.GitHubOptions.FixPullRequests bool
+	pkg/clients.GitHubOptions.ActionRepositories []string
+	pkg/clients.GitHubOptions.Automations []pkg/clients.GitHubAutomation
+	pkg/clients.GitHubOptions.People map[string]string
+	pkg/clients.GitHubOptions.Askers []string
+	pkg/clients.GitHubOptions.AutoReview *pkg/clients.AutoReview
+	pkg/clients.GitHubOptions.Checks bool
+	pkg/clients.GitHubOptions.Guides bool
+	pkg/clients.GitHubOptions.Mutations bool
+	pkg/clients.GitHubOptions.ReadRepositories []string
+	pkg/clients.GitHubOptions.Login string
+
+type pkg/clients.Home struct
+	pkg/clients.Home.Project string
+	pkg/clients.Home.Channel string
+
+type pkg/clients.Identity struct
+	pkg/clients.Identity.AppID string
+	pkg/clients.Identity.Team string
+	pkg/clients.Identity.Installation string
+	pkg/clients.Identity.Owners []string
+
+type pkg/clients.SecretRef struct
+	pkg/clients.SecretRef.Set bool
+	pkg/clients.SecretRef.Ref string
+
+type pkg/clients.Secrets interface, 3 methods
+	pkg/clients.Secrets.Drop(tenant string, client string) error
+	pkg/clients.Secrets.Get(tenant string, client string, name string) (string, bool)
+	pkg/clients.Secrets.Put(tenant string, client string, name string, value string) error
+
+type pkg/clients.SlackOptions struct
+	pkg/clients.SlackOptions.ActionChannels []string
+	pkg/clients.SlackOptions.Sessions bool
+	pkg/clients.SlackOptions.Commands []pkg/clients.Command
+	pkg/clients.SlackOptions.Machine string
+	pkg/clients.SlackOptions.People map[string]string
+
+type pkg/clients.Store interface, 6 methods
+	pkg/clients.Store.Create(tenant string, c pkg/clients.Client, caps pkg/clients.Caps, at time.Time) (pkg/clients.Client, error)
+	pkg/clients.Store.Delete(tenant string, id string) error
+	pkg/clients.Store.Get(tenant string, id string) (pkg/clients.Client, error)
+	pkg/clients.Store.List(tenant string) ([]pkg/clients.Client, error)
+	pkg/clients.Store.On(surface pkg/clients.Surface) ([]pkg/clients.Client, error)
+	pkg/clients.Store.Update(tenant string, c pkg/clients.Client, at time.Time) (pkg/clients.Client, error)
+
+type pkg/clients.Surface string
+
+type pkg/knowledge.ImportDocument struct
+	pkg/knowledge.ImportDocument.ID string
+	pkg/knowledge.ImportDocument.Title string
+	pkg/knowledge.ImportDocument.URI string
+	pkg/knowledge.ImportDocument.Text string
+
+type pkg/knowledge.Provider interface, 1 methods
+	pkg/knowledge.Provider.Fetch(context.Context, string, pkg/secret.Secret) ([]pkg/knowledge.ImportDocument, error)
+
+type pkg/secret.Resolver interface, 1 methods
+	pkg/secret.Resolver.Resolve(ctx context.Context, ref string) (pkg/secret.Secret, error)
+
+type pkg/secret.Secret struct
+	pkg/secret.Secret.Empty() bool
+	pkg/secret.Secret.Format(f fmt.State, _ rune)
+	pkg/secret.Secret.GoString() string
+	pkg/secret.Secret.LogValue() log/slog.Value
+	pkg/secret.Secret.MarshalJSON() ([]byte, error)
+	pkg/secret.Secret.MarshalText() ([]byte, error)
+	pkg/secret.Secret.Reveal() string
+	pkg/secret.Secret.String() string
+
+type pkg/toolprovider.Class string
+	pkg/toolprovider.Class.Effective() pkg/toolprovider.Class
+
+type pkg/toolprovider.CredentialScope string
+
+type pkg/toolprovider.Provider struct
+	pkg/toolprovider.Provider.Tenant string
+	pkg/toolprovider.Provider.Name string
+	pkg/toolprovider.Provider.Transport pkg/toolprovider.Transport
+	pkg/toolprovider.Provider.Endpoint string
+	pkg/toolprovider.Provider.Args []string
+	pkg/toolprovider.Provider.CredentialScope pkg/toolprovider.CredentialScope
+	pkg/toolprovider.Provider.CredentialRef string
+	pkg/toolprovider.Provider.CredentialEnv string
+	pkg/toolprovider.Provider.Version uint64
+	pkg/toolprovider.Provider.UpdatedBy string
+	pkg/toolprovider.Provider.UpdatedAt time.Time
+	pkg/toolprovider.Provider.Scope() pkg/toolprovider.CredentialScope
+	pkg/toolprovider.Provider.Validate() error
+
+type pkg/toolprovider.Snapshot struct
+	pkg/toolprovider.Snapshot.Tenant string
+	pkg/toolprovider.Snapshot.Provider string
+	pkg/toolprovider.Snapshot.Version uint64
+	pkg/toolprovider.Snapshot.Tools []pkg/toolprovider.Tool
+	pkg/toolprovider.Snapshot.AcceptedBy string
+	pkg/toolprovider.Snapshot.AcceptedAt time.Time
+	pkg/toolprovider.Snapshot.Tool(name string) (pkg/toolprovider.Tool, bool)
+
+type pkg/toolprovider.Store interface, 5 methods
+	pkg/toolprovider.Store.Accept(ctx context.Context, tenant string, provider string, base uint64, tools []pkg/toolprovider.Tool, by string) (pkg/toolprovider.Snapshot, error)
+	pkg/toolprovider.Store.GetProvider(ctx context.Context, tenant string, name string) (pkg/toolprovider.Provider, error)
+	pkg/toolprovider.Store.ListProviders(ctx context.Context, tenant string) ([]pkg/toolprovider.Provider, error)
+	pkg/toolprovider.Store.PutProvider(ctx context.Context, p pkg/toolprovider.Provider) (pkg/toolprovider.Provider, error)
+	pkg/toolprovider.Store.Snapshot(ctx context.Context, tenant string, provider string, version uint64) (pkg/toolprovider.Snapshot, error)
+
+type pkg/toolprovider.Tool struct
+	pkg/toolprovider.Tool.Name string
+	pkg/toolprovider.Tool.Description string
+	pkg/toolprovider.Tool.InputSchema encoding/json.RawMessage
+	pkg/toolprovider.Tool.SchemaHash string
+	pkg/toolprovider.Tool.Class pkg/toolprovider.Class
+
+type pkg/toolprovider.Transport string

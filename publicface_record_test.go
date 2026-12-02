@@ -11,8 +11,9 @@ import (
 )
 
 // publicFaceFile records what a program in another module builds against:
-// every exported name of this package, and every type of this module such a
-// program must implement, fill or write to use one. A change to it is a
+// every exported name of this package, what a kind in each slot returns, and
+// every type of this module such a program must implement, fill or write to
+// use one. A change to it is a
 // change to that program's build (docs/reference/extending.md).
 const publicFaceFile = "api/public-face.txt"
 
@@ -24,7 +25,8 @@ var updatePublicFace = flag.Bool("update-public-face", false, "rewrite "+publicF
 //
 //	go test -run TestPublicFaceIsRecorded -update-public-face .
 func TestPublicFaceIsRecorded(t *testing.T) {
-	got := recordFace(publicFace(t))
+	pkg, imp := loadFace(t)
+	got := recordFace(t, pkg, imp)
 	if *updatePublicFace {
 		if err := os.WriteFile(publicFaceFile, []byte(got), 0o644); err != nil {
 			t.Fatal(err)
@@ -62,9 +64,75 @@ func TestPublicFaceIsRecorded(t *testing.T) {
 		publicFaceFile, strings.Join(diff, "\n"))
 }
 
+// kindTypes is what a registered kind returns, by slot: the type the platform
+// asks a Factory's answer to be (build in internal/app). A Factory returns
+// any, so no signature says it, and it is written here. A path with no dot
+// in its first part is under this module.
+var kindTypes = map[string][]string{
+	Blobs:      {"pkg/blob.Store"},
+	Bus:        {"github.com/urmzd/saige/flow/bus.Bus"},
+	Connectors: {"pkg/catalog.Crawler", "pkg/catalog.Querier", "pkg/catalog.ReaderQuerier"},
+	Embedder:   {"pkg/knowledge.Embedder"},
+	Extensions: {".Extension"},
+	Models:     {"github.com/urmzd/saige/flow/turn/native.ProviderFunc"},
+	Realtime:   {"pkg/realtime.Provider"},
+	Sandbox:    {"github.com/urmzd/saige/flow/isolation.Leaser"},
+	Speech:     {"pkg/speech.Transcriber"},
+	Tools:      {"github.com/urmzd/saige/flow/runtime.Catalog"},
+}
+
+// kindType finds one entry of kindTypes.
+func kindType(t *testing.T, pkg *types.Package, imp types.Importer, entry string) *types.TypeName {
+	t.Helper()
+	i := strings.LastIndex(entry, ".")
+	path, name := entry[:i], entry[i+1:]
+	in := pkg
+	if path != "" {
+		if first, _, _ := strings.Cut(path, "/"); !strings.Contains(first, ".") {
+			path = pkg.Path() + "/" + path
+		}
+		var err error
+		if in, err = imp.Import(path); err != nil {
+			t.Fatalf("kindTypes names %s: %v", entry, err)
+		}
+	}
+	o, ok := in.Scope().Lookup(name).(*types.TypeName)
+	if !ok {
+		t.Fatalf("kindTypes names %s, and %s has no such type", entry, in.Path())
+	}
+	return o
+}
+
+// A slot with no entry in kindTypes is one whose kinds are neither checked
+// nor recorded, so each slot constant of this package needs one.
+func TestEverySlotSaysWhatItsKindsReturn(t *testing.T) {
+	pkg, imp := loadFace(t)
+	for _, name := range pkg.Scope().Names() {
+		c, ok := pkg.Scope().Lookup(name).(*types.Const)
+		if !ok || !c.Exported() {
+			continue
+		}
+		slot := strings.Trim(c.Val().ExactString(), `"`)
+		if len(kindTypes[slot]) == 0 {
+			t.Errorf("%s (%q) has no entry in kindTypes", name, slot)
+		}
+	}
+	// What a kind returns is written by a program in another module, as
+	// what an option takes is.
+	for slot, entries := range kindTypes {
+		for _, entry := range entries {
+			c := &faceCheck{pkg: pkg, seen: map[types.Type]bool{}}
+			c.name(kindType(t, pkg, imp, entry).Type(), "what a "+slot+" kind returns")
+			for _, bad := range c.bad {
+				t.Errorf("%s: %s, which a program in another module cannot name", entry, bad)
+			}
+		}
+	}
+}
+
 // recordFace writes the public face as text: one line for each name, and a
 // block for each type, both in a fixed order.
-func recordFace(pkg *types.Package) string {
+func recordFace(t *testing.T, pkg *types.Package, imp types.Importer) string {
 	module := pkg.Path()
 	qual := func(p *types.Package) string {
 		switch {
@@ -97,6 +165,14 @@ func recordFace(pkg *types.Package) string {
 			} else if s, ok := o.Type().Underlying().(*types.Struct); ok {
 				c.fields(s, "")
 			}
+		}
+	}
+
+	for slot, entries := range kindTypes {
+		for _, entry := range entries {
+			o := kindType(t, pkg, imp, entry)
+			names = append(names, fmt.Sprintf("kind %s returns %s.%s", slot, qual(o.Pkg()), o.Name()))
+			c.name(o.Type(), "")
 		}
 	}
 
