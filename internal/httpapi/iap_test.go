@@ -911,3 +911,46 @@ func TestIAPMachineServer(t *testing.T) {
 		}
 	}
 }
+
+// Final review: only a person's Google account signs in, with -iap-domain or
+// without it. A service account, an external identity (Identity Platform) and
+// a workforce identity IAP signs for are refused before any principal is
+// made, so none of them gets a grant to anyone.
+func TestIAPLetsInPeopleOnly(t *testing.T) {
+	pol, err := auth.ParsePolicy("iap", "role viewer { allow read on * }\ngrant viewer to anyone\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newIAPStandIn(t)
+	notPeople := map[string]func(map[string]any){
+		"a service account": func(c map[string]any) {
+			c["email"], c["sub"] = "bot@proj.iam.gserviceaccount.com", "accounts.google.com:777"
+			delete(c, "hd")
+		},
+		"a service account, upper case": func(c map[string]any) {
+			c["email"] = "Bot@Proj.IAM.GServiceAccount.com"
+		},
+		"an external identity": func(c map[string]any) {
+			c["sub"] = "securetoken.google.com/proj:uid1"
+			c["gcip"] = map[string]any{"firebase": map[string]any{"sign_in_provider": "password"}}
+		},
+		"external-identity claims on a Google sub": func(c map[string]any) {
+			c["gcip"] = map[string]any{"name": "x"}
+		},
+		"a workforce identity": func(c map[string]any) {
+			c["sub"] = "principal://iam.googleapis.com/locations/global/workforcePools/p/subject/u"
+		},
+		"an empty Google id": func(c map[string]any) { c["sub"] = "accounts.google.com:" },
+	}
+	for _, domain := range []string{"", "urmzd.com"} {
+		a := newIAP(t, s, domain, pol)
+		if who, err := a.Authenticate(iapRequest(s.sign(t, nil))); err != nil || !who.Can(auth.RunsRead) {
+			t.Fatalf("domain %q: a person: %+v, %v", domain, who, err)
+		}
+		cases := map[string]*http.Request{}
+		for name, edit := range notPeople {
+			cases[name+", domain "+domain] = iapRequest(s.sign(t, edit))
+		}
+		refused(t, a, cases)
+	}
+}

@@ -117,6 +117,23 @@ type iapAssertionClaims struct {
 	HD    string `json:"hd"`
 	Iat   *int64 `json:"iat"`
 	Exp   *int64 `json:"exp"`
+	// GCIP is set for an external identity (Identity Platform), never for a
+	// Google account.
+	GCIP json.RawMessage `json:"gcip"`
+}
+
+// iapGoogleAccount is the prefix of the sub IAP signs for a Google account.
+// An external identity's sub is securetoken.google.com/<project>:<uid>, and a
+// workforce identity's principal://...: neither is a person's Google account.
+const iapGoogleAccount = "accounts.google.com:"
+
+// humanAccount reports whether an assertion is for a person's Google account:
+// its sub is a Google account's, it carries no external-identity claims, and
+// its email is not a service account's. Under IAP only people sign in to the
+// console; a process the server starts has its own listener.
+func humanAccount(a iapAssertionClaims) bool {
+	return strings.HasPrefix(a.Sub, iapGoogleAccount) && len(a.Sub) > len(iapGoogleAccount) &&
+		len(a.GCIP) == 0 && !strings.HasSuffix(strings.ToLower(a.Email), ".gserviceaccount.com")
 }
 
 // verifyIAP verifies the request's one assertion and returns its claims.
@@ -153,6 +170,9 @@ func verifyIAP(r *http.Request, keys *iapKeys, c IAPConfig) (iapAssertionClaims,
 	now := c.Now()
 	iat, exp := time.Unix(*a.Iat, 0), time.Unix(*a.Exp, 0)
 	if iat.After(now.Add(iapSkew)) || !now.Before(exp.Add(iapSkew)) || !exp.After(iat) || exp.Sub(iat) > iapMaxLifetime {
+		return none, auth.ErrUnauthenticated
+	}
+	if !humanAccount(a) {
 		return none, auth.ErrUnauthenticated
 	}
 	if c.Domain != "" && a.HD != c.Domain {

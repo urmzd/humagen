@@ -640,6 +640,12 @@ Humagen checks, on every request:
   [Google requires](https://cloud.google.com/iap/docs/signed-headers-howto).
   `sub` and `email` are set. With `-iap-domain`, `hd` must equal it, so a
   personal Google account is refused even if IAP's policy lets it in.
+- **A person.** Only a person's Google account signs in, with `-iap-domain`
+  or without it: `sub` starts with `accounts.google.com:`, the assertion has
+  no `gcip` claim, and `email` is not a service account's
+  (`.gserviceaccount.com`). A service account, an
+  [external identity](https://cloud.google.com/iap/docs/signed-headers-howto#jwts_for_external_identities)
+  or a workforce identity that IAP lets through is refused.
 - **The listener.** The peer is loopback and `Host` is the `-public-url`
   host, compared with the hostname in lower case without a trailing dot and
   without port 443. This listener takes people only: a request with any
