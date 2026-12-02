@@ -230,7 +230,7 @@ grant viewer to email domain "urmzd.com"
 	s := newIAPStandIn(t)
 	a := newIAP(t, s, "", pol)
 	member, err := a.Authenticate(iapRequest(s.sign(t, nil)))
-	if err != nil || !member.Can(auth.RunsRead) || member.Verified().Email != "hello@urmzd.com" {
+	if err != nil || !member.Can(auth.RunsRead) || member.Email != "hello@urmzd.com" {
 		t.Fatalf("a urmzd.com Workspace account: %+v, %v", member, err)
 	}
 	for name, edit := range map[string]func(map[string]any){
@@ -239,8 +239,8 @@ grant viewer to email domain "urmzd.com"
 		"hd, not email": func(c map[string]any) { c["email"] = "hello@other.com" },
 	} {
 		who, err := a.Authenticate(iapRequest(s.sign(t, edit)))
-		if err != nil || who.Can(auth.RunsRead) || who.Verified().Email != "" {
-			t.Errorf("%s: %+v (verified %+v), %v", name, who, who.Verified(), err)
+		if err != nil || who.Can(auth.RunsRead) {
+			t.Errorf("%s: %+v, %v", name, who, err)
 		}
 	}
 }
@@ -745,4 +745,115 @@ func TestTailscaleRefusesEveryProxyMark(t *testing.T) {
 		"iap identity header": child("X-Goog-Authenticated-User-Id", "x"),
 		"empty credential":    empty,
 	})
+}
+
+// Third review: readiness waits for a fresh key set; the scheduler is woken by
+// every read; keys expire from the request's time, and keys expired on
+// arrival are refused.
+func TestIAPKeysReadinessWakeAndAbsoluteExpiry(t *testing.T) {
+	s := newIAPStandIn(t)
+	clock := &testClock{t: iapNow}
+	s.down.Store(true)
+	a := newIAPAt(t, s, clock, "", nil)
+	if err := a.SignInReady(t.Context()); err == nil {
+		t.Fatal("ready with no keys")
+	}
+	s.down.Store(false)
+	clock.Add(iapMaxBackoff)
+	if _, err := a.Authenticate(iapRequest(s.sign(t, func(c map[string]any) {
+		c["iat"], c["exp"] = clock.Now().Unix(), clock.Now().Add(5*time.Minute).Unix()
+	}))); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SignInReady(t.Context()); err != nil {
+		t.Fatalf("not ready with fresh keys: %v", err)
+	}
+	clock.Add(iapKeysTTL + time.Second)
+	if err := a.SignInReady(t.Context()); err == nil {
+		t.Fatal("ready with expired keys")
+	}
+	if err := (&Authn{}).SignInReady(t.Context()); err != nil {
+		t.Fatalf("OIDC readiness: %v", err)
+	}
+
+	// A slow response: the clock moves while Google answers.
+	slowClock := &testClock{t: iapNow}
+	var maxAge atomic.Value
+	maxAge.Store("60")
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		slowClock.Add(2 * time.Second)
+		w.Header().Set("Cache-Control", "max-age="+maxAge.Load().(string))
+		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &s.key.PublicKey, KeyID: "k1", Algorithm: "ES256"}}})
+	}))
+	t.Cleanup(slow.Close)
+	k := newIAPKeys(t.Context(), IAPConfig{KeysURL: slow.URL, FetchTimeout: time.Second, Now: slowClock.Now})
+	if _, err := k.key(t.Context(), "k1"); err != nil {
+		t.Fatal(err)
+	}
+	k.mu.Lock()
+	expires, woken := k.expires, len(k.wake)
+	k.mu.Unlock()
+	if !expires.Equal(iapNow.Add(time.Minute)) {
+		t.Fatalf("keys expire at %s, want the request's time plus max-age, %s", expires, iapNow.Add(time.Minute))
+	}
+	if woken != 1 {
+		t.Fatal("a read did not wake the scheduler")
+	}
+	maxAge.Store("1")
+	k = newIAPKeys(t.Context(), IAPConfig{KeysURL: slow.URL, FetchTimeout: time.Second, Now: slowClock.Now})
+	if _, err := k.key(t.Context(), "k1"); err == nil {
+		t.Fatal("keys that expired on the way were used")
+	}
+	k.mu.Lock()
+	failures := k.failures
+	k.mu.Unlock()
+	if failures != 1 {
+		t.Fatalf("keys expired on arrival: %d failures, want 1", failures)
+	}
+}
+
+// Third review: the machine listener serves only the API, and only to a
+// minted token, checked before anything runs.
+func TestIAPMachineServer(t *testing.T) {
+	s := newIAPStandIn(t)
+	a := newIAP(t, s, "", nil)
+	tok, err := a.MintMachine("acme", "slack-app:T1", "Slack app", []auth.Permission{auth.RunsRead})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reached := 0
+	h := a.MachineServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++ }))
+	call := func(method, path, bearer string, assertion bool) int {
+		r := httptest.NewRequest(method, "http://127.0.0.1:9999"+path, nil)
+		r.RemoteAddr = "127.0.0.1:5555"
+		if bearer != "" {
+			r.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		if assertion {
+			r.Host = "platform.example.com"
+			r.Header.Set("X-Goog-Iap-Jwt-Assertion", s.sign(t, nil))
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if got := call("GET", "/api/runs", tok, false); got != 200 || reached != 1 {
+		t.Fatalf("the app's own call: %d, reached %d", got, reached)
+	}
+	for name, got := range map[string]int{
+		"no token":         call("GET", "/api/runs", "", false),
+		"a wrong token":    call("GET", "/api/runs", tok+"x", false),
+		"a person":         call("GET", "/api/me", "", true),
+		"the console":      call("GET", "/", tok, false),
+		"the probe":        call("GET", "/readyz", tok, false),
+		"a signed webhook": call("POST", "/connectors/slack", tok, false),
+		"sign-in":          call("GET", "/auth/login", tok, false),
+	} {
+		if got == 200 {
+			t.Errorf("%s: served", name)
+		}
+	}
+	if reached != 1 {
+		t.Fatalf("the API was reached %d times, want 1", reached)
+	}
 }

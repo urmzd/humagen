@@ -60,5 +60,5 @@ func proxiedPrincipal(scheme, tenant, login, name, email string, policy *Policy)
 		roles = append(roles, Role(h.Role))
 	}
 	return Principal{Subject: id.Subject, Tenant: tenant, Kind: User, Name: name,
-		Roles: roles, policy: policy, held: held, verified: id.Attributes(policy.c)}, nil
+		Roles: roles, policy: policy, held: held}, nil
 }

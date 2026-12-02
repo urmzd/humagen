@@ -215,15 +215,14 @@ func (v *Verifier) person(subject string, claims map[string]any) (Principal, err
 		roles = append(roles, Role(h.Role))
 	}
 	p := Principal{
-		Subject:  subject,
-		Tenant:   id.Tenant,
-		Kind:     User,
-		Name:     str(claims["name"]),
-		Email:    str(claims["email"]),
-		Roles:    roles,
-		policy:   v.policy,
-		held:     held,
-		verified: id.Attributes(v.policy.c),
+		Subject: subject,
+		Tenant:  id.Tenant,
+		Kind:    User,
+		Name:    str(claims["name"]),
+		Email:   str(claims["email"]),
+		Roles:   roles,
+		policy:  v.policy,
+		held:    held,
 	}
 	return p, nil
 }

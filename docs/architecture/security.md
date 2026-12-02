@@ -624,9 +624,9 @@ Humagen checks, on every request:
   publishes at `https://www.gstatic.com/iap/verify/public_key-jwk`. Humagen
   reads the keys one read at a time, under the server's context with a
   10-second limit; a request that gives up only stops waiting. Keys stay
-  fresh for the response's `max-age` less its `Age` (RFC 9111), 1 hour when
-  it names no `max-age`, and at most 24 hours; a set already stale on arrival
-  is refused. A read is due at half the freshness, for an unknown key id at
+  fresh from the time of the request for the response's `max-age` less its
+  `Age` (RFC 9111), 1 hour when it names no `max-age`, and at most 24 hours;
+  a set already stale on arrival is refused. A read is due at half the freshness, for an unknown key id at
   most every 30 seconds, and after a failed read only once the backoff has
   passed (1 second, doubling, up to 5 minutes), whether scheduled or on
   demand. Keys past their freshness are never used: if the keys cannot be
@@ -642,52 +642,52 @@ Humagen checks, on every request:
 - **The listener.** The peer is loopback and `Host` is the `-public-url`
   host, compared with the hostname in lower case without a trailing dot and
   without port 443. This listener takes people only: a request with any
-  `Authorization` header, even an empty one, is refused. The server refuses a non-loopback listener, a non-HTTPS public
-  URL, a malformed audience, or `-tenant-claim` in this mode.
+  `Authorization` header, even an empty one, is refused. The server refuses
+  a non-loopback listener, a non-HTTPS public URL, a malformed audience, or
+  `-tenant-claim` in this mode.
 
 The policy receives the subject `iap:<sub>`, for example
 `iap:accounts.google.com:112233445566778899000`. `sub` is Google's id for the
 account. Google never gives it to another account, so a grant cannot pass to
 whoever later holds the same address, and a renamed address keeps its grants.
-The email is kept apart and is never the subject. It matches an
-`email domain` grant only when Google signs `hd`, the account's Google
-Workspace or Cloud Identity domain, and `hd` is the email's domain. IAP also
-signs for personal Google accounts and
-[external identities](https://cloud.google.com/iap/docs/signed-headers-howto#jwts_for_external_identities),
-whose address may end in any domain; those match no domain grant. A grant
-cannot name one address. IAP's
-assertion carries no display name, so a person's name is empty until they
-set one in their preferences.
+The email is kept apart and is never the subject. IAP's assertion carries no
+display name, so a person's name is empty until they set one in their
+preferences.
 
-To find someone's subject, have them sign in once and open `/api/me`: any
-signed-in person may read it, with no role. Then grant it:
+**Under IAP a grant names only a subject, or anyone.** The server refuses to
+start with a grant to an `email domain`, a `group` or a `claim`. A Slack
+click, a GitHub comment and a background run act for a person with no
+sign-in of theirs, so there the server knows only their subject. A grant
+that matched more, with an allow or a deny in its roles, would decide
+differently there than in the console. Decide who may sign in at all with
+IAP's IAM members (for example `domain:example.com`) and `-iap-domain`. The
+group flags (`-admin-group` and the others) and `auth.groups.roles` are not
+applied: IAP signs no groups.
+
+To grant someone a role:
+
+1. Add them to IAP's members, so they can reach the console.
+2. Have them sign in once and open `/api/me`. Any signed-in person may read
+   it, with no role. Copy `subject`.
+3. Add the grant to the policy file and restart:
 
 ```text
 role viewer { allow read on * }
 role admin { allow * on * }
-grant viewer to email domain "example.com"
+grant viewer to anyone
 grant admin to subject "iap:accounts.google.com:112233445566778899000"
 ```
 
-No role is granted by default.
+No role is granted by default. `grant ... to anyone` reaches everyone IAP
+lets in.
+
+Readiness (`/readyz`) waits for a fresh key set from Google, since nobody can
+sign in without one; liveness (`/healthz`) does not.
 
 Signing out clears Humagen cookies but not the IAP session: reloading the
 console signs the person in again. Remove the IAM binding or the policy grant
 to revoke access. The Slack app gets its credential as it does under
 Tailscale, below.
-
-### Checks made with no sign-in
-
-A Slack click, a GitHub comment and a background run act for a person with
-no sign-in of theirs. Under every sign-in kind, Humagen keeps with the person
-what their last sign-in verified that a grant can match: the email that
-matches `email domain` grants, the groups, and the string claims a grant
-names. A check made with no sign-in matches the policy's grants, allows and
-denies alike, with those, so a domain or group deny that holds in the console
-holds in Slack too. They change only when the person signs in again: remove
-a subject grant to revoke access at once. Someone who never signed in is
-matched by their subject alone. These attributes are the directory's own and
-are never shown.
 
 ### The Slack app under Tailscale
 
@@ -701,7 +701,9 @@ starts (`surfaces.slack`):
   new one. Each workspace's app has its own, and so does each replica.
 - **When it is taken.** Only on the machine listener: a second loopback
   listener, on a port the system picks, that the server opens for the Slack
-  apps it starts and passes to them as `HUMAGEN_URL`. The proxy is never
+  apps it starts and passes to them as `HUMAGEN_URL`. It serves only the API,
+  under `/api/`, and checks the token before anything runs: not the console,
+  the probes, sign-in or the signed webhooks. The proxy is never
   pointed at it, and the listener the proxy forwards to takes no token at
   all. There it is taken from a loopback peer, naming a loopback host, with
   one `Authorization: Bearer` header and no `Tailscale-`, `X-Goog-Iap-` or

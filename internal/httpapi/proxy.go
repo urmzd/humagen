@@ -31,7 +31,9 @@ type proxyAuth struct {
 	policy *auth.Policy
 	// person identifies the person the proxy vouched for. The peer is already
 	// known to be loopback and the Host to be the public one.
-	person   func(*http.Request) (auth.Principal, error)
+	person func(*http.Request) (auth.Principal, error)
+	// ready reports whether people can sign in now; nil is always.
+	ready    func(context.Context) error
 	mu       sync.RWMutex
 	machines []localMachine
 }
@@ -113,6 +115,34 @@ func (t *proxyAuth) authenticate(r *http.Request) (auth.Principal, error) {
 		return auth.Principal{}, auth.ErrUnauthenticated
 	}
 	return t.person(r)
+}
+
+// SignInReady reports whether sign-in can let anyone in now: under IAP,
+// whether a fresh key set is held. It is a readiness check, never a liveness
+// one: a server waiting for Google's keys is alive. Nil in every other mode.
+func (a *Authn) SignInReady(ctx context.Context) error {
+	if a.proxy == nil || a.proxy.ready == nil {
+		return nil
+	}
+	return a.proxy.ready(ctx)
+}
+
+// MachineServer is the machine listener's handler: only the API, under /api/,
+// and only for a process this server started, authenticated by the token
+// MintMachine made before anything else runs. The console, the probes, the
+// sign-in routes and the signed webhooks are not served there.
+func (a *Authn) MachineServer(api http.Handler) http.Handler {
+	return MachineListener(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			http.NotFound(w, r)
+			return
+		}
+		if who, err := a.Authenticate(r); err != nil || who.Kind != auth.Machine {
+			fail(w, http.StatusUnauthorized, "a process this server started signs in here with its token")
+			return
+		}
+		api.ServeHTTP(w, r)
+	}))
 }
 
 // machineListenerKey marks a request that came in on the machine listener.

@@ -444,30 +444,15 @@ func slackTeamOf(c clients.Client, tag event.Envelope) bool {
 	return sender == "" || sender == c.Identity.Team
 }
 
-// byPolicy is a person acting with no sign-in, such as the one a client's own
-// connector maps a Slack user to, or the owner of a background task: the roles
-// the workspace's policy grants them, matched as their last sign-in verified
-// them (identityOf).
+// byPolicy is a person known only by their subject, such as the one a
+// client's own connector maps a Slack user to: the roles the workspace's
+// policy grants that subject, and nothing a sign-in would add.
 func (p *Platform) byPolicy(tenant, subject string) auth.Principal {
 	pol := p.cfg.Policy
 	if pol == nil {
 		pol = auth.DefaultPolicy()
 	}
-	return auth.Principal{Subject: subject, Name: subject, Tenant: tenant, Kind: auth.User, Roles: pol.Roles(p.identityOf(tenant, subject))}.WithPolicy(pol)
-}
-
-// identityOf is a person as the policy sees them when they act with no
-// sign-in: their subject, and what their last sign-in verified that a grant
-// can match (email, groups, the claims a grant names), so every grant, allow
-// and deny alike, matches as it did then. Someone who never signed in is
-// their subject alone.
-func (p *Platform) identityOf(tenant, subject string) authz.Identity {
-	if p.People != nil {
-		if person, err := p.People.Get(tenant, subject); err == nil {
-			return person.Verified.Identity(subject, tenant)
-		}
-	}
-	return authz.Identity{Subject: subject, Tenant: tenant}
+	return auth.Principal{Subject: subject, Name: subject, Tenant: tenant, Kind: auth.User, Roles: pol.Roles(authz.Identity{Subject: subject, Tenant: tenant})}.WithPolicy(pol)
 }
 
 // untaggedFor is who answers a message a client's in-process connector

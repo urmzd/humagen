@@ -474,6 +474,11 @@ func serve(o Options, args []string, d serveDefaults) error {
 	if b, ok := broker.(interface{ Ping(context.Context) error }); ok {
 		checks = append(checks, ready.Check{Name: "bus", Probe: b.Ping})
 	}
+	// Under IAP sign-in nobody can sign in without a fresh key set from
+	// Google, so readiness waits for one; liveness does not.
+	if authn != nil && *authMode == "iap" {
+		checks = append(checks, ready.Check{Name: "iap-keys", Probe: authn.SignInReady})
+	}
 	gate := ready.New(log, checks...)
 	elector, err := openLeader(stateKind, getenv, log)
 	if err != nil {
@@ -641,6 +646,21 @@ func serve(o Options, args []string, d serveDefaults) error {
 			MaxHeaderBytes:    1 << 16,
 		}
 
+		// Both sockets are bound before anything is served or reported ready,
+		// and a failure closes what was bound. Under Tailscale or IAP sign-in
+		// the listener the proxy forwards to takes people only; the Slack apps
+		// this server starts call it on a listener of their own, on a loopback
+		// port the proxy is never pointed at, which serves only the API and
+		// only to the tokens MintMachine made.
+		ln, mln, err := bindListeners(*addr, spec.ProxiedSignIn(*authMode) && len(slack) > 0, net.Listen)
+		if err != nil {
+			return err
+		}
+		appURL := "http://" + ln.Addr().String()
+		if mln != nil {
+			appURL = "http://" + mln.Addr().String()
+		}
+
 		if *webhookAddr != "" {
 			ingress = &http.Server{Addr: *webhookAddr, Handler: p.IngressHandler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 16}
 			go func() {
@@ -650,31 +670,15 @@ func serve(o Options, args []string, d serveDefaults) error {
 				}
 			}()
 		}
-		ln, err := net.Listen("tcp", *addr)
-		if err != nil {
-			return err
-		}
 		go func() {
 			log.Info("listening", "addr", ln.Addr().String(), "auth", *authMode, "tenant", *tenant)
 			if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 				errc <- err
 			}
 		}()
-		if o.ready != nil {
-			o.ready(ln.Addr().String())
-		}
-		// Under Tailscale or IAP sign-in the listener the proxy forwards to
-		// takes people only. The Slack apps this server starts call it on a
-		// listener of their own, on a loopback port the proxy is never
-		// pointed at, which takes only the tokens MintMachine made.
-		appURL := "http://" + ln.Addr().String()
-		if spec.ProxiedSignIn(*authMode) && len(slack) > 0 {
-			mln, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				return err
-			}
+		if mln != nil {
 			machines = &http.Server{
-				Handler:           httpapi.MachineListener(srv.Handler),
+				Handler:           authn.MachineServer(srv.Handler),
 				ReadHeaderTimeout: 5 * time.Second,
 				ReadTimeout:       15 * time.Second,
 				WriteTimeout:      30 * time.Second,
@@ -687,7 +691,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 					errc <- err
 				}
 			}()
-			appURL = "http://" + mln.Addr().String()
+		}
+		if o.ready != nil {
+			o.ready(ln.Addr().String())
 		}
 		// Each Slack app is a client of this server, started once it listens.
 		// One that cannot start is logged and left off: the server, the console
@@ -745,6 +751,23 @@ func serve(o Options, args []string, d serveDefaults) error {
 	stop()
 	<-ran
 	return err
+}
+
+// bindListeners binds the listener at addr and, when machines is set, the
+// machine listener on a loopback port the system picks. Both are bound before
+// either serves; if the second cannot be, the first is closed.
+func bindListeners(addr string, machines bool, listen func(network, addr string) (net.Listener, error)) (ln, mln net.Listener, err error) {
+	if ln, err = listen("tcp", addr); err != nil {
+		return nil, nil, err
+	}
+	if !machines {
+		return ln, nil, nil
+	}
+	if mln, err = listen("tcp", "127.0.0.1:0"); err != nil {
+		_ = ln.Close()
+		return nil, nil, fmt.Errorf("machine listener: %w", err)
+	}
+	return ln, mln, nil
 }
 
 // drainPlatform takes the process out of rotation and stops it taking new

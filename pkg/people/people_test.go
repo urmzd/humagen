@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/urmzd/humagen/pkg/authz"
 	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/state/statetest"
@@ -454,44 +453,5 @@ func TestOpenRefusesWhatIsNotADirectory(t *testing.T) {
 				t.Fatalf("Open = %v, want ErrInvalid", err)
 			}
 		})
-	}
-}
-
-// A sign-in keeps what it verified with the person and replaces what an
-// earlier one kept, at once, not an hour later; a Slack mapping or the policy
-// never sets it.
-func TestASignInKeepsWhatItVerified(t *testing.T) {
-	s := people.NewStore()
-	at := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
-	first := signIn("iap:accounts.google.com:1", "")
-	first.Verified = authz.Attributes{Email: "ana@contractor.example", Groups: []string{"ops"}, Claims: map[string]string{"dept": "eng"}}
-	if _, err := s.Seen("acme", first, at); err != nil {
-		t.Fatal(err)
-	}
-	got, err := s.Get("acme", "iap:accounts.google.com:1")
-	if err != nil || !got.Verified.Equal(first.Verified) {
-		t.Fatalf("after a sign-in: %+v, %v", got.Verified, err)
-	}
-	next := signIn("iap:accounts.google.com:1", "")
-	next.Verified = authz.Attributes{Email: "ana@staff.example"}
-	if _, err := s.Seen("acme", next, at.Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := s.Get("acme", "iap:accounts.google.com:1"); !got.Verified.Equal(next.Verified) {
-		t.Fatalf("a later sign-in within the quiet hour: %+v", got.Verified)
-	}
-	mapped := people.Sighting{Subject: "iap:accounts.google.com:1", Source: people.Slack, Verified: authz.Attributes{Email: "forged@staff.example"}}
-	if _, err := s.Seen("acme", mapped, at.Add(2*time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := s.Get("acme", "iap:accounts.google.com:1"); !got.Verified.Equal(next.Verified) {
-		t.Fatalf("a Slack sighting changed what a sign-in verified: %+v", got.Verified)
-	}
-	none := signIn("iap:accounts.google.com:1", "")
-	if _, err := s.Seen("acme", none, at.Add(3*time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := s.Get("acme", "iap:accounts.google.com:1"); !got.Verified.IsZero() {
-		t.Fatalf("a sign-in that verified nothing kept the old: %+v", got.Verified)
 	}
 }

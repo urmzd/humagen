@@ -188,6 +188,9 @@ func newAuthn(ctx context.Context, c authConfig) (authn *httpapi.Authn, stop fun
 		if c.tenantClaim != "" {
 			return nil, stop, errors.New("-auth=iap uses -tenant, not -tenant-claim")
 		}
+		if err := iapPolicyNamesSubjects(c.policy); err != nil {
+			return nil, stop, err
+		}
 		audience := c.iapAudience
 		if audience == "" {
 			audience = c.getenv("HUMAGEN_IAP_AUDIENCE")
@@ -220,6 +223,28 @@ func newAuthn(ctx context.Context, c authConfig) (authn *httpapi.Authn, stop fun
 		return mockAuthn(ctx, c)
 	}
 	return nil, stop, fmt.Errorf("-auth must be oidc, okta, tailscale, iap, mock or dev, not %q", c.mode)
+}
+
+// iapPolicyNamesSubjects refuses, under -auth=iap, a policy grant to anything
+// but a subject (iap:<sub>) or anyone. A Slack click or a background run acts
+// for a person with no sign-in, so the server knows only their subject there:
+// a grant to an email domain, a group or a claim, with an allow or a deny in
+// its roles, would decide differently in the console than in Slack. Who may
+// sign in at all is IAP's (its IAM members) and -iap-domain's to decide. The
+// group flags and auth.groups.roles are not applied under iap: IAP signs no
+// groups.
+func iapPolicyNamesSubjects(pol *auth.Policy) error {
+	if pol == nil {
+		return nil
+	}
+	for _, g := range pol.Compiled().Grants() {
+		switch g.Subject.Kind {
+		case authz.SubjectID, authz.SubjectAnyone:
+			continue
+		}
+		return fmt.Errorf("-auth=iap: %q is refused: under IAP a grant names only a subject, \"iap:<sub>\", or anyone, so a Slack click or a background run, which knows only the subject, is decided as the console is. Limit who signs in with IAP's members and -iap-domain; find a person's subject at /api/me", g.String())
+	}
+	return nil
 }
 
 // mockAuthn starts the development identity provider on loopback and signs in

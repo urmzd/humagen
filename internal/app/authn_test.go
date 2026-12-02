@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"io"
 	"log/slog"
@@ -497,4 +498,84 @@ func TestTheSpecSetsIAPSignIn(t *testing.T) {
 			t.Errorf("args %v lack %s", l.args, want)
 		}
 	}
+}
+
+// Under IAP a grant names only a subject or anyone: a Slack click or a
+// background run knows only the subject, so any other grant, with an allow or
+// a deny, would decide there unlike the console.
+func TestIAPRefusesGrantsBeyondSubjects(t *testing.T) {
+	base := authConfig{mode: "iap", addr: "127.0.0.1:8080", publicURL: "https://platform.example.com", tenant: "acme",
+		iapAudience: "/projects/1/global/backendServices/2", getenv: env(nil)}
+	policy := func(grant string) *auth.Policy {
+		t.Helper()
+		pol, err := auth.ParsePolicy("iap", "role viewer { allow read on * }\nrole outside { deny write on runs }\n"+grant+"\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pol
+	}
+	for _, grant := range []string{
+		`grant viewer to email domain "urmzd.com"`,
+		`grant outside to email domain "contractor.example"`,
+		`grant viewer to group "ops"`,
+		`grant viewer to claim "dept" = "eng"`,
+	} {
+		c := base
+		c.policy = policy(grant)
+		if _, _, err := newAuthn(context.Background(), c); err == nil || !strings.Contains(err.Error(), "names only a subject") {
+			t.Errorf("%s: %v", grant, err)
+		}
+	}
+	for _, grant := range []string{`grant viewer to subject "iap:accounts.google.com:1"`, `grant viewer to anyone`} {
+		c := base
+		c.policy = policy(grant)
+		_, stop, err := newAuthn(context.Background(), c)
+		stop()
+		if err != nil {
+			t.Errorf("%s: %v", grant, err)
+		}
+	}
+	// Other sign-ins are as they were.
+	c := base
+	c.mode, c.publicURL, c.policy = "tailscale", "https://humagen.example.ts.net", policy(`grant viewer to email domain "urmzd.com"`)
+	_, stop, err := newAuthn(context.Background(), c)
+	stop()
+	if err != nil {
+		t.Fatalf("tailscale with a domain grant: %v", err)
+	}
+}
+
+// Both listeners are bound before either serves, and a machine listener that
+// cannot be bound closes the first.
+func TestBindListenersClosesWhatItBoundOnFailure(t *testing.T) {
+	var bound []net.Listener
+	calls := 0
+	listen := func(network, addr string) (net.Listener, error) {
+		calls++
+		if calls == 2 {
+			return nil, errors.New("no port")
+		}
+		l, err := net.Listen(network, "127.0.0.1:0")
+		bound = append(bound, l)
+		return l, err
+	}
+	if _, _, err := bindListeners("127.0.0.1:0", true, listen); err == nil {
+		t.Fatal("a failed machine listener was not an error")
+	}
+	if len(bound) != 1 {
+		t.Fatalf("bound %d", len(bound))
+	}
+	if _, err := bound[0].Accept(); err == nil {
+		t.Fatal("the first listener was left open")
+	}
+	calls = 0
+	ln, mln, err := bindListeners("127.0.0.1:0", true, listen)
+	if err == nil || ln != nil || mln != nil {
+		t.Fatalf("second try: %v %v %v", ln, mln, err)
+	}
+	ln, mln, err = bindListeners("127.0.0.1:0", false, net.Listen)
+	if err != nil || ln == nil || mln != nil {
+		t.Fatalf("no machines: %v %v %v", ln, mln, err)
+	}
+	_ = ln.Close()
 }

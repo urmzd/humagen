@@ -96,6 +96,7 @@ func NewIAPAuthn(ctx context.Context, c IAPConfig) (*Authn, error) {
 	}
 	keys := newIAPKeys(ctx, c)
 	go keys.run()
+	p.ready = keys.ready
 	p.name = "IAP"
 	p.hint = "open Humagen at its public URL, where Google Cloud Identity-Aware Proxy signs you in"
 	p.policy = c.Policy
@@ -188,6 +189,8 @@ type iapKeys struct {
 	failures int
 	// reading is closed when the read in flight ends; nil when none is.
 	reading chan struct{}
+	// wake tells run that a read ended, so it sleeps on the new deadline.
+	wake chan struct{}
 }
 
 func newIAPKeys(ctx context.Context, c IAPConfig) *iapKeys {
@@ -199,7 +202,7 @@ func newIAPKeys(ctx context.Context, c IAPConfig) *iapKeys {
 	if timeout <= 0 {
 		timeout = iapFetchTimeout
 	}
-	return &iapKeys{ctx: ctx, url: url, client: &http.Client{Timeout: timeout}, now: c.Now}
+	return &iapKeys{ctx: ctx, url: url, client: &http.Client{Timeout: timeout}, now: c.Now, wake: make(chan struct{}, 1)}
 }
 
 // backoff is how long to wait after n failed reads in a row.
@@ -234,6 +237,8 @@ func (k *iapKeys) run() {
 		case <-k.ctx.Done():
 			t.Stop()
 			return
+		case <-k.wake:
+			t.Stop()
 		case <-t.C:
 		}
 	}
@@ -284,15 +289,23 @@ func (k *iapKeys) start(unknownKid bool) chan struct{} {
 }
 
 // read fetches the key set under the server's context and records the result.
+// The keys expire at the request's time plus their freshness (RFC 9111: the
+// request time bounds the response's age from below), so a slow response
+// does not extend them, and keys already expired when they arrive are refused.
 func (k *iapKeys) read() {
+	asked := k.now()
 	keys, fresh, err := k.get(k.ctx)
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	now := k.now()
 	k.lastTry = now
+	expires := asked.Add(fresh)
+	if err == nil && !now.Before(expires) {
+		err = errors.New("iap: key set expired before it arrived")
+	}
 	switch {
 	case err == nil:
-		k.keys, k.fetched, k.expires, k.failures = keys, now, now.Add(fresh), 0
+		k.keys, k.fetched, k.expires, k.failures = keys, asked, expires, 0
 	case k.ctx.Err() != nil:
 		// The server is stopping: not Google's failure.
 	default:
@@ -300,6 +313,20 @@ func (k *iapKeys) read() {
 	}
 	close(k.reading)
 	k.reading = nil
+	select {
+	case k.wake <- struct{}{}:
+	default:
+	}
+}
+
+// ready reports whether a fresh key set is held, so sign-in can let anyone in.
+func (k *iapKeys) ready(context.Context) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(k.keys) == 0 || !k.now().Before(k.expires) {
+		return errors.New("iap: no fresh key set")
+	}
+	return nil
 }
 
 // fresh is the key with id kid while the keys are fresh. The caller holds mu.

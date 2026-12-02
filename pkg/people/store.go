@@ -260,14 +260,11 @@ func (s *Store) Seen(tenantName string, at Sighting, when time.Time) (Person, er
 		if roles != nil && (at.Source == SignIn || (at.Source == Policy && !slices.Contains(cur.Sources, SignIn))) {
 			next.Roles = roles
 		}
-		if at.Source == SignIn {
-			next.Verified = at.Verified.Clone()
-		}
 		if !slices.Contains(next.Sources, at.Source) {
 			next.Sources = append(next.Sources, at.Source)
 			slices.Sort(next.Sources)
 		}
-		changed := next.Name != cur.Name || next.Handle != cur.Handle || !slices.Equal(next.Roles, cur.Roles) || !slices.Equal(next.Sources, cur.Sources) || !next.Verified.Equal(cur.Verified)
+		changed := next.Name != cur.Name || next.Handle != cur.Handle || !slices.Equal(next.Roles, cur.Roles) || !slices.Equal(next.Sources, cur.Sources)
 		if at.Source == SignIn {
 			if !changed && when.Sub(cur.SeenAt) < Quiet {
 				out = cur.clone()
@@ -335,7 +332,6 @@ func (s *Store) add(c context.Context, tenantName string, at Sighting, name stri
 	}
 	if at.Source == SignIn {
 		p.SeenAt = when
-		p.Verified = at.Verified.Clone()
 	}
 	err = s.st.Write(c, namespace,
 		put(tenantName, at.Subject, p, 0),

@@ -51,8 +51,6 @@ import (
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
-
-	"github.com/urmzd/humagen/pkg/authz"
 )
 
 // Errors a caller can match.
@@ -116,11 +114,6 @@ type Person struct {
 	Roles []string `json:"roles"`
 	// Sources are where they were seen: SignIn, Slack or Policy.
 	Sources []string `json:"sources"`
-	// Verified is what their last sign-in verified that a policy grant can
-	// match: email, groups and the claims a grant names. A check made with no
-	// sign-in, such as a Slack click, matches grants with it. It is the
-	// directory's own and never shown. Empty for someone who never signed in.
-	Verified authz.Attributes `json:"verified,omitzero"`
 	// SeenAt is when they last signed in. Zero for someone who never has.
 	SeenAt    time.Time `json:"seen_at,omitzero"`
 	CreatedAt time.Time `json:"created_at"`
@@ -138,7 +131,6 @@ func (p Person) ShownSubject() string {
 func (p Person) clone() Person {
 	p.Roles = slices.Clone(p.Roles)
 	p.Sources = slices.Clone(p.Sources)
-	p.Verified = p.Verified.Clone()
 	return p
 }
 
@@ -153,9 +145,6 @@ type Sighting struct {
 	// signed in.
 	Roles  []string
 	Source string
-	// Verified is what a sign-in verified. Only a sign-in sets it, and it
-	// replaces the record's.
-	Verified authz.Attributes
 }
 
 var validHandle = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
