@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.217.0 (2026-12-01)
+
+### Features
+
+- **console**: report what the browser measures of each page to the server's metrics (#612) ([f142978](https://github.com/urmzd/humagen/commit/f14297824a66c79ddc7ce4d454f217ee78389b44))
+
+### Performance
+
+- **api**: read the inbox and the projects in tens of statements, not thousands (#627) ([42f210b](https://github.com/urmzd/humagen/commit/42f210b0a7dae8a893b5c4cf0fa054f0e898f384))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.216.0...v0.217.0)
+
+
+## 0.216.0 (2026-12-01)
+
+### Features
+
+- **metrics**: count requests by route and SQL statements by table, and say the server's time on every response (#611) ([da61271](https://github.com/urmzd/humagen/commit/da61271be83f822cc69bee1d52d51f552da2e84a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.215.1...v0.216.0)
+
+
 ## 0.215.1 (2026-12-01)
 
 ### Bug Fixes

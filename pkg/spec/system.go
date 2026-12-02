@@ -151,9 +151,12 @@ type Kubernetes struct {
 
 // Server is the listeners and the console.
 type Server struct {
-	Addr        string  `json:"addr,omitempty"`
-	PublicURL   string  `json:"public_url,omitempty"`
-	WebhookAddr string  `json:"webhook_addr,omitempty"`
+	Addr        string `json:"addr,omitempty"`
+	PublicURL   string `json:"public_url,omitempty"`
+	WebhookAddr string `json:"webhook_addr,omitempty"`
+	// MetricsAddr is a second listener that serves only this process's
+	// metrics, at /metrics, with no sign-in. Left out, none is served.
+	MetricsAddr string  `json:"metrics_addr,omitempty"`
 	Console     Console `json:"console,omitzero"`
 	// DrainGrace is how long, after SIGTERM, runs in flight may finish
 	// before what is left is handed back for another process to resume, a

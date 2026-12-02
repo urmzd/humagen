@@ -48,6 +48,7 @@ import (
 	"github.com/urmzd/humagen/pkg/library"
 	"github.com/urmzd/humagen/pkg/marks"
 	"github.com/urmzd/humagen/pkg/memory"
+	"github.com/urmzd/humagen/pkg/metrics"
 	"github.com/urmzd/humagen/pkg/notifications"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/people"
@@ -84,6 +85,9 @@ type Server struct {
 	Branding *branding.Set
 	// Ready answers /readyz. Nil is ready whenever the server answers.
 	Ready *ready.Gate
+	// Metrics counts and times every request by its route, and tells each
+	// caller how long the server took (Server-Timing). Nil counts nothing.
+	Metrics *metrics.Set
 }
 
 // Handler returns the server's routes.
@@ -282,6 +286,7 @@ func (s *Server) Handler() http.Handler {
 	s.corpusRoutes(mux)
 	s.preferenceRoutes(mux)
 	s.markRoutes(mux)
+	s.vitalRoutes(mux)
 	s.projectRoutes(mux)
 	s.peopleRoutes(mux)
 	s.voiceRoutes(mux)
@@ -299,7 +304,7 @@ func (s *Server) Handler() http.Handler {
 	// A cookie authenticates a browser without the page's consent, so a
 	// state-changing request from another origin is refused before it reaches
 	// a handler. Bearer callers are not browsers and are unaffected.
-	return headers(http.NewCrossOriginProtection().Handler(mux))
+	return s.Metrics.HTTP(s.Log, headers(http.NewCrossOriginProtection().Handler(mux)))
 }
 
 // headers sets the response headers every route should carry.
@@ -377,7 +382,9 @@ func (s *Server) authed(perm auth.Permission, h handler) http.HandlerFunc {
 		r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 		// A route registered for GET also answers HEAD, and both are reads.
 		read := strings.HasPrefix(r.Pattern, http.MethodGet+" ")
-		if !read {
+		// A browser's report of itself changes nothing a person keeps, and
+		// one comes with every screen: it is counted, not logged.
+		if !read && r.Pattern != vitalsPattern {
 			s.Log.Info("httpapi: change", "subject", who.Subject, "kind", who.Kind, "tenant", who.Tenant,
 				"method", r.Method, "path", r.URL.Path)
 		}

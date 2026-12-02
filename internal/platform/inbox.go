@@ -234,18 +234,31 @@ func (p *Platform) mayRetryIn(tree *projects.Tree, who auth.Principal, runID str
 // names by subject are called (named), and what the thread it is about is
 // called, when they may read that thread.
 func (p *Platform) seenBy(tree *projects.Tree, names Names, m inbox.Message, who auth.Principal) inbox.Message {
+	return p.seenWith(p.Seer(who), tree, names, m, who)
+}
+
+// seenWith is seenBy asking seer, the caller's, what they may read. A page
+// of messages passes one snapshot, so a thread or a run that several of its
+// messages are about is read once.
+func (p *Platform) seenWith(seer *Seer, tree *projects.Tree, names Names, m inbox.Message, who auth.Principal) inbox.Message {
 	m = named(names, m)
 	m.Source.ThreadTitle = ""
 	id := m.Source.Thread
 	if id == "" && m.Source.Run != "" {
 		// A message about a run, such as a recap's announcement, is about
 		// the conversation the run is in.
-		if r, err := p.Runs.Get(who.Tenant, m.Source.Run); err == nil {
+		if r, err := seer.run(m.Source.Run); err == nil {
 			id = r.Thread
 		}
 	}
 	if id != "" {
-		if th, err := p.ThreadRecord(who.Tenant, id); err == nil && p.Seer(who).Place(Place{Project: th.Project, Thread: id}) {
+		// The record the seer holds, and for a conversation that has none
+		// yet, the one its runs make.
+		th, err := seer.record(id)
+		if err != nil {
+			th, err = p.ThreadRecord(who.Tenant, id)
+		}
+		if err == nil && seer.Place(Place{Project: th.Project, Thread: id}) {
 			m.Source.ThreadTitle = p.threadTitle(who.Tenant, th)
 			m.Source.Project = th.Project
 			for i := range m.Parts {
@@ -349,11 +362,21 @@ func (p *Platform) inboxReader(tree *projects.Tree, who auth.Principal) inbox.Re
 }
 
 func (p *Platform) inboxQuery(tree *projects.Tree, who auth.Principal, q inbox.Query) inbox.Query {
+	return p.inboxQueryWith(p.Seer(who).Snapshot(), tree, who, q)
+}
+
+// inboxQueryWith is inboxQuery asking seer, a snapshot of what the caller
+// may read. One read of an inbox asks about many messages of the same
+// threads and runs, and a snapshot reads each of those once. A caller that
+// reads the inbox and then shows what it read passes the same snapshot to
+// both (seenWith).
+func (p *Platform) inboxQueryWith(seer *Seer, tree *projects.Tree, who auth.Principal, q inbox.Query) inbox.Query {
 	r := p.inboxReader(tree, who)
 	q.Reader, q.Roles, q.ReaderProjects, q.ReaderOwns, q.Now = r.Subject, r.Roles, r.Projects, r.Owns, p.now()
-	q.ProjectOf = r.ProjectOf
+	q.ProjectOf = seer.inboxProject
 	q.Visible = func(k inbox.Kind) bool { return who.Can(reads(k)) }
-	q.Sees = p.Seer(who).Message
+	q.Sees = seer.Message
+	q.About = seer.readSources
 	return q
 }
 
@@ -366,10 +389,11 @@ func InboxSees(who auth.Principal, k inbox.Kind) bool { return who.Can(reads(k))
 func (p *Platform) InboxPage(who auth.Principal, q inbox.Query) ([]inbox.Message, string, error) {
 	tree := p.Projects.Tree(who.Tenant)
 	q.Shared = false
-	msgs, next, err := p.Inbox.Page(who.Tenant, p.inboxQuery(tree, who, q))
+	seer := p.Seer(who).Snapshot()
+	msgs, next, err := p.Inbox.Page(who.Tenant, p.inboxQueryWith(seer, tree, who, q))
 	names := p.Names(who.Tenant)
 	for i := range msgs {
-		msgs[i] = p.ownDeliveries(who, p.seenBy(tree, names, msgs[i], who))
+		msgs[i] = p.ownDeliveries(who, p.seenWith(seer, tree, names, msgs[i], who))
 	}
 	return msgs, next, err
 }

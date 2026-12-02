@@ -73,9 +73,17 @@ export function settled(maxMs: number, quietMs = 32): Promise<void> {
 
 type ViewTransitionDocument = Document & {
   startViewTransition?: (update: () => Promise<void> | void) => {
+    ready: Promise<void>;
     finished: Promise<void>;
   };
 };
+
+/**
+ * Told when a change of screen begins (`leave`), and how long it held the
+ * screen before, from `swap` to the next screen's first frame (`report`).
+ * vitals.ts sets both.
+ */
+export const swapped: { leave?: () => void; report?: (ms: number) => void } = {};
 
 const TITLE = "humagen-title";
 
@@ -92,22 +100,28 @@ function nameTitle(): HTMLElement | null {
  */
 export function swap(update: () => void): void {
   const doc = document as ViewTransitionDocument;
+  const began = performance.now();
+  const shown = () => swapped.report?.(performance.now() - began);
+  swapped.leave?.();
   if (typeof doc.startViewTransition !== "function" || document.visibilityState !== "visible") {
     update();
+    shown();
     return;
   }
   const before = nameTitle();
   const root = document.documentElement;
   root.dataset.routeSwap = "";
   try {
-    doc
-      .startViewTransition(async () => {
-        if (before) before.style.viewTransitionName = "";
-        flushSync(update);
-        await settled(HOLD_MS);
-        nameTitle();
-      })
-      .finished.finally(() => {
+    const transition = doc.startViewTransition(async () => {
+      if (before) before.style.viewTransitionName = "";
+      flushSync(update);
+      await settled(HOLD_MS);
+      nameTitle();
+    });
+    // Ready is the next screen's first frame. A transition that is skipped shows it at once.
+    transition.ready?.then(shown, shown);
+    transition.finished
+      .finally(() => {
         delete root.dataset.routeSwap;
         for (const title of document.querySelectorAll<HTMLElement>("main header h1"))
           title.style.viewTransitionName = "";
@@ -117,6 +131,7 @@ export function swap(update: () => void): void {
     delete root.dataset.routeSwap;
     if (before) before.style.viewTransitionName = "";
     update();
+    shown();
   }
 }
 
