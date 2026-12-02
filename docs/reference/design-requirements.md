@@ -1313,8 +1313,9 @@ surface look professional throughout, one family on one centre line.
   whenever a logo cannot be read (the platform not reachable), its place is
   kept empty. Humagen's mark is never drawn in its stead.
 - A sign-in that does not finish, or a person Tailscale or IAP did not
-  vouch for, sends a browser back to its page with
-  `?signin=` and the reason, and the card says why with Sign In, instead of a
+  vouch for, sends a browser to the console's root with `?signin=` and the
+  reason, never back to the page it came from (which might send it to
+  sign-in again), and the card says why with Sign In, instead of a
   page of plain text or another sign-in that would end the same way. A
   caller that is not a browser still reads the reason in plain text.
 - Google's own sign-in page, under IAP sign-in, is Google's and outside this.

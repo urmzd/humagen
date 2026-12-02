@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -112,6 +114,41 @@ func TestTailscaleRoutes(t *testing.T) {
 				t.Fatalf("status %d location %q: %s", w.Code, w.Header().Get("Location"), w.Body.String())
 			}
 		})
+	}
+}
+
+func TestARefusedSignInEndsOnTheCardInOneRedirect(t *testing.T) {
+	a, err := NewTailscaleAuthn("127.0.0.1:8080", serveOrigin, "acme", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := t.TempDir()
+	if err := os.WriteFile(filepath.Join(web, "index.html"), []byte("<!doctype html><div id=root></div>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t)
+	h := (&Server{P: f.p, Authn: a, Log: slog.New(slog.DiscardHandler), WebDir: web}).Handler()
+	get := func(path string) *httptest.ResponseRecorder {
+		r := tailnetRequest(path, "")
+		r.Header.Set("Accept", "text/html")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	// A protected link sends a person the tailnet does not name to sign-in.
+	w := get("/go/session/some-token")
+	login := w.Header().Get("Location")
+	if w.Code != http.StatusFound || !strings.HasPrefix(login, "/auth/login?return_to=") {
+		t.Fatalf("link = %d to %q", w.Code, login)
+	}
+	// Sign-in refuses them once, to the console's root, not back to the link.
+	w = get(login)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/?signin=tailnet" {
+		t.Fatalf("sign-in = %d to %q", w.Code, w.Header().Get("Location"))
+	}
+	// And the root is the console, which shows the card: no redirect again.
+	if w = get("/?signin=tailnet"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "id=root") {
+		t.Fatalf("root = %d %q to %q", w.Code, w.Body.String(), w.Header().Get("Location"))
 	}
 }
 

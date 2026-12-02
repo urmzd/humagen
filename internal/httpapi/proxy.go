@@ -282,7 +282,7 @@ func loopbackHost(hostport string) bool {
 // proxyLogin has nothing to start: the proxy already signed the person in.
 func (a *Authn) proxyLogin(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.Authenticate(r); err != nil {
-		a.signInProblem(w, r, r.URL.Query().Get("return_to"), a.proxy.reason, a.proxy.hint, http.StatusUnauthorized)
+		a.signInProblem(w, r, a.proxy.reason, a.proxy.hint, http.StatusUnauthorized)
 		return
 	}
 	http.Redirect(w, r, safeReturn(r.URL.Query().Get("return_to")), http.StatusFound)

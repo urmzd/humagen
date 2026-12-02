@@ -506,32 +506,28 @@ func TestCrossOriginWritesAreRefused(t *testing.T) {
 }
 
 func TestASignInThatDidNotFinishShowsWhyOnTheConsole(t *testing.T) {
-	ask := func(a *Authn, method, accept, returnTo string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "/auth/callback", nil)
+	ask := func(a *Authn, method, accept string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/auth/callback?return_to=%2Fruns", nil)
 		if accept != "" {
 			r.Header.Set("Accept", accept)
 		}
 		w := httptest.NewRecorder()
-		a.signInProblem(w, r, returnTo, "expired", "sign-in expired, start again", http.StatusBadRequest)
+		a.signInProblem(w, r, "expired", "sign-in expired, start again", http.StatusBadRequest)
 		return w
 	}
 	page := "text/html,application/xhtml+xml,*/*;q=0.8"
 
-	// A browser goes back to the page it was on, and the console says why.
-	w := ask(&Authn{console: true}, http.MethodGet, page, "/runs?tab=open")
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/runs?signin=expired&tab=open" {
+	// A browser goes to the console's root, never back to where it came from,
+	// and the console says why.
+	if w := ask(&Authn{console: true}, http.MethodGet, page); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/?signin=expired" {
 		t.Fatalf("browser = %d to %q", w.Code, w.Header().Get("Location"))
-	}
-	// Only to a page of this site.
-	if w := ask(&Authn{console: true}, http.MethodGet, page, "//evil.test/x"); w.Header().Get("Location") != "/?signin=expired" {
-		t.Fatalf("an outside return went to %q", w.Header().Get("Location"))
 	}
 	// A caller that is not a browser, or a server with no console, reads the reason.
 	for name, w := range map[string]*httptest.ResponseRecorder{
-		"no console":  ask(&Authn{}, http.MethodGet, page, "/"),
-		"not a page":  ask(&Authn{console: true}, http.MethodGet, "application/json", "/"),
-		"no accept":   ask(&Authn{console: true}, http.MethodGet, "", "/"),
-		"not a fetch": ask(&Authn{console: true}, http.MethodPost, page, "/"),
+		"no console":  ask(&Authn{}, http.MethodGet, page),
+		"not a page":  ask(&Authn{console: true}, http.MethodGet, "application/json"),
+		"no accept":   ask(&Authn{console: true}, http.MethodGet, ""),
+		"not a fetch": ask(&Authn{console: true}, http.MethodPost, page),
 	} {
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "sign-in expired") {
 			t.Errorf("%s = %d %q", name, w.Code, w.Body.String())
@@ -547,7 +543,7 @@ func TestAProxyRefusalShowsItsReasonOnTheConsole(t *testing.T) {
 		r.Header.Set("Accept", "text/html")
 		w := httptest.NewRecorder()
 		a.proxyLogin(w, r)
-		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/runs?signin="+reason {
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/?signin="+reason {
 			t.Errorf("%s: browser = %d to %q", reason, w.Code, w.Header().Get("Location"))
 		}
 		// A caller that is not a browser reads the proxy's own words, as before.
@@ -565,14 +561,47 @@ func TestSafeReturn(t *testing.T) {
 	for in, want := range map[string]string{
 		"/runs":             "/runs",
 		"/runs?x=1":         "/runs?x=1",
+		"/runs x":           "/runs x",
+		"/runs%20x":         "/runs%20x",
+		"/runs%2Fopen":      "/runs%2Fopen",
 		"":                  "/",
 		"https://evil.test": "/",
 		"//evil.test":       "/",
 		"/\\evil.test":      "/",
 		"runs":              "/",
+		// A browser drops tabs and newlines and reads a backslash as a slash.
+		"/\t/evil.test":   "/",
+		"/\n/evil.test":   "/",
+		"/\r/evil.test":   "/",
+		"/ \t/evil.test":  "/",
+		"/\x00/evil.test": "/",
+		"/\x7f/evil.test": "/",
+		"/\t\\evil.test":  "/",
+		// An encoded slash or backslash that would make a second leading slash.
+		"/%2Fevil.test":    "/",
+		"/%2fevil.test":    "/",
+		"/%5Cevil.test":    "/",
+		"/%5cevil.test":    "/",
+		"/%2F%2Fevil.test": "/",
+		"/%09/evil.test":   "/",
+		"/%2Fevil.test x":  "/",
+		"/%2F evil.test":   "/",
+		"/%2Fevil%2Etest":  "/",
+		"/%zz":             "/",
 	} {
 		if got := safeReturn(in); got != want {
 			t.Errorf("safeReturn(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// What a browser reads from every Location a safe return can give stays on this site.
+	base, _ := url.Parse("https://platform.example/auth/login")
+	for _, in := range []string{"/runs", "/runs x", "/%2Fevil.test", "/\t/evil.test", "/%5C%5Cevil.test", "/a/../%2F/evil.test"} {
+		w := httptest.NewRecorder()
+		http.Redirect(w, httptest.NewRequest(http.MethodGet, "/auth/login", nil), safeReturn(in), http.StatusFound)
+		seen := strings.NewReplacer("\t", "", "\n", "", "\r", "", "\\", "/").Replace(w.Header().Get("Location"))
+		ref, err := url.Parse(seen)
+		if err != nil || base.ResolveReference(ref).Host != base.Host {
+			t.Errorf("safeReturn(%q) leaves the site as %q", in, w.Header().Get("Location"))
 		}
 	}
 }

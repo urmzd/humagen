@@ -2132,8 +2132,8 @@ alert to `/alerts?alert={id}`.
 PKCE) and sets a short-lived `humagen_login` cookie. Under
 development auth it redirects straight to `/`. Under Tailscale or
 IAP sign-in a caller the proxy did not vouch for is refused: a
-browser on a server that serves the console goes back to `return_to`
-with `?signin=tailnet` or `?signin=iap`, where the console says why,
+browser on a server that serves the console goes to `/?signin=tailnet`
+or `/?signin=iap`, never back to `return_to`, and the console says why,
 and anything else is answered 401 in plain text. A browser navigates
 here; a script has no use for it.
  */
@@ -2164,7 +2164,7 @@ here; a script has no use for it.
 HttpOnly, SameSite=Lax, valid for 8 hours, and redirects to the
 `return_to` path. When the sign-in does not finish, a browser
 (a GET that accepts text/html) on a server that serves the console
-goes back to its page with `?signin=` and the reason: `elsewhere`,
+goes to `/?signin=` and the reason: `elsewhere`,
 `expired`, `refused` or `unverified`, which the console shows on its
 sign-in card. Anything else gets the reason in plain text, not JSON.
  */

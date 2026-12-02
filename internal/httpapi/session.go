@@ -216,7 +216,7 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 	c, err := r.Cookie(a.cookieName("humagen_login"))
 	a.setCookie(w, "humagen_login", "", 0)
 	if err != nil || state == "" || subtle.ConstantTimeCompare([]byte(c.Value), []byte(state)) != 1 {
-		a.signInProblem(w, r, "/", "elsewhere", "sign-in was not started from this browser", http.StatusBadRequest)
+		a.signInProblem(w, r, "elsewhere", "sign-in was not started from this browser", http.StatusBadRequest)
 		return
 	}
 	a.mu.Lock()
@@ -224,19 +224,19 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 	delete(a.logins, state)
 	a.mu.Unlock()
 	if !ok || a.clock().After(l.expires) {
-		a.signInProblem(w, r, "/", "expired", "sign-in expired, start again", http.StatusBadRequest)
+		a.signInProblem(w, r, "expired", "sign-in expired, start again", http.StatusBadRequest)
 		return
 	}
 	if q.Get("error") != "" {
 		// The provider's description is not echoed: it is attacker-reachable
 		// through a crafted link.
-		a.signInProblem(w, r, l.returnTo, "refused", "the identity provider refused the sign-in", http.StatusForbidden)
+		a.signInProblem(w, r, "refused", "the identity provider refused the sign-in", http.StatusForbidden)
 		return
 	}
 
 	who, err := a.exchange(r.Context(), q.Get("code"), l)
 	if err != nil {
-		a.signInProblem(w, r, l.returnTo, "unverified", "sign-in could not be verified", http.StatusForbidden)
+		a.signInProblem(w, r, "unverified", "sign-in could not be verified", http.StatusForbidden)
 		return
 	}
 	id := token()
@@ -274,31 +274,43 @@ func (a *Authn) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 // signInProblem tells a person why their sign-in did not finish. A browser
-// goes back to the page it was on, where the console shows the sign-in card
-// with the reason and the way to start again (apps/web: SignedOut). Any other
-// caller, and a server that serves no console, gets the reason as plain text
-// with the status. code names the reason to the console; it says nothing a
-// crafted link could not already say.
-func (a *Authn) signInProblem(w http.ResponseWriter, r *http.Request, returnTo, code, text string, status int) {
+// goes to the console's root, where the console shows the sign-in card with
+// the reason and the way to start again (apps/web: SignedOut). Never back to
+// the page it came from: that page may be one that sends a person who is not
+// signed in to sign-in again (a session or alert link), and a refusal there
+// would go round for ever. Any other caller, and a server that serves no
+// console, gets the reason as plain text with the status. code names the
+// reason to the console; it says nothing a crafted link could not already say.
+func (a *Authn) signInProblem(w http.ResponseWriter, r *http.Request, code, text string, status int) {
 	if !a.console || r.Method != http.MethodGet || !strings.Contains(r.Header.Get("Accept"), "text/html") {
 		http.Error(w, text, status)
 		return
 	}
-	u, err := url.Parse(safeReturn(returnTo))
-	if err != nil {
-		u = &url.URL{Path: "/"}
-	}
-	q := u.Query()
-	q.Set("signin", code)
-	u.RawQuery = q.Encode()
-	http.Redirect(w, r, u.String(), http.StatusSeeOther)
+	http.Redirect(w, r, "/?signin="+url.QueryEscape(code), http.StatusSeeOther)
 }
 
 // safeReturn keeps a post-sign-in redirect on this site. Anything that is not a
 // plain local path becomes "/", so sign-in cannot be used to bounce a person to
 // another origin.
+//
+// It checks what the browser will read, not only what was asked: a browser
+// drops tabs and newlines from an address and reads a backslash as a slash,
+// so "/\t/evil.test" would leave as "//evil.test". Any control character or
+// backslash is refused, the path must parse as a path on this site alone, and
+// it must not start with two slashes once an encoded slash or backslash in it
+// is decoded. The value returned is the one that was checked, unchanged.
 func safeReturn(p string) string {
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n") {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") ||
+		strings.ContainsFunc(p, func(c rune) bool { return c < 0x20 || c == 0x7f || c == '\\' }) {
+		return "/"
+	}
+	u, err := url.Parse(p)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" {
+		return "/"
+	}
+	d, err := url.PathUnescape(u.EscapedPath())
+	if err != nil || strings.HasPrefix(d, "//") || strings.HasPrefix(d, "/\\") ||
+		strings.ContainsFunc(d, func(c rune) bool { return c < 0x20 || c == 0x7f }) {
 		return "/"
 	}
 	return p
