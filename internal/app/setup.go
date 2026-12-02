@@ -56,7 +56,14 @@ func runSetup(r *bufio.Reader, out io.Writer, path string) error {
 	fmt.Fprintln(out, "Setting up Humagen. Press Enter to take the default in brackets. Nothing here asks for a key; you name where each one is kept.")
 
 	sys.Metadata.DisplayName = q.text("What should people see it called?", sys.Metadata.DisplayName, nonEmpty)
-	kind := q.choose("Who may sign in? dev (this machine only, no sign-in), tailscale or oidc", sys.Spec.Auth.Kind, "dev", "tailscale", "oidc")
+	// IAP is set up with its load balancer, whose backend service is its
+	// audience, so setup does not offer it; a file that already uses it may
+	// keep it, block and all.
+	kinds, say := []string{"dev", "tailscale", "oidc"}, "dev (this machine only, no sign-in), tailscale or oidc"
+	if sys.Spec.Auth.Kind == "iap" {
+		kinds, say = append(kinds, "iap"), "dev (this machine only, no sign-in), tailscale, oidc or iap (as configured)"
+	}
+	kind := q.choose("Who may sign in? "+say, sys.Spec.Auth.Kind, kinds...)
 	if kind != sys.Spec.Auth.Kind {
 		sys.Spec.Auth.Slot = spec.Slot{Kind: kind}
 	}
@@ -151,10 +158,10 @@ func runSetup(r *bufio.Reader, out io.Writer, path string) error {
 		sl.Team = q.text("Slack team id (T...)", sl.Team, nonEmpty)
 		sl.BotToken = &spec.Ref{Ref: q.text("Where is the bot token (xoxb-)?", sl.BotToken.Ref, parseRef)}
 		sl.AppToken = &spec.Ref{Ref: q.text("Where is the app token (xapp-)?", sl.AppToken.Ref, parseRef)}
-		if kind == "tailscale" && (sl.HumagenClient != nil || sl.HumagenToken.Set()) {
+		if spec.ProxiedSignIn(kind) && (sl.HumagenClient != nil || sl.HumagenToken.Set()) {
 			// The server gives the app it starts its own credential, and one
 			// in the file would be refused.
-			fmt.Fprintln(out, "  Under tailscale sign-in Humagen gives the Slack app its credential, so the one in the file is removed.")
+			fmt.Fprintf(out, "  Under %s sign-in Humagen gives the Slack app its credential, so the one in the file is removed.\n", kind)
 			sl.HumagenClient, sl.HumagenToken = nil, nil
 		}
 		if kind == "oidc" && !sl.HumagenToken.Set() {

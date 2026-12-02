@@ -666,3 +666,36 @@ func TestConfigCheckWarnsOfAMachineThatReadsRunsButNotProjects(t *testing.T) {
 		t.Fatalf("check said:\n%s", got)
 	}
 }
+
+// A file already on IAP keeps it, block and all, when setup's answers are the
+// defaults; setup does not offer iap to a file that is not on it.
+func TestSetupKeepsAnExistingIAPSignIn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "humagen.yaml")
+	doc := "api_version: humagen/v1\nkind: System\nmetadata: {name: acme, display_name: Acme}\nspec:\n" +
+		"  auth: {kind: iap, iap: {audience: /projects/1/global/backendServices/2, domain: urmzd.com}}\n"
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, path); err != nil {
+		t.Fatalf("setup with every default: %v\n%s", err, out.String())
+	}
+	cfg, err := spec.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := spec.Block[spec.IAP](cfg.System.Spec.Auth.Slot)
+	if cfg.System.Spec.Auth.Kind != "iap" || b.Audience != "/projects/1/global/backendServices/2" || b.Domain != "urmzd.com" {
+		t.Fatalf("auth after setup = %+v %+v", cfg.System.Spec.Auth, b)
+	}
+	if !strings.Contains(out.String(), "iap (as configured)") {
+		t.Errorf("setup did not offer the file's iap:\n%s", out.String())
+	}
+
+	fresh := filepath.Join(t.TempDir(), "humagen.yaml")
+	out.Reset()
+	_ = runSetup(bufio.NewReader(strings.NewReader("\niap\n")), &out, fresh)
+	if !strings.Contains(out.String(), "one of dev, tailscale, oidc") {
+		t.Errorf("setup took iap for a file not on it:\n%s", out.String())
+	}
+}
