@@ -539,6 +539,28 @@ func TestASignInThatDidNotFinishShowsWhyOnTheConsole(t *testing.T) {
 	}
 }
 
+func TestAProxyRefusalShowsItsReasonOnTheConsole(t *testing.T) {
+	for _, reason := range []string{"tailnet", "iap"} {
+		a := &Authn{console: true, proxy: &proxyAuth{reason: reason, hint: "open Humagen at its own address"}}
+		r := httptest.NewRequest(http.MethodGet, "/auth/login?return_to=%2Fruns", nil)
+		r.RemoteAddr = "203.0.113.9:1234"
+		r.Header.Set("Accept", "text/html")
+		w := httptest.NewRecorder()
+		a.proxyLogin(w, r)
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/runs?signin="+reason {
+			t.Errorf("%s: browser = %d to %q", reason, w.Code, w.Header().Get("Location"))
+		}
+		// A caller that is not a browser reads the proxy's own words, as before.
+		r = httptest.NewRequest(http.MethodGet, "/auth/login", nil)
+		r.RemoteAddr = "203.0.113.9:1234"
+		w = httptest.NewRecorder()
+		a.proxyLogin(w, r)
+		if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "open Humagen at its own address") {
+			t.Errorf("%s: script = %d %q", reason, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestSafeReturn(t *testing.T) {
 	for in, want := range map[string]string{
 		"/runs":             "/runs",

@@ -3580,6 +3580,7 @@ export const defaultCopy = {
       refused: "Your identity provider did not sign you in.",
       unverified: "This sign-in could not be verified. Sign in again.",
       tailnet: "Open this page from your own device on the tailnet.",
+      iap: "Open this page at its own address, where Google signs you in.",
       unknown: "This sign-in did not finish. Sign in again.",
     },
   },

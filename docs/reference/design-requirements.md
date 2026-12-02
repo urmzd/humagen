@@ -1307,11 +1307,13 @@ surface look professional throughout, one family on one centre line.
   the addresses that serve it to anyone (`/branding/logo`), so a card drawn
   before sign-in shows that logo, still. On every card a logo fills the
   mark's place, centred and in its own proportions: an SVG at the mark's
-  size, a raster no larger than its pixels. A workspace's own logo is behind
+  size, a raster no larger than its pixels, each logo (light and dark) by
+  its own type. A workspace's own logo is behind
   sign-in: signed out of such a workspace on a deployment without one, and
   whenever a logo cannot be read (the platform not reachable), its place is
   kept empty. Humagen's mark is never drawn in its stead.
-- A sign-in that does not finish sends a browser back to its page with
+- A sign-in that does not finish, or a person Tailscale or IAP did not
+  vouch for, sends a browser back to its page with
   `?signin=` and the reason, and the card says why with Sign In, instead of a
   page of plain text or another sign-in that would end the same way. A
   caller that is not a browser still reads the reason in plain text.

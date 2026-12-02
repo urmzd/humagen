@@ -3403,6 +3403,7 @@ var copyKeyList = []string{
 	"sources",
 	"splash.problems.elsewhere",
 	"splash.problems.expired",
+	"splash.problems.iap",
 	"splash.problems.refused",
 	"splash.problems.tailnet",
 	"splash.problems.unknown",

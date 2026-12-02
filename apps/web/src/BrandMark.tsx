@@ -38,9 +38,13 @@ export function BrandMark({
   const dark = branding ? branding.logo_dark : told?.dark;
   if (!logo) return <HumagenMark size={size} motion={motion} />;
   const alt = !branding || branding.wordmark ? "" : branding.logo_alt;
-  const img = fill
-    ? `max-h-full max-w-full object-contain ${branding?.logo_vector ? "size-full" : ""}`
-    : `w-auto shrink-0 object-contain ${given ? "max-w-32" : prominent ? "h-9 max-w-24" : "h-[26px] max-w-32"}`;
+  // Filling a place, each logo by its own type: an SVG at the place's size,
+  // a raster no larger than its pixels.
+  const sized = (vector?: boolean) =>
+    fill
+      ? `max-h-full max-w-full object-contain ${vector ? "size-full" : ""}`
+      : `w-auto shrink-0 object-contain ${given ? "max-w-32" : prominent ? "h-9 max-w-24" : "h-[26px] max-w-32"}`;
+  const img = sized(branding?.logo_vector);
   const style = given ? { height: given } : undefined;
   // Filling a title card, a logo that cannot be read (the platform is not
   // reachable) leaves its place empty rather than a broken picture.
@@ -57,7 +61,7 @@ export function BrandMark({
       <img
         src={dark}
         alt={alt}
-        className={`${img} hidden dark:block`}
+        className={`${sized(branding?.logo_dark_vector)} hidden dark:block`}
         style={style}
         onError={onError}
       />

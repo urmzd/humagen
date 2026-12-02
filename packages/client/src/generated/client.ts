@@ -2130,12 +2130,12 @@ alert to `/alerts?alert={id}`.
 
   /** Redirects to the identity provider (authorization code flow with
 PKCE) and sets a short-lived `humagen_login` cookie. Under
-development auth it redirects straight to `/`. Under Tailscale sign-in
-a caller the tailnet does not name is refused: a browser on a server
-that serves the console goes back to `return_to` with
-`?signin=tailnet`, where the console says why, and anything else is
-answered 401 in plain text. A browser navigates here; a script has no
-use for it.
+development auth it redirects straight to `/`. Under Tailscale or
+IAP sign-in a caller the proxy did not vouch for is refused: a
+browser on a server that serves the console goes back to `return_to`
+with `?signin=tailnet` or `?signin=iap`, where the console says why,
+and anything else is answered 401 in plain text. A browser navigates
+here; a script has no use for it.
  */
   async startLogin(returnTo?: string, options?: RequestOptions): Promise<void> {
     let path = "/auth/login";

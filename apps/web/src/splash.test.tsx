@@ -163,6 +163,26 @@ test("a logo fills the mark's place: an SVG at its size, a raster no larger than
   }
 });
 
+test("each logo is sized by its own type: an SVG light logo never enlarges a raster dark one", () => {
+  const imgs = (html: string) =>
+    [...html.matchAll(/<img[^>]*class="([^"]*)"/g)].map((m) => (m[1] ?? "").split(/\s+/));
+  const mixed = {
+    ...acme,
+    logo_dark: "/branding/logo/dark",
+    logo_vector: true,
+    logo_dark_vector: false,
+  };
+  const [light, dark] = imgs(signedOut({ branding: mixed }));
+  assert.ok(light?.includes("size-full"), "the SVG light logo does not fill");
+  assert.ok(light?.includes("dark:hidden"));
+  assert.ok(dark?.includes("dark:block"));
+  assert.ok(!dark?.includes("size-full"), "the raster dark logo is enlarged");
+  const [, svgDark] = imgs(
+    signedOut({ branding: { ...mixed, logo_vector: false, logo_dark_vector: true } }),
+  );
+  assert.ok(svgDark?.includes("size-full"), "the SVG dark logo does not fill");
+});
+
 test("a logo that cannot be drawn leaves its place empty, never Humagen's mark", () => {
   for (const html of [signedOut({ markless: true }), unreachable(acme, true)]) {
     assert.doesNotMatch(html, /hm-mark|<img/);

@@ -391,11 +391,15 @@ const bootPlain = `<style id="humagen-boot-plain">#boot .mark-intro{visibility:h
 func (s *Set) publicLogo() string {
 	b := s.System
 	out := `<meta name="humagen-logo" content="/branding/logo" />`
+	svg := spec.LogoTypes[".svg"]
+	if b.Logo.Type == svg {
+		out += `<meta name="humagen-logo-vector" content="true" />`
+	}
 	if b.LogoDark != nil {
 		out += `<meta name="humagen-logo-dark" content="/branding/logo/dark" />`
-	}
-	if b.Logo.Type == spec.LogoTypes[".svg"] {
-		out += `<meta name="humagen-logo-vector" content="true" />`
+		if b.LogoDark.Type == svg {
+			out += `<meta name="humagen-logo-dark-vector" content="true" />`
+		}
 	}
 	return out + `<meta name="humagen-logo-alt" content="` + html.EscapeString(b.LogoAlt) + `" />`
 }

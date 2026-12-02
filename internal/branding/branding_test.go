@@ -66,6 +66,21 @@ func TestALogoOfItsOwnHidesHumagensMarkWhileTheConsoleLoads(t *testing.T) {
 		t.Errorf("a logo with no dark variant names one:\n%s", page)
 	}
 
+	// Each logo says its own type: an SVG light logo with a PNG dark one.
+	dir := t.TempDir()
+	cfg.System.Spec.Branding.Logo = &spec.Logo{Path: write(t, filepath.Join(dir, "logo.svg"), logo), Dark: write(t, filepath.Join(dir, "dark.png"), "\x89PNG\r\n\x1a\n")}
+	mixed, err := Load(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = string(mixed.Page([]byte(built)))
+	if !strings.Contains(page, `<meta name="humagen-logo-vector" content="true" />`) || !strings.Contains(page, `<meta name="humagen-logo-dark" content="/branding/logo/dark" />`) {
+		t.Errorf("the SVG light logo or the dark logo is not named:\n%s", page)
+	}
+	if strings.Contains(page, "humagen-logo-dark-vector") {
+		t.Errorf("a PNG dark logo is called a vector:\n%s", page)
+	}
+
 	plain, err := Load(spec.Config{})
 	if err != nil {
 		t.Fatal(err)

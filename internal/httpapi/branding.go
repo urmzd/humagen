@@ -42,10 +42,11 @@ type brandingView struct {
 	// LogoDark is null to draw Logo in both themes.
 	LogoDark *string `json:"logo_dark"`
 	LogoAlt  string  `json:"logo_alt"`
-	// LogoVector is whether the logo is an SVG, drawn at any size; a raster
-	// logo is never drawn larger than its pixels.
-	LogoVector bool    `json:"logo_vector"`
-	Style      *string `json:"style"`
+	// LogoVector and LogoDarkVector are whether each logo is an SVG, drawn at
+	// any size; a raster logo is never drawn larger than its pixels.
+	LogoVector     bool    `json:"logo_vector"`
+	LogoDarkVector bool    `json:"logo_dark_vector"`
+	Style          *string `json:"style"`
 	// Starters are null for the console's own.
 	Starters []spec.Starter    `json:"starters"`
 	Copy     map[string]string `json:"copy"`
@@ -68,7 +69,7 @@ func (s *Server) getBranding(w http.ResponseWriter, _ *http.Request, who auth.Pr
 	}
 	if b.LogoDark != nil {
 		u := "/api/branding/logo/dark"
-		v.LogoDark = &u
+		v.LogoDark, v.LogoDarkVector = &u, b.LogoDark.Type == spec.LogoTypes[".svg"]
 	}
 	if b.CSS != "" {
 		u := "/api/branding/style.css"
