@@ -30,15 +30,16 @@ type proxyAuth struct {
 	policy *auth.Policy
 	// person identifies the person the proxy vouched for. The peer is already
 	// known to be loopback and the Host to be the public one.
-	person func(*http.Request) (auth.Principal, error)
-	// marks are the header prefixes, lower case, only the proxy sets. A
-	// request carrying one came through the proxy, so it is never a process
-	// this server started.
-	marks []string
-
+	person   func(*http.Request) (auth.Principal, error)
 	mu       sync.RWMutex
 	machines []localMachine
 }
+
+// proxyMarks are the header prefixes, lower case, that only a signing-in
+// proxy sets: Tailscale Serve's and IAP's. A request carrying one came
+// through a proxy, so it is never a process this server started, whichever
+// proxy this server trusts.
+var proxyMarks = []string{"tailscale-", "x-goog-iap-", "x-goog-authenticated-"}
 
 // localMachine is a process this server started and the hash of the token it
 // was handed. The token itself is not kept.
@@ -61,7 +62,7 @@ func newProxyAuth(flag, addr, publicURL, tenant string) (*proxyAuth, error) {
 	if tenant == "" {
 		return nil, fmt.Errorf("-auth=%s requires a tenant", flag)
 	}
-	return &proxyAuth{tenant: tenant, host: u.Host}, nil
+	return &proxyAuth{tenant: tenant, host: normalHost(u.Host)}, nil
 }
 
 // MintMachine makes a credential for a process this server starts itself,
@@ -97,10 +98,12 @@ func (t *proxyAuth) authenticate(r *http.Request) (auth.Principal, error) {
 	if err != nil || !net.ParseIP(host).IsLoopback() {
 		return auth.Principal{}, auth.ErrUnauthenticated
 	}
-	if r.Header.Get("Authorization") != "" {
+	// Any Authorization header, even an empty one, makes the request a
+	// machine's: it never falls through to a person's sign-in.
+	if _, ok := r.Header["Authorization"]; ok {
 		return t.machine(r)
 	}
-	if r.Host != t.host {
+	if normalHost(r.Host) != t.host {
 		return auth.Principal{}, auth.ErrUnauthenticated
 	}
 	return t.person(r)
@@ -115,7 +118,7 @@ func (t *proxyAuth) authenticate(r *http.Request) (auth.Principal, error) {
 func (t *proxyAuth) machine(r *http.Request) (auth.Principal, error) {
 	for key := range r.Header {
 		k := strings.ToLower(key)
-		for _, mark := range t.marks {
+		for _, mark := range proxyMarks {
 			if strings.HasPrefix(k, mark) {
 				return auth.Principal{}, auth.ErrUnauthenticated
 			}
@@ -145,6 +148,14 @@ func (t *proxyAuth) machine(r *http.Request) (auth.Principal, error) {
 		return auth.Principal{}, auth.ErrUnauthenticated
 	}
 	return who, nil
+}
+
+// normalHost is a Host as compared with the public URL's: lower case, without
+// a trailing dot or the HTTPS default port.
+func normalHost(hostport string) string {
+	h := strings.ToLower(hostport)
+	h = strings.TrimSuffix(h, ":443")
+	return strings.TrimSuffix(h, ".")
 }
 
 // loopbackHost reports whether a request's Host names this machine's loopback

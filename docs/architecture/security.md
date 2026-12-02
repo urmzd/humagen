@@ -620,30 +620,55 @@ Humagen checks, on every request:
 
 - **One assertion.** Exactly one `X-Goog-Iap-Jwt-Assertion` header. The
   unsigned `X-Goog-Authenticated-User-*` headers are never read.
-- **Signature.** ES256, by a key Google publishes at
-  `https://www.gstatic.com/iap/verify/public_key-jwk`. Keys are cached and
-  read again for a key id not seen yet. If the keys cannot be read, nobody is
-  let in.
-- **Claims.** `iss` is `https://cloud.google.com/iap`, `aud` is
-  `-iap-audience`, `exp` has not passed, `iat` is not more than a minute
-  ahead, and `sub` and `email` are set. With `-iap-domain`, `hd` must equal
-  it, so a personal Google account is refused even if IAP's policy lets it in.
-- **The listener.** The peer is loopback and `Host` is the `-public-url`
-  host. The server refuses a non-loopback listener, a non-HTTPS public URL, a
-  missing or malformed audience, or `-tenant-claim` in this mode.
+- **Signature.** ES256 only, with a `kid` header naming a key Google
+  publishes at `https://www.gstatic.com/iap/verify/public_key-jwk`. Humagen
+  reads the keys in the background, with a 10-second limit on each read, and
+  keeps them for the response's `max-age` (5 minutes to 24 hours; 1 hour when
+  it names none). It reads them again for an unknown key id at most every 30
+  seconds, and backs off after a failed read (1 second, doubling, up to 5
+  minutes). Expired keys are never used: if the keys cannot be read, nobody
+  is let in.
+- **Claims.** `iss` is `https://cloud.google.com/iap`. `aud` is one string
+  equal to `-iap-audience`, which must have the form
+  `/projects/<digits>/global/backendServices/<digits>`. With 30 seconds of
+  clock skew, `iat` is not in the future and `exp` has not passed, and the
+  lifetime, `exp` minus `iat`, is at most 11 minutes, as
+  [Google requires](https://cloud.google.com/iap/docs/signed-headers-howto).
+  `sub` and `email` are set. With `-iap-domain`, `hd` must equal it, so a
+  personal Google account is refused even if IAP's policy lets it in.
+- **The listener.** The peer is loopback and `Host`, in lower case and
+  without `:443`, is the `-public-url` host. A request with any
+  `Authorization` header, even an empty one, is a machine's and never signs a
+  person in. The server refuses a non-loopback listener, a non-HTTPS public
+  URL, a malformed audience, or `-tenant-claim` in this mode.
 
-The policy receives the subject `iap:<email>`. No role is granted by default:
+The policy receives the subject `iap:<sub>`, for example
+`iap:accounts.google.com:112233445566778899000`. `sub` is Google's id for the
+account. Google never gives it to another account, so a grant cannot pass to
+whoever later holds the same address, and a renamed address keeps its grants.
+The verified email is kept apart: it is matched by `email domain` grants and
+used for mail, never as the subject. A grant cannot name one address. IAP's
+assertion carries no display name, so a person's name is empty until they
+set one in their preferences.
+
+To find someone's subject, have them sign in once and open `/api/me`: any
+signed-in person may read it, with no role. Then grant it:
 
 ```text
+role viewer { allow read on * }
 role admin { allow * on * }
-grant admin to subject "iap:hello@example.com"
+grant viewer to email domain "example.com"
+grant admin to subject "iap:accounts.google.com:112233445566778899000"
 ```
+
+No role is granted by default.
 
 Signing out clears Humagen cookies but not the IAP session: reloading the
 console signs the person in again. Remove the IAM binding or the policy grant
 to revoke access. The Slack app gets its credential as it does under
-Tailscale, below: a bearer token is refused on a request that carries an
-`X-Goog-Iap-` or `X-Goog-Authenticated-` header or names the public host.
+Tailscale, below. Under either sign-in, a bearer token is refused on a request
+that carries a `Tailscale-`, `X-Goog-Iap-` or `X-Goog-Authenticated-` header
+or names the public host.
 
 ### The Slack app under Tailscale
 
@@ -657,7 +682,7 @@ starts (`surfaces.slack`):
   new one. Each workspace's app has its own, and so does each replica.
 - **When it is taken.** Only from a loopback peer, at the loopback address the
   server listens on, with one `Authorization: Bearer` header and no
-  `Tailscale-` header. A request that came through Serve names the Serve host
+  `Tailscale-`, `X-Goog-Iap-` or `X-Goog-Authenticated-` header. A request that came through Serve names the Serve host
   and is refused, so the token is of no use from the tailnet. A token together
   with an identity header is refused. Tokens are compared in constant time.
 - **Who it is.** A machine in the surface's workspace, with the subject
