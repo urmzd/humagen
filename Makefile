@@ -177,9 +177,11 @@ slack-push:
 # The template distribution (examples/distribution), checked and built the way
 # a program in another module builds: it can name no package under internal/.
 # Its go.mod stays as committed. The go command reads a copy in bin/, beside a
-# copy of the sums this repository already has.
+# copy of the sums this repository already has. Its spec selects kinds only it
+# has, so its own binary checks that spec.
 distribution:
 	@mkdir -p bin && cp examples/distribution/go.mod bin/distribution.mod && cp go.sum bin/distribution.sum
 	cd examples/distribution && go vet -mod=mod -modfile=../../bin/distribution.mod ./...
 	cd examples/distribution && go test -race -mod=mod -modfile=../../bin/distribution.mod ./...
 	cd examples/distribution && go build -mod=mod -modfile=../../bin/distribution.mod -o ../../bin/distribution .
+	./bin/distribution config check -f examples/distribution/humagen.yaml

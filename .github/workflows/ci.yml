@@ -184,10 +184,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Vet, test and build the template from its own module
+      - name: Vet, test and build the template from its own module, and check its spec
         run: make distribution
-      - name: Its spec is valid for the binary it built
-        run: ./bin/distribution config check -f examples/distribution/humagen.yaml
       # The spec selects kinds only the template registers. If the stock
       # binary took it, the template would prove nothing.
       - name: The stock binary refuses that spec
