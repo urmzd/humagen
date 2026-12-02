@@ -86,23 +86,23 @@ For shared roots and sessions, project files and other shared resources retain
 their existing access rules. A connector or vault action acts only as the
 recorded person whose message or run requested it, never as the root creator,
 environment owner, another participant, or a machine with no mapped person.
-A called run is treated two ways today. For a workspace provider with
-person-scoped credentials it acts for nobody
-([security, not built yet](../architecture/security.md#not-built-yet); the
-actor rules in `internal/platform/credentials.go`). For a person's own tool
-servers it does not: a called run's context keeps the caller's person and tool
-servers (`Narrow` in `pkg/runctx`), and `personalToolGroup` in
-`internal/platform/person_tools.go` connects with that person's credential when
-the called agent holds `mcp:person_tools:write`, without checking whether the
-run was called. This RFC does not build on that second path.
+A called run acts for nobody, on both existing paths. For a workspace provider
+with person-scoped credentials, the actor rules in
+`internal/platform/credentials.go` give a called run no person. For a person's
+own tool servers, `Narrow` in `pkg/runctx` drops the caller's servers from a
+called run's context, and `personalToolGroup` in
+`internal/platform/person_tools.go` refuses any run another agent called,
+directly, nested or in the background, whatever its grant or actor
+([security](../architecture/security.md#not-built-yet)). The agent a person
+talks to holds `person_tools` itself when it needs their tools; the entry
+agent does.
 
-The rule for a binding is the stricter one. A called run does not use its
-caller's person for a connector or vault action, so a binding needed inside a
-called run fails closed with a reason and creates no request. Letting a called
-run use a person's binding is out of scope and needs its own rule: consent from
-that person for each call, naming the called agent, tool and destination. The
-two existing paths must follow one rule before bindings ship; step 1 settles
-which, and step 4 tests the called-run case. `ActorOf`, `personOf`,
+The rule for a binding is the same. A called run does not use its caller's
+person for a connector or vault action, so a binding needed inside a called
+run fails closed with a reason and creates no request. Letting a called run
+use a person's binding is out of scope and needs its own rule: consent from
+that person for each call, naming the called agent, tool and destination.
+Step 4 tests the called-run case. `ActorOf`, `personOf`,
 `ownCredentialOf`, `steeredFor` and `personCredential` in
 `internal/platform/credentials.go` are the existing identity and steering
 boundaries to extend and verify. A shared thread must not make a private

@@ -83,7 +83,7 @@ func (p *Platform) ended(ctx context.Context, run runs.Run) {
 					return err
 				}
 			}
-			if run.Origin != runs.OriginSystem {
+			if countsUsage(run) {
 				_, _, err := p.Usage.Record(usage.Entry{Kind: usage.Ended, Tenant: run.Tenant, RunID: run.ID, At: run.UpdatedAt})
 				return err
 			}
@@ -176,9 +176,15 @@ func (p *Platform) over(change func() (runs.Run, bool)) (runs.Run, bool) {
 // free gives an ended run's place back. The caller holds p.admission.
 func (p *Platform) free(run runs.Run) {
 	p.releaseRoom(run)
-	if run.Origin != runs.OriginSystem {
+	if countsUsage(run) {
 		p.appendUsage(usage.Entry{Kind: usage.Ended, Tenant: run.Tenant, RunID: run.ID, At: p.now()})
 	}
+}
+
+// countsUsage reports whether admission counted a run, so its end is counted
+// too: every run but housekeeping, and a triage run among housekeeping.
+func countsUsage(run runs.Run) bool {
+	return run.Origin != runs.OriginSystem || wire.Meta(run.Tag())[metaHook] == hookTriage
 }
 
 // afterTurn starts the housekeeping a finished turn calls for.
@@ -284,29 +290,33 @@ func (p *Platform) mayCarryPersonData(ctx context.Context, run runs.Run) bool {
 	return sensitive || err != nil
 }
 
-// completionPersonData retains uncertainty as an error for durable work. It
-// sends nothing while metadata is unavailable and retries after recovery.
-func (p *Platform) completionPersonData(ctx context.Context, run runs.Run) (bool, error) {
-	path, err := p.Runs.Path(run.Tenant, run.ID)
+// turnsBefore is a turn and every turn whose words it is sent, oldest first:
+// its branch, and in a shared thread every turn of the conversation made
+// before it (mayCarryPersonData). known is false when they cannot all be
+// read: a branch whose start the index no longer holds, or a run or a
+// conversation it cannot find. err is a read that failed and may succeed
+// later.
+func (p *Platform) turnsBefore(run runs.Run) (path []runs.Run, known bool, err error) {
+	path, err = p.Runs.Path(run.Tenant, run.ID)
 	if err != nil {
 		if errors.Is(err, runs.ErrNotFound) {
-			return true, nil
+			return nil, false, nil
 		}
-		return true, err
+		return nil, false, err
 	}
 	if len(path) == 0 {
-		return true, nil
+		return nil, false, nil
 	}
 	if head := path[0]; head.Prev != "" {
 		if !strings.HasPrefix(head.Prev, "m-") {
-			return true, nil
+			return nil, false, nil
 		}
 		room, err := p.Runs.Conversation(run.Tenant, head.Thread)
 		if err != nil {
 			if errors.Is(err, runs.ErrNotFound) {
-				return true, nil
+				return nil, false, nil
 			}
-			return true, err
+			return nil, false, err
 		}
 		for _, r := range room {
 			if r.CreatedAt.Before(run.CreatedAt) {
@@ -317,8 +327,34 @@ func (p *Platform) completionPersonData(ctx context.Context, run runs.Run) (bool
 		// earliest turn.
 		slices.SortStableFunc(path, func(a, b runs.Run) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	}
+	return path, true, nil
+}
+
+// completionPersonData retains uncertainty as an error for durable work. It
+// sends nothing while metadata is unavailable and retries after recovery.
+func (p *Platform) completionPersonData(ctx context.Context, run runs.Run) (bool, error) {
+	path, known, err := p.turnsBefore(run)
+	if err != nil {
+		return true, err
+	}
+	if !known {
+		// Failing closed keeps this conversation out of shared memory for
+		// good. Say so once, so an operator can see why.
+		if _, seen := p.unknownTurns.LoadOrStore(run.Tenant+"\x00"+run.Thread, struct{}{}); !seen {
+			p.log.Warn("platform: a turn before this one cannot be read, so the conversation is treated as carrying a person's private data and nothing in it is taught to shared memory",
+				"tenant", run.Tenant, "thread", run.Thread, "run", run.ID)
+		}
+		return true, nil
+	}
 	checked := map[string]bool{}
 	for _, turn := range path {
+		// A turn that used a tool acting with a person's own account
+		// (a person's plugins, a source search), or was told a person's
+		// own skill or memory (privateRun), carries what it read, whatever
+		// its revision grants.
+		if p.privateRun(turn) {
+			return true, nil
+		}
 		// As personCredential reads the actor: a bot or no person is nobody.
 		if turn.Actor.Bot || turn.Actor.User == "" {
 			continue
@@ -445,10 +481,14 @@ func hookMeta(hook, target string, extra ...map[string]string) map[string]string
 // can read and remove.
 func (p *Platform) fileHook(run runs.Run) error {
 	meta := wire.Meta(run.Tag())
-	if meta[metaHook] == hookApproval {
+	switch meta[metaHook] {
+	case hookApproval:
 		// An approval run that failed still says so: its question is left
 		// for a person, and the hand-off is audited.
 		return p.fileApproval(context.Background(), run)
+	case hookTriage:
+		// A triage run that failed leaves the rules' suggestion, with a note.
+		return p.fileTriage(run)
 	}
 	if run.Status != runs.Completed {
 		return nil

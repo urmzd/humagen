@@ -120,9 +120,10 @@ func (p *Platform) corpusAudienceOf(req runtime.Request) (corpusAudience, error)
 	if !ok {
 		return public, nil
 	}
+	// A direct message is a D channel, answered above. A report that says
+	// direct for any other channel is not believed: the app's word alone
+	// never makes one person the only reader.
 	switch au.Kind {
-	case AudienceDirect:
-		return p.directAudience(req.Tenant, person), nil
 	case "private", AudienceGroup:
 		return p.groupAudience(req.Tenant, person, au.Members, au.Unmapped), nil
 	}

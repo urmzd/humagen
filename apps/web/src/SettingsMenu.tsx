@@ -1,31 +1,70 @@
 import { defaultCopy } from "@humagen/components";
-import { CheckIcon, SettingsIcon } from "@humagen/render-web";
 import {
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useLayoutEffect,
-  useState,
-} from "react";
+  BotIcon,
+  CheckIcon,
+  GitBranchIcon,
+  LayersIcon,
+  MessageSquareIcon,
+  ProjectIcon,
+  SettingsIcon,
+} from "@humagen/render-web";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
+import type { ProjectView } from "./api.ts";
 import { AUTO } from "./availability.ts";
+import type { Starter } from "./Chat.tsx";
+import type { HelpSuggestion } from "./FindHelp.tsx";
 import { FindHelp } from "./FindHelp.tsx";
-import { PaneMenu, type PaneMenuRow, paneMenuRow } from "./PaneMenu.tsx";
+import { attachmentRow, ComposerPaneMenu, type PaneMenuRow, paneMenuRow } from "./PaneMenu.tsx";
 import { ProjectChoices, projectLabel } from "./ProjectPicker.tsx";
 import { href } from "./route.ts";
-import { agentsValue, type SessionSettingsProps } from "./SessionPickers.tsx";
-import type { SessionImage } from "./sessionOptions.ts";
+import type { SessionImage, SessionOptions, SessionSetup } from "./sessionOptions.ts";
 import { AgentMark, SearchField } from "./ui.tsx";
-
-/*
- * The menu of a new session's settings (SessionPickers.tsx draws its control
- * beside +): a row for each setting (Project, Agents, Repositories, Image)
- * with its value, each opening its own picker in the same menu. Every row is
- * always there: one that cannot change says why. Read as soon as the control
- * is drawn (pages.ts), so the menu opens with nothing to wait for.
- */
 
 const words = defaultCopy.sessionSetup;
 const setup = defaultCopy.chat.setup;
+
+/** What the settings menu sets up for a new session. */
+export interface SessionSettingsProps {
+  project: {
+    projects: ProjectView[] | null;
+    value: string | null;
+    personalProject?: string;
+    channel?: string;
+    onChange: (name: string) => void;
+    onCreated: (project: ProjectView) => void;
+  };
+  agents: {
+    /** The agents that may answer where the session starts. Null while they load. */
+    available: { name: string; description?: string }[] | null;
+    mentioned: readonly string[];
+    /** Who answers a message that mentions nobody, when the project names one. */
+    defaultAgent?: string;
+    /** Mentions an agent in the draft, or takes its mention out. */
+    onMention: (name: string) => void;
+    /** Describe the work to find an agent: another way to choose. */
+    finder?: {
+      onSearch: (description: string) => Promise<HelpSuggestion[]>;
+      onChoose: (suggestion: HelpSuggestion, description: string) => void;
+      draft: () => string;
+    };
+  };
+  /** What the deployment offers a new session: undefined while it is read, null when it cannot be. */
+  options: SessionOptions | null | undefined;
+  setup: SessionSetup;
+  onSetup: (next: SessionSetup) => void;
+  /** Why the image and repositories cannot be chosen here, as for a thread in a channel. */
+  fixed?: string;
+  /** Where to connect GitHub when no repository is connected. */
+  connectHref?: string;
+  maxRepos?: number;
+}
+
+/** The words a row says for the agents: those mentioned, else who answers. */
+export function agentsValue(mentioned: readonly string[], defaultAgent?: string): string {
+  // Auto is no agent: each available one decides whether it answers.
+  const named = defaultAgent && defaultAgent !== AUTO ? defaultAgent : undefined;
+  return mentioned.length === 0 ? (named ?? setup.anyAgent) : mentioned.join(", ");
+}
 
 /** A choice in a picker: its label, a line of detail, and whether it is picked. */
 export interface SetupChoice {
@@ -178,25 +217,17 @@ export function SettingsMenu({
   fixed,
   connectHref,
   maxRepos = 10,
-  panel,
+  prompts,
+  onAttach,
+  onLeave,
   onClose,
 }: SessionSettingsProps & {
-  panel: RefObject<HTMLDivElement | null>;
+  prompts?: { items: Starter[]; choose: (item: Starter) => void };
+  onAttach: () => void;
+  onLeave?: () => void;
   onClose: () => void;
 }) {
   const c = defaultCopy.chat;
-  // The menu opens on the side of the composer with more room.
-  const [place, setPlace] = useState({ up: false, max: 448 });
-  useLayoutEffect(() => {
-    const bar = panel.current?.closest("form") ?? panel.current?.parentElement;
-    if (!bar) return;
-    const rect = bar.getBoundingClientRect();
-    const above = rect.top - 8;
-    const below = window.innerHeight - rect.bottom - 8;
-    const up = above > below;
-    setPlace({ up, max: Math.max(200, Math.min(448, up ? above : below)) });
-  }, [panel]);
-
   const images = options?.images ?? [];
   const image = images.find((i) => i.id === chosen.image) ?? images.find((i) => i.default);
   const repos = options?.repos ?? null;
@@ -211,32 +242,10 @@ export function SettingsMenu({
         : undefined);
 
   const rows: PaneMenuRow[] = [
-    {
-      id: "project",
-      label: c.project,
-      value: projectLabel(
-        project.value,
-        project.projects,
-        project.personalProject,
-        project.channel,
-      ),
-      pane: {
-        title: c.project,
-        ownKeys: true,
-        body: (
-          <ProjectChoices
-            projects={project.projects}
-            value={project.value}
-            personalProject={project.personalProject}
-            onChange={project.onChange}
-            onCreated={project.onCreated}
-            close={onClose}
-          />
-        ),
-      },
-    },
+    attachmentRow(onAttach),
     {
       id: "agents",
+      icon: <BotIcon size={16} className="shrink-0 text-aui-muted" />,
       label: c.agents,
       value: agentsValue(agents.mentioned, agents.defaultAgent),
       pane: {
@@ -291,7 +300,33 @@ export function SettingsMenu({
       },
     },
     {
+      id: "project",
+      icon: <ProjectIcon size={16} className="shrink-0 text-aui-muted" />,
+      label: c.project,
+      value: projectLabel(
+        project.value,
+        project.projects,
+        project.personalProject,
+        project.channel,
+      ),
+      pane: {
+        title: c.project,
+        ownKeys: true,
+        body: (
+          <ProjectChoices
+            projects={project.projects}
+            value={project.value}
+            personalProject={project.personalProject}
+            onChange={project.onChange}
+            onCreated={project.onCreated}
+            close={onClose}
+          />
+        ),
+      },
+    },
+    {
       id: "repos",
+      icon: <GitBranchIcon size={16} className="shrink-0 text-aui-muted" />,
       label: c.picker.repos,
       value: chosen.repos.length === 0 ? setup.noRepos : setup.repos(chosen.repos.length),
       ...(reposFixed
@@ -344,6 +379,7 @@ export function SettingsMenu({
     },
     {
       id: "image",
+      icon: <LayersIcon size={16} className="shrink-0 text-aui-muted" />,
       label: words.image,
       value: !image || image.default ? words.defaultImage : image.name,
       ...(imageFixed
@@ -394,16 +430,37 @@ export function SettingsMenu({
     },
   ];
 
+  if (prompts) {
+    rows.push({
+      id: "prompts",
+      label: c.suggestions,
+      icon: <MessageSquareIcon size={16} className="shrink-0 text-aui-muted" />,
+      pane: {
+        title: c.suggestions,
+        body: (
+          <ul aria-label={c.suggestions}>
+            {prompts.items.map((item) => (
+              <li key={`${item.agent}:${item.label}`}>
+                <button
+                  type="button"
+                  data-pane-item="action"
+                  className={paneMenuRow}
+                  onClick={() => {
+                    prompts.choose(item);
+                    onClose();
+                  }}
+                >
+                  <AgentMark name={item.agent} size={16} />
+                  {item.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ),
+      },
+    });
+  }
   return (
-    <PaneMenu
-      ref={panel}
-      label={setup.label}
-      rows={rows}
-      onClose={onClose}
-      data-layer="menu"
-      data-session-settings-menu
-      style={{ maxHeight: place.max }}
-      className={`motion-safe:animate-aui-pop humagen-glass-pop absolute left-0 z-(--aui-z-popover) flex w-full max-w-sm min-w-0 flex-col overflow-x-hidden overflow-y-auto rounded-aui-lg p-1.5 ${place.up ? "bottom-full mb-1 origin-bottom-left" : "top-full mt-1 origin-top-left"}`}
-    />
+    <ComposerPaneMenu rows={rows} onClose={onClose} onLeave={onLeave} data-session-settings-menu />
   );
 }

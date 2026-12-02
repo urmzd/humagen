@@ -32,6 +32,7 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/sessions/{id}/stop", s.authed(auth.RunsWrite, s.seenSession(s.stopSession)))
 	mux.HandleFunc("POST /api/sessions/{id}/browser", s.authed(auth.RunsWrite, s.seenSession(s.sessionBrowser)))
 	mux.HandleFunc("POST /api/sessions/{id}/people", s.authed(auth.RunsWrite, s.seenSession(s.inviteSession)))
+	mux.HandleFunc("POST /api/sessions/{id}/handoff", s.authed(auth.RunsWrite, s.seenSession(s.handOffSession)))
 	mux.HandleFunc("POST /api/sessions/{id}/links", s.authed(auth.RunsWrite, s.seenSession(s.linkSession)))
 	mux.HandleFunc("PUT /api/sessions/{id}/messages/{mid}/feedback", s.authed(auth.RunsRead, s.seenSession(s.sessionFeedback)))
 	mux.HandleFunc("DELETE /api/sessions/{id}/messages/{mid}/feedback", s.authed(auth.RunsRead, s.seenSession(s.deleteSessionFeedback)))
@@ -199,6 +200,24 @@ func (s *Server) inviteSession(w http.ResponseWriter, r *http.Request, who auth.
 	}
 	ok(w, 200, v)
 }
+
+// handOffSession hands the session to another agent from now on, recorded in
+// its transcript.
+func (s *Server) handOffSession(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var in struct {
+		Agent string `json:"agent"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	v, err := s.P.HandOff(r.Context(), who, r.PathValue("id"), in.Agent)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, v)
+}
+
 func (s *Server) linkSession(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	var in struct {
 		Target string `json:"target"`

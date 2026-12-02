@@ -2,6 +2,45 @@
 
 Steps an operator runs once, after a release that needs them.
 
+## The entry agent uses each person's plugins
+
+From this release the entry agent (`humagen`, or `branding.entry_agent`)
+holds `person_tools`. In a workspace whose `run.ceilings.tool_servers` allows
+a host, a person who connected a plugin there and approved its tools can ask
+the entry agent to use it, with no separate agent. Nothing changes where no
+host is allowed, or for a person who connected nothing.
+
+- Plugins work only where the person alone reads the conversation: their own
+  private conversation in the console, or a direct message with the Slack
+  app. Elsewhere the entry agent says to ask in a direct message.
+- Every write waits for that person's approval. The approval agent never
+  approves it in Auto.
+- Once a conversation has used a plugin, a call to another agent, a web
+  fetch or any other tool that sends data out waits for that person's
+  approval. A call that also needs someone else's approval is refused there.
+  A conversation whose plugins were used before this release is held this way
+  from the next time they are used in it.
+- An agent you declared only to use plugins, such as a `plugins` agent, is no
+  longer needed: the entry agent cannot call it with the person's tools, since
+  a called agent acts for nobody. Remove it from the Platform document, then
+  retire it in the console.
+
+To keep the entry agent from using plugins, list the tools runs may keep in
+`run.ceilings.tools` ([run settings](../reference/spec.md#run-settings)) and
+leave `person_tools` out. The list takes away every tool it does not name,
+background tools included, so name each tool your agents use. To turn plugins
+off for every agent, remove the hosts from `run.ceilings.tool_servers`.
+
+## An agent that loads any skill also loads a person's own
+
+From this release an agent whose `skills.loadable` is `[*]` may also load the
+published personal skills of the person it works for, in that person's own
+private conversation in the console or a direct message with the app, never
+where others read. A workspace or project skill of the same name always
+wins, and an agent that lists skills by name loads only those from the
+project chain, as before. To keep an agent to the project chain, list its
+skills by name instead of `[*]`.
+
 ## Reading linked accounts
 
 From this release a GitHub or Slack user acts for the person who linked

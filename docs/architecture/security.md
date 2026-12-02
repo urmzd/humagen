@@ -816,8 +816,27 @@ that kind.
   session until the reference, the secret Humagen answers or the provider's
   record changes, as fiber documents.
 - A run another agent called acts for nobody, so it gets no tools that act as
-  a person, even when the person who started the tree has connected them. A
-  GitHub run acts for nobody too, since no client maps GitHub logins.
+  a person, even when the person who started the tree has connected them and
+  the called agent holds `person_tools`. This holds for a direct call, a
+  nested call, a handoff and a background call: `personalToolGroup` refuses
+  any run with a caller, whatever actor it carries. The agent the person
+  talks to uses their tools itself, as the entry agent does.
+- A person's own tools (`person_tools`) are used only where that person alone
+  reads the answer: their own private console conversation, or a direct
+  message with a Slack app. Elsewhere they are not offered, and each call
+  checks again, so a conversation shared or joined after they were offered
+  stops them, and a conversation that holds a message from anyone else never
+  offers them. Reads need no approval, so this is what keeps what they read
+  from others.
+- What a run read with a person's own account does not leave on the model's
+  say: once a conversation used it, a call to another agent and every
+  outbound tool (web, messages, publishing, shell, new work, agent changes,
+  queries sent with the person's account, every tool of a tool provider,
+  reads included) in it, in its later turns and in every run it calls waits
+  for that person's approval, and a call that also needs someone else's is
+  refused. A prompt injected through a plugin's result can still ask; it
+  cannot send. A GitHub run acts for nobody
+  too, since no client maps GitHub logins.
 - A conversation's transcript does not say who wrote what. A turn is sent
   every earlier turn as the user's, whoever asked it, and an answer drawn
   from someone's reply as the agent's own, so a person who continues a

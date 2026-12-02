@@ -92,8 +92,9 @@ func (p *Platform) observeUsage(ctx context.Context, e event.Envelope) {
 // enforce judges a run that has just spent, and the scopes it spends in.
 func (p *Platform) enforce(ctx context.Context, run runs.Run, call usage.Spend) {
 	// Housekeeping is never refused, so it is not stopped either. What it
-	// spends is still counted.
-	if run.Origin == runs.OriginSystem || run.Status.Terminal() {
+	// spends is still counted. A triage run is admitted under the limits,
+	// and stopped at them, as any run is.
+	if run.Origin == runs.OriginSystem && wire.Meta(run.Tag())[metaHook] != hookTriage || run.Status.Terminal() {
 		return
 	}
 	now := p.now()

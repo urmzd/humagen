@@ -357,6 +357,7 @@ test("settings no longer edit projects: the workspace section links to Projects 
     history_limit: 20000,
     title_agent: "",
     memory_agent: "",
+    triage_agent: "",
     memory_auto_approve: false,
     router: { enabled: false, provider: "", model: "" },
   };

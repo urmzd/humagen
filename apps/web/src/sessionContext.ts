@@ -5,7 +5,7 @@
  * name, the files it wrote, and where its sandbox stands. Pure; no React.
  */
 import type { ResponseState } from "@humagen/core";
-import type { GitHubPull } from "../../../packages/client/src/generated/types.ts";
+import type { GitHubPull, RunRepoCheckout } from "../../../packages/client/src/generated/types.ts";
 import type { Run, Usage } from "./adapter.ts";
 import type { SessionSummary } from "./sessionSummary.ts";
 import { fileDiff, sessionWrites } from "./workbenchChanges.ts";
@@ -140,6 +140,28 @@ export function pullFacts(pull: GitHubPull): PullFacts {
 export interface RepoUse {
   repo: string;
   branches: string[];
+}
+
+/** A session's choice of a repository: "owner/name", or "owner/name@ref" pinned to a branch, tag or commit. */
+export function repoChoice(choice: string): { repo: string; ref?: string } {
+  const at = choice.indexOf("@");
+  return at < 0 ? { repo: choice } : { repo: choice.slice(0, at), ref: choice.slice(at + 1) };
+}
+
+/**
+ * What the newest run that recorded it did with a repository the session
+ * chose: checked it out at a commit, or why it did not. Runs are newest first.
+ */
+export function checkoutOf(
+  boxes: ConversationSandboxes | undefined,
+  repo: string,
+): RunRepoCheckout | undefined {
+  const want = repo.toLowerCase();
+  for (const run of boxes?.runs ?? []) {
+    const found = run.repos?.find((c) => c.repo.toLowerCase() === want);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /** The repositories the session's pull requests are in, with their branches, first seen first. */

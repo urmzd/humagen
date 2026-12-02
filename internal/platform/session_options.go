@@ -147,18 +147,20 @@ func (p *Platform) checkSessionChoice(ctx context.Context, who auth.Principal, i
 		}
 	}
 	seen := map[string]bool{}
-	for _, r := range in.Repos {
-		owner, name, ok := strings.Cut(r, "/")
-		if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
-			return fmt.Errorf("%w: a repo is owner/name", threads.ErrInvalid)
+	for _, raw := range in.Repos {
+		// "owner/name@ref" pins a branch, tag or commit (repo_checkout.go).
+		choice, err := ParseSessionRepo(raw)
+		if err != nil {
+			return err
 		}
+		r := choice.Repo
 		if !slices.Contains(repos, r) {
 			return fmt.Errorf("%w: %s is not a repository you may choose", threads.ErrInvalid, r)
 		}
-		if seen[r] {
+		if seen[strings.ToLower(r)] {
 			return fmt.Errorf("%w: %s is listed twice", threads.ErrInvalid, r)
 		}
-		seen[r] = true
+		seen[strings.ToLower(r)] = true
 	}
 	return nil
 }
@@ -184,10 +186,10 @@ func (p *Platform) SessionBrowserAvailability(ctx context.Context, who auth.Prin
 		return none, nil
 	}
 	none.Reason = "This session has no agent with a browser."
-	if th.Session.Agent == "" {
+	if th.Answering() == "" {
 		return none, nil
 	}
-	rev, err := p.Catalog().Get(ctx, who.Tenant, th.Session.Agent, 0)
+	rev, err := p.Catalog().Get(ctx, who.Tenant, th.Answering(), 0)
 	if err != nil {
 		return none, nil
 	}

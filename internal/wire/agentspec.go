@@ -233,7 +233,8 @@ type Review struct {
 type Skills struct {
 	// Loadable names the library skills the agent may load with use_skill,
 	// each run as a subagent of its own: skill names, or "*" for any skill
-	// of the run's project chain. Empty loads none.
+	// of the run's project chain. A run a person asked for may also load
+	// that person's own skills the list allows. Empty loads none.
 	Loadable []string `json:"loadable,omitempty"`
 }
 

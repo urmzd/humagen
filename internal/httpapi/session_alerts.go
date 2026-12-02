@@ -54,7 +54,7 @@ func (s *Server) createSessionAlert(w http.ResponseWriter, r *http.Request, who 
 		s.problem(w, err)
 		return
 	}
-	ok(w, http.StatusCreated, viewAlert(s.P.Names(who.Tenant), a))
+	ok(w, http.StatusCreated, viewAlert(s.P.Names(who.Tenant), seenTriage(a, s.seesAlert(who))))
 }
 
 func (s *Server) patchAlert(w http.ResponseWriter, r *http.Request, who auth.Principal) {
@@ -86,7 +86,7 @@ func (s *Server) patchAlert(w http.ResponseWriter, r *http.Request, who auth.Pri
 		s.problem(w, err)
 		return
 	}
-	ok(w, http.StatusOK, viewAlert(s.P.Names(who.Tenant), a.View(time.Now().UTC())))
+	ok(w, http.StatusOK, viewAlert(s.P.Names(who.Tenant), seenTriage(a.View(time.Now().UTC()), s.seesAlert(who))))
 }
 
 func alertFor(a alerts.Alert, who auth.Principal) bool {

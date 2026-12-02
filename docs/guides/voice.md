@@ -61,6 +61,70 @@ heard, characters spoken, cost). When a spend limit over any of them is
 reached, the calls answer 402 and nothing is sent to the provider. Both take
 `speech:write` and a session the caller can see.
 
+## Live voice
+
+Live voice is a conversation by voice, both ways at once, in a console
+session. You talk; the agent's answer is read aloud as it is written; talking
+over it stops it at once. It is off until the deployment declares a realtime
+voice provider in the System spec (`realtime`, below). The workspace voice
+provider above does not turn it on.
+
+1. Open a session and press **Talk Live** (the waveform beside the
+   microphone).
+2. Allow the microphone when the browser asks.
+3. Talk. The view says Listening, Hearing you, Thinking, Speaking, or
+   Waiting for you in the session when an approval or a question is open.
+4. Press **Stop Speaking**, or talk, to stop the answer. Press **End**, or
+   Escape, to go back to the session.
+
+```
+browser ──PCM 24 kHz──▶ Humagen server ──WebSocket──▶ realtime provider
+   ▲                        │   ▲                          │
+   └──answer audio──────────┘   └──── words heard ─────────┘
+                            │
+                            └─▶ the person's spoken message ─▶ the session's agent
+```
+
+The provider only hears and speaks. It never answers: each thing you say is
+posted in the session as your own message, marked spoken, through the same
+path a typed message takes, so routing, tools, approvals and history are the
+same. The provider then reads the agent's written answer aloud, from the run
+on the server, never from the browser. Words said while the agent works are
+sent as a follow-up, as a typed one is, and the answer to the newest message
+is the one read aloud; every answer stays written in the session.
+
+Audio goes through Humagen's server (`GET /api/sessions/{id}/voice/live`, a
+WebSocket), so the provider's key stays on the server. A live conversation
+ends after `max_duration` (10 minutes), once it has spent `max_cost_micros`
+($1), or when a spend limit over the session is reached. Cost is known when
+the provider reports a response, so the one response that crosses a bound is
+still counted, and can take the total a little past it. Each response and
+transcription is counted in the workspace's usage and on the session's voice
+usage. A workspace has at most `max_live` (4) open on each server process.
+Live voice opens only from the console's own address (`server.public_url`),
+and each message it posts is audited as `session.voice.message`. In
+development, the console's Vite server proxies the WebSocket to the API. It takes
+`speech:write`, and `runs:write` to post.
+
+When live voice cannot start, the view says why and what to do:
+
+| What the view says | Why |
+|--------------------|-----|
+| Live voice is off | The server has no realtime provider. **Use Voice Note** records one voice note with the microphone instead, as before |
+| Live voice needs a secure page | The page is not on https or localhost, so the browser gives it no microphone |
+| The microphone is not allowed in this frame | The console is shown inside a page whose permissions policy does not allow the microphone. Open it in its own tab |
+| Microphone access is blocked | The browser or the person refused the microphone. Allow it in the site settings, then **Try Again** |
+| No microphone was found | No microphone, or another app holds it |
+| Too many live conversations, A spend limit is reached, The voice provider did not answer | The server refused: 429, 402 or 503 |
+
+The OpenAI kind uses OpenAI's Realtime API over a WebSocket
+([guide](https://developers.openai.com/api/docs/guides/realtime-websocket),
+[conversations](https://developers.openai.com/api/docs/guides/realtime-conversations),
+[server events](https://developers.openai.com/api/reference/resources/realtime/server-events)),
+with `gpt-realtime-2.1` and the voice `marin`, and `whisper-1` to hear
+([prices](https://developers.openai.com/api/docs/models/gpt-realtime-2.1)).
+Every field is in [the spec reference](../reference/spec.md#live-voice).
+
 ## Spoken answers in Slack
 
 A voice clip sent to the app (a direct message, or a thread the app takes
@@ -102,11 +166,14 @@ metadata:
 spec:
   speech:
     kind: groq
+  realtime:
+    kind: openai
 ```
 
 That is all: the key reference defaults to `env:GROQ_API_KEY`, the model to
 `whisper-large-v3-turbo`, the size cap to 25 MiB and one request to 60
-seconds. Every field is in
+seconds. `realtime` turns on live voice with `env:OPENAI_API_KEY`; leave it
+out to keep voice one message at a time. Every field is in
 [the spec reference](../reference/spec.md#voice-notes). The same key can run
 agents on Groq's models: add a model of `kind: groq` to a Platform document
 and name it as an agent's provider.

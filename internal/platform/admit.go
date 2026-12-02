@@ -54,15 +54,22 @@ func (p *Platform) admit(tag event.Envelope, edge call.Edge, project string, wit
 		return projects.ErrNotFound
 	}
 	if wire.Origin(tag) == runs.OriginSystem {
-		return nil
-	}
-	// The agent must be available where the run is filed, before any limit
-	// is judged or anything counted.
-	if err := p.admitAgent(tag, project); err != nil {
-		return err
-	}
-	if err := p.admitAssignment(tag); err != nil {
-		return err
+		// Housekeeping serves a turn a person's run already answered to
+		// the limits for. A triage run serves an alert, which nobody
+		// asked for, so it is judged by the limits like any run
+		// (alert_triage.go).
+		if wire.Meta(tag)[metaHook] != hookTriage {
+			return nil
+		}
+	} else {
+		// The agent must be available where the run is filed, before any
+		// limit is judged or anything counted.
+		if err := p.admitAgent(tag, project); err != nil {
+			return err
+		}
+		if err := p.admitAssignment(tag); err != nil {
+			return err
+		}
 	}
 	now := p.now()
 	entry := usage.Entry{Tenant: tag.Tenant, Project: project, Within: within, Agent: tag.Agent, Client: client, RunID: runtime.RunID(tag.Tenant, tag.ID), At: now}

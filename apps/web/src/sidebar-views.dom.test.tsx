@@ -123,18 +123,12 @@ test("Recent lists sessions newest first with their source, time, and compact st
   render(<Bar projects={[{ name: "Launch", title: "Spring launch" } as ProjectView]} />);
   const start = screen.getByRole("link", { name: "New" });
   assert.ok(start.closest("[data-sidebar-start]"));
-  assert.equal(
-    start.closest("[data-sidebar-scroll]"),
-    null,
-    "starting work stays outside the scrolling list",
-  );
+  const navigation = screen.getByRole("navigation", { name: "Sections" });
   const sessions = screen.getByRole("link", { name: "Sessions" });
-  assert.ok(sessions.closest("[data-sidebar-start]"));
-  assert.equal(
-    sessions.closest("[data-sidebar-scroll]"),
-    null,
-    "the section links stay fixed; only the session list scrolls",
-  );
+  const recents = screen.getByRole("region", { name: "Sessions" });
+  for (const item of [start, sessions, recents]) {
+    assert.equal(item.closest("[data-sidebar-scroll]"), navigation);
+  }
   assert.ok(screen.getByRole("button", { name: "Filter conversations" }));
   assert.equal(
     screen.getByRole("region", { name: "Sessions" }).getAttribute("data-view"),

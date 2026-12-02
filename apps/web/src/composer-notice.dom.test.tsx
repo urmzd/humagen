@@ -25,13 +25,27 @@ afterEach(() => {
   defaultCopy.dock.aiNotice = sentence;
 });
 
-function Bar() {
+function Bar({ hasMessages = true }: { hasMessages?: boolean }) {
   const queue = useQueue({ onStart: () => {}, onInterrupt: () => {} });
-  return <Composer placeholder="Reply" queue={queue} footer={<div data-testid="footer" />} />;
+  return (
+    <Composer
+      hasMessages={hasMessages}
+      placeholder="Reply"
+      queue={queue}
+      footer={<div data-testid="footer" />}
+    />
+  );
 }
 
 const notice = (container: HTMLElement) =>
   container.querySelector<HTMLElement>('[data-layer="ai-notice"]');
+
+test("the notice first appears when the conversation has a posted message", () => {
+  const { container, rerender } = render(<Bar hasMessages={false} />);
+  assert.equal(notice(container), null);
+  rerender(<Bar hasMessages />);
+  assert.ok(notice(container));
+});
 
 test("the composer says the product is AI and can make mistakes, with no link when no terms are named", () => {
   const { container } = render(<Bar />);
@@ -105,20 +119,12 @@ test("a name with a dollar sign, and a sentence that names the product twice, ar
   assert.equal(notice(container)?.textContent, "Cash$&Co is AI. Check what Cash$&Co says.");
 });
 
-test("every composer says it: no composer has an option to turn the line off", () => {
-  // No composer turns the line off: there is no option to.
-  const composer = readFileSync(new URL("./Composer.tsx", import.meta.url), "utf8");
-  assert.match(
-    composer,
-    /\{noticeSlot \? createPortal\(<AiNotice \/>, noticeSlot\) : <AiNotice \/>\}/,
-  );
-});
-
 test("a footer row takes the notice into its middle, between where the session runs and who answers", () => {
   function Rowed() {
     const queue = useQueue({ onStart: () => {}, onInterrupt: () => {} });
     return (
       <Composer
+        hasMessages
         placeholder="Reply"
         queue={queue}
         footer={<ComposerFooter start={<span data-testid="start" />} />}

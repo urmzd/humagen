@@ -68,7 +68,7 @@ func TestTheVoiceGuideExamplesLoad(t *testing.T) {
 	if err := cfg.Check(Kinds{}); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.System.Spec.Speech.Kind != "groq" || cfg.Platforms[0].Spec.Models[0].Kind != "groq" {
+	if cfg.System.Spec.Speech.Kind != "groq" || cfg.System.Spec.Realtime.Kind != "openai" || cfg.Platforms[0].Spec.Models[0].Kind != "groq" {
 		t.Fatalf("config = %+v", cfg)
 	}
 }

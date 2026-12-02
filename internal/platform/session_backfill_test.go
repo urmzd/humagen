@@ -496,3 +496,29 @@ func TestBackfillDatesASessionAnEarlierBackfillOpenedFromItsRuns(t *testing.T) {
 		t.Fatal("a third apply wrote to the store")
 	}
 }
+
+// A past GitHub run told its asker's own skill is private as one that read
+// private context: the backfill leaves it out of the session others read.
+func TestBackfillLeavesARunToldAPersonalSkill(t *testing.T) {
+	p, _, _ := githubRoom(t, platform.Backends{State: state.NewMemory()}, func(in *platform.ClientInput) {
+		in.GitHub.People = map[string]string{"octocat": "ana"}
+	})
+	at := "github://acme/handbook/pull/12?head_sha=" + strings.Repeat("a", 40)
+	t0 := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
+	told := pastGitHubRunWith(t, p, "gh-past-skill", "docs", at, "octocat", 12, t0, false, map[string]string{platform.MetaPrivateLibraryContext: "true"})
+	if err := p.ContextFlags.Mark(tenant, told.ID); err != nil {
+		t.Fatal(err)
+	}
+	dry, err := p.BackfillSessions(t.Context(), tenant, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range dry.Lines {
+		if l.Subject == told.ID && l.Kind != platform.BackfillRunLeft {
+			t.Fatalf("a run told a personal skill was %s into %s (%s)", l.Kind, l.Session, l.Detail)
+		}
+	}
+	if dry.Counts[platform.BackfillRunLeft] != 1 {
+		t.Fatalf("the backfill left %d runs, want the one told a personal skill: %v", dry.Counts[platform.BackfillRunLeft], dry.Counts)
+	}
+}

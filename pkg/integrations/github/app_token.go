@@ -372,6 +372,13 @@ func NewAppHTTPAPIAt(base string, cfg AppConfig) (*HTTPAPI, error) {
 		Transport:     appReads{next: authenticated},
 		CheckRedirect: refuseAppRedirect,
 	}
+	narrow := baseTransport
+	if narrow == nil {
+		narrow = http.DefaultTransport
+	}
+	if cfg.Wrap != nil {
+		narrow = cfg.Wrap(narrow)
+	}
 	base = source.base
-	return &HTTPAPI{HTTPAPI: transport.NewHTTPAPIAt(base, "", authed), base: base, http: authed, app: source}, nil
+	return &HTTPAPI{HTTPAPI: transport.NewHTTPAPIAt(base, "", authed), base: base, http: authed, app: source, narrow: narrow}, nil
 }
