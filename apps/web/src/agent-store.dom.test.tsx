@@ -173,7 +173,11 @@ test("agents that differ each say their own model and tools", async () => {
   const mixed = core({
     agents: [
       agent("humagen-writer", { tools: ["file_write"] }),
-      agent("humagen-analyst", { provider: "openai", model: "gpt-6.2-sol", tools: ["runs_summary"] }),
+      agent("humagen-analyst", {
+        provider: "openai",
+        model: "gpt-6.2-sol",
+        tools: ["runs_summary"],
+      }),
     ],
   });
   net = stubFetch({ "GET /api/store/packages": () => ({ packages: [mixed] }) });

@@ -5,7 +5,10 @@ import { chainProblem, chainWords, starterPolicy } from "./models.ts";
 const m = (provider: string, model: string) => ({ provider, model });
 
 test("a chain is refused before saving when it cannot run", () => {
-  assert.equal(chainProblem([m("anthropic", "claude-sonnet-5-5"), m("openai", "gpt-6.2-sol")]), null);
+  assert.equal(
+    chainProblem([m("anthropic", "claude-sonnet-5-5"), m("openai", "gpt-6.2-sol")]),
+    null,
+  );
   assert.match(chainProblem([]) ?? "", /at least one/);
   assert.match(chainProblem([m("anthropic", "")]) ?? "", /primary model/);
   assert.match(chainProblem([m("anthropic", "x"), m("anthropic", "x")]) ?? "", /repeats/);
