@@ -197,10 +197,7 @@ export function Composer({
   autoFocus?: boolean;
   /** Called as the text changes, for anything that previews it. */
   onDraft?: (text: string) => void;
-  /**
-   * Called when the person turns to the box: focuses it or presses in it,
-   * or it holds text. A focus `autoFocus` gives is not theirs, and does not count.
-   */
+  /** The person turns to the box: focuses it or presses in it (not `autoFocus`), or writes. */
   onEngage?: () => void;
   /** Controls beside the plus, such as where the conversation is filed. */
   leading?: ReactNode;
@@ -373,7 +370,6 @@ export function Composer({
     onDraft?.(next);
     if (next) onEngage?.();
   };
-  // Set while the box is focused for the person rather than by them (autoFocus).
   const focusingFor = useRef(false);
 
   const caretAfter = useRef<number | null>(null);

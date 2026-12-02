@@ -358,10 +358,8 @@ export function preloadLink(route: Route): void {
 }
 
 /**
- * Read ahead the conversation a first message opens, as soon as the person
- * turns to Home's composer: focuses it, presses in it or writes in it. Also
- * for a person saving data, unlike `preloadLink`: they are about to go there,
- * and the code is read once either way.
+ * Read ahead the conversation Home's first message opens, once the person
+ * turns to the composer. Also when `sparing()`: they are about to go there.
  */
 export function preloadConversation(): void {
   void ThreadRoom.preload();

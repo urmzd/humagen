@@ -54,7 +54,6 @@ import { useVoiceNotes } from "./useVoiceNotes.ts";
 
 const words = defaultCopy.threads;
 
-/** The runs of a conversation's page, in its order. */
 function runsOf(page: ThreadPage): Run[] {
   return page.turns.flatMap((t) => (t.run ? [t.run] : []));
 }
@@ -356,8 +355,7 @@ export function Chat({
   onChanged: () => void;
   onProjectCreated: (project: ProjectView) => void;
 }) {
-  // The session Home's Send has just started and opened here: drawn as the
-  // server answered the post, with no read and no loading state (started.ts).
+  // The session Home's Send just started: drawn as the post answered, with no read (started.ts).
   const [arrival] = useState(() => (threadId ? startedPage(threadId) : undefined));
   const [turns, setTurns] = useState<Run[]>(() => (arrival ? runsOf(arrival) : []));
   // The thread as the platform reads it: its record, and its people's messages besides its runs.
@@ -441,9 +439,7 @@ export function Chat({
       setRead("read");
       return setTurns([]);
     }
-    // A session is read here once, to open it. Its room then keeps it
-    // current from its own stream and refreshes (Room.tsx), so reading it
-    // here as well would only read it twice.
+    // A session is read here only to open it: its room keeps it current (Room.tsx).
     if (threadId.startsWith("s_") && opened.current === threadId) return;
     let live = true;
     // The branch on screen is walked from the conversation's start, so every
@@ -650,7 +646,6 @@ export function Chat({
     // its address, where the next message goes. A command starts the
     // session and runs in its sandbox.
     if (!threadId) {
-      // Read already when the person turned to the bar; this covers a send that never focused it.
       preloadConversation();
       coworking
         .start({
@@ -663,7 +658,6 @@ export function Chat({
           ...(command ? { command } : {}),
         })
         .then((p) => {
-          // The conversation opens on the session as the server answered.
           if (p.page) keepStarted(p.page);
           // Run, chosen before the session started, is applied to it now.
           if (pendingApproval !== "ask")
@@ -908,7 +902,6 @@ export function Chat({
         held={holding}
         onCancelHeld={unhold}
         autoFocus={!threadId}
-        // The conversation a first message opens is read ahead as the person turns to the bar.
         onEngage={threadId ? undefined : preloadConversation}
         seed={seed}
         onDraft={(text) => {

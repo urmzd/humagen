@@ -2688,9 +2688,8 @@ export const coworking = {
   /**
    * Starts a thread: private unless `visibility` says shared, read then by
    * the people in it alone until it is shared. A message starts a run only
-   * for the agents it tags. A private session answers with the whole
-   * session, so `page` is what reading it would give: its conversation opens
-   * on it without a read.
+   * for the agents it tags. A private session's `page` is the session as
+   * reading it would give.
    */
   start: (t: {
     uploads?: { name: string; data: string; kind?: string }[];

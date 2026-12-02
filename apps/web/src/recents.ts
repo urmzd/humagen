@@ -160,11 +160,7 @@ export function useRecents(
 
 const roots = new Map<string, string>();
 
-/**
- * The root of a session when it is known without a read: found before, or a
- * session Send just started, whose parent is the console rather than
- * another session (started.ts).
- */
+/** A session's root known without a read: found before, or one Send just started (started.ts). */
 function knownRoot(id: string): string | undefined {
   const found = roots.get(id);
   if (found) return found;
