@@ -1,0 +1,49 @@
+# What a program in another module builds against. Written by
+# go test -run TestPublicFaceIsRecorded -update-public-face .
+# A removed or changed line is a breaking change: docs/reference/extending.md.
+
+const humagen.Blobs = "blobs"
+const humagen.Bus = "bus"
+const humagen.Connectors = "connectors"
+const humagen.Embedder = "embedder"
+const humagen.Extensions = "extensions"
+const humagen.Models = "models"
+const humagen.Realtime = "realtime"
+const humagen.Sandbox = "sandbox"
+const humagen.Speech = "speech"
+const humagen.Tools = "tools"
+func humagen.Main(v humagen.Version, opts ...humagen.Option) int
+func humagen.WithBlobStore(s github.com/urmzd/humagen/pkg/blob.Store) humagen.Option
+func humagen.WithConnector(tenant string, peer humagen.Peer) humagen.Option
+func humagen.WithCredentialResolver(r github.com/urmzd/humagen/pkg/secret.Resolver) humagen.Option
+func humagen.WithKind(slot string, name string, f humagen.Factory) humagen.Option
+func humagen.WithModelProvider(name string, fn github.com/urmzd/saige/flow/turn/native.ProviderFunc) humagen.Option
+func humagen.WithOpenAICompatible(ep github.com/urmzd/saige/flow/turn/native.OpenAICompatible) humagen.Option
+func humagen.WithRuntime(rt github.com/urmzd/saige/flow/turn.Runtime) humagen.Option
+func humagen.WithSourceProvider(name string, provider github.com/urmzd/humagen/pkg/knowledge.Provider) humagen.Option
+func humagen.WithStore(c github.com/urmzd/humagen/pkg/clients.Store, secrets github.com/urmzd/humagen/pkg/clients.Secrets) humagen.Option
+func humagen.WithToolProvider(p github.com/urmzd/humagen/pkg/toolprovider.Provider, accept ...github.com/urmzd/humagen/pkg/toolprovider.Tool) humagen.Option
+func humagen.WithToolProviderStore(s github.com/urmzd/humagen/pkg/toolprovider.Store) humagen.Option
+func humagen.WithToolSource(c github.com/urmzd/saige/flow/runtime.Catalog) humagen.Option
+func humagen.WithTools(tools ...github.com/urmzd/saige/agent/types.Tool) humagen.Option
+
+type humagen.Extension interface, 1 methods
+	humagen.Extension.Run(ctx context.Context) error
+
+type humagen.Factory func(ctx context.Context, block encoding/json.RawMessage) (any, error)
+
+type humagen.Option func
+
+type humagen.Peer interface, 7 methods
+	humagen.Peer.Actions() []github.com/urmzd/saige/flow/connector.Action
+	humagen.Peer.Deliver(ctx context.Context, target github.com/urmzd/saige/flow/address.Address, e github.com/urmzd/saige/flow/event.Envelope) error
+	humagen.Peer.Flush(context.Context) error
+	humagen.Peer.Ingest(ctx context.Context, publish github.com/urmzd/saige/flow/connector.Publish) error
+	humagen.Peer.Ingesting() bool
+	humagen.Peer.Name() string
+	humagen.Peer.ServeHTTP(net/http.ResponseWriter, *net/http.Request)
+
+type humagen.Version struct
+	humagen.Version.Version string
+	humagen.Version.Commit string
+	humagen.Version.Date string
