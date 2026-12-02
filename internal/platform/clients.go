@@ -642,6 +642,9 @@ func (p *Platform) dial(c clients.Client, secrets resolved) (*seat, error) {
 			return nil, refused(err)
 		}
 		st := &seat{client: c, peer: peer, verifier: cfg.Verifier, guard: guard, installed: installed, commenter: api}
+		if r, ok := api.(repoReader); ok && (app || p.cfg.GitHubAPI != nil) {
+			st.repos = r
+		}
 		if files, ok := api.(github.FileAPI); ok {
 			st.files = files
 		}

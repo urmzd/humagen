@@ -134,6 +134,13 @@ import {
 } from "./ui.tsx";
 import { useLiveVoice } from "./useLiveVoice.ts";
 import { useVoiceNotes } from "./useVoiceNotes.ts";
+import {
+  HandoffEvent,
+  postOnlyPick,
+  unansweredLine,
+  WhoAnswersControl,
+  WhoAnswersEvent,
+} from "./WhoAnswers.tsx";
 import { SessionWorkbench } from "./Workbench.tsx";
 import { BrowserCard } from "./WorkbenchBrowserCard.tsx";
 import { Workspace } from "./Workspace.tsx";
@@ -246,6 +253,7 @@ export function postedLine(p: ThreadPosted): string {
  */
 function RoomComposer({
   thread,
+  hasMessages = false,
   queuePlace,
   placeholder,
   tags,
@@ -262,7 +270,12 @@ function RoomComposer({
   footer,
   sessionAgents,
   commands,
+  postOnly,
+  onPostOnlySent,
 }: {
+  /** The next message is posted only (Composer's postOnly). */
+  postOnly?: boolean;
+  onPostOnlySent?: () => void;
   /**
    * Whether a "!" message may run its command here: null when it may, else
    * why not. Left out, "!" is plain text.
@@ -281,6 +294,7 @@ function RoomComposer({
   trailing?: ReactNode;
   /** The conversation it posts in, whose first message, posted where it started, may have said something. */
   thread?: string;
+  hasMessages?: boolean;
   placeholder: string;
   tags: Completion;
   autoFocus?: boolean;
@@ -380,13 +394,28 @@ function RoomComposer({
       }
     }
   }, [runs, waiting, queue.running, queue.adopt, queue.turnEnded]);
+  // A message sent while Post Only is on is posted only, as it is sent, and
+  // turns it off: the choice is the message's, whenever it goes.
+  const only = (pick?: QueuedMessage["pick"]): QueuedMessage["pick"] => {
+    const out = postOnlyPick(!!postOnly, pick);
+    if (out.used) onPostOnlySent?.();
+    return out.pick;
+  };
+  const sent = {
+    ...queue,
+    send: (...[text, pick, uploads]: Parameters<typeof queue.send>) =>
+      queue.send(text, only(pick), uploads),
+    sendNow: (...[text, pick, uploads]: Parameters<typeof queue.sendNow>) =>
+      queue.sendNow(text, only(pick), uploads),
+  };
   return (
     <div className="flex flex-col gap-2">
       <Problem message={problem ?? session.problem} />
       {thread && <HumanActivityList conversation={thread} draft={draft} />}
       <Composer
+        hasMessages={hasMessages}
         placeholder={placeholder}
-        queue={queue}
+        queue={sent}
         queuePlace={queuePlace}
         autoFocus={autoFocus}
         seed={seed}
@@ -467,6 +496,18 @@ function MessageView({
 }) {
   const command = m.command;
   if (command) return <CommandMessage m={{ ...m, command }} mine={mine} focused={focused} />;
+  if (m.handoff)
+    return <HandoffEvent id={m.id} who={m.name || m.by} from={m.handoff.from} to={m.handoff.to} />;
+  if (m.who_answers)
+    return (
+      <WhoAnswersEvent
+        id={m.id}
+        who={m.name || m.by}
+        from={m.who_answers.from}
+        to={m.who_answers.to}
+      />
+    );
+  const unanswered = unansweredLine(m);
   const who = m.name || m.by;
   const followup = followupNote(m);
   // What the person did by hand before sending is drawn closed, apart from their words.
@@ -500,6 +541,7 @@ function MessageView({
       {fromWeb && <span>{defaultCopy.trace.postedFromWeb}</span>}
       {m.answers && <span>{words.answered}</span>}
       {followup && <span data-followup={m.followup?.outcome}>{followup}</span>}
+      {unanswered && <span data-unanswered="">{unanswered}</span>}
     </>
   );
   const row = (
@@ -556,7 +598,7 @@ function MessageView({
             {notes}
           </p>
         ) : (
-          followup && (
+          (followup || unanswered) && (
             <p className="flex flex-wrap items-baseline gap-x-2 text-aui-xs text-aui-muted">
               {notes}
             </p>
@@ -1036,6 +1078,8 @@ export function ThreadRoom({
 
   const th = page.thread;
   const place = usePlace(th);
+  // The next message is posted only: chosen under the composer, cleared once sent.
+  const [postOnly, setPostOnly] = useState(false);
   // The root message: the first a person posted. Its sender and origin head the session.
   const rootMessage = turns.find((t) => t.message)?.message;
   const tags = useCompletion(
@@ -1409,6 +1453,9 @@ export function ThreadRoom({
                         )}
                         {posts && (
                           <RoomComposer
+                            hasMessages={turns.some(
+                              (turn) => turn.kind === "message" || turn.kind === "run",
+                            )}
                             queuePlace={queuePlace}
                             sessionAgents={page.sessionAgents}
                             sessionRuns={turns.flatMap((turn) => (turn.run ? [turn.run] : []))}
@@ -1418,6 +1465,8 @@ export function ThreadRoom({
                               turn.run && actedFor(turn.run) === me ? [turn.run] : [],
                             )}
                             thread={id}
+                            postOnly={postOnly}
+                            onPostOnlySent={() => setPostOnly(false)}
                             footer={(() => {
                               // The ring reads again as runs end.
                               const runs = turns.flatMap((turn) => (turn.run ? [turn.run] : []));
@@ -1428,6 +1477,22 @@ export function ThreadRoom({
                                     <>
                                       {footerStart}
                                       <ApprovalToggle thread={th} me={handle || me} />
+                                      {page.whoAnswers && id.startsWith("s_") && (
+                                        <WhoAnswersControl
+                                          thread={th}
+                                          agent={page.answers.agent}
+                                          who={page.whoAnswers}
+                                          agents={tags.agents}
+                                          postOnly={postOnly}
+                                          onPostOnly={setPostOnly}
+                                          canHandOff={started || owner}
+                                          canDecide={started || owner}
+                                          onHandedOff={(next) => {
+                                            setPage(next);
+                                            setTurns((t) => mergeTurns(t, next.turns));
+                                          }}
+                                        />
+                                      )}
                                     </>
                                   }
                                   usage={

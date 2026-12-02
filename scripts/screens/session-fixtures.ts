@@ -69,6 +69,11 @@ export interface SessionFixtures {
   inlineCode: AgentSession;
   stepLimit: AgentSession;
   stepLimitFailed: AgentSession;
+  /** DES-093: sessions answered by their agent, by the agents, only when named, and one handed off. */
+  whoAgent: AgentSession;
+  whoDecide: AgentSession;
+  whoNamed: AgentSession;
+  handedOff: AgentSession;
 }
 
 /** Real session, run, approval, alert and file APIs, backed by the existing local model. */
@@ -184,7 +189,34 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
     { agent: "screens-reader", text: STEP_LIMIT_FAIL_ASK },
     "failed",
   );
-  return { work, review, child, approval, inlineCode, stepLimit, stepLimitFailed };
+  const who = (mode?: "decide" | "named") =>
+    start({ agent: "screens-writer", text: INLINE_CODE_ASK }).then(async (session) => {
+      if (mode)
+        await call("PUT", `/api/threads/${session.id}/who-answers`, { mode } satisfies {
+          mode: string;
+        });
+      return session;
+    });
+  const whoAgent = await who();
+  const whoDecide = await who("decide");
+  const whoNamed = await who("named");
+  // A message that names no agent there: nothing answers it, and it says so.
+  await call("POST", `/api/sessions/${whoNamed.id}/messages`, { text: "Just between us for now." });
+  const handedOff = await start({ agent: "screens-writer", text: INLINE_CODE_ASK });
+  await call("POST", `/api/sessions/${handedOff.id}/handoff`, { agent: "screens-reader" });
+  return {
+    work,
+    review,
+    child,
+    approval,
+    inlineCode,
+    stepLimit,
+    stepLimitFailed,
+    whoAgent,
+    whoDecide,
+    whoNamed,
+    handedOff,
+  };
 }
 
 /** A completed run alone is insufficient: the host must retain the v2 card and receipt. */

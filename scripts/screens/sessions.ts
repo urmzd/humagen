@@ -28,6 +28,10 @@ export interface SessionScreen {
 
 const composer = (page: Page) => page.locator('form[aria-label="Message"] textarea');
 
+/** The session's who-answers control under the composer, by what it says. */
+const whoAnswers = (page: Page, says: string) =>
+  page.getByRole("button", { name: `${defaultCopy.whoAnswers.label}: ${says}`, exact: true });
+
 async function readySession(page: Page): Promise<void> {
   await composer(page).waitFor();
   // The Details button says how many calls are running ("Details, 1 working").
@@ -208,9 +212,9 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: "/",
       act: async (page) => {
         await composer(page).fill("Keep this unsent draft while choosing context.");
-        // The session's settings beside +: the menu opens with its rows, and the draft stays.
-        await page.getByRole("button", { name: defaultCopy.chat.setup.label, exact: true }).click();
-        const menu = page.getByRole("dialog", { name: defaultCopy.chat.setup.label, exact: true });
+        // The session's settings under +: the menu opens with its rows, and the draft stays.
+        await page.getByRole("button", { name: defaultCopy.chat.plus, exact: true }).click();
+        const menu = page.getByRole("dialog", { name: defaultCopy.chat.menu, exact: true });
         for (const id of ["project", "agents", "repos", "image"])
           await menu.locator(`[data-pane-row="${id}"]`).waitFor();
         assert.equal(
@@ -635,27 +639,72 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           if (icon)
             assert.deepEqual(icon, { width: 18, height: 18 }, "Composer icons share a size");
         }
-        // The approval mode is a pill with its icon and word: as tall as the
-        // controls beside it, at least as wide, with a smaller icon.
-        const pill = await page
-          .getByRole("button", { name: /^Approval mode: / })
-          .evaluateAll(measure);
-        assert.equal(pill.buttons.length, 1, "the approval mode is one control");
-        for (const { width, height, icon } of pill.buttons) {
-          assert.equal(
-            height,
-            pill.target,
-            "the approval pill is as tall as the composer's controls",
-          );
-          assert.ok(width >= pill.target, "the approval pill is at least a target wide");
-          assert.deepEqual(icon, { width: 14, height: 14 }, "the approval pill's icon is 14px");
-        }
+        const mode = page.getByRole("button", { name: /^Approval mode: / });
+        assert.equal(await mode.count(), 1, "the composer has one approval mode button");
+        assert.match((await mode.innerText()).trim(), /^(Manual|Auto)$/);
+        const { target, buttons } = await mode.evaluateAll(measure);
+        const [button] = buttons;
+        assert.ok(button);
+        assert.equal(button.height, target, "the mode matches the other controls' height");
+        assert.ok(button.width >= target, "the mode has a full hit target");
+        assert.equal(button.icon, undefined, "the mode button shows only its name");
         // An answer shows its steps and called agents in itself: nothing under it opens them again.
         assert.equal(
           await page.getByTestId("worked").count(),
           0,
           "no activity control under an answer",
         );
+      },
+    },
+    // DES-093: who answers a session's untagged messages, as quiet text under the composer.
+    {
+      name: "composer-who-answers",
+      path: `/messages/${ids.whoAgent.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await whoAnswers(page, "@screens-writer answers").click();
+        const menu = page.getByRole("menu", { name: defaultCopy.whoAnswers.label, exact: true });
+        await menu.getByRole("menuitemradio", { name: /Agents decide/ }).waitFor();
+        await menu.locator("[data-hand-to]").first().waitFor();
+      },
+    },
+    {
+      name: "composer-who-answers-decide",
+      path: `/messages/${ids.whoDecide.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await whoAnswers(page, defaultCopy.whoAnswers.decide).waitFor();
+      },
+    },
+    {
+      name: "composer-who-answers-named",
+      path: `/messages/${ids.whoNamed.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await whoAnswers(page, defaultCopy.whoAnswers.named).waitFor();
+        await page.locator("[data-unanswered]").first().waitFor();
+        await page.locator('[data-who-answers-change="named"]').waitFor();
+      },
+    },
+    {
+      name: "composer-post-only",
+      path: `/messages/${ids.whoAgent.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await whoAnswers(page, "@screens-writer answers").click();
+        await page
+          .getByRole("menuitemcheckbox", { name: new RegExp(defaultCopy.whoAnswers.postOnly) })
+          .click();
+        await whoAnswers(page, defaultCopy.whoAnswers.postOnlyOn).waitFor();
+      },
+    },
+    {
+      name: "session-handoff",
+      path: `/messages/${ids.handedOff.id}`,
+      act: async (page) => {
+        await readySession(page);
+        await page.locator('[data-handoff="screens-reader"]').waitFor();
+        await whoAnswers(page, "@screens-reader answers").waitFor();
       },
     },
     {

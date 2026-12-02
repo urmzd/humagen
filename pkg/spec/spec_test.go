@@ -67,6 +67,9 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 	if c := cfg.System.Spec.Connections; c == nil || c.EncryptionKey.Ref != "env:HUMAGEN_CONNECTION_KEY" || c.Redirect(cfg.System.Spec.Server.PublicURL) != "http://localhost:8080/connections/callback" {
 		t.Fatalf("the example's connections = %+v", c)
 	}
+	if r := cfg.Platforms[0].Spec.Workspace.Router; r == nil || !r.Enabled || r.Provider != "anthropic" || r.Model != "claude-haiku-4-5" {
+		t.Fatalf("the example's router = %+v", r)
+	}
 	if sl := cfg.Platforms[0].Spec.Surfaces.Slack; sl.Machine != "humagen-slack" || len(sl.People) != 1 || sl.People["U0123456"] != "issuer|person-subject" {
 		t.Fatalf("the example's Slack app acts for %v as %q", sl.People, sl.Machine)
 	}
@@ -139,6 +142,9 @@ func TestMistakesAreRefusedWithTheirPlace(t *testing.T) {
 		"a person-scoped tool with a credential": {plat + "  tools: [{name: d, kind: mcp, mcp: {transport: http, endpoint: 'https://a', credential_scope: person, credential: {ref: env:X}}}]\n",
 			"names no credential"},
 		"an unknown credential scope": {plat + "  tools: [{name: d, kind: mcp, mcp: {transport: http, endpoint: 'https://a', credential_scope: team}}]\n", "shared or person"},
+		"a router with no model":      {plat + "  workspace: {router: {enabled: true, provider: anthropic}}\n", "workspace.router needs a provider and a model"},
+		"a router on a model policy":  {plat + "  workspace: {router: {enabled: true, provider: policy, model: default}}\n", "not a model policy"},
+		"a router's key":              {plat + "  workspace: {router: {enabled: true, provider: anthropic, model: m, key: {ref: env:K}}}\n", `unknown field "key"`},
 		"a person-scoped stdio tool with nowhere to send it": {plat + "  tools: [{name: d, kind: mcp, mcp: {transport: stdio, endpoint: srv, credential_scope: person}}]\n",
 			"credential_as"},
 		"a person-scoped tool without its form": {plat + "  tools: [{name: d, kind: mcp, mcp: {transport: http, endpoint: 'https://a', credential_scope: person, accept: [{name: s, schema_hash: abc}]}}]\n",

@@ -94,7 +94,7 @@ func (p *Platform) voiceSession(ctx context.Context, who auth.Principal, id stri
 	if !ok {
 		return voiceSession{}, ErrVoiceOff
 	}
-	if err := p.speechAllowed(who.Tenant, th.Project, th.Session.Agent); err != nil {
+	if err := p.speechAllowed(who.Tenant, th.Project, th.Answering()); err != nil {
 		return voiceSession{}, err
 	}
 	return voiceSession{th: th, voice: v, vp: vp}, nil
@@ -142,7 +142,7 @@ func (p *Platform) HearInSession(ctx context.Context, who auth.Principal, id str
 		return VoiceTranscript{}, err
 	}
 	h := hearing{price: vs.vp.Price, label: vs.vp.Kind + "/" + vs.vp.Model, workspace: true}
-	micros := h.meter(p, speechUse{tenant: who.Tenant, project: vs.th.Project, agent: vs.th.Session.Agent}, heard.Duration)
+	micros := h.meter(p, speechUse{tenant: who.Tenant, project: vs.th.Project, agent: vs.th.Answering()}, heard.Duration)
 	p.addVoiceUsage(who.Tenant, id, VoiceUsage{HeardMS: heard.Duration.Milliseconds(), Micros: micros, Calls: 1, Unpriced: unpricedIf(heard.Duration <= 0 && vs.vp.Price.HearPerHour > 0)})
 	return VoiceTranscript{Text: clipRunes(heard.Text, threads.MaxText), Language: heard.Language}, nil
 }
@@ -181,7 +181,7 @@ func (p *Platform) SpeakInSession(ctx context.Context, who auth.Principal, id, r
 	}
 	chars := utf8.RuneCountInString(say)
 	micros := vs.vp.Price.Speaking(chars)
-	p.meterSpeech(speechUse{tenant: who.Tenant, project: vs.th.Project, agent: vs.th.Session.Agent, label: vs.vp.Kind + "/" + vs.vp.SpeechModel, micros: micros})
+	p.meterSpeech(speechUse{tenant: who.Tenant, project: vs.th.Project, agent: vs.th.Answering(), label: vs.vp.Kind + "/" + vs.vp.SpeechModel, micros: micros})
 	p.addVoiceUsage(who.Tenant, id, VoiceUsage{SpokenChars: int64(chars), Micros: micros, Calls: 1})
 	return VoiceSpeech{Audio: audio, MediaType: mt, Text: say, Next: next, Done: done, CostMicros: micros}, nil
 }

@@ -371,7 +371,7 @@ export const PlusMenu = lazyPage(
 );
 
 /**
- * The menu of a new session's settings, beside + on Home (SettingsMenu.tsx):
+ * The menu of a new session's settings, under + on Home (SettingsMenu.tsx):
  * read as soon as its control is drawn, so the first press waits on nothing.
  */
 export const SettingsMenu = lazyPage(

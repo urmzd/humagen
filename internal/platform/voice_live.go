@@ -217,7 +217,7 @@ func (p *Platform) checkLive(ctx context.Context, who auth.Principal, id string)
 	if err != nil {
 		return threads.Thread{}, err
 	}
-	if err := p.speechAllowed(who.Tenant, th.Project, th.Session.Agent); err != nil {
+	if err := p.speechAllowed(who.Tenant, th.Project, th.Answering()); err != nil {
 		return threads.Thread{}, err
 	}
 	return th, nil
@@ -465,7 +465,7 @@ func (r *live) post(ctx context.Context, text string) (Posted, error) {
 	attempt, err := r.p.BeginAudit(r.who, audit.Change{
 		Route: "GET /api/sessions/{id}/voice/live", Rule: string(auth.RunsWrite),
 		Action: "session.voice.message", Resource: "session", ID: r.th.ID, Scope: "project",
-		Project: r.th.Project, Thread: r.th.ID, Agent: r.th.Session.Agent,
+		Project: r.th.Project, Thread: r.th.ID, Agent: r.th.Answering(),
 		After: map[string]string{"chars": fmt.Sprint(utf8.RuneCountInString(text))},
 	})
 	if err != nil {
@@ -576,7 +576,7 @@ func (r *live) meter(u realtime.Usage, chars int) (LiveEnd, bool) {
 	}
 	cost := r.cfg.Price.Cost(u)
 	unpriced := cost == 0 && r.cfg.Price.Zero()
-	r.p.meterSpeech(speechUse{tenant: r.who.Tenant, project: r.th.Project, agent: r.th.Session.Agent, label: r.cfg.Label, micros: cost, unpriced: unpriced})
+	r.p.meterSpeech(speechUse{tenant: r.who.Tenant, project: r.th.Project, agent: r.th.Answering(), label: r.cfg.Label, micros: cost, unpriced: unpriced})
 	r.p.addVoiceUsage(r.who.Tenant, r.th.ID, VoiceUsage{HeardMS: max(u.HeardMS, 0), SpokenChars: int64(chars), Micros: cost, Calls: 1, Unpriced: unpricedIf(unpriced)})
 	r.micros += cost
 	if r.send(LiveOut{Type: "usage", Micros: r.micros}) != nil {
@@ -585,7 +585,7 @@ func (r *live) meter(u realtime.Usage, chars int) (LiveEnd, bool) {
 	if r.cfg.MaxMicros > 0 && r.micros >= r.cfg.MaxMicros {
 		return LiveCostLimit, true
 	}
-	if err := r.p.speechAllowed(r.who.Tenant, r.th.Project, r.th.Session.Agent); err != nil {
+	if err := r.p.speechAllowed(r.who.Tenant, r.th.Project, r.th.Answering()); err != nil {
 		return LiveSpendLimit, true
 	}
 	return "", false

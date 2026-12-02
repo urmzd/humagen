@@ -55,8 +55,6 @@ body {
  * column with room for two fields side by side. Anywhere else they fold behind one control.
  * One variant says both halves, so what folds and what takes its place cannot disagree.
  */
-@custom-variant short (@media (height <= 600px));
-
 @custom-variant filter-row {
   @media (width >= 48rem) {
     @container (width >= 26rem) {
@@ -191,6 +189,33 @@ body {
         border-box;
     box-shadow: var(--aui-shadow-sm);
   }
+}
+
+/* Keep the greeting and prompt together as suggestions arrive below them. */
+.humagen-content > .humagen-home {
+  padding-top: clamp(4.5rem, calc(43dvh - 3rem), 26rem);
+}
+.humagen-home .humagen-composer {
+  border-radius: 1.75rem;
+  background-color: var(--aui-hover);
+}
+.humagen-home .humagen-composer [data-approval-mode] button[aria-haspopup] {
+  background: transparent;
+}
+.humagen-home .humagen-composer [data-approval-mode] button[aria-haspopup]:hover {
+  background: var(--aui-surface);
+}
+@media (min-width: 48rem) {
+  .humagen-content:has(> .humagen-home) {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--aui-bg);
+    box-shadow: none;
+  }
+}
+:root[data-keyboard] .humagen-content > .humagen-home {
+  padding-top: calc(4rem + env(safe-area-inset-top));
 }
 
 /* The first screen, hidden while its reads land (App.tsx), so nothing on it moves into place. */
@@ -900,7 +925,6 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
   }
   .humagen-beside-drawer { padding-left: 4.25rem; }
   .humagen-content > .humagen-page:first-child > .humagen-page-column { padding-top: 4.25rem; }
-  .humagen-content > .humagen-home:first-child { padding-top: 4rem; }
 }
 
 @media (max-width: 47.99rem) {

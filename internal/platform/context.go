@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -22,6 +23,12 @@ import (
 // resolver reads with the server's own access and answers only what the
 // session's audience may read. Nothing pulled is kept in the session: it is
 // read when asked.
+//
+// A conversation started in the console came from no other place, so its
+// own recent turns are what get_context reads (consoleContext): as the
+// person it is pulled for is shown them, newest kept, and nothing for a
+// request made for no one. That is how an agent that carries only its own
+// transcript, such as the entry agent, reads what was said around it.
 
 // ToolGetContext is the tool an agent calls to pull upstream context.
 const ToolGetContext = "get_context"
@@ -117,7 +124,10 @@ func (p *Platform) contextFor(ctx context.Context, tenant, subject, session, req
 		return ContextResult{}, err
 	}
 	scheme, _, ok := strings.Cut(origin, ":")
-	if !ok || origin == "" || scheme == "console" || scheme == "legacy" || scheme == "system" {
+	if ok && scheme == "console" {
+		return p.consoleContext(tenant, subject, session, origin, run), nil
+	}
+	if !ok || origin == "" || scheme == "legacy" || scheme == "system" {
 		return ContextResult{Origin: origin, Sources: []ContextSource{}, Note: "This conversation did not come from another place, so there is nothing upstream to pull."}, nil
 	}
 	resolve, ok := p.contextResolver(scheme)
@@ -140,6 +150,97 @@ func (p *Platform) contextFor(ctx context.Context, tenant, subject, session, req
 		out.Sources = []ContextSource{}
 	}
 	return out, nil
+}
+
+// Bounds on what get_context reads of a console conversation: the newest
+// turns, each clipped, within maxContextText in all.
+const (
+	maxConsoleTurns    = 40
+	maxConsoleTurnText = 2000
+)
+
+// consoleTurn is one turn of a console conversation as get_context gives
+// it: one JSON object a line, so what someone wrote stays inside its text
+// and cannot pass for another turn.
+type consoleTurn struct {
+	By    string `json:"by"`
+	Agent bool   `json:"agent,omitempty"`
+	Text  string `json:"text"`
+}
+
+// consoleContext is get_context for a conversation started in the console:
+// the newest turns of session, as subject is shown them, oldest first and
+// newest kept within the bounds. The run asking (run) and any turn not yet
+// answered are left out. A request made for no one, or for someone who may
+// not read the session, reads nothing.
+func (p *Platform) consoleContext(tenant, subject, session, origin, run string) ContextResult {
+	out := ContextResult{Origin: origin, Sources: []ContextSource{}}
+	if subject == "" {
+		out.Note = "This request was made for no one, so this conversation is not read for it."
+		return out
+	}
+	who := p.byPolicy(tenant, subject)
+	if !p.SeesSession(who, session) {
+		out.Note = "The person this request is for may not read this conversation."
+		return out
+	}
+	th, turns, _, err := p.ThreadTurns(tenant, session, "", MaxTurnPage)
+	if err != nil {
+		out.Note = "This conversation could not be read."
+		return out
+	}
+	seer := p.Seer(who)
+	turns = seer.Turns(th, turns)
+	_, turns = p.ShowTurns(tenant, seer.Thread(th), turns)
+	var lines []string
+	for _, t := range turns {
+		var turn consoleTurn
+		switch {
+		case t.Message != nil:
+			turn = consoleTurn{By: cmp.Or(t.Message.Name, "Someone"), Text: t.Message.Text}
+		case t.Run != nil && t.Run.ID != run && t.Run.Answer != "":
+			turn = consoleTurn{By: t.Run.Agent, Agent: true, Text: t.Run.Answer}
+		default:
+			continue
+		}
+		text := turn.Text
+		text = strings.TrimSpace(text)
+		if text == "" {
+			continue
+		}
+		if utf8.RuneCountInString(text) > maxConsoleTurnText {
+			text, out.Truncated = clipText(text, maxConsoleTurnText), true
+		}
+		turn.Text = text
+		line, err := json.Marshal(turn)
+		if err != nil {
+			continue
+		}
+		lines = append(lines, string(line))
+	}
+	if len(lines) > maxConsoleTurns {
+		lines, out.Truncated = lines[len(lines)-maxConsoleTurns:], true
+	}
+	// Newest kept: older lines go first when the whole is too long.
+	size := 0
+	keep := len(lines)
+	for i := len(lines) - 1; i >= 0; i-- {
+		n := utf8.RuneCountInString(lines[i]) + 2
+		if size+n > maxContextText {
+			out.Truncated = true
+			break
+		}
+		size += n
+		keep = i
+	}
+	lines = lines[keep:]
+	if len(lines) == 0 {
+		out.Note = "Nothing has been said in this conversation yet."
+		return out
+	}
+	out.Text = strings.Join(lines, "\n")
+	out.Sources = []ContextSource{{Title: cmp.Or(th.Title, "This conversation")}}
+	return out
 }
 
 // sessionOrigin is the root of session's tree and the place it came from: the
@@ -176,7 +277,8 @@ func (p *Platform) getContextTool(def SystemTool, req runtime.Request) saigetype
 			if run.Thread == "" {
 				return "", fmt.Errorf("this run answers in no conversation, so it has no place to pull from")
 			}
-			out, err := p.contextFor(ctx, req.Tenant, run.Actor.User, run.Thread, arg(args, "request"), run.ID)
+			// As personOf reads the actor: a bot acts for nobody, whatever user it names.
+			out, err := p.contextFor(ctx, req.Tenant, personOf(run.Actor), run.Thread, arg(args, "request"), run.ID)
 			if err != nil {
 				return "", err
 			}
@@ -187,7 +289,7 @@ func (p *Platform) getContextTool(def SystemTool, req runtime.Request) saigetype
 
 // getContextDescription is how get_context is described to whoever calls
 // it, an agent in a run or a caller of the system tools.
-const getContextDescription = "Pull context from the place this conversation came from: the Slack thread or channel it was asked in, the GitHub pull request or issue, a page. Say in words what you need, such as what were they discussing about the release, or the failing checks. You cannot choose the place; it is the one you were asked in. Returns text, the sources it drew on, and whether it was cut."
+const getContextDescription = "Pull context from the place this conversation came from: the Slack thread or channel it was asked in, the GitHub pull request or issue, a page. A conversation started in the console came from no other place, so you get its own recent turns, as the person you work for reads them. Say in words what you need, such as what were they discussing about the release, or the failing checks. You cannot choose the place; it is the one you were asked in. Returns text, the sources it drew on, and whether it was cut."
 
 // getContextRequestDescription describes get_context's one argument.
 var getContextRequestDescription = fmt.Sprintf("What you need from the place, in words, at most %d characters", maxContextRequest)

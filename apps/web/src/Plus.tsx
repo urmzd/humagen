@@ -1,8 +1,13 @@
 import { defaultCopy } from "@humagen/components";
-import { BotIcon, CheckIcon, PaperclipIcon, ProjectIcon, XIcon } from "@humagen/render-web";
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { BotIcon, CheckIcon, ProjectIcon, XIcon } from "@humagen/render-web";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import type { ProjectView } from "./api.ts";
-import { PaneMenu, type PaneMenuRow, paneMenuRow as row } from "./PaneMenu.tsx";
+import {
+  attachmentRow,
+  ComposerPaneMenu,
+  type PaneMenuRow,
+  paneMenuRow as row,
+} from "./PaneMenu.tsx";
 import { above, titleOf } from "./projects.ts";
 import { AgentMark, SearchField, SearchIcon } from "./ui.tsx";
 
@@ -50,20 +55,7 @@ export function PlusMenu({
 }) {
   const c = words.picker;
   const [agentQuery, setAgentQuery] = useState("");
-  const panel = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
-
-  // The popup uses the side of the composer with more available space.
-  const [place, setPlace] = useState({ up: true, max: 448 });
-  useLayoutEffect(() => {
-    const bar = panel.current?.parentElement?.closest("form") ?? panel.current?.parentElement;
-    if (!bar) return;
-    const rect = bar.getBoundingClientRect();
-    const above = rect.top - 8;
-    const below = window.innerHeight - rect.bottom - 8;
-    const up = above >= below;
-    setPlace({ up, max: Math.max(160, Math.min(448, up ? above : below)) });
-  }, []);
 
   const matches = (choice: Choice, query: string) =>
     !query ||
@@ -87,12 +79,7 @@ export function PlusMenu({
   };
 
   const rows: PaneMenuRow[] = [
-    {
-      id: "attach",
-      label: words.attach,
-      icon: <PaperclipIcon size={16} className="text-aui-muted" />,
-      onSelect: onAttach,
-    },
+    attachmentRow(onAttach),
     {
       id: "agents",
       label: words.agents,
@@ -170,21 +157,12 @@ export function PlusMenu({
     },
   ];
   return (
-    <PaneMenu
-      ref={panel}
-      label={words.menu}
+    <ComposerPaneMenu
       rows={rows}
       onClose={onClose}
       onKey={onKey}
-      data-layer="menu"
+      onLeave={onLeave}
       data-plus-menu
-      onBlur={(event) => {
-        const to = event.relatedTarget as HTMLElement | null;
-        if (to && !event.currentTarget.contains(to) && !to.closest("[data-plus-button]"))
-          (onLeave ?? onClose)();
-      }}
-      style={{ maxHeight: place.max }}
-      className={`motion-safe:animate-aui-pop absolute left-0 z-(--aui-z-popover) flex w-full min-w-0 max-w-sm flex-col overflow-x-hidden overflow-y-auto rounded-aui border border-aui-border bg-aui-surface p-1.5 shadow-lg ${place.up ? "bottom-full mb-1 origin-bottom-left" : "top-full mt-1 origin-top-left"}`}
     />
   );
 }

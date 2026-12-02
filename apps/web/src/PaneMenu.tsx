@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon } from "@humagen/render-web";
+import { ChevronRightIcon, PaperclipIcon } from "@humagen/render-web";
 import {
   Fragment,
   type HTMLAttributes,
@@ -9,6 +9,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -58,7 +59,7 @@ export interface PaneMenuRow {
 
 /** One row of a pane menu, and of the choices a pane lists. */
 export const paneMenuRow =
-  "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-aui px-2.5 py-2 text-left text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent aria-checked:bg-aui-hover disabled:cursor-default disabled:text-aui-muted disabled:hover:bg-transparent";
+  "flex min-h-9 pointer-coarse:min-h-11 w-full min-w-0 items-center gap-2.5 rounded-aui px-2.5 py-2 text-left text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent aria-checked:bg-aui-hover disabled:cursor-default disabled:text-aui-muted disabled:hover:bg-transparent";
 
 const ITEM = "[data-pane-item]:not(:disabled)";
 const SHEET =
@@ -297,5 +298,53 @@ export function PaneMenu({
         </div>
       </div>
     </>
+  );
+}
+
+export function attachmentRow(onAttach: () => void): PaneMenuRow {
+  return {
+    id: "attach",
+    label: defaultCopy.chat.attach,
+    icon: <PaperclipIcon size={16} className="text-aui-muted" />,
+    onSelect: onAttach,
+  };
+}
+
+/** Place the shared + menu on the side of the message box with more space. */
+export function ComposerPaneMenu({
+  onLeave,
+  onClose,
+  ...props
+}: Pick<Parameters<typeof PaneMenu>[0], "rows" | "onClose" | "onLeave" | "onKey">) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState({ up: false, max: 448 });
+  useLayoutEffect(() => {
+    const bar = panel.current?.closest("form") ?? panel.current?.parentElement;
+    if (!bar) return;
+    const position = () => {
+      const rect = bar.getBoundingClientRect();
+      const above = rect.top - 8;
+      const below = window.innerHeight - rect.bottom - 8;
+      setPlace({ up: above > below, max: Math.max(0, Math.min(448, Math.max(above, below))) });
+    };
+    position();
+    window.addEventListener("resize", position);
+    return () => window.removeEventListener("resize", position);
+  }, []);
+  return (
+    <PaneMenu
+      {...props}
+      ref={panel}
+      label={defaultCopy.chat.menu}
+      onClose={onClose}
+      onBlur={(event) => {
+        const to = event.relatedTarget as HTMLElement | null;
+        if (to && !event.currentTarget.contains(to) && !to.closest("[data-plus-button]"))
+          (onLeave ?? onClose)();
+      }}
+      data-layer="menu"
+      style={{ maxHeight: place.max }}
+      className={`aui-scroll absolute left-0 z-(--aui-z-popover) flex w-full min-w-0 max-w-[20rem] flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-aui border border-aui-border bg-aui-surface p-1.5 shadow-lg motion-safe:animate-aui-pop ${place.up ? "bottom-full mb-1 origin-bottom-left" : "top-full mt-1 origin-top-left"}`}
+    />
   );
 }

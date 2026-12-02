@@ -185,19 +185,20 @@ function openChat(
 }
 
 const box = () => screen.getByLabelText("Message", { selector: "textarea" }) as HTMLTextAreaElement;
-/** Home's settings menu, opened from its control beside +. */
+/** Home's settings menu, opened from its control under +. */
 const settings = async () => {
-  fireEvent.click(screen.getByRole("button", { name: defaultCopy.chat.setup.label }));
-  return await screen.findByRole("dialog", { name: defaultCopy.chat.setup.label });
+  fireEvent.click(screen.getByRole("button", { name: defaultCopy.chat.plus }));
+  return await screen.findByRole("dialog", { name: defaultCopy.chat.menu });
 };
 /** Opens one of the settings menu's rows: "project", "agents", "repos" or "image". */
 const pane = (menu: HTMLElement, id: string) =>
   fireEvent.click(menu.querySelector(`[data-pane-row="${id}"]`) as HTMLElement);
-/** The left of the row under the bar: the approval mode. */
-const footerStart = () =>
-  screen
-    .getByRole("group", { name: defaultCopy.dock.footer })
-    .querySelector<HTMLElement>('[data-layer="composer-footer-start"]') as HTMLElement;
+
+async function openPrompts() {
+  const menu = await settings();
+  fireEvent.click(await within(menu).findByRole("button", { name: chat.suggestions }));
+  return within(menu).getByRole("list", { name: chat.suggestions });
+}
 
 test("Home's chat bar has no menu of who answers and no line saying who does", async () => {
   openChat(workspace("lead"));
@@ -258,7 +259,7 @@ test("Home's chat bar starts a private conversation in the picked project and op
   assert.ok(!net?.seen.some((s) => s.path.startsWith("/api/runs")), "no run is asked for");
 });
 
-test("Home's bar holds the settings control beside +, the approval mode sits under it, and Auto chosen there is applied once the session starts", async () => {
+test("Home holds settings and approval mode in its composer and applies Auto once the session starts", async () => {
   forgetApprover();
   forgetConfiguredProviders();
   const { opened } = openChat(
@@ -279,17 +280,14 @@ test("Home's bar holds the settings control beside +, the approval mode sits und
   );
   const bar = screen.getByRole("form", { name: "Message" });
   assert.deepEqual(within(bar).queryAllByRole("button", { name: /project/i }), []);
-  assert.deepEqual(within(bar).queryAllByRole("button", { name: /^Approval mode/ }), []);
-  // The session's settings are one control beside +; the approval mode is its own, under the bar.
-  assert.ok(within(bar).getByRole("button", { name: defaultCopy.chat.setup.label }));
-  const left = footerStart();
-  fireEvent.click(within(left).getByRole("button", { name: "Approval mode: Manual" }));
+  assert.ok(within(bar).getByRole("button", { name: defaultCopy.chat.plus }));
+  fireEvent.click(within(bar).getByRole("button", { name: "Approval mode: Manual" }));
   // The control opens a menu of the modes; Auto is picked from it.
   await screen.findByRole("menu", { name: "Approval mode" });
   const auto = document.querySelector<HTMLElement>('[data-approval-option="auto"]');
   assert.ok(auto, "the menu has no Auto row");
   fireEvent.click(auto);
-  assert.ok(within(left).getByRole("button", { name: "Approval mode: Auto" }));
+  assert.ok(within(bar).getByRole("button", { name: "Approval mode: Auto" }));
   assert.ok(!net?.seen.some((s) => s.method === "PUT"), "nothing is saved before the session");
   fireEvent.change(box(), { target: { value: "Plan the launch" } });
   fireEvent.keyDown(box(), { key: "Enter" });
@@ -314,38 +312,32 @@ const chips = () =>
         .map((li) => (li.textContent === "Select project" ? "" : (li.textContent ?? "")))
         .filter(Boolean);
 
-test("a link or suggestion @mentions the agent without submitting, and suggestions remain while typing", async () => {
+test("a link or suggestion @mentions the agent without submitting, and suggestions close after filling the draft", async () => {
   openChat(workspace("lead"), { startAgent: "helper", startAsk: "Help with the launch." });
   await waitFor(() => assert.equal(box().value, "@helper Help with the launch."));
   assert.deepEqual(chips(), [], "no agent shows where the project is");
   close();
   const writer = [...agents, agent("humagen-writer", "Writes reports.")];
   openChat(workspace("lead"), { agents: writer });
-  const suggestions = await screen.findByRole("list", { name: chat.suggestions });
+  const suggestions = await openPrompts();
   fireEvent.click(within(suggestions).getByRole("button", { name: /Write a report/ }));
   await waitFor(() => assert.equal(box().value, "@humagen-writer Write a one-page report on "));
   assert.deepEqual(chips(), []);
-  assert.equal(screen.getByRole("list", { name: chat.suggestions }) === suggestions, true);
-  fireEvent.change(box(), { target: { value: "Write a one-page report on launch notes" } });
-  assert.equal(
-    screen.getByRole("list", { name: chat.suggestions }) === suggestions,
-    true,
-    "typing keeps the suggestion list mounted",
-  );
+  assert.equal(screen.queryByRole("list", { name: chat.suggestions }), null);
+  assert.equal(document.activeElement, box());
   assert.equal(
     net?.seen.some((request) => request.method === "POST"),
     false,
   );
   fireEvent.change(box(), { target: { value: "" } });
-  assert.ok(screen.getByRole("list", { name: chat.suggestions }));
+  assert.ok(await openPrompts());
 });
 
 test("the settings menu picks mentions, and a session from Home is filed in the Personal project", async () => {
   const { opened } = openChat(workspace("lead"), { personalProject: "Personal" });
-  // + attaches files at once: there is no + menu on Home.
-  assert.equal(screen.queryByRole("button", { name: chat.plus }), null);
-  assert.ok(screen.getByRole("button", { name: "Attach files" }));
+  assert.equal(screen.getAllByRole("button", { name: chat.plus }).length, 1);
   const menu = await settings();
+  assert.ok(within(menu).getByRole("button", { name: chat.attach }));
   pane(menu, "agents");
   const lead = await within(menu).findByRole("checkbox", { name: /^lead/ });
   // The arrows move between items; a press checks one and the menu stays open.
@@ -361,7 +353,7 @@ test("the settings menu picks mentions, and a session from Home is filed in the 
     "each pick is mentioned as the @ completion writes it",
   );
   await waitFor(() => assert.equal(lead.getAttribute("aria-checked"), "true"));
-  assert.ok(screen.getByRole("dialog", { name: chat.setup.label }), "the menu stays open");
+  assert.ok(screen.getByRole("dialog", { name: chat.menu }), "the menu stays open");
   assert.ok(
     !within(menu).queryByRole("checkbox", { name: /globex-helper/ }),
     "an agent homed elsewhere is not offered at the workspace",
@@ -382,7 +374,7 @@ test("the settings menu picks mentions, and a session from Home is filed in the 
     assert.match(menu.querySelector('[data-pane-row="agents"]')?.textContent ?? "", /lead, helper/),
   );
   fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
-  assert.equal(screen.queryByRole("dialog", { name: chat.setup.label }), null);
+  assert.equal(screen.queryByRole("dialog", { name: chat.menu }), null);
 
   // Deleting a mention's words takes the agent off: the menu reads the box.
   fireEvent.change(box(), { target: { value: "@lead " } });
@@ -395,7 +387,7 @@ test("the settings menu picks mentions, and a session from Home is filed in the 
   fireEvent.click(within(again).getByRole("checkbox", { name: /^lead/ }));
   assert.equal(box().value, "@helper ");
   fireEvent.click(within(again).getByRole("checkbox", { name: /^lead/ }));
-  fireEvent.click(screen.getByRole("button", { name: chat.setup.label }));
+  fireEvent.click(screen.getByRole("button", { name: chat.plus }));
 
   fireEvent.change(box(), { target: { value: `${box().value}Plan the renewal` } });
   fireEvent.keyDown(box(), { key: "Enter" });
@@ -909,21 +901,21 @@ function openChatClose() {
 
 test("the settings control closes the menu it opened, and a press outside closes it too", async () => {
   openChat(workspace("lead"));
-  const control = screen.getByRole("button", { name: chat.setup.label });
+  const control = screen.getByRole("button", { name: chat.plus });
   await settings();
   assert.equal(control.getAttribute("aria-expanded"), "true");
   fireEvent.click(control);
-  assert.equal(screen.queryByRole("dialog", { name: chat.setup.label }), null);
+  assert.equal(screen.queryByRole("dialog", { name: chat.menu }), null);
   await settings();
   fireEvent.pointerDown(document.body);
-  assert.equal(screen.queryByRole("dialog", { name: chat.setup.label }), null);
+  assert.equal(screen.queryByRole("dialog", { name: chat.menu }), null);
 });
 
-test("all starter suggestions stay in one centered row that scrolls past its width, hiding none", async () => {
+test("Home shows each available starter as a row in the labelled list", async () => {
   const builtin = [...agents, agent("humagen-analyst"), agent("humagen"), agent("humagen-writer")];
   openChat(workspace("lead"), { agents: builtin });
-  const list = await screen.findByRole("list", { name: chat.suggestions });
-  assert.ok(list.className.split(/\s+/).includes("overflow-x-auto"));
+  const list = await openPrompts();
+  assert.equal(within(list).getAllByRole("listitem").length, 2);
   assert.equal(within(list).getAllByRole("button").length, 2);
   assert.ok(
     [...list.querySelectorAll("li")].every((row) => !row.className.split(/\s+/).includes("hidden")),
@@ -937,6 +929,8 @@ test("starters for store agents the workspace has not installed are not offered"
   openChat(workspace("lead"), { agents: [...agents, agent("humagen")] });
   await screen.findByRole("textbox", { name: "Message" });
   assert.equal(screen.queryByRole("list", { name: chat.suggestions }), null);
+  const menu = await settings();
+  assert.equal(within(menu).queryByRole("button", { name: chat.suggestions }), null);
   assert.equal(screen.queryByRole("button", { name: "Build an agent" }), null);
 });
 
@@ -971,7 +965,7 @@ test("a suggestion @mentions its agent, and the settings menu mentions as many a
   // A suggestion fills the box with its words, its agent mentioned first.
   fireEvent.change(box(), { target: { value: "" } });
   fireEvent.click(
-    within(await screen.findByRole("list", { name: chat.suggestions })).getByRole("button", {
+    within(await openPrompts()).getByRole("button", {
       name: /Write a report/,
     }),
   );
@@ -1195,7 +1189,7 @@ test("the composer opens discovery in its picker and preserves the draft and att
   fireEvent.click(within(menu).getByRole("button", { name: c.choose }));
   // The match is mentioned where the cursor was, after the words kept.
   await waitFor(() => assert.equal(box().value, "Keep my detailed request. @globex-helper "));
-  assert.equal(screen.queryByRole("dialog", { name: chat.setup.label }), null);
+  assert.equal(screen.queryByRole("dialog", { name: chat.menu }), null);
   assert.ok(within(screen.getByRole("list", { name: "Attached files" })).getByText("evidence.txt"));
   assert.equal(document.activeElement, box());
   assert.ok(
@@ -1254,7 +1248,7 @@ test("Escape returns from discovery to its picker trigger before closing the pic
   const query = await within(menu).findByRole("textbox", { name: c.label });
   await waitFor(() => assert.equal(document.activeElement, query));
   fireEvent.keyDown(query, { key: "Escape" });
-  assert.ok(screen.getByRole("dialog", { name: chat.setup.label }));
+  assert.ok(screen.getByRole("dialog", { name: chat.menu }));
   assert.equal(within(menu).queryByRole("textbox", { name: c.label }), null);
   const trigger = within(menu).getByRole("button", { name: c.title });
   await waitFor(() => assert.equal(document.activeElement, trigger));
@@ -1262,12 +1256,8 @@ test("Escape returns from discovery to its picker trigger before closing the pic
   const agents = menu.querySelector<HTMLElement>('[data-pane-row="agents"]');
   await waitFor(() => assert.equal(document.activeElement, agents));
   fireEvent.keyDown(agents as HTMLElement, { key: "Escape" });
-  assert.equal(!!screen.queryByRole("dialog", { name: chat.setup.label }), false);
-  assert.equal(
-    document.activeElement,
-    screen.getByRole("button", { name: chat.setup.label }),
-    "focus goes back to the control that opened the menu",
-  );
+  assert.equal(!!screen.queryByRole("dialog", { name: chat.menu }), false);
+  assert.equal(document.activeElement, box(), "focus returns to the draft");
 });
 
 test("a starter suggestion keeps the project the session starts in and waits for explicit submission", async () => {
@@ -1277,7 +1267,7 @@ test("a starter suggestion keeps the project the session starts in and waits for
     projects: [globex] as never,
     agents: builtin,
   });
-  const list = await screen.findByRole("list", { name: chat.suggestions });
+  const list = await openPrompts();
   fireEvent.click(within(list).getByRole("button", { name: /Write a report/ }));
   await waitFor(() => assert.equal(box().value, "@humagen-writer Write a one-page report on "));
   assert.ok(!net?.seen.some((request) => request.method === "POST"));
@@ -1532,7 +1522,7 @@ test("composer only, as a project's page draws it: no greeting, its own words, a
   assert.deepEqual(started?.body, { project: "Globex", text: "Draft the renewal note" });
 });
 
-test("the project picked in the settings menu files the first message there, and the bar and its footer go down as one", async () => {
+test("the project picked in the settings menu files the first message there, and the composer keeps its approval control during the transition", async () => {
   const { opened } = openChat(workspace("lead"), {
     projects: [globex],
     personalProject: "Personal",
@@ -1542,7 +1532,7 @@ test("the project picked in the settings menu files the first message there, and
   pane(menu, "project");
   fireEvent.click(await within(menu).findByRole("button", { name: /Globex/, pressed: false }));
   // A project is one pick: the menu closes, and says the project when opened again.
-  await waitFor(() => assert.equal(screen.queryByRole("dialog", { name: chat.setup.label }), null));
+  await waitFor(() => assert.equal(screen.queryByRole("dialog", { name: chat.menu }), null));
   assert.match(
     (await settings()).querySelector('[data-pane-row="project"]')?.textContent ?? "",
     /Globex/,
@@ -1556,6 +1546,7 @@ test("the project picked in the settings menu files the first message there, and
   // What the conversation's loading screen draws in the bar's place: the bar and its footer together.
   const left_behind = takeDeparture();
   assert.ok(left_behind, "Home remembered its bar as it left");
-  assert.match(left_behind.html, /data-layer="composer-footer"/);
+  assert.match(left_behind.html, /data-approval-mode=/);
+  assert.doesNotMatch(left_behind.html, /data-layer="ai-notice"/);
   assert.match(left_behind.html, /humagen-composer-row/);
 });

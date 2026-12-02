@@ -364,7 +364,7 @@ The Slack app listens on a mention, and after one. Nothing else is heard.
 | A direct message | Answers. Every message there is addressed to it |
 | A message that mentions the app, anywhere in it | Answers that message |
 | A mention in a channel thread's first message | Answers, and once the answer is in, the thread is **listened to** (`listening` on the thread). A refused mention, a failed run, or one still quiet or waiting on someone starts no listening |
-| A later reply in a listened thread that mentions nobody, from the person whose mention the app answered most recently there | Reads it and asks the agent whether it calls for it (`POST /api/threads` with `listen`). The agent answers, or the message is kept as what was said and nothing shows in Slack |
+| A later reply in a listened thread that mentions nobody, from the person whose mention the app answered most recently there | Reads it and asks the agent whether it calls for it (`POST /api/threads` with `listen`), through the workspace's router ([the router](spec.md#the-router)). The agent answers, or the message is kept as what was said and nothing shows in Slack. With the router off, nothing asks, and the message is kept |
 | A mention in a reply of a thread that did not begin with one | Answers once, with what was said in the thread since it was last asked. The thread is not listened to |
 | A reply that mentions nobody in a thread that is not listened to, or from anyone else in a listened one | Not heard, and not kept (409). A late answer to an older mention does not hand the thread back |
 | A reply that mentions nobody, which Humagen could not take (an error, or no answer from it) | Nothing shows in Slack: no notice, no reaction, no status. It is logged. A mention or a direct message that fails is told why |
@@ -376,6 +376,29 @@ The whole message is sent, as the person wrote it. The app's own mention tags
 nobody: one that opens the message is the address and is dropped, with the
 colon or comma after it, and anywhere else it reads as the app's name, so
 "could @Humagen take a look" asks "could Humagen take a look".
+
+#### Who answers a Slack thread
+
+A Slack thread's root session has the same "who answers" setting as a
+console session (`who_answers`), changed from that session in the console:
+Slack has no control for it. Unchosen, a Slack root answers by its agent, as
+it always has. What Slack can honour is narrower than the console, because
+Slack delivers only messages addressed to the app:
+
+| Mode | A mention of the app, or a direct message | A heard reply that mentions nobody |
+|------|-------------------------------------------|------------------------------------|
+| `agent` | The session's agent answers | The router asks the session's agent whether it calls for it, as above; without a router nothing is asked and nothing answers |
+| `decide` | Each agent the router asks that takes it answers; without a router, search picks the best match, and with no match the session's agent answers | The router asks the session's agent first, as for `agent`; if it calls for it, the agents decide who answers. Without a router nothing answers |
+| `named` | The session's agent answers: mentioning the app names it | Kept as what was said; no agent is asked and nothing answers |
+
+A change of the mode is said in the session's transcript in the console, not
+in Slack.
+
+Slack cannot make a mention of the app go unanswered, and the app never hears
+channel messages that address nobody, so "only when named" cannot let people
+talk in a Slack channel without the app reading along beyond what it already
+hears. A handoff of the root session in the console changes which agent
+answers the Slack thread from then on, within the client's allow-list.
 
 #### Naming an agent
 
