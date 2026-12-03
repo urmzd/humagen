@@ -65,13 +65,15 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 				// The lead reviewer may also turn a reply into a review,
 				// which changes nothing in the repository, and load a
 				// skill, which runs read-only as skill-runner.
-				tools = append(tools, platform.ToolStartReview, platform.ToolUseSkill)
+				// It submits its review with submit_review, which the host
+				// posts under the agent's review policy.
+				tools = append(tools, platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolUseSkill)
 			}
 			slices.Sort(tools)
 			got := slices.Clone(r.Spec.Tools)
 			slices.Sort(got)
 			if !slices.Equal(got, tools) {
-				t.Fatalf("%s tools = %v, want read-only %v", r.Spec.Name, got, tools)
+				t.Fatalf("%s tools = %v, want %v", r.Spec.Name, got, tools)
 			}
 			if r.Spec.Name != platform.BuiltinCodeReviewer {
 				pol, err := p.CallPolicy(context.Background(), "acme", r.Spec.Name)

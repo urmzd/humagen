@@ -574,14 +574,14 @@ func shapeConnector(t *testing.T, p *Platform, api *transport.Fake) *ghconnector
 	return peer
 }
 
-// A reply run that called start_review posts its report as a native pull
-// request review, at the head the host pinned. The same report from a run
-// that did not call it posts no review: it stays the run's comment, as any
-// reply is. The transport keeps the run's comment in both.
+// A reply run that called start_review submits its review, which posts as
+// a native pull request review at the head the host pinned. A run that did
+// not call it is refused: it was not asked for a review, so nothing posts,
+// and its answer stays the run's comment, as any reply is.
 func TestAStartedReviewIsPostedAsANativePullRequestReview(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	target := address.MustParse("github://acme/site/pull/7?head_sha=" + sha)
-	answer := `{"format":"humagen.review.v2","title":"Review","verdict":"comment","summary":"Inspected the change.","findings":[]}`
+	report := presentation.ReviewReport{Verdict: "comment", Summary: "Inspected the change.", Findings: []presentation.ReviewFinding{}}
 	for _, starts := range []bool{true, false} {
 		p, _, _, at := reviewFixture(t)
 		api := transport.NewFake()
@@ -596,10 +596,13 @@ func TestAStartedReviewIsPostedAsANativePullRequestReview(t *testing.T) {
 			if _, err := startReview(t, p, run, new(int)); err != nil {
 				t.Fatal(err)
 			}
+			run, _ = p.Runs.Get("t", run.ID)
 		}
-		done := reviewAppend(t, p, run, 1, at.Add(30*time.Second), event.Completed{Text: answer})
-		done.Channel = target.String()
-		if err := peer.Deliver(t.Context(), target, done); err != nil {
+		_, err := submitAsTheModel(t, p, peer, run, report)
+		if starts != (err == nil) {
+			t.Fatalf("started %v: submit_review answered %v", starts, err)
+		}
+		if err := deliverAnswer(t, p, peer, run, target, at.Add(30*time.Second)); err != nil {
 			t.Fatal(err)
 		}
 		reviews, comments := api.SubmittedReviews(), api.Comments()

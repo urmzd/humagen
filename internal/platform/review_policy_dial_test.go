@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"testing"
@@ -17,7 +16,6 @@ import (
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/saige/flow/address"
 	github "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/event"
 	"github.com/urmzd/saige/flow/runtime"
 )
 
@@ -123,11 +121,11 @@ func dialedReview(t *testing.T, token, login string, named appNamed) string {
 		t.Fatal(err)
 	}
 	report := presentation.ReviewReport{Format: presentation.ReviewFormatV2, Title: "Review", Verdict: "approve", Summary: "Inspected.", Findings: []presentation.ReviewFinding{}}
-	text, _ := json.Marshal(report)
-	done := reviewAppend(t, p, run, 1, at.Add(30*time.Second), event.Completed{Text: string(text)})
 	target := address.MustParse("github://acme/site/pull/7?head_sha=" + approvalSHA)
-	done.Channel = target.String()
-	if err := st.peer.Deliver(t.Context(), target, done); err != nil {
+	if _, err := submitAsTheModel(t, p, st.peer.(reviewSubmitter), run, report); err != nil {
+		t.Fatal(err)
+	}
+	if err := deliverAnswer(t, p, st.peer, run, target, at.Add(30*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	reviews := fake.SubmittedReviews()

@@ -135,7 +135,8 @@ func hookedEvent(t *testing.T, c hookedCase) (string, error) {
 	}
 	var gh transport.API = withCommits{Fake: api, fail: c.commitsFail}
 	peer, err := ghconnector.New(ghconnector.Config{API: gh, Owners: []string{"acme"}, Tenant: "t", Login: "humagen[bot]", AppID: 9001, AppLogin: appBotLogin, Interval: -1, ApprovalClaims: state.NewMemory(),
-		AsksReview: func(v transport.View) (bool, error) { return p.asksReview(client, v) },
+		DeliveredReview: deliveredBy(p, "t"),
+		AsksReview:      func(v transport.View) (bool, error) { return p.asksReview(client, v) },
 		ReviewPolicy: func(ctx context.Context, v transport.View) (ghconnector.ReviewGrant, error) {
 			n++
 			if c.between != nil {
@@ -147,12 +148,14 @@ func hookedEvent(t *testing.T, c hookedCase) (string, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done := reviewAppend(t, p, run, 1, at.Add(30*time.Second), event.Completed{Text: string(text)})
-	done.Channel = target.String()
+	_ = text
+	if _, err := submitAsTheModel(t, p, peer, run, report); err != nil {
+		return "", err
+	}
 	if c.before != nil {
 		c.before(t, p)
 	}
-	if err := peer.Deliver(t.Context(), target, done); err != nil {
+	if err := deliverAnswer(t, p, peer, run, target, at.Add(30*time.Second)); err != nil {
 		return "", err
 	}
 	reviews := api.SubmittedReviews()

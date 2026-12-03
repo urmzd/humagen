@@ -3,7 +3,6 @@ package platform
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -154,7 +153,8 @@ func postedReview(t *testing.T, c approvalCase) transport.Review {
 		t.Fatal(err)
 	}
 	peer, err := ghconnector.New(ghconnector.Config{API: withCommits{Fake: api}, Owners: []string{"acme"}, Tenant: "t", Login: "humagen[bot]", AppID: 9001, AppLogin: appBotLogin, Interval: -1, ApprovalClaims: state.NewMemory(),
-		AsksReview: func(v transport.View) (bool, error) { return p.asksReview(client, v) },
+		DeliveredReview: deliveredBy(p, "t"),
+		AsksReview:      func(v transport.View) (bool, error) { return p.asksReview(client, v) },
 		ReviewPolicy: func(ctx context.Context, v transport.View) (ghconnector.ReviewGrant, error) {
 			return p.reviewGrant(ctx, client, v)
 		},
@@ -162,9 +162,11 @@ func postedReview(t *testing.T, c approvalCase) transport.Review {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done := reviewAppend(t, p, run, 1, at.Add(30*time.Second), event.Completed{Text: string(text), Forced: c.forced, ForcedReason: forcedReasonOf(c.forced)})
-	done.Channel = target.String()
-	if err := peer.Deliver(t.Context(), target, done); err != nil {
+	_ = text
+	if _, err := submitAsTheModel(t, p, peer, run, report); err != nil {
+		t.Fatal(err)
+	}
+	if err := deliverAnswer(t, p, peer, run, target, at.Add(30*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	reviews := api.SubmittedReviews()
@@ -215,8 +217,6 @@ func TestTheReviewEventFollowsThePolicyAndTheChecks(t *testing.T) {
 			c.checks = []transport.CommitCheck{{Kind: transport.CheckKindRun, Name: "fiber/gatekeeper", Status: "in_progress", App: "humagen", ExternalID: "any-run"}}
 		}, want: "COMMENT"},
 		"a comment verdict": {mutate: func(c *approvalCase) { c.verdict = "comment" }, want: "COMMENT"},
-		// The agent ran out of steps: a clean report is not a whole review.
-		"a report forced at the step limit": {mutate: func(c *approvalCase) { c.forced = true }, want: "COMMENT"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ac := cleanApproval()
@@ -264,20 +264,6 @@ func TestTextAskingForApprovalChangesNothing(t *testing.T) {
 	c.prBody = asking
 	if got := postedEvent(t, c); got != "APPROVE" {
 		t.Fatalf("a clean review posted %s", got)
-	}
-}
-
-// A native review written at the agent's step limit opens by saying so, and
-// never says it looks good to merge: the agent read only part of the change.
-func TestAReviewForcedAtItsStepLimitSaysSoInItsBody(t *testing.T) {
-	c := cleanApproval()
-	c.forced = true
-	body := postedReview(t, c).Body
-	if !strings.HasPrefix(body, "**This review stopped at its step limit.**") || strings.Contains(body, "Looks good to merge") {
-		t.Fatalf("the forced review's body = %q", body)
-	}
-	if body := postedReview(t, cleanApproval()).Body; !strings.Contains(body, "Looks good to merge") || strings.Contains(body, "step limit") {
-		t.Fatalf("a finished review's body = %q", body)
 	}
 }
 

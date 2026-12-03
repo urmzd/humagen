@@ -239,7 +239,9 @@ func TestAReviewRequestedFromTheTriggerAccountIsTheRepositorysAgents(t *testing.
 	if w.Code != http.StatusOK {
 		t.Fatalf("answered %d", w.Code)
 	}
-	if run := answeredBy(t, p, "review-from-humagen"); run.Agent != "ops" {
+	// The scripted agent answers in prose without submitting a review, so
+	// its run fails (submit_review.go); who answered is what is checked.
+	if run := awaitEnded(t, p, runtime.RunID(tenant, "review-from-humagen")); run.Agent != "ops" {
 		t.Fatalf("the review request was answered by %s, want the repository's agent", run.Agent)
 	}
 }
