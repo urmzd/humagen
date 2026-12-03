@@ -1736,8 +1736,11 @@ export const homes: Record<
   },
 };
 
-/** A structured review an agent answered with (`humagen.github.review.v1`), fenced as models do. */
-export const reviewReportJSON = JSON.stringify(
+/**
+ * Legacy: a review an agent answered with as JSON (`humagen.github.review.v1`),
+ * fenced as models did, before `submit_review`. Stored runs keep such answers.
+ */
+export const legacyReviewReportJSON = JSON.stringify(
   {
     format: "humagen.github.review.v1",
     summary:
@@ -1803,23 +1806,23 @@ export const reviewReportJSON = JSON.stringify(
   2,
 );
 
-export const reviewTurn: Turn = {
+export const legacyReviewTurn: Turn = {
   ...doneTurn,
   id: "turn-review",
   agent: { name: "github-agent" },
   tasks: [],
   citations: [],
-  text: `\`\`\`json\n${reviewReportJSON}\n\`\`\``,
+  text: `\`\`\`json\n${legacyReviewReportJSON}\n\`\`\``,
   source: { label: "urmzd/humagen#212", url: "https://github.com/urmzd/humagen/pull/212" },
 };
 
 /** The same review still arriving: its summary has come, its findings have not. */
-export const reviewStreamingTurn: Turn = {
-  ...reviewTurn,
+export const legacyReviewStreamingTurn: Turn = {
+  ...legacyReviewTurn,
   id: "turn-review-streaming",
   status: "working",
   durationMs: undefined,
-  text: reviewReportJSON.slice(0, reviewReportJSON.indexOf('"comments"')),
+  text: legacyReviewReportJSON.slice(0, legacyReviewReportJSON.indexOf('"comments"')),
 };
 
 const step = (
@@ -1838,6 +1841,97 @@ const step = (
   durationMs: 800,
   ...over,
 });
+
+/** What a reviewer agent passes `submit_review`: the review the console draws as a card. */
+export const submitReviewArgs = {
+  verdict: "request_changes",
+  summary:
+    "Adds horizontal scaling for clients: webhook clients sit on every replica and Socket Mode apps are leased with Postgres advisory locks. One ordering bug blocks the merge.",
+  findings: [
+    {
+      severity: "error",
+      title: "Lease is released before the socket closes",
+      body: "`unlock` runs in a defer registered before `conn.Close`, so a second replica can take the lease while this one still holds the socket.",
+      path: "internal/app/slack.go",
+      line: 298,
+      side: "RIGHT",
+      suggestion: "Close the Socket Mode connection, then release the advisory lock.",
+    },
+    {
+      severity: "warning",
+      title: "Refresh gap is fixed at 250ms",
+      body: "An unknown webhook triggers a sync at most once every 250ms, and nothing can change that.",
+      path: "internal/platform/client_sync.go",
+      line: 30,
+      suggestion: "Make the gap a spec field with 250ms as its default.",
+    },
+    {
+      severity: "info",
+      title: "Generation tracking is race-safe",
+      body: "`seen` only advances when it was exactly n-1, so no change is skipped.",
+      path: "pkg/clients/generations.go",
+      line: 52,
+    },
+  ],
+} as const;
+
+/** What the host answers an accepted `submit_review`: the posted review's address and id. */
+export const submitReviewResult = JSON.stringify({
+  review_url: "https://github.com/urmzd/humagen/pull/212#pullrequestreview-4100",
+  id: 4100,
+});
+
+const reviewText = "I reviewed the change and requested one fix before it merges.";
+
+/**
+ * A finished review: the agent read the change, submitted its review with
+ * `submit_review`, and answered in a short line of prose.
+ */
+export const reviewToolTurn: Turn = {
+  ...doneTurn,
+  id: "turn-review-tool",
+  agent: { name: "github-agent" },
+  citations: [],
+  text: reviewText,
+  tasks: [
+    step("rt1", "read_file", { path: "internal/app/slack.go" }, 0),
+    step("rt2", "submit_review", submitReviewArgs, 0, { output: submitReviewResult }),
+  ],
+  source: { label: "urmzd/humagen#212", url: "https://github.com/urmzd/humagen/pull/212" },
+};
+
+/** The review while the host checks it: the call has its arguments and no result yet. */
+export const reviewToolPendingTurn: Turn = {
+  ...reviewToolTurn,
+  id: "turn-review-tool-pending",
+  status: "working",
+  durationMs: undefined,
+  text: "",
+  tasks: [
+    step("rt1", "read_file", { path: "internal/app/slack.go" }, 0),
+    step("rt2", "submit_review", submitReviewArgs, 0, {
+      status: "in_progress",
+      durationMs: undefined,
+    }),
+  ],
+};
+
+/**
+ * An approve the policy refused, then the review submitted again with a
+ * verdict it accepts. The refused call is an ordinary failed step.
+ */
+export const reviewToolRefusedTurn: Turn = {
+  ...reviewToolTurn,
+  id: "turn-review-tool-refused",
+  tasks: [
+    step("rt1", "submit_review", { ...submitReviewArgs, verdict: "approve" }, 0, {
+      status: "error",
+      output:
+        "submit_review: approve refused: finding 1 is a must-fix (error) finding; submit again with verdict request_changes or comment",
+    }),
+    step("rt2", "submit_review", submitReviewArgs, 0, { output: submitReviewResult }),
+  ],
+};
 
 const multiStepText = [
   "I'll read the pull request and the files it changes first.",

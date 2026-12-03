@@ -12,7 +12,7 @@ import type {
   TurnEvent,
 } from "@humagen/core";
 import { spelled } from "@humagen/core/spelling";
-import type { RunEvent } from "@humagen/client/types";
+import type { RunEvent, RunReview } from "@humagen/client/types";
 import { interruptOf, settledOf, type WireQuestion } from "./question.ts";
 
 /**
@@ -195,6 +195,8 @@ export interface Run {
   /** The agent reached its step limit and gave `answer` from what it had, with its tools withheld. */
   forced?: boolean;
   outcome?: {kind: "recommendation" | "decision" | "update"; summary: string; decisions?: string[]; next_action?: string};
+  /** The review the run submitted with `submit_review`, as the host accepted it. */
+  review?: RunReview;
   error?: string;
   reason?: string;
   created_at: string;

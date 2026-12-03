@@ -1,22 +1,36 @@
 import {
   ActionId,
   reviewMarkdown as coreReviewMarkdown,
+  findingHref,
+  findingPlace,
   REVIEW_FORMAT_V2,
   REVIEW_SEVERITIES,
   type ReviewReport,
   type ReviewSeverity,
-  readReview,
+  type ReviewVerdict,
+  readLegacyReview,
   reviewCommit,
   reviewCounts,
   reviewFollowUp,
   reviewPullRequest,
   reviewSource,
+  type SubmittedReview,
+  severityCounts,
+  submittedPullRequest,
+  submittedReviewMarkdown,
   type Tone,
 } from "@humagen/core";
 import { Markdown, Review, type ReviewProps, Summary } from "@humagen/primitives";
 import { type Copy, defaultCopy } from "./copy";
 
 const TONE: Record<ReviewSeverity, Tone> = { error: "bad", warning: "warn", info: "info" };
+
+/** The verdict's tone: changes requested blocks, approval is good news, a comment is neither. */
+const VERDICT_TONE: Record<ReviewVerdict, Tone> = {
+  approve: "ok",
+  comment: "neutral",
+  request_changes: "bad",
+};
 
 /** One line of the counts, in severity order: "1 error, 2 warnings, 0 info". */
 export function reviewCountLine(report: ReviewReport, copy: Copy = defaultCopy): string {
@@ -29,8 +43,138 @@ export function reviewMarkdown(report: ReviewReport, copy: Copy = defaultCopy): 
   return coreReviewMarkdown(report, copy.reviewReport);
 }
 
+/** A submitted review as the Markdown its card shows (see core `submittedReviewMarkdown`). */
+export function submittedMarkdown(review: SubmittedReview, copy: Copy = defaultCopy): string {
+  return submittedReviewMarkdown(review, copy.reviewReport);
+}
+
+/** A submitted review's point in one line, for notifications and screen readers. */
+export function submittedPoint(review: SubmittedReview, copy: Copy = defaultCopy): string {
+  const counts = severityCounts(review.findings);
+  const line = REVIEW_SEVERITIES.map((s) => copy.reviewReport.count[s](counts[s])).join(", ");
+  return copy.reviewReport.point(line, review.summary);
+}
+
+/** The labels every review card takes. */
+function reviewLabels(copy: Copy): ReviewProps["labels"] {
+  const w = copy.reviewReport;
+  return {
+    severity: w.severity,
+    suggestion: w.suggestion,
+    evidence: w.evidence,
+    followUpPrompt: w.followUpPrompt,
+    noFindings: w.noFindings,
+    source: w.source,
+  };
+}
+
 /**
- * A structured review as a card. `agent` is who wrote it, for follow-ups that
+ * A review an agent submitted with `submit_review`, as a card: the verdict
+ * as a status, the summary, the counts, and the findings by severity, each
+ * with its place as a link into the pull request's changed files when the
+ * review is on one. `pending` is the call still running: the card holds
+ * still with what it has.
+ */
+export function SubmittedReviewCard({
+  turnId,
+  review,
+  pending = false,
+  copy = defaultCopy,
+}: {
+  turnId: string;
+  review?: SubmittedReview;
+  pending?: boolean;
+  copy?: Copy;
+}) {
+  const w = copy.reviewReport;
+  if (pending || !review) {
+    return (
+      <Review
+        title={w.title}
+        pending
+        pendingLabel={w.preparing}
+        {...(review?.summary ? { summary: review.summary } : {})}
+        counts={[]}
+        groups={[]}
+        labels={reviewLabels(copy)}
+      />
+    );
+  }
+  const counts = severityCounts(review.findings);
+  const pr = submittedPullRequest(review);
+  const groups: ReviewProps["groups"] = REVIEW_SEVERITIES.map((severity) => ({
+    id: severity,
+    label: w.group[severity],
+    tone: TONE[severity],
+    findings: review.findings
+      .filter((f) => f.severity === severity)
+      .map((f) => {
+        const place = findingPlace(f);
+        const url = pr && findingHref(pr, f);
+        return {
+          title: f.title,
+          body: f.body,
+          ...(f.suggestion ? { suggestion: f.suggestion } : {}),
+          ...(place ? { location: { label: place, ...(url ? { url } : {}) } } : {}),
+          ...(f.id
+            ? {
+                feedback: {
+                  up: { id: ActionId.feedback, payload: { turnId, target: "up", findingId: f.id } },
+                  down: {
+                    id: ActionId.feedback,
+                    payload: { turnId, target: "down", findingId: f.id },
+                  },
+                },
+              }
+            : {}),
+        };
+      }),
+  }));
+  const repo = review.repo ?? pr?.label.split("#")[0];
+  return (
+    <>
+      <Summary text={submittedPoint(review, copy)} />
+      <Review
+        title={w.title}
+        verdict={{ label: w.verdict[review.verdict], tone: VERDICT_TONE[review.verdict] }}
+        {...(review.head
+          ? {
+              commit: {
+                label: w.commit(review.head.slice(0, 7)),
+                ...(repo ? { url: `https://github.com/${repo}/commit/${review.head}` } : {}),
+              },
+            }
+          : {})}
+        {...(pr
+          ? {
+              pullRequest: { label: pr.label, url: review.url ?? pr.url },
+              openReview: {
+                label: copy.githubTabs.openReview,
+                action: { id: ActionId.openReview, payload: { turnId, target: pr.label } },
+              },
+            }
+          : {})}
+        summary={review.summary}
+        counts={REVIEW_SEVERITIES.map((s) => ({
+          id: s,
+          label: w.count[s](counts[s]),
+          count: counts[s],
+          tone: TONE[s],
+        }))}
+        groups={groups.filter((g) => g.findings.length > 0)}
+        labels={reviewLabels(copy)}
+        copyMarkdown={{
+          label: w.copyMarkdown,
+          done: w.copied,
+          text: submittedMarkdown(review, copy),
+        }}
+      />
+    </>
+  );
+}
+
+/**
+ * Legacy: a review answered as JSON (`readLegacyReview`), as a card. `agent` is who wrote it, for follow-ups that
  * tag it; leave `followUp` off where the host cannot put words in a composer,
  * and each finding shows its prompt as words to copy instead.
  */
@@ -99,7 +243,9 @@ export function ReviewCard({
           url,
           code,
           action,
-        }: ReviewProps["groups"][number]["findings"][number]["evidence"][number]["source"]) => ({
+        }: NonNullable<
+          ReviewProps["groups"][number]["findings"][number]["evidence"]
+        >[number]["source"]) => ({
           label,
           ...(url ? { url } : {}),
           ...(code ? { code } : {}),
@@ -185,8 +331,10 @@ export function ReviewCard({
 }
 
 /**
- * An agent's answer text: a review card when it is a structured review, the
- * summary on a still card while one arrives, and Markdown otherwise.
+ * An agent's answer text, drawn as Markdown. A stored answer in a legacy
+ * review format is swapped for its card (and the summary on a still card
+ * while one arrives); new runs submit reviews with `submit_review` and
+ * answer in prose.
  */
 export function AnswerText({
   turnId,
@@ -209,7 +357,7 @@ export function AnswerText({
   followUp?: boolean;
   copy?: Copy;
 }) {
-  const read = readReview(text, streaming);
+  const read = readLegacyReview(text, streaming);
   if (read.kind === "review") {
     return (
       <ReviewCard

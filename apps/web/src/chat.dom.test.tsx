@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
-import { reviewStreamingTurn, reviewTurn } from "@humagen/core/fixtures";
+import { sha256Hex } from "@humagen/core";
+import {
+  legacyReviewStreamingTurn,
+  legacyReviewTurn,
+  reviewToolPendingTurn,
+  reviewToolRefusedTurn,
+  reviewToolTurn,
+} from "@humagen/core/fixtures";
 import { SourceContext, WebSurface } from "@humagen/render-web";
 import { AgentMessage } from "@humagen/web";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -1341,9 +1348,9 @@ test("a skill typed with / keeps the attached file and waits for explicit Send",
   ]);
 });
 
-test("a structured review is a card, and Ask Follow-up puts @agent and its prompt in the box without sending", async () => {
+test("legacy: a stored review answer is a card, and Ask Follow-up puts @agent and its prompt in the box without sending", async () => {
   const ana = { id: "ana", display: "Ana", user: "ana" };
-  open({ ...answered(ana), agent: "helper", answer: reviewTurn.text }, "ana");
+  open({ ...answered(ana), agent: "helper", answer: legacyReviewTurn.text }, "ana");
   const card = await screen.findByRole("region", { name: defaultCopy.reviewReport.title });
   // Never the JSON it came as.
   assert.ok(!screen.queryByText(/"format"/));
@@ -1385,7 +1392,7 @@ test("a structured review is a card, and Ask Follow-up puts @agent and its promp
   assert.equal(posts(), before);
 });
 
-test("a review copies as Markdown from its card", async () => {
+test("legacy: a stored review answer copies as Markdown from its card", async () => {
   const ana = { id: "ana", display: "Ana", user: "ana" };
   const copied: string[] = [];
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -1394,7 +1401,7 @@ test("a review copies as Markdown from its card", async () => {
     value: { writeText: async (t: string) => void copied.push(t) },
   });
   try {
-    open({ ...answered(ana), agent: "helper", answer: reviewTurn.text }, "ana");
+    open({ ...answered(ana), agent: "helper", answer: legacyReviewTurn.text }, "ana");
     const card = await screen.findByRole("region", { name: defaultCopy.reviewReport.title });
     fireEvent.click(
       within(card).getByRole("button", { name: defaultCopy.reviewReport.copyMarkdown }),
@@ -1411,10 +1418,10 @@ test("a review copies as Markdown from its card", async () => {
   }
 });
 
-test("a review still arriving shows its summary on a still card; one that ends unparsed is its text", () => {
+test("legacy: a review answer still arriving shows its summary on a still card; one that ends unparsed is its text", () => {
   const { rerender } = render(
     <WebSurface>
-      <AgentMessage turn={reviewStreamingTurn} onAskAgent={() => {}} />
+      <AgentMessage turn={legacyReviewStreamingTurn} onAskAgent={() => {}} />
     </WebSurface>,
   );
   const card = screen.getByRole("region", { name: defaultCopy.reviewReport.title });
@@ -1422,7 +1429,7 @@ test("a review still arriving shows its summary on a still card; one that ends u
   assert.ok(within(card).getByText(/Adds horizontal scaling/));
   assert.ok(!within(card).queryByRole("button"));
   assert.ok(!screen.queryByText(/"summary"/));
-  const cut = { ...reviewTurn, text: reviewStreamingTurn.text };
+  const cut = { ...legacyReviewTurn, text: legacyReviewStreamingTurn.text };
   rerender(
     <WebSurface>
       <AgentMessage turn={cut} onAskAgent={() => {}} />
@@ -1433,10 +1440,10 @@ test("a review still arriving shows its summary on a still card; one that ends u
   cleanup();
 });
 
-test("a review where nobody may ask the agent shows each follow-up as words, with no button", () => {
+test("legacy: a review answer where nobody may ask the agent shows each follow-up as words, with no button", () => {
   render(
     <WebSurface>
-      <AgentMessage turn={reviewTurn} />
+      <AgentMessage turn={legacyReviewTurn} />
     </WebSurface>,
   );
   const card = screen.getByRole("region", { name: defaultCopy.reviewReport.title });
@@ -1466,7 +1473,7 @@ test("a review's pinned evidence opens the cited lines in place, read through th
   render(
     <SourceContext.Provider value={load}>
       <WebSurface>
-        <AgentMessage turn={reviewTurn} onAskAgent={() => {}} />
+        <AgentMessage turn={legacyReviewTurn} onAskAgent={() => {}} />
       </WebSurface>
     </SourceContext.Provider>,
   );
@@ -1614,4 +1621,102 @@ test("without skill suggestions turned on, the bar never asks for them", async (
     false,
   );
   assert.equal(screen.queryByText(defaultCopy.threads.skillsSuggested), null);
+});
+
+test("a submit_review call is drawn as the review card, keyed by its tool name", () => {
+  render(
+    <WebSurface>
+      <AgentMessage turn={reviewToolTurn} onAskAgent={() => {}} />
+    </WebSurface>,
+  );
+  try {
+    const card = screen.getByRole("region", { name: defaultCopy.reviewReport.title });
+    assert.ok(within(card).getByText(defaultCopy.reviewReport.verdict.request_changes));
+    const counts = within(card).getByRole("list", { name: defaultCopy.reviewReport.severity });
+    assert.deepEqual(
+      within(counts)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+      ["1 error", "1 warning", "1 info"],
+    );
+    assert.ok(within(card).getByRole("region", { name: "Errors" }));
+    assert.ok(within(card).getByText(/a second replica can take the lease/));
+    assert.ok(within(card).getByText(/Make the gap a spec field/));
+    // The place opens the line in the pull request's changed files.
+    const place = within(card).getByRole("link", { name: /internal\/app\/slack\.go:298/ });
+    assert.equal(
+      place.getAttribute("href"),
+      `https://github.com/urmzd/humagen/pull/212/files#diff-${sha256Hex("internal/app/slack.go")}R298`,
+    );
+    assert.equal(
+      within(card).getByRole("link", { name: "urmzd/humagen#212" }).getAttribute("href"),
+      "https://github.com/urmzd/humagen/pull/212#pullrequestreview-4100",
+    );
+    // The agent's answer is prose, drawn as words beside the card.
+    assert.ok(screen.getByText(/requested one fix before it merges/));
+    // The other step stays an ordinary step row.
+    assert.equal(screen.getAllByTestId("step-group").length, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("a refused submit_review is an ordinary failed step, and only the accepted call is a card", () => {
+  render(
+    <WebSurface>
+      <AgentMessage turn={reviewToolRefusedTurn} />
+    </WebSurface>,
+  );
+  try {
+    assert.equal(screen.getAllByRole("region", { name: defaultCopy.reviewReport.title }).length, 1);
+    assert.equal(screen.getAllByTestId("step-group").length, 1);
+    assert.ok(!screen.queryByText(defaultCopy.reviewReport.verdict.approve));
+    assert.ok(screen.getByText(defaultCopy.reviewReport.verdict.request_changes));
+  } finally {
+    cleanup();
+  }
+});
+
+test("a submit_review still running is a still card with what it has", () => {
+  render(
+    <WebSurface>
+      <AgentMessage turn={reviewToolPendingTurn} />
+    </WebSurface>,
+  );
+  try {
+    const card = screen.getByRole("region", { name: defaultCopy.reviewReport.title });
+    assert.ok(within(card).getByText(defaultCopy.reviewReport.preparing));
+    assert.ok(within(card).getByText(/Adds horizontal scaling/));
+    assert.ok(!within(card).queryByRole("button"));
+    assert.ok(!within(card).queryByText(defaultCopy.reviewReport.verdict.request_changes));
+  } finally {
+    cleanup();
+  }
+});
+
+test("a submitted review copies as the Markdown its card shows", async () => {
+  const copied: string[] = [];
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (t: string) => void copied.push(t) },
+  });
+  render(
+    <WebSurface>
+      <AgentMessage turn={reviewToolTurn} />
+    </WebSurface>,
+  );
+  try {
+    const card = screen.getByRole("region", { name: defaultCopy.reviewReport.title });
+    fireEvent.click(
+      within(card).getByRole("button", { name: defaultCopy.reviewReport.copyMarkdown }),
+    );
+    await waitFor(() => assert.equal(copied.length, 1));
+    assert.match(copied[0] ?? "", /^\*\*Changes requested\*\* 🔴 \*\*1 error\*\*/);
+    assert.match(copied[0] ?? "", /### 🔴 Lease is released before the socket closes/);
+  } finally {
+    cleanup();
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else delete (navigator as { clipboard?: unknown }).clipboard;
+  }
 });

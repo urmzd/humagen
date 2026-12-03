@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { reviewReportJSON } from "./fixtures";
 import {
+  legacyReviewReportJSON,
+  reviewToolPendingTurn,
+  reviewToolRefusedTurn,
+  reviewToolTurn,
+  submitReviewArgs,
+} from "./fixtures";
+import {
+  asSubmittedReview,
+  findingHref,
   REVIEW_FORMAT,
-  readReview,
+  readLegacyReview,
+  reviewCall,
   reviewCommit,
   reviewCounts,
   reviewFollowUp,
@@ -10,7 +19,12 @@ import {
   reviewMarkdown,
   reviewPullRequest,
   reviewSource,
+  sha256Hex,
+  submittedPullRequest,
+  submittedReviewMarkdown,
+  submittedReviews,
 } from "./review";
+import type { Task } from "./types";
 
 const SHA = "316c56f81540c3eaca02184173df322a48aebdd9";
 
@@ -26,9 +40,9 @@ describe("reviewJSON", () => {
   });
 });
 
-describe("readReview", () => {
+describe("readLegacyReview", () => {
   it("reads an unfenced report", () => {
-    const read = readReview(reviewReportJSON);
+    const read = readLegacyReview(legacyReviewReportJSON);
     expect(read.kind).toBe("review");
     if (read.kind !== "review") return;
     expect(read.report.findings.map((f) => f.severity)).toEqual(["error", "warning", "info"]);
@@ -36,11 +50,11 @@ describe("readReview", () => {
   });
 
   it("reads a fenced report", () => {
-    expect(readReview(`\`\`\`json\n${reviewReportJSON}\n\`\`\``).kind).toBe("review");
+    expect(readLegacyReview(`\`\`\`json\n${legacyReviewReportJSON}\n\`\`\``).kind).toBe("review");
   });
 
   it("reads a report with no findings, comments or related links", () => {
-    const read = readReview(JSON.stringify({ format: REVIEW_FORMAT, summary: "Docs only." }));
+    const read = readLegacyReview(JSON.stringify({ format: REVIEW_FORMAT, summary: "Docs only." }));
     expect(read).toEqual({
       kind: "review",
       report: {
@@ -60,7 +74,7 @@ describe("readReview", () => {
     { name: "no summary", text: JSON.stringify({ format: REVIEW_FORMAT, summary: " " }) },
     {
       name: "invalid severity",
-      text: reviewReportJSON.replace('"severity": "error"', '"severity": "critical"'),
+      text: legacyReviewReportJSON.replace('"severity": "error"', '"severity": "critical"'),
     },
     {
       name: "a finding without evidence",
@@ -70,38 +84,40 @@ describe("readReview", () => {
         findings: [{ severity: "info", title: "t", suggestion: "s", prompt: "p", evidence: [] }],
       }),
     },
-    { name: "cut off", text: reviewReportJSON.slice(0, 200) },
+    { name: "cut off", text: legacyReviewReportJSON.slice(0, 200) },
   ])("is text once ended: $name", ({ text }) => {
-    expect(readReview(text).kind).toBe("text");
+    expect(readLegacyReview(text).kind).toBe("text");
   });
 
   it("holds a review back while it streams, with its summary once whole", () => {
-    expect(readReview("{", true)).toEqual({ kind: "partial" });
-    expect(readReview('{"form', true)).toEqual({ kind: "partial" });
-    expect(readReview('```json\n{\n  "format": "humagen.gi', true)).toEqual({ kind: "partial" });
+    expect(readLegacyReview("{", true)).toEqual({ kind: "partial" });
+    expect(readLegacyReview('{"form', true)).toEqual({ kind: "partial" });
+    expect(readLegacyReview('```json\n{\n  "format": "humagen.gi', true)).toEqual({
+      kind: "partial",
+    });
     const head = `{"format":"${REVIEW_FORMAT}","summary":"Adds a \\"lease\\" loop`;
-    expect(readReview(head, true)).toEqual({ kind: "partial" });
-    expect(readReview(`${head}.", "comm`, true)).toEqual({
+    expect(readLegacyReview(head, true)).toEqual({ kind: "partial" });
+    expect(readLegacyReview(`${head}.", "comm`, true)).toEqual({
       kind: "partial",
       summary: 'Adds a "lease" loop.',
     });
   });
 
   it("lets other answers stream as text", () => {
-    expect(readReview('{"answer": 4', true).kind).toBe("text");
-    expect(readReview("Looking at the diff", true).kind).toBe("text");
-    expect(readReview("```go\nfunc main() {}", true).kind).toBe("text");
+    expect(readLegacyReview('{"answer": 4', true).kind).toBe("text");
+    expect(readLegacyReview("Looking at the diff", true).kind).toBe("text");
+    expect(readLegacyReview("```go\nfunc main() {}", true).kind).toBe("text");
   });
 
   it("holds an invalid report that names the format until it ends, then shows it as text", () => {
-    const invalid = reviewReportJSON.replace('"severity": "info"', '"severity": "nit"');
-    expect(readReview(invalid, true).kind).toBe("partial");
-    expect(readReview(invalid, false).kind).toBe("text");
+    const invalid = legacyReviewReportJSON.replace('"severity": "info"', '"severity": "nit"');
+    expect(readLegacyReview(invalid, true).kind).toBe("partial");
+    expect(readLegacyReview(invalid, false).kind).toBe("text");
   });
 });
 
 describe("derived from the report", () => {
-  const read = readReview(reviewReportJSON);
+  const read = readLegacyReview(legacyReviewReportJSON);
   if (read.kind !== "review") throw new Error("fixture is not a review");
   const report = read.report;
 
@@ -214,13 +230,13 @@ it("reads v2 provenance and preserves a pinned commit, location and empty replac
       },
     ],
   });
-  const result = readReview(text);
+  const result = readLegacyReview(text);
   expect(result.kind).toBe("review");
   if (result.kind !== "review") return;
   expect(result.report.scope?.commit).toBe("a".repeat(40));
   expect(result.report.findings[0]?.change).toBe("");
   expect(result.report.findings[0]?.evidence[0]?.session).toBe("s_child");
-  expect(readReview(text.replace("a".repeat(40), "main")).kind).toBe("text");
+  expect(readLegacyReview(text.replace("a".repeat(40), "main")).kind).toBe("text");
 });
 
 it("keeps who found a finding, and drops a name the server would refuse", () => {
@@ -243,7 +259,7 @@ it("keeps who found a finding, and drops a name the server would refuse", () => 
         },
       ],
     });
-  const read = readReview(report("security-reviewer#a"));
+  const read = readLegacyReview(report("security-reviewer#a"));
   expect(read.kind).toBe("review");
   if (read.kind !== "review") return;
   expect(read.report.findings[0]?.found_by).toBe("security-reviewer#a");
@@ -266,8 +282,106 @@ it("keeps who found a finding, and drops a name the server would refuse", () => 
   expect(reviewMarkdown(read.report, words)).toContain(
     "Token logged<br>Found by security-reviewer#a",
   );
-  const odd = readReview(report("@everyone"));
+  const odd = readLegacyReview(report("@everyone"));
   expect(odd.kind).toBe("review");
   if (odd.kind !== "review") return;
   expect(odd.report.findings[0]?.found_by).toBeUndefined();
+});
+
+describe("submit_review", () => {
+  const words = {
+    verdict: { approve: "Approved", comment: "Commented", request_changes: "Changes requested" },
+    count: {
+      error: (n: number) => `${n} error${n === 1 ? "" : "s"}`,
+      warning: (n: number) => `${n} warning${n === 1 ? "" : "s"}`,
+      info: (n: number) => `${n} info`,
+    },
+    summary: "Summary",
+    findings: "Findings",
+    suggestion: "Suggestion",
+    noFindings: "No findings.",
+  };
+
+  it("reads the tool's arguments, and refuses a finding without a body", () => {
+    const review = asSubmittedReview(submitReviewArgs);
+    expect(review?.verdict).toBe("request_changes");
+    expect(review?.findings.map((f) => f.severity)).toEqual(["error", "warning", "info"]);
+    expect(review?.findings[0]).toMatchObject({ path: "internal/app/slack.go", line: 298 });
+    expect(asSubmittedReview({ ...submitReviewArgs, verdict: "lgtm" })).toBeUndefined();
+    expect(
+      asSubmittedReview({ ...submitReviewArgs, findings: [{ severity: "error", title: "x" }] }),
+    ).toBeUndefined();
+  });
+
+  it("reads the run record's review, with its pull request and finding ids", () => {
+    const review = asSubmittedReview({
+      head: "316c56f",
+      repo: "urmzd/humagen",
+      number: 212,
+      verdict: "comment",
+      summary: "Fine.",
+      findings: [{ id: "f1", severity: "info", title: "Note", body: "Why." }],
+      digest: "d",
+      at: "2026-12-02T00:00:00Z",
+    });
+    expect(review).toMatchObject({ repo: "urmzd/humagen", number: 212, head: "316c56f" });
+    expect(review?.findings[0]?.id).toBe("f1");
+    expect(review && submittedPullRequest(review)?.label).toBe("urmzd/humagen#212");
+  });
+
+  it("is a card once accepted, pending while it runs, and an ordinary step when refused", () => {
+    const step = (tasks: Task[], i: number): Task => {
+      const t = tasks[i];
+      if (!t) throw new Error(`no step ${i}`);
+      return t;
+    };
+    expect(reviewCall(step(reviewToolTurn.tasks, 0))).toBeUndefined();
+    const call = reviewCall(step(reviewToolTurn.tasks, 1));
+    expect(call?.state).toBe("submitted");
+    expect(call?.review?.url).toBe(
+      "https://github.com/urmzd/humagen/pull/212#pullrequestreview-4100",
+    );
+    expect(reviewCall(step(reviewToolPendingTurn.tasks, 1))?.state).toBe("pending");
+    expect(reviewCall(step(reviewToolRefusedTurn.tasks, 0))).toBeUndefined();
+    expect(submittedReviews(reviewToolRefusedTurn.tasks)).toHaveLength(1);
+  });
+
+  it("is recorded but not posted when the host answers an empty address", () => {
+    const submit = reviewToolTurn.tasks[1];
+    if (!submit) throw new Error("no submit_review step");
+    const call = reviewCall({ ...submit, output: '{"review_url":"","id":0}' });
+    expect(call?.state).toBe("submitted");
+    expect(call?.review?.url).toBeUndefined();
+    expect(call?.review && submittedPullRequest(call.review)).toBeUndefined();
+  });
+
+  it("links a finding to its line in the pull request's files", () => {
+    expect(sha256Hex("abc")).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+    expect(sha256Hex("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    const pull = { url: "https://github.com/urmzd/humagen/pull/212" };
+    expect(findingHref(pull, { path: "abc", line: 3 })).toBe(
+      `${pull.url}/files#diff-${sha256Hex("abc")}R3`,
+    );
+    expect(findingHref(pull, { path: "abc", line: 3, side: "LEFT" })).toMatch(/L3$/);
+    expect(findingHref(pull, {})).toBeUndefined();
+  });
+
+  it("copies as the Markdown its card shows", () => {
+    const review = asSubmittedReview(submitReviewArgs);
+    if (!review) throw new Error("no review");
+    const md = submittedReviewMarkdown(
+      { ...review, url: "https://github.com/urmzd/humagen/pull/212#pullrequestreview-1" },
+      words,
+    );
+    expect(md).toMatch(/^\*\*Changes requested\*\* 🔴 \*\*1 error\*\*/);
+    expect(md).toContain("### 🔴 Lease is released before the socket closes");
+    expect(md).toContain(
+      `[\`internal/app/slack.go:298\`](https://github.com/urmzd/humagen/pull/212/files#diff-${sha256Hex("internal/app/slack.go")}R298)`,
+    );
+    expect(md).toContain("**Suggestion:** Make the gap a spec field");
+    expect(md.indexOf("Lease is released")).toBeLessThan(md.indexOf("Refresh gap"));
+    expect(submittedReviewMarkdown({ ...review, findings: [] }, words)).toContain("No findings.");
+  });
 });

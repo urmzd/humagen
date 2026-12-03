@@ -828,6 +828,11 @@ class Serializer {
     const link = (label: string, url?: string) =>
       url ? `[${label.replace(/[[\]]/g, "")}](${url})` : label;
     const where = [
+      ...(p.verdict
+        ? [
+            `${TONE_PREFIX[p.verdict.tone] ? `${TONE_PREFIX[p.verdict.tone]} ` : ""}**${p.verdict.label}**`,
+          ]
+        : []),
       ...(p.pullRequest ? [link(p.pullRequest.label, p.pullRequest.url)] : []),
       ...(p.commit ? [link(p.commit.label, p.commit.url)] : []),
     ];
@@ -852,20 +857,28 @@ class Serializer {
       this.blocks.push({ type: "divider" });
       for (const f of g.findings) {
         const prefix = TONE_PREFIX[g.tone];
+        // A submitted finding says what is wrong (its body), then what to do;
+        // a legacy one leads with what to do.
+        const words =
+          f.body !== undefined
+            ? [f.body.trim(), f.suggestion ? `**${p.labels.suggestion}:** ${f.suggestion}` : ""]
+            : [f.suggestion ?? ""];
         this.text({
-          text: `${prefix ? `${prefix} ` : ""}**${f.title}**${f.foundBy ? `\n_${f.foundBy}_` : ""}\n${f.suggestion}`,
+          text: [
+            `${prefix ? `${prefix} ` : ""}**${f.title}**${f.foundBy ? `\n_${f.foundBy}_` : ""}`,
+            ...words.filter(Boolean),
+          ].join("\n"),
         });
         if (f.location) this.context({ items: [link(f.location.label, f.location.url)] });
         if (f.feedback) this.feedback(f.feedback);
-        this.context({
-          items: [
-            ...f.evidence.map(
-              (e) =>
-                `${e.observation} (${e.source.url ? link(e.source.label, e.source.url) : `\`${e.source.label}\``})`,
-            ),
-            `${p.labels.followUpPrompt}: \`${f.prompt.replace(/`/g, "'")}\``,
-          ],
-        });
+        const notes = [
+          ...(f.evidence ?? []).map(
+            (e) =>
+              `${e.observation} (${e.source.url ? link(e.source.label, e.source.url) : `\`${e.source.label}\``})`,
+          ),
+          ...(f.prompt ? [`${p.labels.followUpPrompt}: \`${f.prompt.replace(/`/g, "'")}\``] : []),
+        ];
+        if (notes.length) this.context({ items: notes });
       }
     }
     if (p.comments?.items.length) {

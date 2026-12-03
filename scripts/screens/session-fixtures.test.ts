@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AgentSession } from "../../packages/client/src/generated/types.ts";
-import { readReview } from "../../packages/core/src/review.ts";
+import { readLegacyReview } from "../../packages/core/src/review.ts";
 import { fixtureResponse } from "./native.ts";
 import {
   assertProjectedReview,
@@ -30,7 +30,7 @@ test("the model fixture reads the pinned context before returning review v2", ()
     ],
   });
   assert.equal(review.finish, "stop");
-  const parsed = readReview("content" in review.delta ? (review.delta.content ?? "") : "");
+  const parsed = readLegacyReview("content" in review.delta ? (review.delta.content ?? "") : "");
   assert.equal(parsed.kind, "review");
   if (parsed.kind !== "review") return;
   assert.equal(parsed.report.format, "humagen.review.v2");

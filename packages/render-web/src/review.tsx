@@ -12,6 +12,7 @@ import {
   ChevronRightIcon,
   CopyIcon,
   ExternalLinkIcon,
+  FileIcon,
   InfoIcon,
   ListChecksIcon,
 } from "./icons";
@@ -51,6 +52,32 @@ function Words({ text }: { text: string }) {
     </ReactMarkdown>
   );
 }
+
+/** A finding's body: paragraphs, lists and code as the model wrote them, still nothing that links or embeds. */
+function BodyWords({ text }: { text: string }) {
+  return (
+    <ReactMarkdown
+      components={{
+        pre: ({ children }) => (
+          <pre className="overflow-x-auto rounded-aui bg-aui-code p-3 text-aui-xs">{children}</pre>
+        ),
+      }}
+      allowedElements={["p", "strong", "em", "code", "del", "ul", "ol", "li", "pre", "blockquote"]}
+      unwrapDisallowed
+    >
+      {text}
+    </ReactMarkdown>
+  );
+}
+
+/** A state, filled so it reads before the words around it: the same Pill the console draws. */
+const tonePill: Record<Tone, string> = {
+  ok: "text-aui-ok bg-[color-mix(in_oklab,var(--aui-ok)_14%,transparent)]",
+  warn: "text-aui-warn bg-[color-mix(in_oklab,var(--aui-warn)_14%,transparent)]",
+  bad: "text-aui-bad bg-[color-mix(in_oklab,var(--aui-bad)_14%,transparent)]",
+  info: "text-aui-info bg-[color-mix(in_oklab,var(--aui-info)_14%,transparent)]",
+  neutral: "text-aui-muted bg-aui-hover",
+};
 
 const link =
   "inline-flex min-h-6 pointer-coarse:min-h-11 items-center rounded-aui-sm underline decoration-aui-border underline-offset-2 hover:text-aui-fg hover:decoration-current focus-visible:outline-2 focus-visible:outline-aui-accent";
@@ -92,7 +119,7 @@ function CopyMarkdown({ label, done, text }: { label: string; done: string; text
 }
 
 type Finding = PrimitiveProps["Review"]["groups"][number]["findings"][number];
-type Evidence = Finding["evidence"][number];
+type Evidence = NonNullable<Finding["evidence"]>[number];
 type CodeRef = NonNullable<Evidence["source"]["code"]>;
 
 /** Lines of a file at a commit, as the host reads them: numbered from `first`. */
@@ -303,11 +330,31 @@ function FindingItem({
         <p className="pl-[1.375rem] text-aui-muted text-aui-xs">{finding.foundBy}</p>
       )}
       <div className="flex min-w-0 flex-col gap-2 pl-[1.375rem] text-aui-sm">
-        <p className="max-w-[72ch] break-words text-aui-fg/90 leading-relaxed [&_code]:font-aui-mono [&_code]:text-[max(0.85em,var(--text-aui-2xs))]">
-          <span className="sr-only">{labels.suggestion}: </span>
-          <Words text={finding.suggestion} />
-        </p>
-        {finding.location &&
+        {finding.body !== undefined && finding.location && <Place location={finding.location} />}
+        {finding.body !== undefined ? (
+          <>
+            {finding.body.trim() && (
+              <div className="flex max-w-[72ch] flex-col gap-2 break-words text-aui-fg/90 leading-relaxed [&_code]:font-aui-mono [&_code]:text-[max(0.85em,var(--text-aui-2xs))] [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
+                <BodyWords text={finding.body} />
+              </div>
+            )}
+            {finding.suggestion && (
+              <p className="max-w-[72ch] break-words text-aui-fg/90 leading-relaxed [&_code]:font-aui-mono [&_code]:text-[max(0.85em,var(--text-aui-2xs))]">
+                <span className="font-medium text-aui-fg">{labels.suggestion}: </span>
+                <Words text={finding.suggestion} />
+              </p>
+            )}
+          </>
+        ) : (
+          finding.suggestion && (
+            <p className="max-w-[72ch] break-words text-aui-fg/90 leading-relaxed [&_code]:font-aui-mono [&_code]:text-[max(0.85em,var(--text-aui-2xs))]">
+              <span className="sr-only">{labels.suggestion}: </span>
+              <Words text={finding.suggestion} />
+            </p>
+          )
+        )}
+        {finding.body === undefined &&
+          finding.location &&
           (finding.location.url ? (
             <a href={finding.location.url} target="_blank" rel="noreferrer" className={link}>
               {finding.location.label}
@@ -320,18 +367,20 @@ function FindingItem({
             <code>{finding.change}</code>
           </pre>
         )}
-        <ul aria-label={labels.evidence} className="flex min-w-0 flex-col gap-1.5">
-          {finding.evidence.map((e, i) => (
-            <li
-              // Evidence has no id of its own; its place in the list is stable.
-              // biome-ignore lint/suspicious/noArrayIndexKey: see above
-              key={i}
-              className="flex min-w-0 flex-col gap-1.5 border-aui-border border-l-2 pl-2.5 text-aui-xs text-aui-muted [&_code]:font-aui-mono"
-            >
-              <EvidenceItem evidence={e} labels={labels} />
-            </li>
-          ))}
-        </ul>
+        {!!finding.evidence?.length && (
+          <ul aria-label={labels.evidence} className="flex min-w-0 flex-col gap-1.5">
+            {finding.evidence.map((e, i) => (
+              <li
+                // Evidence has no id of its own; its place in the list is stable.
+                // biome-ignore lint/suspicious/noArrayIndexKey: see above
+                key={i}
+                className="flex min-w-0 flex-col gap-1.5 border-aui-border border-l-2 pl-2.5 text-aui-xs text-aui-muted [&_code]:font-aui-mono"
+              >
+                <EvidenceItem evidence={e} labels={labels} />
+              </li>
+            ))}
+          </ul>
+        )}
         {finding.feedback && <Feedback {...finding.feedback} />}
         {finding.followUp ? (
           <div className="flex">
@@ -344,12 +393,46 @@ function FindingItem({
             </DenseContext.Provider>
           </div>
         ) : (
-          <p className="text-aui-2xs text-aui-muted">
-            {labels.followUpPrompt}: <code className="font-aui-mono">{finding.prompt}</code>
-          </p>
+          finding.prompt && (
+            <p className="text-aui-2xs text-aui-muted">
+              {labels.followUpPrompt}: <code className="font-aui-mono">{finding.prompt}</code>
+            </p>
+          )
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * Where a finding is, as a reference: a file mark and `path:line`, opening
+ * the line in the pull request's changed files when the review has one.
+ */
+function Place({ location }: { location: NonNullable<Finding["location"]> }) {
+  const body = (
+    <>
+      <FileIcon size={12} className="shrink-0 text-aui-muted" />
+      <span className="min-w-0 truncate">{location.label}</span>
+    </>
+  );
+  const chip =
+    "inline-flex min-h-6 pointer-coarse:min-h-11 min-w-0 max-w-full items-center gap-1.5 self-start rounded-aui-sm border border-aui-border px-1.5 font-aui-mono text-aui-2xs text-aui-fg";
+  return location.url ? (
+    <a
+      href={location.url}
+      target="_blank"
+      rel="noreferrer"
+      title={location.url}
+      data-slot="review-place"
+      className={`${chip} hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent`}
+    >
+      {body}
+      <ExternalLinkIcon size={11} className="shrink-0 text-aui-muted" />
+    </a>
+  ) : (
+    <span data-slot="review-place" className={chip}>
+      {body}
+    </span>
   );
 }
 
@@ -372,6 +455,14 @@ export function Review(p: PrimitiveProps["Review"]) {
         <h3 id={titleId} className="font-semibold text-aui-fg text-aui-sm">
           {p.title}
         </h3>
+        {p.verdict && (
+          <span
+            data-slot="review-verdict"
+            className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 font-medium text-aui-2xs ${tonePill[p.verdict.tone]}`}
+          >
+            {p.verdict.label}
+          </span>
+        )}
         {p.openReview && <Button {...p.openReview} />}
         {p.pullRequest && (
           <a

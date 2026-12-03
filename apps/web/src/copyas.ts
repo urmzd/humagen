@@ -7,7 +7,14 @@
  * Adding a format is one entry here. No React in this file.
  */
 import { defaultCopy } from "@humagen/components/copy";
-import { readReview, reviewMarkdown } from "@humagen/core/review";
+import {
+  asSubmittedReview,
+  readLegacyReview,
+  reviewMarkdown,
+  SUBMIT_REVIEW,
+  type SubmittedReview,
+  submittedReviewMarkdown,
+} from "@humagen/core/review";
 import type { Run } from "./adapter.ts";
 import type { Span } from "./api.ts";
 import { cause, elapsed, took, usd } from "./format.ts";
@@ -303,13 +310,17 @@ export function formats(item: Item): Format[] {
     case "answer": {
       const { run } = item;
       const answer = (run.answer ?? "").trim();
-      // A structured review copies as the Markdown its card shows, not as its JSON.
-      const review = readReview(answer);
+      // Legacy: an answer that is a review in an old format copies as the
+      // Markdown its card shows, not as its JSON.
+      const legacy = readLegacyReview(answer);
       const markdown =
-        review.kind === "review"
-          ? reviewMarkdown(review.report, defaultCopy.reviewReport)
+        legacy.kind === "review"
+          ? reviewMarkdown(legacy.report, defaultCopy.reviewReport)
           : `${answer}\n`;
+      // The review the run submitted, from its record, as its card shows it.
+      const review = run.review ? asSubmittedReview(run.review) : undefined;
       return [
+        ...(review ? [reviewFormat(review)] : []),
         ...(answer
           ? [
               md("markdown", "Markdown", () => markdown),
@@ -332,11 +343,32 @@ export function formats(item: Item): Format[] {
             : "Its name and arguments.",
         ),
         ...(has ? [txt("result", "The result", () => `${toolResultText(t)}\n`)] : []),
+        ...(submitted(t) ? [reviewFormat(submitted(t) as SubmittedReview)] : []),
         md("both", "Call and result", () => toolMarkdown(t), "As Markdown."),
         ...(t.args !== undefined ? [js("args", "Arguments as JSON", () => t.args)] : []),
         js("json", "JSON", () => t, "The call as the console holds it."),
       ];
     }
+  }
+}
+
+/** A review as the Markdown its card shows. */
+function reviewFormat(review: SubmittedReview): Format {
+  return md("review", "The review", () =>
+    submittedReviewMarkdown(review, defaultCopy.reviewReport),
+  );
+}
+
+/** The review a `submit_review` call submitted, with the posted review's address, if it was accepted. */
+function submitted(t: ToolCall): SubmittedReview | undefined {
+  if (t.name !== SUBMIT_REVIEW || t.error) return undefined;
+  const review = asSubmittedReview(t.args);
+  if (!review) return undefined;
+  try {
+    const url = (JSON.parse(t.result ?? "") as { review_url?: unknown }).review_url;
+    return typeof url === "string" && url ? { ...review, url } : review;
+  } catch {
+    return review;
   }
 }
 

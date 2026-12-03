@@ -1,18 +1,331 @@
-/**
- * The structured review an agent answers with (`humagen.github.review.v1`),
- * read from its answer text. The contract and its checks mirror
- * internal/presentation/github/review.go, which turns the same answer into a
- * GitHub comment: a report the formatter would reject is shown as text here.
- */
+// No imports: the console's plain node tests and the screens scripts read
+// this file directly, and neither can follow the package's extensionless paths.
 
-/** The format id, the first key of a review report. */
-export const REVIEW_FORMAT = "humagen.github.review.v1";
-export const REVIEW_FORMAT_V2 = "humagen.review.v2";
+/** The part of a step (core `Task`) a review call is read from. */
+interface ToolStep {
+  tool?: string;
+  input?: string;
+  output?: string;
+  status: string;
+}
+
+/**
+ * Reviews. An agent submits a review with the `submit_review` tool: its
+ * arguments are the review, and the host keeps what it accepted on the run
+ * record (`Run.review`). Surfaces draw the call as a card, read by tool name.
+ *
+ * Before the tool, an agent answered with the review as JSON in its final
+ * answer. Stored runs keep those answers, so they are still read, only
+ * through `readLegacyReview` and the section below it.
+ */
 
 export type ReviewSeverity = "error" | "warning" | "info";
 
 /** Severities in the order a review is read: what blocks first. */
 export const REVIEW_SEVERITIES: readonly ReviewSeverity[] = ["error", "warning", "info"];
+
+/** The tool an agent submits a review with. */
+export const SUBMIT_REVIEW = "submit_review";
+
+export type ReviewVerdict = "approve" | "comment" | "request_changes";
+
+export const REVIEW_VERDICTS: readonly ReviewVerdict[] = ["approve", "comment", "request_changes"];
+
+/** One finding of a submitted review. `body` says what is wrong and why; `suggestion` what to do. */
+export interface SubmittedFinding {
+  /** The host's id (`f1` and on), on a review read from the run record. */
+  id?: string;
+  severity: ReviewSeverity;
+  title: string;
+  body: string;
+  path?: string;
+  line?: number;
+  side?: "LEFT" | "RIGHT";
+  suggestion?: string;
+}
+
+/**
+ * A review as `submit_review` takes it, with what the host adds once it
+ * accepts it: the pull request, the reviewed commit and the posted review's
+ * address. `Run.review` has this shape.
+ */
+export interface SubmittedReview {
+  verdict: ReviewVerdict;
+  summary: string;
+  findings: SubmittedFinding[];
+  /** The pull request's repository, `owner/name`. */
+  repo?: string;
+  number?: number;
+  /** The reviewed commit. */
+  head?: string;
+  /** GitHub's address of the posted review. Absent when it was recorded but not posted. */
+  url?: string;
+}
+
+const MAX_FINDINGS = 200;
+
+/**
+ * A submitted review from the tool's arguments or the run record, or
+ * undefined when `value` is not one. A finding without a severity, a title
+ * or a body leaves the whole review unread, so nothing is half shown.
+ */
+export function asSubmittedReview(value: unknown): SubmittedReview | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const r = value as Record<string, unknown>;
+  if (!REVIEW_VERDICTS.includes(r.verdict as ReviewVerdict) || !filled(r.summary)) return undefined;
+  if (r.findings !== undefined && r.findings !== null && !Array.isArray(r.findings))
+    return undefined;
+  const findings: SubmittedFinding[] = [];
+  for (const f of ((r.findings ?? []) as unknown[]).slice(0, MAX_FINDINGS)) {
+    if (typeof f !== "object" || f === null) return undefined;
+    const x = f as Record<string, unknown>;
+    if (!REVIEW_SEVERITIES.includes(x.severity as ReviewSeverity)) return undefined;
+    if (!filled(x.title) || typeof x.body !== "string") return undefined;
+    const line = Number.isInteger(x.line) && Number(x.line) > 0 ? Number(x.line) : undefined;
+    findings.push({
+      ...(filled(x.id) ? { id: x.id } : {}),
+      severity: x.severity as ReviewSeverity,
+      title: x.title,
+      body: x.body,
+      ...(filled(x.path) ? { path: x.path } : {}),
+      ...(line ? { line } : {}),
+      ...(x.side === "LEFT" || x.side === "RIGHT" ? { side: x.side } : {}),
+      ...(filled(x.suggestion) ? { suggestion: x.suggestion } : {}),
+    });
+  }
+  const number = Number.isInteger(r.number) && Number(r.number) > 0 ? Number(r.number) : undefined;
+  return {
+    verdict: r.verdict as ReviewVerdict,
+    summary: r.summary,
+    findings,
+    ...(filled(r.repo) && /^[^/\s]+\/[^/\s]+$/.test(r.repo) ? { repo: r.repo } : {}),
+    ...(number ? { number } : {}),
+    ...(filled(r.head) ? { head: r.head } : {}),
+    ...(filled(r.url) && safeUrl(r.url) ? { url: r.url } : {}),
+  };
+}
+
+/**
+ * What a `submit_review` call shows. `pending` while the model writes or the
+ * host checks it, with the review once its arguments are whole; `submitted`
+ * once the host accepted it. A call the host refused, or one whose arguments
+ * cannot be read, is not a review card: it stays an ordinary tool row.
+ */
+export type ReviewCall =
+  | { state: "pending"; review?: SubmittedReview }
+  | { state: "submitted"; review: SubmittedReview };
+
+export function reviewCall(task: ToolStep): ReviewCall | undefined {
+  if (task.tool !== SUBMIT_REVIEW) return undefined;
+  // Refused, denied, or failed as `toolFailed` (timeline.ts) reads a result.
+  if (task.status === "error" || task.status === "denied") return undefined;
+  if (task.status === "complete" && /^action failed:/i.test(task.output ?? "")) return undefined;
+  let args: unknown;
+  try {
+    args = JSON.parse(task.input ?? "");
+  } catch {
+    args = undefined;
+  }
+  const review = asSubmittedReview(args);
+  if (task.status !== "complete") return { state: "pending", ...(review ? { review } : {}) };
+  if (!review) return undefined;
+  // The host answers {"review_url": ..., "id": ...}; an empty address means
+  // the review was recorded but not posted (a conversation with no pull request).
+  let posted: string | undefined;
+  try {
+    const out = JSON.parse(task.output ?? "") as { review_url?: unknown };
+    if (filled(out.review_url) && safeUrl(out.review_url)) posted = out.review_url;
+  } catch {
+    // A result that is not the host's JSON leaves the review unposted.
+  }
+  return { state: "submitted", review: posted ? { ...review, url: posted } : review };
+}
+
+/** The accepted reviews a turn's steps submitted, in order. */
+export function submittedReviews(tasks: readonly ToolStep[]): SubmittedReview[] {
+  return tasks.flatMap((t) => {
+    const call = reviewCall(t);
+    return call?.state === "submitted" ? [call.review] : [];
+  });
+}
+
+/**
+ * The pull request a submitted review is on: from its repository and
+ * number, else from the posted review's address. A review recorded with no
+ * pull request has none, and its files are not linked.
+ */
+export function submittedPullRequest(
+  review: Pick<SubmittedReview, "repo" | "number" | "url">,
+): { label: string; url: string } | undefined {
+  if (review.repo && review.number) {
+    return {
+      label: `${review.repo}#${review.number}`,
+      url: `https://github.com/${review.repo}/pull/${review.number}`,
+    };
+  }
+  const u = review.url ? safeUrl(review.url) : null;
+  const m = u?.hostname === "github.com" ? PULL.exec(u.pathname) : null;
+  return m
+    ? {
+        label: `${m[1]}/${m[2]}#${m[3]}`,
+        url: `https://github.com/${m[1]}/${m[2]}/pull/${m[3]}`,
+      }
+    : undefined;
+}
+
+/** Where a finding is, as people read it: `path:line`, or the path alone. */
+export function findingPlace(f: Pick<SubmittedFinding, "path" | "line">): string | undefined {
+  if (!f.path) return undefined;
+  return f.line ? `${f.path}:${f.line}` : f.path;
+}
+
+/**
+ * A finding's place in the pull request's changed files: GitHub anchors a
+ * file by the SHA-256 of its path, and a line by its side, `L` for the old
+ * file and `R` for the new.
+ */
+export function findingHref(
+  pull: { url: string },
+  f: Pick<SubmittedFinding, "path" | "line" | "side">,
+): string | undefined {
+  if (!f.path) return undefined;
+  const line = f.line ? `${f.side === "LEFT" ? "L" : "R"}${f.line}` : "";
+  return `${pull.url}/files#diff-${sha256Hex(f.path)}${line}`;
+}
+
+/** Findings per severity, counted here, never taken from the model. */
+export function severityCounts(
+  findings: readonly { severity: ReviewSeverity }[],
+): Record<ReviewSeverity, number> {
+  const counts: Record<ReviewSeverity, number> = { error: 0, warning: 0, info: 0 };
+  for (const f of findings) counts[f.severity]++;
+  return counts;
+}
+
+/** The words `submittedReviewMarkdown` writes: the console's copy, `copy.reviewReport`. */
+export interface SubmittedReviewWords {
+  verdict: Record<ReviewVerdict, string>;
+  count: Record<ReviewSeverity, (n: number) => string>;
+  summary: string;
+  findings: string;
+  suggestion: string;
+  noFindings: string;
+}
+
+/** A submitted review as the Markdown its card shows, for copying. */
+export function submittedReviewMarkdown(review: SubmittedReview, w: SubmittedReviewWords): string {
+  const counts = severityCounts(review.findings);
+  const pull = submittedPullRequest(review);
+  const lines = [
+    `**${w.verdict[review.verdict]}** ${REVIEW_SEVERITIES.map((s) => `${ICON[s]} **${w.count[s](counts[s])}**`).join(" ")}`,
+    "",
+    `## ${w.summary}`,
+    "",
+    review.summary.trim(),
+  ];
+  if (review.findings.length === 0) {
+    lines.push("", w.noFindings);
+    return `${lines.join("\n")}\n`;
+  }
+  lines.push("", `## ${w.findings}`);
+  for (const s of REVIEW_SEVERITIES) {
+    for (const f of review.findings.filter((x) => x.severity === s)) {
+      lines.push("", `### ${ICON[s]} ${cell(f.title)}`);
+      const place = findingPlace(f);
+      if (place) {
+        const href = pull && findingHref(pull, f);
+        lines.push("", href ? `[\`${place}\`](${href})` : `\`${place}\``);
+      }
+      if (f.body.trim()) lines.push("", f.body.trim());
+      if (f.suggestion) lines.push("", `**${w.suggestion}:** ${f.suggestion.trim()}`);
+    }
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/** SHA-256 of a string's UTF-8 bytes, as lowercase hex. Small and synchronous, for diff anchors. */
+export function sha256Hex(text: string): string {
+  const K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+  const bytes = new TextEncoder().encode(text);
+  const bits = bytes.length * 8;
+  const size = Math.ceil((bytes.length + 9) / 64) * 64;
+  const data = new Uint8Array(size);
+  data.set(bytes);
+  data[bytes.length] = 0x80;
+  const view = new DataView(data.buffer);
+  view.setUint32(size - 8, Math.floor(bits / 0x100000000));
+  view.setUint32(size - 4, bits >>> 0);
+  const h = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ];
+  const w = new Uint32Array(64);
+  const rot = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+  for (let off = 0; off < size; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a = w[i - 15] as number;
+      const b = w[i - 2] as number;
+      const s0 = rot(a, 7) ^ rot(a, 18) ^ (a >>> 3);
+      const s1 = rot(b, 17) ^ rot(b, 19) ^ (b >>> 10);
+      w[i] = ((w[i - 16] as number) + s0 + (w[i - 7] as number) + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, k] = h as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    for (let i = 0; i < 64; i++) {
+      const t1 =
+        (k +
+          (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) +
+          ((e & f) ^ (~e & g)) +
+          (K[i] as number) +
+          (w[i] as number)) >>>
+        0;
+      const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      k = g;
+      g = f;
+      f = e;
+      e = (d + t1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) >>> 0;
+    }
+    const next = [a, b, c, d, e, f, g, k];
+    for (let i = 0; i < 8; i++) h[i] = ((h[i] as number) + (next[i] as number)) >>> 0;
+  }
+  return h.map((x) => x.toString(16).padStart(8, "0")).join("");
+}
+
+/*
+ * Legacy: reviews answered as JSON text.
+ *
+ * Agents once answered with the review as JSON (`humagen.github.review.v1`,
+ * then `humagen.review.v2`). New runs submit it with `submit_review`; this
+ * section reads the answers stored runs kept, and nothing new is written in
+ * these formats. The contract and its checks mirror
+ * internal/presentation/github/review.go, which turns the same answer into a
+ * GitHub comment: a report the formatter would reject is shown as text here.
+ */
+
+/** The legacy format ids, the first key of an answered review. */
+export const REVIEW_FORMAT = "humagen.github.review.v1";
+export const REVIEW_FORMAT_V2 = "humagen.review.v2";
 
 export interface ReviewEvidence {
   step?: string;
@@ -175,12 +488,12 @@ function asReport(value: unknown): ReviewReport | null {
 }
 
 /**
- * Reads an answer as a review. While it streams, an answer that has named the
+ * Reads a stored answer in a legacy format as a review. While it streams, an answer that has named the
  * format, or is still on its way to naming it, is `partial`. Once it ends, an
  * answer that does not parse as a valid report is `text`, so nothing an agent
  * wrote is hidden behind a card that cannot show it.
  */
-export function readReview(text: string, streaming = false): ReviewRead {
+export function readLegacyReview(text: string, streaming = false): ReviewRead {
   const body = reviewJSON(text);
   if (!body.startsWith("{")) return { kind: "text" };
   try {
@@ -210,9 +523,7 @@ export function readReview(text: string, streaming = false): ReviewRead {
 
 /** Findings per severity, counted here, never taken from the model. */
 export function reviewCounts(report: ReviewReport): Record<ReviewSeverity, number> {
-  const counts: Record<ReviewSeverity, number> = { error: 0, warning: 0, info: 0 };
-  for (const f of report.findings) counts[f.severity]++;
-  return counts;
+  return severityCounts(report.findings);
 }
 
 /** Lines of a file at a full commit SHA: what a pinned permalink's code is read by. */

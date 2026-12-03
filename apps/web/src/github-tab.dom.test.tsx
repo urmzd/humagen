@@ -4,6 +4,7 @@ import { WebSurface } from "@humagen/render-web";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { stubFetch } from "./dom.ts";
 import { GitHubPicker, GitHubTab } from "./GitHubTab.tsx";
+import { pullReview } from "./review-pins.ts";
 
 test("pull tab shows CI and pinned findings, and issue tab shows labels and comments", async () => {
   const subject = {
@@ -35,20 +36,37 @@ test("pull tab shows CI and pinned findings, and issue tab shows labels and comm
       <WebSurface>
         <GitHubTab
           tab={{ kind: "review", ref: "acme/api#12" }}
-          review={JSON.stringify({
-            format: "humagen.github.review.v1",
-            findings: [
+          review={pullReview(
+            [
               {
-                severity: "error",
-                title: "Lost lease",
-                evidence: [{ source: "a.go:1", observation: "Close first" }],
+                review: {
+                  head: "abc1234",
+                  repo: "acme/api",
+                  number: 12,
+                  verdict: "request_changes",
+                  summary: "The lease is lost on close.",
+                  findings: [
+                    {
+                      id: "f1",
+                      severity: "error",
+                      title: "Lost lease",
+                      body: "Close first",
+                      path: "a.go",
+                      line: 1,
+                    },
+                  ],
+                  digest: "d",
+                  at: "2026-12-02T00:00:00Z",
+                },
               },
             ],
-          })}
+            "acme/api#12",
+          )}
         />
       </WebSurface>,
     );
     await screen.findByText("Repair lease #12");
+    assert.ok(screen.getByText("The lease is lost on close."));
     assert.ok(screen.getByText("Tests"));
     assert.ok(screen.getByText(/failure/));
     fireEvent.click(screen.getByRole("button", { name: /Lost lease/ }));
@@ -88,9 +106,9 @@ test("GitHub picker requires a repository for a number", () => {
 
 test("Open Review in a conversation room opens its pull evidence pane", async () => {
   const { ThreadRoom } = await import("./Room.tsx");
-  const { reviewReportJSON } = await import("@humagen/core/fixtures");
+  const { legacyReviewReportJSON } = await import("@humagen/core/fixtures");
   const { stubEventSource } = await import("./dom.ts");
-  const report = JSON.parse(reviewReportJSON);
+  const report = JSON.parse(legacyReviewReportJSON);
   report.summary += " https://github.com/acme/api/pull/12";
   const at = "2026-11-01T00:00:00Z";
   const initial = {

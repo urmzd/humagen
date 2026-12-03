@@ -3156,9 +3156,15 @@ export const defaultCopy = {
     basedOn: (references: string[]) => `Based on: ${references.join("; ")}`,
   },
   /** A run the platform held at a limit, for a person to grant it more or stop it. */
-  /** A structured code review an agent returned (`humagen.github.review.v1`). */
+  /** A code review an agent submitted (`submit_review`), or answered with in a legacy format. */
   reviewReport: {
     title: "Review",
+    /** The verdict, as a status beside the title. */
+    verdict: {
+      approve: "Approved",
+      comment: "Commented",
+      request_changes: "Changes requested",
+    },
     unverified: "Unverified",
     openSession: "Open Session",
     openStep: "Open Step",

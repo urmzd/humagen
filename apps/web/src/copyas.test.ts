@@ -138,7 +138,7 @@ test("answer: the answer as written, plain, and the run's record", () => {
   );
 });
 
-test("answer: a structured review copies as the Markdown its card shows, never its JSON", () => {
+test("legacy: a stored review answer copies as the Markdown its card shows, never its JSON", () => {
   const report = {
     format: "humagen.github.review.v1",
     summary: "Docs only | no code.",
@@ -169,6 +169,64 @@ test("answer: a structured review copies as the Markdown its card shows, never i
   );
   assert.ok(!md.includes('"format"'));
   assert.ok(!text(item, "text").includes("**"));
+});
+
+test("answer: a run's submitted review copies as the Markdown its card shows", () => {
+  const item: Item = {
+    kind: "answer",
+    run: {
+      ...runOf("r2"),
+      answer: "I left one note.",
+      review: {
+        head: "0123abc",
+        repo: "o/r",
+        number: 4,
+        verdict: "comment",
+        summary: "Docs only.",
+        findings: [
+          {
+            id: "f1",
+            severity: "warning",
+            title: "Broken link",
+            body: "It answers 404.",
+            path: "README.md",
+            line: 4,
+            suggestion: "Point it at the guide.",
+          },
+        ],
+        digest: "d",
+        at: "2026-12-02T00:00:00Z",
+      },
+    },
+  };
+  assert.deepEqual(ids(item), ["review", "markdown", "text", "json"]);
+  const md = text(item, "review");
+  assert.match(md, /^\*\*Commented\*\* 🔴 \*\*0 errors\*\* 🟡 \*\*1 warning\*\*/);
+  assert.match(
+    md,
+    /### 🟡 Broken link\n\n\[`README\.md:4`\]\(https:\/\/github\.com\/o\/r\/pull\/4\/files#diff-/,
+  );
+  assert.match(md, /It answers 404\.\n\n\*\*Suggestion:\*\* Point it at the guide\./);
+  assert.equal(text(item, "markdown"), "I left one note.\n");
+});
+
+test("tool: an accepted submit_review copies as its review; a refused one does not", () => {
+  const args = {
+    verdict: "approve",
+    summary: "Fine.",
+    findings: [],
+  };
+  const accepted: Item = {
+    kind: "tool",
+    tool: { name: "submit_review", args, result: '{"review_url":"","id":0}' },
+  };
+  assert.deepEqual(ids(accepted), ["call", "result", "review", "both", "args", "json"]);
+  assert.match(text(accepted, "review"), /^\*\*Approved\*\*/);
+  const refused: Item = {
+    kind: "tool",
+    tool: { name: "submit_review", args, error: "submit_review: approve refused" },
+  };
+  assert.ok(!ids(refused).includes("review"));
 });
 
 test("tool call with arguments and a result: every variation", () => {

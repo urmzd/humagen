@@ -12,7 +12,7 @@ import {
   type ConnectionNeed,
   formatTokens,
   formatUsd,
-  readReview,
+  readLegacyReview,
   type Task,
   type Turn,
   type Usage,
@@ -59,8 +59,9 @@ import { StopBanner } from "./Alerts";
 import { MessageActionRow, messageActionButton } from "./MessageActionRow";
 import { MessageMore } from "./MessageMore";
 import { Reasoning } from "./Reasoning";
+import { ToolSteps } from "./ToolViews";
 import { TurnChanges } from "./TurnChanges";
-import { type Block, Elapsed, failureLine, interleave, StepGroup } from "./WorkSteps";
+import { type Block, Elapsed, failureLine, interleave } from "./WorkSteps";
 
 function seconds(ms?: number) {
   if (ms === undefined) return null;
@@ -617,7 +618,7 @@ function MessageActions({
   const onAction = useContext(ActionContext);
   const itemActions = useContext(ItemActionsContext);
   // A review copies as the Markdown its card offers, not as the JSON it came as.
-  const review = readReview(turn.text);
+  const review = readLegacyReview(turn.text);
   const text =
     review.kind === "review"
       ? reviewMarkdown(review.report, copy)
@@ -832,7 +833,7 @@ export function AgentMessage({
     ) : b.kind === "thought" ? (
       <Reasoning key={b.key} text={b.text} streaming={thinkingNow && b.last} />
     ) : b.kind === "tools" ? (
-      <StepGroup key={b.key} turn={turn} tasks={b.tasks} copy={copy} />
+      <ToolSteps key={b.key} turn={turn} tasks={b.tasks} copy={copy} />
     ) : (
       // Where the host does not hold the agent's own thread: the call as one line.
       <AgentCall key={b.key} task={b.task} caller={turn.agent.name} turnId={turn.id} copy={copy} />

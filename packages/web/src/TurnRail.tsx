@@ -1,4 +1,4 @@
-import { readReview, type Turn, type TurnStatus } from "@humagen/core";
+import { readLegacyReview, type Turn, type TurnStatus } from "@humagen/core";
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -28,7 +28,7 @@ export interface TurnRailEntry {
 
 /** A rail entry from a turn: weight grows with answer length and work done. */
 export function railEntry(turn: Turn, at?: string): TurnRailEntry {
-  const review = readReview(turn.text);
+  const review = readLegacyReview(turn.text);
   const text = (review.kind === "review" ? review.report.summary : turn.text)
     .replace(/\[\[[^\]]+\]\]/g, "")
     .trim();

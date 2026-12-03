@@ -1,11 +1,35 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isReviewText, reviewPins } from "./review-pins.ts";
+import type { RunReview } from "../../../packages/client/src/generated/types.ts";
+import { legacyReviewPins, pullReview, reviewPins } from "./review-pins.ts";
 
-const review = JSON.stringify({
-  format: "humagen.github.review.v1",
+const record: RunReview = {
+  head: "abc1234",
+  repo: "acme/app",
+  number: 7,
+  verdict: "request_changes",
   summary: "One problem.",
+  findings: [
+    {
+      id: "f1",
+      severity: "error",
+      title: "Greeting ignores whitespace",
+      body: "name is used as given",
+      path: "src/greeting.ts",
+      line: 2,
+    },
+    { id: "f2", severity: "info", title: "Docs only", body: "No file." },
+  ],
+  digest: "d",
+  at: "2026-12-02T00:00:00Z",
+};
+
+/** Legacy: a review answered as JSON, as stored runs keep it. */
+const legacy = JSON.stringify({
+  format: "humagen.github.review.v1",
+  summary: "Old answer.",
   comments: [],
+  related: [{ title: "PR", url: "https://github.com/acme/app/pull/7" }],
   findings: [
     {
       severity: "error",
@@ -24,10 +48,37 @@ const review = JSON.stringify({
   ],
 });
 
-test("a structured review's cited lines become diff pins", () => {
-  assert.equal(isReviewText(review), true);
-  assert.equal(isReviewText("# Notes"), false);
-  assert.deepEqual(reviewPins(review), [
+test("a submitted review's findings with a line become diff pins", () => {
+  const pins = pullReview([{ review: record }], "acme/app#7")?.pins;
+  assert.deepEqual(pins, [
+    {
+      path: "src/greeting.ts",
+      line: 2,
+      severity: "error",
+      text: "Greeting ignores whitespace: name is used as given",
+    },
+  ]);
+  assert.deepEqual(reviewPins({ verdict: "approve", summary: "Fine.", findings: [] }), []);
+});
+
+test("the pull request's latest review is read from the run record, never answer text", () => {
+  const runs = [
+    { answer: legacy },
+    { answer: "I reviewed it.", review: { ...record, summary: "Latest." } },
+  ];
+  assert.equal(pullReview(runs, "acme/app#7")?.summary, "Latest.");
+  assert.equal(pullReview(runs, "acme/app#8"), undefined);
+  assert.equal(pullReview(runs, undefined), undefined);
+  // A run whose record has a review is not read again from its answer.
+  assert.equal(
+    pullReview([{ answer: legacy, review: { ...record, number: 9 } }], "acme/app#7"),
+    undefined,
+  );
+});
+
+test("legacy: a stored answer in an old format still pins its cited lines", () => {
+  assert.equal(pullReview([{ answer: legacy }], "acme/app#7")?.summary, "Old answer.");
+  assert.deepEqual(legacyReviewPins(legacy), [
     {
       path: "src/greeting.ts",
       line: 2,
@@ -41,18 +92,6 @@ test("a structured review's cited lines become diff pins", () => {
       text: "Greeting ignores whitespace: pinned",
     },
   ]);
-  assert.deepEqual(reviewPins('{"format":"other","findings":[]}'), []);
-  assert.deepEqual(reviewPins("not json"), []);
-});
-
-test("a v2 review's cited lines become diff pins too", () => {
-  const v2 = JSON.stringify({
-    ...JSON.parse(review),
-    format: "humagen.review.v2",
-    title: "Review",
-    verdict: "comment",
-  });
-  assert.equal(isReviewText(v2), true);
-  assert.equal(reviewPins(v2).length, reviewPins(review).length);
-  assert.equal(isReviewText(JSON.stringify({ format: "custom.data" })), false);
+  assert.deepEqual(legacyReviewPins('{"format":"other","findings":[]}'), []);
+  assert.deepEqual(legacyReviewPins("not json"), []);
 });

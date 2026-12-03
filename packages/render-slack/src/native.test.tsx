@@ -694,7 +694,8 @@ describe("answer feedback", () => {
   it.each([
     ["done", fx.doneTurn],
     ["rated", fx.ratedTurn],
-    ["review", fx.reviewTurn],
+    ["review", fx.reviewToolTurn],
+    ["legacy review", fx.legacyReviewTurn],
     ["artifact", fx.artifactTurn],
   ])("ends every %s answer with the rating control", (_k, turn) => {
     const blocks = renderToSlack(<TurnView turn={turn} />).blocks;

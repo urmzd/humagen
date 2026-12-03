@@ -1,5 +1,4 @@
 import { defaultCopy } from "@humagen/components";
-import { readReview, reviewPullRequest } from "@humagen/core";
 import { Markdown } from "@humagen/primitives";
 import { WebSurface } from "@humagen/render-web";
 import { ChangeReview } from "@humagen/web";
@@ -8,22 +7,13 @@ import type { GitHubIssue, GitHubPull } from "../../../packages/client/src/gener
 import { api } from "./api.ts";
 import { githubRef } from "./github-ref.ts";
 import { openTab, type PaneTab } from "./pane.ts";
-import { reviewPins } from "./review-pins.ts";
+import type { PullReview } from "./review-pins.ts";
 import type { ConversationView } from "./route.ts";
 
 export const reviewView = (view: ConversationView, ref: string): ConversationView => ({
   ...openTab(view, { kind: "review", ref }),
   expanded: true,
 });
-
-export function reviewText(runs: { answer?: string }[], ref?: string): string {
-  return (
-    runs.find((run) => {
-      const read = readReview(run.answer ?? "");
-      return read.kind === "review" && reviewPullRequest(read.report)?.label === ref;
-    })?.answer ?? ""
-  );
-}
 
 const w = defaultCopy.githubTabs;
 const button =
@@ -79,14 +69,14 @@ export function GitHubPicker({
     </form>
   );
 }
-export function GitHubTab(props: { tab: PaneTab; review?: string }) {
+export function GitHubTab(props: { tab: PaneTab; review?: PullReview }) {
   return (
     <WebSurface className="flex min-h-0 min-w-0 flex-1 flex-col">
       <GitHubContent {...props} />
     </WebSurface>
   );
 }
-function GitHubContent({ tab, review = "" }: { tab: PaneTab; review?: string }) {
+function GitHubContent({ tab, review }: { tab: PaneTab; review?: PullReview }) {
   const ref = useMemo(() => githubRef(tab.ref ?? ""), [tab.ref]);
   const region = useRef<HTMLElement>(null);
   const pull = tab.kind !== "issue";
@@ -128,9 +118,8 @@ function GitHubContent({ tab, review = "" }: { tab: PaneTab; review?: string }) 
       </div>
     );
   if (!value) return <output className="p-4">{w.loading}</output>;
-  const parsed = readReview(review);
-  const summary = parsed.kind === "review" ? parsed.report.summary : undefined;
-  const pins = reviewPins(review);
+  const summary = review?.summary;
+  const pins = review?.pins ?? [];
   const files = "workflows" in value ? (value.files ?? []) : [];
   const selected = files.find((f) => f.filename === file) ?? files[0];
   const jump = (path: string, line: number) => {

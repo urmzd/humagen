@@ -24,6 +24,7 @@ export * from "./Reasoning";
 export * from "./ResourceBrowser";
 export * from "./StatusLine";
 export * from "./Thread";
+export * from "./ToolViews";
 export * from "./TurnChanges";
 export * from "./TurnRail";
 export * from "./useQueue";

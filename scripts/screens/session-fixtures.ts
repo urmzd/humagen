@@ -7,7 +7,7 @@ import type {
   CreateSessionAlertBody,
   SessionInput,
 } from "../../packages/client/src/generated/types.ts";
-import { readReview } from "../../packages/core/src/review.ts";
+import { readLegacyReview } from "../../packages/core/src/review.ts";
 
 export type Call = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 export const REVIEW_ASK = "Review the canonical session fixture.";
@@ -285,7 +285,7 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
 export function assertProjectedReview(session: AgentSession): void {
   const answer = session.messages.findLast((message) => message.run?.agent === "screens-reviewer")
     ?.run?.answer;
-  const parsed = readReview(answer ?? "");
+  const parsed = readLegacyReview(answer ?? "");
   assert.equal(parsed.kind, "review", "The host rejected the review fixture's provenance");
   if (parsed.kind !== "review") return;
   assert.equal(parsed.report.format, "humagen.review.v2");

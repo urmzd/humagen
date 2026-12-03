@@ -21,12 +21,13 @@ import {
   type Notice,
   paragraphsAtSteps,
   readAgentChange,
-  readReview,
+  readLegacyReview,
   recoveredCalls,
   SERVICE_TONE,
   type Segment,
   type SessionState,
   type SystemAlert,
+  submittedReviews,
   type Task as TaskT,
   type Turn,
   timeline,
@@ -63,7 +64,7 @@ import {
 import type { ReactNode } from "react";
 import { AgentChangeCards } from "./agent-change";
 import { type Copy, defaultCopy } from "./copy";
-import { AnswerText, reviewCountLine } from "./review";
+import { AnswerText, reviewCountLine, SubmittedReviewCard, submittedPoint } from "./review";
 import { toolsLine } from "./timeline";
 import { ChangedFiles, turnSettled } from "./turn-changes";
 import { FailedCommands, workSummary } from "./work";
@@ -1136,7 +1137,9 @@ export function summarizeTurn(turn: Turn, copy: Copy = defaultCopy, agent?: stri
     return `${failureTitle(turn.failure, copy, agent?.trim() || turn.agent.name)}: ${failureMessage(turn.failure, copy)}`;
   }
   if (turn.status === "stopped") return copy.stopped;
-  const review = readReview(turn.text);
+  const submitted = submittedReviews(turn.tasks).at(-1);
+  if (submitted) return submittedPoint(submitted, copy);
+  const review = readLegacyReview(turn.text);
   if (review.kind === "review") {
     return copy.reviewReport.point(reviewCountLine(review.report, copy), review.report.summary);
   }
@@ -1212,7 +1215,7 @@ export function TurnView({
     !streamed &&
     !!turn.text.trim() &&
     turn.text.trim() !== turn.outcome?.summary.trim() &&
-    readReview(turn.text, turn.status === "working" && !turn.detached).kind === "text";
+    readLegacyReview(turn.text, turn.status === "working" && !turn.detached).kind === "text";
   const answer = linkCitations(words, turn.citations).trimEnd();
   // Markdown the message holds before the answer (the outcome), counted toward Slack's room.
   const before = turn.outcome
@@ -1292,10 +1295,20 @@ export function TurnView({
         </>
       )}
       {/*
-        A review is never streamed as words (render-slack holds it back), so it is
-        drawn here: as a card, or as the text it was if it did not parse.
+        A review the agent submitted with submit_review, as its card. A host
+        that draws the tasks itself (hideTasks) draws the card with them.
       */}
-      {(!streamed || readReview(turn.text, true).kind !== "text") &&
+      {!hideTasks &&
+        submittedReviews(turn.tasks).map((review, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a turn's accepted reviews keep their order
+          <SubmittedReviewCard key={i} turnId={turn.id} review={review} copy={copy} />
+        ))}
+      {/*
+        Legacy: an answer in an old review format is never streamed as words
+        (render-slack holds it back), so it is drawn here: as a card, or as the
+        text it was if it did not parse.
+      */}
+      {(!streamed || readLegacyReview(turn.text, true).kind !== "text") &&
         turn.text &&
         turn.text.trim() !== turn.outcome?.summary.trim() && (
           <AnswerText

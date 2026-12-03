@@ -19,7 +19,7 @@ import type { ComposerSeed } from "./Composer.tsx";
 import { type ConversationForkActions, ConversationForkPanels } from "./ConversationForkPanels.tsx";
 import { ConversationInfo, ConversationPage } from "./ConversationShell.tsx";
 import { Deliverables, revisionPrompt } from "./Deliverables.tsx";
-import { GitHubTab, reviewText, reviewView } from "./GitHubTab.tsx";
+import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { itemActions } from "./itemActions.tsx";
 import { AnswerRefs, CallThreads, OriginRef } from "./MessageRefs.tsx";
 import { MessageTime } from "./MessageTime.tsx";
@@ -30,6 +30,7 @@ import { RunFeedbackHost } from "./RunFeedback.tsx";
 import { useRunStop } from "./RunStop.tsx";
 import { useRunTurn } from "./Runs.tsx";
 import { traceSource } from "./responseSource.ts";
+import { pullReview } from "./review-pins.ts";
 import { type ConversationPanel, type ConversationView, href } from "./route.ts";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { SessionDetailsPanel, sessionFiles, sessionProgress } from "./SessionPanel.tsx";
@@ -377,7 +378,7 @@ export function RunsConversation({
           <Workspace
             extraTab={(tab) => {
               if (!["review", "pull", "issue"].includes(tab.kind)) return undefined;
-              return <GitHubTab tab={tab} review={reviewText(turns, tab.ref)} />;
+              return <GitHubTab tab={tab} review={pullReview(turns, tab.ref)} />;
             }}
             key={threadId}
             thread={threadId}

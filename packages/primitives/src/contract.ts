@@ -347,6 +347,8 @@ export interface RequestProps {
  */
 export interface ReviewProps {
   title: string;
+  /** The reviewer's verdict, worded ("Changes requested"), drawn as a status beside the title. */
+  verdict?: { label: string; tone: Tone };
   /** The commit the review read, short, with a link when known. */
   commit?: { label: string; url?: string };
   pullRequest?: { label: string; url: string };
@@ -369,8 +371,13 @@ export interface ReviewProps {
       location?: { label: string; url?: string };
       change?: string;
       feedback?: FeedbackProps;
-      suggestion: string;
-      evidence: {
+      /**
+       * What is wrong and why. A finding with a body shows its suggestion
+       * under it with a visible label; one without leads with the suggestion.
+       */
+      body?: string;
+      suggestion?: string;
+      evidence?: {
         observation: string;
         source: {
           label: string;
@@ -384,7 +391,7 @@ export interface ReviewProps {
         };
       }[];
       /** The words of the follow-up, shown where there is no button. */
-      prompt: string;
+      prompt?: string;
       followUp?: { label: string; action: ActionRef; accessibilityLabel?: string };
     }[];
   }[];

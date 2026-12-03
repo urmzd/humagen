@@ -107,18 +107,13 @@ test("on a phone the diff is one column, and review findings pin to their lines"
     removeEventListener() {},
   })) as unknown as typeof window.matchMedia;
   try {
-    const pins = reviewPins(
-      JSON.stringify({
-        format: "humagen.github.review.v1",
-        findings: [
-          {
-            severity: "warning",
-            title: "Untrimmed",
-            evidence: [{ observation: "name as given", source: "a.ts:2" }],
-          },
-        ],
-      }),
-    );
+    const pins = reviewPins({
+      verdict: "comment",
+      summary: "One note.",
+      findings: [
+        { severity: "warning", title: "Untrimmed", body: "name as given", path: "a.ts", line: 2 },
+      ],
+    });
     render(<ChangeReview before={"one\ntwo\n"} after={"one\nTWO\n"} path="a.ts" pins={pins} />);
     assert.equal(document.querySelector('[data-layout="split"]'), null);
     const pin = document.querySelector('[data-slot="review-pin"]');

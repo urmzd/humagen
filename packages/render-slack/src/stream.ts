@@ -2,7 +2,7 @@ import { answerTakesLink, type Copy, defaultCopy } from "@humagen/components";
 import {
   type PromptConfig,
   paragraphsAtSteps,
-  readReview,
+  readLegacyReview,
   type Task,
   type Turn,
 } from "@humagen/core";
@@ -102,7 +102,7 @@ function streamText(text: string, citations: Turn["citations"]): string {
  */
 function streamable(text: string): string {
   if (opener(text)) return "";
-  return readReview(text, true).kind === "text" ? text : "";
+  return readLegacyReview(text, true).kind === "text" ? text : "";
 }
 
 /** The words so far are only an opening fence, held until what follows shows whether it is a review. */

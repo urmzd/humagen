@@ -74,7 +74,7 @@ import { deriveTitle } from "./conversationList.ts";
 import { Deliverables, revisionPrompt } from "./Deliverables.tsx";
 import { useDockArrival } from "./dockArrival.ts";
 import { ForkContext, ImportContext } from "./ForkConversation.tsx";
-import { GitHubTab, reviewText, reviewView } from "./GitHubTab.tsx";
+import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { HumanActivityList, HumanActivityNote } from "./humanActivity.tsx";
 import { itemActions } from "./itemActions.tsx";
 import { OLD_SYSTEM_SENDER } from "./legacy.ts";
@@ -90,6 +90,7 @@ import { RunFeedbackHost } from "./RunFeedback.tsx";
 import { useRunStop } from "./RunStop.tsx";
 import { useOnView, useRunTurn } from "./Runs.tsx";
 import { traceSource } from "./responseSource.ts";
+import { pullReview } from "./review-pins.ts";
 import { followRoom } from "./roomFollow.ts";
 import {
   type ConversationPanel,
@@ -1753,7 +1754,7 @@ export function ThreadRoom({
                 ["review", "pull", "issue"].includes(tab.kind) ? (
                   <GitHubTab
                     tab={tab}
-                    review={reviewText(
+                    review={pullReview(
                       turns.flatMap((t) => (t.run ? [t.run] : [])),
                       tab.ref,
                     )}

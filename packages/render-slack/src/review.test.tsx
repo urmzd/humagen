@@ -8,8 +8,8 @@ import { streamUpdate } from "./stream";
 const SHA = "316c56f81540c3eaca02184173df322a48aebdd9";
 const words = defaultCopy.reviewReport;
 
-describe("a review on Slack", () => {
-  const out = renderToSlack(<TurnView turn={fx.reviewTurn} />);
+describe("legacy: a review answered as JSON, on Slack", () => {
+  const out = renderToSlack(<TurnView turn={fx.legacyReviewTurn} />);
   const json = JSON.stringify(out.blocks);
 
   it("is a card, never the JSON it came as", () => {
@@ -52,14 +52,16 @@ describe("a review on Slack", () => {
   });
 
   it("shows the summary on a still card while the rest arrives", () => {
-    const live = JSON.stringify(renderToSlack(<TurnView turn={fx.reviewStreamingTurn} />).blocks);
+    const live = JSON.stringify(
+      renderToSlack(<TurnView turn={fx.legacyReviewStreamingTurn} />).blocks,
+    );
     expect(live).toContain(words.preparing);
     expect(live).toContain("Adds horizontal scaling");
     expect(live).not.toContain('\\"summary\\"');
   });
 });
 
-describe("streaming a review", () => {
+describe("legacy: streaming a review answered as JSON", () => {
   const start: Turn = { ...emptyTurn("t", { name: "github-agent" }), status: "working" };
   const markdown = (prev: Turn | null, next: Turn) =>
     streamUpdate(prev, next)
@@ -69,11 +71,13 @@ describe("streaming a review", () => {
 
   it("holds the review back, and the final blocks draw it as a card", () => {
     const opening = { ...start, text: "```json\n" };
-    const partial = { ...start, text: fx.reviewStreamingTurn.text };
+    const partial = { ...start, text: fx.legacyReviewStreamingTurn.text };
     expect(markdown(start, opening)).toBe("");
     expect(markdown(opening, partial)).toBe("");
-    expect(markdown(partial, { ...fx.reviewTurn, status: "working" })).toBe("");
-    const final = JSON.stringify(renderToSlack(<TurnView turn={fx.reviewTurn} streamed />).blocks);
+    expect(markdown(partial, { ...fx.legacyReviewTurn, status: "working" })).toBe("");
+    const final = JSON.stringify(
+      renderToSlack(<TurnView turn={fx.legacyReviewTurn} streamed />).blocks,
+    );
     expect(final).toContain("Lease is released before the socket closes");
   });
 
@@ -85,8 +89,42 @@ describe("streaming a review", () => {
   });
 
   it("draws an answer that named the format but did not parse as its text", () => {
-    const bad = { ...fx.reviewTurn, text: '{"format":"humagen.github.review.v1","summary":' };
+    const bad = { ...fx.legacyReviewTurn, text: '{"format":"humagen.github.review.v1","summary":' };
     const final = JSON.stringify(renderToSlack(<TurnView turn={bad} streamed />).blocks);
     expect(final).toContain("humagen.github.review.v1");
+  });
+});
+
+describe("a submitted review on Slack", () => {
+  const out = renderToSlack(<TurnView turn={fx.reviewToolTurn} />);
+  const json = JSON.stringify(out.blocks);
+
+  it("is a card with its verdict, after the steps and before the prose answer", () => {
+    expect(out.warnings).toEqual([]);
+    expect(json).toContain(words.verdict.request_changes);
+    expect(json).toContain(
+      "<https://github.com/urmzd/humagen/pull/212#pullrequestreview-4100|urmzd/humagen#212>",
+    );
+    expect(json.indexOf("Lease is released")).toBeLessThan(
+      json.indexOf("requested one fix before it merges"),
+    );
+    expect(out.text).toMatch(/^Review: 1 error, 1 warning, 1 info\. Adds horizontal scaling/);
+  });
+
+  it("says what is wrong, then what to do, and links the place in the changed files", () => {
+    expect(json).toContain("a second replica can take the lease");
+    expect(json).toContain(`${words.suggestion}:* Close the Socket Mode connection`);
+    expect(json).toMatch(
+      /<https:\/\/github\.com\/urmzd\/humagen\/pull\/212\/files#diff-[0-9a-f]{64}R298\|internal\/app\/slack\.go:298>/,
+    );
+    expect(json).not.toContain(words.followUpPrompt);
+  });
+
+  it("draws only the accepted call of a refused then resubmitted review", () => {
+    const refused = JSON.stringify(
+      renderToSlack(<TurnView turn={fx.reviewToolRefusedTurn} />).blocks,
+    );
+    expect(refused.split(words.verdict.request_changes).length - 1).toBe(1);
+    expect(refused).not.toContain(words.verdict.approve);
   });
 });
