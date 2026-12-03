@@ -2,11 +2,11 @@ package httpapi
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	gh "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/saige/flow/event"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -49,18 +49,19 @@ func (s *Server) putFeedback(w http.ResponseWriter, r *http.Request, who auth.Pr
 		return
 	}
 	if body.FindingID != "" {
-		var report gh.ReviewReport
-		if json.Unmarshal([]byte(gh.ReviewJSON(run.Answer)), &report) != nil || !gh.IsReviewFormat(report.Format) {
-			fail(w, 400, "finding does not belong to this answer")
-			return
-		}
-		found := false
-		for _, finding := range report.Findings {
-			if finding.ID == body.FindingID {
-				found = true
-				break
+		// A finding of the review the run submitted, or of one a stored
+		// run wrote in its answer (internal/legacy).
+		var ids []string
+		if run.Review != nil {
+			for _, finding := range run.Review.Findings {
+				ids = append(ids, finding.ID)
+			}
+		} else if report, ok := gh.ReadReview(run.Answer); ok {
+			for _, finding := range report.Findings {
+				ids = append(ids, finding.ID)
 			}
 		}
+		found := slices.Contains(ids, body.FindingID)
 		if !found {
 			fail(w, 400, "finding does not belong to this answer")
 			return

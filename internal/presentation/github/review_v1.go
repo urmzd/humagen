@@ -1,8 +1,6 @@
 package github
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 
 	"github.com/urmzd/humagen/internal/legacy"
@@ -17,9 +15,7 @@ import (
 
 // IsFirstFormat reports whether format is the first review format, under
 // either of its ids.
-func IsFirstFormat(format string) bool {
-	return format == legacy.ReviewFormatV1 || format == legacy.ReviewFormat
-}
+func IsFirstFormat(format string) bool { return legacy.IsFirstReviewFormat(format) }
 
 // firstFormatTitle is the title a report in the first format, which had
 // none, takes as v2.
@@ -55,35 +51,4 @@ func (r *ReviewReport) UpgradeFirstFormat() {
 			}
 		}
 	}
-}
-
-// unwrapFirstFormat is a report in the first format written as an object
-// whose one key is the format's id, as a model told to answer in that
-// format may write it: {"humagen.github.review.v1": {...}}. It returns the
-// inner report, with its format set. Anything else is returned as it is,
-// including an inner report that names another format.
-func unwrapFirstFormat(data []byte) []byte {
-	var outer map[string]json.RawMessage
-	if json.Unmarshal(data, &outer) != nil || len(outer) != 1 {
-		return data
-	}
-	for id, body := range outer {
-		var inner map[string]json.RawMessage
-		if !IsFirstFormat(id) || !bytes.HasPrefix(bytes.TrimSpace(body), []byte("{")) || json.Unmarshal(body, &inner) != nil {
-			return data
-		}
-		if named, ok := inner["format"]; ok {
-			var format string
-			if json.Unmarshal(named, &format) != nil || format != id {
-				return data
-			}
-		}
-		inner["format"], _ = json.Marshal(id)
-		out, err := json.Marshal(inner)
-		if err != nil {
-			return data
-		}
-		return out
-	}
-	return data
 }

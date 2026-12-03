@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urmzd/humagen/internal/legacy"
 	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -270,7 +271,7 @@ func (p *Platform) reviewEvent(ctx context.Context, e event.Envelope, who *auth.
 	default:
 		return e
 	}
-	if !presentation.NamesReviewFormat(text) {
+	if !legacy.NamesReviewFormat(text) {
 		return e
 	}
 	run, err := p.Runs.Get(e.Tenant, e.Run)
@@ -373,7 +374,7 @@ func (p *Platform) asksReview(c clients.Client, v transport.View) (bool, error) 
 }
 
 func (p *Platform) reviewView(c clients.Client, v transport.View) (string, error) {
-	if !presentation.NamesReviewFormat(v.Text) {
+	if !legacy.NamesReviewFormat(v.Text) {
 		return v.Text, nil
 	}
 	run, err := p.Runs.Get(c.Tenant, v.RunID)
@@ -410,7 +411,7 @@ func (p *Platform) reviewPublication(ctx context.Context, e event.Envelope) (eve
 	case event.Stopped:
 		text = body.Text
 	}
-	if presentation.NamesReviewFormat(text) {
+	if legacy.NamesReviewFormat(text) {
 		if err := p.reviewRecorded(e.Tenant, e.Run, e.Seq); err != nil {
 			return e, err
 		}

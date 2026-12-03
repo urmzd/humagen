@@ -21,6 +21,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/mcptools"
+	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/internal/repoguidance"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -611,6 +612,11 @@ func (p *Platform) dial(c clients.Client, secrets resolved) (*seat, error) {
 		cfg.ReviewText = func(v ghtransport.View) (string, error) { return p.reviewView(c, v) }
 		cfg.RepositoryGuidance = func(v ghtransport.View) *event.ContextLoaded { return p.githubRepositoryGuidance(c, v) }
 		cfg.AsksReview = func(v ghtransport.View) (bool, error) { return p.asksReview(c, v) }
+		// The sink posts only the approvals runs submitted: reviews are
+		// submitted (submit_review.go), never read from an answer.
+		cfg.DeliveredReview = func(v ghtransport.View) (presentation.ReviewReport, bool, error) {
+			return p.deliveredReview(c.Tenant, v)
+		}
 		cfg.ReviewPolicy = func(ctx context.Context, v ghtransport.View) (github.ReviewGrant, error) {
 			return p.reviewGrant(ctx, c, v)
 		}

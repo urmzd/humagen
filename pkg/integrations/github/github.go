@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/urmzd/humagen/internal/legacy"
 	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/state"
@@ -521,7 +522,7 @@ func conclusion(v transport.View) string {
 				return "failure"
 			}
 		}
-	} else if presentation.NamesReviewFormat(v.Text) {
+	} else if legacy.NamesReviewFormat(v.Text) {
 		return "action_required"
 	}
 	return "neutral"

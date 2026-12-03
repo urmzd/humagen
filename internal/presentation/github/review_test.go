@@ -2,6 +2,7 @@ package github
 
 import (
 	"encoding/json"
+	"github.com/urmzd/humagen/internal/legacy"
 	"strings"
 	"testing"
 
@@ -161,7 +162,7 @@ func TestAFencedReviewRendersAsAReview(t *testing.T) {
 		"```inline``` text":       "```inline``` text",
 		"plain answer\n```\ncode": "plain answer\n```\ncode",
 	} {
-		if got := ReviewJSON(in); got != want {
+		if got := legacy.ReviewJSON(in); got != want {
 			t.Errorf("ReviewJSON(%q) = %q, want %q", in, got, want)
 		}
 	}

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/urmzd/humagen/internal/presentation/github"
+	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/artifacts"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -55,17 +55,12 @@ func (memArea) write(context.Context, string, string) error {
 
 func (memArea) close() error { return nil }
 
-// isReview reports whether an answer is a structured review
-// (humagen.github.review.v1), kept as its JSON so its findings stay
-// addressable by file and line.
+// isReview reports whether a stored answer is a review an agent wrote in
+// the old answer format (internal/legacy), kept as its JSON so its findings
+// stay addressable by file and line.
 func isReview(text string) bool {
-	body := strings.TrimSpace(text)
-	body = strings.TrimPrefix(body, "```json")
-	body = strings.TrimSuffix(strings.TrimPrefix(body, "```"), "```")
-	var head struct {
-		Format string `json:"format"`
-	}
-	return json.Unmarshal([]byte(strings.TrimSpace(body)), &head) == nil && github.IsReviewFormat(head.Format)
+	_, ok := legacy.ReviewAnswer(text)
+	return ok
 }
 
 // fileTitle makes a file name of a title, with ext unless it has one.
@@ -104,12 +99,23 @@ func (p *Platform) SaveArtifact(ctx context.Context, who auth.Principal, id stri
 		if r.Status != runs.Completed && r.Status != runs.Stopped {
 			return artifacts.Artifact{}, fmt.Errorf("%w: save an answer once its run has ended", ErrSandbox)
 		}
-		content = p.ShownRunAs(who, r).Answer
+		shown := p.ShownRunAs(who, r)
+		content = shown.Answer
 		pub.Run = r.ID
-		if isReview(content) {
+		switch {
+		case shown.Review != nil:
+			// The review the run submitted, as the run index keeps it.
+			b, err := json.MarshalIndent(shown.Review, "", "  ")
+			if err != nil {
+				return artifacts.Artifact{}, err
+			}
+			content = string(b)
 			name = fileTitle(in.Title, r.Agent+" review", ".review.json")
-			pub.Kind, pub.Description = string(artifacts.Data), "Structured review ("+github.ReviewFormat+") saved from "+r.Agent+"'s answer"
-		} else {
+			pub.Kind, pub.Description = string(artifacts.Data), "Review "+r.Agent+" submitted"
+		case isReview(content):
+			name = fileTitle(in.Title, r.Agent+" review", ".review.json")
+			pub.Kind, pub.Description = string(artifacts.Data), "Structured review saved from "+r.Agent+"'s answer"
+		default:
 			name = fileTitle(in.Title, r.Agent+" answer", ".md")
 			pub.Description = "Saved from " + r.Agent + "'s answer"
 		}

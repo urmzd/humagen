@@ -1,0 +1,339 @@
+package platform
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	saigetypes "github.com/urmzd/saige/agent/types"
+	"github.com/urmzd/saige/flow/address"
+	transport "github.com/urmzd/saige/flow/connectors/github"
+	"github.com/urmzd/saige/flow/runtime"
+
+	presentation "github.com/urmzd/humagen/internal/presentation/github"
+	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/integrations/github"
+	"github.com/urmzd/humagen/pkg/runs"
+)
+
+// ToolSubmitReview is how a run reviews: one call with the verdict, the
+// summary and the findings, which the host posts as the pull request's
+// review and keeps on the run's record (runs.Review). It replaced the
+// review an agent wrote as JSON in its answer (internal/legacy keeps that
+// readable).
+//
+// The tool is versioned on its own: a run pins its agent's definition, so
+// an old call is read with the schema it was made with. A compatible change
+// revises this schema; an incompatible one names a new tool.
+const ToolSubmitReview = "submit_review"
+
+// The bounds on a submitted review, in characters, as the old format's.
+const (
+	maxReviewFindings = 100
+	maxReviewSummary  = 1500
+	maxFindingTitle   = 150
+	maxFindingBody    = 600
+	maxFindingAdvice  = 600
+	maxFindingPath    = 400
+)
+
+// submitReviewDef is the tool as a model sees it.
+var submitReviewDef = saigetypes.ToolDef{
+	Name: ToolSubmitReview,
+	Description: "Submit your review of the pull request. Call it exactly once, when you have finished reviewing; Humagen posts it as the pull request's review, " +
+		"with each finding that has a path and a line of the diff as an inline comment, and answers with {review_url, id}. " +
+		"Humagen chooses the GitHub event from your verdict, this agent's review policy and the checks it reads itself. " +
+		"An approve the policy does not allow is refused with the reason, and nothing is posted: read it and submit again with another verdict. " +
+		"After it, answer in one or two plain sentences; do not repeat the review.",
+	Parameters: saigetypes.ParameterSchema{
+		Type:     "object",
+		Required: []string{"verdict", "summary", "findings"},
+		Properties: map[string]saigetypes.PropertyDef{
+			"verdict": {Type: "string", Enum: []string{"approve", "comment", "request_changes"}, Description: "approve when the review is complete and nothing blocks merging; request_changes when something must change; comment otherwise."},
+			"summary": {Type: "string", Description: "One to three sentences: what the change does and what you found. Humagen writes the verdict line and the counts. At most 1500 characters."},
+			"findings": {Type: "array", Description: "What you found, at most 100. Empty for a clean review.", Items: &saigetypes.PropertyDef{
+				Type:     "object",
+				Required: []string{"severity", "title", "body"},
+				Properties: map[string]saigetypes.PropertyDef{
+					"severity":   {Type: "string", Enum: []string{"error", "warning", "info"}, Description: "error: must fix before merging; warning: should fix; info: a note."},
+					"title":      {Type: "string", Description: "A short phrase, at most 150 characters."},
+					"body":       {Type: "string", Description: "One or two sentences: what goes wrong and why it matters. At most 600 characters."},
+					"suggestion": {Type: "string", Description: "One sentence: what to do. At most 600 characters."},
+					"path":       {Type: "string", Description: "The file, as the diff names it. Give it with line only for a line in the reviewed diff."},
+					"line":       {Type: "integer", Description: "The line in the file at the reviewed commit (side RIGHT), or before it (side LEFT)."},
+					"side":       {Type: "string", Enum: []string{"LEFT", "RIGHT"}, Description: "RIGHT (the default) for the new code, LEFT for removed code."},
+				},
+			}},
+		},
+	},
+}
+
+// withReviewTool offers submit_review to the turn of a run that reviews:
+// one asked for a review (answer_shape review), and one whose agent may
+// start one (start_review). Any agent may be the one an automatic review
+// asks, so a run asked for a review is offered the tool whatever its
+// agent lists. A run another run called answers its caller, not the pull
+// request, and is offered nothing here.
+func (p *Platform) withReviewTool(req runtime.Request) runtime.Request {
+	tools := req.Definition.Spec.Tools
+	if slices.Contains(tools, ToolSubmitReview) || req.RunID == "" {
+		return req
+	}
+	asked := req.Meta[wire.MetaAnswerShape] == wire.ShapeReview || slices.Contains(tools, ToolStartReview)
+	if !asked {
+		return req
+	}
+	if run, err := p.Runs.Get(req.Tenant, req.RunID); err != nil || run.Parent != "" {
+		return req
+	}
+	req.Definition.Spec.Tools = append(slices.Clone(tools), ToolSubmitReview)
+	return req
+}
+
+// submitReviewArgs are the tool's arguments.
+type submitReviewArgs struct {
+	Verdict  string `json:"verdict"`
+	Summary  string `json:"summary"`
+	Findings []struct {
+		Severity   string `json:"severity"`
+		Title      string `json:"title"`
+		Body       string `json:"body"`
+		Suggestion string `json:"suggestion"`
+		Path       string `json:"path"`
+		Line       int    `json:"line"`
+		Side       string `json:"side"`
+	} `json:"findings"`
+}
+
+// submitReviewResult is what a call answers with.
+type submitReviewResult struct {
+	ReviewURL string `json:"review_url"`
+	ID        int64  `json:"id"`
+}
+
+// reviewSubmitter is a GitHub client's connector, which posts a review.
+type reviewSubmitter interface {
+	SubmitReview(ctx context.Context, v transport.View, report presentation.ReviewReport) (github.Submitted, error)
+}
+
+// readSubmitReview checks a call's arguments and returns the review they
+// make, with the host's finding ids, and the digest that names them.
+func readSubmitReview(args map[string]any) (runs.Review, string, error) {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return runs.Review{}, "", err
+	}
+	var in submitReviewArgs
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return runs.Review{}, "", fmt.Errorf("the arguments do not match the tool's schema: %v", err)
+	}
+	switch in.Verdict {
+	case "approve", "comment", "request_changes":
+	default:
+		return runs.Review{}, "", fmt.Errorf("verdict must be approve, comment or request_changes")
+	}
+	if strings.TrimSpace(in.Summary) == "" || len([]rune(in.Summary)) > maxReviewSummary {
+		return runs.Review{}, "", fmt.Errorf("summary is required, at most %d characters", maxReviewSummary)
+	}
+	if len(in.Findings) > maxReviewFindings {
+		return runs.Review{}, "", fmt.Errorf("at most %d findings", maxReviewFindings)
+	}
+	r := runs.Review{Verdict: in.Verdict, Summary: in.Summary, Findings: []runs.ReviewFinding{}}
+	for i, f := range in.Findings {
+		n := i + 1
+		if _, ok := map[string]bool{"error": true, "warning": true, "info": true}[f.Severity]; !ok {
+			return runs.Review{}, "", fmt.Errorf("finding %d: severity must be error, warning or info", n)
+		}
+		for _, field := range []struct {
+			name, text string
+			max        int
+			required   bool
+		}{{"title", f.Title, maxFindingTitle, true}, {"body", f.Body, maxFindingBody, true}, {"suggestion", f.Suggestion, maxFindingAdvice, false}, {"path", f.Path, maxFindingPath, false}} {
+			if field.required && strings.TrimSpace(field.text) == "" {
+				return runs.Review{}, "", fmt.Errorf("finding %d: %s is required", n, field.name)
+			}
+			if len([]rune(field.text)) > field.max {
+				return runs.Review{}, "", fmt.Errorf("finding %d: %s is longer than %d characters", n, field.name, field.max)
+			}
+		}
+		side := f.Side
+		switch {
+		case f.Path == "" && (f.Line != 0 || side != ""):
+			return runs.Review{}, "", fmt.Errorf("finding %d: a line needs its path", n)
+		case f.Path != "" && f.Line <= 0:
+			return runs.Review{}, "", fmt.Errorf("finding %d: a path needs a line of the diff, 1 or more", n)
+		case side != "" && side != "LEFT" && side != "RIGHT":
+			return runs.Review{}, "", fmt.Errorf("finding %d: side must be LEFT or RIGHT", n)
+		case f.Path != "" && side == "":
+			side = "RIGHT"
+		}
+		r.Findings = append(r.Findings, runs.ReviewFinding{ID: "f" + strconv.Itoa(n), Severity: f.Severity, Title: f.Title, Body: f.Body, Suggestion: f.Suggestion, Path: f.Path, Line: f.Line, Side: side})
+	}
+	canonical, _ := json.Marshal(r)
+	sum := sha256.Sum256(canonical)
+	return r, hex.EncodeToString(sum[:]), nil
+}
+
+// reviewReport is a submitted review as the presentation renders and posts
+// it, pinned to head.
+func submittedReport(r runs.Review, head string) presentation.ReviewReport {
+	report := presentation.ReviewReport{Format: presentation.ReviewFormatV2, Submitted: true, Title: "Review", Verdict: r.Verdict, Summary: r.Summary, Findings: []presentation.ReviewFinding{}}
+	if r.Number > 0 {
+		report.Title = "Review of pull request #" + strconv.Itoa(r.Number)
+	}
+	for _, f := range r.Findings {
+		finding := presentation.ReviewFinding{ID: f.ID, Severity: f.Severity, Title: f.Title, Why: f.Body, Suggestion: f.Suggestion}
+		if f.Path != "" {
+			finding.Location = &presentation.ReviewLocation{Path: f.Path, Line: f.Line, Side: f.Side}
+		}
+		report.Findings = append(report.Findings, finding)
+	}
+	report.Pin(head)
+	return report
+}
+
+// submitReviewTool is submit_review for one turn.
+func (p *Platform) submitReviewTool(req runtime.Request) saigetypes.Tool {
+	return &saigetypes.ToolFunc{
+		Def: submitReviewDef,
+		Fn: func(ctx context.Context, args map[string]any) (string, error) {
+			if req.RunID == "" {
+				return "", errors.New("submit_review: only a run may submit a review")
+			}
+			run, err := p.Runs.Get(req.Tenant, req.RunID)
+			if err != nil {
+				return "", errors.New("submit_review: this run is not recorded")
+			}
+			var to reviewSubmitter
+			if _, kind, _, ok := channelRepository(run.Tag().Channel); ok && kind == "pull" {
+				if st := p.surfaces["github"].seat(run.Tenant, run.Client); st != nil {
+					to, _ = st.peer.(reviewSubmitter)
+				}
+				if to == nil {
+					return "", errors.New("submit_review: the GitHub installation this pull request came through is not connected, so the review cannot be posted")
+				}
+			}
+			out, err := p.submitReview(ctx, to, run, args)
+			if err != nil {
+				return "", fmt.Errorf("submit_review: %w", err)
+			}
+			b, _ := json.Marshal(out)
+			return string(b), nil
+		},
+	}
+}
+
+// submitReview is the executor: it checks the call, claims the run's one
+// review on its record, posts it through to (nil for a run with no pull
+// request, whose review is recorded only), and completes the record.
+func (p *Platform) submitReview(ctx context.Context, to reviewSubmitter, run runs.Run, args map[string]any) (submitReviewResult, error) {
+	review, digest, err := readSubmitReview(args)
+	if err != nil {
+		return submitReviewResult{}, err
+	}
+	review.Digest, review.At = digest, p.now()
+	if review.At.IsZero() {
+		review.At = time.Now().UTC()
+	}
+	tag := run.Tag()
+	repo, kind, number, onGitHub := channelRepository(tag.Channel)
+	onPull := onGitHub && kind == "pull"
+	if onPull {
+		if runShape(run) != wire.ShapeReview {
+			return submitReviewResult{}, errors.New("this run was not asked for a review; call start_review first when the person asked for one, or answer in prose")
+		}
+		review.Head, review.Repo, review.Number = p.reviewedHead(run), repo, number
+		if !transport.ValidSHA(review.Head) {
+			return submitReviewResult{}, errors.New("the reviewed commit is not pinned, so the review cannot be posted")
+		}
+	}
+	held, claimed, err := p.Runs.ClaimReview(run.Tenant, run.ID, review)
+	if err != nil {
+		return submitReviewResult{}, errors.New("the review could not be recorded; try again")
+	}
+	if !claimed {
+		switch {
+		case held.Digest != digest:
+			return submitReviewResult{}, fmt.Errorf("this run already submitted its review (%s); a run submits one review", cmpOr(held.URL, "recorded"))
+		case held.Posted():
+			return submitReviewResult{ReviewURL: held.URL, ID: held.ID}, nil
+		}
+		// The same call again after an attempt that claimed it and did
+		// not finish: post it, which finds a review already posted.
+		review = held
+	}
+	if !onPull || to == nil {
+		if err := p.Runs.RecordReview(run.Tenant, run.ID, digest, "COMMENT", 0, ""); err != nil {
+			return submitReviewResult{}, errors.New("the review could not be recorded; try again")
+		}
+		return submitReviewResult{}, nil
+	}
+	channel := tag.Channel
+	if a, err := address.Parse(channel); err == nil {
+		channel = a.WithParam("head_sha", review.Head).String()
+	}
+	view := transport.View{Tenant: run.Tenant, RunID: run.ID, Agent: run.Agent, Channel: channel}
+	posted, err := to.SubmitReview(ctx, view, submittedReport(review, review.Head))
+	if refused := (*github.ApproveRefused)(nil); errors.As(err, &refused) {
+		// Nothing posted: the claim is released so the agent submits again.
+		if dropErr := p.Runs.DropReview(run.Tenant, run.ID, digest); dropErr != nil {
+			return submitReviewResult{}, errors.New("the review could not be recorded; try again")
+		}
+		return submitReviewResult{}, fmt.Errorf("approve refused: %s. Nothing was posted", refused.Reason)
+	}
+	if err != nil {
+		return submitReviewResult{}, fmt.Errorf("the review was not posted: %v", err)
+	}
+	if err := p.Runs.RecordReview(run.Tenant, run.ID, digest, posted.Event, posted.ID, posted.URL); err != nil {
+		return submitReviewResult{}, errors.New("the review posted, and could not be recorded; call again with the same arguments")
+	}
+	return submitReviewResult{ReviewURL: posted.URL, ID: posted.ID}, nil
+}
+
+// deliveredReview is the review the GitHub review sink posts when a run's
+// answer is delivered: an approval the run submitted, which only the sink
+// may post (github.Config.DeliveredReview). Anything else posts nothing.
+func (p *Platform) deliveredReview(tenant string, v transport.View) (presentation.ReviewReport, bool, error) {
+	run, err := p.Runs.Get(tenant, v.RunID)
+	if err != nil || v.Tenant != tenant {
+		return presentation.ReviewReport{}, false, errors.New("review context is not available")
+	}
+	r := run.Review
+	if r == nil || r.Event != "APPROVE" || r.ID > 0 || !transport.ValidSHA(r.Head) {
+		return presentation.ReviewReport{}, false, nil
+	}
+	return submittedReport(*r, r.Head), true, nil
+}
+
+// reviewedTurn is reviewOutcome for the run a turn answers for. A call
+// another run made, and a turn with no run, is not checked.
+func (p *Platform) reviewedTurn(req runtime.Request) error {
+	if req.RunID == "" {
+		return nil
+	}
+	run, err := p.Runs.Get(req.Tenant, req.RunID)
+	if err != nil || run.Parent != "" {
+		return nil
+	}
+	return reviewOutcome(run)
+}
+
+// reviewOutcome checks the end of a run asked for a review: it must have
+// submitted one with submit_review, exactly once. A run that answered
+// without it fails, with the reason; its answer is never read as a review.
+func reviewOutcome(run runs.Run) error {
+	if runShape(run) != wire.ShapeReview {
+		return nil
+	}
+	if run.Review == nil || !run.Review.Posted() && run.Review.Event != "APPROVE" {
+		return errors.New("a review was asked for and the agent did not submit one with submit_review")
+	}
+	return nil
+}

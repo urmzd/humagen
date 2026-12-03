@@ -136,3 +136,24 @@ func (x *Index) RecordReview(tenant, runID, digest, event string, id int64, url 
 		return nil
 	})
 }
+
+// DropReview removes the review run claimed with digest while nothing was
+// posted for it: the host refused it (an approval the policy does not
+// allow), so the run may submit again. A posted review is never dropped.
+func (x *Index) DropReview(tenant, runID, digest string) error {
+	return x.do(tenant, func(t *txn) error {
+		run, err := t.run(runID)
+		if err != nil {
+			return err
+		}
+		if run == nil || run.Review == nil || run.Review.Digest != digest {
+			return errSkip
+		}
+		if run.Review.Posted() || run.Review.Event != "" {
+			return errSkip
+		}
+		t.touch(run)
+		run.Review = nil
+		return nil
+	})
+}

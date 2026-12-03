@@ -126,6 +126,9 @@ func (p *Platform) registerRunTools() error {
 		// A GitHub run that started as a reply becomes a review
 		// (start_review.go).
 		{Name: ToolStartReview, Category: other, Run: acting(p.startReviewTool)},
+		// A review, submitted once and posted by the host
+		// (submit_review.go).
+		{Name: ToolSubmitReview, Category: other, Run: of(p.submitReviewTool)},
 		{Name: ToolShell, Category: write, Destructive: true, Run: acting(p.shellTool)},
 		// A library skill run as a subagent (use_skill.go): an agent call
 		// the host makes, to skill-runner.

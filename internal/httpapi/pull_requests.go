@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -10,7 +9,6 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/platform"
-	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/integrations/github"
 )
@@ -66,29 +64,25 @@ func (s *Server) listReviewedPulls(w http.ResponseWriter, r *http.Request, who a
 			continue
 		}
 		run := s.P.ShownRunAs(who, raw)
-		var report presentation.ReviewReport
-		if json.Unmarshal([]byte(presentation.ReviewJSON(run.Answer)), &report) != nil {
+		// The review the run submitted, as the run index keeps it; never
+		// the run's answer or its events.
+		review := run.Review
+		if review == nil {
 			continue
 		}
-		if _, err := presentation.FormatReview(report); err != nil {
-			continue
-		}
-		link := pullLink.FindStringSubmatch(report.Summary + " " + run.Text)
-		if link == nil {
-			for _, rel := range report.Related {
-				link = pullLink.FindStringSubmatch(rel.URL)
-				if link != nil {
-					break
-				}
+		repo, number := review.Repo, review.Number
+		if repo == "" {
+			// Reviewed in a conversation, of a pull request it names.
+			link := pullLink.FindStringSubmatch(review.Summary + " " + run.Text)
+			if link == nil {
+				continue
+			}
+			repo = link[1]
+			if number, _ = strconv.Atoi(link[2]); number <= 0 {
+				continue
 			}
 		}
-		if link == nil {
-			continue
-		}
-		number, err := strconv.Atoi(link[2])
-		if err != nil {
-			continue
-		}
+		link := []string{"", repo, strconv.Itoa(number)}
 		state := "running"
 		switch latest[run.Thread] {
 		case "completed":
@@ -97,7 +91,7 @@ func (s *Server) listReviewedPulls(w http.ResponseWriter, r *http.Request, who a
 			state = "done"
 		}
 		item := reviewedPull{Run: run.ID, Thread: run.Thread, Repo: link[1], Number: number, Title: "Pull request #" + link[2], CI: "unknown", Agent: run.Agent, Status: state, CreatedAt: run.CreatedAt}
-		for _, f := range report.Findings {
+		for _, f := range review.Findings {
 			switch f.Severity {
 			case "error":
 				item.Errors++
@@ -135,7 +129,7 @@ func (s *Server) listReviewedPulls(w http.ResponseWriter, r *http.Request, who a
 		if status != "" && state != status || q.Get("repo") != "" && item.Repo != q.Get("repo") || q.Get("agent") != "" && item.Agent != q.Get("agent") {
 			continue
 		}
-		if !strings.Contains(strings.ToLower(item.Title+" "+report.Summary+" "+item.Repo+" #"+link[2]), strings.ToLower(q.Get("q"))) {
+		if !strings.Contains(strings.ToLower(item.Title+" "+review.Summary+" "+item.Repo+" #"+link[2]), strings.ToLower(q.Get("q"))) {
 			continue
 		}
 		out = append(out, item)

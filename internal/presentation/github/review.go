@@ -15,44 +15,15 @@ import (
 	"github.com/urmzd/humagen/internal/legacy"
 )
 
-// ReviewFormat is the first review format, an old name kept in
-// internal/legacy. A review in it, or under its id from before the rename,
-// is read as a v2 report once the host pinned the reviewed commit
-// (review_v1.go).
-const ReviewFormat = legacy.ReviewFormatV1
-
-// ReviewFormatV2 adds native review locations, suggestions and provenance.
-const ReviewFormatV2 = "humagen.review.v2"
-
-// IsReviewFormat reports whether format names a review: ReviewFormat, or the
-// id it had before the rename, which agents' instructions written then still
-// ask for.
-func IsReviewFormat(format string) bool {
-	return format == ReviewFormatV2 || format == ReviewFormat || format == legacy.ReviewFormat
-}
-
-// NamesReviewFormat reports whether text mentions either id of the format,
-// as a review still streaming does.
-func NamesReviewFormat(text string) bool {
-	return strings.Contains(text, ReviewFormatV2) || strings.Contains(text, ReviewFormat) || strings.Contains(text, legacy.ReviewFormat)
-}
-
-// ReviewJSON returns the agent's answer with surrounding space and one
-// Markdown code fence removed, since models often wrap the report in
-// ```json ... ```. A fence still streaming has no closing line yet.
-func ReviewJSON(text string) string {
-	text = strings.TrimSpace(text)
-	if !strings.HasPrefix(text, "```") {
-		return text
-	}
-	open, body, ok := strings.Cut(text, "\n")
-	if !ok || strings.Contains(open[3:], "`") {
-		return text
-	}
-	body = strings.TrimSpace(body)
-	body = strings.TrimSuffix(body, "```")
-	return strings.TrimSpace(body)
-}
+// ReviewFormat is the first review format's id and ReviewFormatV2 the
+// last's: a review an agent wrote as its answer, before reviews were
+// submitted with the submit_review tool. Their ids, and reading a stored
+// answer in them, are internal/legacy's. A submitted review is rendered as
+// a v2 report (ReviewReport.Submitted).
+const (
+	ReviewFormat   = legacy.ReviewFormatV1
+	ReviewFormatV2 = legacy.ReviewFormatV2
+)
 
 // ParseReview reads an answer as a review report. ok is false for anything
 // that is not one. head is the commit the host pinned for the review: a v2
@@ -75,8 +46,9 @@ func ParseReview(text, head string) (ReviewReport, bool) {
 // converted. A report in the first format may sit under its id as the
 // object's one key, as a model told to answer in that format writes it.
 func ReadReview(text string) (ReviewReport, bool) {
+	data, ok := legacy.ReviewAnswer(text)
 	var report ReviewReport
-	if json.Unmarshal(unwrapFirstFormat([]byte(ReviewJSON(text))), &report) != nil || !IsReviewFormat(report.Format) {
+	if !ok || json.Unmarshal(data, &report) != nil {
 		return ReviewReport{}, false
 	}
 	return report, true
@@ -208,7 +180,7 @@ func TargetOf(channel string) Target {
 // instead of presenting it as a clean review. Reasons are written for the
 // person reading the comment.
 func ValidateReview(report ReviewReport) error {
-	if !IsReviewFormat(report.Format) || strings.TrimSpace(report.Summary) == "" {
+	if !legacy.IsReviewFormat(report.Format) || strings.TrimSpace(report.Summary) == "" {
 		return fmt.Errorf("the report needs format %q and a summary", ReviewFormatV2)
 	}
 	if report.Format == ReviewFormatV2 {
@@ -655,10 +627,10 @@ func RenderReview(v transport.View) string {
 	// Structured agent output stays out of the comment until it is a complete
 	// report. Progress still comes from lifecycle and tool events.
 	t := TargetOf(v.Channel)
-	text := ReviewJSON(v.Text)
+	text := legacy.ReviewJSON(v.Text)
 	report, structured := ParseReview(text, t.Head)
 	report.StoppedAtStepLimit = v.Forced
-	pending := strings.HasPrefix(text, "{") && NamesReviewFormat(text)
+	pending := strings.HasPrefix(text, "{") && legacy.NamesReviewFormat(text)
 	if !structured && !pending && (!strings.HasPrefix(text, "{") || v.Terminal()) {
 		return clamp(transport.RenderDefault(v), MaxBodyChars)
 	}

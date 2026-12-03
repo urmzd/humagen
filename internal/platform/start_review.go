@@ -21,11 +21,11 @@ import (
 const ToolStartReview = "start_review"
 
 // startReviewDone is what the tool says once the run is a review.
-const startReviewDone = "This run is now a review. Return only the humagen.review.v2 report; Humagen pins the reviewed commit, renders the report and posts it as the pull request review."
+const startReviewDone = "This run is now a review. Review the change and submit it with submit_review, once; Humagen pins the reviewed commit and posts it as the pull request review."
 
 // startReviewAlready is what a call says when the run is a review already:
 // the host started it as one, or the run called start_review before.
-const startReviewAlready = "start_review: this run is already a review, and a run becomes one once; return only the humagen.review.v2 report"
+const startReviewAlready = "start_review: this run is already a review, and a run becomes one once; submit it with submit_review"
 
 // startReviewTool is start_review for one turn. It works only for the run a
 // person started on a pull request: not on an issue, not for a run an agent
@@ -40,7 +40,7 @@ func (p *Platform) startReviewTool(req runtime.Request, action func(event.Action
 	return &saigetypes.ToolFunc{
 		Def: saigetypes.ToolDef{
 			Name:        ToolStartReview,
-			Description: "Turn this answer into a review of the pull request. Call it once, before you review, when the person asks for a review in any words (\"have a look before I merge\", \"check this for security\"). Do not call it when they discuss, dispute or ask about an earlier review. After it, return only the humagen.review.v2 report. Only on a pull request, and only in the run the person started.",
+			Description: "Turn this answer into a review of the pull request. Call it once, before you review, when the person asks for a review in any words (\"have a look before I merge\", \"check this for security\"). Do not call it when they discuss, dispute or ask about an earlier review. After it, review and call submit_review once. Only on a pull request, and only in the run the person started.",
 			Parameters:  saigetypes.ParameterSchema{Type: "object", Properties: map[string]saigetypes.PropertyDef{}},
 		},
 		Fn: func(_ context.Context, _ map[string]any) (string, error) {

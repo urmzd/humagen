@@ -1,6 +1,7 @@
 package github
 
 import (
+	"github.com/urmzd/humagen/internal/legacy"
 	"net/url"
 	"regexp"
 	"strings"
@@ -49,9 +50,9 @@ const MaxRenderedChars = MaxBodyChars - 1024
 
 // isReview reports whether v is, or is becoming, a structured review.
 func isReview(v transport.View) bool {
-	text := ReviewJSON(v.Text)
+	text := legacy.ReviewJSON(v.Text)
 	_, structured := ParseReview(text, "")
-	pending := strings.HasPrefix(text, "{") && NamesReviewFormat(text)
+	pending := strings.HasPrefix(text, "{") && legacy.NamesReviewFormat(text)
 	return structured || pending || (strings.HasPrefix(text, "{") && !v.Terminal())
 }
 

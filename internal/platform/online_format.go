@@ -1,52 +1,55 @@
 package platform
 
 import (
-	"errors"
+	"strconv"
 
-	github "github.com/urmzd/humagen/internal/presentation/github"
+	"github.com/urmzd/saige/flow/event"
+
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/evals"
 	"github.com/urmzd/humagen/pkg/runs"
 )
 
-const onlineFormatBytes = 64 << 10
-
-// checkReviewFormat assesses a run the host saved as asked for a review
-// (wire.ShapeReview). It verifies shape only: diff applicability and
-// evidence authorization belong to delivery. head is the commit the host
-// pinned, which the review is scoped to; the model never writes it, and a
-// commit it wrote that is not head fails the check (github.ParseAnswer). A
-// review in the first format is checked as the v2 report it is delivered
-// as. A question or prose where a review was asked fails too: no review
-// reached the pull request. Any
-// other run, a reply among them, is not checked, whatever its answer or
-// its agent's instructions say.
-func checkReviewFormat(shape, head, answer string) (evals.Verdict, bool) {
+// checkSubmittedReview assesses a run the host saved as asked for a review
+// (wire.ShapeReview): it passes when the run made exactly one valid
+// submit_review call, one the host accepted, and fails for none, for a
+// second accepted call, or when only refused calls were made. A refused
+// call (an approve the policy does not allow, arguments out of bounds) is
+// one the model corrects, so it does not count. It reads the run's tool
+// results and nothing else: the answer is prose and never a review. Any
+// other run, a reply among them, is not checked, whatever its answer or its
+// agent's instructions say.
+func checkSubmittedReview(shape string, events []event.Envelope) (evals.Verdict, bool) {
 	if shape != wire.ShapeReview {
 		return evals.Verdict{}, false
 	}
-	v := evals.Verdict{Check: "format", Passed: false, Reason: "A review was asked for, and the answer is not a review report"}
-	if len(answer) > onlineFormatBytes {
-		v.Reason = "The review exceeds the format-check size limit"
-		return v, true
+	accepted, refused := 0, 0
+	for _, e := range events {
+		done, ok := e.Data.(event.ToolDone)
+		if !ok || done.Name != ToolSubmitReview || len(done.Parent) > 0 {
+			continue
+		}
+		if done.Error != "" {
+			refused++
+			continue
+		}
+		accepted++
 	}
-	report, err := github.ParseAnswer(answer, head)
+	v := evals.Verdict{Check: "format", Passed: false}
 	switch {
-	case errors.Is(err, github.ErrOtherCommit):
-		v.Reason = "The review names a commit other than the one Humagen pinned"
-		return v, true
-	case err != nil:
-		return v, true
+	case accepted == 1:
+		v.Passed = true
+	case accepted > 1:
+		v.Reason = "The review was submitted " + strconv.Itoa(accepted) + " times; a run submits one"
+	case refused > 0:
+		v.Reason = "A review was asked for, and every submit_review call was refused"
+	default:
+		v.Reason = "A review was asked for, and the run did not submit one with submit_review"
 	}
-	if _, err := github.FormatReview(report); err != nil {
-		v.Reason = "The review does not match its format: " + err.Error()
-		return v, true
-	}
-	v.Passed, v.Reason = true, ""
 	return v, true
 }
 
-// onlineFormat checks a run's answer against its final shape: the one
+// onlineFormat checks a run asked for a review: its final shape is the one
 // saved on its tag when it started, or a review once it called
 // start_review, which its record holds. A retry is assessed as the run was
 // asked, whatever its agent's instructions say now.
@@ -55,5 +58,9 @@ func (p *Platform) onlineFormat(run runs.Run) (evals.Verdict, bool) {
 	if shape != wire.ShapeReview {
 		return evals.Verdict{}, false
 	}
-	return checkReviewFormat(shape, p.reviewedHead(run), run.Answer)
+	events, err := p.Journal.Events(run.Tenant, []string{run.ID})
+	if err != nil {
+		return evals.Verdict{}, false
+	}
+	return checkSubmittedReview(shape, events)
 }

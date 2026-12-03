@@ -49,6 +49,11 @@ func shownRun(run runs.Run, th threads.Thread, err error) runs.Run {
 		// passage even after its journal event expired. A placement move does
 		// not grant those original capabilities to the new audience.
 		run.Citations = nil
+		if run.Review != nil {
+			review := *run.Review
+			review.Findings = slices.Clone(review.Findings)
+			run.Review = &review
+		}
 		hidden := append([]string{run.Project}, run.Within...)
 		hidden = append(hidden, runs.SourcesOf(wire.Meta(run.Tag()))...)
 		for _, old := range hidden {
@@ -60,6 +65,13 @@ func shownRun(run runs.Run, th threads.Thread, err error) runs.Run {
 			run.Error = strings.ReplaceAll(run.Error, old, "[Private context]")
 			run.Reason = strings.ReplaceAll(run.Reason, old, "[Private context]")
 			run.Cause = strings.ReplaceAll(run.Cause, old, "[Private context]")
+			if r := run.Review; r != nil {
+				r.Summary = strings.ReplaceAll(r.Summary, old, "[Private context]")
+				for i := range r.Findings {
+					f := &r.Findings[i]
+					f.Title, f.Body, f.Suggestion = strings.ReplaceAll(f.Title, old, "[Private context]"), strings.ReplaceAll(f.Body, old, "[Private context]"), strings.ReplaceAll(f.Suggestion, old, "[Private context]")
+				}
+			}
 			if run.Outcome != nil {
 				run.Outcome.Summary = strings.ReplaceAll(run.Outcome.Summary, old, "[Private context]")
 				run.Outcome.NextAction = strings.ReplaceAll(run.Outcome.NextAction, old, "[Private context]")
