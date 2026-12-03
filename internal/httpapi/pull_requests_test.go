@@ -15,14 +15,13 @@ import (
 
 func TestReviewedPullsScopeFiltersAndBounds(t *testing.T) {
 	f := newFixture(t)
-	answer := "Review https://github.com/acme/api/pull/42"
+	answer := `{"format":"humagen.github.review.v1","summary":"Review https://github.com/acme/api/pull/42","findings":[]}`
 	seed := func(id, tenant string, at time.Time) {
 		t.Helper()
 		if err := f.p.Runs.Record(id, wire.NewEvent(wire.Raise{ID: id, Tenant: tenant, Agent: "writer", Origin: runs.OriginAPI, At: at}), 1); err != nil {
 			t.Fatal(err)
 		}
-		f.p.Runs.End(tenant, id, runs.Completed, "Reviewed.", "", at)
-		submittedReview(t, f.p.Runs, tenant, id, answer)
+		f.p.Runs.End(tenant, id, runs.Completed, answer, "", at)
 	}
 	seed("review", "acme", time.Now())
 	seed("foreign", "other", time.Now())
@@ -62,9 +61,8 @@ func TestReviewedPullsRowCap(t *testing.T) {
 		if err := f.p.Runs.Record(id, wire.NewEvent(wire.Raise{ID: id, Tenant: "acme", Agent: "writer", Origin: runs.OriginAPI, At: at}), 1); err != nil {
 			t.Fatal(err)
 		}
-		answer := fmt.Sprintf("https://github.com/acme/api/pull/%d", i+1)
-		f.p.Runs.End("acme", id, runs.Completed, "Reviewed.", "", at)
-		submittedReview(t, f.p.Runs, "acme", id, answer)
+		answer := fmt.Sprintf(`{"format":"humagen.github.review.v1","summary":"https://github.com/acme/api/pull/%d","findings":[]}`, i+1)
+		f.p.Runs.End("acme", id, runs.Completed, answer, "", at)
 	}
 	_, out := f.do(t, nil, "GET", "/api/pull-requests", f.machine(t, "acme", "humagen:runs:read"), "")
 	if n := len(out["pulls"].([]any)); n != 100 {
@@ -95,8 +93,7 @@ func TestReviewedPullsMetadataAndCI(t *testing.T) {
 	if err := f.p.Runs.Record("review", wire.NewEvent(wire.Raise{ID: "review", Tenant: "acme", Agent: "writer", Origin: runs.OriginAPI, At: at}), 1); err != nil {
 		t.Fatal(err)
 	}
-	f.p.Runs.End("acme", "review", runs.Completed, "Reviewed.", "", at)
-	submittedReview(t, f.p.Runs, "acme", "review", "https://github.com/acme/api/pull/42")
+	f.p.Runs.End("acme", "review", runs.Completed, `{"format":"humagen.github.review.v1","summary":"https://github.com/acme/api/pull/42","findings":[]}`, "", at)
 	_, out := f.do(t, nil, "GET", "/api/pull-requests?status=done&q=leases", f.machine(t, "acme", "humagen:runs:read"), "")
 	items := out["pulls"].([]any)
 	if len(items) != 1 {
@@ -121,15 +118,32 @@ func TestReviewedPullCIUsesLatestAttemptAtHead(t *testing.T) {
 	}
 }
 
-// submittedReview records on run the review it submitted in a conversation,
-// summarized as summary, as the submit_review executor does.
-func submittedReview(t *testing.T, index *runs.Index, tenant, run, summary string) {
-	t.Helper()
-	r := runs.Review{Verdict: "comment", Summary: summary, Findings: []runs.ReviewFinding{}, Digest: "d-" + run}
-	if _, _, err := index.ClaimReview(tenant, run, r); err != nil {
+// A review a run submitted lists from the run index, with the pull request
+// and the counts it holds, beside a stored answer in the old format.
+func TestReviewedPullsReadSubmittedReviews(t *testing.T) {
+	f := newFixture(t)
+	at := time.Now()
+	for _, id := range []string{"submitted", "stored"} {
+		if err := f.p.Runs.Record(id, wire.NewEvent(wire.Raise{ID: id, Tenant: "acme", Agent: "writer", Origin: runs.OriginAPI, At: at}), 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.p.Runs.End("acme", "submitted", runs.Completed, "Asked for one change.", "", at)
+	f.p.Runs.End("acme", "stored", runs.Completed, `{"format":"humagen.github.review.v1","summary":"https://github.com/acme/web/pull/9","findings":[]}`, "", at)
+	r := runs.Review{Repo: "acme/api", Number: 7, Head: strings.Repeat("a", 40), Verdict: "request_changes", Summary: "One change.", Findings: []runs.ReviewFinding{{ID: "f1", Severity: "error", Title: "Bug", Body: "It breaks."}}, Digest: "d"}
+	if _, _, err := f.p.Runs.ClaimReview("acme", "submitted", "call", at, r); err != nil {
 		t.Fatal(err)
 	}
-	if err := index.RecordReview(tenant, run, r.Digest, "COMMENT", 0, ""); err != nil {
+	if err := f.p.Runs.RecordReview("acme", "submitted", "call", "REQUEST_CHANGES", 11, "https://github.com/acme/api/pull/7#pullrequestreview-11"); err != nil {
 		t.Fatal(err)
+	}
+	_, out := f.do(t, nil, "GET", "/api/pull-requests", f.machine(t, "acme", "humagen:runs:read"), "")
+	got := map[string]map[string]any{}
+	for _, item := range out["pulls"].([]any) {
+		row := item.(map[string]any)
+		got[fmt.Sprint(row["repo"], "#", row["number"])] = row
+	}
+	if len(got) != 2 || got["acme/api#7"]["errors"] != float64(1) || got["acme/web#9"] == nil {
+		t.Fatalf("pulls = %v, want the submitted review and the stored one", out)
 	}
 }

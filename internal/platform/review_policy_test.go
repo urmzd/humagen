@@ -151,8 +151,7 @@ func postedReview(t *testing.T, c approvalCase) transport.Review {
 		t.Fatal(err)
 	}
 	peer, err := ghconnector.New(ghconnector.Config{API: withCommits{Fake: api}, Owners: []string{"acme"}, Tenant: "t", Login: "humagen[bot]", AppID: 9001, AppLogin: appBotLogin, Interval: -1, ApprovalClaims: state.NewMemory(),
-		DeliveredReview: deliveredBy(p, "t"),
-		AsksReview:      func(v transport.View) (bool, error) { return p.asksReview(client, v) },
+		AsksReview: func(v transport.View) (bool, error) { return p.asksReview(client, v) },
 		ReviewPolicy: func(ctx context.Context, v transport.View) (ghconnector.ReviewGrant, error) {
 			return p.reviewGrant(ctx, client, v)
 		},
@@ -170,6 +169,10 @@ func postedReview(t *testing.T, c approvalCase) transport.Review {
 	reviews := api.SubmittedReviews()
 	if len(reviews) != 1 || reviews[0].Review.CommitID != approvalSHA {
 		t.Fatalf("posted %+v, want one review of the pinned commit", reviews)
+	}
+	// The run records the event GitHub was sent, never the verdict.
+	if kept, _ := p.Runs.Get("t", run.ID); kept.Review == nil || kept.Review.Event != reviews[0].Review.Event || kept.Review.ID != reviews[0].Result.ID {
+		t.Fatalf("the run records %+v, posted %s", kept.Review, reviews[0].Review.Event)
 	}
 	return reviews[0].Review
 }

@@ -65,6 +65,10 @@ type Review struct {
 	// told from a second, different one.
 	Digest string    `json:"digest"`
 	At     time.Time `json:"at"`
+	// Claim names the call that claimed the right to post the review, and
+	// ClaimedAt when (ClaimReview).
+	Claim     string    `json:"claim,omitempty"`
+	ClaimedAt time.Time `json:"claimed_at,omitzero"`
 }
 
 // ReviewFinding is one finding of a submitted review. ID is the host's,
@@ -84,11 +88,19 @@ type ReviewFinding struct {
 // where there is no pull request to post to.
 func (r Review) Posted() bool { return r.ID > 0 || r.Repo == "" && r.Event != "" }
 
-// ClaimReview writes r as run's review when it has none, and returns the
-// review the run holds afterwards: r when claimed, else the one written
-// before, by this call's earlier attempt or by another call. Of two calls
-// at once exactly one claims: the write is made against the version read.
-func (x *Index) ClaimReview(tenant, runID string, r Review) (held Review, claimed bool, err error) {
+// ReviewClaimTTL is how long a claim to post a run's review holds while
+// nothing completes it: a process that stopped mid-post leaves one, and
+// another call takes it over after this.
+const ReviewClaimTTL = 2 * time.Minute
+
+// ClaimReview claims the right to post run's one review, for the call that
+// names itself by token. Every call claims, whatever its arguments: of two
+// calls at once exactly one claims, the write being made against the
+// version read. held is the review the run holds afterwards: r when
+// claimed; else the posted review, or the one another call is posting
+// (Claim set, not Posted). A claim older than ReviewClaimTTL that nothing
+// completed is taken over.
+func (x *Index) ClaimReview(tenant, runID, token string, at time.Time, r Review) (held Review, claimed bool, err error) {
 	err = x.do(tenant, func(t *txn) error {
 		held, claimed = Review{}, false
 		run, err := t.run(runID)
@@ -98,12 +110,13 @@ func (x *Index) ClaimReview(tenant, runID string, r Review) (held Review, claime
 		if run == nil {
 			return ErrNotFound
 		}
-		if run.Review != nil {
-			held = *run.Review
+		if cur := run.Review; cur != nil && (cur.Posted() || cur.Claim != "" && at.Sub(cur.ClaimedAt) < ReviewClaimTTL) {
+			held = *cur
 			return errSkip
 		}
 		t.touch(run)
 		r.Findings = slices.Clone(r.Findings)
+		r.Claim, r.ClaimedAt, r.Event, r.ID, r.URL = token, at, "", 0, ""
 		run.Review = &r
 		held, claimed = r, true
 		return nil
@@ -114,16 +127,16 @@ func (x *Index) ClaimReview(tenant, runID string, r Review) (held Review, claime
 	return held, claimed, nil
 }
 
-// RecordReview completes the review run claimed with digest: the event it
-// posted with and GitHub's id and address. A review claimed with another
-// digest, or none, is ErrNotFound.
-func (x *Index) RecordReview(tenant, runID, digest, event string, id int64, url string) error {
+// RecordReview completes the review the call named token claimed: the
+// event it posted with and GitHub's id and address. A claim another call
+// holds now, or none, is ErrNotFound.
+func (x *Index) RecordReview(tenant, runID, token, event string, id int64, url string) error {
 	return x.do(tenant, func(t *txn) error {
 		run, err := t.run(runID)
 		if err != nil {
 			return err
 		}
-		if run == nil || run.Review == nil || run.Review.Digest != digest {
+		if run == nil || run.Review == nil || run.Review.Claim != token {
 			return ErrNotFound
 		}
 		if run.Review.Event == event && run.Review.ID == id && run.Review.URL == url {
@@ -137,19 +150,16 @@ func (x *Index) RecordReview(tenant, runID, digest, event string, id int64, url 
 	})
 }
 
-// DropReview removes the review run claimed with digest while nothing was
-// posted for it: the host refused it (an approval the policy does not
-// allow), so the run may submit again. A posted review is never dropped.
-func (x *Index) DropReview(tenant, runID, digest string) error {
+// ReleaseReview gives up the claim the call named token holds while nothing
+// was posted for it: the post was refused or failed, so the run may submit
+// again. A posted review, or another call's claim, is kept.
+func (x *Index) ReleaseReview(tenant, runID, token string) error {
 	return x.do(tenant, func(t *txn) error {
 		run, err := t.run(runID)
 		if err != nil {
 			return err
 		}
-		if run == nil || run.Review == nil || run.Review.Digest != digest {
-			return errSkip
-		}
-		if run.Review.Posted() || run.Review.Event != "" {
+		if run == nil || run.Review == nil || run.Review.Claim != token || run.Review.Posted() {
 			return errSkip
 		}
 		t.touch(run)

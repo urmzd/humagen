@@ -285,10 +285,10 @@ const transportMarkOpen = "<!-- humagen-review"
 // postedTail is what follows the host's mark in a review the transport's
 // review sink posted: the session footer, when there is one, then the two
 // markers the sink adds (its run marker and its payload digest), exactly
-// as it writes them; or, in a review a run submitted (submit_review), the
-// one marker the host adds to it.
+// as it writes them, or as saige's SubmitReview writes them for a review a
+// run submitted (submit_review).
 var postedTail = regexp.MustCompile("^(" + regexp.QuoteMeta(sessionFooterOpen) + "[^\n]*" + regexp.QuoteMeta(sessionFooterClose) + ")?" +
-	"\n\n(<!-- humagen-review:[0-9a-f]{64} -->\n\n<!-- humagen-review-payload:[0-9a-f]{64} -->|<!-- humagen-review-submitted:[0-9a-f]{64} -->)$")
+	"\n\n<!-- humagen-review:[0-9a-f]{64} -->\n\n<!-- humagen-review-(payload|submitted):[0-9a-f]{64} -->$")
 
 // ReviewAgent is the agent named by the mark WithAgentMark put at the end of
 // a review the review sink posted or a run submitted: the mark followed by
@@ -445,11 +445,13 @@ func ReviewEvent(report ReviewReport, policy ReviewPolicy, facts ReviewFacts) st
 	return "COMMENT"
 }
 
-// ApproveRefusal says why an approving verdict does not post as an
-// approval under policy and facts, in words the agent reads and acts on,
-// and "" when it does. It reads what ReviewEvent reads and nothing else.
-func ApproveRefusal(report ReviewReport, policy ReviewPolicy, facts ReviewFacts) string {
-	if report.Verdict != "approve" || ReviewEvent(report, policy, facts) == "APPROVE" {
+// ApproveBlocked says why an approving verdict cannot stand, in words the
+// agent reads and acts on: a finding at or above what the policy blocks on.
+// It is "" for any other verdict and for a clean one; an approval the facts
+// do not allow (checks, a draft, approve never) posts as a comment instead
+// (ReviewEvent), since the agent cannot change those.
+func ApproveBlocked(report ReviewReport, policy ReviewPolicy) string {
+	if report.Verdict != "approve" {
 		return ""
 	}
 	for i, f := range report.Findings {
@@ -457,20 +459,7 @@ func ApproveRefusal(report ReviewReport, policy ReviewPolicy, facts ReviewFacts)
 			return fmt.Sprintf("finding %d (%q) is %s, at or above what this agent's review policy blocks on, so the change is not clean; submit again with verdict request_changes, or comment", i+1, f.Title, severityLabel[f.Severity])
 		}
 	}
-	reason := "the host's checks do not allow an approval"
-	switch {
-	case policy.Approve != ApproveWhenClean:
-		reason = "this agent's review policy, or the repository's settings, never approve"
-	case !facts.checksPassed():
-		reason = "the reviewed commit's checks have not all passed"
-	case !facts.authorNotApp():
-		reason = "the pull request is the app's own, or its author is unknown"
-	case facts.Draft:
-		reason = "the pull request is a draft"
-	case !facts.Trusted || !facts.peopleKnown():
-		reason = "the run was not asked by someone who may approve, or the people involved could not be told apart"
-	}
-	return reason + "; submit again with verdict comment"
+	return ""
 }
 
 // onDiff reports whether the transport would post comment on a line of the

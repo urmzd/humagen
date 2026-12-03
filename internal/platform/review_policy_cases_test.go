@@ -135,8 +135,7 @@ func hookedEvent(t *testing.T, c hookedCase) (string, error) {
 	}
 	var gh transport.API = withCommits{Fake: api, fail: c.commitsFail}
 	peer, err := ghconnector.New(ghconnector.Config{API: gh, Owners: []string{"acme"}, Tenant: "t", Login: "humagen[bot]", AppID: 9001, AppLogin: appBotLogin, Interval: -1, ApprovalClaims: state.NewMemory(),
-		DeliveredReview: deliveredBy(p, "t"),
-		AsksReview:      func(v transport.View) (bool, error) { return p.asksReview(client, v) },
+		AsksReview: func(v transport.View) (bool, error) { return p.asksReview(client, v) },
 		ReviewPolicy: func(ctx context.Context, v transport.View) (ghconnector.ReviewGrant, error) {
 			n++
 			if c.between != nil {

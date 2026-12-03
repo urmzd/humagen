@@ -212,7 +212,7 @@ func New(cfg Config) (*Connector, error) {
 				if cfg.ReviewPolicy != nil && dismisses && approvesAsApp(cfg) {
 					base.MayApprove = pending.mayApprove(cfg)
 				}
-				c.submit = c.submitter(cfg, base.MayApprove != nil)
+				c.submit = c.submitter(cfg, pending, base.MayApprove != nil)
 				base.Review = func(v transport.View, files []transport.ContextFile) (transport.Review, bool, error) {
 					// A run the host saved as a reply posts no review, whatever
 					// its agent wrote: the host, not the model, chose the shape.

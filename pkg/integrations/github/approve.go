@@ -308,11 +308,6 @@ func (a *approvals) mayApprove(cfg Config) func(context.Context, transport.Appro
 		}
 		for _, r := range req.ChangesRequested() {
 			agent, err := recordedAgent(ctx, cfg, r.Marker)
-			if err == nil && agent == "" && r.Marker == "" {
-				// A change request submitted with submit_review carries no
-				// sink marker; its agent is kept by its id.
-				agent, err = submittedAgent(ctx, cfg, r.ID)
-			}
 			if err != nil {
 				return false, err
 			}

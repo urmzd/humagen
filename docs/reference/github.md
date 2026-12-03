@@ -979,27 +979,35 @@ A run reviews by calling `submit_review` once:
 
 The executor (`internal/platform/submit_review.go`) checks the arguments,
 gives the findings ids (`f1` and on), claims the run's one review on its
-record in the run index (`runs.Index.ClaimReview`), and posts it through the
-client's connector (`github.Connector.SubmitReview`) at the head the host
-pinned. It answers with `{"review_url": …, "id": …}`.
+record in the run index (`runs.Index.ClaimReview`, a versioned write), and
+posts it through saige's `SubmitReview`, the one place a submitted review is
+posted, at the head the host pinned. It answers with
+`{"review_url": …, "id": …, "event": …}`.
 
-- **One review per run and head.** The posted review carries a hidden marker
-  of the tenant, the run and the head. A retried or replayed call finds it
-  and returns it, and posts nothing. A second call with other arguments is
-  refused.
-- **The policy is a guard.** An `approve` the agent's review policy, the
-  repository's settings or the host's facts do not allow is refused with the
-  reason, and nothing is posted. The model reads the reason and submits again
-  with the verdict it names. A `comment` with a finding at or above
-  `block_on` still posts as a change request.
-- **Approvals post through the sink.** Only saige's review sink holds the
-  approval grant, so an approval the guard allows is posted when the run's
-  answer is delivered, after `MayApprove` decides again. Until then the call
-  answers with an empty `review_url` and `id` 0.
-- **A review run must submit.** A run asked for a review (`answer_shape:
-  review`, or one that called `start_review`) that ends without an accepted
-  call fails with the reason. The run's online check passes only for exactly
-  one accepted call.
+- **One review per run and head.** Every call claims first, whatever its
+  arguments. Of calls made at once, one posts; the same call made again
+  waits for it and returns its review; a different one is refused. The
+  posted review also carries a hidden marker of the tenant, the run and the
+  head, so saige's `SubmitReview` finds a review posted before and posts
+  nothing.
+- **A failed post releases the claim.** A refusal or a GitHub error leaves
+  nothing claimed, so the model submits again. A head that moved since the
+  run pinned it posts nothing, and the call says to review the new head.
+- **The policy is a guard, decided when the review posts.** An `approve` with
+  a finding at or above `block_on` is refused with the reason, and nothing is
+  posted: the model submits again with the verdict it names. An `approve` the
+  policy, the repository's settings or the commit's checks do not allow is
+  posted as a comment, and the call's `event` and `note` say so. Only an
+  approval that passes the guard and saige's `MayApprove` posts as one.
+- **What posted is recorded.** `Run.review` holds the event GitHub was sent,
+  its id and its address. Nothing else posts a submitted review: the sink
+  posts no review at delivery.
+- **A review run must post.** A run asked for a review (`answer_shape:
+  review`, or one that called `start_review`) that ends without a posted
+  review fails with the reason. One stopped at its step limit cannot call
+  tools: Humagen posts a short comment saying the review stopped there,
+  written by the host, and the run fails. The run's online check passes only
+  for exactly one accepted call.
 - **Versions.** A run pins its agent's definition, so an old call is read with
   the schema it was made with. A compatible change revises the schema; an
   incompatible one names a new tool.

@@ -154,7 +154,7 @@ type callExecutor struct {
 	calledFailed func(context.Context, runtime.Request, []string) bool
 	// reviewed checks the end of a run asked for a review: it fails, and
 	// is not retried, when the run did not submit one (submit_review.go).
-	reviewed func(runtime.Request) error
+	reviewed func(context.Context, runtime.Request, bool) error
 }
 
 // maxFailedCalls bounds the failed agent calls a turn keeps to ask about.
@@ -407,7 +407,7 @@ func (e callExecutor) Turn(ctx context.Context, def turn.Pinned, in turn.Input, 
 		return out, err
 	}
 	if e.reviewed != nil && out.Stopped == nil && out.Parked == nil {
-		if err := e.reviewed(req); err != nil {
+		if err := e.reviewed(ctx, req, out.Forced); err != nil {
 			return turn.Result{}, durable.NonRetryable(err)
 		}
 	}

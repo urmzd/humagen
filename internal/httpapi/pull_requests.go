@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/platform"
+	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/integrations/github"
+	"github.com/urmzd/humagen/pkg/runs"
 )
 
 type reviewedPull struct {
@@ -64,16 +66,23 @@ func (s *Server) listReviewedPulls(w http.ResponseWriter, r *http.Request, who a
 			continue
 		}
 		run := s.P.ShownRunAs(who, raw)
-		// The review the run submitted, as the run index keeps it; never
-		// the run's answer or its events.
-		review := run.Review
+		// The review the run submitted, as the run index keeps it; a run
+		// stored before reviews were submitted, by the review its answer
+		// holds, read through the legacy path. Never the run's events.
+		review, related := run.Review, ""
 		if review == nil {
-			continue
+			review, related = legacyReview(run.Answer)
+			if review == nil {
+				continue
+			}
 		}
 		repo, number := review.Repo, review.Number
 		if repo == "" {
 			// Reviewed in a conversation, of a pull request it names.
 			link := pullLink.FindStringSubmatch(review.Summary + " " + run.Text)
+			if link == nil {
+				link = pullLink.FindStringSubmatch(related)
+			}
 			if link == nil {
 				continue
 			}
@@ -173,4 +182,26 @@ func reviewedPullCI(workflows []github.WorkflowRun, sha string) string {
 		}
 	}
 	return result
+}
+
+// legacyReview is a stored answer in the old review format as the run
+// index's review, and the addresses of its related links, or nil for an
+// answer that is not a valid one.
+func legacyReview(answer string) (*runs.Review, string) {
+	report, ok := presentation.ReadReview(answer)
+	if !ok {
+		return nil, ""
+	}
+	if _, err := presentation.FormatReview(report); err != nil {
+		return nil, ""
+	}
+	r := &runs.Review{Verdict: report.Verdict, Summary: report.Summary, Findings: []runs.ReviewFinding{}}
+	for _, f := range report.Findings {
+		r.Findings = append(r.Findings, runs.ReviewFinding{ID: f.ID, Severity: f.Severity, Title: f.Title})
+	}
+	var related []string
+	for _, link := range report.Related {
+		related = append(related, link.URL)
+	}
+	return r, strings.Join(related, " ")
 }

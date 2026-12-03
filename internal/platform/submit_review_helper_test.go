@@ -9,7 +9,6 @@ import (
 	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/saige/flow/address"
-	transport "github.com/urmzd/saige/flow/connectors/github"
 	"github.com/urmzd/saige/flow/event"
 )
 
@@ -57,9 +56,4 @@ func deliverAnswer(t *testing.T, p *Platform, peer interface {
 	done := reviewAppend(t, p, run, 1, at, event.Completed{Text: "Reviewed the change."})
 	done.Channel = target.String()
 	return peer.Deliver(t.Context(), target, done)
-}
-
-// deliveredBy is the platform's hook for the sink, as clients.go wires it.
-func deliveredBy(p *Platform, tenant string) func(transport.View) (presentation.ReviewReport, bool, error) {
-	return func(v transport.View) (presentation.ReviewReport, bool, error) { return p.deliveredReview(tenant, v) }
 }

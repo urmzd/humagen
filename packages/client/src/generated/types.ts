@@ -1462,6 +1462,9 @@ export interface RunReview {
   /** Names the call's arguments, so a replay is told from a second call. */
   digest: string;
   at: string;
+  /** The call that claimed the right to post the review. */
+  claim?: string;
+  claimed_at?: string;
 }
 
 /** One finding of a submitted review. `id` is the host's, `f1` and on. */

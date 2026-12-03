@@ -14835,6 +14835,8 @@ components:
         url: {description: "GitHub's address of the posted review.", type: string}
         digest: {description: "Names the call's arguments, so a replay is told from a second call.", type: string}
         at: {type: string, format: date-time}
+        claim: {description: The call that claimed the right to post the review., type: string}
+        claimed_at: {type: string, format: date-time}
     RunReviewFinding:
       description: One finding of a submitted review. `id` is the host's, `f1` and on.
       type: object

@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -116,6 +117,10 @@ type submitReviewArgs struct {
 type submitReviewResult struct {
 	ReviewURL string `json:"review_url"`
 	ID        int64  `json:"id"`
+	// Event is the GitHub event the review was posted with, and Note says
+	// why it is not the verdict's.
+	Event string `json:"event,omitempty"`
+	Note  string `json:"note,omitempty"`
 }
 
 // reviewSubmitter is a GitHub client's connector, which posts a review.
@@ -230,9 +235,23 @@ func (p *Platform) submitReviewTool(req runtime.Request) saigetypes.Tool {
 	}
 }
 
-// submitReview is the executor: it checks the call, claims the run's one
-// review on its record, posts it through to (nil for a run with no pull
-// request, whose review is recorded only), and completes the record.
+// submitReviewWait bounds how long a call waits for another call of the
+// same run that is posting its review, and submitReviewPoll is how often it
+// looks.
+const (
+	submitReviewWait = 90 * time.Second
+	submitReviewPoll = 50 * time.Millisecond
+)
+
+// submitReview is the executor. Every call claims the run's one review on
+// its record (runs.Index.ClaimReview, a versioned write) before anything is
+// posted, whatever its arguments: of calls made at once one posts, and the
+// others wait for it and return its result when theirs are the same, or are
+// refused when they differ. The claimer posts through to (nil for a run with
+// no pull request, whose review is recorded only), and completes the record
+// with the event actually posted, GitHub's id and its address. A post that
+// is refused or fails releases the claim, so a corrected or repeated call
+// may post.
 func (p *Platform) submitReview(ctx context.Context, to reviewSubmitter, run runs.Run, args map[string]any) (submitReviewResult, error) {
 	review, digest, err := readSubmitReview(args)
 	if err != nil {
@@ -254,26 +273,43 @@ func (p *Platform) submitReview(ctx context.Context, to reviewSubmitter, run run
 			return submitReviewResult{}, errors.New("the reviewed commit is not pinned, so the review cannot be posted")
 		}
 	}
-	held, claimed, err := p.Runs.ClaimReview(run.Tenant, run.ID, review)
-	if err != nil {
-		return submitReviewResult{}, errors.New("the review could not be recorded; try again")
-	}
-	if !claimed {
-		switch {
-		case held.Digest != digest:
-			return submitReviewResult{}, fmt.Errorf("this run already submitted its review (%s); a run submits one review", cmpOr(held.URL, "recorded"))
-		case held.Posted():
-			return submitReviewResult{ReviewURL: held.URL, ID: held.ID}, nil
-		}
-		// The same call again after an attempt that claimed it and did
-		// not finish: post it, which finds a review already posted.
-		review = held
-	}
-	if !onPull || to == nil {
-		if err := p.Runs.RecordReview(run.Tenant, run.ID, digest, "COMMENT", 0, ""); err != nil {
+	token := claimToken()
+	deadline := time.Now().Add(submitReviewWait)
+	for {
+		held, claimed, err := p.Runs.ClaimReview(run.Tenant, run.ID, token, time.Now(), review)
+		if err != nil {
 			return submitReviewResult{}, errors.New("the review could not be recorded; try again")
 		}
-		return submitReviewResult{}, nil
+		if claimed {
+			break
+		}
+		if held.Digest != digest {
+			return submitReviewResult{}, fmt.Errorf("this run already submitted its review (%s); a run submits one review", cmpOr(held.URL, "recorded"))
+		}
+		if held.Posted() {
+			return submittedResult(held), nil
+		}
+		// The same review, being posted by another call: wait for it.
+		if time.Now().After(deadline) {
+			return submitReviewResult{}, errors.New("the same review is still being posted by another call; try again")
+		}
+		select {
+		case <-ctx.Done():
+			return submitReviewResult{}, ctx.Err()
+		case <-time.After(submitReviewPoll):
+		}
+	}
+	release := func() {
+		if err := p.Runs.ReleaseReview(run.Tenant, run.ID, token); err != nil {
+			p.log.Warn("platform: a review claim could not be released", "run", run.ID, "error", err)
+		}
+	}
+	if !onPull || to == nil {
+		if err := p.Runs.RecordReview(run.Tenant, run.ID, token, "COMMENT", 0, ""); err != nil {
+			release()
+			return submitReviewResult{}, errors.New("the review could not be recorded; try again")
+		}
+		return submitReviewResult{Event: "COMMENT"}, nil
 	}
 	channel := tag.Channel
 	if a, err := address.Parse(channel); err == nil {
@@ -281,40 +317,49 @@ func (p *Platform) submitReview(ctx context.Context, to reviewSubmitter, run run
 	}
 	view := transport.View{Tenant: run.Tenant, RunID: run.ID, Agent: run.Agent, Channel: channel}
 	posted, err := to.SubmitReview(ctx, view, submittedReport(review, review.Head))
-	if refused := (*github.ApproveRefused)(nil); errors.As(err, &refused) {
-		// Nothing posted: the claim is released so the agent submits again.
-		if dropErr := p.Runs.DropReview(run.Tenant, run.ID, digest); dropErr != nil {
-			return submitReviewResult{}, errors.New("the review could not be recorded; try again")
-		}
-		return submitReviewResult{}, fmt.Errorf("approve refused: %s. Nothing was posted", refused.Reason)
-	}
 	if err != nil {
-		return submitReviewResult{}, fmt.Errorf("the review was not posted: %v", err)
+		release()
+		var refused *github.ApproveRefused
+		switch {
+		case errors.As(err, &refused):
+			return submitReviewResult{}, fmt.Errorf("approve refused: %s. Nothing was posted", refused.Reason)
+		case errors.Is(err, github.ErrHeadMoved):
+			return submitReviewResult{}, errors.New("the pull request's head changed since this review started, so nothing was posted; review the new head")
+		}
+		return submitReviewResult{}, fmt.Errorf("the review was not posted (%v); nothing is recorded, so submit it again", err)
 	}
-	if err := p.Runs.RecordReview(run.Tenant, run.ID, digest, posted.Event, posted.ID, posted.URL); err != nil {
+	if err := p.Runs.RecordReview(run.Tenant, run.ID, token, posted.Event, posted.ID, posted.URL); err != nil {
 		return submitReviewResult{}, errors.New("the review posted, and could not be recorded; call again with the same arguments")
 	}
-	return submitReviewResult{ReviewURL: posted.URL, ID: posted.ID}, nil
+	review.Event, review.ID, review.URL = posted.Event, posted.ID, posted.URL
+	return submittedResult(review), nil
 }
 
-// deliveredReview is the review the GitHub review sink posts when a run's
-// answer is delivered: an approval the run submitted, which only the sink
-// may post (github.Config.DeliveredReview). Anything else posts nothing.
-func (p *Platform) deliveredReview(tenant string, v transport.View) (presentation.ReviewReport, bool, error) {
-	run, err := p.Runs.Get(tenant, v.RunID)
-	if err != nil || v.Tenant != tenant {
-		return presentation.ReviewReport{}, false, errors.New("review context is not available")
+// claimToken names one call's claim on a run's review.
+func claimToken() string {
+	b := make([]byte, 12)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// submittedResult is what a call answers with for a posted review. A
+// verdict posted as another event says so, so the agent does not claim an
+// approval GitHub does not show.
+func submittedResult(r runs.Review) submitReviewResult {
+	out := submitReviewResult{ReviewURL: r.URL, ID: r.ID, Event: r.Event}
+	if r.Verdict == "approve" && r.Event != "" && r.Event != "APPROVE" {
+		out.Note = "Posted as " + strings.ToLower(strings.ReplaceAll(r.Event, "_", " ")) + ", not an approval: this agent's review policy, the repository's settings or the commit's checks do not allow one."
 	}
-	r := run.Review
-	if r == nil || r.Event != "APPROVE" || r.ID > 0 || !transport.ValidSHA(r.Head) {
-		return presentation.ReviewReport{}, false, nil
-	}
-	return submittedReport(*r, r.Head), true, nil
+	return out
 }
 
 // reviewedTurn is reviewOutcome for the run a turn answers for. A call
-// another run made, and a turn with no run, is not checked.
-func (p *Platform) reviewedTurn(req runtime.Request) error {
+// another run made, and a turn with no run, is not checked. A review run
+// that stopped at its step limit had its tools withheld, so it could not
+// submit: Humagen posts a short comment on the pull request saying the
+// review stopped, written by the host and never read from the answer, and
+// the run fails.
+func (p *Platform) reviewedTurn(ctx context.Context, req runtime.Request, forced bool) error {
 	if req.RunID == "" {
 		return nil
 	}
@@ -322,7 +367,48 @@ func (p *Platform) reviewedTurn(req runtime.Request) error {
 	if err != nil || run.Parent != "" {
 		return nil
 	}
-	return reviewOutcome(run)
+	err = reviewOutcome(run)
+	if err != nil && forced {
+		p.postStepLimitNotice(ctx, run)
+		return errors.New("a review was asked for and the agent reached its step limit before it submitted one with submit_review")
+	}
+	return err
+}
+
+// stepLimitSummary is the host's note on a review that stopped at its step
+// limit before it was submitted.
+const stepLimitSummary = "Humagen stopped this review at the agent's step limit, before the agent submitted it. Ask for the review again."
+
+// postStepLimitNotice posts the host's comment on a review run's pull
+// request that the review stopped at its step limit. It posts through the
+// client's connector, once per run and head; a failure is logged.
+func (p *Platform) postStepLimitNotice(ctx context.Context, run runs.Run) {
+	if _, kind, _, ok := channelRepository(run.Tag().Channel); !ok || kind != "pull" {
+		return
+	}
+	st := p.surfaces["github"].seat(run.Tenant, run.Client)
+	if st == nil {
+		return
+	}
+	to, ok := st.peer.(reviewSubmitter)
+	head := p.reviewedHead(run)
+	if !ok || !transport.ValidSHA(head) {
+		return
+	}
+	p.postStepLimitNoticeTo(ctx, to, run, head)
+}
+
+// postStepLimitNoticeTo is postStepLimitNotice through to.
+func (p *Platform) postStepLimitNoticeTo(ctx context.Context, to reviewSubmitter, run runs.Run, head string) {
+	channel := run.Tag().Channel
+	if a, err := address.Parse(channel); err == nil {
+		channel = a.WithParam("head_sha", head).String()
+	}
+	report := submittedReport(runs.Review{Verdict: "comment", Summary: stepLimitSummary}, head)
+	report.StoppedAtStepLimit = true
+	if _, err := to.SubmitReview(ctx, transport.View{Tenant: run.Tenant, RunID: run.ID, Agent: run.Agent, Channel: channel}, report); err != nil {
+		p.log.Warn("platform: the step-limit notice of a review could not be posted", "run", run.ID, "error", err)
+	}
 }
 
 // reviewOutcome checks the end of a run asked for a review: it must have
@@ -332,7 +418,7 @@ func reviewOutcome(run runs.Run) error {
 	if runShape(run) != wire.ShapeReview {
 		return nil
 	}
-	if run.Review == nil || !run.Review.Posted() && run.Review.Event != "APPROVE" {
+	if run.Review == nil || !run.Review.Posted() {
 		return errors.New("a review was asked for and the agent did not submit one with submit_review")
 	}
 	return nil
