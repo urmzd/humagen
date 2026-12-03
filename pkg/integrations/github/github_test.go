@@ -417,7 +417,7 @@ func textEvent(seq uint64, s string) event.Envelope {
 
 func sinkConnector(t *testing.T, api github.API) *github.Connector {
 	t.Helper()
-	c, err := github.New(github.Config{API: api, Owners: []string{"urmzd"}, Interval: -1})
+	c, err := github.New(github.Config{DeliveredReview: answerReview, API: api, Owners: []string{"urmzd"}, Interval: -1})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

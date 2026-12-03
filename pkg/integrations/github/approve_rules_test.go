@@ -30,7 +30,7 @@ func newRuleBench(t *testing.T, authorID int64) *ruleBench {
 	t.Helper()
 	b := &ruleBench{fake: github.NewFake(), ref: transport.Ref{Owner: "acme", Repo: "repo", Number: 7}}
 	clean := github.ReviewGrant{Policy: presentation.ReviewPolicy{Approve: presentation.ApproveWhenClean}, Trusted: true, Author: "octocat", AuthorID: 583231}
-	conn, err := github.New(github.Config{API: b.fake, Owners: []string{"acme"}, Tenant: "tenant", Login: "humagen[bot]", AppID: 9001, AppLogin: appBotLogin, ApprovalClaims: state.NewMemory(), DeliveryState: deliverystate.NewMemory(), DeliveryScope: "s",
+	conn, err := github.New(github.Config{DeliveredReview: answerReview, API: b.fake, Owners: []string{"acme"}, Tenant: "tenant", Login: "humagen[bot]", AppID: 9001, AppLogin: appBotLogin, ApprovalClaims: state.NewMemory(), DeliveryState: deliverystate.NewMemory(), DeliveryScope: "s",
 		ReviewPolicy: func(context.Context, transport.View) (github.ReviewGrant, error) { return clean, nil }})
 	if err != nil {
 		t.Fatal(err)
@@ -272,7 +272,7 @@ func TestAChangeRequestWithNoRecordHoldsTheApproval(t *testing.T) {
 	other := newRuleBench(t, 583231)
 	other.fake = b.fake
 	clean := github.ReviewGrant{Policy: presentation.ReviewPolicy{Approve: presentation.ApproveWhenClean}, Trusted: true, Author: "octocat", AuthorID: 583231}
-	conn, err := github.New(github.Config{API: b.fake, Owners: []string{"acme"}, Tenant: "tenant", Login: "humagen[bot]", AppID: 9001, AppLogin: appBotLogin, ApprovalClaims: state.NewMemory(), DeliveryState: deliverystate.NewMemory(), DeliveryScope: "s",
+	conn, err := github.New(github.Config{DeliveredReview: answerReview, API: b.fake, Owners: []string{"acme"}, Tenant: "tenant", Login: "humagen[bot]", AppID: 9001, AppLogin: appBotLogin, ApprovalClaims: state.NewMemory(), DeliveryState: deliverystate.NewMemory(), DeliveryScope: "s",
 		ReviewPolicy: func(context.Context, transport.View) (github.ReviewGrant, error) { return clean, nil }})
 	if err != nil {
 		t.Fatal(err)
@@ -311,7 +311,7 @@ func TestOnlyAGitHubAppApproves(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b := newRuleBench(t, 583231)
 			clean := github.ReviewGrant{Policy: presentation.ReviewPolicy{Approve: presentation.ApproveWhenClean}, Trusted: true, Author: "octocat", AuthorID: 583231}
-			conn, err := github.New(github.Config{API: b.fake, Owners: []string{"acme"}, Tenant: "tenant", Login: c.login, AppID: c.appID, AppLogin: c.appLogin, ApprovalClaims: state.NewMemory(), DeliveryState: deliverystate.NewMemory(), DeliveryScope: "s",
+			conn, err := github.New(github.Config{DeliveredReview: answerReview, API: b.fake, Owners: []string{"acme"}, Tenant: "tenant", Login: c.login, AppID: c.appID, AppLogin: c.appLogin, ApprovalClaims: state.NewMemory(), DeliveryState: deliverystate.NewMemory(), DeliveryScope: "s",
 				ReviewPolicy: func(context.Context, transport.View) (github.ReviewGrant, error) { return clean, nil }})
 			if err != nil {
 				t.Fatal(err)

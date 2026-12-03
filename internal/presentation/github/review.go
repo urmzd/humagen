@@ -137,6 +137,10 @@ type ReviewReport struct {
 	Comments []string        `json:"comments,omitempty"`
 	Findings []ReviewFinding `json:"findings"`
 	Related  []ReviewLink    `json:"related,omitempty"`
+	// Submitted is set by the host for a review a run submitted with the
+	// submit_review tool, never read from JSON: its findings carry what is
+	// wrong (Why) and what to do (Suggestion), and no evidence or prompt.
+	Submitted bool `json:"-"`
 	// StoppedAtStepLimit is set by the host, never read from the model: the
 	// agent wrote the report at its step limit, with its tools withheld, so
 	// it read only part of the change. The review then opens by saying so
@@ -215,6 +219,12 @@ func ValidateReview(report ReviewReport) error {
 	for i, f := range report.Findings {
 		if _, ok := severities[f.Severity]; !ok {
 			return fmt.Errorf("finding %d has severity %q, not error, warning or info", i+1, f.Severity)
+		}
+		if report.Submitted {
+			if strings.TrimSpace(f.Title) == "" || strings.TrimSpace(f.Why) == "" {
+				return fmt.Errorf("finding %d needs a title and a body", i+1)
+			}
+			continue
 		}
 		if strings.TrimSpace(f.Title) == "" || strings.TrimSpace(f.Suggestion) == "" || strings.TrimSpace(f.Prompt) == "" || len(f.Evidence) == 0 {
 			return fmt.Errorf("finding %d needs a title, a suggestion, evidence and a prompt", i+1)
@@ -300,7 +310,7 @@ func renderReview(report ReviewReport, t Target, anchored map[string]bool) strin
 		}
 		b.WriteString("\n</details>\n")
 	}
-	if len(findings) > 0 {
+	if slices.ContainsFunc(findings, func(f ReviewFinding) bool { return len(f.Evidence) > 0 }) {
 		b.WriteString("\n<details><summary>Evidence</summary>\n\n")
 		for i, f := range findings {
 			for _, e := range f.Evidence {
@@ -427,8 +437,11 @@ func foundByName(s string) string {
 
 // findingText is what is wrong and what to do, as one paragraph.
 func findingText(f ReviewFinding, repo string) string {
-	if strings.TrimSpace(f.Why) == "" {
+	switch {
+	case strings.TrimSpace(f.Why) == "":
 		return proseIn(f.Suggestion, repo)
+	case strings.TrimSpace(f.Suggestion) == "":
+		return proseIn(f.Why, repo)
 	}
 	return proseIn(f.Why, repo) + " " + proseIn(f.Suggestion, repo)
 }

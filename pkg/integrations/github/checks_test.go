@@ -20,7 +20,7 @@ var commitSHA = strings.Repeat("a", 40)
 
 func TestChecksStreamAndKeepTheirPinnedCommit(t *testing.T) {
 	fake := github.NewFake()
-	c, err := github.New(github.Config{API: fake, Checks: true, Interval: -1})
+	c, err := github.New(github.Config{DeliveredReview: answerReview, API: fake, Checks: true, Interval: -1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestChecksStreamAndKeepTheirPinnedCommit(t *testing.T) {
 		t.Fatal("duplicate comments")
 	}
 	// A restarted sink finds the check rather than creating another check run.
-	recovered, _ := github.New(github.Config{API: fake, Checks: true, Interval: -1})
+	recovered, _ := github.New(github.Config{DeliveredReview: answerReview, API: fake, Checks: true, Interval: -1})
 	if err := recovered.Deliver(context.Background(), target, events[3]); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestCheckConclusionReflectsReviewErrorsAndMalformedReports(t *testing.T) {
 		{"```json\n" + `{"format":"humagen.github.review.v1","summary":"Found a bug","findings":[{"severity":"error","title":"Bug","suggestion":"Fix it","evidence":[{"observation":"Failure","source":"test.go:1"}],"prompt":"Add a regression test"}]}` + "\n```", "failure"},
 	} {
 		fake := github.NewFake()
-		c, _ := github.New(github.Config{API: fake, Checks: true})
+		c, _ := github.New(github.Config{DeliveredReview: answerReview, API: fake, Checks: true})
 		p, _ := json.Marshal(map[string]string{"text": tc.text})
 		if err := c.Deliver(context.Background(), address.MustParse("github://acme/repo/pull/1").WithParam("head_sha", commitSHA), runEvent(1, event.TypeCompleted, string(p))); err != nil {
 			t.Fatal(err)
@@ -149,7 +149,7 @@ func TestPinnedReviewCannotReadEvidenceFromANewerCommit(t *testing.T) {
 	if err := fake.SeedContext(github.Ref{Owner: "acme", Repo: "repo", Number: 42}, evidence); err != nil {
 		t.Fatal(err)
 	}
-	c, _ := github.New(github.Config{API: fake})
+	c, _ := github.New(github.Config{DeliveredReview: answerReview, API: fake})
 	target := address.MustParse("github://acme/repo/pull/42").WithParam("head_sha", commitSHA)
 	_, err := c.Actions()[0].Invoke(context.Background(), target, json.RawMessage(`{}`))
 	if err == nil || !strings.Contains(err.Error(), "PR head changed") {
@@ -159,7 +159,7 @@ func TestPinnedReviewCannotReadEvidenceFromANewerCommit(t *testing.T) {
 
 func TestIssuesDoNotCreateCommitChecks(t *testing.T) {
 	fake := github.NewFake()
-	c, _ := github.New(github.Config{API: fake, Checks: true})
+	c, _ := github.New(github.Config{DeliveredReview: answerReview, API: fake, Checks: true})
 	if err := c.Deliver(context.Background(), address.MustParse("github://acme/repo/issues/1"), runEvent(1, event.TypeStarted, `{}`)); err != nil {
 		t.Fatal(err)
 	}

@@ -31,7 +31,7 @@ func TestCrossSourceReadsRequireAnExactRepositoryGrant(t *testing.T) {
 		{"repo lookalike", "slack://T01/C01", "github://acme/docs-other/issues/7", []string{"acme/docs"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c, err := github.New(github.Config{API: fake, ReadRepositories: tc.grants})
+			c, err := github.New(github.Config{DeliveredReview: answerReview, API: fake, ReadRepositories: tc.grants})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -48,7 +48,7 @@ func TestCrossSourceReadsRequireAnExactRepositoryGrant(t *testing.T) {
 }
 
 func TestReadGrantsNeverAuthorizeWritesFromAnotherSurface(t *testing.T) {
-	c, _ := github.New(github.Config{API: github.NewFake(), ReadRepositories: []string{"acme/docs"}})
+	c, _ := github.New(github.Config{DeliveredReview: answerReview, API: github.NewFake(), ReadRepositories: []string{"acme/docs"}})
 	for _, action := range c.Actions() {
 		if action.Name == "github_comment" {
 			_, err := action.Invoke(context.Background(), address.MustParse("slack://T01/C01"), json.RawMessage(`{"body":"write","address":"github://acme/docs/issues/7"}`))

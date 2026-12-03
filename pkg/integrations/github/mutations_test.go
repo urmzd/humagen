@@ -274,7 +274,7 @@ func TestCommitRefusesForksClosedPRsAndAtomicHeadConflicts(t *testing.T) {
 // A fix grant names the run its tag becomes, which depends on the tenant, so
 // a connector that may commit must know which tenant it raises runs for.
 func TestMutationsNeedTheTenant(t *testing.T) {
-	_, err := github.New(github.Config{API: github.NewFake(), Mutations: true, MutationSecret: []byte("a stable signing secret for tests")})
+	_, err := github.New(github.Config{DeliveredReview: answerReview, API: github.NewFake(), Mutations: true, MutationSecret: []byte("a stable signing secret for tests")})
 	if err == nil {
 		t.Fatal("a connector that may commit was built without a tenant")
 	}

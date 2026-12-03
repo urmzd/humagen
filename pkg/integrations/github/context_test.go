@@ -56,7 +56,7 @@ func TestContextToolReturnsEvidenceAndConfinesRepository(t *testing.T) {
 	if err := fake.SeedContext(ref, github.Context{Subject: github.ContextSubject{Number: 42, Title: "Evidence title"}}); err != nil {
 		t.Fatal(err)
 	}
-	c, err := github.New(github.Config{API: fake, Owners: []string{"acme"}})
+	c, err := github.New(github.Config{DeliveredReview: answerReview, API: fake, Owners: []string{"acme"}})
 	if err != nil {
 		t.Fatal(err)
 	}

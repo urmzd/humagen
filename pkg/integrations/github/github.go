@@ -29,8 +29,15 @@ type Config struct {
 	AuthorizeFixPull func(context.Context, transport.Ref) error
 	FixPullContext   func(context.Context, transport.Ref) (transport.FixPullContext, error)
 	ObserveDelivery  connectors.DeliveryObserver
-	// ReviewText verifies host provenance before native and comment rendering.
+	// ReviewText verifies host provenance before a stored answer in the old
+	// review format is rendered as a comment or recovered as a review.
 	ReviewText func(transport.View) (string, error)
+	// DeliveredReview is the review the review sink posts when v's run's
+	// answer is delivered: an approval the run submitted with
+	// submit_review, which only the sink may post (SubmitReview plans it).
+	// ok false posts none: reviews are submitted, never read from an
+	// answer. An error is retried. Nil posts none.
+	DeliveredReview func(transport.View) (report presentation.ReviewReport, ok bool, err error)
 	// RepositoryGuidance supplies metadata this run may name on its own repository.
 	RepositoryGuidance func(transport.View) *event.ContextLoaded
 	// AsksReview reports whether the run v answers for was asked for a
@@ -145,6 +152,8 @@ type Connector struct {
 	*transport.Connector
 	cfg     Config
 	guideMu sync.Mutex
+	// submit is SubmitReview, nil for a connector that posts no reviews.
+	submit func(context.Context, transport.View, presentation.ReviewReport) (Submitted, error)
 }
 
 func New(cfg Config) (*Connector, error) {
@@ -202,6 +211,7 @@ func New(cfg Config) (*Connector, error) {
 				if cfg.ReviewPolicy != nil && dismisses && approvesAsApp(cfg) {
 					base.MayApprove = pending.mayApprove(cfg)
 				}
+				c.submit = c.submitter(cfg, base.MayApprove != nil)
 				base.Review = func(v transport.View, files []transport.ContextFile) (transport.Review, bool, error) {
 					// A run the host saved as a reply posts no review, whatever
 					// its agent wrote: the host, not the model, chose the shape.
@@ -214,7 +224,7 @@ func New(cfg Config) (*Connector, error) {
 							return transport.Review{}, false, nil
 						}
 					}
-					report, ok, err := reviewOf(cfg, v)
+					report, ok, err := deliveredReview(cfg, v)
 					if !ok || err != nil {
 						return transport.Review{}, err != nil, err
 					}
@@ -289,7 +299,12 @@ func New(cfg Config) (*Connector, error) {
 				// A review posted before reviews read as prose is reproduced in that
 				// layout, so it is receipted and its findings stay mapped.
 				base.RecoverReview = func(v transport.View, files []transport.ContextFile, disposition string) (transport.Review, bool, error) {
-					report, ok, err := reviewOf(cfg, v)
+					report, ok, err := deliveredReview(cfg, v)
+					if !ok && err == nil {
+						// A review the sink posted from a run's answer, before
+						// reviews were submitted, is recovered from that answer.
+						report, ok, err = reviewOf(cfg, v)
+					}
 					if !ok || err != nil {
 						return transport.Review{}, err != nil, err
 					}
@@ -444,8 +459,24 @@ func setSource(tag *event.Envelope, a address.Address) {
 	tag.Source, tag.Channel = a.String(), a.String()
 }
 
-// reviewOf is a run's answer as a v2 review, after the host's provenance
-// check, scoped to the head the run pinned. ok is false for anything else.
+// deliveredReview is the review the sink posts for v's run, scoped to the
+// head the run pinned. ok is false for none.
+func deliveredReview(cfg Config, v transport.View) (presentation.ReviewReport, bool, error) {
+	if cfg.DeliveredReview == nil {
+		return presentation.ReviewReport{}, false, nil
+	}
+	report, ok, err := cfg.DeliveredReview(v)
+	if !ok || err != nil {
+		return presentation.ReviewReport{}, ok, err
+	}
+	report.Pin(presentation.TargetOf(v.Channel).Head)
+	return report, true, nil
+}
+
+// reviewOf is a stored run's answer in the old review format as a v2
+// review, after the host's provenance check, scoped to the head the run
+// pinned, for recovering a review the sink posted from it. ok is false for
+// anything else.
 func reviewOf(cfg Config, v transport.View) (presentation.ReviewReport, bool, error) {
 	if cfg.ReviewText != nil {
 		text, err := cfg.ReviewText(v)

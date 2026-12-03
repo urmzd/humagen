@@ -43,7 +43,7 @@ func TestCrossSourceReadsReachARepositoryTheInstallationCovers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c, err := github.New(github.Config{API: fake, Owners: []string{"acme"}, MayRead: installedOnly})
+	c, err := github.New(github.Config{DeliveredReview: answerReview, API: fake, Owners: []string{"acme"}, MayRead: installedOnly})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestCrossSourceReadsReachARepositoryTheInstallationCovers(t *testing.T) {
 }
 
 func TestAnInstallationGrantNeverAuthorizesWrites(t *testing.T) {
-	c, err := github.New(github.Config{API: github.NewFake(), Owners: []string{"acme"}, MayRead: installedOnly})
+	c, err := github.New(github.Config{DeliveredReview: answerReview, API: github.NewFake(), Owners: []string{"acme"}, MayRead: installedOnly})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestAnInstalledRepositoryOutsideTheOwnersIsRefusedToTheReadTools(t *testing
 		t.Fatal(err)
 	}
 	everything := func(context.Context, string, string) bool { return true }
-	c, err := github.New(github.Config{API: fake, Owners: []string{"acme"}, MayRead: everything})
+	c, err := github.New(github.Config{DeliveredReview: answerReview, API: fake, Owners: []string{"acme"}, MayRead: everything})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestARepositoryReadsUnderTheSameGrantsAsItsIssues(t *testing.T) {
 	if err := fake.SeedContext(github.Ref{Owner: "acme", Repo: "docs", Number: 7}, evidence); err != nil {
 		t.Fatal(err)
 	}
-	c, err := github.New(github.Config{API: fake, Owners: []string{"acme"}, MayRead: installedOnly})
+	c, err := github.New(github.Config{DeliveredReview: answerReview, API: fake, Owners: []string{"acme"}, MayRead: installedOnly})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestARepositoryReadsUnderTheSameGrantsAsItsIssues(t *testing.T) {
 	refused := func(_ context.Context, owner, repo string) bool {
 		return strings.EqualFold(owner+"/"+repo, "acme/docs")
 	}
-	kept, err := github.New(github.Config{API: fake, Owners: []string{"acme"}, MayRead: installedOnly, ReadRefused: refused})
+	kept, err := github.New(github.Config{DeliveredReview: answerReview, API: fake, Owners: []string{"acme"}, MayRead: installedOnly, ReadRefused: refused})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestTheGrantsReadTheAddressTheWayTheTransportDecodesIt(t *testing.T) {
 		return strings.EqualFold(owner+"/"+repo, "acme/docs")
 	}
 	everything := func(context.Context, string, string) bool { return true }
-	c, err := github.New(github.Config{API: fake, Owners: []string{"acme"}, MayRead: everything, ReadRefused: refused})
+	c, err := github.New(github.Config{DeliveredReview: answerReview, API: fake, Owners: []string{"acme"}, MayRead: everything, ReadRefused: refused})
 	if err != nil {
 		t.Fatal(err)
 	}
