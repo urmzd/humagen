@@ -26,8 +26,7 @@ func TestReviewHostProjectionPrecedesNativeAndCommentRendering(t *testing.T) {
 			report := presentation.ReviewReport{Format: presentation.ReviewFormatV2, Title: "Review", Verdict: "comment", Scope: &presentation.ReviewScope{Commit: sha}, Summary: "Inspected changes", Findings: []presentation.ReviewFinding{{ID: "one", Severity: "warning", Title: "Input", Suggestion: "Check it", Prompt: "Fix input", Evidence: []presentation.ReviewEvidence{{Step: "fabricated", Observation: "Claimed a failure"}}}}}
 			raw, _ := json.Marshal(report)
 			calls := 0
-			var reviewText func(v transport.View) (string, error)
-			reviewText = func(v transport.View) (string, error) {
+			reviewText := func(v transport.View) (string, error) {
 				calls++
 				var safe presentation.ReviewReport
 				if err := json.Unmarshal([]byte(v.Text), &safe); err != nil {

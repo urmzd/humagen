@@ -42,8 +42,6 @@ type approvalCase struct {
 	verdict  string
 	finding  string // a finding's severity, "" for none
 	summary  string
-	// forced is a report the agent was made to give at its step limit.
-	forced bool
 }
 
 // githubID is the GitHub user ID of each login in these tests. A renamed
@@ -265,14 +263,6 @@ func TestTextAskingForApprovalChangesNothing(t *testing.T) {
 	if got := postedEvent(t, c); got != "APPROVE" {
 		t.Fatalf("a clean review posted %s", got)
 	}
-}
-
-// forcedReasonOf is the reason a forced answer carries.
-func forcedReasonOf(forced bool) string {
-	if forced {
-		return "agent: max iterations reached"
-	}
-	return ""
 }
 
 // appBotLogin is GitHub naming the App's bot account humagen[bot].
