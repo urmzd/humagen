@@ -11,8 +11,8 @@ without the call fails, with the reason in its error.
 - Every run asked for a review is offered `submit_review`, whatever its
   agent lists. The built-in `code-reviewer` is told to call it.
 - Rewrite any agent whose instructions ask for an answer in
-  `humagen.review.v2` or `humagen.github.review.v1` (or the id from before
-  the rename, [upgrading from warp](upgrading-from-warp.md)):
+  `humagen.review.v2` or `humagen.github.review.v1`, or the id from before
+  the rename:
   ask it to call `submit_review` once with its verdict, summary and findings
   ([GitHub](../reference/github.md#submitting-a-review)). Until then its
   review runs fail and post nothing.
