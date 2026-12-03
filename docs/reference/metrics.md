@@ -99,6 +99,12 @@ workload identity has no Health check.
 saige's error kind, such as `auth`, `rate_limit`, `unavailable` or
 `permanent`. A call the caller stopped is not counted.
 
+A refused workload identity exchange reports the cause: `auth` when the
+provider or the metadata server refuses the identity (400, 401, 403),
+`rate_limit` for 429, and `unavailable` for a timeout, a 408, a 5xx or an
+unreachable metadata server. Other statuses stay `permanent`. Fix `auth` in
+the issuer and federation rule, not in Humagen.
+
 Each failure is also logged at Warn:
 
 ```text
