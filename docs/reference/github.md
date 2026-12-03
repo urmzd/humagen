@@ -366,7 +366,7 @@ reads it in its trigger context.
 
 | Shape | When | What the agent returns |
 | :--- | :--- | :--- |
-| `review` | On a pull request, and only on a signal that cannot be misread: an [automatic review](#automatic-review), a review requested from the app, an [event automation](#event-automations) whose shape is `review`, the bare command `@humagen review`, or `/review` | The fields of a `humagen.review.v2` report, as one JSON object. The host renders and posts it. |
+| `review` | On a pull request, and only on a signal that cannot be misread: an [automatic review](#automatic-review), a review requested from the app, an [event automation](#event-automations) whose shape is `review`, the bare command `@humagen review`, or `/review` | One `submit_review` call with the verdict, the summary and the findings ([Submitting a review](#submitting-a-review)). The host posts it; a run that ends without it fails. |
 | `reply` | Anything else: a question, a follow-up, a request for a review in other words, or anything on an issue | Plain Markdown prose: short paragraphs, code in fences, files linked as `path:line` at the head. |
 
 The host reads the command and nothing else. It does not guess what a
@@ -497,16 +497,15 @@ No ids, tool names or JSON are visible. The golden files in
 and their test checks the voice: no em dash, no filler opener, no internal
 id.
 
-Structured output is held while the run streams, then rendered in its existing
-comment. Lifecycle-only routes also render the final report. Ordinary Markdown
-answers retain their streaming behavior. The first format,
-`humagen.github.review.v1`, is an old name. On a pull request with a pinned
-head, a report in it is read as a v2 report, titled Review, with the comment
-verdict and an id for each finding, and is delivered as a v2 review is. The
-report may also sit under the format's id as the object's one key, as
-Gemini writes it. Only the provenance check reads it as v2, so its evidence
-is checked as a v2 report's is, and one past that check's size limit needs
-correction. Without a pinned head it renders as a comment, as before.
+A review is a tool call, `submit_review`; it is never read from an answer.
+Runs stored before the tool answered with a review in their text, in
+`humagen.review.v2` or the two formats before it (`humagen.github.review.v1`,
+and `warp.github.review.v1` from before the rename). Those answers stay
+readable through one read-only path in `internal/legacy`
+(`legacy.ReviewAnswer`, pinned by `TestStoredReviewAnswersStayReadable`): the
+console still draws them as a review card, saves them as their JSON and takes
+feedback on their findings, and a review the sink posted from one is still
+recovered. Nothing new is posted from an answer.
 
 ### The answer comment
 
@@ -968,8 +967,52 @@ rule: it is the connection's switch (see [Automatic review](#automatic-review)).
 
 ## Native reviews and feedback
 
-Managed installations submit validated `humagen.review.v2` results as native
-reviews when `github.login` is configured, for runs saved as `review` (see
+### Submitting a review
+
+A run reviews by calling `submit_review` once:
+
+| Argument | What it holds |
+| :--- | :--- |
+| `verdict` | `approve`, `comment` or `request_changes` |
+| `summary` | One to three sentences, at most 1,500 characters |
+| `findings` | At most 100, each with `severity` (`error`, `warning`, `info`), `title`, `body` (what goes wrong and why), and optionally `suggestion` (what to do), `path`, `line` and `side` (`LEFT` or `RIGHT`) for a line of the diff |
+
+The executor (`internal/platform/submit_review.go`) checks the arguments,
+gives the findings ids (`f1` and on), claims the run's one review on its
+record in the run index (`runs.Index.ClaimReview`), and posts it through the
+client's connector (`github.Connector.SubmitReview`) at the head the host
+pinned. It answers with `{"review_url": …, "id": …}`.
+
+- **One review per run and head.** The posted review carries a hidden marker
+  of the tenant, the run and the head. A retried or replayed call finds it
+  and returns it, and posts nothing. A second call with other arguments is
+  refused.
+- **The policy is a guard.** An `approve` the agent's review policy, the
+  repository's settings or the host's facts do not allow is refused with the
+  reason, and nothing is posted. The model reads the reason and submits again
+  with the verdict it names. A `comment` with a finding at or above
+  `block_on` still posts as a change request.
+- **Approvals post through the sink.** Only saige's review sink holds the
+  approval grant, so an approval the guard allows is posted when the run's
+  answer is delivered, after `MayApprove` decides again. Until then the call
+  answers with an empty `review_url` and `id` 0.
+- **A review run must submit.** A run asked for a review (`answer_shape:
+  review`, or one that called `start_review`) that ends without an accepted
+  call fails with the reason. The run's online check passes only for exactly
+  one accepted call.
+- **Versions.** A run pins its agent's definition, so an old call is read with
+  the schema it was made with. A compatible change revises the schema; an
+  incompatible one names a new tool.
+
+The run index keeps the review (`Run.review`, `RunReview` in the API), and
+lookups read it: the reviewed pull requests list, review pins and finding
+feedback. In a conversation with no pull request the review is recorded and
+not posted.
+
+### Posting
+
+Managed installations post submitted reviews as native reviews when
+`github.login` is configured, for runs saved as `review` (see
 [Reply or review](#reply-or-review)). The host pins the reviewed head; a moved
 head refuses publication. Each finding on a line of the diff gets a line
 comment and an optional committable suggestion. A finding with no location,

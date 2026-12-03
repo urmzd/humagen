@@ -1,26 +1,20 @@
-🔴 **1 error** · 🟡 **1 warning** · 🔵 **1 info**
-
-## Summary
+**Needs changes: one problem to fix before merging, and one more worth fixing.**
 
 Example review: one error, one warning, and one informational finding. These are synthetic fixtures, not findings about this repository.
 
-## Comments
+**1. Retry duplicates a write**
+<sub>Must fix</sub>
 
-- This preview demonstrates the comment layout. No repository code or live PR was reviewed.
-- A real review cites the exact commit, observed test results, and source locations.
+A retry after a timeout sends the write again with a new request ID. Reuse the request ID when retrying.
 
-## Findings
+**2. Timeout recovery is untested**
+<sub>Should fix</sub>
 
-| Level | Finding | Suggestion | Evidence | Follow-up prompt |
-| :---: | :--- | :--- | :--- | :--- |
-| 🔴 Error | Retry duplicates a write | Reuse the request ID when retrying. | Synthetic test: expected one write, observed two. (Fixture: retry&#95;test.go:42) | Tag the bot with /fix to add a deduplication guard and regression test. |
-| 🟡 Warning | Timeout recovery is untested | Add a case for timeout after the server accepts the write. | Synthetic test suite covers only the successful response. (Fixture: retry&#95;test.go:18) | Ask the bot to inspect the failure path and propose a focused test. |
-| 🔵 Info | Delivery remains ordered | Preserve per-run ordering during the change. | Synthetic delivery trace keeps event sequence 1, 2, 3. (Fixture: ordered-delivery trace) | Ask how ordering interacts with retry deduplication. |
+The suite covers only the successful response. Add a case for a timeout after the server accepts the write.
 
-## Related concepts
+**3. Delivery remains ordered**
+<sub>Note</sub>
 
-- GitHub check runs: [source](https://docs.github.com/en/rest/checks/runs)
+Events still arrive in sequence. Preserve per-run ordering during the change.
 
----
-
-React with 👍 or 👎 on this comment. Reply and tag the agent to continue the review.
+<!-- humagen.review.v2 verdict=request_changes errors=1 warnings=1 info=1 -->

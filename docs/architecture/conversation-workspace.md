@@ -271,9 +271,10 @@ inbox notice. Repeating the same source, title and content returns the existing
 artifact, including after a restart or concurrent saves from different
 processes. Changing scratchpad content makes the next version under that title.
 Deleting a saved artifact permits a new save with a fresh identifier. A saved answer records its run; the person who saved it is its
-creator. A structured review (`humagen.github.review.v1`) is kept as its JSON,
-`<agent> review.review.json`, so its findings stay addressable by file and
-line.
+creator. A review the run submitted (`submit_review`) is kept as its JSON,
+`<agent> review.review.json`, as the run index holds it, so its findings stay
+addressable by file and line. A stored answer in the old review format is
+kept as its JSON too.
 
 Diffs use one component, `ChangeReview`: side by side on a wide screen and one
 column on a phone, with line comments that prepare a message. A file's

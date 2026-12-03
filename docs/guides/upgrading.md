@@ -2,6 +2,25 @@
 
 Steps an operator runs once, after a release that needs them.
 
+## Reviews are a tool call
+
+From this release a run reviews by calling `submit_review`; Humagen no
+longer reads a review from an answer. A run asked for a review that ends
+without the call fails, with the reason in its error.
+
+- Every run asked for a review is offered `submit_review`, whatever its
+  agent lists. The built-in `code-reviewer` is told to call it.
+- Rewrite any agent whose instructions ask for an answer in
+  `humagen.review.v2`, `humagen.github.review.v1` or `warp.github.review.v1`:
+  ask it to call `submit_review` once with its verdict, summary and findings
+  ([GitHub](../reference/github.md#submitting-a-review)). Until then its
+  review runs fail and post nothing.
+- Runs stored before this release keep their reviews: the console draws them,
+  saves them and takes feedback on them. They are not listed among reviewed
+  pull requests, which read the reviews runs submitted.
+- A review run in flight when the new binary takes over ends without the
+  call, and fails. Ask for the review again.
+
 ## A person's briefing and notes stay with that person
 
 From this release a person's briefing, and the personal notes they let into

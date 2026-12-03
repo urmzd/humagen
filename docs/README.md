@@ -12,7 +12,7 @@ cd humagen
 go run ./examples/github-review
 ```
 
-Look for **1 error**, **1 warning** and **1 info** on the first line. The example renders fixture data locally and needs no GitHub token or model credentials. Compare the report with the [example source](https://github.com/urmzd/humagen/blob/main/examples/github-review/main.go) and [expected output](https://github.com/urmzd/humagen/blob/main/examples/github-review/preview.md).
+Look for the verdict line, "Needs changes", then three findings: Must fix, Should fix and Note. The example renders fixture data locally and needs no GitHub token or model credentials. Compare the report with the [example source](https://github.com/urmzd/humagen/blob/main/examples/github-review/main.go) and [expected output](https://github.com/urmzd/humagen/blob/main/examples/github-review/preview.md).
 
 ## Start a session
 

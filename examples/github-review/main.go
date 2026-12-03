@@ -1,25 +1,29 @@
-// Command github-review renders the structured response format without a token
-// or model. Its synthetic findings demonstrate the UI, not repository defects.
+// Command github-review renders a review as a run submits it with the
+// submit_review tool, without a token or model. Its synthetic findings
+// demonstrate the layout, not repository defects.
 package main
 
 import (
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/urmzd/humagen/internal/presentation/github"
 )
 
 func main() {
 	report := github.ReviewReport{
-		Format:   github.ReviewFormat,
-		Summary:  "Example review: one error, one warning, and one informational finding. These are synthetic fixtures, not findings about this repository.",
-		Comments: []string{"This preview demonstrates the comment layout. No repository code or live PR was reviewed.", "A real review cites the exact commit, observed test results, and source locations."},
+		Format:    github.ReviewFormatV2,
+		Submitted: true,
+		Title:     "Example review",
+		Verdict:   "request_changes",
+		Summary:   "Example review: one error, one warning, and one informational finding. These are synthetic fixtures, not findings about this repository.",
+		Scope:     &github.ReviewScope{Commit: strings.Repeat("0", 40)},
 		Findings: []github.ReviewFinding{
-			{Severity: "error", Title: "Retry duplicates a write", Suggestion: "Reuse the request ID when retrying.", Evidence: []github.ReviewEvidence{{Observation: "Synthetic test: expected one write, observed two.", Source: "Fixture: retry_test.go:42"}}, Prompt: "Tag the bot with /fix to add a deduplication guard and regression test."},
-			{Severity: "warning", Title: "Timeout recovery is untested", Suggestion: "Add a case for timeout after the server accepts the write.", Evidence: []github.ReviewEvidence{{Observation: "Synthetic test suite covers only the successful response.", Source: "Fixture: retry_test.go:18"}}, Prompt: "Ask the bot to inspect the failure path and propose a focused test."},
-			{Severity: "info", Title: "Delivery remains ordered", Suggestion: "Preserve per-run ordering during the change.", Evidence: []github.ReviewEvidence{{Observation: "Synthetic delivery trace keeps event sequence 1, 2, 3.", Source: "Fixture: ordered-delivery trace"}}, Prompt: "Ask how ordering interacts with retry deduplication."},
+			{ID: "f1", Severity: "error", Title: "Retry duplicates a write", Why: "A retry after a timeout sends the write again with a new request ID.", Suggestion: "Reuse the request ID when retrying."},
+			{ID: "f2", Severity: "warning", Title: "Timeout recovery is untested", Why: "The suite covers only the successful response.", Suggestion: "Add a case for a timeout after the server accepts the write."},
+			{ID: "f3", Severity: "info", Title: "Delivery remains ordered", Why: "Events still arrive in sequence.", Suggestion: "Preserve per-run ordering during the change."},
 		},
-		Related: []github.ReviewLink{{Title: "GitHub check runs", URL: "https://docs.github.com/en/rest/checks/runs"}},
 	}
 	output, err := github.FormatReview(report)
 	if err != nil {
