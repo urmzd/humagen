@@ -249,8 +249,9 @@ const (
 // submitReview is the executor. Every call claims the run's one review on
 // its record (runs.Index.ClaimReview, a versioned write) before anything is
 // posted, whatever its arguments: of calls made at once one posts, and the
-// others wait for it and return its result when theirs are the same, or are
-// refused when they differ. The claimer posts through to (nil for a run with
+// others wait for its outcome. When it posted, a call with the same
+// arguments returns its result and one with others is refused; when it
+// failed, the next call claims and posts its own. The claimer posts through to (nil for a run with
 // no pull request, whose review is recorded only), and completes the record
 // with the event actually posted, GitHub's id and its address. A post that
 // is refused or fails releases the claim, so a corrected or repeated call
@@ -286,15 +287,17 @@ func (p *Platform) submitReview(ctx context.Context, to reviewSubmitter, run run
 		if claimed {
 			break
 		}
-		if held.Digest != digest {
-			return submitReviewResult{}, fmt.Errorf("this run already submitted its review (%s); a run submits one review", cmpOr(held.URL, "recorded"))
-		}
 		if held.Posted() {
+			if held.Digest != digest {
+				return submitReviewResult{}, fmt.Errorf("this run already submitted its review (%s); a run submits one review", cmpOr(held.URL, "recorded"))
+			}
 			return submittedResult(held), nil
 		}
-		// The same review, being posted by another call: wait for it.
+		// Another call is posting: wait for its outcome. If it posts, this
+		// call returns or is refused above; if it fails, its claim is
+		// released and this call claims next.
 		if time.Now().After(deadline) {
-			return submitReviewResult{}, errors.New("the same review is still being posted by another call; try again")
+			return submitReviewResult{}, errors.New("another call is still posting this run's review; try again")
 		}
 		select {
 		case <-ctx.Done():

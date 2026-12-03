@@ -1,13 +1,16 @@
 package platform
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/runs"
 	transport "github.com/urmzd/saige/flow/connectors/github"
 	"github.com/urmzd/saige/flow/event"
@@ -160,5 +163,58 @@ func TestAnApproveWithRedChecksPostsAComment(t *testing.T) {
 	c.checks = append(c.checks, transport.CommitCheck{Kind: transport.CheckKindRun, Name: "build", Status: "completed", Conclusion: "failure"})
 	if got := postedEvent(t, c); got != "COMMENT" {
 		t.Fatalf("posted %s, want COMMENT", got)
+	}
+}
+
+// slowFailing fails its first post after a call with other arguments has
+// started waiting on it, then posts through the real connector.
+type slowFailing struct {
+	reviewSubmitter
+	started, waited chan struct{}
+	once            sync.Once
+}
+
+func (s *slowFailing) SubmitReview(ctx context.Context, v transport.View, r presentation.ReviewReport) (github.Submitted, error) {
+	failed := false
+	s.once.Do(func() {
+		close(s.started)
+		<-s.waited
+		failed = true
+	})
+	if failed {
+		return github.Submitted{}, errors.New("github: 502 Bad Gateway")
+	}
+	return s.reviewSubmitter.SubmitReview(ctx, v, r)
+}
+
+// A call made while another posts waits for that post's outcome: when it
+// fails, the waiting call claims and posts its own review.
+func TestACallWaitsForAFailingPostThenPosts(t *testing.T) {
+	p, api, to, run := submitStage(t, "waits")
+	slow := &slowFailing{reviewSubmitter: to, started: make(chan struct{}), waited: make(chan struct{})}
+	firstErr := make(chan error, 1)
+	go func() {
+		_, err := p.submitReview(t.Context(), slow, run, reviewArgs("comment", "First view."))
+		firstErr <- err
+	}()
+	<-slow.started
+	second := make(chan error, 1)
+	var out submitReviewResult
+	go func() {
+		var err error
+		out, err = p.submitReview(t.Context(), slow, run, reviewArgs("request_changes", "Second view."))
+		second <- err
+	}()
+	time.Sleep(3 * submitReviewPoll)
+	close(slow.waited)
+	if err := <-firstErr; err == nil {
+		t.Fatal("the failing post succeeded")
+	}
+	if err := <-second; err != nil || out.ID == 0 {
+		t.Fatalf("the waiting call answered %+v, %v", out, err)
+	}
+	posted := api.SubmittedReviews()
+	if len(posted) != 1 || posted[0].Review.Event != "REQUEST_CHANGES" {
+		t.Fatalf("posted %+v, want the second call's review alone", posted)
 	}
 }
