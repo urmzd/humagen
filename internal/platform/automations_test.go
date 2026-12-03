@@ -125,7 +125,9 @@ func TestAnAutomationRuleCarriesItsShape(t *testing.T) {
 		t.Fatalf("delivery = %d", w.Code)
 	}
 	for rule, want := range map[string]string{"security": wire.ShapeReview, "notes": wire.ShapeReply} {
-		run := await(t, p, runtime.RunID(tenant, "automation/gh/d2/"+rule), runs.Completed)
+		// A review run whose scripted agent submits nothing fails; the
+		// shape is what is checked here.
+		run := awaitEnded(t, p, runtime.RunID(tenant, "automation/gh/d2/"+rule))
 		if got := wire.ShapeOf(run.Tag()); got != want {
 			t.Errorf("rule %s: shape %q, want %q", rule, got, want)
 		}

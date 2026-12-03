@@ -320,7 +320,9 @@ func TestAGitHubRunCarriesTheShapeTheHostChose(t *testing.T) {
 			wire.DeleteMeta(&tag, wire.MetaAnswerShape)
 		}
 		r.raise(t, tag)
-		run := await(t, p, runIDOf(tag), runs.Completed)
+		// A review run whose scripted agent submits nothing fails; the
+		// shape is what is checked here.
+		run := awaitEnded(t, p, runIDOf(tag))
 		if got := wire.ShapeOf(run.Tag()); got != tc.want {
 			t.Errorf("%s: the run's shape is %q, want %q", tc.id, got, tc.want)
 		}

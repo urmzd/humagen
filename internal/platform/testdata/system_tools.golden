@@ -62,6 +62,7 @@ artifact_read | runs | read_context | idempotent,parallel,read-only | policy
 artifact_list | runs | read_context | idempotent,parallel,read-only | policy
 record_outcome | runs | other |  | policy
 start_review | runs | other |  | policy
+submit_review | runs | other |  | policy
 shell | runs | write_files | destructive | policy
 use_skill | runs | call_agents | parallel | policy
 web_search | runs | read_context | idempotent,parallel,read-only | policy

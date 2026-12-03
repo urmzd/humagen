@@ -498,7 +498,7 @@ func TestTheStoreSaysWhatEachAgentIsGrantedBeforeInstall(t *testing.T) {
 		if a.Name == platform.BuiltinCodeReviewer {
 			// The lead reviewer may turn a reply into a review, and load
 			// a skill.
-			granted = append(granted, platform.ToolStartReview, platform.ToolUseSkill)
+			granted = append(granted, platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolUseSkill)
 		}
 		if !slices.Equal(a.Tools, granted) {
 			t.Errorf("%s tools = %v, want %v", a.Name, a.Tools, granted)
