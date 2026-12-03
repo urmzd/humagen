@@ -1439,6 +1439,43 @@ export interface SourceDependencies {
   unsupported: ("skills" | "memory")[];
 }
 
+/** A review a run submitted with the `submit_review` tool: the model's
+verdict, summary and findings, the commit the host pinned, and once
+GitHub accepted it, the event it posted with and its id and address.
+ */
+export interface RunReview {
+  /** The reviewed commit the host pinned. */
+  head: string;
+  /** The pull request's repository, `owner/name`. Absent outside GitHub. */
+  repo?: string;
+  /** The pull request's number. Absent outside GitHub. */
+  number?: number;
+  verdict: "approve" | "comment" | "request_changes";
+  /** The GitHub event the host posted the review with. Absent until it posted. */
+  event?: string;
+  summary: string;
+  findings: RunReviewFinding[];
+  /** GitHub's id of the posted review. */
+  id?: number;
+  /** GitHub's address of the posted review. */
+  url?: string;
+  /** Names the call's arguments, so a replay is told from a second call. */
+  digest: string;
+  at: string;
+}
+
+/** One finding of a submitted review. `id` is the host's, `f1` and on. */
+export interface RunReviewFinding {
+  id: string;
+  severity: "error" | "warning" | "info";
+  title: string;
+  path?: string;
+  line?: number;
+  side?: "LEFT" | "RIGHT";
+  body: string;
+  suggestion?: string;
+}
+
 /** One run and its place in the call tree and in its conversation. */
 export interface Run {
   /** The run's id, `r` and 32 hex digits, derived from the workspace and the trigger's id. */
@@ -1506,6 +1543,7 @@ for a run that acts for nobody (`asked_by`). The run uses nobody's
 credentials; this only records who asked.
  */
   requested_by?: string;
+  review?: RunReview;
   /** The run's budget in micro-USD. Zero means unmetered. */
   lease: number;
   /** The budget the run has leased to calls that have not ended, in

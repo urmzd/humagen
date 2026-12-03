@@ -5883,7 +5883,7 @@ to that machine only, wherever the message is read.
     });
   }
 
-  /** An agent's answer (source run), a person's message (source message) or a scratchpad. A structured review (humagen.github.review.v1) is kept as its JSON. Saving the same title again makes a new version. */
+  /** An agent's answer (source run), a person's message (source message) or a scratchpad. A review a run submitted (`submit_review`) is kept as its JSON. Saving the same title again makes a new version. */
   async saveArtifact(id: string, body: ArtifactSave, options?: RequestOptions): Promise<Artifact> {
     let path = "/api/threads/{id}/artifacts";
     path = path.replace("{id}", encodeURIComponent(String(id)));

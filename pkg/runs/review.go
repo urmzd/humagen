@@ -1,5 +1,10 @@
 package runs
 
+import (
+	"slices"
+	"time"
+)
+
 // StartedReview reports whether the run turned from a reply into a review
 // (Index.StartReview).
 func (r Run) StartedReview() bool { return r.reviewStarted }
@@ -32,4 +37,102 @@ func (x *Index) StartReview(tenant, runID string) (started bool, err error) {
 		started = false
 	}
 	return started, err
+}
+
+// Review is the review a run submitted through the submit_review tool, as
+// the run index keeps it: the projection lookups read ("the latest review
+// of pull request #N", a review's pins), never the run's events or its
+// answer. It is written once per run and reviewed commit (ClaimReview),
+// then completed once GitHub accepted it (RecordReview).
+type Review struct {
+	// Head is the commit the host pinned for the review.
+	Head string `json:"head"`
+	// Repo and Number are the pull request, "owner/name" and its number;
+	// empty for a review recorded outside GitHub.
+	Repo   string `json:"repo,omitempty"`
+	Number int    `json:"number,omitempty"`
+	// Verdict is the model's: approve, comment or request_changes. Event is
+	// the GitHub event the host posted it with, "" until it posted.
+	Verdict  string          `json:"verdict"`
+	Event    string          `json:"event,omitempty"`
+	Summary  string          `json:"summary"`
+	Findings []ReviewFinding `json:"findings"`
+	// ID and URL are GitHub's for the posted review, zero until it posted
+	// and for a review recorded outside GitHub.
+	ID  int64  `json:"id,omitempty"`
+	URL string `json:"url,omitempty"`
+	// Digest names the call's arguments, so a replay of the same call is
+	// told from a second, different one.
+	Digest string    `json:"digest"`
+	At     time.Time `json:"at"`
+}
+
+// ReviewFinding is one finding of a submitted review. ID is the host's,
+// f1 and on in the order the model gave them.
+type ReviewFinding struct {
+	ID         string `json:"id"`
+	Severity   string `json:"severity"`
+	Title      string `json:"title"`
+	Path       string `json:"path,omitempty"`
+	Line       int    `json:"line,omitempty"`
+	Side       string `json:"side,omitempty"`
+	Body       string `json:"body"`
+	Suggestion string `json:"suggestion,omitempty"`
+}
+
+// Posted reports whether GitHub accepted the review, or it was recorded
+// where there is no pull request to post to.
+func (r Review) Posted() bool { return r.ID > 0 || r.Repo == "" && r.Event != "" }
+
+// ClaimReview writes r as run's review when it has none, and returns the
+// review the run holds afterwards: r when claimed, else the one written
+// before, by this call's earlier attempt or by another call. Of two calls
+// at once exactly one claims: the write is made against the version read.
+func (x *Index) ClaimReview(tenant, runID string, r Review) (held Review, claimed bool, err error) {
+	err = x.do(tenant, func(t *txn) error {
+		held, claimed = Review{}, false
+		run, err := t.run(runID)
+		if err != nil {
+			return err
+		}
+		if run == nil {
+			return ErrNotFound
+		}
+		if run.Review != nil {
+			held = *run.Review
+			return errSkip
+		}
+		t.touch(run)
+		r.Findings = slices.Clone(r.Findings)
+		run.Review = &r
+		held, claimed = r, true
+		return nil
+	})
+	if err != nil {
+		return Review{}, false, err
+	}
+	return held, claimed, nil
+}
+
+// RecordReview completes the review run claimed with digest: the event it
+// posted with and GitHub's id and address. A review claimed with another
+// digest, or none, is ErrNotFound.
+func (x *Index) RecordReview(tenant, runID, digest, event string, id int64, url string) error {
+	return x.do(tenant, func(t *txn) error {
+		run, err := t.run(runID)
+		if err != nil {
+			return err
+		}
+		if run == nil || run.Review == nil || run.Review.Digest != digest {
+			return ErrNotFound
+		}
+		if run.Review.Event == event && run.Review.ID == id && run.Review.URL == url {
+			return errSkip
+		}
+		t.touch(run)
+		review := *run.Review
+		review.Event, review.ID, review.URL = event, id, url
+		run.Review = &review
+		return nil
+	})
 }

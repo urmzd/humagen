@@ -314,6 +314,9 @@ type Run struct {
 	// The run uses nobody's credentials; this only says who asked.
 	RequestedBy string `json:"requested_by,omitempty"`
 
+	// Review is the review the run submitted (submit_review), nil for none.
+	Review *Review `json:"review,omitempty"`
+
 	// Lease is the run's budget in micro-USD. Zero means unmetered.
 	Lease int64 `json:"lease"`
 	// Granted is the budget the run has handed to calls that have not

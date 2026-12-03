@@ -6649,7 +6649,7 @@ paths:
       operationId: saveArtifact
       tags: [threads]
       summary: Save a message or a scratchpad of the conversation as a versioned artifact
-      description: An agent's answer (source run), a person's message (source message) or a scratchpad. A structured review (humagen.github.review.v1) is kept as its JSON. Saving the same title again makes a new version.
+      description: An agent's answer (source run), a person's message (source message) or a scratchpad. A review a run submitted (`submit_review`) is kept as its JSON. Saving the same title again makes a new version.
       x-permission: artifacts:write
       parameters:
         - {$ref: "#/components/parameters/ThreadID"}
@@ -14812,6 +14812,42 @@ components:
           type: array
           maxItems: 2
           items: {type: string, enum: [skills, memory]}
+    RunReview:
+      description: |
+        A review a run submitted with the `submit_review` tool: the model's
+        verdict, summary and findings, the commit the host pinned, and once
+        GitHub accepted it, the event it posted with and its id and address.
+      type: object
+      required: [head, verdict, summary, findings, digest, at]
+      properties:
+        head: {description: The reviewed commit the host pinned., type: string}
+        repo: {description: "The pull request's repository, `owner/name`. Absent outside GitHub.", type: string}
+        number: {description: The pull request's number. Absent outside GitHub., type: integer}
+        verdict: {type: string, enum: [approve, comment, request_changes]}
+        event:
+          description: The GitHub event the host posted the review with. Absent until it posted.
+          type: string
+        summary: {type: string}
+        findings:
+          type: array
+          items: {$ref: "#/components/schemas/RunReviewFinding"}
+        id: {description: "GitHub's id of the posted review.", type: integer, format: int64}
+        url: {description: "GitHub's address of the posted review.", type: string}
+        digest: {description: "Names the call's arguments, so a replay is told from a second call.", type: string}
+        at: {type: string, format: date-time}
+    RunReviewFinding:
+      description: One finding of a submitted review. `id` is the host's, `f1` and on.
+      type: object
+      required: [id, severity, title, body]
+      properties:
+        id: {type: string}
+        severity: {type: string, enum: [error, warning, info]}
+        title: {type: string}
+        path: {type: string}
+        line: {type: integer}
+        side: {type: string, enum: [LEFT, RIGHT]}
+        body: {type: string}
+        suggestion: {type: string}
     Run:
       description: One run and its place in the call tree and in its conversation.
       type: object
@@ -14904,6 +14940,12 @@ components:
             for a run that acts for nobody (`asked_by`). The run uses nobody's
             credentials; this only records who asked.
           type: string
+        review:
+          description: |
+            The review the run submitted with the `submit_review` tool, as the
+            run index keeps it. Absent for a run that submitted none, and for a
+            run that answered with a review in its text before the tool.
+          $ref: "#/components/schemas/RunReview"
         lease:
           description: The run's budget in micro-USD. Zero means unmetered.
           type: integer
