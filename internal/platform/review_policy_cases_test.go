@@ -148,11 +148,12 @@ func hookedEvent(t *testing.T, c hookedCase) (string, error) {
 		t.Fatal(err)
 	}
 	_ = text
-	if _, err := submitAsTheModel(t, p, peer, run, report); err != nil {
-		return "", err
-	}
+	// What changes before the review posts: it is decided when it posts.
 	if c.before != nil {
 		c.before(t, p)
+	}
+	if _, err := submitAsTheModel(t, p, peer, run, report); err != nil {
+		return "", err
 	}
 	if err := deliverAnswer(t, p, peer, run, target, at.Add(30*time.Second)); err != nil {
 		return "", err

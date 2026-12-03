@@ -134,3 +134,31 @@ func TestAStepLimitedReviewPostsTheNotice(t *testing.T) {
 	}
 
 }
+
+// When GitHub will not place a finding's inline comment, the review still
+// posts, with the finding listed in its body, and the call says which.
+func TestARefusedInlineCommentStillPostsTheReview(t *testing.T) {
+	p, api, to, run := submitStage(t, "refused-comment")
+	api.RefuseReviewComments(1)
+	out, err := p.submitReview(t.Context(), to, run, reviewArgs("comment", "One note."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	posted := api.SubmittedReviews()
+	if len(posted) != 1 || len(posted[0].Review.Comments) != 0 || !strings.Contains(posted[0].Review.Body, "a.go:1") {
+		t.Fatalf("posted %+v, want one review with the comment in its body", posted)
+	}
+	if len(out.DroppedComments) != 1 || out.DroppedComments[0] != "a.go:1" || out.ID == 0 {
+		t.Fatalf("the call answered %+v", out)
+	}
+}
+
+// An approve the commit's checks do not allow at post time posts as a
+// comment, and the run records the comment, not the verdict.
+func TestAnApproveWithRedChecksPostsAComment(t *testing.T) {
+	c := cleanApproval()
+	c.checks = append(c.checks, transport.CommitCheck{Kind: transport.CheckKindRun, Name: "build", Status: "completed", Conclusion: "failure"})
+	if got := postedEvent(t, c); got != "COMMENT" {
+		t.Fatalf("posted %s, want COMMENT", got)
+	}
+}

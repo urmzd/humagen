@@ -121,6 +121,9 @@ type submitReviewResult struct {
 	// why it is not the verdict's.
 	Event string `json:"event,omitempty"`
 	Note  string `json:"note,omitempty"`
+	// DroppedComments are the findings, as path:line, whose inline comment
+	// GitHub would not place on the diff; the review's body lists them.
+	DroppedComments []string `json:"dropped_comments,omitempty"`
 }
 
 // reviewSubmitter is a GitHub client's connector, which posts a review.
@@ -332,7 +335,9 @@ func (p *Platform) submitReview(ctx context.Context, to reviewSubmitter, run run
 		return submitReviewResult{}, errors.New("the review posted, and could not be recorded; call again with the same arguments")
 	}
 	review.Event, review.ID, review.URL = posted.Event, posted.ID, posted.URL
-	return submittedResult(review), nil
+	out := submittedResult(review)
+	out.DroppedComments = posted.Dropped
+	return out, nil
 }
 
 // claimToken names one call's claim on a run's review.

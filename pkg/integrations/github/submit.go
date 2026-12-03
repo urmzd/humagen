@@ -2,13 +2,10 @@ package github
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strings"
 
 	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/connector"
 	transport "github.com/urmzd/saige/flow/connectors/github"
 )
 
@@ -24,7 +21,7 @@ var ErrNoReviews = transport.ErrNoReviews
 
 // ErrHeadMoved is a review of a commit that is no longer the pull request's
 // head. Nothing was posted.
-var ErrHeadMoved = errors.New("github: the pull request's head moved off the reviewed commit")
+var ErrHeadMoved = transport.ErrHeadMoved
 
 // Submitted is what SubmitReview posted: the GitHub event, which is the one
 // posted, never the one planned, and GitHub's id and address.
@@ -32,6 +29,9 @@ type Submitted struct {
 	Event string
 	ID    int64
 	URL   string
+	// Dropped are the findings' inline comments GitHub would not place on
+	// the diff, which the review's body lists instead, as path:line.
+	Dropped []string
 }
 
 // SubmitReview posts the review a run submitted with the submit_review tool,
@@ -107,18 +107,17 @@ func (c *Connector) submitter(cfg Config, pending *approvals, mayApprove bool) f
 			return review, nil
 		})
 		if err != nil {
-			if errors.Is(err, connector.ErrUndeliverable) && strings.Contains(err.Error(), "head changed") {
-				return Submitted{}, fmt.Errorf("%w: %v", ErrHeadMoved, err)
-			}
 			return Submitted{}, err
 		}
-		event := planned
-		if event == "" || event == "APPROVE" {
-			// A review posted before, or an approval MayApprove may have
-			// posted as a comment: the event is what GitHub lists.
-			event = c.postedEvent(ctx, ref, result.ID, event)
+		event := result.Event
+		if event == "" {
+			event = c.postedEvent(ctx, ref, result.ID, planned)
 		}
-		return Submitted{Event: event, ID: result.ID, URL: result.URL}, nil
+		out := Submitted{Event: event, ID: result.ID, URL: result.URL}
+		for _, comment := range result.DroppedComments {
+			out.Dropped = append(out.Dropped, fmt.Sprintf("%s:%d", comment.Path, comment.Line))
+		}
+		return out, nil
 	}
 }
 
