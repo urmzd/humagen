@@ -167,7 +167,7 @@ function reviewAgent(call: Call): () => Promise<unknown> {
       model: "screens-native",
       provider: "screens-native",
       system_prompt: "Submit the review the fixture model gives.",
-      tools: ["file_read"],
+      tools: ["file_read", "submit_review"],
     });
     return made;
   };

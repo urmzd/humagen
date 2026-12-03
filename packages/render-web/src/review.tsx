@@ -99,6 +99,7 @@ function CopyMarkdown({ label, done, text }: { label: string; done: string; text
       </output>
       <button
         type="button"
+        title={label}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(text);
@@ -112,7 +113,8 @@ function CopyMarkdown({ label, done, text }: { label: string; done: string; text
         className="inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-aui-sm px-2 text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
       >
         {state === "copied" ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-        {label}
+        {/* On a phone the icon alone, so the header keeps one row; the words stay its name. */}
+        <span className="sr-only sm:not-sr-only">{label}</span>
       </button>
     </span>
   );
