@@ -197,10 +197,6 @@ func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, a
 	if err := p.aloneWith(req, person); err != nil {
 		return native.ToolGroup{}, err
 	}
-	own, err := p.PersonContexts.Get(req.Tenant, person)
-	if err != nil {
-		return native.ToolGroup{}, err
-	}
 	var out []saigetypes.Tool
 	var notes []string
 	for _, server := range c.ToolServers {
@@ -209,6 +205,10 @@ func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, a
 		}
 		// The run pinned the list without input schemas. The person's own
 		// copy carries them, provided they have not revoked or changed it.
+		own, err := p.PersonContexts.Get(req.Tenant, person)
+		if err != nil {
+			return native.ToolGroup{}, err
+		}
 		at := slices.IndexFunc(own.ToolServers, func(s personctx.ToolServer) bool {
 			return s.Name == server.Name && s.URL == server.URL && s.Credential == server.Credential && s.OAuth == server.OAuth && samePersonTools(s.Tools, server.Tools)
 		})
