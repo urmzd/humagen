@@ -124,7 +124,7 @@ export function readConfig(given: Record<string, string | undefined> = process.e
   if (bad.length > 0) throw new Error(bad.join("; "));
   if (missing.length > 0) {
     throw new Error(
-      `Missing ${missing.join(", ")}. Copy apps/slack/.envrc.local.example to the repository root as .envrc.local, fill it in and run direnv allow.`,
+      `Missing ${missing.join(", ")}. Set them in the environment: https://github.com/urmzd/humagen/blob/main/apps/slack/.envrc.local.example lists every variable. In a checkout, copy that file to the repository root as .envrc.local, fill it in and run direnv allow.`,
     );
   }
   return {
