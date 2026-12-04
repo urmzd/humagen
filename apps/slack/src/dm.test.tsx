@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultCopy } from "@humagen/components";
+import { fromServer } from "@humagen/adapter";
+import { defaultCopy, MessageView } from "@humagen/components";
+import { renderToSlack } from "@humagen/renderslack";
 import {
+  alertMail,
   click,
   DM,
   interactive,
@@ -38,6 +41,52 @@ async function watching(w: World, work: () => Promise<void>) {
 }
 
 const blocksOf = (args: Record<string, unknown> | undefined) => (args?.blocks ?? []) as unknown[];
+
+test("a connection alert offers recovery and an old acknowledge click does not try to settle it", async () => {
+  const w = mapping();
+  const rule = "connection-auth/example";
+  const alert = {
+    ...alertMail(),
+    severity: "warning",
+    subject: "Reconnect Gmail",
+    from: { kind: "rule", name: rule },
+    parts: [
+      {
+        id: "p1",
+        type: "alert",
+        state: "open",
+        actions: ["acknowledge"],
+        alert: { id: "al-1", kind: "connection", rule, title: "Reconnect Gmail" },
+      },
+    ],
+  };
+  const as = { client: "app", user: USER };
+  await watching(w, async () => {
+    w.humagen.tellFor("dana", as, alert);
+  });
+  const blocks = blocksOf(w.slack.of("chat.postMessage").at(-1));
+  assert.equal(blocks.length, 2);
+  assert.match(JSON.stringify(blocks), /https:\/\/humagen\.test\/settings\/connections/);
+  assert.doesNotMatch(JSON.stringify(blocks), /connection-auth\/|Acknowledge|Open Thread/);
+
+  const old = renderToSlack(<MessageView message={fromServer(alert)} />).blocks;
+  await w.app.handle(
+    click(old, defaultCopy.acknowledge, { channel: USER, ts: "1800000000.000100" }),
+  );
+  await settle();
+  assert.deepEqual(w.humagen.resolvedFor, []);
+  assert.equal(
+    w.slack.of("chat.postEphemeral").at(-1)?.text,
+    "<https://humagen.test/settings/connections|Open Connections>",
+  );
+
+  await watching(w, async () => {
+    w.humagen.tellFor("dana", as, { ...alert, state: "resolved" });
+  });
+  const closed = blocksOf(w.slack.of("chat.update").at(-1));
+  assert.match(JSON.stringify(closed), /Alert closed/);
+  assert.doesNotMatch(JSON.stringify(closed), /Open Connections/);
+});
 
 test("a mention of a person the client maps reaches their direct messages, with Reply and where it was said", async () => {
   const w = mapping();

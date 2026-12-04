@@ -2868,6 +2868,12 @@ Native failure regressions cover Slack HTTP 200 authentication errors, exact
 token/consent rejection fences and GitHub mint HTTP 401 attention to the current
 verified consenting person. Delayed failures after reconnect and ordinary
 permission/network failures do not raise reconnect attention.
+Slack private reconnect alerts use one service heading and Open Connections.
+Old Acknowledge buttons direct the recipient to Connections. The Slack DM
+regression covers the new link, the old button and the closed state. The
+[desktop](../assets/slack-connection-alert/desktop.png) and
+[phone](../assets/slack-connection-alert/phone.png) fixture previews compare
+the blocks in light and dark. Live Slack rendering was unavailable.
 Real OAuth, browser layout and full end-to-end delivery remain unverified.
 
 The BigQuery preset obtains dedicated Google read-only consent, saves a bounded

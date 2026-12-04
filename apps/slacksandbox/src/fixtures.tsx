@@ -24,6 +24,7 @@ import {
   approvalCarousel,
   askForm,
   type Block,
+  connectionAlertMessage,
   feedbackModal,
   type NativeBlocks,
   nativeBlocks,
@@ -286,10 +287,18 @@ export function natives(): { name: string; blocks: Block[]; placement?: Placemen
       questionContainer(fx.answeredClarification, { turnId: "sandbox" }),
     ],
   ];
-  return cases.flatMap(([name, out, placement]) => [
-    { name: `native.${name}`, blocks: out.blocks, placement },
-    { name: `native.${name}.fallback`, blocks: out.fallback, placement },
-  ]);
+  const connection = connectionAlertMessage(
+    "Reconnect Gmail",
+    true,
+    "https://platform.example.com/settings/connections",
+  );
+  return [
+    ...cases.flatMap(([name, out, placement]) => [
+      { name: `native.${name}`, blocks: out.blocks, placement },
+      { name: `native.${name}.fallback`, blocks: out.fallback, placement },
+    ]),
+    { name: "connectionAlert", blocks: connection.blocks },
+  ];
 }
 
 /**

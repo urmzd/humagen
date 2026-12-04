@@ -3570,6 +3570,12 @@ export const defaultCopy = {
   budgetBody: (used: string, limit: string, period?: string, needs?: string) =>
     `${used} of ${limit} used${period ? ` this ${period}` : ""}.${needs ? ` This run needs ${needs} more.` : ""}`,
   noPermission: "You can read this, but you don't have permission to act on it.",
+  inboxActionUnavailable: "This inbox item is unavailable in Slack. Open your Humagen inbox.",
+  inboxActionFailed: "The inbox item could not be updated. Try again.",
+  openConnections: "Open Connections",
+  openAlerts: "Open Alerts",
+  connectionSettingsHint: "Open Settings → Connections in Humagen.",
+  connectionAlertClosed: (title: string) => `${title} · Alert closed`,
   /**
    * What a person sees in place of the console when they are signed in and no
    * rule grants them a role: the product's name, one line, and the way out.

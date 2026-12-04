@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/connectionauth"
 	"github.com/urmzd/humagen/pkg/personctx"
 	"github.com/urmzd/humagen/pkg/threads"
 	"github.com/urmzd/humagen/pkg/toolprovider"
@@ -196,63 +197,97 @@ func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, a
 	if err := p.aloneWith(req, person); err != nil {
 		return native.ToolGroup{}, err
 	}
-	out := []saigetypes.Tool{}
+	own, err := p.PersonContexts.Get(req.Tenant, person)
+	if err != nil {
+		return native.ToolGroup{}, err
+	}
+	var out []saigetypes.Tool
+	var notes []string
 	for _, server := range c.ToolServers {
 		if server.Tools == nil || !c.Settings.Ceilings.AllowsToolServer(server.Host()) {
 			continue
 		}
-		// Revocation or a new approval after admission invalidates the old snapshot.
-		own, err := p.PersonContexts.Get(req.Tenant, person)
-		if err != nil {
-			return native.ToolGroup{}, err
-		}
-		// The run pinned the list without input schemas (personctx.Pinned).
-		// The person's own copy, the same list, carries them.
+		// The run pinned the list without input schemas. The person's own
+		// copy carries them, provided they have not revoked or changed it.
 		at := slices.IndexFunc(own.ToolServers, func(s personctx.ToolServer) bool {
 			return s.Name == server.Name && s.URL == server.URL && s.Credential == server.Credential && s.OAuth == server.OAuth && samePersonTools(s.Tools, server.Tools)
 		})
 		if at < 0 {
 			continue
 		}
-		approved := own.ToolServers[at].Tools
-		offered, err := p.discoverPersonToolsFor(ctx, req.Tenant, person, server)
+		tools, err := p.connectPersonalTools(ctx, req, person, server, own.ToolServers[at].Tools)
 		if err != nil {
-			return native.ToolGroup{}, err
+			if ctx.Err() != nil {
+				return native.ToolGroup{}, ctx.Err()
+			}
+			note := personServerUnavailable(server, err)
+			notes = append(notes, note)
+			p.log.Warn("platform: personal tools skipped", "server", server.Name, "reason", note)
+			continue
 		}
-		if !samePersonTools(server.Tools, offered) {
-			return native.ToolGroup{}, fmt.Errorf("%w: %s tool list changed; approve it again in Customize", mcptools.ErrHeldBack, server.Name)
-		}
-		prov := toolprovider.Provider{Tenant: req.Tenant, Name: "person-" + server.Name, Transport: toolprovider.TransportHTTP, Endpoint: server.URL}
-		opts := []mcptools.Option{mcptools.WithResolver(p.personToolResolver()), mcptools.WithHTTPClient(p.personOAuthHTTPClient(req.Tenant, person, server))}
-		if server.OAuth != "" {
-			prov.CredentialScope = toolprovider.ScopePerson
-			source := mcptools.NewTokenSource(func(ctx context.Context) (mcptools.Secret, error) {
-				return p.personalOAuth(ctx, req.Tenant, person, server)
-			})
-			opts = append(opts, mcptools.WithPersonCredential(mcptools.PersonCredential{Source: source}))
-		}
-		if server.Credential != "" {
-			prov.CredentialScope = toolprovider.ScopePerson
-			opts = append(opts, mcptools.WithPersonCredential(mcptools.PersonCredential{Ref: server.Credential}))
-		}
-		session, err := mcptools.Connect(ctx, prov, opts...)
-		if err != nil {
-			return native.ToolGroup{}, err
-		}
-		tools, err := session.Toolset(ctx, toolprovider.Snapshot{Tenant: req.Tenant, Provider: prov.Name, Tools: approved}, toolprovider.GrantWrite)
-		if err != nil {
-			_ = session.Close()
-			return native.ToolGroup{}, err
-		}
-		go func() { <-ctx.Done(); _ = session.Close() }()
-		for _, tool := range tools.All() {
-			out = append(out, &personServerTool{Tool: tool, p: p, req: req, server: server, person: person})
-		}
+		out = append(out, tools...)
 	}
 	if len(out) == 0 {
-		return native.ToolGroup{}, &notOffered{err: errNoPersonTools, note: personToolsNote}
+		note := personToolsNote
+		if len(notes) > 0 {
+			note = strings.Join(notes, " ")
+		}
+		return native.ToolGroup{}, &notOffered{err: errNoPersonTools, note: note}
 	}
 	return native.ToolGroup{Name: personToolsGrant, Tools: out}, nil
+}
+
+func personServerUnavailable(server personctx.ToolServer, err error) string {
+	name := server.Name
+	if display, ok := connectionAlertName(server.OAuth); ok {
+		name = display
+	}
+	switch {
+	case errors.Is(err, connectionauth.ErrReconnect):
+		return name + " needs to reconnect in Settings > Connections."
+	case errors.Is(err, mcptools.ErrHeldBack):
+		return "Approve the updated " + name + " tool list in Settings > Connections."
+	default:
+		return name + " tools are unavailable."
+	}
+}
+
+func (p *Platform) connectPersonalTools(ctx context.Context, req runtime.Request, person string, server personctx.ToolServer, approved []toolprovider.Tool) ([]saigetypes.Tool, error) {
+	offered, err := p.discoverPersonToolsFor(ctx, req.Tenant, person, server)
+	if err != nil {
+		return nil, err
+	}
+	if !samePersonTools(server.Tools, offered) {
+		return nil, mcptools.ErrHeldBack
+	}
+	prov := toolprovider.Provider{Tenant: req.Tenant, Name: "person-" + server.Name, Transport: toolprovider.TransportHTTP, Endpoint: server.URL}
+	opts := []mcptools.Option{mcptools.WithResolver(p.personToolResolver()), mcptools.WithHTTPClient(p.personOAuthHTTPClient(req.Tenant, person, server))}
+	if server.OAuth != "" {
+		prov.CredentialScope = toolprovider.ScopePerson
+		source := mcptools.NewTokenSource(func(ctx context.Context) (mcptools.Secret, error) {
+			return p.personalOAuth(ctx, req.Tenant, person, server)
+		})
+		opts = append(opts, mcptools.WithPersonCredential(mcptools.PersonCredential{Source: source}))
+	}
+	if server.Credential != "" {
+		prov.CredentialScope = toolprovider.ScopePerson
+		opts = append(opts, mcptools.WithPersonCredential(mcptools.PersonCredential{Ref: server.Credential}))
+	}
+	session, err := mcptools.Connect(ctx, prov, opts...)
+	if err != nil {
+		return nil, err
+	}
+	tools, err := session.Toolset(ctx, toolprovider.Snapshot{Tenant: req.Tenant, Provider: prov.Name, Tools: approved}, toolprovider.GrantWrite)
+	if err != nil {
+		_ = session.Close()
+		return nil, err
+	}
+	context.AfterFunc(ctx, func() { _ = session.Close() })
+	out := make([]saigetypes.Tool, 0, len(approved))
+	for _, tool := range tools.All() {
+		out = append(out, &personServerTool{Tool: tool, p: p, req: req, server: server, person: person})
+	}
+	return out, nil
 }
 
 // personServerTool is one tool of a server a person connected, checked

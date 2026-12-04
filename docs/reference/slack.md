@@ -282,7 +282,8 @@ Under `tailscale` or `iap` sign-in the app's subject is `slack-app:<team id>`, s
 | One approval | `card`: "Approval needed" as its title; the whole action, its preview and the approval agent's line as its body; who may act or the record as its subtext | Approve, Ask and Decline on the card. Edit, Always Allow and **Set this thread to Auto** in a row under it |
 | Several approvals | A line, then a `carousel` with one card for each | Each card decides its own call. A menu with **Set this thread to Auto** under the carousel |
 | A question | `container`: "Input needed" as its title, the whole question first | One button for each option, I'm Not Sure, and a field for an answer of the reader's own that sends on Enter. A question with no options keeps Something Else, which opens the reply form |
-| An inbox alert | `card`: the service and its state as its title, its status as its subtitle, what is wrong as its body | Acknowledge and Snooze on the card, Open Rule under it |
+| A private connection alert | One line names the service that needs to reconnect | Open Connections. When the alert closes, its message shows the closed state. |
+| Other inbox alerts | `card`: the service and its state as its title, its status as its subtitle, what is wrong as its body | Actions the app can perform. In a private message, use the alert's console destination. |
 
 Slack shows a card's or a container's title on one line, so the title only
 names the kind of card, and what is being approved or asked is in the body,

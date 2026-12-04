@@ -260,37 +260,39 @@ async function reviewed(w: World) {
 
 for (const operators of [[], [USER]]) {
   const who = operators.length ? "an operator" : "anyone";
-  test(`a press in what Review sent is the person's own, for ${who}, even where the app may read it too`, async () => {
+  test(`an old alert click stays private for ${who}, even where the app may read the alert too`, async () => {
     const w = mapping("", operators);
     // An alert that notifies nobody: the app's machine may read it as well as ana.
     w.humagen.personal.set("ana", [alertMail()]);
     w.humagen.mailbox.set("m-alert", alertMail());
-    const blocks = await reviewed(w);
+    assert.doesNotMatch(JSON.stringify(await reviewed(w)), /"Acknowledge"/);
     await w.app.handle(
-      click(blocks, defaultCopy.acknowledge, { channel: DM, ts: "1800000009.000100" }),
+      interactive({
+        type: "block_actions",
+        channel: { id: DM },
+        container: { type: "message", channel_id: DM },
+        message: { ts: "1800000009.000100" },
+        actions: [
+          {
+            action_id: "aui.alert.acknowledge#0",
+            value: JSON.stringify({ turnId: "m-alert", target: "p1" }),
+          },
+        ],
+      }),
     );
     await w.app.idle();
-    assert.deepEqual(w.humagen.resolvedFor, [
-      {
-        id: "m-alert",
-        part: "p1",
-        body: { action: "acknowledge" },
-        as: { client: "app", user: USER },
-      },
-    ]);
+    assert.deepEqual(w.humagen.readFor.at(-1), { client: "app", user: USER });
+    assert.deepEqual(w.humagen.resolvedFor, [], "Slack cannot acknowledge an alert for them");
     assert.deepEqual(w.humagen.resolved, [], "never settled with the app's own credential");
-    assert.deepEqual(w.slack.of("chat.postEphemeral"), [], "nobody is told no");
-    const edit = w.slack.of("chat.update").at(-1);
-    assert.equal(edit?.channel, DM, "the message is kept current where it was pressed");
+    assert.equal(w.slack.of("chat.postEphemeral").at(-1)?.text, defaultCopy.inboxActionUnavailable);
   });
 }
 
-test("what Review sent offers no Snooze or Dismiss, which humagen does only as the caller", async () => {
+test("what Review sent offers no alert controls that the app cannot perform", async () => {
   const w = mapping("");
   w.humagen.personal.set("ana", [alertMail()]);
   const text = JSON.stringify(await reviewed(w));
-  assert.match(text, new RegExp(`"${defaultCopy.acknowledge}"`), "what it can do for them stays");
-  for (const label of [defaultCopy.snooze, defaultCopy.dismiss]) {
+  for (const label of [defaultCopy.acknowledge, defaultCopy.snooze, defaultCopy.dismiss]) {
     assert.ok(!text.includes(`"${label}"`), `${label} would be done as the app, or not at all`);
   }
 });

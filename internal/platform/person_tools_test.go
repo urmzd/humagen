@@ -114,7 +114,9 @@ func TestPersonalToolsTrustedWorkerSnapshotsAndRevocation(t *testing.T) {
 	server.AddTool(&mcp.Tool{Name: "lookup", Description: "Read notes", InputSchema: map[string]any{"type": "object"}, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "a note"}, &mcp.ImageContent{MIMEType: "image/png", Data: pixels.Bytes()}}}, nil
 	})
-	httpServer := httptest.NewTLSServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
+	mux := http.NewServeMux()
+	mux.Handle("/{$}", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
+	httpServer := httptest.NewTLSServer(mux)
 	defer httpServer.Close()
 
 	p, err := New(Config{Workspace: t.TempDir(), PersonalHTTP: httpServer.Client()})
@@ -135,7 +137,8 @@ func TestPersonalToolsTrustedWorkerSnapshotsAndRevocation(t *testing.T) {
 		t.Fatalf("tools: %+v", tools)
 	}
 	host.Tools = tools
-	own, err := p.SetPersonContext(context.Background(), who, personctx.Input{ToolServers: []personctx.ToolServer{host}})
+	broken := personctx.ToolServer{Name: "broken", URL: host.URL + "/broken", Tools: tools}
+	own, err := p.SetPersonContext(context.Background(), who, personctx.Input{ToolServers: []personctx.ToolServer{broken, host}})
 	if err != nil {
 		t.Fatal(err)
 	}

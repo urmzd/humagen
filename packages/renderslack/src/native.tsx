@@ -31,6 +31,7 @@ import {
   Context,
   Menu,
   type MenuProps,
+  Text as MessageText,
   type Override,
   type Renderer,
   useSurface,
@@ -97,6 +98,30 @@ type Text = { type: "mrkdwn"; text: string } | { type: "plain_text"; text: strin
 
 const mrkdwn = (text: string): Text => ({ type: "mrkdwn", text: toMrkdwn(text) });
 const plain = (text: string): Text => ({ type: "plain_text", text: toPlain(text), emoji: true });
+
+/** A private connection alert has one next step and no internal rule label. */
+export function connectionAlertMessage(
+  subject: string,
+  open: boolean,
+  url: string | undefined,
+  copy: Copy = defaultCopy,
+): { text: string; blocks: Block[] } {
+  const title = open ? subject : copy.connectionAlertClosed(subject);
+  const view = renderToSlack(
+    <>
+      <MessageText text={`**${untrusted(title)}**`} />
+      {open &&
+        (url ? (
+          <Actions>
+            <Button label={copy.openConnections} url={url} />
+          </Actions>
+        ) : (
+          <MessageText text={copy.connectionSettingsHint} />
+        ))}
+    </>,
+  );
+  return { text: view.text || title, blocks: view.blocks };
+}
 
 const TONE_EMOJI: Record<Tone, string> = {
   ok: ":white_check_mark:",

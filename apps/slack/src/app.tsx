@@ -46,6 +46,7 @@ import {
 } from "@humagen/core";
 import {
   CONNECTIONS_MODAL,
+  connectionAlertMessage,
   connectionsModal,
   decodeFeedbackModal,
   decodeReplyModal,
@@ -358,6 +359,23 @@ export function forSlack(message: PlatformMessage): PlatformMessage {
           : p,
     ),
   };
+}
+
+function isConnectionAlert(raw: WireMessage): boolean {
+  const part = raw.parts[0];
+  return (
+    raw.kind === "alert" &&
+    raw.parts.length === 1 &&
+    part?.type === "alert" &&
+    part.alert?.kind === "connection"
+  );
+}
+
+function inboxActionFailure(e: unknown): string {
+  const status = e instanceof HumagenError ? e.status : 0;
+  if (status === 403) return defaultCopy.noPermission;
+  if (status === 404) return defaultCopy.inboxActionUnavailable;
+  return defaultCopy.inboxActionFailed;
 }
 
 /**
@@ -2041,6 +2059,7 @@ export class App {
     // One addressed to the person who clicked is read for them, through the client.
     mine = as && !sent ? await readFor(as) : null;
     if (mine && as) return this.onPersonal(p, ui, mine, as);
+    if (ui.id === ActionId.acknowledge) return this.whisper(p, this.copy.inboxActionUnavailable);
     const batch = batchOfAction(ui);
     if (batch) return this.onBatch(p, ui, batch);
     if (answers(ui)) return this.onAnswer(p, ui);
@@ -2704,11 +2723,7 @@ export class App {
     } catch (e) {
       // The platform's words stay in the log. The person is told in humagen's.
       this.log(`inbox ${message.id} was not settled: ${(e as Error).message}`);
-      const status = e instanceof HumagenError ? e.status : 0;
-      return this.whisper(
-        p,
-        status === 403 ? defaultCopy.noPermission : defaultCopy.failure.internal(),
-      );
+      return this.whisper(p, inboxActionFailure(e));
     }
     const channel = p.channel?.id ?? p.container?.channel_id;
     if (p.container?.type === "view" || p.view?.type === "home") {
@@ -3066,17 +3081,41 @@ export class App {
    * they would be the app's: they are not offered.
    */
   private personalView(raw: WireMessage) {
+    if (isConnectionAlert(raw)) {
+      const open = raw.state !== "resolved" && raw.state !== "dismissed";
+      return connectionAlertMessage(
+        raw.subject,
+        open,
+        this.href("/settings/connections"),
+        this.copy,
+      );
+    }
+    const message = forSlack(fromServer(raw));
     const view = renderToSlack(
-      <MessageView message={forSlack(fromServer(raw))} setAside={false} />,
+      <MessageView
+        message={{
+          ...message,
+          parts: message.parts.map((part) =>
+            part.type === "alert" ? { ...part, allowed: [] } : part,
+          ),
+        }}
+        setAside={false}
+      />,
     );
     const thread = raw.source?.thread;
-    const url = thread ? this.href(`/tasks/${encodeURIComponent(thread)}`) : undefined;
+    const alert = raw.kind === "alert" ? raw.source?.alert : undefined;
+    const url = alert
+      ? this.href(`/alerts?alert=${encodeURIComponent(alert)}`)
+      : thread
+        ? this.href(`/tasks/${encodeURIComponent(thread)}`)
+        : undefined;
+    const label = alert ? this.copy.openAlerts : this.words.openThread;
     const blocks = url
       ? [
           ...view.blocks,
           {
             type: "context",
-            elements: [{ type: "mrkdwn", text: `<${url}|${this.words.openThread}>` }],
+            elements: [{ type: "mrkdwn", text: `<${url}|${label}>` }],
           },
         ]
       : view.blocks;
@@ -3208,6 +3247,14 @@ export class App {
   private async onPersonal(p: ActionPayload, ui: UiAction, raw: WireMessage, as: ActAs) {
     const message = fromServer(raw);
     const part = message.parts.find((x) => partMatches(x, ui.payload.target));
+    // Old cards in Slack still carry Acknowledge. The inbox only accepts a
+    // question or a mention through this delegated route.
+    if (part?.type === "alert" && ui.id === ActionId.acknowledge) {
+      const path = isConnectionAlert(raw) ? "/settings/connections" : "/alerts";
+      const label = isConnectionAlert(raw) ? this.copy.openConnections : this.copy.openAlerts;
+      const url = this.href(path);
+      return this.whisper(p, url ? `<${url}|${label}>` : this.copy.inboxActionUnavailable);
+    }
     if (part && ui.id === ActionId.reply && !ui.payload.text)
       return this.askForReply(p, raw, part.id);
     let request = toRequest(message, ui);
@@ -3228,11 +3275,7 @@ export class App {
       );
     } catch (e) {
       this.log(`inbox ${message.id} was not settled for ${as.user}: ${(e as Error).message}`);
-      const status = e instanceof HumagenError ? e.status : 0;
-      return this.whisper(
-        p,
-        status === 403 ? defaultCopy.noPermission : defaultCopy.failure.internal(),
-      );
+      return this.whisper(p, inboxActionFailure(e));
     }
     const channel = p.channel?.id ?? p.container?.channel_id;
     if (channel && p.message?.ts) {

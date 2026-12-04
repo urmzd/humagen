@@ -163,8 +163,8 @@ export interface WireMessage {
   updated_at?: string;
   /** Set aside by the reader alone: its state is theirs, not everyone's. */
   hidden?: boolean;
-  source?: { project?: string; thread?: string };
-  parts: { type: string }[];
+  source?: { alert?: string; project?: string; thread?: string };
+  parts: { type: string; alert?: { kind?: string } }[];
   /** Where this app recorded posting it, by client. Only the client's own machine is shown its own. */
   deliveries?: Record<string, Receipt>;
   [field: string]: unknown;
