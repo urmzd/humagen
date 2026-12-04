@@ -77,7 +77,10 @@ func (p *Platform) authorizeLinkedFixPull(ctx context.Context, api transport.API
 	if err != nil || id <= 0 {
 		return fmt.Errorf("github: the linked GitHub account is invalid")
 	}
-	if subject, _ := p.githubLinkFound(tenant, id); subject != person {
+	// The run's requester already passed its surface's admission policy.
+	// Verify the account and workspace membership here. The GitHub ingress
+	// check only has a subject and would drop console sign-in group grants.
+	if subject, _ := p.linkedPerson(tenant, accounts.GitHub, "", accountID); subject != person {
 		return fmt.Errorf("github: the linked GitHub account cannot act for this workspace member")
 	}
 	writer, ok := api.(github.LinkedWriterAPI)
@@ -91,7 +94,7 @@ func (p *Platform) authorizeLinkedFixPull(ctx context.Context, api transport.API
 	if !allowed {
 		return fmt.Errorf("github: your linked account needs write access to %s/%s", ref.Owner, ref.Repo)
 	}
-	if subject, _ := p.githubLinkFound(tenant, id); subject != person {
+	if subject, _ := p.linkedPerson(tenant, accounts.GitHub, "", accountID); subject != person {
 		return fmt.Errorf("github: the linked account changed while checking repository access")
 	}
 	return nil
