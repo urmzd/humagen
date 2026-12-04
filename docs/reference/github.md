@@ -1181,10 +1181,9 @@ in `[humagen]`. Its body links the verified source issue or PR; issue links use
 `.github/workflows`.
 
 The requester must have a verified GitHub identity with current repository write
-permission. For console/Slack requests, `github.people` maps their workspace
-subject to a GitHub login; ambiguous mappings deny. A linked account is not
-read here: a link keeps the login only for display, and a login can be
-renamed and taken by someone else, so it cannot vouch for write permission. An explicit cross-surface
+permission. For console or Slack requests, Humagen checks the linked GitHub user
+ID against the collaborator permission GitHub returns for its current login.
+`github.people` remains a fallback for a requester without a link. An explicit cross-surface
 repository write grant is also required. Creating a fix PR asks for human approval
 by default. Only explicit allow policies for both `write_files` and
 `external_messages` skip that approval; a deny in either category wins.
