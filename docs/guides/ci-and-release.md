@@ -42,6 +42,8 @@ push to main
   -> image: build once, push to Artifact Registry, copy to ghcr.io/urmzd/humagen
        -> chart: package deploy/helm/humagen at the version, push to oci://ghcr.io/urmzd/charts
   -> binaries: build the console and the binaries, attach them to the release
+  -> slack-bundle: build the Slack app bundle from the tag
+       -> npm: publish it as humagen-slack (npm trusted publishing)
 ```
 
 **The rule: a tree is never tagged before CI has passed on that tree.**
@@ -98,6 +100,7 @@ pushed image. Any other ref is built from source there, as before.
 | Image | The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `vX.Y.Z`, `latest` | `ghcr.io/urmzd/humagen` (public) |
 | Chart | The chart, `version` and `appVersion` both `X.Y.Z` | `oci://ghcr.io/urmzd/charts/humagen` |
 | Binaries | `humagen_{linux,darwin}_{amd64,arm64}.tar.gz`, `install.sh`, `SHA256SUMS` | The GitHub release |
+| npm | The Slack app bundle as `humagen-slack@X.Y.Z` | npm (public) |
 
 sr writes the version into the `package.json` files and the changelog and
 makes the release commit. It does not build or upload anything here: the jobs
@@ -111,6 +114,12 @@ one file by esbuild, so it runs with Node.js alone), copies them to
 `internal/console/dist` and `internal/slackapp/dist`, and builds with
 `-tags "embedconsole embedslack"` (`make release-build` locally). The image
 runs the same bundle.
+
+The npm job publishes the bundle that the Slack app bundle job built from the
+tag. It signs in with npm trusted publishing: npm trusts `release.yml` in the
+`release` environment of this repository, so no npm token is stored. It skips
+a version already on npm, so a re-run is safe. It is apart from the image and
+binaries jobs, so a failed publish holds back nothing else.
 
 GHCR jobs sign in with the workflow's own token (`packages: write`), so no
 secret is stored. A package GitHub creates on its first push is private: make
