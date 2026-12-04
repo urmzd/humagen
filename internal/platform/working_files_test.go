@@ -14,6 +14,7 @@ import (
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
+	"github.com/urmzd/humagen/pkg/state/statetest"
 	"github.com/urmzd/humagen/pkg/threads"
 	"github.com/urmzd/saige/agent/agenttest"
 	saigetypes "github.com/urmzd/saige/agent/types"
@@ -106,6 +107,55 @@ func TestSharedWorkingFilesAreVisibleOnAnotherReplicaAfterRecordedOutcome(t *tes
 	if err != nil || file.Content != "kept across hosts" {
 		t.Fatalf("second replica read = %+v, %v", file, err)
 	}
+}
+
+func TestSharedWorkingFilesSurvivePostgresReplicaRestart(t *testing.T) {
+	pools := statetest.Pools(t, 3)
+	model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		agenttest.ToolCallResponse("write", platform.ToolFileWrite, map[string]any{"path": "note.md", "content": "kept after restart"}),
+		agenttest.TextResponse("Wrote the note."),
+	}}
+	open := func(replica int) platform.Config {
+		t.Helper()
+		backends, release, err := platform.OpenPostgres(t.Context(), pools[replica], "files-test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = release() })
+		return platform.Config{
+			Workspace:    t.TempDir(),
+			Backends:     backends,
+			Blobs:        blob.NewState(backends.Shared),
+			AgentOptions: []native.Option{native.WithProvider("files-test", func(native.Spec) (saigetypes.Provider, error) { return model, nil })},
+		}
+	}
+	writer, stopWriter := runningWith(t, open(0))
+	createWorkingWriter(t, writer)
+	reader, err := platform.New(open(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reader.Close() })
+	posted := startWorkingWriter(t, reader)
+	await(t, writer, posted.Runs[0].ID, runs.Completed)
+	check := func(name string, p *platform.Platform) {
+		t.Helper()
+		file, err := p.WorkspaceFile(t.Context(), operator, posted.Thread.ID, "note.md")
+		if err != nil || file.Content != "kept after restart" {
+			t.Fatalf("%s read = %+v, %v", name, file, err)
+		}
+	}
+	check("second replica", reader)
+	stopWriter()
+	if err := errors.Join(writer.Close(), reader.Close()); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := platform.New(open(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = restarted.Close() })
+	check("restarted replica", restarted)
 }
 
 type workingStageOnceFault struct {
