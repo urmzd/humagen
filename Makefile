@@ -33,7 +33,7 @@ build:
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 release-build:
-	pnpm --filter @humagen/console --filter @humagen/slack build
+	pnpm --filter @humagen/console --filter humagen-slack build
 	rm -rf internal/console/dist && cp -R apps/console/dist internal/console/dist
 	rm -rf internal/slackapp/dist && mkdir -p internal/slackapp/dist && cp apps/slack/dist/main.mjs internal/slackapp/dist/
 	CGO_ENABLED=0 go build -trimpath -tags "embedconsole embedslack" \

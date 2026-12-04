@@ -1,9 +1,30 @@
 {
-  "name": "@humagen/slack",
+  "name": "humagen-slack",
   "version": "0.254.1",
-  "private": true,
   "type": "module",
   "description": "Socket Mode Slack app: Humagen runs rendered with shared components, streamed natively, with a stop button and an inbox.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/urmzd/humagen.git",
+    "directory": "apps/slack"
+  },
+  "homepage": "https://github.com/urmzd/humagen/tree/main/apps/slack",
+  "bin": {
+    "humagen-slack": "dist/main.mjs"
+  },
+  "files": [
+    "dist/main.mjs",
+    "manifest.json",
+    "branding.example.json",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "start": "tsx src/main.ts",
     "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/main.mjs --legal-comments=eof --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
@@ -14,22 +35,20 @@
     "test:server": "HUMAGEN_SERVER_TEST=1 node --import tsx --test src/humagen.server.test.ts",
     "validate": "SLACK_VALIDATE=1 node --import tsx --test --test-concurrency=1 src/app.test.tsx src/details.test.tsx src/questions.test.tsx"
   },
-  "dependencies": {
+  "devDependencies": {
+    "@biomejs/biome": "2.2.4",
     "@humagen/adapter": "workspace:*",
     "@humagen/components": "workspace:*",
     "@humagen/core": "workspace:*",
     "@humagen/renderslack": "workspace:*",
-    "react": "^19.3.0",
-    "tsx": "^4.23.15"
-  },
-  "devDependencies": {
-    "@biomejs/biome": "2.2.4",
+    "@humagen/renderweb": "workspace:*",
     "@types/node": "^26.6.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
-    "@humagen/renderweb": "workspace:*",
+    "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.0"
   }
 }

@@ -11,10 +11,10 @@
     "fmt": "biome check --write",
     "typecheck": "turbo run typecheck",
     "check": "pnpm run fmt && pnpm run lint && pnpm run typecheck && pnpm test",
-    "sandbox": "pnpm --silent --filter @humagen/slacksandbox cli",
+    "sandbox": "pnpm --silent --filter humagen-slacksandbox cli",
     "dev": "pnpm --filter @humagen/console dev",
-    "test:server": "pnpm --filter @humagen/slack test:server",
-    "validate:slack": "pnpm sandbox validate && pnpm --filter @humagen/slack validate",
+    "test:server": "pnpm --filter humagen-slack test:server",
+    "validate:slack": "pnpm sandbox validate && pnpm --filter humagen-slack validate",
     "welcome-copy": "node scripts/welcome-copy.mjs",
     "welcome-copy:check": "node scripts/welcome-copy.mjs --check"
   },

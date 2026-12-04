@@ -26,6 +26,14 @@ pnpm start
 
 Run `pnpm install` once from the repository root. The adapter and renderers are local workspace packages.
 
+Without a checkout, run the published bundle. Set the same variables as [`.envrc.local.example`](.envrc.local.example), then:
+
+```sh
+npx humagen-slack
+```
+
+`humagen-slack` on npm is the file the `humagen` binary carries: one bundle with no dependencies, at the server's version. It needs Node.js 22 or later.
+
 ## What it does
 
 Only a Slack person the app's client maps (`HUMAGEN_CLIENT`, its

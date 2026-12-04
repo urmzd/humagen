@@ -38,7 +38,6 @@ packages:
       - packages/renderweb/package.json
       - packages/slackhost/package.json
       - packages/web/package.json
-      - apps/slack/package.json
       - apps/slacksandbox/package.json
       - apps/console/package.json
       - examples/ui/basic/package.json
@@ -47,3 +46,13 @@ packages:
       - pnpm-lock.yaml
     publish:
       type: go
+
+  # The Slack app's bundle on npm as humagen-slack, at the same version. The
+  # release job publishes it with npm trusted publishing: no stored token.
+  # The bundle comes from the slack-bundle job (release.yml).
+  - path: apps/slack
+    version_files:
+      - apps/slack/package.json
+    publish:
+      type: npm
+      access: public

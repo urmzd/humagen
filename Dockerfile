@@ -41,7 +41,7 @@ COPY packages ./packages
 COPY examples/ui ./examples/ui
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
-RUN pnpm exec turbo run build --filter=@humagen/console --filter=@humagen/slack
+RUN pnpm exec turbo run build --filter=@humagen/console --filter=humagen-slack
 
 # Node for the platform the image is for: the Slack app runs on it.
 FROM node:${NODE_VERSION}-alpine AS node

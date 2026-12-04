@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { App } from "./app.tsx";
 import { NEEDED, readConfig, USEFUL } from "./config.ts";
 import { httpHumagen } from "./humagen.ts";
