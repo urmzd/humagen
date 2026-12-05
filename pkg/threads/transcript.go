@@ -7,12 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 
 	"github.com/urmzd/humagen/pkg/runs"
-
-	"github.com/urmzd/humagen/internal/legacy"
 )
 
 // Turn is one turn of a thread: a person's message, an agent's run, the
@@ -286,11 +284,11 @@ const someone = "someone"
 func agentLabel(name string) string { return flat(name) + " (agent)" }
 
 // systemLabel is how a transcript names the product, posting as itself,
-// whatever name the record keeps (warp, before the rename). No agent's or
+// whatever name the record keeps (humagen, before the rename). No agent's or
 // person's line can read the same: an agent is marked (agent), and a
 // person's shown name holds no parentheses.
 func systemLabel(name string) string {
-	if name == "humagen" || name == legacy.SystemSender {
+	if name == "humagen" {
 		name = "Humagen"
 	}
 	return flat(name) + " (system)"

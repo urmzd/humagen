@@ -8,8 +8,8 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/runs"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 func (p *Platform) recoverAssignmentInvocation(ctx context.Context, tenant string, a operations.Assignment) {

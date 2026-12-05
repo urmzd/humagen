@@ -12,8 +12,8 @@ import (
 	"github.com/urmzd/humagen/pkg/drive"
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/state/statetest"
-	"github.com/urmzd/saige/flow/isolation"
-	"github.com/urmzd/saige/flow/isolation/isolationtest"
+	"github.com/urmzd/saige/orchestration/isolation"
+	"github.com/urmzd/saige/orchestration/isolation/isolationtest"
 )
 
 func TestWorkingCheckpointRestoresAReplacementInTheSameAttempt(t *testing.T) {

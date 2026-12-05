@@ -8,8 +8,8 @@ import (
 	"time"
 
 	drun "github.com/urmzd/saige/durable/run"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/thread"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/thread"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/internal/wire/sessionstate"

@@ -12,8 +12,8 @@ import (
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/saige/agent/projectcontext"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn"
 )
 
 func TestPinnedRepositorySkillProvidesOnlyItsVerifiedSnapshot(t *testing.T) {

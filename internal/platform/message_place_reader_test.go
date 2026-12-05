@@ -14,8 +14,8 @@ import (
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/threads"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/session"
 )
 
 const (

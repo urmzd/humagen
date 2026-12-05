@@ -33,13 +33,13 @@ import (
 	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/integrations/github"
-	"github.com/urmzd/saige/flow/bus"
-	"github.com/urmzd/saige/flow/connector"
-	"github.com/urmzd/saige/flow/egress"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/signature"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/bus"
+	"github.com/urmzd/saige/orchestration/connector"
+	"github.com/urmzd/saige/orchestration/egress"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/signature"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 // githubIntegrationBus preserves the real bus and records the runtime's output.

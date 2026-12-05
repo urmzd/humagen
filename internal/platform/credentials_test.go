@@ -19,8 +19,8 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/toolprovider"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/mcpfake"
 	"github.com/urmzd/humagen/internal/platform"

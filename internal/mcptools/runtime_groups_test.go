@@ -17,10 +17,10 @@ import (
 
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/toolprovider"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 // issuesServer is an MCP server with a read tool, a write tool and a tool

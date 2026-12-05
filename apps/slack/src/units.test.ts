@@ -21,7 +21,7 @@ test("a thread names its conversation, and the name leads back to the thread", (
   assert.match(key, /^[A-Za-z0-9_-]+$/, "a run id is a bus topic segment");
   assert.deepEqual(sessionOf("svc-slack", tagId("svc-slack", key)), session);
   // The run id is the runtime's: the workspace and the trigger id, hashed as
-  // `RunID` in `saige/flow/runtime` does. These match the Go implementation.
+  // `RunID` in `saige/orchestration/runtime` does. These match the Go implementation.
   assert.equal(runId("acme", "svc-slack", key), "rdd6a9402cbeb5e28153f6bf63050792c");
   assert.match(runId("acme", "svc-slack", key), /^r[0-9a-f]{32}$/);
   assert.notEqual(runId("acme", "svc-slack", key), runId("globex", "svc-slack", key));
@@ -243,49 +243,6 @@ test("a console address on this machine is never linked from Slack", () => {
   assert.deepEqual(cfg.notes, []);
 });
 
-// A deployment configured before the rename sets WARP_ names: each still
-// works, with a note naming it; the new name wins; a missing setting is named
-// by its new name.
-test("config: a setting under its old WARP_ name is read, noted and loses to the new one", () => {
-  const slack = { SLACK_BOT_TOKEN: "b", SLACK_APP_TOKEN: "a", SLACK_TEAM_ID: "T01ABCDEF" };
-  const old = readConfig({
-    ...slack,
-    WARP_TENANT: "acme",
-    WARP_URL: "http://warp:8080",
-    WARP_CLIENT: "slack-acme",
-  });
-  assert.equal(old.humagen.tenant, "acme");
-  assert.equal(old.humagen.url, "http://warp:8080");
-  assert.equal(old.humagen.client, "slack-acme");
-  assert.deepEqual(old.notes, [
-    "WARP_CLIENT is the old name of HUMAGEN_CLIENT; it still works, rename it",
-    "WARP_TENANT is the old name of HUMAGEN_TENANT; it still works, rename it",
-    "WARP_URL is the old name of HUMAGEN_URL; it still works, rename it",
-  ]);
-  const both = readConfig({
-    ...slack,
-    WARP_TENANT: "old",
-    HUMAGEN_TENANT: "acme",
-    WARP_IS_LOCAL_SHELL_SESSION: "1",
-  });
-  assert.equal(both.humagen.tenant, "acme");
-  assert.deepEqual(both.notes, ["HUMAGEN_TENANT and WARP_TENANT differ; using HUMAGEN_TENANT"]);
-  assert.deepEqual(readConfig({ ...slack, HUMAGEN_TENANT: "acme" }).notes, []);
-  // Launched by the server, which passes both names: nothing to note.
-  assert.deepEqual(
-    readConfig({
-      ...slack,
-      HUMAGEN_TENANT: "acme",
-      WARP_TENANT: "acme",
-      HUMAGEN_OLD_NAMES_COPIED: "1",
-    }).notes,
-    [],
-  );
-  assert.throws(
-    () => readConfig({ ...slack, WARP_TENANT: " " }),
-    (e: Error) => /Missing HUMAGEN_TENANT\./.test(e.message),
-  );
-});
 
 const stream = (...chunks: string[]) =>
   new ReadableStream<Uint8Array>({
@@ -612,12 +569,12 @@ test("the README's least privilege and the app's own lists cover every route it 
 
 test("old built-in mentions keep their existing grants without granting the new handle", () => {
   const known = [{ name: "humagen-analyst" }];
-  const routing = { client: client({ agents: ["warp-analyst"] }) };
-  assert.deepEqual(choose("@warp-analyst report", known, routing), {
-    agent: "warp-analyst",
+  const routing = { client: client({ agents: ["humagen-analyst"] }) };
+  assert.deepEqual(choose("@humagen-analyst report", known, routing), {
+    agent: "humagen-analyst",
     text: "report",
     how: "named",
   });
   assert.equal(choose("@humagen-analyst report", known, routing).how, "none");
-  assert.equal(choose("@warp-analyst report", [], routing).how, "none");
+  assert.equal(choose("@humagen-analyst report", [], routing).how, "none");
 });

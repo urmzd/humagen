@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // An agent's step limit is kept with its revision and read from an

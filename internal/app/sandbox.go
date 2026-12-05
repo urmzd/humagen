@@ -18,8 +18,8 @@ import (
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/spec"
-	"github.com/urmzd/saige/flow/isolation"
-	poolleaser "github.com/urmzd/saige/flow/isolation/isolate"
+	"github.com/urmzd/saige/orchestration/isolation"
+	poolleaser "github.com/urmzd/saige/orchestration/isolation/isolate"
 )
 
 // sandboxFlags say where a run's tools execute (docs/reference/spec.md,
@@ -225,7 +225,7 @@ func closer(l interface{ Close(context.Context) error }) func() {
 	}
 }
 
-// warnWriter logs what playscape writes, such as its warning that a
+// warnWriter logs what sandbox writes, such as its warning that a
 // runtime shares the host's kernel, as a warning.
 type warnWriter struct {
 	log     *slog.Logger

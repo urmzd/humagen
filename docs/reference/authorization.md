@@ -194,7 +194,7 @@ gives it back to them.
 ## Configure
 
 ```sh
-export HUMAGEN_AUTHZ_POLICY=/etc/warp/policy.authz
+export HUMAGEN_AUTHZ_POLICY=/etc/humagen/policy.authz
 humagen serve ...
 ```
 

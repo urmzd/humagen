@@ -12,7 +12,7 @@ import (
 
 	"github.com/urmzd/humagen/pkg/drive"
 	"github.com/urmzd/humagen/pkg/runs"
-	"github.com/urmzd/saige/flow/isolation"
+	"github.com/urmzd/saige/orchestration/isolation"
 )
 
 // A run's memory in its instance (RFC 0004, "Where the files live").

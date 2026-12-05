@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/internal/platform"
-	"github.com/urmzd/saige/flow/isolation"
-	"github.com/urmzd/saige/flow/isolation/isolationtest"
+	"github.com/urmzd/saige/orchestration/isolation"
+	"github.com/urmzd/saige/orchestration/isolation/isolationtest"
 )
 
 const commandsRoute = "/api/threads/{id}/sandboxes/commands"

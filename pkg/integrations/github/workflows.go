@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/connector"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/connector"
 )
 
 func (c *Connector) runChecksAction() connector.Action {

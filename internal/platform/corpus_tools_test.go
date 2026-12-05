@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/catalog"

@@ -65,7 +65,7 @@
 //
 // Memory is the reference implementation and a complete system. Postgres keeps
 // the same contract and is held to it by the same suite when
-// $FLOW_POSTGRES_TEST_URL is set. There is no delete: removing every tool
+// $HUMAGEN_RUNS_POSTGRES_TEST_URL is set. There is no delete: removing every tool
 // from a provider is an Accept of an empty list, which keeps snapshot numbers
 // from ever being reused.
 package toolprovider

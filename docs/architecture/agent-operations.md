@@ -86,7 +86,7 @@ restart or when a helper result is opened on its own.
 MCP discovery uses the exact run actor, with a session bounded by that run's
 execution, and never borrows another actor or a process credential.
 
-Ask uses fiber's existing durable approval mechanism. Questions, deadlines,
+Ask uses orchestration's existing durable approval mechanism. Questions, deadlines,
 edited approved arguments and continuation use the existing runtime records.
 Never and pause are checked again at tool execution and on every agent call.
 Internal `Turn.ForceAsk` tightens a draft test to Ask without weakening Never.

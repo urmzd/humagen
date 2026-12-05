@@ -14,9 +14,9 @@ import (
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/knowledge"
 	"github.com/urmzd/humagen/pkg/toolprovider"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 // Extensions is what a program built on humagen adds to the platform without
@@ -194,7 +194,7 @@ func (p *Platform) toolGroups(ctx context.Context) (runtime.ToolGroupSource, fun
 	}
 	dial := mcptools.Dialer(opts...)
 	// A person-scoped provider is reached with the credential of the person
-	// the run acts for, and the person sessions are bounded by fiber.
+	// the run acts for, and the person sessions are bounded by orchestration.
 	grants := mcptools.NewGrants(store, dial, mcptools.WithPersonResolver(mcptools.PersonResolverFunc(p.personCredential)))
 	pending, err := seedToolProviders(ctx, store, e.ToolProviders, dial, p.log)
 	if err != nil {

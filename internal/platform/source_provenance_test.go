@@ -11,8 +11,8 @@ import (
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/state/statetest"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 func TestCitationProjectionRetainsQueryTimeFactsAndClearsRevokedEvidence(t *testing.T) {

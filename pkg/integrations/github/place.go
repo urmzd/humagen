@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/urmzd/saige/flow/connector"
+	"github.com/urmzd/saige/orchestration/connector"
 )
 
 // PlaceReader reads an issue or pull request as a run on it reads its own

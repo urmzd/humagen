@@ -68,7 +68,7 @@ func TestCompanyRowsOfferOnlyCurrentBuiltinNames(t *testing.T) {
 	want(t, f, token, "POST", "/api/store/packages/review/install", "", http.StatusOK)
 	row := want(t, f, token, "GET", "/api/projects/~", "", http.StatusOK)["project"].(map[string]any)
 	for _, item := range row["row_agents"].([]any) {
-		if strings.HasPrefix(item.(string), "warp-") {
+		if strings.HasPrefix(item.(string), "humagen-") {
 			t.Fatalf("compatibility alias offered in Company marks: %v", row["row_agents"])
 		}
 	}
@@ -87,10 +87,10 @@ func TestCompanyRowsOfferOnlyCurrentBuiltinNames(t *testing.T) {
 	}
 	choices := want(t, f, token, "GET", "/api/projects/~/agents", "", http.StatusOK)
 	raw, _ := json.Marshal(map[string]any{"homes": choices["homes"], "offers": choices["offers"], "available": choices["available"]})
-	if strings.Contains(string(raw), "warp-") {
+	if strings.Contains(string(raw), "humagen-") {
 		t.Fatalf("compatibility aliases offered as current agents: %s", raw)
 	}
-	if home, ok := f.p.ProjectTree("acme").Home("warp-analyst"); !ok || home != "" {
+	if home, ok := f.p.ProjectTree("acme").Home("humagen-analyst"); !ok || home != "" {
 		t.Fatal("current-choice filtering changed stored alias home")
 	}
 	found := want(t, f, token, "GET", "/api/find-help?q=runs", "", http.StatusOK)
@@ -98,7 +98,7 @@ func TestCompanyRowsOfferOnlyCurrentBuiltinNames(t *testing.T) {
 		t.Fatal("finder returned no visible builtin candidate")
 	}
 	raw, _ = json.Marshal(found)
-	if strings.Contains(string(raw), "warp-") {
+	if strings.Contains(string(raw), "humagen-") {
 		t.Fatalf("finder offered legacy alias: %s", raw)
 	}
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/state"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // lockedBuffer is a log both a test and the platform's goroutines write.

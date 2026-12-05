@@ -332,6 +332,6 @@ Browser fixtures use an isolated local server. The Context Health empty response
 is simulated explicitly; populated source states and library mutations use the
 native API. These checks do not establish live external-provider behavior.
 
-Agent Skills packages preserve Fiber AgentSpec registration, setup, revisions
+Agent Skills packages preserve orchestration AgentSpec registration, setup, revisions
 and runtime. Unifying AgentSpec with saige definitions and Markdown agent loading
 remains the separate work recorded in [the ecosystem plan](ecosystem.md).

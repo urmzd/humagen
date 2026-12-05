@@ -3,7 +3,7 @@ package platform
 import (
 	"strconv"
 
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/evals"

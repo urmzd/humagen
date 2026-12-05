@@ -3,13 +3,13 @@ package usage
 import (
 	"context"
 	"fmt"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/state/statetest"
 )
@@ -28,7 +28,7 @@ var benchSchemas atomic.Int64
 // benchProcesses is n ledgers, each on its own pool of 16, on one new schema.
 func benchProcesses(b *testing.B, n int) []*Ledger {
 	b.Helper()
-	url := legacy.Getenv(statetest.URLEnv)
+	url := os.Getenv(statetest.URLEnv)
 	if url == "" {
 		b.Skip("set " + statetest.URLEnv)
 	}

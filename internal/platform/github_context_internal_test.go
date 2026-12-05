@@ -11,7 +11,7 @@ import (
 
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/address"
+	"github.com/urmzd/saige/orchestration/address"
 )
 
 // commentsStub is a commentReader over n comments by ana, oldest first,

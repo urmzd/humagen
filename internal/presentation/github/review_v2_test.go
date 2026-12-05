@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	transport "github.com/urmzd/saige/flow/connectors/github"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 func reviewV2() ReviewReport {

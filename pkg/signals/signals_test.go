@@ -7,8 +7,8 @@ import (
 	"time"
 
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/journal"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/journal"
 
 	"github.com/urmzd/humagen/pkg/feedback"
 	"github.com/urmzd/humagen/pkg/signals"

@@ -3,12 +3,10 @@ package legacy
 import (
 	"fmt"
 	"io"
-	"path/filepath"
-	"strings"
 	"sync"
 )
 
-// Notes prints what a person should know at start about an old name in use,
+// Notes prints what a person should know at start about the configuration,
 // each distinct note once, as "humagen: note". A nil *Notes drops them.
 type Notes struct {
 	mu   sync.Mutex
@@ -46,12 +44,4 @@ func (n *Notes) All() []string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return append([]string(nil), n.all...)
-}
-
-// FromCommand notes a program started by its old name, arg0 being argv[0].
-func FromCommand(arg0 string, n *Notes) {
-	base := strings.TrimSuffix(filepath.Base(arg0), ".exe")
-	if base == Command {
-		n.Add("the command is humagen now; %s still runs it", Command)
-	}
 }

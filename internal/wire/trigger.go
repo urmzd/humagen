@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/attachment"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/attachment"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // ChannelScheme is the scheme of the channel a run Humagen raises itself

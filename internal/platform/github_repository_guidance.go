@@ -6,8 +6,8 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/runs"
-	github "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/event"
+	github "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // githubRepositoryGuidance reads the journal for the run that owns this

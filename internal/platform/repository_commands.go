@@ -13,7 +13,7 @@ import (
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 	"github.com/urmzd/saige/agent/projectcontext"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // invokedRepositorySkills resolves a person's explicit repository commands

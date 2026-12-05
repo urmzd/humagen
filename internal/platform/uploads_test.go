@@ -15,7 +15,7 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 	"github.com/urmzd/saige/agent/agenttest"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 type uploadModel struct{ agenttest.ScriptedProvider }

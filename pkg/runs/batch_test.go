@@ -3,15 +3,15 @@ package runs
 import (
 	"context"
 	"fmt"
+	"os"
 	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/state/statetest"
@@ -176,7 +176,7 @@ func benchStore(b *testing.B, backend string) state.Store {
 	if backend == "memory" {
 		return state.NewMemory()
 	}
-	url := legacy.Getenv(statetest.URLEnv)
+	url := os.Getenv(statetest.URLEnv)
 	if url == "" {
 		b.Skip("set " + statetest.URLEnv)
 	}

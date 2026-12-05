@@ -43,10 +43,8 @@ dist/
 # Local compose settings
 deploy/compose/.env
 
-# What `humagen deploy` writes beside a spec, and where it wrote before the
-# rename (.warp/)
+# Projects `humagen deploy` writes beside a spec.
 .humagen/
-.warp/
 
 # The development Tilt extension's state, and your own kind values
 .tilt/

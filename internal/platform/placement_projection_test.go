@@ -15,9 +15,9 @@ import (
 	"github.com/urmzd/humagen/pkg/state/statetest"
 	"github.com/urmzd/humagen/pkg/threads"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
-	saigejournal "github.com/urmzd/saige/flow/journal"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	saigejournal "github.com/urmzd/saige/orchestration/journal"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 func TestMovedHistoryDoesNotRevealPrivatePlacementMetadata(t *testing.T) {

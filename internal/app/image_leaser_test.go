@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/urmzd/saige/flow/isolation"
-	poolleaser "github.com/urmzd/saige/flow/isolation/isolate"
+	"github.com/urmzd/saige/orchestration/isolation"
+	poolleaser "github.com/urmzd/saige/orchestration/isolation/isolate"
 	"github.com/urmzd/saige/sandbox/isolate"
 	"github.com/urmzd/saige/sandbox/isolate/local"
 

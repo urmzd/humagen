@@ -10,7 +10,7 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/session"
 )
 
 // A side thread is one person's private conversation with one agent, opened

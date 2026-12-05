@@ -15,7 +15,7 @@ import (
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 // A pull request opening ready for review, or getting a push, is reviewed by

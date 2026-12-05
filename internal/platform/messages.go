@@ -17,8 +17,8 @@ import (
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/session"
 )
 
 // One way in for every surface: a batch of people's messages from one

@@ -28,7 +28,7 @@ import (
 )
 
 // The keys a context is pinned under. They are private
-// (wire.PrivateMetaPrefix), so fiber keeps them out of what a model is sent.
+// (wire.PrivateMetaPrefix), so orchestration keeps them out of what a model is sent.
 const (
 	MetaContext = wire.PrivateMetaPrefix + "humagen.context"
 	MetaDigest  = wire.PrivateMetaPrefix + "humagen.context.digest"

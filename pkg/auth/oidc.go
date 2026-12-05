@@ -8,7 +8,6 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/authz"
 )
 
@@ -185,13 +184,9 @@ func (v *Verifier) Bearer(ctx context.Context, raw string) (Principal, error) {
 	// the roles the policy grants them, not the built-in policy's.
 	p := Principal{Subject: tok.Subject, Tenant: tenant, Kind: Machine, Name: str(claims["cid"]), policy: v.policy}
 	for _, s := range scopes(claims) {
-		// The old prefix is still honoured: the identity provider mints the
-		// token, so its scopes change when its operator renames them.
 		name, ok := strings.CutPrefix(s, ScopePrefix)
 		if !ok {
-			if name, ok = strings.CutPrefix(s, legacy.ScopePrefix); !ok {
-				continue
-			}
+			continue
 		}
 		for _, perm := range Permissions() {
 			if string(perm) == name {

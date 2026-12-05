@@ -77,7 +77,6 @@ import { ForkContext, ImportContext } from "./ForkConversation.tsx";
 import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { HumanActivityList, HumanActivityNote } from "./humanActivity.tsx";
 import { itemActions } from "./itemActions.tsx";
-import { OLD_SYSTEM_SENDER } from "./legacy.ts";
 import { AnswerRefs, CallThreads } from "./MessageRefs.tsx";
 import { MessageTime } from "./MessageTime.tsx";
 import { OutcomeActions } from "./OutcomeActions.tsx";
@@ -627,11 +626,11 @@ function MessageView({
  * for a release's notes, never from whoever replied. A withdrawn one says
  * only that. Humagen needs no mark, as in the inbox, so its column stays empty.
  */
-/** The names the product posts under as itself: now, and in records from before the rename. */
-const PRODUCT_SENDERS = ["humagen", OLD_SYSTEM_SENDER];
+/** Identifies messages posted by Humagen. */
+const PRODUCT_SENDERS = ["humagen"];
 
 function AnnouncementView({ a }: { a: ThreadAnnouncement }) {
-  // A release's notes are from the product, whatever name the record keeps.
+  // A release's notes are from the product, using its system identity.
   const who =
     a.kind === "person"
       ? a.name || a.by

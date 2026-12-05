@@ -15,9 +15,9 @@ import (
 	saigetypes "github.com/urmzd/saige/agent/types"
 	"github.com/urmzd/saige/sandbox/workspace"
 
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/isolation"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/isolation"
+	"github.com/urmzd/saige/orchestration/runtime"
 
 	"github.com/urmzd/humagen/pkg/runs"
 )
@@ -28,7 +28,7 @@ import (
 // (Config.Sandbox), leased on the first tool that needs one and destroyed
 // when the turn ends. The file tools work in its work directory, the shell
 // runs in its workload compartment, and stdio MCP servers run in its
-// connectors compartment (orchagent/flow/mcptools). The work directory starts
+// connectors compartment (saige/orchestration/mcptools). The work directory starts
 // from the conversation's scratch directory and is written back to it at
 // the end (runFiles), so a follow-up turn sees what the last one wrote. The
 // run's memory is installed into /project and /me and kept the same way

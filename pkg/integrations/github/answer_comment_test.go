@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/pkg/integrations/github"
-	transport "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/event"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // A comment on an issue or pull request is the answer alone: the tools the

@@ -13,10 +13,10 @@ import (
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
-	"github.com/urmzd/saige/flow/address"
-	transport "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/address"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 // approvalCase is one review delivered through the platform's policy: the
@@ -137,7 +137,7 @@ func postedReview(t *testing.T, c approvalCase) transport.Review {
 		t.Fatal(err)
 	}
 	if c.ownCheck {
-		if err := api.SeedCommitCheck("acme", "site", approvalSHA, transport.CommitCheck{Kind: transport.CheckKindRun, Name: "fiber/gatekeeper", Status: "in_progress", App: "humagen", ExternalID: runID}); err != nil {
+		if err := api.SeedCommitCheck("acme", "site", approvalSHA, transport.CommitCheck{Kind: transport.CheckKindRun, Name: "orchestration/gatekeeper", Status: "in_progress", App: "humagen", ExternalID: runID}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -215,7 +215,7 @@ func TestTheReviewEventFollowsThePolicyAndTheChecks(t *testing.T) {
 		"the run's own check in progress": {mutate: func(c *approvalCase) { c.ownCheck = true }, want: "APPROVE"},
 		"only the run's own check":        {mutate: func(c *approvalCase) { c.checks, c.ownCheck = nil, true }, want: "COMMENT"},
 		"only the app's own check": {mutate: func(c *approvalCase) {
-			c.checks = []transport.CommitCheck{{Kind: transport.CheckKindRun, Name: "fiber/gatekeeper", Status: "in_progress", App: "humagen", ExternalID: "any-run"}}
+			c.checks = []transport.CommitCheck{{Kind: transport.CheckKindRun, Name: "orchestration/gatekeeper", Status: "in_progress", App: "humagen", ExternalID: "any-run"}}
 		}, want: "COMMENT"},
 		"a comment verdict": {mutate: func(c *approvalCase) { c.verdict = "comment" }, want: "COMMENT"},
 	} {

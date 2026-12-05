@@ -9,14 +9,13 @@ import { defineConfig, type Plugin, type Rollup } from "vite";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
 import { MarkIntro } from "../../packages/web/src/MarkIntro.tsx";
 import { bootMarkup } from "./src/bootPage.ts";
-import { apiTarget } from "./src/legacy.ts";
 import { offlinePage } from "./src/offlinePage.ts";
 import { type BuiltScript, precacheList, shellFiles, shellPreloads } from "./src/swPolicy.ts";
 
 // The server from `make dev`. The console never talks to it cross-origin: the
 // dev server proxies, so the session cookie and the cross-origin check behave
 // exactly as they do when the server serves the built console itself.
-const api = apiTarget(process.env);
+const api = process.env.HUMAGEN_API?.trim() || "http://127.0.0.1:8080";
 
 /**
  * The installed app's service worker (src/sw.ts), built to /sw.js beside the

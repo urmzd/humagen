@@ -28,7 +28,7 @@ the chart from `oci://ghcr.io/urmzd/charts`), start with [Install](install.md).
 - **One spec everywhere.** Humagen is configured by the YAML documents in
   [the spec](../reference/spec.md). A `System` document says how and where it runs:
   listeners, sign-in, stores, bus, files, limits. It belongs to whoever runs
-  the process, so here it is the compose file's `config/warp.yaml` or the
+  the process, so here it is the compose file's `config/humagen.yaml` or the
   chart's `system` value. A `Platform` document per workspace says what that
   workspace offers: models, tools, agents, Slack and GitHub. `humagen serve -f
   PATH` reads them, and flags win over them: every setup below forces only the
@@ -129,7 +129,7 @@ spec you give it: set `sandbox` there for compose and kubernetes targets too.
 
 ### Upgrading: runc is refused by default
 
-saige's sandbox (playscape v0.10.0 and later) refuses a runtime that shares the host's kernel. A spec
+saige's sandbox (sandbox v0.10.0 and later) refuses a runtime that shares the host's kernel. A spec
 with `sandbox.docker.runtime: runc` now logs `sandbox: docker is unavailable`
 and every tool that needs an instance refuses, until it also sets
 `insecure_development_runtime: true` (or the server gets
@@ -216,12 +216,12 @@ on the builder's platform and cross-compiled, so only the last stage runs
 under emulation (`docker buildx build --platform linux/arm64 .`).
 
 - `humagen` at `/usr/local/bin/humagen` is the entrypoint, the console is at
-  `/usr/share/warp/web` and the Slack app at `/usr/share/warp/slack/main.mjs`.
+  `/usr/share/humagen/web` and the Slack app at `/usr/share/humagen/slack/main.mjs`.
 - It runs as uid 10001, with `HOME` and `XDG_CACHE_HOME` under the
-  `/var/lib/warp` volume, so the workspace (agents' files, and `blobs/` with
+  `/var/lib/humagen` volume, so the workspace (agents' files, and `blobs/` with
   disk storage) persists there.
-- The default command is `serve -f /etc/warp -addr 0.0.0.0:8080 -web
-  /usr/share/warp/web`: mount a spec at `/etc/warp`. With none, `serve` keeps
+- The default command is `serve -f /etc/humagen -addr 0.0.0.0:8080 -web
+  /usr/share/humagen/web`: mount a spec at `/etc/humagen`. With none, `serve` keeps
   its own defaults: OIDC from the `HUMAGEN_OIDC_*` variables, nothing seeded. When
   they are unset Humagen stops rather than serve without sign-in. A System
   document that names no `auth.kind` means `dev`, which refuses the
@@ -249,16 +249,16 @@ for what it depends on.
 
 ```sh
 cp deploy/compose/.env.example deploy/compose/.env   # the secrets the spec names
-$EDITOR deploy/compose/config/warp.yaml              # identity provider, public URL
+$EDITOR deploy/compose/config/humagen.yaml              # identity provider, public URL
 make up                                              # build and start
 make down                                            # stop, keep the volumes
 make down V=1                                        # stop and delete the volumes
 ```
 
-[`config/warp.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/compose/config/warp.yaml) holds a System
+[`config/humagen.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/compose/config/humagen.yaml) holds a System
 document (OIDC, Postgres through `env:HUMAGEN_POSTGRES_URL`, disk files) and a
-`default` Platform document, mounted at `/etc/warp` with any file it names.
-compose runs `serve -f /etc/warp -addr 0.0.0.0:8080 -web /usr/share/warp/web`
+`default` Platform document, mounted at `/etc/humagen` with any file it names.
+compose runs `serve -f /etc/humagen -addr 0.0.0.0:8080 -web /usr/share/humagen/web`
 and passes `.env` to the container, so a variable a reference names only has to
 be in `.env`. [`.env.example`](https://github.com/urmzd/humagen/blob/main/deploy/compose/.env.example) lists them,
 commented. `COMPOSE_PROFILES=s3` turns on the profile; uncomment the
@@ -275,7 +275,7 @@ See [the bundled browser image](browser.md#run-the-bundled-browser-image).
 ### Without an identity provider
 
 [`compose.dev.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/compose/compose.dev.yaml) mounts
-[`dev/warp.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/compose/dev/warp.yaml) instead: `auth.kind: dev`,
+[`dev/humagen.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/compose/dev/humagen.yaml) instead: `auth.kind: dev`,
 seeded agents on the offline provider, the same Platform document. Humagen runs
 on the host's network, listening on `127.0.0.1:8080`, with Postgres (and MinIO) published on the host's loopback for it. It needs host networking: Linux, or Docker Desktop 4.34+ with
 it turned on.
@@ -298,9 +298,9 @@ and no capabilities. Every value is documented in
 
 The `system` value (`metadata` and `spec`) and each item of `platforms` are
 rendered verbatim, with `api_version` and `kind` added, into one `humagen.yaml`
-in the ConfigMap. The pod runs `serve -f /etc/warp/humagen.yaml -addr=0.0.0.0:8080
--web=/usr/share/warp/web`. Files the spec names, such as `auth.policy_file` or
-an agent's `file`, go in `files` and sit beside it as `/etc/warp/NAME`.
+in the ConfigMap. The pod runs `serve -f /etc/humagen/humagen.yaml -addr=0.0.0.0:8080
+-web=/usr/share/humagen/web`. Files the spec names, such as `auth.policy_file` or
+an agent's `file`, go in `files` and sit beside it as `/etc/humagen/NAME`.
 Everything else in the values is the chart's own: image, volume, Service,
 Ingress, probes, resources. The defaults are OIDC (`issuer`, `client_id` and
 `audience` are required) and Postgres, both reading their credentials through
@@ -394,7 +394,7 @@ and shared blobs, the same rule as `replicaCount`.
 ### Workers and KEDA
 
 `worker.enabled` adds a second Deployment running `humagen worker -f
-/etc/warp/humagen.yaml`: the same image, spec, Secret, volumes and security
+/etc/humagen/humagen.yaml`: the same image, spec, Secret, volumes and security
 context, no Service, the same drain flags and grace period, and its own
 resources and disruption budget. A worker claims turns from the Postgres
 queue and serves no API. It needs a release with the `humagen worker`
@@ -408,7 +408,7 @@ otherwise. Off by default.
 such as a passwordless `HUMAGEN_POSTGRES_URL` in `extraEnv` for IAM sign-in
 through the Cloud SQL Auth Proxy, KEDA reads that instead and neither the
 TriggerAuthentication nor `existingSecret` is needed. Its default query
-counts the runs in `fiber_run_queue` that are due to be claimed or held by a
+counts the runs in `orchestration_run_queue` that are due to be claimed or held by a
 live lease; `targetQueryValue` is the rows per worker, best set to
 `execution.concurrency`. It needs KEDA installed in the cluster.
 
@@ -436,12 +436,6 @@ already has, or an operator. With an ingress, turn off proxy buffering and
 raise the read timeout so the event stream is not cut; `values.yaml` shows the
 ingress-nginx annotations. `webhooks.enabled` adds the separate listener for
 signed Slack and GitHub webhooks, on its own Service port.
-
-The chart was called `warp` before the product was renamed. A release it
-installed keeps its Deployment, Service and volume only with
-`nameOverride: warp`, and the chart refuses to upgrade one without it;
-`humagen deploy` sets it for such a release on every deploy. See
-[upgrading-from-warp.md](upgrading-from-warp.md#kubernetes).
 
 ### Check two running replicas
 
@@ -473,7 +467,7 @@ the release's own pods: see
 
 [`deploy/flux`](https://github.com/urmzd/humagen/tree/main/deploy/flux) deploys the chart straight from this repository.
 Its objects (the namespace, the `GitRepository`, the `Kustomization`, the
-`HelmRelease` and the Secret it reads) keep the name `warp` they had before
+`HelmRelease` and the Secret it reads) keep the name `humagen` they had before
 the product was renamed, because the example `Kustomization` prunes what it no
 longer applies:
 
@@ -481,8 +475,8 @@ longer applies:
   `GitRepository` for this repository (narrowed to `deploy/`) and a Flux
   `Kustomization` that applies `deploy/flux/app`. Commit it where your cluster's
   Flux already reconciles.
-- [`app/`](https://github.com/urmzd/humagen/tree/main/deploy/flux/app): the `warp` namespace and a `HelmRelease` named
-  `warp` whose chart is `./deploy/helm/humagen` from that source, rebuilt on
+- [`app/`](https://github.com/urmzd/humagen/tree/main/deploy/flux/app): the `humagen` namespace and a `HelmRelease` named
+  `humagen` whose chart is `./deploy/helm/humagen` from that source, rebuilt on
   every revision, and upgraded in place when the chart's name changes
   (`chartNameChangeStrategy: InPlaceUpdate`). Its
   values come from [`app/values.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/flux/app/values.yaml), an
@@ -492,7 +486,7 @@ longer applies:
 To use your own values, copy `app/` into your fleet repository, edit
 `values.yaml` and point the `Kustomization`'s `path` at the copy (with a
 `sourceRef` to your fleet repository). Pin `ref` to a release tag rather than
-`main`. The `warp-env` Secret is yours to create; with SOPS, commit it encrypted
+`main`. The `humagen-env` Secret is yours to create; with SOPS, commit it encrypted
 beside `values.yaml` and turn on the `decryption` block shown in the file. Once
 an image and chart are published to a registry, an `OCIRepository` can replace
 the `GitRepository`; nothing is published yet.

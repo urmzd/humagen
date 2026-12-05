@@ -16,9 +16,9 @@ import (
 	"time"
 
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/signature"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/signature"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"

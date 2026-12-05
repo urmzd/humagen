@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/pkg/drive"
-	"github.com/urmzd/saige/flow/isolation"
+	"github.com/urmzd/saige/orchestration/isolation"
 	"github.com/urmzd/saige/sandbox/workspace"
 )
 

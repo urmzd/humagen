@@ -6,8 +6,8 @@ import (
 
 	"github.com/urmzd/humagen/internal/app"
 	"github.com/urmzd/humagen/internal/platform"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/turn"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/turn"
 )
 
 func TestWithRuntimeSetsThePlatformsRuntime(t *testing.T) {

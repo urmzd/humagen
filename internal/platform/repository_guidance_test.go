@@ -13,7 +13,7 @@ import (
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/runs"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/connectors/github"
+	"github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 func TestRepositoryGuidanceReviewPinsTheBaseDefaultBranch(t *testing.T) {

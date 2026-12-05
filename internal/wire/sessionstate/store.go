@@ -1,4 +1,4 @@
-// Package sessionstate persists orchagent session identities in Humagen's shared state backend.
+// Package sessionstate persists Saige session identities in Humagen's shared state backend.
 package sessionstate
 
 import (
@@ -16,7 +16,7 @@ import (
 
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/session"
 )
 
 const namespace = "agent-sessions"

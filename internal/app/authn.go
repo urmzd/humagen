@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/urmzd/humagen/internal/httpapi"
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/auth/mockidp"
@@ -44,20 +43,6 @@ func addGroupFlags(fs *flag.FlagSet) groupFlags {
 	}
 }
 
-// noteOldGroups notes the old default groups granted, which an identity
-// provider may hold for another product of the same name.
-func noteOldGroups(groupRoles map[string]auth.Role, n *legacy.Notes) {
-	var old []string
-	for _, g := range legacy.GroupNames() {
-		if _, ok := groupRoles[g]; ok {
-			old = append(old, g)
-		}
-	}
-	if len(old) > 0 {
-		n.Add("the default groups also grant %s, the old names; name your groups in auth.groups or a policy file", strings.Join(old, ", "))
-	}
-}
-
 // loadPolicy reads the policy named by policyEnv, or returns the built-in
 // one, and the group table to add to it. Without a policy file the group
 // flags apply with their defaults, as they always have. With one, the file
@@ -67,15 +52,6 @@ func loadPolicy(fs *flag.FlagSet, g groupFlags, getenv func(string) string) (*au
 	all := map[string]auth.Role{*g.admin: auth.Admin, *g.manager: auth.Manager, *g.operator: auth.Operator, *g.viewer: auth.Viewer}
 	path := strings.TrimSpace(getenv(policyEnv))
 	if path == "" {
-		// The old default groups keep their roles while the defaults are in
-		// force: for each role whose flag was not set.
-		set := map[string]bool{}
-		fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-		for group, role := range legacy.Groups {
-			if !set[role+"-group"] {
-				all[group] = auth.Role(role)
-			}
-		}
 		return auth.DefaultPolicy(), all, nil
 	}
 	pol, err := auth.LoadPolicyFile(path)

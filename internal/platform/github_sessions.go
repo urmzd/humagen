@@ -10,10 +10,10 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/session"
-	"github.com/urmzd/saige/flow/thread"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/session"
+	"github.com/urmzd/saige/orchestration/thread"
 )
 
 // A GitHub issue or pull request has one session, as a Slack thread has

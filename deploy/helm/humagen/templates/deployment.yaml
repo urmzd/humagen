@@ -1,4 +1,3 @@
-{{- include "humagen.keepOldNames" . -}}
 {{- $fullname := include "humagen.fullname" . -}}
 {{- $dev := ((.Values.development | default dict).loopback) | default false -}}
 {{- $loopback := eq (include "humagen.loopback" .) "true" -}}
@@ -72,16 +71,16 @@ spec:
       # refuses a value that does not.
       terminationGracePeriodSeconds: {{ int .Values.terminationGracePeriodSeconds }}
       containers:
-        # The old name for a release the warp chart installed, so patches
+        # The old name for a release the humagen chart installed, so patches
         # and `kubectl logs -c` keep working (humagen.containerName).
-        - name: {{ include "humagen.containerName" . }}
+        - name: {{ include "humagen.name" . }}
           image: {{ include "humagen.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           # The spec is the file; the chart forces only the listener and the
           # console's directory, which are the image's, as flags that win.
           args:
             - serve
-            - -f=/etc/warp/humagen.yaml
+            - -f=/etc/humagen/humagen.yaml
             {{- if $loopback }}
             # Only kubectl port-forward (development) or the Tailscale proxy
             # container (tailscale) reaches the pod's loopback.
@@ -89,7 +88,7 @@ spec:
             {{- else }}
             - -addr=0.0.0.0:8080
             {{- end }}
-            - -web=/usr/share/warp/web
+            - -web=/usr/share/humagen/web
             # On SIGTERM: stop taking work, let turns in flight finish, then
             # release their leases and shut the listener down.
             {{- $drainArgs | nindent 12 }}
@@ -102,9 +101,9 @@ spec:
           env:
             # The workspace lives under the user cache directory, on the volume.
             - name: HOME
-              value: /var/lib/warp
+              value: /var/lib/humagen
             - name: XDG_CACHE_HOME
-              value: /var/lib/warp/cache
+              value: /var/lib/humagen/cache
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -154,12 +153,12 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - name: data
-              mountPath: /var/lib/warp
+              mountPath: /var/lib/humagen
             # A read-only root filesystem still needs somewhere for temp files.
             - name: tmp
               mountPath: /tmp
             - name: config
-              mountPath: /etc/warp
+              mountPath: /etc/humagen
               readOnly: true
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}

@@ -12,8 +12,8 @@ import (
 	"github.com/urmzd/saige/agent/agenttest"
 	"github.com/urmzd/saige/agent/provider/catalog"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/call"
@@ -34,7 +34,7 @@ const window = 200_000
 func cost(in, out int64) int64 { return in*3 + out*15 }
 
 // priced is a model that declares a price card and a context window, which is
-// how fiber learns what a call cost.
+// how orchestration learns what a call cost.
 type priced struct {
 	saigetypes.Provider
 	pricing saigetypes.Pricing

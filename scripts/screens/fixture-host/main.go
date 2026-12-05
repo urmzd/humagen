@@ -12,7 +12,7 @@ import (
 	"github.com/urmzd/humagen/internal/app"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/integrations/github"
-	saigegithub "github.com/urmzd/saige/flow/connectors/github"
+	saigegithub "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 const (

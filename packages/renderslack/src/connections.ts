@@ -1,5 +1,5 @@
 /** Slack's private account controls. Credential values are never placed in a view. */
-export const CONNECTIONS_MODAL = "warp.connections";
+export const CONNECTIONS_MODAL = "humagen.connections";
 export interface ConnectionStatus {
   provider: string;
   connected: boolean;

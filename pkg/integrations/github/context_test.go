@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/pkg/integrations/github"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 func TestContextReadsPRSourcesAndExposesPagination(t *testing.T) {

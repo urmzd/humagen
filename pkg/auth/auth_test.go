@@ -148,7 +148,7 @@ func TestMachineScopeString(t *testing.T) {
 func TestMachineScopesUnderTheOldPrefix(t *testing.T) {
 	iss := authtest.New(t)
 	v := verifier(t, iss, nil)
-	raw := iss.Sign(t, "svc", audience, map[string]any{"scope": "warp:runs:read humagen:agents:read other:runs:write warp:everything"})
+	raw := iss.Sign(t, "svc", audience, map[string]any{"scope": "humagen:runs:read humagen:agents:read other:runs:write humagen:everything"})
 	p, err := v.Bearer(context.Background(), raw)
 	if err != nil {
 		t.Fatal(err)

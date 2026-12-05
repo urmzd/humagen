@@ -19,8 +19,8 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/integrations/slack"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/signature"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/signature"
 )
 
 const (

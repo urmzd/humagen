@@ -17,7 +17,7 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 	"github.com/urmzd/saige/agent/agenttest"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // echoSlack is a Slack resolver that says what it was asked and for whom;

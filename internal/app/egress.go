@@ -14,11 +14,11 @@ import (
 	"github.com/urmzd/saige/sandbox/isolate/egress"
 
 	"github.com/urmzd/humagen/pkg/spec"
-	"github.com/urmzd/saige/flow/isolation"
-	poolleaser "github.com/urmzd/saige/flow/isolation/isolate"
+	"github.com/urmzd/saige/orchestration/isolation"
+	poolleaser "github.com/urmzd/saige/orchestration/isolation/isolate"
 )
 
-// The egress gate (docs/reference/spec.md, Egress): playscape's forward
+// The egress gate (docs/reference/spec.md, Egress): sandbox's forward
 // proxy, served by this process, and a sandbox instance's only way out.
 // The leaser grants each lease the hosts its run's egress ceiling allows;
 // this file starts the gate and carries its decisions to the audit log.

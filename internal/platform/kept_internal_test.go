@@ -6,8 +6,8 @@ import "testing"
 // keys.
 func TestHousekeepingKeysAreKept(t *testing.T) {
 	for got, want := range map[string]string{
-		metaHook: "warp.hook", metaFor: "warp.for", metaKeepsNotes: "warp.keeps_notes",
-		metaPlaceProject: "warp.place.project", metaPlaceThread: "warp.place.thread",
+		metaHook: "humagen.hook", metaFor: "humagen.for", metaKeepsNotes: "humagen.keeps_notes",
+		metaPlaceProject: "humagen.place.project", metaPlaceThread: "humagen.place.thread",
 	} {
 		if got != want {
 			t.Errorf("kept key is %q, want %q", got, want)

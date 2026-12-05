@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- Stop reading Warp environment variables, config paths, spec fields, scopes, built-in handles, and app settings. Use `HUMAGEN_*`, `humagen.yaml`, `humagen/v1`, and `humagen:*`.
+- Use Humagen names for the Compose and Flux examples, image paths, the state table, and runtime metadata. The state table is now `humagen_state`. Workspace settings still use the `settings` namespace.
+- Use Saige's `orchestration` packages in place of the old Flow imports. The orchestration namespace replaces Fiber in tables, events, and run records.
+- Drain runs and stop workers before changing versions. Existing databases and volumes need an offline cutover before reuse. A fresh installation uses the new names directly.
+
 <!-- sr:release 0.257.0 -->
 ## 0.257.0 (2026-12-04)
 

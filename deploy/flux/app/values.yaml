@@ -1,11 +1,6 @@
 # Overrides for deploy/helm/humagen/values.yaml. Helm merges maps key by key
 # and replaces lists, so only what differs from the chart's defaults belongs
-# here. No secrets: the references below read the warp-env Secret's keys.
-
-# The release was installed by the warp chart, before the product was renamed:
-# keep its Deployment, Service, ConfigMap and volume names. A cluster that
-# starts fresh from this example keeps them too, matching the namespace.
-nameOverride: warp
+# here. No secrets: the references below read the humagen-env Secret's keys.
 
 image:
   # The release image from the same commit as the chart: the chart writes a
@@ -24,13 +19,13 @@ system:
     auth:
       oidc:
         issuer: https://login.example.com
-        client_id: warp
-        audience: warp
+        client_id: humagen
+        audience: humagen
       groups: {claim: groups, roles: {admin: [platform-admins], viewer: [staff]}}
     blobs:
       kind: s3
       s3:
-        bucket: warp-files
+        bucket: humagen-files
         region: us-east-1
         access_key: {ref: env:HUMAGEN_S3_ACCESS_KEY_ID}
         secret_key: {ref: env:HUMAGEN_S3_SECRET_ACCESS_KEY}
@@ -54,9 +49,8 @@ platforms:
 
 # Holds HUMAGEN_OIDC_CLIENT_SECRET, HUMAGEN_POSTGRES_URL, ANTHROPIC_API_KEY,
 # HUMAGEN_S3_ACCESS_KEY_ID and HUMAGEN_S3_SECRET_ACCESS_KEY: every name a
-# reference above, or in the chart's defaults, reads. Keys under the old WARP_
-# names still work. The Secret keeps its name.
-existingSecret: warp-env
+# reference above, or in the chart's defaults, reads.
+existingSecret: humagen-env
 
 persistence:
   size: 20Gi
@@ -75,7 +69,7 @@ ingress:
         - path: /
           pathType: Prefix
   tls:
-    - secretName: warp-tls
+    - secretName: humagen-tls
       hosts:
         - humagen.example.com
 

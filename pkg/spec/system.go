@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/urmzd/humagen/internal/deploynames"
 	"net"
 	"net/url"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 	"github.com/urmzd/humagen/pkg/credentials"
 	"github.com/urmzd/humagen/pkg/rooms"
 	"github.com/urmzd/humagen/pkg/speech"
-	"github.com/urmzd/saige/flow/bus"
+	"github.com/urmzd/saige/orchestration/bus"
 )
 
 // Slot names, for a binary registering a kind.
@@ -92,7 +93,7 @@ type SystemSpec struct {
 	// unisolated run them on this host and are for development only.
 	Sandbox Slot `json:"sandbox,omitzero"`
 	// Egress is how a sandbox instance reaches the network: none (the
-	// default, no network at all) or gate, playscape's egress proxy,
+	// default, no network at all) or gate, sandbox's egress proxy,
 	// through which a run reaches only the hosts its egress ceiling
 	// allows.
 	Egress    Slot                `json:"egress,omitzero"`
@@ -468,7 +469,7 @@ type DockerSandbox struct {
 	// host requires it.
 	TLSDir string `json:"tls_dir,omitempty"`
 	// Warm is how many instances are kept started ahead of runs, per
-	// shape; Max bounds every instance at once. Zero is playscape's
+	// shape; Max bounds every instance at once. Zero is sandbox's
 	// default (1 and 64).
 	Warm int `json:"warm,omitempty"`
 	Max  int `json:"max,omitempty"`
@@ -677,7 +678,7 @@ var (
 // Defaults fills every empty field with what humagen uses for it.
 func (s *System) Defaults() {
 	if s.Metadata.Name == "" {
-		s.Metadata.Name = legacy.DeployName
+		s.Metadata.Name = deploynames.Name
 	}
 	if s.Metadata.DisplayName == "" {
 		s.Metadata.DisplayName = "Humagen"

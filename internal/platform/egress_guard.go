@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/deliverystate"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/deliverystate"
+	"github.com/urmzd/saige/orchestration/event"
 
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -22,7 +22,7 @@ import (
 
 // A client's writes to its surface go through an egress guard.
 //
-// orchagent's connector keeps a run's message pending until a write of it
+// Saige's connector keeps a run's message pending until a write of it
 // succeeds, and its Flush writes every pending message again. The platform
 // calls Flush for every client once a second, so a write the surface refuses
 // for good (an installation without write permission) was sent again every

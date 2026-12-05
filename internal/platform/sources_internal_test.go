@@ -4,8 +4,8 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/pkg/runs"
 )
@@ -15,7 +15,7 @@ import (
 // changed.
 func TestPinnedSourcesReachTheRevisionUnderEitherKey(t *testing.T) {
 	for _, key := range []string{runs.MetaSources, runs.MetaSourcesV0} {
-		tagMeta := map[string]string{key: "playbook,guide", "warp.project": "Field"}
+		tagMeta := map[string]string{key: "playbook,guide", "humagen.project": "Field"}
 		before := maps.Clone(tagMeta)
 		req := withSources(runtime.Request{Meta: tagMeta, Definition: native.Revision{}})
 		var names []string
@@ -28,7 +28,7 @@ func TestPinnedSourcesReachTheRevisionUnderEitherKey(t *testing.T) {
 		if _, ok := req.Meta[key]; ok {
 			t.Errorf("pinned under %q, the request's meta keeps it", key)
 		}
-		if req.Meta["warp.project"] != "Field" || !maps.Equal(tagMeta, before) {
+		if req.Meta["humagen.project"] != "Field" || !maps.Equal(tagMeta, before) {
 			t.Errorf("pinned under %q, the rest of the meta or the tag changed: %v, %v", key, req.Meta, tagMeta)
 		}
 	}

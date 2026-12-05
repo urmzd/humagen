@@ -10,8 +10,8 @@ import (
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/images"
-	"github.com/urmzd/saige/flow/isolation"
-	"github.com/urmzd/saige/flow/isolation/isolationtest"
+	"github.com/urmzd/saige/orchestration/isolation"
+	"github.com/urmzd/saige/orchestration/isolation/isolationtest"
 )
 
 // pinPuller pins a reference to a made-up digest.

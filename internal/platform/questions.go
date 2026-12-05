@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/accounts"
@@ -27,7 +27,7 @@ import (
 // People in the loop.
 //
 // A run parks on a person when its agent calls a tool its spec lists under
-// approvals, or asks with ask_person. fiber owns the waiting: the question
+// approvals, or asks with ask_person. orchestration owns the waiting: the question
 // is recorded on the run in the ledger, the run holds no worker while it
 // waits, and the first answer recorded is the answer. The platform owns who
 // is asked and where: each question becomes one inbox message, addressed to
@@ -142,7 +142,7 @@ func (p *Platform) rolesOf(ctx context.Context, _ string, principal string) ([]s
 // says. The names are pinned when the run is accepted, and joined with the
 // current ones, so removing a mapping later reopens nothing.
 //
-// The runtime knows nothing of these maps (fiber's AnswerRequest has no
+// The runtime knows nothing of these maps (orchestration's AnswerRequest has no
 // requester alias), so the platform holds this rule itself, before it asks
 // the runtime. A GitHub connector's actor is a GitHub login, which no client
 // maps to a principal, so a person approving a call their own GitHub event

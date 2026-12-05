@@ -46,7 +46,7 @@ test("a turn reads as its words and runs of steps, in the order they came", () =
   const text = article.textContent ?? "";
   const order = [
     "I'll read the pull request",
-    "Checked urmzd/playscape#21",
+    "Checked urmzd/sandbox#21",
     "The change adds a remote Docker driver",
     "Read 2 files, checked a source, ran a command",
     "I wrote my notes",

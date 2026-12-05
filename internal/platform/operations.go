@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
@@ -21,7 +21,7 @@ import (
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 // ActionDecision tightens existing grants. An unspecified rule grants nothing.
@@ -230,7 +230,7 @@ func (c *operationsCatalog) Lookup(name string) (saigetypes.Tool, error) {
 }
 func (c *operationsCatalog) ToolGroup(name string) (native.ToolGroup, error) {
 	if c.groups != nil {
-		// The sandbox's execution context is rebuilt inside playscape. Derive
+		// The sandbox's execution context is rebuilt inside sandbox. Derive
 		// identity only from this run's durable tag (or its admission record),
 		// never from a process context or another person's active turn.
 		var actor event.Actor

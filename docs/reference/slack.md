@@ -845,7 +845,7 @@ asks for:
 3. The session is set to `active`.
 
 The model call in flight is cancelled. The run ends with `run.stopped.v1`,
-and fiber's sink edits the run's message to keep what the agent had said,
+and orchestration's sink edits the run's message to keep what the agent had said,
 marked stopped with the reason underneath. From the press until that event,
 nothing the run still publishes sets the session back to working, and the
 `active` it reports on ending is where the session stays. A run whose turn
@@ -864,7 +864,7 @@ A follow-up mention in the thread is answered by a new run. Slack mentions do
 not carry the thread's history in Humagen today, so that run is not sent the
 stopped turn. A conversation in the console is: see
 [Stopping a run](../architecture/overview.md#stopping-a-run). Carrying a Slack thread's
-history needs fiber's thread journal (`runtime.WithThreads`), which records a
+history needs orchestration's thread journal (`runtime.WithThreads`), which records a
 stopped turn with its partial answer and a fixed marker.
 
 A press reaches only the runs its own client raised. Two apps answering in one

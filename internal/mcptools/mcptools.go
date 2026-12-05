@@ -113,7 +113,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/urmzd/humagen/pkg/toolprovider"
-	"github.com/urmzd/saige/flow/isolation"
+	"github.com/urmzd/saige/orchestration/isolation"
 )
 
 // Sentinels, matched with errors.Is.
@@ -251,7 +251,7 @@ func Connect(ctx context.Context, p toolprovider.Provider, opts ...Option) (*Ses
 			return nil, red.err(fmt.Errorf("mcptools: connect %q: %w", p.Name, err))
 		}
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "fiber", Version: "v0"}, &mcp.ClientOptions{Logger: logger})
+	client := mcp.NewClient(&mcp.Implementation{Name: "orchestration", Version: "v0"}, &mcp.ClientOptions{Logger: logger})
 	cs, err := client.Connect(ctx, transport, nil)
 	if err != nil {
 		_ = s.closeOwned()

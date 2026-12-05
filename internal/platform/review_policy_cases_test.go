@@ -14,10 +14,10 @@ import (
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
-	"github.com/urmzd/saige/flow/address"
-	transport "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/address"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 // hookedCase is a review delivery with hooks that change what the host reads
@@ -165,21 +165,21 @@ func hookedEvent(t *testing.T, c hookedCase) (string, error) {
 	return reviews[0].Review.Event, nil
 }
 
-func fiber(runID, conclusion string) transport.CommitCheck {
+func humagenCheck(runID, conclusion string) transport.CommitCheck {
 	status := "completed"
 	if conclusion == "" {
 		status = "in_progress"
 	}
-	return transport.CommitCheck{Kind: transport.CheckKindRun, Name: "fiber/gatekeeper", Status: status, Conclusion: conclusion, App: "humagen", ExternalID: runID}
+	return transport.CommitCheck{Kind: transport.CheckKindRun, Name: "orchestration/gatekeeper", Status: status, Conclusion: conclusion, App: "humagen", ExternalID: runID}
 }
 
 // a repository with no CI. An earlier Humagen run on the same commit
-// finished, so its own fiber check passed. That check is the only "CI".
+// finished, so its own orchestration check passed. That check is the only "CI".
 func TestAnEarlierHumagenCheckCountsAsCI(t *testing.T) {
 	c := hookedCase{approvalCase: cleanApproval()}
 	c.asker = "ada"
 	c.checksFor = func(runID string) []transport.CommitCheck {
-		return []transport.CommitCheck{fiber("earlier-run", "success"), fiber(runID, "")}
+		return []transport.CommitCheck{humagenCheck("earlier-run", "success"), humagenCheck(runID, "")}
 	}
 	got, err := hookedEvent(t, c)
 	if err != nil {

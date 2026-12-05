@@ -14,7 +14,7 @@ import (
 
 // table holds every namespace's records. Its name is the one every release
 // has used, so an older binary on the same schema reads the same rows.
-const table = "warp_state"
+const table = "humagen_state"
 
 // TableName is the table every namespace's records are kept in. A statement
 // on it takes the namespace as its first argument.
@@ -48,7 +48,7 @@ ALTER TABLE ` + table + ` ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAU
 // processes starting at once create the table once. It is the value every
 // release has used, for the lock older releases also held for as long as
 // they ran.
-const lockClass = 0x77617270
+const lockClass = 0x68756d67
 
 // Postgres is a Store in a Postgres database. It does not own the pool: the
 // caller opened it and closes it.

@@ -18,7 +18,7 @@ import (
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/session"
 )
 
 // Past work is filed into sessions once (humagen migrate sessions), so it

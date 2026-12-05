@@ -12,8 +12,8 @@ import (
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/integrations/slack"
 	"github.com/urmzd/humagen/pkg/state/statetest"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 type deadlinePeer struct {

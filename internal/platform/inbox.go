@@ -325,7 +325,7 @@ func named(names Names, m inbox.Message) inbox.Message {
 	case m.From.Kind == "person":
 		m.From.Display = names.Of(m.From.Name)
 	case IsProduct(m.From):
-		// The product, whatever name the record keeps: warp, before the rename.
+		// The product, whatever name the record keeps: humagen, before the rename.
 		// It is shown by the workspace's branded name.
 		m.From.Display = names.Product()
 	}

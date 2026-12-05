@@ -1,7 +1,6 @@
 import { type Branding, DEFAULT_BRANDING, readBranding } from "./branding.ts";
 import { clientCredentials, staticToken, type TokenSource } from "./humagen.ts";
 import { defaultJournalPath } from "./journal.ts";
-import { adoptEnv } from "./legacy.ts";
 
 /** The permissions the app cannot work without. Others unlock more of the inbox, see the README. */
 export const NEEDED = ["runs:read", "runs:write", "agents:read"];
@@ -72,9 +71,8 @@ export function loopback(address: string): boolean {
 }
 
 /** Read the environment. Every missing name is reported at once, and no value is ever echoed. */
-export function readConfig(given: Record<string, string | undefined> = process.env): Config {
-  // A setting under its old WARP_ name is read as its HUMAGEN_ one, with a note.
-  const { env, notes } = adoptEnv(given);
+export function readConfig(env: Record<string, string | undefined> = process.env): Config {
+  const notes: string[] = [];
   const missing: string[] = [];
   const need = (name: string) => {
     const v = env[name]?.trim();

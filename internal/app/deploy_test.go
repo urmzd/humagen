@@ -75,7 +75,7 @@ func TestCarryTurnsAKeychainReferenceIntoAnEnvOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	sl := c.cfg.Platforms[0].Spec.Surfaces.Slack
-	if sl.BotToken.Ref != "env:WARP_REF_1" || c.values["WARP_REF_1"] != "xoxb-1" || sl.AppToken.Ref != "env:SLACK_APP_TOKEN" {
+	if sl.BotToken.Ref != "env:HUMAGEN_REF_1" || c.values["HUMAGEN_REF_1"] != "xoxb-1" || sl.AppToken.Ref != "env:SLACK_APP_TOKEN" {
 		t.Fatalf("carried = %+v %+v", sl, c.values)
 	}
 	b, _ := spec.Marshal(c.cfg)
@@ -230,11 +230,11 @@ spec:
 			}
 		}
 	}
-	if len(r.args) != 3 || r.args[0][1] != "list" || r.args[1][0] != "kubectl" || r.args[2][0] != "helm" {
-		t.Fatalf("ran %q, want helm list, kubectl apply then helm", r.args)
+	if len(r.args) != 2 || r.args[0][0] != "kubectl" || r.args[1][0] != "helm" {
+		t.Fatalf("ran %q, want kubectl apply then helm", r.args)
 	}
-	if want := []string{"kubectl", "apply", "-f", "-", "-n", "agents", "--context", "prod"}; !slices.Equal(r.args[1], want) {
-		t.Errorf("kubectl args = %q, want %q", r.args[1], want)
+	if want := []string{"kubectl", "apply", "-f", "-", "-n", "agents", "--context", "prod"}; !slices.Equal(r.args[0], want) {
+		t.Errorf("kubectl args = %q, want %q", r.args[0], want)
 	}
 	var got struct {
 		APIVersion string            `json:"apiVersion"`
@@ -243,8 +243,8 @@ spec:
 		Metadata   map[string]string `json:"metadata"`
 		Data       map[string]string `json:"data"`
 	}
-	if err := json.Unmarshal([]byte(r.stdin[1]), &got); err != nil {
-		t.Fatalf("kubectl's stdin is not a manifest: %v\n%s", err, r.stdin[1])
+	if err := json.Unmarshal([]byte(r.stdin[0]), &got); err != nil {
+		t.Fatalf("kubectl's stdin is not a manifest: %v\n%s", err, r.stdin[0])
 	}
 	if got.APIVersion != "v1" || got.Kind != "Secret" || got.Type != "Opaque" || got.Metadata["name"] != "acme-env" || got.Metadata["namespace"] != "agents" {
 		t.Errorf("manifest = %+v", got)
@@ -260,7 +260,7 @@ spec:
 			if !strings.Contains(string(b), "pg-from-the-shell") {
 				t.Errorf("data.%s = %q, want the shell's value", k, b)
 			}
-		case strings.HasPrefix(k, "WARP_REF_"):
+		case strings.HasPrefix(k, "HUMAGEN_REF_"):
 			keychain = append(keychain, string(b))
 		default:
 			t.Errorf("data has %s, which the spec does not reference", k)

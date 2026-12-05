@@ -4152,7 +4152,7 @@ paths:
         Send `Idempotency-Key` to make a retry safe. The run's `tag_id` is
         then `api-<length of subject in bytes>-<subject>-<key>`, its `id` is
         derived from that and the workspace (`r` and 32 hex digits, as
-        fiber's `runtime.RunID`), and a second request with the same key
+        orchestration's `runtime.RunID`), and a second request with the same key
         from the same caller joins the run the first one started instead of
         starting another. Without it the ids are random.
 
@@ -12570,9 +12570,7 @@ components:
         An OIDC access token issued for the API audience, sent as
         `Authorization: Bearer <token>`. A machine uses a client-credentials
         token and is granted exactly the scopes on it that are named
-        `humagen:<permission>`, for example `humagen:runs:write`, or
-        `warp:<permission>`, the old prefix from before the product was
-        renamed, which is still honoured. A person
+        `humagen:<permission>`, for example `humagen:runs:write`. A person
         using a CLI sends an access token too, and gets roles from its groups
         claim. An ID token is not an API credential and is refused. There is
         no revocation check beyond expiry.
@@ -16324,7 +16322,7 @@ components:
           type: string
           enum: [person, agent, system]
         by:
-          description: The person's handle, the agent's name, or `humagen` for what Humagen posted itself (`warp` in records written before the rename).
+          description: The person's handle, the agent's name, or `humagen` for what Humagen posted itself.
           type: string
         name:
           description: What the person is called. Absent for an agent and for Humagen itself (`system`).
@@ -18677,7 +18675,7 @@ components:
           description: The agent, the rule or the part of the system, and a person's subject. A mention, a thread's artefact, names its poster as threads do, by handle, and never by subject.
           type: string
         display:
-          description: What a person who sent it is called, their name, else their handle, never a subject that holds an address. Set on a person's, and to `Humagen` on what the product posted itself (a `system` sender named `humagen`, or `warp` in records written before the rename). A mention's poster is called what their message is called now.
+          description: What a person who sent it is called, their name, else their handle, never a subject that holds an address. Set on a person's, and to `Humagen` on what the product posted itself (a `system` sender named `humagen`). A mention's poster is called what their message is called now.
           type: string
         approved_by:
           description: The person who published an agent's draft, by subject. Absent on what an agent posted itself.
@@ -20628,7 +20626,7 @@ components:
           description: "`env:NAME` when the secret lives in the server's environment."
           type: string
     SecretInput:
-      description: A secret as a caller writes it, as a value or as an `env:HUMAGEN_*` reference (`env:WARP_*`, the prefix before the rename, still works). Leave both out to keep the one held.
+      description: A secret as a caller writes it, as a value or as an `env:HUMAGEN_*` reference. Leave both out to keep the one held.
       type: object
       properties:
         value: {type: string}

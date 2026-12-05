@@ -67,10 +67,6 @@ func CheckStart(start string) error {
 	case !found || strings.Contains(after, SubjectField):
 		return fmt.Errorf("%w: %q: a start names the person whose references it holds once, with %s, so nobody can give another's", ErrInvalid, start, SubjectField)
 	}
-	// The scheme is judged with a person in place, and an env: start under
-	// the old WARP_ prefix as the same start under HUMAGEN_, which is the
-	// variable it reads (legacy.Lookup).
-	before = canonical(before)
 	sample := before + "X" + after
 	var root string
 	switch {
@@ -117,7 +113,7 @@ func CheckStarts(byTenant map[string][]string) error {
 				return fmt.Errorf("%s: %w", tenant, err)
 			}
 			before, _, _ := strings.Cut(s, SubjectField)
-			all = append(all, start{tenant, s, canonical(before)})
+			all = append(all, start{tenant, s, before})
 		}
 	}
 	for i, a := range all {
@@ -157,18 +153,7 @@ func Expand(start, subject string) (string, bool) {
 // not that it parses.
 func Owns(start, subject, ref string) bool {
 	own, ok := Expand(start, subject)
-	return ok && strings.HasPrefix(canonical(ref), canonical(own))
-}
-
-// canonical is a reference or the start of one with an env: name under the
-// old WARP_ prefix written under HUMAGEN_, so the two spellings of one
-// variable compare equal: starts, references and grants written before the
-// rename keep naming what they named.
-func canonical(ref string) string {
-	if name, ok := strings.CutPrefix(ref, "env:"); ok {
-		return "env:" + legacy.Canonical(name)
-	}
-	return ref
+	return ok && strings.HasPrefix(ref, own)
 }
 
 func notEnvRune(r rune) bool {

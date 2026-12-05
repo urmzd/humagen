@@ -8,8 +8,8 @@ import (
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/sessionlinks"
-	"github.com/urmzd/saige/flow/connector"
-	transport "github.com/urmzd/saige/flow/connectors/github"
+	"github.com/urmzd/saige/orchestration/connector"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 func (p *Platform) fixPullContext(c clients.Client) func(context.Context, transport.Ref) (transport.FixPullContext, error) {

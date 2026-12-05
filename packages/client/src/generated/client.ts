@@ -3986,7 +3986,7 @@ The run is accepted, not finished: follow it on the event stream at
 Send `Idempotency-Key` to make a retry safe. The run's `tag_id` is
 then `api-<length of subject in bytes>-<subject>-<key>`, its `id` is
 derived from that and the workspace (`r` and 32 hex digits, as
-fiber's `runtime.RunID`), and a second request with the same key
+orchestration's `runtime.RunID`), and a second request with the same key
 from the same caller joins the run the first one started instead of
 starting another. Without it the ids are random.
 

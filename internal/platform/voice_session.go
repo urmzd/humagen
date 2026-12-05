@@ -10,7 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/urmzd/saige/flow/attachment"
+	"github.com/urmzd/saige/orchestration/attachment"
 
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/policy"

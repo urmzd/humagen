@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	saigeskills "github.com/urmzd/saige/agent/skills"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -35,9 +35,9 @@ import (
 //     instructions into the run's tag (runs.MetaSkills), so every attempt of
 //     the run, after a restart too, is told the same whatever the projects
 //     declare later; admission drops the key from every other tag (pin);
-//   - the key is private (runs.MetaSkills), so fiber writes it into no
+//   - the key is private (runs.MetaSkills), so orchestration writes it into no
 //     prompt and no record of one, a run stopped before it starts included;
-//   - before fiber reads the request, withSkills takes the pinned skills out
+//   - before orchestration reads the request, withSkills takes the pinned skills out
 //     of the request's copy of the tag's meta and puts their instructions
 //     ahead of the turn's text, under a line that says they rank below the
 //     agent's own instructions.

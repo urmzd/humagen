@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/internal/platform"
-	"github.com/urmzd/saige/flow/isolation"
-	"github.com/urmzd/saige/flow/isolation/isolationtest"
+	"github.com/urmzd/saige/orchestration/isolation"
+	"github.com/urmzd/saige/orchestration/isolation/isolationtest"
 )
 
 // bangMessage is the command record of the newest message of a session's

@@ -41,7 +41,7 @@ tools the MCP lists.
 
 So a change to a route, a handler's answer or a type's JSON fields is a change
 to `api/openapi.yaml` in the same commit, followed by `make client`. A new
-event type registered in fiber's catalog needs its variant in `RunEvent` and
+event type registered in orchestration's catalog needs its variant in `RunEvent` and
 `EventType` too.
 
 ## Events
@@ -151,7 +151,7 @@ depend on it with `"@humagen/client": "link:../../packages/client"` and run
 | `packages/client/src/generated/` | oag's output. Committed, never edited. |
 | `packages/client/src/humagen.ts` | The hand-written layer over it. |
 
-The generated output is committed, as fiber commits `gen/`: a change to the
+The generated output is committed, as orchestration commits `gen/`: a change to the
 contract shows up as a reviewable diff in the client, consumers need no
 generator to build, and CI can prove the two match.
 

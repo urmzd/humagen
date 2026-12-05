@@ -8,8 +8,7 @@ import (
 
 // ReviewFormatV2 is the id of the review format an agent wrote as its final
 // answer, before reviews were submitted with the submit_review tool. Stored
-// runs answered in it, and in the two ids before it (ReviewFormatV1 and
-// ReviewFormat), and those answers stay readable here and only here. No
+// runs answered in it, and its earlier Humagen format (ReviewFormatV1), and those answers stay readable here and only here. No
 // new answer is read as a review: a review is a tool call.
 const ReviewFormatV2 = "humagen.review.v2"
 
@@ -20,15 +19,15 @@ func IsReviewFormat(format string) bool {
 }
 
 // IsFirstReviewFormat reports whether format is the first review format,
-// under either of its ids.
+// Humagen published.
 func IsFirstReviewFormat(format string) bool {
-	return format == ReviewFormatV1 || format == ReviewFormat
+	return format == ReviewFormatV1
 }
 
 // NamesReviewFormat reports whether text mentions an id of the review
 // answer formats, as a stored review answer does.
 func NamesReviewFormat(text string) bool {
-	return strings.Contains(text, ReviewFormatV2) || strings.Contains(text, ReviewFormatV1) || strings.Contains(text, ReviewFormat)
+	return strings.Contains(text, ReviewFormatV2) || strings.Contains(text, ReviewFormatV1)
 }
 
 // ReviewJSON returns a stored answer with surrounding space and one

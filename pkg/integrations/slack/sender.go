@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	transport "github.com/urmzd/saige/flow/connectors/slack"
+	transport "github.com/urmzd/saige/orchestration/connectors/slack"
 )
 
 // SenderFunc reports whether a Slack user in a team is someone the client

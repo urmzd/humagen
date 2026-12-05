@@ -53,16 +53,16 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - worker
-            - -f=/etc/warp/humagen.yaml
+            - -f=/etc/humagen/humagen.yaml
             {{- $drainArgs | nindent 12 }}
             {{- range ($w.extraArgs | default list) }}
             - {{ . | quote }}
             {{- end }}
           env:
             - name: HOME
-              value: /var/lib/warp
+              value: /var/lib/humagen
             - name: XDG_CACHE_HOME
-              value: /var/lib/warp/cache
+              value: /var/lib/humagen/cache
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -83,11 +83,11 @@ spec:
             {{- toYaml ($w.resources | default dict) | nindent 12 }}
           volumeMounts:
             - name: data
-              mountPath: /var/lib/warp
+              mountPath: /var/lib/humagen
             - name: tmp
               mountPath: /tmp
             - name: config
-              mountPath: /etc/warp
+              mountPath: /etc/humagen
               readOnly: true
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}

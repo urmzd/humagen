@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	transport "github.com/urmzd/saige/flow/connectors/github"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 // The layout a native review was posted in before reviews read as prose,

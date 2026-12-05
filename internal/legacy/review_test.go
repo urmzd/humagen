@@ -12,14 +12,13 @@ import (
 // not, and the first under its id as the object's one key; nothing else is
 // read as a review.
 func TestStoredReviewAnswersStayReadable(t *testing.T) {
-	if legacy.ReviewFormatV2 != "humagen.review.v2" || legacy.ReviewFormatV1 != "humagen.github.review.v1" || legacy.ReviewFormat != "warp.github.review.v1" {
-		t.Fatalf("review answer format ids changed: %q, %q, %q", legacy.ReviewFormatV2, legacy.ReviewFormatV1, legacy.ReviewFormat)
+	if legacy.ReviewFormatV2 != "humagen.review.v2" || legacy.ReviewFormatV1 != "humagen.github.review.v1" {
+		t.Fatalf("review answer format ids changed: %q, %q", legacy.ReviewFormatV2, legacy.ReviewFormatV1)
 	}
 	body := `"summary":"Adds a retry.","findings":[]`
 	for name, answer := range map[string]string{
 		"the last format":             `{"format":"humagen.review.v2","title":"Review","verdict":"comment",` + body + `}`,
 		"the first format":            `{"format":"humagen.github.review.v1",` + body + `}`,
-		"the id from before renames":  `{"format":"warp.github.review.v1",` + body + `}`,
 		"fenced":                      "```json\n{\"format\":\"humagen.review.v2\"," + body + "}\n```",
 		"under the first format's id": `{"humagen.github.review.v1":{` + body + `}}`,
 	} {

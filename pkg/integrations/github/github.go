@@ -1,5 +1,5 @@
 // Package github composes transport capabilities with review and fix policy.
-// API calls stay in fiber; presentation is supplied by humagen.
+// API calls stay in orchestration; presentation is supplied by humagen.
 package github
 
 import (
@@ -15,13 +15,13 @@ import (
 	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/state"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/connector"
-	"github.com/urmzd/saige/flow/connectors"
-	transport "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/connectors/mention"
-	"github.com/urmzd/saige/flow/deliverystate"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/connector"
+	"github.com/urmzd/saige/orchestration/connectors"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/connectors/mention"
+	"github.com/urmzd/saige/orchestration/deliverystate"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // Config combines transport configuration with explicit product policy.

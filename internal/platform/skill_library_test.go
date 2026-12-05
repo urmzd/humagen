@@ -17,7 +17,7 @@ import (
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/state/statetest"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 func TestLibraryUsesPublishedRevisionThroughRealPinnedSkillComposition(t *testing.T) {

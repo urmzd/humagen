@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/urmzd/saige/flow/address"
+	"github.com/urmzd/saige/orchestration/address"
 )
 
 // The bounds of an installation's repository list: how many repositories are

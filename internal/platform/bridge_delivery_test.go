@@ -13,7 +13,7 @@ import (
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 func TestBridgeDeliveryRechecksPolicyDirectionAndPrivateContext(t *testing.T) {

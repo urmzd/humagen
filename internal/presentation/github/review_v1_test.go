@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	render "github.com/urmzd/saige/flow/connectors/github"
+	render "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 // firstFormatBody is a review in the first format's fields, as an agent
@@ -34,7 +34,7 @@ func firstFormatAnswers() map[string]string {
 		"wrapped and fenced":                  "```json\n{\"humagen.github.review.v1\": " + firstFormatBody + "}\n```",
 		"wrapped, the body naming its format": `{"humagen.github.review.v1": ` + withFormat + `}`,
 		"format as a field":                   withFormat,
-		"the id from before the rename":       `{"format": "warp.github.review.v1",` + strings.TrimPrefix(firstFormatBody, "{"),
+		"the id from before the rename":       `{"format": "humagen.github.review.v1",` + strings.TrimPrefix(firstFormatBody, "{"),
 	}
 }
 

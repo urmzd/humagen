@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 func catalog(t *testing.T, block string) runtime.Catalog {

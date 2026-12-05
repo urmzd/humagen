@@ -1080,7 +1080,7 @@ a Stop for the whole session, and each running item has a Stop in words.
   `Stop <agent>`, at least 24px, with visible focus.
 - Stopping asks the runtime (`POST /api/runs/{id}/stop`). The mark shows
   stopping until the run ledger records an end; it never claims the run ended
-  first. Fiber stops runs attached to it; runs it delegated keep going.
+  first. orchestration stops runs attached to it; runs it delegated keep going.
 - A run waiting on a person is not working: its mark is still and offers no
   stop by hover. Anything waiting on a person must not animate.
 - The composer only sends. While the reply to the last message works, a new

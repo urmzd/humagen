@@ -14,7 +14,6 @@ import (
 
 	"github.com/urmzd/humagen/pkg/toolprovider"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/evals"
 	"github.com/urmzd/humagen/pkg/inbox"
@@ -761,7 +760,7 @@ type AcceptTool struct {
 	InputSchema json.RawMessage `json:"input_schema,omitempty"`
 }
 
-// Agent is one agent, from a file or written inline in the agent JSON fiber
+// Agent is one agent, from a file or written inline in the agent JSON orchestration
 // reads (docs/agents.md).
 type Agent struct {
 	// File is a spec as JSON or YAML, or saige's own format when it ends in
@@ -865,37 +864,6 @@ type Slack struct {
 	// is left empty. Under any other sign-in it is required with People, and
 	// without People it is what lets the app act for linked people.
 	Machine string `json:"machine,omitempty"`
-
-	// OldClient and OldToken are humagen_client and humagen_token under the
-	// names they had before the rename. A file that uses them still reads:
-	// Parse moves each into its new field, clears it and notes it, so
-	// nothing else reads or writes them.
-	OldClient *ClientCredentials `json:"warp_client,omitempty"`
-	OldToken  *Ref               `json:"warp_token,omitempty"`
-}
-
-// adoptOld moves the old fields into the new ones, refusing a file that sets
-// both names of one field. It returns a note for each old one moved.
-func (s *Slack) adoptOld() ([]string, error) {
-	if s == nil {
-		return nil, nil
-	}
-	var notes []string
-	if s.OldClient != nil {
-		if s.HumagenClient != nil {
-			return nil, fmt.Errorf("%w: surfaces.slack: humagen_client and %s, not both", ErrInvalid, legacy.SlackClient)
-		}
-		s.HumagenClient, s.OldClient = s.OldClient, nil
-		notes = append(notes, "surfaces.slack."+legacy.SlackClient+" still works; write humagen_client")
-	}
-	if s.OldToken != nil {
-		if s.HumagenToken != nil {
-			return nil, fmt.Errorf("%w: surfaces.slack: humagen_token and %s, not both", ErrInvalid, legacy.SlackToken)
-		}
-		s.HumagenToken, s.OldToken = s.OldToken, nil
-		notes = append(notes, "surfaces.slack."+legacy.SlackToken+" still works; write humagen_token")
-	}
-	return notes, nil
 }
 
 // checkCopy checks what the app says about itself in Slack, against

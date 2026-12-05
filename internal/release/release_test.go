@@ -36,11 +36,11 @@ const changelog = `# Changelog
 
 ### Bug Fixes
 
-- **deps**: fiber v0.22.1 and anchor v0.5.1 (#42) ([04e6271](https://github.com/urmzd/humagen/commit/04e6271d6cb43276abd43aed3648d57f149c1cb7))
+- **deps**: orchestration v0.22.1 and anchor v0.5.1 (#42) ([04e6271](https://github.com/urmzd/humagen/commit/04e6271d6cb43276abd43aed3648d57f149c1cb7))
 
 ### Misc
 
-- **deps**: fiber v0.20.0 (#34) ([1abd413](https://github.com/urmzd/humagen/commit/1abd413e65c87dcd4399623bac0b832722f259d8))
+- **deps**: orchestration v0.20.0 (#34) ([1abd413](https://github.com/urmzd/humagen/commit/1abd413e65c87dcd4399623bac0b832722f259d8))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.13.1...v0.14.0)
 

@@ -9,11 +9,11 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/isolation"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/isolation"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/call"
@@ -101,7 +101,7 @@ func (p *Platform) Retry(ctx context.Context, who auth.Principal, runID string) 
 // Ended acts on a run's ending again, as a second report of it would.
 func (p *Platform) Ended(ctx context.Context, run runs.Run) { p.ended(ctx, run) }
 
-// CallApproval is callApproval, the decision the call tool will ask fiber to
+// CallApproval is callApproval, the decision the call tool will ask orchestration to
 // hold a call on.
 func (p *Platform) CallApproval(tenant, caller, callee string) (bool, []string, bool, time.Duration) {
 	return p.callApproval(tenant, caller, callee)

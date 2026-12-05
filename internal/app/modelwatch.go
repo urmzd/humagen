@@ -20,7 +20,7 @@ import (
 // and saige's fallback provider says nothing when it does. A model with no
 // key, such as one with a workload identity, has no Health check either, so
 // without this a broken credential would move every turn to the next model
-// unseen. saige's fallback chain is built inside flow/turn/native, which
+// unseen. saige's fallback chain is built inside orchestration/turn/native, which
 // takes no hook, so the members are watchedModel here instead: each failure is
 // reported once its retries are spent, which is when the chain moves on.
 type modelWatch struct {

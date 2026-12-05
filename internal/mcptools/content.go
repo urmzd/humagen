@@ -8,7 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/attachment"
+	"github.com/urmzd/saige/orchestration/attachment"
 )
 
 // Result limits apply to the complete result, not independently to each block.

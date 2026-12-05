@@ -94,7 +94,7 @@ func TestModelPolicies(t *testing.T) {
 		t.Fatalf("remove used policy = %d %v, want 409", res.StatusCode, out)
 	}
 
-	// A malformed policy is refused by fiber's own rules.
+	// A malformed policy is refused by orchestration's own rules.
 	current["model_policies"] = []any{map[string]any{"name": "bad", "models": []any{map[string]any{"provider": "offline", "model": "offline"}}, "fallback_on": []any{"rate_limit"}}}
 	body, _ = json.Marshal(current)
 	if res, out := f.do(t, nil, "PUT", "/api/settings", admin, string(body)); res.StatusCode != http.StatusBadRequest {

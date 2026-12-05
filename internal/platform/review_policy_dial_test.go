@@ -14,9 +14,9 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/runs"
-	"github.com/urmzd/saige/flow/address"
-	github "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/address"
+	github "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 // appNamed is the fake GitHub as an App's installation: it also reads the

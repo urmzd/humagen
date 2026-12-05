@@ -6,8 +6,8 @@ import (
 	"errors"
 
 	"github.com/urmzd/humagen/pkg/state"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/session"
 )
 
 var _ session.UsageStore = (*Store)(nil)

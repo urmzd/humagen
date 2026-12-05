@@ -15,7 +15,7 @@ import (
 	"github.com/urmzd/humagen/pkg/state"
 )
 
-// Embedder turns text into vectors. It is fiber's, so every embedder fiber
+// Embedder turns text into vectors. It is orchestration's, so every embedder orchestration
 // has (hashing, OpenAI-compatible HTTP, Vertex AI) works here.
 type Embedder = dense.Embedder
 
@@ -28,7 +28,7 @@ const (
 	// retryEvery is how often the indexer looks again after a failure, or for
 	// work a missed nudge left behind.
 	retryEvery = 5 * time.Minute
-	// rrfK is reciprocal rank fusion's constant, as fiber's hybrid store uses:
+	// rrfK is reciprocal rank fusion's constant, as orchestration's hybrid store uses:
 	// it keeps the top of one list from drowning the other.
 	rrfK = 60
 	// denseCandidates bounds how many vector matches join the fusion.

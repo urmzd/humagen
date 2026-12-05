@@ -17,27 +17,27 @@ func humagen.WithBlobStore(s pkg/blob.Store) humagen.Option
 func humagen.WithConnector(tenant string, peer humagen.Peer) humagen.Option
 func humagen.WithCredentialResolver(r pkg/secret.Resolver) humagen.Option
 func humagen.WithKind(slot string, name string, f humagen.Factory) humagen.Option
-func humagen.WithModelProvider(name string, fn github.com/urmzd/saige/flow/turn/native.ProviderFunc) humagen.Option
-func humagen.WithOpenAICompatible(ep github.com/urmzd/saige/flow/turn/native.OpenAICompatible) humagen.Option
-func humagen.WithRuntime(rt github.com/urmzd/saige/flow/turn.Runtime) humagen.Option
+func humagen.WithModelProvider(name string, fn github.com/urmzd/saige/orchestration/turn/native.ProviderFunc) humagen.Option
+func humagen.WithOpenAICompatible(ep github.com/urmzd/saige/orchestration/turn/native.OpenAICompatible) humagen.Option
+func humagen.WithRuntime(rt github.com/urmzd/saige/orchestration/turn.Runtime) humagen.Option
 func humagen.WithSourceProvider(name string, provider pkg/knowledge.Provider) humagen.Option
 func humagen.WithStore(c pkg/clients.Store, secrets pkg/clients.Secrets) humagen.Option
 func humagen.WithToolProvider(p pkg/toolprovider.Provider, accept ...pkg/toolprovider.Tool) humagen.Option
 func humagen.WithToolProviderStore(s pkg/toolprovider.Store) humagen.Option
-func humagen.WithToolSource(c github.com/urmzd/saige/flow/runtime.Catalog) humagen.Option
+func humagen.WithToolSource(c github.com/urmzd/saige/orchestration/runtime.Catalog) humagen.Option
 func humagen.WithTools(tools ...github.com/urmzd/saige/agent/types.Tool) humagen.Option
 kind blobs returns pkg/blob.Store
-kind bus returns github.com/urmzd/saige/flow/bus.Bus
+kind bus returns github.com/urmzd/saige/orchestration/bus.Bus
 kind connectors returns pkg/catalog.Crawler
 kind connectors returns pkg/catalog.Querier
 kind connectors returns pkg/catalog.ReaderQuerier
 kind embedder returns pkg/knowledge.Embedder
 kind extensions returns humagen.Extension
-kind models returns github.com/urmzd/saige/flow/turn/native.ProviderFunc
+kind models returns github.com/urmzd/saige/orchestration/turn/native.ProviderFunc
 kind realtime returns pkg/realtime.Provider
-kind sandbox returns github.com/urmzd/saige/flow/isolation.Leaser
+kind sandbox returns github.com/urmzd/saige/orchestration/isolation.Leaser
 kind speech returns pkg/speech.Transcriber
-kind tools returns github.com/urmzd/saige/flow/runtime.Catalog
+kind tools returns github.com/urmzd/saige/orchestration/runtime.Catalog
 
 type humagen.Extension interface, 1 methods
 	humagen.Extension.Run(ctx context.Context) error
@@ -47,10 +47,10 @@ type humagen.Factory func(ctx context.Context, block encoding/json.RawMessage) (
 type humagen.Option func
 
 type humagen.Peer interface, 7 methods
-	humagen.Peer.Actions() []github.com/urmzd/saige/flow/connector.Action
-	humagen.Peer.Deliver(ctx context.Context, target github.com/urmzd/saige/flow/address.Address, e github.com/urmzd/saige/flow/event.Envelope) error
+	humagen.Peer.Actions() []github.com/urmzd/saige/orchestration/connector.Action
+	humagen.Peer.Deliver(ctx context.Context, target github.com/urmzd/saige/orchestration/address.Address, e github.com/urmzd/saige/orchestration/event.Envelope) error
 	humagen.Peer.Flush(context.Context) error
-	humagen.Peer.Ingest(ctx context.Context, publish github.com/urmzd/saige/flow/connector.Publish) error
+	humagen.Peer.Ingest(ctx context.Context, publish github.com/urmzd/saige/orchestration/connector.Publish) error
 	humagen.Peer.Ingesting() bool
 	humagen.Peer.Name() string
 	humagen.Peer.ServeHTTP(net/http.ResponseWriter, *net/http.Request)

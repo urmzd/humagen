@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/internal/platform"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 func TestShownFeedbackPreservesSystemEvidenceAndSanitizesPeople(t *testing.T) {

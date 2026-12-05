@@ -12,8 +12,8 @@ import (
 	"github.com/urmzd/humagen/pkg/evals"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/event"
-	flowturn "github.com/urmzd/saige/flow/turn"
+	"github.com/urmzd/saige/orchestration/event"
+	flowturn "github.com/urmzd/saige/orchestration/turn"
 )
 
 func scheduledReplayFixture(t *testing.T, engine flowturn.Runtime) (*Platform, evals.Suite, string) {

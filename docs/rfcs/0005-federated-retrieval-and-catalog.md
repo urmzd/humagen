@@ -31,7 +31,7 @@ hold at the size of a company's data, and stay inside each reader's own access.
   into passages of about 800 bytes and ranked with BM25 only: lexical, no
   embeddings. Its logic and passages live in memory, written through
   `pkg/state` ([status](../architecture/overview.md#status)).
-- **Hybrid search exists, unused.** fiber's knowledge package (its embedders
+- **Hybrid search exists, unused.** orchestration's knowledge package (its embedders
   are now `pkg/dense` in Humagen) has an `Embedder`
   interface (a deterministic `Hashing` embedder and an OpenAI-compatible `HTTP`
   one), a dense arm, reciprocal rank fusion and a pgvector backend. The

@@ -11,10 +11,10 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/runs"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/bus"
-	"github.com/urmzd/saige/flow/event"
-	saigejournal "github.com/urmzd/saige/flow/journal"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/bus"
+	"github.com/urmzd/saige/orchestration/event"
+	saigejournal "github.com/urmzd/saige/orchestration/journal"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 func TestLiveSSEProjectsOnlyCertifiedOwnTextAndKeepsResumeCursor(t *testing.T) {
@@ -30,7 +30,7 @@ func TestLiveSSEProjectsOnlyCertifiedOwnTextAndKeepsResumeCursor(t *testing.T) {
 	publish := func(seq uint64, body event.Body) {
 		t.Helper()
 		e := event.Envelope{
-			ID: fmt.Sprintf("%s:%d", run, seq), Source: "fiber://run/" + run, Channel: tag.Channel, Type: body.Type(),
+			ID: fmt.Sprintf("%s:%d", run, seq), Source: "orchestration://run/" + run, Channel: tag.Channel, Type: body.Type(),
 			Time: now.Add(time.Duration(seq)), Tenant: tag.Tenant, Run: run, Agent: tag.Agent, Seq: seq, Data: body,
 		}
 		if err := broker.Publish(t.Context(), e); err != nil {

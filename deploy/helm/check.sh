@@ -248,7 +248,7 @@ docs = render("-f", chart + "/ci/scale-values.yaml")
 dep = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "humagen")
 assert "replicas" not in dep["spec"], "autoscaling: the Deployment sets replicas"
 worker = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "humagen-worker")
-assert worker["spec"]["template"]["spec"]["containers"][0]["args"][:2] == ["worker", "-f=/etc/warp/humagen.yaml"]
+assert worker["spec"]["template"]["spec"]["containers"][0]["args"][:2] == ["worker", "-f=/etc/humagen/humagen.yaml"]
 assert "replicas" not in worker["spec"], "keda: the worker sets replicas"
 for kind in ("HorizontalPodAutoscaler", "ScaledObject", "TriggerAuthentication", "PodDisruptionBudget"):
     assert kind in kinds(docs), kind
@@ -274,26 +274,8 @@ assert [p["name"] for p in svc["spec"]["ports"]] == ["webhooks"], "tailscale: th
 print("chart renders ok")
 EOF
 refuse --set system.spec.auth.oidc.issuer=
-refuse --set image.tag=0.20.2
-refuse --set image.tag=v0.9.0
 "$helm" template humagen "$chart" -f "$chart/ci/default-values.yaml" --set image.tag=sha-abc123 >/dev/null
 "$helm" template humagen "$chart" -f "$chart/ci/default-values.yaml" --set image.tag=v0.21.0 >/dev/null
-# A release the warp chart installed keeps its names with nameOverride: warp:
-# the same Deployment, Service, PVC and selector as before the rename.
-"$helm" template warp "$chart" -f "$chart/ci/default-values.yaml" --set nameOverride=warp >"$work/upgrade.yaml"
-python3 -I - "$work/upgrade.yaml" <<'EOF'
-import sys, yaml
-seen = {}
-for doc in yaml.safe_load_all(open(sys.argv[1])):
-    if doc and doc["kind"] in ("Deployment", "Service", "PersistentVolumeClaim", "ConfigMap"):
-        seen[doc["kind"]] = doc
-for kind in ("Deployment", "Service", "PersistentVolumeClaim", "ConfigMap"):
-    if seen.get(kind, {}).get("metadata", {}).get("name") != "warp":
-        sys.exit("upgrade render: %s is not named warp" % kind)
-for kind, sel in (("Deployment", seen["Deployment"]["spec"]["selector"]["matchLabels"]), ("Service", seen["Service"]["spec"]["selector"])):
-    if sel.get("app.kubernetes.io/name") != "warp":
-        sys.exit("upgrade render: the %s's selector changed" % kind)
-EOF
 # A new install is named for humagen.
 "$helm" template humagen "$chart" -f "$chart/ci/default-values.yaml" | grep -q '^  name: humagen$' || {
 	echo "a new install is not named humagen"

@@ -9,18 +9,18 @@ is planned and in which phase.
 
 A workspace becomes a coworking space: a tree of projects, each with channels,
 each channel with threads where people and agents work side by side. Nothing
-here is a second system. Each piece is built on what Humagen or fiber already has:
+here is a second system. Each piece is built on what Humagen or orchestration already has:
 
 | Need | Built on |
 |---|---|
 | Nested projects | a new `pkg/projects` store on `pkg/state`. A project's name stays its identity, so nothing filed under a name moves |
 | Project level policies | `pkg/policy` project scopes, applied along the project's chain of ancestors. A narrower scope only tightens |
-| Platform and project agents | Humagen's project record. fiber's `AgentSpec` is unchanged. Checked once, at admission |
-| Scheduled agents (recaps) | fiber's cron trigger through Humagen's schedules, filed in the project |
+| Platform and project agents | Humagen's project record. orchestration's `AgentSpec` is unchanged. Checked once, at admission |
+| Scheduled agents (recaps) | orchestration's cron trigger through Humagen's schedules, filed in the project |
 | Project inbox and announcements | `pkg/inbox`, read by `Source.Project`. An announcement is a message kind, not a store |
 | Shared threads | Humagen's conversations (threads, branches, any agent on any turn), plus human messages that start no run |
 | Find Help | Read-confined project and available-agent discovery; legacy explicit human questions keep their recorded addressing |
-| Context | fiber's pinned system prompt (the agent's instructions), `pkg/memory` (agent and project notes), instructions on the project record, and the knowledge sources the project chain names, through fiber's knowledge hook |
+| Context | orchestration's pinned system prompt (the agent's instructions), `pkg/memory` (agent and project notes), instructions on the project record, and the knowledge sources the project chain names, through orchestration's knowledge hook |
 
 Decisions:
 
@@ -369,11 +369,11 @@ is not rechecked before it runs.
 ### Who takes part, and saige's membership
 
 **Decision: Humagen keeps its own participant list and channel members, and
-does not compose `saige/flow/membership`.** AGENTS.md says to compose what
+does not compose `saige/orchestration/membership`.** AGENTS.md says to compose what
 saige owns; saige does not own this concern. The two answer different
 questions:
 
-| | `saige/flow/membership` | Humagen's participants and channel members |
+| | `saige/orchestration/membership` | Humagen's participants and channel members |
 |---|---|---|
 | Question | which agents wake for events on a bus channel | who reads a conversation or channel, and who has taken part |
 | Who | agents only, by event token (`event.ValidToken`) | people (subjects), `role:<name>`, and agents |
@@ -402,7 +402,7 @@ Three reasons not to wire it:
 
 Revisit when saige ships a dispatcher and Humagen moves agent wake-up to bus
 subscriptions, for example agents that listen to a channel ambiently. Then
-the agents in a conversation could join through `flow/membership`, while
+the agents in a conversation could join through `orchestration/membership`, while
 people, roles and read confinement stay in Humagen's records.
 
 ### Tagging and defaults
@@ -553,7 +553,7 @@ a skill package, and the tests hold the two to saige's parser.
   console, the slash command `/<name>`. Every run the
   message starts is told to use it: when the message is accepted,
   `answerMessage` pins each skill's instructions into the run's tag as
-  `_warp.skills`, a private key fiber keeps out of every prompt and record, so
+  `_warp.skills`, a private key orchestration keeps out of every prompt and record, so
   every attempt, after a restart too, is told the same whatever the projects
   declare later. Admission drops the key from every tag but a root run the
   platform's API raised, which only the platform does, so no connector,
@@ -603,7 +603,7 @@ An agent's turn is given, in this order:
 | 0 | The skills the message names, each under its name, after a line that ranks them below the agent's instructions | the pinned `_warp.skills` | 8,000 characters each, at most 4 named and a client's command |
 | 1 | Project instructions, root first, then each project down to the thread's, then the channel's purpose | `Project.Instructions`, `Channel.Purpose` | 4,000 characters per project, 8,000 in all; the farthest ancestors are dropped first, with "(instructions of Acme not sent)" |
 | 2 | Project memory, the thread's project first, then its ancestors | `pkg/memory` owners `project:<name>`, and `project:` for the root | own notes at most `memory.MaxPrompt` (16,000 characters), the newest that fit, with "(n more earlier notes not sent)"; ancestors share 6,000, nearest first, with "(n more notes from Field not sent)" |
-| 3 | The agent's instructions | the pinned revision's `AgentSpec.SystemPrompt`, which fiber sends as the system message | fiber's |
+| 3 | The agent's instructions | the pinned revision's `AgentSpec.SystemPrompt`, which orchestration sends as the system message | orchestration's |
 | 4 | The agent's memory, nearest first: its notes in the thread's project, then its workspace-wide notes | `pkg/memory` owners `agent:<project>/<agent>` and `<agent>` | 16,000 characters for the two together, the project's first |
 | 5 | The conversation's memory: what its people keep for every agent answering in it | `pkg/memory` owner `conversation:<thread>` | 16,000 characters, as layer 2's own |
 | 6 | The thread | the branch so far, one turn a line: human messages, and follow-ups through the API, by the name and handle of who wrote or asked them, agents' answers by agent name, then a line that ends it and names who posted the message | the workspace history limit; past it, the oldest turns are one marked summary line and the newest are word for word (docs/architecture/overview.md, Summarizing history) |
@@ -693,7 +693,7 @@ dropped tree). So a private thread still teaches its project nothing.
   out to the members of that project and of every project below it. Who gets
   it is decided when read: one message, never a copy per person.
 - A **recap** is an agent scheduled inside a project: a project-owned schedule
-  on fiber's cron, running an agent available in the project, with
+  on orchestration's cron, running an agent available in the project, with
   `deliver: project`. Its answer is posted as an announcement from that agent.
 
 ### Roles (phase 2)
@@ -984,7 +984,7 @@ removed from a thread by handle.
 
 How it joins the run index:
 
-- A tagged agent's run has `Prev` = the message and `warp.message` meta = the
+- A tagged agent's run has `Prev` = the message and `humagen.message` meta = the
   message id. Runs that answer one message are shown together, not as
   branches. A branch is a message posted after an earlier turn, as today.
 - `Path` walks messages and runs; the transcript (`threads.Ask`) renders a
@@ -1015,7 +1015,7 @@ key it is, left out of the directory, and subjects are never searched.
 |---|---|---|
 | `platform.Settings` | `projects` leaves the wire. A storage-only type, `storedSettings{Settings; LegacyProjects []Project}`, is read once by the migration, because today one struct is both the wire and the record | 1 |
 | `platform.Settings` | `Baseline` is removed; the root's `Agents.Default` replaces it | 3 |
-| `runs.Run` | `Within []string` (ancestors nearest first, pinned at admission as `warp.within`), `Channel`, `Message` | 1, 6 |
+| `runs.Run` | `Within []string` (ancestors nearest first, pinned at admission as `humagen.within`), `Channel`, `Message` | 1, 6 |
 | `runs.Index` | per-project counters `{Threads, Active, ActiveAt}`, updated in `Record` and on status changes, replacing the `Threads(tenant, 0)` scan in `listProjects`. `ThreadQuery.Projects []string` (one project or its subtree) and `Channel` | 1, 6 |
 | `runs.Index.Summarize` | a project filter (a set of names, at most the subtree cap) | 5 |
 | `policy.Store.For` | `For(tenant, chain []string, agent, client)`: agent, client, the project and each ancestor nearest first, then the tenant. `Decide` applies all, so the strictest wins | 1 |
@@ -1271,7 +1271,7 @@ for routing. Common words and the filler of an instruction ("in one line",
 both the message and the agents. A match is strong when a word of the
 message is in the agent's name or what it is for, or two or more words
 match; one passing word of the rest of a prompt is weak. A handle kept from
-before a rename (`warp-writer` and the like) is searched only where its
+before a rename (`humagen-writer` and the like) is searched only where its
 current agent is not offered, so the same agent is never listed twice. Only the best 3
 matches are asked one low-effort question, all at once: "should I be
 involved?". Each that says yes joins and answers in the same thread, each
@@ -1286,7 +1286,7 @@ whoever fits; it answers only through a client that may route to it, and
 calls only agents that client may route to. Without an entry agent there,
 it goes to the best match that said yes, or with none saying yes to the
 best match search found; the run
-records why in `warp.picked` ("Joined on its own: ...", or "Picked by
+records why in `humagen.picked` ("Joined on its own: ...", or "Picked by
 search: matched deploy, cost."), which the console shows with the answer,
 never before it. When search matches nobody, the workspace's named default
 answers ("No agent matched it, so the workspace default answered."), else
@@ -1298,7 +1298,7 @@ ask refuses the message.
   or written as `auto` reads as `*`.
 - `auto` stays reserved: no agent or person is named it. `@auto` is not a
   tag; no one goes by it.
-- **An agent opts out** with `tagged_only: true` in its spec (fiber's
+- **An agent opts out** with `tagged_only: true` in its spec (orchestration's
   `AgentSpec`): it runs only when a message names it, and is never asked
   about one that does not. Off by default.
 - **The workspace chooses the model that asks** in its settings,
@@ -1315,7 +1315,7 @@ ask refuses the message.
   comes first; `join.Words` is a deterministic one, with no model, that
   tests use.
 - An asker that fails, or an answer it cannot read, counts as no.
-- A run that joined on its own records `warp.picked`, "Joined on its own:
+- A run that joined on its own records `humagen.picked`, "Joined on its own:
   <reason>".
 - `GET /api/join?q=<message>&project=<name>` (`agents:read`) previews each
   agent's answer, `{decisions: [{agent, join, reason}]}`, without starting
@@ -1336,23 +1336,23 @@ thread, then the client, then the client's home channel and its chain. In a
 bound Slack channel the bound Humagen channel's chain decides. The client's
 allow-list (`client.Routes`) still filters the result: a default the client
 may not route to is refused, never swapped. A GitHub label starts nothing:
-automatic review is the connection's switch. A client's default may be `*`, and fiber's
+automatic review is the connection's switch. A client's default may be `*`, and orchestration's
 in-process connectors may ask for it too; `surface.stamp` then asks the
 agents available where the run is filed that the client may route to, before
 admission, and each that joins gets a tag of its own. The Slack app built on
 the API names the client it answers for: `POST /api/runs` takes `act_as
 {client, user}`, and `Converse` applies that client's allow-list and default,
 asking only the agents the client may route to.
-`stamp` also writes `warp.project` and `warp.channel` from the binding, and
+`stamp` also writes `humagen.project` and `humagen.channel` from the binding, and
 `runs.ProjectOf` believes them for `slack` and `github` origins, because
 ingress overwrites whatever a connector put there (phase 8).
 
-### How context maps onto fiber and Humagen
+### How context maps onto orchestration and Humagen
 
-- The agent's instructions are its pinned `AgentSpec.SystemPrompt`. fiber
+- The agent's instructions are its pinned `AgentSpec.SystemPrompt`. orchestration
   sends them as the system message for that revision. Humagen never rewrites
   them per run. `runtime.Request.Instructions` stays only the host's return
-  contract (fiber: "callers must not supply arbitrary system text"), so
+  contract (orchestration: "callers must not supply arbitrary system text"), so
   project instructions are not put there.
 - Layers 1, 2, 4, 5 and 6 are composed into the turn's text by one function,
   `p.contextOf(place, agent)`, and pinned in the ledger with the tag, so every
@@ -1384,16 +1384,16 @@ ingress overwrites whatever a connector put there (phase 8).
   (`Tree.Knowledge`). A sibling's and a child's are never given.
   - **Pinned at accept.** `pin` writes them into the tag as `_warp.sources`,
     over whatever a caller put there, under that key or the public
-    `warp.sources` runs were pinned with before, which is still read for
+    `humagen.sources` runs were pinned with before, which is still read for
     them. So every attempt of the run, after a restart too, is grounded in
     the same sources whatever the projects name later. A called run is given
     its root's, as it counts toward its root's ancestors. A housekeeping
     run, filed at the workspace whatever turn it serves, is given none.
   - **Through the executor seam.** `callExecutor.resolve`, which already
     rewrites the revision for model policies, adds them to the request's copy
-    of the revision's `Sources` (as `knowledge://<name>`) before fiber's
+    of the revision's `Sources` (as `knowledge://<name>`) before orchestration's
     knowledge hook reads them, so the run's retriever searches them in its
-    own tenant. The pinned definition is not changed, and fiber is not
+    own tenant. The pinned definition is not changed, and orchestration is not
     changed.
   - **Confined.** A project's sources ground only the runs filed in it and
     below it. A source is the workspace's, read with `knowledge:read`
@@ -1402,7 +1402,7 @@ ingress overwrites whatever a connector put there (phase 8).
     workspace has (400). A reader without `knowledge:read` is shown no
     source's name: not in the knowledge route, the project's record or its
     history. The run's pin is a private key of its tag (`_warp.sources`),
-    which fiber keeps out of everything a model is sent, so the model is
+    which orchestration keeps out of everything a model is sent, so the model is
     grounded in the sources without being told their names. Deleting a
     source a project names is refused (409), naming the projects the caller
     can see, or saying only that a project names it to a caller without
@@ -1412,7 +1412,7 @@ ingress overwrites whatever a connector put there (phase 8).
     name is made again, and an edit of its list is not refused for it. A
     source the workspace no longer has grounds nothing, as one an agent
     names does.
-- fiber's own thread journal (`pkg/thread`) is per agent by design ("not a
+- orchestration's own thread journal (`pkg/thread`) is per agent by design ("not a
   transcript of the room"), so Humagen keeps its own room transcript.
 
 ## Announcements and recaps
@@ -1657,7 +1657,7 @@ need `projects:govern`.
 | Add to or remove from a shared thread | `runs:write` | member (removing anyone but oneself: the thread's owner or a project owner) |
 | Invite to or remove from a private thread | `runs:write` | participant (remove: the thread's owner or a project owner) |
 | Change a thread's visibility, title or default | `runs:write` | the thread's owner while a member, or a project owner |
-| Answer an expert's question | `runs:write` (existing answer routes) | fiber's `answerers` check, unchanged |
+| Answer an expert's question | `runs:write` (existing answer routes) | orchestration's `answerers` check, unchanged |
 
 Machines hold exactly their scopes and match only `*` and their own subject. A
 surface acting for a person (`act_as`) is checked against that person's own
@@ -2265,7 +2265,7 @@ reinstalled from the generated manifest to grant them.
      created_by: "migration", created_at: SetupAt or now}` with one `h:`
      entry each, and creates the root.
    - The same write imports, the same way, every name a stored schedule
-     (`warp.project`), alert rule or project-scope policy still points at
+     (`humagen.project`), alert rule or project-scope policy still points at
      that the array lacks: a project an earlier version dropped by a delete
      or at start while things stayed filed in it. Each one's `h:` entry says
      "kept because a schedule, an alert rule or a limit still names it". So
@@ -2283,7 +2283,7 @@ reinstalled from the generated manifest to grant them.
    - A failed import fails the start and changes nothing.
 2. Nothing keyed by a name moves: `Run.Project`, thread summaries, usage
    entries and counters, policy scopes, `project:<name>` memory, schedule
-   `warp.project` meta, alert rules, artifacts and inbox `Source.Project`.
+   `humagen.project` meta, alert rules, artifacts and inbox `Source.Project`.
 3. Usage entries written before phase 1 have no `Within`, so they count toward
    their own project only, which is correct: no tree existed. `usage.Rebuild`
    replays them unchanged. The ledger keeps 62 days.
@@ -2489,7 +2489,7 @@ phase 2 and experts to phase 3, because addressing and threads need them.
 | 6 | Scheduled agents in projects (recaps) | `deliver` (project or inbox), posting on `ended()`, `agent_posts` and the draft part. `project_changes`, `runs_summary(project)`, the `Summarize` project filter, file-managed schedules in the spec. Schedules tab and "Add Weekly Recap". Status row "Schedule delivery", and the new row "Scheduled agents in projects (recaps)" | M |
 | 7 | Read confinement: members-only projects and private threads | `p.Sees` with 404 on every read path (runs, threads, events, manifest, trace, journal, analytics, artifacts and downloads, schedules, inbox, memory, homed agents). Private threads; members-only projects and the account default; no memory proposals from private threads. A contract sweep reads every GET and the event stream as a non-member. Status row "Project membership and per-project access" built, and the new row "Read confinement" | L, two PRs |
 | 8 | Slack and GitHub coworking | Channel bindings, client home, surface-keyed threads, addressing, the room's messages, mention and expert DMs, the reply modal. Announcements posted top-level with delivery receipts; App Home on the shared Home through `act_as`; GitHub on the same rule; docs/reference/slack.md. Status rows "Slack app (`apps/slack`)", "Questions in Slack" and "Schedule delivery", and the new row "Slack and GitHub coworking in projects" | L |
-| 9 | Release notes, knowledge sources inherited down the tree, inbox retention and per-reader counters | Built. Release notes: `workspace.release_notes` posts a release's breaking changes and features once, in the root's inbox from Humagen (`PostOnce`, keyed `release:<version>`); the Slack app's catch-up brings them to a Slack channel bound to the workspace's general, where a reply starts a thread seeded with them. Knowledge: a project, the workspace included, names at most 8 of the workspace's sources (`Project.Knowledge`, `GET` and `PUT /api/projects/{name}/knowledge`, and the file's `knowledge`), and a run is grounded in its chain's, nearest first, at most 16, pinned at accept as `_warp.sources` and added through `callExecutor.resolve`. fiber gained one thing for it: a meta key starting with `_` is the host's and never reaches a model (fiber#43). The console shows and edits them in the Knowledge section of a project's Context tab. Retention: `workspace.inbox_retention` (90 days by default) drops what was settled for everyone, with its records, at start and every hour, in steps under a cut that replay reads first; `Count` adds up counters kept per bucket of open messages. The inbox is still held whole in memory. Status rows "Release notes in the workspace's inbox", "Knowledge sources inherited down the project tree" and "Inbox retention and per-reader counts" | M |
+| 9 | Release notes, knowledge sources inherited down the tree, inbox retention and per-reader counters | Built. Release notes: `workspace.release_notes` posts a release's breaking changes and features once, in the root's inbox from Humagen (`PostOnce`, keyed `release:<version>`); the Slack app's catch-up brings them to a Slack channel bound to the workspace's general, where a reply starts a thread seeded with them. Knowledge: a project, the workspace included, names at most 8 of the workspace's sources (`Project.Knowledge`, `GET` and `PUT /api/projects/{name}/knowledge`, and the file's `knowledge`), and a run is grounded in its chain's, nearest first, at most 16, pinned at accept as `_warp.sources` and added through `callExecutor.resolve`. orchestration gained one thing for it: a meta key starting with `_` is the host's and never reaches a model (orchestration#43). The console shows and edits them in the Knowledge section of a project's Context tab. Retention: `workspace.inbox_retention` (90 days by default) drops what was settled for everyone, with its records, at start and every hour, in steps under a cut that replay reads first; `Count` adds up counters kept per bucket of open messages. The inbox is still held whole in memory. Status rows "Release notes in the workspace's inbox", "Knowledge sources inherited down the project tree" and "Inbox retention and per-reader counts" | M |
 
 ## Risks
 
@@ -2550,7 +2550,7 @@ phase 2 and experts to phase 3, because addressing and threads need them.
   announcement nobody withdraws stays, with every reader's marks on it, and
   the inbox is still held whole in memory.
 - **Addressing is not confidentiality.** Expert questions are routed to
-  experts, but anyone fiber's `answerers` check admits may still answer
+  experts, but anyone orchestration's `answerers` check admits may still answer
   through the run, as today. A project that needs a closed set of answerers
   names them in the agent's spec. A run that uses the credential of the
   person it acts for is answered by that person alone, experts included.

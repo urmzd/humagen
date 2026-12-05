@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/urmzd/humagen/internal/wire"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/call"
@@ -28,8 +28,8 @@ import (
 //     (runs.MetaSources), nearest first, each once, at most
 //     projects.MaxRunKnowledge, so every attempt of the run, after a restart
 //     too, is grounded in the same sources whatever the projects name later;
-//   - before fiber reads the pinned revision, resolveRevision adds them to the
-//     request's copy of its Sources, which fiber's knowledge hook turns into
+//   - before orchestration reads the pinned revision, resolveRevision adds them to the
+//     request's copy of its Sources, which orchestration's knowledge hook turns into
 //     the run's retriever, searched in the run's own tenant.
 //
 // So a project's sources reach only the runs filed in it and below it: a
@@ -75,7 +75,7 @@ func (p *Platform) sourcesFor(tag event.Envelope, edge call.Edge, project string
 }
 
 // resolveRevision puts in place, on the request's copy of the pinned
-// revision, what the platform decides about it before fiber reads it: the
+// revision, what the platform decides about it before orchestration reads it: the
 // workspace's model policy for the one the agent names (resolveModel), the
 // knowledge sources the run was pinned with (withSources), and the skills it
 // was told to use, ahead of its text (withSkills), and the background tools
@@ -135,7 +135,7 @@ func (p *Platform) resolveRevision(req runtime.Request) (runtime.Request, error)
 
 // withSources adds the knowledge sources a run's tag was pinned with to its
 // revision's Sources, after the agent's own and each once. The pin is a
-// private key, which fiber never writes into anything a model is sent, so
+// private key, which orchestration never writes into anything a model is sent, so
 // the model cannot repeat the sources' names to someone who may not read
 // knowledge, not even from a turn stopped before it began. The request's copy
 // of the meta loses both keys as well, the old public one

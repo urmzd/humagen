@@ -36,7 +36,7 @@ separate from the target's actual values.
   old and new processes can overlap, whether a migration needs an explicit
   step, and whether the prior binary can read the resulting data.
 - For a one-host shared setup, start with the OIDC Compose example in
-  `deploy/compose/config/warp.yaml`. Check it with
+  `deploy/compose/config/humagen.yaml`. Check it with
   `humagen config check -f deploy/compose/config` and
   `docker compose --project-directory deploy/compose config --quiet`.
   The development overlay is for loopback only. Rendering a local spec

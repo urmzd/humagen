@@ -14,8 +14,8 @@ import (
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/state/statetest"
 	anchorrun "github.com/urmzd/saige/durable/run"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 type assignmentAcceptanceFault struct {

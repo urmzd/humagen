@@ -37,7 +37,7 @@ and open an editable native draft before any work runs.
 | Skills and Memory | Scoped file browsers over native stores and actions | Additional managed resource types through those same stores and policies |
 | Sources | Collections searched by BM25, fused with vectors when an embedder is set (`pkg/knowledge`, `pkg/dense`); Drive, Notion, OneDrive, GCS and S3 providers; recorded refresh attempts | A permission-aware Saige retrieval adapter and additional collection providers |
 | Browser access | No embedded Chrome service | An authenticated, isolated browser workspace and phone interaction |
-| Agent protocols | The `saige/flow` runtime with saige definitions, and `pkg/call` | Explicit A2UI, A2A and AG-UI adapters with conformance evidence |
+| Agent protocols | The `saige/orchestration` runtime with saige definitions, and `pkg/call` | Explicit A2UI, A2A and AG-UI adapters with conformance evidence |
 | Improvement loop | Native eval suites, an eval candidate review queue and reviewed publication primitives | Reviewed production fixtures, candidate comparison and human-approved release/rollback |
 
 ## Proposed corpus model

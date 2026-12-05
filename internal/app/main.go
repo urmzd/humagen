@@ -117,14 +117,10 @@ type sys struct {
 	Arg0    string
 }
 
-// execute is Execute over s. Before any command runs, a setting under its
-// old WARP_ name is copied to its HUMAGEN_ one and each old name in use is
-// noted on stderr, so every command, and a program built on humagen, reads
+// execute dispatches a Humagen command.
 // one set of names.
 func execute(o Options, args []string, s sys) int {
 	o.notes = legacy.NewNotes(s.Stderr)
-	legacy.FromCommand(s.Arg0, o.notes)
-	legacy.AdoptEnv(s.Environ(), s.Setenv, o.notes)
 	err := run(o, args)
 	// Help asked for is printed by the flag set, and is not a failure.
 	if errors.Is(err, flag.ErrHelp) {
@@ -247,7 +243,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	iapAudience := fs.String("iap-audience", "", "with -auth=iap, the aud IAP signs for: /projects/<number>/global/backendServices/<id>. Empty reads HUMAGEN_IAP_AUDIENCE")
 	iapDomain := fs.String("iap-domain", "", "with -auth=iap, the only Google Workspace or Cloud Identity domain (the hd claim) let in. Empty lets in whoever IAP lets through")
 	mockPersonas := fs.String("mock-personas", "", `with -auth=mock, a JSON file of {"people": [...], "machines": [...]} to sign in as. Empty means the built-in set`)
-	publicURL := fs.String("public-url", or(strings.TrimSpace(legacy.Getenv(publicURLEnv)), "http://localhost:8080"), "where browsers reach this server. The default is $"+publicURLEnv+" when that is set")
+	publicURL := fs.String("public-url", or(strings.TrimSpace(os.Getenv(publicURLEnv)), "http://localhost:8080"), "where browsers reach this server. The default is $"+publicURLEnv+" when that is set")
 	webDir := fs.String("web", d.web, "directory of a built web console to serve")
 	entryAgent := fs.String("entry-agent", "humagen", "the workspace's entry agent, which owns each root session that names nobody")
 	maxDepth := fs.Int("max-depth", 4, "deepest an agent-to-agent call may land")
@@ -391,9 +387,6 @@ func serve(o Options, args []string, d serveDefaults) error {
 			return err
 		}
 	}
-	if *authMode == "oidc" || *authMode == "okta" {
-		noteOldGroups(groupRoles, o.notes)
-	}
 	ac := authConfig{
 		mode: *authMode, addr: *addr, publicURL: *publicURL,
 		tenant: *tenant, tenantClaim: *tenantClaim, groups: *groupsClaim,
@@ -420,10 +413,6 @@ func serve(o Options, args []string, d serveDefaults) error {
 	refs, err := secretRefs(*secretRefsFlag, *tenant, getenv)
 	if err != nil {
 		return err
-	}
-	// A variable a grant names that is set only under its old name is noted.
-	for _, names := range refs {
-		legacy.NoteNamed(os.LookupEnv, names, o.notes)
 	}
 	people, err := personRefs(*personRefsFlag)
 	if err != nil {
@@ -533,7 +522,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		Backends:       backends,
 		// A client may keep its secrets in this process's environment, under
 		// the names the operator gave its tenant.
-		Env:        legacy.LookupEnv,
+		Env:        os.LookupEnv,
 		SecretRefs: refs,
 		// People's own tool credentials: references from where the
 		// operator allows, values where the workspace keeps them.
@@ -599,7 +588,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 			return fmt.Errorf("agent spec %s: %w", path, err)
 		}
 		if spec.Model == "YOUR_MODEL_ID" {
-			spec.Model = legacy.Getenv("HUMAGEN_AGENT_MODEL")
+			spec.Model = os.Getenv("HUMAGEN_AGENT_MODEL")
 		}
 		if spec.Model == "" {
 			return fmt.Errorf("agent spec %s needs a model or HUMAGEN_AGENT_MODEL", path)

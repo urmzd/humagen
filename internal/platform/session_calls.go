@@ -13,8 +13,8 @@ import (
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 	drun "github.com/urmzd/saige/durable/run"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/session"
 )
 
 type sessionCallKey struct{}
@@ -24,7 +24,7 @@ type admittedSessionCall struct {
 }
 
 // startSessionChild keeps call policy, leases and run accounting on pkg/call.
-// Returning after admission lets orchagent park the caller without a worker.
+// Returning after admission lets Saige park the caller without a worker.
 func (p *Platform) startSessionChild(ctx context.Context, parent runtime.Input, req runtime.SessionCall) (string, error) {
 	runID := parent.Run
 	if runID == "" {

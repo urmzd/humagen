@@ -5,20 +5,15 @@
 #
 #   docker build -t humagen .
 #
-# Then run it with a spec (docs/reference/spec.md) in /etc/warp. Its System document
+# Then run it with a spec (docs/reference/spec.md) in /etc/humagen. Its System document
 # must sign in with OIDC: dev, mock and tailscale listen only on loopback, so
 # they cannot be reached through a published container port. Credentials are
 # references in the spec, read from the environment:
 #
-#   docker run -p 8080:8080 -v warp-data:/var/lib/warp \
-#     -v "$PWD/config:/etc/warp:ro" \
+#   docker run -p 8080:8080 -v humagen-data:/var/lib/humagen \
+#     -v "$PWD/config:/etc/humagen:ro" \
 #     -e HUMAGEN_OIDC_CLIENT_SECRET=... -e HUMAGEN_POSTGRES_URL=... humagen
 #
-# The paths in the image (/var/lib/warp, /etc/warp, /usr/share/warp/web) and
-# the uid keep the names they had before the product was renamed, so volumes
-# and specs written for those paths keep working. See docs/guides/deploy.md and
-# docs/guides/upgrading-from-warp.md.
-
 # At least the go directive in go.mod: the golang image sets GOTOOLCHAIN=local,
 # so it cannot fetch a newer toolchain.
 ARG GO_VERSION=1.27.4
@@ -81,29 +76,26 @@ FROM alpine:3.22
 # has no daemon and no socket.
 RUN apk add --no-cache ca-certificates tzdata docker-cli \
  && addgroup -S -g 10001 humagen \
- && adduser -S -D -H -u 10001 -G humagen -h /var/lib/warp humagen \
- && mkdir -p /var/lib/warp /etc/warp \
- && chown humagen:humagen /var/lib/warp
+ && adduser -S -D -H -u 10001 -G humagen -h /var/lib/humagen humagen \
+ && mkdir -p /var/lib/humagen /etc/humagen \
+ && chown humagen:humagen /var/lib/humagen
 COPY --from=go /out/humagen /usr/local/bin/humagen
-# The command's old name still runs it, with a note, for custom entrypoints
-# and `docker exec ... warp` written before the rename.
-RUN ln -s humagen /usr/local/bin/warp
-COPY --from=web /src/apps/console/dist /usr/share/warp/web
+COPY --from=web /src/apps/console/dist /usr/share/humagen/web
 # Node, with the C++ runtime it links, and the Slack app bundle where the
 # server looks for it (HUMAGEN_SLACK_APP_DIR). The app starts only when a
 # spec turns surfaces.slack on.
 RUN apk add --no-cache libstdc++
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=web /src/apps/slack/dist/main.mjs /usr/share/warp/slack/main.mjs
+COPY --from=web /src/apps/slack/dist/main.mjs /usr/share/humagen/slack/main.mjs
 
 # The workspace (agents' files and, with -storage=disk, published files'
 # bytes) lives under the user cache directory, which is pointed into the
 # volume. A disk store defaults to blobs/ inside the workspace.
-ENV HOME=/var/lib/warp \
-    XDG_CACHE_HOME=/var/lib/warp/cache \
-    HUMAGEN_SLACK_APP_DIR=/usr/share/warp/slack
-VOLUME ["/var/lib/warp"]
-WORKDIR /var/lib/warp
+ENV HOME=/var/lib/humagen \
+    XDG_CACHE_HOME=/var/lib/humagen/cache \
+    HUMAGEN_SLACK_APP_DIR=/usr/share/humagen/slack
+VOLUME ["/var/lib/humagen"]
+WORKDIR /var/lib/humagen
 USER 10001:10001
 EXPOSE 8080
 
@@ -111,6 +103,6 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1
 
 ENTRYPOINT ["/usr/local/bin/humagen"]
-# The spec is mounted at /etc/warp; the listen address and the console are the
+# The spec is mounted at /etc/humagen; the listen address and the console are the
 # image's, as flags, which win over the spec.
-CMD ["serve", "-f", "/etc/warp", "-addr", "0.0.0.0:8080", "-web", "/usr/share/warp/web"]
+CMD ["serve", "-f", "/etc/humagen", "-addr", "0.0.0.0:8080", "-web", "/usr/share/humagen/web"]

@@ -32,7 +32,6 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/credref"
 )
 
@@ -53,13 +52,8 @@ var ErrInvalid = errors.New("spec: invalid")
 type Config struct {
 	System    System     `json:"system"`
 	Platforms []Platform `json:"platforms,omitempty"`
-	// Notes are what the files said under a name from before the rename,
-	// which still works: one line each, for the person at start.
+	// Notes reports configuration fields that are no longer used.
 	Notes []string `json:"-"`
-	// Old reports a file written in the language from before the rename:
-	// api_version warp/v1, or the old surfaces.slack fields. A tool that
-	// writes the file back keeps it so (MarshalOld).
-	Old bool `json:"-"`
 }
 
 // Metadata names a document's subject.
@@ -286,7 +280,6 @@ func Load(paths ...string) (Config, error) {
 		for _, n := range docs.Notes {
 			cfg.Notes = append(cfg.Notes, f+": "+n)
 		}
-		cfg.Old = cfg.Old || docs.Old
 		if docs.hasSystem {
 			if haveSystem {
 				return cfg, fmt.Errorf("%s: %w: a second System document", f, ErrInvalid)
@@ -335,9 +328,6 @@ func Parse(b []byte) (parsed, error) {
 		}
 		switch h.APIVersion {
 		case APIVersion:
-		case legacy.APIVersion:
-			out.Old = true
-			out.Notes = append(out.Notes, fmt.Sprintf("document %d: api_version %s still works; write %s", i, legacy.APIVersion, APIVersion))
 		default:
 			return out, fmt.Errorf("document %d: %w: api_version is %q, want %q", i, ErrInvalid, h.APIVersion, APIVersion)
 		}
@@ -354,7 +344,6 @@ func Parse(b []byte) (parsed, error) {
 			}
 			if len(out.System.Spec.Execution.RetiredBuiltin) > 0 {
 				out.System.Spec.Execution.RetiredBuiltin = nil
-				out.Old = true
 				out.Notes = append(out.Notes, where+": execution.builtin is no longer read: the platform's agents carry their own model chain, and an administrator enables providers in Settings, under Model providers")
 			}
 		case KindPlatform:
@@ -362,14 +351,9 @@ func Parse(b []byte) (parsed, error) {
 			if err := decodeSpec(h.Spec, &p.Spec); err != nil {
 				return out, fmt.Errorf("%s: spec: %w", where, err)
 			}
-			notes, err := p.Spec.Surfaces.Slack.adoptOld()
-			if err != nil {
-				return out, fmt.Errorf("%s: spec: %w", where, err)
-			}
-			notes = append(notes, p.Spec.adoptAutoDefaults()...)
+			notes := p.Spec.adoptAutoDefaults()
 			notes = append(notes, p.Spec.unreadAgentFields()...)
 			for _, n := range notes {
-				out.Old = true
 				out.Notes = append(out.Notes, where+": "+n)
 			}
 			out.Platforms = append(out.Platforms, p)
@@ -390,24 +374,6 @@ func decodeSpec(raw json.RawMessage, v any) error {
 // Marshal writes a config as YAML documents, System first, in the order the
 // fields are declared, so a file humagen writes reads like one a person wrote.
 func Marshal(cfg Config) ([]byte, error) { return marshal(cfg, APIVersion) }
-
-// MarshalOld is Marshal in the language as it was before the rename, with
-// the old api_version and the old surfaces.slack field names, which this
-// package still reads. setup writes a spec it found under its old name
-// this way, so the release before the rename can still read it.
-func MarshalOld(cfg Config) ([]byte, error) {
-	out := cfg
-	out.Platforms = make([]Platform, len(cfg.Platforms))
-	for i, p := range cfg.Platforms {
-		if s := p.Spec.Surfaces.Slack; s != nil {
-			old := *s
-			old.OldClient, old.OldToken, old.HumagenClient, old.HumagenToken = s.HumagenClient, s.HumagenToken, nil, nil
-			p.Spec.Surfaces.Slack = &old
-		}
-		out.Platforms[i] = p
-	}
-	return marshal(out, legacy.APIVersion)
-}
 
 func marshal(cfg Config, version string) ([]byte, error) {
 	var buf bytes.Buffer

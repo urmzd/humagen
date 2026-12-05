@@ -8,7 +8,7 @@ import (
 	"github.com/urmzd/humagen/pkg/state/statetest"
 )
 
-// A row an older release wrote to warp_state is read.
+// A row an older release wrote to humagen_state is read.
 func TestPostgresReadsWhatAnOlderReleaseWrote(t *testing.T) {
 	pool := statetest.Pool(t)
 	ctx := context.Background()
@@ -16,7 +16,7 @@ func TestPostgresReadsWhatAnOlderReleaseWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO warp_state (namespace, tenant, key, value) VALUES ('clients', 'acme', 'docs', '{"id":"docs"}')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO humagen_state (namespace, tenant, key, value) VALUES ('clients', 'acme', 'docs', '{"id":"docs"}')`); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := st.Get(ctx, "clients", "acme", "docs"); err != nil || string(v) != `{"id":"docs"}` {
@@ -29,14 +29,14 @@ func TestPostgresReadsWhatAnOlderReleaseWrote(t *testing.T) {
 func TestPostgresVersionsRowsFromBeforeVersions(t *testing.T) {
 	pool := statetest.Pool(t)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `CREATE TABLE warp_state (
+	if _, err := pool.Exec(ctx, `CREATE TABLE humagen_state (
 		namespace  text        COLLATE "C" NOT NULL,
 		tenant     text        COLLATE "C" NOT NULL,
 		key        text        COLLATE "C" NOT NULL,
 		value      bytea       NOT NULL,
 		updated_at timestamptz NOT NULL DEFAULT now(),
 		PRIMARY KEY (namespace, tenant, key));
-		INSERT INTO warp_state (namespace, tenant, key, value) VALUES ('ns', 't', 'k', 'old')`); err != nil {
+		INSERT INTO humagen_state (namespace, tenant, key, value) VALUES ('ns', 't', 'k', 'old')`); err != nil {
 		t.Fatal(err)
 	}
 	st, err := state.OpenPostgres(ctx, pool)

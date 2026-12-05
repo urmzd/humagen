@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/urmzd/saige/flow/isolation"
+	"github.com/urmzd/saige/orchestration/isolation"
 )
 
 var limits = Limits{Files: 8, Bytes: 1 << 10}

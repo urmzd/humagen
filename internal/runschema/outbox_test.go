@@ -10,8 +10,8 @@ import (
 	"github.com/urmzd/humagen/internal/runschema"
 	"github.com/urmzd/saige/durable/adapters/postgres/pgledger"
 	"github.com/urmzd/saige/durable/run"
-	"github.com/urmzd/saige/flow/bus"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/bus"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // newOutbox opens the run schema and the bus on one schema of the test's own.
@@ -32,7 +32,7 @@ func newOutbox(t *testing.T) (*runschema.Outbox, *pgledger.Ledger, *pgxpool.Pool
 
 func accepted(runID string) event.Envelope {
 	return event.Envelope{
-		ID: runID + "#1", Source: "fiber://run/" + runID, Type: event.TypeAccepted,
+		ID: runID + "#1", Source: "orchestration://run/" + runID, Type: event.TypeAccepted,
 		Channel: "slack://T01/C02", Tenant: "acme", Run: runID, Seq: 1, Agent: "docs-bot",
 		Data: event.Accepted{},
 	}
@@ -63,7 +63,7 @@ func TestOutboxCommitsTheRunWithItsEvent(t *testing.T) {
 	if _, err := lgr.GetRun(t.Context(), "run_1"); err != nil {
 		t.Fatalf("the ledger does not hold the run: %v", err)
 	}
-	if n := countRows(t, pool, `SELECT count(*) FROM fiber_events WHERE run = 'run_1'`); n != 1 {
+	if n := countRows(t, pool, `SELECT count(*) FROM orchestration_events WHERE run = 'run_1'`); n != 1 {
 		t.Fatalf("accepted events = %d, want 1", n)
 	}
 }
@@ -78,7 +78,7 @@ func TestOutboxRollsTheEventBackWhenTheRunIsRefused(t *testing.T) {
 	if err := o.Accept(t.Context(), accepted("run_1"), pending("run_1")); err == nil {
 		t.Fatal("Accept succeeded with a ledger that refuses every run")
 	}
-	if n := countRows(t, pool, `SELECT count(*) FROM fiber_events`); n != 0 {
+	if n := countRows(t, pool, `SELECT count(*) FROM orchestration_events`); n != 0 {
 		t.Fatalf("the event outlived the refused run: %d rows", n)
 	}
 	if _, err := lgr.GetRun(context.Background(), "run_1"); err == nil {

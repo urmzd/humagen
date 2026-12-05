@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 var (
@@ -17,7 +17,7 @@ var (
 
 func root(t *testing.T) event.Envelope {
 	t.Helper()
-	src, err := address.Parse("github://urmzd/fiber/issues/42")
+	src, err := address.Parse("github://urmzd/orchestration/issues/42")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,7 +30,7 @@ import (
 // MetaDeliver is the schedule meta key that says where the answers of a
 // schedule's runs go. Only the server writes it, and only the cron trigger
 // and a person's run now carry it into a run.
-const MetaDeliver = "warp.deliver"
+const MetaDeliver = "humagen.deliver"
 
 // metaCreatedBy is the schedule meta key naming who created it.
 const metaCreatedBy = "created_by"

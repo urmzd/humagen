@@ -22,7 +22,7 @@ func TestTheRulesLabelARunFailureByItsError(t *testing.T) {
 		{"tool github_read_file failed: not found", "tool"},
 		{"boom", "boom"},
 		// Digits inside an id are not a status code.
-		{"durable: fiber.turn r-4021a9: the model stopped", "the model stopped"},
+		{"durable: orchestration.turn r-4021a9: the model stopped", "the model stopped"},
 	}
 	for _, c := range cases {
 		a := Alert{ID: "al-1", Kind: RunFailed, Severity: Warning, Agent: "lead", Title: "lead failed", At: t0}

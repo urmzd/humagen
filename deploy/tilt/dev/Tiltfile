@@ -30,7 +30,7 @@ _HERE = os.path.dirname(__file__)
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_HERE)))
 
 # What rebuilds the binary when it is built from this checkout.
-_HUMAGEN_GO = ['cmd', 'internal', 'pkg', 'fiber', 'humagen.go', 'go.mod', 'go.sum', 'api', 'CHANGELOG.md', 'deploy/chart.go', 'deploy/helm/humagen']
+_HUMAGEN_GO = ['cmd', 'internal', 'pkg', 'orchestration', 'humagen.go', 'go.mod', 'go.sum', 'api', 'CHANGELOG.md', 'deploy/chart.go', 'deploy/helm/humagen']
 
 def _abs(base, p):
     if p.startswith('/'):
@@ -228,7 +228,7 @@ def humagen_dev(
         '-workspace', os.path.join(data, 'workspace'),
         # Each run's tools in a container of its own, on runc: the runtime
         # Docker has on a developer's machine (make dev does the same).
-        # playscape refuses runc, which shares the host's kernel, unless it
+        # sandbox refuses runc, which shares the host's kernel, unless it
         # is named as a development runtime.
         '-sandbox-runtime', 'runc',
         '-sandbox-insecure-development-runtime',

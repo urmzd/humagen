@@ -1,4 +1,4 @@
-// Package slack composes fiber's Slack transport with humagen's session
+// Package slack composes orchestration's Slack transport with humagen's session
 // lifecycle and command-discovery policy. Wire APIs and signed decoding stay upstream.
 package slack
 
@@ -16,13 +16,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/connector"
-	"github.com/urmzd/saige/flow/connectors"
-	"github.com/urmzd/saige/flow/connectors/mention"
-	transport "github.com/urmzd/saige/flow/connectors/slack"
-	"github.com/urmzd/saige/flow/deliverystate"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/connector"
+	"github.com/urmzd/saige/orchestration/connectors"
+	"github.com/urmzd/saige/orchestration/connectors/mention"
+	transport "github.com/urmzd/saige/orchestration/connectors/slack"
+	"github.com/urmzd/saige/orchestration/deliverystate"
+	"github.com/urmzd/saige/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/trigger"

@@ -15,7 +15,7 @@ pending message again. The platform calls `Flush` for every client once a
 second, on every replica.
 
 So a write the surface refuses for good was sent again every second for as
-long as its row was pending. The row is in the database (`fiber_sink_state`,
+long as its row was pending. The row is in the database (`orchestration_sink_state`,
 `pending = true`), so a restart continued it. A message that was never created
 has no handle, and the connector creates a message without a handle on every
 event, so each event of the run tried the same create too, four times each
@@ -107,7 +107,7 @@ from those fields, so the connector's own errors carry them and nothing more.
 ## What the runtime should do
 
 The guard exists because the connector's delivery engine
-(`saige/flow/connectors/internal/sink`) has one policy for every error:
+(`saige/orchestration/connectors/internal/sink`) has one policy for every error:
 stay pending, retry on the next event and the next flush. These are the
 changes that belong there, in saige. Each one retires a part of the guard.
 

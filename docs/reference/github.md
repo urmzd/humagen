@@ -500,7 +500,7 @@ id.
 A review is a tool call, `submit_review`; it is never read from an answer.
 Runs stored before the tool answered with a review in their text, in
 `humagen.review.v2` or the two formats before it (`humagen.github.review.v1`,
-and `warp.github.review.v1` from before the rename). Those answers stay
+and `humagen.github.review.v1` from before the rename). Those answers stay
 readable through one read-only path in `internal/legacy`
 (`legacy.ReviewAnswer`, pinned by `TestStoredReviewAnswersStayReadable`): the
 console still draws them as a review card, saves them as their JSON and takes
@@ -780,7 +780,7 @@ to the client for the agent, review nothing, and refuse cross-surface reads.
 
 Set `HUMAGEN_GITHUB_CHECKS=true` with a GitHub App token that has Checks write
 permission ([GitHub check-run API](https://docs.github.com/en/rest/checks/runs)).
-Each PR run gets a `fiber/<agent>` check on its pinned head SHA.
+Each PR run gets a `orchestration/<agent>` check on its pinned head SHA.
 The check shows queued/running state, tools and the final review. Failed runs or
 review errors yield failure; invalid structured reports require action. Other
 completed turns are neutral: completion alone does not prove tests passed.

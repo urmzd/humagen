@@ -15,7 +15,7 @@ import (
 	"github.com/urmzd/humagen/pkg/accounts"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/state"
-	ghtransport "github.com/urmzd/saige/flow/connectors/github"
+	ghtransport "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 // Telling an asker how to link.

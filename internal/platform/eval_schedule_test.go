@@ -8,9 +8,9 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/evals"
 	"github.com/urmzd/saige/agent/agenttest"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/turn"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/turn"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 func TestScheduledRecordedCasesRunOnceWithinTheirInterval(t *testing.T) {

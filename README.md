@@ -63,8 +63,6 @@ go mod download
 pnpm install
 ```
 
-Humagen was called warp. Old settings, config files and specs still work, with a note at start. See [docs/guides/upgrading-from-warp.md](docs/guides/upgrading-from-warp.md).
-
 ## Quick Start
 
 From a checkout (with the binary from `install.sh`, `humagen start` is all of it):
@@ -136,7 +134,7 @@ Run the same config on your own infrastructure with compose, Helm or Flux. Point
 
 ## How it works
 
-One repository holds the platform. [saige](https://github.com/urmzd/saige) is its dependency: saige's `flow` is the transport (formerly fiber), `durable` keeps runs durable (formerly anchor) and `sandbox` confines them (formerly playscape).
+One repository holds the platform. [saige](https://github.com/urmzd/saige) is its dependency: Saige provides `orchestration` for events and connectors, `durable` for replay, and `sandbox` confines them (formerly sandbox).
 
 | Concept | What it is |
 |---------|------------|
@@ -145,7 +143,7 @@ One repository holds the platform. [saige](https://github.com/urmzd/saige) is it
 | **Definition** | An agent is a saige definition, stored per workspace and versioned. A run pins its name, version and digest, and fails rather than replay a prompt that moved |
 | **Runtime** | One turn of a run. The default wraps saige's agent loop inside a saige sandbox; `humagen.WithRuntime` plugs in another. saige's `durable` keeps runs durable |
 
-A message in the console, Slack or GitHub is an event, the agent's answer streams back as `run.*` events on the same channel, and each surface renders them. See [architecture](docs/architecture/overview.md) and [flow's event design](https://github.com/urmzd/saige/blob/main/docs/architecture/flow-events.md).
+A message in the console, Slack or GitHub is an event, the agent's answer streams back as `run.*` events on the same channel, and each surface renders them. See [architecture](docs/architecture/overview.md) and [flow's event design](https://github.com/urmzd/saige/blob/main/docs/architecture/orchestration-events.md).
 
 ## Configuration
 
@@ -252,7 +250,7 @@ The guide's logo, fonts and colors live in `docs/brand/`, copied from the shared
 - [Architecture and status](docs/architecture/overview.md)
 - [API contract and events](docs/reference/api.md)
 - [The spec](docs/reference/spec.md)
-- [saige flow: events, channels, definitions and the Runtime](https://github.com/urmzd/saige/blob/main/docs/architecture/flow-events.md)
+- [saige flow: events, channels, definitions and the Runtime](https://github.com/urmzd/saige/blob/main/docs/architecture/orchestration-events.md)
 - [Projects](docs/architecture/projects.md)
 - [Agent calls](docs/architecture/agent-calls.md)
 - [Authorization](docs/reference/authorization.md)

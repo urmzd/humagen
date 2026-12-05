@@ -14,7 +14,7 @@ import (
 	"github.com/urmzd/saige/sandbox/isolate/docker"
 
 	"github.com/urmzd/humagen/pkg/credref"
-	"github.com/urmzd/saige/flow/isolation"
+	"github.com/urmzd/saige/orchestration/isolation"
 )
 
 func openSandboxWith(t *testing.T, l loaded, runtimeDefault string, args ...string) (isolation.Sandbox, error) {
@@ -140,7 +140,7 @@ func TestTheSpecsSandboxBecomesFlags(t *testing.T) {
 	}
 }
 
-// A remote daemon is named at start, and one playscape refuses (plain TCP)
+// A remote daemon is named at start, and one sandbox refuses (plain TCP)
 // fails every lease rather than falling back to the local daemon.
 func TestARemoteDockerSandbox(t *testing.T) {
 	bin := t.TempDir()

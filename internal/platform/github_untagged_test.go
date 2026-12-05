@@ -16,11 +16,11 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/connector"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/signature"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/connector"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/signature"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -29,7 +29,7 @@ import (
 )
 
 // raiser is a GitHub connector of the test's own: it raises the tags it is
-// handed, as fiber's GitHub connector raises a comment, and keeps what it is
+// handed, as orchestration's GitHub connector raises a comment, and keeps what it is
 // given to deliver.
 type raiser struct {
 	surfaceFake
@@ -75,7 +75,7 @@ func runIDOf(tag event.Envelope) string { return runtime.RunID(tenant, tag.ID) }
 // issue is the issue the comments in these tests are on.
 var issue = address.MustParse("github://acme/handbook/issues/7")
 
-// fromGitHub is a comment on the issue as fiber's GitHub connector raises
+// fromGitHub is a comment on the issue as orchestration's GitHub connector raises
 // it: for an agent it names, or, addressed to the app and naming none, for
 // the name humagen's connectors are given for a message that names no agent.
 // It says things about its tenant and where it is filed that stamp writes
@@ -244,7 +244,7 @@ func TestAnUntaggedGitHubCommentNobodyMayAnswerStartsNothing(t *testing.T) {
 	}
 }
 
-// Through fiber's own GitHub connector: a signed comment that mentions the
+// Through orchestration's own GitHub connector: a signed comment that mentions the
 // app's login and names no agent is the client's default's, answered on the
 // issue, and one that mentions neither the app nor an agent starts nothing.
 func TestASignedCommentToTheAppIsAnsweredByTheClientsDefault(t *testing.T) {

@@ -33,7 +33,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/urmzd/saige/flow/isolation"
+	"github.com/urmzd/saige/orchestration/isolation"
 )
 
 // ErrFiles is a set of files that was not written.

@@ -2,6 +2,7 @@ package rooms
 
 import (
 	"errors"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -9,7 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/state/statetest"
 )
 
@@ -137,7 +137,7 @@ func TestTheLimitsHoldAcrossProcesses(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT current_schema()`).Scan(&schema); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := pgxpool.ParseConfig(legacy.Getenv(statetest.URLEnv))
+	cfg, err := pgxpool.ParseConfig(os.Getenv(statetest.URLEnv))
 	if err != nil {
 		t.Fatal(err)
 	}

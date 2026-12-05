@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 func TestText(t *testing.T) {
@@ -92,7 +92,7 @@ func TestPolicyOf(t *testing.T) {
 }
 
 // TestSeam holds the rest of the module to this package: only here and in
-// pkg/call may code import fiber's agent registry or definitions, decode an
+// pkg/call may code import orchestration's agent registry or definitions, decode an
 // event body, or name a connector's meta key.
 func TestSeam(t *testing.T) {
 	root, err := filepath.Abs("../..")
@@ -104,15 +104,15 @@ func TestSeam(t *testing.T) {
 		t.Fatalf("git ls-files: %v", err)
 	}
 	banned := map[string]bool{
-		"github.com/urmzd/saige/flow/definition":   true,
-		"github.com/urmzd/saige/flow/event/legacy": true,
+		"github.com/urmzd/saige/orchestration/definition":   true,
+		"github.com/urmzd/saige/orchestration/event/legacy": true,
 	}
 	// Who else may import them: the store of definitions, the one home of
 	// names from before the union, and the MCP grants, which read a grant's
 	// name ("mcp:<provider>[:write]") with the parser that compiled it.
 	allowed := map[string][]string{
-		"github.com/urmzd/saige/flow/definition":   {"pkg/agents/", "internal/legacy/", "internal/mcptools/"},
-		"github.com/urmzd/saige/flow/event/legacy": {"internal/legacy/"},
+		"github.com/urmzd/saige/orchestration/definition":   {"pkg/agents/", "internal/legacy/", "internal/mcptools/"},
+		"github.com/urmzd/saige/orchestration/event/legacy": {"internal/legacy/"},
 	}
 	keys := map[string]bool{}
 	for _, k := range []string{MetaSlackEvent, MetaSlackChannel, MetaSlackCommand, MetaGitHubEvent, MetaGitHubOwner, MetaGitHubRepo, MetaGitHubLabels, MetaGitHubAuthor, MetaGitHubHeadSHA, MetaCronSchedule, MetaCronExpression} {
@@ -120,7 +120,7 @@ func TestSeam(t *testing.T) {
 	}
 	var bad []string
 	for _, p := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
-		if p == "" || strings.HasSuffix(p, "_test.go") || strings.HasPrefix(p, "internal/wire/") || strings.HasPrefix(p, "pkg/call/") || strings.HasPrefix(p, "fiber/") {
+		if p == "" || strings.HasSuffix(p, "_test.go") || strings.HasPrefix(p, "internal/wire/") || strings.HasPrefix(p, "pkg/call/") || strings.HasPrefix(p, "orchestration/") {
 			continue
 		}
 		fset := token.NewFileSet()
@@ -134,7 +134,7 @@ func TestSeam(t *testing.T) {
 			if banned[path] && !slices.ContainsFunc(allowed[path], func(dir string) bool { return strings.HasPrefix(p, dir) }) {
 				bad = append(bad, fset.Position(im.Pos()).String()+": imports "+path)
 			}
-			if path == "github.com/urmzd/saige/flow/event" {
+			if path == "github.com/urmzd/saige/orchestration/event" {
 				payloadName = "event"
 				if im.Name != nil {
 					payloadName = im.Name.Name
@@ -158,6 +158,6 @@ func TestSeam(t *testing.T) {
 		})
 	}
 	if len(bad) > 0 {
-		t.Errorf("fiber's run model is read outside internal/wire:\n%s", strings.Join(bad, "\n"))
+		t.Errorf("orchestration's run model is read outside internal/wire:\n%s", strings.Join(bad, "\n"))
 	}
 }

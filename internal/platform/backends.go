@@ -4,17 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/urmzd/humagen/internal/runschema"
 	"github.com/urmzd/saige/durable/ledger"
 	dqueue "github.com/urmzd/saige/durable/queue"
-	"github.com/urmzd/saige/flow/bus"
-	"github.com/urmzd/saige/flow/deliverystate"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/bus"
+	"github.com/urmzd/saige/orchestration/deliverystate"
+	"github.com/urmzd/saige/orchestration/runtime"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/internal/wire/sessionstate"
 	"github.com/urmzd/humagen/pkg/accounts"
@@ -97,7 +95,7 @@ type Backends struct {
 	// or neither.
 	Ledger Ledger
 	Queue  dqueue.Queue
-	// Bus is fiber's Postgres bus on the same database: events in a table,
+	// Bus is orchestration's Postgres bus on the same database: events in a table,
 	// readers woken by LISTEN/NOTIFY. Nil means none was opened; the bus is
 	// then whatever Config.Bus says.
 	Bus bus.Bus
@@ -118,7 +116,7 @@ type Backends struct {
 	// (pkg/rooms) on the same database. Nil keeps them in this process.
 	RoomCounters *rooms.PostgresCounters
 	// Notices carries the inbox's and the threads' change notices to every
-	// process on the database (fiber's bus.Notices, Postgres NOTIFY), so a
+	// process on the database (orchestration's bus.Notices, Postgres NOTIFY), so a
 	// watcher on one replica hears a change made on another. Nil keeps
 	// them in this process.
 	Notices notice.Relay
@@ -126,14 +124,14 @@ type Backends struct {
 
 // OpenPostgres puts every backend on one Postgres database: humagen's state
 // (pkg/state), agent definitions (pkg/agents, on Backends.Shared), anchor's run ledger and queue
-// (fiber's pkg/durable), fiber's Postgres event bus, and the usage ledger's
+// (orchestration's pkg/durable), orchestration's Postgres event bus, and the usage ledger's
 // shared counts (usage.Counters). Each migrates its own tables, idempotently. The
 // caller owns the pool and closes it after calling release.
 //
 // Any number of processes may open one database: every store reads and
 // writes it per request, and pkg/state takes no lock.
 //
-// providers are model provider names beyond fiber's built-ins that agent
+// providers are model provider names beyond orchestration's built-ins that agent
 // specs may name, such as the extension providers a program registers.
 func OpenPostgres(ctx context.Context, pool *pgxpool.Pool, providerNames ...string) (b Backends, release func() error, err error) {
 	st, err := state.OpenPostgres(ctx, pool)
@@ -152,14 +150,6 @@ func OpenPostgres(ctx context.Context, pool *pgxpool.Pool, providerNames ...stri
 	names := append(providers(), providerNames...)
 	defs, err := wire.OpenAgentsAccepting(shared, acceptProviderName, names...)
 	if err != nil {
-		return Backends{}, nil, err
-	}
-	// Agents fiber's registry kept move into the store once. A platform
-	// agent that cannot be moved fails the start.
-	if _, err := legacy.ConvertAgents(ctx, shared, defs.Source(), legacy.PostgresOldAgents{Pool: pool}, legacy.ConvertOptions{
-		Builtin: func(name string) bool { return IsBuiltin(name) || legacy.IsBuiltinAgent(name) },
-		Logf:    func(format string, args ...any) { slog.Warn(fmt.Sprintf(format, args...)) },
-	}); err != nil {
 		return Backends{}, nil, err
 	}
 	l, q, err := runschema.Open(ctx, pool)

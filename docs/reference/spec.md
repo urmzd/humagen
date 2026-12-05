@@ -32,8 +32,7 @@ Four rules hold for every field:
    `{ref: env:NAME}`, `{ref: keychain:SERVICE/ACCOUNT}` or
    `{ref: op://VAULT/ITEM/FIELD}`, read when it is used and never stored. A bare
    string where a secret belongs is refused. `env:HUMAGEN_X` reads `HUMAGEN_X`,
-   else the old name `WARP_X`, and `env:WARP_X` (the old prefix) reads the same
-   variable ([upgrading-from-warp.md](../guides/upgrading-from-warp.md#settings)).
+   using the name in the reference.
    A referenced value loses its leading and trailing whitespace, whichever
    scheme read it, and so does a tenant's `env:` secret, so a secret stored
    with a trailing newline (`op read` without `-n`) still works.
@@ -388,7 +387,7 @@ Flags override the block: `-sandbox`, `-sandbox-runtime`,
 `-sandbox-image-registries`, `-sandbox-connectors-image`,
 `-sandbox-work-root`, `-sandbox-host` and `-sandbox-tls-dir`. A binary can register
 another kind with `humagen.WithKind(humagen.Sandbox, name, factory)`, whose
-factory returns an `isolation.Leaser` (`saige/flow/isolation`).
+factory returns an `isolation.Leaser` (`saige/orchestration/isolation`).
 
 ### Egress
 
@@ -396,7 +395,7 @@ factory returns an `isolation.Leaser` (`saige/flow/isolation`).
 `none`: an instance has a loopback interface and nothing else, so a tool that
 calls an API cannot reach it.
 
-`gate` runs playscape's egress gate in the server: an HTTP forward proxy that
+`gate` runs sandbox's egress gate in the server: an HTTP forward proxy that
 is every instance's only way out. Each run's instance is granted the hosts its
 `ceilings.egress` allows ([Run settings](#run-settings)), default deny, and
 every command in it, the shell and stdio MCP servers alike, gets `HTTP_PROXY`
@@ -419,7 +418,7 @@ denied request is a failed record.
 | `unisolated` | Nothing runs in an instance, so the gate is not started and the server says so |
 
 Credential injection, where the sandbox holds a placeholder and the gate
-swaps in the real value for an allowed host, is playscape's and not wired
+swaps in the real value for an allowed host, is sandbox's and not wired
 here yet.
 
 ### Web search and fetch
@@ -1547,7 +1546,7 @@ client of its API, restarting it when it exits. It needs Node.js on `PATH` and
 `apps/slack` with its dependencies installed (`pnpm install`), found under the
 working directory, beside the binary, or at `HUMAGEN_SLACK_APP_DIR`. The Humagen image
 carries both: Node.js, and the app with its dependencies at
-`/usr/share/warp/slack`, which the image's `HUMAGEN_SLACK_APP_DIR` names. Where
+`/usr/share/humagen/slack`, which the image's `HUMAGEN_SLACK_APP_DIR` names. Where
 either is missing, the surface is logged as off and the server runs without it.
 
 The app is given its tokens, its workspace and Humagen's address, plus `PATH`,
@@ -2111,71 +2110,15 @@ from `github.com/urmzd/humagen/pkg/toolprovider`, `secret.Resolver` from
 fails when an option names a type under `internal/`.
 
 `humagen.WithRuntime(rt)` runs every turn on your own `turn.Runtime`
-(`github.com/urmzd/saige/flow/turn`) in place of the native saige
+(`github.com/urmzd/saige/orchestration/turn`) in place of the native saige
 turn. It is handed the pinned definition and the triggering event and streams
 back catalog event bodies. It runs inside the same sandbox and on
 the same durable runs; it brings its own models and tools, so the spec's
 `models` and `WithModelProvider` do not reach it.
 
-### Since fiber moved into orchagent
+### Saige packages
 
-fiber, anchor and playscape now live in one module,
-`github.com/urmzd/orchagent`, as `flow`, `durable` and `sandbox`. A program
-built on the `humagen` package imports fiber from
-`github.com/urmzd/orchagent/flow/...` (`fiber/pkg/durable` is now
-`flow/runschema`), anchor from `github.com/urmzd/orchagent/durable/...` and
-playscape from `github.com/urmzd/orchagent/sandbox/...`. It drops
-`github.com/urmzd/fiber`, `github.com/urmzd/anchor` and
-`github.com/urmzd/playscape` from its `go.mod`. Their error messages now start
-`flow:`, `durable:` and `sandbox:`; stored names (`fiber_*` tables, `fiber://`
-URIs, `fiber.*` event kinds) are unchanged. This is a breaking change for
-such a program, not for a file:
-
-| Before | Now |
-|--------|-----|
-| `github.com/urmzd/fiber/pkg/agentrt` | `github.com/urmzd/orchagent/flow/turn/native` (`native.ProviderFunc`, `native.Option`) |
-| `envelope.Tag`, `envelope.Event` | one `event.Envelope`, with a typed body per event type |
-| a kind (`delta.text`) and a payload | a type (`run.delta.text.v1`) and its body |
-| `router`, `registry`, `agentspec`, topics | `egress`, `definition` over `pkg/agents`, channels per tenant |
-| a cron schedule's `Meta` and `Routes` | its `Context`; where a run answers is its channel |
-
-Nothing a file says changes, and stored data is read as it was written: a run
-recorded before keeps its trigger, and a schedule keeps its context
-([upgrading-from-warp.md](../guides/upgrading-from-warp.md)). The API sends a run's
-events as the union too: each has a `type` and its `data` inline
-([API contract](api.md#events)).
-
-### Since orchagent moved into saige
-
-orchagent has since been folded into saige. Humagen requires only
-`github.com/urmzd/saige` v0.45.0 and Go 1.27.4 or later, and a program built
-on the `humagen` package drops `github.com/urmzd/orchagent` from its `go.mod`.
-`flow`, `durable` and `sandbox` keep their package paths under saige; a few
-packages moved into Humagen instead, and a few were not carried over. Stored
-and wire names are unchanged: the `fiber_*` tables, the event type names and
-the envelope fields. This is a breaking change for such a program, not for a
-file:
-
-| Before | Now |
-|--------|-----|
-| `github.com/urmzd/orchagent/flow/...` | `github.com/urmzd/saige/flow/...` (`flow/event`, `flow/bus`, `flow/turn/native`, `flow/isolation` and the rest) |
-| `github.com/urmzd/orchagent/durable/...` | `github.com/urmzd/saige/durable/...` |
-| `github.com/urmzd/orchagent/sandbox/...` | `github.com/urmzd/saige/sandbox/...` |
-| `flow/turn/native/saigetypes`, `ragtypes`, `agenttest` | `github.com/urmzd/saige/agent/types`, `rag/types`, `agent/agenttest` |
-| `flow/runschema` | Humagen's `internal/runschema` |
-| `flow/toolprovider` | `github.com/urmzd/humagen/pkg/toolprovider` |
-| `flow/mcptools` | Humagen's `internal/mcptools`; its `Secret` and `Resolver` are `github.com/urmzd/humagen/pkg/secret` |
-| the embedders of `flow/knowledge` | `github.com/urmzd/humagen/pkg/dense` |
-| orchagent's `flow` root package (`flow.New`, `flow.App`) | gone: compose `runtime.New(durable.New(ledger, queue), resolver, bus, ...)` from `saige/flow/runtime`, as `internal/platform/platform.go` does |
-| `flow/dispatch`, the Jira, webhook and author connectors, the knowledge store | not carried into saige, and not used by Humagen |
-| `github.PrepareReview(r, files, false)` | `github.PrepareReview(r, files)`: an `APPROVE` review is refused with `github.ErrNoApproval` |
-| one question per park | `event.Parked.Questions` and `event.Resumed.Answers` for a batch of waiting tool calls |
-
-`scripts/rewrite-orchagent-imports.sh` rewrites the imports that map one to
-one and lists what it left. See
-[upgrading-to-saige.md](../guides/upgrading-to-saige.md) for what changes at
-runtime.
-
+Humagen composes Saige's `orchestration` packages for durable turns, events and connectors. Its execution layers are `saige/durable` and `saige/sandbox`. Use `humagen.WithRuntime` to supply a turn runtime.
 
 ## Managed source records
 

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,8 +22,6 @@ import (
 
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/blob/blobtest"
-
-	"github.com/urmzd/humagen/internal/legacy"
 )
 
 // fakeGCS is the part of the Cloud Storage JSON API the store uses, in
@@ -301,7 +300,7 @@ func TestGCSConfig(t *testing.T) {
 //
 //	HUMAGEN_TEST_GCS_BUCKET=humagen-test go test ./pkg/blob -run TestGCSLive
 func TestGCSLive(t *testing.T) {
-	bucket := legacy.Getenv("HUMAGEN_TEST_GCS_BUCKET")
+	bucket := os.Getenv("HUMAGEN_TEST_GCS_BUCKET")
 	if bucket == "" {
 		t.Skip("HUMAGEN_TEST_GCS_BUCKET is not set")
 	}
@@ -309,7 +308,7 @@ func TestGCSLive(t *testing.T) {
 		var id [6]byte
 		_, _ = rand.Read(id[:])
 		s, err := blob.NewGCS(t.Context(), blob.GCSConfig{
-			Bucket: bucket, Endpoint: legacy.Getenv("HUMAGEN_TEST_GCS_ENDPOINT"), Prefix: "humagen-test/" + hex.EncodeToString(id[:]),
+			Bucket: bucket, Endpoint: os.Getenv("HUMAGEN_TEST_GCS_ENDPOINT"), Prefix: "humagen-test/" + hex.EncodeToString(id[:]),
 		})
 		if err != nil {
 			t.Fatal(err)

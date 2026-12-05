@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	render "github.com/urmzd/saige/flow/connectors/github"
+	render "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 // A structured review renders as a review, with the arrow to its session.

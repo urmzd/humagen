@@ -7,10 +7,10 @@ import (
 
 	"github.com/urmzd/humagen/pkg/runs"
 	durable "github.com/urmzd/saige/durable/run"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/journal"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/journal"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 func TestJournalStatusProjectsOnlyCanonicalLifecycleSlots(t *testing.T) {

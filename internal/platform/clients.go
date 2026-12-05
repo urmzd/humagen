@@ -11,15 +11,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/connectors"
-	ghtransport "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/connectors/mention"
-	slacktransport "github.com/urmzd/saige/flow/connectors/slack"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/signature"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/connectors"
+	ghtransport "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/connectors/mention"
+	slacktransport "github.com/urmzd/saige/orchestration/connectors/slack"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/signature"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/internal/repoguidance"
 	"github.com/urmzd/humagen/internal/wire"
@@ -338,9 +337,7 @@ var errSecretRef = fmt.Errorf("%w: that secret reference cannot be used by this 
 // tenant means it may reference nothing.
 func (p *Platform) envSecret(tenant, ref string) (string, bool) {
 	name, err := clients.EnvRef(ref)
-	// A grant and a reference name one variable whichever prefix, HUMAGEN_
-	// or the old WARP_, each was written with.
-	if err != nil || tenant == "" || p.cfg.Env == nil || !slices.ContainsFunc(p.cfg.SecretRefs[tenant], func(g string) bool { return legacy.SameVar(g, name) }) {
+	if err != nil || tenant == "" || p.cfg.Env == nil || !slices.Contains(p.cfg.SecretRefs[tenant], name) {
 		return "", false
 	}
 	// The same rule as credref's: a value stored with a trailing newline

@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	transport "github.com/urmzd/saige/flow/connectors/github"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 // RenderComment renders a run snapshot as the comment Humagen posts on an
@@ -44,7 +44,7 @@ func RenderComment(v transport.View, session string) string {
 
 // MaxRenderedChars is the most RenderComment writes. The same text is a
 // comment and a check run's summary, and the transport clamps a summary
-// to 1024 bytes under MaxBodyChars (saige's flow/connectors/github
+// to 1024 bytes under MaxBodyChars (saige's orchestration/connectors/github
 // checks.go), which would cut the arrow off; within this, nothing is cut.
 const MaxRenderedChars = MaxBodyChars - 1024
 

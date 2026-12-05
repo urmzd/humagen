@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	ghtransport "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/isolation"
+	ghtransport "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/isolation"
 
 	"github.com/urmzd/humagen/pkg/checkouts"
 	"github.com/urmzd/humagen/pkg/integrations/github"

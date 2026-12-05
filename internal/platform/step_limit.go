@@ -1,7 +1,7 @@
 package platform
 
 import (
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/wire"
 )

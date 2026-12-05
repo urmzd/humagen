@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/platform"
-	"github.com/urmzd/saige/flow/isolation"
-	"github.com/urmzd/saige/flow/isolation/isolationtest"
+	"github.com/urmzd/saige/orchestration/isolation"
+	"github.com/urmzd/saige/orchestration/isolation/isolationtest"
 )
 
 // githubClient is a GitHub client of acme that reads and writes the named

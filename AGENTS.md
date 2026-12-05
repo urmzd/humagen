@@ -4,10 +4,8 @@
 
 A Go module that composes saige into one agent platform and its
 web and Slack presentation in one repository. saige
-(`github.com/urmzd/saige`) is one module holding the agent SDK, `flow` (the
-transport, formerly fiber), `durable` (formerly anchor) and `sandbox` (formerly
-playscape). The design is in
-[docs/architecture/overview.md](docs/architecture/overview.md). Current console design requirements
+(`github.com/urmzd/saige`) supplies the agent SDK, `orchestration`,
+`durable` and `sandbox`. See [docs/architecture/overview.md](docs/architecture/overview.md). Current console design requirements
 and their acceptance criteria are tracked in [docs/reference/design-requirements.md](docs/reference/design-requirements.md). Read it
 before changing presentation or integrations, and update its requirement status
 and evidence when implementing a requirement.
@@ -16,16 +14,16 @@ and evidence when implementing a requirement.
 
 - **Every choice is a file or an interface, never a fork.** A new backend is a kind in a spec slot (`pkg/spec`, `humagen.WithKind`); a new setting is a spec field with a default, documented in docs/reference/spec.md, whose examples are tested.
 
-- **Compose, don't reimplement.** If saige (its agent packages, `flow`,
+- **Compose, don't reimplement.** If saige (its agent packages, `orchestration`,
   `durable`, `sandbox`) owns a concern, use it or change it upstream in that
   repository. The ledger and queue open only through `internal/runschema`, which keeps the
-  stored `fiber_*` table names.
+  stored `orchestration_*` table names.
 - **One way to call an agent.** Subagents, handoffs and delegations all go
   through `pkg/call`. Do not add a second path.
 - **Default deny.** A zero value grants nothing: no calls, no budget, no access.
 - **Fail closed.** A missing or malformed edge on an agent's tag is an error.
 - **Every event type has a renderer and an OpenAPI mapping.** A type is
-  registered once in flow's catalog (`saige/flow/event`) with its body, its
+  registered once in flow's catalog (`saige/orchestration/event`) with its body, its
   renderer and its sensitivity; `TestCatalogComplete` fails without a
   renderer. A `run.*` type also needs its `RunEvent` variant in
   `api/openapi.yaml`, which `TestSpecSchemasHaveTheFieldsTheGoTypesMarshal`
@@ -47,31 +45,25 @@ and evidence when implementing a requirement.
 - **The API has one contract.** A route, a handler's answer or a type's JSON
   fields change together with `api/openapi.yaml`, then `make client`. Never edit
   `packages/client/src/generated`.
-- **Old names live in one place.** The product was called warp, and fiber
-  had an earlier name of its own (docs/guides/renaming.md#fiber, the only doc that
-  spells it). A name from either is read only through `internal/legacy` (Go)
-  or `apps/*/src/legacy.ts`, and a name stored data depends on is kept and
-  pinned by a test. `TestNoNewOldName` fails on any other mention;
-  docs/guides/upgrading-from-warp.md lists both kinds.
 - **Keep the status table honest.** When a piece lands, update
   `docs/architecture/overview.md#status` in the same change.
 
 ## Layout
 
-- `internal/legacy`: every name from before the rename to Humagen that is still read, the names kept for stored data, and the notes printed at start. `pkg/call`: the call primitive. `pkg/runs`: the run index and statistics. `pkg/auth`: principals, roles, OIDC. `pkg/authz`: the policy language. `pkg/auth/mockidp`: the loopback development provider.
+- `internal/legacy`: reads earlier event and review formats. `pkg/call`: the call primitive. `pkg/runs`: the run index and statistics. `pkg/auth`: principals, roles, OIDC. `pkg/authz`: the policy language. `pkg/auth/mockidp`: the loopback development provider.
 - `pkg/journal`: the event log, queries and traces. `pkg/alerts`: rules and alerts. `pkg/knowledge`: sources and search. `pkg/corpora`: corpora, the named bodies of knowledge that hold sources and catalog connectors. `pkg/graph`: the workspace knowledge graph, one slice per corpus. `pkg/catalog`: what exists in connected systems, metadata only, searched hybrid (RFC 0005); `pkg/catalog/bigquery` its first connector kind; `internal/platform/catalog.go` crawls, publishing and the `catalog_search` and `catalog_query` tools.
 - `pkg/checkouts`: checked-out commits of a session's repositories on the server's disk, filled once per commit and copied into each run's instance by `internal/platform/repo_checkout.go`.
 - `pkg/memory`: what an agent carries between conversations, as notes over `pkg/drive`. `pkg/drive`: versioned file trees (manifests on `pkg/state`, content by hash in `pkg/blob`), installed into and diffed from a run's files. `internal/platform/hooks.go`: housekeeping runs. `pkg/skillfiles`: the supporting files of a turn's pinned skills, placed on the host for a model whose program reads files itself (none ships in the binary; a program built on `humagen.Main` may add one) and removed when the turn returns.
 - `pkg/clients`: the Slack apps and GitHub installations a workspace answers through. `pkg/sessionlinks`: the opaque tokens a link posted outside the console carries in place of a session's or an alert's id, opened at `/go/session/<token>` and `/go/alert/<token>`. `pkg/trigger`: `@humagen`, the one word that asks on a surface, and the agent named right after it. `internal/platform/connectors.go`: one surface per scheme, fanning in and out to them.
 - `pkg/evals`: suites and runs, scored by saige. `pkg/signals`: one run's signals, folded from its events and ratings. `pkg/join`: whether each agent takes a message that names none (the dynamic router). `pkg/prefs`: a person's own settings. `pkg/marks`: what a person marked on conversations (archived for them alone, when last read, dismissed tips).
 - `pkg/state`: the record store every Humagen store writes through, in memory or in Postgres, with the `statetest` suite. A store keeps its logic in memory and gains `Open(state.Store)`, or reads and writes per request (`Lookup`, `List`, versioned ops) with the tenant as its shard key (docs/architecture/overview.md#storage); `internal/platform/backends.go` chooses the backends. `pkg/notice`: a store's change notices (`Watch`) to its watchers in every process, relayed by flow's `bus.Notices` on Postgres.
-- saige's `flow`, `durable` and `sandbox`, imported as `github.com/urmzd/saige/...` (not in this repository):
-  - `flow/event`: the envelope, the sealed bodies and the catalog. `flow/bus`: the bus, by channel and type prefix. `flow/egress`: delivery of a run's events to its channel's sink.
-  - `flow/definition`: saige definitions plus a policy, and the pin a run carries. `flow/turn`: the `Runtime` interface, with `turn/native` (saige) and `turn/sandbox` (a sandbox around any Runtime).
-  - `flow/runtime`: durable runs on `durable`; `internal/platform/platform.go` composes it with `runtime.New(durable.New(ledger, queue), resolver, bus, ...)`. `flow/membership`: channel membership. `flow/connectors`: Slack, GitHub and cron adapters.
+- saige's `orchestration`, `durable` and `sandbox`, imported as `github.com/urmzd/saige/...` (not in this repository):
+  - `orchestration/event`: the envelope, the sealed bodies and the catalog. `orchestration/bus`: the bus, by channel and type prefix. `orchestration/egress`: delivery of a run's events to its channel's sink.
+  - `orchestration/definition`: saige definitions plus a policy, and the pin a run carries. `orchestration/turn`: the `Runtime` interface, with `turn/native` (saige) and `turn/sandbox` (a sandbox around any Runtime).
+  - `orchestration/runtime`: durable runs on `durable`; `internal/platform/platform.go` composes it with `runtime.New(durable.New(ledger, queue), resolver, bus, ...)`. `orchestration/membership`: channel membership. `orchestration/connectors`: Slack, GitHub and cron adapters.
   - `durable`: the run ledger, queue, worker and replay. `sandbox`: isolated instances, workspaces, NGAC, the egress gate.
-- `internal/runschema`: the `fiber_*` tables the run ledger and queue are stored in. `pkg/toolprovider`: the record of the MCP servers a tenant may reach and the tools an admin accepted from each, public so a program built on `humagen.Main` can keep it in a store of its own. `pkg/secret`: a resolved credential that prints redacted, and the resolver that reads one. `internal/mcptools`: those accepted tools as callables for a run. `pkg/dense`: the embedders.
-- `pkg/agents`: each tenant's agent definitions on `pkg/state`, a `definition.Source`. `internal/legacy` moves the old registry into it once.
+- `internal/runschema`: the `orchestration_*` tables the run ledger and queue are stored in. `pkg/toolprovider`: the record of the MCP servers a tenant may reach and the tools an admin accepted from each, public so a program built on `humagen.Main` can keep it in a store of its own. `pkg/secret`: a resolved credential that prints redacted, and the resolver that reads one. `internal/mcptools`: those accepted tools as callables for a run. `pkg/dense`: the embedders.
+- `pkg/agents`: each tenant's agent definitions on `pkg/state`, a `definition.Source`.
 - `internal/wire`: the one seam onto flow's run model: a trigger's request and context, connector meta keys, event types and bodies, and agent definitions (`AgentCatalog`). Nothing else touches them; `TestSeam` checks.
 - `pkg/metrics`: what a process counts and times (requests by route pattern, SQL statements by table and store namespace, the connection pool), served in the Prometheus text format on `server.metrics_addr`; it also sets `Server-Timing` on every response, logs a request of one second or longer, and keeps what each console tab reports of itself (`apps/console/src/vitals.ts`, `POST /api/vitals`) (docs/reference/metrics.md). A label is a route pattern or a bounded name, never a path or an id.
 - `internal/platform`: the composition root. `pkg/leader`: the one process per database that runs the singleton loops (`internal/platform/process_role.go`: process roles and leadership). `internal/httpapi`: routes, sessions, event stream.

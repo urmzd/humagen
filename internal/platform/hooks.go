@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/urmzd/humagen/pkg/toolprovider"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/memory"
@@ -34,11 +34,11 @@ import (
 // Both are off until a workspace chooses an agent for them, and neither runs on
 // the offline provider, whose answer is a notice and not a title or a fact.
 const (
-	metaHook = "warp.hook"
-	metaFor  = "warp.for"
+	metaHook = "humagen.hook"
+	metaFor  = "humagen.for"
 	// metaKeepsNotes names the project whose notes the person a turn was
 	// for may change, on the turn and on the memory run after it.
-	metaKeepsNotes = "warp.keeps_notes"
+	metaKeepsNotes = "humagen.keeps_notes"
 	// metaHookTurn is, on a housekeeping run, the turn it is about.
 	metaHookTurn = "_humagen.hook.turn"
 
@@ -484,7 +484,7 @@ func (p *Platform) completionPersonGrant(ctx context.Context, tenant string, too
 		if grant == ToolSourceSearch {
 			return true, nil
 		}
-		// As fiber expands a grant: anything else is not a provider's.
+		// As orchestration expands a grant: anything else is not a provider's.
 		parsed, ok, err := wire.ParseMCPGrant(grant)
 		if !ok || err != nil || !toolprovider.ValidName(parsed.Provider) {
 			continue

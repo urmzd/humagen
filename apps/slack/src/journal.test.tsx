@@ -158,6 +158,6 @@ test("journal: a malformed file is reported and read as empty; the default path 
   assert.match(logs[0] ?? "", /could not be read/);
   assert.equal(
     defaultJournalPath(TEAM, { XDG_STATE_HOME: "/state" }),
-    `/state/warp-slack/streams-${TEAM}.json`,
+    `/state/humagen-slack/streams-${TEAM}.json`,
   );
 });

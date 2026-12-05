@@ -10,10 +10,10 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	flowturn "github.com/urmzd/saige/flow/turn"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	flowturn "github.com/urmzd/saige/orchestration/turn"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 func TestBuilderConnectionStatusAndConsentStayInCurrentOwnersPrivateSession(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
-	flowjournal "github.com/urmzd/saige/flow/journal"
+	"github.com/urmzd/saige/orchestration/event"
+	flowjournal "github.com/urmzd/saige/orchestration/journal"
 
 	"github.com/urmzd/humagen/internal/wire"
 )

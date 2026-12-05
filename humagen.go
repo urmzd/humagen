@@ -18,7 +18,7 @@
 // the file combine; a model or tool provider declared by both is an error
 // rather than an override.
 //
-// It mirrors fiber's fiberapp option for option, and sits at the module root
+// It mirrors orchestration's fiberapp option for option, and sits at the module root
 // because it is the public face of internal/app, which nothing under pkg/ may
 // import. It adds no behaviour of its own.
 package humagen
@@ -28,10 +28,10 @@ import (
 
 	saigetypes "github.com/urmzd/saige/agent/types"
 
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/app"
 	"github.com/urmzd/humagen/internal/platform"
@@ -147,7 +147,7 @@ func WithCredentialResolver(r secret.Resolver) Option {
 // Peer is one client's connector: a trigger, a sink and an actor behind an
 // http.Handler, which also says whether it is taking events in (Ingesting)
 // and delivers what it holds (Flush). The first three are saige's
-// (github.com/urmzd/saige/flow/connector).
+// (github.com/urmzd/saige/orchestration/connector).
 type Peer = platform.Peer
 
 // WithConnector seats a connector the program built itself for one tenant:
@@ -181,7 +181,7 @@ func WithStore(c clients.Store, secrets clients.Secrets) Option {
 }
 
 // WithRuntime runs every turn on rt in place of the native saige turn, inside
-// the same playscape sandbox, on the same durable runs. rt is handed the pinned
+// the same sandbox sandbox, on the same durable runs. rt is handed the pinned
 // definition and the triggering event, and streams back catalog event bodies
 // (turn.Runtime). It brings its own models and tools: WithModelProvider,
 // WithToolSource and the spec's models do not reach it. Nil changes nothing.

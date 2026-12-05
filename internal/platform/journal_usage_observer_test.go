@@ -8,9 +8,9 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/runs"
-	"github.com/urmzd/saige/flow/bus"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/journal"
+	"github.com/urmzd/saige/orchestration/bus"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/journal"
 )
 
 // Use real broker cursors and stop the test when a fixed backlog is handled.

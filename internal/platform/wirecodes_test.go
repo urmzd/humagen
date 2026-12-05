@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/session"
 	"github.com/urmzd/saige/sandbox/controlplane"
 
 	_ "github.com/urmzd/humagen/internal/platform"
@@ -20,9 +20,9 @@ import (
 // control plane hold on an error that was encoded and decoded.
 func TestRuntimeErrorsKeepTheirSentinelAcrossTheWire(t *testing.T) {
 	for name, sentinel := range map[string]error{
-		"flow/runtime":         runtime.ErrNoQuestion,
-		"flow/session":         session.ErrDenied,
-		"sandbox/controlplane": controlplane.ErrFull,
+		"orchestration/runtime": runtime.ErrNoQuestion,
+		"orchestration/session": session.ErrDenied,
+		"sandbox/controlplane":  controlplane.ErrFull,
 	} {
 		raw, err := json.Marshal(saigetypes.EncodeError(fmt.Errorf("a turn failed: %w", sentinel)))
 		if err != nil {

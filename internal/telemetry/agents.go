@@ -7,9 +7,9 @@ import (
 
 	"github.com/urmzd/humagen/pkg/spec"
 	agentotel "github.com/urmzd/saige/agent/otel"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/turn"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/turn"
+	"github.com/urmzd/saige/orchestration/turn/native"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"

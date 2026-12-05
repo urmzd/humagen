@@ -195,9 +195,9 @@ releases the turns they want others to read.
 
 The trigger text that saige journals is the composed turn: `Text:
 p.turnContext(...)` (`threads.go:1705-1707`, `converse.go:587-590`) is what
-`Input.asked` renders (`saige flow/runtime/input.go:60-66`) and `remember`
-stores (`flow/runtime/runtime.go:1318-1333`). The journal is keyed by
-thread and agent (`flow/runtime/session.go:51-56`), so in a shared session
+`Input.asked` renders (`saige orchestration/runtime/input.go:60-66`) and `remember`
+stores (`orchestration/runtime/runtime.go:1318-1333`). The journal is keyed by
+thread and agent (`orchestration/runtime/session.go:51-56`), so in a shared session
 one agent's history holds every asker's personal briefing next to their
 words. This is read from the code. A test must confirm it before anyone
 relies on it.

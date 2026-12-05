@@ -15,11 +15,11 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 
 	"github.com/urmzd/humagen/pkg/integrations/github"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/connector"
-	"github.com/urmzd/saige/flow/connectors/mention"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/signature"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/connector"
+	"github.com/urmzd/saige/orchestration/connectors/mention"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/signature"
 )
 
 const secret = "It's a Secret to Everybody"
@@ -94,7 +94,7 @@ const issueComment = `{
     "state": "open",
     "user": {"login": "urmzd", "type": "User"},
     "labels": [{"name": "bug"}, {"name": "connectors"}],
-    "html_url": "https://github.com/urmzd/fiber/issues/42",
+    "html_url": "https://github.com/urmzd/saige/issues/42",
     "created_at": "2026-07-20T10:00:00Z",
     "updated_at": "2026-07-20T11:00:00Z"
   },
@@ -102,12 +102,12 @@ const issueComment = `{
     "id": 2201234567,
     "body": "can @docs-bot summarize what changed here, and @docs-bot check the retry path too?",
     "user": {"login": "urmzd", "type": "User"},
-    "html_url": "https://github.com/urmzd/fiber/issues/42#issuecomment-2201234567",
+    "html_url": "https://github.com/urmzd/saige/issues/42#issuecomment-2201234567",
     "created_at": "2026-07-20T12:30:00Z"
   },
   "repository": {
-    "name": "fiber",
-    "full_name": "urmzd/fiber",
+    "name": "orchestration",
+    "full_name": "urmzd/orchestration",
     "private": false,
     "owner": {"login": "urmzd", "type": "User"}
   },
@@ -137,7 +137,7 @@ func TestIssueCommentBecomesATagAddressedAtTheIssue(t *testing.T) {
 	if wire.TextOf(tag) != want {
 		t.Errorf("Tag.Text = %q, want %q, the whole comment as written", wire.TextOf(tag), want)
 	}
-	if got, want := wire.SurfaceAddress(tag).String(), "github://urmzd/fiber/issues/42"; got != want {
+	if got, want := wire.SurfaceAddress(tag).String(), "github://urmzd/orchestration/issues/42"; got != want {
 		t.Errorf("Tag.Source = %q, want %q", got, want)
 	}
 	if wire.ActorOf(tag).ID != "urmzd" || wire.ActorOf(tag).Bot {
@@ -150,7 +150,7 @@ func TestIssueCommentBecomesATagAddressedAtTheIssue(t *testing.T) {
 		"github_event":           "issue_comment",
 		"github_action":          "created",
 		"github_owner":           "urmzd",
-		"github_repo":            "fiber",
+		"github_repo":            "orchestration",
 		"github_number":          "42",
 		"github_kind":            "issue",
 		"github_title":           "Retries double-post to Slack",
@@ -174,14 +174,14 @@ func TestACommentOnAPullRequestAddressesPullNotIssues(t *testing.T) {
 	// a pull_request member. The address must say what the agent is looking at.
 	body := strings.Replace(issueComment,
 		`"state": "open",`,
-		`"state": "open", "pull_request": {"url": "https://api.github.com/repos/urmzd/fiber/pulls/42"},`, 1)
+		`"state": "open", "pull_request": {"url": "https://api.github.com/repos/urmzd/orchestration/pulls/42"},`, 1)
 
 	c, tags := start(t, github.Config{Agents: mention.NewNames("docs-bot")})
 	w := httptest.NewRecorder()
 	c.ServeHTTP(w, deliver(t, "issue_comment", "d2", body))
 	tag := receive(t, tags)
 
-	if got, want := wire.SurfaceAddress(tag).String(), "github://urmzd/fiber/pull/42"; got != want {
+	if got, want := wire.SurfaceAddress(tag).String(), "github://urmzd/orchestration/pull/42"; got != want {
 		t.Errorf("Tag.Source = %q, want %q", got, want)
 	}
 	if wire.Meta(tag)["github_kind"] != "pull" {
@@ -202,7 +202,7 @@ const reviewRequested = `{
     "draft": false,
     "user": {"login": "urmzd", "type": "User"},
     "labels": [{"name": "connectors"}],
-    "html_url": "https://github.com/urmzd/fiber/pull/77",
+    "html_url": "https://github.com/urmzd/saige/pull/77",
     "base": {"ref": "main"},
     "head": {"ref": "coalesce-edits", "sha": "deadbeef"},
     "created_at": "2026-07-21T09:00:00Z",
@@ -210,8 +210,8 @@ const reviewRequested = `{
   },
   "requested_reviewer": {"login": "docs-bot[bot]", "type": "Bot"},
   "repository": {
-    "name": "fiber",
-    "full_name": "urmzd/fiber",
+    "name": "orchestration",
+    "full_name": "urmzd/orchestration",
     "owner": {"login": "urmzd", "type": "User"}
   },
   "sender": {"login": "urmzd", "type": "User"}
@@ -234,7 +234,7 @@ func TestAReviewRequestNamesTheAgentWithoutAnyMention(t *testing.T) {
 	if wire.AgentOf(tag) != "docs-bot" {
 		t.Errorf("Tag.Agent = %q, want the requested reviewer's agent", wire.AgentOf(tag))
 	}
-	if got, want := wire.SurfaceAddress(tag).String(), "github://urmzd/fiber/pull/77?head_sha=deadbeef"; got != want {
+	if got, want := wire.SurfaceAddress(tag).String(), "github://urmzd/orchestration/pull/77?head_sha=deadbeef"; got != want {
 		t.Errorf("Tag.Source = %q, want %q", got, want)
 	}
 	// With no message, the pull request is the request.
@@ -300,7 +300,7 @@ func TestDeliveriesThatMustNotRaiseTags(t *testing.T) {
 		{
 			name:  "a push, which names no agent and would run one per commit",
 			event: "push",
-			body:  `{"repository":{"name":"fiber","owner":{"login":"urmzd"}},"sender":{"login":"urmzd","type":"User"}}`,
+			body:  `{"repository":{"name":"orchestration","owner":{"login":"urmzd"}},"sender":{"login":"urmzd","type":"User"}}`,
 		},
 		{
 			name:  "a pull request being closed",
@@ -342,7 +342,7 @@ func TestAnIssueOpenedWithAMentionRaisesATag(t *testing.T) {
 	    "state": "open", "user": {"login": "urmzd", "type": "User"},
 	    "created_at": "2026-07-22T08:00:00Z", "updated_at": "2026-07-22T08:00:00Z"
 	  },
-	  "repository": {"name": "fiber", "full_name": "urmzd/fiber", "owner": {"login": "urmzd", "type": "User"}},
+	  "repository": {"name": "orchestration", "full_name": "urmzd/orchestration", "owner": {"login": "urmzd", "type": "User"}},
 	  "sender": {"login": "urmzd", "type": "User"}
 	}`
 
@@ -357,7 +357,7 @@ func TestAnIssueOpenedWithAMentionRaisesATag(t *testing.T) {
 	if wire.TextOf(tag) != "please triage this\n\nThe sink posts twice on retry." {
 		t.Errorf("Tag.Text = %q", wire.TextOf(tag))
 	}
-	if got, want := wire.SurfaceAddress(tag).String(), "github://urmzd/fiber/issues/9"; got != want {
+	if got, want := wire.SurfaceAddress(tag).String(), "github://urmzd/orchestration/issues/9"; got != want {
 		t.Errorf("Tag.Source = %q, want %q", got, want)
 	}
 }
@@ -400,7 +400,7 @@ func TestThePingGitHubSendsWhenAHookIsCreatedIsAnswered(t *testing.T) {
 
 // ── Sink ────────────────────────────────────────────────────────────
 
-var target = address.MustParse("github://urmzd/fiber/issues/42")
+var target = address.MustParse("github://urmzd/orchestration/issues/42")
 
 func runEvent(seq uint64, kind string, payload string) event.Envelope {
 	return event.Envelope{Seq: seq, Run: "run_1", Agent: "docs-bot", Type: kind, Data: wire.BodyOf(kind, []byte(payload)), Time: time.Unix(1700000100, 0).Add(time.Duration(seq) * time.Second)}
@@ -433,7 +433,7 @@ func TestDeliveringTheSameEventsTwiceKeepsOneEditedComment(t *testing.T) {
 		runEvent(1, event.TypeAccepted, ""),
 		textEvent(2, "The retry path posts twice "),
 		textEvent(3, "because the handle was lost. See [1]."),
-		runEvent(4, event.TypeCitation, `{"label":"[1]","source":{"document_title":"sink.go","source_uri":"https://github.com/urmzd/fiber/blob/main/sink.go"}}`),
+		runEvent(4, event.TypeCitation, `{"label":"[1]","source":{"document_title":"sink.go","source_uri":"https://github.com/urmzd/saige/blob/main/sink.go"}}`),
 		runEvent(5, event.TypeCompleted, ""),
 	}
 	for range 2 {
@@ -449,7 +449,7 @@ func TestDeliveringTheSameEventsTwiceKeepsOneEditedComment(t *testing.T) {
 		t.Fatalf("github holds %d comments, want exactly 1", len(comments))
 	}
 	comment := comments[0]
-	if comment.Ref != (github.Ref{Owner: "urmzd", Repo: "fiber", Number: 42}) {
+	if comment.Ref != (github.Ref{Owner: "urmzd", Repo: "orchestration", Number: 42}) {
 		t.Errorf("comment ref = %+v", comment.Ref)
 	}
 	if got := strings.Count(comment.Body, "The retry path posts twice because the handle was lost."); got != 1 {
@@ -458,7 +458,7 @@ func TestDeliveringTheSameEventsTwiceKeepsOneEditedComment(t *testing.T) {
 	if !strings.HasPrefix(comment.Body, "The retry path posts twice") || strings.Contains(comment.Body, "**docs-bot**") {
 		t.Errorf("a finished answer is not the answer alone:\n%s", comment.Body)
 	}
-	if !strings.Contains(comment.Body, "[1] [sink.go](https://github.com/urmzd/fiber/blob/main/sink.go)") {
+	if !strings.Contains(comment.Body, "[1] [sink.go](https://github.com/urmzd/saige/blob/main/sink.go)") {
 		t.Errorf("citation is not a markdown footnote:\n%s", comment.Body)
 	}
 	if comment.Edits == 0 {
@@ -500,11 +500,11 @@ func TestDeliveryToAnUnservedTargetIsRefused(t *testing.T) {
 	ctx := context.Background()
 
 	tests := []struct{ name, target string }{
-		{name: "another owner", target: "github://someone-else/fiber/issues/1"},
+		{name: "another owner", target: "github://someone-else/orchestration/issues/1"},
 		{name: "another connector", target: "slack://T01/C02"},
-		{name: "no number", target: "github://urmzd/fiber/issues"},
-		{name: "not a number", target: "github://urmzd/fiber/issues/latest"},
-		{name: "an unknown resource kind", target: "github://urmzd/fiber/discussions/4"},
+		{name: "no number", target: "github://urmzd/orchestration/issues"},
+		{name: "not a number", target: "github://urmzd/orchestration/issues/latest"},
+		{name: "an unknown resource kind", target: "github://urmzd/orchestration/discussions/4"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -535,18 +535,18 @@ func TestActionsChangeGitHubAndReportWhatTheyChanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("github_comment: %v", err)
 	}
-	if got := res.Address.String(); !strings.HasPrefix(got, "github://urmzd/fiber/issues/42?comment=") {
+	if got := res.Address.String(); !strings.HasPrefix(got, "github://urmzd/orchestration/issues/42?comment=") {
 		t.Errorf("Result.Address = %q, want the comment it created", got)
 	}
 	if len(fake.Comments()) != 1 || fake.Comments()[0].Body != "looked into it" {
 		t.Errorf("comments = %+v", fake.Comments())
 	}
 
-	pull := address.MustParse("github://urmzd/fiber/pull/77")
+	pull := address.MustParse("github://urmzd/orchestration/pull/77")
 	if _, err := actions["github_request_review"].Invoke(ctx, pull, json.RawMessage(`{"reviewers":["urmzd"],"teams":["platform"]}`)); err != nil {
 		t.Fatalf("github_request_review: %v", err)
 	}
-	if got := fake.Reviewers(github.Ref{Owner: "urmzd", Repo: "fiber", Number: 77}); len(got) != 2 {
+	if got := fake.Reviewers(github.Ref{Owner: "urmzd", Repo: "orchestration", Number: 77}); len(got) != 2 {
 		t.Errorf("reviewers = %v, want the user and the team", got)
 	}
 
@@ -558,7 +558,7 @@ func TestActionsChangeGitHubAndReportWhatTheyChanged(t *testing.T) {
 	if _, err := actions["github_add_labels"].Invoke(ctx, target, json.RawMessage(`{"labels":["bug"]}`)); err != nil {
 		t.Fatalf("github_add_labels again: %v", err)
 	}
-	if got := fake.Labels(github.Ref{Owner: "urmzd", Repo: "fiber", Number: 42}); len(got) != 2 {
+	if got := fake.Labels(github.Ref{Owner: "urmzd", Repo: "orchestration", Number: 42}); len(got) != 2 {
 		t.Errorf("labels = %v, want two", got)
 	}
 }

@@ -10,10 +10,10 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/session"
-	flowturn "github.com/urmzd/saige/flow/turn"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/session"
+	flowturn "github.com/urmzd/saige/orchestration/turn"
 )
 
 // A session in a tree a Slack thread started answers in that Slack thread,

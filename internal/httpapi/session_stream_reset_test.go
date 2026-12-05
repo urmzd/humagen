@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/platform"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // Old clients may retain 200 positions. A reconnect must advance past that

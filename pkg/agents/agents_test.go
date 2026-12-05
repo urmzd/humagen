@@ -9,8 +9,8 @@ import (
 	"github.com/urmzd/humagen/pkg/agents"
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/state/statetest"
-	"github.com/urmzd/saige/flow/definition"
-	"github.com/urmzd/saige/flow/definition/definitiontest"
+	"github.com/urmzd/saige/orchestration/definition"
+	"github.com/urmzd/saige/orchestration/definition/definitiontest"
 )
 
 func TestSource(t *testing.T) {

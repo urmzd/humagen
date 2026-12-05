@@ -21,7 +21,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/state"
 )
 
@@ -214,7 +213,7 @@ func (s *Store) Get(tenant string, names []string) (map[string]Look, error) {
 	}
 	out := map[string]Look{}
 	for _, requested := range names {
-		if l, ok := all.Value[legacy.BuiltinAgentKey(requested)]; ok && !l.IsZero() {
+		if l, ok := all.Value[requested]; ok && !l.IsZero() {
 			out[requested] = l
 		}
 	}
@@ -226,7 +225,6 @@ func (s *Store) Get(tenant string, names []string) (map[string]Look, error) {
 // case, and may not be another agent's handle: others lists the workspace's
 // agents, so a name never reads as someone else's.
 func (s *Store) Set(tenant, name string, look Look, others []string) (Look, error) {
-	name = legacy.BuiltinAgentKey(name)
 	if name == "" || strings.HasPrefix(name, "#") {
 		return Look{}, fmt.Errorf("%w: %q is not an agent's name", ErrInvalid, name)
 	}
@@ -237,7 +235,7 @@ func (s *Store) Set(tenant, name string, look Look, others []string) (Look, erro
 	shown := strings.ToLower(look.DisplayName)
 	if shown != "" {
 		for _, other := range others {
-			if other = legacy.BuiltinAgentKey(other); other != name && strings.ToLower(other) == shown {
+			if other != name && strings.ToLower(other) == shown {
 				return Look{}, fmt.Errorf("%w: %q is another agent's handle", ErrNameTaken, look.DisplayName)
 			}
 		}
@@ -305,7 +303,7 @@ func (s *Store) Marks(tenant string, names []string) (map[string]string, error) 
 	}
 	out := map[string]string{}
 	for _, requested := range names {
-		if tok, ok := all.Value[legacy.BuiltinAgentKey(requested)]; ok {
+		if tok, ok := all.Value[requested]; ok {
 			out[requested] = tok
 		}
 	}
@@ -316,7 +314,6 @@ func (s *Store) Marks(tenant string, names []string) (map[string]string, error) 
 // one it replaces, empty when it had none, so the caller can delete the old
 // picture.
 func (s *Store) SetMark(tenant, name, token string) (string, error) {
-	name = legacy.BuiltinAgentKey(name)
 	if name == "" || strings.HasPrefix(name, "#") || !ValidToken(token) {
 		return "", fmt.Errorf("%w: a mark needs an agent and a token", ErrInvalid)
 	}

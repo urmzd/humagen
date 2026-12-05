@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	transport "github.com/urmzd/saige/flow/connectors/github"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata/golden")

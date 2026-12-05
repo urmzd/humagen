@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/attachment"
-	"github.com/urmzd/saige/flow/attachment/intake"
+	"github.com/urmzd/saige/orchestration/attachment"
+	"github.com/urmzd/saige/orchestration/attachment/intake"
 )
 
 const (

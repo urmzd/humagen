@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	transport "github.com/urmzd/saige/flow/connectors/github"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 // A repository reader is the client's GitHub App acting for one repository

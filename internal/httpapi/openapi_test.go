@@ -35,12 +35,12 @@ import (
 	"github.com/urmzd/humagen/pkg/toolprovider"
 	"github.com/urmzd/saige/agent/agenttest"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/connectors/cron"
-	saigegithub "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	orchsession "github.com/urmzd/saige/flow/session"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/connectors/cron"
+	saigegithub "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	orchsession "github.com/urmzd/saige/orchestration/session"
+	"github.com/urmzd/saige/orchestration/turn/native"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -79,7 +79,7 @@ import (
 	"github.com/urmzd/humagen/pkg/speech"
 	"github.com/urmzd/humagen/pkg/threads"
 	"github.com/urmzd/humagen/pkg/usage"
-	"github.com/urmzd/saige/flow/attachment"
+	"github.com/urmzd/saige/orchestration/attachment"
 )
 
 // The API contract is api/openapi.yaml. These tests are what keep it true:

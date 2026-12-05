@@ -129,14 +129,14 @@ func TestAssignRefusesDuplicateStoredHues(t *testing.T) {
 	}
 }
 
-func TestBuiltinRenameKeepsTheOriginalColor(t *testing.T) {
+func TestBuiltinColorsSurviveRestart(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		st := open(t)
 		before, err := Open(st)
 		if err != nil {
 			t.Fatal(err)
 		}
-		old, err := before.Assign("a", []string{"warp-analyst", "warp-writer", "warp-builder", "helper"})
+		old, err := before.Assign("a", []string{"humagen-analyst", "humagen-writer", "humagen", "helper"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -144,12 +144,12 @@ func TestBuiltinRenameKeepsTheOriginalColor(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// The builder is the entry agent now, humagen, which keeps its color.
+		// Reopening the store preserves the reserved colors.
 		current, err := after.Assign("a", []string{"humagen-analyst", "humagen-writer", "humagen", "helper"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for now, was := range map[string]string{"humagen-analyst": "warp-analyst", "humagen-writer": "warp-writer", "humagen": "warp-builder"} {
+		for now, was := range map[string]string{"humagen-analyst": "humagen-analyst", "humagen-writer": "humagen-writer", "humagen": "humagen"} {
 			if current[now] != old[was] {
 				t.Fatalf("%s changed color", now)
 			}

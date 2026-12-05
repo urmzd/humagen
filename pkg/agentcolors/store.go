@@ -13,7 +13,6 @@ import (
 	"math"
 	"strings"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/state"
 )
 
@@ -51,7 +50,7 @@ func Open(st state.Store) (*Store, error) {
 // Preferred preserves the console's original twelve-hue mapping when available.
 func Preferred(name string) float64 {
 	h := 186
-	for _, c := range legacy.BuiltinAgentKey(name) {
+	for _, c := range name {
 		h = (h*31 + int(c)) % 1000003
 	}
 	return float64(h%12) * 30
@@ -125,7 +124,7 @@ func (s *Store) reservations(ctx context.Context, tenant string) (map[string]flo
 // atomically before returning it and leaves existing assignments unchanged.
 func (s *Store) Assign(tenant string, names []string) (map[string]float64, error) {
 	for _, requested := range names {
-		name := legacy.BuiltinAgentKey(requested)
+		name := requested
 		if name == "" {
 			return nil, fmt.Errorf("agentcolors: empty name")
 		}
@@ -149,7 +148,7 @@ func (s *Store) Assign(tenant string, names []string) (map[string]float64, error
 		var ops []state.Op
 		next := 0
 		for _, requested := range names {
-			name := legacy.BuiltinAgentKey(requested)
+			name := requested
 			if hue, ok := hues[name]; ok {
 				out[requested] = hue
 				continue
@@ -196,7 +195,7 @@ var ErrTaken = errors.New("agentcolors: hue taken")
 // agent held is released for the next agent that needs one. Choosing the
 // hue it holds changes nothing.
 func (s *Store) Choose(tenant, requested string, hue float64) error {
-	name := legacy.BuiltinAgentKey(requested)
+	name := requested
 	if name == "" || strings.HasPrefix(name, "#") {
 		return fmt.Errorf("agentcolors: %q is not an agent's name", requested)
 	}

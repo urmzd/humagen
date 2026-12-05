@@ -12,10 +12,10 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/pkg/integrations/slack"
-	"github.com/urmzd/saige/flow/blob"
-	"github.com/urmzd/saige/flow/connectors"
-	transport "github.com/urmzd/saige/flow/connectors/slack"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/blob"
+	"github.com/urmzd/saige/orchestration/connectors"
+	transport "github.com/urmzd/saige/orchestration/connectors/slack"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // Nothing is raised unless its sender was asked about first: every event

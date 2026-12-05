@@ -52,7 +52,7 @@ type Agents struct {
 }
 
 // ValidAgent reports whether a name can stand for an agent in a project's
-// lists, as a default or as an agent with a home: a fiber agent name in its
+// lists, as a default or as an agent with a home: a orchestration agent name in its
 // canonical form. OpenDefault is no agent, and neither is the runtime's
 // reserved name (wire.Reserved).
 func ValidAgent(name string) bool {
@@ -78,7 +78,7 @@ func (a Agents) listed() Agents {
 	return a
 }
 
-// canonical is the lists as they are kept: names in fiber's canonical form,
+// canonical is the lists as they are kept: names in orchestration's canonical form,
 // each list sorted, and enable never nil. A set allow list stays set, even
 // empty, so validate can refuse it rather than widen it to nil.
 func (a Agents) canonical() Agents {

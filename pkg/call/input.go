@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	saigeeval "github.com/urmzd/saige/eval"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // Bounded inputs keep a helper's independently constructed context finite.
@@ -23,7 +23,7 @@ const (
 
 // MetaInput is written only by the platform on an agent-origin tag. It holds
 // both the original references and the exact resolved messages used on replay.
-const MetaInput = "warp.call_input"
+const MetaInput = "humagen.call_input"
 
 // ResponseFormat is a closed union. A format controls instructions and output
 // validation, never delivery, lifecycle, tools or permissions.

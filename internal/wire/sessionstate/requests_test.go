@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/urmzd/saige/flow/attachment"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/thread"
+	"github.com/urmzd/saige/orchestration/attachment"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/thread"
 
 	"github.com/urmzd/humagen/internal/wire/sessionstate"
 	"github.com/urmzd/humagen/pkg/state"

@@ -12,7 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
+
 	"strings"
 	"sync/atomic"
 	"time"
@@ -24,7 +24,6 @@ import (
 	"github.com/urmzd/humagen/pkg/spec"
 
 	"github.com/urmzd/humagen/internal/httpapi"
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/slackapp"
 	"github.com/urmzd/humagen/internal/slackmanifest"
@@ -289,15 +288,7 @@ func (s *slackApp) env(ctx context.Context, url, publicURL string, lookup func(s
 	} else if s.token != "" {
 		env = append(env, "HUMAGEN_TOKEN="+s.token)
 	}
-	// An app directory from before the rename reads only the old names, so
-	// they are passed too; HUMAGEN_OLD_NAMES_COPIED tells the new app they are
-	// copies the server made, not the operator's, so it notes nothing.
-	for _, kv := range slices.Clone(env) {
-		if rest, ok := strings.CutPrefix(kv, legacy.Prefix); ok {
-			env = append(env, legacy.OldPrefix+rest)
-		}
-	}
-	return append(env, legacy.Prefix+"OLD_NAMES_COPIED=1"), nil
+	return env, nil
 }
 
 // slackLeaseKey names the lease a Slack app's one Socket Mode connection is

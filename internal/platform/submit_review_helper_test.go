@@ -8,8 +8,8 @@ import (
 
 	presentation "github.com/urmzd/humagen/internal/presentation/github"
 	"github.com/urmzd/humagen/pkg/runs"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // submitArgs are report's verdict, summary and findings as a model passes

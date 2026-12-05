@@ -183,9 +183,7 @@ func EnvRef(ref string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("%w: a secret reference is written env:NAME", ErrInvalid)
 	}
-	// The old WARP_ prefix is accepted for good: client records stored
-	// before the rename name variables under it.
-	if !envName.MatchString(name) || legacy.OldName(name) == "" {
+	if !envName.MatchString(name) || !strings.HasPrefix(name, legacy.Prefix) || name == legacy.Prefix {
 		return "", fmt.Errorf("%w: a secret reference names a variable starting with %s", ErrInvalid, EnvPrefix)
 	}
 	return name, nil

@@ -9,8 +9,8 @@ import (
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/usage"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/session"
 )
 
 type missingSessionRecord struct {

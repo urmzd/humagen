@@ -3,7 +3,7 @@ package github
 import (
 	"testing"
 
-	transport "github.com/urmzd/saige/flow/connectors/github"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 func passed(name string) transport.CommitCheck {
@@ -11,7 +11,7 @@ func passed(name string) transport.CommitCheck {
 }
 
 func ownCheck() transport.CommitCheck {
-	return transport.CommitCheck{Kind: transport.CheckKindRun, Name: "fiber/gatekeeper", Status: "in_progress", App: "humagen", ExternalID: "run-1"}
+	return transport.CommitCheck{Kind: transport.CheckKindRun, Name: "orchestration/gatekeeper", Status: "in_progress", App: "humagen", ExternalID: "run-1"}
 }
 
 func cleanReport() ReviewReport {
@@ -91,7 +91,7 @@ func TestReviewEventApprovesOnlyWhenEveryGuardHolds(t *testing.T) {
 		"the app's earlier checks, neutral and failed, beside a success": {facts: func(f *ReviewFacts) {
 			neutral, failed := ownCheck(), ownCheck()
 			neutral.ExternalID, neutral.Status, neutral.Conclusion = "earlier-run", "completed", "neutral"
-			failed.Name, failed.ExternalID, failed.Status, failed.Conclusion = "fiber/other-agent", "older-run", "completed", "failure"
+			failed.Name, failed.ExternalID, failed.Status, failed.Conclusion = "orchestration/other-agent", "older-run", "completed", "failure"
 			f.Checks = []transport.CommitCheck{neutral, failed, passed("test")}
 		}, want: "APPROVE"},
 		"the app's earlier neutral checks alone": {facts: func(f *ReviewFacts) {
@@ -122,7 +122,7 @@ func TestReviewEventApprovesOnlyWhenEveryGuardHolds(t *testing.T) {
 		"every check skipped or neutral": {facts: func(f *ReviewFacts) {
 			f.Checks = []transport.CommitCheck{{Kind: transport.CheckKindRun, Name: "test", Status: "completed", Conclusion: "skipped"}, {Kind: transport.CheckKindRun, Name: "lint", Status: "completed", Conclusion: "neutral"}}
 		}, want: "COMMENT"},
-		"another app's fiber check is CI": {facts: func(f *ReviewFacts) {
+		"another app's orchestration check is CI": {facts: func(f *ReviewFacts) {
 			other := ownCheck()
 			other.App, other.Status, other.Conclusion = "someone-else", "completed", "success"
 			f.Checks = []transport.CommitCheck{other}

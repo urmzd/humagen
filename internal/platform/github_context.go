@@ -12,7 +12,7 @@ import (
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/sessionlinks"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/address"
+	"github.com/urmzd/saige/orchestration/address"
 )
 
 // get_context for a conversation that came from a GitHub issue or pull

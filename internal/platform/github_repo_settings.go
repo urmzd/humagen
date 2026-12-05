@@ -21,8 +21,8 @@ import (
 	"github.com/urmzd/humagen/pkg/prompts"
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/runs"
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // A GitHub client's repositories each follow the client unless the workspace

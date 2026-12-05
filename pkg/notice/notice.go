@@ -3,7 +3,7 @@
 //
 // A Hub keeps this process's watchers, by tenant. Tell reaches them at once
 // and, once Relay runs, every other process's too: the notice is sent through
-// a Relay (fiber's bus.Notices on Postgres) and each process hands what it
+// a Relay (orchestration's bus.Notices on Postgres) and each process hands what it
 // hears to its own watchers. Without a relay, as in memory, a notice stays in
 // the process.
 //
@@ -36,7 +36,7 @@ const (
 )
 
 // Relay carries a notice to every process on one database.
-// fiber's bus.Notices is one.
+// orchestration's bus.Notices is one.
 type Relay interface {
 	// Send carries payload, JSON, for tenant on topic to every process
 	// listening, this one included.

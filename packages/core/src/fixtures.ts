@@ -1955,7 +1955,7 @@ export const multiStepTurn: Turn = {
     step(
       "m1",
       "github_read_context",
-      { address: "https://github.com/urmzd/playscape/pull/21" },
+      { address: "https://github.com/urmzd/sandbox/pull/21" },
       cut(1),
       {
         output: '{"subject":{"number":21,"title":"feat(isolate): drive a remote Docker daemon"}}',
@@ -1979,7 +1979,7 @@ export const multiStepTurn: Turn = {
       { command: "go test ./pkg/isolate/docker/... -run TestRemote -count=1" },
       cut(2),
       {
-        output: "ok  \tgithub.com/urmzd/playscape/pkg/isolate/docker\t2.114s",
+        output: "ok  \tgithub.com/urmzd/sandbox/pkg/isolate/docker\t2.114s",
         durationMs: 2400,
       },
     ),

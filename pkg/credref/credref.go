@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	goruntime "runtime"
@@ -22,8 +23,6 @@ import (
 
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/secret"
-
-	"github.com/urmzd/humagen/internal/legacy"
 )
 
 // Errors. A message never carries a resolved value.
@@ -103,8 +102,7 @@ func Parse(raw string) (Ref, error) {
 // Resolver reads references. The zero value reads the real environment and
 // runs the real tools; tests replace the fields.
 type Resolver struct {
-	// LookupEnv reads a variable. Nil means legacy.LookupEnv: a name under
-	// HUMAGEN_ or the old WARP_ reads either, the new one winning.
+	// LookupEnv reads a variable. Nil uses the process environment.
 	LookupEnv func(string) (string, bool)
 	// Run runs a command and returns its standard output. Nil runs it.
 	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
@@ -127,11 +125,9 @@ func (r Resolver) Resolve(ctx context.Context, raw string) (string, error) {
 	}
 	switch ref.Scheme {
 	case Env:
-		// A reference under the old WARP_ prefix and one under HUMAGEN_ read
-		// one variable, the new name winning (legacy.LookupEnv).
 		look := r.LookupEnv
 		if look == nil {
-			look = legacy.LookupEnv
+			look = os.LookupEnv
 		}
 		// The value's surrounding whitespace is trimmed, as a tool's is
 		// (mcptools.TrimCredential).
@@ -195,7 +191,7 @@ func (r Resolver) run(ctx context.Context, ref Ref, name string, args ...string)
 	return v, nil
 }
 
-// MCP adapts the resolver to fiber's MCP dialer, which resolves a tool
+// MCP adapts the resolver to orchestration's MCP dialer, which resolves a tool
 // provider's credential when a session opens.
 func (r Resolver) MCP() secret.Resolver {
 	return secret.ResolverFunc(func(ctx context.Context, ref string) (secret.Secret, error) {

@@ -248,18 +248,18 @@ func TestAgentListsAreValidated(t *testing.T) {
 		many[i] = fmt.Sprintf("a-%02d", i)
 	}
 	for name, a := range map[string]projects.Agents{
-		"65 enabled":           {Enable: many},
-		"65 allowed":           {Allow: many},
-		"star with others":     {Enable: []string{projects.Everyone, "lead"}},
-		"star in allow":        {Allow: []string{projects.Everyone}},
-		"auto enabled":         {Enable: []string{"auto"}},
-		"auto allowed":         {Allow: []string{"auto"}},
-		"an empty allow list":  {Allow: []string{}},
-		"twice":                {Enable: []string{"lead", "Lead"}},
-		"not a name":           {Enable: []string{"lead bot"}},
-		"fiber's control name": {Enable: []string{"_control"}},
-		"a default not a name": {Default: "a/b"},
-		"too long":             {Enable: []string{strings.Repeat("a", 65)}},
+		"65 enabled":                   {Enable: many},
+		"65 allowed":                   {Allow: many},
+		"star with others":             {Enable: []string{projects.Everyone, "lead"}},
+		"star in allow":                {Allow: []string{projects.Everyone}},
+		"auto enabled":                 {Enable: []string{"auto"}},
+		"auto allowed":                 {Allow: []string{"auto"}},
+		"an empty allow list":          {Allow: []string{}},
+		"twice":                        {Enable: []string{"lead", "Lead"}},
+		"not a name":                   {Enable: []string{"lead bot"}},
+		"orchestration's control name": {Enable: []string{"_control"}},
+		"a default not a name":         {Default: "a/b"},
+		"too long":                     {Enable: []string{strings.Repeat("a", 65)}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := field(t)

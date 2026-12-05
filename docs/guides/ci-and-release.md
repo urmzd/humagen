@@ -25,7 +25,7 @@ It fails when:
 1. A shard did not pass.
 2. A package from `go list ./...` ran in no shard, or in more than one.
 3. A Postgres suite skipped in any shard. A suite skips when its variable
-   (`HUMAGEN_POSTGRES_TEST_URL`, `FLOW_POSTGRES_TEST_URL`) is unset, so a
+   (`HUMAGEN_POSTGRES_TEST_URL`, `HUMAGEN_RUNS_POSTGRES_TEST_URL`) is unset, so a
    renamed variable would otherwise pass in silence.
 
 Test also records the tree the run checked out as the `tested-tree`

@@ -12,7 +12,7 @@ import (
 	saigetypes "github.com/urmzd/saige/agent/types"
 	"github.com/urmzd/saige/durable/ledger"
 	dqueue "github.com/urmzd/saige/durable/queue"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -471,7 +471,7 @@ func TestARetryKeepsACommandsSkill(t *testing.T) {
 // A run stopped before its attempt starts records the prompt it would have
 // been sent, and the keys humagen pins privately are not written into it as
 // trigger context: neither the skills' instructions, nor the sources'
-// names. The run's tag keeps them, as fiber keeps a private key wherever the
+// names. The run's tag keeps them, as orchestration keeps a private key wherever the
 // tag is.
 func TestARunStoppedBeforeItStartsJournalsNoPinnedKeys(t *testing.T) {
 	c := &cast{says: map[string][][]saigetypes.Delta{"blocker": {say("Done.")}, "helper": {say("Help.")}}, gates: map[string]chan struct{}{"blocker": make(chan struct{})}}
@@ -516,7 +516,7 @@ func TestARunStoppedBeforeItStartsJournalsNoPinnedKeys(t *testing.T) {
 	if !strings.Contains(recorded, "the renewal") {
 		t.Fatalf("the stopped run recorded no prompt: %s", recorded)
 	}
-	for _, leak := range []string{"CANARY-review", "zqx-playbook", "warp.skills", "warp.sources"} {
+	for _, leak := range []string{"CANARY-review", "zqx-playbook", "humagen.skills", "humagen.sources"} {
 		if strings.Contains(recorded, leak) {
 			t.Errorf("the stopped run's record holds %q: %s", leak, recorded)
 		}

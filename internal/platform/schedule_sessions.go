@@ -8,9 +8,9 @@ import (
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/connectors/cron"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/session"
+	"github.com/urmzd/saige/orchestration/connectors/cron"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/session"
 )
 
 // ScheduleParent is the parent of every session a schedule's runs are filed

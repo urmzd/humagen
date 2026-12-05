@@ -19,7 +19,7 @@ describe("a turn's steps in Slack", () => {
     expect((out.blocks as Ctx[]).some((b) => b.type === "task_card")).toBe(false);
     const lines = contexts(going(multiStepTurn));
     const runs = [
-      lines.findIndex((l) => l.includes("Checked urmzd/playscape#21")),
+      lines.findIndex((l) => l.includes("Checked urmzd/sandbox#21")),
       lines.findIndex((l) =>
         l.includes("Read 2 files, checked a source, ran a command | 1 failed"),
       ),
@@ -34,7 +34,7 @@ describe("a turn's steps in Slack", () => {
     expect(lines[0]).toBe(
       "Checked 2 sources (1 failed), read 2 files, ran a command, wrote scratchpads/review-notes.md (+4)",
     );
-    expect(lines.some((l) => l.includes("Checked urmzd/playscape#21"))).toBe(false);
+    expect(lines.some((l) => l.includes("Checked urmzd/sandbox#21"))).toBe(false);
   });
 
   it("stay within the block limit for a long turn", () => {

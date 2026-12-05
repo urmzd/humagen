@@ -7,7 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/inbox"
 	"github.com/urmzd/humagen/pkg/projects"
@@ -329,7 +328,7 @@ func (p *Platform) noticeReader(tree *projects.Tree, who auth.Principal) inbox.R
 }
 
 // SystemSender is the name the platform posts under as itself. Records
-// written before the rename keep the old one (legacy.SystemSender); every
+// use that name. Every
 // system sender is shown as the workspace's product name (Names.Product),
 // SystemDisplay when it has none.
 const SystemSender = "humagen"
@@ -338,8 +337,8 @@ const SystemSender = "humagen"
 const SystemDisplay = "Humagen"
 
 // IsProduct reports whether from is the product posting as itself, under
-// its name or the one records kept before the rename. Other parts of the
+// its name. Other parts of the
 // system (Limits, Artifacts) keep their own names.
 func IsProduct(from inbox.From) bool {
-	return from.Kind == "system" && (from.Name == SystemSender || from.Name == legacy.SystemSender)
+	return from.Kind == "system" && from.Name == SystemSender
 }

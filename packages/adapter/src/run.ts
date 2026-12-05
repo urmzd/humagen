@@ -217,7 +217,7 @@ interface Published {
   };
 }
 /**
- * fiber hands a refused or failed connector action back to the model as text,
+ * orchestration hands a refused or failed connector action back to the model as text,
  * so the agent can react, and the call ends with that text as its result and
  * no error. It is still a call that failed.
  */
@@ -766,8 +766,8 @@ function fromModelProvider(error: string): boolean {
  * nothing under it does, and an answer the app refused is that whatever the
  * app's reason was. A refused key or a rate limit is the model provider's
  * only when the error names one. The strings are humagen's and saige's own
- * (internal/platform/models.go, agent/types, durable/run, flow/connector,
- * flow/session).
+ * (internal/platform/models.go, agent/types, durable/run, orchestration/connector,
+ * orchestration/session).
  */
 export function failureCause(error: string | undefined): FailureCause {
   const text = error ?? "";

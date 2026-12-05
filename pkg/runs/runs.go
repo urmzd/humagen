@@ -1,6 +1,6 @@
 // Package runs is the platform's index of runs and the tree they form.
 //
-// fiber's ledger knows whether a run survived. This index knows how runs
+// orchestration's ledger knows whether a run survived. This index knows how runs
 // relate: which run called which, how many calls each has made, and how much
 // budget each has handed out. It is a projection of two inputs, the tag a run
 // was accepted with and the lifecycle events that run later publishes.
@@ -28,8 +28,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
 
@@ -65,16 +65,16 @@ const OriginEval = "eval"
 // Keys the platform's API writes into a tag's Meta to place a run in a
 // conversation. A tag from any other origin carrying them is ignored.
 const (
-	MetaThread  = "warp.thread"
-	MetaPrev    = "warp.prev"
-	MetaAsk     = "warp.ask"
-	MetaPicked  = "warp.picked"
-	MetaProject = "warp.project"
+	MetaThread  = "humagen.thread"
+	MetaPrev    = "humagen.prev"
+	MetaAsk     = "humagen.ask"
+	MetaPicked  = "humagen.picked"
+	MetaProject = "humagen.project"
 	// MetaRouted is how a thread's selected agents started the run, when
 	// they did: "join" (or "best_fit", written before) or "all". It is private
-	// (wire.PrivateMetaPrefix): the run's record says it, and fiber
+	// (wire.PrivateMetaPrefix): the run's record says it, and orchestration
 	// keeps it out of the prompt and the journal.
-	MetaRouted = wire.PrivateMetaPrefix + "warp.routed"
+	MetaRouted = wire.PrivateMetaPrefix + "humagen.routed"
 )
 
 // Keys the platform's API writes into a tag's Meta to place a run in a
@@ -82,8 +82,8 @@ const (
 // person's message the run answers. Like the conversation keys, they are
 // believed only from the API.
 const (
-	MetaChannel = "warp.channel"
-	MetaMessage = "warp.message"
+	MetaChannel = "humagen.channel"
+	MetaMessage = "humagen.message"
 )
 
 // DefaultChannel is the channel a conversation is in when nothing filed it in
@@ -94,7 +94,7 @@ const DefaultChannel = "general"
 // the ancestors of the run's project, nearest first and comma separated (a
 // project's name holds no comma). The platform overwrites whatever a caller
 // put there, so it is believed from every origin.
-const MetaWithin = "warp.within"
+const MetaWithin = "humagen.within"
 
 // WithinOf returns the ancestors a tag's run was admitted within.
 func WithinOf(tag event.Envelope) []string {
@@ -111,14 +111,14 @@ func WithinOf(tag event.Envelope) []string {
 // overwritten whatever a caller put there, so it is believed from every
 // origin, and every attempt of the run is grounded in the same sources
 // whatever the projects name later. It is a private key (it starts with
-// wire.PrivateMetaPrefix), so fiber keeps it out of everything a model is
+// wire.PrivateMetaPrefix), so orchestration keeps it out of everything a model is
 // sent: the model is grounded in the sources without being told their names.
-const MetaSources = wire.PrivateMetaPrefix + "warp.sources"
+const MetaSources = wire.PrivateMetaPrefix + "humagen.sources"
 
 // MetaSourcesV0 is the key a run accepted before MetaSources was private was
 // pinned with. It is still read, so such a run keeps its sources, and the
-// platform takes it out of what fiber renders.
-const MetaSourcesV0 = "warp.sources"
+// platform takes it out of what orchestration renders.
+const MetaSourcesV0 = "humagen.sources"
 
 // SourcesOf returns the knowledge sources a run's tag was pinned with, from
 // its Meta: MetaSources, or MetaSourcesV0 for a run pinned before it.
@@ -140,10 +140,10 @@ func SourcesOf(meta map[string]string) []string {
 // declare later. Admission drops it from every tag but a root run started
 // through the platform's API (OriginAPI), which only the platform raises, so
 // no connector, schedule or caller can put instructions in a run. It is
-// private (wire.PrivateMetaPrefix), so fiber keeps it out of the prompt
+// private (wire.PrivateMetaPrefix), so orchestration keeps it out of the prompt
 // and out of what it journals, a run stopped before its attempt starts
 // included.
-const MetaSkills = wire.PrivateMetaPrefix + "warp.skills"
+const MetaSkills = wire.PrivateMetaPrefix + "humagen.skills"
 
 // MetaRequestedBy is the key the platform writes the person into who asked,
 // through a surface's credential, for a run that acts for nobody (a Slack
@@ -154,7 +154,7 @@ const MetaRequestedBy = "humagen.requested_by"
 // say which external client raised it. Ingress overwrites whatever a
 // connector put there, and only a tag whose origin is a client surface is
 // believed.
-const MetaClient = "warp.client"
+const MetaClient = "humagen.client"
 
 // AskedBy is the person who asked a run, as its conversation lists its
 // people: the person it acts for (Actor.User), and nobody for a bot,
@@ -550,7 +550,7 @@ func (x *Index) Record(runID string, tag event.Envelope, rev int) error {
 	if err != nil {
 		return err
 	}
-	// The edge names tags. Runs are indexed by run id, which fiber derives
+	// The edge names tags. Runs are indexed by run id, which orchestration derives
 	// from the tenant and the tag id together, so the links are translated
 	// once, here. A call never leaves its caller's tenant, so the tag's own
 	// tenant is the one its root and its parent were accepted under.

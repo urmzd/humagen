@@ -9,8 +9,8 @@ import (
 
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/threads"
-	"github.com/urmzd/saige/flow/attachment"
-	filesblob "github.com/urmzd/saige/flow/blob"
+	"github.com/urmzd/saige/orchestration/attachment"
+	filesblob "github.com/urmzd/saige/orchestration/blob"
 )
 
 // maxAttachmentText bounds the text of one attached file a reader opens.

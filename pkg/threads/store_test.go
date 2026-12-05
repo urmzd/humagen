@@ -14,7 +14,7 @@ import (
 
 var t0 = time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 
-// run is a run's id, as fiber makes them.
+// run is a run's id, as orchestration makes them.
 const run = "r0123456789abcdef0123456789abcdef"
 
 func shared(project, channel string) threads.Thread {

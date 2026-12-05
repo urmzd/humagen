@@ -9,8 +9,8 @@ import (
 
 	"github.com/urmzd/saige/agent/agenttest"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
-	saigejournal "github.com/urmzd/saige/flow/journal"
+	"github.com/urmzd/saige/orchestration/event"
+	saigejournal "github.com/urmzd/saige/orchestration/journal"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"

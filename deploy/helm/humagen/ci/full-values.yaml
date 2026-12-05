@@ -16,7 +16,7 @@ system:
         audience: humagen-api
       tenant: {fixed: default}
       groups: {claim: groups, roles: {admin: [platform-admins], viewer: [staff]}}
-      policy_file: /etc/warp/policy.authz
+      policy_file: /etc/humagen/policy.authz
     stores:
       kind: postgres
       postgres: {url: {ref: env:HUMAGEN_POSTGRES_URL}}
@@ -53,7 +53,7 @@ platforms:
             provider: anthropic
             model: YOUR_MODEL
             system_prompt: You coordinate work.
-        - file: /etc/warp/reviewer.json
+        - file: /etc/humagen/reviewer.json
 files:
   policy.authz: |
     # policy

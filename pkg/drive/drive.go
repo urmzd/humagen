@@ -42,7 +42,7 @@
 // installs files into fetch a project's memory once, not once per run.
 //
 // Content is deduplicated within a tenant and not across tenants, for the
-// reason fiber's blob store gives: a fast Put must not tell one tenant that
+// reason orchestration's blob store gives: a fast Put must not tell one tenant that
 // another holds a file.
 package drive
 

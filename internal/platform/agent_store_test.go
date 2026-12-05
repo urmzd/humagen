@@ -212,7 +212,7 @@ func TestRemovingAPackageRetiresItsAgentsAndInstallingAgainRestoresThem(t *testi
 	if got := directory(t, p); !slices.Equal(got, []string{platform.BuiltinApprover, platform.BuiltinEntry}) {
 		t.Fatalf("after removing core: %v", got)
 	}
-	for _, name := range []string{platform.BuiltinWriter, "warp-writer"} {
+	for _, name := range []string{platform.BuiltinWriter, "humagen-writer"} {
 		if _, err := p.Agents.Get(t.Context(), tenant, name, 0); !errors.Is(err, wire.ErrNotFound) {
 			t.Fatalf("%s is still current: %v", name, err)
 		}
@@ -242,7 +242,7 @@ func TestRemovingAPackageRetiresItsAgentsAndInstallingAgainRestoresThem(t *testi
 	if err != nil || !slices.Equal(back.Added, coreAgents) {
 		t.Fatalf("reinstall = %+v, %v", back, err)
 	}
-	for _, name := range []string{platform.BuiltinWriter, "warp-writer", platform.BuiltinAnalyst, "warp-analyst"} {
+	for _, name := range []string{platform.BuiltinWriter, "humagen-writer", platform.BuiltinAnalyst, "humagen-analyst"} {
 		r, err := p.Agents.Get(t.Context(), tenant, name, 0)
 		if err != nil || r.CreatedBy != "platform" || r.Spec.Package == nil || *r.Spec.Package != *writer.Spec.Package {
 			t.Fatalf("%s after reinstall = %+v, %v", name, r, err)
@@ -418,7 +418,7 @@ func TestAStoreAgentNotInstalledIsRefusedSayingWhatToInstall(t *testing.T) {
 	}) {
 		t.Fatalf("no alert says what to install: %+v", all)
 	}
-	if why := p.NotInstalled(t.Context(), tenant, "warp-analyst"); !strings.Contains(why, "Core package") {
+	if why := p.NotInstalled(t.Context(), tenant, "humagen-analyst"); !strings.Contains(why, "Core package") {
 		t.Fatalf("an old handle = %q", why)
 	}
 	if why := p.NotInstalled(t.Context(), tenant, platform.BuiltinApprover); why != "" {

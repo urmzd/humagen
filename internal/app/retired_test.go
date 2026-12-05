@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/urmzd/saige/flow/connectors/cron"
+	"github.com/urmzd/saige/orchestration/connectors/cron"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"

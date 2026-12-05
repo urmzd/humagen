@@ -5,7 +5,7 @@ import (
 	"time"
 
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -156,10 +156,10 @@ func TestARunOnPostgresIsAcceptedThroughTheOutbox(t *testing.T) {
 	}
 	await(t, p, r.ID, runs.Completed)
 	var events, ledger int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM fiber_events WHERE run = $1 AND type = 'run.accepted.v1'`, r.ID).Scan(&events); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM orchestration_events WHERE run = $1 AND type = 'run.accepted.v1'`, r.ID).Scan(&events); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM fiber_runs WHERE run_id = $1`, r.ID).Scan(&ledger); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM orchestration_runs WHERE run_id = $1`, r.ID).Scan(&ledger); err != nil {
 		t.Fatal(err)
 	}
 	if events != 1 || ledger != 1 {

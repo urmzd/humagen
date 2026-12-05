@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/urmzd/humagen/internal/deploynames"
 	"io"
 	"io/fs"
 	"maps"
@@ -14,7 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
+
 	"slices"
 	"strconv"
 	"strings"
@@ -22,7 +23,6 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	deployfs "github.com/urmzd/humagen/deploy"
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/credref"
 	"github.com/urmzd/humagen/pkg/spec"
 )
@@ -57,7 +57,7 @@ func deploy(o Options, args []string, in io.Reader, out io.Writer, keys credref.
 		return err
 	}
 	if len(paths) == 0 {
-		def, err := defaultSpec(o.notes)
+		def, err := defaultSpec()
 		if err != nil {
 			return err
 		}
@@ -197,16 +197,14 @@ func carry(ctx context.Context, cfg spec.Config, keys credref.Resolver) (carried
 					if err != nil {
 						return err
 					}
-					// Kept under the old prefix: a Secret written before the rename
-					// holds these keys, and a rollback reads them.
-					name = fmt.Sprintf(legacy.OldPrefix+"REF_%d", len(seen)+1)
+					name = fmt.Sprintf("HUMAGEN_REF_%d", len(seen)+1)
 					seen[ref], c.values[name] = name, val
 					c.env = append(c.env, name)
 				}
 				t["ref"] = "env:" + name
 				return nil
 			}
-			// In key order, so each reference gets the same WARP_REF_n on
+			// In key order, so each reference gets the same HUMAGEN_REF_n on
 			// every deploy and a written deployment does not churn.
 			for _, k := range slices.Sorted(maps.Keys(t)) {
 				if err := walk(t[k]); err != nil {
@@ -272,7 +270,7 @@ func deployCompose(ctx context.Context, cfg spec.Config, b spec.Compose, paths [
 	// at the root of a humagen checkout, where the image is built from, then
 	// cannot write over the checked-in deploy/compose project.
 	if dir == "" {
-		dir = composeDir(specDir(paths), out)
+		dir = filepath.Join(specDir(paths), ".humagen", "compose")
 	}
 	port := b.Port
 	if port == 0 {
@@ -312,15 +310,11 @@ func deployCompose(ctx context.Context, cfg spec.Config, b spec.Compose, paths [
 
 	svc := map[string]any{
 		"restart": "unless-stopped",
-		"command": []string{"start", "-f", legacy.SpecDir + "/humagen.yaml", "-addr", addr, "-web", legacy.WebDir},
-		"volumes": []string{legacy.DataVolume + ":" + legacy.DataDir, "./humagen.yaml:" + legacy.SpecDir + "/humagen.yaml:ro"},
+		"command": []string{"start", "-f", deploynames.SpecDir + "/humagen.yaml", "-addr", addr, "-web", deploynames.WebDir},
+		"volumes": []string{deploynames.DataVolume + ":" + deploynames.DataDir, "./humagen.yaml:" + deploynames.SpecDir + "/humagen.yaml:ro"},
 	}
 	switch {
 	case b.Image != "":
-		if tag := legacy.ImageTag(b.Image); legacy.BeforeRename(tag) {
-			return fmt.Errorf("deploy: compose.image %s is a release from before the rename, which cannot read the spec this release writes; "+
-				"use an image of %s or later, or build one (docs/guides/upgrading-from-warp.md#compose)", b.Image, legacy.FirstRelease)
-		}
 		svc["image"] = b.Image
 	default:
 		ctxDir := b.Build
@@ -354,21 +348,21 @@ func deployCompose(ctx context.Context, cfg spec.Config, b spec.Compose, paths [
 			env["HUMAGEN_IAP_AUDIENCE"] = "${HUMAGEN_IAP_AUDIENCE:-}"
 		}
 	}
-	services := map[string]any{legacy.DeployName: svc}
+	services := map[string]any{deploynames.Name: svc}
 	if hostNet {
 		svc["network_mode"] = "host"
 	} else {
 		svc["ports"] = []string{fmt.Sprintf("%d:8080", port)}
 	}
-	volumes := map[string]any{legacy.DataVolume: map[string]any{}}
+	volumes := map[string]any{deploynames.DataVolume: map[string]any{}}
 	if b.Postgres {
 		host := "postgres:5432"
 		pg := map[string]any{
 			"image":       "postgres:17-alpine",
 			"restart":     "unless-stopped",
-			"environment": map[string]string{"POSTGRES_USER": legacy.DeployName, "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:-" + legacy.DeployName + "}", "POSTGRES_DB": legacy.DeployName},
+			"environment": map[string]string{"POSTGRES_USER": deploynames.Name, "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:-" + deploynames.Name + "}", "POSTGRES_DB": deploynames.Name},
 			"volumes":     []string{"postgres-data:/var/lib/postgresql/data"},
-			"healthcheck": map[string]any{"test": []string{"CMD-SHELL", "pg_isready -U " + legacy.DeployName + " -d " + legacy.DeployName}, "interval": "5s", "retries": 20},
+			"healthcheck": map[string]any{"test": []string{"CMD-SHELL", "pg_isready -U " + deploynames.Name + " -d " + deploynames.Name}, "interval": "5s", "retries": 20},
 		}
 		if hostNet {
 			pg["ports"] = []string{"127.0.0.1:55432:5432"}
@@ -376,7 +370,7 @@ func deployCompose(ctx context.Context, cfg spec.Config, b spec.Compose, paths [
 		}
 		services["postgres"] = pg
 		volumes["postgres-data"] = map[string]any{}
-		env[envPostgres] = "postgres://" + legacy.DeployName + ":${POSTGRES_PASSWORD:-" + legacy.DeployName + "}@" + host + "/" + legacy.DeployName + "?sslmode=disable"
+		env[envPostgres] = "postgres://" + deploynames.Name + ":${POSTGRES_PASSWORD:-" + deploynames.Name + "}@" + host + "/" + deploynames.Name + "?sslmode=disable"
 		svc["depends_on"] = map[string]any{"postgres": map[string]string{"condition": "service_healthy"}}
 	}
 	svc["environment"] = env
@@ -436,14 +430,10 @@ func deployKubernetes(ctx context.Context, cfg spec.Config, b spec.Kubernetes, o
 	}
 	ns := b.Namespace
 	if ns == "" {
-		ns = legacy.DeployName
+		ns = deploynames.Name
 	}
 	if err := ownValues(b); err != nil {
 		return err
-	}
-	if legacy.BeforeRename(b.Image.Tag) {
-		return fmt.Errorf("deploy: kubernetes image.tag %s is a release from before the rename, which cannot read the spec this release writes; "+
-			"use %s or later (docs/guides/upgrading-from-warp.md#kubernetes)", b.Image.Tag, legacy.FirstRelease)
 	}
 	people, err := remotePersonRefs(cfg, "kubernetes")
 	if err != nil {
@@ -462,19 +452,6 @@ func deployKubernetes(ctx context.Context, cfg spec.Config, b spec.Kubernetes, o
 	helmScope := []string{"-n", ns}
 	if b.Context != "" {
 		helmScope = append(helmScope, "--kube-context", b.Context)
-	}
-	// A release the warp chart installed keeps its Deployment, Service and
-	// volume only under the old name. Asked on every deploy, since after the
-	// first upgrade the release's chart is this one.
-	if _, set := values["nameOverride"]; !set && outDir == "" {
-		old, err := installedByOldChart(ctx, release, helmScope, run)
-		if err != nil {
-			return err
-		}
-		if old {
-			values["nameOverride"] = legacy.ChartName
-			fmt.Fprintf(out, "humagen: release %s was installed by the %s chart; it keeps its names with nameOverride: %s\n", release, legacy.ChartName, legacy.ChartName)
-		}
 	}
 	dir := outDir
 	if dir == "" {
@@ -617,7 +594,7 @@ func applySecret(ctx context.Context, c carried, name, ns string, kube []string,
 	for _, v := range c.env {
 		val, ok := c.values[v]
 		if !ok {
-			val = legacy.Getenv(v)
+			val = os.Getenv(v)
 		}
 		if val == "" {
 			missing = append(missing, v)
@@ -663,72 +640,7 @@ func mustSub(f fs.FS, dir string) fs.FS {
 	return sub
 }
 
-// composeDir is where deploy writes a compose project beside a spec:
-// .humagen/compose, which git ignores, or the old .humagen/compose when an
-// earlier deploy wrote there. The project's identity is its name, not its
-// directory, so either keeps its volumes.
-func composeDir(base string, out io.Writer) string {
-	old := filepath.Join(base, legacy.ComposeDir, "compose")
-	if st, err := os.Stat(old); err == nil && st.IsDir() {
-		fmt.Fprintf(out, "humagen: writing to %s, where an earlier deploy wrote; it still works\n", old)
-		return old
-	}
-	return filepath.Join(base, ".humagen", "compose")
-}
-
-// interpolate is how generated compose passes a variable the spec names to
-// the container: by its own name, from the deploying shell, where it may be
-// set under either prefix (the new one wins, as legacy.Lookup reads it).
-func interpolate(v string) string {
-	if old := legacy.OldName(v); old != "" {
-		return "${" + legacy.Canonical(v) + ":-${" + old + ":-}}"
-	}
-	return "${" + v + ":-}"
-}
-
-// helmRelease is a release as helm list -o json writes it.
-type helmRelease struct {
-	Name  string `json:"name"`
-	Chart string `json:"chart"`
-}
-
-// installedByOldChart reports whether release was installed by the chart before
-// the rename and so keeps its names: its chart is the warp chart, or, once
-// upgraded to this one, it was given nameOverride: warp. scope is helm's
-// namespace and context flags. No release is not an error.
-func installedByOldChart(ctx context.Context, release string, scope []string, run func(*exec.Cmd) error) (bool, error) {
-	var listed bytes.Buffer
-	list := exec.CommandContext(ctx, "helm", append([]string{"list", "--filter", "^" + regexp.QuoteMeta(release) + "$", "-o", "json"}, scope...)...)
-	list.Stdout, list.Stderr = &listed, os.Stderr
-	if err := run(list); err != nil {
-		return false, fmt.Errorf("deploy: helm list: %w", err)
-	}
-	var releases []helmRelease
-	if b := bytes.TrimSpace(listed.Bytes()); len(b) > 0 {
-		if err := json.Unmarshal(b, &releases); err != nil {
-			return false, fmt.Errorf("deploy: helm list: %w", err)
-		}
-	}
-	i := slices.IndexFunc(releases, func(r helmRelease) bool { return r.Name == release })
-	if i < 0 {
-		return false, nil
-	}
-	if strings.HasPrefix(releases[i].Chart, legacy.ChartName+"-") {
-		return true, nil
-	}
-	var got bytes.Buffer
-	get := exec.CommandContext(ctx, "helm", append([]string{"get", "values", release, "-o", "json"}, scope...)...)
-	get.Stdout, get.Stderr = &got, os.Stderr
-	if err := run(get); err != nil {
-		return false, fmt.Errorf("deploy: helm get values: %w", err)
-	}
-	var v struct {
-		NameOverride string `json:"nameOverride"`
-	}
-	if b := bytes.TrimSpace(got.Bytes()); len(b) > 0 && !bytes.Equal(b, []byte("null")) {
-		if err := json.Unmarshal(b, &v); err != nil {
-			return false, fmt.Errorf("deploy: helm get values: %w", err)
-		}
-	}
-	return v.NameOverride == legacy.ChartName, nil
+// interpolate passes a variable from the deploying shell to Compose.
+func interpolate(name string) string {
+	return "${" + name + ":-}"
 }

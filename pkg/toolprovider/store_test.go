@@ -11,7 +11,7 @@ import (
 )
 
 // The Store contract, against every backend this package has: Memory always,
-// Postgres when $FLOW_POSTGRES_TEST_URL names one.
+// Postgres when $HUMAGEN_RUNS_POSTGRES_TEST_URL names one.
 func TestMemoryConformance(t *testing.T) {
 	toolprovidertest.Run(t, func(_ *testing.T, opts ...toolprovider.Option) toolprovider.Store {
 		return toolprovider.NewMemory(opts...)

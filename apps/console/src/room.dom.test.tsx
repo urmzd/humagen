@@ -1302,13 +1302,13 @@ test("release notes seed a thread from humagen itself, with no person's or agent
   assert.ok(screen.getByRole("heading", { name: "What's new in Humagen 0.16.0" }));
 });
 
-test("release notes posted before the rename, by warp, are from Humagen too", async () => {
+test("release notes posted before the rename, by humagen, are from Humagen too", async () => {
   seededRoom(
     seeded({
       id: "m-11",
       kind: "system",
-      by: "warp",
-      subject: "What's new in warp 0.15.0",
+      by: "humagen",
+      subject: "What's new in humagen 0.15.0",
       text: "- Inbox",
       at,
     }),

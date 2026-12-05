@@ -493,7 +493,7 @@ func (i installer) slack(o Options, args []string) error {
 		return errors.New("--store is keychain or env")
 	}
 	if *path == "" {
-		p, err := specPath(o.notes)
+		p, err := specPath()
 		if err != nil {
 			return err
 		}

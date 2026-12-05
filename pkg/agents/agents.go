@@ -1,6 +1,6 @@
 // Package agents keeps each tenant's agent definitions on a state.Store. It
-// is a definition.Source: saige definitions with their fiber policy, insert
-// only, and held to the definitiontest suite like fiber's own sources.
+// is a definition.Source: saige definitions with their orchestration policy, insert
+// only, and held to the definitiontest suite like orchestration's own sources.
 //
 // It reads and writes the database per request (pkg/state, per request): it
 // holds no definition in memory, so any number of processes on one database
@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/pkg/state"
-	"github.com/urmzd/saige/flow/definition"
+	"github.com/urmzd/saige/orchestration/definition"
 )
 
 // Namespaces in the state store.

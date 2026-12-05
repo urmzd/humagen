@@ -13,8 +13,8 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/knowledge"
 	"github.com/urmzd/humagen/pkg/runs"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 const maxSourceGrants = 1024
@@ -37,7 +37,7 @@ type sourceGrounding struct {
 	grants map[string]sourceGrant
 }
 
-// Scoped sources cross fiber's tenant/source-only retriever seam as one-use,
+// Scoped sources cross orchestration's tenant/source-only retriever seam as one-use,
 // unguessable handles. They carry no secret and never change the stored agent
 // revision. The grant pins the exact source audience authorized for that turn.
 func (p *Platform) grantSource(req runtime.Request, src knowledge.Source, project, person string) (string, error) {

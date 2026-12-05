@@ -7,7 +7,7 @@ import (
 )
 
 // The first review format, humagen.github.review.v1, and its id from
-// before the rename, warp.github.review.v1, are old names (internal/legacy).
+// before the rename, humagen.github.review.v1, are old names (internal/legacy).
 // Stored agents' prompts still ask for them. A report in either has the
 // fields v2 kept (summary, comments, findings with severity, title,
 // suggestion, evidence and prompt, and related links) and none it added: a

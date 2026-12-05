@@ -1749,7 +1749,7 @@ test("account controls load privately and submit as the mapped person", async ()
         type: "view_submission",
         user: { id: USER },
         view: {
-          callback_id: "warp.connections",
+          callback_id: "humagen.connections",
           state: {
             values: {
               provider: { value: { value: "github" } },

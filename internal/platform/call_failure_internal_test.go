@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // failedCalls keeps the agent calls that failed since a call last succeeded,

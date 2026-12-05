@@ -9,13 +9,13 @@ import (
 
 	"github.com/urmzd/saige/durable/adapters/postgres/pgledger"
 	"github.com/urmzd/saige/durable/run"
-	"github.com/urmzd/saige/flow/bus"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/bus"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // Outbox accepts a run and publishes the event that announces it in one
-// Postgres transaction: the ledger row (fiber_runs) and the bus row
-// (fiber_events) commit together or not at all. It satisfies
+// Postgres transaction: the ledger row (orchestration_runs) and the bus row
+// (orchestration_events) commit together or not at all. It satisfies
 // runtime.Outbox; pass it with runtime.WithOutbox.
 //
 // The ledger and the bus must be on pool's database and schema.

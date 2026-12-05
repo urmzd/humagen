@@ -10,9 +10,9 @@ import (
 
 	"github.com/urmzd/saige/agent/provider/catalog"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
@@ -50,11 +50,11 @@ type ModelPolicy struct {
 	FallbackOn []string `json:"fallback_on,omitempty"`
 }
 
-// providers is what an agent spec may name on this platform: fiber's built-in
+// providers is what an agent spec may name on this platform: orchestration's built-in
 // providers, and a workspace model policy.
 func providers() []string { return append(wire.KnownProviders(), PolicyProvider) }
 
-// spec is the policy written as the agent fields fiber runs, so fiber's own
+// spec is the policy written as the agent fields orchestration runs, so orchestration's own
 // rules check it.
 func (m ModelPolicy) spec(agent string) wire.AgentSpec {
 	s := wire.AgentSpec{Name: agent, SystemPrompt: "-"}
@@ -70,15 +70,15 @@ func (m ModelPolicy) spec(agent string) wire.AgentSpec {
 	return s
 }
 
-// checkModelPolicies checks each policy as fiber checks an agent, against the
-// providers this deployment has: fiber's built-in ones and every model the
+// checkModelPolicies checks each policy as orchestration checks an agent, against the
+// providers this deployment has: orchestration's built-in ones and every model the
 // spec names, such as a second OpenAI-compatible server.
 func checkModelPolicies(list []ModelPolicy, known ...string) error {
 	return checkPoliciesAgainst(list, append(wire.KnownProviders(), known...), nil)
 }
 
 // checkPoliciesAgainst checks each policy against exactly the providers
-// named, with none of fiber's built-ins added. A policy kept exactly as it
+// named, with none of orchestration's built-ins added. A policy kept exactly as it
 // was stored (kept) is not held to them again: it was checked when it was
 // written, a provider it names may have left the deployment since, and a run
 // on it goes to the providers still enabled (resolveModel). So a settings
@@ -108,7 +108,7 @@ func checkPoliciesAgainst(list []ModelPolicy, providers []string, kept []ModelPo
 		if old, ok := policyIn(kept, m.Name); ok && samePolicy(old, m) {
 			continue
 		}
-		// A policy is checked exactly as fiber checks the agent fields it becomes.
+		// A policy is checked exactly as orchestration checks the agent fields it becomes.
 		if err := m.spec("policy-" + m.Name).ValidateWith(providers); err != nil {
 			return fmt.Errorf("%w: %q: %v", ErrModelPolicy, m.Name, err)
 		}

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/wire"
-	"github.com/urmzd/saige/flow/signature"
+	"github.com/urmzd/saige/orchestration/signature"
 
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/platform"

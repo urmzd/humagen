@@ -14,9 +14,8 @@ showcase
 deploy/compose
 deploy/flux
 deploy/helm/check.sh
-# Projects `humagen deploy` writes beside a spec, and wrote before the rename.
+# Projects `humagen deploy` writes beside a spec.
 **/.humagen
-**/.warp
 *.log
 .env
 **/.env

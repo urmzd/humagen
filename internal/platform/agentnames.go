@@ -564,7 +564,7 @@ func (p *Platform) SpecWrittenBy(ctx context.Context, who auth.Principal, old *w
 // workspace: those the deployment declares, the workspace's own, a model
 // policy, and the kinds an administrator may enable (anthropic, google,
 // openai), which an agent may name before one is: it runs once one is
-// (resolveModel). Fiber's offline counts only when the platform is not held
+// (resolveModel). orchestration's offline counts only when the platform is not held
 // to configured models (Config.ConfiguredModelsOnly).
 func (p *Platform) agentProviders(tenant string) []string {
 	s := p.Settings(tenant)

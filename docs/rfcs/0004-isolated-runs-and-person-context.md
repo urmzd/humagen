@@ -3,8 +3,8 @@
 Status: mostly built. Checked against `main` on 2026-11-19. Changes 1 to 9
 have landed, apart from the parts of changes 2 and 9 marked below. "Current
 boundary" describes the system before these changes. The layers this document
-calls playscape, anchor and fiber are now `saige/sandbox`, `saige/durable` and
-`saige/flow`, in the one module `go.mod` requires
+calls sandbox, anchor and orchestration are now `saige/sandbox`, `saige/durable` and
+`saige/orchestration`, in the one module `go.mod` requires
 (`github.com/urmzd/saige`).
 
 ## What is built
@@ -36,7 +36,7 @@ people in it.
 
 ## Current boundary
 
-- **Execution.** Every turn runs in the `humagen serve` process. playscape's
+- **Execution.** Every turn runs in the `humagen serve` process. sandbox's
   sandbox is policy confinement over the workspace, not process isolation:
   the platform builds its plane on `inproc` nodes
   (`internal/platform/platform.go`).
@@ -116,11 +116,11 @@ narrows, holds for the whole store.
 
 ## The sandbox
 
-The sandbox is playscape's. Humagen asks for an instance by policy and never
+The sandbox is sandbox's. Humagen asks for an instance by policy and never
 names a technology.
 
 ```go
-// playscape: pkg/isolate
+// sandbox: pkg/isolate
 type Driver interface {
 	Start(ctx context.Context, spec Spec) (Instance, error)
 }
@@ -321,9 +321,9 @@ admissions near the limit is less fair.
 | # | Repository | Change | Depends on |
 |---|------------|--------|------------|
 | 1 | humagen | This document | |
-| 2 | playscape | `pkg/isolate`: the driver seam, the `docker` driver (`runc`, `runsc`), the `local` driver, and the pool | |
-| 3 | playscape | The egress gate, with credential injection | 2 |
-| 4 | humagen (fiber) | Tools run through a run's instance: the file tools, the shell, stdio MCP servers | 2 |
+| 2 | sandbox | `pkg/isolate`: the driver seam, the `docker` driver (`runc`, `runsc`), the `local` driver, and the pool | |
+| 3 | sandbox | The egress gate, with credential injection | 2 |
+| 4 | humagen (orchestration) | Tools run through a run's instance: the file tools, the shell, stdio MCP servers | 2 |
 | 5 | humagen | The run context: the person store, setting kinds, resolution and pinning at admission | |
 | 6 | humagen | Memory as files, and the export from `pkg/memory` | 4, 5 |
 | 7 | humagen | `humagen worker`, and admission and spend counters in the shared store | 5 |

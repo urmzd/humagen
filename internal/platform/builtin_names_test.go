@@ -141,7 +141,7 @@ func TestBuiltinReviewGrantsFollowThePlatform(t *testing.T) {
 func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 	eachBackend(t, func(t *testing.T, first platform.Backends, again func() platform.Backends) {
 		ctx := context.Background()
-		original, err := first.Agents.Create(ctx, "acme", wire.AgentSpec{Name: "warp-analyst", Provider: "offline", Model: "offline", SystemPrompt: "Old instructions"}, "platform")
+		original, err := first.Agents.Create(ctx, "acme", wire.AgentSpec{Name: "humagen-analyst", Provider: "offline", Model: "offline", SystemPrompt: "Old instructions"}, "platform")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -154,7 +154,7 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 		}
 		// A workspace from before the store has every package.
 		install(t, p, "acme", "humagen/core", "humagen/review")
-		pinned, err := p.Agents.Get(ctx, "acme", "warp-analyst", original.Rev)
+		pinned, err := p.Agents.Get(ctx, "acme", "humagen-analyst", original.Rev)
 		if err != nil || pinned.Hash != original.Hash || pinned.Spec.SystemPrompt != original.Spec.SystemPrompt {
 			t.Fatalf("saved revision changed: %+v, %v", pinned, err)
 		}
@@ -169,13 +169,13 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 		if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"humagen-analyst", "warp-analyst", "humagen-writer", "warp-writer", "humagen-builder", "warp-builder"} {
+		for _, name := range []string{"humagen-analyst", "humagen-analyst", "humagen-writer", "humagen-writer", "humagen-builder", "humagen-builder"} {
 			rev, err := p.Agents.Get(ctx, "acme", name, 0)
 			if err != nil || rev.Spec.Name != name || !platform.IsBuiltin(name) {
 				t.Fatalf("compatibility handle %s: %+v, %v", name, rev, err)
 			}
 		}
-		pinned, err = p.Agents.Get(ctx, "acme", "warp-analyst", original.Rev)
+		pinned, err = p.Agents.Get(ctx, "acme", "humagen-analyst", original.Rev)
 		if err != nil || pinned.Hash != original.Hash {
 			t.Fatalf("pinned revision after restart: %+v, %v", pinned, err)
 		}
@@ -231,12 +231,12 @@ func TestBuiltinCompatibilityKeepsAnOldProjectRoutingGrant(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = p.Close() })
 	install(t, p, "acme", "humagen/core")
-	_, err = p.SetProjectAgents(ctx, "acme", "~", projects.Writer{By: "ada", Govern: true}, platform.AgentsInput{Enable: []string{"warp-analyst"}, Allow: []string{"warp-analyst"}})
+	_, err = p.SetProjectAgents(ctx, "acme", "~", projects.Writer{By: "ada", Govern: true}, platform.AgentsInput{Enable: []string{"humagen-analyst"}, Allow: []string{"humagen-analyst"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ds, err := p.Route(ctx, "acme", "", "runs failures alerts")
-	if err != nil || len(ds) != 1 || ds[0].Agent != "warp-analyst" {
+	if err != nil || len(ds) != 1 || ds[0].Agent != "humagen-analyst" {
 		t.Fatalf("old routing grant = %+v, %v", ds, err)
 	}
 	if err := p.Available("acme", "", "humagen-analyst"); err == nil {

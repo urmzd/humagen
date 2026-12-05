@@ -42,7 +42,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/wire"
 )
@@ -51,7 +51,7 @@ import (
 const Origin = "agent"
 
 // metaPrefix namespaces the edge inside the request context.
-const metaPrefix = "warp."
+const metaPrefix = "humagen."
 
 const (
 	metaRoot   = metaPrefix + "root"

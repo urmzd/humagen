@@ -38,10 +38,6 @@
 | [Read a cloud document and approve an edit](guides/cloud-documents.md) | Guide | A native agent on the person's own Google Docs and Drive connections, and what revision history depends on |
 | [Email notifications](guides/email-notifications.md) | Guide | Configure the outbound email notification relay |
 | [Upgrading](guides/upgrading.md) | Guide | Steps an operator runs once after a release, such as filing past work into sessions |
-| [Upgrading from the old name](guides/upgrading-from-warp.md) | Guide | What changed in the rename and how an operator moves to the new names |
-| [Upgrading to saige v0.45.0](guides/upgrading-to-saige.md) | Guide | What changes for operators and Go programs now that orchagent is folded into saige |
-| [Names](guides/renaming.md) | Guide | The ecosystem's current names and the retired ones |
-| [Rename verification](guides/rename-verification.md) | Guide | Verification of the install and upgrade paths after the rename |
 | [The Humagen spec](reference/spec.md) | Reference | The System and Platform configuration documents |
 | [API contract](reference/api.md) | Reference | The OpenAPI contract, events, commands and the generated client |
 | [Authorization](reference/authorization.md) | Reference | The policy language: grammar, roles and grants |
@@ -61,7 +57,7 @@
 | [RFC 0003: Conversation-first delivery](rfcs/0003-conversation-first-delivery.md) | RFC, Partly built | Conversation-first delivery and collections for follow-on work |
 | [RFC 0004: Isolated runs and person context](rfcs/0004-isolated-runs-and-person-context.md) | RFC, Mostly built | One agent for many people in parallel: pinned person context, isolated sandboxes, and the path to a million people in one room |
 | [RFC 0005: Federated retrieval and the catalog](rfcs/0005-federated-retrieval-and-catalog.md) | RFC, Mostly built | Live search in external systems, a metadata catalog, and hybrid search for what Humagen owns |
-| [RFC 0006: Multiple replicas, fiber folded in, and a durable event bus](rfcs/0006-replicas-fiber-and-durable-bus.md) | RFC, Partly built | fiber's fold completed, the standalone repository deprecated, and the Postgres bus with an outbox and consumer groups for many replicas |
+| [RFC 0006: Multiple replicas, orchestration folded in, and a durable event bus](rfcs/0006-replicas-and-durable-bus.md) | RFC, Partly built | orchestration's fold completed, the standalone repository deprecated, and the Postgres bus with an outbox and consumer groups for many replicas |
 | [RFC 0007: Team packages and credits](rfcs/0007-team-packages-and-credits.md) | RFC, Proposed | Teams publish their own agents to the workspace agent store, with credits as team spend limits and a spend report per package |
 | [RFC 0008: Feedback, run signals and training export](rfcs/0008-feedback-run-signals-and-training-export.md) | RFC, Partly built | Asking for ratings at the right moment, per-run signals and reward analytics, and consented, redacted KTO and DPO export |
 | [RFC 0009: One entry point](rfcs/0009-one-entry-point.md) | RFC, Proposed | One agent, named for the platform, routes each ask to the specialists and answers once |

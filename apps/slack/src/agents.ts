@@ -1,5 +1,4 @@
 import type { Agent, ClientRecord } from "./humagen.ts";
-import { builtinAgent } from "./legacy.ts";
 
 /**
  * Who answers a message. In order:
@@ -67,7 +66,7 @@ const NAMED = /(^|\s)@([A-Za-z0-9][A-Za-z0-9_-]*)(?=$|[\s,.:;!?])/g;
 /** Whether a message names one of these agents with `@name`, anywhere in it. */
 export function namesAgent(text: string, agents: Agent[]): boolean {
   const known = new Set(agents.map((a) => a.name));
-  for (const m of text.matchAll(NAMED)) if (known.has(builtinAgent(m[2] as string))) return true;
+  for (const m of text.matchAll(NAMED)) if (known.has(m[2] as string)) return true;
   return false;
 }
 
@@ -91,7 +90,7 @@ export function leadingAgent(
   const m = ASKED.exec(text) ?? TAGGED.exec(text) ?? SET_APART.exec(text);
   if (!m) return null;
   const word = (m[1] as string).toLowerCase();
-  const found = agents.find((a) => a.name.toLowerCase() === builtinAgent(word));
+  const found = agents.find((a) => a.name.toLowerCase() === word);
   if (!found || (routing && !mayRoute(routing, found.name))) return null;
   return { agent: found.name, text: text.slice(m[0].length).trim() };
 }
@@ -115,7 +114,7 @@ export function choose(
   const known = new Set(agents.map((a) => a.name));
   for (const m of said.matchAll(NAMED)) {
     const name = m[2] as string;
-    if (!known.has(builtinAgent(name)) || !mayRoute(routing, name)) continue;
+    if (!known.has(name) || !mayRoute(routing, name)) continue;
     const at = (m.index ?? 0) + (m[1] ?? "").length;
     const rest = `${said.slice(0, at)}${said.slice(at + name.length + 1)}`
       .replace(/\s{2,}/g, " ")

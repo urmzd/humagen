@@ -14,7 +14,6 @@ import { AgentInitials, AgentOrb, type OrbState, usePresence } from "@humagen/we
 import { createPortal } from "react-dom";
 import { agentHue, requestAgentHue, subscribeHues } from "./agentHues.ts";
 import { agentShown, brandShown } from "./branding.ts";
-import { builtinAgentKey } from "./legacy.ts";
 
 export { Presence, usePresence } from "@humagen/web";
 
@@ -796,7 +795,7 @@ export function hueOf(name: string): number {
   const assigned = agentHue(name);
   if (assigned !== undefined) return assigned;
   let h = 186;
-  for (const c of builtinAgentKey(name)) h = (h * 31 + c.charCodeAt(0)) % 1000003;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 1000003;
   return (h % AGENT_HUES) * (360 / AGENT_HUES);
 }
 

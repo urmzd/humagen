@@ -1,7 +1,7 @@
 package mcptools_test
 
 // Fixtures for the runtime tests in this package, the same as saige's
-// flow/runtime tests use: a control plane's definitions that can be revised,
+// orchestration/runtime tests use: a control plane's definitions that can be revised,
 // a request pinned as accept pins it, and canned models per agent.
 
 import (
@@ -12,10 +12,10 @@ import (
 
 	"github.com/urmzd/saige/agent/agenttest"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/definition"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/definition"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/turn/native"
 )
 
 // specs is a control plane's definitions, complete enough to be revised and

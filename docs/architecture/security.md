@@ -358,7 +358,7 @@ no permission, grants nothing.
   caller's. The instructions reach the model ahead of the turn, under a line
   that ranks them below the agent's own and says the platform enforces
   limits, approvals and availability whatever they say; the pinned key itself
-  is private (`_warp.skills`), so fiber writes it into no prompt and no
+  is private (`_warp.skills`), so orchestration writes it into no prompt and no
   record of one, a run stopped before it starts included. A skill is read by
   whoever reads its project, and a hidden project's skills answer as missing
   ones in every list and completion.
@@ -395,10 +395,10 @@ no permission, grants nothing.
 An MCP tool provider is reached with one of two credentials, as its
 `credential_scope` says ([spec](../reference/spec.md#tools-that-act-as-you)): its own
 shared `credential`, the same for every run, or the credential of the person
-the run acts for. fiber reaches a person-scoped provider only with the
+the run acts for. orchestration reaches a person-scoped provider only with the
 credential Humagen answers for the actor on the run's record, on a session of
 that person's own, and never with the shared one: such a provider has none.
-fiber redacts every resolved credential, shared or a person's, from tool
+orchestration redacts every resolved credential, shared or a person's, from tool
 results, errors and logs; Humagen's tests check each person's token is absent
 from answers, run events, what the model was sent and the server log.
 
@@ -548,7 +548,7 @@ Run Humagen behind [Tailscale Serve](https://tailscale.com/docs/features/tailsca
 Serve authenticates the tailnet user on every request. No OIDC application or
 Humagen session cookie is needed.
 
-Create `/etc/warp/tailnet.authz`, granting specific login names:
+Create `/etc/humagen/tailnet.authz`, granting specific login names:
 
 ```text
 role viewer { allow read on * }
@@ -558,7 +558,7 @@ grant admin to subject "tailscale:operator@example.com"
 ```
 
 ```sh
-export HUMAGEN_AUTHZ_POLICY=/etc/warp/tailnet.authz
+export HUMAGEN_AUTHZ_POLICY=/etc/humagen/tailnet.authz
 humagen serve -auth=tailscale -addr 127.0.0.1:8080 \
   -public-url https://humagen.your-tailnet.ts.net -tenant acme \
   -web apps/console/dist
@@ -599,7 +599,7 @@ forwards it to Humagen on the pod's loopback. It must keep the `Host` header
 and pass `X-Goog-Iap-Jwt-Assertion` through unchanged.
 
 ```sh
-export HUMAGEN_AUTHZ_POLICY=/etc/warp/iap.authz
+export HUMAGEN_AUTHZ_POLICY=/etc/humagen/iap.authz
 humagen serve -auth=iap -addr 127.0.0.1:8080 \
   -public-url https://platform.example.com -tenant acme \
   -iap-audience /projects/123456/global/backendServices/7890 \
@@ -854,14 +854,14 @@ trigger's actor id, and for a run a Slack connector raised, every principal
 any Slack client of the run's team maps that Slack user to. The team is the one
 the run was accepted from, and the names are pinned when it starts, so a
 mapping removed later still counts. The platform checks this itself before
-it asks the runtime, because fiber's `AnswerRequest` takes no requester
+it asks the runtime, because orchestration's `AnswerRequest` takes no requester
 alias. A GitHub connector's actor is a login no client maps, so a person
 approving a call their own GitHub event raised is not detected.
 
 An approval of a call that runs with the credential of the person the run
 acts for says so, on the run and in the inbox (`tool.acts_for_person`).
 Anyone it is addressed to may approve it as asked or deny it, but only that
-person may approve it with edited arguments, as fiber enforces: anyone
+person may approve it with edited arguments, as orchestration enforces: anyone
 else's edit is refused (403). Every approval card says this, in the
 console's inbox, on the run and in an agent's approval queue, and in the
 Slack app, and none offers an edit of such a call.
@@ -946,7 +946,7 @@ that kind.
   and deliveries still use their client's token, whoever the run acts for.
 - A rotated secret behind an unchanged reference is not noticed by an open
   session until the reference, the secret Humagen answers or the provider's
-  record changes, as fiber documents.
+  record changes, as orchestration documents.
 - A run another agent called acts for nobody, so it gets no tools that act as
   a person, even when the person who started the tree has connected them and
   the called agent holds `person_tools`. This holds for a direct call, a

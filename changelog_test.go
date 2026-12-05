@@ -3,9 +3,9 @@ package humagen
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/release"
 )
 
@@ -15,7 +15,7 @@ import (
 // feat, and its Features group, without commit links. A release of fixes
 // alone has none.
 func TestTheEmbeddedChangelogReadsAsReleaseNotes(t *testing.T) {
-	headings := regexp.MustCompile(`(?m)^## `).FindAllStringIndex(changelog, -1)
+	headings := regexp.MustCompile(`(?m)^## [0-9]`).FindAllStringIndex(changelog, -1)
 	all := release.Parse(changelog)
 	if len(all) < 10 || len(all) != len(headings) {
 		t.Fatalf("%d releases read from %d headings", len(all), len(headings))
@@ -23,7 +23,7 @@ func TestTheEmbeddedChangelogReadsAsReleaseNotes(t *testing.T) {
 	n, ok := release.Find(changelog, "0.12.0")
 	if !ok || !slices.Equal(n.Breaking, []string{"projects: explicit addressing, @auto, agents in projects, and the directory (#39)"}) ||
 		!slices.Equal(n.Features, []string{"credentials: each person's own credential for the tools that act as them (#38)"}) ||
-		n.Compare != legacy.RepoURL+"/compare/v0.11.0...v0.12.0" {
+		!strings.HasSuffix(n.Compare, "/compare/v0.11.0...v0.12.0") {
 		t.Fatalf("0.12.0 = %+v, %v", n, ok)
 	}
 	// A release whose one entry is a breaking feat is news.

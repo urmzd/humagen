@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/signature"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/signature"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -23,7 +23,7 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
-// mentionAt is a mention as fiber's GitHub connector raises it: at the
+// mentionAt is a mention as orchestration's GitHub connector raises it: at the
 // issue's or pull request's address, by a GitHub login.
 func mentionAt(id, agent, at, login string) event.Envelope {
 	tag := fromGitHub(id, agent, "what changed?")

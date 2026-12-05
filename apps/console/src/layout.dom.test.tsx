@@ -299,10 +299,10 @@ test("a menu with room stays where it hangs", () => {
 
 test("a browser that closed the sidebar before the rename starts with it closed", () => {
   window.localStorage.clear();
-  window.localStorage.setItem("warp.sidebar", "0");
+  window.localStorage.setItem("humagen.sidebar", "0");
   assert.equal(sidebarStartsOpen(1440), false);
   assert.equal(window.localStorage.getItem(SIDEBAR_KEY), "0");
-  assert.equal(window.localStorage.getItem("warp.sidebar"), null);
+  assert.equal(window.localStorage.getItem("humagen.sidebar"), null);
   // Nothing kept: open on a wide window, closed on a phone.
   window.localStorage.clear();
   assert.equal(sidebarStartsOpen(1440), true);

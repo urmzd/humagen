@@ -1,7 +1,7 @@
 # Humagen with Postgres, and optional MinIO (S3).
 #
-#   cp .env.example .env                       # the secrets config/warp.yaml names
-#   $EDITOR config/warp.yaml                   # the identity provider, public URL
+#   cp .env.example .env                       # the secrets config/humagen.yaml names
+#   $EDITOR config/humagen.yaml                   # the identity provider, public URL
 #   docker compose up -d --build               # Humagen and Postgres
 #   docker compose --profile s3 up -d --build   # and MinIO
 #   docker compose -f compose.yaml -f compose.browser.yaml up -d --build   # and a browser for agents
@@ -9,26 +9,21 @@
 # `make up` and `make down` at the repository root wrap these, and take the
 # profiles from COMPOSE_PROFILES in .env. See docs/guides/deploy.md.
 #
-# The project, service, volume and Postgres names stay warp, as before the
-# product was renamed: the volumes are named for the project, and Postgres
-# creates its user and database only on first start. Each HUMAGEN_ variable
-# below falls back to its old WARP_ name.
-
-name: warp
+name: humagen
 
 services:
-  warp:
+  humagen:
     build:
       context: ../..
       dockerfile: Dockerfile
-    image: ${HUMAGEN_IMAGE:-${WARP_IMAGE:-humagen:local}}
+    image: ${HUMAGEN_IMAGE:-humagen:local}
     restart: unless-stopped
     # One server per database: the stores are single-writer. The spec in
     # ./config says the rest; these flags win over it for what belongs to the
     # container: the listen address and the console's directory.
-    command: serve -f /etc/warp -addr 0.0.0.0:8080 -web /usr/share/warp/web ${HUMAGEN_EXTRA_ARGS:-${WARP_EXTRA_ARGS:-}}
+    command: serve -f /etc/humagen -addr 0.0.0.0:8080 -web /usr/share/humagen/web ${HUMAGEN_EXTRA_ARGS:-}
     ports:
-      - "${HUMAGEN_BIND:-${WARP_BIND:-127.0.0.1}}:${HUMAGEN_PORT:-${WARP_PORT:-8080}}:8080"
+      - "${HUMAGEN_BIND:-127.0.0.1}:${HUMAGEN_PORT:-8080}:8080"
     # The variables the spec's references name ({ref: env:NAME}), such as
     # HUMAGEN_OIDC_CLIENT_SECRET or ANTHROPIC_API_KEY. A reference to an unset
     # variable stops the server at start.
@@ -36,15 +31,12 @@ services:
       - path: .env
         required: false
     environment:
-      HUMAGEN_POSTGRES_URL: ${HUMAGEN_POSTGRES_URL:-${WARP_POSTGRES_URL:-postgres://warp:${POSTGRES_PASSWORD:-warp}@postgres:5432/warp?sslmode=disable}}
-      # The same, under the old name config/warp.yaml and images from before
-      # the rename read, so rolling back to one still finds the database.
-      WARP_POSTGRES_URL: ${HUMAGEN_POSTGRES_URL:-${WARP_POSTGRES_URL:-postgres://warp:${POSTGRES_PASSWORD:-warp}@postgres:5432/warp?sslmode=disable}}
+      HUMAGEN_POSTGRES_URL: ${HUMAGEN_POSTGRES_URL:-postgres://humagen:${POSTGRES_PASSWORD:-humagen}@postgres:5432/humagen?sslmode=disable}
     volumes:
       # The workspace: agents' files and, with blobs.kind=disk, published files.
-      - warp-data:/var/lib/warp
+      - humagen-data:/var/lib/humagen
       # The spec and any file it names (a policy, agent specs), read-only.
-      - ./config:/etc/warp:ro
+      - ./config:/etc/humagen:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -63,13 +55,13 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: warp
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-warp}
-      POSTGRES_DB: warp
+      POSTGRES_USER: humagen
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-humagen}
+      POSTGRES_DB: humagen
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U warp -d warp"]
+      test: ["CMD-SHELL", "pg_isready -U humagen -d humagen"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -83,8 +75,8 @@ services:
     restart: unless-stopped
     command: server /data --console-address :9001
     environment:
-      MINIO_ROOT_USER: ${HUMAGEN_S3_ACCESS_KEY_ID:-${WARP_S3_ACCESS_KEY_ID:-warp}}
-      MINIO_ROOT_PASSWORD: ${HUMAGEN_S3_SECRET_ACCESS_KEY:-${WARP_S3_SECRET_ACCESS_KEY:-change-me-please}}
+      MINIO_ROOT_USER: ${HUMAGEN_S3_ACCESS_KEY_ID:-humagen}
+      MINIO_ROOT_PASSWORD: ${HUMAGEN_S3_SECRET_ACCESS_KEY:-change-me-please}
     ports:
       - "127.0.0.1:9001:9001"
     volumes:
@@ -107,33 +99,33 @@ services:
     command:
       - >-
         mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
-        mc mb --ignore-existing local/${HUMAGEN_S3_BUCKET:-${WARP_S3_BUCKET:-warp}}
+        mc mb --ignore-existing local/${HUMAGEN_S3_BUCKET:-humagen}
     environment:
-      MINIO_ROOT_USER: ${HUMAGEN_S3_ACCESS_KEY_ID:-${WARP_S3_ACCESS_KEY_ID:-warp}}
-      MINIO_ROOT_PASSWORD: ${HUMAGEN_S3_SECRET_ACCESS_KEY:-${WARP_S3_SECRET_ACCESS_KEY:-change-me-please}}
+      MINIO_ROOT_USER: ${HUMAGEN_S3_ACCESS_KEY_ID:-humagen}
+      MINIO_ROOT_PASSWORD: ${HUMAGEN_S3_SECRET_ACCESS_KEY:-change-me-please}
 
-  # The backend the fiber upgrade test runs against: Postgres with
+  # The backend the orchestration upgrade test runs against: Postgres with
   # pgvector, which the knowledge store needs. Only started with the
   # integration profile; `make integration` uses it.
-  fiber-postgres:
+  orchestration-postgres:
     profiles: ["integration"]
     image: pgvector/pgvector:pg17
     environment:
-      POSTGRES_USER: fiber
-      POSTGRES_PASSWORD: fiber
-      POSTGRES_DB: fiber
+      POSTGRES_USER: orchestration
+      POSTGRES_PASSWORD: orchestration
+      POSTGRES_DB: orchestration
     ports:
-      - "127.0.0.1:${FLOW_POSTGRES_PORT:-5433}:5432"
+      - "127.0.0.1:${HUMAGEN_RUNS_POSTGRES_PORT:-5433}:5432"
     volumes:
-      - fiber-postgres-data:/var/lib/postgresql/data
+      - orchestration-postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fiber -d fiber"]
+      test: ["CMD-SHELL", "pg_isready -U orchestration -d orchestration"]
       interval: 2s
       timeout: 3s
       retries: 30
 
 volumes:
-  warp-data:
+  humagen-data:
   postgres-data:
   minio-data:
-  fiber-postgres-data:
+  orchestration-postgres-data:

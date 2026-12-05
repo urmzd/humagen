@@ -13,7 +13,7 @@ import (
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/clients"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/signature"
+	"github.com/urmzd/saige/orchestration/signature"
 )
 
 // Every GitHub delivery says in one log line whether it became a request,

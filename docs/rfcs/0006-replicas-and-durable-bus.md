@@ -1,20 +1,20 @@
-# Multiple replicas, fiber folded in, and a durable event bus
+# Multiple replicas, orchestration folded in, and a durable event bus
 
 Status: partly built, in saige. Checked against `main` on 2026-11-19. The bus
-changes (2 to 4 and 6 to 8) have landed. The fold of fiber into Humagen
+changes (2 to 4 and 6 to 8) have landed. The fold of orchestration into Humagen
 (changes 9 and 10) is superseded.
 
-> **Superseded in part (2026-11, corrected 2026-11-19):** fiber was not kept
-> in Humagen. It moved, with anchor and playscape, into one module: first
-> orchagent (#181), then [github.com/urmzd/saige](https://github.com/urmzd/saige)
-> (#324), as `saige/flow`, `saige/durable` and `saige/sandbox`. `go.mod` on
-> main requires saige only. Humagen does not depend on orchagent and has no
-> `fiber/` directory. `fiber/pkg/durable` is now `internal/runschema` in
+> **Superseded in part (2026-11, corrected 2026-11-19):** orchestration was not kept
+> in Humagen. It moved, with anchor and sandbox, into one module: first
+> Saige (#181), then [github.com/urmzd/saige](https://github.com/urmzd/saige)
+> (#324), as `saige/orchestration`, `saige/durable` and `saige/sandbox`. `go.mod` on
+> main requires saige only. Humagen does not depend on Saige and has no
+> `orchestration/` directory. `orchestration/pkg/durable` is now `internal/runschema` in
 > Humagen. The decisions below on the bus, consumer groups and replicas still
-> stand; the bus is `saige/flow/bus`, and they land in `saige/flow` where they
-> touch the layer. "fiber is folded in fully" describes the plan before that
-> move. Stored names (`fiber_*` tables, `fiber://` URIs, `fiber.*` event
-> kinds) are unchanged. An earlier version of this note named orchagent as
+> stand; the bus is `saige/orchestration/bus`, and they land in `saige/orchestration` where they
+> touch the layer. "orchestration is folded in fully" describes the plan before that
+> move. Stored names (`orchestration_*` tables, `orchestration://` URIs, `orchestration.*` event
+> kinds) are unchanged. An earlier version of this note named Saige as
 > the module Humagen depends on.
 
 ## What is built
@@ -24,27 +24,27 @@ or in saige v0.45.1. Nothing was run for this list.
 
 | # | Change | State | Evidence |
 |---|--------|-------|----------|
-| 1 | This document; the storage section of the overview corrected | Built | `docs/architecture/overview.md` names `fiber_events` and the tenant payload |
-| 1 | A publish and fan-out benchmark for `bus.Postgres` | Not confirmed | No benchmark found in `saige/flow/bus` or on main |
-| 2 | A cursor and a lock per tenant, with the `tseq` migration | Built, in saige | #162; `saige/flow/bus/postgres.go` (`fiber_event_tenants`, `tseq`) |
-| 3 | Consumer groups: `fiber_consumers`, the group API on both backends, `bustest` failover cases | Built, in saige | #162; `Consume` in `saige/flow/bus/memory.go` and `postgres.go`, `bustest.Groups` |
-| 4 | Egress reads through a group and commits after the sink accepts | Built, in saige | #162; `saige/flow/egress/egress.go`. The age skip remains for a group seen for the first time |
-| 5 | Dispatch reads through a group | Not confirmed | #162 names dispatch, but no `Consume` caller was found in `saige/flow` outside egress |
+| 1 | This document; the storage section of the overview corrected | Built | `docs/architecture/overview.md` names `orchestration_events` and the tenant payload |
+| 1 | A publish and fan-out benchmark for `bus.Postgres` | Not confirmed | No benchmark found in `saige/orchestration/bus` or on main |
+| 2 | A cursor and a lock per tenant, with the `tseq` migration | Built, in saige | #162; `saige/orchestration/bus/postgres.go` (`orchestration_event_tenants`, `tseq`) |
+| 3 | Consumer groups: `orchestration_consumers`, the group API on both backends, `bustest` failover cases | Built, in saige | #162; `Consume` in `saige/orchestration/bus/memory.go` and `postgres.go`, `bustest.Groups` |
+| 4 | Egress reads through a group and commits after the sink accepts | Built, in saige | #162; `saige/orchestration/egress/egress.go`. The age skip remains for a group seen for the first time |
+| 5 | Dispatch reads through a group | Not confirmed | #162 names dispatch, but no `Consume` caller was found in `saige/orchestration` outside egress |
 | 6 | The observer reads through a group and folds idempotently by `(run, seq)` | Built | #162, #215; `ObserverGroup` in `internal/platform/platform.go`, `internal/platform/redelivery_test.go` |
-| 7 | `PublishTx` | Built | #215; `saige/flow/bus/bus.go`, used in `internal/runschema/outbox.go` |
+| 7 | `PublishTx` | Built | #215; `saige/orchestration/bus/bus.go`, used in `internal/runschema/outbox.go` |
 | 8 | Refuse more than one replica on `bus.Memory` | Built | #326; `internal/app/config.go` (`checkReplicas`), `deploy/helm/check.sh` |
-| 9, 10 | fiber folded into Humagen | Superseded | No `fiber/` directory on main; the layer is `saige/flow` |
-| 11 | The final `urmzd/fiber` release, v0.27.0 | Not built | The latest release is v0.26.2, and the repository is archived |
+| 9, 10 | orchestration folded into Humagen | Superseded | No `orchestration/` directory on main; the layer is `saige/orchestration` |
+| 11 | The final `urmzd/orchestration` release, v0.27.0 | Not built | The latest release is v0.26.2, and the repository is archived |
 
 ## Goal
 
 Humagen runs as more than one replica on one database. Any replica can serve
 any request and any event stream, and every event is delivered to a surface
-once, even when a replica stops mid-delivery. fiber is part of Humagen in
-every sense, not only in its import path, and the standalone `urmzd/fiber`
+once, even when a replica stops mid-delivery. orchestration is part of Humagen in
+every sense, not only in its import path, and the standalone `urmzd/orchestration`
 repository has a clear end.
 
-This RFC covers three things: the fold of fiber, the fate of the standalone
+This RFC covers three things: the fold of orchestration, the fate of the standalone
 repository, and the event bus, including how the bus behaves with many
 replicas. It does not plan the stores. The store plan is
 [RFC 0004, horizontal data](0004-isolated-runs-and-person-context.md#horizontal-data)
@@ -52,20 +52,20 @@ replicas. It does not plan the stores. The store plan is
 
 ## Current boundary
 
-- **fiber's code is in the module.** It lives in `fiber/` and is imported as
-  `github.com/urmzd/humagen/fiber/...` since #106. It still carries a separate
+- **orchestration's code is in the module.** It lives in `orchestration/` and is imported as
+  `github.com/urmzd/humagen/orchestration/...` since #106. It still carries a separate
   project's shape: its own `README.md`, `AGENTS.md`, `CHANGELOG.md`,
-  `llms.txt`, `docs/architecture/`, a root package `fiber` with `fiber.New`,
-  the `cmd/fiber` command and `examples/`. Humagen imports only `fiber/pkg/...`.
-  Nothing outside `fiber/` imports the root package.
-- **The standalone repository is still released.** `urmzd/fiber` is at
+  `llms.txt`, `docs/architecture/`, a root package `orchestration` with `orchestration.New`,
+  the `cmd/orchestration` command and `examples/`. Humagen imports only `orchestration/pkg/...`.
+  Nothing outside `orchestration/` imports the root package.
+- **The standalone repository is still released.** `urmzd/orchestration` is at
   v0.26.1. Its code has stopped moving; the changes since the fold are in
   Humagen only.
 - **The bus.** The Redis bus is gone (#133). `bus.Memory` serves one process.
-  `bus.Postgres` keeps events in `fiber_events` and `fiber_event_runs`, wakes
+  `bus.Postgres` keeps events in `orchestration_events` and `orchestration_event_runs`, wakes
   readers with LISTEN/NOTIFY on one connection per process, and is the
   default whenever the stores are on Postgres. Every publish runs one
-  function, `fiber_event_publish`, under one advisory lock per schema, so
+  function, `orchestration_event_publish`, under one advisory lock per schema, so
   publishes from every tenant and every replica are serialized. The lock
   exists so an `id` commits in order and a reader scanning `id > cursor`
   never skips a row. Events are kept as a ring per run and per channel and
@@ -84,60 +84,60 @@ second replica even once every store reads per request:
 
 | Where | What it assumes | With two replicas | Fix |
 |-------|-----------------|-------------------|-----|
-| `fiber/pkg/egress` (`Engine`, lanes) | It is the only deliverer. It skips "a sequence a run already reached" per Engine, in memory, and skips old events on resubscribe by age | Every replica renders every event: two Slack posts, two GitHub comments | A consumer group: one replica holds a tenant's delivery lease and commits a cursor after the sink accepts |
+| `orchestration/pkg/egress` (`Engine`, lanes) | It is the only deliverer. It skips "a sequence a run already reached" per Engine, in memory, and skips old events on resubscribe by age | Every replica renders every event: two Slack posts, two GitHub comments | A consumer group: one replica holds a tenant's delivery lease and commits a cursor after the sink accepts |
 | `internal/platform` observer (`watch`, `observeTenant`) | One process folds run events into the journal, the run index and usage | Each replica folds every event | A consumer group, and a fold idempotent by `(run, seq)`. The stores side is RFC 0004 change 9 |
-| `fiber/pkg/dispatch` (`Dispatcher`, `recent`) | The runs it started per channel are in memory, for `slack.session.stopped.v1` | Both replicas call `Accept`; the run key joins them, so no double run, but twice the work. After a failover, `recent` is empty and a session stop misses its runs | A consumer group, and the stop found from the run index by channel, not from memory |
-| `fiber/pkg/connectors/cron` | Each process ticks | Each replica ticks. The occurrence id joins them into one run | None needed. A group is optional, to save the duplicate work |
-| `fiber/pkg/runtime` control (`stop.go`, `compact.go`) | Reads stop and compact requests from the bus | Works: every replica reads the control channel, and the one running the run acts | None |
+| `orchestration/pkg/dispatch` (`Dispatcher`, `recent`) | The runs it started per channel are in memory, for `slack.session.stopped.v1` | Both replicas call `Accept`; the run key joins them, so no double run, but twice the work. After a failover, `recent` is empty and a session stop misses its runs | A consumer group, and the stop found from the run index by channel, not from memory |
+| `orchestration/pkg/connectors/cron` | Each process ticks | Each replica ticks. The occurrence id joins them into one run | None needed. A group is optional, to save the duplicate work |
+| `orchestration/pkg/runtime` control (`stop.go`, `compact.go`) | Reads stop and compact requests from the bus | Works: every replica reads the control channel, and the one running the run acts | None |
 | `internal/httpapi` event stream, `pkg/rooms` | A reader's stream and a room's coalescing are per process | Works on `bus.Postgres`: any replica can serve any reader. Coalescing thresholds are per replica | None for correctness. Rooms move to the bus sharded by conversation (RFC 0004) |
 | `bus.Memory` | One process | Two replicas do not see each other's events | Refuse to start more than one replica on the memory bus |
 | `bus.Postgres` publish lock | One lock per schema | Every replica's publishes queue on one lock: one short transaction per event for the whole database | A cursor per tenant and a lock per tenant (below) |
 
 ## Decision
 
-### fiber is folded in fully
+### orchestration is folded in fully
 
-fiber stays a layer with its own directory and import path,
-`github.com/urmzd/humagen/fiber/pkg/...`. Moving it to `pkg/` would rename
+orchestration stays a layer with its own directory and import path,
+`github.com/urmzd/humagen/orchestration/pkg/...`. Moving it to `pkg/` would rename
 hundreds of imports for no change in behavior, and the directory keeps the
 layer visible ([ecosystem](../architecture/ecosystem.md)). What goes is the
 shape of a separate project:
 
 | Piece | Fate |
 |-------|------|
-| `fiber/docs/architecture/*.md` | Move into `docs/architecture/` (events, Slack, GitHub), merged with what Humagen already says. One set of docs |
-| `fiber/README.md`, `fiber/llms.txt` | Removed. Humagen's README and `llms.txt` describe the layer |
-| `fiber/AGENTS.md` | Reduced to what is specific to the layer, or merged into the root `AGENTS.md` |
-| `fiber/CHANGELOG.md` | Frozen with a line that says later changes are in Humagen's changelog, then removed after the final standalone release |
-| Root package `fiber` (`fiber.New`, options, `status.go`) | Removed. `humagen.Main` and its options are the one public face. Its tests that still hold move to the packages they test |
-| `cmd/fiber` (`fiber run`) | Becomes a `humagen` subcommand that runs a definition locally, or is removed if `humagen start` covers it |
-| `fiber/examples/` | `local` folds into the subcommand's docs; `downstream` is covered by Humagen's own downstream example |
-| `FIBER_POSTGRES_TEST_URL`, the `fiber-postgres` compose service | One integration database for the whole module |
+| `orchestration/docs/architecture/*.md` | Move into `docs/architecture/` (events, Slack, GitHub), merged with what Humagen already says. One set of docs |
+| `orchestration/README.md`, `orchestration/llms.txt` | Removed. Humagen's README and `llms.txt` describe the layer |
+| `orchestration/AGENTS.md` | Reduced to what is specific to the layer, or merged into the root `AGENTS.md` |
+| `orchestration/CHANGELOG.md` | Frozen with a line that says later changes are in Humagen's changelog, then removed after the final standalone release |
+| Root package `orchestration` (`orchestration.New`, options, `status.go`) | Removed. `humagen.Main` and its options are the one public face. Its tests that still hold move to the packages they test |
+| `cmd/orchestration` (`orchestration run`) | Becomes a `humagen` subcommand that runs a definition locally, or is removed if `humagen start` covers it |
+| `orchestration/examples/` | `local` folds into the subcommand's docs; `downstream` is covered by Humagen's own downstream example |
+| `HUMAGEN_RUNS_POSTGRES_TEST_URL`, the `orchestration-postgres` compose service | One integration database for the whole module |
 
-Names stored data depends on (`fiber_events`, `fiber_event_runs`, the
+Names stored data depends on (`orchestration_events`, `orchestration_event_runs`, the
 definition tables) keep their names. Renaming a table buys nothing and costs a
 migration.
 
 ### The standalone repository is deprecated, not archived
 
-1. **A final release.** `urmzd/fiber` gets one last minor release, v0.27.0. It
+1. **A final release.** `urmzd/orchestration` gets one last minor release, v0.27.0. It
    changes no code. It adds a deprecation notice at the top of the README that
-   points to `github.com/urmzd/humagen/fiber`, and a `// Deprecated:` comment
+   points to `github.com/urmzd/humagen/orchestration`, and a `// Deprecated:` comment
    on the `module` line of `go.mod`, so `go get` and pkg.go.dev warn every
    importer.
 2. **No more releases.** Issues and pull requests point to Humagen. Security
    fixes are made in Humagen only.
 3. **Archived later.** The repository stays readable and unarchived. It is
    archived only when no public module imports it, checked on pkg.go.dev, and
-   not before Humagen's fold has had one full minor release without a fiber
+   not before Humagen's fold has had one full minor release without a orchestration
    regression.
 
-That release is a change to `urmzd/fiber`, made there and approved by its
+That release is a change to `urmzd/orchestration`, made there and approved by its
 owner. Nothing in this RFC's Humagen changes touches it.
 
 ### The bus stays on Postgres, as an outbox with consumer groups
 
-Postgres LISTEN/NOTIFY with `fiber_events` as the outbox is the bus. Redpanda
+Postgres LISTEN/NOTIFY with `orchestration_events` as the outbox is the bus. Redpanda
 or Kafka is not added now. The `Bus` interface stays the seam, so a log broker
 can be a kind later, fed from the same outbox.
 
@@ -172,7 +172,7 @@ Move to a log broker when one of these is measured, not before:
 ### A cursor per tenant
 
 Every subscription names one tenant, so readers never need an order across
-tenants. Each tenant gets its own sequence (`fiber_event_tenants.top`), taken
+tenants. Each tenant gets its own sequence (`orchestration_event_tenants.top`), taken
 under an advisory lock on that tenant. A reader's cursor is `(tenant, tseq)`.
 Publishes from different tenants no longer wait on each other. The global
 `id` stays for retention and the sweep. `Subscription.From` keeps its meaning
@@ -189,7 +189,7 @@ short window, not per event) is applied if it is the bottleneck.
 A consumer group is a named consumer with one cursor per tenant, held by one
 replica at a time:
 
-- `fiber_consumers (group, tenant, cursor, owner, lease_until)`. A replica
+- `orchestration_consumers (group, tenant, cursor, owner, lease_until)`. A replica
   takes a tenant's lease when it is free or expired, renews it while it
   reads, and commits the cursor after it has handled an event.
 - `bus.Group` (or `Bus.Consume(ctx, group, sub)`) reads from the committed
@@ -208,7 +208,7 @@ replica may serve them.
 
 `bus.Postgres` gains `PublishTx(ctx, pgx.Tx, e)`: the event row is written in
 the caller's transaction, so a state change and the event that announces it
-commit or fail together. `fiber_events` is the outbox; Postgres consumers read
+commit or fail together. `orchestration_events` is the outbox; Postgres consumers read
 it directly, with no relay. If a log broker is ever added, a relay reads the
 same rows and writes them to topics partitioned by tenant, and Postgres stays
 the index for resuming a run.
@@ -217,17 +217,17 @@ the index for resuming a run.
 
 | # | Area | Change | Depends on |
 |---|------|--------|------------|
-| 1 | bus | This document. A publish and fan-out benchmark for `bus.Postgres` across processes, and the storage section of the overview corrected (the table is `fiber_events`; the NOTIFY payload is the tenant) | |
+| 1 | bus | This document. A publish and fan-out benchmark for `bus.Postgres` across processes, and the storage section of the overview corrected (the table is `orchestration_events`; the NOTIFY payload is the tenant) | |
 | 2 | bus | A cursor and a lock per tenant in `bus.Postgres`, with a migration that fills `tseq` for retained rows | 1 |
-| 3 | bus | Consumer groups: `fiber_consumers`, the group API on both backends, and `bustest` failover cases | 2 |
+| 3 | bus | Consumer groups: `orchestration_consumers`, the group API on both backends, and `bustest` failover cases | 2 |
 | 4 | egress | Egress reads through a group; the cursor is committed after the sink accepts. The age skip on resubscribe goes | 3 |
 | 5 | dispatch | Dispatch reads through a group; a session stop finds its runs from the run index | 3, RFC 0004 change 9 (run index) |
 | 6 | platform | The observer reads through a group and folds idempotently by `(run, seq)` | 3, RFC 0004 change 9 |
 | 7 | bus | `PublishTx`, used where an event announces a state change | 2 |
 | 8 | platform | Refuse more than one replica on `bus.Memory` | |
-| 9 | fiber | Docs moved into `docs/architecture/`; README, `llms.txt` and the changelog retired; `AGENTS.md` merged | |
-| 10 | fiber | The root package and `examples/` removed; `cmd/fiber` becomes a `humagen` subcommand or goes; one integration database | 9 |
-| 11 | urmzd/fiber | The final release with the deprecation notice, made in that repository | 9 |
+| 9 | orchestration | Docs moved into `docs/architecture/`; README, `llms.txt` and the changelog retired; `AGENTS.md` merged | |
+| 10 | orchestration | The root package and `examples/` removed; `cmd/orchestration` becomes a `humagen` subcommand or goes; one integration database | 9 |
+| 11 | urmzd/orchestration | The final release with the deprecation notice, made in that repository | 9 |
 
 Each change is its own pull request and keeps today's behavior on one
 replica. Allowing more than one replica in the chart is the last step of
@@ -245,15 +245,15 @@ RFC 0004 change 9, and it waits for changes 4 to 6 here.
   the observer and dispatch for every tenant. Simpler, but one replica would
   carry all delivery, and a failover would move every tenant at once. Leases
   per tenant spread the work and move one tenant at a time.
-- **Move fiber to `pkg/`.** Rejected: a large rename with no behavior change,
+- **Move orchestration to `pkg/`.** Rejected: a large rename with no behavior change,
   and the layer would disappear from the tree.
-- **Archive `urmzd/fiber` now.** Rejected: an archived repository cannot take
+- **Archive `urmzd/orchestration` now.** Rejected: an archived repository cannot take
   the deprecation release, and importers would get no warning from the Go
   tooling.
 
 ## Open questions
 
-- Whether `cmd/fiber`'s local run earns a `humagen` subcommand, or
+- Whether `cmd/orchestration`'s local run earns a `humagen` subcommand, or
   `humagen start` with the offline provider already covers it.
 - How long a consumer group's lease should be, against how long a slow sink
   may hold a delivery.

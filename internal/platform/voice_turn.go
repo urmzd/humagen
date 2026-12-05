@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/urmzd/saige/flow/attachment"
+	"github.com/urmzd/saige/orchestration/attachment"
 
 	"github.com/urmzd/humagen/pkg/speech"
 	"github.com/urmzd/humagen/pkg/state"

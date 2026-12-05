@@ -82,7 +82,7 @@ containers; sign-in is your identity provider (OIDC).
 ```sh
 git clone --depth 1 https://github.com/urmzd/humagen.git && cd humagen/deploy/compose
 cp .env.example .env                       # secrets the spec names
-$EDITOR config/warp.yaml                   # identity provider, public URL
+$EDITOR config/humagen.yaml                   # identity provider, public URL
 HUMAGEN_IMAGE=ghcr.io/urmzd/humagen:latest docker compose up -d
 ```
 

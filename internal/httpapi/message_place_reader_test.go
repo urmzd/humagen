@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/internal/platform"
-	slackflow "github.com/urmzd/saige/flow/connectors/slack"
+	slackflow "github.com/urmzd/saige/orchestration/connectors/slack"
 )
 
 // peopleIn are the people of a session as its reader is shown them, sorted.

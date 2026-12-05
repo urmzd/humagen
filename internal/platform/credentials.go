@@ -11,8 +11,8 @@ import (
 
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/toolprovider"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
@@ -31,7 +31,7 @@ import (
 // A person-scoped tool provider (toolprovider.ScopePerson) is reached with the
 // credential of the person a run acts for, and with nothing when they have
 // none: it names no shared credential, so there is none to fall back to.
-// fiber decides when to ask. On every turn that expands a grant of such a
+// orchestration decides when to ask. On every turn that expands a grant of such a
 // provider it reads the actor on the run's record, never anything the turn
 // says, and asks personCredential for theirs. humagen decides who that actor is,
 // once, when the run is accepted, by setting the actor's User to the person's
@@ -308,7 +308,7 @@ func (p *Platform) ownStarts(tenant, subject string) []string {
 }
 
 // personCredential is the credential the person a run acts for holds for a
-// person-scoped provider. It is fiber's PersonResolver: it is asked on every
+// person-scoped provider. It is orchestration's PersonResolver: it is asked on every
 // expansion, and answers with the person's own or with nothing. The rules
 // are checked here as well as when the credential was given, so one the
 // workspace no longer allows is not used, however it was kept.

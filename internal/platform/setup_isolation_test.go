@@ -12,8 +12,8 @@ import (
 	"github.com/urmzd/humagen/pkg/inbox"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/runs"
-	"github.com/urmzd/saige/flow/event"
-	turnruntime "github.com/urmzd/saige/flow/turn"
+	"github.com/urmzd/saige/orchestration/event"
+	turnruntime "github.com/urmzd/saige/orchestration/turn"
 )
 
 func TestSetupDryRunStaysOutOfHistoryAndFailureAlerts(t *testing.T) {

@@ -63,11 +63,11 @@ services:
   humagen:
     image: ghcr.io/urmzd/humagen:${HUMAGEN_VERSION:?set a release tag}
     network_mode: host
-    command: serve -f /etc/warp -addr 127.0.0.1:8080 -web /usr/share/warp/web
+    command: serve -f /etc/humagen -addr 127.0.0.1:8080 -web /usr/share/humagen/web
     env_file: .env             # HUMAGEN_POSTGRES_URL, made on the VM
     volumes:
-      - humagen-data:/var/lib/warp
-      - ./config:/etc/warp:ro
+      - humagen-data:/var/lib/humagen
+      - ./config:/etc/humagen:ro
     depends_on:
       postgres: {condition: service_healthy}
 
@@ -94,7 +94,7 @@ volumes:
   postgres-data:
 ```
 
-The image paths keep their original names (`/etc/warp`, `/var/lib/warp`) so older volumes and specs keep working.
+The image paths keep their original names (`/etc/humagen`, `/var/lib/humagen`) so older volumes and specs keep working.
 
 ## 3. The spec { #spec }
 
@@ -113,7 +113,7 @@ spec:
   auth:
     kind: tailscale            # Caddy passes the caller's login from loopback
     tenant: {fixed: default}
-    policy_file: /etc/warp/policy.authz
+    policy_file: /etc/humagen/policy.authz
   stores:
     kind: postgres
     postgres: {url: {ref: env:HUMAGEN_POSTGRES_URL}}

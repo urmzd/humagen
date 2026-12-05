@@ -12,12 +12,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/connector"
-	transport "github.com/urmzd/saige/flow/connectors/github"
-	"github.com/urmzd/saige/flow/connectors/mention"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/connector"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
+	"github.com/urmzd/saige/orchestration/connectors/mention"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
 )
@@ -29,7 +29,7 @@ func (c *Connector) mutationAction() connector.Action {
 func (c *Connector) mutationMAC(target address.Address) []byte {
 	// A separate protocol prefix prevents using a webhook signature as a grant,
 	// even when a deployment uses its webhook secret as the signing key.
-	fields := []string{"warp.github.mutation.v1", target.Workspace, strings.Join(target.Path, "/"), target.Params["head_sha"], target.Params["write_actor"], target.Params["write_run"], target.Params["write_operation"], target.Params["write_workflow"], target.Params["write_attempt"]}
+	fields := []string{"humagen.github.mutation.v1", target.Workspace, strings.Join(target.Path, "/"), target.Params["head_sha"], target.Params["write_actor"], target.Params["write_run"], target.Params["write_operation"], target.Params["write_workflow"], target.Params["write_attempt"]}
 	encoded, _ := json.Marshal(fields)
 	mac := hmac.New(sha256.New, c.cfg.MutationSecret)
 	_, _ = mac.Write(encoded)

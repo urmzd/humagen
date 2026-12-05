@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/pkg/integrations/github"
-	"github.com/urmzd/saige/flow/address"
+	"github.com/urmzd/saige/orchestration/address"
 )
 
 // installedOnly grants what an installation covering acme/docs would.

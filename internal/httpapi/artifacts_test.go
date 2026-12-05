@@ -18,9 +18,9 @@ import (
 	"github.com/urmzd/humagen/pkg/policy"
 	"github.com/urmzd/humagen/pkg/runs"
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
-	saigejournal "github.com/urmzd/saige/flow/journal"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	saigejournal "github.com/urmzd/saige/orchestration/journal"
+	"github.com/urmzd/saige/orchestration/runtime"
 )
 
 func (f *fixture) raw(t *testing.T, path, bearer string) (*http.Response, string) {
@@ -400,7 +400,7 @@ func TestRunHistoryProjectsOnlySaigeAssistantText(t *testing.T) {
 	}
 	for i, body := range bodies {
 		seq := i + 1
-		e := event.Envelope{ID: fmt.Sprintf("%s:%d", id, seq), Source: "fiber://run/" + id, Type: body.Type(), Channel: tag.Channel,
+		e := event.Envelope{ID: fmt.Sprintf("%s:%d", id, seq), Source: "orchestration://run/" + id, Type: body.Type(), Channel: tag.Channel,
 			Tenant: tag.Tenant, Agent: "helper", Run: id, Seq: uint64(seq), Time: at.Add(time.Duration(seq) * time.Second), Data: body}
 		if err := f.p.Journal.Append(e, runs.OriginAPI); err != nil {
 			t.Fatal(err)
@@ -459,7 +459,7 @@ func TestRunHistorySplicesLiveWithoutSkippingLegacy(t *testing.T) {
 		}
 		return func(seq uint64, body event.Body) {
 			t.Helper()
-			e := event.Envelope{ID: fmt.Sprintf("%s:%d", id, seq), Source: "fiber://run/" + id, Type: body.Type(), Channel: tag.Channel,
+			e := event.Envelope{ID: fmt.Sprintf("%s:%d", id, seq), Source: "orchestration://run/" + id, Type: body.Type(), Channel: tag.Channel,
 				Tenant: tag.Tenant, Agent: "helper", Run: id, Seq: seq, Time: at.Add(time.Duration(seq)), Data: body}
 			if err := f.p.Journal.Append(e, runs.OriginAPI); err != nil {
 				t.Fatal(err)

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/wire"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/runtime"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/runtime"
 
 	"github.com/urmzd/humagen/pkg/call"
 
@@ -65,8 +65,8 @@ func seesPlace(viewer, govern bool, th *threadAccess, subject string) bool {
 // Where a housekeeping run lives: the turn it serves, whose words it is
 // sent. Only the platform writes these, on runs of origin system.
 const (
-	metaPlaceProject = "warp.place.project"
-	metaPlaceThread  = "warp.place.thread"
+	metaPlaceProject = "humagen.place.project"
+	metaPlaceThread  = "humagen.place.thread"
 )
 
 // placeOfRun is where a run lives: its conversation, in the project it is

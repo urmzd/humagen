@@ -1,5 +1,5 @@
 {{- /* A KEDA ScaledObject for the worker Deployment, scaled on the runs in
-the Postgres queue (fiber_run_queue, durable's pgqueue, mapped by flow/runschema). KEDA reads
+the Postgres queue (orchestration_run_queue, durable's pgqueue, mapped by orchestration/runschema). KEDA reads
 the connection string from the existingSecret through a
 TriggerAuthentication, or, with connectionFromEnv, from that variable of the
 worker container (a passwordless URL, such as IAM sign-in through the Cloud

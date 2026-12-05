@@ -59,7 +59,7 @@ jobs:
       matrix:
         shard: [platform, httpapi, rest]
     # The Postgres backends are held to the same suites as the in-memory
-    # ones (pkg/state/statetest, the fiber upgrade test in internal/legacy). The
+    # ones (pkg/state/statetest, the orchestration upgrade test in internal/legacy). The
     # image is the one `make integration` uses: the knowledge store needs
     # pgvector.
     services:
@@ -78,7 +78,7 @@ jobs:
           --health-retries 30
     env:
       HUMAGEN_POSTGRES_TEST_URL: postgres://humagen:humagen@localhost:5432/humagen?sslmode=disable
-      FLOW_POSTGRES_TEST_URL: postgres://humagen:humagen@localhost:5432/humagen?sslmode=disable
+      HUMAGEN_RUNS_POSTGRES_TEST_URL: postgres://humagen:humagen@localhost:5432/humagen?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -158,7 +158,7 @@ jobs:
       # runs here.
       - name: Fail if a Postgres suite skipped
         run: |
-          if cat logs/test-log-*/test.log | grep -nE 'set (HUMAGEN_POSTGRES_TEST_URL|FLOW_POSTGRES_TEST_URL)' | grep -v FLOW_REDIS_ADDR; then
+          if cat logs/test-log-*/test.log | grep -nE 'set (HUMAGEN_POSTGRES_TEST_URL|HUMAGEN_RUNS_POSTGRES_TEST_URL)' | grep -v FLOW_REDIS_ADDR; then
             echo "A Postgres suite skipped. Check the variable names above."
             exit 1
           fi

@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/wire"
-	"github.com/urmzd/saige/flow/connectors/cron"
+	"github.com/urmzd/saige/orchestration/connectors/cron"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/alerts"
@@ -421,7 +421,7 @@ func TestAnAgentIsTheSameAgentUnderEverySpellingOfItsName(t *testing.T) {
 			t.Errorf("OwnsHome(bo, %q) = %v, want forbidden", name, err)
 		}
 	}
-	for _, name := range []string{platform.BuiltinWriter, "Warp-Writer", " WARP-WRITER "} {
+	for _, name := range []string{platform.BuiltinWriter, "Humagen-Writer", " HUMAGEN-WRITER "} {
 		if !platform.IsBuiltin(name) {
 			t.Errorf("%q is not the platform's", name)
 		}

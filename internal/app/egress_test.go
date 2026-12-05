@@ -15,7 +15,7 @@ import (
 	"github.com/urmzd/saige/sandbox/isolate/egress"
 
 	"github.com/urmzd/humagen/pkg/spec"
-	"github.com/urmzd/saige/flow/isolation"
+	"github.com/urmzd/saige/orchestration/isolation"
 )
 
 func sandboxArgs(t *testing.T, args ...string) sandboxFlags {

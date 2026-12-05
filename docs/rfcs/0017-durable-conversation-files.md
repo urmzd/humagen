@@ -43,11 +43,11 @@ database, the content by hash in the blob store.
   removes content from the blob store.
 - A turn is one workflow in saige's `durable`. The agent loop, with every
   model call and tool call in it, is **one** recorded activity
-  (`flow/runtime`, `ActivityAgent`). When a worker dies inside it, the next
+  (`orchestration/runtime`, `ActivityAgent`). When a worker dies inside it, the next
   attempt runs the loop again from its start, on the history pinned when the
   run was accepted. A turn that parks on a person ends its activity, and
   continues in another one (`ActivityResume`).
-- `flow/isolation.Run` leases one instance for a run. When that instance
+- `orchestration/isolation.Run` leases one instance for a run. When that instance
   dies (`isolate.ErrInstanceDied`) the run does not lease another: every
   later tool call of the turn fails, and the copy back reads nothing.
 
@@ -209,12 +209,12 @@ need routes and a place in the panel. They are the last step below.
 
 ## What saige changes
 
-In `flow/runtime`, carry the staged file reference from instance release
+In `orchestration/runtime`, carry the staged file reference from instance release
 into the recorded agent or resume outcome. After the outcome is recorded,
 call the platform to publish its files before announcing the result or
 showing the question. Use the durable activity's identity across retries.
 
-In `flow/isolation`, a `Run` whose instance died closes it, leases another
+In `orchestration/isolation`, a `Run` whose instance died closes it, leases another
 and calls `Files.Load` again. The platform's `Load` installs the run's
 checkpoint when the attempt has one, else the base. Until that change lands,
 use 1 of a checkpoint still holds.
@@ -246,7 +246,7 @@ the run's changes, and is destroyed with the instance.
 
 | Step | What lands | Done when |
 |------|------------|-----------|
-| 1 | The `files` kind with its bounds and the executable bit; `runFiles` with the pinned base on every sandbox kind; a `flow/runtime` outcome that publishes staged changes; the Files panel on the tree; the move of a directory; retention by `Drop` | Two platforms on one database and one blob store: a file a run writes through one is read through the other, and after both restart. Two runs on two platforms that change different files both keep them; two that change one file leave a conflict whose refused content can still be read. A second attempt installs the version the first installed, though the head moved. Kill a worker before recording the outcome, after recording it and before publish, and after publish. Each completed activity publishes once, replay neither repeats the committed model work nor conflicts with its own writes, and a pending question appears after its files. A script written executable runs on the next turn |
+| 1 | The `files` kind with its bounds and the executable bit; `runFiles` with the pinned base on every sandbox kind; a `orchestration/runtime` outcome that publishes staged changes; the Files panel on the tree; the move of a directory; retention by `Drop` | Two platforms on one database and one blob store: a file a run writes through one is read through the other, and after both restart. Two runs on two platforms that change different files both keep them; two that change one file leave a conflict whose refused content can still be read. A second attempt installs the version the first installed, though the head moved. Kill a worker before recording the outcome, after recording it and before publish, and after publish. Each completed activity publishes once, replay neither repeats the committed model work nor conflicts with its own writes, and a pending question appears after its files. A script written executable runs on the next turn |
 | 2 | Checkpoints after `file_write`, `shell` and a person's command; stage from a checkpoint when the instance is gone | An instance destroyed after a tool call: a completed or parked outcome publishes the checkpoint and the run's record says what was not kept. False listing hashes affect only the run's checkpoint freshness. Both normal staging and the fallback publish only content checked by the platform |
 | 3 | saige: a `Run` replaces an instance that died | An instance destroyed between two tool calls: the second call runs in a new instance and reads what the first wrote |
 | 4 | Collection of content nothing refers to | Content of an unpinned, pruned version is gone after the grace. An active retry can read its pinned base after 200 later versions and seven days. A retained run can still read its refused copy after the grace. Race a new reference to an old hash with a sweep and read the content after both finish. A checkpoint, another tree and a second tenant with the same bytes each keep their content |

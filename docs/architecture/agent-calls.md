@@ -142,7 +142,7 @@ results must consist of one JSON value, with no surrounding prose or fences.
 Schemas use saige's compiled JSON Schema validator; unsupported keywords fail
 before execution instead of being ignored.
 
-fiber's current provider boundary has a system channel, without a separate
+orchestration's current provider boundary has a system channel, without a separate
 developer channel. The host appends the bounded return contract to the helper's
 system instructions, explicitly subject to its pinned rules. The caller cannot
 supply arbitrary privileged instruction text. JSON schemas are identified as
@@ -223,14 +223,14 @@ return contract, and also accepts the structured contract under `input`.
 
 ## Runtime dependency
 
-fiber is `saige/flow`, pinned with the rest of saige in `go.mod`
+orchestration is `saige/orchestration`, pinned with the rest of saige in `go.mod`
 (`github.com/urmzd/saige`). It carries:
 - the call extension;
 - model fallbacks with `fallback_on`, and per-call approvals through
-  `native.Approving` (`github.com/urmzd/saige/flow/turn/native`);
+  `native.Approving` (`github.com/urmzd/saige/orchestration/turn/native`);
 - `mcp:<provider>[:write]` grants from the tool provider store, which is
   Humagen's `pkg/toolprovider`;
 - unavailable tools and tool groups dropped with a warning rather than
   failing the run.
 
-`make test` covers fiber and Humagen together.
+`make test` covers orchestration and Humagen together.

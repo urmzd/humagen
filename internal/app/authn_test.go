@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen/internal/httpapi"
-	"github.com/urmzd/humagen/internal/legacy"
+
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/auth/authtest"
@@ -297,8 +297,8 @@ func TestGroupFlagsWithAPolicyFile(t *testing.T) {
 		want    int
 		wantErr bool
 	}{
-		// The four defaults and their four old names.
-		"without a file, the defaults apply": {"", nil, 8, false},
+		// The four default groups.
+		"without a file, the defaults apply": {"", nil, 4, false},
 		"with a file, the defaults do not":   {path, nil, 0, false},
 		"with a file, an explicit flag does": {path, []string{"-viewer-group", "readers"}, 1, false},
 		"and must name a declared role":      {path, []string{"-admin-group", "ops"}, 1, true},
@@ -320,56 +320,6 @@ func TestGroupFlagsWithAPolicyFile(t *testing.T) {
 				t.Fatalf("err %v", err)
 			}
 		})
-	}
-}
-
-// The old default groups keep their roles while the defaults are in force:
-// for each role whose flag was not set, and never with a policy file.
-func TestTheOldDefaultGroupsKeepTheirRoles(t *testing.T) {
-	path := writeFile(t, "p.authz", "role viewer { allow read on * }\nrole admin { allow * on * }")
-	for name, tc := range map[string]struct {
-		file string
-		args []string
-		want map[string]auth.Role
-	}{
-		"no flags":    {"", nil, map[string]auth.Role{"humagen-admins": auth.Admin, "warp-admins": auth.Admin, "warp-viewers": auth.Viewer, "humagen-viewers": auth.Viewer}},
-		"admin flag":  {"", []string{"-admin-group", "ops"}, map[string]auth.Role{"ops": auth.Admin, "warp-viewers": auth.Viewer}},
-		"policy file": {path, nil, map[string]auth.Role{}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-			g := addGroupFlags(fs)
-			if err := fs.Parse(tc.args); err != nil {
-				t.Fatal(err)
-			}
-			_, roles, err := loadPolicy(fs, g, env(map[string]string{policyEnv: tc.file}))
-			if err != nil {
-				t.Fatal(err)
-			}
-			for group, role := range tc.want {
-				if roles[group] != role {
-					t.Errorf("%s is %q, want %q (%v)", group, roles[group], role, roles)
-				}
-			}
-			if tc.file != "" && len(roles) != 0 {
-				t.Errorf("with a policy file, the defaults granted %v", roles)
-			}
-			if _, ok := roles["warp-admins"]; ok && slices.Contains(tc.args, "-admin-group") {
-				t.Error("an explicit -admin-group still granted warp-admins")
-			}
-		})
-	}
-	var buf bytes.Buffer
-	n := legacy.NewNotes(&buf)
-	noteOldGroups(map[string]auth.Role{"warp-admins": auth.Admin, "humagen-admins": auth.Admin}, n)
-	noteOldGroups(map[string]auth.Role{"warp-admins": auth.Admin}, n)
-	if got := strings.Count(buf.String(), "\n"); got != 1 || !strings.Contains(buf.String(), "warp-admins") {
-		t.Errorf("notes %q", buf.String())
-	}
-	buf.Reset()
-	noteOldGroups(map[string]auth.Role{"humagen-admins": auth.Admin}, legacy.NewNotes(&buf))
-	if buf.Len() != 0 {
-		t.Errorf("noted %q with no old group", buf.String())
 	}
 }
 

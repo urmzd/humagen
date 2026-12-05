@@ -18,7 +18,7 @@ import (
 	"github.com/urmzd/humagen/pkg/clients"
 	githubflow "github.com/urmzd/humagen/pkg/integrations/github"
 	slackflow "github.com/urmzd/humagen/pkg/integrations/slack"
-	"github.com/urmzd/saige/flow/signature"
+	"github.com/urmzd/saige/orchestration/signature"
 )
 
 func TestSignedIntegrationsRunThroughThePlatformAndAppearInItsConsoleAPI(t *testing.T) {

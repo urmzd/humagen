@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 
 	saigetypes "github.com/urmzd/saige/agent/types"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // RepositoryContextOf reads a run's repository guidance from either journal

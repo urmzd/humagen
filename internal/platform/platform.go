@@ -1,4 +1,4 @@
-// Package platform assembles the system: fiber's connector registry, bus,
+// Package platform assembles the system: orchestration's connector registry, bus,
 // egress and durable runtime, the cron trigger, and this repo's run index and
 // call path.
 //
@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/urmzd/humagen/internal/deploynames"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -36,26 +37,25 @@ import (
 	dqueue "github.com/urmzd/saige/durable/queue"
 	drun "github.com/urmzd/saige/durable/run"
 	"github.com/urmzd/saige/durable/worker"
-	"github.com/urmzd/saige/flow/attachment/resolve"
-	filesblob "github.com/urmzd/saige/flow/blob"
-	"github.com/urmzd/saige/flow/bus"
-	"github.com/urmzd/saige/flow/connector"
-	"github.com/urmzd/saige/flow/connectors/cron"
-	"github.com/urmzd/saige/flow/egress"
-	"github.com/urmzd/saige/flow/event"
-	"github.com/urmzd/saige/flow/isolation"
-	"github.com/urmzd/saige/flow/runtime"
-	"github.com/urmzd/saige/flow/session"
-	"github.com/urmzd/saige/flow/turn"
-	"github.com/urmzd/saige/flow/turn/native"
-	"github.com/urmzd/saige/flow/turn/sandbox"
+	"github.com/urmzd/saige/orchestration/attachment/resolve"
+	filesblob "github.com/urmzd/saige/orchestration/blob"
+	"github.com/urmzd/saige/orchestration/bus"
+	"github.com/urmzd/saige/orchestration/connector"
+	"github.com/urmzd/saige/orchestration/connectors/cron"
+	"github.com/urmzd/saige/orchestration/egress"
+	"github.com/urmzd/saige/orchestration/event"
+	"github.com/urmzd/saige/orchestration/isolation"
+	"github.com/urmzd/saige/orchestration/runtime"
+	"github.com/urmzd/saige/orchestration/session"
+	"github.com/urmzd/saige/orchestration/turn"
+	"github.com/urmzd/saige/orchestration/turn/native"
+	"github.com/urmzd/saige/orchestration/turn/sandbox"
 	"github.com/urmzd/saige/sandbox/controlplane"
 	"github.com/urmzd/saige/sandbox/metrics"
 	"github.com/urmzd/saige/sandbox/node/inproc"
 	"github.com/urmzd/saige/sandbox/tool"
 	"github.com/urmzd/saige/sandbox/workspace"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/telemetry"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/internal/wire/sessionstate"
@@ -323,7 +323,7 @@ type Config struct {
 	AgentOptions []native.Option
 	AgentTracing *telemetry.Agents
 	// Runtime, when set, runs every turn in place of the native one, inside
-	// the same playscape sandbox. It brings its own models and tools: the
+	// the same sandbox sandbox. It brings its own models and tools: the
 	// native options above do not reach it. Nil runs the native turn.
 	Runtime turn.Runtime
 	Log     *slog.Logger
@@ -887,7 +887,7 @@ func New(cfg Config) (*Platform, error) {
 	return p, nil
 }
 
-// executor builds the sandbox every turn runs in: a playscape task under the
+// executor builds the sandbox every turn runs in: a sandbox task under the
 // NGAC policy compiled from the pinned revision's access grant.
 func (p *Platform) executor(groups runtime.ToolGroupSource) (turn.Runtime, error) {
 	dir := p.cfg.Workspace
@@ -2087,7 +2087,7 @@ func defaultWorkspace() string {
 	if err != nil {
 		base = os.TempDir()
 	}
-	return legacy.WorkspaceDir(base)
+	return deploynames.WorkspaceDir(base)
 }
 
 // surfaceMessageID names the surface message that raised a run, from the

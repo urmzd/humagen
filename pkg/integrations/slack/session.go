@@ -7,10 +7,10 @@ import (
 	"strings"
 	"sync"
 
-	transport "github.com/urmzd/saige/flow/connectors/slack"
+	transport "github.com/urmzd/saige/orchestration/connectors/slack"
 
-	"github.com/urmzd/saige/flow/address"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/address"
+	"github.com/urmzd/saige/orchestration/event"
 )
 
 // MaxCommands is Slack's limit on commands in one code channel. The limit is

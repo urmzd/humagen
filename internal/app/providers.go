@@ -18,19 +18,19 @@ import (
 	"github.com/urmzd/saige/agent/provider/workload"
 	saigetypes "github.com/urmzd/saige/agent/types"
 
-	"github.com/urmzd/saige/flow/turn/native"
+	"github.com/urmzd/saige/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/credref"
 	"github.com/urmzd/humagen/pkg/spec"
 )
 
-// The model kinds are built on saige's adapters, as fiber's built-in
+// The model kinds are built on saige's adapters, as orchestration's built-in
 // providers are, so a workspace model named like a built-in behaves like it:
-// Anthropic sends prompt cache breakpoints (the short lifetime fiber uses by
+// Anthropic sends prompt cache breakpoints (the short lifetime orchestration uses by
 // default) and Google reaches Gemini or Vertex AI. A local server such as
 // Ollama serves the OpenAI API, so it is openai, and so is groq, whose block
-// arrives with Groq's base URL and key filled in (spec.ModelDefaults). When fiber exposes its provider
+// arrives with Groq's base URL and key filled in (spec.ModelDefaults). When orchestration exposes its provider
 // construction (an Endpoint with a key function), this file becomes a call
 // to it.
 

@@ -60,7 +60,7 @@ const (
 	// MaxNames is the most entries in allow or trusted.
 	MaxNames = 100
 	// MaxApprovers is the most approvers: what one approval question may
-	// carry (fiber's agentrt.MaxApprovers).
+	// carry (orchestration's agentrt.MaxApprovers).
 	MaxApprovers = 32
 	// MaxNameLength is the longest name or approver a list may hold.
 	MaxNameLength = 200

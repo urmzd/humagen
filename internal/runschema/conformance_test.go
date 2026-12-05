@@ -25,9 +25,9 @@ var verifySchemas atomic.Uint64
 
 func openBackends(t *testing.T) (*pgxpool.Pool, *pgledger.Ledger, *pgqueue.Queue) {
 	t.Helper()
-	url := os.Getenv("FLOW_POSTGRES_TEST_URL")
+	url := os.Getenv("HUMAGEN_RUNS_POSTGRES_TEST_URL")
 	if url == "" {
-		t.Skip("set FLOW_POSTGRES_TEST_URL")
+		t.Skip("set HUMAGEN_RUNS_POSTGRES_TEST_URL")
 	}
 	ctx := context.Background()
 	schema := fmt.Sprintf("fibertest_verify_%d_%d", time.Now().UnixNano(), verifySchemas.Add(1))

@@ -104,7 +104,7 @@ File intake requires a configured Slack client whose bot token can read the
 message, and `files:read`. The record the server keeps for an app it starts
 (`slack-app-<team>`) has no bot token, so an app run that way reads no files:
 a message with a file is refused. Bytes live in the server workspace's `attachments`
-directory as tenant-scoped, content-addressed blobs. `saige/flow/attachment` bounds file count,
+directory as tenant-scoped, content-addressed blobs. `saige/orchestration/attachment` bounds file count,
 bytes and fetch time, checks content types, and resolves the references for the
 model. The app supplies only a message location, never a download URL or digest.
 Files from another person's Slack message are refused. Reinstall or reauthorize
@@ -421,7 +421,7 @@ going.
 
 Two things are kept on disk. The first is the Slack streams this process has open (channel,
 message and thread, nothing else), in `SLACK_STREAM_JOURNAL`, by default
-`$XDG_STATE_HOME/warp-slack/streams-<team>.json` (`~/.local/state` when
+`$XDG_STATE_HOME/humagen-slack/streams-<team>.json` (`~/.local/state` when
 unset). A process that crashes or is killed mid-turn leaves its streams open;
 the next one closes each with a note that the answer was cut off and asks
 again, and sets the thread's session to active, before it connects. A close

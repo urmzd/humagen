@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/wire"
-	"github.com/urmzd/saige/flow/connectors/cron"
-	"github.com/urmzd/saige/flow/event"
+	"github.com/urmzd/saige/orchestration/connectors/cron"
+	"github.com/urmzd/saige/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/alerts"
@@ -246,7 +246,7 @@ func TestTriggerTagCannotClaimAgentOrigin(t *testing.T) {
 }
 
 // A run whose every attempt fails must end as failed and raise its alert, even
-// though fiber publishes no final event once the retries run out.
+// though orchestration publishes no final event once the retries run out.
 func TestARunThatExhaustsItsRetriesEnds(t *testing.T) {
 	// Nothing listens here, so every attempt fails the same way.
 	t.Setenv("OPENAI_BASE_URL", "http://127.0.0.1:1/v1")

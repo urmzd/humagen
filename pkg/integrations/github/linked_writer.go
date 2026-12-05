@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/urmzd/saige/flow/address"
+	"github.com/urmzd/saige/orchestration/address"
 )
 
 // LinkedWriterAPI checks a repository permission for a durable GitHub user ID.

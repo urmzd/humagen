@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	render "github.com/urmzd/saige/flow/connectors/github"
+	render "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 // stepLimitLine is what a reader sees under an answer the agent was made to

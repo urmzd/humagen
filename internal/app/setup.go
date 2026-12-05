@@ -24,7 +24,7 @@ func setupCmd(o Options, args []string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	if *path == "" {
-		p, err := specPath(o.notes)
+		p, err := specPath()
 		if err != nil {
 			return err
 		}
@@ -217,13 +217,7 @@ func openSpec(path string) (spec.Config, error) {
 
 // saveSpec writes cfg to path, readable by its owner alone, replacing the file whole.
 func saveSpec(cfg spec.Config, path string) error {
-	// A spec read in the language from before the rename is written back in
-	// it, whatever its name, so that release still reads it.
-	write := spec.Marshal
-	if cfg.Old {
-		write = spec.MarshalOld
-	}
-	b, err := write(cfg)
+	b, err := spec.Marshal(cfg)
 	if err != nil {
 		return err
 	}

@@ -385,7 +385,7 @@ func seedPendingDelivery(t *testing.T, dbURL string) string {
 	}
 	defer func() { _ = conn.Close(ctx) }()
 	identity := `{"Tenant":"default","Scope":"github:upgrade-check","Run":"r00000000000000000000000000000000","Channel":"github://acme/web/issues/7","Target":"github://acme/web/issues/7"}`
-	if _, err := conn.Exec(ctx, `INSERT INTO fiber_sink_state (tenant, key, scope, identity, pending, state) VALUES ($1, $2, $3, $4::jsonb, true, $5)`,
+	if _, err := conn.Exec(ctx, `INSERT INTO orchestration_sink_state (tenant, key, scope, identity, pending, state) VALUES ($1, $2, $3, $4::jsonb, true, $5)`,
 		"default", "upgrade-check-pending-delivery", "github:upgrade-check", identity, []byte(`{"comment":0,"text":"An answer that was not posted yet."}`)); err != nil {
 		t.Fatalf("seed a pending delivery: %v", err)
 	}
@@ -402,7 +402,7 @@ func pendingDelivery(t *testing.T, dbURL string) string {
 	defer func() { _ = conn.Close(ctx) }()
 	var row string
 	if err := conn.QueryRow(ctx, `SELECT tenant || '|' || key || '|' || scope || '|' || identity::text || '|' || pending::text || '|' || encode(state, 'escape') || '|' || updated_at::text
- FROM fiber_sink_state WHERE key = 'upgrade-check-pending-delivery'`).Scan(&row); err != nil {
+ FROM orchestration_sink_state WHERE key = 'upgrade-check-pending-delivery'`).Scan(&row); err != nil {
 		t.Fatalf("read the pending delivery: %v", err)
 	}
 	return row
@@ -418,7 +418,7 @@ func wake(t *testing.T, dbURL, run string) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close(ctx) }()
-	tag, err := conn.Exec(ctx, `UPDATE fiber_run_queue SET ready_at = now(), lease_until = NULL WHERE run_id = $1`, run)
+	tag, err := conn.Exec(ctx, `UPDATE orchestration_run_queue SET ready_at = now(), lease_until = NULL WHERE run_id = $1`, run)
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("wake %s: %v (%d rows)", run, err, tag.RowsAffected())
 	}

@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/urmzd/saige/flow/isolation"
+	"github.com/urmzd/saige/orchestration/isolation"
 	"github.com/urmzd/saige/sandbox/isolate"
 
 	"github.com/urmzd/humagen/pkg/auth"

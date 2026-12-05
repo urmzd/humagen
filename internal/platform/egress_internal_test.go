@@ -13,7 +13,7 @@ import (
 	"github.com/urmzd/humagen/pkg/personctx"
 	"github.com/urmzd/humagen/pkg/runctx"
 	runsettings "github.com/urmzd/humagen/pkg/settings"
-	"github.com/urmzd/saige/flow/isolation"
+	"github.com/urmzd/saige/orchestration/isolation"
 )
 
 // A run's instance is granted the hosts its pinned egress ceiling allows,

@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	transport "github.com/urmzd/saige/flow/connectors/github"
+	transport "github.com/urmzd/saige/orchestration/connectors/github"
 )
 
 // AppConfig configures a GitHub App installation token source.
@@ -351,7 +351,7 @@ func NewAppHTTPAPI(cfg AppConfig) (*HTTPAPI, error) {
 }
 
 // NewAppHTTPAPIAt returns an HTTPAPI that authenticates as a GitHub App
-// installation against base. It is orchagent's HTTPAPI with a transport that
+// installation against base. It is Saige's HTTPAPI with a transport that
 // replaces the Authorization header with a current installation token.
 func NewAppHTTPAPIAt(base string, cfg AppConfig) (*HTTPAPI, error) {
 	source, err := NewAppTokenSource(base, cfg)
