@@ -9,7 +9,7 @@ event, and turn types from `github.com/urmzd/saige/orchestration/...`.
 Use that same package path for bus, runtime, and isolation types.
 
 Rebuild programs that implement `humagen.Peer` or register a bus, model, sandbox,
-or tool source. See the [changelog](../../CHANGELOG.md#unreleased) for the
+or tool source. See the [changelog](https://github.com/urmzd/humagen/blob/main/CHANGELOG.md) for the
 configuration and storage changes.
 
 ## Reviews are a tool call
