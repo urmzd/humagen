@@ -243,7 +243,6 @@ test("a console address on this machine is never linked from Slack", () => {
   assert.deepEqual(cfg.notes, []);
 });
 
-
 const stream = (...chunks: string[]) =>
   new ReadableStream<Uint8Array>({
     start(c) {

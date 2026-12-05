@@ -1,4 +1,3 @@
-
 /** Where this browser keeps whether the sidebar is open. */
 export const SIDEBAR_KEY = "humagen.sidebar";
 
