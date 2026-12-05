@@ -28,7 +28,7 @@ var schemas atomic.Uint64
 func newPostgres(t *testing.T, url string, opts ...toolprovider.Option) *toolprovider.Postgres {
 	t.Helper()
 	ctx := context.Background()
-	schema := fmt.Sprintf("fibertest_toolprovider_%d_%d", time.Now().UnixNano(), schemas.Add(1))
+	schema := fmt.Sprintf("orchestrationtest_toolprovider_%d_%d", time.Now().UnixNano(), schemas.Add(1))
 
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {

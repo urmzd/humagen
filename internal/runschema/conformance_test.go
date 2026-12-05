@@ -30,7 +30,7 @@ func openBackends(t *testing.T) (*pgxpool.Pool, *pgledger.Ledger, *pgqueue.Queue
 		t.Skip("set HUMAGEN_RUNS_POSTGRES_TEST_URL")
 	}
 	ctx := context.Background()
-	schema := fmt.Sprintf("fibertest_verify_%d_%d", time.Now().UnixNano(), verifySchemas.Add(1))
+	schema := fmt.Sprintf("orchestrationtest_verify_%d_%d", time.Now().UnixNano(), verifySchemas.Add(1))
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		t.Fatal(err)
@@ -57,11 +57,11 @@ func openBackends(t *testing.T) (*pgxpool.Pool, *pgledger.Ledger, *pgqueue.Queue
 	return pool, l, q
 }
 
-func TestLedgerConformanceOnFiberSchema(t *testing.T) {
+func TestLedgerConformanceOnOrchestrationSchema(t *testing.T) {
 	ledgertest.Run(t, func(t *testing.T) ledger.Ledger { _, l, _ := openBackends(t); return l })
 }
 
-func TestQueueConformanceOnFiberSchema(t *testing.T) {
+func TestQueueConformanceOnOrchestrationSchema(t *testing.T) {
 	queuetest.Run(t, func(t *testing.T) queue.Queue { _, _, q := openBackends(t); return q })
 }
 

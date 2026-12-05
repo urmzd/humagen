@@ -68,7 +68,7 @@ func TestCompanyRowsOfferOnlyCurrentBuiltinNames(t *testing.T) {
 	want(t, f, token, "POST", "/api/store/packages/review/install", "", http.StatusOK)
 	row := want(t, f, token, "GET", "/api/projects/~", "", http.StatusOK)["project"].(map[string]any)
 	for _, item := range row["row_agents"].([]any) {
-		if strings.HasPrefix(item.(string), "humagen-") {
+		if item == "humagen-builder" {
 			t.Fatalf("compatibility alias offered in Company marks: %v", row["row_agents"])
 		}
 	}

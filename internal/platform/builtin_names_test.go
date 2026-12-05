@@ -169,7 +169,7 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 		if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"humagen-analyst", "humagen-analyst", "humagen-writer", "humagen-writer", "humagen-builder", "humagen-builder"} {
+		for _, name := range []string{"humagen-analyst", "humagen-writer", "humagen-builder"} {
 			rev, err := p.Agents.Get(ctx, "acme", name, 0)
 			if err != nil || rev.Spec.Name != name || !platform.IsBuiltin(name) {
 				t.Fatalf("compatibility handle %s: %+v, %v", name, rev, err)
@@ -223,7 +223,7 @@ func TestBuiltinRenameNeverOverwritesACustomAgent(t *testing.T) {
 	}
 }
 
-func TestBuiltinCompatibilityKeepsAnOldProjectRoutingGrant(t *testing.T) {
+func TestBuiltinRoutingUsesTheProjectGrant(t *testing.T) {
 	ctx := context.Background()
 	p, err := platform.New(platform.Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
@@ -237,9 +237,9 @@ func TestBuiltinCompatibilityKeepsAnOldProjectRoutingGrant(t *testing.T) {
 	}
 	ds, err := p.Route(ctx, "acme", "", "runs failures alerts")
 	if err != nil || len(ds) != 1 || ds[0].Agent != "humagen-analyst" {
-		t.Fatalf("old routing grant = %+v, %v", ds, err)
+		t.Fatalf("routing grant = %+v, %v", ds, err)
 	}
-	if err := p.Available("acme", "", "humagen-analyst"); err == nil {
-		t.Fatal("old allow-list granted the new handle")
+	if err := p.Available("acme", "", "humagen-writer"); err == nil {
+		t.Fatal("the project grant allowed another agent")
 	}
 }

@@ -553,7 +553,7 @@ a skill package, and the tests hold the two to saige's parser.
   console, the slash command `/<name>`. Every run the
   message starts is told to use it: when the message is accepted,
   `answerMessage` pins each skill's instructions into the run's tag as
-  `_warp.skills`, a private key orchestration keeps out of every prompt and record, so
+  `_humagen.skills`, a private key orchestration keeps out of every prompt and record, so
   every attempt, after a restart too, is told the same whatever the projects
   declare later. Admission drops the key from every tag but a root run the
   platform's API raised, which only the platform does, so no connector,
@@ -600,7 +600,7 @@ An agent's turn is given, in this order:
 
 | # | Layer | Source | Bound |
 |---|---|---|---|
-| 0 | The skills the message names, each under its name, after a line that ranks them below the agent's instructions | the pinned `_warp.skills` | 8,000 characters each, at most 4 named and a client's command |
+| 0 | The skills the message names, each under its name, after a line that ranks them below the agent's instructions | the pinned `_humagen.skills` | 8,000 characters each, at most 4 named and a client's command |
 | 1 | Project instructions, root first, then each project down to the thread's, then the channel's purpose | `Project.Instructions`, `Channel.Purpose` | 4,000 characters per project, 8,000 in all; the farthest ancestors are dropped first, with "(instructions of Acme not sent)" |
 | 2 | Project memory, the thread's project first, then its ancestors | `pkg/memory` owners `project:<name>`, and `project:` for the root | own notes at most `memory.MaxPrompt` (16,000 characters), the newest that fit, with "(n more earlier notes not sent)"; ancestors share 6,000, nearest first, with "(n more notes from Field not sent)" |
 | 3 | The agent's instructions | the pinned revision's `AgentSpec.SystemPrompt`, which orchestration sends as the system message | orchestration's |
@@ -1382,7 +1382,7 @@ ingress overwrites whatever a connector put there (phase 8).
   project's, then each ancestor's, nearest first, each once from the nearest
   project that names it, at most 16, besides its agent's own
   (`Tree.Knowledge`). A sibling's and a child's are never given.
-  - **Pinned at accept.** `pin` writes them into the tag as `_warp.sources`,
+  - **Pinned at accept.** `pin` writes them into the tag as `_humagen.sources`,
     over whatever a caller put there, under that key or the public
     `humagen.sources` runs were pinned with before, which is still read for
     them. So every attempt of the run, after a restart too, is grounded in
@@ -1401,7 +1401,7 @@ ingress overwrites whatever a connector put there (phase 8).
     `knowledge:read` (403), which reads it anyway, and a source the
     workspace has (400). A reader without `knowledge:read` is shown no
     source's name: not in the knowledge route, the project's record or its
-    history. The run's pin is a private key of its tag (`_warp.sources`),
+    history. The run's pin is a private key of its tag (`_humagen.sources`),
     which orchestration keeps out of everything a model is sent, so the model is
     grounded in the sources without being told their names. Deleting a
     source a project names is refused (409), naming the projects the caller
@@ -2489,7 +2489,7 @@ phase 2 and experts to phase 3, because addressing and threads need them.
 | 6 | Scheduled agents in projects (recaps) | `deliver` (project or inbox), posting on `ended()`, `agent_posts` and the draft part. `project_changes`, `runs_summary(project)`, the `Summarize` project filter, file-managed schedules in the spec. Schedules tab and "Add Weekly Recap". Status row "Schedule delivery", and the new row "Scheduled agents in projects (recaps)" | M |
 | 7 | Read confinement: members-only projects and private threads | `p.Sees` with 404 on every read path (runs, threads, events, manifest, trace, journal, analytics, artifacts and downloads, schedules, inbox, memory, homed agents). Private threads; members-only projects and the account default; no memory proposals from private threads. A contract sweep reads every GET and the event stream as a non-member. Status row "Project membership and per-project access" built, and the new row "Read confinement" | L, two PRs |
 | 8 | Slack and GitHub coworking | Channel bindings, client home, surface-keyed threads, addressing, the room's messages, mention and expert DMs, the reply modal. Announcements posted top-level with delivery receipts; App Home on the shared Home through `act_as`; GitHub on the same rule; docs/reference/slack.md. Status rows "Slack app (`apps/slack`)", "Questions in Slack" and "Schedule delivery", and the new row "Slack and GitHub coworking in projects" | L |
-| 9 | Release notes, knowledge sources inherited down the tree, inbox retention and per-reader counters | Built. Release notes: `workspace.release_notes` posts a release's breaking changes and features once, in the root's inbox from Humagen (`PostOnce`, keyed `release:<version>`); the Slack app's catch-up brings them to a Slack channel bound to the workspace's general, where a reply starts a thread seeded with them. Knowledge: a project, the workspace included, names at most 8 of the workspace's sources (`Project.Knowledge`, `GET` and `PUT /api/projects/{name}/knowledge`, and the file's `knowledge`), and a run is grounded in its chain's, nearest first, at most 16, pinned at accept as `_warp.sources` and added through `callExecutor.resolve`. orchestration gained one thing for it: a meta key starting with `_` is the host's and never reaches a model (orchestration#43). The console shows and edits them in the Knowledge section of a project's Context tab. Retention: `workspace.inbox_retention` (90 days by default) drops what was settled for everyone, with its records, at start and every hour, in steps under a cut that replay reads first; `Count` adds up counters kept per bucket of open messages. The inbox is still held whole in memory. Status rows "Release notes in the workspace's inbox", "Knowledge sources inherited down the project tree" and "Inbox retention and per-reader counts" | M |
+| 9 | Release notes, knowledge sources inherited down the tree, inbox retention and per-reader counters | Built. Release notes: `workspace.release_notes` posts a release's breaking changes and features once, in the root's inbox from Humagen (`PostOnce`, keyed `release:<version>`); the Slack app's catch-up brings them to a Slack channel bound to the workspace's general, where a reply starts a thread seeded with them. Knowledge: a project, the workspace included, names at most 8 of the workspace's sources (`Project.Knowledge`, `GET` and `PUT /api/projects/{name}/knowledge`, and the file's `knowledge`), and a run is grounded in its chain's, nearest first, at most 16, pinned at accept as `_humagen.sources` and added through `callExecutor.resolve`. orchestration gained one thing for it: a meta key starting with `_` is the host's and never reaches a model (orchestration#43). The console shows and edits them in the Knowledge section of a project's Context tab. Retention: `workspace.inbox_retention` (90 days by default) drops what was settled for everyone, with its records, at start and every hour, in steps under a cut that replay reads first; `Count` adds up counters kept per bucket of open messages. The inbox is still held whole in memory. Status rows "Release notes in the workspace's inbox", "Knowledge sources inherited down the project tree" and "Inbox retention and per-reader counts" | M |
 
 ## Risks
 

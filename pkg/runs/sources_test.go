@@ -22,7 +22,7 @@ func TestSourcesAreReadFromThePrivateKeyThenTheOldOne(t *testing.T) {
 			t.Errorf("SourcesOf(%v) = %v, want %v", c.meta, got, c.want)
 		}
 	}
-	if MetaSources != "_warp.sources" {
+	if MetaSources != "_humagen.sources" {
 		t.Errorf("MetaSources = %q, want a private key", MetaSources)
 	}
 }

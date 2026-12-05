@@ -26,7 +26,7 @@ const (
 	// redaction test asserts it never appears where it should not.
 	token = "s3cr3t-token-do-not-print"
 	// canary is set in the test process; a stdio server must not see it.
-	canary = "FLOW_MCPTOOLS_CANARY"
+	canary = "HUMAGEN_MCPTOOLS_CANARY"
 )
 
 // fakeArg makes the test binary serve the fake server over stdio, which is
@@ -461,19 +461,19 @@ func TestACredentialIsRequiredWhenNamed(t *testing.T) {
 	if _, err := mcptools.Connect(ctx, httpProvider("http://127.0.0.1:1/mcp"), mcptools.WithResolver(failing)); !errors.Is(err, mcptools.ErrCredential) {
 		t.Fatalf("failing resolver: %v, want ErrCredential", err)
 	}
-	t.Setenv("FLOW_MCPTOOLS_TEST_TOKEN", token)
-	got, err := mcptools.EnvResolver().Resolve(ctx, "env:FLOW_MCPTOOLS_TEST_TOKEN")
+	t.Setenv("HUMAGEN_MCPTOOLS_TEST_TOKEN", token)
+	got, err := mcptools.EnvResolver().Resolve(ctx, "env:HUMAGEN_MCPTOOLS_TEST_TOKEN")
 	if err != nil || got.Reveal() != token {
 		t.Fatalf("EnvResolver = %v, %v", got, err)
 	}
 	// The same rule as credref's: surrounding whitespace is not part of a
 	// credential (mcptools.TrimCredential).
-	t.Setenv("FLOW_MCPTOOLS_TEST_TOKEN", " "+token+"\r\n")
-	if got, err := mcptools.EnvResolver().Resolve(ctx, "env:FLOW_MCPTOOLS_TEST_TOKEN"); err != nil || got.Reveal() != token {
+	t.Setenv("HUMAGEN_MCPTOOLS_TEST_TOKEN", " "+token+"\r\n")
+	if got, err := mcptools.EnvResolver().Resolve(ctx, "env:HUMAGEN_MCPTOOLS_TEST_TOKEN"); err != nil || got.Reveal() != token {
 		t.Fatalf("EnvResolver kept the surrounding whitespace (value not printed): %v", err)
 	}
-	t.Setenv("FLOW_MCPTOOLS_TEST_TOKEN", " \n")
-	if _, err := mcptools.EnvResolver().Resolve(ctx, "env:FLOW_MCPTOOLS_TEST_TOKEN"); !errors.Is(err, mcptools.ErrCredential) {
+	t.Setenv("HUMAGEN_MCPTOOLS_TEST_TOKEN", " \n")
+	if _, err := mcptools.EnvResolver().Resolve(ctx, "env:HUMAGEN_MCPTOOLS_TEST_TOKEN"); !errors.Is(err, mcptools.ErrCredential) {
 		t.Fatalf("EnvResolver took a blank value: %v", err)
 	}
 	if _, err := mcptools.EnvResolver().Resolve(ctx, "op://vault/item"); !errors.Is(err, mcptools.ErrCredential) {

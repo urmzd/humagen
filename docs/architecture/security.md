@@ -358,7 +358,7 @@ no permission, grants nothing.
   caller's. The instructions reach the model ahead of the turn, under a line
   that ranks them below the agent's own and says the platform enforces
   limits, approvals and availability whatever they say; the pinned key itself
-  is private (`_warp.skills`), so orchestration writes it into no prompt and no
+  is private (`_humagen.skills`), so orchestration writes it into no prompt and no
   record of one, a run stopped before it starts included. A skill is read by
   whoever reads its project, and a hidden project's skills answer as missing
   ones in every list and completion.

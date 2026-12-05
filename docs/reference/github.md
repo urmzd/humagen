@@ -500,7 +500,7 @@ id.
 A review is a tool call, `submit_review`; it is never read from an answer.
 Runs stored before the tool answered with a review in their text, in
 `humagen.review.v2` or the two formats before it (`humagen.github.review.v1`,
-and `humagen.github.review.v1` from before the rename). Those answers stay
+and `humagen.github.review.v1`). Those answers stay
 readable through one read-only path in `internal/legacy`
 (`legacy.ReviewAnswer`, pinned by `TestStoredReviewAnswersStayReadable`): the
 console still draws them as a review card, saves them as their JSON and takes

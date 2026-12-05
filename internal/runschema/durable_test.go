@@ -41,7 +41,7 @@ func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	url := postgresURL(t)
 	ctx := context.Background()
-	schema := fmt.Sprintf("fibertest_durable_%d_%d", time.Now().UnixNano(), schemas.Add(1))
+	schema := fmt.Sprintf("orchestrationtest_durable_%d_%d", time.Now().UnixNano(), schemas.Add(1))
 
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {

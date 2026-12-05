@@ -567,7 +567,7 @@ test("the README's least privilege and the app's own lists cover every route it 
   }
 });
 
-test("old built-in mentions keep their existing grants without granting the new handle", () => {
+test("a built-in mention needs a grant for that agent", () => {
   const known = [{ name: "humagen-analyst" }];
   const routing = { client: client({ agents: ["humagen-analyst"] }) };
   assert.deepEqual(choose("@humagen-analyst report", known, routing), {
@@ -575,6 +575,6 @@ test("old built-in mentions keep their existing grants without granting the new 
     text: "report",
     how: "named",
   });
-  assert.equal(choose("@humagen-analyst report", known, routing).how, "none");
+  assert.equal(choose("@humagen-writer report", known, routing).how, "none");
   assert.equal(choose("@humagen-analyst report", [], routing).how, "none");
 });

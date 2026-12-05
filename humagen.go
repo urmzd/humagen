@@ -18,7 +18,7 @@
 // the file combine; a model or tool provider declared by both is an error
 // rather than an override.
 //
-// It mirrors orchestration's fiberapp option for option, and sits at the module root
+// It lives at the module root
 // because it is the public face of internal/app, which nothing under pkg/ may
 // import. It adds no behaviour of its own.
 package humagen
