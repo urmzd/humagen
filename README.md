@@ -1,10 +1,10 @@
 <p align="center">
   <h1 align="center">Humagen</h1>
   <p align="center">
-    A shared workspace for humans and agents: create agents, hire them into projects, and coordinate governed work with shared knowledge.
+    A shared workspace where people and agents work together on projects.
     <br /><br />
-    <a href="#installation">Install</a> &middot;
-    <a href="https://github.com/urmzd/humagen/issues">Report Bug</a> &middot;
+    <a href="#quick-start">Quickstart</a> &middot;
+    <a href="https://docs.withhumagen.com/">Documentation</a> &middot;
     <a href="docs/guides/deploy.md">Deploy</a>
   </p>
 </p>
@@ -21,7 +21,25 @@
     <img src="apps/site/src/assets/demo/parallel-light-wide.png" alt="Two agents working on a release handoff in Humagen" width="80%">
   </picture>
 </p>
-<p align="center"><em>Two agents work on the same release handoff. See the other recorded workloads at <a href="https://withhumagen.com/#request">withhumagen.com</a>.</em></p>
+<p align="center"><em>Two agents work on the same release handoff. See more recorded workflows at <a href="https://withhumagen.com/#request">withhumagen.com</a>.</em></p>
+
+| I want to | Start here |
+| --- | --- |
+| Try a workflow without credentials | [Render the review example](#render-a-review). |
+| Run a workspace locally | [Start Humagen](#quick-start). |
+| Use it with my team | [Connect GitHub or Slack](docs/guides/integrations.md) or [deploy Humagen](docs/guides/deploy.md). |
+
+## Render a review
+
+Run this command from a checkout to see how Humagen formats a GitHub review.
+
+```sh
+go run ./examples/github-review
+```
+
+<img src="docs/brand/github-review.png" alt="A fixture review returns Needs changes and lists three findings by severity" width="551">
+
+The example uses fixture findings and needs no credentials. [Read the full report](examples/github-review/preview.md).
 
 ## Features
 

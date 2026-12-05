@@ -1,12 +1,14 @@
-# Start with Humagen
+# Work with agents in Humagen
 
-A **project** groups people, agents and their shared work. A **session** holds a conversation. A **run** records one agent’s work on a request, including its status and result.
+Humagen is a shared workspace for people and agents. Give agents a project, set what they can do, and inspect each run.
 
-For self-hosting, [compare deployment options](guides/deploy.md).
+Start with a GitHub review you can render locally. The example needs no GitHub token or API key.
 
-## Render your first review
+[Run the example](#run-the-example){ .md-button .md-button--primary } [Browse guides](#choose-a-guide){ .quickstart-guides }
 
-Start with a small example you can run locally. It turns three sample findings into a GitHub review with a severity, a suggested fix and evidence for each finding. You need Git and Go at the version listed in [go.mod](https://github.com/urmzd/humagen/blob/main/go.mod).
+## Run the example
+
+Install Git and the Go version in [go.mod](https://github.com/urmzd/humagen/blob/main/go.mod).
 
 ```sh
 git clone https://github.com/urmzd/humagen.git
@@ -14,7 +16,17 @@ cd humagen
 go run ./examples/github-review
 ```
 
-Look for the verdict line, "Needs changes", then three findings: Must fix, Should fix and Note. The example renders fixture data locally and needs no GitHub token or model credentials. Compare the report with the [example source](https://github.com/urmzd/humagen/blob/main/examples/github-review/main.go) and [expected output](https://github.com/urmzd/humagen/blob/main/examples/github-review/preview.md).
+![The review fixture returns Needs changes and lists three findings by severity](brand/github-review.png){ .guide-demo }
+
+The capture shows the verdict and titles from the fixture. The full report includes evidence and a suggested fix for each finding. [Read the full example output](https://github.com/urmzd/humagen/blob/main/examples/github-review/preview.md).
+
+## Choose a guide
+
+| I want to | Start here |
+| --- | --- |
+| Try the workspace locally | [Install Humagen](guides/install.md) and [start a session](#start-a-session). |
+| Bring agents into my work | [Connect GitHub or Slack](guides/integrations.md) and [see how agents delegate](architecture/agent-calls.md). |
+| Run Humagen for a team | [Compare deployment options](guides/deploy.md) and [set workspace permissions](reference/authorization.md). |
 
 ## Start a session
 

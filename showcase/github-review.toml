@@ -1,0 +1,14 @@
+[output]
+dir = "./docs/brand"
+formats = [{ output_type = "png" }]
+
+[[scenes]]
+type = "terminal"
+name = "github-review"
+theme = "monokai"
+cwd = "."
+command = "sh -c 'cat \"$HUMAGEN_REVIEW_CAPTURE\"'"
+cols = 54
+rows = 7
+font = { family = "Menlo", size = 16 }
+interactions = [{ type = "wait", duration = 600 }]

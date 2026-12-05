@@ -3638,3 +3638,11 @@ test` (`approval-toggle.dom.test.tsx`, `chat.dom.test.tsx`, `ui.test.tsx`);
 `cd apps/slack && pnpm test` (`questions.test.tsx`); `packages/renderslack`
 `question-cards.test.tsx`. Not run: `pnpm validate:slack` against a real
 Slack bench.
+
+### Workflow showcase for the README and guides
+
+| Date | Variant | Source | State |
+| --- | --- | --- | --- |
+| 2026-12-04 | Workflow-first quickstart | [Docs home](../README.md), [README](https://github.com/urmzd/humagen#render-a-review), [capture recipe](https://github.com/urmzd/humagen/blob/main/showcase/record-github-review.sh) | Pending review |
+
+Keep the recorded release handoff as the product view. Introduce a second, runnable view with the offline GitHub review. Give readers direct paths to local use, integrations, and deployment. Keep Humagen’s mark and guide palette, per DES-094. Regenerate the terminal capture with `sh showcase/record-github-review.sh`.
