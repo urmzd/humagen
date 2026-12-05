@@ -861,7 +861,7 @@ func (p *Platform) answerer(who auth.Principal, as *ActAs) (inbox.Reader, string
 		return readerOf(who), "", nil
 	}
 	c, err := p.Clients.Get(who.Tenant, as.Client)
-	if err != nil {
+	if err != nil || !machineOf(c, who) {
 		return inbox.Reader{}, "", fmt.Errorf("%w: this credential does not answer for people of that client", ErrForbidden)
 	}
 	subject, ok := p.actsFor(c, who.Subject, as.User)

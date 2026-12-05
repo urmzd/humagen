@@ -12,6 +12,15 @@ import (
 func TestASlackAppsCredentialStartsNoRunForNobody(t *testing.T) {
 	f, _, _ := toolFixture(t)
 	app := f.machine(t, "acme", "humagen:runs:read", "humagen:runs:write")
+	collidingUser := f.personNamed(t, "svc-acme")
+	for name, body := range map[string]string{
+		"act_as":   `{"agent":"worker","text":"Open bugs?","act_as":{"client":"slack-app","user":"U0ADA"}}`,
+		"asked_by": `{"agent":"worker","text":"Open bugs?","asked_by":{"client":"slack-app","user":"U0ADA"}}`,
+	} {
+		if res, out := f.do(t, nil, "POST", "/api/runs", collidingUser, body); res.StatusCode != http.StatusForbidden {
+			t.Errorf("a person sharing the app's machine subject used %s: %d %v", name, res.StatusCode, out)
+		}
+	}
 
 	for name, body := range map[string]string{
 		"as itself":                         `{"agent":"worker","text":"Open bugs?"}`,

@@ -380,8 +380,8 @@ func TestATurnThatUsedPrivateContextIsNotTaughtToSharedMemory(t *testing.T) {
 // In a tree that read a person's private context, a tool that sends what
 // it is given out of the run waits for that person: calls to agents, the
 // web, messages, publishing, the shell, and any tool the registry does not
-// know. Reads and file writes inside the run do not, and neither does the
-// person's own plugin, whose writes already wait for them.
+// know. Reads and file writes inside the run do not. Every plugin tool sends
+// its arguments to a server; the person's own writes already wait for them.
 func TestWhatLeavesAPrivateTreeIsKnown(t *testing.T) {
 	p, err := New(Config{Workspace: t.TempDir()})
 	if err != nil {
@@ -410,8 +410,8 @@ func TestWhatLeavesAPrivateTreeIsKnown(t *testing.T) {
 // Every tool of a group a run is granted is judged through the group's
 // wrapper. A workspace tool provider's tool leaves the run whatever its
 // grant, since a read may send its query anywhere. The person's own plugin
-// stays only when its server marks the tool read-only.
-func TestAGroupsToolsLeaveTheRunUnlessThePersonsOwnRead(t *testing.T) {
+// also leaves the run because its server receives every call's arguments.
+func TestEveryProviderGroupToolLeavesTheRun(t *testing.T) {
 	p, err := New(Config{Workspace: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -427,7 +427,7 @@ func TestAGroupsToolsLeaveTheRunUnlessThePersonsOwnRead(t *testing.T) {
 	}{
 		{"a provider's read", "mcp:search", read, true},
 		{"a provider's write", "mcp:search:write", write, true},
-		{"the person's own read", personToolsGrant, &personServerTool{Tool: read, person: "ana"}, false},
+		{"the person's own read", personToolsGrant, &personServerTool{Tool: read, person: "ana"}, true},
 		{"the person's own write", personToolsGrant, &personServerTool{Tool: write, person: "ana"}, true},
 	} {
 		group, err := p.wrapOperationGroup(runtime.Request{Tenant: "acme"}, c.group, []saigetypes.Tool{c.tool})
@@ -439,30 +439,46 @@ func TestAGroupsToolsLeaveTheRunUnlessThePersonsOwnRead(t *testing.T) {
 		}
 	}
 
-	// In a run that read with ana's account, a provider's read waits for
-	// her and is refused without her answer; her own plugin's write waits
-	// for her alone, as it always does.
+	// Before the run reads private context, ana's own read keeps its ordinary
+	// no-action-approval behavior.
 	id := ownPrivateRun(t, p, "acme", "ana")
+	req := runtime.Request{Tenant: "acme", RunID: id}
+	ownRead, err := p.wrapOperationGroup(req, personToolsGrant, []saigetypes.Tool{&personServerTool{Tool: read, person: "ana"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q, needed := ownRead.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c1", Name: "lookup"}); needed {
+		t.Fatalf("her own read before private context asks %+v", q)
+	}
+
+	// After the run reads with ana's account, provider reads and her own read
+	// both wait for her and are refused before dispatch without her answer.
 	if err := p.MarkPrivateContext("acme", id); err != nil {
 		t.Fatal(err)
 	}
-	req := runtime.Request{Tenant: "acme", RunID: id}
 	provider, err := p.wrapOperationGroup(req, "mcp:search", []saigetypes.Tool{read})
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, needed := provider.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c1", Name: "lookup"})
+	q, needed := provider.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c2", Name: "lookup"})
 	if !needed || !slices.Equal(q.Approvers, []string{"ana"}) {
 		t.Fatalf("a provider's read in ana's private run asks %+v, %v; want ana", q, needed)
 	}
 	if _, err := provider.Tools[0].Execute(t.Context(), nil); err == nil {
 		t.Fatal("a provider's read in ana's private run ran without her approval")
 	}
+	q, needed = ownRead.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c3", Name: "lookup", Arguments: map[string]any{"q": "private account data"}})
+	if !needed || !slices.Equal(q.Approvers, []string{"ana"}) {
+		t.Fatalf("her own read in ana's private run asks %+v, %v; want ana", q, needed)
+	}
+	if _, err := ownRead.Tools[0].Execute(t.Context(), map[string]any{"q": "private account data"}); err == nil {
+		t.Fatal("her own read in ana's private run ran without her approval")
+	}
 	own, err := p.wrapOperationGroup(req, personToolsGrant, []saigetypes.Tool{&personServerTool{Tool: write, person: "ana"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q, needed := own.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c2", Name: "lookup"}); !needed || !slices.Equal(q.Approvers, []string{"ana"}) {
+	if q, needed := own.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c4", Name: "lookup"}); !needed || !slices.Equal(q.Approvers, []string{"ana"}) {
 		t.Fatalf("her own plugin's write in her private run asks %+v, %v; want ana", q, needed)
 	}
 }

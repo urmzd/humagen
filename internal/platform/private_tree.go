@@ -42,13 +42,14 @@ var staysInTheRun = []string{ToolMemorySearch, ToolBackgroundList, ToolReadEvals
 // out of the run: to another agent, the web, a message, a publication, the
 // shell, new background work or a schedule, an agent's or the workspace's
 // instructions, a query sent with the person's account, any tool of a tool
-// provider's group, or a tool the registry does not know. Only the person's
-// own plugin tools their server marks read-only stay.
+// provider's group, including every personal MCP tool, or a tool the registry
+// does not know.
 func (t *operationTool) leavesTheRun() bool {
-	// The person's own plugin stays only when its server marks the tool
-	// read-only: one that writes, or takes an address, may send anything.
+	// The person's own MCP server receives the call's arguments even when it
+	// marks the operation read-only. Read and write classify the action, not
+	// whether data leaves the run.
 	if _, own := t.Tool.(*personServerTool); own {
-		return t.Definition().Capability != saigetypes.ToolCapabilityRead
+		return true
 	}
 	// Another tool acting with the person's account sends its query to a
 	// provider (a catalog, a source, a corpus).
