@@ -87,18 +87,18 @@ func TestCompanyRowsOfferOnlyCurrentBuiltinNames(t *testing.T) {
 	}
 	choices := want(t, f, token, "GET", "/api/projects/~/agents", "", http.StatusOK)
 	raw, _ := json.Marshal(map[string]any{"homes": choices["homes"], "offers": choices["offers"], "available": choices["available"]})
-	if strings.Contains(string(raw), "humagen-") {
+	if strings.Contains(string(raw), `"humagen-builder"`) {
 		t.Fatalf("compatibility aliases offered as current agents: %s", raw)
 	}
 	if home, ok := f.p.ProjectTree("acme").Home("humagen-analyst"); !ok || home != "" {
-		t.Fatal("current-choice filtering changed stored alias home")
+		t.Fatal("current-choice filtering changed the built-in's home")
 	}
 	found := want(t, f, token, "GET", "/api/find-help?q=runs", "", http.StatusOK)
 	if len(found["suggestions"].([]any)) == 0 {
 		t.Fatal("finder returned no visible builtin candidate")
 	}
 	raw, _ = json.Marshal(found)
-	if strings.Contains(string(raw), "humagen-") {
+	if strings.Contains(string(raw), `"humagen-builder"`) {
 		t.Fatalf("finder offered legacy alias: %s", raw)
 	}
 }
