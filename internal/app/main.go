@@ -100,6 +100,7 @@ const usage = `usage: humagen start [-f PATH] [flags]     run the platform here;
        humagen migrate sessions [-apply]  file past work into sessions; a dry run unless -apply
        humagen migrate working-blobs -tenant NAME [storage flags] [-apply]  reclaim unreferenced Drive content offline
        humagen migrate journal [-apply]   rewrite each journaled request to the request as it was asked; a dry run unless -apply
+       humagen migrate ownership-inventory -tenant NAME  count legacy sign-in references in a restored Postgres database
        humagen config check|print -f PATH check a spec, or print it with every default
        humagen config copy-keys           list the console's text branding.copy may replace
        humagen slack manifest [flags]     print the Slack app manifest
