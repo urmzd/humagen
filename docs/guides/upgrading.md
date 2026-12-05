@@ -17,6 +17,20 @@ through their owning stores before planning a transfer.
 
 Steps an operator runs once, after a release that needs them.
 
+## Legacy PostgreSQL table names
+
+Databases with a `warp_state` table or `fiber_*` orchestration tables need
+the in-place table rename before starting this version. Back up the database
+and stop every Humagen server and worker that writes to it. Set
+`HUMAGEN_POSTGRES_URL` to the existing database.
+
+1. Run `humagen migrate legacy-postgres-tables` to preview the changes.
+2. Run `humagen migrate legacy-postgres-tables -apply` to rename the tables
+   in one transaction. If both names exist for a table, the command stops.
+3. Start the new version after completing its sign-in and ownership
+   prerequisites. For rollback, stop Humagen and restore the pre-upgrade
+   database backup before starting the old binary.
+
 ## Saige orchestration imports
 
 Update the Saige imports in programs that build on Humagen. Import the connector,

@@ -22,10 +22,10 @@ const migrateUsage = `usage: humagen migrate sessions -state postgres [-tenant N
        humagen migrate journal -state postgres [-tenant NAME] [-unmatched leave|replace] [-apply]
        humagen migrate working-blobs -tenant NAME -storage KIND [storage flags] [-apply]
        humagen migrate ownership-inventory -tenant NAME
+       humagen migrate legacy-postgres-tables [-apply]
 
-Each migration runs once, after the release that needs it. It reads the
-stores -state names (postgres reads $HUMAGEN_POSTGRES_URL) and writes
-through them, never with SQL. It writes nothing unless -apply is given:
+The data migrations read the stores -state names (postgres reads
+$HUMAGEN_POSTGRES_URL) and write through them. They write nothing unless -apply is given:
 without it, it prints what it would do. A second -apply finds the first
 one's work and writes nothing. It refuses the in-memory store, and a store
 that holds no runs, which have nothing to migrate: a dry run there would
@@ -75,7 +75,11 @@ working-blobs  previews or removes unreferenced Drive content. Applying it
 
 ownership-inventory  counts candidate Tailscale identity references in a
                      restored Postgres database. It reads $HUMAGEN_POSTGRES_URL
-                     and reports counts per store without writing any records.`
+                     and reports counts per store without writing any records.
+
+legacy-postgres-tables  previews or renames legacy Humagen tables in place.
+                        It reads $HUMAGEN_POSTGRES_URL. Stop all Humagen
+                        processes on the database before applying.`
 
 // migrateCmd runs humagen migrate.
 func migrateCmd(args []string, out io.Writer) error {
@@ -92,6 +96,8 @@ func migrateCmd(args []string, out io.Writer) error {
 		return migrateWorkingBlobs(context.Background(), args[1:], out, os.Getenv)
 	case "ownership-inventory":
 		return inventoryOwnership(context.Background(), args[1:], out, os.Getenv)
+	case "legacy-postgres-tables":
+		return migrateLegacyPostgresTables(context.Background(), args[1:], out, os.Getenv)
 	}
 	fmt.Fprintln(out, migrateUsage)
 	return fmt.Errorf("unknown migration %q", args[0])
