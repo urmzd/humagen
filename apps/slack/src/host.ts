@@ -17,18 +17,16 @@ export const ENTRY = {
   /** Message shortcut: ask about one message, answered in its thread. */
   askAbout: "aui_ask_about",
   command: "/agent",
-  /** The one text form behind the global shortcut. */
+  /** The text form behind the ask command, shortcut and Home tab. */
   form: "aui_form",
   /** The form behind Ask a Question on a call that waits for approval. */
   askCall: "aui_ask_call",
 } as const;
 
 export const words = {
-  askTitle: "Ask the agent",
-  /** The ask form's picker of who to ask, and what it says while nobody is picked. */
-  askWho: "Who to ask",
-  askAnyone: "The lead decides",
+  askTitle: "Ask Humagen",
   askLabel: "What do you need?",
+  askHelp: "Use `/agent` to ask here, or send me a direct message.",
   // The form Build an Agent opens on Home. A modal title holds 24 characters.
   buildTitle: "Build an agent",
   buildLabel: "What should the agent do?",
@@ -69,67 +67,30 @@ export const words = {
 /** What a form asks for: a question, or an agent to build. It comes back on submit. */
 export type FormKind = "ask" | "build";
 
-/** The form the global shortcut and Ask a Question open. Its text comes back on submit. */
-/** An agent the ask form offers: its handle, the name people call it, and one line about it. */
-export interface AskFormAgent {
-  id: string;
-  name: string;
-  description?: string;
+interface FormOrigin {
+  kind: FormKind;
+  channel?: string;
 }
 
-/** Slack's `static_select` holds at most 100 options. */
-export const ASK_FORM_AGENTS = 100;
-
-/** The ask form, with a picker of who to ask when `agents` are given (`/agent` alone). */
-export function askForm(w: typeof words = words, agents: AskFormAgent[] = []) {
-  return form("ask", w.askTitle, w.askLabel, w, agents);
+/** The ask form remembers the channel when opened by a slash command. */
+export function askForm(w: typeof words = words, channel?: string) {
+  return form({ kind: "ask", ...(channel ? { channel } : {}) }, w.askTitle, w.askLabel, w);
 }
 
 /** The form Build an Agent opens on Home: what the agent should do, for the builder. */
 export function buildForm(w: typeof words = words) {
-  return form("build", w.buildTitle, w.buildLabel, w);
+  return form({ kind: "build" }, w.buildTitle, w.buildLabel, w);
 }
 
-const plainText = (text: string, max: number) => ({
-  type: "plain_text",
-  text: text.length <= max ? text : `${text.slice(0, max - 1)}…`,
-});
-
-function form(
-  kind: FormKind,
-  title: string,
-  label: string,
-  w: typeof words,
-  agents: AskFormAgent[] = [],
-) {
+function form(origin: FormOrigin, title: string, label: string, w: typeof words) {
   return {
     type: "modal",
     callback_id: ENTRY.form,
-    private_metadata: JSON.stringify({ kind }),
+    private_metadata: JSON.stringify(origin),
     title: { type: "plain_text", text: title },
     submit: { type: "plain_text", text: w.send },
     close: { type: "plain_text", text: w.cancel },
     blocks: [
-      ...(agents.length > 0
-        ? [
-            {
-              type: "input",
-              block_id: "agent",
-              optional: true,
-              label: plainText(w.askWho, 2000),
-              element: {
-                type: "static_select",
-                action_id: "value",
-                placeholder: plainText(w.askAnyone, 150),
-                options: agents.slice(0, ASK_FORM_AGENTS).map((a) => ({
-                  text: plainText(a.name, 75),
-                  value: a.id,
-                  ...(a.description ? { description: plainText(a.description, 75) } : {}),
-                })),
-              },
-            },
-          ]
-        : []),
       {
         type: "input",
         block_id: "text",
@@ -208,13 +169,15 @@ export function askCallOf(view: {
   }
 }
 
-/** The kind of form a submission came from. Anything else is a question. */
-export function formKind(privateMetadata?: string): FormKind {
+/** A form without a channel came from Home, a shortcut or an older app. */
+export function formOrigin(privateMetadata?: string): FormOrigin {
   try {
-    return (JSON.parse(privateMetadata ?? "{}") as { kind?: string }).kind === "build"
-      ? "build"
-      : "ask";
+    const origin = JSON.parse(privateMetadata ?? "{}") as Partial<FormOrigin> | null;
+    if (origin?.kind === "build") return { kind: "build" };
+    if (typeof origin?.channel === "string" && /^[CGD][A-Z0-9]+$/.test(origin.channel))
+      return { kind: "ask", channel: origin.channel };
   } catch {
-    return "ask";
+    // Slack may still submit a modal the app opened before this version.
   }
+  return { kind: "ask" };
 }

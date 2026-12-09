@@ -36,7 +36,7 @@ Shared components use only primitives, never DOM or Block Kit. When a concept ca
 | Artifact (file) | A tile for each phase with an animated icon, Download and Open, and a preview panel | `card` (title, type · size, body, Download/Open) when ready; a muted line in other phases | The sandbox uploads a real file (`files.getUploadURLExternal`) |
 | Request | The person's bubble (`RequestView`, `UserMessage`) | The message the answer threads under | On Slack `by` is a mention such as `<@U123>` |
 | Feedback | Thumbs; a comment box opens after 👎; the chosen one stays pressed | `feedback_buttons` in `context_actions`, then "Rated helpful" once rated | Only after the final answer. `capabilities={{ feedback: false }}` leaves it out on both |
-| Agents | `AgentList`: each agent's handle and what it is for | Same rows, for `/agent help` | |
+| Ask | The conversation composer | `/agent` opens a question form and submits to the channel that opened it | The entry agent can delegate through the normal conversation policy |
 | Usage | Tooltip: tokens, cache, cost, latency | Not shown | Cost is left out when there's no price, never shown as $0.00 |
 
 ### Asking a person

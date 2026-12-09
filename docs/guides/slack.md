@@ -1,7 +1,8 @@
 # Use Humagen in Slack
 
-Message your agents from any channel, thread or direct message. One command
-creates the Slack app and sets Humagen up to answer through it.
+Install one Humagen app in the Slack workspace. Ask Humagen in a channel,
+thread or direct message. The workspace entry agent can delegate to
+specialists using the conversation's context and permissions.
 
 ## Before you start
 
@@ -34,6 +35,15 @@ The command asks Slack to confirm each token, keeps both in your operating
 system's keychain, and writes where they are into `humagen.yaml`. The file
 holds references such as `keychain:humagen/slack-bot-T0123`, never the tokens.
 
+For automated setup, create the same workspace app from a
+[Humagen manifest](../reference/slack.md#app-definition) with Slack's
+[manifest API](https://docs.slack.dev/reference/methods/apps.manifest.create/).
+An authorized operator can install it with the
+[Slack CLI](https://docs.slack.dev/tools/slack-cli/reference/commands/slack_app_install/).
+Set the bot and Socket Mode token references under `surfaces.slack` in
+the [Platform spec](../reference/spec.md). Add agents in Humagen after the
+workspace app is installed.
+
 ## Use it
 
 ```sh
@@ -41,7 +51,9 @@ humagen start
 ```
 
 In Slack, open a direct message with the app, or invite it to a channel with
-`/invite @Humagen` and mention it. It answers in the thread.
+`/invite @Humagen` and mention it. It answers in the thread. Use `/agent`
+to open a question form or `/agent <question>` to ask directly. Both start
+a thread in that channel.
 
 ## Say who is who
 

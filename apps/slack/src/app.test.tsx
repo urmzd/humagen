@@ -1416,7 +1416,7 @@ test("stop also drops what was waiting behind the stopped turn", async () => {
   );
 });
 
-test("/agent asks in a new thread, and /agent help lists who can be asked", async () => {
+test("/agent asks in a new thread, and /agent help explains how to ask", async () => {
   const w = mappedWorld();
   await deliver(w, command("what is on call this week?"));
   const root = w.slack.of("chat.postMessage")[0];
@@ -1432,7 +1432,7 @@ test("/agent asks in a new thread, and /agent help lists who can be asked", asyn
 
   await deliver(w, command("help"));
   assert.equal(w.humagen.started.length, 1);
-  assert.match(String(w.slack.responses[0]?.body.text), /`@lead`: Takes a request/);
+  assert.match(String(w.slack.responses[0]?.body.text), /Use `\/agent` to ask here/);
   assert.equal(w.slack.responses[0]?.body.response_type, "ephemeral");
 
   // Where the app is not a member, it says so to the person alone.
@@ -2348,19 +2348,45 @@ test("a thread asked for an agent by name keeps it: untagged replies there go to
   await w.app.idle();
 });
 
-test("/agent alone opens the ask form with a picker of who to ask, and the one picked answers", async () => {
-  const w = mappedWorld();
+test("/agent opens a question-only form and submits to the channel's Humagen context", async () => {
+  const w = mapped();
+  w.humagen.bound.set(CLIENT, [{ slack_channel: CHANNEL, project: "Field", channel: "general" }]);
   await deliver(w, command(""));
   const opened = w.slack.of("views.open")[0]?.view as {
-    blocks: { block_id: string; element: { options?: { value: string }[] } }[];
+    private_metadata: string;
+    blocks: { block_id: string }[];
   };
-  const picker = opened.blocks.find((b) => b.block_id === "agent");
-  assert.ok(picker, "the form offers a picker");
-  const offered = (picker?.element.options ?? []).map((o) => o.value);
-  assert.equal(offered[0], "lead", "the default is offered first");
-  assert.ok(offered.includes("helper"));
-  collect("ask form with a picker", w.slack);
+  assert.deepEqual(
+    opened.blocks.map((block) => block.block_id),
+    ["text"],
+  );
+  collect("channel ask form", w.slack);
 
+  await deliver(
+    w,
+    interactive({
+      type: "view_submission",
+      view: {
+        callback_id: "aui_form",
+        private_metadata: opened.private_metadata,
+        state: {
+          values: {
+            text: { value: { value: "summarize my week" } },
+          },
+        },
+      },
+    }),
+  );
+  assert.equal(w.slack.of("chat.postMessage")[0]?.channel, CHANNEL);
+  assert.equal(w.humagen.posts[0]?.surface.channel, CHANNEL);
+  assert.equal(w.humagen.posts[0]?.text, "summarize my week");
+  assert.deepEqual(w.humagen.routes, ["thread"]);
+  assert.equal(w.humagen.started[0]?.agent, "lead");
+  await emit(w, "run.accepted.v1");
+  await emit(w, "run.completed.v1", { text: "ok" });
+  await w.app.idle();
+
+  // A modal opened before the change may still submit its former picker value.
   await deliver(
     w,
     interactive({
@@ -2371,35 +2397,40 @@ test("/agent alone opens the ask form with a picker of who to ask, and the one p
         state: {
           values: {
             agent: { value: { selected_option: { value: "helper" } } },
-            text: { value: { value: "summarize my week" } },
+            text: { value: { value: "and next week?" } },
           },
         },
       },
     }),
   );
-  // The pick is a tag in the person's words, which the platform reads.
-  assert.equal(w.humagen.posts[0]?.text, "@helper summarize my week");
-  assert.equal(w.humagen.started[0]?.agent, "helper");
+  assert.equal(w.humagen.posts[1]?.text, "and next week?");
+  assert.equal(w.humagen.posts[1]?.surface.channel, DM);
+  assert.equal(w.humagen.started[1]?.agent, "lead");
   await emit(w, "run.accepted.v1");
   await emit(w, "run.completed.v1", { text: "ok" });
   await w.app.idle();
+});
 
-  // Nobody picked: the default answers, as for any question.
+test("/agent form checks the channel binding again before submitting", async () => {
+  const w = mapped();
+  await deliver(w, command(""));
+  const opened = w.slack.of("views.open")[0]?.view as { private_metadata: string };
+  w.humagen.bound.set(CLIENT, [
+    { slack_channel: CHANNEL, project: "Field", channel: "general", direction: "outcomes" },
+  ]);
   await deliver(
     w,
     interactive({
       type: "view_submission",
       view: {
         callback_id: "aui_form",
-        private_metadata: '{"kind":"ask"}',
-        state: { values: { text: { value: { value: "and next week?" } } } },
+        private_metadata: opened.private_metadata,
+        state: { values: { text: { value: { value: "summarize my week" } } } },
       },
     }),
   );
-  assert.equal(w.humagen.started[1]?.agent, "lead");
-  await emit(w, "run.accepted.v1");
-  await emit(w, "run.completed.v1", { text: "ok" });
-  await w.app.idle();
+  assert.equal(w.slack.of("chat.postMessage").length, 0);
+  assert.equal(w.humagen.posts.length, 0);
 });
 
 // When the app listens: only on a mention, and after one. A thread whose first

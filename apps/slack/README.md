@@ -48,8 +48,8 @@ app's credential any run that names no such person. See
 |-------|-----------------------|
 | A direct message | A thread under that message. Each top-level message starts a conversation. |
 | A mention in a channel | The mention's thread. |
-| `/agent` | Opens the ask form with a picker of who to ask. |
-| `/agent <question>` | A new thread in the channel. `/agent help` lists who can be asked. |
+| `/agent` | Opens a question form. Submit it to start a thread in the channel that opened it. |
+| `/agent <question>` | A new thread in the channel. `/agent help` explains how to ask. |
 | **Ask the agent** shortcut | The app's messages with you. |
 | **Ask agent about this** on a message | That message's thread. On your own message it asks as you; on anyone else's, or a bot's, it asks through the app, for nobody, at your asking (`asked_by`), so their words are never run as you. Under a dev sign-in, where the app's own credential is the person `dev`, asking through the app acts for `dev`. |
 | Like or dislike | Opens a comment modal immediately. The rating is saved even if you choose Skip. Dislike also offers a reason. Requires a mapped workspace account. |
@@ -288,13 +288,12 @@ use is not known here, so it could be one the list leaves out. For the same
 reason such a client never sends `auto`, as a tag or as its default, since
 `@auto` picks among every agent available where the run lands.
 
-## Picking who to ask
+## Asking Humagen
 
-`/agent` alone opens the ask form with a picker of who to ask: the agents
-this app may reach by name, the client's default first, each by the name
-people call it and its greeting or description. Left unpicked, the default
-answers, as for any question. `/agent` with words asks at once, as before,
-and `/agent help` lists the agents.
+Install one Humagen app for the workspace. Ask in the channel or thread
+where the work belongs. Humagen uses the conversation and its project
+settings to decide who answers. The workspace entry agent can handle the
+request itself or delegate to specialists it is allowed to call.
 
 ## Listening in a thread
 
