@@ -94,17 +94,18 @@ export function fileJournal(path: string, log: (line: string) => void = () => {}
 
 /**
  * Slack, with every stream it opens recorded and every stream it closes
- * forgotten. A stop Slack refuses because the stream is already gone also
- * forgets it. Any other failed stop leaves it for the next start.
+ * forgotten. A stop or an append Slack refuses because the stream is
+ * already gone (its time ran out, or a person pressed Stop) also forgets it.
+ * Any other failed stop leaves it for the next start.
  */
 export function journaled(slack: SlackApi, journal: Journal): SlackApi {
   return {
     respond: (url, body) => slack.respond(url, body),
     async call<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
-      if (method === "chat.stopStream") {
+      if (method === "chat.stopStream" || method === "chat.appendStream") {
         try {
           const done = await slack.call<T>(method, args);
-          journal.close(String(args.channel), String(args.ts));
+          if (method === "chat.stopStream") journal.close(String(args.channel), String(args.ts));
           return done;
         } catch (e) {
           if (gone(e)) journal.close(String(args.channel), String(args.ts));
@@ -155,12 +156,13 @@ export async function recoverStreams(
         await slack.call("chat.stopStream", {
           ...at,
           chunks: [{ type: "markdown_text", text: words.interrupted }],
+          session_status: "active",
         });
       } catch (e) {
         if (gone(e)) throw e;
         if (!(e instanceof SlackError)) throw e;
         // The workspace would not take the note on the stream: stop it bare, and say so beside it.
-        await slack.call("chat.stopStream", at);
+        await slack.call("chat.stopStream", { ...at, session_status: "active" });
         if (s.threadTs) {
           await slack
             .call("chat.postMessage", {

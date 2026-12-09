@@ -814,31 +814,46 @@ A session is a thread in an ordinary channel and the whole channel in a code
 channel. The trigger cannot tell the two apart, so the sink sends the thread
 first and repeats without it when Slack answers `thread_ts_not_allowed`.
 
-### The Slack app's status line
+### The Slack app's session and stream
 
 The [Slack app](https://github.com/urmzd/humagen/blob/main/apps/slack/README.md)
-also shows one line above the reply box while a run works, as other Slack
-agents do: "Checking recent deploys", "Testing Plaud alerts". It is the title
-of the step running now, else the plan's title, else "Thinking"
-(`lifecycle` in `packages/renderslack/src/lifecycle.ts`), on one line of at
-most 50 characters, cut with an ellipsis. Slack documents no length of its
-own for it.
+keeps the session in step with the turn, and nothing else sets it. Slack
+changes a session's status on three calls, so the app says the status on
+each one:
 
-`agents.sessions.setStatus` takes only the session state, so the line is set
-with `assistant.threads.setStatus` (`channel_id`, `thread_ts`, `status`),
-which needs the `assistant:write` scope the app's manifest already has
-(`statusLine` in the sandbox's capabilities):
+| Call | What Slack does to the session | What the app sends |
+|------|--------------------------------|--------------------|
+| `agents.sessions.setStatus` | Sets it. | `processing` when the run starts, `suspended` when it waits on a person, `active` when it ends. It is sent as the agent answering (`username`, `icon_url`), so the "Working" indicator and its Stop button carry the agent's name. |
+| `chat.startStream` | Creates the session if needed and sets it to `processing`. | Called only when there is something to show. |
+| `chat.stopStream` | Sets it to `session_status`, which is `active` when left out. | Always `session_status`: `processing` when the turn goes on in a new message, `suspended` for a question, and the turn's own status at its end. |
 
-| When | Call |
-|------|------|
-| The run starts, or resumes after a question | The line, at once, after the session is set to `processing`. |
-| The step changes | The new line, only when it differs, and no sooner than 2.5 seconds after the last one. The latest line waiting is sent when the time is up, whether or not anything else happens. |
-| The run waits on a person, completes, fails or stops | `status: ""`, at once and before the session status, so no held line follows it. |
+The app sets no status line. `assistant.threads.setStatus` is the call that
+`agents.sessions.setStatus` replaces: through Slack's bridge, its words set
+the session to `processing` and a clear sets it to `active`, so it was a
+second writer of the same status. A `processing` session shows Slack's own
+"Working" indicator, which takes no text. The step running now is the task
+card in the message.
 
-A code channel's session has no thread, so it gets no line. A thread that
-refuses one (for example where Slack keeps the status to assistant threads)
-is logged and not asked again during that turn; the answer never depends on
-it. The connector sets no line.
+A stream:
+
+- Opens with the turn's first content. Until then the 👀 reaction and the
+  "Working" indicator show that the run has begun, and no message waits empty.
+- Lasts at most 10 minutes in Slack, however busy it is. After that Slack
+  keeps what it shows, marks its running steps failed, sets the session
+  `active` and refuses the rest. The app closes a message after 9 minutes,
+  settles its running steps, and goes on in a new one. A quiet run is closed
+  in time too: the app checks the age on every poll of the run.
+- Keeps what it shows when Slack closed it anyway
+  (`message_not_in_streaming_state`), and the turn goes on in a new message.
+
+A turn that ends with no message open (it answered at once, or it went on
+past a closed message) opens one for its end and closes it at once, so an
+answer looks the same however quickly it came. A turn refused before it
+began is posted as one message.
+
+Slack takes some calls only in part, for example task cards past 50 in one
+message or blocks past 50 in one chunk. It says so in a warning on a
+successful response, and the app logs it as `Slack warned ...`.
 
 ## Stopping a run
 
@@ -852,6 +867,13 @@ asks for:
    in the channel.
 2. `Stopped by @user.` is posted in the session.
 3. The session is set to `active`.
+
+Slack closes the app's streamed messages in that thread when Stop is pressed,
+and names them in the event's `streaming_message_ts`. The Slack app writes
+nothing more to them: what they show stays, and the end of the turn, marked
+stopped with its controls, is posted under them as a message of its own. No
+new stream opens for it, because a stream would show the session working
+again.
 
 The model call in flight is cancelled. The run ends with `run.stopped.v1`,
 and orchestration's sink edits the run's message to keep what the agent had said,

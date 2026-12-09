@@ -77,11 +77,9 @@ describe("streamTurn", () => {
       expect.arrayContaining([expect.objectContaining({ type: "context_actions" })]),
     );
     expect(messages).toEqual([ts]);
-    // The last thing told is the settled session.
-    expect(slack.calls.at(-1)).toMatchObject({
-      method: "agents.sessions.setStatus",
-      args: { status: "active" },
-    });
+    // The close settles the session: Slack sets it on every stopStream, so it is always said.
+    expect(stop?.args.session_status).toBe("active");
+    expect(methods.lastIndexOf("agents.sessions.setStatus")).toBe(1);
   });
 
   it("leaves out feedback when the host has nowhere to keep it", async () => {

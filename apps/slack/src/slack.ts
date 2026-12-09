@@ -45,9 +45,21 @@ function formOf(args: Record<string, unknown>): URLSearchParams {
   return form;
 }
 
+/**
+ * What Slack says about a call it took only in part, such as task cards
+ * past a message's 50 or blocks past a chunk's 50, which it drops and names
+ * in `warning` and `response_metadata.warnings`. Empty when it said nothing.
+ */
+export function warningsOf(body: Record<string, unknown>): string[] {
+  const meta = body.response_metadata as { warnings?: unknown } | undefined;
+  const listed = Array.isArray(meta?.warnings) ? meta.warnings.map(String) : [];
+  const one = typeof body.warning === "string" ? body.warning.split(",") : [];
+  return [...new Set([...one, ...listed].map((w) => w.trim()).filter(Boolean))];
+}
+
 export function slackClient(
   token: string,
-  opts: { fetch?: typeof fetch; retries?: number } = {},
+  opts: { fetch?: typeof fetch; retries?: number; log?: (line: string) => void } = {},
 ): SlackApi {
   const call = opts.fetch ?? fetch;
   return {
@@ -79,6 +91,9 @@ export function slackClient(
             body.response_metadata ?? body.errors,
           );
         }
+        // A call Slack took with a warning dropped part of what it was sent.
+        const warnings = warningsOf(body);
+        if (warnings.length > 0) opts.log?.(`${method}: Slack warned ${warnings.join(", ")}`);
         return body as never;
       }
     },

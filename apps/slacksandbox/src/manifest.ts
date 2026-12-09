@@ -34,15 +34,10 @@ export const CAPABILITIES: Record<string, Capability> = {
     scopes: ["chat:write"],
   },
   sessions: {
-    why: "Agent session status (processing, suspended, active) and the native Stop button.",
+    why: "Agent session status (processing, suspended, active), the native Stop button, and the agent's name on its Working indicator.",
     methods: ["agents.sessions.setStatus", "agents.sessions.rename"],
     scopes: ["chat:write"],
     events: ["agent_session_stopped"],
-  },
-  statusLine: {
-    why: "One line above the reply box saying what the agent is doing, cleared when it parks or ends.",
-    methods: ["assistant.threads.setStatus"],
-    scopes: ["assistant:write"],
   },
   suggestedPrompts: {
     why: "Prompt bar suggestions, shown at the top of the agent's Messages tab.",

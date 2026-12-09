@@ -197,7 +197,9 @@ export class TurnStream {
         .call("chat.appendStream", { ...at, chunks: [streamTrailer()] })
         .catch(() => {});
     }
-    await this.slack.call("chat.stopStream", at);
+    // The turn goes on, so the session stays processing: Slack sets it active when not told.
+    await this.slack.call("chat.stopStream", { ...at, session_status: "processing" });
+    this.session = "processing";
     this.page += 1;
     await this.open(turn);
   }
@@ -280,7 +282,7 @@ export class TurnStream {
     try {
       if (this.native) {
         try {
-          if (!this.ts) await this.open(turn);
+          // A message opens with its first content (in append), so none is ever empty.
           const { chunks } = streamUpdate(this.sent, turn);
           if (chunks.length > 0) await this.append(turn, chunks);
           this.sent = turn;
@@ -332,12 +334,16 @@ export class TurnStream {
         const title = streamStopTitle(turn);
         final = this.view(turn, true, !!link);
         const [first = []] = final.pages;
+        const { sessionStatus } = lifecycle(turn);
         await this.slack.call("chat.stopStream", {
           channel: this.target.channel,
           ts: this.ts,
           ...(title ? { chunks: [{ type: "plan_update", title }] } : {}),
           blocks: first,
+          // The close sets the session: active when not told, even for a turn that waits.
+          session_status: sessionStatus,
         });
+        this.session = sessionStatus;
         this.delivered = 1;
         await this.overflow(final);
         for (const w of final.warnings) this.log(`render warning: ${w}`);

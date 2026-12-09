@@ -199,6 +199,22 @@ test("history: Slack's read methods are sent as a form, writes as JSON", async (
   assert.match(sent[1]?.type ?? "", /application\/json/);
 });
 
+test("slack: a call Slack took only in part is logged with Slack's warnings, a clean one is not", async () => {
+  const logged: string[] = [];
+  let body: Record<string, unknown> = {
+    ok: true,
+    warning: "too_many_tasks",
+    response_metadata: { warnings: ["too_many_tasks", "blocks_dropped"] },
+  };
+  const fake = (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
+  const slack = slackClient("xoxb-test", { fetch: fake, log: (l) => logged.push(l) });
+  await slack.call("chat.appendStream", { channel: CHANNEL, ts: ROOT, chunks: [] });
+  assert.deepEqual(logged, ["chat.appendStream: Slack warned too_many_tasks, blocks_dropped"]);
+  body = { ok: true };
+  await slack.call("chat.appendStream", { channel: CHANNEL, ts: ROOT, chunks: [] });
+  assert.equal(logged.length, 1);
+});
+
 test("manifest: the app asks for what it uses, thread history included", async () => {
   const { readFileSync } = await import("node:fs");
   const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));

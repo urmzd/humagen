@@ -83,18 +83,9 @@ test("a mention becomes one run, streamed natively, with the session kept in ste
   assert.equal(asked?.after, undefined);
   assert.equal(w.humagen.last.actor?.user, "ana");
 
-  // Before any event: seen, processing, a status line, and a stream opened in the mention's thread.
-  assert.deepEqual(w.slack.methods, [
-    "reactions.add",
-    "agents.sessions.setStatus",
-    "assistant.threads.setStatus",
-    "chat.startStream",
-  ]);
-  assert.deepEqual(w.slack.of("assistant.threads.setStatus")[0], {
-    channel_id: CHANNEL,
-    thread_ts: TS,
-    status: "Thinking",
-  });
+  // Before any event: seen and processing. Slack shows its Working indicator, and no
+  // message opens until there is something to show in it.
+  assert.deepEqual(w.slack.methods, ["reactions.add", "agents.sessions.setStatus"]);
   assert.equal(w.slack.of("reactions.add")[0]?.name, "eyes");
   assert.equal(w.slack.of("reactions.add")[0]?.timestamp, TS);
   assert.deepEqual(w.slack.of("agents.sessions.setStatus")[0], {
@@ -102,15 +93,16 @@ test("a mention becomes one run, streamed natively, with the session kept in ste
     thread_ts: TS,
     status: "processing",
   });
+
+  await emit(w, "run.accepted.v1", { rev: 1 });
+  await emit(w, "run.started.v1", { attempt: 1 });
+  assert.ok(!w.slack.methods.includes("chat.startStream"), "nothing to show yet");
+  await emit(w, "run.delta.tool.call.v1", { id: "t1", name: "github.search", phase: "requested" });
   const opened = w.slack.of("chat.startStream")[0];
   assert.equal(opened?.channel, CHANNEL);
   assert.equal(opened?.thread_ts, TS);
   assert.equal(opened?.recipient_user_id, USER);
   assert.equal(opened?.recipient_team_id, TEAM);
-
-  await emit(w, "run.accepted.v1", { rev: 1 });
-  await emit(w, "run.started.v1", { attempt: 1 });
-  await emit(w, "run.delta.tool.call.v1", { id: "t1", name: "github.search", phase: "requested" });
   await emit(w, "run.delta.tool.done.v1", { id: "t1", result: "3 commits" });
   await emit(w, "run.delta.text.v1", { text: "Three commits " });
   await emit(w, "run.delta.text.v1", { text: "went out." });
@@ -139,19 +131,14 @@ test("a mention becomes one run, streamed natively, with the session kept in ste
   assert.deepEqual(order, [
     "reactions.add",
     "agents.sessions.setStatus",
-    "assistant.threads.setStatus",
     "chat.startStream",
-    "assistant.threads.setStatus",
-    "assistant.threads.setStatus",
     "chat.stopStream",
-    "assistant.threads.setStatus",
     "reactions.remove",
     "reactions.add",
-    "agents.sessions.setStatus",
   ]);
+  // The close of the stream settles the session: one writer, no status line beside it.
+  assert.equal(w.slack.of("chat.stopStream")[0]?.session_status, "active");
   assert.deepEqual(w.slack.statuses, ["processing", "active"]);
-  // The status line follows the work, and is cleared before the session settles.
-  assert.deepEqual(w.slack.lines, ["Thinking", "GitHub search", "Thinking", ""]);
   assert.equal(w.slack.of("reactions.add").at(-1)?.name, "white_check_mark");
   assert.equal(
     w.slack.streamed,
@@ -255,10 +242,10 @@ test("a direct message is a conversation per thread", async () => {
   assert.equal(w.humagen.posts[0]?.surface.channel, DM);
   assert.equal(w.humagen.posts[0]?.surface.ts, "1700000100.000100");
   const first = w.humagen.last;
-  assert.equal(w.slack.of("chat.startStream")[0]?.thread_ts, "1700000100.000100");
   await emit(w, "run.accepted.v1");
   await emit(w, "run.completed.v1", { text: "hi" });
   await w.app.idle();
+  assert.equal(w.slack.of("chat.startStream")[0]?.thread_ts, "1700000100.000100");
 
   // A new top-level message is a new conversation.
   await deliver(w, direct("something else", "1700000200.000100"));
@@ -310,14 +297,21 @@ test("stop mid-run stops the run, confirms in the thread, settles the session an
   await deliver(w, stopPressed(TS));
   await w.app.idle();
   assert.deepEqual(w.humagen.stops, [run]);
-  const stopped = w.slack.of("chat.stopStream")[0];
-  assert.match(textIn(blocksOf(stopped)), new RegExp(defaultCopy.stopped));
-  assert.match(textIn(blocksOf(stopped)), new RegExp(defaultCopy.stopPhase.confirmed));
+  // Slack closed the streamed message for the press: what it said stays, nothing more is
+  // written to it, and the end follows it as a message of its own.
+  assert.deepEqual(w.slack.of("chat.stopStream"), [], "Slack closed it, not the app");
+  const ended = w.slack.calls.findIndex(
+    (c) =>
+      c.method === "chat.postMessage" &&
+      textIn(blocksOf(c.args)).includes(defaultCopy.stopPhase.confirmed),
+  );
+  assert.ok(ended >= 0, "the end is posted");
+  assert.match(textIn(blocksOf(w.slack.calls[ended]?.args)), new RegExp(defaultCopy.stopped));
+  assert.doesNotMatch(textIn(blocksOf(w.slack.calls[ended]?.args)), /Part one/);
   assert.deepEqual(w.slack.statuses, ["processing", "active"]);
   assert.equal(w.slack.of("reactions.add").at(-1)?.name, "black_square_for_stop");
   // Slack's order: the work is stopped, then confirmed, then the status moves.
-  const m = w.slack.methods;
-  assert.ok(m.indexOf("chat.stopStream") < m.lastIndexOf("agents.sessions.setStatus"));
+  assert.ok(ended < w.slack.methods.lastIndexOf("agents.sessions.setStatus"));
 
   // The run ended stopped with what it had said. Nothing it publishes later moves the turn.
   const before = w.slack.calls.length;
@@ -1044,7 +1038,8 @@ test("a parked run is only waiting, and its end is posted when it comes", async 
   await emit(w, "run.accepted.v1");
   await emit(w, "run.parked.v1", { reason: "waiting on helper" });
   await pause(120);
-  assert.equal(w.slack.of("chat.stopStream").length, 1);
+  // Nothing to show: Slack's Working indicator says it all, and no message waits empty.
+  assert.deepEqual(w.slack.of("chat.startStream"), []);
   assert.deepEqual(w.slack.statuses, ["processing"]);
   w.humagen.set(run, { status: "completed", answer: "The helper found it." });
   await w.app.idle();
@@ -1425,10 +1420,10 @@ test("/agent asks in a new thread, and /agent help lists who can be asked", asyn
   const rootTs = "1800000001.000100";
   assert.deepEqual(w.humagen.posts[0]?.act_as, ANA);
   assert.equal(w.humagen.posts[0]?.surface.ts, rootTs);
-  assert.equal(w.slack.of("chat.startStream")[0]?.thread_ts, rootTs);
   await emit(w, "run.accepted.v1");
   await emit(w, "run.completed.v1", { text: "Dana." });
   await w.app.idle();
+  assert.equal(w.slack.of("chat.startStream")[0]?.thread_ts, rootTs);
 
   await deliver(w, command("help"));
   assert.equal(w.humagen.started.length, 1);
@@ -1479,10 +1474,10 @@ test("the shortcuts: a form for asking from anywhere, and a message as the quest
     }),
   );
   assert.equal(w.humagen.started[1]?.text, "is the deploy safe to ship?");
-  assert.equal(w.slack.of("chat.startStream").at(-1)?.thread_ts, "1700000500.000100");
   await emit(w, "run.accepted.v1");
   await emit(w, "run.completed.v1", { text: "Yes." });
   await w.app.idle();
+  assert.equal(w.slack.of("chat.startStream").at(-1)?.thread_ts, "1700000500.000100");
 });
 
 test("an inbox item about a run lands in its thread, and the button resolves it in humagen", async () => {

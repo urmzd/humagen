@@ -296,11 +296,11 @@ test("in a code channel a turn sets the context bar, and the session is named wh
   assert.deepEqual(w.slack.of("agents.sessions.rename"), [
     { channel_id: CHANNEL, title: "Fix flaky login test" },
   ]);
-  // The answer is where it always is, and the session settles without a thread.
-  assert.ok(w.slack.methods.includes("chat.stopStream"));
+  // The answer is where it always is, and its close settles the session, which has no thread.
+  assert.equal(w.slack.of("chat.stopStream").at(-1)?.session_status, "active");
   assert.deepEqual(w.slack.of("agents.sessions.setStatus").at(-1), {
     channel_id: CHANNEL,
-    status: "active",
+    status: "processing",
   });
 
   // A second turn there changes nothing: the bar is as it was and the session has its name.

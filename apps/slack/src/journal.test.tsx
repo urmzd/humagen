@@ -58,14 +58,16 @@ test("journal: a stream is recorded while it is open and forgotten once it is st
   const { app, humagen, journal } = appOver(slack, file);
   await app.handle(mention("ping", TS));
   await settle();
+  assert.equal(journal.list().length, 0, "no stream opens before there is something to show");
+  humagen.emit(humagen.last.id, "run.accepted.v1");
+  humagen.emit(humagen.last.id, "run.delta.text.v1", { text: "po" });
+  await settle();
   const [open] = journal.list();
   assert.equal(open?.channel, CHANNEL);
   assert.equal(open?.threadTs, TS);
   assert.ok(open?.ts, "the streamed message is named");
   assert.equal(JSON.parse(readFileSync(file, "utf8")).streams.length, 1, "it is on disk");
 
-  humagen.emit(humagen.last.id, "run.accepted.v1");
-  await settle();
   humagen.emit(humagen.last.id, "run.completed.v1", { text: "pong" });
   await settle();
   await app.idle();
@@ -91,6 +93,7 @@ test("journal: the next start closes what a crashed process left open, with a no
       channel: CHANNEL,
       ts: left?.ts,
       chunks: [{ type: "markdown_text", text: words.interrupted }],
+      session_status: "active",
     },
   ]);
   assert.deepEqual(after.of("agents.sessions.setStatus"), [

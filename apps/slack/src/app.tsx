@@ -953,6 +953,8 @@ export class App {
     }
     if (event.type === "agent_session_stopped") {
       const channel = event.channel ?? event.channel_id;
+      // Slack already closed these streamed messages: nothing more is written to them.
+      const streams = Array.isArray(event.streaming_message_ts) ? event.streaming_message_ts : [];
       // Stop is a button too: someone the client maps to nobody, or a stop
       // that names nobody, stops nobody's run.
       if (!event.user) {
@@ -970,15 +972,18 @@ export class App {
         // A code channel is one session with no thread: every turn in flight in it stops.
         const inChannel = `${this.opts.team}/${channel}/`;
         for (const name of [...this.threads.keys()].filter((n) => n.startsWith(inChannel)))
-          await this.stop({
-            team: this.opts.team,
-            channel,
-            threadTs: name.slice(inChannel.length),
-          });
+          await this.stop(
+            {
+              team: this.opts.team,
+              channel,
+              threadTs: name.slice(inChannel.length),
+            },
+            streams,
+          );
         return;
       }
       if (!channel || !event.thread_ts) return;
-      await this.stop({ team: this.opts.team, channel, threadTs: event.thread_ts });
+      await this.stop({ team: this.opts.team, channel, threadTs: event.thread_ts }, streams);
       return;
     }
     // The manifest asks for channel messages only so the app can listen in a
@@ -1778,7 +1783,8 @@ export class App {
       clearTimeout(tick);
     });
 
-    // The session shows work has begun before the first event arrives.
+    // The session shows work has begun before the first event arrives. No
+    // message opens until there is something to show in it.
     await presenter.update(following.turn);
     let dirty = false;
     let last = 0;
@@ -1837,6 +1843,14 @@ export class App {
         await read();
       }
       if (ended(following.turn)) return { turn: following.turn, stalled: false };
+      if (presenter.due) {
+        // A quiet run's message is closed before Slack's time for it runs out, and
+        // what it says next opens a new one.
+        await presenter.update(following.turn);
+        dirty = false;
+        last = Date.now();
+        continue;
+      }
       if (!dirty || !items.empty) continue;
       const wait = this.flushMs - (Date.now() - last);
       if (wait > 0) {
@@ -1856,16 +1870,19 @@ export class App {
 
   /**
    * The stop button, in the order Slack asks for: stop the work, confirm in
-   * the thread, then move the session off processing. Slack changes nothing by
-   * itself. Which runs to stop is asked of humagen as well as remembered, so
-   * the button works after a restart.
+   * the thread, then move the session off processing. Slack closes the
+   * streamed messages it names in `streams` and leaves the session's status
+   * to the app. Which runs to stop is asked of humagen as well as
+   * remembered, so the button works after a restart.
    */
-  private async stop(session: Session): Promise<void> {
+  private async stop(session: Session, streams: readonly string[] = []): Promise<void> {
     const thread = this.threads.get(sessionName(session));
     const live = thread?.live;
     // A turn whose run is still being started stops itself once it has one.
     const following = live?.run;
     if (live) live.stopped = true;
+    // The turn in flight writes nothing more to a message Slack closed.
+    if (following && streams.length > 0) this.presenting.get(following.id)?.stoppedInSlack(streams);
     const ids = new Set<string>();
     if (following) ids.add(following.id);
     const conversation = runId(this.opts.tenant, this.opts.subject, threadKey(session));
@@ -3884,6 +3901,8 @@ interface SlackEvent {
   thread_ts?: string;
   tab?: string;
   assistant_thread?: { channel_id?: string; thread_ts?: string };
+  /** On `agent_session_stopped`: the app's streamed messages Slack closed for the press. */
+  streaming_message_ts?: string[];
 }
 
 interface ActionPayload {

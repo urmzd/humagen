@@ -35,7 +35,7 @@ async function main() {
   }
 
   // The bot token decides the team in the same way.
-  const bot = slackClient(config.slack.botToken);
+  const bot = slackClient(config.slack.botToken, { log });
   const who = await bot.call<{ team_id: string; user_id: string }>("auth.test");
   if (who.team_id !== config.slack.team) {
     throw new Error(
