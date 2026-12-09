@@ -1621,8 +1621,7 @@ export function RequestView({ by, text }: { by: string; text: string }) {
 }
 
 /**
- * The agents a person can ask, the same list the web's agent menu shows:
- * each one's handle and what it is for. Slack sends it for `/agent help`.
+ * A directory of agents with their handles and descriptions.
  */
 export function AgentList({
   agents,
