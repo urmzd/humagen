@@ -3,8 +3,8 @@ package evals
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
-	"sync"
+
+	"github.com/urmzd/humagen-sdk/agent/eval"
 )
 
 // Trace contains recorded tool outcomes. Replaying it never reaches a live tool.
@@ -48,40 +48,23 @@ func (t Trace) Validate() error {
 
 // Replay consumes matching recorded outcomes once. Calls may run concurrently;
 // outcomes for equal arguments retain their original order.
-type Replay struct {
-	mu      sync.Mutex
-	steps   []ToolResult
-	used    []bool
-	problem error
-}
+type Replay eval.ToolReplay
 
 func NewReplay(t Trace) (*Replay, error) {
 	if err := t.Validate(); err != nil {
 		return nil, err
 	}
-	return &Replay{steps: slices.Clone(t.Tools), used: make([]bool, len(t.Tools))}, nil
+	recordings := make([]eval.RecordedToolResult, len(t.Tools))
+	for i, step := range t.Tools {
+		recordings[i] = eval.RecordedToolResult(step)
+	}
+	replay, err := eval.NewToolReplay(recordings)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	return (*Replay)(replay), nil
 }
 func (r *Replay) Execute(name string, args map[string]any) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	key, _ := json.Marshal(args)
-	for i, step := range r.steps {
-		if r.used[i] || step.Name != name {
-			continue
-		}
-		var obj map[string]any
-		_ = json.Unmarshal(step.Arguments, &obj)
-		want, _ := json.Marshal(obj)
-		if string(key) != string(want) {
-			continue
-		}
-		r.used[i] = true
-		if step.Error != "" {
-			return step.Result, fmt.Errorf("recorded tool failure: %s", step.Error)
-		}
-		return step.Result, nil
-	}
-	r.problem = fmt.Errorf("evals: no recorded result for tool %s and these arguments", name)
-	return "", r.problem
+	return (*eval.ToolReplay)(r).Execute(name, args)
 }
-func (r *Replay) Error() error { r.mu.Lock(); defer r.mu.Unlock(); return r.problem }
+func (r *Replay) Error() error { return (*eval.ToolReplay)(r).Err() }
