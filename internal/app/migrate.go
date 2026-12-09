@@ -24,6 +24,7 @@ const migrateUsage = `usage: humagen migrate sessions -state postgres [-tenant N
        humagen migrate ownership-inventory -tenant NAME
        humagen migrate ownership-transfer -mapping FILE [-apply]
        humagen migrate legacy-postgres-tables [-apply]
+       humagen migrate private-placement -tenant NAME -owner ID -project NAME [-apply]
 
 The data migrations read the stores -state names (postgres reads
 $HUMAGEN_POSTGRES_URL) and write through them. They write nothing unless -apply is given:
@@ -82,6 +83,9 @@ ownership-transfer  moves one verified legacy owner to a tenant-specific person 
                     Stop all application and durable writers first. The default
                     executes the transfer in a rolled-back transaction.
 
+private-placement   files isolated private conversations in their owner's
+                    personal project. Stop writers before applying.
+
 legacy-postgres-tables  previews or renames legacy Humagen tables in place.
                         It reads $HUMAGEN_POSTGRES_URL. Stop all Humagen
                         processes on the database before applying.`
@@ -103,6 +107,8 @@ func migrateCmd(args []string, out io.Writer) error {
 		return inventoryOwnership(context.Background(), args[1:], out, os.Getenv)
 	case "ownership-transfer":
 		return migrateOwnership(context.Background(), args[1:], out, os.Getenv)
+	case "private-placement":
+		return migratePrivatePlacement(context.Background(), args[1:], out, os.Getenv)
 	case "legacy-postgres-tables":
 		return migrateLegacyPostgresTables(context.Background(), args[1:], out, os.Getenv)
 	}

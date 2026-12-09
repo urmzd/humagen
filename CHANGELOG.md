@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.270.1 -->
+## 0.270.1 (2026-12-09)
+
+### Bug Fixes
+
+- **migrate**: file isolated legacy private threads (#788) ([cd2b596](https://github.com/urmzd/humagen/commit/cd2b596563d3e78211756d42eb929dcebb4b68ea))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.270.0...v0.270.1)
+
+
 <!-- sr:release 0.270.0 -->
 ## 0.270.0 (2026-12-08)
 

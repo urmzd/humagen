@@ -1,7 +1,10 @@
 package threads
 
 import (
+	"slices"
 	"time"
+
+	"github.com/urmzd/humagen/pkg/projects"
 
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -35,4 +38,64 @@ func (s *Store) UpdateMovingAs(tenant, id string, version int, by string, at tim
 		t.movedBy = by
 		return nil
 	}, true)
+}
+
+// PlacePrivateOffline files one legacy private thread in its owner's personal
+// project. The caller must stop writers and verify the project, surface audience,
+// and absence of related threads inside the same transaction.
+func (s *Store) PlacePrivateOffline(tenant, id, owner, project string, at time.Time) (bool, error) {
+	if owner == "" || !projects.ValidName(project) {
+		return false, ErrInvalid
+	}
+	moved := false
+	_, err := s.edit(tenant, id, func(next *head, w *write) error {
+		moved = false
+		if next.Project != projects.Root || next.Visibility != Private ||
+			next.CreatedBy != owner || next.Archive != nil || next.ReadOnly ||
+			next.Fork != nil || next.Import != nil || next.Announcement != "" ||
+			(next.Session != nil && SessionParent(next.Session.Parent)) {
+			return state.ErrUnchanged
+		}
+		for _, p := range next.Participants {
+			if p.Kind == Person && p.Name != owner {
+				return state.ErrUnchanged
+			}
+		}
+		if next.PrivateForMore || next.TranscriptPrivateForMore || next.PostersMore {
+			return state.ErrUnchanged
+		}
+		for _, subjects := range [][]string{next.PrivateFor, next.TranscriptPrivateFor, next.Posters} {
+			if slices.ContainsFunc(subjects, func(subject string) bool { return subject != owner }) {
+				return state.ErrUnchanged
+			}
+		}
+		if !next.PostersKept {
+			for after := ""; ; {
+				page, more, err := s.Messages(tenant, id, after, MaxPage)
+				if err != nil {
+					return err
+				}
+				if slices.ContainsFunc(page, func(m Message) bool { return m.By != owner }) {
+					return state.ErrUnchanged
+				}
+				if more == "" {
+					break
+				}
+				after = more
+			}
+		}
+		old := next.Thread
+		next.Project, next.Channel = project, projects.General
+		next.Version++
+		next.movedBy = owner
+		if err := next.validate(); err != nil {
+			return err
+		}
+		if err := s.place(tenant, old, next, w, at); err != nil {
+			return err
+		}
+		moved = true
+		return nil
+	})
+	return moved && err == nil, err
 }
