@@ -26,7 +26,8 @@ func TestTheAgentNamedAfterTheAppsMentionAnswersOnSlack(t *testing.T) {
 			answers[name] = append(answers[name], say(name+" here."))
 		}
 	}
-	p := stage(t, &cast{says: answers}, f.config())
+	models := &cast{says: answers}
+	p := stage(t, models, f.config())
 	in := slackClient("docs-app", "A0DOCS", team, "docs")
 	in.Agents = []string{"ops"}
 	create(t, p, tenant, in)
@@ -62,6 +63,21 @@ func TestTheAgentNamedAfterTheAppsMentionAnswersOnSlack(t *testing.T) {
 	deliver("Ev7", `{"type":"message","channel_type":"im","user":"U0HUMAN1","text":"ops: deploy it","ts":"1700000000.000700","channel":"D01"}`)
 	if run := runWith(t, p, "ops: deploy it", "D01"); run.Agent != "docs" {
 		t.Errorf("a direct message was answered by %s, want docs", run.Agent)
+	}
+	// Inspect the user turn the model actually received from a plain DM.
+	deliver("Ev9", `{"type":"message","channel_type":"im","user":"U0HUMAN1","text":"howdy","ts":"1700000000.000900","channel":"D02"}`)
+	greeting := runWith(t, p, "howdy", "D02")
+	await(t, p, greeting.ID, runs.Completed)
+	found := false
+	for _, req := range models.rawRequests("docs") {
+		for _, message := range req.Messages.All() {
+			if message.Role() == saigetypes.RoleUser && strings.HasSuffix(saigetypes.TextOf(message), "howdy") {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("Slack greeting did not arrive in the model's user messages")
 	}
 	// A reply in a thread that asks the app at its end reads its first word
 	// as words too.

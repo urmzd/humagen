@@ -64,6 +64,13 @@ grant viewer to subject "ana"`)
 		t.Fatalf("DM recent work = %q, %v", out, err)
 	}
 
+	for _, channel := range []string{"C01", "G01"} {
+		outside := recordRunIn(t, p, tenant, "lead", person, threads.Thread{Visibility: threads.Shared, Participants: participantsNamed(person), Surface: &threads.Surface{Client: "slack", Channel: channel, TS: "1700000000.000100"}})
+		if out, err := search(outside); err == nil || out != "" {
+			t.Fatalf("Slack channel %s received recall: %q, %v", channel, out, err)
+		}
+	}
+
 	shared := recordRunIn(t, p, tenant, "lead", person, threads.Thread{
 		Visibility: threads.Shared, Participants: participantsNamed(person, "ben"),
 	})
