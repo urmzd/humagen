@@ -6,6 +6,8 @@ import (
 
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/clients"
+	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -16,7 +18,7 @@ grant viewer to subject "ana"`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := New(Config{Workspace: t.TempDir(), Policy: policy})
+	p, err := New(Config{Workspace: t.TempDir(), Policy: policy, PublicURL: "https://example.com"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +36,8 @@ grant viewer to subject "ana"`)
 		}
 	}
 	add(current, "zephyr current question")
-	add(ownPrivateRun(t, p, tenant, person), "zephyr accepted decision")
+	prior := ownPrivateRun(t, p, tenant, person)
+	add(prior, "zephyr accepted decision")
 	add(ownPrivateRun(t, p, tenant, "ben"), "zephyr confidential decision")
 	search := func(id string) (string, error) {
 		tool := p.conversationSearchTool(runtime.Request{Tenant: tenant, RunID: id})
@@ -48,6 +51,19 @@ grant viewer to subject "ana"`)
 	if err != nil || !run.UsesPrivateContext() || !p.threadMarked(tenant, run.Thread) {
 		t.Fatalf("recall left no privacy mark: %v", err)
 	}
+	if _, err := p.Clients.Create(tenant, clients.Client{ID: "slack", Name: "Slack", Surface: clients.Slack, Identity: clients.Identity{Team: "T01"}, Enabled: true, Agents: []string{"lead"}}, clients.DefaultCaps(), p.now()); err != nil {
+		t.Fatal(err)
+	}
+	dm := recordRunIn(t, p, tenant, "lead", person, threads.Thread{Visibility: threads.Shared, Participants: participantsNamed(person), Surface: &threads.Surface{Client: "slack", Channel: "D01", TS: "1700000000.000100"}})
+	priorRun, err := p.Runs.Get(tenant, prior)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err = p.conversationSearchTool(runtime.Request{Tenant: tenant, RunID: dm}).Execute(t.Context(), map[string]any{})
+	if err != nil || !strings.Contains(out, priorRun.Thread) || !strings.Contains(out, "https://example.com/go/session/") || strings.Contains(out, "confidential decision") {
+		t.Fatalf("DM recent work = %q, %v", out, err)
+	}
+
 	shared := recordRunIn(t, p, tenant, "lead", person, threads.Thread{
 		Visibility: threads.Shared, Participants: participantsNamed(person, "ben"),
 	})
@@ -56,5 +72,13 @@ grant viewer to subject "ana"`)
 	}
 	if out, err := search(ownPrivateRun(t, p, tenant, "ben")); err == nil || out != "" {
 		t.Fatalf("person without runs:read received recall: %q, %v", out, err)
+	}
+}
+
+func TestProtectedChatOmitsSurfaceRoutingMetadata(t *testing.T) {
+	meta := map[string]string{runs.MetaClient: "slack", runs.MetaRequestedBy: "ana", "answer_shape": "answer"}
+	got := chatRequestContext(meta)
+	if len(got) != 1 || got["answer_shape"] != "answer" || len(meta) != 3 {
+		t.Fatalf("model context = %v, host context = %v", got, meta)
 	}
 }

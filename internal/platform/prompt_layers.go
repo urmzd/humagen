@@ -115,7 +115,7 @@ func chatRequestContext(meta map[string]string) map[string]string {
 	for _, key := range []string{
 		prompts.MetaRequestedAt, runs.MetaThread, runs.MetaPrev, runs.MetaAsk,
 		runs.MetaPicked, runs.MetaProject, runs.MetaChannel, runs.MetaMessage,
-		runs.MetaWithin, metaKeepsNotes,
+		runs.MetaWithin, runs.MetaClient, runs.MetaRequestedBy, metaKeepsNotes,
 	} {
 		delete(out, key)
 	}
