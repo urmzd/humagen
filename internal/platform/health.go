@@ -63,12 +63,10 @@ type healthBook struct {
 }
 
 // readyBook is the readiness checks' cache: each key and the sandbox, by
-// what was checked, and whether this process raised an alert telling a
-// workspace's admins its agents cannot answer, by tenant.
+// what was checked.
 type readyBook struct {
 	mu     sync.Mutex
 	checks map[string]checkedAt
-	told   map[string]bool
 	// running shares one run of a stale check among its callers.
 	running singleflight.Group
 }

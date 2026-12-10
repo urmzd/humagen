@@ -17,6 +17,8 @@ import (
 	"github.com/urmzd/humagen/pkg/alerts"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/spec"
+	"github.com/urmzd/humagen/pkg/state"
+	"github.com/urmzd/humagen/pkg/state/statetest"
 )
 
 // readyPlatform ships the built-in agents on configured models only, with an
@@ -325,5 +327,78 @@ func TestAStoreThatCannotBeReadIsNotNoProvider(t *testing.T) {
 	p.Agents = failingAgents{p.Agents}
 	if got := p.Readiness(ctx, "acme"); !got.OK || got.Cause != "" {
 		t.Fatalf("an unreadable store = %+v", got)
+	}
+}
+
+type readinessAlertFault struct {
+	state.Store
+	failRead, failWrite atomic.Bool
+}
+
+func (s *readinessAlertFault) Lookup(ctx context.Context, ns, tenant, key string) (state.Record, error) {
+	if ns == "alerts" && s.failRead.CompareAndSwap(true, false) {
+		return state.Record{}, statetest.ErrInjected
+	}
+	return s.Store.Lookup(ctx, ns, tenant, key)
+}
+
+func (s *readinessAlertFault) Write(ctx context.Context, ns string, ops ...state.Op) error {
+	if ns == "alerts" && s.failWrite.CompareAndSwap(true, false) {
+		return statetest.ErrInjected
+	}
+	return s.Store.Write(ctx, ns, ops...)
+}
+
+func TestReadinessAlertRetriesStorageFailures(t *testing.T) {
+	for _, fault := range []string{"lookup", "acknowledgment"} {
+		t.Run(fault, func(t *testing.T) {
+			st := &readinessAlertFault{Store: state.NewMemory()}
+			p, _, _ := readyPlatform(t, Config{Backends: Backends{State: st}})
+			who := auth.Principal{Tenant: "acme", Subject: "vic", Kind: auth.User, Roles: []auth.Role{auth.Viewer}}
+			st.failWrite.Store(true)
+			if _, err := p.TellAdmins(t.Context(), who); err == nil {
+				t.Fatal("first raise succeeded despite the failed write")
+			}
+			if _, err := p.TellAdmins(t.Context(), who); err != nil {
+				t.Fatal(err)
+			}
+			id, err := p.Alerts.OpenRaisedID("acme", tellAdminsKey)
+			if err != nil || id == "" {
+				t.Fatalf("retry did not raise an alert: %q, %v", id, err)
+			}
+			if fault == "lookup" {
+				st.failRead.Store(true)
+			} else {
+				st.failWrite.Store(true)
+			}
+			p.resolveTold("acme")
+			if a, err := p.Alerts.Alert("acme", id); err != nil || !a.Open() {
+				t.Fatalf("failed resolution: %+v, %v", a, err)
+			}
+			p.resolveTold("acme")
+			if a, err := p.Alerts.Alert("acme", id); err != nil || a.Open() {
+				t.Fatalf("retried resolution: %+v, %v", a, err)
+			}
+		})
+	}
+}
+
+func TestTellAdminsRetriesInboxDelivery(t *testing.T) {
+	st := &authAlertFault{Store: state.NewMemory()}
+	p, _, _ := readyPlatform(t, Config{Backends: Backends{State: st}})
+	who := auth.Principal{Tenant: "acme", Subject: "vic", Kind: auth.User, Roles: []auth.Role{auth.Viewer}}
+	st.fail.Store(true)
+	if _, err := p.TellAdmins(t.Context(), who); err == nil {
+		t.Fatal("inbox write failure was not returned")
+	}
+	id, err := p.Alerts.OpenRaisedID("acme", tellAdminsKey)
+	if err != nil || id == "" {
+		t.Fatalf("missing committed alert: %q, %v", id, err)
+	}
+	if _, err := p.TellAdmins(t.Context(), who); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.Inbox.ByKey("acme", alertKey(id)); !ok {
+		t.Fatal("retry did not deliver the existing alert")
 	}
 }

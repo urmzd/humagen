@@ -214,12 +214,13 @@ func (p *Platform) TellAdmins(ctx context.Context, who auth.Principal) (AdminsTo
 	if ready.OK {
 		return AdminsTold{}, ErrReady
 	}
-	at, fresh, err := p.People.AskAdmins(who.Tenant, who.Subject, p.now(), tellAdminsEvery)
+	now := p.now()
+	at, err := p.People.LastAdminAsk(who.Tenant, who.Subject)
 	if err != nil {
 		return AdminsTold{}, err
 	}
 	out := AdminsTold{Cause: ready.Cause, At: at}
-	if !fresh {
+	if !at.IsZero() && !now.Before(at) && now.Sub(at) < tellAdminsEvery {
 		return out, nil
 	}
 	title, body, action := notReadyWords(ready.Cause)
@@ -235,18 +236,26 @@ func (p *Platform) TellAdmins(ctx context.Context, who auth.Principal) (AdminsTo
 	if err != nil {
 		return AdminsTold{}, err
 	}
-	p.health.ready.mu.Lock()
-	if p.health.ready.told == nil {
-		p.health.ready.told = map[string]bool{}
-	}
-	p.health.ready.told[who.Tenant] = true
-	p.health.ready.mu.Unlock()
-	if ok {
-		if err := p.inboxAlertCompletion(who.Tenant, raised); err != nil {
-			p.log.Warn("platform: the admins' message could not be kept", "tenant", who.Tenant, "error", err)
+	if !ok {
+		// A previous request may have raised the alert before its inbox write failed.
+		id, err := p.Alerts.OpenRaisedID(who.Tenant, tellAdminsKey)
+		if err != nil {
+			return AdminsTold{}, err
+		}
+		if id != "" {
+			raised, err = p.Alerts.Alert(who.Tenant, id)
+			if err != nil {
+				return AdminsTold{}, err
+			}
 		}
 	}
-	return out, nil
+	if raised.ID != "" && raised.Open() {
+		if err := p.inboxAlertCompletion(who.Tenant, raised); err != nil {
+			return AdminsTold{}, err
+		}
+	}
+	out.At, _, err = p.People.AskAdmins(who.Tenant, who.Subject, now, tellAdminsEvery)
+	return out, err
 }
 
 // notReadyWords are the alert's title, body and the page its action opens,
@@ -262,32 +271,15 @@ func notReadyWords(cause string) (title, body, action string) {
 	return title, "No model provider is set up. Set one up in Workspace settings.", "/settings/setup"
 }
 
-// resolveTold resolves the open alert telling tenant's admins its agents
-// cannot answer, now that they can. It reads the alerts only when this
-// process raised one, or has not looked since it started.
+// resolveTold checks the durable open key so every replica can retry a failed resolution.
 func (p *Platform) resolveTold(tenant string) {
-	b := &p.health.ready
-	b.mu.Lock()
-	open, known := b.told[tenant]
-	if known && !open {
-		b.mu.Unlock()
-		return
-	}
-	if b.told == nil {
-		b.told = map[string]bool{}
-	}
-	b.told[tenant] = false
-	b.mu.Unlock()
-	all, err := p.Alerts.Alerts(tenant)
+	id, err := p.Alerts.OpenRaisedID(tenant, tellAdminsKey)
 	if err != nil {
 		p.log.Warn("platform: the admins' alert could not be read", "tenant", tenant, "error", err)
 		return
 	}
-	for _, a := range all {
-		if a.Rule != tellAdminsKey || !a.Open() {
-			continue
-		}
-		if _, err := p.AckAlert(tenant, a.ID, p.cfg.EntryAgent); err != nil {
+	if id != "" {
+		if _, err := p.AckAlert(tenant, id, p.cfg.EntryAgent); err != nil {
 			p.log.Warn("platform: the admins' alert could not be resolved", "tenant", tenant, "error", err)
 		}
 	}

@@ -647,6 +647,18 @@ func (e *Engine) release(b *state.Batch[stored], tenantName string, a storedAler
 	return nil
 }
 
+// OpenRaisedID looks up the active alert for a key passed to Raise.
+func (e *Engine) OpenRaisedID(tenant, key string) (string, error) {
+	item, err := e.kept.Lookup(tenant, openKey(key, ""))
+	if errors.Is(err, state.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return item.Value.Open, nil
+}
+
 // isOpen reports whether an open key names an alert.
 func (e *Engine) isOpen(tenantName, key string) (bool, error) {
 	_, err := e.kept.Lookup(tenantName, key)

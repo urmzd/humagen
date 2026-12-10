@@ -177,6 +177,18 @@ func (s *Store) lookupIn(c context.Context, ns, tenantName, key string, v any) (
 // workspace's admins for help, by subject.
 const askedNamespace = "people.asked"
 
+// LastAdminAsk returns the last successful request, or zero when none was recorded.
+func (s *Store) LastAdminAsk(tenant, subject string) (time.Time, error) {
+	if !validSubject(subject) {
+		return time.Time{}, fmt.Errorf("%w: a subject is one line of at most %d characters", ErrInvalid, MaxSubject)
+	}
+	c, cancel := ctx()
+	defer cancel()
+	var at time.Time
+	_, err := s.lookupIn(c, askedNamespace, tenant, subject, &at)
+	return at, err
+}
+
 // AskAdmins records that subject asks the workspace's admins for help at
 // when, unless they asked within every. It returns when the ask that stands
 // was made, when or their earlier one, and whether this one is new.
