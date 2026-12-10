@@ -16,6 +16,9 @@ export function InstalledClientSetup({
   const [channel, setChannel] = useState(client.home?.channel ?? "");
   const [enabled, setEnabled] = useState(client.enabled);
   const [login, setLogin] = useState(client.github?.login ?? "");
+  const [actionRepos, setActionRepos] = useState(
+    (client.github?.action_repositories ?? []).join("\n"),
+  );
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [names, setNames] = useState<string[] | null>(null);
@@ -56,7 +59,16 @@ export function InstalledClientSetup({
                 .map((a) => a.trim())
                 .filter(Boolean),
               ...(client.surface === "github"
-                ? { github: { ...client.github, login: login.trim() } }
+                ? {
+                    github: {
+                      ...client.github,
+                      login: login.trim(),
+                      action_repositories: actionRepos
+                        .split(/[,\n]/)
+                        .map((repo) => repo.trim())
+                        .filter(Boolean),
+                    },
+                  }
                 : {}),
               home: project.trim()
                 ? { project: project.trim(), channel: channel.trim() || "general" }
@@ -101,6 +113,19 @@ export function InstalledClientSetup({
             onChange={(e) => setLogin(e.target.value)}
             required={Boolean(agent.trim())}
             maxLength={80}
+          />
+        </Label>
+      )}
+      {client.surface === "github" && (
+        <Label
+          text="Repositories allowed for write actions"
+          hint="Enter one owner/repository per line."
+        >
+          <textarea
+            className={field}
+            rows={3}
+            value={actionRepos}
+            onChange={(e) => setActionRepos(e.target.value)}
           />
         </Label>
       )}

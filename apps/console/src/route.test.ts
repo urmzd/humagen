@@ -407,6 +407,17 @@ test("old hubs resolve to the seven-entry information architecture", () => {
   assert.equal(documentTitle({ page: "alerts" }, 2), "(2) Alerts - Humagen");
 });
 
+test("an installation keeps its selected actions tab in its address", () => {
+  const route = {
+    page: "operations",
+    section: "integrations",
+    selected: "client:github-app",
+    tab: "actions",
+  } as const;
+  assert.equal(href(route), "/operations/integrations/client%3Agithub-app/actions");
+  assert.deepEqual(at(href(route)), route);
+});
+
 test("agent health filters have a bounded canonical address", () => {
   const route = { page: "agents", state: "needs-attention" } as const;
   assert.equal(href(route), "/agents?state=needs-attention");

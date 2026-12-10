@@ -504,7 +504,9 @@ export function href(r: Route): string {
       return `/library/${r.section}${q.size ? `?${q}` : ""}`;
     }
     case "operations":
-      return "/connections";
+      return r.section === "integrations" && r.selected
+        ? `/operations/integrations/${enc(r.selected)}${r.tab ? `/${r.tab}` : ""}`
+        : "/connections";
     case "assignments":
       return `${r.id ? `/assignments/${enc(r.id)}` : "/assignments"}${r.agent ? `?agent=${enc(r.agent)}` : ""}`;
     case "agent-network":

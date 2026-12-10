@@ -678,6 +678,7 @@ export interface Client {
     guides?: boolean;
     mutations?: boolean;
     read_repositories?: string[];
+    action_repositories?: string[];
     /** The app's own login. Once humagen's GitHub connector reads it, a comment that mentions it and names no agent is answered by the default; until then it changes nothing. */
     login?: string;
     people?: Record<string, string>;

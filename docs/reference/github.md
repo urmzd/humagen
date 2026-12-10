@@ -1223,9 +1223,10 @@ source fails closed. No alert is guessed from other open alerts in a session.
 
 ## Open a draft from a coding session
 
-In the GitHub App's Actions, enable `github_open_draft_pull_request`. Name the
-exact repository in `github.action_repositories` and route the coding agent
-through that installation. The GitHub App needs Contents and Pull requests
+In the GitHub App's setup, list the exact repository under
+**Repositories allowed for write actions** and route the coding agent through
+that installation. Open **Events, links and actions**, then **Actions**, and
+enable the draft pull request action. The GitHub App needs Contents and Pull requests
 write permissions. The person approving needs a linked GitHub account with
 current write access to the repository.
 
