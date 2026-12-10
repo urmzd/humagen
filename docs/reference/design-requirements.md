@@ -1606,7 +1606,8 @@ in one global list beside the automations.
 - A session's Details has a Background section when the session carries
   background work: the watches, goals and tasks asked for in it or running in
   it, still running first. A row shows what it is, its kind, agent and
-  progress, and its state. A running row has Stop.
+  progress, and its state. A running row has Stop. Expand a row to see the
+  agents on its latest run, their assignments, run states and recorded errors.
 - The header's More Views keeps Background Tasks, which opens that session's
   Details.
 - A session's own source still reads "Scheduled" where a schedule started it:

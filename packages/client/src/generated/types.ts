@@ -1371,6 +1371,8 @@ export interface BackgroundTask {
   until: string;
   /** When the next run starts, while one is waited for. */
   next?: string;
+  /** The current run, or the last run when none is in flight. */
+  latest_run?: string;
   /** Whether a run is working now. */
   working: boolean;
   /** Runs started. */

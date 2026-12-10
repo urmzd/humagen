@@ -15321,6 +15321,9 @@ components:
           description: When the next run starts, while one is waited for.
           type: string
           format: date-time
+        latest_run:
+          description: The current run, or the last run when none is in flight.
+          type: string
         working:
           description: Whether a run is working now.
           type: boolean

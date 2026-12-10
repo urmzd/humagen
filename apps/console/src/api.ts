@@ -823,6 +823,7 @@ export interface BackgroundTask {
   until: string;
   next?: string;
   working: boolean;
+  latest_run?: string;
   runs: number;
   limit: number;
   /** The conversation that asked. */

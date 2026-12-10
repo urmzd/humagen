@@ -164,7 +164,7 @@ func TestWatchChecksInTheBackgroundAndTellsThePerson(t *testing.T) {
 	}
 	// The offline model answers something other than NONE: it happened.
 	it = awaitState(t, p, v.ID)
-	if it.State != background.Done || it.Result == "" {
+	if it.State != background.Done || it.Result == "" || viewOf(it).LatestRun != check.ID {
 		t.Fatalf("the watch did not end as done: %+v", it)
 	}
 	if got := notices(p, asked.Thread); len(got) != 1 {
@@ -184,7 +184,7 @@ func TestGoalKeepsTakingTurnsInItsSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Kind != "goal" || !v.Working || v.Runs != 1 || v.Limit != 2 || v.Thread != asked.Thread {
+	if v.Kind != "goal" || v.LatestRun != asked.ID || !v.Working || v.Runs != 1 || v.Limit != 2 || v.Thread != asked.Thread {
 		t.Fatalf("goal_start: %+v", v)
 	}
 	// The turn that set the goal ended before the goal was kept, as a tool

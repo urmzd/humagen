@@ -162,3 +162,37 @@ test("durations read as a person writes them", async () => {
   assert.equal(span("1h30m0s"), "1h30m");
   assert.equal(span("24h0m0s"), "24h");
 });
+
+test("expanding a task reads only its latest run tree and shows a failed agent", async () => {
+  const { restore, seen } = stubFetch({
+    "GET /api/me/background": () => ({ items: [{ ...goal, latest_run: "run-task" }] }),
+    "GET /api/runs/run-task/tree": () => ({
+      runs: [
+        {
+          id: "child",
+          parent: "run-task",
+          agent: "tester",
+          text: "Check the CLI",
+          status: "failed",
+          error: "Build failed",
+        },
+      ],
+    }),
+  });
+  try {
+    section();
+    const toggle = await screen.findByRole("button", { name: goal.text });
+    assert.equal(
+      seen.some((s) => s.path.endsWith("/tree")),
+      false,
+    );
+    fireEvent.click(toggle);
+    await screen.findByText("Build failed");
+    assert.ok(screen.getByText("Check the CLI"));
+    assert.ok(screen.getByText("Tester"));
+    fireEvent.click(toggle);
+    assert.equal(screen.queryByText("Build failed"), null);
+  } finally {
+    restore();
+  }
+});

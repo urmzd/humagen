@@ -217,6 +217,7 @@ type BackgroundView struct {
 	// Session is the conversation that asked; Thread the one its runs are in.
 	Session   string    `json:"session"`
 	Thread    string    `json:"thread,omitempty"`
+	LatestRun string    `json:"latest_run,omitempty"`
 	Result    string    `json:"result,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
@@ -227,6 +228,10 @@ func viewOf(it background.Item) BackgroundView {
 		ID: it.ID, Kind: string(it.Kind), Text: it.Text, How: it.How, State: string(it.State), Agent: it.Agent, Project: it.Project,
 		Until: it.Until, Working: it.Running != "", Runs: it.Runs, Limit: it.Limit, Session: it.Session, Thread: it.Thread,
 		Result: it.Result, CreatedAt: it.CreatedAt, EndedAt: it.EndedAt,
+	}
+	v.LatestRun = it.Running
+	if v.LatestRun == "" {
+		v.LatestRun = it.Last
 	}
 	if it.Every > 0 {
 		v.Every = it.Every.String()

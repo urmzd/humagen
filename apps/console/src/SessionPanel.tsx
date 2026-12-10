@@ -413,7 +413,9 @@ function Summary({
           ))}
         </Section>
       )}
-      {panel && <SessionBackground session={panel.thread} version={panel.runs.length} />}
+      {panel && (
+        <SessionBackground key={panel.thread} session={panel.thread} version={panel.runs.length} />
+      )}
       {guidance && <RepositoryGuidance guidance={guidance} />}
       {panel && (
         <SessionSections
