@@ -33,17 +33,17 @@ type githubMerge struct {
 	prompt string
 }
 
-func (p *Platform) githubMergeScope(req runtime.Request) (runs.Run, string, error) {
+func (p *Platform) githubPrivateWriteScope(req runtime.Request, unavailable error) (runs.Run, string, error) {
 	run, person, err := p.ownPrivateConversation(req)
 	if err != nil || !req.Park || IsEvaluation(run) || run.Client != "" || runs.AskedBy(run) != person ||
 		p.foreign(req.Tenant, req.RunID) || p.aloneWith(req, person) != nil || !p.byPolicy(req.Tenant, person).Can(auth.RunsWrite) {
-		return runs.Run{}, "", errMergeUnavailable
+		return runs.Run{}, "", unavailable
 	}
 	return run, person, nil
 }
 
 func (p *Platform) githubMergeRequest(req runtime.Request, args map[string]any) (githubMerge, error) {
-	_, person, err := p.githubMergeScope(req)
+	_, person, err := p.githubPrivateWriteScope(req, errMergeUnavailable)
 	if err != nil {
 		return githubMerge{}, err
 	}
@@ -60,22 +60,48 @@ func (p *Platform) githubMergeRequest(req runtime.Request, args map[string]any) 
 	return githubMerge{ref: github.Ref{Owner: owner, Repo: name, Number: number}, base: base, head: head, person: person, prompt: prompt}, nil
 }
 
-func (p *Platform) githubMergeSeat(st *seat, tenant, agent, repo string) bool {
+func (p *Platform) githubWriteSeat(st *seat, tenant, agent, repo, tool string) bool {
 	if st.client.Tenant != tenant || st.installed == nil {
 		return false
 	}
 	c, enabled := p.currentInstallation(st.client)
-	if !enabled || !c.Routes(agent) || c.GitHub == nil || c.Capabilities == nil || !c.AllowsAction(ToolGitHubMerge) {
+	if !enabled || !c.Routes(agent) || c.GitHub == nil || c.Capabilities == nil || !c.AllowsAction(tool) {
 		return false
 	}
 	return repo == "" || slices.ContainsFunc(c.GitHub.ActionRepositories, func(grant string) bool { return strings.EqualFold(grant, repo) })
 }
 
+// githubWriteAPI resolves an unambiguous, currently enabled installation.
+func (p *Platform) githubWriteAPI(ctx context.Context, req runtime.Request, ref github.Ref, tool string, unavailable error) (*seat, github.API, error) {
+	repo := ref.Owner + "/" + ref.Repo
+	if !p.readableElsewhere(req.Tenant, repo) {
+		return nil, nil, unavailable
+	}
+	var chosen *seat
+	for _, st := range p.surfaces[github.Name].all() {
+		if !p.githubWriteSeat(st, req.Tenant, req.Agent(), repo, tool) {
+			continue
+		}
+		if chosen != nil {
+			return nil, nil, errors.New("github: more than one installation grants this action")
+		}
+		chosen = st
+	}
+	if chosen == nil || !chosen.installed.Covers(ctx, ref.Owner, ref.Repo) {
+		return nil, nil, unavailable
+	}
+	api, ok := chosen.commenter.(github.API)
+	if !ok {
+		return nil, nil, unavailable
+	}
+	return chosen, api, nil
+}
+
 func (p *Platform) githubMergeOffered(turn *ToolTurn) error {
-	run, _, err := p.githubMergeScope(turn.Request)
+	run, _, err := p.githubPrivateWriteScope(turn.Request, errMergeUnavailable)
 	if err == nil {
 		for _, st := range p.surfaces[github.Name].all() {
-			if p.githubMergeSeat(st, run.Tenant, run.Agent, "") {
+			if p.githubWriteSeat(st, run.Tenant, run.Agent, "", ToolGitHubMerge) {
 				return nil
 			}
 		}
@@ -113,25 +139,9 @@ func (p *Platform) githubMergeTool(req runtime.Request) types.Tool {
 		}
 		ref := merge.ref
 		repo := ref.Owner + "/" + ref.Repo
-		if !p.readableElsewhere(req.Tenant, repo) {
-			return "", errMergeUnavailable
-		}
-		var chosen *seat
-		for _, st := range p.surfaces[github.Name].all() {
-			if !p.githubMergeSeat(st, req.Tenant, req.Agent(), repo) {
-				continue
-			}
-			if chosen != nil {
-				return "", errors.New("github: more than one installation grants this merge")
-			}
-			chosen = st
-		}
-		if chosen == nil || !chosen.installed.Covers(ctx, ref.Owner, ref.Repo) {
-			return "", errMergeUnavailable
-		}
-		api, ok := chosen.commenter.(github.API)
-		if !ok {
-			return "", errMergeUnavailable
+		chosen, api, err := p.githubWriteAPI(ctx, req, ref, ToolGitHubMerge, errMergeUnavailable)
+		if err != nil {
+			return "", err
 		}
 		writer, ok := api.(github.PullMergeAPI)
 		if !ok {
@@ -144,7 +154,7 @@ func (p *Platform) githubMergeTool(req runtime.Request) types.Tool {
 		if err := p.authorizeLinkedFixPull(ctx, api, req.Tenant, merge.person, account.ID, ref); err != nil {
 			return "", err
 		}
-		if _, _, err := p.githubMergeScope(req); err != nil || !p.githubMergeSeat(chosen, req.Tenant, req.Agent(), repo) {
+		if _, _, err := p.githubPrivateWriteScope(req, errMergeUnavailable); err != nil || !p.githubWriteSeat(chosen, req.Tenant, req.Agent(), repo, ToolGitHubMerge) {
 			return "", errMergeUnavailable
 		}
 		sha, err := writer.SquashMergePull(ctx, ref, merge.base, merge.head)

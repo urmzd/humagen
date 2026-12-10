@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	transport "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -55,6 +56,12 @@ func (p *Platform) ClientCapabilities(tenant, id string) (InstallationCapabiliti
 				break
 			}
 			out.Actions = append(out.Actions, InstallationAction{ID: a.Name, Description: a.Description, Enabled: c.AllowsAction(a.Name), Category: string(p.categoryOf(a.Name))})
+		}
+		if _, ok := st.commenter.(transport.DraftPullAPI); st.installed != nil && ok && len(out.Actions) < 32 {
+			out.Actions = append(out.Actions, InstallationAction{
+				ID: ToolGitHubDraft, Description: "Open an approved draft pull request from a private coding session",
+				Enabled: c.Capabilities != nil && c.AllowsAction(ToolGitHubDraft), Category: string(p.categoryOf(ToolGitHubDraft)),
+			})
 		}
 	}
 	return out, nil

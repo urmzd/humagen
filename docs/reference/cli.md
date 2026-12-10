@@ -160,9 +160,12 @@ or commit. Select an environment with the required test tools and dependencies.
 
 The repository checkout stays read-only. The agent edits and tests a working
 copy. Follow up in the same conversation to continue from its saved files.
-For a handoff, ask for a patch, the source commit and the test command and
-result. Apply the patch on the recorded commit and run the tests again before
-pushing. The Code package has no GitHub write grant.
+Ask the agent to open a draft pull request after its tests pass. Review the
+published change manifest and approve the request in the conversation. When the
+workspace grants the [draft pull request action](github.md#open-a-draft-from-a-coding-session),
+Humagen creates a separate branch and returns the PR URL and head SHA. If the
+action is unavailable, the agent can publish a patch with its source commit and
+test result for handoff.
 
 ## Import sessions, skills and agents
 

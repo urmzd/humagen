@@ -31,7 +31,7 @@ func ActionIDs(surface Surface) []string {
 		// Every action the GitHub adapter registers, so a saved list can
 		// grant any of them: github_read_file and github_workflow_status
 		// (CI results) are read-only, and the console lists them.
-		return []string{"github_read_context", "github_fix_base", "github_create_fix_pr", "github_read_file", "github_workflow_status", "github_comment", "github_create_review", "github_request_review", "github_add_labels", "github_apply_changes", "github_run_checks", "github_merge_pull_request"}
+		return []string{"github_read_context", "github_fix_base", "github_create_fix_pr", "github_read_file", "github_workflow_status", "github_comment", "github_create_review", "github_request_review", "github_add_labels", "github_apply_changes", "github_run_checks", "github_merge_pull_request", "github_open_draft_pull_request"}
 	}
 	return []string{}
 }

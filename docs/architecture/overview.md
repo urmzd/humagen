@@ -587,6 +587,11 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
 
 ## Status
 
+Private coding sessions can open draft GitHub pull requests from a selected
+checkout. The platform checks the linked requester and repository grant. The
+existing approval card binds the destination and the published manifest. The
+SDK creates the new branch, commits its contents and recovers retry receipts.
+
 - With primary sign-in, the embedded Slack app can start a private Personal-project run from a verified linked Slack DM. Workers recheck the link before each attempt. [Slack authorization](../reference/slack.md#who-can-start-a-run)
 
 - Connection enrollment with Google primary sign-in requests the authentication time and verifies a fresh sign-in in the original browser session. [Connection authorization](../reference/connections.md#google-primary-sign-in)

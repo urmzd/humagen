@@ -38,7 +38,7 @@ func TestTheStoreInstallsAndRemovesPackages(t *testing.T) {
 	}
 	coder := store[2].(map[string]any)["agents"].([]any)[0].(map[string]any)
 	if coder["name"] != platform.BuiltinCoder || coder["installed"] != false ||
-		len(coder["connectors"].([]any)) != 0 || len(coder["tool_servers"].([]any)) != 0 {
+		len(coder["connectors"].([]any)) != 1 || coder["connectors"].([]any)[0] != "github" || len(coder["tool_servers"].([]any)) != 0 {
 		t.Fatalf("coding agent's listing = %v", coder)
 	}
 

@@ -74,6 +74,7 @@ search_conversations | runs | read_context | idempotent,read-only | policy
 saved_file_context | runs | read_context | idempotent,read-only | policy
 send_a2a | runs | external_messages | destructive | always, approvers per call self=true expires=0s
 github_merge_pull_request | runs | external_messages+write_files | destructive | always, approvers per call self=true expires=0s
+github_open_draft_pull_request | runs | external_messages+write_files | destructive | always, approvers per call self=true expires=0s
 github_recent_merges | runs | read_context | acts-for-person,idempotent,parallel,read-only | policy
 runs_summary | runs | read_context | idempotent,parallel,read-only | policy
 run/list_alerts (list_alerts) | runs | read_context | idempotent,parallel,read-only | policy

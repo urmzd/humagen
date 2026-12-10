@@ -426,7 +426,10 @@ writer and the analyst come with the Core package and the reviewers with the
 Review package, which a workspace installs from the Store tab under Agents.
 The optional Code package provides `humagen-coder`. It reuses the conversation
 workspace and isolated shell from DES-052, so a follow-up can continue from
-saved working files. It has no GitHub write grant.
+saved working files. An explicit GitHub App action allows a private coding session
+to open a draft from its pinned checkout. The requester approves the exact
+manifest and destination in the existing conversation approval card.
+Evidence: `TestGitHubDraftPublishesOnlyTheApprovedManifest`.
 A starter is offered only for an agent the workspace has. Compatibility registry definitions preserve saved
 revisions, old schedules and existing grants. The `humagen-builtins` screen
 checks all three names at phone and desktop widths.
