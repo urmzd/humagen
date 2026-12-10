@@ -310,8 +310,8 @@ func TestEachToolsOwnApprovalIsWhatItAsked(t *testing.T) {
 			t.Errorf("%s declares approvers of its own", tl.Name)
 		}
 	}
-	if own != 14 {
-		t.Errorf("%d tools carry their own approvers, want 14", own)
+	if own != 15 {
+		t.Errorf("%d tools carry their own approvers, want 15", own)
 	}
 }
 
