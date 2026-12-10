@@ -172,7 +172,9 @@ func (p *Platform) nameSession(ctx context.Context, tenant string, th threads.Th
 			p.log.Info("platform: a session keeps its placeholder title: housekeeping is held", "tenant", tenant, "thread", th.ID, "why", why)
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), titleTimeout)
+		// The call is the session's own, so the guard is asked under its
+		// placement; a request context carries no run's.
+		ctx, cancel := context.WithTimeout(withSessionModelScope(context.WithoutCancel(ctx), tenant, th.ID), titleTimeout)
 		defer cancel()
 		in.Message, in.Answer = clip(in.Message, maxTitleMessage), clip(in.Answer, maxTitleAnswer)
 		var spent atomic.Int64
