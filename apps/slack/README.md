@@ -421,14 +421,19 @@ Slack redelivery joins the run it started, and the app asks Humagen before
 starting it. The stop button asks Humagen which runs in the thread are still
 going.
 
-Two things are kept on disk. The first is the Slack streams this process has open (channel,
-message and thread, nothing else), in `SLACK_STREAM_JOURNAL`, by default
+Two things are kept on disk. The first is the Slack streams this process has
+open, and the sessions it set working (channel, message and thread, nothing
+else), in `SLACK_STREAM_JOURNAL`, by default
 `$XDG_STATE_HOME/humagen-slack/streams-<team>.json` (`~/.local/state` when
-unset). A process that crashes or is killed mid-turn leaves its streams open;
-the next one closes each with a note that the answer was cut off and asks
-again, and sets the thread's session to active, before it connects. A close
-that fails for want of the network is tried again at the next start. One
-journal file serves one process.
+unset). A session is kept apart from its stream because a turn opens a stream
+only when it has something to show. A process that crashes or is killed
+mid-turn leaves its streams open and its sessions working; the next one closes
+each stream with a note that the answer was cut off and asks again, which
+sets the thread's session to active, and sets any session still working to
+active, before it connects. A stream Slack already closed (Stop, or its 10
+minutes) is let go and its session left as it is. A close that fails for want
+of the network is tried again at the next start. One journal file serves one
+process.
 
 Beside it, in `plan-canvases-<team>.json`, is which canvas is each code
 channel's plan and which of its comments the agent has been shown: Slack ids

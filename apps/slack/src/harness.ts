@@ -79,8 +79,12 @@ export interface SessionChange {
  *   `session_status`, active when left out). `assistant.threads.setStatus`
  *   reaches it through Slack's bridge: words set processing, "" sets active.
  * - A stream Slack closed refuses appends and stops with
- *   `message_not_in_streaming_state`: one whose time ran out (`expire`,
- *   which also sets the session active) or one a person stopped (`pressStop`).
+ *   `message_not_in_streaming_state`: one whose time ran out (`expire`, or
+ *   10 minutes on `now` when a test gives the fake a clock, which also sets
+ *   the session active) or one a person stopped (`pressStop`).
+ * - A code channel (`codeChannels`) is one session: its status takes no
+ *   thread, and every stream in it belongs to that one session.
+ * - An append or a stop that names no message is refused.
  */
 export class FakeSlack implements SlackApi {
   readonly calls: Call[] = [];
@@ -93,9 +97,23 @@ export class FakeSlack implements SlackApi {
   readonly users = new Map<string, string>();
   /** Each change of a session's status, in order, whichever call made it. */
   readonly sessionChanges: SessionChange[] = [];
+  /** Channels that are code channels: the whole channel is one session. */
+  readonly codeChannels = new Set<string>();
+  /** The clock streams age by. Without one, a stream's time never runs out on its own. */
+  now?: () => number;
   private readonly sessions = new Map<string, string>();
   /** Every stream opened, by its message, and whether Slack still takes appends to it. */
-  private readonly streams = new Map<string, { session: string; open: boolean }>();
+  private readonly streams = new Map<
+    string,
+    { session: string; open: boolean; openedAt: number }
+  >();
+
+  /** A session's key: its thread, or the whole channel in a code channel. */
+  private where(channel: unknown, thread: unknown): string {
+    const c = String(channel);
+    if (this.codeChannels.has(c)) return `${c}/`;
+    return `${c}/${typeof thread === "string" ? thread : ""}`;
+  }
   private clock = 1_800_000_000;
 
   private setSession(session: string, status: string, by: string) {
@@ -106,7 +124,7 @@ export class FakeSlack implements SlackApi {
 
   /** A session's status now, or undefined before anything set it. */
   sessionOf(channel: string, threadTs?: string): string | undefined {
-    return this.sessions.get(`${channel}/${threadTs ?? ""}`);
+    return this.sessions.get(this.where(channel, threadTs));
   }
 
   /** The streamed messages Slack still takes appends to. */
@@ -132,7 +150,7 @@ export class FakeSlack implements SlackApi {
     const at = (session: string) =>
       threadTs === undefined
         ? session.startsWith(`${channel}/`)
-        : session === `${channel}/${threadTs}`;
+        : session === this.where(channel, threadTs);
     const closed: string[] = [];
     for (const [ts, s] of this.streams) {
       if (!s.open || !at(s.session)) continue;
@@ -144,18 +162,23 @@ export class FakeSlack implements SlackApi {
 
   /** What Slack does to sessions and streams on a call it takes. */
   private keep(method: string, args: Record<string, unknown>) {
-    const where = (channel: unknown, thread: unknown) =>
-      `${String(channel)}/${typeof thread === "string" ? thread : ""}`;
     if (method === "agents.sessions.setStatus") {
-      this.setSession(where(args.channel_id, args.thread_ts), String(args.status), method);
+      if (this.codeChannels.has(String(args.channel_id)) && args.thread_ts) {
+        throw new SlackError(method, "thread_ts_not_allowed");
+      }
+      this.setSession(this.where(args.channel_id, args.thread_ts), String(args.status), method);
     } else if (method === "assistant.threads.setStatus") {
       this.setSession(
-        where(args.channel_id, args.thread_ts),
+        this.where(args.channel_id, args.thread_ts),
         args.status ? "processing" : "active",
         method,
       );
     } else if (method === "chat.appendStream" || method === "chat.stopStream") {
+      if (!args.ts) throw new SlackError(method, "invalid_arguments");
       const s = this.streams.get(String(args.ts));
+      // Slack ends a stream 10 minutes after it opened, however busy it was.
+      if (s?.open && this.now && this.now() - s.openedAt >= 10 * 60_000)
+        this.expire(String(args.ts));
       if (s && !s.open) throw new SlackError(method, "message_not_in_streaming_state");
       if (s && method === "chat.stopStream") {
         s.open = false;
@@ -184,8 +207,8 @@ export class FakeSlack implements SlackApi {
       const channel = String(args.channel).startsWith("U") ? DM : args.channel;
       const ts = `${this.clock}.000100`;
       if (method === "chat.startStream") {
-        const session = `${String(args.channel)}/${typeof args.thread_ts === "string" ? args.thread_ts : ""}`;
-        this.streams.set(ts, { session, open: true });
+        const session = this.where(args.channel, args.thread_ts);
+        this.streams.set(ts, { session, open: true, openedAt: this.now?.() ?? 0 });
         this.setSession(session, "processing", method);
       }
       return { ok: true, ts, channel } as T;

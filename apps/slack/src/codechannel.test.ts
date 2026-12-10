@@ -236,8 +236,8 @@ test("a closing summary is the run's own summary of its outcome, else its answer
 
 /** Slack as a code channel answers: a session has no thread there. */
 function asCodeChannel(slack: FakeSlack) {
-  slack.failing["agents.sessions.setStatus"] = (args) =>
-    args.thread_ts ? "thread_ts_not_allowed" : undefined;
+  // The whole channel is one session: its status takes no thread.
+  slack.codeChannels.add(CHANNEL);
 }
 
 const CHROME = [
@@ -301,7 +301,9 @@ test("in a code channel a turn sets the context bar, and the session is named wh
   assert.deepEqual(w.slack.of("agents.sessions.setStatus").at(-1), {
     channel_id: CHANNEL,
     status: "processing",
+    username: "Humagen",
   });
+  assert.equal(w.slack.sessionOf(CHANNEL), "active", "one session, settled");
 
   // A second turn there changes nothing: the bar is as it was and the session has its name.
   const TS2 = "1700000100.000200";

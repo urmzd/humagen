@@ -18,13 +18,22 @@ import { type SlackApi, SlackError } from "./slack.ts";
 
 export interface OpenStream {
   channel: string;
-  /** The streamed message. */
+  /** The streamed message, or `session:<thread>` for a session left working. */
   ts: string;
   /** The thread it answers in, so the session can be settled. */
   threadTs?: string;
   /** When it was opened, for the log. */
   at: string;
+  /**
+   * A session set to processing and not yet moved on, kept whether or not a
+   * stream is open in it: a turn opens its stream only when it has something
+   * to show, so a session can be working with no stream to close.
+   */
+  session?: true;
 }
+
+/** The journal's key for a session: its thread, or the whole channel in a code channel. */
+export const sessionKey = (threadTs?: string) => `session:${threadTs ?? ""}`;
 
 export interface Journal {
   open(stream: OpenStream): void;
@@ -96,23 +105,51 @@ export function fileJournal(path: string, log: (line: string) => void = () => {}
  * Slack, with every stream it opens recorded and every stream it closes
  * forgotten. A stop or an append Slack refuses because the stream is
  * already gone (its time ran out, or a person pressed Stop) also forgets it.
- * Any other failed stop leaves it for the next start.
+ * Any other failed stop leaves it for the next start. A session set to
+ * processing is recorded too, and forgotten when a status call or a stream's
+ * close moves it on.
  */
 export function journaled(slack: SlackApi, journal: Journal): SlackApi {
+  /** Forget the working session a stream's close moved on: its thread's, or its code channel's. */
+  const settled = (channel: string, threadTs?: string) => {
+    journal.close(channel, sessionKey(threadTs));
+    journal.close(channel, sessionKey());
+  };
   return {
     respond: (url, body) => slack.respond(url, body),
     async call<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
       if (method === "chat.stopStream" || method === "chat.appendStream") {
+        const channel = String(args.channel);
+        const ts = String(args.ts);
+        const threadTs = journal.list().find((s) => s.channel === channel && s.ts === ts)?.threadTs;
         try {
           const done = await slack.call<T>(method, args);
-          if (method === "chat.stopStream") journal.close(String(args.channel), String(args.ts));
+          if (method === "chat.stopStream") {
+            journal.close(channel, ts);
+            if ((args.session_status ?? "active") !== "processing") settled(channel, threadTs);
+          }
           return done;
         } catch (e) {
-          if (gone(e)) journal.close(String(args.channel), String(args.ts));
+          if (gone(e)) journal.close(channel, ts);
           throw e;
         }
       }
       const done = await slack.call<T>(method, args);
+      if (method === "agents.sessions.setStatus") {
+        const channel = String(args.channel_id);
+        const threadTs = typeof args.thread_ts === "string" ? args.thread_ts : undefined;
+        if (args.status === "processing") {
+          journal.open({
+            channel,
+            ts: sessionKey(threadTs),
+            ...(threadTs ? { threadTs } : {}),
+            at: new Date().toISOString(),
+            session: true,
+          });
+        } else {
+          journal.close(channel, sessionKey(threadTs));
+        }
+      }
       if (method === "chat.startStream") {
         const ts = (done as { ts?: string }).ts;
         if (ts) {
@@ -139,9 +176,11 @@ function gone(e: unknown): boolean {
 
 /**
  * Close every stream a previous process left open, with a short note that
- * the answer was cut off, and settle each thread's session. A stream whose
+ * the answer was cut off; the close settles its session. A stream whose
  * close fails for want of the network is kept for the next start; one Slack
- * refuses outright is let go, since asking again would fail the same way.
+ * refuses outright is let go, since asking again would fail the same way,
+ * and its session is left as it is: Slack closed it, and whoever did set the
+ * session after. A session left working with no stream is set active.
  */
 export async function recoverStreams(
   slack: SlackApi,
@@ -149,7 +188,9 @@ export async function recoverStreams(
   log: (line: string) => void = () => {},
 ): Promise<number> {
   let closed = 0;
-  for (const s of journal.list()) {
+  const entries = journal.list();
+  // Streams first: closing one settles its session, which then needs nothing more.
+  for (const s of entries.filter((e) => !e.session)) {
     const at = { channel: s.channel, ts: s.ts };
     try {
       try {
@@ -175,6 +216,8 @@ export async function recoverStreams(
       }
       closed += 1;
       log(`closed a stream left open in ${s.channel} at ${s.ts} (opened ${s.at})`);
+      journal.close(s.channel, sessionKey(s.threadTs));
+      journal.close(s.channel, sessionKey());
     } catch (e) {
       if (!(e instanceof SlackError)) {
         log(
@@ -185,15 +228,31 @@ export async function recoverStreams(
       log(`a stream left open in ${s.channel} at ${s.ts} is gone: ${e.code}`);
     }
     journal.close(s.channel, s.ts);
-    if (s.threadTs) {
-      await slack
-        .call("agents.sessions.setStatus", {
-          channel_id: s.channel,
-          thread_ts: s.threadTs,
-          status: "active",
-        })
-        .catch((e: Error) => log(`session status skipped: ${e.message}`));
+  }
+  for (const s of journal.list().filter((e) => e.session)) {
+    const args = { channel_id: s.channel, status: "active" };
+    try {
+      try {
+        await slack.call(
+          "agents.sessions.setStatus",
+          s.threadTs ? { ...args, thread_ts: s.threadTs } : args,
+        );
+      } catch (e) {
+        // A code channel's session is the channel: it takes no thread.
+        if (!(e instanceof SlackError) || e.code !== "thread_ts_not_allowed") throw e;
+        await slack.call("agents.sessions.setStatus", args);
+      }
+      log(`settled a session left working in ${s.channel} (since ${s.at})`);
+    } catch (e) {
+      if (!(e instanceof SlackError)) {
+        log(
+          `a session left working in ${s.channel} could not be settled yet: ${(e as Error).message}`,
+        );
+        continue;
+      }
+      log(`session status skipped: ${e.message}`);
     }
+    journal.close(s.channel, s.ts);
   }
   return closed;
 }

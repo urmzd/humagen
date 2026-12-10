@@ -22,6 +22,7 @@ import {
   journaled,
   memoryJournal,
   recoverStreams,
+  sessionKey,
 } from "./journal.ts";
 
 const TS = "1700000000.000100";
@@ -58,15 +59,19 @@ test("journal: a stream is recorded while it is open and forgotten once it is st
   const { app, humagen, journal } = appOver(slack, file);
   await app.handle(mention("ping", TS));
   await settle();
-  assert.equal(journal.list().length, 0, "no stream opens before there is something to show");
+  // No stream opens before there is something to show, but the working session is kept.
+  assert.deepEqual(
+    journal.list().map((s) => [s.ts, s.session]),
+    [[sessionKey(TS), true]],
+  );
   humagen.emit(humagen.last.id, "run.accepted.v1");
   humagen.emit(humagen.last.id, "run.delta.text.v1", { text: "po" });
   await settle();
-  const [open] = journal.list();
+  const open = journal.list().find((s) => !s.session);
   assert.equal(open?.channel, CHANNEL);
   assert.equal(open?.threadTs, TS);
   assert.ok(open?.ts, "the streamed message is named");
-  assert.equal(JSON.parse(readFileSync(file, "utf8")).streams.length, 1, "it is on disk");
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).streams.length, 2, "both are on disk");
 
   humagen.emit(humagen.last.id, "run.completed.v1", { text: "pong" });
   await settle();
@@ -88,6 +93,7 @@ test("journal: the next start closes what a crashed process left open, with a no
   assert.equal(journal.list().length, 1, "the new process reads what the old one left");
   const left = journal.list()[0];
   assert.equal(await recoverStreams(after, journal), 1);
+  // The close settles the session: session_status says so, and no second call is needed.
   assert.deepEqual(after.of("chat.stopStream"), [
     {
       channel: CHANNEL,
@@ -96,9 +102,7 @@ test("journal: the next start closes what a crashed process left open, with a no
       session_status: "active",
     },
   ]);
-  assert.deepEqual(after.of("agents.sessions.setStatus"), [
-    { channel_id: CHANNEL, thread_ts: TS, status: "active" },
-  ]);
+  assert.deepEqual(after.of("agents.sessions.setStatus"), []);
   assert.equal(fileJournal(file).list().length, 0, "it is closed once");
   await recoverStreams(after, fileJournal(file));
   assert.equal(after.of("chat.stopStream").length, 1);
@@ -163,4 +167,62 @@ test("journal: a malformed file is reported and read as empty; the default path 
     defaultJournalPath(TEAM, { XDG_STATE_HOME: "/state" }),
     `/state/humagen-slack/streams-${TEAM}.json`,
   );
+});
+
+test("journal: a session left working with no stream open is settled at the next start", async () => {
+  const file = path();
+  // A turn showed it was working and had nothing to show yet when the process died.
+  await journaled(new FakeSlack(), fileJournal(file)).call("agents.sessions.setStatus", {
+    channel_id: CHANNEL,
+    thread_ts: TS,
+    status: "processing",
+  });
+  const after = new FakeSlack();
+  assert.equal(await recoverStreams(after, fileJournal(file)), 0, "no stream to close");
+  assert.deepEqual(after.of("agents.sessions.setStatus"), [
+    { channel_id: CHANNEL, thread_ts: TS, status: "active" },
+  ]);
+  assert.equal(fileJournal(file).list().length, 0);
+});
+
+test("journal: a session that moved on is forgotten, by its status or by its stream's close", async () => {
+  const journal = memoryJournal();
+  const slack = journaled(new FakeSlack(), journal);
+  const at = { channel_id: CHANNEL, thread_ts: TS };
+  await slack.call("agents.sessions.setStatus", { ...at, status: "processing" });
+  await slack.call("agents.sessions.setStatus", { ...at, status: "suspended" });
+  assert.deepEqual(journal.list(), []);
+  await slack.call("agents.sessions.setStatus", { ...at, status: "processing" });
+  const first = await slack.call<{ ts: string }>("chat.startStream", {
+    channel: CHANNEL,
+    thread_ts: TS,
+  });
+  // A page break keeps the session working.
+  await slack.call("chat.stopStream", {
+    channel: CHANNEL,
+    ts: first.ts,
+    session_status: "processing",
+  });
+  assert.deepEqual(
+    journal.list().map((s) => s.ts),
+    [sessionKey(TS)],
+  );
+  const next = await slack.call<{ ts: string }>("chat.startStream", {
+    channel: CHANNEL,
+    thread_ts: TS,
+  });
+  await slack.call("chat.stopStream", { channel: CHANNEL, ts: next.ts, session_status: "active" });
+  assert.deepEqual(journal.list(), []);
+});
+
+test("journal: a stream Slack already closed is let go, and its session is left as it is", async () => {
+  const slack = new FakeSlack();
+  slack.failing["chat.stopStream"] = "message_not_in_streaming_state";
+  const journal = memoryJournal();
+  journal.open({ channel: CHANNEL, ts: "1.1", threadTs: TS, at: "then" });
+  assert.equal(await recoverStreams(slack, journal), 0);
+  // Slack closed it (Stop, or its time ran out) and the session was set after: a later
+  // question's suspended must not be overwritten.
+  assert.deepEqual(slack.of("agents.sessions.setStatus"), []);
+  assert.equal(journal.list().length, 0);
 });

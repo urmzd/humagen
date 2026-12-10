@@ -823,7 +823,7 @@ each one:
 
 | Call | What Slack does to the session | What the app sends |
 |------|--------------------------------|--------------------|
-| `agents.sessions.setStatus` | Sets it. | `processing` when the run starts, `suspended` when it waits on a person, `active` when it ends. It is sent as the agent answering (`username`, `icon_url`), so the "Working" indicator and its Stop button carry the agent's name. |
+| `agents.sessions.setStatus` | Sets it. | `processing` when the run starts, `suspended` when it waits on a person, `active` when it ends. It is sent as the agent answering (`username`, `icon_url`), so the "Working" indicator and its Stop button carry the agent's name, and again when a handoff changes the agent while it works. An agent with no look sends the app's name: Slack keeps a session's name until a call gives another. |
 | `chat.startStream` | Creates the session if needed and sets it to `processing`. | Called only when there is something to show. |
 | `chat.stopStream` | Sets it to `session_status`, which is `active` when left out. | Always `session_status`: `processing` when the turn goes on in a new message, `suspended` for a question, and the turn's own status at its end. |
 
@@ -844,7 +844,9 @@ A stream:
   settles its running steps, and goes on in a new one. A quiet run is closed
   in time too: the app checks the age on every poll of the run.
 - Keeps what it shows when Slack closed it anyway
-  (`message_not_in_streaming_state`), and the turn goes on in a new message.
+  (`message_not_in_streaming_state`). A message whose 10 minutes ran out goes
+  on in a new message. One closed sooner was closed for Stop, before its
+  event arrived: the turn writes nothing more to it and opens no new one.
 
 A turn that ends with no message open (it answered at once, or it went on
 past a closed message) opens one for its end and closes it at once, so an
@@ -873,7 +875,8 @@ and names them in the event's `streaming_message_ts`. The Slack app writes
 nothing more to them: what they show stays, and the end of the turn, marked
 stopped with its controls, is posted under them as a message of its own. No
 new stream opens for it, because a stream would show the session working
-again.
+again. A run that finished before the stop reached it has its whole answer
+posted, since part of it never reached the closed message.
 
 The model call in flight is cancelled. The run ends with `run.stopped.v1`,
 and orchestration's sink edits the run's message to keep what the agent had said,

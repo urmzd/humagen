@@ -1346,6 +1346,7 @@ export class App {
     const presenter = new Presenter(this.slack, this.target(job), {
       authorOf: this.authorOf,
       nameOf: this.nameOf,
+      appName: this.selfName,
       native: this.native,
       outcomesOnly: controls.policy.bound,
       // A refused delivery is said once per run, never dropped without a word.

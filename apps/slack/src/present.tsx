@@ -77,6 +77,9 @@ export interface Presented {
  */
 export const STREAM_OPEN_MS = 9 * 60_000;
 
+/** How long Slack keeps a stream open. A message it closed sooner was closed for Stop. */
+const SLACK_STREAM_MS = 10 * 60_000;
+
 /** Slack closed the streamed message itself: its time ran out, or a person pressed Stop. */
 const closedBySlack = (e: unknown) =>
   e instanceof SlackError && e.code === "message_not_in_streaming_state";
@@ -121,7 +124,7 @@ export class Presenter {
    * run waits, and the turn it showed. The answer, when it comes, settles the
    * card there; the rest of the turn continues in a new message.
    */
-  private paused: { ts: string; turn: Turn; linked: boolean } | null = null;
+  private paused: { ts: string; turn: Turn; linked: boolean; after: number } | null = null;
   /** When the streamed message now open was opened. */
   private openedAt = 0;
   /** The turn was shown working, so its end streams as any answer does. A turn refused before it began is a notice. */
@@ -131,6 +134,10 @@ export class Presenter {
    * new one is opened for the rest of the turn: its end is a message of its own.
    */
   private halted = false;
+  /** The messages Slack closed for Stop, as `agent_session_stopped` named them. */
+  private readonly closedForStopTs = new Set<string>();
+  /** The name the session's "Working" indicator was last given, empty for none. */
+  private sessionBy = "";
   /** The agent the turn is answered by, whose name and picture its messages carry. */
   private agent = "";
   /** Slack refused a message posted as an agent, so the rest are the app's. */
@@ -164,6 +171,11 @@ export class Presenter {
       authorOf?: (agent: string) => Author | undefined;
       /** The name people see an agent by, where it has one besides its handle. */
       nameOf?: (agent: string) => string | undefined;
+      /**
+       * The app's own name, given to the session's "Working" indicator when
+       * the agent has no look: Slack keeps an earlier turn's name otherwise.
+       */
+      appName?: string;
     } = {},
   ) {
     this.native = opts.outcomesOnly ? false : (opts.native ?? true);
@@ -181,11 +193,16 @@ export class Presenter {
 
   /** The name and picture this turn's messages, or its session, carry, or nothing. */
   private byline(on: "message" | "session" = "message"): Author {
-    if (!this.agent || (on === "message" ? this.authorOff : this.sessionAuthorOff)) return {};
-    const a = this.opts.authorOf?.(this.agent);
+    if (on === "message" ? this.authorOff : this.sessionAuthorOff) return {};
+    const a = this.agent ? this.opts.authorOf?.(this.agent) : undefined;
     const out: Author = {};
     if (a?.username) out.username = a.username.slice(0, 80);
     if (a?.icon_url) out.icon_url = a.icon_url;
+    // Slack keeps a session's name until a call gives another, so a turn
+    // without a look gives the app's, or a styled turn before it would stay.
+    if (on === "session" && !out.username && !out.icon_url && this.opts.appName) {
+      out.username = this.opts.appName.slice(0, 80);
+    }
     return out;
   }
 
@@ -263,8 +280,12 @@ export class Presenter {
    */
   private async status(turn: Turn) {
     const { sessionStatus } = lifecycle(turn);
-    if (sessionStatus === this.session) return;
+    // While it works, a handoff to another agent shows on the indicator too.
+    const name = this.byline("session").username ?? "";
+    const renamed = sessionStatus === "processing" && name !== this.sessionBy;
+    if (sessionStatus === this.session && !renamed) return;
     this.session = sessionStatus;
+    this.sessionBy = name;
     const args = { channel_id: this.target.channel, status: sessionStatus };
     try {
       await this.authored(
@@ -279,11 +300,12 @@ export class Presenter {
         await this.authored("agents.sessions.setStatus", args, "session").catch((again: Error) =>
           this.log(`session status skipped: ${again.message}`),
         );
-        return;
+      } else {
+        // A refusal here never costs the answer: it is already in the thread.
+        this.log(`session status skipped: ${(e as Error).message}`);
       }
-      // A refusal here never costs the answer: it is already in the thread.
-      this.log(`session status skipped: ${(e as Error).message}`);
     }
+    if (this.sessionAuthorOff) this.sessionBy = "";
   }
 
   private now(): number {
@@ -359,15 +381,29 @@ export class Presenter {
   }
 
   /**
-   * Slack closed the streamed message itself. What it shows stays as it is,
-   * and the turn goes on in a new message. The session is set again on the
-   * next change, since a stream whose time ran out leaves it active.
+   * Slack closed the streamed message itself. What it shows stays as it is.
+   * A message closed before its time was closed for Stop, and the event
+   * saying so may not have arrived yet: the turn writes nothing more. One
+   * whose time ran out goes on in a new message. The session is set again on
+   * the next change, since a stream whose time ran out leaves it active.
    */
   private lapse() {
+    if (this.now() - this.openedAt < SLACK_STREAM_MS) this.halted = true;
     this.ts = "";
     this.page += 1;
     this.budget = emptyBudget();
     this.session = null;
+  }
+
+  /**
+   * Let go of the open message when Stop closed it, before anything is sent
+   * to it. The Stop event only marks messages; this is where the turn acts
+   * on it, between its own calls, so no call goes out half changed.
+   */
+  private closedForStop() {
+    if (!this.ts || !this.closedForStopTs.has(this.ts)) return;
+    this.lapse();
+    this.halted = true;
   }
 
   /**
@@ -376,12 +412,15 @@ export class Presenter {
    * to show.
    */
   private async closePage(chunks: StreamChunk[]) {
+    this.closedForStop();
+    if (!this.ts) return;
     const at = { channel: this.target.channel, ts: this.ts };
     if (chunks.length > 0) {
       await this.slack.call("chat.appendStream", { ...at, chunks }).catch(() => {});
     }
     try {
-      await this.stopStream("processing");
+      await this.slack.call("chat.stopStream", { ...at, session_status: "processing" });
+      this.session = "processing";
     } catch (e) {
       if (!closedBySlack(e)) throw e;
       this.lapse();
@@ -392,10 +431,10 @@ export class Presenter {
     this.budget = emptyBudget();
   }
 
-  /** Close the current message and continue in a new one. */
+  /** Close the current message and continue in a new one, unless Stop ended the turn. */
   private async turnPage(turn: Turn, trailer: boolean) {
     await this.closePage(trailer ? [streamTrailer()] : []);
-    await this.open(turn);
+    if (!this.halted) await this.open(turn);
   }
 
   /**
@@ -416,14 +455,16 @@ export class Presenter {
     await this.closePage([...settle, streamTrailer()]);
   }
 
-  private async append(turn: Turn, chunks: StreamChunk[]) {
+  /** Stream `chunks`. False when Stop left some of them unsent. */
+  private async append(turn: Turn, chunks: StreamChunk[]): Promise<boolean> {
     const plan = streamPages(this.budget, chunks);
     for (const [i, part] of plan.pages.entries()) {
       if (i > 0) await this.turnPage(turn, true);
       if (part.length === 0) continue;
+      this.closedForStop();
       if (!this.ts) {
         // After Stop, no new message opens for what is left.
-        if (this.halted) return;
+        if (this.halted) return false;
         await this.open(turn);
       }
       try {
@@ -438,14 +479,15 @@ export class Presenter {
           // The estimate was off and the message is full: it cannot take a trailer either.
           await this.turnPage(turn, false);
         } else if (closedBySlack(e)) {
-          // Slack closed the message itself. What it shows stays, and this part opens the next.
+          // Slack closed the message itself. What it shows stays.
           this.lapse();
-          if (this.halted) return;
-          this.log("a streamed message was closed by Slack, the turn goes on in a new one");
+          if (this.halted) return false;
+          this.log("a streamed message ran out of time in Slack, the turn goes on in a new one");
           await this.open(turn);
         } else {
           throw e;
         }
+        if (!this.ts) return false;
         await this.slack.call("chat.appendStream", {
           channel: this.target.channel,
           ts: this.ts,
@@ -455,6 +497,7 @@ export class Presenter {
       }
     }
     this.budget = plan.budget;
+    return true;
   }
 
   /**
@@ -464,8 +507,7 @@ export class Presenter {
   private async link(turn: Turn): Promise<boolean> {
     const chunk = streamLink(turn, this.budget, this.copy);
     if (!chunk) return false;
-    await this.append(turn, [chunk]);
-    return true;
+    return this.append(turn, [chunk]);
   }
 
   private async post(blocks: Block[], text: string) {
@@ -517,6 +559,7 @@ export class Presenter {
         try {
           // Slack ends a stream 10 minutes after it opens: it is closed first.
           if (this.ts && this.aged()) await this.rotate();
+          this.closedForStop();
           // After Stop, nothing more is streamed: the end is a message of its own.
           if (this.halted && !this.ts) return;
           const { chunks } = streamUpdate(this.sent, turn);
@@ -577,8 +620,18 @@ export class Presenter {
       );
       const [first = []] = final.pages;
       let shown = "";
+      this.closedForStop();
       // With no message open, the card opens one, closed at once with its buttons.
-      if (!this.ts && !this.halted) await this.open(turn);
+      if (!this.ts && !this.halted) {
+        try {
+          await this.open(turn);
+        } catch (e) {
+          if (!this.refused(e)) throw e;
+          // Streaming is refused here: the turn is posted whole, its card with it.
+          await this.update(turn);
+          return;
+        }
+      }
       if (this.ts) {
         try {
           await this.stopStream(lifecycle(turn).sessionStatus, { blocks: first });
@@ -592,7 +645,7 @@ export class Presenter {
         await this.post(first, final.text);
         shown = this.ts;
       }
-      this.paused = { ts: shown, turn, linked };
+      this.paused = { ts: shown, turn, linked, after: this.messages.length };
       // What follows the answer opens a message of its own.
       this.ts = "";
       this.page += 1;
@@ -683,16 +736,18 @@ export class Presenter {
     }
     if (this.closed) return { ts: this.ts, messages: this.messages };
     this.closed = true;
-    if (
-      this.paused &&
-      !this.ts &&
-      this.native &&
-      streamUpdate(this.sent, turn).chunks.length === 0
-    ) {
-      // It ended while it waited: the question's message is where it stands.
+    this.closedForStop();
+    // Nothing was shown after the question: the run ended while it waited.
+    const waited =
+      this.paused && !this.ts && this.native && this.messages.length === this.paused.after;
+    if (waited && this.paused) {
+      // Its card settles where it was shown.
       await this.settleQuestion(turn);
-      await this.sync(turn);
-      return { ts: this.paused.ts, messages: this.messages };
+      if (streamUpdate(this.sent, turn).chunks.length === 0) {
+        // Nothing new either: the question's message is where it stands.
+        await this.sync(turn);
+        return { ts: this.paused.ts, messages: this.messages };
+      }
     }
     try {
       if (this.degraded) throw new Error("an earlier write failed");
@@ -701,24 +756,44 @@ export class Presenter {
         const { chunks, rewritten } = streamUpdate(this.sent, turn);
         // Words Slack already has were changed: a stream cannot take that back.
         if (rewritten) throw new Error("the answer was rewritten after it streamed");
-        if (chunks.length > 0) await this.append(turn, chunks);
+        const sent = chunks.length === 0 || (await this.append(turn, chunks));
+        // Stop left words unsent. A run that finished anyway shows its whole answer
+        // again; a stopped one keeps what was streamed, as the person asked.
+        const whole =
+          !sent &&
+          turn.status !== "stopped" &&
+          chunks.some((c) => c.type === "markdown_text" && c.text.trim() !== "");
         const linked = this.ts ? await this.link(turn) : false;
         const title = streamStopTitle(turn);
+        // A question shown in its own message is not shown again under the answer.
+        const shown =
+          waited && this.paused
+            ? {
+                ...turn,
+                interrupts: turn.interrupts.filter(
+                  (i) => !this.paused?.turn.interrupts.some((p) => p.id === i.id),
+                ),
+              }
+            : turn;
         const final = renderToSlack(
           <TurnView
             copy={this.copy}
             capabilities={this.caps}
-            turn={turn}
+            turn={shown}
             agentName={this.named(turn)}
-            streamed
+            streamed={!whole}
             linked={linked}
           />,
         );
         const [first = [], ...rest] = final.pages;
+        // A run still working (a quiet one) has no end to show yet: its session stays
+        // processing, and its end is posted when it comes.
+        const ending = turn.status !== "working" && turn.status !== "queued";
+        this.closedForStop();
         // The end opens a message of its own when none is open, and is closed at once,
         // so an answer looks the same however quickly it came. Not after Stop: a new
         // stream would show the session working again.
-        if (!this.ts && !this.halted && first.length > 0) await this.open(turn);
+        if (!this.ts && !this.halted && ending && first.length > 0) await this.open(turn);
         if (this.ts) {
           try {
             // A run still working (a quiet one) keeps its session processing, and Stop with it.
@@ -733,11 +808,11 @@ export class Presenter {
           }
         }
         // Slack closed the message: what it shows stays, and the end is a message of its own.
-        if (!this.landed && first.length > 0) {
+        if (!this.landed && ending && first.length > 0) {
           await this.post(first, final.text);
           this.landed = true;
         }
-        await this.overflow(rest, final.text, final.pages.length);
+        if (this.landed) await this.overflow(rest, final.text, final.pages.length);
         for (const w of final.warnings) this.log(`render warning: ${w}`);
       } else {
         // Posted and edited, or never shown working (a refusal): the message carries the whole turn.
@@ -802,9 +877,10 @@ export class Presenter {
    * streamed.
    */
   stoppedInSlack(streams: readonly string[]): void {
-    if (!this.messages.some((ts) => streams.includes(ts))) return;
+    const mine = streams.filter((ts) => this.messages.includes(ts));
+    if (mine.length === 0) return;
+    for (const ts of mine) this.closedForStopTs.add(ts);
     this.halted = true;
-    if (this.ts && streams.includes(this.ts)) this.lapse();
   }
 
   /**

@@ -29,6 +29,8 @@ const saying = (text: string): Turn => ({ ...streamingTurn, text });
 /** A presenter on a clock the test moves. */
 function presenter(slack: FakeSlack, opts: ConstructorParameters<typeof Presenter>[2] = {}) {
   const clock = { at: 0 };
+  // Slack's streams age on the same clock: 10 minutes after they open, they end.
+  slack.now ??= () => clock.at;
   const p = new Presenter(slack, target, { now: () => clock.at, ...opts });
   return { p, clock };
 }
@@ -146,16 +148,15 @@ test("a quiet run's message is closed before Slack's limit even when nothing new
   assert.equal(slack.sessionOf(CHANNEL, THREAD), "processing", "Stop stays available");
 });
 
-test("a message Slack closed on its own keeps what it shows, and the turn goes on without repeating it", async () => {
+test("a message whose 10 minutes ran out keeps what it shows, and the turn goes on without repeating it", async () => {
   const slack = new FakeSlack();
-  const logged: string[] = [];
-  const { p } = presenter(slack, { log: (l) => logged.push(l) });
+  const { p, clock } = presenter(slack);
   await p.update(saying("The error rate started climbing at 14:52"));
-  const [first = ""] = slack.openStreams;
-  slack.expire(first);
-  assert.equal(slack.sessionOf(CHANNEL, THREAD), "active", "Slack let the session go");
+  // No update came between 9 and 10 minutes: Slack ended the stream itself.
+  clock.at = 10 * 60_000 + 1;
   await p.update(saying("The error rate started climbing at 14:52, two minutes after a deploy."));
-  assert.equal(slack.of("chat.startStream").length, 2);
+  assert.equal(slack.of("chat.startStream").length, 2, "the turn goes on in a new message");
+  assert.match(slack.streamed, /two minutes after a deploy/);
   assert.equal(slack.sessionOf(CHANNEL, THREAD), "processing", "and the new message takes it back");
   await p.finish({
     ...doneTurn,
@@ -163,7 +164,135 @@ test("a message Slack closed on its own keeps what it shows, and the turn goes o
   });
   assert.deepEqual(slack.of("chat.postMessage"), [], "the answer is not posted again");
   assert.equal(slack.sessionOf(CHANNEL, THREAD), "active");
-  assert.ok(logged.some((l) => l.includes("closed by Slack")));
+});
+
+test("Stop before its event arrives: the turn writes nothing more and opens no new message", async () => {
+  const slack = new FakeSlack();
+  const { p } = presenter(slack);
+  const said = "The error rate on payments-api started climbing at 14:52";
+  await p.update(saying(said));
+  // Slack closes the stream at the click; the event comes later.
+  const closed = slack.pressStop(CHANNEL, THREAD);
+  await p.update(saying(`${said}, in the gap`));
+  assert.equal(slack.of("chat.startStream").length, 1, "no second message after Stop");
+  p.stoppedInSlack(closed);
+  await p.finish(reduce(saying(`${said}, in the gap`), { type: "turn.stopped" }));
+  assert.equal(slack.of("chat.startStream").length, 1);
+  assert.equal(slack.of("chat.postMessage").length, 1, "the end, once");
+  assert.equal(slack.sessionOf(CHANNEL, THREAD), "active");
+});
+
+test("after Stop, a run that finished anyway still shows its whole answer", async () => {
+  const slack = new FakeSlack();
+  const { p } = presenter(slack);
+  await p.update(saying("The error rate started climbing"));
+  p.stoppedInSlack(slack.pressStop(CHANNEL, THREAD));
+  // The run completed before the stop reached it: the rest of its answer matters.
+  await p.finish({ ...doneTurn, text: "The error rate started climbing. Roll back #4812." });
+  const posted = slack.of("chat.postMessage");
+  assert.equal(posted.length, 1);
+  assert.match(JSON.stringify(posted[0]?.blocks), /Roll back #4812/);
+});
+
+test("Stop landing while a message closes sends no call without a message, and opens none after", async () => {
+  const slack = new FakeSlack();
+  const { p, clock } = presenter(slack);
+  await p.update(doing("Checking recent deploys"));
+  // The event arrives while the 9-minute close settles the running step.
+  slack.failing["chat.appendStream"] = (args) => {
+    p.stoppedInSlack(slack.pressStop(CHANNEL, THREAD));
+    delete slack.failing["chat.appendStream"];
+    return args.ts ? undefined : "invalid_arguments";
+  };
+  clock.at = STREAM_OPEN_MS;
+  await p.update({ ...doing("Checking recent deploys"), text: `${streamingTurn.text} more` });
+  for (const c of slack.calls) {
+    if (c.method === "chat.appendStream" || c.method === "chat.stopStream") {
+      assert.ok(c.args.ts, `${c.method} names its message`);
+    }
+  }
+  assert.equal(slack.of("chat.startStream").length, 1, "no message opens after Stop");
+});
+
+test("the Working indicator never keeps an earlier agent's name", async () => {
+  const slack = new FakeSlack();
+  const looks = (agent: string) => (agent === "barbara" ? { username: "Barbara" } : undefined);
+  const first = new Presenter(slack, target, { now: () => 0, authorOf: looks, appName: "Humagen" });
+  await first.update({ ...streamingTurn, agent: { name: "barbara" } });
+  await first.finish({ ...doneTurn, agent: { name: "barbara" } });
+  // The next turn in the session is answered by an agent with no look.
+  const second = new Presenter(slack, target, {
+    now: () => 0,
+    authorOf: looks,
+    appName: "Humagen",
+  });
+  await second.update(begun);
+  assert.deepEqual(
+    slack.of("agents.sessions.setStatus").map((a) => a.username),
+    ["Barbara", "Humagen"],
+  );
+  // A handoff while it works names the agent working now.
+  await second.update({ ...begun, agent: { name: "barbara" } });
+  assert.equal(slack.of("agents.sessions.setStatus").at(-1)?.username, "Barbara");
+});
+
+test("a run that ends after its question with more to say does not show the question again", async () => {
+  const slack = new FakeSlack();
+  const { p } = presenter(slack);
+  await p.update(doing("Checking recent deploys"));
+  await p.pause(waitingTurn);
+  await p.finish({ ...waitingTurn, status: "failed", text: `${waitingTurn.text} It timed out.` });
+  const cards = slack
+    .of("chat.stopStream")
+    .filter((a) => JSON.stringify(a.blocks).includes("Roll Back"));
+  assert.equal(cards.length, 1, "the card stays in its own message");
+  assert.match(slack.streamed, /It timed out/);
+});
+
+test("a run answered, closed at 9 minutes, then ended with nothing new still shows its end", async () => {
+  const slack = new FakeSlack();
+  const { p, clock } = presenter(slack);
+  await p.update(doing("Checking recent deploys"));
+  await p.pause(waitingTurn);
+  const resumed = { ...doing("Rolling back"), text: "Rolling back now." };
+  await p.update(resumed);
+  clock.at = STREAM_OPEN_MS;
+  await p.update(resumed);
+  const ends = slack.of("chat.stopStream").length;
+  await p.finish({ ...doneTurn, text: "Rolling back now." });
+  assert.equal(slack.of("chat.stopStream").length, ends + 1, "the final layout is posted");
+  assert.equal(slack.sessionOf(CHANNEL, THREAD), "active");
+});
+
+test("a workspace that refuses streaming still shows a question asked before any words", async () => {
+  const slack = new FakeSlack();
+  slack.failing["chat.startStream"] = "not_allowed_token_type";
+  const { p } = presenter(slack);
+  await p.update(begun);
+  await p.pause({ ...waitingTurn, text: "", tasks: [], planTitle: undefined });
+  const posted = slack.of("chat.postMessage");
+  assert.equal(posted.length, 1, "the card is posted");
+  assert.match(JSON.stringify(posted[0]?.blocks), /Roll Back/);
+  assert.equal(p.streaming, false, "the host learns streaming is refused here");
+});
+
+test("a quiet run with no message open posts nothing until its end comes", async () => {
+  const slack = new FakeSlack();
+  const { p, clock } = presenter(slack);
+  await p.update(doing("Checking recent deploys"));
+  clock.at = STREAM_OPEN_MS;
+  await p.update(doing("Checking recent deploys"));
+  const calls = slack.calls.length;
+  // The host gives up following it closely: still working.
+  await p.finish(doing("Checking recent deploys"));
+  assert.deepEqual(
+    slack.calls
+      .slice(calls)
+      .filter((c) => c.method !== "reactions.add" && c.method !== "reactions.remove"),
+    [],
+    "no message holding only a footer",
+  );
+  assert.equal(slack.sessionOf(CHANNEL, THREAD), "processing");
 });
 
 test("after Stop, what was streamed stays as Slack closed it, and only the end follows", async () => {

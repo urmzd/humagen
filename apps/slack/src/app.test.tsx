@@ -88,10 +88,12 @@ test("a mention becomes one run, streamed natively, with the session kept in ste
   assert.deepEqual(w.slack.methods, ["reactions.add", "agents.sessions.setStatus"]);
   assert.equal(w.slack.of("reactions.add")[0]?.name, "eyes");
   assert.equal(w.slack.of("reactions.add")[0]?.timestamp, TS);
+  // The indicator is given the app's name: Slack keeps an earlier turn's otherwise.
   assert.deepEqual(w.slack.of("agents.sessions.setStatus")[0], {
     channel_id: CHANNEL,
     thread_ts: TS,
     status: "processing",
+    username: "Humagen",
   });
 
   await emit(w, "run.accepted.v1", { rev: 1 });
