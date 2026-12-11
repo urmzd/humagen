@@ -150,7 +150,42 @@ func (v *Verifier) Provider() *oidc.Provider { return v.provider }
 // IDToken verifies a sign-in's ID token and returns the person. nonce must be
 // the value this server sent with the authorization request.
 func (v *Verifier) IDToken(ctx context.Context, raw, nonce string) (Principal, error) {
-	return v.verifyIDToken(ctx, raw, nonce, time.Time{}, time.Time{})
+	p, _, err := v.SignIn(ctx, raw, nonce)
+	return p, err
+}
+
+// Kept is what a browser session keeps of a person a sign-in verified: their
+// subject and the ID token's claims, which is all a policy's grants match.
+// Any server process gives the person their roles again from it (Recall),
+// under the policy in force then, so a session outlives the process that
+// made it. Only SignIn makes one; a server stores it and never reads one
+// from a request.
+type Kept struct {
+	Subject string         `json:"subject"`
+	Claims  map[string]any `json:"claims"`
+}
+
+// SignIn verifies a sign-in's ID token as IDToken does, and returns as well
+// what a browser session keeps of the person.
+func (v *Verifier) SignIn(ctx context.Context, raw, nonce string) (Principal, Kept, error) {
+	subject, claims, err := v.verifyIDToken(ctx, raw, nonce, time.Time{}, time.Time{})
+	if err != nil {
+		return Principal{}, Kept{}, err
+	}
+	p, err := v.person(subject, claims)
+	if err != nil {
+		return Principal{}, Kept{}, err
+	}
+	return p, Kept{Subject: subject, Claims: claims}, nil
+}
+
+// Recall is the person a session kept, with the roles the policy gives them
+// now.
+func (v *Verifier) Recall(k Kept) (Principal, error) {
+	if k.Subject == "" {
+		return Principal{}, ErrUnauthenticated
+	}
+	return v.person(k.Subject, k.Claims)
 }
 
 // FreshIDToken also requires the issuer to attest a new authentication for
@@ -159,30 +194,35 @@ func (v *Verifier) FreshIDToken(ctx context.Context, raw, nonce string, started,
 	if started.IsZero() || now.Before(started) {
 		return Principal{}, ErrUnauthenticated
 	}
-	return v.verifyIDToken(ctx, raw, nonce, started, now)
+	subject, claims, err := v.verifyIDToken(ctx, raw, nonce, started, now)
+	if err != nil {
+		return Principal{}, err
+	}
+	return v.person(subject, claims)
 }
 
-func (v *Verifier) verifyIDToken(ctx context.Context, raw, nonce string, started, now time.Time) (Principal, error) {
+// verifyIDToken checks an ID token and returns its subject and claims.
+func (v *Verifier) verifyIDToken(ctx context.Context, raw, nonce string, started, now time.Time) (string, map[string]any, error) {
 	tok, err := v.id.Verify(ctx, raw)
 	if err != nil {
-		return Principal{}, fmt.Errorf("%w: %v", ErrUnauthenticated, err)
+		return "", nil, fmt.Errorf("%w: %v", ErrUnauthenticated, err)
 	}
 	if nonce == "" || tok.Nonce != nonce {
-		return Principal{}, fmt.Errorf("%w: nonce mismatch", ErrUnauthenticated)
+		return "", nil, fmt.Errorf("%w: nonce mismatch", ErrUnauthenticated)
 	}
 	if !started.IsZero() {
 		var fresh struct {
 			AuthTime int64 `json:"auth_time"`
 		}
 		if err := tok.Claims(&fresh); err != nil || fresh.AuthTime < started.Unix() || fresh.AuthTime > now.Unix() {
-			return Principal{}, fmt.Errorf("%w: sign-in freshness could not be verified", ErrUnauthenticated)
+			return "", nil, fmt.Errorf("%w: sign-in freshness could not be verified", ErrUnauthenticated)
 		}
 	}
 	var claims map[string]any
 	if err := tok.Claims(&claims); err != nil {
-		return Principal{}, fmt.Errorf("%w: %v", ErrUnauthenticated, err)
+		return "", nil, fmt.Errorf("%w: %v", ErrUnauthenticated, err)
 	}
-	return v.person(tok.Subject, claims)
+	return tok.Subject, claims, nil
 }
 
 // Bearer verifies an access token presented on an API request. A token with

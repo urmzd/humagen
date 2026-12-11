@@ -1530,8 +1530,8 @@ routes too long for a table column. Each is followed by its state.
   - Built. The checks are a pure function of the measured page, tested on their own. The agent status-badge case checks dark mode and enlarged text containment. `SCREENS_SHOWCASE=1 make screens` refreshes the eight committed showcase images after the layout checks pass, using the same seed and the existing console gallery for primitives and the approval card
 - Console menu: Home, New conversation, Inbox, then Work, Build, Watch and Workspace. An entry is hidden from someone who may not read what it opens
   - Built. Connections, Access and Limits open their Settings sections
-- "Why can I do this?": `GET /api/access/explain` and the Access panel. A sign-in keeps the grant behind each role, not the claims or the token
-  - Built, tested. Sessions are in memory, so a restart signs everyone out
+- "Why can I do this?": `GET /api/access/explain` and the Access panel. A signed-in person carries the grant behind each role; the session keeps the ID token's claims, never the token, and the roles are the policy's grants now
+  - Built, tested. Sessions are kept in the shared state store, so a deploy, a restart or another replica signs nobody out; a session ends 8 hours after its last use and 7 days after its sign-in
 - Local accounts with a first-user admin, for running without an identity provider
   - Not built. Without OIDC, use Tailscale Serve identity, loopback dev auth or the loopback mock provider
 - Model parameters on an agent (temperature, token and step limits)

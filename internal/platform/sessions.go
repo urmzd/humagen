@@ -1299,6 +1299,10 @@ func (p *Platform) StopSession(ctx context.Context, who auth.Principal, id strin
 	return nil
 }
 
+// SharedState is the store every server process shares, where a browser's
+// sign-in is kept (httpapi.Authn.KeepSignInsIn).
+func (p *Platform) SharedState() state.Store { return p.sharedState() }
+
 func (p *Platform) sharedState() state.Store {
 	if p.cfg.Backends.Shared != nil {
 		return p.cfg.Backends.Shared

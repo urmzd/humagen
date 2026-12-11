@@ -975,8 +975,13 @@ that kind.
   restart forgets what was used. Spend is priced from saige's catalog: a model
   it has no price for is counted apart and never as dollars, so a spend limit
   does not bound it (a token limit does).
-- Sessions are in memory, so a restart signs everyone out. Schedules are kept
-  with `-state=postgres`.
+- A browser's session, and a sign-in in flight, are kept in the shared state
+  store: with `-state=postgres` they outlive a restart and every replica
+  reads them; in memory, a restart signs everyone out. The store keeps a
+  hash of each cookie, never the cookie, and the ID token's claims, never
+  the token, so each request gets the roles the policy grants now. A session
+  ends 8 hours after its last use and 7 days after its sign-in. Schedules are
+  kept with `-state=postgres`.
 - With `-state=postgres`, client secret values written through the API, and
   people's tool credentials stored as values, are kept in the database as
   written. Guard it as you would the secrets, or use references, which keep
