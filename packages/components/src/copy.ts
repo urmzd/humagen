@@ -3366,7 +3366,7 @@ export const defaultCopy = {
       proposed: (n: number) =>
         `${n} ${n === 1 ? "change waits" : "changes wait"} for you under Proposed.`,
       dismiss: "Dismiss Answer",
-      noAgent: "Choose a memory agent in Settings, under General, to ask memory.",
+      noAgent: "Choose a memory agent in Settings → Events → A turn ends.",
       failed: "The memory could not be asked. Try again.",
     },
     proposal: {
@@ -5562,7 +5562,12 @@ export const defaultCopy = {
     /** The empty state's one action: the Examples tab. */
     browseExamples: "Browse Examples",
     /** The page's two tabs: the automations there are, and the examples the server offers. */
-    views: { label: "Automation views", list: "Automations", examples: "Examples" },
+    views: {
+      label: "Automation views",
+      list: "Automations",
+      examples: "Examples",
+      housekeeping: "Housekeeping",
+    },
     /** The New Automation arrow's name: its menu starts the form from an example. */
     startFrom: "Start from an example",
     example: { weekly_brief: "Weekly brief", weekly_update: "Weekly update" },
@@ -5574,6 +5579,104 @@ export const defaultCopy = {
     paused: "Paused",
     /** The toolbar's menu row to the durable work items (/assignments): an owner, a goal, a definition of done. */
     workItems: "Work Items",
+  },
+  /**
+   * Settings › Workspace › Events (RFC 0021): each system event, the agent
+   * that acts on it, and its own settings.
+   */
+  systemEvents: {
+    title: "Events",
+    label: "System events",
+    columns: {
+      event: "Event",
+      handler: "Handled by",
+      produces: "Produces",
+      week: "Last 7 days",
+      state: "State",
+    },
+    on: "On",
+    off: "Off",
+    automatic: "Automatic",
+    back: "Events",
+    handler: "Handled by",
+    handlerHint: "Only agents that meet this event's contract are listed.",
+    defaultChoice: (name: string) => `${name} (default)`,
+    switchLabel: "On",
+    switchHint: "Off, the platform keeps what it has and does not ask an agent.",
+    produces: "Produces",
+    contract: "Contract",
+    contractLine: (tools: string, model: string) => `Tools: ${tools}. Model: ${model}.`,
+    reads: "Reads",
+    week: (runs: number, spend?: string) =>
+      `${runs} ${runs === 1 ? "run" : "runs"}${spend ? ` and ${spend}` : ""} in the last 7 days`,
+    rename: "Rename as the topic moves",
+    renameHint: "Never replaces a title a person gave.",
+    maxLength: "Maximum length (characters)",
+    maxLengthHint: "From 20 to 200.",
+    memoryReview: "Keep personal notes automatically",
+    memoryReviewHint:
+      "Shared notes still need approval. Notes containing personal data are refused.",
+    automations: "Automations",
+    automationsHint: "People add their own handlers to this event in Automations.",
+    seeRuns: "See Runs",
+    openAutomations: "Open Automations",
+    notFound: "No such event",
+    readOnly: "Only an admin can change these.",
+    couldNotRead: "The events could not be read.",
+    couldNotSave: "The event could not be saved.",
+    tools: { own: "the agent's own", read: "read tools the work narrows", none: "none" } as Record<
+      string,
+      string
+    >,
+    models: {
+      any: "any",
+      small: "a small model",
+      structured: "one that answers in the event's schema",
+      none: "none",
+    } as Record<string, string>,
+    /** The agent page's read-only line. */
+    actsOn: "Acts on",
+    /** Each system event's name, by key, as the agent page's line names it. */
+    names: {
+      "message.unaddressed": "A message names no agent",
+      "call.held": "A call is held",
+      "session.started": "A session starts",
+      "turn.ended": "A turn ends",
+      "summary.due": "A conversation grows long",
+      "alert.opened": "An alert opens",
+      "skill.loaded": "A skill is loaded",
+    } as Record<string, string>,
+  },
+  /** Automations › Housekeeping: what each default handler did, over 7 days. */
+  housekeeping: {
+    label: "Default handlers",
+    columns: {
+      handler: "Handler",
+      agent: "Agent",
+      runs: "Runs",
+      cost: "Cost",
+      last: "Last run",
+      when: "When",
+      produced: "Produced",
+      outcome: "Outcome",
+    },
+    empty: "No runs in the last 7 days",
+    outcomes: { done: "Done", failed: "Failed", stopped: "Stopped", skipped: "Skipped" } as Record<
+      string,
+      string
+    >,
+    rules: "Rules",
+    behind: "Behind",
+    setAside: (n: number) => `${n} set aside`,
+    shadow: "Shadow",
+    edit: "Open in Events",
+    back: "Housekeeping",
+    deadTitle: "Set aside",
+    sendAgain: "Send Again",
+    sent: "Sent again.",
+    couldNotSend: "It failed again and stays set aside.",
+    couldNotRead: "Housekeeping could not be read.",
+    runsLabel: (job: string) => `${job} runs`,
   },
   /** Work a session's agents keep at for it: shown in that session's Details, nowhere else. */
   background: {

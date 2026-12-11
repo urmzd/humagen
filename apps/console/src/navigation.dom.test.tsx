@@ -224,7 +224,7 @@ test("Go To is built from the navigation a person has, once each, by the names t
   const places = goToPlaces(can, ["admin"]);
   const labels = places.map((p) => p.label);
   assert.equal(new Set(labels).size, labels.length, "each place once");
-  // Assignments is in Settings > General, so Go To lists the places around it.
+  // The events and their agents are in Settings > Events, so Go To lists the places around it.
   for (const label of [
     nav.sessions,
     nav.alerts,
@@ -261,7 +261,16 @@ test("Go To is built from the navigation a person has, once each, by the names t
     everyone.map((g) => [g.title, g.items.map((i) => i.label)]),
     [
       [nav.you, [nav.profile, nav.notifications, nav.appearance, nav.memory, nav.plugins]],
-      [nav.workspace, [defaultCopy.workspaceSetup.title, nav.general, nav.people, nav.apps]],
+      [
+        nav.workspace,
+        [
+          defaultCopy.workspaceSetup.title,
+          nav.general,
+          defaultCopy.systemEvents.title,
+          nav.people,
+          nav.apps,
+        ],
+      ],
       [
         nav.modelsAndTools,
         [
@@ -560,6 +569,9 @@ test("a session's project is a link back to it, and on a phone its menu opens it
     </ConversationPage>,
   );
   const link = screen.getByRole("link", { name: "Spring launch" });
+  const heading = screen.getByRole("heading", { name: "Draft the launch plan" });
+  assert.equal(heading.parentElement?.textContent, "Spring launch/Draft the launch plan");
+  assert.ok(heading.parentElement?.contains(link));
   assert.equal(link.getAttribute("href"), "/projects/launch");
   const folded = within(screen.getByRole("list", { name: "Folded" }));
   assert.ok(folded.getByText(defaultCopy.conversation.openProject));

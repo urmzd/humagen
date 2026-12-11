@@ -108,6 +108,8 @@ export interface MailboxProps {
   filter?: MessageFilter;
   /** Keep one list when the host combines requests and updates in a single feed. */
   groupByAction?: boolean;
+  /** A host may identify repeated failures within one session. Keep each action on its own message. */
+  failureKey?: (message: InboxMessage) => string | undefined;
   /** Rendered under the title, across the whole mailbox: the host's own filters. */
   toolbar?: ReactNode;
   /** Rendered after the last row: a "See more" control, a loading note. */
@@ -313,6 +315,7 @@ export function Mailbox({
   emptyOpen,
   filter,
   groupByAction = true,
+  failureKey,
   defaultShow = "open",
   show: controlledShow,
   onShow,
@@ -351,9 +354,36 @@ export function Mailbox({
   const list = useRef<HTMLElement>(null);
 
   const states = show ? SHOW[show] : null;
-  const shown = sortMessages(filter ? filterMessages(messages, filter, now) : messages, now).filter(
-    (m) => !states || states.includes(messageState(m, now)),
-  );
+  const filtered = sortMessages(
+    filter ? filterMessages(messages, filter, now) : messages,
+    now,
+  ).filter((m) => !states || states.includes(messageState(m, now)));
+  const current = selectedId === undefined ? own : selectedId;
+  const [expanded, setExpanded] = useState(new Set<string>());
+  const groups = new Map<string, InboxMessage[]>();
+  for (const message of filtered) {
+    const key = failureKey?.(message);
+    if (!key || messageState(message, now) !== "open") continue;
+    const group = groups.get(key);
+    if (group) group.push(message);
+    else groups.set(key, [message]);
+  }
+  const repeats = new Map<string, { key: string; count: number; open: boolean; locked: boolean }>();
+  const folded = new Set<string>();
+  for (const items of groups.values()) {
+    const first = items[0];
+    if (!first || items.length < 2) continue;
+    const open =
+      expanded.has(first.id) || items.slice(1).some((m) => m.id === current || picked.has(m.id));
+    repeats.set(first.id, {
+      key: first.id,
+      count: items.length,
+      open,
+      locked: items.slice(1).some((m) => picked.has(m.id)),
+    });
+    if (!open) for (const item of items.slice(1)) folded.add(item.id);
+  }
+  const shown = filtered.filter((m) => !folded.has(m.id));
   // Decisions first, then updates. Within each, the order stays most urgent first.
   const asking = shown.filter((m) => messageState(m, now) === "open" && openParts(m).length > 0);
   const rest = shown.filter((m) => !asking.includes(m));
@@ -376,7 +406,6 @@ export function Mailbox({
     setPicked(new Set());
   };
 
-  const current = selectedId === undefined ? own : selectedId;
   // Keep showing a message that just left this tab, so its record is read where it was resolved.
   const selected =
     messages.find((m) => m.id === current) ??
@@ -451,8 +480,9 @@ export function Mailbox({
     const state = messageState(m, now);
     const open = state === "open";
     const on = picked.has(m.id);
+    const repeat = repeats.get(m.id);
     return (
-      <li key={m.id} className={`group relative ${onMark ? "flex items-start" : ""}`}>
+      <li key={m.id} className={`group relative ${onMark ? "flex flex-wrap items-start" : ""}`}>
         {onMark && (
           // Picking is its own control beside the row, never inside its button.
           <label
@@ -515,6 +545,31 @@ export function Mailbox({
             </span>
           </span>
         </button>
+        {repeat && (
+          <button
+            type="button"
+            className="w-full px-3 py-1.5 text-left text-aui-xs text-aui-muted hover:text-aui-fg"
+            aria-expanded={repeat.open}
+            disabled={repeat.locked}
+            onClick={() => {
+              if (
+                repeat.open &&
+                current &&
+                current !== m.id &&
+                groups.get(failureKey?.(m) ?? "")?.some((v) => v.id === current)
+              )
+                select(m.id);
+              setExpanded((was) => {
+                const next = new Set(was);
+                if (repeat.open) next.delete(repeat.key);
+                else next.add(repeat.key);
+                return next;
+              });
+            }}
+          >
+            {repeat.open ? "Show latest only" : "Show all"} · {repeat.count} attempts
+          </button>
+        )}
         {onMark && (
           // The reader's own marks, on hover and focus, as an email client's row actions are.
           <fieldset

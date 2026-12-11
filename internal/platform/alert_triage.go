@@ -133,12 +133,27 @@ func (q *triageQueue) take(tenant string, now time.Time) bool {
 	return true
 }
 
+// A transient failure to admit or record a request leaves its rate token
+// available for the bus to retry the same alert.
+func (q *triageQueue) refund(tenant string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	t := q.tokens[tenant]
+	t.left = min(triageBurst, t.left+1)
+	q.tokens[tenant] = t
+}
+
 // alertRaised is told of every alert once it is kept, in the raiser's
 // goroutine, which may hold the admission lock. It only queues the alert.
 func (p *Platform) alertRaised(tenant string, a alerts.Alert) {
 	// A suggestion names its cause and its next step already, and is for
 	// its recipients alone: it is never labelled.
 	if a.Kind == alerts.Suggestion {
+		return
+	}
+	// On the bus, the triage group labels it from alert.opened.v1, which
+	// the alert's own write published (system_event_groups.go).
+	if p.onBusAt(tenant, EventAlertOpened, a.At) {
 		return
 	}
 	q := &p.triage
@@ -171,21 +186,30 @@ func (p *Platform) drainTriage(tenant string) {
 			return
 		}
 		q.mu.Unlock()
-		p.triageBatch(tenant, batch)
+		if err := p.triageBatch(tenant, batch); err != nil {
+			p.log.Warn("platform: queued alert triage could not finish", "tenant", tenant, "error", err)
+		}
 	}
 }
 
 // triageBatch labels alerts raised together: each by the rules, then, when
 // the workspace chose a triage agent, asks it about each that its rate,
 // its limits and the others in the batch leave.
-func (p *Platform) triageBatch(tenant string, batch []alerts.Alert) {
+func (p *Platform) triageBatch(tenant string, batch []alerts.Alert) error {
 	all, err := p.Alerts.Alerts(tenant)
 	if err != nil {
-		p.log.Warn("platform: alerts could not be read to label them", "tenant", tenant, "error", err)
-		all = nil
+		return err
 	}
-	places := p.placesOf(tenant, all, batch)
-	agent := p.Settings(tenant).TriageAgent
+	places, err := p.placesOf(tenant, all, batch)
+	if err != nil {
+		return err
+	}
+	cfg, err := p.settings.get(tenant)
+	if err != nil {
+		return err
+	}
+	agent := triageAgentOf(cfg.Event(EventAlertOpened))
+	var failures []error
 	asked := map[string]string{}
 	for _, a := range batch {
 		run := places.run(a.RunID)
@@ -197,17 +221,30 @@ func (p *Platform) triageBatch(tenant string, batch []alerts.Alert) {
 		if rules.At.IsZero() {
 			rules.At = p.now()
 		}
-		if _, err := p.Alerts.UpdateTriage(tenant, a.ID, func(cur *alerts.Triage) (alerts.Triage, bool) {
+		labelled := false
+		current, err := p.Alerts.UpdateTriage(tenant, a.ID, func(cur *alerts.Triage) (alerts.Triage, bool) {
+			labelled = cur == nil
 			return rules, cur == nil
-		}); err != nil {
-			p.log.Warn("platform: an alert's triage could not be kept", "tenant", tenant, "alert", a.ID, "error", err)
+		})
+		if err != nil {
+			failures = append(failures, fmt.Errorf("label alert %s: %w", a.ID, err))
 			continue
+		}
+		if labelled {
+			p.keepRulesLabel(tenant, a, rules)
 		}
 		if agent == "" || run != nil && (run.Origin == runs.OriginSystem || IsEvaluation(*run)) {
 			continue
 		}
+		// A replay after this alert was decided or admitted does not spend
+		// another rate token, or replace its existing decision.
+		if tr := current.Triage; tr != nil && (tr.Run != "" || tr.Note != "" || tr.Source != alerts.TriageRules) {
+			continue
+		}
 		if note := triageDecision(asked, a, func() bool { return p.triage.take(tenant, p.now()) }); note != "" {
-			p.noteTriage(tenant, a.ID, note)
+			if err := p.noteTriage(tenant, a.ID, note); err != nil {
+				failures = append(failures, err)
+			}
 			continue
 		}
 		var related []alerts.Alert
@@ -217,9 +254,14 @@ func (p *Platform) triageBatch(tenant string, batch []alerts.Alert) {
 			}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		p.askTriage(ctx, tenant, agent, a, run, related)
+		err = p.askTriage(ctx, tenant, agent, a, run, related)
 		cancel()
+		if err != nil {
+			p.triage.refund(tenant)
+			failures = append(failures, fmt.Errorf("ask about alert %s: %w", a.ID, err))
+		}
 	}
+	return errors.Join(failures...)
 }
 
 // triageDecision says whether the triage agent is asked about a, "" when it
@@ -250,7 +292,7 @@ func triageGroup(a alerts.Alert) string {
 
 // noteTriage says on an alert why the rules' suggestion stands, unless the
 // triage agent was asked about it already.
-func (p *Platform) noteTriage(tenant, id, note string) {
+func (p *Platform) noteTriage(tenant, id, note string) error {
 	if _, err := p.Alerts.UpdateTriage(tenant, id, func(cur *alerts.Triage) (alerts.Triage, bool) {
 		if cur == nil || cur.Source != alerts.TriageRules || cur.Note != "" || cur.Run != "" {
 			return alerts.Triage{}, false
@@ -259,15 +301,16 @@ func (p *Platform) noteTriage(tenant, id, note string) {
 		next.Note = note
 		return next, true
 	}); err != nil && !errors.Is(err, alerts.ErrNotFound) {
-		p.log.Warn("platform: an alert's triage note could not be kept", "tenant", tenant, "alert", id, "error", err)
+		return err
 	}
+	return nil
 }
 
 // alertPlaces are the runs behind a batch's alerts and the alerts beside
 // them, each read once.
 type alertPlaces map[string]*runs.Run
 
-func (p *Platform) placesOf(tenant string, all, batch []alerts.Alert) alertPlaces {
+func (p *Platform) placesOf(tenant string, all, batch []alerts.Alert) (alertPlaces, error) {
 	out := alertPlaces{}
 	var ids []string
 	for _, list := range [][]alerts.Alert{batch, all} {
@@ -281,17 +324,16 @@ func (p *Platform) placesOf(tenant string, all, batch []alerts.Alert) alertPlace
 		}
 	}
 	if len(ids) == 0 {
-		return out
+		return out, nil
 	}
 	found, err := p.Runs.Many(tenant, ids)
 	if err != nil {
-		p.log.Warn("platform: the runs behind alerts could not be read", "tenant", tenant, "error", err)
-		return out
+		return nil, fmt.Errorf("read runs behind alerts: %w", err)
 	}
 	for id, r := range found {
 		out[id] = &r
 	}
-	return out
+	return out, nil
 }
 
 func (ps alertPlaces) run(id string) *runs.Run {
@@ -344,7 +386,7 @@ func triageCandidates(rules alerts.Triage, all []alerts.Alert) []alerts.Alert {
 // askTriage starts the triage agent's run about an alert, and marks the
 // rules' suggestion pending once it has started. A run the limits refuse
 // leaves the rules' suggestion with a note.
-func (p *Platform) askTriage(ctx context.Context, tenant, agent string, a alerts.Alert, run *runs.Run, related []alerts.Alert) {
+func (p *Platform) askTriage(ctx context.Context, tenant, agent string, a alerts.Alert, run *runs.Run, related []alerts.Alert) error {
 	doc := p.triageDocument(tenant, a, run, related)
 	turn := runs.Run{ID: a.ID, Tenant: tenant, Project: a.Project, Thread: a.Session}
 	if run != nil {
@@ -356,18 +398,19 @@ func (p *Platform) askTriage(ctx context.Context, tenant, agent string, a alerts
 	if err := p.startHook(ctx, turn, agent, hookTriage, a.ID, fmt.Sprintf(triagePrompt, doc)); err != nil {
 		var denied *Denied
 		if errors.As(err, &denied) {
-			p.noteTriage(tenant, a.ID, triageNoteRefused)
-			return
+			return p.noteTriage(tenant, a.ID, triageNoteRefused)
 		}
-		p.log.Warn("platform: the triage agent could not be asked; the rules' suggestion stands", "tenant", tenant, "alert", a.ID, "error", err)
-		return
+		return err
 	}
 	// startHook starts nothing for an agent that is missing, offline, or
 	// lives in a project the alert is not on: the rules' suggestion stands.
 	id := runtime.RunID(tenant, fmt.Sprintf("sys-%s-%s", hookTriage, a.ID))
 	started, err := p.Runs.Get(tenant, id)
+	if errors.Is(err, runs.ErrNotFound) {
+		return nil
+	}
 	if err != nil {
-		return
+		return err
 	}
 	if _, err := p.Alerts.UpdateTriage(tenant, a.ID, func(cur *alerts.Triage) (alerts.Triage, bool) {
 		// The run may have ended and been filed already.
@@ -378,8 +421,9 @@ func (p *Platform) askTriage(ctx context.Context, tenant, agent string, a alerts
 		next.Pending, next.Agent, next.Run = true, started.Agent, started.ID
 		return next, true
 	}); err != nil {
-		p.log.Warn("platform: an alert's triage could not be marked pending", "tenant", tenant, "alert", a.ID, "error", err)
+		return err
 	}
+	return nil
 }
 
 // triageTools leaves a triage run none of its agent's tools, calls or
@@ -536,7 +580,10 @@ func (p *Platform) fileTriage(run runs.Run) error {
 		return err
 	}
 	// The agent names only alerts it was shown, and only once each.
-	places := p.placesOf(run.Tenant, all, []alerts.Alert{a})
+	places, err := p.placesOf(run.Tenant, all, []alerts.Alert{a})
+	if err != nil {
+		return err
+	}
 	var related []alerts.TriageRef
 	for _, c := range triageCandidates(alerts.Triage{Related: alerts.Related(a, all)}, all) {
 		if places.same(a, c) && slices.Contains(answer.Related, c.ID) && len(related) < alerts.MaxRelated {

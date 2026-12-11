@@ -119,6 +119,9 @@ tags:
   - name: settings
     x-displayName: Workspace settings
     description: Workspace settings.
+  - name: housekeeping
+    x-displayName: Housekeeping
+    description: What the system events' default handlers did, and their consumer groups.
   - name: preferences
     x-displayName: Preferences
     description: The caller's own settings and picture.
@@ -151,7 +154,7 @@ x-tagGroups:
   - name: Projects and knowledge
     tags: [projects, knowledge, artifacts]
   - name: Workspace
-    tags: [settings, people, clients, billing, alerts, observe]
+    tags: [settings, people, clients, billing, alerts, housekeeping, observe]
   - name: You
     tags: [session, preferences, credentials, connections, voice]
   - name: Sign-in and health
@@ -3235,6 +3238,16 @@ paths:
                     description: Names of the agents the platform provides, which cannot be edited.
                     type: array
                     items: {type: string}
+                  acts_on:
+                    description: |
+                      The system events each listed agent handles, by agent
+                      (`EventItem.key`), for the "Acts on" line of its page.
+                      An agent that handles none is left out.
+                    type: object
+                    additionalProperties:
+                      type: array
+                      maxItems: 16
+                      items: {type: string}
                   jobs:
                     description: |
                       Each listed agent's job, by agent. A platform role
@@ -6991,6 +7004,138 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /api/settings/events:
+    get:
+      operationId: listSettingsEvents
+      tags: [settings]
+      summary: List the system events and the workspace's choice for each
+      description: |
+        Every system event (RFC 0021): what it is, what it produces, its
+        default handler and its contract, with the workspace's effective
+        choice for it and the agents that meet the contract, which its
+        picker lists. Each event's job shows its runs over 7 days; spend
+        only to a caller with `billing:read`. A choice changes through
+        `PUT /api/settings` (`events`).
+      x-permission: agents:read
+      x-readonly: true
+      responses:
+        "200":
+          description: The system events.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    maxItems: 32
+                    items: {$ref: "#/components/schemas/EventItem"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /api/housekeeping/events:
+    get:
+      operationId: listHousekeepingEvents
+      tags: [housekeeping]
+      summary: List the default handlers' rows for Automations › Housekeeping
+      description: |
+        One row for each system event whose default handler does
+        housekeeping: its runs over 7 days, spend only with
+        `billing:read`, and the newest record the caller may read. A caller
+        with `agents:write` and `projects:govern` also reads the event's
+        consumer group: what it
+        has not handled yet, its dead events and, while its job is in
+        shadow, the comparison with its hook.
+      x-permission: runs:read
+      x-readonly: true
+      responses:
+        "200":
+          description: The rows.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    maxItems: 16
+                    items: {$ref: "#/components/schemas/HousekeepingEvent"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /api/housekeeping/runs:
+    get:
+      operationId: listHousekeepingRuns
+      tags: [housekeeping]
+      summary: List one housekeeping job's runs
+      description: |
+        One page of a job's records, newest first, over the last 7 days:
+        when, which agent or model, what it produced, its outcome and, with
+        `billing:read`, its cost. A caller sees only records whose input
+        they may read: of a session they read, an alert they see, or memory
+        for an agent they may open. At most 50 a page, and at most 1,000
+        records are read for one page.
+      x-permission: runs:read
+      x-readonly: true
+      parameters:
+        - name: job
+          in: query
+          required: true
+          schema: {type: string, enum: [naming, memory, summaries, approval, triage]}
+        - name: before
+          in: query
+          description: The `next` cursor of the page before.
+          schema: {type: string, maxLength: 256}
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs, next]
+                properties:
+                  runs:
+                    type: array
+                    maxItems: 50
+                    items: {$ref: "#/components/schemas/HousekeepingRun"}
+                  next:
+                    description: The cursor of the next page, empty when there is none.
+                    type: string
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /api/housekeeping/events/{id}/retry:
+    post:
+      operationId: retryDeadEvent
+      tags: [housekeeping]
+      summary: Send a dead event to its handler again
+      description: |
+        A system event its consumer group gave up on (a dead event, named
+        by its `id` in `EventGroupStatus.dead`) is handed to its handler
+        once more. Handled, it is no longer dead (204). When the handler
+        fails again it stays dead with one more try (409). Audited as
+        `event.retried`.
+      x-permission: agents:write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, maxLength: 128}
+      responses:
+        "204": {description: Handled.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/ServerError"}
 
   /api/schedules:
@@ -19895,6 +20040,192 @@ components:
           $ref: "#/components/schemas/PromptLayers"
         router:
           $ref: "#/components/schemas/RouterSettings"
+        events:
+          description: |
+            The workspace's choices for each system event, by key
+            (`EventItem.key`): its agent, whether it is on, how its job is
+            dispatched and its own settings. `title_agent`, `memory_agent`
+            and `triage_agent` read into it and are written from it. A write
+            lays the events it names over the stored ones, as the older
+            fields change them; an agent that does not meet the event's
+            contract is 400.
+          type: object
+          maxProperties: 32
+          additionalProperties: {$ref: "#/components/schemas/EventSetting"}
+    EventSetting:
+      description: A workspace's choice for one system event.
+      type: object
+      properties:
+        agent:
+          description: The agent that handles it. Empty is the event's default handler.
+          type: string
+        "off":
+          description: Turns the event's agent off, where that is safe (`EventItem.switch`).
+          type: boolean
+        dispatch:
+          description: |
+            How its job starts while it moves to the bus: `hook`, the code
+            path it ran on before; `shadow`, the default, where its consumer
+            group records the run it would start and starts nothing; `bus`,
+            where the group starts it and the hook returns.
+          type: string
+          enum: [hook, shadow, bus]
+        rename:
+          description: Session Naming only. Names a session again as its topic moves; never over a title a person gave. On when left out.
+          type: boolean
+        max_length:
+          description: Session Naming only. The longest title, in characters. 60 when left out; from 20 to 200.
+          type: integer
+    EventContract:
+      description: What a handler of an event must be, and what its runs get.
+      type: object
+      required: [tools, model, output, reads]
+      properties:
+        tools: {type: string, enum: [own, read, none]}
+        model: {type: string, enum: [any, small, structured, none]}
+        output: {type: string}
+        reads: {type: string}
+    EventItem:
+      description: One system event, as Settings › Workspace › Events shows it.
+      type: object
+      required: [key, name, job, type, produces, many, pick, switch, bus, contract, setting, agents, runs]
+      properties:
+        key:
+          type: string
+          enum: [message.unaddressed, call.held, session.started, turn.ended, summary.due, alert.opened, skill.loaded, schedule.fired, pull_request.merged, maintenance, evals.scheduled]
+        name: {type: string}
+        job: {type: string}
+        type:
+          description: The catalog type it arrives as.
+          type: string
+        produces: {type: string}
+        many:
+          description: True for an event that takes Automations beside its default handler.
+          type: boolean
+        default:
+          description: The default handler's agent, empty when the platform handles it with no agent of its own.
+          type: string
+        default_note: {type: string}
+        pick:
+          description: True when an admin may choose its agent.
+          type: boolean
+        switch:
+          description: True when it may be turned off safely.
+          type: boolean
+        housekeeping:
+          description: The housekeeping job its runs count under.
+          type: string
+        bus:
+          description: True when its job has a consumer group, so `dispatch` may be set.
+          type: boolean
+        contract: {$ref: "#/components/schemas/EventContract"}
+        setting: {$ref: "#/components/schemas/EventSetting"}
+        agents:
+          description: The agents that meet its contract, which its picker lists.
+          type: array
+          maxItems: 500
+          items: {type: string}
+        runs: {type: integer}
+        spend_micros: {type: integer, format: int64}
+    HousekeepingRun:
+      description: One job a default handler did.
+      type: object
+      required: [id, job, event, at, outcome]
+      properties:
+        id: {type: string}
+        job: {type: string, enum: [naming, memory, summaries, approval, triage]}
+        event: {type: string}
+        at: {type: string, format: date-time}
+        run:
+          description: The run that did it, empty for work that is no run.
+          type: string
+        agent: {type: string}
+        model:
+          description: The model, when no agent did it; `rules` for an alert the rules labelled.
+          type: string
+        produced:
+          description: What it produced, on one line.
+          type: string
+        outcome: {type: string, enum: [done, failed, stopped, skipped]}
+        spend_micros:
+          description: Only to a caller with `billing:read`.
+          type: integer
+          format: int64
+        session: {type: string}
+        project: {type: string}
+        alert: {type: string}
+        for:
+          description: The notes' owner, for memory.
+          type: string
+    DeadEvent:
+      description: An event a consumer group tried as often as it may and set aside.
+      type: object
+      required: [id, type, error, tries, at]
+      properties:
+        id:
+          description: Names it for `POST /api/housekeeping/events/{id}/retry`.
+          type: string
+        type: {type: string}
+        error: {type: string}
+        tries: {type: integer}
+        at: {type: string, format: date-time}
+    ShadowReport:
+      description: |
+        The switch-over's comparison over 7 days: the runs the hook started
+        and the runs the group would have. A job is ready to flip when
+        `extra` and `missing` are both empty.
+      type: object
+      required: [recorded, matched, extra, missing]
+      properties:
+        recorded: {type: integer}
+        matched: {type: integer}
+        extra:
+          type: array
+          maxItems: 20
+          items: {type: string}
+        missing:
+          type: array
+          maxItems: 20
+          items: {type: string}
+    EventGroupStatus:
+      description: How a system event's consumer group stands in the workspace.
+      type: object
+      required: [group, dispatch, pending, behind, dead, dead_count]
+      properties:
+        group: {type: string}
+        dispatch: {type: string, enum: [hook, shadow, bus]}
+        pending:
+          description: Events it has not handled yet.
+          type: integer
+        oldest:
+          description: When the oldest of them was published.
+          type: string
+          format: date-time
+        behind:
+          description: True when it is more than 5 minutes behind.
+          type: boolean
+        dead:
+          type: array
+          maxItems: 20
+          items: {$ref: "#/components/schemas/DeadEvent"}
+        dead_count: {type: integer}
+        shadow: {$ref: "#/components/schemas/ShadowReport"}
+    HousekeepingEvent:
+      description: One default handler's row in Automations › Housekeeping.
+      type: object
+      required: [key, name, job, housekeeping, runs]
+      properties:
+        key: {type: string}
+        name: {type: string}
+        job: {type: string}
+        housekeeping: {type: string, enum: [naming, memory, summaries, approval, triage]}
+        agent: {type: string}
+        "off": {type: boolean}
+        runs: {type: integer}
+        spend_micros: {type: integer, format: int64}
+        last: {$ref: "#/components/schemas/HousekeepingRun"}
+        group: {$ref: "#/components/schemas/EventGroupStatus"}
+        notice_group: {$ref: "#/components/schemas/EventGroupStatus"}
     SuggestionSettings:
       description: |
         Whether workspace maintenance raises suggestions, and which kinds it
@@ -19985,10 +20316,9 @@ components:
     AgentJob:
       description: |
         What an agent does. `coordinator`: the entry agent, which answers
-        when nobody is tagged. `approval`, `housekeeper` and
-        `skill_runner`: platform roles, which take no work. `specialist`: an
-        agent of one of the store's packages. `custom`: an agent the
-        workspace made.
+        when nobody is tagged. Built-ins and store agents are specialists.
+        A workspace-created agent is custom. Older servers also return
+        approval, housekeeper and skill_runner.
       type: string
       enum: [coordinator, approval, housekeeper, skill_runner, specialist, custom]
     HousekeepingSettings:
@@ -22753,12 +23083,14 @@ components:
         know (`UnknownEvent`). This list is the catalog this build registers.
       type: string
       enum:
+      - alert.opened.v1
       - control.compact.v1
       - control.stop.v1
       - cron.tick.v1
       - github.issue_comment.created.v1
       - github.issues.labeled.v1
       - github.issues.opened.v1
+      - github.pull_request.closed.v1
       - github.pull_request.labeled.v1
       - github.pull_request.opened.v1
       - github.pull_request.ready_for_review.v1
@@ -22792,6 +23124,8 @@ components:
       - run.stopped.v1
       - run.usage.child.v1
       - run.usage.v1
+      - session.started.v1
+      - session.summary_due.v1
       - slack.command.invoked.v1
       - slack.session.stopped.v1
     TextPayload:
@@ -23440,6 +23774,47 @@ components:
       allOf:
         - $ref: "#/components/schemas/EventRequest"
         - $ref: "#/components/schemas/GitHubRef"
+    GitHubPullClosedPayload:
+      description: The body of `github.pull_request.closed.v1`. `merge_commit_sha` is the commit a merge made.
+      allOf:
+        - $ref: "#/components/schemas/EventRequest"
+        - $ref: "#/components/schemas/GitHubRef"
+        - type: object
+          properties:
+            merged: {type: boolean}
+            merge_commit_sha: {type: string}
+    SessionStartedPayload:
+      description: The body of `session.started.v1`. Ids only.
+      type: object
+      required: [session]
+      properties:
+        session: {type: string}
+        project: {type: string}
+        agent: {type: string}
+        actor: {$ref: "#/components/schemas/Actor"}
+        parent: {type: string}
+    SessionSummaryDuePayload:
+      description: The body of `session.summary_due.v1`. Ids only.
+      type: object
+      required: [session, turn]
+      properties:
+        session: {type: string}
+        project: {type: string}
+        turn: {type: string}
+        through: {type: string}
+    AlertOpenedPayload:
+      description: The body of `alert.opened.v1`. Ids and the host's own words only.
+      type: object
+      required: [alert, kind, severity]
+      properties:
+        alert: {type: string}
+        kind: {type: string}
+        severity: {type: string}
+        rule: {type: string}
+        project: {type: string}
+        session: {type: string}
+        run: {type: string}
+        agent: {type: string}
     GitHubIssueCommentPayload:
       description: The body of a GitHub comment or review.
       allOf:
@@ -23588,12 +23963,14 @@ components:
         The API sends run events only (`run.*`); the other types are listed
         so the union is the whole catalog.
       oneOf:
+      - "$ref": "#/components/schemas/AlertOpenedEvent"
       - "$ref": "#/components/schemas/CompactRequestedEvent"
       - "$ref": "#/components/schemas/StopRequestedEvent"
       - "$ref": "#/components/schemas/CronTickEvent"
       - "$ref": "#/components/schemas/GitHubIssueCommentCreatedEvent"
       - "$ref": "#/components/schemas/GitHubIssueLabeledEvent"
       - "$ref": "#/components/schemas/GitHubIssueOpenedEvent"
+      - "$ref": "#/components/schemas/GitHubPullClosedEvent"
       - "$ref": "#/components/schemas/GitHubPullLabeledEvent"
       - "$ref": "#/components/schemas/GitHubPullOpenedEvent"
       - "$ref": "#/components/schemas/GitHubPullReadyForReviewEvent"
@@ -23627,17 +24004,21 @@ components:
       - "$ref": "#/components/schemas/RunStoppedEvent"
       - "$ref": "#/components/schemas/UsageChildEvent"
       - "$ref": "#/components/schemas/UsageCallEvent"
+      - "$ref": "#/components/schemas/SessionStartedEvent"
+      - "$ref": "#/components/schemas/SessionSummaryDueEvent"
       - "$ref": "#/components/schemas/SlackCommandInvokedEvent"
       - "$ref": "#/components/schemas/SlackSessionStoppedEvent"
       discriminator:
         propertyName: type
         mapping:
+          alert.opened.v1: "#/components/schemas/AlertOpenedEvent"
           control.compact.v1: "#/components/schemas/CompactRequestedEvent"
           control.stop.v1: "#/components/schemas/StopRequestedEvent"
           cron.tick.v1: "#/components/schemas/CronTickEvent"
           github.issue_comment.created.v1: "#/components/schemas/GitHubIssueCommentCreatedEvent"
           github.issues.labeled.v1: "#/components/schemas/GitHubIssueLabeledEvent"
           github.issues.opened.v1: "#/components/schemas/GitHubIssueOpenedEvent"
+          github.pull_request.closed.v1: "#/components/schemas/GitHubPullClosedEvent"
           github.pull_request.labeled.v1: "#/components/schemas/GitHubPullLabeledEvent"
           github.pull_request.opened.v1: "#/components/schemas/GitHubPullOpenedEvent"
           github.pull_request.ready_for_review.v1: "#/components/schemas/GitHubPullReadyForReviewEvent"
@@ -23671,6 +24052,8 @@ components:
           run.stopped.v1: "#/components/schemas/RunStoppedEvent"
           run.usage.child.v1: "#/components/schemas/UsageChildEvent"
           run.usage.v1: "#/components/schemas/UsageCallEvent"
+          session.started.v1: "#/components/schemas/SessionStartedEvent"
+          session.summary_due.v1: "#/components/schemas/SessionSummaryDueEvent"
           slack.command.invoked.v1: "#/components/schemas/SlackCommandInvokedEvent"
           slack.session.stopped.v1: "#/components/schemas/SlackSessionStoppedEvent"
     CompactRequestedEvent:
@@ -23727,6 +24110,42 @@ components:
           properties:
             type: {type: string, const: github.issues.opened.v1}
             data: {$ref: "#/components/schemas/GitHubIssuePayload"}
+    GitHubPullClosedEvent:
+      description: A pull request was closed, merged when `merged` is set.
+      allOf:
+        - $ref: "#/components/schemas/EventEnvelope"
+        - type: object
+          required: [type, data]
+          properties:
+            type: {type: string, const: github.pull_request.closed.v1}
+            data: {$ref: "#/components/schemas/GitHubPullClosedPayload"}
+    SessionStartedEvent:
+      description: A session was made. The platform's own event; the API does not send it.
+      allOf:
+        - $ref: "#/components/schemas/EventEnvelope"
+        - type: object
+          required: [type, data]
+          properties:
+            type: {type: string, const: session.started.v1}
+            data: {$ref: "#/components/schemas/SessionStartedPayload"}
+    SessionSummaryDueEvent:
+      description: A session's oldest turns were folded into an extract a summary should replace. The platform's own event; the API does not send it.
+      allOf:
+        - $ref: "#/components/schemas/EventEnvelope"
+        - type: object
+          required: [type, data]
+          properties:
+            type: {type: string, const: session.summary_due.v1}
+            data: {$ref: "#/components/schemas/SessionSummaryDuePayload"}
+    AlertOpenedEvent:
+      description: An alert opened. The platform's own event; the API does not send it.
+      allOf:
+        - $ref: "#/components/schemas/EventEnvelope"
+        - type: object
+          required: [type, data]
+          properties:
+            type: {type: string, const: alert.opened.v1}
+            data: {$ref: "#/components/schemas/AlertOpenedPayload"}
     GitHubPullLabeledEvent:
       description: A pull request was labeled.
       allOf:

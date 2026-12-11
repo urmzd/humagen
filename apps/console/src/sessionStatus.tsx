@@ -1,7 +1,6 @@
 import { defaultCopy } from "@humagen/components";
-import type { ThreadSummary } from "./api.ts";
 import { Pill, StatusDot } from "./cards.tsx";
-import { rowState } from "./conversationList.ts";
+import { needsYou, rowState } from "./conversationList.ts";
 import type { AgentSessionSummary } from "./sessionCenter.ts";
 import { StopMark } from "./sessionStops.tsx";
 import { MoreMenu } from "./ui.tsx";
@@ -15,11 +14,7 @@ import { MoreMenu } from "./ui.tsx";
 
 const words = defaultCopy.supervision;
 
-/** It waits on the reader: one of its runs asks them something they may answer. */
-export function needsYou(t: Pick<ThreadSummary, "waiting" | "waiting_on_you">): boolean {
-  return (t.waiting ?? 0) > 0 && t.waiting_on_you === true;
-}
-
+export { needsYou };
 /** Work in it is still going, a run working or waiting on a person, so Stop can end it. */
 export function sessionLive(s: Pick<AgentSessionSummary, "status" | "conversation">): boolean {
   return s.status === "working" || s.status === "waiting" || s.conversation.active > 0;

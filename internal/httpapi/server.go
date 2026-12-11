@@ -303,6 +303,10 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("GET /api/settings", s.authed(auth.AgentsRead, s.getSettings))
 	mux.HandleFunc("PUT /api/settings", s.authed(auth.AgentsWrite, s.putSettings))
 	mux.HandleFunc("PUT /api/settings/router", s.authed(auth.ClientsWrite, s.putRouter))
+	mux.HandleFunc("GET /api/settings/events", s.authed(auth.AgentsRead, s.listSettingsEvents))
+	mux.HandleFunc("GET /api/housekeeping/events", s.authed(auth.RunsRead, s.listHousekeepingEvents))
+	mux.HandleFunc("GET /api/housekeeping/runs", s.authed(auth.RunsRead, s.listHousekeepingRuns))
+	mux.HandleFunc("POST /api/housekeeping/events/{id}/retry", s.authed(auth.AgentsWrite, s.retryDeadEvent))
 	mux.HandleFunc("GET /api/runs/{id}", s.authed(auth.RunsRead, s.getRun))
 	mux.HandleFunc("GET /api/github/source", s.authed(auth.RunsRead, s.getGitHubSource))
 	mux.HandleFunc("GET /api/github/pull", s.authed(auth.RunsRead, s.getGitHubPull))
@@ -656,7 +660,15 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request, who auth.Pri
 	// jobs marks each listed agent's job, so pickers leave the platform
 	// roles out (platform.AgentJobs).
 	jobs := s.P.AgentJobs(r.Context(), who.Tenant, all)
-	ok(w, http.StatusOK, map[string]any{"agents": s.viewRevisions(s.P.Names(who.Tenant), seer.Revisions(all)), "builtin": platform.Builtins(), "homes": homes, "enabled_in": enabled, "hues": hues, "looks": looks, "protected": protected, "jobs": jobs})
+	// actsOn names the system events each listed agent handles, for the
+	// "Acts on" line of its page.
+	actsOn := map[string][]string{}
+	for name, events := range s.P.EventsActedOn(who.Tenant) {
+		if slices.Contains(names, name) {
+			actsOn[name] = events
+		}
+	}
+	ok(w, http.StatusOK, map[string]any{"agents": s.viewRevisions(s.P.Names(who.Tenant), seer.Revisions(all)), "builtin": platform.Builtins(), "homes": homes, "enabled_in": enabled, "hues": hues, "looks": looks, "protected": protected, "jobs": jobs, "acts_on": actsOn})
 }
 
 // revisionView is an agent's revision and what the person who saved it is
@@ -1546,8 +1558,9 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		return
 	}
 	switch {
-	case errors.Is(err, platform.ErrPlatformRole):
-		// A platform role takes no work: the message says which and why.
+	case errors.Is(err, platform.ErrContract):
+		// An agent that does not meet an event's contract: the message
+		// says which and why.
 		fail(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, accounts.ErrNotFound):
 		fail(w, http.StatusNotFound, "not found")

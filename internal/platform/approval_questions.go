@@ -41,24 +41,26 @@ func isPersonQuestion(q event.Question) bool {
 // session is set to Auto and the question is one the person who chose it
 // could answer themselves. Anything else stays for a person, and the
 // hand-off is audited.
-func (p *Platform) autoAnswer(ctx context.Context, run runs.Run, q event.Question, m inbox.Message, a threads.Approval) {
+func (p *Platform) autoAnswer(ctx context.Context, run runs.Run, q event.Question, m inbox.Message, a threads.Approval) error {
 	if !a.Auto() {
-		return
+		return nil
 	}
 	by := p.approvingFor(run.Tenant, a)
 	about := aboutOf(q)
 	if ok, why := p.answerable(ctx, run, q, m, by); !ok {
 		p.log.Info("platform: a question was left for a person", "tenant", run.Tenant, "run", run.ID, "question", q.ID, "why", why)
-		p.auditJudgement(by, run, about, "", approve.Decision{Verdict: approve.Ask, Reason: why})
-		return
+		if shadowing(ctx) == nil {
+			p.auditJudgement(by, run, about, "", approve.Decision{Verdict: approve.Ask, Reason: why})
+		}
+		return nil
 	}
 	rev, err := p.Catalog().Get(ctx, run.Tenant, run.Agent, run.Rev)
 	if err != nil {
 		// The agent's rules cannot be read: a person answers.
 		p.log.Warn("platform: a question's agent could not be read; a person answers", "tenant", run.Tenant, "run", run.ID, "question", q.ID, "error", err)
-		return
+		return nil
 	}
-	p.askApprover(ctx, run, about, m, approve.DescribeQuestion(p.approvalQuestion(run, q, rev.Spec, by)), by)
+	return p.askApprover(ctx, run, about, m, approve.DescribeQuestion(p.approvalQuestion(run, q, rev.Spec, by)), by)
 }
 
 // answerable reports whether the approval agent may be asked to answer q

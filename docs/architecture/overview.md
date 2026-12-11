@@ -596,6 +596,8 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
 
 ## Status
 
+- A completed turn claims its pending summary extract and publishes `session.summary_due.v1` in the same Postgres transaction. Each session alert has a dedicated inbox notice consumer, with notification repair as a backstop. Event handlers can take ordinary work through the same grants as other agents.
+
 - A failed turn is one callout, retried in place and reported as a bug.
   The callout says what failed in plain words from the run's real error
   (`failureLine` in `packages/adapter`: the data guard, a model provider's
@@ -1854,6 +1856,8 @@ routes too long for a table column. Each is followed by its state.
   - Built, tested, the queue's notes in happy-dom (`governance.dom.test.tsx`)
 - Auto answers questions (DES-079): in a session set to Auto (`auto`; a stored `decide`, the old Run and Answer, reads as it), the approval agent also answers an `ask_person` choice or reply the session already settles, as the person who chose it, and hands them the rest (see [The approval agent](#the-approval-agent))
   - Built, tested (`approval_questions_test.go`, `approval-toggle.dom.test.tsx`). Not yet checked in Slack's bench or a running console
+- System events on the bus (RFC 0021, phase 5): each system event's job reads the bus through a consumer group of its own (`event:call-held`, `event:alert-opened`, `event:turn-ended`, `event:session-naming`), on the SDK's retrying handler (`bus.Handle`: 1 second doubling to 5 minutes, 5 tries, then a dead event the group moves past). A session's first write and the write that raises an alert publish `session.started.v1` and `alert.opened.v1` through the outbox in the same transaction (`state.WriteJoined`). Each job's dispatch is `hook`, `shadow` (the default: the group records the run it would start) or `bus` in `Settings.events`; both paths name the run `sys-<hook>-<key>`, so it is accepted once. `Settings.events` binds an agent to each event, checked against its contract, and replaces `title_agent`, `memory_agent`, `triage_agent` and the fixed approver, which read into it. Session Naming renames as the topic moves (on by default, never over a person's title) and takes a maximum length (60, at most 200). Every job keeps a housekeeping record, the small model's naming among them, kept 7 days and at most 1,000 a job. `GET /api/settings/events`, `GET /api/housekeeping/events`, `GET /api/housekeeping/runs` and `POST /api/housekeeping/events/{id}/retry`; dead events raise one workspace alert a day, and a group 5 minutes behind raises one. The console has Settings › Workspace › Events, Automations › Housekeeping and the agent page's "Acts on" line; the Agents page and Settings › General no longer assign agents
+  - Built, tested (`system_events_test.go`: one run while both paths are on, shadow, redelivery, the outbox, dead events; `system-events.dom.test.tsx`). Summaries ride with the turn-end jobs: the extract is kept while a turn's request is built, before its run exists, so `session.summary_due.v1` is registered and not yet published. Platform roles stay; their removal is a later step
 - Built-in `manager` role: everything an operator has, and writing agents (their call policies among them) and knowledge. Granted by `-manager-group` (`humagen-managers`); mock persona `mock-manager`
   - Built, tested
 

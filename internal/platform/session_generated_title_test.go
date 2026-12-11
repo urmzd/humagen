@@ -159,10 +159,11 @@ func TestAGeneratedTitleIsShortAndPlain(t *testing.T) {
 	v := titleSession(t, p, longFirst)
 	p.WaitTitles()
 	th := record(t, p, v.ID)
-	if th.Title != "Planning the quarterly launch review" || th.TitleSource != threads.TitleGenerated {
+	// Six words at most, within the workspace's maximum length, 60 by default.
+	if th.Title != "Planning the quarterly launch review with" || th.TitleSource != threads.TitleGenerated {
 		t.Fatalf("title %q (%s)", th.Title, th.TitleSource)
 	}
-	if n := utf8.RuneCountInString(th.Title); n > runs.MaxSessionTitle || len(strings.Fields(th.Title)) > 6 {
+	if n := utf8.RuneCountInString(th.Title); n > platform.DefaultTitleLength || len(strings.Fields(th.Title)) > 6 {
 		t.Fatalf("title %q is %d runes", th.Title, n)
 	}
 }

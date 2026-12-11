@@ -78,6 +78,12 @@ type Settings struct {
 	// the default, leaves it to the rules (alert_triage.go).
 	TriageAgent     string           `json:"triage_agent"`
 	AutomationRules *AutomationRules `json:"automation_rules,omitempty"`
+	// Events are the workspace's choices for each system event, by key
+	// (system_events.go): its agent, whether it is on, how its job is
+	// dispatched and its own settings. TitleAgent, MemoryAgent and
+	// TriageAgent read into it and are written from it. A write that leaves
+	// it out keeps what is stored, changed by those older fields.
+	Events map[string]EventSetting `json:"events,omitempty"`
 	// Suggestions is whether workspace maintenance raises suggestions, and
 	// which kinds it leaves out (workspace_maintenance.go). A read always
 	// holds it; a write that leaves it out keeps what is stored.
@@ -150,7 +156,8 @@ type settings struct {
 // wrote is told apart even when its array is null.
 type storedSettings struct {
 	Settings
-	LegacyProjects json.RawMessage `json:"projects,omitempty"`
+	DispatchClocks map[string]dispatchClock `json:"dispatch_clocks,omitempty"`
+	LegacyProjects json.RawMessage          `json:"projects,omitempty"`
 	// LegacyBaseline is the agent that once answered when nobody chose one.
 	// The root's default replaces it: the migration reads it once, and it is
 	// never written again.
@@ -334,6 +341,32 @@ func (p *Platform) setSettings(ctx context.Context, tenant string, next Settings
 	if len(next.WorkspaceName) > 80 || strings.ContainsAny(next.WorkspaceName, "\r\n\t<>") {
 		return fmt.Errorf("%w: a workspace name is plain text on one line, at most 80 characters", ErrSettings)
 	}
+	// The older agent fields change the stored events, and the events a
+	// write names are laid over them: a client that knows only the older
+	// fields, or names some events, keeps the rest as it sent them.
+	//
+	// A write that carries both, as a client that read the settings and
+	// changed one older field sends, takes the older field where it changed:
+	// its events entry is only what the client read.
+	events := legacyEvents(stored, next)
+	changed := map[string]bool{
+		EventSessionStarted: next.TitleAgent != stored.TitleAgent,
+		EventTurnEnded:      next.MemoryAgent != stored.MemoryAgent,
+		EventAlertOpened:    next.TriageAgent != stored.TriageAgent,
+	}
+	legacy := map[string]bool{EventSessionStarted: true, EventTurnEnded: true, EventAlertOpened: true}
+	for k, v := range next.Events {
+		if changed[k] {
+			v.Agent, v.Off = events[k].Agent, events[k].Off
+		} else if v.Agent != events[k].Agent {
+			legacy[k] = false
+		}
+		events[k] = v
+	}
+	next.Events = events
+	if err := p.normalEvents(ctx, tenant, &next, stored, legacy); err != nil {
+		return err
+	}
 	// Each agent is kept by its own name, whatever spelling named it, as a
 	// home and a list are.
 	if next.AutomationRules == nil {
@@ -402,6 +435,7 @@ func (p *Platform) setSettings(ctx context.Context, tenant string, next Settings
 			next.Suggestions = v.Suggestions
 		}
 		next.Housekeeping = v.Housekeeping
+		v.sealDispatch(next)
 		v.Settings = next
 		return nil
 	})

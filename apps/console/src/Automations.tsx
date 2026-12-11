@@ -13,8 +13,9 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Revision, Schedule, ScheduleView } from "./api.ts";
 import { AgentTag, follow, ItemCard, itemGrid, Pill, Tag } from "./cards.tsx";
 import { inWords } from "./cron.ts";
+import { Housekeeping } from "./Housekeeping.tsx";
 import type { ProjectRef } from "./projects.ts";
-import { href } from "./route.ts";
+import { href, type Route } from "./route.ts";
 import { ScheduleForm, Schedules } from "./Schedules.tsx";
 import { SplitButton } from "./SplitButton.tsx";
 import { type SchedulePreset, scheduleList } from "./schedulePresets.ts";
@@ -34,8 +35,11 @@ import {
 const words = defaultCopy.automations;
 const sends = defaultCopy.schedules;
 
-/** Which tab of Automations is open: the automations there are, or the examples. */
-export type AutomationView = "examples" | undefined;
+/**
+ * Which tab of Automations is open: the automations there are, the examples,
+ * or Housekeeping, what the system events' default handlers did.
+ */
+export type AutomationView = "examples" | "housekeeping" | undefined;
 
 /** An example's mark: what it makes, in the console's own glyphs. */
 const exampleIcons: Record<SchedulePreset["kind"], typeof ZapIcon> = {
@@ -63,11 +67,13 @@ const has = (query: string, ...fields: (string | undefined)[]) =>
  * (watches, goals and tasks) belongs to the session that carries it and is
  * listed in that session's Details, not here.
  *
- * Two tabs for a person who may make one: the automations there are, and the
+ * Tabs: the automations there are; for a person who may make one, the
  * examples the server offers (RFC 0019), each a card that opens the form
  * filled with it. Nothing is made until Create Schedule. Search and New
  * Automation sit at the right of the tabs; New Automation's arrow starts from
  * an example too. With none yet, the list is one line and Browse Examples.
+ * Housekeeping (RFC 0021), for anyone who reads runs, lists what each system
+ * event's default handler did.
  */
 export function Automations({
   schedules,
@@ -79,9 +85,11 @@ export function Automations({
   projects,
   can,
   view,
+  job,
   onView,
   onChanged,
   onSchedule,
+  onNavigate,
   onWorkItems,
 }: {
   schedules: ScheduleView[];
@@ -96,9 +104,12 @@ export function Automations({
   can: (permission: string) => boolean;
   /** The open tab. Examples is only for a person who may make one. */
   view?: AutomationView;
+  /** Housekeeping's open handler, by its job. */
+  job?: string;
   onView?: (view: AutomationView) => void;
   onChanged: () => void;
   onSchedule: (name: string) => void;
+  onNavigate?: (route: Route) => void;
   /** Open the durable work items (/assignments), for a reader who may read them. */
   onWorkItems?: () => void;
 }) {
@@ -109,8 +120,12 @@ export function Automations({
   const canSchedule = can("schedules:write");
   // On a phone the tabs fill the shell's bar, so the toolbar is the first row under them.
   const { bar } = useContext(PageChrome);
-  const phone = !!bar && canSchedule;
+  // With tabs, which a person who may make one or read runs has.
+  const phone = !!bar && (canSchedule || can("runs:read"));
   const examples = canSchedule && view === "examples";
+  // Housekeeping is for anyone who reads runs: each sees the runs whose input they may read.
+  const canHousekeeping = can("runs:read");
+  const housekeeping = canHousekeeping && view === "housekeeping";
   const start = (initial?: Schedule) => setMaking({ key: ++opened.current, initial });
   const q = query.trim().toLowerCase();
   const shownSchedules = q
@@ -122,7 +137,10 @@ export function Automations({
   // The toolbar stays put across both tabs and while the form is open: search
   // is there once there is anything to search, and New starts the form afresh.
   const searchable =
-    !readError && !loading && (schedules.length > 0 || (canSchedule && presets.length > 0));
+    !housekeeping &&
+    !readError &&
+    !loading &&
+    (schedules.length > 0 || (canSchedule && presets.length > 0));
   const search = searchable && (
     <SearchField
       label={examples ? words.search.examples : words.search.list}
@@ -131,7 +149,7 @@ export function Automations({
       className={phone ? "min-w-0 flex-1" : "w-full sm:w-56"}
     />
   );
-  const create = canSchedule && (
+  const create = canSchedule && !housekeeping && (
     <SplitButton
       primary
       size="default"
@@ -158,15 +176,18 @@ export function Automations({
     <Page
       title={words.title}
       tabs={
-        canSchedule ? (
-          <Tabs<"list" | "examples">
+        canSchedule || canHousekeeping ? (
+          <Tabs<"list" | "examples" | "housekeeping">
             label={words.views.label}
-            value={examples ? "examples" : "list"}
+            value={housekeeping ? "housekeeping" : examples ? "examples" : "list"}
             tabs={[
               { id: "list", label: words.views.list },
-              { id: "examples", label: words.views.examples },
+              ...(canSchedule ? [{ id: "examples" as const, label: words.views.examples }] : []),
+              ...(canHousekeeping
+                ? [{ id: "housekeeping" as const, label: words.views.housekeeping }]
+                : []),
             ]}
-            onChange={(next) => onView?.(next === "examples" ? "examples" : undefined)}
+            onChange={(next) => onView?.(next === "list" ? undefined : next)}
           />
         ) : undefined
       }
@@ -204,7 +225,9 @@ export function Automations({
           }}
         />
       )}
-      {readError ? (
+      {housekeeping ? (
+        <Housekeeping job={job} canAdmin={can("agents:write")} onNavigate={onNavigate} />
+      ) : readError ? (
         <Problem
           message="Could not load schedules."
           action={
@@ -325,6 +348,8 @@ function schedulesChanged() {
 export function AutomationPage({
   selected,
   view,
+  job,
+  onNavigate,
   onView,
   agents,
   projects,
@@ -341,6 +366,9 @@ export function AutomationPage({
   selected?: string;
   /** The list's open tab. */
   view?: AutomationView;
+  /** Housekeeping's open handler, by its job. */
+  job?: string;
+  onNavigate?: (route: Route) => void;
   onView?: (view: AutomationView) => void;
   agents: Revision[];
   projects: ProjectRef[];
@@ -419,8 +447,10 @@ export function AutomationPage({
       presets={presets}
       can={can}
       view={view}
+      job={job}
       onView={onView}
       onSchedule={onSchedule}
+      onNavigate={onNavigate}
       onWorkItems={onWorkItems}
     />
   );

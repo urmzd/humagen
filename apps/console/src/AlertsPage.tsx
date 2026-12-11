@@ -11,7 +11,7 @@ import { unreadBadge } from "./inbox.ts";
 import { transport } from "./mail.ts";
 import { kindWords, mutedBy, mutedKinds, turnOn } from "./mutedSuggestions.ts";
 import { href, type Route } from "./route.ts";
-import { AlertMark } from "./SessionCenter.tsx";
+import { AlertMark } from "./SessionRow.tsx";
 import {
   type Alert,
   alertActionLabel,

@@ -158,16 +158,12 @@ func TestInstallingCoreThenReviewAddsExactlyTheirAgents(t *testing.T) {
 	if got := slices.Sorted(slices.Values(cr.Spec.Access.Spawn)); !slices.Equal(got, slices.Sorted(slices.Values(reviewAgents[1:4]))) {
 		t.Fatalf("code-reviewer spawn = %v", got)
 	}
-	// The entry agent may call what was installed, but skill-runner, which
-	// runs only a skill another agent loads.
+	// Every installed agent may take work, including an event handler.
 	entry, _ := p.Agents.Get(t.Context(), tenant, platform.BuiltinEntry, 0)
-	for _, name := range append(slices.Clone(coreAgents), reviewAgents[:4]...) {
+	for _, name := range append(slices.Clone(coreAgents), reviewAgents...) {
 		if !slices.Contains(entry.Spec.Access.Spawn, name) {
 			t.Fatalf("the entry agent may not call %s: %v", name, entry.Spec.Access.Spawn)
 		}
-	}
-	if slices.Contains(entry.Spec.Access.Spawn, platform.BuiltinSkillRunner) {
-		t.Fatalf("the entry agent may call skill-runner: %v", entry.Spec.Access.Spawn)
 	}
 	again, err := p.InstallPackage(t.Context(), installer, "humagen/core")
 	if err != nil || len(again.Added) != 0 || !again.Package.Installed {
