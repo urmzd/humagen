@@ -19,13 +19,13 @@ function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
  * reduced motion it neither slides nor fades.
  */
 const sheetMotion =
-  "data-[state=open]:animate-aui-drawer-in data-[state=closed]:animate-aui-drawer-out motion-reduce:animate-none";
+  "motion-safe:data-[state=open]:animate-aui-drawer-in motion-safe:data-[state=closed]:animate-aui-drawer-out";
 
 function SheetOverlay() {
   return (
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
-      className="fixed inset-0 z-(--aui-z-sheet) bg-black/35 data-[state=open]:animate-aui-scrim-in data-[state=closed]:animate-aui-scrim-out motion-reduce:animate-none"
+      className="fixed inset-0 z-(--aui-z-sheet) bg-black/35 motion-safe:data-[state=open]:animate-aui-scrim-in motion-safe:data-[state=closed]:animate-aui-scrim-out"
     />
   );
 }
@@ -100,14 +100,15 @@ function SheetBody({ className, children, ...props }: React.ComponentProps<"div"
  * The actions at the right: Cancel, then the primary one at the edge. Put it
  * last inside the form it submits, whose root is a flex column: it stays on
  * the panel's bottom edge while the form scrolls under it, and stays inside
- * the form, so Enter and the submit button still reach it.
+ * the form, so Enter and the submit button still reach it. Its ground is the
+ * panel's own color made opaque, so nothing scrolling under it shows through.
  */
 function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-footer"
       className={cn(
-        "sticky bottom-0 z-(--aui-z-sticky) -mx-5 -mb-5 mt-auto flex shrink-0 flex-wrap items-center justify-end gap-2 border-aui-border border-t bg-(--aui-glass-bg) px-5 py-4",
+        "sticky bottom-0 z-(--aui-z-sticky) -mx-5 -mb-5 mt-auto flex shrink-0 flex-wrap items-center justify-end gap-2 border-aui-border border-t bg-[oklch(from_var(--aui-glass-bg)_l_c_h_/_1)] px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]",
         className,
       )}
       {...props}

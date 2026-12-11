@@ -49,11 +49,27 @@ export function Drawer({
 }) {
   const shown = useRef({ title, children });
   if (open) shown.current = { title, children };
+  const body = useRef<HTMLDivElement>(null);
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetPanel
         {...(description ? {} : { "aria-describedby": undefined })}
         className={wide ? "sm:max-w-xl" : undefined}
+        onOpenAutoFocus={(event) => {
+          // Focus starts in the body, on a field that asked for it or else the
+          // first control, not on Close; a drawer with none focuses itself.
+          const inside = body.current;
+          if (!inside) return;
+          if (inside.contains(document.activeElement)) {
+            event.preventDefault();
+            return;
+          }
+          const first = inside.querySelector<HTMLElement>(FIRST_CONTROL);
+          if (first) {
+            event.preventDefault();
+            first.focus();
+          }
+        }}
         onCloseAutoFocus={(event) => {
           const target = typeof returnFocus === "function" ? returnFocus() : returnFocus?.current;
           if (target?.isConnected) {
@@ -66,13 +82,23 @@ export function Drawer({
           <SheetTitle className="min-w-0 truncate text-aui-base">{shown.current.title}</SheetTitle>
           {description && <SheetDescription className="sr-only">{description}</SheetDescription>}
         </SheetBar>
-        <SheetBody>
+        <SheetBody ref={body}>
           <InDrawer.Provider value={true}>{shown.current.children}</InDrawer.Provider>
         </SheetBody>
       </SheetPanel>
     </Sheet>
   );
 }
+
+/** Where focus starts in a drawer: the first control that takes typing or a press. */
+const FIRST_CONTROL = [
+  "input:not([type=hidden]):not(:disabled)",
+  "select:not(:disabled)",
+  "textarea:not(:disabled)",
+  "button:not(:disabled)",
+  "a[href]",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
 
 /**
  * A form's actions, at the right: Cancel, then the primary one. Put it last inside
