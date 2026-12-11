@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -32,7 +32,7 @@ func TestATurnOnAWorkspaceProviderAnswers(t *testing.T) {
 	p := startWith(t, platform.Config{
 		ConfiguredModelsOnly: true,
 		ModelKinds: platform.ModelKinds{Build: func(kind, name string, _ spec.ModelBlock, key platform.KeyFunc) native.ProviderFunc {
-			return func(s native.Spec) (saigetypes.Provider, error) {
+			return func(s native.Spec) (sdktypes.Provider, error) {
 				k, err := key(context.Background())
 				if err != nil {
 					return nil, err
@@ -40,7 +40,7 @@ func TestATurnOnAWorkspaceProviderAnswers(t *testing.T) {
 				mu.Lock()
 				keys = append(keys, k)
 				mu.Unlock()
-				return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse(kind + " " + name + " " + s.Model)}}, nil
+				return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse(kind + " " + name + " " + s.Model)}}, nil
 			}
 		}},
 	})
@@ -129,8 +129,8 @@ func TestARunWhoseSettingsCannotBeReadIsRetried(t *testing.T) {
 		Backends:             platform.Backends{Shared: store},
 		Backoff:              func(int) time.Duration { return 10 * time.Millisecond },
 		ModelKinds: platform.ModelKinds{Build: func(string, string, spec.ModelBlock, platform.KeyFunc) native.ProviderFunc {
-			return func(native.Spec) (saigetypes.Provider, error) {
-				return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse("answered")}}, nil
+			return func(native.Spec) (sdktypes.Provider, error) {
+				return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("answered")}}, nil
 			}
 		}},
 	})

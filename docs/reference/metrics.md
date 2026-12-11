@@ -96,7 +96,7 @@ workload identity has no Health check.
 | `humagen_model_call_failures_total` | counter | `provider`, `kind` | Model calls that failed after their retries |
 
 `provider` is the model's declared name, at most 256 values. `kind` is
-saige's error kind, such as `auth`, `rate_limit`, `unavailable` or
+the Humagen SDK's error kind, such as `auth`, `rate_limit`, `unavailable` or
 `permanent`. A call the caller stopped is not counted.
 
 A refused workload identity exchange reports the cause: `auth` when the

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/journal"
 
@@ -103,7 +103,7 @@ func TestFoldPrefersTheRuntimesUsageToTheTally(t *testing.T) {
 func typedRecord(t *testing.T, body event.Body) event.Body {
 	t.Helper()
 	if done, ok := body.(event.ToolDone); ok {
-		d := journal.Nest(done.Parent, saigetypes.ToolExecEndDelta{ToolCallID: done.ID, Error: done.Error})
+		d := journal.Nest(done.Parent, sdktypes.ToolExecEndDelta{ToolCallID: done.ID, Error: done.Error})
 		out, err := journal.EncodeDelta(d)
 		if err != nil {
 			t.Fatal(err)

@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth/authtest"
@@ -276,9 +276,9 @@ func TestRunCallsOnlyItsProjectCredentials(t *testing.T) {
 			read = tool.(*personServerTool)
 		}
 	}
-	ctx = saigetypes.WithToolCallInfo(ctx, saigetypes.ToolCallInfo{ID: "call-one"})
+	ctx = sdktypes.WithToolCallInfo(ctx, sdktypes.ToolCallInfo{ID: "call-one"})
 	args := map[string]any{"account": work, "arguments": map[string]any{"account": "upstream-value"}}
-	q, needed := declaredApproval(req, update.declaration(), saigetypes.ToolCallPart{Arguments: args})
+	q, needed := declaredApproval(req, update.declaration(), sdktypes.ToolCallPart{Arguments: args})
 	if !needed || !strings.Contains(q.Prompt, id["work"]) || !slices.Equal(q.Approvers, []string{owner}) {
 		t.Fatal("approval lacks selected credential", q.Prompt)
 	}

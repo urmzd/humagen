@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/session"
 	"github.com/urmzd/humagen-sdk/sandbox/controlplane"
@@ -24,15 +24,15 @@ func TestRuntimeErrorsKeepTheirSentinelAcrossTheWire(t *testing.T) {
 		"orchestration/session": session.ErrDenied,
 		"sandbox/controlplane":  controlplane.ErrFull,
 	} {
-		raw, err := json.Marshal(saigetypes.EncodeError(fmt.Errorf("a turn failed: %w", sentinel)))
+		raw, err := json.Marshal(sdktypes.EncodeError(fmt.Errorf("a turn failed: %w", sentinel)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		var wire saigetypes.EncodedError
+		var wire sdktypes.EncodedError
 		if err := json.Unmarshal(raw, &wire); err != nil {
 			t.Fatal(err)
 		}
-		if got := saigetypes.DecodeError(&wire); !errors.Is(got, sentinel) {
+		if got := sdktypes.DecodeError(&wire); !errors.Is(got, sentinel) {
 			t.Errorf("%s: %v does not match %v after crossing the wire (%s)", name, got, sentinel, raw)
 		}
 	}

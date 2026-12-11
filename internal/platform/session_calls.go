@@ -24,7 +24,7 @@ type admittedSessionCall struct {
 }
 
 // startSessionChild keeps call policy, leases and run accounting on pkg/call.
-// Returning after admission lets Saige park the caller without a worker.
+// Returning after admission lets the Humagen SDK park the caller without a worker.
 func (p *Platform) startSessionChild(ctx context.Context, parent runtime.Input, req runtime.SessionCall) (string, error) {
 	runID := parent.Run
 	if runID == "" {

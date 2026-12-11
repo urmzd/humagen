@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -134,7 +134,7 @@ func TestA2ATasksAreConfinedAndIdempotent(t *testing.T) {
 
 func TestA2ACancellationUsesTheDurableRun(t *testing.T) {
 	f := newFixtureWith(t, platform.Config{AgentOptions: []native.Option{
-		native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return holding{}, nil }),
+		native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return holding{}, nil }),
 	}})
 	remote := a2aTestFixture(t, f)
 	tok := remote.machineAs(t, "svc-a2a", "a2a-tenant", a2aTestWriteScope)

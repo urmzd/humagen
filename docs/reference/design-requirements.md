@@ -709,7 +709,7 @@ stories provide a repeatable design review surface.
 
 Skills is a folder manager with import, file navigation, preview/source editing,
 new immutable drafts and ZIP download. SKILL.md and resource bytes use the native
-library revision store and saige's parser/snapshot. Existing testing, publication,
+library revision store and the Humagen SDK's parser/snapshot. Existing testing, publication,
 promotion and agent bindings remain. Frontmatter grants no tools; supporting
 files are read only from the exact package pinned to a run.
 

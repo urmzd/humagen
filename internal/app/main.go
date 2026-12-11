@@ -230,6 +230,7 @@ type serveDefaults struct {
 func serve(o Options, args []string, d serveDefaults) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:8080", "listen address")
+	hostWorkdirs := fs.Bool("host-workdirs", true, "let a session name a directory on this host for its agents to work in, as a local server does for the humagen CLI (docs/reference/sessions.md). Only a server on a loopback -addr may: true there unless set false, and false on any other address")
 	webhookAddr := fs.String("webhook-addr", "", "optional separate listener exposing only signed connector webhooks")
 	metricsAddr := fs.String("metrics-addr", "", "optional separate listener serving this process's metrics at /metrics in the Prometheus text format, with no sign-in (docs/reference/metrics.md). Give it an address only a scraper reaches. Empty serves none")
 	roleFlag := fs.String("role", string(platform.RoleAll), `which parts of the platform this process runs: "all", the API and the turns; "api", the API, executing no turns; or "worker", the turns on the run queue, serving nothing. api and worker share the queue, so they need -state=postgres`)
@@ -339,6 +340,10 @@ func serve(o Options, args []string, d serveDefaults) error {
 		return err
 	}
 	if err := fs.Parse(append(file.args, args...)); err != nil {
+		return err
+	}
+	workdirs, err := hostWorkdirsOf(*addr, *hostWorkdirs, given(fs, "host-workdirs"))
+	if err != nil {
 		return err
 	}
 	if *authMode == "tailscale" && !*localTailscale {
@@ -629,6 +634,8 @@ func serve(o Options, args []string, d serveDefaults) error {
 		Sandbox:              sbx,
 		IsolatedWorkingFiles: file.cfg.System.Spec.Execution.IsolatedWorkingFiles,
 		SandboxContained:     sandboxing.contained(),
+		HostWorkdirs:         workdirs,
+		SandboxOnHost:        sandboxing.onHost(),
 		SandboxImages:        sandboxing.images(),
 		Concurrency:          *concurrency,
 		Role:                 role,
@@ -950,6 +957,23 @@ func commandLineFlag(args []string, name string) (string, bool) {
 		return "", true
 	}
 	return "", false
+}
+
+// hostWorkdirsOf is whether sessions may name a directory on this host for
+// their agents to work in: on a loopback address, unless -host-workdirs
+// says false; on any other address never, and asking for it there is an
+// error, so a server others reach cannot be pointed at its own files.
+func hostWorkdirsOf(addr string, asked, given bool) (bool, error) {
+	if !loopback(addr) {
+		if given && asked {
+			return false, fmt.Errorf("-host-workdirs needs a loopback -addr such as 127.0.0.1:8080; %s is reached from other machines, so its sessions do not run agents in a directory of this host", addr)
+		}
+		return false, nil
+	}
+	if given {
+		return asked, nil
+	}
+	return true, nil
 }
 
 // loopback reports whether addr can only be reached from this machine.

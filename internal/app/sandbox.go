@@ -57,6 +57,15 @@ func (f sandboxFlags) contained() bool {
 	return kind == "" || kind == "docker"
 }
 
+// onHost reports whether the sandbox the flags name runs tools as
+// processes of this host, as the local and unisolated sandboxes do: only
+// then can a session's agents work in a directory of it (platform
+// workdir.go).
+func (f sandboxFlags) onHost() bool {
+	kind := strings.TrimSpace(*f.kind)
+	return kind == "local" || kind == "unisolated"
+}
+
 // images is what the flags let workspaces run of their own: with the
 // docker sandbox and some registry allowed, images pulled through the same
 // Docker daemon the sandbox starts instances on.

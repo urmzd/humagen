@@ -26,7 +26,7 @@ package humagen
 import (
 	"os"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -112,7 +112,7 @@ func WithToolSource(c runtime.Catalog) Option {
 }
 
 // WithTools adds a fixed set of tools, resolved by name for every turn.
-func WithTools(tools ...saigetypes.Tool) Option {
+func WithTools(tools ...sdktypes.Tool) Option {
 	static := native.StaticTools(tools...)
 	return WithToolSource(func(runtime.Request, func(event.Action) error) (native.Tools, error) {
 		return static, nil
@@ -146,7 +146,7 @@ func WithCredentialResolver(r secret.Resolver) Option {
 
 // Peer is one client's connector: a trigger, a sink and an actor behind an
 // http.Handler, which also says whether it is taking events in (Ingesting)
-// and delivers what it holds (Flush). The first three are saige's
+// and delivers what it holds (Flush). The first three are the Humagen SDK's
 // (github.com/urmzd/humagen-sdk/orchestration/connector).
 type Peer = platform.Peer
 
@@ -180,7 +180,7 @@ func WithStore(c clients.Store, secrets clients.Secrets) Option {
 	})
 }
 
-// WithRuntime runs every turn on rt in place of the native saige turn, inside
+// WithRuntime runs every turn on rt in place of the native SDK turn, inside
 // the same sandbox sandbox, on the same durable runs. rt is handed the pinned
 // definition and the triggering event, and streams back catalog event bodies
 // (turn.Runtime). It brings its own models and tools: WithModelProvider,

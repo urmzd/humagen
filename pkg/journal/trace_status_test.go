@@ -4,31 +4,31 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 )
 
 func TestTraceReadsOwnTypedStatusAcrossAttempts(t *testing.T) {
 	j := New(0)
-	status := func(at int, s saigetypes.StatusPart, parent []string) {
+	status := func(at int, s sdktypes.StatusPart, parent []string) {
 		t.Helper()
-		b, err := saigejournal.EncodeMessage(saigetypes.InternalMsg(s), parent)
+		b, err := sdkjournal.EncodeMessage(sdktypes.InternalMsg(s), parent)
 		if err != nil {
 			t.Fatal(err)
 		}
 		appended(t, j, ev(t, "acme", "r1", at, b))
 	}
-	status(1, saigetypes.StatusPart{Phase: saigetypes.RunAccepted}, nil)
+	status(1, sdktypes.StatusPart{Phase: sdktypes.RunAccepted}, nil)
 	appended(t, j, ev(t, "acme", "r1", 2, event.Started{Attempt: 1}))
-	status(3, saigetypes.StatusPart{Phase: saigetypes.RunStarted, Attempt: 1}, nil)
-	status(4, saigetypes.StatusPart{Phase: saigetypes.RunFailed, Error: "nested", Terminal: true}, []string{"nested"})
-	status(5, saigetypes.StatusPart{Phase: saigetypes.RunParked, Run: "child"}, nil)
-	status(6, saigetypes.StatusPart{Phase: saigetypes.RunFailed, Attempt: 1, Error: "temporary"}, nil)
-	status(7, saigetypes.StatusPart{Phase: saigetypes.RunResumed, Attempt: 2}, nil)
-	status(8, saigetypes.StatusPart{Phase: saigetypes.RunParked, Attempt: 2, Reason: "approval"}, nil)
-	status(9, saigetypes.StatusPart{Phase: saigetypes.RunResumed, Attempt: 3}, nil)
-	status(10, saigetypes.StatusPart{Phase: saigetypes.RunCompleted, Attempt: 3}, nil)
+	status(3, sdktypes.StatusPart{Phase: sdktypes.RunStarted, Attempt: 1}, nil)
+	status(4, sdktypes.StatusPart{Phase: sdktypes.RunFailed, Error: "nested", Terminal: true}, []string{"nested"})
+	status(5, sdktypes.StatusPart{Phase: sdktypes.RunParked, Run: "child"}, nil)
+	status(6, sdktypes.StatusPart{Phase: sdktypes.RunFailed, Attempt: 1, Error: "temporary"}, nil)
+	status(7, sdktypes.StatusPart{Phase: sdktypes.RunResumed, Attempt: 2}, nil)
+	status(8, sdktypes.StatusPart{Phase: sdktypes.RunParked, Attempt: 2, Reason: "approval"}, nil)
+	status(9, sdktypes.StatusPart{Phase: sdktypes.RunResumed, Attempt: 3}, nil)
+	status(10, sdktypes.StatusPart{Phase: sdktypes.RunCompleted, Attempt: 3}, nil)
 	appended(t, j, ev(t, "acme", "r1", 11, event.Completed{Attempt: 3}))
 
 	spans := traced(t, j, "acme", "r1")

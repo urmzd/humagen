@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/platform"
@@ -19,7 +19,7 @@ import (
 func TestRepositorySkillLoadsThroughTheExistingSkillRunner(t *testing.T) {
 	f := &fakes{}
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {loadingSkill("load-repository", "repo:review"), say("Done.")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {loadingSkill("load-repository", "repo:review"), say("Done.")}},
 		tools: map[string][]string{"lead": {platform.ToolFileRead}},
 	}
 	cfg := f.config()

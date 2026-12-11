@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/call"
@@ -44,7 +44,7 @@ func (l *recordReads) of(namespace, key string) int {
 // read is a round trip, and the session page waits on all of them.
 func TestReadingASessionReadsItsRecordAFewTimesWhateverItsTurns(t *testing.T) {
 	store := &recordReads{Store: state.NewMemory(), seen: map[[2]string]int{}}
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead":   {tagging("helper", "Draft the note"), say("The helper drafted it."), say("Shorter now."), say("Done.")},
 		"helper": {say("Here is the note.")},
 	}, spawn: map[string][]string{"lead": {"helper"}}}

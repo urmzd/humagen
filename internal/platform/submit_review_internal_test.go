@@ -19,7 +19,7 @@ import (
 const submitHead = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
 
 // submitStage is a run asked for a review of acme/site#7 at submitHead, and
-// the connector its review posts through, on saige's fake GitHub.
+// the connector its review posts through, on the Humagen SDK's fake GitHub.
 func submitStage(t *testing.T, id string) (*Platform, *transport.Fake, reviewSubmitter, runs.Run) {
 	t.Helper()
 	p, _, _, _ := reviewFixture(t)

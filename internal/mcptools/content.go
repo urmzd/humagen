@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/attachment"
 )
 
@@ -19,13 +19,13 @@ const (
 
 var ErrContent = errors.New("mcptools: invalid result content")
 
-func richResult(res *mcp.CallToolResult, red redactor) (saigetypes.ToolResult, error) {
+func richResult(res *mcp.CallToolResult, red redactor) (sdktypes.ToolResult, error) {
 	if res == nil || len(res.Content) > MaxResultParts {
-		return saigetypes.ToolResult{}, fmt.Errorf("%w: missing result or too many parts", ErrContent)
+		return sdktypes.ToolResult{}, fmt.Errorf("%w: missing result or too many parts", ErrContent)
 	}
-	out := saigetypes.ToolResult{IsError: res.IsError}
+	out := sdktypes.ToolResult{IsError: res.IsError}
 	size := 0
-	add := func(part saigetypes.ToolOutputPart, n int) error {
+	add := func(part sdktypes.ToolOutputPart, n int) error {
 		size += n
 		if size > MaxResultBytes || len(out.Parts) >= MaxResultParts {
 			return fmt.Errorf("%w: result exceeds its byte or part limit", ErrContent)
@@ -33,7 +33,7 @@ func richResult(res *mcp.CallToolResult, red redactor) (saigetypes.ToolResult, e
 		out.Parts = append(out.Parts, part)
 		return nil
 	}
-	text := func(s string) error { return add(saigetypes.Text(red.text(s)), len(s)) }
+	text := func(s string) error { return add(sdktypes.Text(red.text(s)), len(s)) }
 	media := func(data []byte, declared, name string, kind attachment.Kind) error {
 		if len(data) == 0 || len(data) > MaxResultBytes {
 			return fmt.Errorf("%w: empty or oversized media", ErrContent)
@@ -42,18 +42,18 @@ func richResult(res *mcp.CallToolResult, red redactor) (saigetypes.ToolResult, e
 		if attachment.KindOf(actual) != kind || (declared != "" && attachment.KindOf(declared) != kind) {
 			return fmt.Errorf("%w: media bytes do not match their content kind", ErrContent)
 		}
-		source := saigetypes.Bytes(saigetypes.MediaType(actual), append([]byte(nil), data...))
+		source := sdktypes.Bytes(sdktypes.MediaType(actual), append([]byte(nil), data...))
 		source.Filename = red.text(attachment.CleanName(name))
-		var part saigetypes.ToolOutputPart
+		var part sdktypes.ToolOutputPart
 		switch kind {
 		case attachment.KindImage:
-			part = saigetypes.Image(source)
+			part = sdktypes.Image(source)
 		case attachment.KindAudio:
-			part = saigetypes.Audio(source)
+			part = sdktypes.Audio(source)
 		case attachment.KindDocument:
-			part = saigetypes.Document(source)
+			part = sdktypes.Document(source)
 		default:
-			part = saigetypes.File(source)
+			part = sdktypes.File(source)
 		}
 		return add(part, len(data))
 	}
@@ -62,27 +62,27 @@ func richResult(res *mcp.CallToolResult, red redactor) (saigetypes.ToolResult, e
 		switch v := content.(type) {
 		case *mcp.TextContent:
 			if v == nil {
-				return saigetypes.ToolResult{}, ErrContent
+				return sdktypes.ToolResult{}, ErrContent
 			}
 			err = text(v.Text)
 		case *mcp.ImageContent:
 			if v == nil {
-				return saigetypes.ToolResult{}, ErrContent
+				return sdktypes.ToolResult{}, ErrContent
 			}
 			err = media(v.Data, v.MIMEType, "", attachment.KindImage)
 		case *mcp.AudioContent:
 			if v == nil {
-				return saigetypes.ToolResult{}, ErrContent
+				return sdktypes.ToolResult{}, ErrContent
 			}
 			err = media(v.Data, v.MIMEType, "", attachment.KindAudio)
 		case *mcp.ResourceLink:
 			if v == nil {
-				return saigetypes.ToolResult{}, ErrContent
+				return sdktypes.ToolResult{}, ErrContent
 			}
 			err = text(fmt.Sprintf("[resource %s]", v.URI))
 		case *mcp.EmbeddedResource:
 			if v == nil || v.Resource == nil {
-				return saigetypes.ToolResult{}, ErrContent
+				return sdktypes.ToolResult{}, ErrContent
 			}
 			r := v.Resource
 			switch {
@@ -95,35 +95,35 @@ func richResult(res *mcp.CallToolResult, red redactor) (saigetypes.ToolResult, e
 				err = text(fmt.Sprintf("[resource %s]", r.URI))
 			}
 		default:
-			return saigetypes.ToolResult{}, fmt.Errorf("%w: unsupported MCP content type %T", ErrContent, content)
+			return sdktypes.ToolResult{}, fmt.Errorf("%w: unsupported MCP content type %T", ErrContent, content)
 		}
 		if err != nil {
-			return saigetypes.ToolResult{}, err
+			return sdktypes.ToolResult{}, err
 		}
 	}
 	// Keep structured output even when the server also supplies text or media.
 	if res.StructuredContent != nil {
 		b, err := json.Marshal(res.StructuredContent)
 		if err != nil {
-			return saigetypes.ToolResult{}, fmt.Errorf("%w: structured output: %v", ErrContent, err)
+			return sdktypes.ToolResult{}, fmt.Errorf("%w: structured output: %v", ErrContent, err)
 		}
 		if err := text(string(b)); err != nil {
-			return saigetypes.ToolResult{}, err
+			return sdktypes.ToolResult{}, err
 		}
 	}
 	if len(out.Parts) == 0 {
-		out.Parts = []saigetypes.ToolOutputPart{saigetypes.Text("")}
+		out.Parts = []sdktypes.ToolOutputPart{sdktypes.Text("")}
 	}
 	return out, nil
 }
 
 // TextProjection preserves text and describes media when a caller takes text only.
-func TextProjection(result saigetypes.ToolResult) string {
+func TextProjection(result sdktypes.ToolResult) string {
 	var parts []string
 	for _, part := range result.Parts {
-		if source, ok := saigetypes.SourceOf(part); ok {
+		if source, ok := sdktypes.SourceOf(part); ok {
 			parts = append(parts, fmt.Sprintf("[%s %s, %d bytes]", part.Kind(), source.MediaType, source.Size))
-		} else if t, ok := part.(saigetypes.TextPart); ok {
+		} else if t, ok := part.(sdktypes.TextPart); ok {
 			parts = append(parts, t.Text)
 		}
 	}

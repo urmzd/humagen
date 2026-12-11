@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -80,7 +80,7 @@ func recordRun(t *testing.T, p *Platform, id, origin, thread string, actor event
 
 // heldSchedule is a schedule tool as a turn has it, behind the one wrapper.
 func heldSchedule(p *Platform, req runtime.Request, name string) native.Approving {
-	return p.operationTool(req, &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: name}}, p.toolDeclaration(name)).(native.Approving)
+	return p.operationTool(req, &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: name}}, p.toolDeclaration(name)).(native.Approving)
 }
 
 // Every schedule call is asked of the person the run acts for, who may
@@ -105,7 +105,7 @@ func TestEveryScheduleCallIsAskedOfThePerson(t *testing.T) {
 		ToolResumeSchedule: {map[string]any{"name": "plaud-new"}, "Resume the schedule plaud-new"},
 		ToolRunSchedule:    {map[string]any{"name": "plaud-new"}, "Run plaud-new once now"},
 	} {
-		got, needed := heldSchedule(p, req, name).Approval(saigetypes.ToolCallPart{Name: name, Arguments: c.args})
+		got, needed := heldSchedule(p, req, name).Approval(sdktypes.ToolCallPart{Name: name, Arguments: c.args})
 		if !needed {
 			t.Errorf("%s ran unasked where the policy allows", name)
 			continue
@@ -173,7 +173,7 @@ func TestScheduleToolsRefuseRunsThatActForNoPerson(t *testing.T) {
 			if _, _, err := p.UseTool(t.Context(), req, name, args); err == nil {
 				t.Errorf("%s used %s", why, name)
 			}
-			if _, needed := declaredApproval(req, p.toolDeclaration(name), saigetypes.ToolCallPart{Name: name, Arguments: args}); needed {
+			if _, needed := declaredApproval(req, p.toolDeclaration(name), sdktypes.ToolCallPart{Name: name, Arguments: args}); needed {
 				t.Errorf("%s was asked about %s, which it may not use", why, name)
 			}
 		}

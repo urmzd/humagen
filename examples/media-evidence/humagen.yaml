@@ -5,7 +5,7 @@
 # What the model reads is what the person attaches: at most five files and
 # 25 MiB in all a message. Gemini reads PDF pages and images (PNG, JPEG,
 # GIF, WebP) and hears MP3 and WAV. An M4A (audio/mp4) attachment does not
-# reach it as audio, because saige's model catalog lists only audio/mpeg and
+# reach it as audio, because the Humagen SDK's model catalog lists only audio/mpeg and
 # audio/wav as audio Gemini takes. The catalog also lists MP4 video for
 # Gemini; that was not exercised. Anthropic and OpenAI models hear no audio.
 #

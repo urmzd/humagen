@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/egress"
 
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
@@ -46,7 +46,7 @@ func TestARunsInstanceIsGrantedItsEgressCeiling(t *testing.T) {
 func TestTheShellSaysWhatItCanReach(t *testing.T) {
 	ws := runsettings.Layer{Ceilings: runsettings.Ceilings{Egress: []string{"api.github.com"}}}
 	req := requestWith(t, runctx.New("ada", runsettings.Resolve(ws), personctx.Context{}))
-	describe := func(p *Platform) string { return p.shellTool(req, nil).(*saigetypes.ToolFunc).Def.Description }
+	describe := func(p *Platform) string { return p.shellTool(req, nil).(*sdktypes.ToolFunc).Def.Description }
 	with := describe(&Platform{cfg: Config{Sandbox: isolation.Sandbox{Egress: true}}})
 	if !strings.Contains(with, "api.github.com") || strings.Contains(with, "no network") {
 		t.Fatalf("with a gate: %s", with)

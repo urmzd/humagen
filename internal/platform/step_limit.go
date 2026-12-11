@@ -12,7 +12,7 @@ import (
 // its time; a budget still bounds what a workspace spends across runs.
 const (
 	// DefaultMaxSteps is the limit of an agent that sets no max_steps.
-	// saige's own default of 10 stopped reviewers that read their context,
+	// The Humagen SDK's own default of 10 stopped reviewers that read their context,
 	// the checks and five files before they could answer.
 	DefaultMaxSteps = 16
 	// ReviewerMaxSteps is the limit the reviewers ship with. A review reads

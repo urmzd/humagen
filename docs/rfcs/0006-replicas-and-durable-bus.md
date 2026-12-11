@@ -1,39 +1,39 @@
 # Multiple replicas, orchestration folded in, and a durable event bus
 
-Status: partly built, in saige. Checked against `main` on 2026-11-19. The bus
+Status: partly built, in the Humagen SDK. Checked against `main` on 2026-11-19. The bus
 changes (2 to 4 and 6 to 8) have landed. The fold of orchestration into Humagen
 (changes 9 and 10) is superseded.
 
 > **Superseded in part (2026-11, corrected 2026-11-19):** orchestration was not kept
 > in Humagen. It moved, with anchor and sandbox, into one module: first
-> Saige (#181), then [github.com/urmzd/saige](https://github.com/urmzd/humagen-sdk)
-> (#324), as `saige/orchestration`, `saige/durable` and `saige/sandbox`. `go.mod` on
-> main requires saige only. Humagen does not depend on Saige and has no
+> the Humagen SDK (#181), then [github.com/urmzd/saige](https://github.com/urmzd/humagen-sdk)
+> (#324), as `humagen-sdk/orchestration`, `humagen-sdk/durable` and `humagen-sdk/sandbox`. `go.mod` on
+> main requires the Humagen SDK only. Humagen does not depend on the Humagen SDK and has no
 > `orchestration/` directory. `orchestration/pkg/durable` is now `internal/runschema` in
 > Humagen. The decisions below on the bus, consumer groups and replicas still
-> stand; the bus is `saige/orchestration/bus`, and they land in `saige/orchestration` where they
+> stand; the bus is `humagen-sdk/orchestration/bus`, and they land in `humagen-sdk/orchestration` where they
 > touch the layer. "orchestration is folded in fully" describes the plan before that
 > move. Stored names (`orchestration_*` tables, `orchestration://` URIs, `orchestration.*` event
-> kinds) are unchanged. An earlier version of this note named Saige as
+> kinds) are unchanged. An earlier version of this note named the Humagen SDK as
 > the module Humagen depends on.
 
 ## What is built
 
 Numbers are the rows of [Changes](#changes). Each was read in code, on `main`
-or in saige v0.45.1. Nothing was run for this list.
+or in SDK v0.45.1. Nothing was run for this list.
 
 | # | Change | State | Evidence |
 |---|--------|-------|----------|
 | 1 | This document; the storage section of the overview corrected | Built | `docs/architecture/overview.md` names `orchestration_events` and the tenant payload |
-| 1 | A publish and fan-out benchmark for `bus.Postgres` | Not confirmed | No benchmark found in `saige/orchestration/bus` or on main |
-| 2 | A cursor and a lock per tenant, with the `tseq` migration | Built, in saige | #162; `saige/orchestration/bus/postgres.go` (`orchestration_event_tenants`, `tseq`) |
-| 3 | Consumer groups: `orchestration_consumers`, the group API on both backends, `bustest` failover cases | Built, in saige | #162; `Consume` in `saige/orchestration/bus/memory.go` and `postgres.go`, `bustest.Groups` |
-| 4 | Egress reads through a group and commits after the sink accepts | Built, in saige | #162; `saige/orchestration/egress/egress.go`. The age skip remains for a group seen for the first time |
-| 5 | Dispatch reads through a group | Not confirmed | #162 names dispatch, but no `Consume` caller was found in `saige/orchestration` outside egress |
+| 1 | A publish and fan-out benchmark for `bus.Postgres` | Not confirmed | No benchmark found in `humagen-sdk/orchestration/bus` or on main |
+| 2 | A cursor and a lock per tenant, with the `tseq` migration | Built, in the Humagen SDK | #162; `humagen-sdk/orchestration/bus/postgres.go` (`orchestration_event_tenants`, `tseq`) |
+| 3 | Consumer groups: `orchestration_consumers`, the group API on both backends, `bustest` failover cases | Built, in the Humagen SDK | #162; `Consume` in `humagen-sdk/orchestration/bus/memory.go` and `postgres.go`, `bustest.Groups` |
+| 4 | Egress reads through a group and commits after the sink accepts | Built, in the Humagen SDK | #162; `humagen-sdk/orchestration/egress/egress.go`. The age skip remains for a group seen for the first time |
+| 5 | Dispatch reads through a group | Not confirmed | #162 names dispatch, but no `Consume` caller was found in `humagen-sdk/orchestration` outside egress |
 | 6 | The observer reads through a group and folds idempotently by `(run, seq)` | Built | #162, #215; `ObserverGroup` in `internal/platform/platform.go`, `internal/platform/redelivery_test.go` |
-| 7 | `PublishTx` | Built | #215; `saige/orchestration/bus/bus.go`, used in `internal/runschema/outbox.go` |
+| 7 | `PublishTx` | Built | #215; `humagen-sdk/orchestration/bus/bus.go`, used in `internal/runschema/outbox.go` |
 | 8 | Refuse more than one replica on `bus.Memory` | Built | #326; `internal/app/config.go` (`checkReplicas`), `deploy/helm/check.sh` |
-| 9, 10 | orchestration folded into Humagen | Superseded | No `orchestration/` directory on main; the layer is `saige/orchestration` |
+| 9, 10 | orchestration folded into Humagen | Superseded | No `orchestration/` directory on main; the layer is `humagen-sdk/orchestration` |
 | 11 | The final `urmzd/orchestration` release, v0.27.0 | Not built | The latest release is v0.26.2, and the repository is archived |
 
 ## Goal

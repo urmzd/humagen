@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/wire"
@@ -79,9 +79,9 @@ func sent(t *testing.T, call agenttest.ScriptedCall) string {
 // sibling's or a child's. The sources are pinned into the run's tag when it
 // is accepted, nearest first, and whatever a caller put there is replaced.
 func TestARunIsGroundedInTheKnowledgeOfItsProjectAndThoseAboveIt(t *testing.T) {
-	model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("1"), say("2"), say("3"), say("4"), say("5"), say("6")}}
+	model := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("1"), say("2"), say("3"), say("4"), say("5"), say("6")}}
 	p := startWith(t, platform.Config{Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{
-		"scripted": func(native.Spec) (saigetypes.Provider, error) { return model, nil },
+		"scripted": func(native.Spec) (sdktypes.Provider, error) { return model, nil },
 	}}})
 	ctx := t.Context()
 	if _, err := p.Agents.Create(ctx, tenant, wire.AgentSpec{Name: "support", Provider: "scripted", Model: "m", SystemPrompt: "Answer.",
@@ -158,10 +158,10 @@ func TestARunIsGroundedInTheKnowledgeOfItsProjectAndThoseAboveIt(t *testing.T) {
 // when the conversation's first run was accepted, whatever its project names
 // by the time of the call.
 func TestACalledRunIsGivenItsRootsKnowledge(t *testing.T) {
-	model := &heldFirst{held: &holding{called: make(chan struct{})}, rest: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("done")}}}
+	model := &heldFirst{held: &holding{called: make(chan struct{})}, rest: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("done")}}}
 	held := model.held
 	p := startWith(t, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 2}, AgentOptions: []native.Option{
-		native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return model, nil }),
+		native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return model, nil }),
 	}})
 	ctx := t.Context()
 	if _, err := p.CreateProject(ctx, tenant, projects.Writer{By: "ada"}, platform.ProjectInput{Name: "Field"}); err != nil {
@@ -200,7 +200,7 @@ type heldFirst struct {
 	calls atomic.Int32
 }
 
-func (h *heldFirst) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (h *heldFirst) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	if h.calls.Add(1) == 1 {
 		return h.held.Stream(ctx, req)
 	}
@@ -214,8 +214,8 @@ func (h *heldFirst) Stream(ctx context.Context, req saigetypes.Request) (<-chan 
 func TestARunKeepsItsKnowledgeAcrossAnEditAndARestart(t *testing.T) {
 	eachBackend(t, func(t *testing.T, first platform.Backends, again func() platform.Backends) {
 		ctx := t.Context()
-		model := func(m saigetypes.Provider) []native.Option {
-			return []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return m, nil })}
+		model := func(m sdktypes.Provider) []native.Option {
+			return []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return m, nil })}
 		}
 		held := &holding{called: make(chan struct{})}
 		p, stop := runningWith(t, platform.Config{Backends: first, AgentOptions: model(held)})
@@ -242,7 +242,7 @@ func TestARunKeepsItsKnowledgeAcrossAnEditAndARestart(t *testing.T) {
 		name(t, p, "Field", "new-playbook")
 		stop()
 
-		answer := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("Dana."), say("Eve.")}}
+		answer := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("Dana."), say("Eve.")}}
 		q, _ := runningWith(t, platform.Config{Backends: again(), AgentOptions: model(answer)})
 		resumed := await(t, q, r.ID, runs.Completed)
 		if got := wire.Meta(resumed.Tag())[runs.MetaSources]; got != "old-playbook" {

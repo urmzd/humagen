@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
@@ -353,18 +353,18 @@ func judgeSkillTest(run runs.Run, events []event.Envelope) (result library.TestR
 
 // skillTestDualClose identifies a status twin in the reserved slot just
 // before the next attempt band. The gap between the last regular event and
-// this slot is put there by Saige, so the twin cannot mark a gap in delivery.
+// this slot is put there by the Humagen SDK, so the twin cannot mark a gap in delivery.
 func skillTestDualClose(e event.Envelope) bool {
 	if e.Seq%runtime.DefaultStride != runtime.DefaultStride-1 {
 		return false
 	}
 	m, ok := e.Data.(event.Message)
-	if !ok || len(m.Parent) > 0 || m.Role != string(saigetypes.RoleSystem) {
+	if !ok || len(m.Parent) > 0 || m.Role != string(sdktypes.RoleSystem) {
 		return false
 	}
 	phase, _ := m.Status()
-	switch saigetypes.RunPhase(phase) {
-	case saigetypes.RunParked, saigetypes.RunCompleted, saigetypes.RunFailed, saigetypes.RunStopped:
+	switch sdktypes.RunPhase(phase) {
+	case sdktypes.RunParked, sdktypes.RunCompleted, sdktypes.RunFailed, sdktypes.RunStopped:
 		return true
 	default:
 		return false

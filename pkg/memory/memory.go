@@ -11,11 +11,11 @@
 //
 // What the memory agent writes is a proposal. It is held as pending, it is not
 // sent to the agent, and it becomes a memory only when a person approves it.
-// That is saige's own default for memory writes: its Policy asks a human before
+// That is the Humagen SDK's own default for memory writes: its Policy asks a human before
 // every write unless AutoApprove is set, and a workspace can choose the same.
 //
-// What may be stored at all is also saige's rule. Every note passes through
-// saige's memory Policy, which refuses text that carries personal data.
+// What may be stored at all is also the Humagen SDK's rule. Every note passes through
+// the Humagen SDK's memory Policy, which refuses text that carries personal data.
 //
 // The store reads and writes per request (pkg/state, per request): an owner's
 // notes are read from its tree in pkg/drive on every call, through the
@@ -35,7 +35,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	saigememory "github.com/urmzd/humagen-sdk/agent/memory"
+	sdkmemory "github.com/urmzd/humagen-sdk/agent/memory"
 
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/drive"
@@ -408,10 +408,10 @@ func clean(text string) (string, error) {
 	case utf8.RuneCountInString(text) > MaxChars:
 		return "", fmt.Errorf("%w: a note is at most %d characters", ErrInvalid, MaxChars)
 	}
-	// saige's memory policy decides what may be stored. With no redactor
+	// The Humagen SDK's memory policy decides what may be stored. With no redactor
 	// configured it refuses text its detector finds personal data in.
-	if _, err := (saigememory.Policy{}).CheckContent(context.Background(), saigememory.Scope{}, text); err != nil {
-		if errors.Is(err, saigememory.ErrSensitive) {
+	if _, err := (sdkmemory.Policy{}).CheckContent(context.Background(), sdkmemory.Scope{}, text); err != nil {
+		if errors.Is(err, sdkmemory.ErrSensitive) {
 			return "", fmt.Errorf("%w: %v", ErrSensitive, err)
 		}
 		return "", err

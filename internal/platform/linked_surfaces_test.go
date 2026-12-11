@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
@@ -134,11 +134,11 @@ func TestAnUnlinkedGitHubAskerIsToldHowToLinkOnce(t *testing.T) {
 	cfg := f.config()
 	cfg.Policy = operators(t, "ana", "mona")
 	linkingConfigured(&cfg)
-	var says [][]saigetypes.Delta
+	var says [][]sdktypes.Delta
 	for range 4 {
 		says = append(says, say("Looked."))
 	}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"reviewer": says}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"reviewer": says}}, cfg)
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "reviewer", GitHub: &clients.GitHubOptions{Login: "humagen[bot]", People: map[string]string{"mapped": "mona"}}},
 		Token:  clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},
@@ -214,7 +214,7 @@ func TestAnUnlinkedSlackSenderIsToldHowToLinkOncePerConversation(t *testing.T) {
 	cfg.SlackAPI = func(string) slack.API { return fake }
 	cfg.Policy = operators(t, "ana")
 	linkingConfigured(&cfg)
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"docs": {say("Docs here.")}}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"docs": {say("Docs here.")}}}, cfg)
 	create(t, p, tenant, mapsNobody(slackClient("docs-app", "A0DOCS", team, "docs")))
 	ingress := p.IngressHandler()
 	post := func(id, inner string) {

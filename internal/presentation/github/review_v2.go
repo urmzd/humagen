@@ -285,7 +285,7 @@ const transportMarkOpen = "<!-- humagen-review"
 // postedTail is what follows the host's mark in a review the transport's
 // review sink posted: the session footer, when there is one, then the two
 // markers the sink adds (its run marker and its payload digest), exactly
-// as it writes them, or as saige's SubmitReview writes them for a review a
+// as it writes them, or as the Humagen SDK's SubmitReview writes them for a review a
 // run submitted (submit_review).
 var postedTail = regexp.MustCompile("^(" + regexp.QuoteMeta(sessionFooterOpen) + "[^\n]*" + regexp.QuoteMeta(sessionFooterClose) + ")?" +
 	"\n\n<!-- humagen-review:[0-9a-f]{64} -->\n\n<!-- humagen-review-(payload|submitted):[0-9a-f]{64} -->$")
@@ -368,7 +368,7 @@ type ReviewFacts struct {
 }
 
 // checksPassed reports whether the host read the commit's checks and
-// saige's ChecksAllow accepts them for the app named by App and AppID: the
+// the Humagen SDK's ChecksAllow accepts them for the app named by App and AppID: the
 // app's own checks left out, whatever their run or name, at least one other
 // that concluded success, and none pending or failed.
 func (f ReviewFacts) checksPassed() bool {

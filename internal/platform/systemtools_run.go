@@ -6,7 +6,7 @@ import (
 	"slices"
 	"sync"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -90,17 +90,17 @@ func upstreamTools() []SystemTool {
 func (p *Platform) registerRunTools() error {
 	// of builds a tool from the turn's request, and acting from the
 	// request and the way to report on the run's stream.
-	of := func(build func(runtime.Request) saigetypes.Tool) func(*ToolTurn) (saigetypes.Tool, error) {
-		return func(t *ToolTurn) (saigetypes.Tool, error) { return build(t.Request), nil }
+	of := func(build func(runtime.Request) sdktypes.Tool) func(*ToolTurn) (sdktypes.Tool, error) {
+		return func(t *ToolTurn) (sdktypes.Tool, error) { return build(t.Request), nil }
 	}
-	acting := func(build func(runtime.Request, func(event.Action) error) saigetypes.Tool) func(*ToolTurn) (saigetypes.Tool, error) {
-		return func(t *ToolTurn) (saigetypes.Tool, error) { return build(t.Request, t.Action), nil }
+	acting := func(build func(runtime.Request, func(event.Action) error) sdktypes.Tool) func(*ToolTurn) (sdktypes.Tool, error) {
+		return func(t *ToolTurn) (sdktypes.Tool, error) { return build(t.Request, t.Action), nil }
 	}
-	file := func(name string) func(*ToolTurn) (saigetypes.Tool, error) {
-		return func(t *ToolTurn) (saigetypes.Tool, error) { return p.fileTool(name, t.Request, t.Action), nil }
+	file := func(name string) func(*ToolTurn) (sdktypes.Tool, error) {
+		return func(t *ToolTurn) (sdktypes.Tool, error) { return p.fileTool(name, t.Request, t.Action), nil }
 	}
-	builtin := func(name string) func(*ToolTurn) (saigetypes.Tool, error) {
-		return func(t *ToolTurn) (saigetypes.Tool, error) { return p.builtinTool(name, t.Request), nil }
+	builtin := func(name string) func(*ToolTurn) (sdktypes.Tool, error) {
+		return func(t *ToolTurn) (sdktypes.Tool, error) { return p.builtinTool(name, t.Request), nil }
 	}
 	const (
 		read    = operations.ReadContext
@@ -160,16 +160,16 @@ func (p *Platform) registerRunTools() error {
 		reads(SystemTool{Name: ToolListAgents, Key: runToolKey(ToolListAgents), Category: read, Run: builtin(ToolListAgents)}),
 		reads(SystemTool{Name: ToolReadAgent, Category: read, Run: builtin(ToolReadAgent)}),
 		{Name: ToolSaveAgent, Category: write, Run: builtin(ToolSaveAgent)},
-		{Name: ToolPauseAgent, Category: other, Approval: builderApproval(), Run: of(func(r runtime.Request) saigetypes.Tool { return p.builderLifecycleTool(r, false) })},
-		{Name: ToolRetireAgent, Category: other, Approval: builderApproval(), Run: of(func(r runtime.Request) saigetypes.Tool { return p.builderLifecycleTool(r, true) })},
+		{Name: ToolPauseAgent, Category: other, Approval: builderApproval(), Run: of(func(r runtime.Request) sdktypes.Tool { return p.builderLifecycleTool(r, false) })},
+		{Name: ToolRetireAgent, Category: other, Approval: builderApproval(), Run: of(func(r runtime.Request) sdktypes.Tool { return p.builderLifecycleTool(r, true) })},
 		{Name: ToolWriteEval, Category: other, Approval: builderApproval(), Run: of(p.builderWriteEvalTool)},
 		{Name: ToolRunEval, Key: runToolKey(ToolRunEval), Category: other, Run: of(p.builderRunEvalTool)},
 		reads(SystemTool{Name: ToolReadEvals, Category: other, Run: of(p.builderReadEvalsTool)}),
 		{Name: ToolPreviewChange, Category: other, Run: of(p.builderPreviewChangeTool)},
 		{Name: ToolApplyChange, Category: other, Approval: withPrompt(builderApproval(), p.applyChangePrompt), Run: of(p.builderApplyChangeTool)},
 		{Name: ToolRecordEval, Category: other, Approval: builderApproval(), Run: of(p.builderRecordEvalTool)},
-		reads(SystemTool{Name: ToolConnections, Category: other, Offered: p.connectionsOffered, Run: of(func(r runtime.Request) saigetypes.Tool { return p.builderConnectionsTool(r, false) })}),
-		{Name: ToolConnect, Category: other, Offered: p.connectionsOffered, Run: of(func(r runtime.Request) saigetypes.Tool { return p.builderConnectionsTool(r, true) })},
+		reads(SystemTool{Name: ToolConnections, Category: other, Offered: p.connectionsOffered, Run: of(func(r runtime.Request) sdktypes.Tool { return p.builderConnectionsTool(r, false) })}),
+		{Name: ToolConnect, Category: other, Offered: p.connectionsOffered, Run: of(func(r runtime.Request) sdktypes.Tool { return p.builderConnectionsTool(r, true) })},
 		{Name: ToolWorkspacePrompt, Category: other, Approval: sharedPromptApproval(workspacePromptPrompt), Run: of(p.builderWorkspacePromptTool)},
 		{Name: ToolPreviewWorkspacePrompt, Category: other, Run: of(p.builderPreviewWorkspacePromptTool)},
 		{Name: ToolApplyWorkspacePrompt, Category: other, Approval: sharedPromptApproval(p.applyWorkspacePromptPrompt), Run: of(p.builderApplyWorkspacePromptTool)},
@@ -193,8 +193,8 @@ func (p *Platform) registerRunTools() error {
 		// that person whatever the policy allows.
 		{Name: ToolCreateSchedule, Key: runToolKey(ToolCreateSchedule), Category: other, Approval: p.scheduleApproval(p.createSchedulePrompt), Run: of(p.createScheduleTool)},
 		{Name: ToolUpdateSchedule, Key: runToolKey(ToolUpdateSchedule), Category: other, Idempotent: true, Approval: p.scheduleApproval(p.updateSchedulePrompt), Run: of(p.updateScheduleTool)},
-		{Name: ToolPauseSchedule, Key: runToolKey(ToolPauseSchedule), Category: other, Approval: p.scheduleApproval(pauseSchedulePrompt), Run: of(func(r runtime.Request) saigetypes.Tool { return p.pauseScheduleTool(r, true) })},
-		{Name: ToolResumeSchedule, Key: runToolKey(ToolResumeSchedule), Category: other, Approval: p.scheduleApproval(resumeSchedulePrompt), Run: of(func(r runtime.Request) saigetypes.Tool { return p.pauseScheduleTool(r, false) })},
+		{Name: ToolPauseSchedule, Key: runToolKey(ToolPauseSchedule), Category: other, Approval: p.scheduleApproval(pauseSchedulePrompt), Run: of(func(r runtime.Request) sdktypes.Tool { return p.pauseScheduleTool(r, true) })},
+		{Name: ToolResumeSchedule, Key: runToolKey(ToolResumeSchedule), Category: other, Approval: p.scheduleApproval(resumeSchedulePrompt), Run: of(func(r runtime.Request) sdktypes.Tool { return p.pauseScheduleTool(r, false) })},
 		{Name: ToolRunSchedule, Key: runToolKey(ToolRunSchedule), Category: other, Approval: p.scheduleApproval(runSchedulePrompt), Run: of(p.runScheduleTool)},
 
 		// Knowledge. The ones that use the reader's own access act for
@@ -210,7 +210,7 @@ func (p *Platform) registerRunTools() error {
 	// defines each, and the turn has it when its client allows it.
 	for _, action := range connectorActions() {
 		name := action.Name
-		action.Run = func(t *ToolTurn) (saigetypes.Tool, error) { return t.connector(name) }
+		action.Run = func(t *ToolTurn) (sdktypes.Tool, error) { return t.connector(name) }
 		tools = append(tools, action)
 	}
 	tools = append(tools, upstreamTools()...)
@@ -230,7 +230,7 @@ func withPrompt(a ToolApproval, prompt func(ApprovalCall) string) ToolApproval {
 }
 
 // connector is the turn's connector action named name.
-func (t *ToolTurn) connector(name string) (saigetypes.Tool, error) {
+func (t *ToolTurn) connector(name string) (sdktypes.Tool, error) {
 	if t.connectors == nil {
 		return nil, fmt.Errorf("%w: %q", native.ErrNoSuchTool, name)
 	}
@@ -251,8 +251,8 @@ func (p *Platform) registryTools() runtime.Catalog {
 		}
 		turn := &ToolTurn{Request: req, Action: action, connectors: connectors}
 		var mu sync.Mutex
-		built := map[string]saigetypes.Tool{}
-		return native.ToolsFunc(func(name string) (saigetypes.Tool, error) {
+		built := map[string]sdktypes.Tool{}
+		return native.ToolsFunc(func(name string) (sdktypes.Tool, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			if t, ok := built[name]; ok {

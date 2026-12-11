@@ -465,7 +465,7 @@ Partial runs cannot imply absence or publish an incomplete latest corpus.
 Changed/deleted files invalidate their current chunks, vectors and graph facts;
 ACL or membership revocation invalidates reader/result caches independently of
 content. Cached passages still require current upstream reader authorization.
-Keep the existing Source API compatible and compose Saige synchronization and
+Keep the existing Source API compatible and compose SDK synchronization and
 retrieval rather than introduce a parallel pipeline. The concrete records,
 cache keys and publication rules are in the
 [corpus design](../rfcs/0003-conversation-first-delivery.md#proposed-corpus-model).

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -20,12 +20,12 @@ import (
 )
 
 func TestAnAgentsSourcesGroundItsTurnsInItsOwnTenant(t *testing.T) {
-	model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+	model := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 		agenttest.TextResponse("Refunds take five days [1]."),
 		agenttest.TextResponse("I do not know."),
 	}}
 	p := startWith(t, platform.Config{Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{
-		"scripted": func(native.Spec) (saigetypes.Provider, error) { return model, nil },
+		"scripted": func(native.Spec) (sdktypes.Provider, error) { return model, nil },
 	}}})
 	ctx := t.Context()
 	now := time.Now()
@@ -75,8 +75,8 @@ func TestAnAgentsSourcesGroundItsTurnsInItsOwnTenant(t *testing.T) {
 }
 
 func TestScopedSourcesGroundRealTurnsWithoutPersistingInternalHandles(t *testing.T) {
-	model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse("Use the release runbook [1].")}}
-	p := startWith(t, platform.Config{Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{"scripted": func(native.Spec) (saigetypes.Provider, error) { return model, nil }}}})
+	model := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Use the release runbook [1].")}}
+	p := startWith(t, platform.Config{Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{"scripted": func(native.Spec) (sdktypes.Provider, error) { return model, nil }}}})
 	ctx := t.Context()
 	at := time.Now()
 	if _, err := p.CreateProject(ctx, tenant, projects.Writer{By: "owner", Govern: true}, platform.ProjectInput{Name: "Secret", Members: []projects.Entry{{Who: "owner", Role: projects.Owner}}}); err != nil {

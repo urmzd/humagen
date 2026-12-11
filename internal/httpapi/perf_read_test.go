@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -922,8 +922,8 @@ func TestAPageOfSessionsReadsWhomItWaitsOnInOneStatementWhateverTheInboxHolds(t 
 	const others, mine = 600, 250
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		reader := auth.Principal{Subject: "ana", Tenant: "acme", Kind: auth.User, Name: "Ana", Roles: []auth.Role{auth.Operator}}
-		asks := []native.Option{native.WithProvider(native.ProviderOpenAI, func(native.Spec) (saigetypes.Provider, error) {
-			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		asks := []native.Option{native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
+			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				agenttest.ToolCallResponse("call-ask", "ask_person", map[string]any{"question": "Which region?"}),
 				agenttest.TextResponse("Done."),
 			}}, nil

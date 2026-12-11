@@ -5,7 +5,7 @@
 A Go module that composes the Humagen SDK into one agent platform and its
 web and Slack presentation in one repository. The SDK
 (`github.com/urmzd/humagen-sdk`) supplies `agent`, `orchestration`,
-`durable` and `sandbox`. See [docs/architecture/overview.md](docs/architecture/overview.md). Current console design requirements
+`durable` and `sandbox`. See [docs/architecture/overview.md](docs/architecture/overview.md). Each term (session, thread, run, child session, handoff, question, task, memory scope, workspace) has one meaning, in [docs/architecture/vocabulary.md](docs/architecture/vocabulary.md): use it in code, copy and docs. Current console design requirements
 and their acceptance criteria are tracked in [docs/reference/design-requirements.md](docs/reference/design-requirements.md). Read it
 before changing presentation or integrations, and update its requirement status
 and evidence when implementing a requirement.
@@ -69,6 +69,7 @@ and evidence when implementing a requirement.
 - `internal/platform`: the composition root. `pkg/leader`: the one process per database that runs the singleton loops (`internal/platform/process_role.go`: process roles and leadership). `internal/httpapi`: routes, sessions, event stream.
 - `pkg/spec`: the configuration language, System and Platform documents (docs/reference/spec.md). `internal/app`: the command tree (`start`, `serve`, `worker`, `deploy`, `setup`, `install`, `config`, `slack manifest`, `authz`) and the composition root, which turns a spec and flags into a running platform. The module root package `humagen` (`humagen.go`): its public face, `humagen.Main` and the options a downstream program passes instead of forking. `cmd/humagenctl`: `humagen.Main` with no options. `pkg/credref`: credential references (`env:`, `keychain:`, `op://`), read when used and never stored. `pkg/credentials`: the credential each person gives for a person-scoped tool provider: a reference, or a value kept in the secrets store client secrets are kept in.
 - `cmd/humagenctl`: the binary. `apps/console`: the console, built on the shared UI packages. `apps/slack`: the Slack app, a client of the API.
+- `pkg/client`: the Go client of the server's API, which the humagen CLI (`urmzd/humagen-cli`) builds on. It imports the standard library, flock and SDK packages, never anything under `internal/`. Its types mirror the API's JSON; `internal/httpapi/client_contract_test.go` fails when they drift.
 - `packages/adapter`: the one adapter between the platform's wire shapes and the shared UI model. The console and the Slack app both use it; nothing surface-specific goes in it.
 - `api/openapi.yaml`: the API contract, checked by `internal/httpapi/openapi_test.go`. `packages/client`: the TypeScript client generated from it by oag.
 

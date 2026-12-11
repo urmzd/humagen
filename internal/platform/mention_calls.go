@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn"
@@ -133,7 +133,7 @@ func (p *Platform) callMentioned(ctx context.Context, req runtime.Request, answe
 			c.err = errors.New(why)
 			continue
 		}
-		ask, held := gate.Approval(saigetypes.ToolCallPart{ID: c.id, Name: ToolAgent, Arguments: map[string]any{"agent": c.agent, "title": mentionTitle(run.Text), "brief": run.Text}})
+		ask, held := gate.Approval(sdktypes.ToolCallPart{ID: c.id, Name: ToolAgent, Arguments: map[string]any{"agent": c.agent, "title": mentionTitle(run.Text), "brief": run.Text}})
 		if !held {
 			continue
 		}
@@ -256,7 +256,7 @@ func (p *Platform) mentionApproval(req runtime.Request, caller string, c mention
 		Prompt: ask.Prompt, AskedOf: ask.AskedOf, Approvers: approvers, SelfApproval: ask.SelfApproval && len(approvers) > 0,
 		Tool: &event.QuestionTool{Name: ToolAgent, CallID: c.id, Arguments: c.args},
 	}
-	q.ID = saigetypes.InterruptID(req.RunID, nil, q.Kind, c.id)
+	q.ID = sdktypes.InterruptID(req.RunID, nil, q.Kind, c.id)
 	q.Default = &event.Answer{QuestionID: q.ID, Decision: event.DecisionDeny, Expired: true, Note: "nobody answered before the question expired"}
 	return q
 }

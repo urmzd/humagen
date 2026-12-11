@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -16,7 +16,7 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
-func requestedAtmsgs(t *testing.T, msgs []saigetypes.Message) []string {
+func requestedAtmsgs(t *testing.T, msgs []sdktypes.Message) []string {
 	out := []string{}
 	for _, m := range msgs {
 		raw, _ := json.Marshal(m)
@@ -29,7 +29,7 @@ func requestedAtmsgs(t *testing.T, msgs []saigetypes.Message) []string {
 // breakpoint sits on its trailing user message) must be a prefix of run 2's,
 // so run 2 reads the history from the cache.
 func TestALaterTurnReadsTheSessionFromTheCacheAndIsToldWhenItWasAsked(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{"host": {say("One."), say("Two.")}}, continues: true}
+	c := &cast{says: map[string][][]sdktypes.Delta{"host": {say("One."), say("Two.")}}, continues: true}
 	p := stage(t, c, platform.Config{})
 	t.Cleanup(func() { _ = p.Close() })
 	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}})
@@ -60,7 +60,7 @@ func TestALaterTurnReadsTheSessionFromTheCacheAndIsToldWhenItWasAsked(t *testing
 
 // A delegated child of an eval run.
 func TestAnEvalRunAndTheRunsItCallsAreToldNoTime(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead":   {tagging("helper", "look it up"), say("Done.")},
 		"helper": {say("Found.")},
 	}, spawn: map[string][]string{"lead": {"helper"}}}
@@ -82,7 +82,7 @@ func TestAnEvalRunAndTheRunsItCallsAreToldNoTime(t *testing.T) {
 }
 
 func requestedAtchild(t *testing.T, own bool, vis threads.Visibility) (lead, helper string) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead":   {tagging("helper", "look it up"), say("Done.")},
 		"helper": {say("Found.")},
 	}, spawn: map[string][]string{"lead": {"helper"}}}

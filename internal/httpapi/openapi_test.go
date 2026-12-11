@@ -31,9 +31,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/connectors/cron"
-	saigegithub "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
+	sdkgithub "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	orchsession "github.com/urmzd/humagen-sdk/orchestration/session"
@@ -1061,11 +1061,11 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	}))
 	t.Cleanup(slackWeb.Close)
 	f := newFixtureWith(t, platform.Config{SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
-		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (saigetypes.Provider, error) {
-			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
+		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
+			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
 		}),
-		native.WithProvider(native.ProviderAnthropic, func(native.Spec) (saigetypes.Provider, error) {
-			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		native.WithProvider(native.ProviderAnthropic, func(native.Spec) (sdktypes.Provider, error) {
+			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				agenttest.ToolCallResponse("call-ask", "ask_person", map[string]any{"question": "Which colour?", "options": []any{"red", "blue"}}),
 				agenttest.TextResponse("Red."),
 			}}, nil
@@ -2295,8 +2295,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "POST", repoImportRoute, repoImportPath, `{}`, http.StatusBadRequest)
 	c.call(acme, "POST", repoImportRoute, repoImportPath, importBody(defaultHead, "sha256:"+strings.Repeat("a", 64)), http.StatusServiceUnavailable)
 	ref := github.Ref{Owner: "acme", Repo: "site"}
-	sourceFake.SeedDefaultBranch(ref, saigegithub.RepositoryBase{Name: "trunk", SHA: defaultHead})
-	if err := sourceFake.SeedTree(ref, defaultHead, saigegithub.FakeTree{Files: map[string]string{
+	sourceFake.SeedDefaultBranch(ref, sdkgithub.RepositoryBase{Name: "trunk", SHA: defaultHead})
+	if err := sourceFake.SeedTree(ref, defaultHead, sdkgithub.FakeTree{Files: map[string]string{
 		"AGENTS.md":             guidanceText,
 		".claude/settings.json": "{}",
 		repoSkillPath:           repoSkillFile,

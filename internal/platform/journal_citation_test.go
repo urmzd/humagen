@@ -3,7 +3,7 @@ package platform
 import (
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen/internal/wire"
@@ -28,11 +28,11 @@ func TestTypedRetrievalCitationRequiresTheExactStoredEvidence(t *testing.T) {
 	if err != nil || len(proofs) != 1 {
 		t.Fatalf("could not record evidence: %+v, %v", proofs, err)
 	}
-	cite := saigetypes.CitationDelta{
-		Citation:  saigetypes.Citation{Ordinal: 1, Kind: saigetypes.CitationRetrieval, URI: proof.URI, Title: proof.Title, Quote: proof.Text},
-		Retrieval: &saigetypes.RetrievalSource{Label: proofs[0].Label, DocumentID: proof.DocumentID, SectionIndex: proof.Index},
+	cite := sdktypes.CitationDelta{
+		Citation:  sdktypes.Citation{Ordinal: 1, Kind: sdktypes.CitationRetrieval, URI: proof.URI, Title: proof.Title, Quote: proof.Text},
+		Retrieval: &sdktypes.RetrievalSource{Label: proofs[0].Label, DocumentID: proof.DocumentID, SectionIndex: proof.Index},
 	}
-	deliver := func(d saigetypes.Delta) event.Envelope {
+	deliver := func(d sdktypes.Delta) event.Envelope {
 		t.Helper()
 		record, err := journal.EncodeDelta(d)
 		if err != nil {
@@ -47,7 +47,7 @@ func TestTypedRetrievalCitationRequiresTheExactStoredEvidence(t *testing.T) {
 	falseSection.Retrieval = new(*cite.Retrieval)
 	falseSection.Retrieval.SectionIndex++
 	noSource.Retrieval = nil
-	for _, d := range []saigetypes.Delta{falseQuote, falseSection, noSource, saigetypes.ToolExecDelta{ToolCallID: "child", Inner: cite}} {
+	for _, d := range []sdktypes.Delta{falseQuote, falseSection, noSource, sdktypes.ToolExecDelta{ToolCallID: "child", Inner: cite}} {
 		deliver(d)
 	}
 	if got, err := p.Runs.Get("tenant", "run1"); err != nil || len(got.Citations) != 0 {

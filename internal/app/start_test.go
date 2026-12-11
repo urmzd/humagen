@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -518,7 +518,7 @@ spec:
 	var gotBlock string
 	o := Options{Kinds: map[string]map[string]Factory{spec.SlotModels: {"house-model": func(_ context.Context, b json.RawMessage) (any, error) {
 		gotBlock = string(b)
-		return native.ProviderFunc(func(native.Spec) (saigetypes.Provider, error) { return nil, nil }), nil
+		return native.ProviderFunc(func(native.Spec) (sdktypes.Provider, error) { return nil, nil }), nil
 	}}}}
 	// The file says 127.0.0.1:1; the flag wins.
 	addr := serveFor(t, o, "-f", path, "-addr", "127.0.0.1:0")

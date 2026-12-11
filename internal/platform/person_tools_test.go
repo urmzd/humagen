@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -84,13 +84,13 @@ func TestPersonalToolListChangeAndWriteApproval(t *testing.T) {
 	read.Class = toolprovider.ClassRead
 	write := read
 	write.Class = toolprovider.ClassWrite
-	tool := &personServerTool{Tool: &fixturePersonTool{capability: saigetypes.ToolCapabilityWrite}, person: "ana"}
-	approval, needed := declaredApproval(runtime.Request{}, tool.declaration(), saigetypes.ToolCallPart{})
+	tool := &personServerTool{Tool: &fixturePersonTool{capability: sdktypes.ToolCapabilityWrite}, person: "ana"}
+	approval, needed := declaredApproval(runtime.Request{}, tool.declaration(), sdktypes.ToolCallPart{})
 	if !needed || len(approval.Approvers) != 1 || approval.Approvers[0] != "ana" || !approval.SelfApproval || approval.ExpiresIn != 24*time.Hour || !tool.declaration().ActsForPerson {
 		t.Fatalf("write approval: %+v %v", approval, needed)
 	}
-	tool.Tool = &fixturePersonTool{capability: saigetypes.ToolCapabilityRead}
-	if _, needed := declaredApproval(runtime.Request{}, tool.declaration(), saigetypes.ToolCallPart{}); needed || !tool.declaration().ActsForPerson {
+	tool.Tool = &fixturePersonTool{capability: sdktypes.ToolCapabilityRead}
+	if _, needed := declaredApproval(runtime.Request{}, tool.declaration(), sdktypes.ToolCallPart{}); needed || !tool.declaration().ActsForPerson {
 		t.Fatal("read hint requested write approval")
 	}
 	if samePersonTools([]toolprovider.Tool{read}, []toolprovider.Tool{write}) {
@@ -98,10 +98,10 @@ func TestPersonalToolListChangeAndWriteApproval(t *testing.T) {
 	}
 }
 
-type fixturePersonTool struct{ capability saigetypes.ToolCapability }
+type fixturePersonTool struct{ capability sdktypes.ToolCapability }
 
-func (t *fixturePersonTool) Definition() saigetypes.ToolDef {
-	return saigetypes.ToolDef{Name: "lookup", Capability: t.capability}
+func (t *fixturePersonTool) Definition() sdktypes.ToolDef {
+	return sdktypes.ToolDef{Name: "lookup", Capability: t.capability}
 }
 func (t *fixturePersonTool) Execute(context.Context, map[string]any) (string, error) { return "", nil }
 
@@ -172,7 +172,7 @@ func TestPersonalToolsTrustedWorkerSnapshotsAndRevocation(t *testing.T) {
 	if err != nil || !strings.Contains(text, "a note") {
 		t.Fatalf("execute: %q %v", text, err)
 	}
-	rich, ok := group.Tools[0].(saigetypes.RichTool)
+	rich, ok := group.Tools[0].(sdktypes.RichTool)
 	if !ok {
 		t.Fatal("personal connection stripped the rich-tool interface")
 	}
@@ -183,7 +183,7 @@ func TestPersonalToolsTrustedWorkerSnapshotsAndRevocation(t *testing.T) {
 	if len(result.Parts) != 2 {
 		t.Fatalf("personal rich result parts=%d", len(result.Parts))
 	}
-	src, ok := saigetypes.SourceOf(result.Parts[1])
+	src, ok := sdktypes.SourceOf(result.Parts[1])
 	if !ok || !bytes.Equal(src.Inline, pixels.Bytes()) {
 		t.Fatal("personal connection lost screenshot bytes")
 	}
@@ -286,7 +286,7 @@ func TestPersonalToolsKeepSchemasThatTheRunDoesNotPin(t *testing.T) {
 		t.Fatalf("partial plugin availability: %d tools, %v", len(group.Tools), err)
 	}
 	info := group.Tools[1]
-	wrapped, err := p.wrapOperationGroup(req, personToolsGrant, []saigetypes.Tool{info})
+	wrapped, err := p.wrapOperationGroup(req, personToolsGrant, []sdktypes.Tool{info})
 	if err != nil || len(wrapped.Tools) != 1 {
 		t.Fatal(err)
 	}
@@ -414,7 +414,7 @@ func TestAnOwnServerRefusalIsNotExplainedAsGoogle(t *testing.T) {
 	if !errors.Is(err, mcptools.ErrToolFailed) || !strings.Contains(err.Error(), googleRefusal) || strings.Contains(err.Error(), "administrator") {
 		t.Fatalf("execute: %v, want the server's refusal as it is", err)
 	}
-	rich := group.Tools[0].(saigetypes.RichTool)
+	rich := group.Tools[0].(sdktypes.RichTool)
 	if _, err := rich.ExecuteRich(ctx, nil); err == nil || strings.Contains(err.Error(), "administrator") {
 		t.Fatalf("rich execute: %v", err)
 	}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/sandbox/controlplane"
 	"github.com/urmzd/humagen-sdk/sandbox/metrics"
 	"github.com/urmzd/humagen-sdk/sandbox/node/inproc"
@@ -41,7 +41,7 @@ func issuesServer(ran map[string]*atomic.Int32) *mcp.Server {
 // groupsSandbox builds a sandbox whose tenant acme has an "issues" MCP
 // provider with search accepted as read and close_issue as write, supplied
 // to turns through WithToolGroupSource.
-func groupsSandbox(t *testing.T, script map[string][][]saigetypes.Delta) (*runtime.Sandbox, *specs, map[string]*atomic.Int32) {
+func groupsSandbox(t *testing.T, script map[string][][]sdktypes.Delta) (*runtime.Sandbox, *specs, map[string]*atomic.Int32) {
 	t.Helper()
 	ctx := context.Background()
 	store := toolprovider.NewMemory()
@@ -121,7 +121,7 @@ func runTurnAs(t *testing.T, s *runtime.Sandbox, tenant string, rev native.Revis
 // model is offered the provider's accepted read tools as "issues__<tool>",
 // calls one, and reads what the server answered.
 func TestAStoreBackedGroupGrantGivesTheAgentTheProvidersTools(t *testing.T) {
-	sb, history, ran := groupsSandbox(t, map[string][][]saigetypes.Delta{
+	sb, history, ran := groupsSandbox(t, map[string][][]sdktypes.Delta{
 		"triage": {
 			agenttest.ToolCallResponse("c1", "issues__search", map[string]any{}),
 			agenttest.TextResponse("There are three."),
@@ -158,7 +158,7 @@ func TestAGroupGrantsClassDecidesWhichToolsRun(t *testing.T) {
 		{native.MCPWriteGroup("issues"), "issues__drop_db", false},
 	} {
 		t.Run(tc.grant+"/"+tc.call, func(t *testing.T) {
-			sb, history, ran := groupsSandbox(t, map[string][][]saigetypes.Delta{
+			sb, history, ran := groupsSandbox(t, map[string][][]sdktypes.Delta{
 				"triage": {
 					agenttest.ToolCallResponse("c1", tc.call, map[string]any{}),
 					agenttest.TextResponse("done"),
@@ -186,7 +186,7 @@ func TestAGroupGrantsClassDecidesWhichToolsRun(t *testing.T) {
 // guarded and grant nothing to guard; the turn refuses to build instead of
 // letting the approval lapse.
 func TestAnApprovalOnAToolTheGrantsClassExcludesRefusesToBuild(t *testing.T) {
-	sb, history, _ := groupsSandbox(t, map[string][][]saigetypes.Delta{"triage": {agenttest.TextResponse("ok")}})
+	sb, history, _ := groupsSandbox(t, map[string][][]sdktypes.Delta{"triage": {agenttest.TextResponse("ok")}})
 	history.revise("triage", "Triage.")
 	rev := history.edit("triage", func(s *native.Spec) {
 		s.Tools = []string{native.MCPGroup("issues")}
@@ -206,7 +206,7 @@ func TestAnApprovalOnAToolTheGrantsClassExcludesRefusesToBuild(t *testing.T) {
 // provider name reaches acme's record and tools no more than it could name
 // them. For globex the group does not exist, so its turn runs without it.
 func TestAGroupGrantExpandsForTheTurnsTenantOnly(t *testing.T) {
-	sb, history, ran := groupsSandbox(t, map[string][][]saigetypes.Delta{"triage": {agenttest.TextResponse("ok")}})
+	sb, history, ran := groupsSandbox(t, map[string][][]sdktypes.Delta{"triage": {agenttest.TextResponse("ok")}})
 	history.revise("triage", "Triage.")
 	rev := history.edit("triage", func(s *native.Spec) { s.Tools = []string{native.MCPGroup("issues")} })
 	if _, _, err := runTurnAs(t, sb, "globex", rev); err != nil {

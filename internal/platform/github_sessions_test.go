@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
@@ -176,7 +176,7 @@ func TestAnUnmappedGitHubLoginAddsNobodyToTheSession(t *testing.T) {
 func TestAGitHubCommentThroughTheConnectorOpensItsSession(t *testing.T) {
 	cfg := (&fakes{}).config()
 	cfg.Policy = operators(t, "ana")
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"reviewer": {say("Looked.")}}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"reviewer": {say("Looked.")}}}, cfg)
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "reviewer", GitHub: &clients.GitHubOptions{Login: "humagen[bot]", People: map[string]string{"octocat": "ana"}}},
 		Token:  clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},

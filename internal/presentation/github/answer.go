@@ -44,7 +44,7 @@ func RenderComment(v transport.View, session string) string {
 
 // MaxRenderedChars is the most RenderComment writes. The same text is a
 // comment and a check run's summary, and the transport clamps a summary
-// to 1024 bytes under MaxBodyChars (saige's orchestration/connectors/github
+// to 1024 bytes under MaxBodyChars (the Humagen SDK's orchestration/connectors/github
 // checks.go), which would cut the arrow off; within this, nothing is cut.
 const MaxRenderedChars = MaxBodyChars - 1024
 

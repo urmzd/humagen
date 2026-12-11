@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -39,10 +39,10 @@ func tracedDeploy(t *testing.T) (*platform.Platform, platform.SessionView, runs.
 // the root, and ops's run, parked.
 func parkedDeploy(t *testing.T) (*platform.Platform, platform.SessionView, runs.Run) {
 	t.Helper()
-	c := entryCast([][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{
 		agentCall("ask-ops", "ops", "Explain the deploy failure", "Why did the deploy fail last night?"),
 		say("ops shipped the fix."),
-	}, map[string][][]saigetypes.Delta{"ops": {
+	}, map[string][][]sdktypes.Delta{"ops": {
 		agenttest.ToolCallResponse("ctx-1", "get_context", map[string]any{"request": "what they said about the release"}),
 		writing("plan.md", "ship"),
 		say("Shipped."),
@@ -77,10 +77,10 @@ func parkedDeploy(t *testing.T) (*platform.Platform, platform.SessionView, runs.
 func TestAMessagesTraceShowsTheRootAndWhatTheAgentItCalledDid(t *testing.T) {
 	p, v, ops := tracedDeploy(t)
 	run := sessionRun(t, v)
-	record := saigetypes.InternalMsg(saigetypes.RepositoryContextPart{
-		Repository: "github.com/acme/repo", Files: []saigetypes.RepositoryContext{{Path: "AGENTS.md"}},
+	record := sdktypes.InternalMsg(sdktypes.RepositoryContextPart{
+		Repository: "github.com/acme/repo", Files: []sdktypes.RepositoryContext{{Path: "AGENTS.md"}},
 	})
-	body, err := saigejournal.EncodeMessage(record, nil)
+	body, err := sdkjournal.EncodeMessage(record, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2123,6 +2123,7 @@ paths:
           headers:
             Humagen-Server: {description: Always 1. Clients use it to tell a Humagen server from another process on the port., schema: {type: string, enum: ["1"]}}
             Humagen-Storage: {description: Where this server keeps its state. Memory loses it on stop., schema: {type: string, enum: [memory, postgres]}}
+            Humagen-Host-Workdirs: {description: Present with value 1 when host workdirs are enabled and the sandbox can reach them., schema: {type: string, enum: ["1"]}}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Readiness"}
@@ -2131,6 +2132,7 @@ paths:
           headers:
             Humagen-Server: {description: Always 1. Clients use it to tell a Humagen server from another process on the port., schema: {type: string, enum: ["1"]}}
             Humagen-Storage: {description: Where this server keeps its state. Memory loses it on stop., schema: {type: string, enum: [memory, postgres]}}
+            Humagen-Host-Workdirs: {description: Present with value 1 when host workdirs are enabled and the sandbox can reach them., schema: {type: string, enum: ["1"]}}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Readiness"}
@@ -3123,7 +3125,7 @@ paths:
       summary: Report the native tools of one model behind one provider
       description: |
         A native tool runs inside the provider's own model call. `available`
-        is what saige's model catalog lists for the model where the provider's
+        is what the Humagen SDK's model catalog lists for the model where the provider's
         adapter can send it, and may name tools Humagen does not run yet.
         `allowed` is what the provider allows. `runs` is what a turn on this
         model alone uses for an agent granted the tool of the same name; a
@@ -15273,7 +15275,7 @@ components:
         model: {type: string}
         kind: {type: string}
         available:
-          description: The server tool kinds saige's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet.
+          description: The server tool kinds the Humagen SDK's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet.
           type: array
           items: {type: string}
         allowed:
@@ -21889,7 +21891,7 @@ components:
         limit: {type: integer, format: int64}
         projected: {type: integer, format: int64}
         metered:
-          description: True. The runtime prices model calls from saige's catalog.
+          description: True. The runtime prices model calls from the Humagen SDK's catalog.
           type: boolean
         unpriced_calls:
           description: Calls in the period with no price. Their spend is unknown, not zero.
@@ -22581,7 +22583,7 @@ components:
       properties:
         attempt: {type: integer}
     RunMessagePayload:
-      description: One conversation message or internal run record in Saige's message format.
+      description: One conversation message or internal run record in the Humagen SDK's message format.
       type: object
       required: [role, parts]
       properties:
@@ -22599,7 +22601,7 @@ components:
           type: array
           items: {type: string}
     RunMessageDeltaPayload:
-      description: One fragment of a streamed run message in Saige's delta format.
+      description: One fragment of a streamed run message in the Humagen SDK's delta format.
       type: object
       required: [v, kind]
       properties:
@@ -22791,7 +22793,7 @@ components:
     Cost:
       description: |
         An amount of money in integer millionths of a currency. One US dollar
-        is 1,000,000 with currency `USD`. Prices come from saige's catalog
+        is 1,000,000 with currency `USD`. Prices come from the Humagen SDK's catalog
         only, and are never converted between currencies.
       type: object
       required: [micros, currency]
@@ -22812,7 +22814,7 @@ components:
       properties:
         model_calls: {type: integer}
         requests:
-          description: Billable provider requests. A call answered from saige's response cache made none.
+          description: Billable provider requests. A call answered from the Humagen SDK's response cache made none.
           type: integer
         prompt_tokens:
           description: All input, cached and written to cache included.
@@ -22837,7 +22839,7 @@ components:
       properties:
         model: {type: string}
         window:
-          description: The model's input token limit from saige's catalog. Absent when the catalog declares none.
+          description: The model's input token limit from the Humagen SDK's catalog. Absent when the catalog declares none.
           type: integer
         tokens:
           description: The prompt that call sent, in tokens.
@@ -23759,6 +23761,10 @@ components:
           maxItems: 10
           items: {type: string, maxLength: 200}
           description: Repositories ("owner/name") the session works on.
+        workdir:
+          type: string
+          maxLength: 4096
+          description: A local session's directory on the server's host, as an absolute path with its links resolved, that its runs work in (docs/reference/sessions.md).
         side:
           type: boolean
           description: "A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from."
@@ -24164,6 +24170,10 @@ components:
         source_alert:
           type: string
           description: The readable session alert that anchors this fix conversation.
+        workdir:
+          type: string
+          maxLength: 4096
+          description: "A directory on the server's host for the session's agents to work in, as an absolute path: the file tools read and write it and the shell starts in it. Only a local server takes one: it listens on a loopback address and server.host_workdirs allows it, with a sandbox that runs tools on its host. Refused (400) on any other server, and for a relative path, one that is not a directory, the root directory and the home directory itself. Kept with links resolved; a child session left without one works in its parent's."
         surface:
           $ref: "#/components/schemas/SurfaceRef"
           description: "A chat surface's thread. Only that client's machine sends it, with act_as; the thread's root session (keyed by slack://<team>/<channel>/<ts>, owned by the entry agent) is found or started, filed where the Slack channel is bound. project, parent, agent, label, fresh and source_alert are refused with it."
@@ -24449,6 +24459,9 @@ components:
         updated_at:
           type: "string"
           format: "date-time"
+        workdir:
+          type: "string"
+          description: The directory on the server's host the session's agents work in, when it was started with one.
     SessionAuthor:
       type: "object"
       additionalProperties: false
@@ -24583,6 +24596,9 @@ components:
         voice: {$ref: "#/components/schemas/VoiceUsage"}
         conversation: {$ref: "#/components/schemas/ThreadSummary"}
         thread: {$ref: "#/components/schemas/Thread"}
+        workdir:
+          type: "string"
+          description: The directory on the server's host the session's agents work in, when it was started with one (docs/reference/sessions.md).
         id:
           type: "string"
         agent:

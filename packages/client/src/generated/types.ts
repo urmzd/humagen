@@ -1076,7 +1076,7 @@ export interface ModelNativeTools {
   provider: string;
   model: string;
   kind?: string;
-  /** The server tool kinds saige's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet. */
+  /** The server tool kinds the Humagen SDK's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet. */
   available: string[];
   allowed: NativeToolName[];
   runs: NativeToolName[];
@@ -5578,7 +5578,7 @@ export interface SpendMeasure {
   used: number;
   limit: number;
   projected?: number;
-  /** True. The runtime prices model calls from saige's catalog. */
+  /** True. The runtime prices model calls from the Humagen SDK's catalog. */
   metered: boolean;
   /** Calls in the period with no price. Their spend is unknown, not zero. */
   unpriced_calls: number;
@@ -6042,7 +6042,7 @@ export interface StartedPayload {
   attempt?: number;
 }
 
-/** One conversation message or internal run record in Saige's message format. */
+/** One conversation message or internal run record in the Humagen SDK's message format. */
 export interface RunMessagePayload {
   role: "user" | "assistant" | "system";
   /** External when omitted. */
@@ -6051,7 +6051,7 @@ export interface RunMessagePayload {
   parent?: string[];
 }
 
-/** One fragment of a streamed run message in Saige's delta format. */
+/** One fragment of a streamed run message in the Humagen SDK's delta format. */
 export interface RunMessageDeltaPayload {
   v: number;
   kind: string;
@@ -6191,7 +6191,7 @@ export interface StoppedPayload {
 }
 
 /** An amount of money in integer millionths of a currency. One US dollar
-is 1,000,000 with currency `USD`. Prices come from saige's catalog
+is 1,000,000 with currency `USD`. Prices come from the Humagen SDK's catalog
 only, and are never converted between currencies.
  */
 export interface Cost {
@@ -6208,7 +6208,7 @@ zero; calls priced in another currency are in `other_costs`.
  */
 export interface Usage {
   model_calls?: number;
-  /** Billable provider requests. A call answered from saige's response cache made none. */
+  /** Billable provider requests. A call answered from the Humagen SDK's response cache made none. */
   requests?: number;
   /** All input, cached and written to cache included. */
   prompt_tokens?: number;
@@ -6226,7 +6226,7 @@ export interface Usage {
 /** How full the run's context was at its latest model call. */
 export interface ContextUsage {
   model?: string;
-  /** The model's input token limit from saige's catalog. Absent when the catalog declares none. */
+  /** The model's input token limit from the Humagen SDK's catalog. Absent when the catalog declares none. */
   window?: number;
   /** The prompt that call sent, in tokens. */
   tokens?: number;
@@ -6661,6 +6661,8 @@ export interface SessionIdentity {
   image?: string;
   /** Repositories ("owner/name") the session works on. */
   repos?: string[];
+  /** A local session's directory on the server's host, as an absolute path with its links resolved, that its runs work in (docs/reference/sessions.md). */
+  workdir?: string;
   /** A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from. */
   side?: boolean;
 }
@@ -6994,6 +6996,8 @@ export interface SessionInput {
   project?: string;
   /** The readable session alert that anchors this fix conversation. */
   source_alert?: string;
+  /** A directory on the server's host for the session's agents to work in, as an absolute path: the file tools read and write it and the shell starts in it. Only a local server takes one: it listens on a loopback address and server.host_workdirs allows it, with a sandbox that runs tools on its host. Refused (400) on any other server, and for a relative path, one that is not a directory, the root directory and the home directory itself. Kept with links resolved; a child session left without one works in its parent's. */
+  workdir?: string;
   surface?: SurfaceRef;
   act_as?: ActAs;
   /** The kind of chat surface: slack, the default and only one taken today. */
@@ -7203,6 +7207,8 @@ export interface AgentSessionSummary {
   title: string;
   status: "working" | "waiting" | "done" | "failed" | "stopped";
   updated_at: string;
+  /** The directory on the server's host the session's agents work in, when it was started with one. */
+  workdir?: string;
 }
 
 export interface SessionAuthor {
@@ -7257,6 +7263,8 @@ export interface AgentSession {
   voice?: VoiceUsage;
   conversation: ThreadSummary;
   thread: Thread;
+  /** The directory on the server's host the session's agents work in, when it was started with one (docs/reference/sessions.md). */
+  workdir?: string;
   id: string;
   agent: string;
   parent: string;

@@ -13,17 +13,17 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/urmzd/humagen-sdk/agent"
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 )
 
 type mediaModel struct{ agenttest.ScriptedProvider }
 
-func (*mediaModel) Capabilities() saigetypes.ModelCapabilities {
-	return saigetypes.ModelCapabilities{Provider: "test", Model: "media", Known: true,
-		Caps:  map[saigetypes.Capability]bool{saigetypes.CapStreaming: true, saigetypes.CapTools: true},
-		Media: saigetypes.ContentSupport{NativeTypes: map[saigetypes.MediaType]bool{saigetypes.MediaPNG: true, saigetypes.MediaWAV: true}},
+func (*mediaModel) Capabilities() sdktypes.ModelCapabilities {
+	return sdktypes.ModelCapabilities{Provider: "test", Model: "media", Known: true,
+		Caps:  map[sdktypes.Capability]bool{sdktypes.CapStreaming: true, sdktypes.CapTools: true},
+		Media: sdktypes.ContentSupport{NativeTypes: map[sdktypes.MediaType]bool{sdktypes.MediaPNG: true, sdktypes.MediaWAV: true}},
 	}
 }
 
@@ -58,29 +58,29 @@ func TestAcceptedMCPMediaReachesTheNextModelCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := &mediaModel{ScriptedProvider: agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.ToolCallResponse("capture-1", "fake__capture", nil), agenttest.TextResponse("Captured.")}}}
-	a, err := agent.New(agent.Config{Provider: model, Tools: saigetypes.NewToolRegistry(set.All()...)})
+	model := &mediaModel{ScriptedProvider: agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.ToolCallResponse("capture-1", "fake__capture", nil), agenttest.TextResponse("Captured.")}}}
+	a, err := agent.New(agent.Config{Provider: model, Tools: sdktypes.NewToolRegistry(set.All()...)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = agent.CollectText(a.Invoke(t.Context(), []saigetypes.Message{saigetypes.UserMsg(saigetypes.Text("inspect the capture"))})); err != nil {
+	if _, err = agent.CollectText(a.Invoke(t.Context(), []sdktypes.Message{sdktypes.UserMsg(sdktypes.Text("inspect the capture"))})); err != nil {
 		t.Fatal(err)
 	}
 	calls := model.Requests()
 	if len(calls) != 2 {
 		t.Fatalf("model calls=%d, want tool then answer", len(calls))
 	}
-	found := map[saigetypes.PartKind][]byte{}
+	found := map[sdktypes.PartKind][]byte{}
 	for _, message := range calls[1].Messages {
-		for _, result := range saigetypes.Each[saigetypes.ToolResultPart](message) {
+		for _, result := range sdktypes.Each[sdktypes.ToolResultPart](message) {
 			for _, part := range result.Parts {
-				if src, ok := saigetypes.SourceOf(part); ok {
+				if src, ok := sdktypes.SourceOf(part); ok {
 					found[part.Kind()] = src.Inline
 				}
 			}
 		}
 	}
-	if !bytes.Equal(found[saigetypes.KindImage], imageBytes.Bytes()) || !bytes.Equal(found[saigetypes.KindAudio], audio) {
+	if !bytes.Equal(found[sdktypes.KindImage], imageBytes.Bytes()) || !bytes.Equal(found[sdktypes.KindAudio], audio) {
 		t.Fatalf("model did not receive actual image/audio: %v", found)
 	}
 	// The accepted callable retains its live-revision guard on the rich path.
@@ -89,7 +89,7 @@ func TestAcceptedMCPMediaReachesTheNextModelCall(t *testing.T) {
 		return nil, nil
 	})
 	tool, _ := set.Lookup("fake__capture")
-	if _, err := tool.(saigetypes.RichTool).ExecuteRich(t.Context(), nil); !errors.Is(err, mcptools.ErrHeldBack) {
+	if _, err := tool.(sdktypes.RichTool).ExecuteRich(t.Context(), nil); !errors.Is(err, mcptools.ErrHeldBack) {
 		t.Fatal("changed rich tool was not held back")
 	}
 }

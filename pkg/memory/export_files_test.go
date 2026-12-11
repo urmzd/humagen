@@ -163,7 +163,7 @@ func TestFilesWrittenElsewhereAreNotes(t *testing.T) {
 	}
 }
 
-// Project memory is screened by saige's policy; a person's own is not
+// Project memory is screened by the Humagen SDK's policy; a person's own is not
 // refused by the drive, though a note still is by the notes.
 func TestProjectMemoryIsScreened(t *testing.T) {
 	ctx := context.Background()

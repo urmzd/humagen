@@ -96,7 +96,7 @@ func New() *Set {
 		}, []string{"op", "table"}),
 		modelFail: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "humagen_model_call_failures_total",
-			Help: "Model calls that failed after their retries, by the provider's declared name and saige's error kind. A turn with a fallback model moves on to it after each.",
+			Help: "Model calls that failed after their retries, by the provider's declared name and the Humagen SDK's error kind. A turn with a fallback model moves on to it after each.",
 		}, []string{"provider", "kind"}),
 	}
 	s.reg.MustRegister(
@@ -110,7 +110,7 @@ func New() *Set {
 }
 
 // ModelFailure counts one failed model call of provider, the name a spec or
-// a workspace gave it, with kind, saige's error kind. Both are bounded: a
+// a workspace gave it, with kind, the Humagen SDK's error kind. Both are bounded: a
 // name past the bound is counted as "other", and an empty kind as
 // "unknown".
 func (s *Set) ModelFailure(provider, kind string) {

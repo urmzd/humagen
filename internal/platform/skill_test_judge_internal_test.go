@@ -3,9 +3,9 @@ package platform
 import (
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 
 	"github.com/urmzd/humagen/pkg/runs"
 )
@@ -55,9 +55,9 @@ func TestAJudgedSkillTestAllowsTheReservedDualCloseSlot(t *testing.T) {
 	ev := func(seq uint64, b event.Body) event.Envelope {
 		return event.Envelope{Run: run.ID, Seq: seq, Type: b.Type(), Data: b}
 	}
-	status := func(seq uint64, phase saigetypes.RunPhase, attempt int) event.Envelope {
+	status := func(seq uint64, phase sdktypes.RunPhase, attempt int) event.Envelope {
 		t.Helper()
-		b, err := saigejournal.EncodeMessage(saigetypes.InternalMsg(saigetypes.StatusPart{Phase: phase, Attempt: attempt}), nil)
+		b, err := sdkjournal.EncodeMessage(sdktypes.InternalMsg(sdktypes.StatusPart{Phase: phase, Attempt: attempt}), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,16 +65,16 @@ func TestAJudgedSkillTestAllowsTheReservedDualCloseSlot(t *testing.T) {
 	}
 	history := []event.Envelope{
 		ev(1, event.Accepted{}),
-		status(2, saigetypes.RunAccepted, 0),
+		status(2, sdktypes.RunAccepted, 0),
 		ev(stride+1, event.Started{Attempt: 1}),
-		status(stride+2, saigetypes.RunStarted, 1),
+		status(stride+2, sdktypes.RunStarted, 1),
 		ev(stride+3, event.ToolCall{ID: "c", Name: ToolSkillFileRead, Phase: event.PhaseExecuting}),
 		ev(stride+4, event.ToolDone{ID: "c", Name: ToolSkillFileRead}),
-		status(2*stride-1, saigetypes.RunParked, 1),
+		status(2*stride-1, sdktypes.RunParked, 1),
 		ev(2*stride, event.Parked{Attempt: 1}),
 		ev(2*stride+1, event.Resumed{Attempt: 2}),
-		status(2*stride+2, saigetypes.RunResumed, 2),
-		status(3*stride-1, saigetypes.RunCompleted, 2),
+		status(2*stride+2, sdktypes.RunResumed, 2),
+		status(3*stride-1, sdktypes.RunCompleted, 2),
 		ev(3*stride, event.Completed{Attempt: 2}),
 	}
 	if result, missing := judgeSkillTest(run, history); missing != "" || !result.Passed {

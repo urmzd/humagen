@@ -1,6 +1,6 @@
 package mcptools_test
 
-// Fixtures for the runtime tests in this package, the same as saige's
+// Fixtures for the runtime tests in this package, the same as the Humagen SDK's
 // orchestration/runtime tests use: a control plane's definitions that can be revised,
 // a request pinned as accept pins it, and canned models per agent.
 
@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/definition"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -165,9 +165,9 @@ func (a *anyTenant) Latest(ctx context.Context, _, name string) (definition.Reco
 
 // scripted gives each agent its own canned model, keyed by the agent's name,
 // so a turn can call a tool and then answer without a model being called.
-func scripted(scripts map[string][][]saigetypes.Delta) native.Option {
+func scripted(scripts map[string][][]sdktypes.Delta) native.Option {
 	var mu sync.Mutex
-	return native.WithProvider(native.ProviderOffline, func(spec native.Spec) (saigetypes.Provider, error) {
+	return native.WithProvider(native.ProviderOffline, func(spec native.Spec) (sdktypes.Provider, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		return &agenttest.ScriptedProvider{Responses: scripts[spec.Name]}, nil

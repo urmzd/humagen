@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -30,7 +30,7 @@ import (
 func askingOlu(t *testing.T, cfg platform.Config) (*platform.Platform, runs.Run, func()) {
 	t.Helper()
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed.")}},
+		says:  map[string][][]sdktypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed.")}},
 		tools: map[string][]string{"asker": {"ask_person"}},
 	}
 	p := stage(t, c, cfg)

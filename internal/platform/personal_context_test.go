@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/pkg/journal"
 	"github.com/urmzd/humagen/pkg/state"
@@ -102,7 +102,7 @@ func TestPersonalContextClassificationFailsClosedAndSurvivesJournalExpiry(t *tes
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		st := &faultyIn{Store: open(t)}
 		provider := &privateContextWitness{Provider: script(say("Done.")), calls: make(chan struct{}, 10)}
-		p := startWith(t, platform.Config{Backends: platform.Backends{State: st}, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return provider, nil })}})
+		p := startWith(t, platform.Config{Backends: platform.Backends{State: st}, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return provider, nil })}})
 		who := auth.Principal{Kind: auth.User, Tenant: tenant, Subject: "ada", Roles: []auth.Role{auth.Admin}}
 		home, err := p.PersonalProject(who)
 		if err != nil {
@@ -165,7 +165,7 @@ type sentLog struct {
 }
 
 func (l *sentLog) option() native.Option {
-	return native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) {
+	return native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) {
 		return &sentTo{Provider: script(say("Done.")), log: l}, nil
 	})
 }
@@ -180,11 +180,11 @@ func (l *sentLog) last() string {
 }
 
 type sentTo struct {
-	saigetypes.Provider
+	sdktypes.Provider
 	log *sentLog
 }
 
-func (s *sentTo) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (s *sentTo) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	s.log.mu.Lock()
 	s.log.sent = append(s.log.sent, fmt.Sprintf("%+v", req.Messages.All()))
 	s.log.mu.Unlock()
@@ -192,11 +192,11 @@ func (s *sentTo) Stream(ctx context.Context, req saigetypes.Request) (<-chan sai
 }
 
 type privateContextWitness struct {
-	saigetypes.Provider
+	sdktypes.Provider
 	calls chan struct{}
 }
 
-func (p *privateContextWitness) Stream(ctx context.Context, request saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (p *privateContextWitness) Stream(ctx context.Context, request sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	p.calls <- struct{}{}
 	return p.Provider.Stream(ctx, request)
 }

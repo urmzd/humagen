@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -76,7 +76,7 @@ func TestStoredGeminiReadsAsGoogle(t *testing.T) {
 
 // A deployment that still declares gemini keeps it: nothing is renamed.
 func TestADeclaredGeminiStaysGemini(t *testing.T) {
-	gemini := func(native.Spec) (saigetypes.Provider, error) { return nil, errors.New("not called") }
+	gemini := func(native.Spec) (sdktypes.Provider, error) { return nil, errors.New("not called") }
 	p, _ := configured(t, Config{Ext: Extensions{Providers: map[string]native.ProviderFunc{"gemini": gemini}}})
 	storePolicies(t, p, geminiPolicy)
 	if got := p.Settings("acme").ModelPolicies[0].Models[1].Provider; got != "gemini" {

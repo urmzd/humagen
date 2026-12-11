@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/sandbox/workspace"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
@@ -31,7 +31,7 @@ import (
 // (Config.Sandbox), leased on the first tool that needs one and destroyed
 // when the turn ends. The file tools work in its work directory, the shell
 // runs in its workload compartment, and stdio MCP servers run in its
-// connectors compartment (saige/orchestration/mcptools). The work directory starts
+// connectors compartment (humagen-sdk/orchestration/mcptools). The work directory starts
 // from the conversation's scratch directory and is written back to it at
 // the end (runFiles), so a follow-up turn sees what the last one wrote. The
 // run's memory is installed into /project and /me and kept the same way
@@ -72,7 +72,7 @@ func (p *Platform) runInstances(_ context.Context, req runtime.Request) *isolati
 }
 
 // holdClaim keeps run as req's claim until it is released, where the
-// operations catalog finds it (claimOf). saige puts the claim on the turn's
+// operations catalog finds it (claimOf). The Humagen SDK puts the claim on the turn's
 // context, but the catalog expands tool groups on the context the turn was
 // bound with (bindOperationContext), which is taken before the claim exists.
 // Without this, a stdio tool server expanded for the run is not started in
@@ -351,19 +351,20 @@ func (a workArea) write(ctx context.Context, clean, content string) error {
 // shellTool runs a command in the workload compartment of the run's
 // instance. Unisolated, it refuses: a model's command never runs on the
 // host.
-func (p *Platform) shellTool(req runtime.Request, action func(event.Action) error) saigetypes.Tool {
+func (p *Platform) shellTool(req runtime.Request, action func(event.Action) error) sdktypes.Tool {
 	network := "The sandbox has no network and is destroyed when the run ends; "
 	if hosts := egressHosts(req); p.cfg.Sandbox.Egress && len(hosts) > 0 {
 		network = "The sandbox reaches only these hosts, on ports 80 and 443, through the proxy its environment names (HTTPS_PROXY), and refuses any other: " +
 			strings.Join(hosts, ", ") + ". It is destroyed when the run ends; "
 	}
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{
 			Name: ToolShell,
 			Description: "Run a shell command (sh -c) in this run's sandbox, starting in the working directory the file tools use. " +
 				network + "files in the working directory are kept for the conversation. " +
 				fmt.Sprintf("A command may run for %s; the last %d bytes of its output are returned with its exit code.", ShellTimeout, MaxShellOutput) +
-				p.repoCheckoutNote(req.Tenant, req.RunID, req.Definition.Spec.Tools),
+				p.repoCheckoutNote(req.Tenant, req.RunID, req.Definition.Spec.Tools) +
+				p.workdirNote(req.Tenant, req.RunID),
 			Parameters: schema([]string{"command"}, map[string]string{"command": "The command, run with sh -c"}),
 		},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
@@ -375,14 +376,25 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			if !ok || !claim.Isolated() {
 				return "", fmt.Errorf("%w: the shell runs only in an isolated sandbox, and this deployment runs tools on its own host", ErrUnisolated)
 			}
+			// A session with a workdir runs its commands there: the sandbox
+			// runs tools on this host (workdir.go), so the directory is
+			// the person's own.
+			dir, err := p.runWorkdir(req.Tenant, req.RunID)
+			if err != nil {
+				return "", err
+			}
+			cmd := isolation.Command{Argv: []string{"sh", "-c", command}, Timeout: ShellTimeout, In: isolation.Workload}
+			if dir != "" {
+				cmd.Argv[2] = workdirCommand(command)
+				cmd.Env = map[string]string{workdirEnv: dir}
+			}
 			inst, files, unlock, err := p.workingInstance(ctx, req, claim)
 			if err != nil {
 				return "", fmt.Errorf("%w: the run's sandbox could not start: %w", ErrSandbox, err)
 			}
 			defer unlock()
 			out := &tail{max: MaxShellOutput}
-			st, err := inst.Exec(ctx, isolation.Command{Argv: []string{"sh", "-c", command}, Timeout: ShellTimeout, In: isolation.Workload},
-				isolation.Stdio{Stdout: out, Stderr: out})
+			st, err := inst.Exec(ctx, cmd, isolation.Stdio{Stdout: out, Stderr: out})
 			if err != nil {
 				return "", fmt.Errorf("%w: the command did not finish: %w", ErrSandbox, err)
 			}

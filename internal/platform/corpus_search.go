@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
@@ -328,9 +328,9 @@ func (p *Platform) SearchCorpusAs(ctx context.Context, who auth.Principal, name,
 	return out, nil
 }
 
-func (p *Platform) corpusSearchTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolCorpusSearch,
+func (p *Platform) corpusSearchTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolCorpusSearch,
 			Description: "Search the corpora granted to this agent: indexed files by words and meaning, references live at their source, and warehouse tables by what they hold (never rows; read rows with corpus_query). It uses only what everyone the answer reaches may read: everything you may read in a direct conversation, corpora every member reads in a private channel, and workspace corpora that are not confidential in a public channel. It says when something was held back. Results merge across sources, name every source a passage came from, and say which sources could not be searched. Cite the title and URI.",
 			Parameters: integers(schema([]string{"query"}, map[string]string{
 				"query":  "What you are looking for, at most 1000 characters",

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 )
 
 func samplePNG(t *testing.T) []byte {
@@ -36,11 +36,11 @@ func TestRichResultRetainsOrderedMediaAndStructuredOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Parts) != 5 || out.Parts[1].Kind() != saigetypes.KindImage || out.Parts[2].Kind() != saigetypes.KindDocument {
+	if len(out.Parts) != 5 || out.Parts[1].Kind() != sdktypes.KindImage || out.Parts[2].Kind() != sdktypes.KindDocument {
 		t.Fatalf("lost ordered blocks: %v", out.Parts)
 	}
-	src, ok := saigetypes.SourceOf(out.Parts[1])
-	if !ok || !bytes.Equal(src.Inline, data) || src.MediaType != saigetypes.MediaPNG || src.Digest == "" {
+	src, ok := sdktypes.SourceOf(out.Parts[1])
+	if !ok || !bytes.Equal(src.Inline, data) || src.MediaType != sdktypes.MediaPNG || src.Digest == "" {
 		t.Fatalf("image source = %+v", src)
 	}
 	if strings.Contains(out.Text(), "secret-value") || !strings.Contains(out.Text(), `"count":2`) {

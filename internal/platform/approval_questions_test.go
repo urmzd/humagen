@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -19,14 +19,14 @@ import (
 // questioned stages picker, which says hello, then on the next turn asks a
 // person what question says, in a session set to mode. The approval agent
 // gives answers, in order, to what it is asked.
-func questioned(t *testing.T, mode string, question []saigetypes.Delta, answers ...string) (*platform.Platform, *cast, runs.Run) {
+func questioned(t *testing.T, mode string, question []sdktypes.Delta, answers ...string) (*platform.Platform, *cast, runs.Run) {
 	t.Helper()
-	script := [][]saigetypes.Delta{}
+	script := [][]sdktypes.Delta{}
 	for _, a := range answers {
 		script = append(script, say(a))
 	}
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"picker":                 {say("Hello."), question, say("Done.")},
 			platform.BuiltinApprover: script,
 		},
@@ -215,7 +215,7 @@ func TestAutoIsAModeAPersonChooses(t *testing.T) {
 // agent.
 func TestAutoLeavesWhatSomeoneElseAskedFor(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"picker":                 {say("Hello."), asking("Which colour?", "red", "blue"), say("Done.")},
 			platform.BuiltinApprover: {say(`{"decision": "allow", "reason": "Blue.", "references": [], "answer": "blue"}`)},
 		},

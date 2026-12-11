@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -34,7 +34,7 @@ func eventually(t *testing.T, what string, ok func() bool) {
 func TestStoppingASlackSessionStopsItsRun(t *testing.T) {
 	f := &fakes{}
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("Picked up again.")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("Picked up again.")}},
 		talks: map[string]talk{"lead": {after: 0, text: "Partial answer so far"}},
 	}
 	p := stage(t, c, f.config())
@@ -176,7 +176,7 @@ func stageStoppable(t *testing.T) *stoppable {
 	t.Helper()
 	f := &fakes{}
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": nil},
+		says:  map[string][][]sdktypes.Delta{"lead": nil},
 		talks: map[string]talk{"lead": {after: 0, text: "Partial answer so far"}},
 	}
 	p := stage(t, c, f.config())
@@ -305,7 +305,7 @@ func TestARaisedHandStopsARunForWhoeverAskedForIt(t *testing.T) {
 func TestAPressOnARunTheClientDidNotRaiseConfirmsNothing(t *testing.T) {
 	f := &fakes{}
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": nil},
+		says:  map[string][][]sdktypes.Delta{"lead": nil},
 		talks: map[string]talk{"lead": {after: 0, text: "Partial answer so far"}},
 	}
 	p := stage(t, c, f.config())
@@ -336,7 +336,7 @@ func TestAPressOnARunTheClientDidNotRaiseConfirmsNothing(t *testing.T) {
 // nobody changes nothing. A mapped person's settles the session's status.
 func TestAPressWithNoRunKnownSettlesTheStatusOnlyForAMappedPerson(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": nil}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": nil}}, f.config())
 	create(t, p, tenant, slackClient("help-app", "A0HELP", team, "lead"))
 	fake, ingress := f.slackFor("token-help-app"), p.IngressHandler()
 	press := func(event, user string) {

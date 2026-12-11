@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/webhooktest"
@@ -24,7 +24,7 @@ func TestOnlyPeopleWhoMayWriteAskThroughGitHub(t *testing.T) {
 	said := &logs{}
 	cfg := (&fakes{}).config()
 	cfg.Log = slog.New(slog.NewTextHandler(said, nil))
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"reviewer": {say("Looked."), say("Looked again.")}}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"reviewer": {say("Looked."), say("Looked again.")}}}, cfg)
 	client := func(askers ...string) platform.ClientInput {
 		return platform.ClientInput{
 			Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "reviewer", GitHub: &clients.GitHubOptions{Login: "humagen[bot]", Askers: askers}},
