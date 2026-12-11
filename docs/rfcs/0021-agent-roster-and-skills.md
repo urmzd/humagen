@@ -657,7 +657,7 @@ How each job runs today:
 | --- | --- | --- |
 | `run.completed.v1`, `run.parked.v1` | The runtime, as today | The run's change in the ledger |
 | `session.started.v1` | `pkg/threads`, when it makes a session | The thread's first write, through `state.WriteTx` |
-| `session.summary_due.v1` | Not yet. The extract is kept while a turn's request is built (`askSummarized`), before its run exists, so the event would name no turn. Summaries ride with the turn-end jobs on `run.completed.v1`, with the hook's run id. | |
+| `session.summary_due.v1` | The completed turn claims the pending extract by its last message. | The claim that binds the extract to the turn. |
 | `alert.opened.v1` | `alerts.Engine.Raise`, when it opens an alert | The alert's write |
 | `github.pull_request.closed.v1` | The GitHub connector | None. An ingress event is deduplicated by its id (SDK `bus.go:27-33`). |
 | The platform's timers | The cron connector, as `cron.tick.v1` | None. A tick is its own change. |
@@ -666,7 +666,7 @@ The memory backend has no transaction to join (SDK `bus.go:152-153`). There, a s
 
 **2. One consumer group for each handler.**
 
-- An exactly-one event has one group, named for the event: `event:call-held`, `event:alert-opened`, `event:turn-ended` and `event:session-naming`. Its handler starts the event's agent. The naming group reads `session.started.v1` and `run.completed.v1`, because naming after a short first message and a rename as the topic moves both follow a turn's end.
+- An exactly-one event has one group, named for the event: `event:call-held`, `event:alert-opened`, `event:turn-ended`, `event:session-naming` and `event:summary-due`. Its handler starts the event's agent. The naming group reads `session.started.v1` and `run.completed.v1`, because naming after a short first message and a rename as the topic moves both follow a turn's end.
 - A many-agent event has one group for its default handler, and one for each Automation, for example `automation:<id>`.
 - A handler starts a run whose id comes from the event: `sys-<hook>-<key>`, as `startHook` names runs today (`hooks.go:553-558`). A run that exists is joined, not started again. So a redelivered event starts nothing new.
 - A naming by the small model is not a run. Its record (decision 7) is keyed by session and message, so it is idempotent too.
@@ -676,7 +676,7 @@ The memory backend has no transaction to join (SDK `bus.go:152-153`). There, a s
 
 - **A held call.** The `run.parked.v1` that parks a run is already on the bus. The observer still raises the question. The approval group reads the same event and keeps only approval questions in Auto sessions (`autoApprovable`, `approval_mode.go:78`). Then it starts the approval run. The goroutine at `questions.go:692` goes.
 - **An alert.** `Raise` publishes `alert.opened.v1`. The triage group reads it, labels the alert with the rules, then asks the triage agent when one is set. The in-memory queue goes. Its rate limits stay, for each tenant (`alert_triage.go:40-44`).
-- **Notices.** A notice group reads `alert.opened.v1` and writes the inbox transport, idempotent by alert id. The repair worker stays as a backstop. Not built in the first slice: the repair worker still carries notices.
+- **Notices.** A notice group reads `alert.opened.v1` and writes the inbox transport, idempotent by alert id. The repair worker stays as a backstop. With bus dispatch, the notice group writes session alert transports. Shadow and hook dispatch keep the immediate projection.
 - Suggestions are still never labelled (`alert_triage.go:139-143`).
 
 **4. Failure policy.**

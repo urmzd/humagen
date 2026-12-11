@@ -19594,6 +19594,7 @@ components:
         spend_micros: {type: integer, format: int64}
         last: {$ref: "#/components/schemas/HousekeepingRun"}
         group: {$ref: "#/components/schemas/EventGroupStatus"}
+        notice_group: {$ref: "#/components/schemas/EventGroupStatus"}
     SuggestionSettings:
       description: |
         Whether workspace maintenance raises suggestions, and which kinds it
@@ -19679,10 +19680,9 @@ components:
     AgentJob:
       description: |
         What an agent does. `coordinator`: the entry agent, which answers
-        when nobody is tagged. `approval`, `housekeeper` and
-        `skill_runner`: platform roles, which take no work. `specialist`: an
-        agent of one of the store's packages. `custom`: an agent the
-        workspace made.
+        when nobody is tagged. Built-ins and store agents are specialists.
+        A workspace-created agent is custom. Older servers also return
+        approval, housekeeper and skill_runner.
       type: string
       enum: [coordinator, approval, housekeeper, skill_runner, specialist, custom]
     HousekeepingSettings:

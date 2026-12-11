@@ -298,6 +298,9 @@ func (p *Platform) AfterTurn(ctx context.Context, turn runs.Run) error {
 	if err := p.titleAgentAfter(ctx, turn); err != nil {
 		return err
 	}
+	if err := p.queueSummary(ctx, turn); err != nil {
+		return err
+	}
 	return p.afterTurn(ctx, turn)
 }
 

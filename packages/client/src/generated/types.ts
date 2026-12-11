@@ -3891,6 +3891,7 @@ export interface HousekeepingEvent {
   spend_micros?: number;
   last?: HousekeepingRun;
   group?: EventGroupStatus;
+  notice_group?: EventGroupStatus;
 }
 
 /** Whether workspace maintenance raises suggestions, and which kinds it
@@ -3958,10 +3959,9 @@ export interface HousekeepingJob {
 }
 
 /** What an agent does. `coordinator`: the entry agent, which answers
-when nobody is tagged. `approval`, `housekeeper` and
-`skill_runner`: platform roles, which take no work. `specialist`: an
-agent of one of the store's packages. `custom`: an agent the
-workspace made.
+when nobody is tagged. Built-ins and store agents are specialists.
+A workspace-created agent is custom. Older servers also return
+approval, housekeeper and skill_runner.
  */
 export type AgentJob = "coordinator" | "approval" | "housekeeper" | "skill_runner" | "specialist" | "custom";
 

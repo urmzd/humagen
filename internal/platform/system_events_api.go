@@ -91,6 +91,7 @@ type HousekeepingEvent struct {
 	SpendMicros  int64             `json:"spend_micros,omitempty"`
 	Last         *HousekeepingRun  `json:"last,omitempty"`
 	Group        *EventGroupStatus `json:"group,omitempty"`
+	NoticeGroup  *EventGroupStatus `json:"notice_group,omitempty"`
 }
 
 // HousekeepingEvents lists each default handler's row for who.
@@ -131,12 +132,19 @@ func (p *Platform) HousekeepingEvents(ctx context.Context, who auth.Principal) (
 			last := page[0]
 			row.Last = &last
 		}
-		if g, ok := p.groupOf(info.Key); ok && admin {
+		for _, g := range p.systemGroups() {
+			if !admin || g.event != info.Key {
+				continue
+			}
 			status, err := p.groupStatus(ctx, who.Tenant, g)
 			if err != nil {
 				return nil, err
 			}
-			row.Group = &status
+			if g.name == groupAlertNotice {
+				row.NoticeGroup = &status
+			} else {
+				row.Group = &status
+			}
 		}
 		out = append(out, row)
 	}

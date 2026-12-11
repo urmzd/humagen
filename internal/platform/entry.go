@@ -186,9 +186,7 @@ func (p *Platform) entrySpawn(ctx context.Context, tenant string) ([]string, err
 			return nil, err
 		}
 		for _, r := range rows {
-			// A platform role takes no work: skill-runner runs only what
-			// use_skill loads, never a call (platform_roles.go).
-			if _, role := PlatformRole(r.Spec.Name); r.Spec.Name == p.cfg.EntryAgent || role || legacy.IsBuiltinAgent(r.Spec.Name) {
+			if r.Spec.Name == p.cfg.EntryAgent || legacy.IsBuiltinAgent(r.Spec.Name) {
 				continue
 			}
 			heads = append(heads, head{r.Spec.Name, r.Rev})

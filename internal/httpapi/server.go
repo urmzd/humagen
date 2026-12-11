@@ -1512,9 +1512,6 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		// An agent that does not meet an event's contract: the message
 		// says which and why.
 		fail(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, platform.ErrPlatformRole):
-		// A platform role takes no work: the message says which and why.
-		fail(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, accounts.ErrNotFound):
 		fail(w, http.StatusNotFound, "not found")
 	case errors.Is(err, accounts.ErrClaimed):

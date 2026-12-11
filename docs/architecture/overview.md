@@ -589,6 +589,8 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
 
 ## Status
 
+- A completed turn claims its pending summary extract and publishes `session.summary_due.v1` in the same Postgres transaction. Each session alert has a dedicated inbox notice consumer, with notification repair as a backstop. Event handlers can take ordinary work through the same grants as other agents.
+
 - Workspace maintenance raises suggestions: Low alerts of kind `suggestion`,
   with no session, for the people who can act (RFC 0019, slice 1). Its one
   kind, `agent.flagged`, counts an agent's rated-down answers and the

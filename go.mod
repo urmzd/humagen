@@ -25,7 +25,7 @@ require (
 	github.com/openai/openai-go/v3 v3.111.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/urmzd/humagen-sdk v0.79.1-0.20261211074211-7bc135567567
+	github.com/urmzd/humagen-sdk v0.79.1-0.20261211161052-d0f813a2d317
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0
 	go.opentelemetry.io/otel/metric v1.47.0

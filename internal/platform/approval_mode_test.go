@@ -42,6 +42,11 @@ func judged(t *testing.T, shape func(*wire.AgentSpec), answers ...string) (*plat
 // tool calls included.
 func judgedBy(t *testing.T, shape func(*wire.AgentSpec), script [][]saigetypes.Delta) (*platform.Platform, *cast, runs.Run) {
 	t.Helper()
+	return judgedOn(t, platform.Backends{}, shape, script)
+}
+
+func judgedOn(t *testing.T, backends platform.Backends, shape func(*wire.AgentSpec), script [][]saigetypes.Delta) (*platform.Platform, *cast, runs.Run) {
+	t.Helper()
 	c := &cast{continues: true,
 		says: map[string][][]saigetypes.Delta{
 			"lead":   {say("Hello."), tagging("helper", "Check it."), say("Done.")},
@@ -51,7 +56,7 @@ func judgedBy(t *testing.T, shape func(*wire.AgentSpec), script [][]saigetypes.D
 		tools: map[string][]string{"lead": {legacy.CallAgentTool}},
 		shape: map[string]func(*wire.AgentSpec){"lead": shape},
 	}
-	cfg := platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}, OfflineHooks: true}
+	cfg := platform.Config{Backends: backends, Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}, OfflineHooks: true}
 	if script != nil {
 		c.says[platform.BuiltinApprover] = script
 		cfg.TestBuiltinProvider, cfg.TestBuiltinModel = "offline", "offline"

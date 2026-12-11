@@ -212,10 +212,9 @@ func TestOnlyALoadableSkillThePersonMayReadLoads(t *testing.T) {
 	}
 }
 
-// A load is an agent call: the tree's fan-out and depth hold it, and nothing
-// starts skill-runner but a load, not even an agent whose spawn list names
-// it.
-func TestALoadIsHeldToTheCallLimitsAndIsTheOnlyWayToSkillRunner(t *testing.T) {
+// A load is held to the tree's fan-out and depth. An ordinary call can
+// name the skill runner when its caller has that spawn grant.
+func TestALoadIsHeldToTheCallLimits(t *testing.T) {
 	c := &cast{
 		says: map[string][][]saigetypes.Delta{
 			"lead":  {loadingSkill("wide-1", "go-style"), loadingSkill("wide-2", "go-style"), say("Done.")},
@@ -234,7 +233,7 @@ func TestALoadIsHeldToTheCallLimitsAndIsTheOnlyWayToSkillRunner(t *testing.T) {
 		}
 		run := await(t, p, first.ID, runs.Completed)
 		want := 0
-		if agent == "lead" {
+		if agent == "lead" || agent == "rogue" {
 			want = 1
 		}
 		if got := len(skillRunners(t, p, run.ID)); got != want {
@@ -247,10 +246,7 @@ func TestALoadIsHeldToTheCallLimitsAndIsTheOnlyWayToSkillRunner(t *testing.T) {
 	if sent := strings.Join(c.requests("deep"), "\n"); !strings.Contains(sent, "is at depth 1 of 1") {
 		t.Fatalf("a load past the depth: %s", sent)
 	}
-	// The skill runner is a platform role, refused as one (platform_roles.go).
-	if sent := strings.Join(c.requests("rogue"), "\n"); !strings.Contains(sent, "runs only the skills other agents load") {
-		t.Fatalf("a plain call to skill-runner: %s", sent)
-	}
+
 }
 
 // skillListing is skill-runner listing files, then answering skillFound.

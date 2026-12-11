@@ -8,14 +8,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/urmzd/humagen-sdk/agent/agenttest"
 	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/bus"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
+	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/alerts"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/state/statetest"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -325,5 +328,92 @@ func TestAnEventPastItsTriesIsDeadAndCommitted(t *testing.T) {
 	}
 	if err := p.RetryDeadEvent(t.Context(), admin, dead.ID); err == nil {
 		t.Fatal("an event no longer set aside was sent again")
+	}
+}
+
+// delayedApprovalBus leaves approval events unread before the first process
+// stops. All events, cursors and run records use the actual Postgres backend.
+type delayedApprovalBus struct{ *bus.Postgres }
+
+func (b delayedApprovalBus) Consume(ctx context.Context, group string, sub bus.Subscription) (bus.GroupStream, error) {
+	if group == "event:call-held" {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return b.Postgres.Consume(ctx, group, sub)
+}
+
+func TestTheApprovalGroupResumesAHeldCallAfterAPostgresRestart(t *testing.T) {
+	pool := statetest.Pool(t)
+	var heldID string
+	t.Run("park", func(t *testing.T) {
+		b, release, err := platform.OpenPostgres(t.Context(), pool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = release() })
+		b.Bus = delayedApprovalBus{b.Bus.(*bus.Postgres)}
+		p, _, first := judgedOn(t, b, selfApproving, [][]saigetypes.Delta{say(allowed)})
+		dispatch(t, p, platform.EventCallHeld, platform.DispatchBus)
+		if _, err := p.SetApprovalMode(admin, first.Thread, threads.ApprovalAuto); err != nil {
+			t.Fatal(err)
+		}
+		held := next(t, p, first)
+		heldID = held.ID
+		await(t, p, heldID, runs.Parked)
+		parkedEvent(t, p, held)
+		if got := approvalRuns(p); len(got) != 0 {
+			t.Fatalf("approval ran before restart: %v", got)
+		}
+	})
+	if t.Failed() {
+		return
+	}
+	b, release, err := platform.OpenPostgres(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = release() })
+	cfg := platform.Config{
+		Backends: b, OfflineHooks: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
+		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (saigetypes.Provider, error) {
+			answer := "Done."
+			if spec.Name == platform.BuiltinApprover {
+				answer = allowed
+			}
+			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say(answer)}}, nil
+		})},
+	}
+	p, _ := runningWith(t, cfg)
+	await(t, p, heldID, runs.Completed)
+	if o := answeredFor(t, p, heldID); o.Action != platform.ActApprove || o.By != admin.Subject {
+		t.Fatalf("approval after restart = %+v", o)
+	}
+	if got := approvalRuns(p); len(got) != 1 {
+		t.Fatalf("got %d approval runs across restart, want one", len(got))
+	}
+}
+
+// The notice group recovers an alert committed before its inbox projection.
+// Redelivery uses the same transport row and retains the original audience.
+func TestSessionAlertNoticeGroupProjectsOnce(t *testing.T) {
+	p, th := namedSession(t, &atomic.Int32{})
+	dispatch(t, p, platform.EventAlertOpened, platform.DispatchBus)
+	a, err := p.Alerts.CreateSession(tenant, alerts.Alert{
+		Session: th.ID, Title: "Review this", Priority: alerts.Urgent, Who: []string{admin.Subject}, At: time.Now(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "alert:" + a.ID
+	within(t, "the notice group recorded the inbox transport", func() bool { _, ok := p.Inbox.ByKey(tenant, key); return ok })
+	first, _ := p.Inbox.ByKey(tenant, key)
+	d := bus.Delivery{Event: event.Envelope{Tenant: tenant, Data: event.AlertOpened{Alert: a.ID, Kind: "session"}}}
+	if err := p.HandleSystemEvent(t.Context(), "event:alert-notice", d); err != nil {
+		t.Fatal(err)
+	}
+	again, ok := p.Inbox.ByKey(tenant, key)
+	if !ok || again.ID != first.ID || len(again.Audience) != 1 || again.Audience[0] != admin.Subject {
+		t.Fatalf("notice after redelivery: %+v", again)
 	}
 }

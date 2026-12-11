@@ -33,7 +33,9 @@ import (
 //
 //	event:call-held        run.parked.v1           Approval
 //	event:alert-opened     alert.opened.v1         Alert Triage
-//	event:turn-ended       run.completed.v1        Memory and Summaries
+//	event:turn-ended       run.completed.v1        Memory
+//	event:alert-notice     alert.opened.v1         Inbox notices
+//	event:summary-due      session.summary_due.v1  Summaries
 //	event:session-naming   session.started.v1,     Session Naming
 //	                       run.completed.v1
 //
@@ -52,15 +54,17 @@ import (
 // The platform's records announce themselves through the outbox: a session's
 // first write publishes session.started.v1, and the write that raises an
 // alert publishes alert.opened.v1, in the same transaction on Postgres
-// (publishWith). Summaries ride with the turn-end jobs: a conversation's
-// extract is kept while a turn's request is built, before its run exists.
+// (publishWith). A completed turn claims a pending summary extract and
+// announces session.summary_due.v1 in the same transaction.
 
 // Consumer group names, one for each system event's job.
 const (
 	groupCallHeld      = "event:call-held"
 	groupAlertOpened   = "event:alert-opened"
+	groupAlertNotice   = "event:alert-notice"
 	groupTurnEnded     = "event:turn-ended"
 	groupSessionNaming = "event:session-naming"
+	groupSummary       = "event:summary-due"
 )
 
 // systemGroup is one system event's consumer group.
@@ -75,20 +79,11 @@ func (p *Platform) systemGroups() []systemGroup {
 	return []systemGroup{
 		{name: groupCallHeld, event: EventCallHeld, types: []string{event.TypeParked}, handle: p.onCallHeld},
 		{name: groupAlertOpened, event: EventAlertOpened, types: []string{event.TypeAlertOpened}, handle: p.onAlertOpened},
+		{name: groupAlertNotice, event: EventAlertOpened, types: []string{event.TypeAlertOpened}, handle: p.onAlertNotice},
 		{name: groupTurnEnded, event: EventTurnEnded, types: []string{event.TypeCompleted}, handle: p.onTurnEnded},
+		{name: groupSummary, event: EventSummaryDue, types: []string{event.TypeSessionSummaryDue}, handle: p.onSummaryDue},
 		{name: groupSessionNaming, event: EventSessionStarted, types: []string{event.TypeSessionStarted, event.TypeCompleted}, handle: p.onSessionNaming},
 	}
-}
-
-// groupOf is the consumer group of an event's job, and false for an event
-// with none.
-func (p *Platform) groupOf(key string) (systemGroup, bool) {
-	for _, g := range p.systemGroups() {
-		if g.event == key {
-			return g, true
-		}
-	}
-	return systemGroup{}, false
 }
 
 // groupSubscription is what a group reads in a tenant.
@@ -228,6 +223,27 @@ func (p *Platform) onAlertOpened(ctx context.Context, d bus.Delivery) error {
 	return nil
 }
 
+// onAlertNotice projects a session alert to its original audience. Alerts
+// that themselves project an inbox item already have a transport.
+func (p *Platform) onAlertNotice(_ context.Context, d bus.Delivery) error {
+	e := d.Event
+	body, ok := e.Data.(event.AlertOpened)
+	if !ok || body.Kind != "session" || !p.onBus(e.Tenant, EventAlertOpened) {
+		return nil
+	}
+	a, err := p.Alerts.Alert(e.Tenant, body.Alert)
+	if errors.Is(err, alerts.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if a.Kind != "session" || a.Session == "" || a.Projection != "" || a.View(p.now()).State != alerts.OpenState {
+		return nil
+	}
+	return p.inboxAlertCompletion(e.Tenant, a)
+}
+
 // turnOf is the run a run.completed.v1 event ended, once the index folded
 // it, and false for one no housekeeping follows: not a person's root turn,
 // a background or evaluation run, or one that did not complete.
@@ -248,7 +264,7 @@ func (p *Platform) turnOf(e event.Envelope) (runs.Run, bool, error) {
 }
 
 // onTurnEnded is the memory group's handler: a person's turn that ended
-// has the memory agent propose notes, and its conversation summarized.
+// has the memory agent propose notes.
 func (p *Platform) onTurnEnded(ctx context.Context, d bus.Delivery) error {
 	e := d.Event
 	mode := p.dispatchOf(e.Tenant, EventTurnEnded)
@@ -263,6 +279,50 @@ func (p *Platform) onTurnEnded(ctx context.Context, d bus.Delivery) error {
 		return p.shadowStart(ctx, e.Tenant, EventTurnEnded, e.ID, func(ctx context.Context) error { return p.afterTurn(ctx, run) })
 	}
 	return p.afterTurn(ctx, run)
+}
+
+// onSummaryDue reads the exact extract the completed turn claimed. The
+// event carries only its identifiers, never the text of a conversation.
+func (p *Platform) onSummaryDue(ctx context.Context, d bus.Delivery) error {
+	e := d.Event
+	body, ok := e.Data.(event.SessionSummaryDue)
+	if !ok {
+		return nil
+	}
+	cfg, err := p.settings.get(e.Tenant)
+	if err != nil {
+		return err
+	}
+	v := cfg.Event(EventSummaryDue)
+	if v.Off || v.Agent == "" || v.Dispatch == DispatchHook {
+		return nil
+	}
+	run, err := p.Runs.Get(e.Tenant, body.Turn)
+	if err != nil {
+		return err
+	}
+	if run.Thread != body.Session || run.Status != runs.Completed {
+		return nil
+	}
+	rec, err := p.histories.Lookup(e.Tenant, body.Session)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, b := range rec.Value.Branches {
+		if b.Asked != run.ID || b.Through != body.Through {
+			continue
+		}
+		if v.Dispatch == DispatchShadow {
+			return p.shadowStart(ctx, e.Tenant, EventSummaryDue, e.ID, func(ctx context.Context) error { return p.startSummary(ctx, run, v.Agent, b) })
+		}
+		if !b.Model && b.Source != "" {
+			return p.startSummary(ctx, run, v.Agent, b)
+		}
+	}
+	return nil
 }
 
 // onSessionNaming is the naming group's handler: a session that starts is
@@ -467,7 +527,7 @@ func (p *Platform) shadowReport(tenant, key string) (ShadowReport, error) {
 func sameEventJob(key string, r HousekeepingRun) bool {
 	switch key {
 	case EventTurnEnded:
-		return r.Job == HousekeepingMemory || r.Job == HousekeepingSummaries
+		return r.Job == HousekeepingMemory
 	}
 	return r.Event == key
 }
@@ -582,7 +642,7 @@ func parseDeadID(id string) (string, uint64, bool) {
 	if !ok || err != nil || n == 0 {
 		return "", 0, false
 	}
-	for _, g := range []string{groupCallHeld, groupAlertOpened, groupTurnEnded, groupSessionNaming} {
+	for _, g := range []string{groupCallHeld, groupAlertOpened, groupAlertNotice, groupTurnEnded, groupSessionNaming, groupSummary} {
 		if g == group {
 			return group, n, true
 		}
@@ -610,7 +670,7 @@ func (p *Platform) groupStatus(ctx context.Context, tenant string, g systemGroup
 	for _, d := range dead {
 		out.Dead = append(out.Dead, DeadEvent{ID: deadID(g.name, d.Pos), Type: d.Event.Type, Error: oneLine(d.Err, 300), Tries: d.Tries, At: d.At})
 	}
-	if out.Dispatch == DispatchShadow {
+	if out.Dispatch == DispatchShadow && g.name != groupAlertNotice {
 		r, err := p.shadowReport(tenant, g.event)
 		if err != nil {
 			return out, err

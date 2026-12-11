@@ -159,6 +159,9 @@ func (p *Platform) ended(ctx context.Context, run runs.Run) {
 						return err
 					}
 				}
+				if err := p.queueSummary(ctx, run); err != nil {
+					return err
+				}
 				if p.onBus(run.Tenant, EventTurnEnded) {
 					return nil
 				}
@@ -248,9 +251,7 @@ func (p *Platform) privateTurn(run runs.Run) (bool, error) {
 	return err == nil && p.confined(run.Tenant, thread) && !p.onItsGitHubSession(run), nil
 }
 
-// afterTurn starts the memory a finished turn calls for, and its
-// conversation's summary: the agents that hold "a turn ends" and "a
-// conversation grows long" (system_events.go). Naming is nameAfterTurn's.
+// afterTurn starts the memory work a finished turn calls for.
 func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 	stored, err := p.settings.get(run.Tenant)
 	if err != nil {
@@ -260,10 +261,6 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 	cfg.MemoryAgent = ""
 	if v := stored.Event(EventTurnEnded); !v.Off {
 		cfg.MemoryAgent = v.Agent
-	}
-	summaries := ""
-	if v := stored.Event(EventSummaryDue); !v.Off {
-		summaries = v.Agent
 	}
 	private := false
 	if cfg.MemoryAgent != "" {
@@ -282,13 +279,6 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 	tree, err := p.Projects.Read(run.Tenant)
 	if err != nil {
 		return err
-	}
-	// A conversation whose oldest turns were folded into an extract has
-	// them summarized by the summaries' agent, once.
-	if summaries != "" {
-		if err := p.summarizeAfter(ctx, run, summaries); err != nil {
-			return err
-		}
 	}
 	// What a turn settled is proposed for its session's own notes, in a
 	// private session as in a shared one: they are read only by whoever

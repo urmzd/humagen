@@ -291,10 +291,6 @@ func (p *Platform) SetGitHubRepository(ctx context.Context, who auth.Principal, 
 		return GitHubRepository{}, clients.ErrNotFound
 	}
 	if in.Agent != "" {
-		// A platform role takes no work (platform_roles.go).
-		if err := RefusePlatformRole(in.Agent); err != nil {
-			return GitHubRepository{}, err
-		}
 		if !c.Routes(in.Agent) {
 			return GitHubRepository{}, fmt.Errorf("%w: %s does not answer through this client; add it to the client's agents first", reposettings.ErrInvalid, in.Agent)
 		}

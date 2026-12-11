@@ -151,10 +151,9 @@ export function Housekeeping({
 
 /** How a handler's consumer group stands, for an admin: behind, or events set aside. */
 function GroupState({ row }: { row: HousekeepingEvent }) {
-  const g = row.group;
-  if (!g) return null;
-  if (g.dead_count > 0) return <Pill tone="bad">{words.setAside(g.dead_count)}</Pill>;
-  if (g.behind) return <Pill tone="warn">{words.behind}</Pill>;
+  const dead = (row.group?.dead_count ?? 0) + (row.notice_group?.dead_count ?? 0);
+  if (dead > 0) return <Pill tone="bad">{words.setAside(dead)}</Pill>;
+  if (row.group?.behind || row.notice_group?.behind) return <Pill tone="warn">{words.behind}</Pill>;
   return null;
 }
 
@@ -206,7 +205,7 @@ function HandlerRuns({
       .catch(() => setProblem(words.couldNotSend));
   };
   const name = row?.job ?? job;
-  const dead = canAdmin ? (row?.group?.dead ?? []) : [];
+  const dead = canAdmin ? [...(row?.group?.dead ?? []), ...(row?.notice_group?.dead ?? [])] : [];
   const billing = runs?.some((r) => r.spend_micros) ?? false;
   return (
     <>
