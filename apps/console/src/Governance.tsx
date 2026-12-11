@@ -16,18 +16,8 @@ import {
 import { ApproversField, ROLES } from "./approvers.tsx";
 import { settingName } from "./SettingsFormRow.tsx";
 import { SettingRow, SettingsGroup } from "./SettingsParts.tsx";
-import {
-  AgentMark,
-  ago,
-  boxedRow,
-  button,
-  field,
-  PickMany,
-  Problem,
-  primary,
-  rows,
-  Section,
-} from "./ui.tsx";
+import { TokenField } from "./TokenField.tsx";
+import { AgentMark, ago, boxedRow, button, field, Problem, primary, rows, Section } from "./ui.tsx";
 
 const HOURS = [1, 4, 24, 72, 168];
 const waitWords = (seconds: number) =>
@@ -210,13 +200,13 @@ export function CallPolicyEditor({
         />
         {draft.callers === "listed" && (
           <div className={`${boxedRow} flex-col items-stretch`}>
-            <PickMany
+            <TokenField
               label={`Agents that may call ${agent}`}
-              add="Add Agent"
-              disabled={!canWrite}
-              empty="None yet, so nobody can call it."
               value={draft.allow ?? []}
               options={others}
+              placeholder="Add an agent"
+              empty="None yet, so nobody can call it."
+              disabled={!canWrite}
               onChange={(allow) => set({ allow })}
             />
           </div>
@@ -238,13 +228,13 @@ export function CallPolicyEditor({
         )}
         {draft.callers !== "none" && draft.approval === "unlisted" && (
           <div className={`${boxedRow} flex-col items-stretch`}>
-            <PickMany
+            <TokenField
               label={`Callers ${agent} trusts`}
-              add="Add Agent"
-              disabled={!canWrite}
-              empty="None yet, so every call waits."
               value={draft.trusted ?? []}
               options={others}
+              placeholder="Add an agent"
+              empty="None yet, so every call waits."
+              disabled={!canWrite}
               onChange={(trusted) => set({ trusted })}
             />
           </div>

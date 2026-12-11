@@ -38,6 +38,7 @@ import { ASK_PERSON, approvable, withAsking } from "./people.ts";
 import { accessLabel, accessOf, homeName } from "./projects.ts";
 import type { AgentTab } from "./route.ts";
 import { HistoryRow, SettingRow, SettingsGroup } from "./SettingsParts.tsx";
+import { TokenField } from "./TokenField.tsx";
 import {
   AgentMark,
   ago,
@@ -842,38 +843,42 @@ export function AgentDetail({
 
             {tab === "calls" && (
               <div className="flex flex-col gap-8">
-                <Section
+                <SettingsGroup
                   title="Agents it hands work to"
                   hint="Only agents that take its calls are offered."
+                  count={spawn.length}
                 >
-                  <PickMany
-                    label="Agents it may call"
-                    add="Add Agent"
-                    disabled={!editable}
-                    empty={
-                      callable.length === 0
-                        ? "No other agents exist yet."
-                        : "It calls no one. It does every task itself."
+                  <SettingRow
+                    wide
+                    label="Agents"
+                    control={
+                      <TokenField
+                        label="Agents it hands work to"
+                        value={spawn}
+                        options={callable.map((a) => ({
+                          value: a.spec.name,
+                          label: agentShown(a.spec.name),
+                          hint:
+                            reachOf.get(a.spec.name)?.approval === "required"
+                              ? "Each call waits for approval"
+                              : a.spec.description || undefined,
+                          mark: <AgentMark name={a.spec.name} size={16} />,
+                        }))}
+                        placeholder="Add an agent"
+                        empty="It hands work to no one"
+                        disabled={!editable}
+                        onChange={(next) => set({ access: { ...spec.access, spawn: next } })}
+                      />
                     }
-                    value={spawn}
-                    options={callable.map((a) => ({
-                      value: a.spec.name,
-                      label: a.spec.name,
-                      hint:
-                        reachOf.get(a.spec.name)?.approval === "required"
-                          ? `Each call waits for approval. ${a.spec.description ?? ""}`.trim()
-                          : a.spec.description || undefined,
-                      mark: <AgentMark name={a.spec.name} size={14} />,
-                    }))}
-                    onChange={(next) => set({ access: { ...spec.access, spawn: next } })}
                   />
                   {refusing.length > 0 && (
-                    <p className="text-aui-xs text-aui-muted">
-                      Not open to {name}: {refusing.map((a) => a.spec.name).join(", ")}. Their own
-                      call policy decides.
-                    </p>
+                    <SettingRow
+                      muted
+                      label="Not open to it"
+                      hint={`${refusing.map((a) => agentShown(a.spec.name)).join(", ")}. Their own call policy decides.`}
+                    />
                   )}
-                </Section>
+                </SettingsGroup>
                 {revision && <CallPolicyEditor agent={name} agents={agents} canWrite={canWrite} />}
               </div>
             )}
@@ -898,68 +903,78 @@ export function AgentDetail({
                       />
                     }
                   />
-                </SettingsGroup>
-                <Section
-                  title="Tools that need approval"
-                  hint="Each use waits until someone approves it. Nobody answering in time denies it."
-                >
-                  <PickMany
-                    label="Tools that need approval"
-                    add="Add Tool"
-                    disabled={!editable}
-                    empty="No tool waits for approval."
-                    value={(spec.approvals ?? []).filter((t) => approvalTools.includes(t))}
-                    options={approvalTools.map((t) => ({ value: t, label: t }))}
-                    onChange={(next) =>
-                      setSpec((s) => ({
-                        ...s,
-                        approvals: [
-                          ...(s.approvals ?? []).filter((t) => !approvalTools.includes(t)),
-                          ...next,
-                        ],
-                      }))
-                    }
-                  />
-                </Section>
-                <Section title="Who approves">
-                  <ApproversField
-                    key={`approvers-${revision?.rev ?? 0}`}
-                    label="Who approves"
-                    value={spec.approvers}
-                    disabled={!editable}
-                    emptyRoles="No role chosen: anyone but the person who asked approves."
-                    onChange={(next) =>
-                      setSpec((s) => ({ ...s, approvers: next.length > 0 ? next : undefined }))
-                    }
-                  />
-                  <div className={boxedRows}>
-                    <SettingRow
-                      label="The person who asked can approve"
-                      control={
-                        <input
-                          type="checkbox"
-                          className="humagen-switch"
-                          aria-label="The person who asked can approve"
-                          checked={spec.self_approval === true}
-                          disabled={!editable}
-                          onChange={(e) => set({ self_approval: e.target.checked || undefined })}
-                        />
-                      }
-                    />
-                  </div>
-                </Section>
-                <Section title="Who answers its questions">
-                  <ApproversField
-                    key={`answerers-${revision?.rev ?? 0}`}
+                  <SettingRow
+                    wide
                     label="Who answers its questions"
-                    value={spec.answerers}
-                    disabled={!editable}
-                    emptyRoles="No role chosen: anyone in the workspace answers."
-                    onChange={(next) =>
-                      setSpec((s) => ({ ...s, answerers: next.length > 0 ? next : undefined }))
+                    control={
+                      <ApproversField
+                        label="Who answers its questions"
+                        value={spec.answerers}
+                        disabled={!editable}
+                        emptyRoles="Anyone in the workspace"
+                        onChange={(next) =>
+                          setSpec((s) => ({ ...s, answerers: next.length > 0 ? next : undefined }))
+                        }
+                      />
                     }
                   />
-                </Section>
+                </SettingsGroup>
+                <SettingsGroup
+                  title="Approvals"
+                  hint="A use that needs approval waits for one. Nobody answering in time denies it."
+                >
+                  <SettingRow
+                    wide
+                    label="Tools that need approval"
+                    control={
+                      <TokenField
+                        label="Tools that need approval"
+                        value={(spec.approvals ?? []).filter((t) => approvalTools.includes(t))}
+                        options={approvalTools.map((t) => ({ value: t, label: t }))}
+                        placeholder="Add a tool"
+                        empty="No tool waits for approval"
+                        disabled={!editable}
+                        onChange={(next) =>
+                          setSpec((s) => ({
+                            ...s,
+                            approvals: [
+                              ...(s.approvals ?? []).filter((t) => !approvalTools.includes(t)),
+                              ...next,
+                            ],
+                          }))
+                        }
+                      />
+                    }
+                  />
+                  <SettingRow
+                    wide
+                    label="Who approves"
+                    control={
+                      <ApproversField
+                        label="Who approves"
+                        value={spec.approvers}
+                        disabled={!editable}
+                        emptyRoles="Anyone but the person who asked"
+                        onChange={(next) =>
+                          setSpec((s) => ({ ...s, approvers: next.length > 0 ? next : undefined }))
+                        }
+                      />
+                    }
+                  />
+                  <SettingRow
+                    label="The person who asked can approve"
+                    control={
+                      <input
+                        type="checkbox"
+                        className="humagen-switch"
+                        aria-label="The person who asked can approve"
+                        checked={spec.self_approval === true}
+                        disabled={!editable}
+                        onChange={(e) => set({ self_approval: e.target.checked || undefined })}
+                      />
+                    }
+                  />
+                </SettingsGroup>
               </div>
             )}
             {tab === "queue" && revision && (
