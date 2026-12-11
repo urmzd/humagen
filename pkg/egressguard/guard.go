@@ -601,6 +601,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if refusal != nil {
 		att.touch(key)
+		att.refuse(*refusal)
 	}
 	if stopped := t.g.record(write, key, probe, refusal); stopped != nil {
 		att.stop(*key, *stopped)

@@ -391,6 +391,9 @@ type Platform struct {
 	// (egress_guard.go).
 	deliveryFailures *state.Table[deliveryFailure]
 	memoryFailures   *egressguard.MemoryFailures
+	// reactionOwners keeps which delivery added each of a GitHub App's
+	// status reactions (pkg/integrations/github/reactions.go).
+	reactionOwners reactionOwners
 	// linkPrompts remembers who was told how to link an account, in which
 	// conversation (link_prompts.go), and notes counts the notes being
 	// posted on GitHub.

@@ -206,6 +206,7 @@ func (p *Platform) openStores(cfg Config) error {
 	}
 	p.vaultRows = perRequest
 	p.surfaceRecords = newSurfaceRecords(perRequest)
+	p.reactionOwners = newReactionOwners(perRequest)
 	p.Sessions = sessionstate.New(perRequest)
 	var err error
 	p.AgentColors, err = agentcolors.Open(perRequest)

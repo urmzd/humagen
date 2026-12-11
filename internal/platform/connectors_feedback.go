@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/connectors"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/pkg/clients"
+	"github.com/urmzd/humagen/pkg/egressguard"
 	"github.com/urmzd/humagen/pkg/feedback"
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -31,6 +33,10 @@ type surfaceRecord struct {
 	Cursor   string          `json:"cursor,omitempty"`
 	Page     int             `json:"page,omitempty"`
 	Evidence *event.Feedback `json:"evidence,omitempty"`
+	// Failures and Retry are kept on a client's poll cursor: how many polls of
+	// the message under it failed in a row, and when the next may be made.
+	Failures int       `json:"failures,omitempty"`
+	Retry    time.Time `json:"retry,omitzero"`
 }
 
 func newSurfaceRecords(st state.Store) *surfaceRecords {
@@ -259,17 +265,18 @@ func (p *Platform) pollSurfaceFeedback(ctx context.Context, st *seat) error {
 	if err != nil && !errors.Is(err, state.ErrNotFound) {
 		return err
 	}
-	if p.now().Before(cursor.Value.Updated.Add(15 * time.Second)) {
+	now := p.now()
+	if now.Before(cursor.Value.Updated.Add(15*time.Second)) || now.Before(cursor.Value.Retry) {
 		return nil
 	}
 	rows, next, err := p.surfaceRecords.table.List(c.Tenant, state.Query{Prefix: "poll:" + surfaceHash(c.ID) + ":", After: cursor.Value.Cursor, Limit: 1})
 	if err != nil {
 		return err
 	}
-	v := surfaceRecord{Updated: p.now(), Cursor: next}
+	v := surfaceRecord{Updated: now, Cursor: next}
 	if len(rows) > 0 {
 		r := rows[0].Value
-		if p.now().Sub(r.Updated) < 30*24*time.Hour {
+		if now.Sub(r.Updated) < 30*24*time.Hour {
 			target, err := address.Parse(r.Message)
 			if err != nil {
 				return err
@@ -278,9 +285,22 @@ func (p *Platform) pollSurfaceFeedback(ctx context.Context, st *seat) error {
 			if page < 1 {
 				page = 1
 			}
-			more, err := poller.PollFeedback(ctx, target, page)
+			// The attempt learns what GitHub answered: the connector reports a
+			// failed read only as an error.
+			pollCtx, attempt := ctx, (*egressguard.Attempt)(nil)
+			if st.guard != nil {
+				pollCtx, attempt = st.guard.Begin(ctx)
+			}
+			more, err := poller.PollFeedback(pollCtx, target, page)
 			if err != nil {
-				return err
+				if errors.Is(ctx.Err(), context.Canceled) {
+					// The platform is stopping: not a failure of the message.
+					return err
+				}
+				if gone, ok := goneRefusal(attempt.Refused()); ok {
+					return p.dropFeedbackPoll(c, key, rows[0].Key, r, v, gone)
+				}
+				return p.holdFeedbackPoll(c, key, cursor.Value, v, r, err)
 			}
 			if more > 0 {
 				v.Cursor = cursor.Value.Cursor
@@ -289,4 +309,62 @@ func (p *Platform) pollSurfaceFeedback(ctx context.Context, st *seat) error {
 		}
 	}
 	return p.surfaceRecords.table.Put(c.Tenant, key, v)
+}
+
+// Polling one delivered message for feedback backs off after a failure, from
+// feedbackPollBackoff doubling to feedbackPollMaxBackoff. After
+// feedbackPollAttempts failures in a row the cursor moves past the message,
+// which is tried again on the next pass over the client's messages.
+const (
+	feedbackPollBackoff    = 30 * time.Second
+	feedbackPollMaxBackoff = 15 * time.Minute
+	feedbackPollAttempts   = 6
+)
+
+// goneRefusal is the refusal that says the polled message no longer exists:
+// a read GitHub answered 404 Not Found or 410 Gone. A deleted comment, or the
+// issue it was on, answers so for good.
+func goneRefusal(refused []egressguard.Refusal) (egressguard.Refusal, bool) {
+	for _, r := range refused {
+		if r.Method == http.MethodGet && (r.Status == http.StatusNotFound || r.Status == http.StatusGone) {
+			return r, true
+		}
+	}
+	return egressguard.Refusal{}, false
+}
+
+// dropFeedbackPoll stops polling a message that is gone: its poll row is
+// removed, so no later pass reads it again, and the cursor moves past it.
+func (p *Platform) dropFeedbackPoll(c clients.Client, cursorKey, rowKey string, r surfaceRecord, next surfaceRecord, gone egressguard.Refusal) error {
+	if err := p.surfaceRecords.table.Delete(c.Tenant, rowKey); err != nil {
+		return err
+	}
+	p.log.Info("platform: a delivered message is gone from its surface, its feedback is no longer read",
+		"connector", string(c.Surface), "client", c.ID, "run", r.Run, "message", r.Message, "status", gone.Status, "path", gone.Path)
+	return p.surfaceRecords.table.Put(c.Tenant, cursorKey, next)
+}
+
+// holdFeedbackPoll keeps the cursor on a message whose poll failed for a
+// reason that may pass (a 5xx, a rate limit, the network, a store), and
+// holds the next poll for a backoff. After feedbackPollAttempts failures in
+// a row the cursor moves on, so one message cannot hold the client's polls.
+func (p *Platform) holdFeedbackPoll(c clients.Client, cursorKey string, cursor, next, r surfaceRecord, cause error) error {
+	failures := cursor.Failures + 1
+	if failures >= feedbackPollAttempts {
+		p.log.Warn("platform: feedback of a delivered message could not be read, it is skipped until the next pass",
+			"connector", string(c.Surface), "client", c.ID, "run", r.Run, "message", r.Message, "attempts", failures, "error", cause)
+		return p.surfaceRecords.table.Put(c.Tenant, cursorKey, next)
+	}
+	wait := feedbackPollBackoff
+	for i := 1; i < failures && wait < feedbackPollMaxBackoff; i++ {
+		wait *= 2
+	}
+	wait = min(wait, feedbackPollMaxBackoff)
+	now := p.now()
+	held := cursor
+	held.Updated, held.Failures, held.Retry = now, failures, now.Add(wait)
+	if err := p.surfaceRecords.table.Put(c.Tenant, cursorKey, held); err != nil {
+		return errors.Join(cause, err)
+	}
+	return fmt.Errorf("feedback poll failed (attempt %d of %d, next in %s): %w", failures, feedbackPollAttempts, wait, cause)
 }

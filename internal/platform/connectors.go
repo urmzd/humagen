@@ -1081,16 +1081,38 @@ type admitted struct {
 	place          Place
 }
 
+// A flush that fails with an error the egress guard did not take care of (a
+// store that failed, a row that does not decode) is tried again after a
+// backoff, from flushBackoff doubling to flushMaxBackoff, and not on every
+// tick.
+const (
+	flushBackoff    = 2 * time.Second
+	flushMaxBackoff = time.Minute
+)
+
+// flushHold is how one seat's failed flushes are spaced.
+type flushHold struct {
+	failures int
+	until    time.Time
+}
+
 func (p *Platform) flushConnections(ctx context.Context) error {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	now := p.now
+	if now == nil {
+		now = time.Now
+	}
+	holds := map[*seat]*flushHold{}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
+			seen := map[*seat]bool{}
 			for name, s := range p.surfaces {
 				for _, st := range s.all() {
+					seen[st] = true
 					// A client whose writes are held (a rate limit, an open
 					// circuit, a backoff) is left alone until they resume:
 					// this loop is what turned one refused write into one a
@@ -1098,18 +1120,42 @@ func (p *Platform) flushConnections(ctx context.Context) error {
 					if _, held := st.held(); held {
 						continue
 					}
+					hold := holds[st]
+					if hold != nil && now().Before(hold.until) {
+						continue
+					}
 					// Durable delivery holds a database row lock through the
 					// surface request. Bound each flush so a stalled API releases
 					// its connection and lets the next client make progress.
 					flushCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 					err := st.flush(flushCtx)
-					if err == nil {
+					flushed := err == nil
+					if flushed {
+						delete(holds, st)
+						// The feedback poll spaces its own failures.
 						err = p.pollSurfaceFeedback(flushCtx, st)
 					}
 					cancel()
 					if err != nil && !errors.Is(err, context.Canceled) {
+						if !flushed {
+							if hold == nil {
+								hold = &flushHold{}
+								holds[st] = hold
+							}
+							hold.failures++
+							wait := flushBackoff
+							for i := 1; i < hold.failures && wait < flushMaxBackoff; i++ {
+								wait *= 2
+							}
+							hold.until = now().Add(min(wait, flushMaxBackoff))
+						}
 						p.log.Warn("connector flush", "connector", name, "client", st.client.ID, "error", err)
 					}
+				}
+			}
+			for st := range holds {
+				if !seen[st] {
+					delete(holds, st)
 				}
 			}
 		}

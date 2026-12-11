@@ -88,6 +88,32 @@ object contributes nothing, and anything shaped like a credential is cut out
 of the message. The response body handed back to the connector is rebuilt
 from those fields, so the connector's own errors carry them and nothing more.
 
+## Feedback polls and status reactions
+
+The platform reads the reactions on each delivered GitHub answer, one answer
+per client every 15 seconds, for feedback (`pollSurfaceFeedback`). The read
+runs under a guard attempt, so the platform learns GitHub's status:
+
+- A 404 or 410 means the answer, or the issue it was on, was deleted. The
+  answer's poll row is removed, one `info` line says so, and nothing reads it
+  again, on any replica or after a restart.
+- Any other failure keeps the cursor on the answer and holds the next poll for
+  30 seconds, doubling up to 15 minutes. After 6 failures in a row the cursor
+  moves past the answer, which is read again on the next pass.
+
+The flush loop also spaces a flush that fails with an error the guard did not
+take care of (a store that failed, a row that does not decode): 2 seconds,
+doubling up to a minute, then every tick again once a flush succeeds.
+
+A run's status reactions (eyes, rocket, confused, -1) are its own. GitHub
+keeps one reaction per account, content and subject, so all runs of one App
+on one comment share the App's reactions. `pkg/integrations/github` keeps the
+owner of each reaction it adds, by the id GitHub returned to that delivery's
+own create call (`github_reactions` in the state store). Inside a status
+delivery it lists only the reactions the delivery owns, and removes one from
+GitHub only when no other delivery owns it. Reactions of people, other Apps,
+other runs and other clients are never taken for a delivery's own.
+
 ## Limits
 
 - The guard is per client and per process. Each replica learns of a rate
@@ -129,6 +155,16 @@ changes that belong there, in saige. Each one retires a part of the guard.
    than a host-set age is stopped, as egress already drops events older than
    its maximum age.
 6. Do not copy a provider's response body into an error. Keep named fields.
+7. Let a caller read a failed call's status. `PollFeedback` returns the
+   `httpjson.Error` of a read, which no package outside the connectors can
+   inspect. Export the status (or a sentinel such as `ErrGone` for 404 and
+   410), and have `PollFeedback` treat a deleted answer as finished itself.
+8. Key status reactions by delivery. `reactionSurface.set` matches the App's
+   reactions by login alone and removes any of its lifecycle contents, so one
+   run's end removes another run's reaction on the same comment. Keep the
+   reaction ids a delivery created in its own state, match the App's user id
+   as well as its login, and remove a reaction only when no other delivery
+   on the subject wants it.
 
 `TestTheRuntimeConnectorAloneRetriesARefusedWriteOnEveryFlush` in
 `pkg/integrations/github` pins the engine's present behavior and fails when it

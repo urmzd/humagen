@@ -525,3 +525,58 @@ func TestARefusedStatusIsToldButDoesNotOpenTheCircuit(t *testing.T) {
 		t.Fatalf("health: %+v", got)
 	}
 }
+
+// A read made for no message, as a feedback poll makes, is still reported to
+// its attempt with the status the provider gave, so the caller can tell a
+// comment that was deleted from a provider that failed.
+func TestAnAttemptReportsTheRefusalOfAReadForNoMessage(t *testing.T) {
+	h := newHarness(t, egressguard.Policy{}, http.StatusNotFound, http.StatusBadGateway)
+	ctx, attempt := h.guard.Begin(t.Context())
+	for range 2 {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/o/r/issues/comments/7/reactions?per_page=100&page=1", nil)
+		resp, err := h.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	got := attempt.Refused()
+	if len(got) != 2 || got[0].Status != http.StatusNotFound || got[0].Class != egressguard.Permanent || got[0].Method != http.MethodGet ||
+		got[0].Path != "/repos/o/r/issues/comments/7/reactions" || got[1].Status != http.StatusBadGateway || got[1].Class != egressguard.Transient {
+		t.Fatalf("refused: %+v", got)
+	}
+	if _, held := h.guard.Held(); held {
+		t.Fatal("a refused read held the client's writes")
+	}
+	var none *egressguard.Attempt
+	if none.Refused() != nil {
+		t.Fatal("no attempt reported a refusal")
+	}
+}
+
+// Inside a message's update, a provider call knows the message it is for.
+func TestMessageOfNamesTheMessageBeingWritten(t *testing.T) {
+	h := newHarness(t, egressguard.Policy{})
+	ctx, _ := h.guard.Begin(t.Context())
+	if _, ok := egressguard.MessageOf(ctx); ok {
+		t.Fatal("a message was named outside any update")
+	}
+	k := deliverystate.Key{Tenant: "t", Scope: "reactions:client", Run: "run", Channel: "github://o/r/issues/1", Target: "github://o/r/issues/1"}
+	var seen deliverystate.Key
+	var named bool
+	if err := h.store.Update(ctx, k, func([]byte) ([]byte, bool, error) {
+		seen, named = egressguard.MessageOf(ctx)
+		return nil, false, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !named || seen != k || egressguard.MessageKind(seen) != "reactions" {
+		t.Fatalf("named %v: %+v", named, seen)
+	}
+	if _, ok := egressguard.MessageOf(ctx); ok {
+		t.Fatal("the message was still named after its update")
+	}
+	if _, ok := egressguard.MessageOf(t.Context()); ok {
+		t.Fatal("a message was named with no attempt")
+	}
+}
