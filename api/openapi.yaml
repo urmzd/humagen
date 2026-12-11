@@ -4964,6 +4964,69 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorBody"}
+  /api/runs/{id}/retry:
+    post:
+      operationId: retryRun
+      tags: [runs]
+      summary: Ask a failed turn again, in its conversation
+      description: |
+        The same retry as Retry on the failure in the inbox: a turn that acted
+        for a person is asked again only by that person, signed in as
+        themselves, and a turn that acted for nobody by anyone who may start
+        runs, for nobody (403 otherwise). An answer to a message answers the
+        same message again, beside the failed run. The inbox's message about
+        the failure and the alerts it opened are settled. Only a failed turn
+        a person asked is asked again (400).
+      x-permission: runs:write
+      parameters:
+        - {$ref: "#/components/parameters/RunID"}
+      responses:
+        "201":
+          description: The run that asks the turn again.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Run"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/runs/{id}/report:
+    post:
+      operationId: reportRun
+      tags: [runs]
+      summary: Report a failed turn as a bug in its project's action items
+      description: |
+        Files the failed run as an action item of kind `bug` in its project,
+        listed by `GET /api/projects/{name}/action-items` to the people who
+        may read its conversation. The report is kept on the run's record
+        (`report`) and never leaves the workspace. A run is reported once: a
+        second report answers 200 with the first. Only a failed turn in a
+        conversation is reported (400).
+      x-permission: runs:read
+      parameters:
+        - {$ref: "#/components/parameters/RunID"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ReportRunBody"}
+      responses:
+        "200":
+          description: The run was already reported. Its action item, with the first report.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectActionItem"}
+        "201":
+          description: The action item the report filed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectActionItem"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/runs/{id}/stop:
     post:
       operationId: stopRun
@@ -16123,6 +16186,9 @@ components:
         sandbox: {$ref: "#/components/schemas/RunSandboxRecord"}
         memory: {type: array, maxItems: 16, items: {$ref: "#/components/schemas/RunMemoryUse"}}
         repos: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/RunRepoCheckout"}}
+        report:
+          description: A person's report that the failed run is a bug, listed among its project's action items. The first report stands.
+          $ref: "#/components/schemas/RunReport"
         needs_connection:
           description: |
             Connections the run needed and the person it acts for had not
@@ -16617,11 +16683,32 @@ components:
           description: When anything last happened in it.
           type: string
           format: date-time
+    RunReport:
+      type: object
+      required: [by, at, summary]
+      properties:
+        by: {type: string, description: The subject of the person who reported it.}
+        at: {type: string, format: date-time}
+        summary: {type: string, maxLength: 300, description: The failure in one plain line.}
+        note: {type: string, maxLength: 2000}
+        details: {type: string, maxLength: 8000, description: "The session link, the run id, the error and each try, as the report form showed them."}
+    ReportRunBody:
+      type: object
+      additionalProperties: false
+      required: [summary]
+      properties:
+        summary: {type: string, minLength: 1, maxLength: 300, description: The failure in one plain line.}
+        note: {type: string, maxLength: 2000, description: What the reporter adds.}
+        details: {type: string, maxLength: 8000, description: "The session link, the run id, the error and each try."}
     ProjectActionItem:
       type: object
-      required: [id, source_run, thread, title, text, can_start]
+      required: [id, kind, source_run, thread, title, text, can_start]
       properties:
         id: {type: string}
+        kind:
+          description: "`next_action`: a next action a run recorded. `bug`: a failed run a person reported (`reportRun`)."
+          type: string
+          enum: [next_action, bug]
         source_run: {type: string}
         thread: {type: string}
         title: {type: string}
@@ -16633,6 +16720,10 @@ components:
         proposed:
           description: The agent proposed it among further follow-ups (`next_actions`), beside the next action it recorded.
           type: boolean
+        reported_by: {type: string, description: "A bug's reporter, by name."}
+        reported_at: {type: string, format: date-time}
+        note: {type: string, description: "What a bug's reporter added."}
+        details: {type: string, description: "A bug's session link, run id, error and tries."}
     ProjectActionItems:
       type: object
       required: [items, next]

@@ -1786,6 +1786,7 @@ the schema.
   sandbox?: RunSandboxRecord;
   memory?: RunMemoryUse[];
   repos?: RunRepoCheckout[];
+  report?: RunReport;
   /** Connections the run needed and the person it acts for had not
 made: a tool group it was granted could not be opened without
 that person's own credential. A run that called another agent
@@ -2060,8 +2061,30 @@ not selected. Absent when none is selected.
   updated_at: string;
 }
 
+export interface RunReport {
+  /** The subject of the person who reported it. */
+  by: string;
+  at: string;
+  /** The failure in one plain line. */
+  summary: string;
+  note?: string;
+  /** The session link, the run id, the error and each try, as the report form showed them. */
+  details?: string;
+}
+
+export interface ReportRunBody {
+  /** The failure in one plain line. */
+  summary: string;
+  /** What the reporter adds. */
+  note?: string;
+  /** The session link, the run id, the error and each try. */
+  details?: string;
+}
+
 export interface ProjectActionItem {
   id: string;
+  /** `next_action`: a next action a run recorded. `bug`: a failed run a person reported (`reportRun`). */
+  kind: "next_action" | "bug";
   source_run: string;
   thread: string;
   title: string;
@@ -2072,6 +2095,13 @@ export interface ProjectActionItem {
   can_start: boolean;
   /** The agent proposed it among further follow-ups (`next_actions`), beside the next action it recorded. */
   proposed?: boolean;
+  /** A bug's reporter, by name. */
+  reported_by?: string;
+  reported_at?: string;
+  /** What a bug's reporter added. */
+  note?: string;
+  /** A bug's session link, run id, error and tries. */
+  details?: string;
 }
 
 export interface ProjectActionItems {

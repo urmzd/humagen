@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -21,8 +23,17 @@ type ProjectActionItems struct {
 	Next  string              `json:"next"`
 }
 
+// The kinds of action item: a next action a run recorded, and a failed run a
+// person reported as a bug.
+const (
+	ActionNext = "next_action"
+	ActionBug  = "bug"
+)
+
 type ProjectActionItem struct {
-	ID        string               `json:"id"`
+	ID string `json:"id"`
+	// Kind is ActionNext or ActionBug.
+	Kind      string               `json:"kind"`
 	SourceRun string               `json:"source_run"`
 	Thread    string               `json:"thread"`
 	Title     string               `json:"title"`
@@ -34,11 +45,34 @@ type ProjectActionItem struct {
 	// Proposed says the agent proposed it among further follow-ups
 	// (next_actions), beside the one next action it recorded.
 	Proposed bool `json:"proposed,omitempty"`
+	// A bug's report: who reported it and when, what they added, and the
+	// details the report form showed (runs.Report).
+	ReportedBy string    `json:"reported_by,omitempty"`
+	ReportedAt time.Time `json:"reported_at,omitzero"`
+	Note       string    `json:"note,omitempty"`
+	Details    string    `json:"details,omitempty"`
+}
+
+// bugOf is the action item a failed run's report is: one per run, so a
+// second report of the same run is the same item.
+func bugOf(run runs.Run) (ProjectActionItem, bool) {
+	if run.Status != runs.Failed || run.Report == nil || IsEvaluation(run) || run.Origin == runs.OriginSystem {
+		return ProjectActionItem{}, false
+	}
+	sum := sha256.Sum256([]byte(run.Project + "\x00" + run.ID))
+	return ProjectActionItem{
+		ID: "project-bug-" + hex.EncodeToString(sum[:16]), Kind: ActionBug,
+		Text: run.Report.Summary, Thread: run.Thread, SourceRun: run.ID,
+		ReportedAt: run.Report.At, Note: run.Report.Note, Details: run.Report.Details,
+	}, true
 }
 
 // actionsOf are the action items a run recorded: its next action first, then
 // the further follow-ups it proposed (at most runs.MaxNextActions), each once.
 func actionsOf(run runs.Run) []ProjectActionItem {
+	if bug, ok := bugOf(run); ok {
+		return []ProjectActionItem{bug}
+	}
 	if run.Status != runs.Completed || run.Outcome == nil || IsEvaluation(run) ||
 		run.Origin == runs.OriginSystem || wire.Meta(run.Tag())[metaAssignment] != "" {
 		return nil
@@ -57,7 +91,7 @@ func actionsOf(run runs.Run) []ProjectActionItem {
 			return
 		}
 		seen[id] = true
-		out = append(out, ProjectActionItem{ID: id, Text: text, Thread: run.Thread, SourceRun: run.ID, Proposed: proposed})
+		out = append(out, ProjectActionItem{ID: id, Kind: ActionNext, Text: text, Thread: run.Thread, SourceRun: run.ID, Proposed: proposed})
 	}
 	add(run.Outcome.NextAction, false)
 	for i, text := range run.Outcome.NextActions {
@@ -106,6 +140,9 @@ func (p *Platform) ProjectActions(who auth.Principal, project, before string) (P
 				item.Title = th.Title
 				if item.Title == "" {
 					item.Title = shown.Text
+				}
+				if shown.Report != nil {
+					item.ReportedBy = p.NameOf(who.Tenant, shown.Report.By)
 				}
 				item.CanStart = canPost
 				if assigned, ok, err := p.Operations.Assignment(who.Tenant, item.ID); err != nil {
@@ -156,7 +193,7 @@ func (p *Platform) StartProjectAction(ctx context.Context, who auth.Principal, p
 	var item ProjectActionItem
 	ok := false
 	for _, each := range actionsOf(shown) {
-		if itemID == "" && !each.Proposed || each.ID == itemID {
+		if itemID == "" && each.Kind == ActionNext && !each.Proposed || each.ID == itemID {
 			item, ok = each, true
 			break
 		}
@@ -180,7 +217,7 @@ func (p *Platform) StartProjectAction(ctx context.Context, who auth.Principal, p
 	if !exists {
 		a, err = p.SetAssignment(ctx, who, operations.Assignment{
 			ID: item.ID, Agent: agent, Project: project, Thread: item.Thread, Owner: who.Subject,
-			Goal: item.Text, DoneWhen: "Complete the requested next action and report the result.",
+			Goal: actionGoal(item), DoneWhen: actionDoneWhen(item),
 			State: operations.Requested, Trigger: operations.ManualTrigger,
 		}, 0)
 		if errors.Is(err, operations.ErrConflict) {
@@ -191,7 +228,7 @@ func (p *Platform) StartProjectAction(ctx context.Context, who auth.Principal, p
 		}
 	}
 	if a.Agent != agent || a.Project != project || a.Thread != item.Thread ||
-		strings.Join(strings.Fields(a.Goal), " ") != strings.Join(strings.Fields(item.Text), " ") {
+		strings.Join(strings.Fields(a.Goal), " ") != strings.Join(strings.Fields(actionGoal(item)), " ") {
 		return ProjectActionItem{}, operations.ErrConflict
 	}
 	if !p.SeesAssignment(who, a) {
@@ -207,4 +244,69 @@ func (p *Platform) StartProjectAction(ctx context.Context, who auth.Principal, p
 		}
 	}
 	return p.projectActionStatus(who, item, a), nil
+}
+
+// actionGoal is what an agent sent an action item is asked to do: a next
+// action's own words, or a bug's report with what its reporter added.
+func actionGoal(item ProjectActionItem) string {
+	if item.Kind != ActionBug {
+		return item.Text
+	}
+	goal := "Find why this run failed and what would fix it: " + item.Text
+	if item.Note != "" {
+		goal += "\n\nThe reporter added: " + item.Note
+	}
+	if item.Details != "" {
+		goal += "\n\n" + item.Details
+	}
+	return goal
+}
+
+func actionDoneWhen(item ProjectActionItem) string {
+	if item.Kind == ActionBug {
+		return "Report the cause of the failure and the change that would fix it."
+	}
+	return "Complete the requested next action and report the result."
+}
+
+// RunReport is what a person says when they report a failed run.
+type RunReport struct {
+	Summary string `json:"summary"`
+	Note    string `json:"note,omitempty"`
+	Details string `json:"details,omitempty"`
+}
+
+// ReportRun files a failed run as a bug in its project's action items, where
+// the people who may read its conversation see it. A run is reported once:
+// a second report returns the first, with false. Nothing leaves the
+// workspace: the report is kept on the run's own record.
+func (p *Platform) ReportRun(who auth.Principal, runID string, r RunReport) (ProjectActionItem, bool, error) {
+	run, err := p.Runs.Get(who.Tenant, runID)
+	if err != nil || !p.Seer(who).Run(run) {
+		return ProjectActionItem{}, false, runs.ErrNotFound
+	}
+	if run.Status != runs.Failed {
+		return ProjectActionItem{}, false, fmt.Errorf("%w: %w", ErrAction, runs.ErrNotFailed)
+	}
+	if IsEvaluation(run) || run.Origin == runs.OriginSystem || run.Thread == "" {
+		return ProjectActionItem{}, false, fmt.Errorf("%w: only a turn in a conversation is reported", ErrAction)
+	}
+	kept, added, err := p.Runs.RecordReport(who.Tenant, run.ID, runs.Report{
+		By: who.Subject, At: p.now(), Summary: strings.TrimSpace(r.Summary),
+		Note: strings.TrimSpace(r.Note), Details: strings.TrimSpace(r.Details),
+	})
+	if errors.Is(err, runs.ErrInvalidReport) {
+		return ProjectActionItem{}, false, fmt.Errorf("%w: a report is a summary of at most %d bytes, a note of at most %d and details of at most %d", ErrAction, runs.MaxReportSummary, runs.MaxReportNote, runs.MaxReportDetails)
+	}
+	if err != nil {
+		return ProjectActionItem{}, false, err
+	}
+	run.Report = &kept
+	item, _ := bugOf(run)
+	item.Title = p.ShownRun(who.Tenant, run).Text
+	if th, err := p.Threads.Get(who.Tenant, run.Thread); err == nil && th.Title != "" {
+		item.Title = th.Title
+	}
+	item.ReportedBy = p.NameOf(who.Tenant, kept.By)
+	return item, added, nil
 }

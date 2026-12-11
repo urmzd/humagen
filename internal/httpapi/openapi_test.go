@@ -3075,6 +3075,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/runs/{id}/questions/{question}/answer":          {"id": id, "question": "x"},
 		"/api/runs/{id}/answers":                              {"id": id},
 		"/api/runs/{id}/feedback":                             {"id": id},
+		"/api/runs/{id}/report":                               {"id": id},
 		"/api/runs/{id}/learning":                             {"id": learningID},
 		"/api/runs/{id}/skill-draft":                          {"id": learningID},
 		"/api/runs/{id}/decision-memory":                      {"id": learningID},

@@ -374,6 +374,9 @@ type Run struct {
 	// turn a person reads can offer to connect it.
 	NeedsConnection []ConnectionNeed `json:"needs_connection,omitempty"`
 	Error           string           `json:"error,omitempty"`
+	// Report is a person's report that the failed run is a bug
+	// (RecordReport), listed among its project's action items.
+	Report *Report `json:"report,omitempty"`
 	// Reason says what a parked run is waiting for, or that a run which has
 	// answered is waiting for the agents attached to it.
 	Reason string `json:"reason,omitempty"`

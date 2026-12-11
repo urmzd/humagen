@@ -1,5 +1,15 @@
 import { ActionId, FEEDBACK_CLEAR, type UiAction } from "./actions";
-import type { Attachment, Citation, Failure, Interrupt, Notice, Rating, Task, Turn } from "./types";
+import type {
+  Attachment,
+  Citation,
+  Failure,
+  Interrupt,
+  Notice,
+  Rating,
+  Task,
+  Try,
+  Turn,
+} from "./types";
 
 /**
  * Stream events an agent runtime emits. Any producer (saige, opentag, an HTTP
@@ -31,6 +41,8 @@ export type TurnEvent =
   | { type: "turn.completed"; durationMs?: number }
   | { type: "attachment.upserted"; attachment: Attachment }
   | { type: "turn.failed"; failure: Failure }
+  /** One try failed and the runtime tries again, or, with the turn's own failure, the last. */
+  | { type: "try.failed"; try: Try }
   | { type: "turn.stopped" }
   | { type: "stop.updated"; stop: Turn["stop"] }
   | { type: "activity"; activity: NonNullable<Turn["activity"]> }
@@ -163,6 +175,14 @@ export function reduce(turn: Turn, event: TurnEvent): Turn {
       };
     case "turn.failed":
       return { ...turn, status: "failed", failure: event.failure };
+    case "try.failed": {
+      // A try is said once, however often its event is read.
+      const tries = (turn.tries ?? []).filter((t) => t.attempt !== event.try.attempt);
+      return {
+        ...turn,
+        tries: [...tries, event.try].sort((a, b) => a.attempt - b.attempt),
+      };
+    }
     case "turn.stopped":
       return { ...turn, status: "stopped", activity: "idle" };
     case "stop.updated":

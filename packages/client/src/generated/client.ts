@@ -256,6 +256,7 @@ import type {
   ReimportKnowledgeDocumentBody,
   RememberOutcomeDecisionBody,
   ReplaceKnowledgeDocumentTextBody,
+  ReportRunBody,
   RepositorySkillImport,
   ResetAgentBody,
   Resolution,
@@ -4654,6 +4655,57 @@ voice provider, 402 at a spend limit, 422 for an answer with no words.
     let path = "/api/runs/{id}/speech";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<SpokenAnswer>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** The same retry as Retry on the failure in the inbox: a turn that acted
+for a person is asked again only by that person, signed in as
+themselves, and a turn that acted for nobody by anyone who may start
+runs, for nobody (403 otherwise). An answer to a message answers the
+same message again, beside the failed run. The inbox's message about
+the failure and the alerts it opened are settled. Only a failed turn
+a person asked is asked again (400).
+ */
+  async retryRun(id: string, options?: RequestOptions): Promise<Run> {
+    let path = "/api/runs/{id}/retry";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<Run>("POST", path, {
+      ...options,
+    });
+  }
+
+  async retryRunRaw(id: string, options?: RequestOptions): Promise<ApiResponse<Run>> {
+    let path = "/api/runs/{id}/retry";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<Run>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** Files the failed run as an action item of kind `bug` in its project,
+listed by `GET /api/projects/{name}/action-items` to the people who
+may read its conversation. The report is kept on the run's record
+(`report`) and never leaves the workspace. A run is reported once: a
+second report answers 200 with the first. Only a failed turn in a
+conversation is reported (400).
+ */
+  async reportRun(id: string, body: ReportRunBody, options?: RequestOptions): Promise<ProjectActionItem> {
+    let path = "/api/runs/{id}/report";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<ProjectActionItem>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async reportRunRaw(id: string, body: ReportRunBody, options?: RequestOptions): Promise<ApiResponse<ProjectActionItem>> {
+    let path = "/api/runs/{id}/report";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<ProjectActionItem>("POST", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }
