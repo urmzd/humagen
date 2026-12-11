@@ -988,7 +988,13 @@ func loadSpec(o Options, paths ...string) (spec.Config, error) {
 // humagen.yaml in HUMAGEN_HOME, else in configHome. The humagen CLI keeps its
 // own files in the same directory.
 func specPath() (string, error) {
-	return specPathIn(os.Getenv, os.UserConfigDir), nil
+	path := specPathIn(os.Getenv, os.UserConfigDir)
+	if !specMissing(path) {
+		if _, err := os.Stat(path); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
 }
 
 // specPathIn is specPath with the environment and the operating system's
@@ -1002,7 +1008,7 @@ func specPathIn(getenv func(string) string, userConfigDir func() (string, error)
 	path := filepath.Join(configHome(getenv), "humagen.yaml")
 	if base, err := userConfigDir(); err == nil {
 		legacy := filepath.Join(base, "humagen", "humagen.yaml")
-		if legacy != path && !fileExists(path) && fileExists(legacy) {
+		if legacy != path && specMissing(path) && !specMissing(legacy) {
 			return legacy
 		}
 	}
@@ -1028,9 +1034,11 @@ func configHome(getenv func(string) string) string {
 	return "humagen"
 }
 
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
+// Only a missing entry allows fallback. Keep a blocked path or a dangling
+// symlink selected so a lookup error cannot redirect writes to another file.
+func specMissing(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, os.ErrNotExist)
 }
 
 // defaultSpec is specPath when the file is there, else "".
@@ -1039,10 +1047,10 @@ func defaultSpec() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(path); err == nil {
-		return path, nil
+	if specMissing(path) {
+		return "", nil
 	}
-	return "", nil
+	return path, nil
 }
 
 // fileRunners builds the System document's extensions.
