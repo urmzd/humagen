@@ -83,6 +83,7 @@ export function settingsGroups(
       items: [
         ...section("setup"),
         ...section("workspace"),
+        ...section("events"),
         ...page(can, { page: "directory", tab: "people" }, "people:read"),
         ...(can("clients:write")
           ? [

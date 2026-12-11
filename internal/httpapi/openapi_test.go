@@ -32,6 +32,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
+	"github.com/urmzd/humagen-sdk/orchestration/bus"
 	"github.com/urmzd/humagen-sdk/orchestration/connectors/cron"
 	sdkgithub "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
@@ -1060,7 +1061,10 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		}
 	}))
 	t.Cleanup(slackWeb.Close)
-	f := newFixtureWith(t, platform.Config{SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
+	// The bus is the test's, so it can set aside the events a system
+	// event's group gave up on (POST /api/housekeeping/events/{id}/retry).
+	events := bus.NewMemory()
+	f := newFixtureWith(t, platform.Config{Bus: events, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
 		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
 			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
 		}),
@@ -2734,6 +2738,23 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "PUT", "/api/settings", "/api/settings", `{"baseline":"ghost","history":"recent","history_limit":10}`, http.StatusBadRequest)
 	// Projects left settings for their own routes.
 	c.call(acme, "PUT", "/api/settings", "/api/settings", `{"history":"recent","history_limit":10,"projects":[]}`, http.StatusBadRequest)
+	c.call(acme, "GET", "/api/settings/events", "/api/settings/events", "", http.StatusOK)
+	c.call(acme, "GET", "/api/housekeeping/events", "/api/housekeeping/events", "", http.StatusOK)
+	c.call(acme, "GET", "/api/housekeeping/runs", "/api/housekeeping/runs?job=naming", "", http.StatusOK)
+	c.call(acme, "GET", "/api/housekeeping/runs", "/api/housekeeping/runs?job=nothing", "", http.StatusBadRequest)
+	c.call(acme, "POST", "/api/housekeeping/events/{id}/retry", "/api/housekeeping/events/event:call-held~9/retry", "", http.StatusNotFound)
+	// A held call with no question is handled at once; one about a run the
+	// index has never seen fails again and stays set aside.
+	for pos, e := range map[uint64]event.Envelope{
+		1: {ID: "parked-1", Type: event.TypeParked, Channel: "humagen://acme", Tenant: "acme", Run: "r-none", Seq: 1, Data: event.Parked{Attempt: 1}},
+		2: {ID: "parked-2", Type: event.TypeParked, Channel: "humagen://acme", Tenant: "acme", Run: "r-missing", Seq: 1, Data: event.Parked{Attempt: 1, Question: &event.Question{ID: "q1", Kind: event.QuestionApproval}, Questions: []event.Question{{ID: "q1", Kind: event.QuestionApproval}}}},
+	} {
+		if err := events.Bury(t.Context(), bus.Dead{Group: "event:call-held", Tenant: "acme", Pos: pos, Event: e, Err: "set aside", Tries: 5}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.call(acme, "POST", "/api/housekeeping/events/{id}/retry", "/api/housekeeping/events/event:call-held~1/retry", "", http.StatusNoContent)
+	c.call(acme, "POST", "/api/housekeeping/events/{id}/retry", "/api/housekeeping/events/event:call-held~2/retry", "", http.StatusConflict)
 	c.call(acme, "PUT", "/api/settings/router", "/api/settings/router", `{"enabled":false,"provider":"","model":"tiny-1"}`, http.StatusOK)
 	c.call(acme, "PUT", "/api/settings/router", "/api/settings/router", `{"enabled":true,"provider":"nowhere","model":"tiny-1"}`, http.StatusBadRequest)
 	c.call(acme, "PUT", "/api/preferences", "/api/preferences", `{"display_name":"Service","theme":"dark","accent":"teal","onboarded":true}`, http.StatusOK)

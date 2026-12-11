@@ -40,7 +40,9 @@ test("Use This Priority and Not Right each send their verdict", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: words.usePriority }));
   await waitFor(() => assert.deepEqual(said, ["applied"]));
-  fireEvent.click(screen.getByRole("button", { name: words.notRight }));
+  const notRight = screen.getByRole("button", { name: words.notRight }) as HTMLButtonElement;
+  await waitFor(() => assert.equal(notRight.disabled, false));
+  fireEvent.click(notRight);
   await waitFor(() => assert.deepEqual(said, ["applied", "wrong"]));
 });
 

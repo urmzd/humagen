@@ -157,6 +157,8 @@ import type {
   ListDeletionsResponse,
   ListEvalRunsResponse,
   ListEvalSuitesResponse,
+  ListHousekeepingEventsResponse,
+  ListHousekeepingRunsResponse,
   ListInboxResponse,
   ListKnowledgeAttachmentsResponse,
   ListKnowledgeDocumentsResponse,
@@ -181,6 +183,7 @@ import type {
   ListRunFeedbackResponse,
   ListSchedulesResponse,
   ListSessionsResponse,
+  ListSettingsEventsResponse,
   ListSkillProposalsResponse,
   ListSkillsResponse,
   ListSourceLinkSuggestionsResponse,
@@ -6219,6 +6222,102 @@ spends on their keys.
     return this.rawRequest<RouterSettings>("PUT", path, {
       body,
       contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Every system event (RFC 0021): what it is, what it produces, its
+default handler and its contract, with the workspace's effective
+choice for it and the agents that meet the contract, which its
+picker lists. Each event's job shows its runs over 7 days; spend
+only to a caller with `billing:read`. A choice changes through
+`PUT /api/settings` (`events`).
+ */
+  async listSettingsEvents(options?: RequestOptions): Promise<ListSettingsEventsResponse> {
+    const path = "/api/settings/events";
+    return this.request<ListSettingsEventsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listSettingsEventsRaw(options?: RequestOptions): Promise<ApiResponse<ListSettingsEventsResponse>> {
+    const path = "/api/settings/events";
+    return this.rawRequest<ListSettingsEventsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** One row for each system event whose default handler does
+housekeeping: its runs over 7 days, spend only with
+`billing:read`, and the newest record the caller may read. A caller
+with `agents:write` and `projects:govern` also reads the event's
+consumer group: what it
+has not handled yet, its dead events and, while its job is in
+shadow, the comparison with its hook.
+ */
+  async listHousekeepingEvents(options?: RequestOptions): Promise<ListHousekeepingEventsResponse> {
+    const path = "/api/housekeeping/events";
+    return this.request<ListHousekeepingEventsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listHousekeepingEventsRaw(options?: RequestOptions): Promise<ApiResponse<ListHousekeepingEventsResponse>> {
+    const path = "/api/housekeeping/events";
+    return this.rawRequest<ListHousekeepingEventsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** One page of a job's records, newest first, over the last 7 days:
+when, which agent or model, what it produced, its outcome and, with
+`billing:read`, its cost. A caller sees only records whose input
+they may read: of a session they read, an alert they see, or memory
+for an agent they may open. At most 50 a page, and at most 1,000
+records are read for one page.
+ */
+  async listHousekeepingRuns(job: "naming" | "memory" | "summaries" | "approval" | "triage", before?: string, options?: RequestOptions): Promise<ListHousekeepingRunsResponse> {
+    let path = "/api/housekeeping/runs";
+    const _q = new URLSearchParams();
+    if (job !== undefined && job !== null) _q.set("job", String(job));
+    if (before !== undefined && before !== null) _q.set("before", String(before));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<ListHousekeepingRunsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listHousekeepingRunsRaw(job: "naming" | "memory" | "summaries" | "approval" | "triage", before?: string, options?: RequestOptions): Promise<ApiResponse<ListHousekeepingRunsResponse>> {
+    let path = "/api/housekeeping/runs";
+    const _q = new URLSearchParams();
+    if (job !== undefined && job !== null) _q.set("job", String(job));
+    if (before !== undefined && before !== null) _q.set("before", String(before));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<ListHousekeepingRunsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** A system event its consumer group gave up on (a dead event, named
+by its `id` in `EventGroupStatus.dead`) is handed to its handler
+once more. Handled, it is no longer dead (204). When the handler
+fails again it stays dead with one more try (409). Audited as
+`event.retried`.
+ */
+  async retryDeadEvent(id: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/housekeeping/events/{id}/retry";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    await this.request<void>("POST", path, {
+      ...options,
+    });
+  }
+
+  async retryDeadEventRaw(id: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/housekeeping/events/{id}/retry";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<void>("POST", path, {
       ...options,
     });
   }

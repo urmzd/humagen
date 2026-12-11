@@ -3917,6 +3917,144 @@ key. A settings write keeps them as they are; they change through
   eval_limits?: EvaluationLimits;
   prompts?: PromptLayers;
   router: RouterSettings;
+  /** The workspace's choices for each system event, by key
+(`EventItem.key`): its agent, whether it is on, how its job is
+dispatched and its own settings. `title_agent`, `memory_agent`
+and `triage_agent` read into it and are written from it. A write
+lays the events it names over the stored ones, as the older
+fields change them; an agent that does not meet the event's
+contract is 400.
+ */
+  events?: Record<string, EventSetting>;
+}
+
+/** A workspace's choice for one system event. */
+export interface EventSetting {
+  /** The agent that handles it. Empty is the event's default handler. */
+  agent?: string;
+  /** Turns the event's agent off, where that is safe (`EventItem.switch`). */
+  off?: boolean;
+  /** How its job starts while it moves to the bus: `hook`, the code
+path it ran on before; `shadow`, the default, where its consumer
+group records the run it would start and starts nothing; `bus`,
+where the group starts it and the hook returns.
+ */
+  dispatch?: "hook" | "shadow" | "bus";
+  /** Session Naming only. Names a session again as its topic moves; never over a title a person gave. On when left out. */
+  rename?: boolean;
+  /** Session Naming only. The longest title, in characters. 60 when left out; from 20 to 200. */
+  max_length?: number;
+}
+
+/** What a handler of an event must be, and what its runs get. */
+export interface EventContract {
+  tools: "own" | "read" | "none";
+  model: "any" | "small" | "structured" | "none";
+  output: string;
+  reads: string;
+}
+
+/** One system event, as Settings › Workspace › Events shows it. */
+export interface EventItem {
+  key: "message.unaddressed" | "call.held" | "session.started" | "turn.ended" | "summary.due" | "alert.opened" | "skill.loaded" | "schedule.fired" | "pull_request.merged" | "maintenance" | "evals.scheduled";
+  name: string;
+  job: string;
+  /** The catalog type it arrives as. */
+  type: string;
+  produces: string;
+  /** True for an event that takes Automations beside its default handler. */
+  many: boolean;
+  /** The default handler's agent, empty when the platform handles it with no agent of its own. */
+  default?: string;
+  default_note?: string;
+  /** True when an admin may choose its agent. */
+  pick: boolean;
+  /** True when it may be turned off safely. */
+  switch: boolean;
+  /** The housekeeping job its runs count under. */
+  housekeeping?: string;
+  /** True when its job has a consumer group, so `dispatch` may be set. */
+  bus: boolean;
+  contract: EventContract;
+  setting: EventSetting;
+  /** The agents that meet its contract, which its picker lists. */
+  agents: string[];
+  runs: number;
+  spend_micros?: number;
+}
+
+/** One job a default handler did. */
+export interface HousekeepingRun {
+  id: string;
+  job: "naming" | "memory" | "summaries" | "approval" | "triage";
+  event: string;
+  at: string;
+  /** The run that did it, empty for work that is no run. */
+  run?: string;
+  agent?: string;
+  /** The model, when no agent did it; `rules` for an alert the rules labelled. */
+  model?: string;
+  /** What it produced, on one line. */
+  produced?: string;
+  outcome: "done" | "failed" | "stopped" | "skipped";
+  /** Only to a caller with `billing:read`. */
+  spend_micros?: number;
+  session?: string;
+  project?: string;
+  alert?: string;
+  /** The notes' owner, for memory. */
+  for?: string;
+}
+
+/** An event a consumer group tried as often as it may and set aside. */
+export interface DeadEvent {
+  /** Names it for `POST /api/housekeeping/events/{id}/retry`. */
+  id: string;
+  type: string;
+  error: string;
+  tries: number;
+  at: string;
+}
+
+/** The switch-over's comparison over 7 days: the runs the hook started
+and the runs the group would have. A job is ready to flip when
+`extra` and `missing` are both empty.
+ */
+export interface ShadowReport {
+  recorded: number;
+  matched: number;
+  extra: string[];
+  missing: string[];
+}
+
+/** How a system event's consumer group stands in the workspace. */
+export interface EventGroupStatus {
+  group: string;
+  dispatch: "hook" | "shadow" | "bus";
+  /** Events it has not handled yet. */
+  pending: number;
+  /** When the oldest of them was published. */
+  oldest?: string;
+  /** True when it is more than 5 minutes behind. */
+  behind: boolean;
+  dead: DeadEvent[];
+  dead_count: number;
+  shadow?: ShadowReport;
+}
+
+/** One default handler's row in Automations › Housekeeping. */
+export interface HousekeepingEvent {
+  key: string;
+  name: string;
+  job: string;
+  housekeeping: "naming" | "memory" | "summaries" | "approval" | "triage";
+  agent?: string;
+  off?: boolean;
+  runs: number;
+  spend_micros?: number;
+  last?: HousekeepingRun;
+  group?: EventGroupStatus;
+  notice_group?: EventGroupStatus;
 }
 
 /** Whether workspace maintenance raises suggestions, and which kinds it
@@ -3989,10 +4127,9 @@ export interface HousekeepingJob {
 }
 
 /** What an agent does. `coordinator`: the entry agent, which answers
-when nobody is tagged. `approval`, `housekeeper` and
-`skill_runner`: platform roles, which take no work. `specialist`: an
-agent of one of the store's packages. `custom`: an agent the
-workspace made.
+when nobody is tagged. Built-ins and store agents are specialists.
+A workspace-created agent is custom. Older servers also return
+approval, housekeeper and skill_runner.
  */
 export type AgentJob = "coordinator" | "approval" | "housekeeper" | "skill_runner" | "specialist" | "custom";
 
@@ -6008,7 +6145,7 @@ discriminator: dotted segments and a version, such as
 or one type. The set is open: a reader passes over a type it does not
 know (`UnknownEvent`). This list is the catalog this build registers.
  */
-export type EventType = "control.compact.v1" | "control.stop.v1" | "cron.tick.v1" | "github.issue_comment.created.v1" | "github.issues.labeled.v1" | "github.issues.opened.v1" | "github.pull_request.labeled.v1" | "github.pull_request.opened.v1" | "github.pull_request.ready_for_review.v1" | "github.pull_request.review_requested.v1" | "github.pull_request.synchronize.v1" | "github.pull_request_review.submitted.v1" | "github.pull_request_review_comment.created.v1" | "jira.comment.created.v1" | "jira.issue.assigned.v1" | "jira.issue.created.v1" | "message.posted.v1" | "run.accepted.v1" | "run.action.taken.v1" | "run.child.parked.v1" | "run.completed.v1" | "run.context.compacted.v1" | "run.context.loaded.v1" | "run.delta.citation.v1" | "run.delta.text.v1" | "run.delta.thinking.v1" | "run.delta.tool.call.v1" | "run.delta.tool.done.v1" | "run.delta.tool.marker.v1" | "run.failed.v1" | "run.feedback.v1" | "run.message.delta.v1" | "run.message.v1" | "run.parked.v1" | "run.resumed.v1" | "run.started.v1" | "run.stopped.v1" | "run.usage.child.v1" | "run.usage.v1" | "slack.command.invoked.v1" | "slack.session.stopped.v1";
+export type EventType = "alert.opened.v1" | "control.compact.v1" | "control.stop.v1" | "cron.tick.v1" | "github.issue_comment.created.v1" | "github.issues.labeled.v1" | "github.issues.opened.v1" | "github.pull_request.closed.v1" | "github.pull_request.labeled.v1" | "github.pull_request.opened.v1" | "github.pull_request.ready_for_review.v1" | "github.pull_request.review_requested.v1" | "github.pull_request.synchronize.v1" | "github.pull_request_review.submitted.v1" | "github.pull_request_review_comment.created.v1" | "jira.comment.created.v1" | "jira.issue.assigned.v1" | "jira.issue.created.v1" | "message.posted.v1" | "run.accepted.v1" | "run.action.taken.v1" | "run.child.parked.v1" | "run.completed.v1" | "run.context.compacted.v1" | "run.context.loaded.v1" | "run.delta.citation.v1" | "run.delta.text.v1" | "run.delta.thinking.v1" | "run.delta.tool.call.v1" | "run.delta.tool.done.v1" | "run.delta.tool.marker.v1" | "run.failed.v1" | "run.feedback.v1" | "run.message.delta.v1" | "run.message.v1" | "run.parked.v1" | "run.resumed.v1" | "run.started.v1" | "run.stopped.v1" | "run.usage.child.v1" | "run.usage.v1" | "session.started.v1" | "session.summary_due.v1" | "slack.command.invoked.v1" | "slack.session.stopped.v1";
 
 /** One fragment of the agent's answer, in order. Concatenate fragments. */
 export interface TextPayload {
@@ -6489,6 +6626,38 @@ export interface GitHubRef {
 /** The body of a GitHub issue or pull request event that carries nothing of its own. */
 export type GitHubIssuePayload = EventRequest & GitHubRef;
 
+/** The body of `github.pull_request.closed.v1`. `merge_commit_sha` is the commit a merge made. */
+export type GitHubPullClosedPayload = EventRequest & GitHubRef & { merged?: boolean; merge_commit_sha?: string };
+
+/** The body of `session.started.v1`. Ids only. */
+export interface SessionStartedPayload {
+  session: string;
+  project?: string;
+  agent?: string;
+  actor?: Actor;
+  parent?: string;
+}
+
+/** The body of `session.summary_due.v1`. Ids only. */
+export interface SessionSummaryDuePayload {
+  session: string;
+  project?: string;
+  turn: string;
+  through?: string;
+}
+
+/** The body of `alert.opened.v1`. Ids and the host's own words only. */
+export interface AlertOpenedPayload {
+  alert: string;
+  kind: string;
+  severity: string;
+  rule?: string;
+  project?: string;
+  session?: string;
+  run?: string;
+  agent?: string;
+}
+
 /** The body of a GitHub comment or review. */
 export type GitHubIssueCommentPayload = EventRequest & GitHubRef & { comment_id?: number };
 
@@ -6573,7 +6742,7 @@ which variant it is. A type not in the mapping is an `UnknownEvent`.
 The API sends run events only (`run.*`); the other types are listed
 so the union is the whole catalog.
  */
-export type RunEvent = CompactRequestedEvent | StopRequestedEvent | CronTickEvent | GitHubIssueCommentCreatedEvent | GitHubIssueLabeledEvent | GitHubIssueOpenedEvent | GitHubPullLabeledEvent | GitHubPullOpenedEvent | GitHubPullReadyForReviewEvent | GitHubReviewRequestedEvent | GitHubPullSynchronizeEvent | GitHubReviewSubmittedEvent | GitHubReviewCommentCreatedEvent | JiraCommentCreatedEvent | JiraIssueAssignedEvent | JiraIssueCreatedEvent | MessagePostedEvent | RunAcceptedEvent | ActionTakenEvent | ChildParkedEvent | RunCompletedEvent | ContextCompactedEvent | ContextLoadedEvent | CitationEvent | TextDeltaEvent | ThinkingDeltaEvent | ToolCallEvent | ToolDoneEvent | ToolMarkerEvent | RunFailedEvent | RunFeedbackEvent | RunMessageDeltaEvent | RunMessageEvent | RunParkedEvent | RunResumedEvent | RunStartedEvent | RunStoppedEvent | UsageChildEvent | UsageCallEvent | SlackCommandInvokedEvent | SlackSessionStoppedEvent;
+export type RunEvent = AlertOpenedEvent | CompactRequestedEvent | StopRequestedEvent | CronTickEvent | GitHubIssueCommentCreatedEvent | GitHubIssueLabeledEvent | GitHubIssueOpenedEvent | GitHubPullClosedEvent | GitHubPullLabeledEvent | GitHubPullOpenedEvent | GitHubPullReadyForReviewEvent | GitHubReviewRequestedEvent | GitHubPullSynchronizeEvent | GitHubReviewSubmittedEvent | GitHubReviewCommentCreatedEvent | JiraCommentCreatedEvent | JiraIssueAssignedEvent | JiraIssueCreatedEvent | MessagePostedEvent | RunAcceptedEvent | ActionTakenEvent | ChildParkedEvent | RunCompletedEvent | ContextCompactedEvent | ContextLoadedEvent | CitationEvent | TextDeltaEvent | ThinkingDeltaEvent | ToolCallEvent | ToolDoneEvent | ToolMarkerEvent | RunFailedEvent | RunFeedbackEvent | RunMessageDeltaEvent | RunMessageEvent | RunParkedEvent | RunResumedEvent | RunStartedEvent | RunStoppedEvent | UsageChildEvent | UsageCallEvent | SessionStartedEvent | SessionSummaryDueEvent | SlackCommandInvokedEvent | SlackSessionStoppedEvent;
 
 /** A request that a run compact its context. The runtime's traffic, never sent on this API. */
 export type CompactRequestedEvent = EventEnvelope & { type: "control.compact.v1"; data: CompactRequestPayload };
@@ -6592,6 +6761,18 @@ export type GitHubIssueLabeledEvent = EventEnvelope & { type: "github.issues.lab
 
 /** A GitHub issue was opened. */
 export type GitHubIssueOpenedEvent = EventEnvelope & { type: "github.issues.opened.v1"; data: GitHubIssuePayload };
+
+/** A pull request was closed, merged when `merged` is set. */
+export type GitHubPullClosedEvent = EventEnvelope & { type: "github.pull_request.closed.v1"; data: GitHubPullClosedPayload };
+
+/** A session was made. The platform's own event; the API does not send it. */
+export type SessionStartedEvent = EventEnvelope & { type: "session.started.v1"; data: SessionStartedPayload };
+
+/** A session's oldest turns were folded into an extract a summary should replace. The platform's own event; the API does not send it. */
+export type SessionSummaryDueEvent = EventEnvelope & { type: "session.summary_due.v1"; data: SessionSummaryDuePayload };
+
+/** An alert opened. The platform's own event; the API does not send it. */
+export type AlertOpenedEvent = EventEnvelope & { type: "alert.opened.v1"; data: AlertOpenedPayload };
 
 /** A pull request was labeled. */
 export type GitHubPullLabeledEvent = EventEnvelope & { type: "github.pull_request.labeled.v1"; data: GitHubIssuePayload };
@@ -8078,6 +8259,7 @@ export interface SetModelProviderEnabledBody {
 export interface ListAgentsResponse {
   agents: Revision[];
   builtin: string[];
+  acts_on?: Record<string, string[]>;
   jobs: Record<string, AgentJob>;
   protected: string[];
   hues: Record<string, number>;
@@ -8270,6 +8452,19 @@ export interface SetWhoAnswersBody {
 export interface SetApprovalModeBody {
   mode: "ask" | "auto" | "decide";
   act_as?: ActAs;
+}
+
+export interface ListSettingsEventsResponse {
+  events: EventItem[];
+}
+
+export interface ListHousekeepingEventsResponse {
+  events: HousekeepingEvent[];
+}
+
+export interface ListHousekeepingRunsResponse {
+  runs: HousekeepingRun[];
+  next: string;
 }
 
 export interface ListSchedulesResponse {

@@ -157,16 +157,8 @@ test("an unknown page stays visible as not found while legacy tabs fall back saf
     assert.equal(href({ page: "agent", name: "lead", tab }), `/agents/lead/${tab}`);
   }
   assert.deepEqual(at("/settings/bogus"), { page: "settings", section: "profile" });
-  // General's Assignments, which agent does each workspace job, has an address of its own.
-  assert.deepEqual(at("/settings/workspace/assignments"), {
-    page: "settings",
-    section: "workspace",
-    part: "assignments",
-  });
-  assert.equal(
-    href({ page: "settings", section: "workspace", part: "assignments" }),
-    "/settings/workspace/assignments",
-  );
+  // General's Assignments moved to Events (RFC 0021): its old address lands there.
+  assert.deepEqual(at("/settings/workspace/assignments"), { page: "settings", section: "events" });
   assert.deepEqual(at("/settings/workspace/other"), { page: "settings", section: "workspace" });
 });
 
@@ -883,6 +875,30 @@ test("Automations has one address, and its old ones (Scheduled, its Background t
   // Its Examples tab has an address of its own.
   assert.equal(href({ page: "automations", view: "examples" }), "/automations/examples");
   assert.deepEqual(at("/automations/examples"), { page: "automations", view: "examples" });
+  // Housekeeping is the third tab, and a handler's runs have an address of their own.
+  assert.equal(href({ page: "automations", view: "housekeeping" }), "/automations/housekeeping");
+  assert.deepEqual(at("/automations/housekeeping"), { page: "automations", view: "housekeeping" });
+  assert.equal(
+    href({ page: "automations", view: "housekeeping", job: "naming" }),
+    "/automations/housekeeping/naming",
+  );
+  assert.deepEqual(at("/automations/housekeeping/naming"), {
+    page: "automations",
+    view: "housekeeping",
+    job: "naming",
+  });
+  // Settings › Workspace › Events, and one event open by its key.
+  assert.equal(href({ page: "settings", section: "events" }), "/settings/events");
+  assert.deepEqual(at("/settings/events"), { page: "settings", section: "events" });
+  assert.equal(
+    href({ page: "settings", section: "events", event: "call.held" }),
+    "/settings/events/call.held",
+  );
+  assert.deepEqual(at("/settings/events/call.held"), {
+    page: "settings",
+    section: "events",
+    event: "call.held",
+  });
   assert.deepEqual(at("/automations/other"), { page: "automations" });
 });
 

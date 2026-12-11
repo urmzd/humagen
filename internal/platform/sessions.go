@@ -411,7 +411,7 @@ func (p *Platform) retitleAfterGreeting(ctx context.Context, tenant string, th t
 	if err != nil || !changed {
 		return
 	}
-	p.nameSessionAtStart(ctx, tenant, kept, text)
+	p.nameIfNameable(ctx, tenant, kept, text, namingGreeting)
 }
 func firstWords(text string, n int) string {
 	text = strings.Join(strings.Fields(text), " ")

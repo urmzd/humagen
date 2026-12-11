@@ -40,7 +40,7 @@ afterEach(cleanup);
 const toolbar = () =>
   within(document.querySelector<HTMLElement>('[data-layer="sticky"]') as HTMLElement);
 
-test("Automations is two tabs, Automations and Examples, with one New Automation; no GitHub event rules and no inline links", () => {
+test("Automations is three tabs, Automations, Examples and Housekeeping, with one New Automation; no GitHub event rules and no inline links", () => {
   const { restore } = stubFetch({});
   try {
     render(
@@ -55,10 +55,11 @@ test("Automations is two tabs, Automations and Examples, with one New Automation
     );
     assert.ok(screen.getByRole("heading", { name: "Automations", level: 1 }));
     assert.ok(toolbar().getByRole("button", { name: "New Automation" }));
-    // Background work is in its session, so it has no tab here.
+    // Background work is in its session, so it has no tab here. Housekeeping
+    // lists what the system events' default handlers did (RFC 0021).
     assert.deepEqual(
       screen.getAllByRole("tab").map((t) => t.textContent),
-      ["Automations", "Examples"],
+      ["Automations", "Examples", "Housekeeping"],
     );
     assert.equal(screen.queryByRole("button", { name: /GitHub/ }), null);
     assert.equal(screen.queryByRole("link", { name: "Open Sessions" }), null);

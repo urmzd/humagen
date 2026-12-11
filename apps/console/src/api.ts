@@ -22,6 +22,7 @@ import type {
   DriveVersion,
   EvalCandidate,
   EvalCandidatePage,
+  EventSetting,
   Note as GeneratedNote,
   GitHubAutomation,
   Health as HealthReport,
@@ -93,6 +94,7 @@ export type {
   Branding,
   ContextLayer,
   DefaultResolved,
+  EventSetting,
   Person,
   PersonContext,
   PersonContextInput,
@@ -628,6 +630,7 @@ export interface Settings {
   /** Set once by the server when an admin first saves settings. */
   setup_at?: string;
   setup_by?: string;
+  events?: Record<string, EventSetting>;
 }
 
 /** A proposed memory, for an agent or for a project. */
@@ -1415,6 +1418,7 @@ export const api = {
       protected?: string[];
       /** Each agent's job (agentJobs.ts). */
       jobs?: Record<string, AgentJob>;
+      acts_on?: Record<string, string[]>;
     }>("GET", "/api/agents"),
   /** How an agent looks, its color, the colors others hold, and every choice. */
   agentLook: (name: string) =>

@@ -248,37 +248,6 @@ test("someone who cannot change General or Limits is told only that an admin can
   net = undefined;
 });
 
-test("General opened at its Assignments starts there, with focus on its heading", async () => {
-  net = stubFetch({});
-  const noop = () => {};
-  render(
-    <Settings
-      me={{ ...me, permissions: [...me.permissions, "agents:write"] }}
-      prefs={saved}
-      prefsRead="read"
-      workspace={{
-        history: "recent",
-        history_limit: 20000,
-        title_agent: "",
-        memory_agent: "",
-        triage_agent: "",
-        memory_auto_approve: false,
-        router: { enabled: false, provider: "", model: "" },
-      }}
-      agents={[]}
-      projects={[]}
-      canAdmin
-      section="workspace"
-      part="assignments"
-      onSection={noop}
-      onPrefs={noop}
-      onWorkspace={noop}
-    />,
-  );
-  const heading = screen.getByRole("heading", { level: 2, name: "Assignments" });
-  await waitFor(() => assert.equal(document.activeElement, heading));
-});
-
 test("on a phone, a section the list does not offer leaves the picker on no section, not the first", () => {
   net = stubFetch({});
   // A reader who may change nothing of the workspace's has no General in the list.

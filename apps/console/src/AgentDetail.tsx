@@ -13,6 +13,7 @@ import { AgentMemory } from "./AgentMemory.tsx";
 import { ReviewSettings } from "./AgentReviewSettings.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
 import { AgentSkills, useAlwaysSkills } from "./AgentSkills.tsx";
+import { useActsOn } from "./actsOn.ts";
 import {
   type AgentSpec,
   type Alert,
@@ -395,6 +396,7 @@ export function AgentDetail({
   const [notes, setNotes] = useState<Note[]>(seed?.notes ?? []);
   const set = (patch: Partial<AgentSpec>) => setSpec((s) => ({ ...s, ...patch }));
   const name = revision?.spec.name ?? "";
+  const actsOn = useActsOn()[name] ?? [];
   // The server refuses a built-in's revision, so the editor does not offer one.
   const editable = canWrite && !(builtin && revision);
 
@@ -626,6 +628,7 @@ export function AgentDetail({
           <>
             <span>@{name}</span>
             {workspaceDefault === name && <Chip>{defaultCopy.workspaceDefault}</Chip>}
+            {actsOn.length > 0 && <ActsOn events={actsOn} />}
           </>
         ) : revision ? (
           <>
@@ -1387,4 +1390,28 @@ function changedParts(before: AgentSpec, after: AgentSpec): string[] {
   ];
   const out = parts.filter(([, keys]) => !same(keys)).map(([name]) => name);
   return out.length > 0 ? out : ["No setting changed"];
+}
+
+/**
+ * The system events an agent acts on, read-only, each a link to its item in
+ * Settings › Workspace › Events (RFC 0021): "Acts on: A call is held".
+ */
+function ActsOn({ events }: { events: readonly string[] }) {
+  const words = defaultCopy.systemEvents;
+  return (
+    <span data-acts-on>
+      {words.actsOn}:{" "}
+      {events.map((key, i) => (
+        <span key={key}>
+          {i > 0 && ", "}
+          <a
+            className="underline-offset-2 hover:underline"
+            href={href({ page: "settings", section: "events", event: key })}
+          >
+            {words.names[key] ?? key}
+          </a>
+        </span>
+      ))}
+    </span>
+  );
 }

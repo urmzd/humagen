@@ -125,6 +125,9 @@ func (p *Platform) ended(ctx context.Context, run runs.Run) {
 		// A housekeeping run's job keeps it, with what it spent
 		// (housekeeping.go).
 		{"housekeeping_meter", func() error { return p.meterHousekeepingRun(run) }},
+		// And it is listed under its job in Automations › Housekeeping
+		// (housekeeping_records.go).
+		{"housekeeping_record", func() error { return p.keepHousekeepingRun(run) }},
 		{"alerts", func() error { return p.raise(run) }},
 		{"online_eval", func() error { return p.scoreOnline(run) }},
 		{"skill_test", func() error { return p.recordSkillTest(run) }},
@@ -149,7 +152,27 @@ func (p *Platform) ended(ctx context.Context, run runs.Run) {
 			case run.Origin == runs.OriginSystem:
 				return p.fileHook(run)
 			case run.Origin == runs.OriginAPI && run.Parent == "" && run.Status == runs.Completed && wire.Meta(run.Tag())[metaBackground] == "":
-				p.nameSessionAfterAnswer(ctx, run)
+				// A job on the bus is its group's (system_event_groups.go);
+				// the hook returns.
+				mode, err := p.dispatchAt(run.Tenant, EventSessionStarted, run.CreatedAt)
+				if err != nil {
+					return err
+				}
+				if mode != DispatchBus {
+					if err := p.nameAfterTurnHook(ctx, run); err != nil {
+						return err
+					}
+				}
+				if err := p.queueSummary(ctx, run); err != nil {
+					return err
+				}
+				mode, err = p.dispatchAt(run.Tenant, EventTurnEnded, run.CreatedAt)
+				if err != nil {
+					return err
+				}
+				if mode == DispatchBus {
+					return nil
+				}
 				return p.afterTurn(ctx, run)
 			}
 			return nil
@@ -236,12 +259,17 @@ func (p *Platform) privateTurn(run runs.Run) (bool, error) {
 	return err == nil && p.confined(run.Tenant, thread) && !p.onItsGitHubSession(run), nil
 }
 
+// afterTurn starts the memory work a finished turn calls for.
 func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
-	cfg, err := p.settings.get(run.Tenant)
+	stored, err := p.settings.get(run.Tenant)
 	if err != nil {
 		return err
 	}
-	cfg = cfg.withDefaults()
+	cfg := stored.withDefaults()
+	cfg.MemoryAgent = ""
+	if v := stored.Event(EventTurnEnded); !v.Off {
+		cfg.MemoryAgent = v.Agent
+	}
 	private := false
 	if cfg.MemoryAgent != "" {
 		if private, err = p.privateTurn(run); err != nil {
@@ -261,18 +289,6 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 	tree, err := p.Projects.Read(run.Tenant)
 	if err != nil {
 		return err
-	}
-	// A conversation whose oldest turns were folded into an extract has
-	// them summarized by the memory agent, once.
-	if cfg.MemoryAgent != "" {
-		if err := p.summarizeAfter(ctx, run, cfg.MemoryAgent); err != nil {
-			return err
-		}
-	}
-	if cfg.TitleAgent != "" && run.Prev == "" {
-		if err := p.startHook(ctx, run, cfg.TitleAgent, hookTitle, run.Thread, fmt.Sprintf(titlePrompt, clip(run.Text, 2000))); err != nil {
-			return err
-		}
 	}
 	// What a turn settled is proposed for its session's own notes, in a
 	// private session as in a shared one: they are read only by whoever
@@ -558,6 +574,12 @@ func (p *Platform) startHook(ctx context.Context, turn runs.Run, agent, hook, ta
 	// joins the run it already started: that run is not started or counted
 	// again.
 	id := fmt.Sprintf("sys-%s-%s", hook, turn.ID)
+	// A group in shadow records the run it would start, and starts nothing
+	// (system_event_groups.go).
+	if starts := shadowing(ctx); starts != nil {
+		starts.ids = append(starts.ids, runtime.RunID(turn.Tenant, id))
+		return nil
+	}
 	if _, err := p.Runs.Get(turn.Tenant, runtime.RunID(turn.Tenant, id)); err == nil {
 		return nil
 	}

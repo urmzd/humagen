@@ -20,7 +20,6 @@ import { ScheduleForm } from "./Schedules.tsx";
 import { coordinatorFrom, DetailsTab } from "./SessionPanel.tsx";
 import { SessionHandoff } from "./WhoAnswers.tsx";
 import { SessionWorkbench } from "./Workbench.tsx";
-import { WorkspaceAgentSettings } from "./WorkspaceAgentSettings.tsx";
 
 // RFC 0019 slice 4 in the console: the Agents table, the pickers, Agent
 // assignments, Who coordinates and the repository's Review warning.
@@ -318,74 +317,6 @@ const week = {
   },
   scopes: [],
 };
-
-test("Assignments: default agents, then hooks, each saying when it runs and its week; naming reads Automatic, and turning on Memory or triage chooses the housekeeper", async () => {
-  keepCrew({ jobs });
-  net = stubFetch({ "GET /api/usage": () => week });
-  const saved: Partial<Settings>[] = [];
-  const view = render(
-    <WorkspaceAgentSettings
-      agents={agents}
-      value={settings}
-      canEdit
-      canReadUsage
-      onSave={(patch) => saved.push(patch)}
-    />,
-  );
-  const naming = screen.getByRole("combobox", { name: assignments.naming.label });
-  assert.equal(naming.textContent, assignments.naming.none);
-  assert.equal(assignments.naming.none, "Automatic");
-  // Each job's runs and spend over 7 days; the memory agent's summaries count with its notes.
-  await screen.findByText(`${assignments.naming.hint} ${assignments.week(40, "$0.02")}`);
-  assert.ok(screen.getByText(`${assignments.memory.hint} ${assignments.week(3, "$0.02")}`));
-  assert.ok(screen.getByText(`${assignments.triage.hint} ${assignments.week(0, "$0.00")}`));
-  assert.ok(
-    screen.getByText(`${assignments.approvalHint} ${assignments.week(6, "$0.03")}`),
-    "the approval agent's decisions",
-  );
-  // The coordinator says what it answers; its turns are no job's, so it has no week.
-  assert.ok(screen.getByText(assignments.coordinatorHint));
-  // Two groups: the default agents, then the hooks.
-  const groups = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-  assert.deepEqual(groups, [assignments.defaults, assignments.hooks]);
-  // The housekeeper has no trigger of its own: a hook names it, and it is no row.
-  assert.equal(
-    screen.queryByRole("link", { name: assignments.modelSettings("Housekeeper") }),
-    null,
-  );
-  assert.ok(screen.getByRole("link", { name: assignments.modelSettings("Approver") }));
-  // Memory and triage are off, each a switch; turning one on chooses the housekeeper.
-  const memory = screen.getByRole("switch", { name: assignments.memory.label });
-  assert.equal(memory.getAttribute("aria-checked"), "false");
-  assert.equal(screen.queryByRole("combobox", { name: assignments.agentFor("Memory") }), null);
-  fireEvent.click(memory);
-  fireEvent.click(screen.getByRole("switch", { name: assignments.triage.label }));
-  assert.deepEqual(saved.slice(), [
-    { memory_agent: "housekeeper" },
-    { triage_agent: "housekeeper" },
-  ]);
-  // On, the row says which agent does it, and Off turns it off.
-  view.rerender(
-    <WorkspaceAgentSettings
-      agents={agents}
-      value={{ ...settings, memory_agent: "housekeeper" }}
-      canEdit
-      canReadUsage
-      onSave={(patch) => saved.push(patch)}
-    />,
-  );
-  const memoryAgent = screen.getByRole("combobox", { name: assignments.agentFor("Memory") });
-  assert.equal(memoryAgent.textContent, "Housekeeper");
-  fireEvent.click(screen.getByRole("switch", { name: assignments.memory.label }));
-  assert.deepEqual(saved.at(-1), { memory_agent: "" });
-  // The approval agent and the skill runner do one job each: never offered for housekeeping.
-  fireEvent.keyDown(naming, { key: "ArrowDown" });
-  const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
-  assert.ok(options.includes("Housekeeper"));
-  assert.ok(options.includes("Field Notes"));
-  assert.ok(!options.includes("Approver"));
-  assert.ok(!options.includes("Skill Runner"));
-});
 
 test("Who coordinates names the agent that answers the session and where that is set", () => {
   const from = defaultCopy.workbench.coordination.from;

@@ -39,6 +39,7 @@ func TestAJoiningAgentIsSentASummaryOfTheOldestTurns(t *testing.T) {
 	if err := p.SetSettings(ctx, tenant, platform.Settings{HistoryLimit: platform.MinHistory, MemoryAgent: "scribe"}); err != nil {
 		t.Fatal(err)
 	}
+	dispatch(t, p, platform.EventSummaryDue, platform.DispatchBus)
 	root, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Turn 0: plan the launch"})
 	if err != nil {
 		t.Fatal(err)

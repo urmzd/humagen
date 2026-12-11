@@ -130,12 +130,7 @@ import {
 import { defaultUsageView } from "./usage.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
 import { useWaitingApprovals } from "./waitingApprovals.ts";
-import {
-  hubTabs,
-  settingsPageLabel,
-  workspaceAdmin,
-  workspaceHub,
-} from "./workspace-navigation.ts";
+import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
 // Every agent mark draws the look its agent chose.
@@ -526,7 +521,7 @@ function Console({
         setAgentRead("ready");
         setBuiltin(r.builtin ?? []);
         setBuilderProtected(r.protected);
-        keepCrew({ jobs: r.jobs ?? {} });
+        keepCrew({ jobs: r.jobs ?? {}, actsOn: r.acts_on ?? {} });
         setHomes(r.homes ?? {});
         setEnabledIn(r.enabled_in ?? {});
       })
@@ -1545,6 +1540,8 @@ function Console({
                     <Automations
                       selected={route.page === "schedules" ? route.name : undefined}
                       view={route.page === "automations" ? route.view : undefined}
+                      job={route.page === "automations" ? route.job : undefined}
+                      onNavigate={go}
                       onView={(view) => go({ page: "automations", view })}
                       agents={agents}
                       projects={projects ?? []}
@@ -1718,14 +1715,6 @@ function Console({
                       onOpen={(name) => openAgent(name)}
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
-                      // Which agent does each workspace job is set in one place, General's
-                      // Assignments, offered to whoever Settings lists General for.
-                      onAssignments={
-                        workspaceAdmin(can, me.principal.roles ?? [])
-                          ? () =>
-                              go({ page: "settings", section: "workspace", part: "assignments" })
-                          : undefined
-                      }
                     />
                   )}
                   {(route.page === "agent-create" ||
@@ -1940,7 +1929,7 @@ function Console({
                       projects={projectNames}
                       limitDraft={route.draft}
                       setupStep={route.step}
-                      part={route.part}
+                      openEvent={route.event}
                       onAgentsChanged={loadAgents}
                     />
                   )}
