@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.281.0 -->
+## 0.281.0 (2026-12-11)
+
+### Features
+
+- **console**: agents as cards; Skills, Knowledge and Store in the sidebar (#817) ([840124b](https://github.com/urmzd/humagen/commit/840124b666101cd58d10626e5b466f1af3698d52))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.280.0...v0.281.0)
+
+
 <!-- sr:release 0.280.0 -->
 ## 0.280.0 (2026-12-11)
 
