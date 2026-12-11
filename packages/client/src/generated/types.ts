@@ -1235,7 +1235,7 @@ export interface SkillProposalCheck {
   findings: SkillFinding[];
   /** A finding of personal data or a secret keeps it from being sent. */
   blocked: boolean;
-  /** The proposal of this skill waiting for review */
+  /** The proposal of this skill waiting for review, when there is one. */
   open?: string;
 }
 
