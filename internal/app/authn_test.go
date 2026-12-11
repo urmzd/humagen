@@ -355,6 +355,31 @@ func TestMockAndDevRefusals(t *testing.T) {
 	}
 }
 
+// A dev server offers the developer the name git gives, read once at start,
+// and only a name that could be saved as a display name.
+func TestDevSignInOffersGitsName(t *testing.T) {
+	c := authConfig{mode: "dev", addr: "127.0.0.1:8080", tenant: "acme", policy: auth.DefaultPolicy(), getenv: env(nil), log: slog.New(slog.DiscardHandler),
+		devName: func(context.Context) string { return "Rowan Vale" }}
+	authn, stop, err := newAuthn(context.Background(), c)
+	defer stop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if authn.DevName != "Rowan Vale" || authn.Dev == nil || authn.Dev.Name != "Developer" {
+		t.Fatalf("dev sign-in: DevName %q, Dev %+v", authn.DevName, authn.Dev)
+	}
+	for raw, want := range map[string]string{
+		"Rowan Vale\n":          "Rowan Vale",
+		"  \n":                  "",
+		"<b>Rowan</b>\n":        "",
+		strings.Repeat("r", 81): "",
+	} {
+		if got := devDisplayName(raw); got != want {
+			t.Errorf("devDisplayName(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
 func TestMockPersonasFile(t *testing.T) {
 	path := writeFile(t, "people.json", `{"people": [{"subject": "s1", "name": "Sam", "groups": ["humagen-admins"]}]}`)
 	people, machines, err := readPersonas(path)
