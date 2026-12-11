@@ -3574,7 +3574,7 @@ as that skill's slash command. Each starter opens a session with the agent and
 the message written. The composer under them is `Composer`, addressed to the
 agent ("Ask Lead to…"), and starts a session with it. A paused agent says so.
 There is no model picker: people pick agents, not models (DES-067). Settings
-and Manage with builder are the page's actions.
+and Edit with Humagen are the page's actions.
 
 **Settings are grouped.** An agent's settings are one page headed by one title
 (Settings, with the agent's mark and revision), with its sections in a grouped

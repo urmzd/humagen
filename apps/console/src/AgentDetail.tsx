@@ -7,7 +7,7 @@ import { BuilderButton } from "./AgentBuilder.tsx";
 import { AgentHealth, AgentStats } from "./AgentHealth.tsx";
 import { AgentHomeTab } from "./AgentHomeTab.tsx";
 import { AgentIntegrations } from "./AgentIntegrations.tsx";
-import { AgentLookEditor } from "./AgentLookEditor.tsx";
+import { AgentLookEditor, AgentStarters } from "./AgentLookEditor.tsx";
 import { AgentMemory } from "./AgentMemory.tsx";
 import { ReviewSettings } from "./AgentReviewSettings.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
@@ -59,7 +59,6 @@ import {
   primary,
   Section,
   textAction,
-  Switch,
   textLink,
 } from "./ui.tsx";
 
@@ -517,29 +516,35 @@ export function AgentDetail({
   // Profile, and with the instructions while a new agent has no Profile yet.
   const pickedHow = (
     <>
-      <div className={`${boxedRow} flex-col items-stretch`}>
-        <Label
-          text="Description"
-          hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
-        >
+      <SettingRow
+        wide
+        label="Description"
+        hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
+        control={
           <textarea
+            aria-label="Description"
             className={`${field} min-h-14`}
             value={spec.description ?? ""}
             disabled={!editable}
             maxLength={400}
             onChange={(e) => set({ description: e.target.value })}
           />
-        </Label>
-      </div>
-      <div className={`${boxedRow} [&>*]:w-full`}>
-        <Switch
-          label="Only when tagged"
-          hint="On, it answers only a message that names it, and is never asked about one that names no agent."
-          checked={spec.tagged_only === true}
-          disabled={!editable}
-          onChange={(on) => set({ tagged_only: on || undefined })}
-        />
-      </div>
+        }
+      />
+      <SettingRow
+        label="Only when tagged"
+        hint="On, it answers only a message that names it, and is never asked about one that names no agent."
+        control={
+          <input
+            type="checkbox"
+            className="humagen-switch"
+            aria-label="Only when tagged"
+            checked={spec.tagged_only === true}
+            disabled={!editable}
+            onChange={(e) => set({ tagged_only: e.target.checked || undefined })}
+          />
+        }
+      />
     </>
   );
 
@@ -641,7 +646,7 @@ export function AgentDetail({
           home={builtin ? undefined : home}
           stats={stats}
           canWrite={canWrite}
-          onLook={() => setTab("look")}
+          onLook={() => setTab("starters")}
           onOpenThread={onOpenThread}
         />
       ) : (
@@ -673,7 +678,7 @@ export function AgentDetail({
                 />
               </>
             )}
-            {revision && tab === "general" && (
+            {revision && (tab === "general" || tab === "look") && (
               <AgentGeneral
                 revision={revision}
                 canWrite={editable || (canWrite && builtin)}
@@ -688,12 +693,14 @@ export function AgentDetail({
                 }
                 onRetired={() => onRetired?.()}
               >
+                {/* Appearance is part of who it is (owner, 2026-12-10); its old address opens here. */}
+                <AgentLookEditor name={name} canWrite={canWrite} />
                 <Section title={defaultCopy.agentSettings.picked}>
                   <div className={boxedRows}>{pickedHow}</div>
                 </Section>
               </AgentGeneral>
             )}
-            {revision && tab === "look" && <AgentLookEditor name={name} canWrite={canWrite} />}
+            {revision && tab === "starters" && <AgentStarters name={name} canWrite={canWrite} />}
             {revision && (tab === "integrations" || tab === "slack" || tab === "review") && (
               <AgentIntegrations
                 name={name}
