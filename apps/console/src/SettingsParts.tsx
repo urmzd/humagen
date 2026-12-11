@@ -64,9 +64,7 @@ export function SettingRow({
         {hint && <span className={settingHint}>{hint}</span>}
       </span>
       {control && (
-        <span className={wide ? "min-w-0" : "flex max-w-full shrink-0 items-center gap-2"}>
-          {control}
-        </span>
+        <span className={wide ? "min-w-0" : "flex shrink-0 items-center gap-2"}>{control}</span>
       )}
     </div>
   );

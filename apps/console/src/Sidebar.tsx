@@ -973,6 +973,7 @@ export function Sidebar({
   onPin,
   onPinProject,
   inboxCount,
+  approvalCount = 0,
   live,
   onSignOut,
   onSearch,
@@ -1004,6 +1005,8 @@ export function Sidebar({
   onPin: (id: string, pin: boolean) => Promise<void>;
   onPinProject?: (project: string, pin: boolean) => Promise<void>;
   inboxCount: number;
+  /** Held calls waiting for the reader to answer: the Approvals pill. */
+  approvalCount?: number;
   /** Updates are arriving. When false, the sidebar says so. */
   live: boolean;
   onSignOut: () => void;
@@ -1167,6 +1170,7 @@ export function Sidebar({
   const current: Record<SidebarPlace, boolean> = {
     sessions: here("sessions", "history", "conversation"),
     alerts: here("alerts", "inbox", "notifications"),
+    approvals: here("approvals"),
     projects: here("projects", "project"),
     agents: hub === "agents" || hub === "customize",
     skills:
@@ -1184,7 +1188,8 @@ export function Sidebar({
       to: place.route,
       icon: <Glyph />,
       active: current[place.id],
-      badge: place.id === "alerts" ? inboxCount : undefined,
+      badge:
+        place.id === "alerts" ? inboxCount : place.id === "approvals" ? approvalCount : undefined,
     };
   });
 

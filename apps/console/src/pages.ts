@@ -69,6 +69,13 @@ export const Assignments = lazyPage(
     title: () => nav.assignments,
   },
 );
+export const Approvals = lazyPage(
+  () => import("./Approvals.tsx"),
+  (m) => m.Approvals,
+  {
+    title: () => nav.approvals,
+  },
+);
 export const Audit = lazyPage(
   () => import("./Audit.tsx"),
   (m) => m.Audit,
@@ -346,6 +353,8 @@ function viewsOf(route: Route): Preloads {
     case "action-policy":
       return [ActionPolicies, SettingsFrame];
     case "agent-control":
+    case "approvals":
+      return [Approvals];
       return [AgentControls, SettingsFrame];
     case "agent-network":
       return [AgentNetwork];

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Approvals } from "./Approvals.tsx";
 import type { QueuedApproval } from "./api.ts";
 import { stubFetch } from "./dom.ts";
-import { ApprovalQueue } from "./Governance.tsx";
 
 // Every DOM file's afterEach runs after every DOM test, so this one leaves
 // alone what it did not stub.
@@ -32,7 +32,7 @@ function open(message: QueuedApproval, viewer: string) {
     "GET /api/inbox": () => ({ messages: [message], next: null }),
     "POST /api/runs/run-1/questions/q1/answer": () => ({}),
   });
-  render(<ApprovalQueue agent="boss" viewer={viewer} />);
+  render(<Approvals agents={["boss"]} state="waiting" viewer={viewer} onFilter={() => {}} />);
 }
 
 /** Denies the one approval on screen and returns what was sent. */
@@ -121,4 +121,99 @@ test("the approval agent's view shows with the workspace's own fields, and nothi
   await screen.findByText("Search the wiki?");
   assert.ok(!screen.queryByText(/Approval agent/));
   assert.ok(!screen.queryByText(/Risk/));
+});
+
+test("the page lists every agent's held calls, and its filters narrow the read to one agent or to the answered", async () => {
+  const asked: string[] = [];
+  net = stubFetch({
+    "GET /api/inbox": (_, q) => {
+      asked.push(q.toString());
+      return { messages: [waiting({})], next: null };
+    },
+  });
+  const filtered: unknown[] = [];
+  const view = render(
+    <Approvals
+      agents={["boss", "helper"]}
+      state="waiting"
+      viewer="ben"
+      onFilter={(next) => filtered.push(next)}
+    />,
+  );
+  await screen.findByText("Search the wiki?");
+  const first = new URLSearchParams(asked[0]);
+  assert.equal(first.get("kind"), "approval");
+  assert.equal(first.get("state"), "open");
+  assert.equal(first.has("agent"), false, "every agent's");
+  // Waiting is the row's status, as a pill.
+  const row = screen.getByRole("listitem");
+  assert.ok(within(row).getByText("Waiting"));
+  fireEvent.click(screen.getByRole("button", { name: "Answered" }));
+  assert.deepEqual(filtered.at(-1), { agent: undefined, state: "answered" });
+
+  view.rerender(
+    <Approvals
+      agents={["boss", "helper"]}
+      agent="helper"
+      state="answered"
+      viewer="ben"
+      onFilter={(next) => filtered.push(next)}
+    />,
+  );
+  await waitFor(() => assert.equal(asked.length, 2));
+  const second = new URLSearchParams(asked[1]);
+  assert.equal(second.get("agent"), "helper");
+  assert.equal(second.get("state"), "resolved");
+});
+
+test("an answered call says how it was settled and by whom, never by subject, and offers no answer", async () => {
+  net = stubFetch({
+    "GET /api/inbox": () => ({
+      messages: [
+        {
+          ...waiting({}),
+          state: "resolved",
+          parts: [
+            {
+              id: "p1",
+              actions: [],
+              outcome: { action: "approve", by: "tailscale:ana@example.com", by_name: "Ana" },
+              question: { run: "run-1", id: "q1", prompt: "Search the wiki?" },
+            },
+          ],
+        },
+      ],
+      next: null,
+    }),
+  });
+  render(<Approvals agents={["boss"]} state="answered" viewer="ben" onFilter={() => {}} />);
+  await screen.findByText("Search the wiki?");
+  assert.ok(screen.getByText("Approved"));
+  assert.ok(screen.getByText(/By Ana/));
+  assert.ok(!screen.queryByText(/example\.com/));
+  assert.ok(!screen.queryByRole("button", { name: "Approve" }));
+});
+
+test("a reader who may not answer a call is shown it without Approve or Deny", async () => {
+  net = stubFetch({
+    "GET /api/inbox": () => ({
+      messages: [
+        {
+          ...waiting({}),
+          parts: [
+            {
+              id: "p1",
+              actions: [],
+              question: { run: "run-1", id: "q1", prompt: "Search the wiki?" },
+            },
+          ],
+        },
+      ],
+      next: null,
+    }),
+  });
+  render(<Approvals agents={["boss"]} state="waiting" viewer="ben" onFilter={() => {}} />);
+  await screen.findByText("Search the wiki?");
+  assert.ok(!screen.queryByRole("button", { name: "Approve" }));
+  assert.ok(!screen.queryByRole("button", { name: "Deny" }));
 });

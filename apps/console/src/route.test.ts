@@ -146,9 +146,6 @@ test("an unknown page stays visible as not found while legacy tabs fall back saf
   assert.deepEqual(at("/agents/lead/slack"), { page: "agent", name: "lead", tab: "slack" });
   assert.equal(href({ page: "agent", name: "lead", tab: "slack" }), "/agents/lead/slack");
   assert.equal(href({ page: "agent", name: "lead", tab: "look" }), "/agents/lead/look");
-  // Starters are a Behavior section with an address of their own.
-  assert.deepEqual(at("/agents/lead/starters"), { page: "agent", name: "lead", tab: "starters" });
-  assert.equal(href({ page: "agent", name: "lead", tab: "starters" }), "/agents/lead/starters");
   assert.deepEqual(at("/agents/lead/review"), { page: "agent", name: "lead", tab: "review" });
   assert.equal(href({ page: "agent", name: "lead", tab: "review" }), "/agents/lead/review");
   assert.deepEqual(at("/settings/bogus"), { page: "settings", section: "profile" });
@@ -485,6 +482,21 @@ test("Assignments is a place of its own, and the network opens at one agent's ha
 test("settings opens on its list at its own address, and each section keeps its own", () => {
   const list = { page: "settings", section: "profile", index: true } as const;
   assert.equal(href(list), "/settings");
+test("Approvals is a page of its own, narrowed to one agent and to the answered by its address", () => {
+  // Waiting, the default, is left out of the address.
+  assert.deepEqual(at("/approvals"), { page: "approvals" });
+  assert.equal(href({ page: "approvals", state: "waiting" }), "/approvals");
+  // An agent's Approvals section links here, narrowed to that agent.
+  const theirs = { page: "approvals", agent: "helper", state: "answered" } as const;
+  assert.equal(href(theirs), "/approvals?agent=helper&state=answered");
+  assert.deepEqual(at(href(theirs)), theirs);
+  assert.deepEqual(at("/approvals?state=everything"), { page: "approvals" });
+  assert.deepEqual(at(`/approvals?agent=${"a".repeat(201)}`), { page: "approvals" });
+  assert.equal(documentTitle(theirs), "Approvals - Humagen");
+  // The agent's own section keeps its address: its rules.
+  assert.deepEqual(at("/agents/helper/queue"), { page: "agent", name: "helper", tab: "queue" });
+});
+
   assert.deepEqual(at("/settings"), list);
   assert.deepEqual(at("/settings/profile"), { page: "settings", section: "profile" });
   // The list and a section are two screens on a phone.

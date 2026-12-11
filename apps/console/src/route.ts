@@ -16,7 +16,6 @@ export type AgentTab =
   | "overview"
   | "general"
   | "prompt"
-  | "starters"
   | "look"
   | "model"
   | "access"
@@ -36,7 +35,6 @@ export const AGENT_TABS: AgentTab[] = [
   "overview",
   "general",
   "prompt",
-  "starters",
   "look",
   "model",
   "access",
@@ -210,6 +208,8 @@ export interface ConversationView {
 }
 
 export type LibrarySection = "sources" | "catalog" | "skills" | "memory";
+/** The Approvals page's status filter. Waiting, the default, is left out of the address. */
+export type ApprovalsState = "waiting" | "answered";
 /** The reader's own views of their notifications, besides the Inbox, which is the default. */
 export const NOTIFICATION_VIEWS = ["unread", "hidden", "done"] as const;
 export type NotificationView = (typeof NOTIFICATION_VIEWS)[number];
@@ -304,6 +304,8 @@ export type Route =
   | { page: "action-policy"; scope?: "workspace" | "agent" | "project" | "personal"; name?: string }
   | {
       page: "notifications";
+  /** Held calls waiting for a person, across agents, or one `agent`'s; `answered` lists the settled ones. */
+  | { page: "approvals"; agent?: string; state?: ApprovalsState }
       message?: string;
       alert?: string;
       kind?: string;
@@ -455,6 +457,7 @@ const PAGE_TITLES: Record<Page, string> = {
   automations: "Automations",
   monitor: "Monitor",
   inbox: "Notifications",
+  approvals: "Approvals",
   knowledge: "Knowledge",
   corpus: "Knowledge",
   context: "Knowledge",
@@ -495,6 +498,7 @@ const NAVIGATION_TITLES: Partial<Record<Page, keyof typeof defaultCopy.navigatio
 };
 
 function pageTitle(page: Page): string {
+  approvals: "approvals",
   const key = NAVIGATION_TITLES[page];
   const named = key ? defaultCopy.navigation[key] : undefined;
   return typeof named === "string" ? named : PAGE_TITLES[page];
@@ -626,6 +630,12 @@ export function href(r: Route): string {
         !(r.scope === "project" && (!r.name || r.name === "~"))
         ? `/operations/policies/${r.scope}${r.name ? `/${enc(r.name)}` : ""}`
         : "/operations/policies";
+    case "approvals": {
+      const q = new URLSearchParams();
+      if (r.agent) q.set("agent", r.agent);
+      if (r.state === "answered") q.set("state", r.state);
+      return q.size ? `/approvals?${q}` : "/approvals";
+    }
     case "audit":
       return "/settings/audit";
     case "usage": {
@@ -1071,6 +1081,12 @@ function read(pathname: string, search: string): Route {
       const version = Number(q.get("verifyVersion"));
       return (
         legacy(q) ?? {
+    case "approvals":
+      return {
+        page: "approvals",
+        agent: queryText(q, "agent", 200) || undefined,
+        state: q.get("state") === "answered" ? "answered" : undefined,
+      };
           page: "new",
           project: q.get("project") === "~" ? "" : (q.get("project") ?? undefined),
           channel: q.get("channel") ?? undefined,

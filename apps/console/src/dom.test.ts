@@ -101,7 +101,7 @@ await loadTests([
   "/src/chat.dom.test.tsx",
   "/src/timeline.dom.test.tsx",
   "/src/roles.dom.test.tsx",
-  "/src/governance.dom.test.tsx",
+  "/src/approvals.dom.test.tsx",
   "/src/read-audit.dom.test.tsx",
   "/src/layout.dom.test.tsx",
   "/src/analytics-chart.dom.test.tsx",

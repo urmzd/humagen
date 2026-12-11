@@ -7,7 +7,7 @@ import { BuilderButton } from "./AgentBuilder.tsx";
 import { AgentHealth, AgentStats } from "./AgentHealth.tsx";
 import { AgentHomeTab } from "./AgentHomeTab.tsx";
 import { AgentIntegrations } from "./AgentIntegrations.tsx";
-import { AgentLookEditor, AgentStarters } from "./AgentLookEditor.tsx";
+import { AgentLookEditor } from "./AgentLookEditor.tsx";
 import { AgentMemory } from "./AgentMemory.tsx";
 import { ReviewSettings } from "./AgentReviewSettings.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
@@ -30,13 +30,13 @@ import {
 } from "./api.ts";
 import { ApproversField } from "./approvers.tsx";
 import { agentShown } from "./branding.ts";
-import { Tag } from "./cards.tsx";
+import { follow, Tag } from "./cards.tsx";
 import { Evals } from "./Evals.tsx";
-import { ApprovalQueue, CallPolicyEditor, useReach } from "./Governance.tsx";
+import { CallPolicyEditor, useReach } from "./Governance.tsx";
 import { chainProblem, defaultModel, ModelChain, POLICY } from "./ModelChain.tsx";
 import { ASK_PERSON, approvable, withAsking } from "./people.ts";
 import { accessLabel, accessOf, homeName } from "./projects.ts";
-import type { AgentTab } from "./route.ts";
+import { type AgentTab, href } from "./route.ts";
 import { HistoryRow, SettingRow, SettingsGroup } from "./SettingsParts.tsx";
 import { TokenField } from "./TokenField.tsx";
 import {
@@ -46,6 +46,7 @@ import {
   boxedRows,
   button,
   Chip,
+  Count,
   card,
   field,
   Label,
@@ -57,6 +58,8 @@ import {
   Problem,
   primary,
   Section,
+  textAction,
+  Switch,
   textLink,
 } from "./ui.tsx";
 
@@ -280,12 +283,10 @@ export function AgentDetail({
   onOpenRun,
   onOpenSource,
   onOpenAlerts,
-  onOpenTask,
   onHomed,
   policies = [],
   onManagePolicies,
   seed,
-  viewer,
   onRetired,
   onOpenThread,
 }: {
@@ -336,7 +337,7 @@ export function AgentDetail({
   onOpenRun: (id: string) => void;
   onOpenSource?: (name: string) => void;
   onOpenAlerts?: () => void;
-  /** Open a task, from an approval waiting in it. */
+  /** Kept for callers: approvals waiting are answered on the Approvals page now. */
   onOpenTask?: (thread: string) => void;
   /** Who sees the agent changed. */
   onHomed?: () => void;
@@ -345,7 +346,7 @@ export function AgentDetail({
   onManagePolicies?: () => void;
   /** What to show before the revisions and memory are fetched, for the gallery and tests. */
   seed?: { history?: Revision[]; notes?: Note[] };
-  /** The signed-in person's subject, whom the approval queue offers a note only where a run takes one from them. */
+  /** Kept for callers: the Approvals page offers notes by the signed-in person now. */
   viewer?: string;
   /** The agent was retired from its settings. */
   onRetired?: () => void;
@@ -516,35 +517,29 @@ export function AgentDetail({
   // Profile, and with the instructions while a new agent has no Profile yet.
   const pickedHow = (
     <>
-      <SettingRow
-        wide
-        label="Description"
-        hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
-        control={
+      <div className={`${boxedRow} flex-col items-stretch`}>
+        <Label
+          text="Description"
+          hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
+        >
           <textarea
-            aria-label="Description"
             className={`${field} min-h-14`}
             value={spec.description ?? ""}
             disabled={!editable}
             maxLength={400}
             onChange={(e) => set({ description: e.target.value })}
           />
-        }
-      />
-      <SettingRow
-        label="Only when tagged"
-        hint="On, it answers only a message that names it, and is never asked about one that names no agent."
-        control={
-          <input
-            type="checkbox"
-            className="humagen-switch"
-            aria-label="Only when tagged"
-            checked={spec.tagged_only === true}
-            disabled={!editable}
-            onChange={(e) => set({ tagged_only: e.target.checked || undefined })}
-          />
-        }
-      />
+        </Label>
+      </div>
+      <div className={`${boxedRow} [&>*]:w-full`}>
+        <Switch
+          label="Only when tagged"
+          hint="On, it answers only a message that names it, and is never asked about one that names no agent."
+          checked={spec.tagged_only === true}
+          disabled={!editable}
+          onChange={(on) => set({ tagged_only: on || undefined })}
+        />
+      </div>
     </>
   );
 
@@ -646,7 +641,7 @@ export function AgentDetail({
           home={builtin ? undefined : home}
           stats={stats}
           canWrite={canWrite}
-          onLook={() => setTab("starters")}
+          onLook={() => setTab("look")}
           onOpenThread={onOpenThread}
         />
       ) : (
@@ -678,7 +673,7 @@ export function AgentDetail({
                 />
               </>
             )}
-            {revision && (tab === "general" || tab === "look") && (
+            {revision && tab === "general" && (
               <AgentGeneral
                 revision={revision}
                 canWrite={editable || (canWrite && builtin)}
@@ -693,14 +688,12 @@ export function AgentDetail({
                 }
                 onRetired={() => onRetired?.()}
               >
-                {/* Appearance is part of who it is (owner, 2026-12-10); its old address opens here. */}
-                <AgentLookEditor name={name} canWrite={canWrite} />
                 <Section title={defaultCopy.agentSettings.picked}>
                   <div className={boxedRows}>{pickedHow}</div>
                 </Section>
               </AgentGeneral>
             )}
-            {revision && tab === "starters" && <AgentStarters name={name} canWrite={canWrite} />}
+            {revision && tab === "look" && <AgentLookEditor name={name} canWrite={canWrite} />}
             {revision && (tab === "integrations" || tab === "slack" || tab === "review") && (
               <AgentIntegrations
                 name={name}
@@ -972,6 +965,19 @@ export function AgentDetail({
                     control={
                       <TokenField
                         label="Tools that need approval"
+                  actions={
+                    // The calls waiting are answered on the Approvals page, narrowed to this agent.
+                    revision ? (
+                      <a
+                        className={textAction}
+                        href={href({ page: "approvals", agent: name })}
+                        onClick={(e) => follow(e)}
+                      >
+                        See Waiting Calls
+                        {waiting > 0 && <Count n={waiting} />}
+                      </a>
+                    ) : undefined
+                  }
                         value={(spec.approvals ?? []).filter((t) => approvalTools.includes(t))}
                         options={approvalTools.map((t) => ({ value: t, label: t }))}
                         placeholder="Add a tool"
@@ -1019,14 +1025,6 @@ export function AgentDetail({
                   />
                 </SettingsGroup>
               </div>
-            )}
-            {tab === "queue" && revision && (
-              <ApprovalQueue
-                agent={name}
-                viewer={viewer}
-                onOpenTask={onOpenTask}
-                onCount={setWaiting}
-              />
             )}
 
             {tab === "skills" && (

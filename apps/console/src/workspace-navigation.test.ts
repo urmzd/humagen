@@ -148,7 +148,7 @@ test("the sidebar's places have one name each, the one their page and browser ta
   const places = sidebarPlaces(() => true);
   assert.deepEqual(
     places.map((place) => place.id),
-    ["sessions", "alerts", "projects", "agents", "automations", "files"],
+    ["sessions", "alerts", "approvals", "projects", "agents", "automations", "files"],
   );
   for (const place of places) {
     assert.equal(documentTitle(place.route), `${place.label} - Humagen`, place.id);

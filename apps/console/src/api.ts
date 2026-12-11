@@ -2202,9 +2202,23 @@ export interface QueuedApproval {
   id: string;
   subject: string;
   state: string;
-  source: { run?: string; agent?: string; target?: string; thread?: string; project?: string };
+  /** When it was raised. */
+  at?: string;
+  source: {
+    run?: string;
+    agent?: string;
+    target?: string;
+    thread?: string;
+    /** The conversation's title, for a reader who may see it. */
+    thread_title?: string;
+    project?: string;
+  };
   parts: {
     id: string;
+    /** What the reader may do with it: approve and deny, or nothing. */
+    actions?: string[] | null;
+    /** How it was settled, once it was. */
+    outcome?: { action: string; by?: string; by_name?: string; at?: string; note?: string };
     question?: {
       run: string;
       id: string;

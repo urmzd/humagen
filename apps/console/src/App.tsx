@@ -53,6 +53,7 @@ import {
   AgentStore,
   Agents,
   AlertsPage,
+  Approvals,
   Assignments,
   Audit,
   Automations,
@@ -126,6 +127,7 @@ import {
   SkeletonRows,
   setAgentHues,
 } from "./ui.tsx";
+import { useWaitingApprovals } from "./waitingApprovals.ts";
 import { defaultUsageView } from "./usage.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
 import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
@@ -371,6 +373,8 @@ function Console({
   // One count: open Urgent and Normal session alerts addressed to this person.
   const attention = useSessionAttention(can("alerts:read"), thread);
   const badge = attention.count;
+  // Read again whenever the inbox changes, as the Approvals page is.
+  const approvalsWaiting = useWaitingApprovals(can("runs:read"), inboxTick);
   const [inboxTick, setInboxTick] = useState(0);
   useBrandingStyle(branding.style);
   const product = branding.title;
@@ -859,6 +863,7 @@ function Console({
           pinned={prefs.pinned}
           onPin={pin}
           onPinProject={pinProject}
+          approvalCount={approvalsWaiting}
           inboxCount={badge}
           live={live}
           onSearch={() => {
@@ -1114,6 +1119,31 @@ function Console({
                       <Page title={defaultCopy.navigation.assignments}>
                         <Problem message={defaultCopy.noPermission} />
                       </Page>
+                  {route.page === "approvals" &&
+                    (can("runs:read") ? (
+                      <Approvals
+                        agents={agents.map((agent) => agent.spec.name)}
+                        agent={route.agent}
+                        state={route.state ?? "waiting"}
+                        viewer={me.principal.subject}
+                        signal={inboxTick}
+                        onFilter={({ agent, state }) =>
+                          go(
+                            {
+                              page: "approvals",
+                              agent,
+                              state: state === "answered" ? state : undefined,
+                            },
+                            { replace: true },
+                          )
+                        }
+                        onOpenTask={openThread}
+                      />
+                    ) : (
+                      <Page title={defaultCopy.navigation.approvals}>
+                        <Problem message={defaultCopy.noPermission} />
+                      </Page>
+                    ))}
                     ))}
                   {route.page === "agent-store" && (
                     <AgentStore
@@ -1680,9 +1710,8 @@ function Console({
                       onOpen={(name) => openAgent(name)}
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
-                      onAssignments={
-                        can("runs:read") ? () => go({ page: "assignments" }) : undefined
-                      }
+                      // Which agent does each workspace job is set in one place, Workspace settings.
+                      onAssignments={() => go({ page: "settings", section: "workspace" })}
                     />
                   )}
                   {(route.page === "agent-create" ||

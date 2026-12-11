@@ -312,7 +312,7 @@ const week = {
   scopes: [],
 };
 
-test("Agent assignments: naming reads Automatic, each job says its week, and turning on Memory or triage chooses the housekeeper", async () => {
+test("Assignments: default agents, then hooks, each saying when it runs and its week; naming reads Automatic, and turning on Memory or triage chooses the housekeeper", async () => {
   keepCrew({ jobs });
   net = stubFetch({ "GET /api/usage": () => week });
   const saved: Partial<Settings>[] = [];
@@ -332,7 +332,21 @@ test("Agent assignments: naming reads Automatic, each job says its week, and tur
   await screen.findByText(`${assignments.naming.hint} ${assignments.week(40, "$0.02")}`);
   assert.ok(screen.getByText(`${assignments.memory.hint} ${assignments.week(3, "$0.02")}`));
   assert.ok(screen.getByText(`${assignments.triage.hint} ${assignments.week(0, "$0.00")}`));
-  assert.ok(screen.getByText(assignments.week(6, "$0.03")), "the approval agent's decisions");
+  assert.ok(
+    screen.getByText(`${assignments.approvalHint} ${assignments.week(6, "$0.03")}`),
+    "the approval agent's decisions",
+  );
+  // The coordinator says what it answers; its turns are no job's, so it has no week.
+  assert.ok(screen.getByText(assignments.coordinatorHint));
+  // Two groups: the default agents, then the hooks.
+  const groups = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  assert.deepEqual(groups, [assignments.defaults, assignments.hooks]);
+  // The housekeeper has no trigger of its own: a hook names it, and it is no row.
+  assert.equal(
+    screen.queryByRole("link", { name: assignments.modelSettings("Housekeeper") }),
+    null,
+  );
+  assert.ok(screen.getByRole("link", { name: assignments.modelSettings("Approver") }));
   // Memory and triage are off, each a switch; turning one on chooses the housekeeper.
   const memory = screen.getByRole("switch", { name: assignments.memory.label });
   assert.equal(memory.getAttribute("aria-checked"), "false");

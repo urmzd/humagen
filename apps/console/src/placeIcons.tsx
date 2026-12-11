@@ -10,6 +10,7 @@ import {
   DownloadIcon,
   FileIcon,
   GaugeIcon,
+  HandIcon,
   HistoryIcon,
   InboxIcon,
   ListChecksIcon,
@@ -45,6 +46,8 @@ export const PLACE_ICONS = {
   search: SearchIcon,
   sessions: HistoryIcon,
   alerts: BellIcon,
+  // The raised hand a session asks a person with (ApprovalToggle).
+  approvals: HandIcon,
   projects: ProjectIcon,
   agents: BotIcon,
   automations: ZapIcon,
