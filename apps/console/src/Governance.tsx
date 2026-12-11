@@ -13,27 +13,21 @@ import {
   type Reach,
   type Revision,
 } from "./api.ts";
+import { ApproversField, ROLES } from "./approvers.tsx";
+import { settingName } from "./SettingsFormRow.tsx";
+import { SettingRow, SettingsGroup } from "./SettingsParts.tsx";
 import {
   AgentMark,
   ago,
+  boxedRow,
   button,
-  card,
   field,
-  Label,
   PickMany,
   Problem,
   primary,
   rows,
   Section,
-  Switch,
 } from "./ui.tsx";
-
-/** The roles a workspace ships with, offered first when choosing approvers. */
-const ROLES = [
-  { value: "role:admin", label: "Admins" },
-  { value: "role:manager", label: "Managers" },
-  { value: "role:operator", label: "Operators" },
-];
 
 const HOURS = [1, 4, 24, 72, 168];
 const waitWords = (seconds: number) =>
@@ -109,7 +103,6 @@ export function CallPolicyEditor({
 }) {
   const [saved, setSaved] = useState<CallPolicy | null>(null);
   const [draft, setDraft] = useState<CallPolicyInput | null>(null);
-  const [people, setPeople] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -121,7 +114,6 @@ export function CallPolicyEditor({
         if (!live) return;
         setSaved(p);
         setDraft(inputOf(p));
-        setPeople((p.approvers ?? []).filter((a) => !ROLES.some((r) => r.value === a)).join("\n"));
       })
       .catch(
         (e) =>
@@ -135,12 +127,7 @@ export function CallPolicyEditor({
 
   if (!draft || !saved) return <Problem message={problem} />;
   const set = (patch: Partial<CallPolicyInput>) => setDraft((d) => (d ? { ...d, ...patch } : d));
-  const roles = (draft.approvers ?? []).filter((a) => ROLES.some((r) => r.value === a));
-  const named = people
-    .split(/[\n,]+/)
-    .map((x) => x.trim())
-    .filter(Boolean);
-  const next = bodyOf({ ...draft, approvers: [...new Set([...roles, ...named])] });
+  const next = bodyOf({ ...draft, approvers: [...new Set(draft.approvers ?? [])] });
   const dirty = JSON.stringify(next) !== JSON.stringify(bodyOf(inputOf(saved)));
   const others = agents
     .filter((a) => a.spec.name !== agent)
@@ -166,56 +153,63 @@ export function CallPolicyEditor({
       .finally(() => setSaving(false));
   };
 
-  const radio = <T extends string>(
-    name: string,
-    value: T,
-    current: T,
+  const select = (
     label: string,
-    hint: string,
-    onPick: (v: T) => void,
+    value: string,
+    options: [string, string][],
+    onPick: (v: string) => void,
   ) => (
-    <label className="flex items-start gap-2.5 text-aui-sm text-aui-fg">
-      <input
-        type="radio"
-        name={name}
-        className="mt-1"
-        disabled={!canWrite}
-        checked={current === value}
-        onChange={() => onPick(value)}
-      />
-      <span>
-        {label}
-        <span className="block text-aui-xs text-aui-muted">{hint}</span>
-      </span>
-    </label>
+    // One width for every choice in the group, so their edges line up down the box.
+    <select
+      aria-label={label}
+      className={`${field} !w-60 max-w-full`}
+      disabled={!canWrite}
+      value={value}
+      onChange={(e) => onPick(e.target.value)}
+    >
+      {options.map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <p data-testid="call-policy-words" className="text-aui-sm text-aui-fg">
-        {policyWords(next)}
-      </p>
-      <fieldset className={`${card} flex flex-col gap-3`}>
-        <legend className="sr-only">Who may call {agent}</legend>
-        <p className="text-aui-sm font-medium text-aui-fg">Who may call it</p>
-        {radio<CallCallers>(
-          `callers-${agent}`,
-          "anyone",
-          draft.callers,
-          "Any agent",
-          "Any agent whose own setup lists this one.",
-          (callers) => set({ callers }),
-        )}
-        {radio<CallCallers>(
-          `callers-${agent}`,
-          "listed",
-          draft.callers,
-          "Only these agents",
-          "Others do not see it as something they can call.",
-          (callers) => set({ callers }),
-        )}
+    <div className="flex flex-col gap-3">
+      <SettingsGroup
+        title="Who can hand it work"
+        hint={<span data-testid="call-policy-words">{policyWords(next)}</span>}
+        actions={
+          canWrite ? (
+            <span className="flex gap-2">
+              {dirty && (
+                <button type="button" className={button} onClick={() => setDraft(inputOf(saved))}>
+                  Discard
+                </button>
+              )}
+              <button type="button" className={primary} disabled={!dirty || saving} onClick={save}>
+                Save Call Policy
+              </button>
+            </span>
+          ) : undefined
+        }
+      >
+        <SettingRow
+          label="Callers"
+          control={select(
+            "Callers",
+            draft.callers,
+            [
+              ["anyone", "Any agent"],
+              ["listed", "Only these agents"],
+              ["none", "No agent"],
+            ],
+            (callers) => set({ callers: callers as CallCallers }),
+          )}
+        />
         {draft.callers === "listed" && (
-          <div className="pl-6">
+          <div className={`${boxedRow} flex-col items-stretch`}>
             <PickMany
               label={`Agents that may call ${agent}`}
               add="Add Agent"
@@ -227,143 +221,77 @@ export function CallPolicyEditor({
             />
           </div>
         )}
-        {radio<CallCallers>(
-          `callers-${agent}`,
-          "none",
-          draft.callers,
-          "No agent",
-          "It only answers people and schedules.",
-          (callers) => set({ callers }),
-        )}
-      </fieldset>
-
-      {draft.callers !== "none" && (
-        <fieldset className={`${card} flex flex-col gap-3`}>
-          <legend className="sr-only">When a call waits for a person</legend>
-          <p className="text-aui-sm font-medium text-aui-fg">When a call waits for a person</p>
-          {radio<CallApproval>(
-            `approval-${agent}`,
-            "never",
-            draft.approval,
-            "Never",
-            "Calls run as soon as they are made.",
-            (approval) => set({ approval }),
-          )}
-          {radio<CallApproval>(
-            `approval-${agent}`,
-            "unlisted",
-            draft.approval,
-            "Unless the caller is trusted",
-            "Trusted callers go straight through; every other call waits.",
-            (approval) => set({ approval }),
-          )}
-          {draft.approval === "unlisted" && (
-            <div className="pl-6">
-              <PickMany
-                label={`Callers ${agent} trusts`}
-                add="Add Agent"
-                disabled={!canWrite}
-                empty="None yet, so every call waits."
-                value={draft.trusted ?? []}
-                options={others}
-                onChange={(trusted) => set({ trusted })}
-              />
-            </div>
-          )}
-          {radio<CallApproval>(
-            `approval-${agent}`,
-            "always",
-            draft.approval,
-            "Always",
-            "Every call waits, whoever makes it.",
-            (approval) => set({ approval }),
-          )}
-
-          {draft.approval !== "never" && (
-            <div className="flex flex-col gap-3 border-aui-border border-t pt-3">
-              <div className="flex flex-col gap-1.5">
-                <span className="text-aui-xs font-medium text-aui-muted">Who approves</span>
-                <span className="flex flex-wrap gap-1.5">
-                  {ROLES.map((r) => (
-                    <button
-                      key={r.value}
-                      type="button"
-                      aria-pressed={roles.includes(r.value)}
-                      disabled={!canWrite}
-                      className={`${button} h-7 px-2.5 text-aui-xs aria-pressed:border-aui-accent aria-pressed:bg-aui-accent-soft`}
-                      onClick={() =>
-                        set({
-                          approvers: roles.includes(r.value)
-                            ? roles.filter((x) => x !== r.value)
-                            : [...roles, r.value],
-                        })
-                      }
-                    >
-                      {r.label}
-                    </button>
-                  ))}
-                </span>
-              </div>
-              <Label
-                text="And these people"
-                hint="Sign-in subjects, one per line. With nobody chosen, managers and admins approve."
-              >
-                <textarea
-                  className={`${field} min-h-14 font-aui-mono text-aui-sm`}
-                  spellCheck={false}
-                  disabled={!canWrite}
-                  value={people}
-                  onChange={(e) => setPeople(e.target.value)}
-                />
-              </Label>
-              <Switch
-                label="The person who started the conversation may approve"
-                hint="Off, an approval is always someone else's."
-                checked={draft.self_approval ?? false}
-                disabled={!canWrite}
-                onChange={(self_approval) => set({ self_approval })}
-              />
-              <Label text="Deny if nobody answers within">
-                <span className="flex flex-wrap gap-1.5">
-                  {HOURS.map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      aria-pressed={(draft.expires_seconds ?? 86400) === h * 3600}
-                      disabled={!canWrite}
-                      className={`${button} h-7 px-2.5 text-aui-xs aria-pressed:border-aui-accent aria-pressed:bg-aui-accent-soft`}
-                      onClick={() => set({ expires_seconds: h * 3600 })}
-                    >
-                      {waitWords(h * 3600)}
-                    </button>
-                  ))}
-                </span>
-              </Label>
-            </div>
-          )}
-        </fieldset>
-      )}
-
-      <Problem message={problem} />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-aui-xs text-aui-muted">
-          {saved.version === 0
-            ? "Not set yet: any agent that lists it may call it."
-            : `Saved ${saved.updated_at ? ago(saved.updated_at) : ""}${saved.updated_by ? ` by ${saved.updated_by_name || saved.updated_by}` : ""}. Applies to calls from now on.`}
-        </span>
-        {canWrite && (
-          <span className="flex gap-2">
-            {dirty && (
-              <button type="button" className={button} onClick={() => setDraft(inputOf(saved))}>
-                Discard
-              </button>
+        {draft.callers !== "none" && (
+          <SettingRow
+            label="Ask a person first"
+            control={select(
+              "Ask a person first",
+              draft.approval,
+              [
+                ["never", "Never"],
+                ["unlisted", "Unless the caller is trusted"],
+                ["always", "Always"],
+              ],
+              (approval) => set({ approval: approval as CallApproval }),
             )}
-            <button type="button" className={primary} disabled={!dirty || saving} onClick={save}>
-              Save Call Policy
-            </button>
-          </span>
+          />
         )}
-      </div>
+        {draft.callers !== "none" && draft.approval === "unlisted" && (
+          <div className={`${boxedRow} flex-col items-stretch`}>
+            <PickMany
+              label={`Callers ${agent} trusts`}
+              add="Add Agent"
+              disabled={!canWrite}
+              empty="None yet, so every call waits."
+              value={draft.trusted ?? []}
+              options={others}
+              onChange={(trusted) => set({ trusted })}
+            />
+          </div>
+        )}
+        {draft.callers !== "none" && draft.approval !== "never" && (
+          <>
+            <div className={`${boxedRow} flex-col items-stretch`}>
+              <span className={settingName}>Who approves</span>
+              <ApproversField
+                label="Who approves a call"
+                value={draft.approvers}
+                disabled={!canWrite}
+                emptyRoles="No role chosen: managers and admins approve."
+                onChange={(approvers) => set({ approvers })}
+              />
+            </div>
+            <SettingRow
+              label="The person who started the conversation can approve"
+              control={
+                <input
+                  type="checkbox"
+                  className="humagen-switch"
+                  aria-label="The person who started the conversation can approve"
+                  checked={draft.self_approval ?? false}
+                  disabled={!canWrite}
+                  onChange={(e) => set({ self_approval: e.target.checked })}
+                />
+              }
+            />
+            <SettingRow
+              label="Deny if nobody answers within"
+              control={select(
+                "Deny if nobody answers within",
+                String(draft.expires_seconds ?? 86400),
+                HOURS.map((h) => [String(h * 3600), waitWords(h * 3600)]),
+                (v) => set({ expires_seconds: Number(v) }),
+              )}
+            />
+          </>
+        )}
+      </SettingsGroup>
+      <Problem message={problem} />
+      <p className="text-aui-xs text-aui-muted">
+        {saved.version === 0
+          ? "Not set yet: any agent that lists it may call it."
+          : `Saved ${saved.updated_at ? ago(saved.updated_at) : ""}${saved.updated_by ? ` by ${saved.updated_by_name || saved.updated_by}` : ""}. Applies to calls from now on.`}
+      </p>
     </div>
   );
 }

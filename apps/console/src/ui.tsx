@@ -4,6 +4,7 @@ import {
   CheckIcon,
   EllipsisIcon,
   EllipsisVerticalIcon,
+  PlusIcon,
   SearchIcon,
   ShieldIcon,
   Tooltip,
@@ -208,13 +209,15 @@ export function PickMany({
                   )}
                 </span>
                 {!disabled && (
+                  // A quiet × beside each one: a list of picks is not a column of buttons.
                   <button
                     type="button"
-                    className={button}
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11"
                     aria-label={`Remove ${o?.label ?? v}`}
+                    title={`Remove ${o?.label ?? v}`}
                     onClick={() => onChange(value.filter((x) => x !== v))}
                   >
-                    Remove
+                    <XIcon size={14} />
                   </button>
                 )}
               </li>
@@ -223,7 +226,16 @@ export function PickMany({
         </ul>
       )}
       {!disabled && options.some((o) => !value.includes(o.value)) && (
-        <Popover label={`${add}: ${label}`} className={`${button} self-start`} button={add}>
+        <Popover
+          label={`${add}: ${label}`}
+          className={`${button} self-start`}
+          button={
+            <>
+              <PlusIcon size={14} />
+              {add}
+            </>
+          }
+        >
           {(close) => (
             <div className="flex max-h-[min(24rem,60vh)] flex-col gap-1">
               <input

@@ -35,7 +35,7 @@ export const SETTINGS_GROUPS: readonly { id: SettingsGroup; tabs: readonly Setti
   { id: "identity", tabs: ["general", "look"] },
   { id: "behavior", tabs: ["prompt", "model", "memory"] },
   { id: "capabilities", tabs: ["skills", "context"] },
-  { id: "access", tabs: ["access", "queue"] },
+  { id: "access", tabs: ["access", "calls", "queue"] },
   { id: "integrations", tabs: ["slack", "review"] },
   { id: "quality", tabs: ["evals", "alerts", "revisions"] },
 ];

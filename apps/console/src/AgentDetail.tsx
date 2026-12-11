@@ -28,15 +28,16 @@ import {
   type Source,
   type SuiteView,
 } from "./api.ts";
+import { ApproversField } from "./approvers.tsx";
 import { agentShown } from "./branding.ts";
 import { Tag } from "./cards.tsx";
 import { Evals } from "./Evals.tsx";
 import { ApprovalQueue, CallPolicyEditor, useReach } from "./Governance.tsx";
 import { chainProblem, defaultModel, ModelChain, POLICY } from "./ModelChain.tsx";
-import { ASK_PERSON, approvable, withApproval, withAsking, withNames } from "./people.ts";
+import { ASK_PERSON, approvable, withAsking } from "./people.ts";
 import { accessLabel, accessOf, homeName } from "./projects.ts";
 import type { AgentTab } from "./route.ts";
-import { HistoryRow, SettingsGroup } from "./SettingsParts.tsx";
+import { HistoryRow, SettingRow, SettingsGroup } from "./SettingsParts.tsx";
 import {
   AgentMark,
   ago,
@@ -64,31 +65,6 @@ export type Tab = AgentTab;
 /** Approvals on calls to single agents: each holds the agent tool's calls to the agent it names. */
 const callApprovals = (spec: AgentSpec) =>
   (spec.approvals ?? []).filter((t) => t.startsWith("tag_"));
-
-/** People and roles, typed freely: the draft keeps what is typed, the spec keeps the names in it. */
-function NamesField({
-  names,
-  disabled,
-  onChange,
-}: {
-  names?: string[];
-  disabled: boolean;
-  onChange: (text: string) => void;
-}) {
-  const [text, setText] = useState((names ?? []).join("\n"));
-  return (
-    <textarea
-      className={`${field} min-h-16 font-aui-mono text-aui-sm`}
-      value={text}
-      disabled={disabled}
-      spellCheck={false}
-      onChange={(e) => {
-        setText(e.target.value);
-        onChange(e.target.value);
-      }}
-    />
-  );
-}
 
 /** Whether two specs hold the same fields and values, in whatever order their keys are written. */
 function sameSpec(a: AgentSpec, b: AgentSpec): boolean {
@@ -391,7 +367,7 @@ export function AgentDetail({
   const asked = onTab ? wanted : own;
   const tab: Tab =
     revision ||
-    ["prompt", "model", "access", "queue", "skills", "context", "review"].includes(asked)
+    ["prompt", "model", "access", "calls", "queue", "skills", "context", "review"].includes(asked)
       ? asked
       : "prompt";
   const setTab = (next: Tab) => (onTab ? onTab(next) : setOwn(next));
@@ -472,6 +448,10 @@ export function AgentDetail({
     };
   }, [name]);
   const heldCalls = callApprovals(spec);
+  // The tools approval can be required for, as the Approvals section lists them.
+  const approvalTools = approvable(spec).filter(
+    (t) => !t.startsWith("tag_") && t !== "person_tools" && t !== "mcp:person_tools:write",
+  );
 
   const save = async () => {
     setSaving(true);
@@ -508,12 +488,13 @@ export function AgentDetail({
     t === "prompt" ||
     t === "model" ||
     t === "access" ||
+    t === "calls" ||
     t === "queue" ||
     t === "skills" ||
     t === "context" ||
     t === "review";
   const counts: Partial<Record<SettingsTab, number>> = {
-    access: spawn.length,
+    calls: spawn.length,
     queue: waiting,
     context: reads.length,
     memory: proposed.length,
@@ -796,26 +777,74 @@ export function AgentDetail({
 
             {tab === "access" && (
               <div className="flex flex-col gap-8">
-                <p className="text-aui-xs text-aui-muted">
-                  Agent calls and personal connections below are saved with{" "}
-                  {revision ? `Save as Revision ${revision.rev + 1}` : "Create Agent"}. Who sees it
-                  and Who may call it have their own save controls and take effect immediately.
-                </p>
                 {revision && (
-                  <WhoSeesIt
-                    name={name}
-                    home={home}
-                    personalProject={personalProject}
-                    tree={tree}
-                    builtin={builtin}
-                    canChange={canWrite && !builtin}
-                    canGovern={canGovern}
-                    onChanged={() => onHomed?.()}
-                  />
+                  <SettingsGroup title={defaultCopy.agentSettings.sections.access}>
+                    <WhoSeesIt
+                      name={name}
+                      home={home}
+                      personalProject={personalProject}
+                      tree={tree}
+                      builtin={builtin}
+                      canChange={canWrite && !builtin}
+                      canGovern={canGovern}
+                      onChanged={() => onHomed?.()}
+                    />
+                  </SettingsGroup>
                 )}
+                <SettingsGroup title="Connections">
+                  <SettingRow
+                    label="Use the requester's connections"
+                    hint={
+                      <>
+                        Only the tools the person asking has connected and approved. Their
+                        credentials are never shared.{" "}
+                        <a href="/connections" className={textLink}>
+                          Review Plugins
+                        </a>
+                      </>
+                    }
+                    control={
+                      <input
+                        type="checkbox"
+                        className="humagen-switch"
+                        aria-label="Use the requester's connections"
+                        checked={(spec.tools ?? []).some(
+                          (tool) => tool === "person_tools" || tool === "mcp:person_tools:write",
+                        )}
+                        disabled={!editable}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setSpec((current) => ({
+                            ...current,
+                            tools: [
+                              ...(current.tools ?? []).filter(
+                                (tool) =>
+                                  tool !== "person_tools" && tool !== "mcp:person_tools:write",
+                              ),
+                              ...(on ? ["person_tools"] : []),
+                            ],
+                            ...(!on
+                              ? {
+                                  approvals: current.approvals?.filter(
+                                    (tool) =>
+                                      tool !== "person_tools" && tool !== "mcp:person_tools:write",
+                                  ),
+                                }
+                              : {}),
+                          }));
+                        }}
+                      />
+                    }
+                  />
+                </SettingsGroup>
+              </div>
+            )}
+
+            {tab === "calls" && (
+              <div className="flex flex-col gap-8">
                 <Section
-                  title="Agents it may call"
-                  hint="The agents this one may hand work to. Only agents whose own policy takes its calls are offered. Depth, fan-out and budget limits still apply to every call."
+                  title="Agents it hands work to"
+                  hint="Only agents that take its calls are offered."
                 >
                   <PickMany
                     label="Agents it may call"
@@ -845,115 +874,91 @@ export function AgentDetail({
                     </p>
                   )}
                 </Section>
-
-                {revision && (
-                  <Section
-                    title="Who may call it"
-                    hint="This agent decides who may hand it work and when a call waits for a person. It applies from the moment it is saved, not with the next revision."
-                  >
-                    <CallPolicyEditor agent={name} agents={agents} canWrite={canWrite} />
-                  </Section>
-                )}
-
-                <Section
-                  title="Personal connections"
-                  hint="Use only the tools that the person starting the work has connected and approved. This does not share their credentials or give this agent access to another person's connections."
-                >
-                  <Switch
-                    label="Use the requester's approved connection tools"
-                    hint="Saved with this agent's next revision. Workspace policy and the person's current tool approval still apply to every call."
-                    checked={(spec.tools ?? []).some(
-                      (tool) => tool === "person_tools" || tool === "mcp:person_tools:write",
-                    )}
-                    disabled={!editable}
-                    onChange={(on) =>
-                      setSpec((current) => ({
-                        ...current,
-                        tools: [
-                          ...(current.tools ?? []).filter(
-                            (tool) => tool !== "person_tools" && tool !== "mcp:person_tools:write",
-                          ),
-                          ...(on ? ["person_tools"] : []),
-                        ],
-                        ...(!on
-                          ? {
-                              approvals: current.approvals?.filter(
-                                (tool) =>
-                                  tool !== "person_tools" && tool !== "mcp:person_tools:write",
-                              ),
-                            }
-                          : {}),
-                      }))
-                    }
-                  />
-                  <a href="/connections" className={textLink}>
-                    Review Plugins
-                  </a>
-                </Section>
+                {revision && <CallPolicyEditor agent={name} agents={agents} canWrite={canWrite} />}
               </div>
             )}
 
             {tab === "queue" && (
               <div className="flex flex-col gap-8">
+                <SettingsGroup title="Asking people">
+                  <SettingRow
+                    label="It can ask a person"
+                    hint="It asks someone to choose or reply, and waits for the answer."
+                    control={
+                      <input
+                        type="checkbox"
+                        className="humagen-switch"
+                        aria-label="It can ask a person"
+                        checked={(spec.tools ?? []).includes(ASK_PERSON)}
+                        disabled={!editable}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setSpec((s) => withAsking(s, on));
+                        }}
+                      />
+                    }
+                  />
+                </SettingsGroup>
                 <Section
-                  title="People in the loop"
-                  hint="A question or an approval reaches the inboxes of the people who may answer it. Runs started before you save keep the rules they started with."
+                  title="Tools that need approval"
+                  hint="Each use waits until someone approves it. Nobody answering in time denies it."
                 >
-                  <div className={`${card} flex flex-col gap-3`}>
-                    <Switch
-                      label="May ask a person"
-                      hint="The agent can ask someone to choose or reply, and waits for the answer."
-                      checked={(spec.tools ?? []).includes(ASK_PERSON)}
-                      disabled={!editable}
-                      onChange={(on) => setSpec((s) => withAsking(s, on))}
-                    />
-                    {approvable(spec)
-                      .filter(
-                        (t) =>
-                          !t.startsWith("tag_") &&
-                          t !== "person_tools" &&
-                          t !== "mcp:person_tools:write",
-                      )
-                      .map((tool) => (
-                        <Switch
-                          key={tool}
-                          label={`Approve ${tool} first`}
-                          hint="Each use waits until a person approves it. Nobody answering in time denies it."
-                          checked={(spec.approvals ?? []).includes(tool)}
+                  <PickMany
+                    label="Tools that need approval"
+                    add="Add Tool"
+                    disabled={!editable}
+                    empty="No tool waits for approval."
+                    value={(spec.approvals ?? []).filter((t) => approvalTools.includes(t))}
+                    options={approvalTools.map((t) => ({ value: t, label: t }))}
+                    onChange={(next) =>
+                      setSpec((s) => ({
+                        ...s,
+                        approvals: [
+                          ...(s.approvals ?? []).filter((t) => !approvalTools.includes(t)),
+                          ...next,
+                        ],
+                      }))
+                    }
+                  />
+                </Section>
+                <Section title="Who approves">
+                  <ApproversField
+                    key={`approvers-${revision?.rev ?? 0}`}
+                    label="Who approves"
+                    value={spec.approvers}
+                    disabled={!editable}
+                    emptyRoles="No role chosen: anyone but the person who asked approves."
+                    onChange={(next) =>
+                      setSpec((s) => ({ ...s, approvers: next.length > 0 ? next : undefined }))
+                    }
+                  />
+                  <div className={boxedRows}>
+                    <SettingRow
+                      label="The person who asked can approve"
+                      control={
+                        <input
+                          type="checkbox"
+                          className="humagen-switch"
+                          aria-label="The person who asked can approve"
+                          checked={spec.self_approval === true}
                           disabled={!editable}
-                          onChange={(on) => setSpec((s) => withApproval(s, tool, on))}
+                          onChange={(e) => set({ self_approval: e.target.checked || undefined })}
                         />
-                      ))}
-                    <Label
-                      text="Who may approve"
-                      hint="People and roles, one per line, such as role:operator. Empty means anyone but the person who asked."
-                    >
-                      <NamesField
-                        key={`approvers-${revision?.rev ?? 0}`}
-                        names={spec.approvers}
-                        disabled={!editable}
-                        onChange={(text) => setSpec((s) => withNames(s, "approvers", text))}
-                      />
-                    </Label>
-                    <Switch
-                      label="The person who asked may approve"
-                      hint="Off, an approval is always someone else's."
-                      checked={spec.self_approval === true}
-                      disabled={!editable}
-                      onChange={(on) => set({ self_approval: on || undefined })}
+                      }
                     />
-                    <Label
-                      text="Who may answer its questions"
-                      hint="People and roles, one per line. Empty means anyone in the workspace."
-                    >
-                      <NamesField
-                        key={`answerers-${revision?.rev ?? 0}`}
-                        names={spec.answerers}
-                        disabled={!editable}
-                        onChange={(text) => setSpec((s) => withNames(s, "answerers", text))}
-                      />
-                    </Label>
                   </div>
+                </Section>
+                <Section title="Who answers its questions">
+                  <ApproversField
+                    key={`answerers-${revision?.rev ?? 0}`}
+                    label="Who answers its questions"
+                    value={spec.answerers}
+                    disabled={!editable}
+                    emptyRoles="No role chosen: anyone in the workspace answers."
+                    onChange={(next) =>
+                      setSpec((s) => ({ ...s, answerers: next.length > 0 ? next : undefined }))
+                    }
+                  />
                 </Section>
               </div>
             )}
@@ -1220,23 +1225,32 @@ function WhoSeesIt({
       });
   };
   return (
-    <Section title={accessWords.title}>
-      <Problem message={problem} />
-      <div className="max-w-sm">
-        <Label text={accessWords.label}>
-          <Menu
-            label={accessWords.label}
-            value={value}
-            // Taking an agent out of a company project needs projects:govern.
-            disabled={
-              !canChange || (!canGovern && tree.find((p) => p.name === current)?.kind === "company")
-            }
-            options={options}
-            onChange={change}
-          />
-        </Label>
-      </div>
-    </Section>
+    <>
+      <SettingRow
+        label={accessWords.label}
+        hint={accessWords.hint}
+        control={
+          <span className="block w-60 max-w-full">
+            <Menu
+              label={accessWords.label}
+              value={value}
+              // Taking an agent out of a company project needs projects:govern.
+              disabled={
+                !canChange ||
+                (!canGovern && tree.find((p) => p.name === current)?.kind === "company")
+              }
+              options={options}
+              onChange={change}
+            />
+          </span>
+        }
+      />
+      {problem && (
+        <div className="px-4 pb-3">
+          <Problem message={problem} />
+        </div>
+      )}
+    </>
   );
 }
 

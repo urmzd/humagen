@@ -2667,7 +2667,8 @@ export const defaultCopy = {
       review: "GitHub",
       skills: "Skills",
       context: "Knowledge",
-      access: "Sharing and Calls",
+      access: "Sharing",
+      calls: "Calls",
       queue: "Approvals",
       slack: "Slack",
       evals: "Evals",
@@ -5083,8 +5084,10 @@ export const defaultCopy = {
   },
   /** Who sees an agent, on its Access tab and in the agent list. */
   agentAccess: {
-    title: "Who sees it",
-    label: "Access",
+    title: "Who can use it",
+    label: "Who can use it",
+    /** Under the choice: seeing an agent is what lets a person ask it. */
+    hint: "Who sees it, mentions it and starts sessions with it. Takes effect at once.",
     private: "Private",
     privateHint: "Only you see it. It answers only where you alone read.",
     workspace: "Workspace",
