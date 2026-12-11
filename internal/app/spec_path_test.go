@@ -95,3 +95,32 @@ func writeSpecFile(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 }
+
+func TestBlockedSpecDoesNotRedirectToLegacy(t *testing.T) {
+	h := newSpecHome(t)
+	writeSpecFile(t, h.legacy)
+	// A file in place of the shared directory makes lookup fail even as root.
+	writeSpecFile(t, filepath.Dir(h.shared))
+	if got := h.path(); got != h.shared {
+		t.Fatalf("selected %s instead of surfacing the blocked path %s", got, h.shared)
+	}
+	t.Setenv("HUMAGEN_HOME", filepath.Dir(h.shared))
+	if path, err := defaultSpec(); err == nil || path != "" {
+		t.Fatalf("blocked default returned %q, %v", path, err)
+	}
+}
+
+func TestBrokenConfigDirectoryDoesNotRedirectToLegacy(t *testing.T) {
+	h := newSpecHome(t)
+	writeSpecFile(t, h.legacy)
+	if err := os.Symlink("missing", filepath.Join(h.env["HOME"], ".config")); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.path(); got != h.shared {
+		t.Fatalf("dangling parent redirected lookup to %s", got)
+	}
+	t.Setenv("HUMAGEN_HOME", filepath.Dir(h.shared))
+	if _, err := specPath(); err == nil {
+		t.Fatal("expected an error for the dangling parent")
+	}
+}

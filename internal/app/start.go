@@ -62,8 +62,7 @@ func start(o Options, args []string, in io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		_, err = os.Stat(path)
-		exists := err == nil
+		exists := !specMissing(path)
 		// The questions are asked, and humagen.yaml written, only once serve
 		// knows its command line parses: -h, or a flag it does not know,
 		// asks and writes nothing.
