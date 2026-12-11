@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.277.2 -->
+## 0.277.2 (2026-12-11)
+
+### Bug Fixes
+
+- **github**: stop polling a deleted reply and keep status reactions per delivery (#825) ([88d684c](https://github.com/urmzd/humagen/commit/88d684c7442835b4c0fdf100753a7e9e592dd57a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.277.1...v0.277.2)
+
+
 <!-- sr:release 0.277.1 -->
 ## 0.277.1 (2026-12-11)
 
