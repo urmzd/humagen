@@ -343,10 +343,21 @@ func (p *Platform) setSettings(ctx context.Context, tenant string, next Settings
 	// The older agent fields change the stored events, and the events a
 	// write names are laid over them: a client that knows only the older
 	// fields, or names some events, keeps the rest as it sent them.
+	//
+	// A write that carries both, as a client that read the settings and
+	// changed one older field sends, takes the older field where it changed:
+	// its events entry is only what the client read.
 	events := legacyEvents(stored, next)
+	changed := map[string]bool{
+		EventSessionStarted: next.TitleAgent != stored.TitleAgent,
+		EventTurnEnded:      next.MemoryAgent != stored.MemoryAgent,
+		EventAlertOpened:    next.TriageAgent != stored.TriageAgent,
+	}
 	legacy := map[string]bool{EventSessionStarted: true, EventTurnEnded: true, EventAlertOpened: true}
 	for k, v := range next.Events {
-		if v.Agent != events[k].Agent {
+		if changed[k] {
+			v.Agent, v.Off = events[k].Agent, events[k].Off
+		} else if v.Agent != events[k].Agent {
 			legacy[k] = false
 		}
 		events[k] = v

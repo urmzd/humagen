@@ -46,6 +46,10 @@ func (p *Platform) SettingsEvents(ctx context.Context, who auth.Principal) ([]Ev
 	out := make([]EventItem, 0, len(SystemEvents()))
 	for _, info := range SystemEvents() {
 		item := EventItem{EventInfo: info, Setting: cfg.Event(info.Key), Agents: []string{}}
+		// An agent the reader may not read is not named to them.
+		if item.Setting.Agent != "" && !seer.Agent(item.Setting.Agent) {
+			item.Setting.Agent = ""
+		}
 		if info.Pick {
 			for _, r := range revs {
 				name := r.Spec.Name
@@ -97,6 +101,7 @@ func (p *Platform) HousekeepingEvents(ctx context.Context, who auth.Principal) (
 		return nil, err
 	}
 	billing, admin := who.Can(auth.BillingRead), who.Can(auth.AgentsWrite)
+	seer := p.Seer(who)
 	var out []HousekeepingEvent
 	for _, info := range SystemEvents() {
 		if info.Housekeeping == "" {
@@ -104,6 +109,10 @@ func (p *Platform) HousekeepingEvents(ctx context.Context, who auth.Principal) (
 		}
 		v := cfg.Event(info.Key)
 		row := HousekeepingEvent{Key: info.Key, Name: info.Name, Job: info.Job, Housekeeping: info.Housekeeping, Agent: v.Agent, Off: v.Off}
+		// An agent the reader may not read is not named to them.
+		if row.Agent != "" && !seer.Agent(row.Agent) {
+			row.Agent = ""
+		}
 		for _, j := range usage.Jobs {
 			if j.Job == info.Housekeeping {
 				row.Runs = j.Runs
