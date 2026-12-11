@@ -701,12 +701,15 @@ export const defaultCopy = {
   },
   agentStore: {
     title: "Store",
-    /** What the Store is, under its title. */
-    lede: "Ready-made teams of agents. Installing a package adds its agents to your workspace, where you can change them like your own. Removing retires them; their history stays.",
-    configure: "Configure",
-    view: "View Agents",
-    moreFor: (title: string) => `More for ${title}`,
-    connect: (what: string) => `Connect ${what}`,
+    search: "Search the Store",
+    searchAmong: (n: number) => `Find among ${n} ${n === 1 ? "item" : "items"}`,
+    /** What an item is: one agent, or a team of agents installed together. */
+    kindFilter: "Kind",
+    kinds: { all: "All", agent: "Agents", team: "Teams" },
+    kindTag: (agents: number) => (agents === 1 ? "Agent" : `Team of ${agents} agents`),
+    noMatch: (query: string) =>
+      query ? `Nothing in the Store matches “${query}”` : "Nothing in the Store of this kind",
+    showAll: "Show All",
     /** A system by its name alone, in "Connect GitHub". */
     surface: (surface: string) =>
       ({ github: "GitHub", slack: "Slack" })[surface] ??
@@ -718,7 +721,7 @@ export const defaultCopy = {
     remove: "Remove",
     removing: "Removing…",
     failed: "The store could not be read. Reload to try again.",
-    empty: "This server ships no agents of its own, so the store is empty.",
+    empty: "Nothing in the Store yet",
     version: (version: string) => `Version ${version.replace(/^sha256:/, "").slice(0, 7)}`,
     missing: (names: string[]) => `Missing: ${names.join(", ")}. Install again to restore.`,
     taken: (names: string[]) =>

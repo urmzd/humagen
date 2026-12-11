@@ -4,7 +4,14 @@ import { createRoot } from "react-dom/client";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import type { StorePackage } from "./api.ts";
-import { type StoreActions, StoreCatalog, StorePackageDetail } from "./StoreCatalog.tsx";
+import {
+  type StoreActions,
+  StoreCatalog,
+  StoreFilters,
+  type StoreKindFilter,
+  StorePackageDetail,
+  StoreSkeleton,
+} from "./StoreCatalog.tsx";
 import {
   corePackage,
   generatedPackages,
@@ -12,7 +19,7 @@ import {
   reviewPackage,
   storeAgentNames,
 } from "./store.fixtures.ts";
-import { Problem, Segmented, SkeletonRows, setAgentHues } from "./ui.tsx";
+import { Problem, Segmented, setAgentHues } from "./ui.tsx";
 
 /**
  * Every state of the store's catalog and package page, drawn from props
@@ -49,10 +56,23 @@ function useStore(start: StorePackage[], canWrite = true) {
   return { packages, actions, note };
 }
 
-/** The Store tab's page: the catalog, and a package's page once a card is opened. */
-function StoreTab({ start, canWrite }: { start: StorePackage[]; canWrite?: boolean }) {
+/**
+ * The Store's page: search and the kind filter, then the catalog, and a
+ * package's page once a card is opened. `query` starts the search typed in.
+ */
+function StoreTab({
+  start,
+  canWrite,
+  query: typed = "",
+}: {
+  start: StorePackage[];
+  canWrite?: boolean;
+  query?: string;
+}) {
   const { packages, actions, note } = useStore(start, canWrite);
   const [open, setOpen] = useState("");
+  const [query, setQuery] = useState(typed);
+  const [kind, setKind] = useState<StoreKindFilter>("all");
   const pkg = packages.find((p) => p.name === open);
   return pkg ? (
     <StorePackageDetail
@@ -62,7 +82,26 @@ function StoreTab({ start, canWrite }: { start: StorePackage[]; canWrite?: boole
       onBack={() => setOpen("")}
     />
   ) : (
-    <StoreCatalog packages={packages} actions={actions} onOpen={(p) => setOpen(p.name)} />
+    <div className="flex flex-col gap-6">
+      <StoreFilters
+        packages={packages}
+        query={query}
+        kind={kind}
+        onQuery={setQuery}
+        onKind={setKind}
+      />
+      <StoreCatalog
+        packages={packages}
+        actions={actions}
+        onOpen={(p) => setOpen(p.name)}
+        query={query}
+        kind={kind}
+        onShowAll={() => {
+          setQuery("");
+          setKind("all");
+        }}
+      />
+    </div>
   );
 }
 
@@ -76,7 +115,7 @@ function PackagePage({ pkg, canWrite }: { pkg: StorePackage; canWrite?: boolean 
 const stories: { id: string; title: string; body: () => ReactNode }[] = [
   {
     id: "tab",
-    title: "Store tab: the catalog (open a card for its page)",
+    title: "Store: the catalog (open a card for its page)",
     body: () => <StoreTab start={[corePackage(), reviewPackage()]} />,
   },
   {
@@ -147,20 +186,19 @@ const stories: { id: string; title: string; body: () => ReactNode }[] = [
     body: () => <StoreTab start={[installed(corePackage()), reviewPackage()]} canWrite={false} />,
   },
   {
+    id: "no-results",
+    title: "A search that matches nothing: Show All clears it",
+    body: () => <StoreTab start={[corePackage(), reviewPackage()]} query="spreadsheet" />,
+  },
+  {
     id: "loading",
     title: "Loading",
-    body: () => <SkeletonRows count={3} height="7rem" />,
+    body: () => <StoreSkeleton />,
   },
   {
     id: "empty",
-    title: "Empty",
-    body: () => (
-      <StoreCatalog
-        packages={[]}
-        actions={{ canWrite: true, onInstall() {}, onRemove() {} }}
-        onOpen={() => {}}
-      />
-    ),
+    title: "Nothing in the Store yet: no search, no filter",
+    body: () => <StoreTab start={[]} />,
   },
   {
     id: "failed",
