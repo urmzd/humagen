@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/credentials"
+	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/spec"
 )
 
@@ -63,7 +65,18 @@ const (
 	// pull request or issue lists them.
 	EnvGitHubPeople  = "HUMAGEN_GITHUB_PEOPLE"
 	EnvGitHubDefault = "HUMAGEN_GITHUB_DEFAULT_AGENT"
+	// EnvGitHubHome is where the client files the conversations it starts:
+	// "project" or "project/channel", the shape a client's home has in the
+	// console, or "~" for the workspace root. The project must exist. Unset,
+	// it is DefaultGitHubHome, which the server creates at start. A run filed
+	// in the root has no project, so a chat guard sends none of its model
+	// requests.
+	EnvGitHubHome = "HUMAGEN_GITHUB_HOME"
 )
+
+// DefaultGitHubHome is the project the environment's GitHub client files
+// its conversations in when $HUMAGEN_GITHUB_HOME is unset.
+const DefaultGitHubHome = "github"
 
 // Ids of the clients the environment configures.
 const (
@@ -166,17 +179,58 @@ func personValues(cfg spec.Config) map[string]bool {
 }
 
 // seedClients creates the clients the environment configures, in one tenant.
-func seedClients(ctx context.Context, p *platform.Platform, tenant string, env func(string) string) error {
+// createHome creates the GitHub client's default home when it is missing
+// (githubHome): the server does at start. Without it nothing is written, as
+// a dry run must not write: a client whose default home is missing is built
+// with no home, which a run that reads only the client does not use.
+func seedClients(ctx context.Context, p *platform.Platform, tenant string, env func(string) string, createHome bool) error {
 	defaults, err := defaultClients(env)
 	if err != nil {
 		return err
 	}
 	for _, in := range defaults {
+		if in.Surface == clients.GitHub {
+			ready, err := githubHome(ctx, p, tenant, env, createHome)
+			if err != nil {
+				return err
+			}
+			if !ready {
+				in.Home = nil
+			}
+		}
 		if _, err := p.CreateClient(ctx, tenant, "environment", in); err != nil {
 			return fmt.Errorf("cli: %s: %w", in.Surface, err)
 		}
 	}
 	return nil
+}
+
+// githubHome reports whether the environment's GitHub client's home is
+// there. With create it creates DefaultGitHubHome when $HUMAGEN_GITHUB_HOME
+// is unset and the project is missing, as any person creating a project
+// would; without it, it reports the project missing. A home the variable
+// names that the workspace does not have is an error either way.
+func githubHome(ctx context.Context, p *platform.Platform, tenant string, env func(string) string, create bool) (bool, error) {
+	home, err := githubHomeEnv(env)
+	if err != nil {
+		return false, err
+	}
+	name := projects.NameOf(home.Project)
+	if name == projects.Root || p.HasProject(tenant, name) {
+		return true, nil
+	}
+	if strings.TrimSpace(env(EnvGitHubHome)) != "" {
+		return false, fmt.Errorf("cli: github: $%s names project %q, which workspace %q does not have: create it, or unset $%s to file GitHub conversations in %q", EnvGitHubHome, name, tenant, EnvGitHubHome, DefaultGitHubHome)
+	}
+	if !create {
+		return false, nil
+	}
+	_, err = p.CreateProject(ctx, tenant, projects.Writer{By: "environment"}, platform.ProjectInput{Name: DefaultGitHubHome, Title: "GitHub", Description: "Conversations the GitHub app starts."})
+	// Another process starting at the same time may have created it.
+	if err != nil && !errors.Is(err, projects.ErrExists) {
+		return false, fmt.Errorf("cli: github: the project %q for GitHub conversations could not be created (set $%s to another project): %w", DefaultGitHubHome, EnvGitHubHome, err)
+	}
+	return true, nil
 }
 
 func boolEnv(env func(string) string, name string) (bool, error) {
@@ -291,6 +345,10 @@ func githubClient(env func(string) string) (*platform.ClientInput, error) {
 	if opts.AutoReview, err = autoReviewEnv(env); err != nil {
 		return nil, err
 	}
+	home, err := githubHomeEnv(env)
+	if err != nil {
+		return nil, err
+	}
 	// Labels start nothing. A deployment that still sets the
 	// variable expects reviews it will not get, so it is told at start.
 	if env(retiredGitHubAutoLabels) != "" {
@@ -303,10 +361,30 @@ func githubClient(env func(string) string) (*platform.ClientInput, error) {
 				Owners: list(env(EnvGitHubOwners)), AppID: env(EnvGitHubApp), Installation: env(EnvGitHubInstallation),
 			},
 			DefaultAgent: env(EnvGitHubDefault), Bots: pairs(env(EnvGitHubBots)), GitHub: opts,
+			Home: home,
 		},
 		Token:         clients.SecretInput{Ref: "env:" + EnvGitHubToken},
 		SigningSecret: clients.SecretInput{Ref: "env:" + EnvGitHubSecret},
 	}, nil
+}
+
+// githubHomeEnv reads $HUMAGEN_GITHUB_HOME: "project", "project/channel" or
+// "~". Unset is DefaultGitHubHome. A malformed value is an error, never the
+// root.
+func githubHomeEnv(env func(string) string) (*clients.Home, error) {
+	raw := strings.TrimSpace(env(EnvGitHubHome))
+	if raw == "" {
+		return &clients.Home{Project: DefaultGitHubHome}, nil
+	}
+	project, channel, hasChannel := strings.Cut(raw, "/")
+	h := clients.Home{Project: project, Channel: channel}
+	if h.Project == "" || hasChannel && (h.Channel == "" || strings.Contains(h.Channel, "/")) {
+		return nil, fmt.Errorf("invalid $%s: %q is not project or project/channel", EnvGitHubHome, raw)
+	}
+	if err := h.Validate(); err != nil {
+		return nil, fmt.Errorf("invalid $%s: %q: %w", EnvGitHubHome, raw, err)
+	}
+	return &h, nil
 }
 
 // peopleEnv reads "login=subject,login=subject". Unlike pairs, an entry

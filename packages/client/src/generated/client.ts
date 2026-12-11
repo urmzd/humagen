@@ -8798,7 +8798,9 @@ that a project still has.
 
   /** It needs ownership of the project; archiving is the alternative that
 keeps everything. Refused with 409, naming them, while sub-projects,
-schedules, alert rules or limits point at the project. A delete never drops a limit.
+schedules, alert rules, connections homed in it or limits point at
+the project. A connection is named only to a caller with
+`clients:read`. A delete never drops a limit.
 Its conversations keep its name, and are adopted only if someone
 holding `projects:govern` creates it again. The workspace cannot be
 deleted (400), a company project needs `projects:govern`, and a

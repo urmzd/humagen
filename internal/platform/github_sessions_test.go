@@ -63,9 +63,10 @@ func filedRun(t *testing.T, p *platform.Platform, r *raiser, tag event.Envelope)
 }
 
 // A mention on a pull request opens its session, keyed by the pull request
-// whatever its head commit; a later mention there continues it and adds
-// the person who asked; another pull request and an issue each open their
-// own. The session is private to the people who asked, and lists for them.
+// whatever its head commit, and by the project it is filed in; a later
+// mention there continues it and adds the person who asked; another pull
+// request and an issue each open their own. The session is private to the
+// people who asked, and lists for them.
 func TestAGitHubPullRequestIsOneSessionForThePeopleWhoAsked(t *testing.T) {
 	p, r := githubSessionRoom(t)
 	pull := "github://acme/handbook/pull/12"
@@ -73,7 +74,7 @@ func TestAGitHubPullRequestIsOneSessionForThePeopleWhoAsked(t *testing.T) {
 	r.raise(t, first)
 	run, th := filedRun(t, p, r, first)
 	switch {
-	case th.Session.Parent != pull || th.Session.Agent != "docs" || th.Session.Label != "":
+	case th.Session.Parent != pull || th.Session.Agent != "docs" || th.Session.Label != "home:Launch":
 		t.Fatalf("the session is %+v, want docs's under %s", th.Session, pull)
 	case th.Visibility != threads.Private || th.CreatedBy != "ana" || th.Project != "Launch" || th.Channel != "general":
 		t.Fatalf("the session is %s, by %q, filed at %q #%s", th.Visibility, th.CreatedBy, th.Project, th.Channel)

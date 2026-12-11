@@ -203,6 +203,7 @@ type pkg/clients.GitHubOptions struct
 type pkg/clients.Home struct
 	pkg/clients.Home.Project string
 	pkg/clients.Home.Channel string
+	pkg/clients.Home.Validate() error
 
 type pkg/clients.Identity struct
 	pkg/clients.Identity.AppID string

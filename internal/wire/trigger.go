@@ -429,6 +429,12 @@ const MetaHandedOff = "_humagen.handed_off"
 // Ingress copies are stripped; only immutable session identity may pin it.
 const MetaSourceAlert = "_humagen.source_alert"
 
+// MetaGitHubAsker is the GitHub login the host admitted a delivery for: the
+// author its asker check read (the commenter, the reviewer, the issue's or
+// pull request's author, or who requested a review). The host's connector
+// writes it, never the payload, and a model is not shown it.
+const MetaGitHubAsker = "_humagen.github_asker"
+
 // MetaAnswerShape is what a run on a surface answers with, as its host
 // chose it when the run started: ShapeReview or ShapeReply. It is saved on
 // the run's tag, so a retry answers with the shape first chosen, and the

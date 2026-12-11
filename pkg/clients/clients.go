@@ -537,7 +537,7 @@ func (c Client) Validate() error {
 		return bad("the app id is not an identifier")
 	}
 	if c.Home != nil {
-		if err := c.Home.validate(); err != nil {
+		if err := c.Home.Validate(); err != nil {
 			return err
 		}
 	}
