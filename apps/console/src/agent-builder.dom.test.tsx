@@ -33,7 +33,7 @@ test("New agent starts one builder session and opens it only after acceptance", 
   render(<BuilderButton onOpen={(id) => opened.push(id)} />);
   fireEvent.click(screen.getByRole("button", { name: "New agent" }));
   assert.equal(
-    (screen.getByRole("button", { name: "Opening builder…" }) as HTMLButtonElement).disabled,
+    (screen.getByRole("button", { name: "Opening Humagen…" }) as HTMLButtonElement).disabled,
     true,
   );
   assert.deepEqual(opened, []);
@@ -42,7 +42,7 @@ test("New agent starts one builder session and opens it only after acceptance", 
   assert.equal(net.seen.length, 1);
 });
 
-test("managing an agent resumes its labeled builder session without sending another prompt", async () => {
+test("Edit with Humagen resumes the agent's labeled session with the builder without sending another prompt", async () => {
   net = stubFetch({
     "GET /api/sessions": (_body, query) => {
       assert.equal(query.get("agent"), "humagen");
@@ -52,7 +52,7 @@ test("managing an agent resumes its labeled builder session without sending anot
   });
   const opened: string[] = [];
   render(<BuilderButton name="writer" onOpen={(id) => opened.push(id)} />);
-  fireEvent.click(screen.getByRole("button", { name: "Manage with builder" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit with Humagen" }));
   await waitFor(() => assert.deepEqual(opened, ["s_manage"]));
   assert.equal(
     net.seen.some((request) => request.method === "POST"),
@@ -69,7 +69,7 @@ test("management-session lookup follows the server cursor without posting a dupl
   });
   const opened: string[] = [];
   render(<BuilderButton name="writer" onOpen={(id) => opened.push(id)} />);
-  fireEvent.click(screen.getByRole("button", { name: "Manage with builder" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit with Humagen" }));
   await waitFor(() => assert.deepEqual(opened, ["s_older"]));
   assert.equal(net.seen.length, 2);
   assert.equal(

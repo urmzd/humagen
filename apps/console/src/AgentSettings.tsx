@@ -7,6 +7,7 @@ import { agentLook, setAgentLooks, subscribeHues } from "./agentHues.ts";
 import { type AgentControl, type AgentLook, ApiError, api, type Revision } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { type AgentTab, href } from "./route.ts";
+import { SettingRow } from "./SettingsParts.tsx";
 import {
   AgentMark,
   boxedRow,
@@ -29,22 +30,26 @@ export type SettingsTab = Exclude<AgentTab, "home">;
  * (Overview), who it is (Identity), how it works (Behavior), what it draws on
  * (Capabilities), who reaches it (Access) and how it is checked (Quality).
  * Each section keeps the address its tab always had (owner, 2026-12-10).
+ * Appearance is part of Profile and its starters are a Behavior section of
+ * their own (owner, 2026-12-10); its old address opens Profile.
  */
 export const SETTINGS_GROUPS: readonly { id: SettingsGroup; tabs: readonly SettingsTab[] }[] = [
   { id: "overview", tabs: ["overview"] },
-  { id: "identity", tabs: ["general", "look"] },
-  { id: "behavior", tabs: ["prompt", "model", "memory"] },
+  { id: "identity", tabs: ["general"] },
+  { id: "behavior", tabs: ["prompt", "starters", "model", "memory"] },
   { id: "capabilities", tabs: ["skills", "context"] },
   { id: "access", tabs: ["access", "calls", "queue"] },
   { id: "integrations", tabs: ["integrations"] },
   { id: "quality", tabs: ["evals", "alerts", "revisions"] },
 ];
 
+/** The section an older address opens: Appearance is Profile now, and Slack and GitHub are Integrations. */
+export const sectionOf = (tab: SettingsTab): SettingsTab =>
+  tab === "look" ? "general" : tab === "slack" || tab === "review" ? "integrations" : tab;
+
 /** The group a section is in. */
 export const groupOf = (tab: SettingsTab): SettingsGroup =>
-  tab === "slack" || tab === "review"
-    ? "integrations"
-    : (SETTINGS_GROUPS.find((g) => g.tabs.includes(tab))?.id ?? "identity");
+  SETTINGS_GROUPS.find((g) => g.tabs.includes(sectionOf(tab)))?.id ?? "identity";
 
 /**
  * The settings' sections, grouped: a list beside them on a wide screen, and
@@ -66,6 +71,7 @@ export function AgentSettingsNav({
   counts?: Partial<Record<SettingsTab, number>>;
 }) {
   const id = useId();
+  const at = sectionOf(tab);
   const groups = SETTINGS_GROUPS.map((g) => ({ ...g, tabs: g.tabs.filter(has) })).filter(
     (g) => g.tabs.length > 0,
   );
@@ -75,7 +81,7 @@ export function AgentSettingsNav({
         <label htmlFor={id} className="text-aui-xs font-medium text-aui-muted">
           {words.section}
         </label>
-        <NativeSelect id={id} value={tab} onChange={(e) => onTab(e.target.value as SettingsTab)}>
+        <NativeSelect id={id} value={at} onChange={(e) => onTab(e.target.value as SettingsTab)}>
           {groups.map((g) => (
             <optgroup key={g.id} label={words.groups[g.id]}>
               {g.tabs.map((t) => (
@@ -103,7 +109,7 @@ export function AgentSettingsNav({
               <a
                 key={t}
                 href={href({ page: "agent", name, tab: t })}
-                aria-current={tab === t ? "page" : undefined}
+                aria-current={at === t ? "page" : undefined}
                 data-section={t}
                 onClick={(e) => {
                   e.preventDefault();
@@ -111,7 +117,7 @@ export function AgentSettingsNav({
                   onTab(t);
                 }}
                 className={`flex min-h-8 items-center justify-between gap-2 rounded-aui px-2.5 text-aui-sm transition-colors focus-visible:outline-2 focus-visible:outline-aui-accent ${
-                  tab === t
+                  at === t
                     ? "bg-aui-hover font-medium text-aui-fg"
                     : "text-aui-muted hover:bg-aui-hover hover:text-aui-fg"
                 }`}
@@ -132,10 +138,10 @@ export function AgentSettingsNav({
 }
 
 /**
- * General: who the agent is and what it has done, how it answers in Slack,
- * its instructions at a glance, and pausing or retiring it. Pausing is
- * undone with Resume; retiring takes it out of the workspace and keeps its
- * sessions and revisions readable.
+ * Profile: the agent's name, then what else says who it is (its appearance,
+ * how it is picked), then pausing or retiring it. Pausing is undone with
+ * Resume; retiring takes it out of the workspace and keeps its sessions and
+ * revisions readable.
  */
 export function AgentGeneral({
   revision,
@@ -147,7 +153,7 @@ export function AgentGeneral({
 }: {
   revision: Revision;
   canWrite: boolean;
-  /** What else belongs to who it is (how it is picked), above Pause and Retire. */
+  /** What else belongs to who it is (its appearance, how it is picked), above Pause and Retire. */
   children?: ReactNode;
   /** One of the platform's own: paused, never retired. */
   builtin?: boolean;
@@ -320,40 +326,32 @@ export function AgentGeneral({
       {canWrite ? (
         <Section title={words.status}>
           <fieldset aria-label={words.stop} className={`${boxedRows} m-0 min-w-0 p-0`}>
-            <div className={boxedRow}>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="font-medium text-aui-sm text-aui-fg">
+            <SettingRow
+              label={paused ? words.resume : words.pause}
+              hint={paused ? words.resumeWhat(shown) : words.pauseWhat(shown)}
+              control={
+                <button
+                  type="button"
+                  className={button}
+                  disabled={busy || !control}
+                  onClick={() => setPaused(!paused)}
+                >
                   {paused ? words.resume : words.pause}
-                </span>
-                <span className="text-aui-xs text-aui-muted">
-                  {paused ? words.resumeWhat(shown) : words.pauseWhat(shown)}
-                </span>
-              </div>
-              <button
-                type="button"
-                className={button}
-                disabled={busy || !control}
-                onClick={() => setPaused(!paused)}
-              >
-                {paused ? words.resume : words.pause}
-              </button>
-            </div>
-            <div className={boxedRow}>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="font-medium text-aui-sm text-aui-fg">
-                  {confirming ? words.retireConfirm(shown) : words.retire}
-                </span>
-                <span className="text-aui-xs text-aui-muted">
-                  {builtin
-                    ? words.kept
-                    : confirming
-                      ? words.retireConfirmWhat
-                      : words.retireWhat(shown)}
-                </span>
-              </div>
-              {!builtin &&
-                (confirming ? (
-                  <div className="flex flex-wrap gap-2">
+                </button>
+              }
+            />
+            <SettingRow
+              label={confirming ? words.retireConfirm(shown) : words.retire}
+              hint={
+                builtin
+                  ? words.kept
+                  : confirming
+                    ? words.retireConfirmWhat
+                    : words.retireWhat(shown)
+              }
+              control={
+                builtin ? undefined : confirming ? (
+                  <>
                     <button
                       ref={keepIt}
                       type="button"
@@ -370,7 +368,7 @@ export function AgentGeneral({
                     >
                       {words.retire}
                     </button>
-                  </div>
+                  </>
                 ) : (
                   <button
                     ref={retireIt}
@@ -380,8 +378,9 @@ export function AgentGeneral({
                   >
                     {words.retire}
                   </button>
-                ))}
-            </div>
+                )
+              }
+            />
           </fieldset>
         </Section>
       ) : (

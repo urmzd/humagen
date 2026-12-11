@@ -16,6 +16,7 @@ export type AgentTab =
   | "overview"
   | "general"
   | "prompt"
+  | "starters"
   | "look"
   | "model"
   | "access"
@@ -35,6 +36,7 @@ export const AGENT_TABS: AgentTab[] = [
   "overview",
   "general",
   "prompt",
+  "starters",
   "look",
   "model",
   "access",

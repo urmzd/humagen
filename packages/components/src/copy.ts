@@ -2555,11 +2555,21 @@ export const defaultCopy = {
     greetingHint:
       "A sentence or two in its voice, shown where people meet it, such as the Slack app's Home.",
     starters: "Starters",
-    starterTitle: (n: number) => `Starter ${n} title`,
-    starterPrompt: (n: number) => `Starter ${n} message`,
-    starterTitlePlaceholder: "Summarize the latest reports",
-    starterPromptPlaceholder: "The message it sends",
+    startersHint: (max: number) =>
+      `Messages people send it in one click, on its home and in Slack. Up to ${max}.`,
+    starter: (n: number) => `Starter ${n}`,
+    starterPlaceholder: "The message it sends, such as: Summarize the latest reports.",
+    noStarters: "No starters yet.",
+    addStarter: "Add Starter",
+    moveUp: (n: number) => `Move starter ${n} up`,
+    moveDown: (n: number) => `Move starter ${n} down`,
+    removeStarter: (n: number) => `Remove starter ${n}`,
+    saveStarters: "Save Starters",
+    startersSaved: "Starters saved",
+    startersFailed: "The starters could not be saved.",
     character: "Character",
+    characterHint: "The bot people see beside its name.",
+    colorHint: "Its mark and its Slack picture use this color.",
     /** Each mascot an agent may be drawn as. */
     characters: {
       detective: "Detective",
@@ -2594,8 +2604,7 @@ export const defaultCopy = {
     colorTakenNow: "Another agent took that color. Pick another.",
     failed: "The appearance could not be saved.",
     atCreate: "How it looks",
-    notKeptAtCreate:
-      "The agent was made, but its appearance was not kept. Set it on its Appearance tab.",
+    notKeptAtCreate: "The agent was made, but its appearance was not kept. Set it on its Profile.",
   },
   agentHome: {
     tab: "Home",
@@ -2607,7 +2616,7 @@ export const defaultCopy = {
     putToWork: (name: string) => `Put ${name} to work`,
     noGreeting: "Nobody has written what this agent says about itself yet.",
     noStarters: "It offers no starters yet.",
-    noStartersOwner: "It offers no starters yet. Add them on its Appearance tab.",
+    noStartersOwner: "It offers no starters yet. Add them in its settings, under Starters.",
     addStarters: "Add Starters",
     paused: (name: string) => `${name} is paused and answers nobody until it is resumed.`,
     startFailed: "The session could not be started. Try again.",
@@ -2641,7 +2650,7 @@ export const defaultCopy = {
     taken: "An agent or a person already has that name. Try another.",
     retired: "An agent with that name was retired, and its name stays taken. Try another.",
     lookNotKept: (name: string) =>
-      `${name} was made, but its look, greeting and starters were not saved. Try again, or open it and set them in Appearance.`,
+      `${name} was made, but its look, greeting and starters were not saved. Try again, or open its settings and set them there.`,
     retryLook: "Save Appearance Again",
     openWithoutLook: "Open Without Appearance",
     templatesFailed: "The templates could not be read.",
@@ -2663,8 +2672,10 @@ export const defaultCopy = {
     sections: {
       overview: "Overview",
       general: "Profile",
-      look: "Appearance",
+      /** The old Appearance address, which opens Profile. */
+      look: "Profile",
       prompt: "Instructions",
+      starters: "Starters",
       model: "Model",
       memory: "Memory",
       review: "GitHub",
@@ -2681,6 +2692,13 @@ export const defaultCopy = {
     },
     /** Who answers a message that names no agent, and how it is picked: on Profile. */
     picked: "How it is picked",
+    /** Change an agent by describing the change to the builder, the entry agent, in a session. */
+    editWith: (builder: string) => `Edit with ${builder}`,
+    opening: (builder: string) => `Opening ${builder}…`,
+    editTitle: (name: string) => `Edit ${name}`,
+    editLede: (builder: string) =>
+      `Describe the change to ${builder} in a session. Review the proposed prompt, tools, connections and eval results before you approve it.`,
+    editFailed: (builder: string) => `The session with ${builder} could not be opened.`,
     /** Profile's sections: its name, how it is picked, and whether it answers. */
     nameSection: "Name",
     status: "Status",
