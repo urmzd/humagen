@@ -70,9 +70,7 @@ const fix: Record<string, string> = {
 const followUp = "owned by the agents-card-grid work; moves in a follow-up";
 
 test("every sheet is a Drawer", () => {
-  onlyAllowed("sheet imports", count(/from "@humagen\/renderweb\/ui\/sheet"/), {
-    "Corpora.tsx": { n: 1, why: `New Corpus and the corpus sheets, ${followUp}` },
-  });
+  onlyAllowed("sheet imports", count(/from "@humagen\/renderweb\/ui\/sheet"/), {});
   // A right-hand panel drawn by hand, or a native dialog, instead of Drawer or Modal.
   for (const { file, text } of sources) {
     assert.ok(
