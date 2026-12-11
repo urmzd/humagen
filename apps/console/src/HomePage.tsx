@@ -142,8 +142,8 @@ export function HomePage({
               children
             )}
           </div>
+          {below}
         </div>
-        {below && <div className="max-md:pb-6">{below}</div>}
       </div>
     </section>
   );

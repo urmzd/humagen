@@ -250,29 +250,31 @@ func (p *Platform) titleAgentAfter(ctx context.Context, run runs.Run) error {
 	return p.startHook(ctx, run, v.Agent, hookTitle, run.Thread, fmt.Sprintf(titlePrompt, clip(run.Text, 2000)))
 }
 
-// renameEvery is how many more messages that ask for something a session
-// holds before a title a model gave it is asked about again. Answers are not
-// counted.
+// renameEvery is the interval in conversation turns between topic checks.
+// A command or handoff adds a message to the thread but starts no turn.
 const renameEvery = 3
 
 // topicInput is what a session named by a model is named again from as its
 // topic moves: the latest message that asks for something, which every
-// reader of the session reads, once every renameEvery messages that ask. A title a
+// reader of the session reads, once every renameEvery turns. A title a
 // person gave is never renamed, and neither is one with the setting off.
 func (p *Platform) topicInput(run runs.Run) (TitleInput, threads.Thread, bool) {
 	v := p.Settings(run.Tenant).Event(EventSessionStarted)
 	if v.Off || !v.renames() || run.Thread == "" || thinTitle(run.Text) {
 		return TitleInput{}, threads.Thread{}, false
 	}
-	th, err := p.Threads.Get(run.Tenant, run.Thread)
-	if err != nil || th.Session == nil || th.TitleSource != threads.TitleGenerated {
-		return TitleInput{}, th, false
+	thread, err := p.Threads.Summary(run.Tenant, run.Thread)
+	if err != nil || thread.Session == nil || thread.TitleSource != threads.TitleGenerated || thread.Messages < renameEvery {
+		return TitleInput{}, threads.Thread{}, false
 	}
-	head, err := p.Threads.Summary(run.Tenant, th.ID)
-	if err != nil || head.Messages < renameEvery {
-		return TitleInput{}, th, false
+	// Commands post messages without runs. Parallel answers can start
+	// several runs for one message. Neither should advance the cadence.
+	conversation, err := p.Runs.ConversationSummary(run.Tenant, run.Thread)
+	if err != nil || conversation.Turns < renameEvery {
+		return TitleInput{}, threads.Thread{}, false
 	}
-	return TitleInput{Message: run.Text, Current: th.Title, Key: namingTopic + strconv.Itoa(head.Messages/renameEvery)}, th, true
+	interval := min(thread.Messages, conversation.Turns) / renameEvery
+	return TitleInput{Message: run.Text, Current: thread.Title, Key: namingTopic + strconv.Itoa(interval)}, thread.Thread, true
 }
 
 // nameSession names th from in in the background (nameSessionNow).

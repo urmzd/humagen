@@ -569,6 +569,9 @@ test("a session's project is a link back to it, and on a phone its menu opens it
     </ConversationPage>,
   );
   const link = screen.getByRole("link", { name: "Spring launch" });
+  const heading = screen.getByRole("heading", { name: "Draft the launch plan" });
+  assert.equal(heading.parentElement?.textContent, "Spring launch/Draft the launch plan");
+  assert.ok(heading.parentElement?.contains(link));
   assert.equal(link.getAttribute("href"), "/projects/launch");
   const folded = within(screen.getByRole("list", { name: "Folded" }));
   assert.ok(folded.getByText(defaultCopy.conversation.openProject));

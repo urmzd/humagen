@@ -368,6 +368,15 @@ func (p *Platform) onSessionNaming(ctx context.Context, d bus.Delivery) error {
 				}
 				return nil
 			}
+			// The summary contains text even for a command. As on the
+			// direct path, never send that text to the title model.
+			first, err := p.Threads.Message(e.Tenant, th.ID, threads.MessageID(1))
+			if err != nil {
+				return err
+			}
+			if first.Command != nil {
+				return nil
+			}
 			return p.nameSessionStarted(ctx, e.Tenant, th, head.First)
 		})
 	}

@@ -96,7 +96,7 @@ See [Develop](docs/guides/develop.md) for hot reload and Postgres.
 humagenctl start
 ```
 
-1. Answer the first-start questions in the terminal (name, sign-in, model providers, MCP tools, Slack). They write `humagen.yaml` to your config directory.
+1. Answer the first-start questions in the terminal (name, sign-in, model providers, MCP tools, Slack). They write `humagen.yaml` to `~/.config/humagen`.
 2. Open <http://127.0.0.1:8080>. In **Settings → Model providers**, enable Anthropic, OpenAI, Google, Vertex AI or an OpenAI-compatible server such as Ollama.
 3. Start a session and send `@humagen What can you help me do in this workspace?`
 

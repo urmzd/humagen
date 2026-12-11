@@ -477,7 +477,7 @@ func (i installer) slackCall(ctx context.Context, method, token string, v any) e
 func (i installer) slack(o Options, args []string) error {
 	fs := flag.NewFlagSet("install slack", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	path := fs.String("o", "", "the spec file to write. Empty means humagen.yaml in HUMAGEN_HOME, else the user config directory")
+	path := fs.String("o", "", "the spec file to write. Empty means humagen.yaml in HUMAGEN_HOME, else ~/.config/humagen")
 	name := fs.String("name", "", `the app's name in Slack. Empty means the spec's, else "Humagen"`)
 	store := fs.String("store", "keychain", "where the tokens are kept: keychain, or env to export SLACK_BOT_TOKEN and SLACK_APP_TOKEN yourself")
 	quiet := fs.Bool("no-browser", false, "print the link instead of opening it")

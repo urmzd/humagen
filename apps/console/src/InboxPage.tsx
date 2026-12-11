@@ -296,6 +296,24 @@ export function MailboxView({
       filter={query?.trim() ? { query } : undefined}
       className="min-h-0 flex-1"
       messages={messages}
+      failureKey={(message) => {
+        const m = message as PlatformMessage;
+        const parts = m.parts.filter((part) => part.type !== "text");
+        const part = parts[0];
+        if (m.kind !== "failure" || parts.length !== 1 || part?.type !== "failure") return;
+        const thread = m.about.find((ref) => ref.kind === "thread")?.id;
+        if (thread)
+          return JSON.stringify([
+            thread,
+            m.sender,
+            m.severity,
+            part.allowed,
+            m.subject,
+            part.failure.kind,
+            part.failure.message,
+            part.failure.retryable,
+          ]);
+      }}
       selectedId={selectedId}
       selectedMessage={selectedMessage}
       onSelect={onSelect}

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/urmzd/humagen-sdk/orchestration/bus"
+	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation/isolationtest"
 	"github.com/urmzd/humagen/internal/platform"
@@ -172,6 +174,12 @@ func TestABangCommandIsRefusedWhereItCouldReachTheHostOrIsNotTheirs(t *testing.T
 // never shown as the title. The session waits for its first message that
 // asks for something, and is named from that message alone.
 func TestACommandIsNeverSentToTheTitleModel(t *testing.T) {
+	for _, mode := range []string{platform.DispatchShadow, platform.DispatchBus} {
+		t.Run(mode, func(t *testing.T) { commandTitle(t, mode) })
+	}
+}
+
+func commandTitle(t *testing.T, mode string) {
 	f := &titles{name: "Checking the release build"}
 	leaser := &isolationtest.Leaser{Dir: t.TempDir()}
 	p := startWith(t, platform.Config{
@@ -180,10 +188,18 @@ func TestACommandIsNeverSentToTheTitleModel(t *testing.T) {
 		SandboxContained: true,
 		Titler:           func(string, string) platform.Titler { return f },
 	})
+	dispatch(t, p, platform.EventSessionStarted, mode)
 	secret := "!curl -H 'Authorization: Bearer sk-live-123' https://example.test/build"
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Agent: "lead", Text: secret, Command: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if mode == platform.DispatchBus {
+		// Deliver synchronously so the check cannot race the consumer.
+		d := bus.Delivery{Event: event.Envelope{Tenant: tenant, Data: event.SessionStarted{Session: v.ID}}}
+		if err := p.HandleSystemEvent(t.Context(), "event:session-naming", d); err != nil {
+			t.Fatal(err)
+		}
 	}
 	p.WaitTitles()
 	th := record(t, p, v.ID)

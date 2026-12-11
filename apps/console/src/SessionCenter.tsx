@@ -1,20 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { agentShown } from "./branding.ts";
-import { AgentTag, ItemCard, PriorityPill, StatusPill, Tag } from "./cards.tsx";
-import { type ProjectRef, readableProject } from "./projects.ts";
-import { href, type Route } from "./route.ts";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { needsYou } from "./conversationList.ts";
 import {
   type AgentSessionSummary,
   type Alert,
-  alertPriority,
   attentionAlerts,
-  openAlert,
   orderAlerts,
   sessionCenter,
-  sessionSource,
 } from "./sessionCenter.ts";
-import { ago } from "./ui.tsx";
 
+const HomeDecisions = lazy(() => import("./HomeDecisions.tsx"));
 const failure = (error: unknown) =>
   error instanceof Error ? error.message : "This could not be loaded. Try again.";
 /**
@@ -67,53 +61,7 @@ export function useSessionAttention(canRead: boolean, tick: unknown) {
   }, [refresh, tick]);
   return { alerts, problem, refresh, count };
 }
-export function AlertMark({ alert }: { alert: Alert }) {
-  return <PriorityPill priority={alertPriority(alert)} />;
-}
-/**
- * One session a person started, as a card. What its agents did is inside it,
- * under each response, so the card opens it and lists nothing beneath.
- */
-export function SessionRow({
-  session,
-  go,
-  alerts = [],
-  projects = [],
-  workspaceName,
-}: {
-  projects?: ProjectRef[];
-  workspaceName?: string;
-  session: AgentSessionSummary;
-  go: (route: Route) => void;
-  alerts?: Alert[];
-}) {
-  const attention = orderAlerts(alerts.filter((a) => a.session === session.id && openAlert(a)))[0];
-  return (
-    <li className="min-w-0">
-      <ItemCard
-        title={session.title || agentShown(session.agent)}
-        href={href({ page: "conversation", id: session.id })}
-        time={<time dateTime={session.updated_at}>{ago(session.updated_at)}</time>}
-        onOpen={() => go({ page: "conversation", id: session.id })}
-        facts={
-          <>
-            <StatusPill status={session.status} />
-            {attention && <AlertMark alert={attention} />}
-            <AgentTag name={session.agent} />
-            <Tag>{readableProject(session.project, projects, workspaceName)}</Tag>
-            <Tag>{sessionSource(session)}</Tag>
-          </>
-        }
-      />
-    </li>
-  );
-}
-/**
- * Home is the greeting and the chat bar, with nothing listed under it:
- * projects, artifacts and sessions are each one entry of the menu. This draws
- * nothing. It reads only whether the person has started anything yet, which
- * decides the starters above the bar.
- */
+/** Use the same reader-specific waiting rows and session links as Sessions. */
 export function HomeStarted({
   tick,
   onHasSessions,
@@ -121,9 +69,18 @@ export function HomeStarted({
   tick: unknown;
   onHasSessions: (has: boolean) => void;
 }) {
+  const [waiting, setWaiting] = useState<AgentSessionSummary[]>([]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick asks for a fresh read
   useEffect(() => {
     let live = true;
+    sessionCenter.sessions({ roots: "true", mine: "true", status: "waiting", limit: "30" }).then(
+      (page) => {
+        if (live) setWaiting(page.sessions.filter((s) => needsYou(s.conversation)).slice(0, 3));
+      },
+      () => {
+        if (live) setWaiting([]);
+      },
+    );
     sessionCenter.sessions({ roots: "true", mine: "true", limit: "1" }).then(
       (r) => {
         if (live) onHasSessions(r.sessions.length > 0);
@@ -134,5 +91,9 @@ export function HomeStarted({
       live = false;
     };
   }, [tick, onHasSessions]);
-  return null;
+  return waiting.length ? (
+    <Suspense fallback={null}>
+      <HomeDecisions waiting={waiting} />
+    </Suspense>
+  ) : null;
 }

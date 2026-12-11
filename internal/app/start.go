@@ -22,7 +22,7 @@ const envWebDir = "HUMAGEN_WEB_DIR"
 
 // start runs the platform with nothing configured: dev sign-in, memory
 // stores, disk files, the platform's own agents and the console. It reads
-// humagen.yaml from the config directory when there is one, and on a terminal
+// humagen.yaml from ~/.config/humagen (specPath) when there is one, and on a terminal
 // with none it asks the first-run questions, every one with a default Enter
 // accepts. Every first run, the questions asked or not, is seeded the same
 // (seedWorkspace), and every model key the environment holds is taken as a
