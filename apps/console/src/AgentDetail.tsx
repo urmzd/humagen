@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { SettingsIcon } from "@humagen/renderweb";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvaluationHealth } from "../../../packages/client/src/generated/types.ts";
 import { AgentAlertRules } from "./AgentAlertRules.tsx";
 import { BuilderButton } from "./AgentBuilder.tsx";
@@ -383,9 +383,15 @@ export function AgentDetail({
   // The server refuses a built-in's revision, so the editor does not offer one.
   const editable = canWrite && !(builtin && revision);
 
-  // A new revision of the same agent replaces the draft with what was saved.
+  // A new revision of the same agent replaces the draft with what was saved,
+  // except the one a refused save put back: the draft waits to be saved again.
+  const keepDraft = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the saved revision changes
   useEffect(() => {
+    if (keepDraft.current) {
+      keepDraft.current = false;
+      return;
+    }
     setSpec(saved);
     setProblem(null);
   }, [revision?.spec.name, revision?.rev]);
@@ -468,9 +474,31 @@ export function AgentDetail({
           ? await api.reviseAgent(draft, revision.rev)
           : revision
         : await api.createAgent(draft);
-      // Then the Always skills, for the revision just saved. A refusal shows in
-      // Skills and keeps what was picked.
-      if (always.dirty) await always.save(next.rev);
+      // Then the Always skills, for the revision just saved: they name the
+      // revision, so they can only follow it.
+      const refused = always.dirty ? await always.save(next.rev, true) : null;
+      if (refused !== null) {
+        // Half a save would leave a skill moved to Always in neither list, so
+        // a revision written for this Save is put back, and the Always skills
+        // kept before are kept for it. What was changed waits to be saved again.
+        const end = (line: string) => line.replace(/[.\s]*$/, ".");
+        let said = end(`The Always skills could not be saved: ${refused}`);
+        if (revision && next !== revision) {
+          // The message stays when the revisions are read again.
+          keepDraft.current = true;
+          try {
+            const back = await api.reviseAgent(revision.spec, next.rev);
+            await always.rekeep(revision.rev, back.rev);
+            said += " Nothing was changed, and your changes wait to be saved again.";
+            onChanged(back.spec.name);
+          } catch (e) {
+            said += ` ${end(`The rest of the agent was saved and could not be put back: ${e instanceof ApiError ? e.message : "try again"}`)}`;
+            onChanged(next.spec.name);
+          }
+        }
+        setProblem(said);
+        return;
+      }
       if (dirty || !revision) onChanged(next.spec.name);
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "The agent could not be saved.");
