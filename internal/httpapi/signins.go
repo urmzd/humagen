@@ -30,7 +30,7 @@ const (
 	sessionIdle = 8 * time.Hour
 	// sessionMost ends a session this long after its sign-in, used or not.
 	// It is the session cookie's lifetime.
-	sessionMost = 7 * 24 * time.Hour
+	sessionMost = 24 * time.Hour
 	// sessionRenew is how long a session's last use may be stale before a
 	// request writes it again, so a busy session is written at most once in
 	// this time and not on every request.

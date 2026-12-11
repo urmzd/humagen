@@ -2198,8 +2198,8 @@ here; a script has no use for it.
 `humagen_session` cookie (`__Host-humagen_session` over https),
 HttpOnly, SameSite=Lax, and redirects to the `return_to` path. The
 session is kept where every server process reads it. It ends 8
-hours after its last use and 7 days after the sign-in, and the
-cookie lasts the 7 days. When the sign-in does not finish, a browser
+hours after its last use and 24 hours after the sign-in, and the
+cookie lasts 24 hours. When the sign-in does not finish, a browser
 (a GET that accepts text/html) on a server that serves the console
 goes to `/?signin=` and the reason: `elsewhere`, `expired`,
 `refused`, `unverified` or `unavailable`, which the console shows on

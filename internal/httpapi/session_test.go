@@ -176,13 +176,13 @@ func TestNoSessionOutlastsItsLongestLife(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for now = start; now.Before(start.Add(sessionMost)); now = now.Add(time.Hour) {
+	for now = start; now.Before(start.Add(24 * time.Hour)); now = now.Add(time.Hour) {
 		if _, err := browserAs(s.first, cookie); err != nil {
 			t.Fatalf("a session used every hour ended at %s: %v", now.Sub(start), err)
 		}
 	}
 	if _, err := browserAs(s.first, cookie); err == nil {
-		t.Fatal("a session signed in past its 7 days")
+		t.Fatal("a session still signed in at the 24-hour limit")
 	}
 }
 

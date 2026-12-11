@@ -980,7 +980,7 @@ that kind.
   reads them; in memory, a restart signs everyone out. The store keeps a
   hash of each cookie, never the cookie, and the ID token's claims, never
   the token, so each request gets the roles the policy grants now. A session
-  ends 8 hours after its last use and 7 days after its sign-in. Schedules are
+  ends 8 hours after its last use and 24 hours after its sign-in. Schedules are
   kept with `-state=postgres`.
 - With `-state=postgres`, client secret values written through the API, and
   people's tool credentials stored as values, are kept in the database as
