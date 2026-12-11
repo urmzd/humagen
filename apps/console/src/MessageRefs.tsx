@@ -1,5 +1,11 @@
 import { defaultCopy } from "@humagen/components";
-import { allTools, type ResponseState, type Task } from "@humagen/core";
+import {
+  allTools,
+  isAwaiting,
+  type ResponseBlock,
+  type ResponseState,
+  type Task,
+} from "@humagen/core";
 import { CallThreadContext, InlineCallContext } from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Run } from "./adapter.ts";
@@ -64,6 +70,20 @@ export function callIn(state: ResponseState, task: Task) {
   );
 }
 
+// A sibling's latest status can clear the parent's attention flag while a
+// different step still needs an answer. Check the visible branch itself.
+function needsAttention(blocks: ResponseBlock[]): boolean {
+  return blocks.some(
+    (b) =>
+      b?.type === "tool" &&
+      !b.hidden &&
+      (isAwaiting(b.status) ||
+        b.status === "error" ||
+        b.status === "denied" ||
+        needsAttention(b.content)),
+  );
+}
+
 /** Leave pending decisions, failures and handoffs in the full conversation. */
 export function inlineCallsOf(state: ResponseState, messageId?: string) {
   return (task: Task) => {
@@ -71,6 +91,7 @@ export function inlineCallsOf(state: ResponseState, messageId?: string) {
     if (
       !tool ||
       tool.attention ||
+      needsAttention(tool.content) ||
       tool.input.background ||
       (tool.status !== "running" && tool.status !== "done")
     )

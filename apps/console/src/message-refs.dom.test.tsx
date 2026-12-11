@@ -1152,6 +1152,17 @@ test("compact calls open the native message and never fold an outstanding decisi
   tool.attention = { status: "error", path: [tool.id] };
   assert.equal(renderCall(task), null);
   tool.attention = undefined;
+  const waiting: ResponseTool = {
+    ...tool,
+    kind: "approval",
+    id: "ask",
+    status: "awaiting_approval",
+    content: [],
+  };
+  tool.content = [waiting, { ...waiting, id: "sibling", status: "done" }];
+  assert.equal(renderCall(task), null, "a sibling finishing cannot hide an approval");
+  waiting.status = "done";
+  assert.ok(renderCall(task));
   tool.hidden = true;
   assert.equal(renderCall(task), null);
 });
