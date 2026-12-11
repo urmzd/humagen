@@ -27,8 +27,8 @@ func TestAnEventHandlerCanTakeOtherWork(t *testing.T) {
 	for _, role := range []string{platform.BuiltinApprover, platform.BuiltinHousekeeper} {
 		want(t, f, admin, "POST", "/api/schedules", `{"name":"nightly-`+role+`","expression":"0 2 * * *","agent":"`+role+`","text":"report"}`, http.StatusCreated)
 		want(t, f, admin, "POST", "/api/clients", strings.Replace(slackApp("app-"+role, "A01"+strings.ToUpper(role[:3]), "svc-acme"), `"default_agent":"helper"`, `"default_agent":"`+role+`"`, 1), http.StatusCreated)
-		rule := `"github":{"automations":[{"name":"triage","repository":"acme/app","event":"issues","action":"opened","agent":"` + role + `","instructions":"Triage it."}]},`
-		want(t, f, admin, "POST", "/api/clients", `{"id":"gh-`+role+`","name":"gh","surface":"github","identity":{"owners":["acme"]},"default_agent":"helper",`+rule+
+		rule := `"github":{"automations":[{"name":"triage","repository":"acme-` + role + `/app","event":"issues","action":"opened","agent":"` + role + `","instructions":"Triage it."}]},`
+		want(t, f, admin, "POST", "/api/clients", `{"id":"gh-`+role+`","name":"gh","surface":"github","identity":{"owners":["acme-`+role+`"]},"default_agent":"helper","agents":["`+role+`"],`+rule+
 			`"credentials":{"token":{"value":"`+botToken+`"},"signing_secret":{"value":"`+signingSecret+`"}}}`, http.StatusCreated)
 	}
 	// Any other agent is taken as before.
