@@ -1,3 +1,4 @@
+import base64
 import copy
 import json
 import unittest
@@ -150,3 +151,43 @@ class DetectorWindowTests(unittest.TestCase):
         self.assertTrue(all(left[-2 * CHAT_OVERLAP:] == right[:2 * CHAT_OVERLAP] for left, right in zip(views, views[1:])))
         with self.assertRaisesRegex(ValueError, "token limit"):
             detector.check(["safe fixture"])
+
+
+def message(text):
+    return json.dumps({"messages": [{"role": "user", "content": text}]})
+
+
+class PayloadRuleTests(unittest.TestCase):
+    sha = "b261109cc3bce1ab1768b4ba837a810c855ec43d"
+
+    def test_file_links_and_paths_are_text(self):
+        for text in (
+            f"See [a:10](https://github.com/urmzd/humagen/blob/{self.sha}/docs/assets/coding-draft-pr/before-desktop-light.png#L10)",
+            f"https://github.com/urmzd/humagen/blob/{self.sha}/apps/console/src/transcript.fixtures.ts",
+            "packages/web/src/components/ResultGraphLaneLayout/ResultGraphLaneLayoutWithCaptions/ResultGraphLaneLayout",
+            f"https://raw.githubusercontent.com/urmzd/humagen/{self.sha}/internal/platform/github_context_test.go",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(text, chat_texts("/v1/messages", message(text)))
+
+    def test_encoded_payloads_are_rejected(self):
+        blob = base64.b64encode(bytes(range(256)) * 2).decode()
+        for text in (
+            "data:image/png;base64,iVBORw0KGgo=",
+            blob,
+            base64.urlsafe_b64encode(bytes(range(200))).decode(),
+            # Encoded data split by slashes is still encoded data.
+            "/".join(blob[i:i + 40] for i in range(0, 400, 40)).replace("+", "x"),
+            # A link does not exempt an encoded payload in its query.
+            f"https://github.com/acme/app/pull/1?state={blob}",
+        ):
+            with self.subTest(text=text[:40]), self.assertRaisesRegex(ValueError, "unsupported"):
+                chat_texts("/v1/messages", message(text))
+
+    def test_text_that_only_starts_like_json_is_text(self):
+        for text in ("[WIP] please review the retry change", "{draft} notes: not JSON"):
+            with self.subTest(text=text):
+                self.assertIn(text, chat_texts("/v1/messages", message(text)))
+        # Real JSON is still decoded so each value is inspected.
+        self.assertIn("inner-value", chat_texts("/v1/messages", message('{"note": "inner-value"}')))
+
