@@ -585,7 +585,7 @@ export function MemoryFiles({
         )}
         {creating && editor(creating)}
         {matching.length === 0 ? (
-          !creating && <Empty title={copy.empty} />
+          !creating && <Empty title={storage ? storageWords.empty : copy.empty} />
         ) : (
           <FileBrowser
             label={copy.browse}

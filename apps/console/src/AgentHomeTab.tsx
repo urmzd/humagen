@@ -3,6 +3,7 @@ import { ChevronRightIcon, SparkleIcon } from "@humagen/renderweb";
 import { useQueue } from "@humagen/web";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { AgentSession } from "../../../packages/client/src/generated/types.ts";
+import { starterTitle } from "./AgentLookEditor.tsx";
 import { agentLook, subscribeHues } from "./agentHues.ts";
 import { type AgentControl, ApiError, api, call, type Group, type Revision } from "./api.ts";
 import { agentShown } from "./branding.ts";
@@ -13,7 +14,10 @@ import { AgentMark, button, Empty, Problem } from "./ui.tsx";
 
 const words = defaultCopy.agentHome;
 
-/** One job the home offers: what it is called, the message it sends, and a line on what it gives. */
+/**
+ * One job the home offers: what it is called, the message it sends, and a line on
+ * what it gives. The line is empty when the title already says the message.
+ */
 export interface Starter {
   title: string;
   prompt: string;
@@ -29,7 +33,12 @@ export function startersOf(
   skills: readonly { name: string; description: string }[],
 ): Starter[] {
   if (kept?.length)
-    return kept.map((st) => ({ title: st.title || st.prompt, prompt: st.prompt, line: st.prompt }));
+    return kept.map((st) => {
+      // A starter's title is its message, cut at a word when long, so the message shows
+      // once. A title written apart from the message keeps the message as its line.
+      const own = !!st.title && st.title !== st.prompt && st.title !== starterTitle(st.prompt);
+      return { title: st.title || st.prompt, prompt: st.prompt, line: own ? st.prompt : "" };
+    });
   return skills.slice(0, 3).map((sk) => ({
     title: sk.name,
     prompt: `/${sk.name} `,
@@ -207,7 +216,9 @@ export function AgentHomeTab({
                       <span className="truncate font-medium text-aui-sm text-aui-fg">
                         {st.title}
                       </span>
-                      <span className="truncate text-aui-xs text-aui-muted">{st.line}</span>
+                      {st.line && (
+                        <span className="truncate text-aui-xs text-aui-muted">{st.line}</span>
+                      )}
                     </span>
                     <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-aui-muted" />
                   </a>

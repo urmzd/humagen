@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AgentHomeTab, startersOf } from "./AgentHomeTab.tsx";
+import { starterTitle } from "./AgentLookEditor.tsx";
 import { configureAgentHues, setAgentLooks } from "./agentHues.ts";
 import type { AgentControl, Revision } from "./api.ts";
 import { stubFetch } from "./dom.ts";
@@ -61,10 +62,24 @@ test("an agent's home introduces it in its own voice and offers its starters as 
     .closest("a") as HTMLAnchorElement;
   assert.match(String(starter.getAttribute("href")), /agent=barbara/);
   assert.match(String(starter.getAttribute("href")), /ask=Summarize/);
+  // A title written apart from its message keeps the message under it.
+  assert.equal(
+    starter.textContent,
+    "Summarize the latest reportsSummarize the latest reports and flag gaps.",
+  );
   assert.ok(screen.getByText("3 runs in the last day, 1 failed"));
   // The composer is addressed to the agent.
   assert.ok(screen.getByPlaceholderText("Ask Barbara to…"));
   assert.equal(screen.queryByTestId("agent-home-paused"), null);
+});
+
+test("a starter whose title is its message shows that message once", () => {
+  setAgentLooks({
+    barbara: { starters: [{ title: "Summarize churn", prompt: "Summarize churn" }] },
+  });
+  render(<AgentHomeTab revision={barbara} canWrite seed={{ control: ready }} />);
+  assert.equal(screen.getAllByText("Summarize churn").length, 1);
+  assert.equal(screen.getByText("Summarize churn").closest("a")?.textContent, "Summarize churn");
 });
 
 test("with no starters kept, the home offers its default skills as slash commands", () => {
@@ -74,8 +89,16 @@ test("with no starters kept, the home offers its default skills as slash command
     ]),
     [{ title: "weekly-report", prompt: "/weekly-report ", line: "Writes the report." }],
   );
+  // A starter whose title is its message, or that message cut at a word, says it once.
   assert.deepEqual(startersOf([{ title: "", prompt: "Do it" }], []), [
-    { title: "Do it", prompt: "Do it", line: "Do it" },
+    { title: "Do it", prompt: "Do it", line: "" },
+  ]);
+  assert.deepEqual(startersOf([{ title: "Do it", prompt: "Do it" }], []), [
+    { title: "Do it", prompt: "Do it", line: "" },
+  ]);
+  const long = "Summarize every customer report from last week and flag the accounts that slipped.";
+  assert.deepEqual(startersOf([{ title: starterTitle(long), prompt: long }], []), [
+    { title: starterTitle(long), prompt: long, line: "" },
   ]);
   setAgentLooks({}, ["barbara"]);
   render(

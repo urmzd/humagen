@@ -8,7 +8,8 @@ import { api, type Thread } from "./api.ts";
 import { type GitHubRef, githubRef } from "./github-ref.ts";
 import { openPane, paneTabs } from "./pane.ts";
 import { type ConversationView, href } from "./route.ts";
-import { AgentMark, Problem, SkeletonRows, UsageMeter } from "./ui.tsx";
+import { UsageMeter } from "./UsageMeter.tsx";
+import { AgentMark, Problem, SkeletonRows } from "./ui.tsx";
 import { contextFill, contextWords } from "./usage.ts";
 import { type ConversationSandboxes, workspaceFiles } from "./workspace-files.ts";
 

@@ -154,10 +154,9 @@ test("only Home's headline and the agent's own pages ask for the idle hop", () =
   const sources = readdirSync(dir).filter((f) => /\.tsx$/.test(f) && !/\.test\.tsx$/.test(f));
   const asking = (pattern: RegExp) =>
     sources.filter((f) => pattern.test(readFileSync(new URL(f, dir), "utf8"))).sort();
-  // `hop` on a mark: the agent's home, its settings and its Look tab, and the gallery's sample.
+  // `hop` on a mark: the agent's home, its settings (Profile's name), and the gallery's sample.
   assert.deepEqual(asking(/<(AgentMark|AgentInitials|AgentOrb)\b[^>]*\shop(\s|\/|>)/), [
     "AgentHomeTab.tsx",
-    "AgentLookEditor.tsx",
     "AgentSettings.tsx",
     "gallery.tsx",
   ]);

@@ -11,7 +11,8 @@ import {
   scopeWords,
   share,
 } from "./limits.ts";
-import { AgentMark, button, hueOf, LimitField, type Period, textLink, UsageMeter } from "./ui.tsx";
+import { LimitField, type Period, UsageMeter } from "./UsageMeter.tsx";
+import { AgentMark, button, hueOf, textLink } from "./ui.tsx";
 
 const statusWord: Record<string, string> = {
   accepted: "Queued",

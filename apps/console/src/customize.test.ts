@@ -15,10 +15,8 @@ test("Customize sections have stable addresses", () => {
             ? { page: "connections", provider: "other" }
             : { page: "connections" };
     assert.deepEqual(parse(href(route)), target);
-    assert.equal(
-      workspaceHub(route),
-      section === "agents" || section === "skills" ? "agents" : null,
-    );
+    // Skills is a place of its own in the sidebar, so only Agents keeps the hub.
+    assert.equal(workspaceHub(route), section === "agents" ? "agents" : null);
   }
 });
 test("Customize sections follow existing read permissions", () => {

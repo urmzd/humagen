@@ -252,8 +252,8 @@ function SlackSteps({
   );
 }
 
-/** One numbered step: its number, what to do, and what it takes. */
-function Step({
+/** One numbered step: its number, what to do, and what it takes. Set up's integrations use it too. */
+export function Step({
   n,
   title,
   hint,

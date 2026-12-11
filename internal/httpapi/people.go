@@ -61,7 +61,9 @@ const MaxPersonProjects = 20
 // projectsOf is a person's own projects (projects.Tree.Named: a member or an
 // owner through an entry naming their subject or a role they held when last
 // seen, never through everyone) that the reader may see. The workspace is no
-// project, and a reader without projects:read is shown none.
+// project, and a reader without projects:read is shown none. A personal
+// project is left out: everyone has one and only its owner reads it, so it
+// says nothing about the person to whoever reads the directory.
 func projectsOf(who auth.Principal, seer *platform.Seer, tree *projects.Tree, p people.Person) ([]personProject, int) {
 	out, more := []personProject{}, 0
 	if !who.Can(auth.ProjectsRead) {
@@ -72,11 +74,14 @@ func projectsOf(who auth.Principal, seer *platform.Seer, tree *projects.Tree, p 
 		if name == projects.Root || !seer.Project(name) {
 			continue
 		}
+		pr, _ := tree.Get(name)
+		if pr.PersonalOwner != "" {
+			continue
+		}
 		if len(out) == MaxPersonProjects {
 			more++
 			continue
 		}
-		pr, _ := tree.Get(name)
 		out = append(out, personProject{Name: name, Title: pr.Title, Role: tree.Resolve(name, r).Role})
 	}
 	return out, more

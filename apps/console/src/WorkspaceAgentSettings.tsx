@@ -36,14 +36,14 @@ const words = defaultCopy.preferences.platformAgents;
 const platformAgent = (agent: Revision) => agent.package?.name.startsWith("humagen/") ?? false;
 
 /**
- * The housekeeping jobs an admin assigns (RFC 0019), and what each counts of
- * the jobs GET /api/usage reports. Session naming is automatic: every session
- * is named on small models, and an agent chosen here names the runs index
- * too. Memory and alert triage are off until a switch turns them on, which
- * chooses the housekeeper. The memory agent also summarizes history.
+ * The hooks an admin assigns (RFC 0019): jobs that run on their own after
+ * something happens, each described by its trigger, and what each counts of
+ * the jobs GET /api/usage reports. Memory and alert triage are off until a
+ * switch turns them on, which chooses the housekeeper. The memory agent also
+ * summarizes history. Session naming is automatic: every session is named on
+ * small models, and an agent chosen here names the runs index too.
  */
-const assignments = [
-  { key: "title_agent", id: "title", copy: words.naming, jobs: ["naming"], switched: false },
+const hooks = [
   {
     key: "memory_agent",
     id: "memory",
@@ -52,7 +52,11 @@ const assignments = [
     switched: true,
   },
   { key: "triage_agent", id: "triage", copy: words.triage, jobs: ["triage"], switched: true },
+  { key: "title_agent", id: "title", copy: words.naming, jobs: ["naming"], switched: false },
 ] as const;
+
+/** A group's name inside Assignments: Default agents, Hooks. */
+const groupTitle = "pt-5 pb-1 text-aui-xs font-medium text-aui-muted";
 
 /** The approval agent and the skill runner each do one job of their own, never housekeeping. */
 const ONE_JOB: ReadonlySet<AgentJob> = new Set<AgentJob>(["approval", "skill_runner"]);
@@ -193,7 +197,8 @@ export function WorkspaceAgentSettings({
   const usage = useHousekeepingUsage(canReadUsage);
   /** A job's last 7 days, in words, once usage is read. */
   const week = (of: readonly string[]) => {
-    if (!usage) return undefined;
+    // The coordinator's turns are the workspace's own work, not a job's.
+    if (!usage || of.length === 0) return undefined;
     const counted = usage.jobs.filter((j) => of.includes(j.job));
     return words.week(
       counted.reduce((n, j) => n + j.runs, 0),
@@ -212,8 +217,14 @@ export function WorkspaceAgentSettings({
     { label: words.title, agents: offered.filter(platformAgent) },
     { label: words.workspace, agents: offered.filter((agent) => !platformAgent(agent)) },
   ];
-  const roleOrder: readonly string[] = [words.coordinator, words.roles.approver];
-  const platformRow = (agent: Revision) => {
+  // The default agents, each with what it answers: the coordinator, then the
+  // approval agent. A platform agent with no trigger of its own, such as the
+  // housekeeper the hooks start on, is not a row: each hook names its agent.
+  const defaults: { role: string; hint: string; jobs: readonly string[] }[] = [
+    { role: words.coordinator, hint: words.coordinatorHint, jobs: [] },
+    { role: words.roles.approver, hint: words.approvalHint, jobs: ["approval"] },
+  ];
+  const platformRow = (agent: Revision, hint: string, counted: readonly string[]) => {
     const { spec } = agent;
     const id = `workspace-platform-${spec.name}`;
     const name = agentShown(spec.name);
@@ -222,7 +233,7 @@ export function WorkspaceAgentSettings({
       <SettingRow
         key={spec.name}
         label={role(agent)}
-        hint={jobs[spec.name] === "approval" ? week(["approval"]) : undefined}
+        hint={described(hint, counted)}
         field
         control={
           <Button
@@ -264,14 +275,20 @@ export function WorkspaceAgentSettings({
   };
   return (
     <section aria-labelledby="agent-assignments" className="min-w-0">
-      <h2 id="agent-assignments" className="mb-3 font-medium text-aui-base">
+      <h2 id="agent-assignments" className="font-medium text-aui-base">
         {words.assignments}
       </h2>
+      <h3 className={groupTitle}>{words.defaults}</h3>
       <div className={boxedRows}>
-        {roleOrder.flatMap((name) =>
-          platform.filter((agent) => role(agent) === name).map(platformRow),
+        {defaults.flatMap(({ role: name, hint, jobs: counted }) =>
+          platform
+            .filter((agent) => role(agent) === name)
+            .map((agent) => platformRow(agent, hint, counted)),
         )}
-        {assignments.map(({ key, id, copy, jobs: counted, switched }) => {
+      </div>
+      <h3 className={groupTitle}>{words.hooks}</h3>
+      <div className={boxedRows}>
+        {hooks.map(({ key, id, copy, jobs: counted, switched }) => {
           const control = `workspace-${id}-agent`;
           const configured = value[key];
           const rule = value.automation_rules?.[id];
@@ -379,26 +396,26 @@ export function WorkspaceAgentSettings({
                   control={picker}
                 />
               )}
+              {/* What the memory agent proposes, kept with the memory hook. */}
+              {on && id === "memory" && (
+                <SettingRow
+                  id="workspace-memory-approve"
+                  label={words.memoryReview.label}
+                  hint={words.memoryReview.hint}
+                  control={
+                    <Switch
+                      id="workspace-memory-approve"
+                      aria-describedby="workspace-memory-approve-hint"
+                      checked={value.memory_auto_approve}
+                      disabled={!canEdit}
+                      onCheckedChange={(next) => onSave({ memory_auto_approve: next })}
+                    />
+                  }
+                />
+              )}
             </Fragment>
           );
         })}
-        {value.memory_agent && (
-          <SettingRow
-            id="workspace-memory-approve"
-            label={words.memoryReview.label}
-            hint={words.memoryReview.hint}
-            control={
-              <Switch
-                id="workspace-memory-approve"
-                aria-describedby="workspace-memory-approve-hint"
-                checked={value.memory_auto_approve}
-                disabled={!canEdit}
-                onCheckedChange={(on) => onSave({ memory_auto_approve: on })}
-              />
-            }
-          />
-        )}
-        {platform.filter((agent) => !roleOrder.includes(role(agent))).map(platformRow)}
       </div>
     </section>
   );

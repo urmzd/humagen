@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AgentLookEditor } from "./AgentLookEditor.tsx";
-import { agentLook, configureAgentHues } from "./agentHues.ts";
+import { AgentLookEditor, AgentStarters, starterTitle } from "./AgentLookEditor.tsx";
+import { agentLook, configureAgentHues, setAgentLooks } from "./agentHues.ts";
 import type { AgentLook, AgentLookView } from "./api.ts";
-import { agentShown } from "./branding.ts";
 import { stubFetch } from "./dom.ts";
 
 // The server still lists the old bot choices; the editor no longer offers them.
@@ -27,10 +26,14 @@ afterEach(() => {
   configureAgentHues(undefined);
 });
 
-test("an appearance is chosen, previewed and saved, and every mark takes the new name", async () => {
+test("Appearance picks a character, a color and a greeting, and keeps the name and starters", async () => {
   const saved: { look: AgentLook; hue?: number }[] = [];
+  const kept = {
+    display_name: "Barbara",
+    starters: [{ title: "Summarize", prompt: "Summarize the latest reports." }],
+  };
   net = stubFetch({
-    "GET /api/agents/barbara/look": () => view({}),
+    "GET /api/agents/barbara/look": () => view(kept),
     "PUT /api/agents/barbara/look": (body) => {
       const b = body as { look: AgentLook; hue?: number };
       saved.push(b);
@@ -38,97 +41,179 @@ test("an appearance is chosen, previewed and saved, and every mark takes the new
     },
   });
   render(<AgentLookEditor name="barbara" canWrite />);
-  await screen.findByText("Default");
-  const save = screen.getByText(copy.save) as HTMLButtonElement;
+  const save = (await screen.findByRole("button", { name: copy.save })) as HTMLButtonElement;
   assert.ok(save.disabled, "nothing to save before a change");
+  // Its name is Profile's Name: Appearance does not ask for it again.
+  assert.equal(screen.queryByDisplayValue("Barbara"), null);
 
-  fireEvent.change(screen.getByPlaceholderText("barbara"), { target: { value: "  Barbara " } });
-  assert.equal(screen.getByTestId("look-name").textContent, "Barbara");
   fireEvent.click(screen.getByRole("button", { name: copy.characters.detective }));
   const taken = screen.getByLabelText("Hue 120") as HTMLButtonElement;
   assert.ok(taken.disabled, "another agent's color cannot be picked");
   fireEvent.click(screen.getByLabelText("Hue 270"));
+  fireEvent.change(screen.getByLabelText(copy.greeting), {
+    target: { value: " I keep customer performance reports current. " },
+  });
   assert.ok(!save.disabled);
   fireEvent.click(save);
 
   await screen.findByText(copy.saved);
   assert.deepEqual(saved, [
-    { look: { display_name: "Barbara", character: "detective" }, hue: 270 },
+    {
+      look: {
+        ...kept,
+        character: "detective",
+        greeting: "I keep customer performance reports current.",
+      },
+      hue: 270,
+    },
   ]);
-  assert.equal(agentLook("barbara")?.display_name, "Barbara");
-  assert.equal(agentShown("barbara"), "Barbara");
+  assert.equal(agentLook("barbara")?.character, "detective");
 });
 
-test("a taken name is explained, and Use Default Appearance clears every choice", async () => {
+test("a rename made on Profile since the page was read is kept when Appearance saves", async () => {
+  const saved: AgentLook[] = [];
   net = stubFetch({
-    "GET /api/agents/barbara/look": () => view({ display_name: "Barbara", character: "writer" }),
+    "GET /api/agents/barbara/look": () => view({ display_name: "Barbara" }),
     "PUT /api/agents/barbara/look": (body) => {
-      const b = body as { look: AgentLook };
-      if (b.look.display_name === "Rex")
-        return new Response(JSON.stringify({ error: "another agent is called that" }), {
-          status: 409,
-        });
-      return view(b.look);
+      saved.push((body as { look: AgentLook }).look);
+      return view((body as { look: AgentLook }).look);
     },
   });
   render(<AgentLookEditor name="barbara" canWrite />);
-  const input = (await screen.findByDisplayValue("Barbara")) as HTMLInputElement;
-  fireEvent.change(input, { target: { value: "Rex" } });
-  fireEvent.click(screen.getByText(copy.save));
-  await screen.findByText("Another agent is called that. Pick another name.");
+  await screen.findByRole("button", { name: copy.save });
+  setAgentLooks({ barbara: { display_name: "Barb" } }, ["barbara"]);
+  fireEvent.click(screen.getByRole("button", { name: copy.characters.writer }));
+  fireEvent.click(screen.getByRole("button", { name: copy.save }));
+  await screen.findByText(copy.saved);
+  assert.deepEqual(saved, [{ display_name: "Barb", character: "writer" }]);
+});
 
-  fireEvent.click(screen.getByText(copy.reset));
-  assert.equal(input.value, "");
-  assert.ok(screen.getByText("Default"));
+test("Use Default Appearance clears the character and greeting, and Discard brings them back", async () => {
+  net = stubFetch({
+    "GET /api/agents/barbara/look": () =>
+      view({ character: "writer", greeting: "I write the reports." }),
+  });
+  render(<AgentLookEditor name="barbara" canWrite />);
+  const greeting = (await screen.findByLabelText(copy.greeting)) as HTMLTextAreaElement;
+  assert.equal(greeting.value, "I write the reports.");
+  fireEvent.click(screen.getByRole("button", { name: copy.reset }));
+  assert.equal(greeting.value, "");
+  assert.ok(
+    (screen.getByRole("button", { name: copy.reset }) as HTMLButtonElement).disabled,
+    "nothing left to reset",
+  );
+  fireEvent.click(screen.getByRole("button", { name: copy.discard }));
+  assert.equal(greeting.value, "I write the reports.");
+  assert.equal(
+    screen.getByRole("button", { name: copy.characters.writer }).getAttribute("aria-pressed"),
+    "true",
+  );
 });
 
 test("someone who may not change the agent sees its appearance, read only", async () => {
   net = stubFetch({ "GET /api/agents/barbara/look": () => view({ character: "writer" }) });
   render(<AgentLookEditor name="barbara" canWrite={false} />);
-  await screen.findByText("Only the agent's owners can change how it looks.");
-  assert.equal(screen.queryByText(copy.save), null);
-  await waitFor(() =>
-    assert.ok(
-      (
-        screen.getByRole("button", { name: copy.characters.detective }) as HTMLButtonElement
-      ).closest("fieldset[disabled]"),
-    ),
-  );
+  const writer = await screen.findByRole("button", { name: copy.characters.writer });
+  assert.ok(writer.closest("fieldset[disabled]"));
+  assert.equal(screen.queryByRole("button", { name: copy.save }), null);
+  assert.equal(screen.queryByRole("button", { name: copy.shuffle }), null);
 });
 
-test("a greeting and starters are kept with the appearance, blank starters left out", async () => {
-  const saved: { look: AgentLook }[] = [];
+test("starters are added, edited, reordered and removed, each saved as the message it sends", async () => {
+  const saved: AgentLook[] = [];
   net = stubFetch({
-    "GET /api/agents/barbara/look": () => view({}),
+    "GET /api/agents/barbara/look": () =>
+      view({
+        display_name: "Barbara",
+        greeting: "Hi.",
+        starters: [{ title: "Summarize", prompt: "Summarize the latest reports." }],
+      }),
     "PUT /api/agents/barbara/look": (body) => {
-      saved.push(body as { look: AgentLook });
+      saved.push((body as { look: AgentLook }).look);
       return view((body as { look: AgentLook }).look);
     },
   });
-  render(<AgentLookEditor name="barbara" canWrite />);
-  await screen.findByText("Default");
-  fireEvent.change(screen.getByLabelText(/^Greeting/), {
-    target: { value: " I keep customer performance reports current. " },
+  render(<AgentStarters name="barbara" canWrite />);
+  const first = (await screen.findByLabelText(copy.starter(1))) as HTMLTextAreaElement;
+  assert.equal(first.value, "Summarize the latest reports.");
+  const save = screen.getByRole("button", { name: copy.saveStarters }) as HTMLButtonElement;
+  assert.ok(save.disabled, "nothing to save before a change");
+
+  // Add puts a new field at the end and focuses it.
+  fireEvent.click(screen.getByRole("button", { name: copy.addStarter }));
+  const second = screen.getByLabelText(copy.starter(2)) as HTMLTextAreaElement;
+  await waitFor(() => assert.equal(document.activeElement, second));
+  fireEvent.change(second, { target: { value: "Which reports are late?" } });
+  fireEvent.click(screen.getByRole("button", { name: copy.addStarter }));
+  fireEvent.change(screen.getByLabelText(copy.starter(3)), {
+    target: { value: "Draft the weekly note." },
   });
+  // Three is the most an agent offers.
+  assert.ok((screen.getByRole("button", { name: copy.addStarter }) as HTMLButtonElement).disabled);
+
+  // The second moves up, and focus stays on its arrow.
+  fireEvent.click(screen.getByRole("button", { name: copy.moveUp(2) }));
   assert.equal(
-    screen.getByTestId("look-greeting").textContent,
-    "I keep customer performance reports current.",
+    (screen.getByLabelText(copy.starter(1)) as HTMLTextAreaElement).value,
+    "Which reports are late?",
   );
-  fireEvent.change(screen.getByLabelText("Starter 1 title"), {
-    target: { value: "Summarize the latest reports" },
+  await waitFor(() =>
+    assert.equal(document.activeElement, screen.getByRole("button", { name: copy.moveDown(1) })),
+  );
+  assert.ok((screen.getByRole("button", { name: copy.moveUp(1) }) as HTMLButtonElement).disabled);
+  // The last is removed.
+  fireEvent.click(screen.getByRole("button", { name: copy.removeStarter(3) }));
+  assert.equal(screen.queryByLabelText(copy.starter(3)), null);
+
+  fireEvent.click(save);
+  await screen.findByText(copy.startersSaved);
+  assert.deepEqual(saved, [
+    {
+      display_name: "Barbara",
+      greeting: "Hi.",
+      starters: [
+        { title: "Which reports are late?", prompt: "Which reports are late?" },
+        { title: "Summarize", prompt: "Summarize the latest reports." },
+      ],
+    },
+  ]);
+  assert.deepEqual(agentLook("barbara")?.starters?.length, 2);
+});
+
+test("a blank starter is left out, and Discard brings back the saved list", async () => {
+  net = stubFetch({
+    "GET /api/agents/barbara/look": () =>
+      view({ starters: [{ title: "Summarize", prompt: "Summarize the latest reports." }] }),
   });
-  fireEvent.change(screen.getByLabelText("Starter 1 message"), {
-    target: { value: "Summarize the latest customer reports and flag gaps." },
-  });
-  fireEvent.click(screen.getByText(copy.save));
-  await screen.findByText(copy.saved);
-  assert.deepEqual(saved[0]?.look, {
-    greeting: "I keep customer performance reports current.",
-    starters: [
-      {
-        title: "Summarize the latest reports",
-        prompt: "Summarize the latest customer reports and flag gaps.",
-      },
-    ],
-  });
+  render(<AgentStarters name="barbara" canWrite />);
+  await screen.findByLabelText(copy.starter(1));
+  fireEvent.click(screen.getByRole("button", { name: copy.addStarter }));
+  assert.ok(
+    (screen.getByRole("button", { name: copy.saveStarters }) as HTMLButtonElement).disabled,
+    "a blank starter is nothing to save",
+  );
+  fireEvent.click(screen.getByRole("button", { name: copy.removeStarter(1) }));
+  fireEvent.click(screen.getByRole("button", { name: copy.discard }));
+  assert.equal(
+    (screen.getByLabelText(copy.starter(1)) as HTMLTextAreaElement).value,
+    "Summarize the latest reports.",
+  );
+  assert.equal(screen.queryByLabelText(copy.starter(2)), null);
+});
+
+test("an agent with no starters says so, and a reader cannot change them", async () => {
+  net = stubFetch({ "GET /api/agents/barbara/look": () => view({}) });
+  render(<AgentStarters name="barbara" canWrite={false} />);
+  await screen.findByText(copy.noStarters);
+  assert.equal(screen.queryByRole("button", { name: copy.addStarter }), null);
+  assert.equal(screen.queryByRole("button", { name: copy.saveStarters }), null);
+});
+
+test("a starter's title is its message, cut at a word when it is long", () => {
+  assert.equal(starterTitle("  Summarize   the reports. "), "Summarize the reports.");
+  const long =
+    "Draft a one-page brief on this week's incidents, with owners and next steps for each one.";
+  const title = starterTitle(long);
+  assert.ok([...title].length <= 60, title);
+  assert.equal(title, "Draft a one-page brief on this week's incidents, with…");
 });

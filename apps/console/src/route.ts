@@ -16,6 +16,7 @@ export type AgentTab =
   | "overview"
   | "general"
   | "prompt"
+  | "starters"
   | "look"
   | "model"
   | "access"
@@ -35,6 +36,7 @@ export const AGENT_TABS: AgentTab[] = [
   "overview",
   "general",
   "prompt",
+  "starters",
   "look",
   "model",
   "access",
@@ -112,6 +114,24 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "voice",
   "connections",
   "deletions",
+];
+/** The steps of Set up, the first-run flow, in their order. A step shows only where it applies. */
+export type SetupStep =
+  | "name"
+  | "provider"
+  | "agents"
+  | "spend"
+  | "notifications"
+  | "integrations"
+  | "people";
+export const SETUP_STEPS: SetupStep[] = [
+  "name",
+  "provider",
+  "agents",
+  "spend",
+  "notifications",
+  "integrations",
+  "people",
 ];
 
 export type ConversationPanel =
@@ -192,6 +212,14 @@ export interface ConversationView {
 }
 
 export type LibrarySection = "sources" | "catalog" | "skills" | "memory";
+/** The Approvals page's status filter. Waiting, the default, is left out of the address. */
+export type ApprovalsState = "waiting" | "answered";
+/** Where a file or corpus lives: yours, shared with you, shared by you, or a project's. */
+export type FilesWhere = "mine" | "shared" | "sent" | "project";
+export const FILES_WHERE: FilesWhere[] = ["mine", "shared", "sent", "project"];
+/** The filter an older Files tab became. */
+const tabWhere = (tab: string | null | undefined): FilesWhere | undefined =>
+  tab === "mine" || tab === "shared" || tab === "project" ? tab : undefined;
 /** The reader's own views of their notifications, besides the Inbox, which is the default. */
 export const NOTIFICATION_VIEWS = ["unread", "hidden", "done"] as const;
 export type NotificationView = (typeof NOTIFICATION_VIEWS)[number];
@@ -278,6 +306,8 @@ export type Route =
     }
   /** Assignments, a tab of the Agents hub; `agent` starts a new one for that agent. */
   | { page: "assignments"; id?: string; agent?: string }
+  /** Held calls waiting for a person, across agents, or one `agent`'s; `answered` lists the settled ones. */
+  | { page: "approvals"; agent?: string; state?: ApprovalsState }
   /** The handoffs between agents, or one agent's (`agent`), opened from that agent's page. */
   | { page: "agent-network"; handoff?: string; agent?: string }
   /** Agents › Store: the catalog of packages, or one package's page by its name (`humagen/review`). */
@@ -341,8 +371,8 @@ export type Route =
   /** One of a project's channels, with its shared threads. */
   | { page: "channel"; project: string; channel: string }
   | { page: "schedules"; name?: string }
-  /** Automations: work an agent starts without being asked, each on a schedule. */
-  | { page: "automations" }
+  /** Automations: work an agent starts without being asked, each on a schedule. `examples` is the tab of examples to start from. */
+  | { page: "automations"; view?: "examples" }
   | { page: "monitor"; tab: MonitorTab }
   /** The inbox, at a message, at the message an alert raised, or narrowed to one kind. */
   | { page: "inbox"; message?: string; alert?: string; kind?: string; view?: NotificationView }
@@ -356,10 +386,21 @@ export type Route =
   | { page: "context"; source?: string; tab?: SourceTab; corpus?: string }
   | { page: "agents"; state?: string }
   | { page: "agent"; name: string | null; tab: AgentTab }
+  /**
+   * Files, deliverables and knowledge in one list (`navigation.files`), by a
+   * search and three filters. An older link's `tab` reads as the filter it
+   * became. `file` opens one of My Files, or of `project`'s with `where: "project"`.
+   */
   | {
       page: "files";
       tab?: "mine" | "shared" | "project" | "deliverables" | "sources";
+      where?: FilesWhere;
       project?: string;
+      /** `me`, `agents`, or one agent as `agent:<name>`. */
+      by?: string;
+      /** `knowledge`, or a kind of file (storage.ts `kindWord`). */
+      kind?: string;
+      q?: string;
       file?: string;
       artifact?: string;
     }
@@ -374,12 +415,18 @@ export type Route =
   /** People; `view: "waiting"` is who signed in holding no role. */
   | { page: "directory"; tab: DirectoryTab; view?: "waiting" }
   /**
-   * A settings section. `index` is the list of every section, at `/settings`:
-   * on a phone it is the grouped list a section opens from; elsewhere the
-   * list is beside the section, so it shows the section. `draft: "spend"`
-   * opens Limits with a spend limit filled in, saved only on Save.
+   * A section of Settings, the one page of yours and the workspace's
+   * settings. `/settings` opens its first section, Profile. `draft: "spend"`
+   * opens Limits with a spend limit filled in, saved only on Save. `step`
+   * is the step of Set up on screen; without it Set up opens on the first
+   * step not done.
    */
-  | { page: "settings"; section: SettingsSection; index?: boolean; draft?: "spend" };
+  | {
+      page: "settings";
+      section: SettingsSection;
+      draft?: "spend";
+      step?: SetupStep;
+    };
 
 export type Page = Route["page"];
 
@@ -410,6 +457,7 @@ const PAGE_TITLES: Record<Page, string> = {
   library: "Library",
   operations: "Operations",
   assignments: "Assignments",
+  approvals: "Approvals",
   "agent-network": "Agent Network",
   "agent-store": defaultCopy.agentStore.title,
   "agent-control": "Agent Controls",
@@ -450,6 +498,7 @@ const NAVIGATION_TITLES: Partial<Record<Page, keyof typeof defaultCopy.navigatio
   library: "library",
   operations: "operations",
   assignments: "assignments",
+  approvals: "approvals",
   "agent-network": "network",
   "agent-control": "controls",
   "action-policy": "policies",
@@ -481,9 +530,11 @@ export function settingsSectionTitle(section: SettingsSection): string {
     case "profile":
     case "notifications":
     case "appearance":
-    case "workspace":
     case "limits":
       return nav[section];
+    // The workspace's own section, under the Workspace group, keeps its first address.
+    case "workspace":
+      return nav.general;
     case "providers":
       return defaultCopy.modelProviders.title;
     case "setup":
@@ -504,8 +555,10 @@ export function documentTitle(r: Route, unread = 0, product = "Humagen"): string
   let place = pageTitle(r.page);
   const nav = defaultCopy.navigation;
   if (r.page === "monitor" && r.tab === "health") place = nav.health;
+  // Skills is a sidebar place of its own, so its tab says Skills, not Library.
+  else if (r.page === "library" && r.section === "skills") place = nav.skills;
   else if (r.page === "connections") place = r.scope === "apps" ? nav.apps : nav.plugins;
-  else if (r.page === "settings") place = r.index ? nav.settings : settingsSectionTitle(r.section);
+  else if (r.page === "settings") place = settingsSectionTitle(r.section);
   else if (r.page === "agent" && r.name) place = r.name;
   else if (r.page === "project") place = r.name === "" ? "Workspace" : r.name;
   else if (r.page === "corpus") place = r.name;
@@ -581,6 +634,12 @@ export function href(r: Route): string {
         : "/connections";
     case "assignments":
       return `${r.id ? `/assignments/${enc(r.id)}` : "/assignments"}${r.agent ? `?agent=${enc(r.agent)}` : ""}`;
+    case "approvals": {
+      const q = new URLSearchParams();
+      if (r.agent) q.set("agent", r.agent);
+      if (r.state === "answered") q.set("state", r.state);
+      return q.size ? `/approvals?${q}` : "/approvals";
+    }
     case "agent-network":
       return r.handoff
         ? `/agent-network/handoffs/${enc(r.handoff)}`
@@ -696,7 +755,7 @@ export function href(r: Route): string {
     case "channel":
       return href({ page: "sessions", project: r.project });
     case "automations":
-      return "/automations";
+      return r.view ? "/automations/examples" : "/automations";
     case "schedules":
       return r.name ? `/schedules/${enc(r.name)}` : "/schedules";
     case "monitor":
@@ -713,8 +772,9 @@ export function href(r: Route): string {
           ? { page: "alerts", alert: r.alert }
           : { page: "alerts", tab: "updates", message: r.message, kind: r.kind, view: r.view },
       );
+    // Knowledge is a kind in the one list of files, deliverables and corpora.
     case "knowledge":
-      return "/knowledge";
+      return href({ page: "files", kind: "knowledge" });
     case "corpus":
       if (r.tab === "search")
         return `/knowledge/${enc(r.name)}/search${r.q ? `?q=${enc(r.q)}` : ""}`;
@@ -725,7 +785,10 @@ export function href(r: Route): string {
     case "knowledge-graph":
       return "/knowledge-graph";
     case "context": {
-      if (!r.source) return r.corpus ? `/knowledge/${enc(r.corpus)}` : "/knowledge";
+      if (!r.source)
+        return r.corpus
+          ? `/knowledge/${enc(r.corpus)}`
+          : href({ page: "files", kind: "knowledge" });
       const tab = !r.tab || r.tab === "documents" ? "" : `/${r.tab}`;
       // A source opened from a corpus sits under it; one opened elsewhere keeps its own address.
       return r.corpus
@@ -739,11 +802,18 @@ export function href(r: Route): string {
       return r.tab === (r.name === null ? "prompt" : "home") ? base : `${base}/${r.tab}`;
     }
     case "files": {
+      // Connected Sources held no files: it opens where connections live.
+      if (r.tab === "sources") return href({ page: "connections" });
       const params = new URLSearchParams();
-      if (r.tab && r.tab !== "mine") params.set("tab", r.tab);
-      if (r.project) params.set("project", r.project);
+      const where = r.where ?? tabWhere(r.tab);
+      const by = r.by ?? (r.tab === "deliverables" ? "agents" : undefined);
+      if (r.q) params.set("q", r.q);
+      if (where) params.set("where", where);
+      if (where === "project" && r.project) params.set("project", r.project);
+      if (by) params.set("by", by);
+      if (r.kind) params.set("kind", r.kind);
       if (r.file) params.set("file", r.file);
-      if (r.tab === "deliverables" && r.artifact) params.set("artifact", r.artifact);
+      if (r.artifact) params.set("artifact", r.artifact);
       return params.size ? `/files?${params}` : "/files";
     }
     case "customize":
@@ -768,9 +838,9 @@ export function href(r: Route): string {
             ? "/settings/people/waiting"
             : "/settings/people";
     case "settings": {
-      if (r.index) return "/settings";
       if (r.section === "connections") return "/settings/plugins";
       if (r.section === "limits" && r.draft) return `/settings/limits?draft=${r.draft}`;
+      if (r.section === "setup" && r.step) return `/settings/setup/${r.step}`;
       return `/settings/${r.section}`;
     }
   }
@@ -808,7 +878,7 @@ function legacy(q: URLSearchParams): Route | null {
       return { page: v };
     case "knowledge":
     case "context":
-      return { page: "knowledge" };
+      return { page: "files", kind: "knowledge" };
     case "storage":
       return { page: "files", tab: "deliverables", artifact: queryText(q, "artifact", 160) };
     case "evals":
@@ -1016,6 +1086,12 @@ function read(pathname: string, search: string): Route {
     // Assignments is a tab of the Agents hub, and the network opens from an agent's handoffs.
     case "assignments":
       return { page: "assignments", id: a, agent: queryText(q, "agent", 200) || undefined };
+    case "approvals":
+      return {
+        page: "approvals",
+        agent: queryText(q, "agent", 200) || undefined,
+        state: q.get("state") === "answered" ? "answered" : undefined,
+      };
     case "agent-network":
       return a === "handoffs" && b
         ? { page: "agent-network", handoff: b }
@@ -1146,8 +1222,9 @@ function read(pathname: string, search: string): Route {
     // Automations was called Scheduled for a while, and had a Background tab:
     // both old addresses open the list. A schedule without a name is the list.
     case "scheduled":
-    case "automations":
       return { page: "automations" };
+    case "automations":
+      return a === "examples" ? { page: "automations", view: "examples" } : { page: "automations" };
     case "schedules":
       return a ? { page: "schedules", name: a } : { page: "automations" };
     case "monitor":
@@ -1178,11 +1255,12 @@ function read(pathname: string, search: string): Route {
     case "context":
       return a
         ? { page: "context", source: a, tab: pick(b, SOURCE_TABS, "documents") }
-        : { page: "knowledge" };
+        : { page: "files", kind: "knowledge" };
     case "knowledge-graph":
       return { page: "knowledge-graph" };
     case "knowledge": {
-      if (!a) return { page: "knowledge" };
+      // The list of corpora is Knowledge among files and deliverables.
+      if (!a) return { page: "files", kind: "knowledge" };
       if (b === "sources" && c)
         return {
           page: "context",
@@ -1214,16 +1292,19 @@ function read(pathname: string, search: string): Route {
         tab: a === "new" ? "prompt" : pick(b === "knowledge" ? "context" : b, AGENT_TABS, "home"),
       };
     case "files": {
+      // Files had tabs. Each older one opens the filter it became, and
+      // Connected Sources, which held no files, opens where connections live.
       const tab = q.get("tab");
+      if (tab === "sources") return { page: "connections" };
+      const where = oneOf(q.get("where") ?? tabWhere(tab), FILES_WHERE);
       return {
         page: "files",
-        tab: pick(
-          tab ?? undefined,
-          ["mine", "shared", "project", "deliverables", "sources"] as const,
-          "mine",
-        ),
-        artifact: tab === "deliverables" ? queryText(q, "artifact", 160) : undefined,
-        project: q.get("project") ?? undefined,
+        q: queryText(q, "q", 200) || undefined,
+        where,
+        project: where === "project" ? queryText(q, "project", 200) : undefined,
+        by: queryText(q, "by", 200) ?? (tab === "deliverables" ? "agents" : undefined),
+        kind: queryText(q, "kind", 40),
+        artifact: queryText(q, "artifact", 160),
         file: q.get("file") ?? undefined,
       };
     }
@@ -1253,8 +1334,8 @@ function read(pathname: string, search: string): Route {
       if (a === "projects") return { page: "projects" };
       return { page: "directory", tab: "people" };
     case "settings":
-      // Every section, as one list: what a phone opens settings on.
-      if (!a) return { page: "settings", section: "profile", index: true };
+      // Settings opens on its first section; the list is beside it, or a picker above it on a phone.
+      if (!a) return { page: "settings", section: "profile" };
       if (a === "people")
         return { page: "directory", tab: "people", view: b === "waiting" ? "waiting" : undefined };
       if (a === "limits")
@@ -1263,9 +1344,10 @@ function read(pathname: string, search: string): Route {
           section: "limits",
           draft: oneOf(q.get("draft"), ["spend"] as const),
         };
-      // Plugins is a section of your settings, with a path of its own. It was Connections.
+      if (a === "setup") return { page: "settings", section: "setup", step: oneOf(b, SETUP_STEPS) };
+      // Plugins is a section of Settings' You group, with a path of its own. It was Connections.
       if (a === "plugins" || a === "connections") return { page: "connections", provider: b };
-      // Apps are the workspace's installs, under Workspace settings.
+      // Apps are the workspace's installs, in Settings' Workspace group.
       if (a === "apps" && b === "github" && c && parts[4] === "repositories")
         return {
           page: "repositories",
@@ -1321,7 +1403,7 @@ export function screenOf(r: Route): string {
     case "action-policy":
       return `action-policy:${r.scope ?? ""}:${r.name ?? ""}`;
     case "settings":
-      return `settings:${r.index ? "" : r.section}`;
+      return `settings:${r.section}`;
     case "library":
     case "operations":
     case "you":

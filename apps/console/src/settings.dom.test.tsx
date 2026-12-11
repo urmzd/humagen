@@ -129,9 +129,10 @@ test("workspace settings have one audit destination alongside the deletion queue
       onNavigate={() => {}}
     />,
   );
-  assert.equal(screen.getAllByText("Audit", { exact: true }).length, 1);
+  const nav = screen.getByRole("navigation", { name: "Settings sections" });
+  assert.equal(within(nav).getAllByText("Audit", { exact: true }).length, 1);
   assert.equal(screen.queryByText("Read Audit", { exact: true }), null);
-  assert.ok(screen.getByText("Deletion queue", { exact: true }));
+  assert.ok(within(nav).getByText("Deletion queue", { exact: true }));
 });
 
 test("a pointer's click leaves no focus on a navigation item or a tab, and Enter keeps it", () => {
@@ -167,7 +168,7 @@ test("a pointer's click leaves no focus on a navigation item or a tab, and Enter
   );
   const nav = screen.getByRole("navigation", { name: "Settings sections" });
   const apps = within(nav).getByRole("link", { name: "Apps" });
-  const limits = within(nav).getByRole("button", { name: "Limits" });
+  const limits = within(nav).getByRole("link", { name: "Limits" });
   const skills = screen.getByRole("tab", { name: "Skills" });
   const sessions = screen.getByRole("link", { name: "Sessions" });
   const work = within(screen.getByRole("navigation", { name: "Chat or work" })).getByRole("link", {
@@ -224,7 +225,19 @@ test("a settings page is headed by its title alone, with no line of explanation 
   net = undefined;
 });
 
-test("someone who cannot change the workspace's settings or limits is told only that an admin can", () => {
+test("the workspace's own section is General, so the Workspace group holds no second Workspace", () => {
+  net = stubFetch({});
+  render(page(saved, "read", "workspace"));
+  assert.equal(screen.getByRole("heading", { level: 1 }).textContent, "General");
+  assert.equal(
+    within(screen.getByRole("navigation", { name: "Settings sections" })).queryByText(
+      "Workspace settings",
+    ),
+    null,
+  );
+});
+
+test("someone who cannot change General or Limits is told only that an admin can", () => {
   for (const section of ["workspace", "limits"] as const) {
     net = stubFetch({});
     render(page(saved, "read", section));

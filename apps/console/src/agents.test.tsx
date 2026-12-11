@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { defaultCopy } from "@humagen/components";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AgentDetail, BUILTIN_LOCKED, type Tab } from "./AgentDetail.tsx";
 import { Agents } from "./Agents.tsx";
@@ -111,16 +112,20 @@ test("a built-in agent opens read only, and says why", () => {
   const html = render(true);
   assert.ok(html.includes(BUILTIN_LOCKED), "the explanation is on the page");
   assert.doesNotMatch(html, /Save as Revision/);
-  // Every field of the prompt is disabled.
-  assert.match(html, /<textarea[^>]*disabled=""[^>]*>Writes a document\./);
+  // Every field of the prompt is disabled, and its description on Profile too.
   assert.match(html, /id="agent-prompt"[^>]*disabled=""|disabled=""[^>]*id="agent-prompt"/);
+  assert.match(render(true, true, "general"), /<textarea[^>]*disabled=""[^>]*>Writes a document\./);
 });
 
 test("the same agent, not built in, is editable by a writer", () => {
   const html = render(false);
   assert.match(html, /Save as Revision 3/);
   assert.doesNotMatch(html, /agent-locked/);
-  assert.doesNotMatch(html, /<textarea[^>]*disabled=""[^>]*>Writes a document\./);
+  assert.doesNotMatch(
+    render(false, true, "general"),
+    /<textarea[^>]*disabled=""[^>]*>Writes a document\./,
+  );
+  assert.match(render(false, true, "general"), /<textarea[^>]*>Writes a document\./);
 });
 
 test("someone who may not write sees no save, with or without the lock", () => {
@@ -129,11 +134,11 @@ test("someone who may not write sees no save, with or without the lock", () => {
 });
 
 const text = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-// The controls, by what they hold: the model on the Model tab, who sees it on the Access tab.
+// The controls, by what they hold: the model on the Model tab, who can use it on Sharing.
 const model = (html: string) =>
   /<button[^>]*aria-label="Model, primary: offline"[^>]*>/.exec(html)?.[0] ?? "";
 const access = (html: string) =>
-  /<button[^>]*aria-label="Access: [^"]*"[^>]*>/.exec(html)?.[0] ?? "";
+  /<button[^>]*aria-label="Who can use it: [^"]*"[^>]*>/.exec(html)?.[0] ?? "";
 
 test("A built-in's spec is locked, and it is the workspace's", () => {
   assert.match(model(render(true, true, "model")), /disabled=""/);
@@ -145,10 +150,10 @@ test("A built-in's spec is locked, and it is the workspace's", () => {
     "the spec's switches are locked",
   );
   // The platform's own agents are the workspace's, whatever home is stored.
-  assert.match(access(locked), /aria-label="Access: Workspace"[^>]*disabled=""/);
+  assert.match(access(locked), /aria-label="Who can use it: Workspace"[^>]*disabled=""/);
   assert.match(
     access(render(true, true, "access", "Field")),
-    /aria-label="Access: Workspace"[^>]*disabled=""/,
+    /aria-label="Who can use it: Workspace"[^>]*disabled=""/,
   );
   assert.doesNotMatch(model(render(false, true, "model")), /\sdisabled(?:=|\s|>)/);
   assert.doesNotMatch(access(render(false, true, "access")), /disabled=""/);
@@ -159,7 +164,7 @@ test("A built-in's spec is locked, and it is the workspace's", () => {
 
 test("Access: who sees the agent follows its home, and nothing says where it is enabled", () => {
   const shown = (home?: string) =>
-    /aria-label="Access: ([^"]*)"/.exec(render(false, true, "access", home))?.[1];
+    /aria-label="Who can use it: ([^"]*)"/.exec(render(false, true, "access", home))?.[1];
   assert.equal(shown(), "Workspace");
   assert.equal(shown("~"), "Workspace");
   assert.equal(shown("personal-ada"), "Private");
@@ -175,34 +180,40 @@ test("Access: the workspace default says so", () => {
   assert.doesNotMatch(text(render(false, true, "prompt")), /Baseline/);
 });
 
-test("Access: calls are picked from a list, and approving a call to another agent is not offered", () => {
-  const html = text(render(false, true, "access"));
-  assert.match(html, /Agents it may call/);
+test("Calls: the agents it hands work to are picked from a list, and approving a call to another agent is not offered", () => {
+  const html = text(render(false, true, "calls"));
+  assert.match(html, /Agents it hands work to/);
   assert.doesNotMatch(html, /Approve calls to/);
 });
 
 test("Revisions: restore is offered for an older revision, never for a built-in", () => {
-  assert.match(text(render(false, true, "revisions")), /Restore as Revision 3/);
+  // Restore is in the older revision's ⋯ menu.
+  const more = /aria-label="More for revision 1"/;
+  assert.match(render(false, true, "revisions"), more);
   assert.match(text(render(true, true, "revisions")), /Revision 1/);
-  assert.doesNotMatch(text(render(true, true, "revisions")), /Restore as Revision/);
-  assert.doesNotMatch(text(render(false, false, "revisions")), /Restore as Revision/);
+  assert.doesNotMatch(render(true, true, "revisions"), more);
+  assert.doesNotMatch(render(false, false, "revisions"), more);
+  // The current revision has nothing to restore.
+  assert.doesNotMatch(render(false, true, "revisions"), /aria-label="More for revision 2"/);
 });
 
 test("Memory: a writer keeps a built-in's memory, as the server allows; a reader cannot", () => {
   for (const builtin of [true, false]) {
     const html = render(builtin, true, "memory");
-    const words = text(html);
-    assert.match(words, /Remember/, `builtin ${builtin}`);
-    assert.match(words, /Forget/, `builtin ${builtin}`);
-    assert.match(words, /Discard All/, `builtin ${builtin}`);
-    assert.doesNotMatch(
-      /<input type="checkbox" class="mt-1"[^>]*>/.exec(html)?.[0] ?? "",
-      /disabled/,
+    // Each note is edited where it stands, a line adds one, and a proposal is kept or discarded.
+    assert.match(
+      html,
+      /aria-label="Note"[^>]*value="Releases go out on Tuesdays\."/,
+      `builtin ${builtin}`,
     );
+    assert.match(html, /aria-label="Forget: Releases go out on Tuesdays\."/, `builtin ${builtin}`);
+    assert.match(html, /aria-label="Add a note"/, `builtin ${builtin}`);
+    assert.match(html, /aria-label="Keep: Ada prefers short plans\."/, `builtin ${builtin}`);
+    assert.match(html, /aria-label="Discard: Ada prefers short plans\."/, `builtin ${builtin}`);
   }
   const reader = render(false, false, "memory");
-  assert.doesNotMatch(text(reader), /Remember|Forget|Discard All/);
-  assert.match(/<input type="checkbox" class="mt-1"[^>]*>/.exec(reader)?.[0] ?? "", /disabled=""/);
+  assert.match(text(reader), /Releases go out on Tuesdays\./);
+  assert.doesNotMatch(reader, /aria-label="(Note"|Forget: |Add a |Keep: |Discard: )/);
 });
 
 test("a call policy reads as a sentence about who may call and who approves", () => {
@@ -236,7 +247,7 @@ test("a call policy reads as a sentence about who may call and who approves", ()
   );
 });
 
-test("the directory folds the last day into one cell: its runs, the share that succeeded and spend, else No runs", () => {
+test("each agent's card shows its last day as figures: its runs, the share that succeeded and spend, else a dash", () => {
   const group: Group = {
     name: writer.spec.name,
     runs: 4,
@@ -273,25 +284,40 @@ test("the directory folds the last day into one cell: its runs, the share that s
     );
   const empty = directory(new Map());
   const active = directory(new Map([[writer.spec.name, group]]));
-  const cells = (html: string) => {
-    const body = /<tbody[^>]*>([\s\S]*?)<\/tbody>/.exec(html)?.[1] ?? "";
-    return [...body.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => text(m[1]!).trim());
-  };
-  for (const html of [empty, active]) {
-    const headings = [...html.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((m) =>
-      text(m[1]!).trim(),
+  // The figures on a card, by their label.
+  const figures = (html: string) =>
+    [...html.matchAll(/<dt[^>]*>([^<]*)<\/dt><dd[^>]*>([\s\S]*?)<\/dd>/g)].map(
+      (m) => [m[1], text(m[2]!).trim()] as const,
     );
-    // Health and Manager come with the operational reads; the last day is one cell, never five.
-    assert.deepEqual(headings, ["Agent", "Last 24h"]);
-    assert.equal(cells(html).length, headings.length, "every row aligns with the same columns");
-    // The shown name, not the handle, and no description, tooltip or dashes.
-    assert.equal(cells(html)[0], "Humagen Writer");
-    assert.doesNotMatch(html, /Built in|Writes a document|title="|–/);
-    assert.doesNotMatch(html, /Lives in|Members of|Private|No runs in the last/);
+  const label = defaultCopy.agentOperations;
+  const none = defaultCopy.agentStats.none;
+  for (const html of [empty, active]) {
+    // Every card has the same figures in the same order, so cards read alike side by side.
+    assert.deepEqual(
+      figures(html).map(([name]) => name),
+      [label.working, label.waiting, label.runs, label.success, label.median, label.spend],
+    );
+    // The shown name, not the handle, and no tape or stroke.
+    assert.match(html, />Humagen Writer<\/a>/);
+    assert.doesNotMatch(html, />humagen-writer</);
+    assert.doesNotMatch(html, /Lives in|Members of|Private/);
     assert.doesNotMatch(html, /humagen-tape|humagen-stroke/);
   }
-  assert.equal(cells(empty)[1], "No runs");
-  assert.equal(cells(active)[1], "4 runs 75% succeeded $0.12");
+  assert.deepEqual(
+    new Map(figures(empty)),
+    new Map([
+      [label.working, "0"],
+      [label.waiting, "0"],
+      [label.runs, "0"],
+      [label.success, none],
+      [label.median, none],
+      [label.spend, none],
+    ]),
+  );
+  const day = new Map(figures(active));
+  assert.equal(day.get(label.runs), "4");
+  assert.equal(day.get(label.success), "75%");
+  assert.equal(day.get(label.spend), "$0.12");
 });
 
 test("the directory tags an agent with who sees it: Private, or the members of its project", () => {
@@ -308,8 +334,9 @@ test("the directory tags an agent with who sees it: Private, or the members of i
       onNew={noop}
     />,
   );
+  // Each card opens its agent's home.
   const row = (name: string) =>
-    text(html.split("<tr").find((r) => r.includes(`href="/agents/${name}/prompt"`)) ?? "");
+    text(html.split("<li").find((r) => r.includes(`href="/agents/${name}"`)) ?? "");
   assert.match(row("shared"), /Members of Field/);
   assert.match(row("mine"), /Private/);
   assert.doesNotMatch(row("everyone"), /Members of|Private|Workspace/);

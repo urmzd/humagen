@@ -20,6 +20,7 @@ import {
   showsInline,
   useStorage,
 } from "./storage.ts";
+import { UsageMeter } from "./UsageMeter.tsx";
 import {
   AgentMark,
   agentOptions,
@@ -34,7 +35,6 @@ import {
   SearchField,
   SkeletonRows,
   textLink,
-  UsageMeter,
 } from "./ui.tsx";
 
 const words = defaultCopy.artifactsPage;

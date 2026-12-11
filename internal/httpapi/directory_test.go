@@ -185,6 +185,28 @@ func TestTheDirectoryListsAPersonsProjectsTheReaderMaySee(t *testing.T) {
 	}
 }
 
+// A personal project is never one of a person's projects in the directory:
+// everyone has one, so it says nothing about them, even to its owner or to
+// projects:govern.
+func TestTheDirectoryLeavesOutAPersonalProject(t *testing.T) {
+	f := newFixture(t)
+	ada := auth.Principal{Kind: auth.User, Tenant: "acme", Subject: "okta|00u-ada", Name: "Ada", Roles: []auth.Role{auth.Viewer}}
+	f.p.SeePerson(ada)
+	if _, err := f.p.PersonalProject(ada); err != nil {
+		t.Fatal(err)
+	}
+	w := projects.Writer{By: "root", Govern: true}
+	in := platform.ProjectInput{Name: "Field", Members: []projects.Entry{{Who: projects.Everyone, Role: projects.Viewer}, {Who: ada.Subject, Role: projects.Member}}}
+	if _, err := f.p.CreateProject(t.Context(), "acme", w, in); err != nil {
+		t.Fatal(err)
+	}
+	out := want(t, f, f.machine(t, "acme", "humagen:people:read", "humagen:projects:read", "humagen:projects:govern"), "GET", "/api/people", "", http.StatusOK)
+	got := out["people"].([]any)[0].(map[string]any)["projects"].([]any)
+	if len(got) != 1 || got[0].(map[string]any)["name"] != "Field" {
+		t.Fatalf("Ada's projects are %v, want Field alone", got)
+	}
+}
+
 // A person in the directory lists at most MaxPersonProjects projects, and
 // counts the rest the reader may see.
 func TestADirectoryPersonsProjectsAreBounded(t *testing.T) {

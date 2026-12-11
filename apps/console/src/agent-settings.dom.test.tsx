@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AgentGeneral, AgentSettingsNav, groupOf, SETTINGS_GROUPS } from "./AgentSettings.tsx";
+import {
+  AgentGeneral,
+  AgentSettingsNav,
+  groupOf,
+  SETTINGS_GROUPS,
+  sectionOf,
+} from "./AgentSettings.tsx";
 import { configureAgentHues, setAgentLooks } from "./agentHues.ts";
 import type { AgentControl, Revision } from "./api.ts";
 import { stubFetch } from "./dom.ts";
@@ -34,56 +40,65 @@ test("every section is in exactly one group, and each keeps its own address", ()
   assert.equal(new Set(all).size, all.length);
   assert.deepEqual(
     SETTINGS_GROUPS.map((g) => g.id),
-    ["general", "access", "tools", "behavior"],
+    ["overview", "identity", "behavior", "capabilities", "access", "quality"],
   );
+  // Appearance is part of Profile, and Starters are a Behavior section (owner, 2026-12-10).
+  assert.deepEqual(SETTINGS_GROUPS.find((g) => g.id === "identity")?.tabs, ["general"]);
+  assert.deepEqual(SETTINGS_GROUPS.find((g) => g.id === "behavior")?.tabs, [
+    "prompt",
+    "starters",
+    "model",
+    "memory",
+  ]);
+  assert.equal(sectionOf("look"), "general");
+  assert.equal(groupOf("look"), "identity");
+  assert.equal(groupOf("starters"), "behavior");
   assert.equal(groupOf("slack"), "access");
+  assert.equal(groupOf("review"), "access");
+  // Integrations sits under Access, so no group stands headless with only a gap above it.
+  assert.deepEqual(SETTINGS_GROUPS.find((g) => g.id === "access")?.tabs, [
+    "access",
+    "calls",
+    "queue",
+    "integrations",
+  ]);
   assert.equal(groupOf("memory"), "behavior");
-  assert.equal(groupOf("review"), "behavior");
   const picked: string[] = [];
   render(
     <AgentSettingsNav
       name="barbara"
-      tab="general"
+      tab="look"
       onTab={(t) => picked.push(t)}
       has={(t) => t !== "memory"}
       counts={{ queue: 2 }}
     />,
   );
   const nav = screen.getByRole("navigation", { name: "Agent settings" });
-  assert.ok(nav.textContent?.includes("Access"));
   assert.ok(nav.textContent?.includes("Behavior"));
   assert.ok(!nav.textContent?.includes("Memory"));
-  const slack = screen.getByRole("link", { name: "Slack" }) as HTMLAnchorElement;
-  assert.equal(slack.getAttribute("href"), "/agents/barbara/slack");
-  assert.equal(screen.getByRole("link", { name: "General" }).getAttribute("aria-current"), "page");
-  fireEvent.click(slack);
+  assert.ok(!nav.textContent?.includes("Appearance"));
+  // The old Appearance address opens Profile, and the list says so.
+  assert.equal(screen.getByRole("link", { name: "Profile" }).getAttribute("aria-current"), "page");
+  const starters = screen.getByRole("link", { name: "Starters" }) as HTMLAnchorElement;
+  assert.equal(starters.getAttribute("href"), "/agents/barbara/starters");
+  fireEvent.click(starters);
   // On a phone the sections are one picker.
-  fireEvent.change(screen.getByRole("combobox", { name: "Section" }), {
-    target: { value: "prompt" },
-  });
-  assert.deepEqual(picked, ["slack", "prompt"]);
+  const picker = screen.getByRole("combobox", { name: "Section" }) as HTMLSelectElement;
+  assert.equal(picker.value, "general");
+  fireEvent.change(picker, { target: { value: "prompt" } });
+  assert.deepEqual(picked, ["starters", "prompt"]);
 });
 
-test("General shows the agent, what it completed, its Slack app and its instructions", () => {
+test("Profile shows the agent's name and handle, then what else says who it is", () => {
   setAgentLooks({ barbara: { display_name: "Barbara" } });
-  const opened: string[] = [];
   render(
-    <AgentGeneral
-      revision={barbara}
-      canWrite
-      onTab={(t) => opened.push(t)}
-      onRetired={() => {}}
-      seed={{ completed: 12, control, slack: null }}
-    />,
+    <AgentGeneral revision={barbara} canWrite onRetired={() => {}} seed={{ control }}>
+      <p>How it looks</p>
+    </AgentGeneral>,
   );
   assert.equal(screen.getByTestId("general-name").textContent, "Barbara");
-  const outcome = screen.getByTestId("general-outcome") as HTMLAnchorElement;
-  assert.equal(outcome.textContent, "12 runs completed this week");
-  assert.match(String(outcome.getAttribute("href")), /agent=barbara/);
-  assert.ok(screen.getByText("Answers through the workspace's Slack app"));
-  fireEvent.click(screen.getByRole("button", { name: "Set Up" }));
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  assert.deepEqual(opened, ["slack", "prompt"]);
+  assert.ok(screen.getByText("@barbara"));
+  assert.ok(screen.getByText("How it looks"));
 });
 
 test("the name is renamed in place, and a taken one is said plainly", async () => {
@@ -102,12 +117,10 @@ test("the name is renamed in place, and a taken one is said plainly", async () =
     <AgentGeneral
       revision={barbara}
       canWrite
-      onTab={() => {}}
       onRetired={() => {}}
       seed={{ completed: 0, control, slack: null }}
     />,
   );
-  assert.ok(screen.getByText("No runs completed this week"));
   fireEvent.click(screen.getByRole("button", { name: "Rename" }));
   const box = screen.getByRole("textbox", { name: "Display name" });
   fireEvent.change(box, { target: { value: "Lead" } });
@@ -137,12 +150,10 @@ test("Pause stops it and Resume undoes it; Retire asks first and then retires it
     <AgentGeneral
       revision={barbara}
       canWrite
-      onTab={() => {}}
       onRetired={() => retired++}
       seed={{ completed: 0, control, slack: "slack-barbara" }}
     />,
   );
-  assert.ok(screen.getByText("Answers as slack-barbara"));
   assert.ok(screen.getByText(/Stop Barbara from answering/));
   fireEvent.click(screen.getByRole("button", { name: "Pause" }));
   assert.ok(await screen.findByRole("button", { name: "Resume" }));
@@ -166,7 +177,6 @@ test("the platform's own agent can be paused but never retired, and a reader cha
       revision={barbara}
       canWrite
       builtin
-      onTab={() => {}}
       onRetired={() => {}}
       seed={{ completed: 0, control, slack: null }}
     />,
@@ -180,7 +190,6 @@ test("the platform's own agent can be paused but never retired, and a reader cha
     <AgentGeneral
       revision={barbara}
       canWrite={false}
-      onTab={() => {}}
       onRetired={() => {}}
       seed={{ completed: 0, control, slack: null }}
     />,
@@ -195,7 +204,6 @@ test("Retire's confirmation takes keyboard focus, and Keep It gives it back", ()
     <AgentGeneral
       revision={barbara}
       canWrite
-      onTab={() => {}}
       onRetired={() => {}}
       seed={{ completed: 0, control, slack: null }}
     />,
@@ -219,7 +227,7 @@ test("a failed read of whether it is paused says so, and Retry reads it again", 
     "GET /api/agents/barbara/slack-app": () => ({ agent: "barbara" }),
     "GET /api/analytics": () => ({ by_agent: [] }),
   });
-  render(<AgentGeneral revision={barbara} canWrite onTab={() => {}} onRetired={() => {}} />);
+  render(<AgentGeneral revision={barbara} canWrite onRetired={() => {}} />);
   const said = await screen.findByRole("alert");
   assert.match(
     said.textContent ?? "",

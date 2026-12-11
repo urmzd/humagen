@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { AlertsPage } from "./AlertsPage.tsx";
 import { AutomationPage } from "./Automations.tsx";
 import { type AgentJob, keepCrew } from "./agentJobs.ts";
@@ -16,8 +17,8 @@ import type { Alert } from "./sessionCenter.ts";
 
 /*
  * RFC 0019 slice 5 in the console, the project week: the project's Scheduled
- * sheet offers Weekly Update first, Automations with none yet offers Start a
- * Weekly Brief, each a whole schedule in the server's words that is made only
+ * sheet offers Weekly Update first, Automations' Examples offer the Weekly
+ * Brief as a card, each a whole schedule in the server's words that is made only
  * on Create Schedule; the form shows the zone and the runs a day; and a weekly
  * update suggestion's button opens the Scheduled sheet.
  */
@@ -87,33 +88,44 @@ function automations(permissions: string[], presets: SchedulePreset[], schedules
     "GET /api/clients": clients,
     "POST /api/schedules": (body) => ({ ...(body as object), paused: false, next: [], recent: [] }),
   });
-  render(
-    <AutomationPage
-      agents={agents}
-      projects={[]}
-      can={(p) => permissions.includes(p)}
-      tick={0}
-      zone="America/Vancouver"
-      onSchedule={() => {}}
-      onOpenRun={() => {}}
-      onOpenAgent={() => {}}
-    />,
-  );
+  // App keeps the open tab in the address; here it is kept in state.
+  function Shell() {
+    const [view, setView] = useState<"examples" | undefined>();
+    return (
+      <AutomationPage
+        view={view}
+        onView={setView}
+        agents={agents}
+        projects={[]}
+        can={(p) => permissions.includes(p)}
+        tick={0}
+        zone="America/Vancouver"
+        onSchedule={() => {}}
+        onOpenRun={() => {}}
+        onOpenAgent={() => {}}
+      />
+    );
+  }
+  render(<Shell />);
 }
 
-test("Automations with none yet offers Start a Weekly Brief, which fills the form and makes nothing until Create Schedule", async () => {
+test("Automations with none yet offers Browse Examples; the brief's card fills the form and makes nothing until Create Schedule", async () => {
   automations(["schedules:read", "schedules:write"], [brief], []);
-  const start = await screen.findByRole("button", { name: "Start a Weekly Brief" });
+  const browse = await screen.findByRole("link", { name: "Browse Examples" });
   // A title and one action: no line of explanation beside them.
-  const empty = start.closest("div") as HTMLElement;
+  const empty = browse.closest("div") as HTMLElement;
   assert.equal(within(empty).getByText("No automations yet").tagName, "P");
   assert.deepEqual(
-    within(empty)
-      .getAllByRole("button")
-      .map((b) => b.textContent),
-    ["Start a Weekly Brief"],
+    [...empty.querySelectorAll("a, button")].map((b) => b.textContent),
+    ["Browse Examples"],
   );
-  fireEvent.click(start);
+  fireEvent.click(browse);
+  // The whole card is the control: no Use This.
+  const card = within(await screen.findByRole("list", { name: "Examples" })).getByRole("button", {
+    name: "Weekly brief",
+  });
+  assert.equal(screen.queryByRole("button", { name: "Use This" }), null);
+  fireEvent.click(card);
 
   assert.equal(value("Name"), brief.schedule.name);
   assert.equal(value(/^When/), "41 8 * * 1");
@@ -124,8 +136,8 @@ test("Automations with none yet offers Start a Weekly Brief, which fills the for
   assert.ok(screen.getByRole("button", { name: "Agent: humagen" }));
   const mine = await screen.findByRole("button", { name: "My Updates" });
   assert.equal(mine.getAttribute("aria-pressed"), "true");
-  // The empty state gives way to the form, and nothing is made yet.
-  assert.equal(screen.queryByRole("button", { name: "Start a Weekly Brief" }), null);
+  // The cards give way to the form, and nothing is made yet.
+  assert.equal(screen.queryByRole("list", { name: "Examples" }), null);
   assert.deepEqual(posted(), []);
 
   fireEvent.click(screen.getByRole("button", { name: "Create Schedule" }));
@@ -134,19 +146,28 @@ test("Automations with none yet offers Start a Weekly Brief, which fills the for
     ...brief.schedule,
     timezone: "America/Vancouver",
   });
+  // The new automation is on the list, so that is the tab open.
+  await waitFor(() =>
+    assert.equal(
+      screen.getByRole("tab", { name: "Automations" }).getAttribute("aria-selected"),
+      "true",
+    ),
+  );
 });
 
 test("Automations with none yet is its title alone for a reader, or once the brief is made", async () => {
   automations(["schedules:read"], [brief], []);
   assert.ok(await screen.findByText("No automations yet"));
-  assert.equal(screen.queryByRole("button", { name: "Start a Weekly Brief" }), null);
+  assert.equal(screen.queryByRole("link", { name: "Browse Examples" }), null);
+  assert.equal(screen.queryByRole("tablist"), null);
   cleanup();
   net?.restore();
 
   automations(["schedules:read", "schedules:write"], [], []);
   assert.ok(await screen.findByText("No automations yet"));
-  assert.equal(screen.queryByRole("button", { name: "Start a Weekly Brief" }), null);
-  assert.ok(screen.getByRole("button", { name: "New Automation" }));
+  assert.equal(screen.queryByRole("link", { name: "Browse Examples" }), null);
+  const toolbar = document.querySelector<HTMLElement>('[data-layer="sticky"]') as HTMLElement;
+  assert.ok(within(toolbar).getByRole("button", { name: "New Automation" }));
 });
 
 test("the schedule form shows the zone, the saved one first, and the runs a day under When; its quick picks start on weekdays at 9:00 and end on every minute", async () => {
