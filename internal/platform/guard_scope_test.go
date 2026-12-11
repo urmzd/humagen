@@ -322,6 +322,103 @@ func TestAMentionOnAPullWhoseSessionPredatesItsHomeReachesTheGuard(t *testing.T)
 	}
 }
 
+// seedPull815 gives the fake GitHub acme/site#815.
+func seedPull815(t *testing.T, f *fakes) {
+	t.Helper()
+	pr := github.Context{}
+	pr.Subject.Number, pr.Subject.Title, pr.Subject.State = 815, "Show agents inside background tasks", "open"
+	pr.Subject.Head.SHA = strings.Repeat("ab", 20)
+	pr.Subject.User.Login, pr.Subject.User.ID = "octocat", 583231
+	if err := f.githubFor("token-gh").SeedContext(github.Ref{Owner: "acme", Repo: "site", Number: 815}, pr); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// carries reports whether a guard decision under project holds text.
+func carries(decisions []guardtest.Decision, project, text string) bool {
+	for _, d := range decisions {
+		if d.Scope.Project == project && strings.Contains(d.Document, text) {
+			return true
+		}
+	}
+	return false
+}
+
+// What an agent was told on a pull request under one project never reaches
+// a request under another. An agent that is not the session's owner keeps
+// a conversation of its own, which in a session labelled for a project is
+// labelled for it too; the place's conversation it kept under docs stays
+// there.
+func TestAnotherAgentsHistoryStaysInItsProject(t *testing.T) {
+	f := &fakes{}
+	p, m := guardedStage(t, f)
+	if _, err := p.InstallPackage(t.Context(), installer, "humagen/core"); err != nil {
+		t.Fatal(err)
+	}
+	homed := func(project, agent string) platform.ClientInput {
+		return homedClient(func(c *clients.Client) {
+			c.Home, c.DefaultAgent = &clients.Home{Project: project}, agent
+			c.Agents = []string{platform.BuiltinEntry, platform.BuiltinAnalyst}
+		})
+	}
+	create(t, p, tenant, homed("docs", platform.BuiltinAnalyst))
+	seedPull815(t, f)
+	mention := func(delivery, text string) runs.Run {
+		t.Helper()
+		return await(t, p, runtime.RunID(tenant, githubMention(t, p, delivery, 815, "octocat", text)), runs.Completed)
+	}
+	owner := mention("m1", "@humagen review please")
+	replaceGitHubClient(t, p, homed("docs", platform.BuiltinEntry))
+	other := mention("m2", "@humagen remember DOCSERAMARKER")
+	_, decisions, _ := m.Snapshot()
+	if owner.Agent == other.Agent || other.Thread != owner.Thread || !carries(decisions, "docs", "DOCSERAMARKER") {
+		t.Fatalf("no other agent answered in the docs session: %s then %s", owner.Agent, other.Agent)
+	}
+	n := len(decisions)
+	replaceGitHubClient(t, p, homed("site", platform.BuiltinEntry))
+	later := mention("m3", "@humagen what did I ask you to remember?")
+	_, decisions, _ = m.Snapshot()
+	if later.Agent != other.Agent || len(decisions) == n || !carries(decisions[n:], "site", "what did I ask you to remember?") {
+		t.Fatalf("the later mention in site: %s %s, %d new guard decisions", later.Agent, later.Project, len(decisions)-n)
+	}
+	if carries(decisions[n:], "site", "DOCSERAMARKER") {
+		t.Fatal("a request under site carries what the agent was told under docs")
+	}
+}
+
+// A run that cannot be filed in its place's session in its own project (its
+// home channel is archived) is a fresh conversation of its own: what the
+// place's earlier session holds under another project never reaches it.
+func TestARunThatCannotBeFiledStartsAFreshConversation(t *testing.T) {
+	f := &fakes{}
+	p, m := guardedStage(t, f)
+	homed := func(project, channel string) platform.ClientInput {
+		return homedClient(func(c *clients.Client) { c.Home = &clients.Home{Project: project, Channel: channel} })
+	}
+	create(t, p, tenant, homed("docs", ""))
+	seedPull815(t, f)
+	await(t, p, runtime.RunID(tenant, githubMention(t, p, "m1", 815, "octocat", "@humagen remember DOCSERAMARKER")), runs.Completed)
+	if _, decisions, _ := m.Snapshot(); !carries(decisions, "docs", "DOCSERAMARKER") {
+		t.Fatal("the docs session was not told the marker")
+	}
+	if _, err := p.CreateChannel(t.Context(), tenant, "site", projects.Writer{By: "ada"}, platform.ChannelInput{Name: "ops"}); err != nil {
+		t.Fatal(err)
+	}
+	replaceGitHubClient(t, p, homed("site", "ops"))
+	if _, err := p.ArchiveChannel(tenant, "site", "ops", projects.Writer{By: "ada"}); err != nil {
+		t.Fatal(err)
+	}
+	_, before, _ := m.Snapshot()
+	run := await(t, p, runtime.RunID(tenant, githubMention(t, p, "m2", 815, "octocat", "@humagen what did I ask you to remember?")), runs.Completed)
+	_, after, _ := m.Snapshot()
+	if run.Thread != run.ID || run.Project != "site" || !carries(after[len(before):], "site", "what did I ask you to remember?") {
+		t.Fatalf("the unfiled run: thread %s, project %q, %d new guard decisions", run.Thread, run.Project, len(after)-len(before))
+	}
+	if carries(after[len(before):], "site", "DOCSERAMARKER") {
+		t.Fatal("an unfiled run under site carries the docs session's history")
+	}
+}
+
 // Who asked is who the asker check admitted, not who sent the event: a
 // maintainer who marks an asker's pull request ready for review starts a run
 // the asker asked for, and it keeps its scope while the asker may ask. What

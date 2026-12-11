@@ -21,6 +21,7 @@ import (
 	"github.com/urmzd/humagen/internal/guardtest"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/webhooktest"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -245,9 +246,18 @@ func TestTheGitHubHomeIsNotDeletedWhileTheEnvironmentFilesThere(t *testing.T) {
 		return p
 	}
 	p := start()
-	err := p.DeleteProject(t.Context(), guardTenant, DefaultGitHubHome, projects.Writer{By: "ada", Govern: true})
-	if !errors.Is(err, projects.ErrInUse) || !strings.Contains(err.Error(), "the connection "+defaultGitHubClient) {
-		t.Fatalf("deleting the environment client's home = %v", err)
+	// Someone who may read connections is told which one, and that its home
+	// is the environment's to change.
+	admin := auth.Principal{Tenant: guardTenant, Subject: "ada", Kind: auth.User, Roles: []auth.Role{auth.Admin}}
+	err := p.DeleteProjectAs(t.Context(), admin, DefaultGitHubHome)
+	if !errors.Is(err, projects.ErrInUse) || !strings.Contains(err.Error(), "the connection "+defaultGitHubClient+", which files its conversations there (set HUMAGEN_GITHUB_HOME to another project and restart the server)") {
+		t.Fatalf("deleting the environment client's home as an admin = %v", err)
+	}
+	// Someone who may not read connections is told only that one is there.
+	owner := auth.Principal{Tenant: guardTenant, Subject: "ana", Kind: auth.User, Scopes: []auth.Permission{auth.ProjectsRead, auth.ProjectsWrite}}
+	err = p.DeleteProjectAs(t.Context(), owner, DefaultGitHubHome)
+	if !errors.Is(err, projects.ErrInUse) || !strings.Contains(err.Error(), "a connection, which files its conversations there") || strings.Contains(err.Error(), defaultGitHubClient) {
+		t.Fatalf("deleting the environment client's home without clients:read = %v", err)
 	}
 	if !p.HasProject(guardTenant, DefaultGitHubHome) {
 		t.Fatal("the refused delete removed the project")

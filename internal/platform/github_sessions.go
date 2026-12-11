@@ -85,6 +85,7 @@ func githubTitle(tag event.Envelope, sf threads.Surface) string {
 // A thread named in the tag is never believed: the platform names it here.
 func (p *Platform) fileInGitHubSession(ctx context.Context, tag event.Envelope, project, client string) event.Envelope {
 	wire.DeleteMeta(&tag, runs.MetaThread)
+	wire.DeleteMeta(&tag, metaGitHubFresh)
 	place, sf, ok := githubPlace(tag, client)
 	if !ok {
 		return tag
@@ -103,7 +104,11 @@ func (p *Platform) fileInGitHubSession(ctx context.Context, tag event.Envelope, 
 		th, err = p.githubSessionIn(ctx, tag, project, place, sf, th, person)
 	}
 	if err != nil {
-		p.log.Warn("platform: a GitHub run stays its own conversation", "place", place, "client", client, "error", err)
+		// What the place's conversation holds may be another project's
+		// or another client's, so the run starts a fresh one of its own
+		// (githubFreshSession) rather than continue it.
+		p.log.Warn("platform: a GitHub run is a fresh conversation of its own", "place", place, "client", client, "error", err)
+		wire.SetMeta(&tag, metaGitHubFresh, place)
 		return tag
 	}
 	if person != "" && !sessionOf(th, person) {
@@ -150,9 +155,70 @@ func (p *Platform) githubSessionIn(ctx context.Context, tag event.Envelope, proj
 // session in a project other than its first session's.
 func githubHomeLabel(project string) string {
 	if project == projects.Root {
-		return "home:" + projects.RootAddress
+		return githubHomePrefix + projects.RootAddress
 	}
-	return "home:" + project
+	return githubHomePrefix + project
+}
+
+const githubHomePrefix = "home:"
+
+// metaGitHubFresh marks a GitHub run that could not be filed in its place's
+// session: the place, whose conversation it continues only when that holds
+// nothing of another project (githubFreshSession). Only
+// fileInGitHubSession writes it.
+const metaGitHubFresh = "_humagen.github_fresh"
+
+// githubOwnSession is the conversation of its own an agent keeps in a GitHub
+// session labelled for a project (githubHomeLabel), when the session's
+// transcript is another agent's or was handed off. It is labelled for the
+// same project, so it remembers that project's work alone; the place's own
+// conversation may hold another project's. Any other session's agents keep
+// the place's conversation, as before: false.
+func (p *Platform) githubOwnSession(ctx context.Context, tag event.Envelope, th threads.Thread, agent string) (session.Record, bool, error) {
+	if th.Session == nil || !strings.HasPrefix(th.Session.Label, githubHomePrefix) || !strings.HasPrefix(th.Session.Parent, "github://") {
+		return session.Record{}, false, nil
+	}
+	rec, err := p.Sessions.Open(ctx, tag.Tenant, session.Open{Parent: th.Session.Parent, Agent: agent, Label: th.Session.Label + "/own", Channel: tag.Channel})
+	return rec, err == nil, err
+}
+
+// githubFreshSession is a new conversation, with no history, for a GitHub
+// run fileInGitHubSession could not file (metaGitHubFresh) when the place's
+// conversation the run would otherwise continue holds a run of a project
+// other than project, or cannot be read. false is a run that keeps the
+// place's conversation, as an unfiled run always did: one with nothing yet,
+// or only project's.
+func (p *Platform) githubFreshSession(ctx context.Context, tag event.Envelope, agent, project string) (session.Record, bool, error) {
+	place := wire.Meta(tag)[metaGitHubFresh]
+	if place == "" || wire.Origin(tag) != runs.OriginGitHub {
+		return session.Record{}, false, nil
+	}
+	if !p.placeHoldsOnly(ctx, tag.Tenant, session.Key{Tenant: tag.Tenant, Parent: place, Agent: agent}.ID(), project) {
+		rec, err := p.Sessions.Open(ctx, tag.Tenant, session.Open{Parent: place, Agent: agent, Fresh: true, Channel: tag.Channel})
+		return rec, err == nil, err
+	}
+	return session.Record{}, false, nil
+}
+
+// placeHoldsOnly reports whether every run bound to a conversation is filed
+// in project: true for one nobody opened yet, false for one that cannot be
+// read whole.
+func (p *Platform) placeHoldsOnly(ctx context.Context, tenant, id, project string) bool {
+	if _, err := p.Sessions.Get(ctx, tenant, id); errors.Is(err, session.ErrNotFound) {
+		return true
+	} else if err != nil {
+		return false
+	}
+	bound, err := p.Sessions.Runs(ctx, tenant, id, session.MaxPage)
+	if err != nil || len(bound) >= session.MaxPage {
+		return false
+	}
+	for _, id := range bound {
+		if r, err := p.Runs.Get(tenant, id); err != nil || r.Project != project {
+			return false
+		}
+	}
+	return true
 }
 
 // openGitHubSession opens the session of an issue or pull request for its
@@ -194,7 +260,7 @@ func (p *Platform) openGitHubSession(ctx context.Context, tag event.Envelope, pr
 		return got, err
 	}
 	if label != "" {
-		if got, err := p.Threads.Get(tag.Tenant, rec.ID); err == nil && got.Project == project {
+		if got, err := p.Threads.Get(tag.Tenant, rec.ID); err == nil && got.Project == project && got.Surface != nil && *got.Surface == sf {
 			return got, nil
 		}
 	}

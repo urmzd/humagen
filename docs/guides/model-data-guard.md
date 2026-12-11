@@ -121,6 +121,8 @@ A client homed at the workspace root sends no GitHub model request.
 The project a client is homed in cannot be deleted. Change the client's home first.
 
 An issue or pull request keeps one session in each project. A session opened before its client had a home stays in the workspace root with what it holds. The next mention there opens a new session in the client's home, and later mentions continue that session.
+Each agent's own conversation on the issue or pull request is kept per project too, so what an agent was told under one project never reaches a request under another.
+A run that cannot be filed in its session (for example, because the home channel is archived) starts a fresh conversation with no earlier history.
 
 Session titles use the session's project, while the person who started the session is active.
 

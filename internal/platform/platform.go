@@ -1137,8 +1137,15 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 			// message mentions, or the entry agent for several), or any agent
 			// once the session was handed off: the session's transcript stays
 			// its first agent's, and this run keeps one of its own, sent the
-			// conversation in its place.
-			acc, err = p.rt.AcceptOwn(ctx, tag, agent)
+			// conversation in its place. In a GitHub session labelled for a
+			// project, that one is labelled for the project too.
+			if own, labelled, ownErr := p.githubOwnSession(ctx, tag, th, agent); ownErr != nil {
+				err = ownErr
+			} else if labelled {
+				acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, own)
+			} else {
+				acc, err = p.rt.AcceptOwn(ctx, tag, agent)
+			}
 		} else {
 			meta := wire.Meta(tag)
 			meta[wire.MetaSession] = rec.ID
@@ -1146,6 +1153,10 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 			acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, rec)
 			transcript = th.ID
 		}
+	} else if fresh, ok, freshErr := p.githubFreshSession(ctx, tag, agent, project); freshErr != nil {
+		err = freshErr
+	} else if ok {
+		acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, fresh)
 	} else {
 		acc, err = p.rt.AcceptOwn(ctx, tag, agent)
 	}
