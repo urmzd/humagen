@@ -145,6 +145,16 @@ func (s *Server) getAgentMemorySettings(w http.ResponseWriter, r *http.Request, 
 // putAgentMemorySettings turns an agent's memory on or off. Off, its notes
 // are kept but not sent to its turns, and nothing is proposed for it.
 func (s *Server) putAgentMemorySettings(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	// The agent first: one the caller may not see and one that does not
+	// exist answer alike, whatever the body says.
+	owner, found := s.agentToChange(w, r, who)
+	if !found {
+		return
+	}
+	if r.URL.Query().Get("project") != "" {
+		fail(w, http.StatusBadRequest, "an agent's memory is turned on or off across every project")
+		return
+	}
 	var body struct {
 		On *bool `json:"on"`
 	}
@@ -153,14 +163,6 @@ func (s *Server) putAgentMemorySettings(w http.ResponseWriter, r *http.Request, 
 	}
 	if body.On == nil {
 		fail(w, http.StatusBadRequest, "say whether memory is on")
-		return
-	}
-	if r.URL.Query().Get("project") != "" {
-		fail(w, http.StatusBadRequest, "an agent's memory is turned on or off across every project")
-		return
-	}
-	owner, found := s.agentToChange(w, r, who)
-	if !found {
 		return
 	}
 	before := map[string]string{}
