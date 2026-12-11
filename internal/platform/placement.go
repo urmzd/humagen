@@ -71,6 +71,10 @@ func shownRun(run runs.Run, th threads.Thread, err error) runs.Run {
 		// passage even after its journal event expired. A placement move does
 		// not grant those original capabilities to the new audience.
 		run.Citations = nil
+		if run.Report != nil {
+			report := *run.Report
+			run.Report = &report
+		}
 		if run.Review != nil {
 			review := *run.Review
 			review.Findings = slices.Clone(review.Findings)
@@ -87,6 +91,11 @@ func shownRun(run runs.Run, th threads.Thread, err error) runs.Run {
 			run.Error = strings.ReplaceAll(run.Error, old, "[Private context]")
 			run.Reason = strings.ReplaceAll(run.Reason, old, "[Private context]")
 			run.Cause = strings.ReplaceAll(run.Cause, old, "[Private context]")
+			if r := run.Report; r != nil {
+				r.Summary = strings.ReplaceAll(r.Summary, old, "[Private context]")
+				r.Note = strings.ReplaceAll(r.Note, old, "[Private context]")
+				r.Details = strings.ReplaceAll(r.Details, old, "[Private context]")
+			}
 			if r := run.Review; r != nil {
 				r.Summary = strings.ReplaceAll(r.Summary, old, "[Private context]")
 				for i := range r.Findings {

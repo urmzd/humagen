@@ -308,8 +308,9 @@ func (p *Platform) ReportRun(who auth.Principal, runID string, r RunReport) (Pro
 		return ProjectActionItem{}, false, err
 	}
 	run.Report = &kept
-	item, _ := bugOf(run)
-	item.Title = p.ShownRun(who.Tenant, run).Text
+	shown := p.ShownRun(who.Tenant, run)
+	item, _ := bugOf(shown)
+	item.Title = shown.Text
 	if th, err := p.Threads.Get(who.Tenant, run.Thread); err == nil && th.Title != "" {
 		item.Title = th.Title
 	}

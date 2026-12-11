@@ -45,6 +45,7 @@ func TestMovedHistoryDoesNotRevealPrivatePlacementMetadata(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw.Outcome = &runs.Outcome{Kind: "recommendation", Summary: "Review " + personal.Name, Decisions: []string{"Use private-source"}, NextAction: "Ask " + personal.Name}
+		raw.Report = &runs.Report{Summary: "Failure in " + personal.Name, Note: "See private-source", Details: personal.Name + " private-source"}
 		raw.Citations = []runs.Citation{{ID: "[1]", Title: "private-source", Snippet: "Private evidence"}}
 		if _, err := p.Threads.Share(tenant, th.ID, th.Version, "Field", "general", "", nil, "", nil, nil, "ada", time.Now()); err != nil {
 			t.Fatal(err)
@@ -66,6 +67,9 @@ func TestMovedHistoryDoesNotRevealPrivatePlacementMetadata(t *testing.T) {
 			t.Fatalf("search exposed redacted historical placement: %+v %v", hits, err)
 		}
 		projected := p.ShownRun(tenant, raw)
+		if raw.Report.Note != "See private-source" || projected.Report == nil || projected.Report.Note != "See [Private context]" {
+			t.Fatal("report projection failed or mutated the original")
+		}
 		if len(projected.Citations) != 0 || strings.Contains(projected.Outcome.Summary, personal.Name) || strings.Contains(projected.Outcome.Decisions[0], "private-source") {
 			t.Fatalf("private retained outcome/evidence: %+v", projected)
 		}

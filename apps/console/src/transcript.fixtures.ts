@@ -303,6 +303,152 @@ export function retriedTurn(): Turn {
   };
 }
 
+const graphIntro = "Searching the knowledge graph for what ties the two together.";
+
+type GraphNode = { id: string; label: string; type: string; role?: string; url?: string };
+
+/** A knowledge-graph search's result: the nodes it reached, the edges between them, its paths. */
+function graphResult(
+  query: string,
+  nodes: GraphNode[],
+  edges: [string, string, string, string?][],
+  paths: string[][],
+) {
+  return json({
+    mode: "path",
+    query,
+    graph: {
+      nodes: nodes.map((n, i) => ({ score: 1 - i / nodes.length, ...n })),
+      edges: edges.map(([from, to, type, layer]) => ({
+        from,
+        to,
+        type,
+        layer: layer ?? "semantic",
+      })),
+      paths: paths.map((p) => ({ nodes: p })),
+      view_url: "http://127.0.0.1:8392/graph#trace=4f2a",
+    },
+    items: [],
+  });
+}
+
+const pr = (n: number, label: string): GraphNode => ({
+  id: `gh:o/r#${n}`,
+  label,
+  type: "pull_request",
+  url: `https://github.com/o/r/pull/${n}`,
+});
+
+/**
+ * A search for how two services are connected, drawn in its call: the best
+ * path through a pull request across the middle, two other paths in lanes of
+ * their own, and the neighbours the search kept.
+ */
+export function graphTurn(): Turn {
+  const nodes: GraphNode[] = [
+    { id: "ledger", label: "Ledger", type: "Service", role: "endpoint" },
+    { id: "proxy", label: "api-proxy", type: "Service", role: "endpoint" },
+    { ...pr(21, "Read Ledger through the api-proxy"), role: "path" },
+    { id: "relay", label: "Relay", type: "Service", role: "path" },
+    { id: "oauth", label: "OAuth client", type: "Topic", role: "path" },
+    { id: "auth-doc", label: "Service auth design", type: "document", role: "path" },
+    { id: "infra", label: "Infra team", type: "Team" },
+    { id: "ana", label: "Ada Lovelace", type: "Person" },
+    pr(34, "Rotate the proxy's signing keys"),
+    pr(40, "Add a health check to Ledger"),
+    { id: "metrics", label: "Metrics pipeline", type: "Project" },
+    { id: "inc", label: "Proxy outage, 9 Mar", type: "Incident" },
+    { id: "gw", label: "API gateway", type: "Service" },
+    { id: "dec", label: "Keep tokens short-lived", type: "Decision" },
+  ];
+  const edges: [string, string, string, string?][] = [
+    ["gh:o/r#21", "ledger", "mentions", "mention"],
+    ["gh:o/r#21", "proxy", "mentions", "mention"],
+    ["ledger", "relay", "depends_on"],
+    ["relay", "proxy", "calls"],
+    ["ledger", "auth-doc", "mentions", "mention"],
+    ["auth-doc", "oauth", "describes"],
+    ["oauth", "proxy", "used_by"],
+    ["infra", "proxy", "owns"],
+    ["ana", "infra", "member_of"],
+    ["gh:o/r#34", "proxy", "mentions", "mention"],
+    ["ana", "gh:o/r#34", "authored", "link"],
+    ["gh:o/r#40", "ledger", "mentions", "mention"],
+    ["ledger", "metrics", "part_of"],
+    ["inc", "proxy", "affected"],
+    ["gw", "proxy", "routes_to"],
+    ["dec", "oauth", "constrains"],
+    ["auth-doc", "dec", "records", "link"],
+  ];
+  return {
+    id: "turn-graph",
+    agent,
+    status: "done",
+    text: `${graphIntro}\n\nThey meet in one pull request: #21 reads Ledger through the api-proxy. Relay also sits between them, and the service auth design ties both to the proxy's OAuth client.`,
+    tasks: [
+      {
+        id: "kg-1",
+        title: "Search the knowledge graph",
+        tool: "graph_search",
+        status: "complete",
+        input: json({ query: "How is Ledger connected to the api-proxy?" }),
+        output: graphResult("How is Ledger connected to the api-proxy?", nodes, edges, [
+          ["ledger", "gh:o/r#21", "proxy"],
+          ["ledger", "relay", "proxy"],
+          ["ledger", "auth-doc", "oauth", "proxy"],
+        ]),
+        durationMs: 420,
+        at: graphIntro.length,
+      },
+    ],
+    citations: [],
+    interrupts: [],
+    notices: [],
+    durationMs: 9_000,
+  };
+}
+
+/** A best path of nine steps with long names: its caption names six and says how many it leaves out. */
+export function graphLongTurn(): Turn {
+  const chain: GraphNode[] = [
+    { id: "a", label: "Billing service", type: "Service", role: "endpoint" },
+    pr(51, "Move invoice rendering into a queue worker with retries"),
+    { id: "q", label: "Invoice queue", type: "Service" },
+    { id: "d1", label: "Queue workers and their retry and backoff policy", type: "document" },
+    { id: "t", label: "Platform reliability team", type: "Team" },
+    { id: "d2", label: "Postmortem: duplicate invoices after the failover", type: "document" },
+    { id: "s", label: "Payments ledger", type: "Service" },
+    pr(77, "Make ledger writes idempotent by invoice and attempt"),
+    { id: "z", label: "Customer statements", type: "Service", role: "endpoint" },
+  ];
+  const ids = chain.map((n) => n.id);
+  const edges: [string, string, string, string?][] = ids
+    .slice(1)
+    .map((id, i) => [ids[i] as string, id, "related_to"]);
+  return {
+    id: "turn-graph-long",
+    agent,
+    status: "done",
+    text: `${graphIntro}\n\nThe two are connected only through the invoice queue's failover history.`,
+    tasks: [
+      {
+        id: "kg-2",
+        title: "Search the knowledge graph",
+        tool: "graph_search",
+        status: "complete",
+        input: json({ query: "How does billing relate to customer statements?" }),
+        output: graphResult("How does billing relate to customer statements?", chain, edges, [ids]),
+        durationMs: 510,
+        at: graphIntro.length,
+      },
+    ],
+    citations: [],
+    interrupts: [],
+    notices: [],
+    durationMs: 11_000,
+  };
+}
+
 export const transcriptScenes = {
   failed: { ask: "please check my repos; whats their status right now?", turn: failedTurn },
   connect: { ask: "please check my repos; whats their status right now?", turn: connectTurn },
@@ -311,6 +457,8 @@ export const transcriptScenes = {
   running: { ask: "Lint the top branch before pushing.", turn: runningTurn },
   thinking: { ask: "Lint the top branch before pushing.", turn: thinkingTurn },
   retried: { ask: "Review urmzd/humagen#541.", turn: retriedTurn },
+  graph: { ask: "How is Ledger connected to the api-proxy?", turn: graphTurn },
+  "graph-long": { ask: "How does billing relate to customer statements?", turn: graphLongTurn },
 } as const;
 
 export type TranscriptScene = keyof typeof transcriptScenes;

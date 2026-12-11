@@ -6996,6 +6996,19 @@ export const defaultCopy = {
     thinking: "Thinking",
     input: "Input",
     result: "Result",
+    /** A tool result that is a graph, drawn in its call. */
+    graph: {
+      label: (nodes: number, edges: number) =>
+        `Graph of ${nodes} ${nodes === 1 ? "node" : "nodes"} and ${edges} ${edges === 1 ? "link" : "links"}`,
+      bestPath: "Best path",
+      more: (n: number) => `${n} more ${n === 1 ? "step" : "steps"} not shown`,
+      /** A node's hover title: its name, and its kind when it has one. */
+      node: (label: string, kind: string) => (kind ? `${label} (${kind})` : label),
+      /** An edge's hover title: what it says of its two ends. */
+      edge: (from: string, relation: string, to: string) =>
+        relation ? `${from} ${relation} ${to}` : `${from} and ${to}`,
+      open: "Open the full graph",
+    },
     privateSteps: (n: number) => `${n} private ${n === 1 ? "step" : "steps"}`,
     approve: "Approve",
     deny: "Deny",

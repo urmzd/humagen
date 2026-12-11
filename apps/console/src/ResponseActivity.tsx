@@ -10,6 +10,7 @@ import {
   applyResponse,
   changes,
   emptyResponse,
+  graphOfResult,
   isAwaiting,
   isTerminal,
   type ResponseBlock,
@@ -29,7 +30,7 @@ import {
   MaximizeIcon,
   Shimmer,
 } from "@humagen/renderweb";
-import { AgentMessage, Inspector } from "@humagen/web";
+import { AgentMessage, Inspector, ResultGraph } from "@humagen/web";
 import {
   createContext,
   type FormEvent,
@@ -37,6 +38,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -450,6 +452,11 @@ function ToolPart({
   const focused = useContext(Focus).step === tool.id;
   const arrive = useArrive(focused);
   const urgent = focused || tool.status === "error" || isAwaiting(tool.status);
+  // A result that is a graph is drawn, and its step starts open to show it.
+  const graph = useMemo(
+    () => (tool.result && !tool.result.isError ? graphOfResult(tool.result.text) : null),
+    [tool.result],
+  );
   const meta = [
     words.status[tool.status],
     tool.elapsedMs !== undefined && isTerminal(tool.status) ? took(tool.elapsedMs) : "",
@@ -465,7 +472,7 @@ function ToolPart({
       data-status={tool.status}
       data-focused={focused || undefined}
     >
-      <details open={urgent} className="group/part">
+      <details open={urgent || graph !== null} className="group/part">
         <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1.5 rounded-aui text-aui-xs hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
           <ChevronRightIcon
             size={12}
@@ -479,6 +486,7 @@ function ToolPart({
           {isAwaiting(tool.status) && (
             <Ask tool={tool} messageId={messageId} onAnswered={onAnswered} />
           )}
+          {graph && <ResultGraph graph={graph} words={words.graph} />}
           {Object.keys(tool.input).length > 0 &&
             !(isAwaiting(tool.status) && tool.question?.kind === "approval") && (
               <details className="group/input">
