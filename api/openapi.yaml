@@ -19103,14 +19103,19 @@ components:
     Person:
       description: |
         One person in the directory. No email address is shown: a subject
-        that holds one, as a Tailscale login does, is left out.
+        that holds one, as a Tailscale login does, is left out, except for a
+        reader who names people in rules (below).
       type: object
       required: [handle, roles, picture]
       properties:
         subject:
           description: |
-            Who they are to the identity provider, which member entries and
-            grants name. Absent when it holds an email address.
+            Who they are to the identity provider, which member entries,
+            grants and rules name. Absent when it holds an email address,
+            unless the reader holds agents:write or alerts:write: an agent's
+            approvers and answerers, a call policy's approvers and an alert
+            rule's notify hold the subject itself, so such a reader is given
+            every subject.
           type: string
         name:
           description: The name they chose for themselves, or signed in with. Absent until one is known.

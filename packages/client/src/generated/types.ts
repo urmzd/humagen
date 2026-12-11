@@ -3659,11 +3659,16 @@ export interface VoiceTranscript {
 }
 
 /** One person in the directory. No email address is shown: a subject
-that holds one, as a Tailscale login does, is left out.
+that holds one, as a Tailscale login does, is left out, except for a
+reader who names people in rules (below).
  */
 export interface Person {
-  /** Who they are to the identity provider, which member entries and
-grants name. Absent when it holds an email address.
+  /** Who they are to the identity provider, which member entries,
+grants and rules name. Absent when it holds an email address,
+unless the reader holds agents:write or alerts:write: an agent's
+approvers and answerers, a call policy's approvers and an alert
+rule's notify hold the subject itself, so such a reader is given
+every subject.
  */
   subject?: string;
   /** The name they chose for themselves, or signed in with. Absent until one is known. */

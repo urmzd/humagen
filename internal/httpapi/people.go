@@ -21,8 +21,10 @@ import (
 // people:read. A person is listed by the name they go by, their handle, the
 // picture they uploaded themselves and the roles they held when last seen.
 // No email address is shown: a subject that holds one is left out, and
-// subjects are not searched. No picture is fetched from anywhere else, so
-// reading the directory sends nobody else a request.
+// subjects are not searched. The one exception is a reader who names people
+// in rules (namesPeople): they are given every subject, because a rule holds
+// the subject itself. No picture is fetched from anywhere else, so reading
+// the directory sends nobody else a request.
 func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/people", s.authed(auth.PeopleRead, s.listPeople))
 	mux.HandleFunc("GET /api/people/{handle}/photo", s.authed(auth.PeopleRead, s.personPhoto))
@@ -30,7 +32,8 @@ func (s *Server) peopleRoutes(mux *http.ServeMux) {
 
 // personView is one person as the directory shows them.
 type personView struct {
-	// Subject is left out when it holds an address (people.ShownSubject).
+	// Subject is left out when it holds an address (people.ShownSubject),
+	// unless the reader names people in rules (namesPeople).
 	Subject string `json:"subject,omitempty"`
 	// Name is the name they chose for themselves, or the one they signed in
 	// with. Empty until one is known.
@@ -87,8 +90,20 @@ func projectsOf(who auth.Principal, seer *platform.Seer, tree *projects.Tree, p 
 	return out, more
 }
 
-func (s *Server) personOf(tenant string, p people.Person) personView {
+// namesPeople reports whether who may name people in rules: who approves or
+// answers for an agent and who a call policy asks (agents:write), and whom an
+// alert rule notifies (alerts:write). A rule holds a person's subject, so such
+// a reader is given every subject, one that holds an address too; they read
+// it in the rules they edit already.
+func namesPeople(who auth.Principal) bool {
+	return who.Can(auth.AgentsWrite) || who.Can(auth.AlertsWrite)
+}
+
+func (s *Server) personOf(tenant string, p people.Person, whole bool) personView {
 	v := personView{Subject: p.ShownSubject(), Name: p.Name, Handle: p.Handle, Roles: orEmpty(p.Roles), SeenAt: p.SeenAt}
+	if whole {
+		v.Subject = p.Subject
+	}
 	own := s.P.PreferencesOf(tenant, p.Subject)
 	if own.DisplayName != "" {
 		v.Name = own.DisplayName
@@ -130,10 +145,10 @@ func (s *Server) listPeople(w http.ResponseWriter, r *http.Request, who auth.Pri
 		s.problem(w, err)
 		return
 	}
-	seer, tree := s.P.Seer(who), s.P.ProjectTree(who.Tenant)
+	seer, tree, whole := s.P.Seer(who), s.P.ProjectTree(who.Tenant), namesPeople(who)
 	out := make([]personView, len(page))
 	for i, p := range page {
-		out[i] = s.personOf(who.Tenant, p)
+		out[i] = s.personOf(who.Tenant, p, whole)
 		out[i].Projects, out[i].ProjectsMore = projectsOf(who, seer, tree, p)
 	}
 	var cursor *string
