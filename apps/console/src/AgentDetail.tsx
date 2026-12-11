@@ -448,7 +448,8 @@ export function AgentDetail({
   const [own, setOwn] = useState<Tab>(wanted);
   const asked = onTab ? wanted : own;
   const tab: Tab =
-    revision || ["prompt", "model", "access", "context", "review"].includes(asked)
+    revision ||
+    ["prompt", "model", "access", "queue", "skills", "context", "review"].includes(asked)
       ? asked
       : "prompt";
   const setTab = (next: Tab) => (onTab ? onTab(next) : setOwn(next));
@@ -576,6 +577,8 @@ export function AgentDetail({
     t === "prompt" ||
     t === "model" ||
     t === "access" ||
+    t === "queue" ||
+    t === "skills" ||
     t === "context" ||
     t === "review";
   const counts: Partial<Record<SettingsTab, number>> = {
@@ -589,16 +592,51 @@ export function AgentDetail({
   };
   const atHome = !!revision && tab === "home";
   const shownName = revision ? agentShown(name) : spec.name || "New agent";
+  // How it is picked for a message that names no agent: part of who it is, on
+  // Profile, and with the instructions while a new agent has no Profile yet.
+  const pickedHow = (
+    <>
+      <Label
+        text="Description"
+        hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
+      >
+        <textarea
+          className={`${field} min-h-14`}
+          value={spec.description ?? ""}
+          disabled={!editable}
+          maxLength={400}
+          onChange={(e) => set({ description: e.target.value })}
+        />
+      </Label>
+      <Switch
+        label="Only when tagged"
+        hint="On, it answers only a message that names it, and is never asked about one that names no agent."
+        checked={spec.tagged_only === true}
+        disabled={!editable}
+        onChange={(on) => set({ tagged_only: on || undefined })}
+      />
+    </>
+  );
 
   return (
     <Page
+      // Where the page sits, as a path: Agents / its name / the section open.
       back={
         atHome || !revision
-          ? { label: "All agents", onClick: onBack }
-          : { label: shownName, onClick: () => setTab("home") }
+          ? { label: defaultCopy.navigation.agents, onClick: onBack }
+          : [
+              { label: defaultCopy.navigation.agents, onClick: onBack },
+              { label: shownName, onClick: () => setTab("home") },
+            ]
       }
       icon={atHome ? undefined : <AgentMark name={spec.name || "?"} size={32} />}
-      title={atHome ? shownName : revision ? defaultCopy.agentSettings.settings : shownName}
+      title={
+        atHome
+          ? shownName
+          : revision
+            ? defaultCopy.agentSettings.sections[tab as SettingsTab]
+            : shownName
+      }
       meta={
         atHome ? (
           <>
@@ -629,7 +667,7 @@ export function AgentDetail({
             <button
               type="button"
               className={editable ? primary : button}
-              onClick={() => setTab("general")}
+              onClick={() => setTab("overview")}
             >
               <SettingsIcon aria-hidden className="size-4" />
               {defaultCopy.agentSettings.settings}
@@ -678,7 +716,18 @@ export function AgentDetail({
             counts={counts}
           />
           <div className="flex min-w-0 flex-col gap-6" data-section-body={tab}>
-            {(tab === "general" || tab === "context") && operations}
+            {revision && tab === "overview" && (
+              <>
+                <AgentStats stats={stats} openAlerts={myOpen} suites={mySuites.length} />
+                {operations}
+                <AgentHealth
+                  name={name}
+                  suites={mySuites}
+                  canRun={canEval}
+                  onSuitesChanged={onSuitesChanged}
+                />
+              </>
+            )}
             {revision && tab === "general" && (
               <AgentGeneral
                 revision={revision}
@@ -692,23 +741,21 @@ export function AgentDetail({
                     (r) => r.created_by === "file" || r.created_by === "startup",
                   )
                 }
-                onTab={setTab}
                 onRetired={() => onRetired?.()}
-              />
+              >
+                <section
+                  aria-label={defaultCopy.agentSettings.picked}
+                  className="flex flex-col gap-3"
+                >
+                  <h2 className="font-medium text-aui-sm text-aui-fg">
+                    {defaultCopy.agentSettings.picked}
+                  </h2>
+                  {pickedHow}
+                </section>
+              </AgentGeneral>
             )}
             {revision && tab === "look" && <AgentLookEditor name={name} canWrite={canWrite} />}
             {revision && tab === "slack" && <AgentSlackApp name={name} canLink={canLinkSlack} />}
-            {revision && tab === "prompt" && (
-              <AgentHealth
-                name={name}
-                suites={mySuites}
-                canRun={canEval}
-                onSuitesChanged={onSuitesChanged}
-              />
-            )}
-            {revision && tab === "prompt" && (
-              <AgentStats stats={stats} openAlerts={myOpen} suites={mySuites.length} />
-            )}
 
             {builtin && revision && (
               <p data-testid="agent-locked" className={`${card} text-aui-sm text-aui-muted`}>
@@ -756,25 +803,7 @@ export function AgentDetail({
                     />
                   </Label>
                 )}
-                <Label
-                  text="Description"
-                  hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
-                >
-                  <textarea
-                    className={`${field} min-h-14`}
-                    value={spec.description ?? ""}
-                    disabled={!editable}
-                    maxLength={400}
-                    onChange={(e) => set({ description: e.target.value })}
-                  />
-                </Label>
-                <Switch
-                  label="Only when tagged"
-                  hint="On, it answers only a message that names it, and is never asked about one that names no agent."
-                  checked={spec.tagged_only === true}
-                  disabled={!editable}
-                  onChange={(on) => set({ tagged_only: on || undefined })}
-                />
+                {!revision && pickedHow}
                 <div className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between">
                     <label
@@ -833,7 +862,7 @@ export function AgentDetail({
             {tab === "access" && (
               <div className="flex flex-col gap-8">
                 <p className="text-aui-xs text-aui-muted">
-                  Agent calls and approval settings below are saved with{" "}
+                  Agent calls and personal connections below are saved with{" "}
                   {revision ? `Save as Revision ${revision.rev + 1}` : "Create Agent"}. Who sees it
                   and Who may call it have their own save controls and take effect immediately.
                 </p>
@@ -926,7 +955,11 @@ export function AgentDetail({
                     Review Plugins
                   </a>
                 </Section>
+              </div>
+            )}
 
+            {tab === "queue" && (
+              <div className="flex flex-col gap-8">
                 <Section
                   title="People in the loop"
                   hint="A question or an approval reaches the inboxes of the people who may answer it. Runs started before you save keep the rules they started with."
@@ -989,7 +1022,6 @@ export function AgentDetail({
                 </Section>
               </div>
             )}
-
             {tab === "queue" && revision && (
               <ApprovalQueue
                 agent={name}
@@ -999,7 +1031,7 @@ export function AgentDetail({
               />
             )}
 
-            {tab === "context" && revision && (
+            {tab === "skills" && revision && (
               <AgentDefaultSkills
                 agent={revision.spec.name}
                 home={home ?? ""}
@@ -1007,7 +1039,7 @@ export function AgentDetail({
                 canWrite={canWrite}
               />
             )}
-            {tab === "context" && (
+            {tab === "skills" && (
               <LoadableSkills
                 spec={spec}
                 saved={saved}
@@ -1021,8 +1053,8 @@ export function AgentDetail({
             )}
             {tab === "context" && (
               <Section
-                title="Context"
-                hint="The sources this agent reads from. A source is shared: attaching it here does not copy it."
+                title="Sources it reads"
+                hint="A source is shared: attaching it here does not copy it."
               >
                 <PickMany
                   label="Sources it reads"
@@ -1277,7 +1309,6 @@ export function AgentDetail({
                 canWrite={canEval}
                 onChanged={onSuitesChanged}
                 onOpenRun={onOpenRun}
-                header={(action) => <AgentHealth name={name} actions={action} />}
                 // Draft a Fix: for a person who may change agents, on one the builder may change.
                 onDraftFix={canWrite && !builderProtected ? onBuilderSession : undefined}
               />

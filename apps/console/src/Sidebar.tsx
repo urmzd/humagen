@@ -1566,7 +1566,7 @@ export function Sidebar({
           {open && view !== "archived" && participatedRows.length > 0 && (
             <section
               aria-label={defaultCopy.sidebar.participated}
-              className="humagen-sidebar-reveal flex shrink-0 flex-col pt-6"
+              className="humagen-sidebar-reveal flex shrink-0 flex-col pt-4 first:pt-1"
             >
               <Label fold={participatedFold} count={participatedRows.length}>
                 {defaultCopy.sidebar.participated}
@@ -1580,7 +1580,7 @@ export function Sidebar({
           {open && (pinnedRows.length > 0 || readableProjectPins.length > 0) && (
             <section
               aria-label="Pinned"
-              className="humagen-sidebar-reveal flex shrink-0 flex-col pt-6"
+              className="humagen-sidebar-reveal flex shrink-0 flex-col pt-4 first:pt-1"
             >
               <Label fold={pinnedFold} count={pinnedRows.length + readableProjectPins.length}>
                 {defaultCopy.sidebar.pinned}
@@ -1630,7 +1630,7 @@ export function Sidebar({
             <section
               aria-label="Sessions"
               data-view={view}
-              className="humagen-sidebar-reveal flex shrink-0 flex-col pt-6"
+              className="humagen-sidebar-reveal flex shrink-0 flex-col pt-4 first:pt-1"
             >
               {/* The label stays in reach while the list scrolls under it. */}
               <Label
@@ -1643,7 +1643,7 @@ export function Sidebar({
                     className="relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-expanded:bg-aui-hover aria-expanded:text-aui-fg"
                     button={
                       <>
-                        <SlidersIcon size={14} />
+                        <SlidersIcon size={16} />
                         {(filters > 0 || view !== "flat") && (
                           <span
                             aria-hidden

@@ -13,6 +13,7 @@ import { swap } from "./transition.ts";
 
 export type AgentTab =
   | "home"
+  | "overview"
   | "general"
   | "prompt"
   | "look"
@@ -20,6 +21,7 @@ export type AgentTab =
   | "access"
   | "slack"
   | "queue"
+  | "skills"
   | "context"
   | "review"
   | "memory"
@@ -28,6 +30,7 @@ export type AgentTab =
   | "revisions";
 export const AGENT_TABS: AgentTab[] = [
   "home",
+  "overview",
   "general",
   "prompt",
   "look",
@@ -35,6 +38,7 @@ export const AGENT_TABS: AgentTab[] = [
   "access",
   "slack",
   "queue",
+  "skills",
   "context",
   "review",
   "memory",

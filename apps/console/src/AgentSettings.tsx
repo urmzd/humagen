@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon, PencilIcon, SlackIcon } from "@humagen/renderweb";
+import { PencilIcon } from "@humagen/renderweb";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { trimLook } from "./AgentLookEditor.tsx";
 import { agentLook, setAgentLooks, subscribeHues } from "./agentHues.ts";
 import { type AgentControl, type AgentLook, ApiError, api, type Revision } from "./api.ts";
@@ -15,20 +15,23 @@ export type SettingsGroup = keyof typeof words.groups;
 export type SettingsTab = Exclude<AgentTab, "home">;
 
 /**
- * An agent's settings, grouped by what they decide: who it is (General),
- * who reaches it (Access), what it works with (Tools) and how it behaves
- * (Behavior). Each section keeps the address its tab always had.
+ * An agent's settings, grouped by the question each answers: how it is doing
+ * (Overview), who it is (Identity), how it works (Behavior), what it draws on
+ * (Capabilities), who reaches it (Access) and how it is checked (Quality).
+ * Each section keeps the address its tab always had (owner, 2026-12-10).
  */
 export const SETTINGS_GROUPS: readonly { id: SettingsGroup; tabs: readonly SettingsTab[] }[] = [
-  { id: "general", tabs: ["general", "look", "prompt"] },
-  { id: "access", tabs: ["access", "slack", "queue"] },
-  { id: "tools", tabs: ["context", "model"] },
-  { id: "behavior", tabs: ["review", "memory", "evals", "alerts", "revisions"] },
+  { id: "overview", tabs: ["overview"] },
+  { id: "identity", tabs: ["general", "look"] },
+  { id: "behavior", tabs: ["prompt", "model", "memory", "review"] },
+  { id: "capabilities", tabs: ["skills", "context"] },
+  { id: "access", tabs: ["access", "queue", "slack"] },
+  { id: "quality", tabs: ["evals", "alerts", "revisions"] },
 ];
 
 /** The group a section is in. */
 export const groupOf = (tab: SettingsTab): SettingsGroup =>
-  SETTINGS_GROUPS.find((g) => g.tabs.includes(tab))?.id ?? "general";
+  SETTINGS_GROUPS.find((g) => g.tabs.includes(tab))?.id ?? "identity";
 
 /**
  * The settings' sections, grouped: a list beside them on a wide screen, and
@@ -78,9 +81,11 @@ export function AgentSettingsNav({
       >
         {groups.map((g) => (
           <div key={g.id} className="flex flex-col gap-0.5">
-            <h2 className="px-2.5 pb-1 text-aui-2xs font-medium uppercase tracking-wide text-aui-muted">
-              {words.groups[g.id]}
-            </h2>
+            {!(g.tabs.length === 1 && g.tabs[0] === g.id) && (
+              <h2 className="px-2.5 pb-1 text-aui-2xs font-medium uppercase tracking-wide text-aui-muted">
+                {words.groups[g.id]}
+              </h2>
+            )}
             {g.tabs.map((t) => (
               <a
                 key={t}
@@ -113,9 +118,6 @@ export function AgentSettingsNav({
   );
 }
 
-const row =
-  "flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-aui border border-aui-border px-4 py-3";
-
 /**
  * General: who the agent is and what it has done, how it answers in Slack,
  * its instructions at a glance, and pausing or retiring it. Pausing is
@@ -126,15 +128,16 @@ export function AgentGeneral({
   revision,
   canWrite,
   builtin = false,
-  onTab,
   onRetired,
   seed,
+  children,
 }: {
   revision: Revision;
   canWrite: boolean;
+  /** What else belongs to who it is (how it is picked), above Pause and Retire. */
+  children?: ReactNode;
   /** One of the platform's own: paused, never retired. */
   builtin?: boolean;
-  onTab: (tab: SettingsTab) => void;
   onRetired: () => void;
   /** What to show before it is read, for tests and the gallery. */
   seed?: { completed?: number; control?: AgentControl; slack?: string | null };
@@ -146,32 +149,12 @@ export function AgentGeneral({
     () => agentLook(name),
   );
   const shown = agentShown(name);
-  const [completed, setCompleted] = useState<number | null | undefined>(seed?.completed);
   const [control, setControl] = useState<AgentControl | undefined>(seed?.control);
-  const [slack, setSlack] = useState<string | null | undefined>(seed?.slack);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState("");
-
-  useEffect(() => {
-    if (seed) return;
-    let live = true;
-    api
-      .analytics("168h")
-      .then((s) => {
-        if (live) setCompleted(s.by_agent.find((g) => g.name === name)?.completed ?? 0);
-      })
-      .catch(() => live && setCompleted(null));
-    api
-      .agentSlackApp(name)
-      .then((a) => live && setSlack(a.client ?? null))
-      .catch(() => live && setSlack(null));
-    return () => {
-      live = false;
-    };
-  }, [name, seed]);
 
   // Whether it is paused is read on its own, so a failed read is said, with
   // Retry, beside the Pause it holds back.
@@ -254,7 +237,6 @@ export function AgentGeneral({
       )
       .finally(() => setBusy(false));
   };
-  const prompt = revision.spec.system_prompt;
 
   return (
     <div className="flex flex-col gap-4" data-testid="agent-general">
@@ -312,51 +294,9 @@ export function AgentGeneral({
           </div>
         )}
         <span className="text-aui-xs text-aui-muted">@{name}</span>
-        {completed === null ? (
-          <span className="text-aui-xs text-aui-muted">{words.statsFailed}</span>
-        ) : completed === undefined ? (
-          <span className="h-4" />
-        ) : (
-          <a
-            className="inline-flex min-h-8 items-center gap-0.5 rounded-aui px-2 text-aui-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg"
-            href={href({ page: "sessions", agent: name })}
-            data-testid="general-outcome"
-          >
-            {completed > 0 ? words.completed(completed) : words.noneCompleted}
-            <ChevronRightIcon aria-hidden className="size-4" />
-          </a>
-        )}
       </section>
 
-      <div className={row}>
-        <div className="flex min-w-0 items-center gap-3">
-          <SlackIcon aria-hidden className="size-5 shrink-0" />
-          <div className="flex min-w-0 flex-col">
-            <span className="font-medium text-aui-sm text-aui-fg">{words.slack}</span>
-            <span className="text-aui-xs text-aui-muted">
-              {slack ? words.slackOwn(slack) : words.slackShared}
-            </span>
-          </div>
-        </div>
-        <button type="button" className={button} onClick={() => onTab("slack")}>
-          {slack ? words.manage : words.setUp}
-          <ChevronRightIcon aria-hidden className="size-4" />
-        </button>
-      </div>
-
-      <div className={row}>
-        <div className="flex min-w-0 flex-col">
-          <span className="font-medium text-aui-sm text-aui-fg">{words.instructions}</span>
-          <span className="line-clamp-2 text-aui-xs text-aui-muted">
-            {revision.spec.description ||
-              words.instructionsLine(prompt.split("\n").length, prompt.length)}
-          </span>
-        </div>
-        <button type="button" className={button} onClick={() => onTab("prompt")}>
-          {words.edit}
-          <ChevronRightIcon aria-hidden className="size-4" />
-        </button>
-      </div>
+      {children}
 
       {canWrite ? (
         <section

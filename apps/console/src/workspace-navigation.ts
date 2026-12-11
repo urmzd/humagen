@@ -76,14 +76,9 @@ export function workspaceHub(route: Route): WorkspaceHub | null {
   if (route.page === "notifications" || route.page === "inbox") return "notifications";
   if (route.page === "monitor" && route.tab === "rules") return "notifications";
   if (
-    [
-      "agents",
-      "agent",
-      "agent-setup",
-      "agent-create",
-      "agent-network",
-      "agent-control",
-    ].includes(route.page)
+    ["agents", "agent", "agent-setup", "agent-create", "agent-network", "agent-control"].includes(
+      route.page,
+    )
   )
     return "agents";
   if (["operations", "action-policy", "usage", "monitor", "audit"].includes(route.page))

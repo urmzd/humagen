@@ -312,6 +312,8 @@ export function InBar({ phone, children }: { phone: ReactNode; children?: ReactN
   return bar && phone != null ? createPortal(phone, bar) : children;
 }
 
+/** One step of a page's path: its name and the way there. */
+export type Crumb = { label: string; onClick: () => void };
 export function Page({
   title,
   lede,
@@ -337,8 +339,11 @@ export function Page({
   meta?: ReactNode;
   /** Where the page sits in a tree, as plain links from the top down, under the meta line. */
   crumbs?: ReactNode;
-  /** Where the page sits: a link back to the list it came from. */
-  back?: { label: string; onClick: () => void };
+  /**
+   * Where the page sits: a link back to the list it came from, or the whole
+   * path to it (Agents / Humagen), each step a link, then the title.
+   */
+  back?: Crumb | readonly Crumb[];
   /** The page's own actions. The primary one goes last. */
   actions?: ReactNode;
   /** The page's own sticky tabs. */
@@ -414,19 +419,26 @@ export function Page({
               {icon}
               <div className="min-w-0">
                 {back && !bare ? (
-                  <div className="flex min-w-0 items-baseline gap-2">
-                    <nav aria-label="Breadcrumb" className="shrink-0">
-                      <button
-                        type="button"
-                        onClick={back.onClick}
-                        className={`${pageTitle} rounded-aui font-medium text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11`}
-                      >
-                        {back.label}
-                      </button>
+                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <nav aria-label="Breadcrumb" className="flex shrink-0 items-baseline gap-2">
+                      {(Array.isArray(back) ? back : [back as Crumb]).map((crumb, i) => (
+                        <span key={`${i}:${crumb.label}`} className="flex items-baseline gap-2">
+                          <button
+                            type="button"
+                            onClick={crumb.onClick}
+                            className={`${pageTitle} rounded-aui font-medium text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11`}
+                          >
+                            {crumb.label}
+                          </button>
+                          <span
+                            aria-hidden
+                            className={`${pageTitle} font-normal text-aui-muted/60`}
+                          >
+                            /
+                          </span>
+                        </span>
+                      ))}
                     </nav>
-                    <span aria-hidden className={`${pageTitle} font-normal text-aui-muted/60`}>
-                      /
-                    </span>
                     <h1 className={`${pageTitle} min-w-0`}>{title}</h1>
                   </div>
                 ) : (
