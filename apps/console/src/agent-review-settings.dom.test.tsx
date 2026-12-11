@@ -217,3 +217,46 @@ test("without the right to change the agent, its review settings are shown and c
   assert.ok(select(review.approve).disabled);
   assert.ok(select(review.blockOn).disabled);
 });
+
+test("a new agent lists Integrations, where its GitHub review rules are set before its first save", async () => {
+  net = stubFetch({
+    "GET /api/me": () => ({
+      principal: { subject: "ada" },
+      permissions: ["agents:read", "agents:write"],
+    }),
+  });
+  const noop = () => {};
+  const tabs: string[] = [];
+  const view = (tab: "integrations" | "review") => (
+    <AgentDetail
+      revision={null}
+      tab={tab}
+      onTab={(t) => tabs.push(t)}
+      agents={[]}
+      sources={[]}
+      suites={[]}
+      rules={[]}
+      alerts={[]}
+      stats={undefined}
+      canWrite
+      canEval={false}
+      canAlert={false}
+      onBack={noop}
+      onChanged={noop}
+      onRulesChanged={noop}
+      onSuitesChanged={noop}
+      onOpenRun={noop}
+    />
+  );
+  const shown = render(view("review"));
+  const nav = screen.getByRole("navigation", { name: "Agent settings" });
+  const integrations = screen.getByRole("link", { name: "Integrations" });
+  assert.ok(nav.contains(integrations));
+  // The old GitHub address is Integrations, and the list says so.
+  assert.equal(integrations.getAttribute("aria-current"), "page");
+  assert.equal(select(review.approve).value, "never");
+  shown.rerender(view("integrations"));
+  assert.equal(select(review.approve).value, "never");
+  fireEvent.click(screen.getByRole("link", { name: "Instructions" }));
+  assert.deepEqual(tabs, ["prompt"]);
+});

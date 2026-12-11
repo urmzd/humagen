@@ -373,7 +373,17 @@ export function AgentDetail({
   const asked = onTab ? wanted : own;
   const tab: Tab =
     revision ||
-    ["prompt", "model", "access", "calls", "queue", "skills", "context", "review"].includes(asked)
+    [
+      "prompt",
+      "model",
+      "access",
+      "calls",
+      "queue",
+      "skills",
+      "context",
+      "integrations",
+      "review",
+    ].includes(asked)
       ? asked
       : "prompt";
   const setTab = (next: Tab) => (onTab ? onTab(next) : setOwn(next));
@@ -525,6 +535,7 @@ export function AgentDetail({
   };
 
   // A new agent has only the sections its spec holds; a saved one has them all.
+  // Its Integrations are its GitHub review rules alone: a Slack bot needs it saved.
   const has = (t: SettingsTab) =>
     !!revision ||
     t === "prompt" ||
@@ -534,6 +545,7 @@ export function AgentDetail({
     t === "queue" ||
     t === "skills" ||
     t === "context" ||
+    t === "integrations" ||
     t === "review";
   const counts: Partial<Record<SettingsTab, number>> = {
     calls: spawn.length,
@@ -739,6 +751,7 @@ export function AgentDetail({
               <AgentIntegrations
                 name={name}
                 canLink={canLinkSlack}
+                canEdit={editable}
                 open={tab === "slack" ? "slack" : tab === "review" ? "github" : null}
                 githubSet={!!spec.review}
                 github={
@@ -1080,7 +1093,7 @@ export function AgentDetail({
                 onChange={setSpec}
               />
             )}
-            {!revision && tab === "review" && (
+            {!revision && (tab === "integrations" || tab === "review") && (
               <ReviewSettings spec={spec} saved={saved} editable={editable} onChange={setSpec} />
             )}
             {tab === "context" && (
