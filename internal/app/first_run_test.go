@@ -111,7 +111,9 @@ func TestStartTakesAModelKeyFromItsEnvironment(t *testing.T) {
 				declared = append(declared, m["name"].(string))
 			}
 		}
-		if !slices.Equal(declared, []string{"openai", "google"}) {
+		// Model providers lists names sorted (ModelProviderChoices), not
+		// in the order the keys were read.
+		if !slices.Equal(declared, []string{"google", "openai"}) {
 			t.Fatalf("declared = %v, want every key set", declared)
 		}
 		refs, _ := json.Marshal(providers["key_refs"])
