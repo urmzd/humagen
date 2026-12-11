@@ -9,7 +9,7 @@ import { Popover } from "./ui.tsx";
 
 /** Keep the mode name large enough to tap at either label length. */
 const pill =
-  "inline-flex h-8 pointer-coarse:h-11 shrink-0 min-w-11 items-center justify-center rounded-aui px-2 text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-expanded:bg-aui-hover aria-expanded:text-aui-fg";
+  "inline-flex h-7 pointer-coarse:h-11 shrink-0 min-w-11 items-center justify-center rounded-full border border-aui-border bg-aui-surface/80 px-2.5 text-aui-xs text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-ring aria-expanded:bg-aui-hover aria-expanded:text-aui-fg";
 
 /** Manual asks a person to approve gated actions. Auto uses the approval agent. */
 export type ApprovalMode = "ask" | "auto";

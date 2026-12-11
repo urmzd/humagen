@@ -17,12 +17,12 @@ function SheetContent({
     <SheetPrimitive.Portal>
       <SheetPrimitive.Overlay
         data-slot="sheet-overlay"
-        className="fixed inset-0 z-[85] bg-black/50"
+        className="fixed inset-0 z-[85] bg-black/35"
       />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         className={cn(
-          "fixed inset-y-0 right-0 z-[86] flex h-full w-full flex-col gap-4 overflow-y-auto border-l bg-background p-6 shadow-lg sm:max-w-md",
+          "aui-glass fixed inset-y-0 right-0 z-[86] flex h-full w-full flex-col gap-4 overflow-y-auto border-l border-aui-glass-border p-6 shadow-(--aui-shadow-pop) sm:max-w-md",
           className,
         )}
         {...props}

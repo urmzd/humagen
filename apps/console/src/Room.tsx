@@ -1601,9 +1601,6 @@ export function ThreadRoom({
                                   start={
                                     <>
                                       {footerStart}
-                                      <span className="hidden min-[30rem]:contents">
-                                        {whoAnswers()}
-                                      </span>
                                       <div className="flex min-w-0 items-center gap-2 min-[30rem]:hidden">
                                         <Popover
                                           label={defaultCopy.dock.settings}

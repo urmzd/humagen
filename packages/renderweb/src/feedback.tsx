@@ -1,9 +1,8 @@
 import { ActionId, FEEDBACK_CLEAR, type UiAction } from "@humagen/core";
 import type { FeedbackPromptLabels, PrimitiveProps } from "@humagen/primitives";
-import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { ActionContext, buttonClass } from "./buttons";
-import { ThumbsDownIcon, ThumbsUpIcon } from "./icons";
+import { ThumbsDownIcon, ThumbsUpIcon, XIcon } from "./icons";
 import { SuppressContext } from "./meta";
 
 /** Set to false to rate without being asked for a comment. On by default. */
@@ -63,18 +62,17 @@ export function Rating({ up, down, selected, labels, prompt }: PrimitiveProps["F
   const [reason, setReason] = useState<string | null>(null);
   const root = useRef<HTMLFieldSetElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const buttons = useRef<Partial<Record<Rated, HTMLButtonElement | null>>>({});
   const title = useId();
 
-  const close = (rating: Rated) => {
+  const close = useCallback((rating: Rated, refocus = true) => {
     setAsking(null);
     setComment("");
     setReason(null);
     setThanked(true);
     // Back to where the person was, so the keyboard doesn't lose its place.
-    buttons.current[rating]?.focus();
-  };
+    if (refocus) buttons.current[rating]?.focus();
+  }, []);
   const rate = (rating: Rated) => {
     const ref = rating === "up" ? up : down;
     if (current === rating) {
@@ -109,11 +107,15 @@ export function Rating({ up, down, selected, labels, prompt }: PrimitiveProps["F
 
   useEffect(() => {
     if (!asking) return;
-    const element = dialog.current;
-    element?.showModal();
-    field.current?.focus();
-    return () => element?.close();
-  }, [asking]);
+    field.current?.focus({ preventScroll: true });
+    const onPointerDown = (event: PointerEvent) => {
+      if (root.current && !root.current.contains(event.target as Node)) {
+        close(asking, false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [asking, close]);
 
   const btn = (on: boolean) =>
     `inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-aui-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-aui-accent ${
@@ -149,54 +151,60 @@ export function Rating({ up, down, selected, labels, prompt }: PrimitiveProps["F
       {thumb("up")}
       {thumb("down")}
       {thanked && !asking && current && <output className="sr-only">{words.thanks}</output>}
-      {asking &&
-        createPortal(
-          <dialog
-            ref={dialog}
-            aria-modal="true"
-            onCancel={(event) => {
-              event.preventDefault();
+      {asking && (
+        <div
+          role="dialog"
+          aria-labelledby={title}
+          data-aui="feedback-prompt"
+          className="aui-glass aui-pop-in absolute top-full left-0 z-(--aui-z-popover) mt-2 w-88 max-w-[calc(100vw-2rem)] rounded-2xl p-3.5 text-aui-fg"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
               close(asking);
-            }}
-            aria-labelledby={title}
-            data-aui="feedback-prompt"
-            className="m-auto w-96 max-w-[calc(100vw-2rem)] rounded-aui border border-aui-border bg-aui-bg p-4 text-aui-fg shadow-lg backdrop:bg-black/40"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                close(asking);
-              }
+            }
+          }}
+        >
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              send(asking);
             }}
           >
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                send(asking);
-              }}
-            >
+            <div className="flex items-center justify-between gap-2">
               <p id={title} className="font-medium text-aui-sm">
                 {asking === "up" ? words.askUp : words.askDown}
               </p>
-              {words.reasons.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {(asking === "up" ? positiveReasons : words.reasons).map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      aria-pressed={reason === r.id}
-                      onClick={() => setReason(reason === r.id ? null : r.id)}
-                      className="inline-flex h-6 items-center rounded-full border border-aui-border px-2 text-aui-muted text-aui-xs hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-pressed:border-aui-accent aria-pressed:bg-aui-accent-soft aria-pressed:text-aui-fg"
-                    >
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <button
+                type="button"
+                aria-label={words.skip}
+                title={words.skip}
+                onClick={() => close(asking)}
+                className="inline-flex size-6 items-center justify-center rounded-aui-sm text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-ring"
+              >
+                <XIcon size={14} />
+              </button>
+            </div>
+            {words.reasons.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {(asking === "up" ? positiveReasons : words.reasons).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    aria-pressed={reason === r.id}
+                    onClick={() => setReason(reason === r.id ? null : r.id)}
+                    className="inline-flex h-7 items-center rounded-full border border-aui-border px-2.5 text-aui-muted text-aui-xs transition-colors hover:border-aui-ring hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-ring aria-pressed:border-aui-fg aria-pressed:bg-aui-fg aria-pressed:font-medium aria-pressed:text-aui-bg"
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex items-end gap-2">
               <textarea
                 ref={field}
-                rows={3}
+                rows={2}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 onKeyDown={(e) => {
@@ -207,24 +215,18 @@ export function Rating({ up, down, selected, labels, prompt }: PrimitiveProps["F
                 }}
                 aria-label={asking === "up" ? words.askUp : words.askDown}
                 placeholder={words.placeholder}
-                className="w-full resize-none rounded-aui-sm border border-aui-border bg-transparent px-2 py-1 text-aui-sm outline-none placeholder:text-aui-muted focus:border-aui-accent/60"
+                className="min-w-0 flex-1 resize-none rounded-aui border border-aui-border bg-aui-fg/[0.04] px-3 py-2 text-aui-sm outline-none placeholder:text-aui-muted focus:border-aui-ring focus:ring-2 focus:ring-aui-fg/10"
               />
-              <div className="flex justify-end gap-1.5">
-                <button
-                  type="button"
-                  className={`${buttonClass("default")} h-6 px-2`}
-                  onClick={() => close(asking)}
-                >
-                  {words.skip}
-                </button>
-                <button type="submit" className={`${buttonClass("primary")} h-6 px-2`}>
-                  {words.send}
-                </button>
-              </div>
-            </form>
-          </dialog>,
-          document.body,
-        )}
+              <button
+                type="submit"
+                className={`${buttonClass("primary")} h-8 shrink-0 rounded-aui px-3.5`}
+              >
+                {words.send}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </fieldset>
   );
 }

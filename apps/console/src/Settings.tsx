@@ -62,6 +62,73 @@ export type Section = SettingsSection;
 // Kept here for their callers; the sidebar reads them from settingsLinks.tsx.
 export { Avatar, workspaceSettingsRoute };
 
+const BUILTIN_ROLES: { name: string; role: string }[] = [
+  { name: "humagen", role: "Entry" },
+  { name: "humagen-writer", role: "Writer" },
+  { name: "humagen-analyst", role: "Analyst" },
+  { name: "humagen-builder", role: "Builder" },
+  { name: "approver", role: "Approver" },
+  { name: "code-reviewer", role: "Code review" },
+  { name: "security-reviewer", role: "Security review" },
+  { name: "architect-reviewer", role: "Architecture review" },
+  { name: "qa-reviewer", role: "QA review" },
+];
+
+function BuiltinAgentsTable({
+  agents,
+  onNavigate,
+}: {
+  agents: Revision[];
+  onNavigate?: (route: Route) => void;
+}) {
+  const byName = new Map(agents.map((a) => [a.spec.name, a]));
+  const rows = BUILTIN_ROLES.flatMap((r) => {
+    const rev = byName.get(r.name);
+    return rev ? [{ ...r, rev }] : [];
+  });
+  if (rows.length === 0) return null;
+
+  return (
+    <section className={`${card} flex flex-col gap-3`} aria-label="Built-in agents">
+      <div className="flex items-center justify-between">
+        <h3 className="text-aui-sm font-medium text-aui-fg">Built-in agents</h3>
+        <span className="text-aui-xs text-aui-muted">Profiles and models</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-aui-xs">
+          <thead>
+            <tr className="border-b border-aui-border text-aui-muted">
+              <th className="py-2 font-normal">Role</th>
+              <th className="py-2 font-normal">Agent</th>
+              <th className="py-2 font-normal">Profile</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-aui-border">
+            {rows.map(({ name, role, rev }) => {
+              const target: Route = { page: "agent", name, tab: "model" };
+              return (
+                <tr key={name}>
+                  <td className="py-2 font-medium text-aui-fg">{role}</td>
+                  <td className="py-2 font-aui-mono text-aui-muted">{name}</td>
+                  <td className="py-2">
+                    <a
+                      href={href(target)}
+                      onClick={onNavigate ? follow(() => onNavigate(target)) : undefined}
+                      className="inline-flex items-center rounded-full border border-aui-border bg-aui-surface px-2.5 py-0.5 font-medium text-aui-fg hover:bg-aui-hover"
+                    >
+                      {rev.spec.model || rev.spec.provider || "Configure"}
+                    </a>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 /** A plain link's click: in place on a plain click, left to the browser on a modified one. */
 const triageWords = defaultCopy.attention.triage;
 
@@ -475,6 +542,8 @@ export function Settings({
                       />
                     </SettingsFormRow>
                   </section>
+
+                  <BuiltinAgentsTable agents={agents} onNavigate={onNavigate} />
 
                   <RouterSettings
                     router={workspace.router}

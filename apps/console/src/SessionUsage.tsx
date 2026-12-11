@@ -172,47 +172,31 @@ export function useSessionUsage(
   return { usage, limits, reload };
 }
 
-function Ring({ fraction, tone }: { fraction: number; tone: "plain" | "near" | "over" }) {
-  const r = 6.5;
-  const around = 2 * Math.PI * r;
-  const filled = Math.max(0, Math.min(1, fraction)) * around;
+function LevelBar({ fraction, tone }: { fraction: number; tone: "plain" | "near" | "over" }) {
   return (
-    <svg aria-hidden width="18" height="18" viewBox="0 0 16 16" className="shrink-0 -rotate-90">
-      <circle
-        cx="8"
-        cy="8"
-        r={r}
-        fill="none"
-        stroke="currentColor"
-        strokeOpacity="0.25"
-        strokeWidth="2"
-      />
-      <circle
-        cx="8"
-        cy="8"
-        r={r}
-        fill="none"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeDasharray={`${filled} ${around}`}
-        className={
-          tone === "over"
-            ? "stroke-aui-bad"
-            : tone === "near"
-              ? "stroke-aui-warn"
-              : "stroke-current"
-        }
-      />
-    </svg>
+    <span aria-hidden className="flex items-center px-1 py-1.5">
+      <Bar fraction={fraction} tone={tone} className="w-12 ring-1 ring-aui-border" />
+    </span>
   );
 }
 
-function Bar({ fraction, tone }: { fraction: number; tone: "plain" | "near" | "over" }) {
+function Bar({
+  fraction,
+  tone,
+  className = "w-full",
+}: {
+  fraction: number;
+  tone: "plain" | "near" | "over";
+  className?: string;
+}) {
   return (
-    <span aria-hidden className="block h-1 w-full overflow-hidden rounded-full bg-aui-hover">
+    <span
+      aria-hidden
+      className={`block h-1 overflow-hidden rounded-full bg-aui-hover ${className}`}
+    >
       <span
-        className={`block h-full rounded-full ${tone === "over" ? "bg-aui-bad" : tone === "near" ? "bg-aui-warn" : "bg-aui-fg/50"}`}
-        style={{ width: `${Math.max(2, Math.min(100, fraction * 100))}%` }}
+        className={`block h-full rounded-full ${tone === "over" ? "bg-aui-bad" : tone === "near" ? "bg-aui-warn" : "bg-aui-fg/70"}`}
+        style={{ width: `${Math.max(4, Math.min(100, fraction * 100))}%` }}
       />
     </span>
   );
@@ -414,7 +398,7 @@ export function UsageRing({
         onClick={() => (open ? close() : setOpen(true))}
         className={`${composerIconControl} ${shown?.over ? "text-aui-bad" : shown?.near ? "text-aui-warn" : "text-aui-muted"}`}
       >
-        <Ring fraction={shown?.fraction ?? 0} tone={shown ? toneOf(shown) : "plain"} />
+        <LevelBar fraction={shown?.fraction ?? 0} tone={shown ? toneOf(shown) : "plain"} />
       </button>
       {open && (
         <PaneMenu

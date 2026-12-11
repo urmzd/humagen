@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { ChevronRightIcon, PencilIcon, SlackIcon } from "@humagen/renderweb";
+import { NativeSelect } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { trimLook } from "./AgentLookEditor.tsx";
 import { agentLook, setAgentLooks, subscribeHues } from "./agentHues.ts";
@@ -58,12 +59,7 @@ export function AgentSettingsNav({
         <label htmlFor={id} className="text-aui-xs font-medium text-aui-muted">
           {words.section}
         </label>
-        <select
-          id={id}
-          className={field}
-          value={tab}
-          onChange={(e) => onTab(e.target.value as SettingsTab)}
-        >
+        <NativeSelect id={id} value={tab} onChange={(e) => onTab(e.target.value as SettingsTab)}>
           {groups.map((g) => (
             <optgroup key={g.id} label={words.groups[g.id]}>
               {g.tabs.map((t) => (
@@ -74,7 +70,7 @@ export function AgentSettingsNav({
               ))}
             </optgroup>
           ))}
-        </select>
+        </NativeSelect>
       </div>
       <nav
         aria-label={words.nav}
