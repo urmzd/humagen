@@ -1,29 +1,21 @@
 import { defaultCopy } from "@humagen/components";
-import { BotIcon } from "@humagen/renderweb";
-import { Button } from "@humagen/renderweb/ui/button";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@humagen/renderweb/ui/item";
+import { BotIcon, PlusIcon } from "@humagen/renderweb";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import type { StoreAgent, StorePackage } from "./api.ts";
 import { agentShown } from "./branding.ts";
-import { follow, Pill, Reference, Tag } from "./cards.tsx";
+import { follow, ItemCard, itemGrid, Pill, Reference, Tag } from "./cards.tsx";
 import { href } from "./route.ts";
-import { SplitButton } from "./SplitButton.tsx";
-import { AgentMark, button, Confirm, primary } from "./ui.tsx";
+import { AgentMark, button, Confirm, primary, SearchField, Segmented } from "./ui.tsx";
 
 /**
- * The store as a catalog and a package's own page, drawn from props alone.
- * The catalog answers "what is this and do I have it": a title, what it does,
- * how many agents, what it needs, and Install. What each agent is granted is
- * on the package's page, said once where the agents share it.
+ * The Store as a shop of cards and a package's own page, drawn from props
+ * alone. Every item is a package of agents, and its kind says what installing
+ * it adds: one agent, or a team of agents that are installed together. A card
+ * answers "what is this and do I have it": its kind, what it does, what it
+ * needs, its state, and one control, + to install or - to remove. What each
+ * agent is granted is on the package's page, said once where the agents share
+ * it.
  */
 const words = defaultCopy.agentStore;
 
@@ -37,6 +29,32 @@ export interface StoreActions {
   onRemove: (pkg: StorePackage, force: boolean) => void;
 }
 
+/** What an item is: one agent, or a team of agents installed together. */
+export type StoreKind = "agent" | "team";
+/** The kind filter's value: every kind, or one. */
+export type StoreKindFilter = StoreKind | "all";
+const KINDS: StoreKind[] = ["agent", "team"];
+
+export const kindOf = (pkg: StorePackage): StoreKind => (pkg.agents.length > 1 ? "team" : "agent");
+
+/**
+ * Whether a package matches what a person typed: every word is in its title,
+ * what it does, its name, or one of its agents' names or descriptions.
+ */
+export function storeMatches(pkg: StorePackage, query: string): boolean {
+  const said = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (said.length === 0) return true;
+  const text = [
+    pkg.title,
+    pkg.description,
+    pkg.name,
+    ...pkg.agents.flatMap((a) => [a.name, agentShown(a.name), a.description]),
+  ]
+    .join("\n")
+    .toLowerCase();
+  return said.every((word) => text.includes(word));
+}
+
 const customizedIn = (pkg: StorePackage) =>
   pkg.agents.filter((a) => a.installed && a.customized).map((a) => a.name);
 const takenIn = (pkg: StorePackage) => pkg.agents.filter((a) => a.taken).map((a) => a.name);
@@ -44,14 +62,49 @@ const partial = (pkg: StorePackage) => pkg.installed && pkg.missing.length > 0;
 const unique = (all: string[]) => [...new Set(all)].sort();
 
 /** One state for a package, or none: a package not installed has no pill. */
-function PackageStatus({ pkg }: { pkg: StorePackage }) {
+function packageStatus(pkg: StorePackage): ReactNode {
   if (partial(pkg)) return <Pill tone="warn">{words.incomplete}</Pill>;
   if (pkg.installed) return <Pill tone="ok">{words.installed}</Pill>;
   if (takenIn(pkg).length > 0) return <Pill tone="warn">{words.nameTaken}</Pill>;
-  return null;
+  return undefined;
 }
 
-/** What a package's agents need connected before their tools work. */
+/** An item's mark: a bot, in a quiet box. Its kind tag says one agent or a team. */
+function KindMark() {
+  return (
+    <span
+      aria-hidden
+      className="flex size-6 items-center justify-center rounded-aui-sm border border-aui-border text-aui-muted"
+    >
+      <BotIcon size={14} />
+    </span>
+  );
+}
+
+/** The minus of + and -, drawn as the icon set draws its plus. */
+function MinusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      className="shrink-0"
+    >
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+/**
+ * What a package's agents need connected before their tools work. Once it is
+ * installed, a connection leads to Connections, where it is set up.
+ */
 function Needs({ pkg }: { pkg: StorePackage }) {
   const connectors = unique(pkg.agents.flatMap((a) => a.connectors));
   const servers = unique(pkg.agents.flatMap((a) => a.tool_servers));
@@ -62,6 +115,7 @@ function Needs({ pkg }: { pkg: StorePackage }) {
           key={surface}
           kind={surface === "github" || surface === "slack" ? surface : undefined}
           label={words.connector(surface)}
+          href={pkg.installed ? href({ page: "connections" }) : undefined}
         />
       ))}
       {servers.map((name) => (
@@ -71,16 +125,23 @@ function Needs({ pkg }: { pkg: StorePackage }) {
   );
 }
 
-/** Install, Restore Missing and Remove for one package, with Remove's confirm. */
-function PackageActions({
+/**
+ * + to install and - to remove, the same on a card and on a package's page.
+ * A package with retired agents offers + to restore them; its page offers -
+ * too (`both`). Remove asks first, saying their history stays.
+ */
+function PackageControls({
   pkg,
   actions,
-  quiet,
+  filled,
+  both,
 }: {
   pkg: StorePackage;
   actions: StoreActions;
-  /** On a card, Install is outlined: the page's one filled button is on the package's page. */
-  quiet?: boolean;
+  /** On a package's page, + is its one filled button. */
+  filled?: boolean;
+  /** Offer - beside + to restore, as a package's page does. */
+  both?: boolean;
 }) {
   const [removing, setRemoving] = useState(false);
   if (!actions.canWrite) return null;
@@ -99,20 +160,22 @@ function PackageActions({
       />
     );
   const restore = partial(pkg);
+  const add = restore ? words.restore : words.install;
   return (
     <>
       {(!pkg.installed || restore) && (
         <button
           type="button"
-          className={quiet || pkg.installed ? button : primary}
+          className={filled && !pkg.installed ? primary : button}
           disabled={working || takenIn(pkg).length > 0}
-          aria-label={`${restore ? words.restore : words.install} ${pkg.title}`}
+          aria-label={`${add} ${pkg.title}`}
           onClick={() => actions.onInstall(pkg)}
         >
-          {working ? words.installing : restore ? words.restore : words.install}
+          <PlusIcon size={16} />
+          {working ? words.installing : add}
         </button>
       )}
-      {pkg.installed && !quiet && (
+      {pkg.installed && (!restore || both) && (
         <button
           type="button"
           className={button}
@@ -120,6 +183,7 @@ function PackageActions({
           aria-label={`${words.remove} ${pkg.title}`}
           onClick={() => setRemoving(true)}
         >
+          <MinusIcon />
           {working ? words.removing : words.remove}
         </button>
       )}
@@ -128,133 +192,127 @@ function PackageActions({
 }
 
 /**
- * The catalog: one row per package, as a list to compare and act on. A row
- * says what the package is, the agents it adds and what they need, and its
- * state; its one control installs it, or, once installed, opens it to
- * configure, with the rest under the control's arrow.
+ * Search and the kind filter, at the right of the Store's title. The filter
+ * names only the kinds the Store has, and is left out when it has one.
+ */
+export function StoreFilters({
+  packages,
+  query,
+  kind,
+  onQuery,
+  onKind,
+}: {
+  packages: StorePackage[];
+  query: string;
+  kind: StoreKindFilter;
+  onQuery: (next: string) => void;
+  onKind: (next: StoreKindFilter) => void;
+}) {
+  if (packages.length === 0) return null;
+  const present = KINDS.filter((k) => packages.some((p) => kindOf(p) === k));
+  return (
+    // On a phone the search takes the row's width beside the filter.
+    <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+      <SearchField
+        label={words.search}
+        placeholder={words.searchAmong(packages.length)}
+        className="min-w-0 flex-1 basis-40 sm:w-72 sm:flex-none sm:basis-auto"
+        value={query}
+        onChange={onQuery}
+      />
+      {present.length > 1 && (
+        <Segmented<StoreKindFilter>
+          label={words.kindFilter}
+          value={present.includes(kind as StoreKind) ? kind : "all"}
+          options={[
+            { id: "all", label: words.kinds.all },
+            ...present.map((k) => ({ id: k, label: words.kinds[k] })),
+          ]}
+          onChange={onKind}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The catalog's first read: cards of the size the catalog draws, so nothing moves. */
+export function StoreSkeleton() {
+  return (
+    <output data-testid="skeleton" className={`aui-skeleton-delay ${itemGrid}`}>
+      <span className="sr-only">Loading</span>
+      {["a", "b", "c"].map((k) => (
+        <span key={k} aria-hidden className="aui-skeleton block h-40 rounded-aui-lg" />
+      ))}
+    </output>
+  );
+}
+
+/**
+ * The catalog: one card per package, in the grid every entity's cards use.
+ * Nothing in the Store and nothing matching a search are told apart: the
+ * second offers Show All, which clears the search and the kind.
  */
 export function StoreCatalog({
   packages,
   actions,
   onOpen,
+  query = "",
+  kind = "all",
+  onShowAll,
 }: {
   packages: StorePackage[];
   actions: StoreActions;
   onOpen: (pkg: StorePackage) => void;
+  query?: string;
+  kind?: StoreKindFilter;
+  onShowAll?: () => void;
 }) {
-  if (packages.length === 0) return <p className="text-aui-sm text-aui-muted">{words.empty}</p>;
+  if (packages.length === 0)
+    return (
+      <div className="flex flex-col gap-1 py-10">
+        <p className="humagen-display font-medium text-aui-fg text-aui-lg">{words.empty}</p>
+      </div>
+    );
+  const kinds = new Set(packages.map(kindOf));
+  const narrowed = kind !== "all" && kinds.size > 1 && kinds.has(kind) ? kind : undefined;
+  const shown = packages.filter(
+    (p) => (!narrowed || kindOf(p) === narrowed) && storeMatches(p, query),
+  );
+  if (shown.length === 0)
+    return (
+      <div className="flex flex-col items-start gap-4 py-10">
+        <output className="humagen-display font-medium text-aui-fg text-aui-lg">
+          {words.noMatch(query.trim())}
+        </output>
+        {onShowAll && (
+          <button type="button" className={button} onClick={onShowAll}>
+            {words.showAll}
+          </button>
+        )}
+      </div>
+    );
   return (
-    <ItemGroup aria-label={words.title} className="gap-2">
-      {packages.map((pkg) => (
-        <PackageRow key={pkg.name} pkg={pkg} actions={actions} onOpen={() => onOpen(pkg)} />
+    <ul className={itemGrid} aria-label={words.title}>
+      {shown.map((pkg) => (
+        <li key={pkg.name} className="min-w-0" data-kind={kindOf(pkg)}>
+          <ItemCard
+            href={href({ page: "agent-store", package: pkg.name })}
+            onOpen={() => onOpen(pkg)}
+            mark={<KindMark />}
+            title={pkg.title}
+            status={packageStatus(pkg)}
+            description={pkg.description}
+            facts={
+              <>
+                <Tag>{words.kindTag(pkg.agents.length)}</Tag>
+                <Needs pkg={pkg} />
+              </>
+            }
+            actions={actions.canWrite ? <PackageControls pkg={pkg} actions={actions} /> : undefined}
+          />
+        </li>
       ))}
-    </ItemGroup>
-  );
-}
-
-function PackageRow({
-  pkg,
-  actions,
-  onOpen,
-}: {
-  pkg: StorePackage;
-  actions: StoreActions;
-  onOpen: () => void;
-}) {
-  const [removing, setRemoving] = useState(false);
-  const working = actions.busy === pkg.name;
-  const customized = customizedIn(pkg);
-  const restore = partial(pkg);
-  const blocked = takenIn(pkg).length > 0;
-  const needs = unique(pkg.agents.flatMap((a) => a.connectors));
-  const control = !actions.canWrite ? (
-    <Button size="sm" variant="outline" onClick={onOpen}>
-      {words.view}
-    </Button>
-  ) : removing ? (
-    <Confirm
-      question={words.removeQuestion(pkg.title, customized)}
-      action={words.remove}
-      onConfirm={() => {
-        setRemoving(false);
-        actions.onRemove(pkg, customized.length > 0);
-      }}
-      onKeep={() => setRemoving(false)}
-    />
-  ) : restore ? (
-    // Some of its agents were retired: putting them back is what the row is for now.
-    <SplitButton
-      primary
-      label={words.restore}
-      name={`${words.restore} ${pkg.title}`}
-      onClick={() => actions.onInstall(pkg)}
-      busy={working ? words.installing : undefined}
-      menuLabel={words.moreFor(pkg.title)}
-      choices={[
-        { label: words.configure, onSelect: onOpen },
-        { label: words.remove, destructive: true, onSelect: () => setRemoving(true) },
-      ]}
-    />
-  ) : pkg.installed ? (
-    <SplitButton
-      label={words.configure}
-      name={`${words.configure} ${pkg.title}`}
-      onClick={onOpen}
-      menuLabel={words.moreFor(pkg.title)}
-      busy={working ? words.removing : undefined}
-      choices={[
-        ...needs.map((surface) => ({
-          label: words.connect(words.surface(surface)),
-          // In-app, as a link would: no full page load.
-          onSelect: () => {
-            window.history.pushState(null, "", href({ page: "connections" }));
-            window.dispatchEvent(new PopStateEvent("popstate"));
-          },
-        })),
-        { label: words.remove, destructive: true, onSelect: () => setRemoving(true) },
-      ]}
-    />
-  ) : (
-    <SplitButton
-      primary
-      label={words.install}
-      name={`${words.install} ${pkg.title}`}
-      onClick={() => actions.onInstall(pkg)}
-      disabled={blocked}
-      busy={working ? words.installing : undefined}
-      menuLabel={words.moreFor(pkg.title)}
-      choices={[{ label: words.view, onSelect: onOpen }]}
-    />
-  );
-  return (
-    <div role="listitem" aria-label={pkg.title}>
-      <Item variant="outline" size="sm">
-        <ItemMedia variant="icon">
-          <BotIcon size={16} aria-hidden />
-        </ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle>
-            <a
-              href={href({ page: "agent-store", package: pkg.name })}
-              onClick={(event) => follow(event, onOpen)}
-              className="rounded-aui hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
-            >
-              {pkg.title}
-            </a>
-            <PackageStatus pkg={pkg} />
-          </ItemTitle>
-          <ItemDescription>{pkg.description}</ItemDescription>
-          <p className="flex min-w-0 flex-wrap items-center gap-1.5 pt-0.5 text-aui-muted text-aui-xs">
-            {/* Which agents it adds, by name: what a person gets is said in the row. */}
-            <span className="min-w-0 truncate">
-              {pkg.agents.map((a) => agentShown(a.name)).join(", ")}
-            </span>
-            <Needs pkg={pkg} />
-          </p>
-        </ItemContent>
-        <ItemActions>{control}</ItemActions>
-      </Item>
-    </div>
+    </ul>
   );
 }
 
@@ -401,12 +459,12 @@ export function StorePackageDetail({
         <div className="flex min-w-0 max-w-[62ch] flex-1 basis-80 flex-col gap-2">
           <div className="flex items-center gap-2">
             <h2 className="humagen-display font-semibold text-aui-fg text-aui-lg">{pkg.title}</h2>
-            <PackageStatus pkg={pkg} />
+            {packageStatus(pkg)}
           </div>
           <p className="text-aui-muted text-aui-sm">{pkg.description}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <PackageActions pkg={pkg} actions={actions} />
+          <PackageControls pkg={pkg} actions={actions} filled both />
         </div>
       </header>
       {(partial(pkg) || taken.length > 0 || customized.length > 0 || note) && (

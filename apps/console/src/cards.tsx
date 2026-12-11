@@ -167,6 +167,7 @@ export function ItemCard({
   mark,
   status,
   description,
+  descriptionLines = 1,
   facts,
   time,
   menu,
@@ -188,6 +189,8 @@ export function ItemCard({
   status?: ReactNode;
   /** One line on what it is. */
   description?: ReactNode;
+  /** Two lines for a description that says what the thing does, as an example's does. */
+  descriptionLines?: 1 | 2;
   facts?: ReactNode;
   /**
    * Numbers about the thing, read at a glance (an agent's last day). They are
@@ -214,7 +217,8 @@ export function ItemCard({
   const band = linked ? "pointer-coarse:flex pointer-coarse:h-11 pointer-coarse:items-center" : "";
   return (
     <article
-      className={`humagen-glass relative isolate flex h-full min-w-0 flex-col gap-3 rounded-aui-lg p-4 ${linked ? "hover:bg-aui-hover" : ""} ${current ? "outline-2 outline-aui-accent -outline-offset-1" : ""}`}
+      // The hover fill is important: humagen-glass sets its panel outside Tailwind's layers, which would win.
+      className={`humagen-glass relative isolate flex h-full min-w-0 flex-col gap-3 rounded-aui-lg p-4 ${linked ? "hover:!bg-aui-hover" : ""} ${current ? "outline-2 outline-aui-accent -outline-offset-1" : ""}`}
       data-current={current ? "true" : undefined}
     >
       {media && <div className="-mx-4 -mt-4 overflow-hidden rounded-t-aui-lg">{media}</div>}
@@ -266,7 +270,11 @@ export function ItemCard({
         )}
       </header>
       {description && (
-        <p className="line-clamp-1 min-w-0 text-aui-muted text-aui-xs">{description}</p>
+        <p
+          className={`${descriptionLines === 2 ? "line-clamp-2" : "line-clamp-1"} min-w-0 text-aui-muted text-aui-xs`}
+        >
+          {description}
+        </p>
       )}
       {facts && (
         <div className="relative z-10 flex min-w-0 flex-wrap items-center gap-1.5 self-start">

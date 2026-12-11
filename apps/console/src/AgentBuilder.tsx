@@ -1,3 +1,4 @@
+import { defaultCopy } from "@humagen/components";
 import { type ReactNode, useState } from "react";
 import type {
   AgentSession,
@@ -5,10 +6,13 @@ import type {
   SessionPostInput,
 } from "../../../packages/client/src/generated/types.ts";
 import { call } from "./api.ts";
+import { agentShown } from "./branding.ts";
 import { Page, Problem, primary } from "./ui.tsx";
 
 /** The helper that builds agents with you: the entry agent, which took over from the builder. */
 export const BUILDER_AGENT = "humagen";
+
+const words = defaultCopy.agentSettings;
 
 /**
  * An agent's named builder session, which stays available for later changes
@@ -53,6 +57,11 @@ export async function builderSession(name?: string, brief?: string): Promise<str
   return session.id;
 }
 
+/**
+ * Start, or open again, the session in which the builder changes an agent
+ * with the person (Edit with Humagen), or makes a new one (New agent). The
+ * builder is named as the workspace shows the entry agent.
+ */
 export function BuilderButton({
   name,
   onOpen,
@@ -66,6 +75,7 @@ export function BuilderButton({
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const builder = agentShown(BUILDER_AGENT);
   const start = async () => {
     if (busy) return;
     setBusy(true);
@@ -73,9 +83,7 @@ export function BuilderButton({
     try {
       onOpen(await builderSession(name));
     } catch (error) {
-      setProblem(
-        error instanceof Error ? error.message : "The builder session could not be opened.",
-      );
+      setProblem(error instanceof Error ? error.message : words.editFailed(builder));
     } finally {
       setBusy(false);
     }
@@ -83,7 +91,9 @@ export function BuilderButton({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <button type="button" className={className} disabled={busy} onClick={() => void start()}>
-        {busy ? "Opening builder…" : (children ?? (name ? "Manage with builder" : "New agent"))}
+        {busy
+          ? words.opening(builder)
+          : (children ?? (name ? words.editWith(builder) : "New agent"))}
       </button>
       <Problem message={problem} />
     </div>
@@ -100,8 +110,8 @@ export function AgentBuilderStart({
 }) {
   return (
     <Page
-      title={name ? `Manage ${name}` : "New agent"}
-      lede="Describe what you need in a session with the builder. Review the proposed prompt, tools, connections and eval results before approving a change."
+      title={name ? words.editTitle(name) : "New agent"}
+      lede={words.editLede(agentShown(BUILDER_AGENT))}
     >
       <BuilderButton name={name} onOpen={onOpen} />
     </Page>

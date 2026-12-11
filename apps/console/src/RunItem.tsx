@@ -12,6 +12,7 @@ import {
   runManifest,
   statusWord,
 } from "./copyas.ts";
+import { UsageMeter } from "./UsageMeter.tsx";
 import {
   elapsed,
   FlashNote,
@@ -22,7 +23,6 @@ import {
   type StrokeState,
   strokeOf,
   took,
-  UsageMeter,
   useFlash,
 } from "./ui.tsx";
 

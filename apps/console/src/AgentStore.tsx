@@ -1,13 +1,20 @@
 import { defaultCopy } from "@humagen/components";
 import { useEffect, useState } from "react";
 import { api, type StorePackage } from "./api.ts";
-import { StoreCatalog, StorePackageDetail } from "./StoreCatalog.tsx";
+import {
+  StoreCatalog,
+  StoreFilters,
+  type StoreKindFilter,
+  StorePackageDetail,
+  StoreSkeleton,
+} from "./StoreCatalog.tsx";
 import { Page, Problem, SkeletonRows } from "./ui.tsx";
 
 /**
- * The Store tab under Agents: the platform's optional agents as packages,
- * each a versioned base definition. The catalog is at `/agent-store` and a
- * package's page at `/agent-store/<name>`. Install adds a package's agents to
+ * The Store: the platform's optional agents as packages, each a versioned
+ * base definition, shown as cards with a search and a kind filter at the
+ * right of the title. The catalog is at `/agent-store` and a package's page
+ * at `/agent-store/<name>`. Install adds a package's agents to
  * the workspace, and again restores any that were retired; Remove retires
  * them after a confirm that says their history stays. Whether a package is
  * installed is what the server reads from the workspace's agents.
@@ -32,6 +39,8 @@ export function AgentStore({
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<StoreKindFilter>("all");
   useEffect(() => {
     let live = true;
     api
@@ -86,10 +95,23 @@ export function AgentStore({
   const actions = { canWrite, busy, onInstall: install, onRemove: remove };
   const open = selected ? packages?.find((p) => p.name === selected) : undefined;
   return (
-    <Page title={words.title} lede={open ? undefined : words.lede}>
+    <Page
+      title={words.title}
+      actions={
+        packages && !open ? (
+          <StoreFilters
+            packages={packages}
+            query={query}
+            kind={kind}
+            onQuery={setQuery}
+            onKind={setKind}
+          />
+        ) : undefined
+      }
+    >
       <Problem message={problem} />
       {packages === null ? (
-        !problem && <SkeletonRows count={3} height="7rem" />
+        !problem && (selected ? <SkeletonRows count={3} height="7rem" /> : <StoreSkeleton />)
       ) : open ? (
         <StorePackageDetail
           pkg={open}
@@ -100,7 +122,17 @@ export function AgentStore({
       ) : (
         <>
           {selected && <Problem message={words.notFound(selected)} />}
-          <StoreCatalog packages={packages} actions={actions} onOpen={(pkg) => onOpen(pkg.name)} />
+          <StoreCatalog
+            packages={packages}
+            actions={actions}
+            onOpen={(pkg) => onOpen(pkg.name)}
+            query={query}
+            kind={kind}
+            onShowAll={() => {
+              setQuery("");
+              setKind("all");
+            }}
+          />
         </>
       )}
     </Page>

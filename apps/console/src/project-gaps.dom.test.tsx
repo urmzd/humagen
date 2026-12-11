@@ -387,7 +387,7 @@ test("an empty Context sheet offers Add Source, which opens Knowledge, to someon
   const sheet = await screen.findByRole("dialog", { name: "Context" });
   assert.ok(within(sheet).getByText("No corpora to attach"));
   const add = within(sheet).getByRole("link", { name: "Add Source" });
-  assert.equal(add.getAttribute("href"), "/knowledge");
+  assert.equal(add.getAttribute("href"), "/files?kind=knowledge");
   cleanup();
   net?.restore();
   page(globexDetail, {
@@ -464,7 +464,7 @@ test("Files: the row counts the project's files, and its sheet lists them with O
     ["contract.pdf", "renewal-plan.md"],
   );
   const open = within(sheet).getByRole("link", { name: "Open Files" });
-  assert.equal(open.getAttribute("href"), "/files?tab=project&project=Globex");
+  assert.equal(open.getAttribute("href"), "/files?where=project&project=Globex");
 });
 
 test("the workspace and a reader who may not read runs are shown no Files row, and nothing is read for one", async () => {

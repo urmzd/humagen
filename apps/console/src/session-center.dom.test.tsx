@@ -391,7 +391,18 @@ test("the main navigation has seven destinations, including Files, Projects and 
   const links = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
   assert.deepEqual(
     links.map((a) => a.getAttribute("href")),
-    ["/", "/sessions", "/alerts", "/projects", "/agents", "/automations", "/files"],
+    [
+      "/",
+      "/sessions",
+      "/alerts",
+      "/approvals",
+      "/projects",
+      "/agents",
+      "/library/skills",
+      "/files",
+      "/automations",
+      "/agent-store",
+    ],
   );
   // The open sidebar names the link by the label and count it shows.
   assert.equal(

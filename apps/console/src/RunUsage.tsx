@@ -1,6 +1,6 @@
 import type { Run } from "./adapter.ts";
 import { dollars } from "./format.ts";
-import { UsageMeter } from "./ui.tsx";
+import { UsageMeter } from "./UsageMeter.tsx";
 import { contextFill, contextWords, costWords, count, tokenWords } from "./usage.ts";
 
 /**

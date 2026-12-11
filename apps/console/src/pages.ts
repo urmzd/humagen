@@ -69,6 +69,13 @@ export const Assignments = lazyPage(
     title: () => nav.assignments,
   },
 );
+export const Approvals = lazyPage(
+  () => import("./Approvals.tsx"),
+  (m) => m.Approvals,
+  {
+    title: () => nav.approvals,
+  },
+);
 export const Audit = lazyPage(
   () => import("./Audit.tsx"),
   (m) => m.Audit,
@@ -131,7 +138,7 @@ export const DirectoryPage = lazyPage(
 export const FilesPage = lazyPage(
   () => import("./FilesPage.tsx"),
   (m) => m.FilesPage,
-  { title: () => defaultCopy.savedFiles.title },
+  { title: () => nav.files },
 );
 export const ForkProject = lazyPage(
   () => import("./ForkProject.tsx"),
@@ -241,11 +248,6 @@ export const Splash = lazyPage(
   (m) => m.Splash,
   { frame: "rows" },
 );
-export const Storage = lazyPage(
-  () => import("./Storage.tsx"),
-  (m) => m.Storage,
-  { frame: "rows" },
-);
 /** The friendly intro on the signed-out card: the act and the name, read when that card shows. */
 export const TitleIntro = lazyPage(
   () => import("./TitleIntro.tsx"),
@@ -316,7 +318,7 @@ function viewsOf(route: Route): Preloads {
     case "schedules":
       return [Automations];
     case "files":
-      return route.tab === "deliverables" ? [FilesPage, Storage] : [FilesPage];
+      return [FilesPage];
     case "settings":
       return [Settings, SettingsFrame];
     case "you":
@@ -351,6 +353,8 @@ function viewsOf(route: Route): Preloads {
       return [AgentNetwork];
     case "assignments":
       return [Assignments];
+    case "approvals":
+      return [Approvals];
     case "operations":
       return [Integrations, ContextHealth];
     case "library":
