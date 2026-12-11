@@ -9,6 +9,19 @@ export interface HubTab {
 }
 
 /**
+ * Whether someone may see what an admin sets for everyone in Settings
+ * (General, Set up, Model providers and the rest): an admin, or someone who
+ * may change agents or govern projects. Settings' list and the way into
+ * General's Assignments from Agents both ask this.
+ */
+export function workspaceAdmin(
+  can: (permission: string) => boolean,
+  roles: readonly string[] = [],
+): boolean {
+  return roles.includes("admin") || can("agents:write") || can("projects:govern");
+}
+
+/**
  * Workspace pages use Settings navigation instead of a second hub tab strip.
  * The label is the page's one name (copy.ts `navigation`), which the
  * settings list shows for it too.
