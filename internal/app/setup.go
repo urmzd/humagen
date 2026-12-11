@@ -23,7 +23,7 @@ import (
 func setupCmd(o Options, args []string, in io.Reader, out io.Writer) error {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	missing := fs.Bool("if-missing", false, "keep an existing configuration when it is valid, and ask nothing")
-	path := fs.String("o", "", "the spec file to write. Empty means humagen.yaml in HUMAGEN_HOME, else the user config directory")
+	path := fs.String("o", "", "the spec file to write. Empty means humagen.yaml in HUMAGEN_HOME, else ~/.config/humagen")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

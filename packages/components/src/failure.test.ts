@@ -33,6 +33,13 @@ describe("a failed run in plain words", () => {
     max_iterations: words.couldNotFinish,
     output_limit: words.couldNotFinish,
     undeliverable: words.couldNotReply,
+    data_guard: words.couldNotFinish,
+    provider_error: words.couldNotFinish,
+    provider_timeout: words.couldNotFinish,
+    sandbox: words.couldNotFinish,
+    checkout: words.couldNotFinish,
+    refused_tool: words.couldNotFinish,
+    missing_connection: words.couldNotFinish,
     max_attempts: words.couldNotFinish,
     unknown: words.couldNotFinish,
   };

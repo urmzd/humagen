@@ -12,6 +12,8 @@ import type {
   AgentEvaluationHealth,
   AgentHome,
   AgentLookView,
+  AgentMemorySettings,
+  AgentMemorySettingsInput,
   AgentNetwork,
   AgentSession,
   AgentSetup,
@@ -195,9 +197,11 @@ import type {
   MarkThreadBody,
   Marks,
   Me,
+  MemoryAnswer,
   MemoryDecisionInput,
   MemoryFile,
   MemoryFiles,
+  MemoryRequest,
   MemoryRestoreInput,
   MemoryWriteInput,
   MessageAttachmentText,
@@ -260,6 +264,7 @@ import type {
   ReimportKnowledgeDocumentBody,
   RememberOutcomeDecisionBody,
   ReplaceKnowledgeDocumentTextBody,
+  ReportRunBody,
   RepositorySkillImport,
   ResetAgentBody,
   Resolution,
@@ -3615,6 +3620,111 @@ owner is no agent's, and answers 404.
     });
   }
 
+  /** Deletes every note and proposal of the agent's, history included.
+Whether its memory is on is left as it is.
+ */
+  async forgetAllAgentMemory(name: string, project?: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/agents/{name}/memory";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (project !== undefined && project !== null) _q.set("project", String(project));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async forgetAllAgentMemoryRaw(name: string, project?: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/agents/{name}/memory";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (project !== undefined && project !== null) _q.set("project", String(project));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  /** The workspace's memory agent answers from the agent's notes, as a
+housekeeping run of the memory job with no tools, filed where the
+agent lives. What the request asks to change (add, edit, forget) is
+filed as proposals, kept or discarded like any other: nothing is
+changed on its word. The request waits for the answer, at most two
+minutes. No memory agent, one that may not answer here, housekeeping
+held, or a run that failed is 409.
+ */
+  async askAgentMemory(name: string, body: MemoryRequest, project?: string, options?: RequestOptions): Promise<MemoryAnswer> {
+    let path = "/api/agents/{name}/memory/ask";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (project !== undefined && project !== null) _q.set("project", String(project));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<MemoryAnswer>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async askAgentMemoryRaw(name: string, body: MemoryRequest, project?: string, options?: RequestOptions): Promise<ApiResponse<MemoryAnswer>> {
+    let path = "/api/agents/{name}/memory/ask";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (project !== undefined && project !== null) _q.set("project", String(project));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<MemoryAnswer>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Read how an agent's memory is kept */
+  async getAgentMemorySettings(name: string, options?: RequestOptions): Promise<AgentMemorySettings> {
+    let path = "/api/agents/{name}/memory/settings";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    return this.request<AgentMemorySettings>("GET", path, {
+      ...options,
+    });
+  }
+
+  async getAgentMemorySettingsRaw(name: string, options?: RequestOptions): Promise<ApiResponse<AgentMemorySettings>> {
+    let path = "/api/agents/{name}/memory/settings";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    return this.rawRequest<AgentMemorySettings>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Off, the agent's notes are kept and can be read and changed, but
+they are not sent to its turns, in any project, and nothing is
+proposed for it after a turn. A project's own notes are not
+affected.
+ */
+  async putAgentMemorySettings(name: string, body: AgentMemorySettingsInput, options?: RequestOptions): Promise<AgentMemorySettings> {
+    let path = "/api/agents/{name}/memory/settings";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    return this.request<AgentMemorySettings>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async putAgentMemorySettingsRaw(name: string, body: AgentMemorySettingsInput, options?: RequestOptions): Promise<ApiResponse<AgentMemorySettings>> {
+    let path = "/api/agents/{name}/memory/settings";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    return this.rawRequest<AgentMemorySettings>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** Keeps the proposals named. The rest stay pending. */
   async approveAgentMemory(name: string, body: NoteSelection, project?: string, options?: RequestOptions): Promise<Approved> {
     let path = "/api/agents/{name}/memory/approve";
@@ -3730,6 +3840,42 @@ owner is no agent's, and answers 404.
   async addPersonalMemoryRaw(body: NoteInput, options?: RequestOptions): Promise<ApiResponse<Note>> {
     const path = "/api/me/memory";
     return this.rawRequest<Note>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Deletes every note and proposal of your private memory, history included. Whether Humagen remembers is left as it is, in your preferences. */
+  async forgetAllPersonalMemory(options?: RequestOptions): Promise<void> {
+    const path = "/api/me/memory";
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async forgetAllPersonalMemoryRaw(options?: RequestOptions): Promise<ApiResponse<void>> {
+    const path = "/api/me/memory";
+    return this.rawRequest<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  /** As askAgentMemory, for your private memory. The run that answers is
+filed in your personal project, which only you read.
+ */
+  async askPersonalMemory(body: MemoryRequest, options?: RequestOptions): Promise<MemoryAnswer> {
+    const path = "/api/me/memory/ask";
+    return this.request<MemoryAnswer>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async askPersonalMemoryRaw(body: MemoryRequest, options?: RequestOptions): Promise<ApiResponse<MemoryAnswer>> {
+    const path = "/api/me/memory/ask";
+    return this.rawRequest<MemoryAnswer>("POST", path, {
       body,
       contentType: "application/json",
       ...options,
@@ -4794,6 +4940,57 @@ voice provider, 402 at a spend limit, 422 for an answer with no words.
     });
   }
 
+  /** The same retry as Retry on the failure in the inbox: a turn that acted
+for a person is asked again only by that person, signed in as
+themselves, and a turn that acted for nobody by anyone who may start
+runs, for nobody (403 otherwise). An answer to a message answers the
+same message again, beside the failed run. The inbox's message about
+the failure and the alerts it opened are settled. Only a failed turn
+a person asked is asked again (400).
+ */
+  async retryRun(id: string, options?: RequestOptions): Promise<Run> {
+    let path = "/api/runs/{id}/retry";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<Run>("POST", path, {
+      ...options,
+    });
+  }
+
+  async retryRunRaw(id: string, options?: RequestOptions): Promise<ApiResponse<Run>> {
+    let path = "/api/runs/{id}/retry";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<Run>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** Files the failed run as an action item of kind `bug` in its project,
+listed by `GET /api/projects/{name}/action-items` to the people who
+may read its conversation. The report is kept on the run's record
+(`report`) and never leaves the workspace. A run is reported once: a
+second report answers 200 with the first. Only a failed turn in a
+conversation is reported (400).
+ */
+  async reportRun(id: string, body: ReportRunBody, options?: RequestOptions): Promise<ProjectActionItem> {
+    let path = "/api/runs/{id}/report";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<ProjectActionItem>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async reportRunRaw(id: string, body: ReportRunBody, options?: RequestOptions): Promise<ApiResponse<ProjectActionItem>> {
+    let path = "/api/runs/{id}/report";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<ProjectActionItem>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** The request goes to the runtime, which cancels the model call in
 flight and ends the run with `run.stopped.v1`. Runs attached to it
 are asked too. Runs it delegated keep going.
@@ -5286,6 +5483,25 @@ here too (429).
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<ProjectActionItems>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Mark a reported bug done in its source project */
+  async closeProjectBug(name: string, run: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/projects/{name}/action-items/{run}/close";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    path = path.replace("{run}", encodeURIComponent(String(run)));
+    await this.request<void>("POST", path, {
+      ...options,
+    });
+  }
+
+  async closeProjectBugRaw(name: string, run: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/projects/{name}/action-items/{run}/close";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    path = path.replace("{run}", encodeURIComponent(String(run)));
+    return this.rawRequest<void>("POST", path, {
       ...options,
     });
   }

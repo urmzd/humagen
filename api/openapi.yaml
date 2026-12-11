@@ -3913,6 +3913,104 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "413": {$ref: "#/components/responses/TooLarge"}
         "500": {$ref: "#/components/responses/ServerError"}
+    delete:
+      operationId: forgetAllAgentMemory
+      tags: [agents]
+      summary: Delete everything an agent remembers
+      description: |
+        Deletes every note and proposal of the agent's, history included.
+        Whether its memory is on is left as it is.
+      x-permission: agents:write
+      parameters:
+        - {$ref: "#/components/parameters/AgentName"}
+        - {name: project, in: query, description: "The project whose notes of the agent these are; none, or `~`, for its workspace-wide notes.", schema: {type: string, maxLength: 63}}
+      responses:
+        "204":
+          description: Deleted.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/agents/{name}/memory/ask:
+    post:
+      operationId: askAgentMemory
+      tags: [agents]
+      summary: Ask an agent's memory, or ask it to change
+      description: |
+        The workspace's memory agent answers from the agent's notes, as a
+        housekeeping run of the memory job with no tools, filed where the
+        agent lives. What the request asks to change (add, edit, forget) is
+        filed as proposals, kept or discarded like any other: nothing is
+        changed on its word. The request waits for the answer, at most two
+        minutes. No memory agent, one that may not answer here, housekeeping
+        held, or a run that failed is 409.
+      x-permission: agents:write
+      parameters:
+        - {$ref: "#/components/parameters/AgentName"}
+        - {name: project, in: query, description: "The project whose notes of the agent these are; none, or `~`, for its workspace-wide notes.", schema: {type: string, maxLength: 63}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MemoryRequest"}
+      responses:
+        "200":
+          description: The answer and the proposals filed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MemoryAnswer"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/agents/{name}/memory/settings:
+    get:
+      operationId: getAgentMemorySettings
+      tags: [agents]
+      summary: Read how an agent's memory is kept
+      x-permission: agents:read
+      parameters:
+        - {$ref: "#/components/parameters/AgentName"}
+      responses:
+        "200":
+          description: Whether it is on, and which agent writes it.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentMemorySettings"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    put:
+      operationId: putAgentMemorySettings
+      tags: [agents]
+      summary: Turn an agent's memory on or off
+      description: |
+        Off, the agent's notes are kept and can be read and changed, but
+        they are not sent to its turns, in any project, and nothing is
+        proposed for it after a turn. A project's own notes are not
+        affected.
+      x-permission: agents:write
+      parameters:
+        - {$ref: "#/components/parameters/AgentName"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentMemorySettingsInput"}
+      responses:
+        "200":
+          description: The settings as saved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentMemorySettings"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/agents/{name}/memory/approve:
     post:
       operationId: approveAgentMemory
@@ -4015,6 +4113,40 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+    delete:
+      operationId: forgetAllPersonalMemory
+      tags: [agents]
+      summary: Delete everything Humagen remembers about you
+      description: Deletes every note and proposal of your private memory, history included. Whether Humagen remembers is left as it is, in your preferences.
+      x-permission: runs:write
+      responses:
+        '204': {description: Deleted}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/me/memory/ask:
+    post:
+      operationId: askPersonalMemory
+      tags: [agents]
+      summary: Ask your memory, or ask it to change
+      description: |
+        As askAgentMemory, for your private memory. The run that answers is
+        filed in your personal project, which only you read.
+      x-permission: runs:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MemoryRequest'}
+      responses:
+        '200':
+          description: The answer and the proposals filed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MemoryAnswer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /api/me/memory/approve:
     post:
       operationId: approvePersonalMemory
@@ -5159,6 +5291,69 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorBody"}
+  /api/runs/{id}/retry:
+    post:
+      operationId: retryRun
+      tags: [runs]
+      summary: Ask a failed turn again, in its conversation
+      description: |
+        The same retry as Retry on the failure in the inbox: a turn that acted
+        for a person is asked again only by that person, signed in as
+        themselves, and a turn that acted for nobody by anyone who may start
+        runs, for nobody (403 otherwise). An answer to a message answers the
+        same message again, beside the failed run. The inbox's message about
+        the failure and the alerts it opened are settled. Only a failed turn
+        a person asked is asked again (400).
+      x-permission: runs:write
+      parameters:
+        - {$ref: "#/components/parameters/RunID"}
+      responses:
+        "201":
+          description: The run that asks the turn again.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Run"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/runs/{id}/report:
+    post:
+      operationId: reportRun
+      tags: [runs]
+      summary: Report a failed turn as a bug in its project's action items
+      description: |
+        Files the failed run as an action item of kind `bug` in its project,
+        listed by `GET /api/projects/{name}/action-items` to the people who
+        may read its conversation. The report is kept on the run's record
+        (`report`) and never leaves the workspace. A run is reported once: a
+        second report answers 200 with the first. Only a failed turn in a
+        conversation is reported (400).
+      x-permission: runs:read
+      parameters:
+        - {$ref: "#/components/parameters/RunID"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ReportRunBody"}
+      responses:
+        "200":
+          description: The run was already reported. Its action item, with the first report.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectActionItem"}
+        "201":
+          description: The action item the report filed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectActionItem"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/runs/{id}/stop:
     post:
       operationId: stopRun
@@ -5788,6 +5983,21 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ProjectActionItems"}
         "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/projects/{name}/action-items/{run}/close:
+    post:
+      operationId: closeProjectBug
+      tags: [projects]
+      summary: Mark a reported bug done in its source project
+      x-permission: runs:write
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}}
+        - {name: run, in: path, required: true, schema: {type: string}}
+      responses:
+        "204": {description: The reported bug is done.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -15640,6 +15850,12 @@ components:
           description: What the person who wrote it is called, their name, else their handle, never a subject that holds an address. `by` is the subject.
           type: string
         at: {type: string, format: date-time}
+        replaces:
+          description: On a proposal, the approved note it changes. Keeping it puts its text in that note's place, under that note's id. An approved note never carries it.
+          type: string
+        forget:
+          description: On a proposal that replaces a note, keeping it removes that note and keeps nothing. Its text is the note's.
+          type: boolean
     SavedFileCopyInput:
       type: object
       required: [scope, file, base_version, source]
@@ -15832,6 +16048,42 @@ components:
         text: {type: string}
         kind: {type: string, enum: [fact, decision, preference, person, risk]}
         expires_at: {type: [string, "null"], format: date-time}
+    MemoryRequest:
+      description: A question to a memory, or a change to it, in words.
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 2000}
+    MemoryAnswer:
+      description: |
+        The memory agent's answer to a request, the notes it says it used,
+        and the proposals filed for what the request asked to change. Nothing
+        is changed until a person keeps a proposal.
+      type: object
+      required: [answer, used, proposals, run]
+      properties:
+        answer: {type: string}
+        used:
+          type: array
+          maxItems: 20
+          items: {$ref: "#/components/schemas/Note"}
+        proposals:
+          type: array
+          maxItems: 5
+          items: {$ref: "#/components/schemas/Note"}
+        run: {type: string, description: The housekeeping run that answered.}
+    AgentMemorySettings:
+      description: How an agent's memory is kept.
+      type: object
+      required: [on, writer]
+      properties:
+        on: {type: boolean, description: "Off, its notes are kept but not sent to its turns, and nothing is proposed for it after a turn."}
+        writer: {type: string, description: "The workspace's memory agent, which proposes notes after a turn; empty for none, or one the caller may not read."}
+    AgentMemorySettingsInput:
+      type: object
+      required: [on]
+      properties:
+        on: {type: boolean}
     NoteSelection:
       type: object
       required: [ids]
@@ -16304,6 +16556,9 @@ components:
         id:
           description: The run's id, `r` and 32 hex digits, derived from the workspace and the trigger's id.
           type: string
+        retry_of:
+          type: string
+          description: The failed run this run retries, when present.
         tag_id:
           description: |
             The trigger's id the run was accepted with: an event id, or for a
@@ -16311,7 +16566,7 @@ components:
             `api-<length of subject in bytes>-<subject>-<key>`, which is
             unambiguous. A run started without a key has `api-r-<random>`.
             The run's `id` is derived from it and the workspace, and cannot be
-            turned back into it.
+            turned back into it. For retries this field is an opaque value.
           type: string
         tenant: {type: string}
         agent: {type: string}
@@ -16449,6 +16704,9 @@ components:
         sandbox: {$ref: "#/components/schemas/RunSandboxRecord"}
         memory: {type: array, maxItems: 16, items: {$ref: "#/components/schemas/RunMemoryUse"}}
         repos: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/RunRepoCheckout"}}
+        report:
+          description: A person's report that the failed run is a bug, listed among its project's action items. The first report stands.
+          $ref: "#/components/schemas/RunReport"
         needs_connection:
           description: |
             Connections the run needed and the person it acts for had not
@@ -16943,11 +17201,33 @@ components:
           description: When anything last happened in it.
           type: string
           format: date-time
+    RunReport:
+      type: object
+      required: [by, at, summary]
+      properties:
+        by: {type: string, description: The subject of the person who reported it.}
+        done: {type: boolean, description: The project marked this report done.}
+        at: {type: string, format: date-time}
+        summary: {type: string, maxLength: 300, description: The failure in one plain line.}
+        note: {type: string, maxLength: 2000}
+        details: {type: string, maxLength: 8000, description: "The session link, the run id, the error and each try, as the report form showed them."}
+    ReportRunBody:
+      type: object
+      additionalProperties: false
+      required: [summary]
+      properties:
+        summary: {type: string, minLength: 1, maxLength: 300, description: The failure in one plain line.}
+        note: {type: string, maxLength: 2000, description: What the reporter adds.}
+        details: {type: string, maxLength: 8000, description: "The session link, the run id, the error and each try."}
     ProjectActionItem:
       type: object
-      required: [id, source_run, thread, title, text, can_start]
+      required: [id, kind, source_run, thread, title, text, can_start]
       properties:
         id: {type: string}
+        kind:
+          description: "`next_action`: a next action a run recorded. `bug`: a failed run a person reported (`reportRun`)."
+          type: string
+          enum: [next_action, bug]
         source_run: {type: string}
         thread: {type: string}
         title: {type: string}
@@ -16959,6 +17239,10 @@ components:
         proposed:
           description: The agent proposed it among further follow-ups (`next_actions`), beside the next action it recorded.
           type: boolean
+        reported_by: {type: string, description: "A bug's reporter, by name."}
+        reported_at: {type: string, format: date-time}
+        note: {type: string, description: "What a bug's reporter added."}
+        details: {type: string, description: "A bug's session link, run id, error and tries."}
     ProjectActionItems:
       type: object
       required: [items, next]
@@ -19742,6 +20026,7 @@ components:
         remember: {type: boolean}
         use_personal_memory_in_projects: {type: boolean}
         suggest_skills: {type: boolean, default: false, description: "Offer published skills that match a message that names none, for the person to pick, and tell an agent that may load skills the same shortlist. Off by default."}
+        remember_from_tools: {type: boolean, default: false, description: "With remember on, let a turn that reached outside the workspace with tools (a tool server's, your own, source search) propose notes to your memory. Off by default."}
     Branding:
       description: How the console brands itself for the caller's workspace.
       type: object

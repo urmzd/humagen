@@ -50,7 +50,7 @@ func deployCmd(o Options, args []string, in io.Reader, out io.Writer) error {
 func deploy(o Options, args []string, in io.Reader, out io.Writer, keys credref.Resolver, run func(*exec.Cmd) error) error {
 	fs := flag.NewFlagSet("deploy", flag.ContinueOnError)
 	var paths files
-	fs.Var(&paths, "f", "a spec file or directory; repeatable. Empty means humagen.yaml in the config directory")
+	fs.Var(&paths, "f", "a spec file or directory; repeatable. Empty means humagen.yaml in HUMAGEN_HOME, else ~/.config/humagen")
 	target := fs.String("target", "", "local, compose or kubernetes, over the spec's deploy.kind")
 	outDir := fs.String("o", "", "write the deployment to this directory and stop, applying nothing")
 	if err := fs.Parse(args); err != nil {

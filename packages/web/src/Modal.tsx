@@ -7,12 +7,14 @@ export function Modal({
   children,
   open = true,
   compact = false,
+  fullScreenOnPhone = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   open?: boolean;
   compact?: boolean;
+  fullScreenOnPhone?: boolean;
 }) {
   const root = useRef<HTMLDialogElement>(null);
   const label = useId();
@@ -33,6 +35,7 @@ export function Modal({
       aria-labelledby={label}
       aria-modal="true"
       data-layer="search"
+      data-fullscreen-phone={fullScreenOnPhone || undefined}
       inert={!open}
       aria-hidden={!open || undefined}
       onKeyDown={(event) => {

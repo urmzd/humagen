@@ -309,3 +309,9 @@ func (p *Platform) LoadableSkillNames(req runtime.Request) []string {
 }
 
 func NativeProvider(provider string) string { return nativeRef([]string{"web_search"}, provider) }
+
+// UsedOutsideTools reports whether a turn reached outside the workspace with
+// tools, the rule a person's memory learns from it by.
+func (p *Platform) UsedOutsideTools(ctx context.Context, run runs.Run) bool {
+	return p.usedOutsideTools(ctx, run)
+}

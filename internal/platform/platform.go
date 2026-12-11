@@ -916,7 +916,8 @@ func New(cfg Config) (*Platform, error) {
 		runtime.WithWaker(p.queue), runtime.WithRoles(p.rolesOf),
 		runtime.WithQuestionTTL(cfg.QuestionTTL),
 	)
-	rt, err := runtime.New(durable.New(p.ledger, p.queue), p.Agents.Resolver(), p.broker, opts...)
+	// Every run gets runs.MaxTries, which the console counts tries against.
+	rt, err := runtime.New(durable.New(p.ledger, p.queue, durable.WithDefaultMaxAttempts(runs.MaxTries)), p.Agents.Resolver(), p.broker, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("platform: runtime: %w", err)
 	}

@@ -3353,6 +3353,70 @@ export const defaultCopy = {
     discard: "Discard",
     more: "Load More",
   },
+  /**
+   * An agent's memory and a person's own, kept the same way: the notes as one
+   * document, a bar to ask it or ask it to change, and its settings rows.
+   */
+  memoryKeeping: {
+    ask: {
+      label: "Ask or update memory",
+      placeholder: "Ask or update this memory",
+      thinking: "Reading memory",
+      used: (n: number) => `From ${n} ${n === 1 ? "note" : "notes"}`,
+      proposed: (n: number) =>
+        `${n} ${n === 1 ? "change waits" : "changes wait"} for you under Proposed.`,
+      dismiss: "Dismiss Answer",
+      noAgent: "Choose a memory agent in Settings, under General, to ask memory.",
+      failed: "The memory could not be asked. Try again.",
+    },
+    proposal: {
+      change: "Change",
+      forget: "Forget",
+      was: "Was",
+    },
+    agent: {
+      title: "Settings",
+      on: "Memory",
+      onHint: (agent: string) =>
+        `On, ${agent} is sent these notes in each conversation, and new ones are proposed after a turn.`,
+      offHint: "Off, the notes are kept but not sent, and nothing new is proposed.",
+      writer: "Written by",
+      writerHint: "Proposes notes after each turn. Each one waits for a person to keep it.",
+      noWriter: "No agent",
+      changeWriter: "Change",
+      deleteAll: "Delete all memory",
+      deleteHint: "Deletes every note and proposal, with their history.",
+    },
+    personal: {
+      remember: "Remember things about you",
+      rememberHint:
+        "Humagen proposes notes from your private conversations. Each one waits for you to keep it.",
+      summary: "What Humagen remembers",
+      summaryHint: (n: number, updated: string) =>
+        n === 0 ? "Nothing yet." : `${n} ${n === 1 ? "note" : "notes"}, updated ${updated}`,
+      manage: "Manage",
+      tools: "Learn from conversations that used tools",
+      toolsHint:
+        "Allow notes from conversations where an agent used connected tools or your accounts.",
+      projects: "Use in project conversations",
+      projectsHint: "Agents are sent your memory when they answer you in a project.",
+      deleteAll: "Delete all memory",
+      deleteHint: "Deletes every note Humagen keeps about you, with its history.",
+      title: "Your memory",
+      updated: (ago: string) => `Updated ${ago}`,
+      empty: "Nothing remembered yet.",
+      saveFailed: "Your memory settings could not be saved.",
+    },
+    confirm: {
+      title: "Delete all memory?",
+      body: "Every note and proposal is deleted, with its history. This cannot be undone.",
+      delete: "Delete All",
+      cancel: "Cancel",
+      failed: "The memory could not be deleted.",
+    },
+    close: "Close",
+    deleted: "Memory deleted.",
+  },
   memoryLibrary: {
     chains: "Memory Chains",
     searchChains: "Find a Chain",
@@ -4806,8 +4870,89 @@ export const defaultCopy = {
         "Its answer was longer than its model can write in one go. Ask for less at once, or for it in parts.",
       undeliverable:
         "The app this conversation is in refused the answer. Check that the app is still connected, then try again.",
-      max_attempts: "It failed on every try. Try again later.",
+      max_attempts: "It failed on every try.",
       unknown: "It stopped on an error. Try again, or report it if it happens again.",
+      data_guard: "The data guard withheld the request to its model provider.",
+      provider_error: "Its model provider answered with an error.",
+      provider_timeout: "Its model provider did not answer in time.",
+      sandbox: "The sandbox it works in failed.",
+      checkout: "A repository it works on could not be checked out.",
+      refused_tool: "A tool it called refused the call.",
+      missing_connection: "A connection it needs has not been made.",
+    },
+    /**
+     * The first line of a failed turn, from its real error: what the cause
+     * means, naming the provider, model or tool the error names.
+     */
+    line: {
+      dataGuard: (providers: string) =>
+        `The data guard withheld the request to ${providers || "its model provider"}.`,
+      dataGuardUnchecked: (providers: string) =>
+        `The data guard could not check the request to ${providers || "its model provider"}, so it held it back.`,
+      noModel: (provider: string, model: string) =>
+        `${provider || "Its model provider"} has no model named ${model}.`,
+      providerError: (provider: string, status?: string) =>
+        `${provider || "Its model provider"} answered with an error${status ? ` (${status})` : ""}.`,
+      providerTimeout: (provider: string) =>
+        `${provider || "Its model provider"} did not answer in time.`,
+      refusedTool: (tool: string) =>
+        tool ? `The ${tool} tool refused its call.` : "A tool it called refused the call.",
+      missingConnection: (service?: string) =>
+        service
+          ? `${service} is not connected for the person it acts for.`
+          : "A connection it needs has not been made.",
+      /** An error no cause names, in its own words. */
+      stoppedOn: (error: string) => `It stopped on an error: ${error.replace(/[.\s]+$/, "")}.`,
+    },
+  },
+  /**
+   * A failed turn as one callout in a conversation: the plain line, a line
+   * of facts, Retry, and the rest in its ⋯ menu.
+   */
+  turnCallout: {
+    tries: (n: number) => (n === 1 ? "1 try" : `${n} tries`),
+    /** While the runtime tries again. `of` is the turn's budget, when known. */
+    retrying: (attempt: number, of?: number) =>
+      of ? `Retrying, try ${attempt} of ${of}` : `Retrying, try ${attempt}`,
+    /** A person's Retry, before its first try has an answer. */
+    retryingNow: "Retrying",
+    /** A turn that worked after some of its tries failed. */
+    retried: (failed: number) =>
+      failed === 1 ? "Failed once, then retried" : `Failed ${failed} times, then retried`,
+    alert: { open: "Alert open", done: "Alert done", snoozed: "Alert snoozed" },
+    details: "Details",
+    showDetails: "Show Details",
+    hideDetails: "Hide Details",
+    tryLine: (attempt: number) => `Try ${attempt}`,
+    copy: "Copy",
+    copied: "Copied",
+    retry: "Retry",
+    more: "More actions for this failure",
+    menu: {
+      report: "Report Issue",
+      reported: "Reported",
+      copyDetails: "Copy Details",
+      openRun: "Open Run",
+      markDone: "Mark Alert Done",
+      reopen: "Reopen Alert",
+    },
+    /** Who may retry, said in place of Retry to anyone else. */
+    onlyPerson: (name: string) => `Only ${name} can retry this.`,
+    onlyRunners: "Only people who may start runs can retry this.",
+    report: {
+      title: "Report Issue",
+      note: "Note",
+      notePlaceholder: "What were you trying to do? (optional)",
+      details: "Details",
+      submit: "Report Issue",
+      cancel: "Cancel",
+      close: "Close",
+      workspace: "the workspace",
+      sending: "Reporting…",
+      done: (project: string) => `Reported to ${project}'s action items.`,
+      already: (project: string) => `Already reported in ${project}'s action items.`,
+      open: "Open Action Items",
+      failed: "The report was not saved. Try again.",
     },
   },
   /**
@@ -5710,6 +5855,12 @@ export const defaultCopy = {
       sendFailed: "Could not start the assignment.",
       more: "Load older conversations",
       completed: "Results",
+      /** A failed run a person reported (Report Issue on its failure). */
+      bug: "Bug",
+      reportedBy: (name: string, when: string) =>
+        name ? `Reported by ${name} ${when}` : `Reported ${when}`,
+      showDetails: "Show Details",
+      hideDetails: "Hide Details",
       status: {
         open: "Open",
         /** An item the agent proposed beside its next action (record_outcome's next_actions). */
@@ -7075,11 +7226,6 @@ export const defaultCopy = {
       replaced: "Replaced the current answer",
       stopped: (reason: string) => (reason ? `Stopped: ${reason}` : "Stopped"),
     },
-    /** A failed answer to the reader's own message: it is asked again for them from their inbox. */
-    retryFromInbox: "Retry it from your inbox, where it answers your message again.",
-    /** A failed turn that acted for nobody, such as a machine's from before threads: it is retried for nobody, by anyone who may start runs. */
-    retryNobodyFromInbox:
-      "This turn acted for nobody, so anyone who may start runs can retry it from the inbox.",
     answer: "Answer",
     answered: "Answered",
     /** An agent's answer, as a screen reader names it. */

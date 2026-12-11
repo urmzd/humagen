@@ -36,6 +36,7 @@ await loadTests([
   "/src/session-panel.dom.test.tsx",
   "/src/session-context-panel.dom.test.tsx",
   "/src/session-memory.dom.test.tsx",
+  "/src/memory-ask.dom.test.tsx",
   "/src/session-setup.dom.test.tsx",
   "/src/image-settings.dom.test.tsx",
   "/src/github-repositories.dom.test.tsx",

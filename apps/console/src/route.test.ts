@@ -549,6 +549,7 @@ test("Settings opens on Profile, and each section of You and Workspace keeps its
     ["/settings/profile", profile, "Profile"],
     ["/settings/notifications", { page: "settings", section: "notifications" }, "Notifications"],
     ["/settings/appearance", { page: "settings", section: "appearance" }, "Appearance"],
+    ["/settings/memory", { page: "settings", section: "memory" }, "Memory"],
     ["/settings/plugins", { page: "connections" }, "Plugins"],
     // Workspace: what an admin sets for everyone. General keeps the address the server's alerts link to.
     ["/settings/setup", { page: "settings", section: "setup" }, "Set up"],
