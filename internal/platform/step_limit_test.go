@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -19,8 +19,8 @@ import (
 
 // lookups is n calls to the lookup tool, each with new arguments, then the
 // given answer: an agent that reads past its step limit.
-func lookups(n int, answer string) [][]saigetypes.Delta {
-	out := make([][]saigetypes.Delta, 0, n+1)
+func lookups(n int, answer string) [][]sdktypes.Delta {
+	out := make([][]sdktypes.Delta, 0, n+1)
 	for i := range n {
 		out = append(out, agenttest.ToolCallResponse(fmt.Sprintf("read-%d", i), "lookup", map[string]any{"file": fmt.Sprintf("f%d.go", i)}))
 	}
@@ -29,7 +29,7 @@ func lookups(n int, answer string) [][]saigetypes.Delta {
 
 // withLookup gives every run a lookup tool that always answers.
 func withLookup() platform.Config {
-	tool := &agenttest.MockTool{Def: saigetypes.ToolDef{Name: "lookup", Description: "Read a file.", Parameters: saigetypes.ParameterSchema{Type: "object"}}, Result: "package main"}
+	tool := &agenttest.MockTool{Def: sdktypes.ToolDef{Name: "lookup", Description: "Read a file.", Parameters: sdktypes.ParameterSchema{Type: "object"}}, Result: "package main"}
 	return platform.Config{
 		Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4},
 		Ext: platform.Extensions{Catalogs: []runtime.Catalog{func(runtime.Request, func(event.Action) error) (native.Tools, error) {
@@ -58,7 +58,7 @@ func completedOf(t *testing.T, p *platform.Platform, runID string) event.Complet
 // instead of failing, and the run says its answer was forced.
 func TestAnAgentAtThePlatformsStepLimitAnswersAndSaysSo(t *testing.T) {
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"reader": lookups(platform.DefaultMaxSteps, "I stopped at my step limit after reading 16 files.")},
+		says:  map[string][][]sdktypes.Delta{"reader": lookups(platform.DefaultMaxSteps, "I stopped at my step limit after reading 16 files.")},
 		tools: map[string][]string{"reader": {"lookup"}},
 	}
 	p := stage(t, c, withLookup())
@@ -70,7 +70,7 @@ func TestAnAgentAtThePlatformsStepLimitAnswersAndSaysSo(t *testing.T) {
 	if done.Answer != "I stopped at my step limit after reading 16 files." {
 		t.Fatalf("answer = %q", done.Answer)
 	}
-	if b := completedOf(t, p, r.ID); !b.Forced || !strings.Contains(b.ForcedReason, saigetypes.ErrMaxIterations.Error()) {
+	if b := completedOf(t, p, r.ID); !b.Forced || !strings.Contains(b.ForcedReason, sdktypes.ErrMaxIterations.Error()) {
 		t.Fatalf("the completed event = %+v, want it forced at the iteration limit", b)
 	}
 	sent := c.requests("reader")
@@ -85,7 +85,7 @@ func TestAnAgentAtThePlatformsStepLimitAnswersAndSaysSo(t *testing.T) {
 // An agent's own max_steps replaces the platform's default.
 func TestAnAgentsMaxStepsReplacesThePlatformsDefault(t *testing.T) {
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"reader": lookups(3, "Three files read.")},
+		says:  map[string][][]sdktypes.Delta{"reader": lookups(3, "Three files read.")},
 		tools: map[string][]string{"reader": {"lookup"}},
 		shape: map[string]func(*wire.AgentSpec){"reader": func(s *wire.AgentSpec) { s.MaxSteps = 3 }},
 	}
@@ -108,7 +108,7 @@ func TestAnAgentsMaxStepsReplacesThePlatformsDefault(t *testing.T) {
 // run completed, so the caller carries on rather than fail.
 func TestACallerReadsThatTheAgentItCalledStoppedAtItsStepLimit(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {calling("call-1", "reader", "Review every file"), say("The reader covered part of it.")},
 			"reader": lookups(2, "Two files read; the rest is unread."),
 		},

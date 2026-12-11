@@ -65,7 +65,7 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 			t.Fatalf("housekeeper = %+v", r.Spec)
 		}
 		if r.Spec.Name == platform.BuiltinCoder {
-			tools := []string{platform.ToolFileList, platform.ToolFileRead, platform.ToolFileWrite, platform.ToolGitHubDraft, "github_workflow_status", platform.ToolPublish, platform.ToolShell}
+			tools := []string{platform.ToolFileList, platform.ToolFileRead, platform.ToolFileWrite, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status", platform.ToolPublish, platform.ToolShell}
 			if r.Spec.Package == nil || r.Spec.Package.Name != "humagen/code" || !slices.Equal(r.Spec.Tools, tools) {
 				t.Fatalf("coding package has unexpected permissions: %+v", r.Spec)
 			}

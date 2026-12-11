@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -18,7 +18,7 @@ import (
 
 // calling is one agent call with its own call id, as a provider gives each
 // call.
-func calling(id, agent, brief string) []saigetypes.Delta {
+func calling(id, agent, brief string) []sdktypes.Delta {
 	return agenttest.ToolCallResponse(id, platform.ToolAgent, map[string]any{"agent": agent, "title": "Ask " + agent, "brief": brief})
 }
 
@@ -60,10 +60,10 @@ func endedForGood(p *platform.Platform, runID string) bool {
 }
 
 // modelFails is a model call that fails as a provider reports it.
-func modelFails(kind saigetypes.ErrorKind) []error {
+func modelFails(kind sdktypes.ErrorKind) []error {
 	fails := make([]error, 16)
 	for i := range fails {
-		fails[i] = &saigetypes.ProviderError{Provider: "offline", Model: "offline", Kind: kind, Err: errors.New("refused")}
+		fails[i] = &sdktypes.ProviderError{Provider: "offline", Model: "offline", Kind: kind, Err: errors.New("refused")}
 	}
 	return fails
 }
@@ -73,13 +73,13 @@ func modelFails(kind saigetypes.ErrorKind) []error {
 // retry repeats: another attempt would call that agent again to the same end.
 func TestACallerIsNotRetriedWhenTheAgentItCalledFailsTheSameWayEveryTime(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {calling("call-1", "helper", "Write the report"), calling("call-2", "helper", "Write the report again"), say("unreached")},
 			"helper": {},
 		},
 		// The prompt does not fit the helper's model: the same input meets
 		// the same limit on every attempt.
-		errs:  map[string][]error{"helper": modelFails(saigetypes.ErrorKindContextLength)},
+		errs:  map[string][]error{"helper": modelFails(sdktypes.ErrorKindContextLength)},
 		spawn: map[string][]string{"lead": {"helper"}},
 	}
 	p := stage(t, c, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 8}, Backoff: func(int) time.Duration { return time.Millisecond }})
@@ -93,7 +93,7 @@ func TestACallerIsNotRetriedWhenTheAgentItCalledFailsTheSameWayEveryTime(t *test
 		logEvents(t, p, r.ID)
 		t.Fatalf("the caller failed %d times, want once and for good: %+v", len(got), got)
 	}
-	if !strings.Contains(done.Error, saigetypes.ErrToolErrorLimit.Error()) {
+	if !strings.Contains(done.Error, sdktypes.ErrToolErrorLimit.Error()) {
 		t.Fatalf("the caller's failure does not say what ended it: %q", done.Error)
 	}
 	called := calledRuns(p, r.ID)
@@ -115,7 +115,7 @@ func endsOnItsFirstAttempt(t *testing.T, p *platform.Platform, c *cast, runID st
 	t.Helper()
 	await(t, p, runID, runs.Failed)
 	got := failures(p, runID)
-	if len(got) != 1 || !got[0].Terminal || got[0].Attempt != 1 || !strings.Contains(got[0].Error, saigetypes.ErrToolErrorLimit.Error()) {
+	if len(got) != 1 || !got[0].Terminal || got[0].Attempt != 1 || !strings.Contains(got[0].Error, sdktypes.ErrToolErrorLimit.Error()) {
 		logEvents(t, p, runID)
 		t.Fatalf("the caller's failures = %+v, want one on attempt 1, for good, at the tool error limit", got)
 	}
@@ -145,9 +145,9 @@ func endsOnItsFirstAttempt(t *testing.T, p *platform.Platform, c *cast, runID st
 // fails on its first attempt, having run the helper twice.
 func TestACallerIsNotRetriedWhenTheAgentItCalledIsCutAtItsOutputLimit(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {calling("call-1", "helper", "Write the report"), calling("call-2", "helper", "Write the report again"), say("unreached")},
-			"helper": {{saigetypes.UsageDelta{CompletionTokens: 4096, FinishReasons: []string{"max_tokens"}}}},
+			"helper": {{sdktypes.UsageDelta{CompletionTokens: 4096, FinishReasons: []string{"max_tokens"}}}},
 		},
 		spawn: map[string][]string{"lead": {"helper"}},
 	}
@@ -167,7 +167,7 @@ func TestACallerIsNotRetriedWhenTheAgentItCalledIsCutAtItsOutputLimit(t *testing
 // and each further attempt would ask twice more.
 func TestACallerIsNotRetriedWhenTheAgentItCalledBreaksItsContractTwice(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {calling("call-1", "helper", "Write the report"), calling("call-2", "helper", "Write the report again"), say("unreached")},
 			"helper": {say(strings.Repeat("x", call.MaxOutputChars+1))},
 		},
@@ -188,11 +188,11 @@ func TestACallerIsNotRetriedWhenTheAgentItCalledBreaksItsContractTwice(t *testin
 // answering.
 func TestACallerIsRetriedWhenTheAgentItCalledFailedOnAPassingFault(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {calling("call-1", "helper", "Write the report"), calling("call-2", "helper", "Write the report again"), say("unreached")},
 			"helper": {},
 		},
-		errs:  map[string][]error{"helper": modelFails(saigetypes.ErrorKindUnavailable)},
+		errs:  map[string][]error{"helper": modelFails(sdktypes.ErrorKindUnavailable)},
 		spawn: map[string][]string{"lead": {"helper"}},
 	}
 	p := stage(t, c, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 8}, Backoff: func(int) time.Duration { return time.Millisecond }})
@@ -204,7 +204,7 @@ func TestACallerIsRetriedWhenTheAgentItCalledFailedOnAPassingFault(t *testing.T)
 		got := failures(p, r.ID)
 		return len(got) >= 2
 	})
-	if got := failures(p, r.ID); got[0].Terminal || !strings.Contains(got[0].Error, saigetypes.ErrToolErrorLimit.Error()) {
+	if got := failures(p, r.ID); got[0].Terminal || !strings.Contains(got[0].Error, sdktypes.ErrToolErrorLimit.Error()) {
 		t.Fatalf("the caller's first failure = %+v, want the tool error limit, retried", got[0])
 	}
 	// The agent it called was itself retried, and no failure of its own
@@ -225,7 +225,7 @@ func TestACallerIsRetriedWhenTheAgentItCalledFailedOnAPassingFault(t *testing.T)
 func TestACallerIsRetriedWhenAnOrdinaryToolKeepsFailing(t *testing.T) {
 	c := &cast{
 		continues: true,
-		says: map[string][][]saigetypes.Delta{"lead": {
+		says: map[string][][]sdktypes.Delta{"lead": {
 			agenttest.ToolCallResponse("read-1", platform.ToolFileRead, map[string]any{"path": "missing-1.md"}),
 			agenttest.ToolCallResponse("read-2", platform.ToolFileRead, map[string]any{"path": "missing-2.md"}),
 			say("Recovered"),
@@ -238,7 +238,7 @@ func TestACallerIsRetriedWhenAnOrdinaryToolKeepsFailing(t *testing.T) {
 		t.Fatal(err)
 	}
 	await(t, p, r.ID, runs.Completed)
-	if got := failures(p, r.ID); len(got) != 1 || got[0].Attempt != 1 || got[0].Terminal || !strings.Contains(got[0].Error, saigetypes.ErrToolErrorLimit.Error()) {
+	if got := failures(p, r.ID); len(got) != 1 || got[0].Attempt != 1 || got[0].Terminal || !strings.Contains(got[0].Error, sdktypes.ErrToolErrorLimit.Error()) {
 		t.Fatalf("the caller's failures = %+v, want one at the tool error limit on attempt 1, retried", got)
 	}
 }
@@ -248,7 +248,7 @@ func TestACallerIsRetriedWhenAnOrdinaryToolKeepsFailing(t *testing.T) {
 func TestACallerIsRetriedWhenAnOrdinaryToolFailedAmongItsAgentCalls(t *testing.T) {
 	c := &cast{
 		continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead": {
 				calling("call-1", "helper", "Write the report"),
 				agenttest.ToolCallResponse("read-1", platform.ToolFileRead, map[string]any{"path": "missing-1.md"}),
@@ -256,7 +256,7 @@ func TestACallerIsRetriedWhenAnOrdinaryToolFailedAmongItsAgentCalls(t *testing.T
 			},
 			"helper": {},
 		},
-		errs:  map[string][]error{"helper": modelFails(saigetypes.ErrorKindContextLength)},
+		errs:  map[string][]error{"helper": modelFails(sdktypes.ErrorKindContextLength)},
 		spawn: map[string][]string{"lead": {"helper"}},
 		tools: map[string][]string{"lead": {platform.ToolFileRead}},
 	}
@@ -266,7 +266,7 @@ func TestACallerIsRetriedWhenAnOrdinaryToolFailedAmongItsAgentCalls(t *testing.T
 		t.Fatal(err)
 	}
 	await(t, p, r.ID, runs.Completed)
-	if got := failures(p, r.ID); len(got) != 1 || got[0].Attempt != 1 || got[0].Terminal || !strings.Contains(got[0].Error, saigetypes.ErrToolErrorLimit.Error()) {
+	if got := failures(p, r.ID); len(got) != 1 || got[0].Attempt != 1 || got[0].Terminal || !strings.Contains(got[0].Error, sdktypes.ErrToolErrorLimit.Error()) {
 		t.Fatalf("the caller's failures = %+v, want one at the tool error limit on attempt 1, retried", got)
 	}
 	if called := calledRuns(p, r.ID); len(called) != 1 || !endedForGood(p, called[0]) {

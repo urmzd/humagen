@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/wire"
@@ -16,9 +16,9 @@ import (
 )
 
 func TestAnExtensionProviderRunsAnAgent(t *testing.T) {
-	model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse("from the house model")}}
+	model := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("from the house model")}}
 	p := startWith(t, platform.Config{Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{
-		"house": func(native.Spec) (saigetypes.Provider, error) { return model, nil },
+		"house": func(native.Spec) (sdktypes.Provider, error) { return model, nil },
 	}}})
 	ctx := t.Context()
 	spec := wire.AgentSpec{Name: "housed", Provider: "house", Model: "h1", SystemPrompt: "Answer."}
@@ -35,7 +35,7 @@ func TestAnExtensionProviderRunsAnAgent(t *testing.T) {
 }
 
 func TestAProviderNameIsDeclaredOnce(t *testing.T) {
-	fn := func(native.Spec) (saigetypes.Provider, error) { return nil, errors.New("unused") }
+	fn := func(native.Spec) (sdktypes.Provider, error) { return nil, errors.New("unused") }
 	a := platform.Extensions{Providers: map[string]native.ProviderFunc{"house": fn}}
 	if _, err := a.Merge(a); err == nil {
 		t.Fatal("the same provider from a file and an option merged")

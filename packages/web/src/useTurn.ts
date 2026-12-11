@@ -5,7 +5,7 @@ type Input = TurnEvent | { type: "@reset"; seed: Turn };
 
 /**
  * Live turn state for the web. Feed it events from any transport (SSE,
- * WebSocket, saige stream) with `push`; the turn re-renders as tokens arrive.
+ * WebSocket, SDK stream) with `push`; the turn re-renders as tokens arrive.
  * `reset` starts over from the seed (or a new one).
  */
 export function useTurn(initial?: Turn) {

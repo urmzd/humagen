@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -92,7 +92,7 @@ func TestContextSaysWhyNothingCanBePulled(t *testing.T) {
 }
 
 func TestAnAgentPullsContextFromWhereItWasAsked(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{
 		agenttest.ToolCallResponse("pull", platform.ToolGetContext, map[string]any{"request": "what were they discussing?"}),
 		say("They were discussing the release date."),
 	}, nil)
@@ -216,11 +216,11 @@ func TestAConsoleConversationsContextIsItsOwnRecentTurns(t *testing.T) {
 // said in its session reaches it through get_context, and its own run is
 // not read back to it.
 func TestTheEntryAgentReadsWhatItWasNotSentWithGetContext(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{
 		say("Hello, I am the entry agent."),
 		agenttest.ToolCallResponse("pull", platform.ToolGetContext, map[string]any{"request": "what did ops say?"}),
 		say("Ops said a migration was missing."),
-	}, map[string][][]saigetypes.Delta{"ops": {say("A migration was missing.")}})
+	}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}})
 	p := stageEntry(t, c)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Hello there"})
 	if err != nil {
@@ -286,7 +286,7 @@ func TestAConsoleTurnCannotForgeAnother(t *testing.T) {
 // A run whose actor is a bot acts for nobody, whatever user it names, so
 // get_context reads nothing of a console session for it.
 func TestABotsRunReadsNothingOfAConsoleSession(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{
 		say("Hello, I am the entry agent."),
 		agenttest.ToolCallResponse("pull", platform.ToolGetContext, map[string]any{"request": "what was said?"}),
 		say("Done."),

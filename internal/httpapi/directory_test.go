@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,6 +49,64 @@ func TestAlertRecipientHandleResolvesWithinItsWorkspace(t *testing.T) {
 		t.Fatalf("stored recipients = %v, %v", kept.Notify, err)
 	}
 	want(t, f, f.machine(t, "other", everything...), "POST", "/api/alert-rules", rule, http.StatusBadRequest)
+}
+
+func TestAlertRecipientsKeepDirectoryHandlesAndUnresolvedPrivateSubjects(t *testing.T) {
+	f := newFixture(t)
+	acme := f.machine(t, "acme", everything...)
+	f.p.SeePerson(auth.Principal{Kind: auth.User, Tenant: "acme", Subject: "oidc|123", Name: "Pat"})
+	const prior = "legacy:unavailable@example.test"
+	input := map[string]any{"name": "saved-people", "kind": "run_failed", "severity": "critical", "notify": []string{"@pat", prior, "role:operator"}}
+	body, _ := json.Marshal(input)
+	made := want(t, f, acme, "POST", "/api/alert-rules", string(body), http.StatusCreated)
+	listed := want(t, f, acme, "GET", "/api/alert-rules", "", http.StatusOK)["rules"].([]any)
+	var read map[string]any
+	for _, row := range listed {
+		r := row.(map[string]any)
+		if r["name"] == "saved-people" {
+			read = r
+		}
+	}
+	if read == nil {
+		t.Fatal("missing rule")
+	}
+	for _, row := range []map[string]any{made, read} {
+		raw, _ := json.Marshal(row)
+		text := string(raw)
+		if strings.Contains(text, prior) || strings.Contains(text, "oidc|123") || !strings.Contains(text, `"@pat"`) || !strings.Contains(text, unavailableRecipient) {
+			t.Fatalf("unexpected public recipient list: %s", raw)
+		}
+	}
+	read["description"] = "Changed description"
+	body, _ = json.Marshal(read)
+	want(t, f, acme, "PUT", "/api/alert-rules/saved-people", string(body), http.StatusOK)
+	stored, err := f.p.Alerts.Rule("acme", "saved-people")
+	if err != nil || !slices.Equal(stored.Notify, []string{"oidc|123", prior, "role:operator"}) {
+		t.Fatalf("stored recipients after an unrelated edit = %v, %v", stored.Notify, err)
+	}
+}
+
+func TestRestoreHistoricalPrivateAnswerer(t *testing.T) {
+	f := newFixture(t)
+	token := f.machine(t, "acme", everything...)
+	const private = "legacy:missing@example.test"
+	initial := strings.TrimSuffix(helperSpec, "}") + `,"answerers":["` + private + `"]}`
+	first := want(t, f, token, "POST", "/api/agents", initial, http.StatusCreated)
+	old := first["spec"].(map[string]any)
+	if ref := old["answerers"].([]any)[0].(string); !strings.HasPrefix(ref, unavailableRecipient) || strings.Contains(ref, private) {
+		t.Fatalf("private answerer reference = %q", ref)
+	}
+	want(t, f, token, "PUT", "/api/agents/helper", `{"spec":`+helperSpec+`,"expected_rev":1}`, http.StatusOK)
+	body, err := json.Marshal(map[string]any{"spec": old, "expected_rev": 2, "restore_from_rev": 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, f, token, "PUT", "/api/agents/helper", string(body), http.StatusOK)
+	got, err := f.p.Catalog().Get(t.Context(), "acme", "helper", 0)
+	if err != nil || got.Rev != 3 || !slices.Equal(got.Spec.Answerers, []string{private}) {
+		t.Fatalf("restored revision %d with %v: %v", got.Rev, got.Spec.Answerers, err)
+	}
+	want(t, f, token, "PUT", "/api/agents/helper", string(body), http.StatusConflict)
 }
 
 // A subject can hold an address: a Tailscale login does, and so can the

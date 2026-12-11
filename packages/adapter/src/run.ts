@@ -51,7 +51,7 @@ export interface PreparedCallInput {
 }
 
 
-/** Money in integer millionths of a currency, from saige's price catalog. */
+/** Money in integer millionths of a currency, from the Humagen SDK's price catalog. */
 export interface Cost {
   micros: number;
   currency: string;
@@ -757,7 +757,7 @@ export function needsOf(run: Pick<Run, "needs_connection">): NonNullable<Turn["n
 /**
  * Whether the model provider is what refused: the error has a segment in the
  * runtime's own form for one, "provider anthropic (model m, status 401): …"
- * or "provider anthropic: …" (saige's ProviderError). The agent's handle and
+ * or "provider anthropic: …" (the Humagen SDK's ProviderError). The agent's handle and
  * the names of tools and servers are not read for it, and a provider segment
  * under a tool's or a server's own is theirs. Anything else is not said to be
  * the model provider's.
@@ -775,7 +775,7 @@ function fromModelProvider(error: string): boolean {
  * wraps the error of the last attempt, so it names the cause only when
  * nothing under it does, and an answer the app refused is that whatever the
  * app's reason was. A refused key or a rate limit is the model provider's
- * only when the error names one. The strings are humagen's and saige's own
+ * only when the error names one. The strings are humagen's and the Humagen SDK's own
  * (internal/platform/models.go, agent/types, durable/run, orchestration/connector,
  * orchestration/session).
  */
@@ -783,7 +783,7 @@ export function failureCause(error: string | undefined): FailureCause {
   const text = error ?? "";
   if (/needs a model provider/i.test(text)) return "no_model_provider";
   if (/undeliverable/i.test(text)) return "undeliverable";
-  // saige's own words for a turn its model's output limit cut short. A stream
+  // The Humagen SDK's own words for a turn its model's output limit cut short. A stream
   // that only ended early ("response truncated: stream ended...") is another
   // failure, which may be a dropped connection and is worth a retry.
   if (/response truncated \(finish reason/i.test(text)) return "output_limit";

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -307,34 +307,34 @@ func browserAudit(provider string, in BrowserAction) map[string]string {
 // browserGrants expands a provider grant into its accepted tools: the
 // platform's mcptools.Grants, which a run's tools come from too.
 type browserGrants interface {
-	Expand(ctx context.Context, tenant, grant string) ([]saigetypes.Tool, bool, error)
+	Expand(ctx context.Context, tenant, grant string) ([]sdktypes.Tool, bool, error)
 }
 
 // browserSession is one provider's accepted tools, as the grant offers them.
 type browserSession struct {
 	provider string
-	tools    []saigetypes.Tool
+	tools    []sdktypes.Tool
 }
 
 // call runs one of the provider's tools. A tool the admin did not accept is
 // not there to call.
-func (b browserSession) call(ctx context.Context, name string, args map[string]any) (saigetypes.ToolResult, error) {
+func (b browserSession) call(ctx context.Context, name string, args map[string]any) (sdktypes.ToolResult, error) {
 	want := toolprovider.QualifiedName(b.provider, name)
 	for _, t := range b.tools {
 		if t.Definition().Name != want {
 			continue
 		}
-		rich, ok := t.(saigetypes.RichTool)
+		rich, ok := t.(sdktypes.RichTool)
 		if !ok {
 			break
 		}
 		res, err := rich.ExecuteRich(ctx, args)
 		if err != nil {
-			return saigetypes.ToolResult{}, fmt.Errorf("%w: %s", ErrBrowserFailed, browserReason(err))
+			return sdktypes.ToolResult{}, fmt.Errorf("%w: %s", ErrBrowserFailed, browserReason(err))
 		}
 		return res, nil
 	}
-	return saigetypes.ToolResult{}, fmt.Errorf("%w: %s is not among the tools accepted from %s", ErrBrowserFailed, name, b.provider)
+	return sdktypes.ToolResult{}, fmt.Errorf("%w: %s is not among the tools accepted from %s", ErrBrowserFailed, name, b.provider)
 }
 
 // browserReason is the first line of why a call failed, short enough to show.
@@ -384,7 +384,7 @@ func (b browserSession) view(ctx context.Context) (BrowserView, error) {
 		return BrowserView{}, err
 	}
 	for _, part := range shot.Parts {
-		img, ok := part.(saigetypes.ImagePart)
+		img, ok := part.(sdktypes.ImagePart)
 		if !ok || len(img.Source.Inline) == 0 {
 			continue
 		}

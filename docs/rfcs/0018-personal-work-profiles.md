@@ -112,7 +112,7 @@ never a shared profile revision.
 ## Sandbox setup
 
 Extend [RFC 0013](0013-reusable-environments.md) using the existing sandbox
-image review and Saige isolation paths. An administrator approves a
+image review and SDK isolation paths. An administrator approves a
 repository publisher, immutable setup revision, base image digest, resolved
 dependency pins and build network policy. Show that plan before building.
 Run setup in a disposable, least-privileged build environment with no

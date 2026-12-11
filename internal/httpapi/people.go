@@ -87,41 +87,60 @@ func projectsOf(who auth.Principal, seer *platform.Seer, tree *projects.Tree, p 
 	return out, more
 }
 
-// ruleHandles shows a directory pick with its handle even when the stored
-// subject contains a login address. Legacy subjects without a directory
-// entry still round-trip unchanged.
-func ruleHandles(names platform.Names, entries []string) []string {
-	shown := slices.Clone(entries)
+// A saved recipient without a usable directory handle is represented by
+// its position in this particular version of the parent record. A write
+// can preserve it only in the same field of the record being edited.
+const unavailableRecipient = "@unavailable:"
+
+type ruleRecipients struct {
+	stored  []string
+	version int64
+}
+
+func (rr ruleRecipients) shown(names platform.Names) []string {
+	shown := slices.Clone(rr.stored)
 	for i, entry := range shown {
-		if strings.Contains(entry, "@") {
-			if key := names.Key(entry); key != "" && key != entry {
-				shown[i] = "@" + key
-			}
+		switch {
+		case strings.HasPrefix(entry, projects.RolePrefix):
+		case names.Handle(entry) != "":
+			shown[i] = "@" + names.Handle(entry)
+		case strings.Contains(entry, "@"):
+			shown[i] = fmt.Sprintf("%s%d:%d", unavailableRecipient, rr.version, i)
 		}
 	}
 	return shown
 }
 
-// resolveRuleHandles converts the console's directory picks to the subjects
-// used for delivery. Existing subject and role entries round-trip unchanged.
-func (s *Server) resolveRuleHandles(w http.ResponseWriter, tenant string, lists ...[]string) bool {
-	for _, entries := range lists {
-		for i, entry := range entries {
-			handle, picked := strings.CutPrefix(entry, "@")
-			if !picked {
-				continue
-			}
-			person, err := s.P.People.ByHandle(tenant, handle)
-			if errors.Is(err, people.ErrNotFound) {
-				fail(w, http.StatusBadRequest, "Choose a person from the workspace directory.")
+func hasSavedRecipient(entries []string) bool {
+	return slices.ContainsFunc(entries, func(e string) bool { return strings.HasPrefix(e, unavailableRecipient) })
+}
+
+func (rr ruleRecipients) resolve(s *Server, w http.ResponseWriter, tenant string, entries []string) bool {
+	for i, entry := range entries {
+		if ref, keep := strings.CutPrefix(entry, unavailableRecipient); keep {
+			stamp, pos, _ := strings.Cut(ref, ":")
+			index, err := strconv.Atoi(pos)
+			if stamp != strconv.FormatInt(rr.version, 10) || err != nil || index < 0 || index >= len(rr.stored) || !strings.Contains(rr.stored[index], "@") {
+				fail(w, http.StatusConflict, "The recipients changed. Reload the list.")
 				return false
 			}
-			if err != nil {
-				s.problem(w, err)
-				return false
-			}
-			entries[i] = person.Subject
+			entries[i] = rr.stored[index]
+			continue
 		}
+		handle, picked := strings.CutPrefix(entry, "@")
+		if !picked {
+			continue
+		}
+		person, err := s.P.People.ByHandle(tenant, handle)
+		if errors.Is(err, people.ErrNotFound) {
+			fail(w, http.StatusBadRequest, "Choose a person from the workspace directory.")
+			return false
+		}
+		if err != nil {
+			s.problem(w, err)
+			return false
+		}
+		entries[i] = person.Subject
 	}
 	return true
 }

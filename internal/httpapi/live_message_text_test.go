@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/bus"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -37,9 +37,9 @@ func TestLiveSSEProjectsOnlyCertifiedOwnTextAndKeepsResumeCursor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	delta := func(d saigetypes.Delta, proof event.TextProvenance, twin uint64) event.MessageDelta {
+	delta := func(d sdktypes.Delta, proof event.TextProvenance, twin uint64) event.MessageDelta {
 		t.Helper()
-		b, err := saigejournal.EncodeDelta(d)
+		b, err := sdkjournal.EncodeDelta(d)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -49,13 +49,13 @@ func TestLiveSSEProjectsOnlyCertifiedOwnTextAndKeepsResumeCursor(t *testing.T) {
 	path := "?" + url.Values{"run": {run}, "type": {event.TypeText}}.Encode()
 	_, next := openStream(t, f, actor, path, 6*time.Second)
 	publish(10, event.Text{Text: "same words"})
-	publish(11, delta(saigetypes.PartDelta{Index: 0, Text: "same words"}, event.TextTwin, 10))
-	publish(12, delta(saigetypes.PartDelta{Index: 0, Text: "unknown producer"}, "", 0))
-	bad := delta(saigetypes.PartDelta{Index: 0, Text: "unvalidated"}, event.TextSole, 0)
+	publish(11, delta(sdktypes.PartDelta{Index: 0, Text: "same words"}, event.TextTwin, 10))
+	publish(12, delta(sdktypes.PartDelta{Index: 0, Text: "unknown producer"}, "", 0))
+	bad := delta(sdktypes.PartDelta{Index: 0, Text: "unvalidated"}, event.TextSole, 0)
 	bad.Data = json.RawMessage(`{"index":0,"text":"unvalidated","args":"private"}`)
 	publish(13, bad)
-	publish(14, delta(saigetypes.ToolExecDelta{ToolCallID: "nested", Inner: saigetypes.PartDelta{Index: 0, Text: "nested"}}, event.TextSole, 0))
-	publish(15, delta(saigetypes.PartDelta{Index: 0, Text: "same words"}, event.TextSole, 0))
+	publish(14, delta(sdktypes.ToolExecDelta{ToolCallID: "nested", Inner: sdktypes.PartDelta{Index: 0, Text: "nested"}}, event.TextSole, 0))
+	publish(15, delta(sdktypes.PartDelta{Index: 0, Text: "same words"}, event.TextSole, 0))
 	assertText := func(next func() (map[string]any, bool), seq int) {
 		t.Helper()
 		e, open := next()

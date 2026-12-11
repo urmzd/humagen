@@ -107,6 +107,9 @@ func (n Names) Of(subject string) string {
 	return n.s.name(subject)
 }
 
+// Handle is the person's directory handle, or empty when unavailable.
+func (n Names) Handle(subject string) string { return n.s.person(subject).Handle }
+
 // Key is how a person is named outside the platform: their handle, else
 // their subject when it holds no address, else "".
 func (n Names) Key(subject string) string { return n.s.key(subject) }

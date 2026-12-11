@@ -22,10 +22,13 @@ import type {
   LibraryScope,
   LibrarySkill,
   LibrarySkillDefinition,
+  LibrarySkillUses,
+  SkillProposal,
   SkillUsage,
 } from "../../../packages/client/src/generated/types.ts";
 import { api, type ProjectAgentsView, type ProjectView, type Revision } from "./api.ts";
 import { availableOf } from "./availability.ts";
+import { ProposalRows, ProposeSheet, ReviewSheet, UsageLine } from "./SkillProposals.tsx";
 import {
   importSkillFolder,
   skillFileBytes,
@@ -34,6 +37,7 @@ import {
   textSkillFile,
   validSkillPath,
 } from "./skill-files.ts";
+import { skillProposalApi } from "./skillProposalApi.ts";
 import { AgentMark, Empty, Page, Problem, SkeletonRows } from "./ui.tsx";
 
 type TestVerdict = NonNullable<LibrarySkill["test_results"]>[number];
@@ -65,14 +69,19 @@ export interface SkillsLibraryLocation {
   version?: number;
   file?: string;
   libraryTab?: "overview" | "contents" | "versions";
+  /** A skill proposal open in its review sheet (RFC 0020). */
+  proposal?: string;
 }
 export function SkillsLibrary({
   onLocationChange,
   file,
   libraryTab,
+  proposal,
 }: {
   file?: string;
   libraryTab?: "overview" | "contents" | "versions";
+  /** A skill proposal to open in its review sheet (RFC 0020). */
+  proposal?: string;
   onLocationChange?: (location: SkillsLibraryLocation) => void;
 } = {}) {
   const copy = defaultCopy.skillsLibrary;
@@ -95,6 +104,9 @@ export function SkillsLibrary({
   useEffect(() => {
     if (libraryTab !== undefined) setTab(libraryTab);
   }, [libraryTab]);
+  useEffect(() => {
+    setReviewing(proposal ?? "");
+  }, [proposal]);
   const [scope, setScope] = useState<LibraryScope>(() => {
     const query = new URLSearchParams(window.location.search);
     const kind = query.get("scope");
@@ -132,6 +144,12 @@ export function SkillsLibrary({
   const [request, setRequest] = useState("");
   const [testThread, setTestThread] = useState("");
   const [uses, setUses] = useState<SkillUsage | null>(null);
+  // A skill's uses by runs (RFC 0020), read with its revisions.
+  const [usage, setUsage] = useState<LibrarySkillUses | null>(null);
+  const [proposeOpen, setProposeOpen] = useState(false);
+  const [reviewing, setReviewing] = useState(proposal ?? "");
+  const [proposals, setProposals] = useState<SkillProposal[]>([]);
+  const [proposalNotice, setProposalNotice] = useState<string | null>(null);
   const [usesFailed, setUsesFailed] = useState(false);
   const [testPassed, setTestPassed] = useState(false);
   const [testPending, setTestPending] = useState(false);
@@ -213,6 +231,22 @@ export function SkillsLibrary({
       live = false;
     };
   }, [scope.kind, scope.project, refresh]);
+  // A reviewer on the workspace's skills sees the proposals that wait for them.
+  useEffect(() => {
+    let live = true;
+    setProposals([]);
+    if (scope.kind === "workspace")
+      skillProposalApi
+        .list()
+        .then((read) => {
+          if (live && read.may_review)
+            setProposals(read.proposals.filter((p) => p.state === "open" && p.may_review));
+        })
+        .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [scope.kind, refresh]);
   useEffect(() => {
     let live = true;
     setScopeOwner(false);
@@ -311,8 +345,10 @@ export function SkillsLibrary({
     setBusy(true);
     setProblem(null);
     try {
-      const rows = await api.librarySkill(id);
+      const read = await skillProposalApi.read(id);
+      const rows = read.revisions;
       setHistory(rows);
+      setUsage(read.usage ?? null);
       const row = version === undefined ? rows.at(-1) : rows.find((row) => row.version === version);
       if (row) {
         setSelected(row);
@@ -596,6 +632,7 @@ export function SkillsLibrary({
         }}
       />
       {problem && !createOpen && !fileOpen && <Problem message={problem} />}
+      {proposalNotice && <output className="block text-sm">{proposalNotice}</output>}
       <ResourceBrowser
         disabled={busy || dirty}
         scopes={scopes}
@@ -606,6 +643,13 @@ export function SkillsLibrary({
         <div className="flex min-w-0 flex-col gap-5">
           {!detail ? (
             <>
+              <ProposalRows
+                proposals={proposals}
+                onOpen={(id) => {
+                  setReviewing(id);
+                  onLocationChange?.({ scope: scope.kind, project: scope.project, proposal: id });
+                }}
+              />
               <div className="relative">
                 <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -681,12 +725,26 @@ export function SkillsLibrary({
                     setSelected(null);
                     setCreating(false);
                     setHistory([]);
+                    setUsage(null);
                     onLocationChange?.({ scope: scope.kind, project: scope.project });
                   }}
                 >
                   {copy.back}
                 </Button>
                 <div className="flex flex-wrap items-center gap-2">
+                  {selected?.published_at &&
+                    selected.scope.kind === "project" &&
+                    scopeOwner &&
+                    canWrite &&
+                    !dirty && (
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => setProposeOpen(true)}
+                      >
+                        {copy.propose}
+                      </Button>
+                    )}
                   <Button variant="outline" onClick={download}>
                     {copy.download}
                   </Button>
@@ -742,6 +800,7 @@ export function SkillsLibrary({
                   <p className="max-w-[70ch] text-sm leading-6">
                     {selected?.description || definition.description}
                   </p>
+                  {selected && usage && <UsageLine usage={usage} />}
                   <WebSurface>
                     <Markdown text={selected?.instructions || definition.instructions || ""} />
                   </WebSurface>
@@ -1136,6 +1195,44 @@ export function SkillsLibrary({
           )}
         </div>
       </ResourceBrowser>
+      {selected && (
+        <ProposeSheet
+          open={proposeOpen}
+          skill={selected.id}
+          version={selected.version}
+          onClose={() => setProposeOpen(false)}
+        />
+      )}
+      <ReviewSheet
+        id={reviewing}
+        onClose={() => {
+          setReviewing("");
+          setRefresh((n) => n + 1);
+          onLocationChange?.({ scope: scope.kind, project: scope.project });
+        }}
+        onDeclined={() => {
+          setReviewing("");
+          setProposalNotice(copy.declined);
+          setRefresh((n) => n + 1);
+          onLocationChange?.({ scope: scope.kind, project: scope.project });
+        }}
+        onApproved={(approved) => {
+          setReviewing("");
+          setProposalNotice(copy.approved);
+          const draft = approved.draft;
+          if (!draft) return;
+          // The draft opens with the skill's own Test and Publish.
+          setTab("versions");
+          if (scope.kind === "workspace") void inspect(draft.id, false, draft.version);
+          else setScope({ kind: "workspace" });
+          onLocationChange?.({
+            scope: "workspace",
+            skill: draft.id,
+            version: draft.version,
+            libraryTab: "versions",
+          });
+        }}
+      />
       <Inspector open={createOpen} title={copy.newFolder} onClose={() => setCreateOpen(false)}>
         {createOpen && (
           <form

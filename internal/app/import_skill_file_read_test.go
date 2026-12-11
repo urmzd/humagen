@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/httpapi"
@@ -44,28 +44,28 @@ type fileModel struct {
 	offered [][]string
 }
 
-func (m *fileModel) Stream(_ context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *fileModel) Stream(_ context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	var text string
-	var result *saigetypes.ToolResultPart
+	var result *sdktypes.ToolResultPart
 	for _, msg := range req.Messages.All() {
 		var parts []any
 		switch msg := msg.(type) {
-		case saigetypes.UserMessage:
+		case sdktypes.UserMessage:
 			for _, part := range msg.Parts {
 				parts = append(parts, part)
 			}
-		case saigetypes.SystemMessage:
+		case sdktypes.SystemMessage:
 			for _, part := range msg.Parts {
 				parts = append(parts, part)
 			}
 		}
 		for _, part := range parts {
 			switch part := part.(type) {
-			case saigetypes.TextPart:
+			case sdktypes.TextPart:
 				if strings.Contains(part.Text, "Supporting files are") {
 					text = part.Text
 				}
-			case saigetypes.ToolResultPart:
+			case sdktypes.ToolResultPart:
 				result = &part
 			}
 		}
@@ -77,24 +77,24 @@ func (m *fileModel) Stream(_ context.Context, req saigetypes.Request) (<-chan sa
 	m.mu.Lock()
 	m.offered = append(m.offered, offered)
 	m.mu.Unlock()
-	var deltas []saigetypes.Delta
+	var deltas []sdktypes.Delta
 	tool, file := namedTool.FindStringSubmatch(text), namedFile.FindStringSubmatch(text)
 	switch {
 	case result != nil && !result.IsError:
-		deltas = saigetypes.PartDeltas(0, saigetypes.Text("The file says: "+result.Text()))
+		deltas = sdktypes.PartDeltas(0, sdktypes.Text("The file says: "+result.Text()))
 	case result != nil:
-		deltas = saigetypes.PartDeltas(0, saigetypes.Text("I cannot read the supporting file: "+result.Text()))
+		deltas = sdktypes.PartDeltas(0, sdktypes.Text("I cannot read the supporting file: "+result.Text()))
 	case tool != nil && file != nil:
-		c := saigetypes.ToolCallPart{ID: "read-1", Name: tool[1], Arguments: map[string]any{"path": file[1]}}
-		deltas = []saigetypes.Delta{saigetypes.PartStart{Index: 0, Kind: saigetypes.KindToolCall, ID: c.ID, Name: c.Name}, saigetypes.PartEnd{Index: 0, Part: c}}
+		c := sdktypes.ToolCallPart{ID: "read-1", Name: tool[1], Arguments: map[string]any{"path": file[1]}}
+		deltas = []sdktypes.Delta{sdktypes.PartStart{Index: 0, Kind: sdktypes.KindToolCall, ID: c.ID, Name: c.Name}, sdktypes.PartEnd{Index: 0, Part: c}}
 	default:
-		deltas = saigetypes.PartDeltas(0, saigetypes.Text("No supporting file was named."))
+		deltas = sdktypes.PartDeltas(0, sdktypes.Text("No supporting file was named."))
 	}
-	out := make(chan saigetypes.Delta, len(deltas)+1)
+	out := make(chan sdktypes.Delta, len(deltas)+1)
 	for _, d := range deltas {
 		out <- d
 	}
-	out <- saigetypes.DoneDelta{}
+	out <- sdktypes.DoneDelta{}
 	close(out)
 	return out, nil
 }
@@ -165,7 +165,7 @@ func TestAnImportedSkillsSupportingFileReachesTheAnswer(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		model := &fileModel{}
 		p, err := platform.New(platform.Config{Workspace: t.TempDir(), Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}, Backends: platform.Backends{State: open(t)},
-			Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{"scripted": func(native.Spec) (saigetypes.Provider, error) { return model, nil }}}})
+			Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{"scripted": func(native.Spec) (sdktypes.Provider, error) { return model, nil }}}})
 		if err != nil {
 			t.Fatal(err)
 		}

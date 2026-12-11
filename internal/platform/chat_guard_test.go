@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/fallback"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/dataguard"
@@ -137,35 +137,35 @@ func TestChatGuardOnSDKRequests(t *testing.T) {
 	}
 	defer func() { _ = host.Close() }()
 	const toolName = "check_weather"
-	tool := saigetypes.ToolDef{Name: toolName, Parameters: saigetypes.ParameterSchema{Type: "object", Properties: map[string]saigetypes.PropertyDef{"day": {Type: "string"}}}}
-	userMessage := saigetypes.UserMsg(saigetypes.Text("The sky is blue."))
-	toolHistory := func(argument string, output saigetypes.ToolOutputPart) saigetypes.ModelMessages {
-		return saigetypes.ForModel([]saigetypes.Message{
+	tool := sdktypes.ToolDef{Name: toolName, Parameters: sdktypes.ParameterSchema{Type: "object", Properties: map[string]sdktypes.PropertyDef{"day": {Type: "string"}}}}
+	userMessage := sdktypes.UserMsg(sdktypes.Text("The sky is blue."))
+	toolHistory := func(argument string, output sdktypes.ToolOutputPart) sdktypes.ModelMessages {
+		return sdktypes.ForModel([]sdktypes.Message{
 			userMessage,
-			saigetypes.AssistantMsg(saigetypes.ToolCallPart{ID: callID, Name: toolName, Arguments: map[string]any{"day": argument}}),
-			saigetypes.ToolResults(saigetypes.ToolOK(callID, output)),
+			sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: callID, Name: toolName, Arguments: map[string]any{"day": argument}}),
+			sdktypes.ToolResults(sdktypes.ToolOK(callID, output)),
 		})
 	}
-	jsonResult, err := saigetypes.JSON(map[string]string{"forecast": "Clear skies."})
+	jsonResult, err := sdktypes.JSON(map[string]string{"forecast": "Clear skies."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	privateJSONResult, err := saigetypes.JSON(map[string]string{"contact": private})
+	privateJSONResult, err := sdktypes.JSON(map[string]string{"contact": private})
 	if err != nil {
 		t.Fatal(err)
 	}
 	checks := []struct {
 		name    string
-		request saigetypes.Request
+		request sdktypes.Request
 		redact  bool
 	}{
-		{"plain_text", saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{userMessage})}, false},
-		{"private_text", saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{saigetypes.UserMsg(saigetypes.Text(private))})}, true},
-		{"text_tool_result", saigetypes.Request{Messages: toolHistory("today", saigetypes.Text("Clear skies.")), Tools: []saigetypes.ToolDef{tool}}, false},
-		{"json_tool_result", saigetypes.Request{Messages: toolHistory("today", jsonResult), Tools: []saigetypes.ToolDef{tool}}, false},
-		{"private_tool_argument", saigetypes.Request{Messages: toolHistory(private, saigetypes.Text("Clear skies.")), Tools: []saigetypes.ToolDef{tool}}, true},
-		{"private_tool_result", saigetypes.Request{Messages: toolHistory("today", saigetypes.Text(private)), Tools: []saigetypes.ToolDef{tool}}, true},
-		{"private_json_tool_result", saigetypes.Request{Messages: toolHistory("today", privateJSONResult), Tools: []saigetypes.ToolDef{tool}}, true},
+		{"plain_text", sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{userMessage})}, false},
+		{"private_text", sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.Text(private))})}, true},
+		{"text_tool_result", sdktypes.Request{Messages: toolHistory("today", sdktypes.Text("Clear skies.")), Tools: []sdktypes.ToolDef{tool}}, false},
+		{"json_tool_result", sdktypes.Request{Messages: toolHistory("today", jsonResult), Tools: []sdktypes.ToolDef{tool}}, false},
+		{"private_tool_argument", sdktypes.Request{Messages: toolHistory(private, sdktypes.Text("Clear skies.")), Tools: []sdktypes.ToolDef{tool}}, true},
+		{"private_tool_result", sdktypes.Request{Messages: toolHistory("today", sdktypes.Text(private)), Tools: []sdktypes.ToolDef{tool}}, true},
+		{"private_json_tool_result", sdktypes.Request{Messages: toolHistory("today", privateJSONResult), Tools: []sdktypes.ToolDef{tool}}, true},
 	}
 	for _, tc := range models {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,23 +202,23 @@ func TestChatGuardOnSDKRequests(t *testing.T) {
 				beforeHistory := historyCalls.Load()
 				prompt := entryPrompt + "\n\n" + helperPrompt + "\n\nThe active person is Mira Chen at " + private +
 					". Read the private report at https://private.example.invalid/users/mira."
-				var tools []saigetypes.ToolDef
+				var tools []sdktypes.ToolDef
 				for _, name := range append(append(BuilderTools(), AnalystTools()...), ToolGetContext, ToolOutcome, "person_tools") {
-					tools = append(tools, saigetypes.ToolDef{
+					tools = append(tools, sdktypes.ToolDef{
 						Name: name, Description: "Read structured information for " + name + " in a workspace.",
 						Parameters: tool.Parameters,
 					})
 				}
-				tools = append(tools, saigetypes.ToolDef{
+				tools = append(tools, sdktypes.ToolDef{
 					Name: "personal_fixture_schema", Description: "Find a sample record.",
-					Parameters: saigetypes.ParameterSchema{
+					Parameters: sdktypes.ParameterSchema{
 						Type:       "object",
-						Properties: map[string]saigetypes.PropertyDef{private: {Type: "string"}},
+						Properties: map[string]sdktypes.PropertyDef{private: {Type: "string"}},
 					},
 				})
 				tools = append(tools, host.githubHistoryTool(runtime.Request{}).Definition())
-				messages := []saigetypes.Message{
-					saigetypes.SystemMsg(saigetypes.Text(prompt)), saigetypes.UserMsg(saigetypes.Text(slackQuestion)),
+				messages := []sdktypes.Message{
+					sdktypes.SystemMsg(sdktypes.Text(prompt)), sdktypes.UserMsg(sdktypes.Text(slackQuestion)),
 				}
 				contextResult := contextToolText(ContextResult{
 					Origin: "slack",
@@ -227,19 +227,19 @@ func TestChatGuardOnSDKRequests(t *testing.T) {
 						{Title: "Slack message", URL: slackURL},
 					},
 				})
-				continued := append(messages, saigetypes.AssistantMsg(saigetypes.ToolCallPart{
+				continued := append(messages, sdktypes.AssistantMsg(sdktypes.ToolCallPart{
 					ID: callID, Name: ToolGetContext, Arguments: map[string]any{"request": "Find recent PR references."},
-				}), saigetypes.ToolResults(saigetypes.ToolOK(callID, saigetypes.Text(contextResult))))
+				}), sdktypes.ToolResults(sdktypes.ToolOK(callID, sdktypes.Text(contextResult))))
 				mergeResult := publicMergeText(github.PublicMergeHistory{Merges: []github.PublicMerge{
 					{Repository: "owner/project", Number: 73, Title: "[docs] Update the guide", At: time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)},
 				}}, githubHistoryDays)
-				withHistory := append(append([]saigetypes.Message(nil), messages...), saigetypes.AssistantMsg(saigetypes.ToolCallPart{
+				withHistory := append(append([]sdktypes.Message(nil), messages...), sdktypes.AssistantMsg(sdktypes.ToolCallPart{
 					ID: callID, Name: ToolGitHubRecentMerges, Arguments: map[string]any{},
-				}), saigetypes.ToolResults(saigetypes.ToolOK(callID, saigetypes.Text(mergeResult))))
-				for round, history := range [][]saigetypes.Message{messages, continued, withHistory} {
+				}), sdktypes.ToolResults(sdktypes.ToolOK(callID, sdktypes.Text(mergeResult))))
+				for round, history := range [][]sdktypes.Message{messages, continued, withHistory} {
 					ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-					out, _ := provider.Stream(egressscope.Stored(ctx, "test", "weather"), saigetypes.Request{
-						Messages: saigetypes.ForModel(history),
+					out, _ := provider.Stream(egressscope.Stored(ctx, "test", "weather"), sdktypes.Request{
+						Messages: sdktypes.ForModel(history),
 						Tools:    tools,
 					})
 					if out != nil {
@@ -258,7 +258,7 @@ func TestChatGuardOnSDKRequests(t *testing.T) {
 			}
 		})
 	}
-	build := func(base string) saigetypes.Provider {
+	build := func(base string) sdktypes.Provider {
 		p, err := host.cfg.ModelKinds.Build("openai", "openai", spec.ModelBlock{BaseURL: peer.URL + base}, func(context.Context) (string, error) { return "dummy", nil })(native.Spec{Name: "routing", Model: "gpt-4o-mini"})
 		if err != nil {
 			t.Fatal(err)
@@ -281,7 +281,7 @@ func TestChatGuardOnSDKRequests(t *testing.T) {
 	} {
 		before, restricted := calls.Load(), restrictedCalls.Load()
 		ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
-		stream, _ := chain.Stream(egressscope.Stored(ctx, "test", tc.project), saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{saigetypes.UserMsg(saigetypes.TextPart{Text: tc.text})})})
+		stream, _ := chain.Stream(egressscope.Stored(ctx, "test", tc.project), sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.TextPart{Text: tc.text})})})
 		if stream != nil {
 			for range stream {
 			}
@@ -321,7 +321,7 @@ func setChatGuardVertexCredentials(t *testing.T, origin string) {
 var _ *ProtectedChat = Config{}.ProtectedChat
 
 func TestProtectedChatRejectsRawRegistrations(t *testing.T) {
-	raw := func(native.Spec) (saigetypes.Provider, error) {
+	raw := func(native.Spec) (sdktypes.Provider, error) {
 		t.Fatal("unexpected model construction")
 		return nil, nil
 	}

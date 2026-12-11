@@ -12,7 +12,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
@@ -83,7 +83,7 @@ func countEndings(p *platform.Platform, runID string) (events, freed int) {
 // and why, frees its place once, and no housekeeping runs after it.
 func TestStopInterruptsTheModelCallAndKeepsThePartialAnswer(t *testing.T) {
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("A whole answer.")}, "scribe": {say("Noted.")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("A whole answer.")}, "scribe": {say("Noted.")}},
 		talks: map[string]talk{"lead": {after: 0, text: "Half an ans"}},
 	}
 	p := stage(t, c, platform.Config{OfflineHooks: true})
@@ -152,7 +152,7 @@ func TestStopInterruptsTheModelCallAndKeepsThePartialAnswer(t *testing.T) {
 // stopped, the way the runtime's own thread journal would record it.
 func TestAReplyToAStoppedTurnCarriesWhatItHadSaid(t *testing.T) {
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("Carrying on.")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("Carrying on.")}},
 		talks: map[string]talk{"lead": {after: 0, text: "The deploy failed because"}},
 	}
 	p := stage(t, c, platform.Config{})
@@ -186,10 +186,10 @@ func TestAReplyToAStoppedTurnCarriesWhatItHadSaid(t *testing.T) {
 // many times is the same as asking once.
 func TestStopIsIdempotentAndSafeAgainstACompletion(t *testing.T) {
 	const rounds = 40
-	c := &cast{says: map[string][][]saigetypes.Delta{}, gates: map[string]chan struct{}{}}
+	c := &cast{says: map[string][][]sdktypes.Delta{}, gates: map[string]chan struct{}{}}
 	for i := range rounds {
 		name := fmt.Sprintf("racer%d", i)
-		c.says[name] = [][]saigetypes.Delta{say("Done.")}
+		c.says[name] = [][]sdktypes.Delta{say("Done.")}
 		c.gates[name] = make(chan struct{})
 	}
 	p := stage(t, c, platform.Config{})
@@ -303,7 +303,7 @@ func TestStopIsIdempotentAndSafeAgainstACompletion(t *testing.T) {
 // id get two runs, and stopping one leaves the other alone.
 func TestAStopForAnotherTenantsRunDoesNothing(t *testing.T) {
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("Acme's answer.")}, "helper": {say("Globex's answer.")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("Acme's answer.")}, "helper": {say("Globex's answer.")}},
 		gates: map[string]chan struct{}{"lead": make(chan struct{})},
 	}
 	p := stage(t, c, platform.Config{})
@@ -355,7 +355,7 @@ func TestAStopForAnotherTenantsRunDoesNothing(t *testing.T) {
 // running and its answer reaches the inbox.
 func TestStoppingCascadesThroughAttachedRunsAtDepth(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead": {
 				handing("c1", "worker", "Write the long report"),
 				append(say("Lead began. "), tagging("mid", "Go deeper")...),
@@ -426,7 +426,7 @@ func TestStoppingCascadesThroughAttachedRunsAtDepth(t *testing.T) {
 // stopped.
 func TestAStopTheRuntimeCannotCarryFailsClosed(t *testing.T) {
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("Finished anyway.")}, "helper": {say("x")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("Finished anyway.")}, "helper": {say("x")}},
 		spawn: map[string][]string{"lead": {"helper"}},
 		gates: map[string]chan struct{}{"lead": make(chan struct{})},
 	}
@@ -458,7 +458,7 @@ func TestAStopTheRuntimeCannotCarryFailsClosed(t *testing.T) {
 // completes with the answer it gave, never reported stopped first.
 func TestStoppingARunThatHasAnsweredCompletesIt(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {say("My part is done.")},
 			"helper": {say("unreachable")},
 		},

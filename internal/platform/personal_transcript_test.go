@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -39,11 +39,11 @@ func personalWorld(t *testing.T, answers ...string) (*platform.Platform, *cast) 
 
 func personalWorldWith(t *testing.T, cfg platform.Config, answers ...string) (*platform.Platform, *cast) {
 	t.Helper()
-	says := make([][]saigetypes.Delta, 0, len(answers))
+	says := make([][]sdktypes.Delta, 0, len(answers))
 	for _, a := range answers {
 		says = append(says, say(a))
 	}
-	c := &cast{says: map[string][][]saigetypes.Delta{"host": says}, continues: true}
+	c := &cast{says: map[string][][]sdktypes.Delta{"host": says}, continues: true}
 	p := stage(t, c, cfg)
 	t.Cleanup(func() { _ = p.Close() })
 	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}})
@@ -143,7 +143,7 @@ func TestAOnePersonSessionGetsTheBriefingEveryTurnOnAStablePrefix(t *testing.T) 
 
 // wireOf is a request's tools and messages as the bytes a prefix cache
 // compares, in the order a provider reads them.
-func wireOf(t *testing.T, tools []saigetypes.ToolDef, msgs []saigetypes.Message) []byte {
+func wireOf(t *testing.T, tools []sdktypes.ToolDef, msgs []sdktypes.Message) []byte {
 	t.Helper()
 	var b strings.Builder
 	for _, d := range tools {

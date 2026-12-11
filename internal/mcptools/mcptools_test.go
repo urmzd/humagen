@@ -15,7 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 )
@@ -134,7 +134,7 @@ func provider(store toolprovider.Store, t *testing.T) toolprovider.Provider {
 	return p
 }
 
-func names(tools []saigetypes.Tool) []string {
+func names(tools []sdktypes.Tool) []string {
 	out := []string{}
 	for _, t := range tools {
 		out = append(out, t.Definition().Name)
@@ -214,7 +214,7 @@ func TestOnlyToolsAnAdminAcceptedAreCallable(t *testing.T) {
 		t.Fatal(err)
 	}
 	def := search.Definition()
-	if def.Capability != saigetypes.ToolCapabilityRead || def.Description != "Search issues" || def.Parameters.Properties["q"].Type != "string" {
+	if def.Capability != sdktypes.ToolCapabilityRead || def.Description != "Search issues" || def.Parameters.Properties["q"].Type != "string" {
 		t.Fatalf("definition = %+v", def)
 	}
 	out, err := search.Execute(ctx, map[string]any{"q": "flaky"})
@@ -227,7 +227,7 @@ func TestOnlyToolsAnAdminAcceptedAreCallable(t *testing.T) {
 // asserted here structurally so this package need not import native.
 func TestToolsetHasTheShapeAgentrtConsumes(t *testing.T) {
 	var _ interface {
-		Lookup(name string) (saigetypes.Tool, error)
+		Lookup(name string) (sdktypes.Tool, error)
 	} = (*mcptools.Toolset)(nil)
 }
 
@@ -314,7 +314,7 @@ func TestAReadOnlyGrantCannotReachAWriteTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if create.Definition().Capability != saigetypes.ToolCapabilityWrite {
+	if create.Definition().Capability != sdktypes.ToolCapabilityWrite {
 		t.Fatalf("capability = %q, want write", create.Definition().Capability)
 	}
 	if _, err := create.Execute(ctx, nil); err != nil {

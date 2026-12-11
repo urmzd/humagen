@@ -1,5 +1,45 @@
 # Changelog
 
+<!-- sr:release 0.280.0 -->
+## 0.280.0 (2026-12-11)
+
+### Features
+
+- **client**: move the API client into the server and fix shared vocabulary (#828) ([cbbae87](https://github.com/urmzd/humagen/commit/cbbae8779483524c889407e6be7ab15b2e0351f4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.279.1...v0.280.0)
+
+
+<!-- sr:release 0.279.1 -->
+## 0.279.1 (2026-12-11)
+
+### Bug Fixes
+
+- **guard**: run one detector thread per CPU of the guard's limit (#834) ([b5a445e](https://github.com/urmzd/humagen/commit/b5a445ea79c82b32f8500d04bb7b3e9bde88d7b1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.279.0...v0.279.1)
+
+
+<!-- sr:release 0.279.0 -->
+## 0.279.0 (2026-12-11)
+
+### Features
+
+- share a skill with the workspace (RFC 0020, phase 1) (#822) ([90deeed](https://github.com/urmzd/humagen/commit/90deeeda6902b44436f22e93d9acc69af6f4c166))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.278.0...v0.279.0)
+
+
+<!-- sr:release 0.277.1 -->
+## 0.277.1 (2026-12-11)
+
+### Bug Fixes
+
+- **guard**: scope GitHub runs and session titles for model egress (#816) ([18534d8](https://github.com/urmzd/humagen/commit/18534d8c29415de0aff834721d7e5f4c7e4b819f))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.277.0...v0.277.1)
+
+
 <!-- sr:release 0.277.0 -->
 ## 0.277.0 (2026-12-10)
 

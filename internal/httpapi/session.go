@@ -19,13 +19,14 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/authz"
 	"github.com/urmzd/humagen/pkg/people"
+	"github.com/urmzd/humagen/pkg/state"
 )
 
 const (
-	sessionTTL                   = 8 * time.Hour
-	loginTTL                     = 10 * time.Minute
-	maxBrowserSessions           = 10_000
-	maxBrowserSessionsPerSubject = 16
+	loginTTL = 10 * time.Minute
+	// maxReturn bounds the page a sign-in comes back to, which a sign-in in
+	// flight keeps: anyone may start one, and a longer one goes to "/".
+	maxReturn = 2 << 10
 )
 
 // Authn authenticates requests using OIDC, Tailscale Serve, Identity-Aware
@@ -60,74 +61,42 @@ type Authn struct {
 
 	now func() time.Time
 
-	mu       sync.Mutex
-	sessions map[string]session
-	logins   map[string]login
+	mu sync.Mutex
+	// kept holds browser sessions and sign-ins in flight (signins.go): in
+	// this process's memory until KeepSignInsIn names the shared store.
+	kept *signIns
 }
 
-type session struct {
-	credentials map[string]credentialConsent
-	who         auth.Principal
-	expires     time.Time
-}
-
-// addSession sweeps expired sessions and bounds the live principal records
-// retained by this process. It is the one insertion path for browser sessions.
-func (a *Authn) addSession(id string, who auth.Principal, now time.Time) {
+// KeepSignInsIn keeps browser sessions and sign-ins in flight in st, which
+// every server process shares, so a person stays signed in across deploys,
+// restarts and replicas. A nil st keeps them in this process's memory. Call
+// it before the server serves.
+func (a *Authn) KeepSignInsIn(st state.Store) {
+	if st == nil {
+		st = state.NewMemory()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.sessions == nil {
-		a.sessions = map[string]session{}
-	}
-	for id, s := range a.sessions {
-		if now.After(s.expires) {
-			delete(a.sessions, id)
-		}
-	}
-	a.sessions[id] = session{who: who, expires: now.Add(sessionTTL)}
-	a.trimSessions(id, maxBrowserSessionsPerSubject, func(s session) bool {
-		return s.who.Tenant == who.Tenant && s.who.Subject == who.Subject
-	})
-	a.trimSessions(id, maxBrowserSessions, func(session) bool { return true })
+	a.kept = newSignIns(st)
 }
 
-// trimSessions evicts the oldest matching sessions until at most limit
-// remain. keep is the session just issued to the browser. Equal expiries are
-// ordered by their random IDs so eviction does not depend on map iteration.
-// It is called with a.mu held.
-func (a *Authn) trimSessions(keep string, limit int, matches func(session) bool) {
-	for {
-		var oldestID string
-		var oldest session
-		count := 0
-		for id, s := range a.sessions {
-			if !matches(s) {
-				continue
-			}
-			count++
-			if id == keep {
-				continue
-			}
-			if oldestID == "" || s.expires.Before(oldest.expires) ||
-				(s.expires.Equal(oldest.expires) && id < oldestID) {
-				oldestID, oldest = id, s
-			}
-		}
-		if count <= limit || oldestID == "" {
-			return
-		}
-		delete(a.sessions, oldestID)
+func (a *Authn) signIns() *signIns {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.kept == nil {
+		a.kept = newSignIns(state.NewMemory())
 	}
+	return a.kept
 }
 
-// login is one sign-in in flight, keyed by its state parameter.
+// login is one sign-in in flight, kept under its state parameter.
 type login struct {
-	credential *credentialChallenge
-	started    time.Time
-	nonce      string
-	verifier   string
-	returnTo   string
-	expires    time.Time
+	Credential *credentialChallenge `json:"credential,omitempty"`
+	Started    time.Time            `json:"started"`
+	Nonce      string               `json:"nonce"`
+	Verifier   string               `json:"verifier"`
+	ReturnTo   string               `json:"return_to"`
+	Expires    time.Time            `json:"expires"`
 }
 
 // NewAuthn returns an authenticator for a verified identity provider.
@@ -278,17 +247,14 @@ func (a *Authn) verified(r *http.Request) (auth.Principal, error) {
 		return who, nil
 	}
 	c, err := r.Cookie(a.cookieName("humagen_session"))
+	if err != nil || a.Verifier == nil {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	s, err := a.signIns().session(c.Value, a.clock())
 	if err != nil {
-		return auth.Principal{}, auth.ErrUnauthenticated
+		return auth.Principal{}, err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	s, ok := a.sessions[c.Value]
-	if !ok || a.clock().After(s.expires) {
-		delete(a.sessions, c.Value)
-		return auth.Principal{}, auth.ErrUnauthenticated
-	}
-	return s.who, nil
+	return a.Verifier.Recall(s.Who)
 }
 
 // handleLogin starts a sign-in and redirects to the identity provider.
@@ -301,32 +267,29 @@ func (a *Authn) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	http.Redirect(w, r, a.loginURL(w, login{returnTo: safeReturn(r.URL.Query().Get("return_to"))}), http.StatusFound)
+	to, err := a.loginURL(w, login{ReturnTo: safeReturn(r.URL.Query().Get("return_to"))})
+	if err != nil {
+		a.signInProblem(w, r, "unavailable", "sign-in is unavailable, try again", http.StatusServiceUnavailable)
+		return
+	}
+	http.Redirect(w, r, to, http.StatusFound)
 }
 
 // loginURL records the challenge before returning the configured issuer URL.
-func (a *Authn) loginURL(w http.ResponseWriter, l login) string {
-	state := token()
-	l.nonce, l.verifier = token(), oauth2.GenerateVerifier()
-	l.started = a.clock()
-	l.expires = l.started.Add(loginTTL)
-	a.mu.Lock()
-	if a.logins == nil {
-		a.logins = map[string]login{}
+func (a *Authn) loginURL(w http.ResponseWriter, l login) (string, error) {
+	l.Nonce, l.Verifier = token(), oauth2.GenerateVerifier()
+	l.Started = a.clock()
+	l.Expires = l.Started.Add(loginTTL)
+	state, err := a.signIns().begin(l)
+	if err != nil {
+		return "", err
 	}
-	for k, old := range a.logins {
-		if !l.started.Before(old.expires) {
-			delete(a.logins, k)
-		}
-	}
-	a.logins[state] = l
-	a.mu.Unlock()
 	a.setCookie(w, "humagen_login", state, loginTTL)
-	opts := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("nonce", l.nonce), oauth2.S256ChallengeOption(l.verifier)}
-	if l.credential != nil {
+	opts := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("nonce", l.Nonce), oauth2.S256ChallengeOption(l.Verifier)}
+	if l.Credential != nil {
 		opts = append(opts, credentialLoginOptions(a.Verifier.Issuer())...)
 	}
-	return a.OAuth.AuthCodeURL(state, opts...)
+	return a.OAuth.AuthCodeURL(state, opts...), nil
 }
 
 // handleCallback finishes a sign-in.
@@ -347,11 +310,12 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 		a.signInProblem(w, r, "elsewhere", "sign-in was not started from this browser", http.StatusBadRequest)
 		return
 	}
-	a.mu.Lock()
-	l, ok := a.logins[state]
-	delete(a.logins, state)
-	a.mu.Unlock()
-	if !ok || a.clock().After(l.expires) {
+	l, ok, err := a.signIns().finish(state)
+	if err != nil {
+		a.signInProblem(w, r, "unavailable", "sign-in is unavailable, try again", http.StatusServiceUnavailable)
+		return
+	}
+	if !ok || a.clock().After(l.Expires) {
 		a.signInProblem(w, r, "expired", "sign-in expired, start again", http.StatusBadRequest)
 		return
 	}
@@ -362,9 +326,9 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	who, err := a.exchange(r.Context(), q.Get("code"), l)
+	who, kept, err := a.exchange(r.Context(), q.Get("code"), l)
 	if err != nil {
-		if l.credential != nil && a.Verifier.Issuer() == googleOIDCIssuer &&
+		if l.Credential != nil && a.Verifier.Issuer() == googleOIDCIssuer &&
 			a.console && strings.Contains(r.Header.Get("Accept"), "text/html") {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
@@ -374,43 +338,53 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 		a.signInProblem(w, r, "unverified", "sign-in could not be verified", http.StatusForbidden)
 		return
 	}
-	if l.credential != nil {
-		a.finishCredentialChallenge(w, r, who, l.credential)
+	if l.Credential != nil {
+		a.finishCredentialChallenge(w, r, who, l.Credential)
 		return
 	}
 	if _, err := a.bindPerson(r.Context(), who); err != nil {
 		http.Error(w, "sign-in could not be recorded", http.StatusServiceUnavailable)
 		return
 	}
-	id := token()
-	a.addSession(id, who, a.clock())
-	a.setCookie(w, "humagen_session", id, sessionTTL)
-	http.Redirect(w, r, l.returnTo, http.StatusFound)
+	id, err := a.signIns().start(kept, a.clock())
+	if err != nil {
+		a.signInProblem(w, r, "unavailable", "sign-in could not be recorded", http.StatusServiceUnavailable)
+		return
+	}
+	a.setCookie(w, "humagen_session", id, sessionMost)
+	http.Redirect(w, r, l.ReturnTo, http.StatusFound)
 }
 
-func (a *Authn) exchange(ctx context.Context, code string, l login) (auth.Principal, error) {
-	tok, err := a.OAuth.Exchange(ctx, code, oauth2.VerifierOption(l.verifier))
+// exchange redeems a sign-in's code for the person, and what a session
+// keeps of them. A credential's fresh sign-in makes no session and keeps
+// nothing.
+func (a *Authn) exchange(ctx context.Context, code string, l login) (auth.Principal, auth.Kept, error) {
+	tok, err := a.OAuth.Exchange(ctx, code, oauth2.VerifierOption(l.Verifier))
 	if err != nil {
-		return auth.Principal{}, err
+		return auth.Principal{}, auth.Kept{}, err
 	}
 	raw, _ := tok.Extra("id_token").(string)
 	if raw == "" {
-		return auth.Principal{}, errors.New("httpapi: provider returned no id token")
+		return auth.Principal{}, auth.Kept{}, errors.New("httpapi: provider returned no id token")
 	}
-	if l.credential != nil {
-		return a.Verifier.FreshIDToken(ctx, raw, l.nonce, l.started, a.clock())
+	if l.Credential != nil {
+		who, err := a.Verifier.FreshIDToken(ctx, raw, l.Nonce, l.Started, a.clock())
+		return who, auth.Kept{}, err
 	}
-	return a.Verifier.IDToken(ctx, raw, l.nonce)
+	return a.Verifier.SignIn(ctx, raw, l.Nonce)
 }
 
-// handleLogout ends the session.
+// handleLogout ends the session. The browser forgets its cookie whatever
+// the store answers; a session the store could not remove is refused with
+// 503, and ends at its time.
 func (a *Authn) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(a.cookieName("humagen_session")); err == nil {
-		a.mu.Lock()
-		delete(a.sessions, c.Value)
-		a.mu.Unlock()
-	}
 	a.setCookie(w, "humagen_session", "", 0)
+	if c, err := r.Cookie(a.cookieName("humagen_session")); err == nil {
+		if err := a.signIns().end(c.Value); err != nil {
+			http.Error(w, "the session could not be removed; this browser is signed out", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -432,7 +406,7 @@ func (a *Authn) signInProblem(w http.ResponseWriter, r *http.Request, code, text
 
 // safeReturn keeps a post-sign-in redirect on this site. Anything that is not a
 // plain local path becomes "/", so sign-in cannot be used to bounce a person to
-// another origin.
+// another origin, and so does a path longer than maxReturn.
 //
 // It checks what the browser will read, not only what was asked: a browser
 // drops tabs and newlines from an address and reads a backslash as a slash,
@@ -441,7 +415,7 @@ func (a *Authn) signInProblem(w http.ResponseWriter, r *http.Request, code, text
 // it must not start with two slashes once an encoded slash or backslash in it
 // is decoded. The value returned is the one that was checked, unchanged.
 func safeReturn(p string) string {
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") ||
+	if len(p) > maxReturn || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") ||
 		strings.ContainsFunc(p, func(c rune) bool { return c < 0x20 || c == 0x7f || c == '\\' }) {
 		return "/"
 	}

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"sync"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/pkg/webtools"
@@ -40,9 +40,9 @@ func (p *Platform) web() *webtools.Client {
 	return sharedWeb()
 }
 
-func (p *Platform) webSearchTool(runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolWebSearch,
+func (p *Platform) webSearchTool(runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolWebSearch,
 			Description: "Search the public web. Returns up to 10 results, each a title, an address and a snippet. A snippet is a hint, not a source: read the page with web_fetch before relying on it, and cite the address you read.",
 			Parameters:  schema([]string{"query"}, map[string]string{"query": "Words to search for, at most 400 characters"})},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
@@ -59,9 +59,9 @@ func (p *Platform) webSearchTool(runtime.Request) saigetypes.Tool {
 	}
 }
 
-func (p *Platform) webFetchTool(runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolWebFetch,
+func (p *Platform) webFetchTool(runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolWebFetch,
 			Description: "Read one public web page as text: an http or https address. For current versions, open the publisher's release index first. Returns the page's title and what a reader sees, without scripts or styling, up to 40000 characters (truncated says there was more). Addresses inside a private network are refused, and so is content that is not text, such as a PDF or an image.",
 			Parameters:  schema([]string{"url"}, map[string]string{"url": "The address to read, starting with http:// or https://"})},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {

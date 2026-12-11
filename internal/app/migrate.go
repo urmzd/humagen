@@ -204,7 +204,7 @@ func migrateWith(ctx context.Context, backends platform.Backends, store string, 
 	defer func() { _ = p.Close() }()
 	// A client the environment configures is never stored: every server
 	// builds it again at start, and so does this.
-	if err := seedClients(ctx, p, at.serverTenant, at.getenv); err != nil {
+	if err := seedClients(ctx, p, at.serverTenant, at.getenv, apply); err != nil {
 		return err
 	}
 	note := "none"

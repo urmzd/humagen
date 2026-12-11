@@ -335,8 +335,16 @@ type ruleView struct {
 	CreatedByName string `json:"created_by_name,omitempty"`
 }
 
+func ruleNotify(r alerts.Rule) ruleRecipients {
+	stamp := r.UpdatedAt
+	if stamp.IsZero() {
+		stamp = r.CreatedAt
+	}
+	return ruleRecipients{r.Notify, stamp.UnixNano()}
+}
+
 func viewRule(names platform.Names, r alerts.Rule) ruleView {
-	r.Notify = ruleHandles(names, r.Notify)
+	r.Notify = ruleNotify(r).shown(names)
 	return ruleView{Rule: r, CreatedByName: names.Of(r.CreatedBy)}
 }
 
@@ -538,7 +546,7 @@ func (s *Server) createRule(w http.ResponseWriter, r *http.Request, who auth.Pri
 		return
 	}
 	rule := body.Rule
-	if !s.ruleScopeExists(w, r, who, &rule) {
+	if !s.ruleScopeExists(w, r, who, &rule) || !(ruleRecipients{}).resolve(s, w, who.Tenant, rule.Notify) {
 		return
 	}
 	rule.CreatedBy, rule.CreatedAt = who.Subject, time.Now().UTC()
@@ -566,7 +574,8 @@ func (s *Server) updateRule(w http.ResponseWriter, r *http.Request, who auth.Pri
 	rule := body.Rule
 	// Another workspace's rule, or one that does not exist, is not found
 	// before what the body names is looked up.
-	if _, err := s.P.Alerts.Rule(who.Tenant, name); err != nil {
+	prior, err := s.P.Alerts.Rule(who.Tenant, name)
+	if err != nil {
 		s.problem(w, err)
 		return
 	}
@@ -577,14 +586,18 @@ func (s *Server) updateRule(w http.ResponseWriter, r *http.Request, who auth.Pri
 		fail(w, http.StatusBadRequest, "a rule's name cannot change; delete it and create another")
 		return
 	}
-	if !s.ruleScopeExists(w, r, who, &rule) {
+	var expected *alerts.Rule
+	if hasSavedRecipient(rule.Notify) {
+		expected = &prior
+	}
+	if !s.ruleScopeExists(w, r, who, &rule) || !ruleNotify(prior).resolve(s, w, who.Tenant, rule.Notify) {
 		return
 	}
 	rule.UpdatedBy, rule.UpdatedAt = who.Subject, time.Now().UTC()
 	var stored alerts.Rule
-	err := s.filed(who.Tenant, rule.Project, func() error {
+	err = s.filed(who.Tenant, rule.Project, func() error {
 		var err error
-		stored, err = s.P.Alerts.ReplaceRule(who.Tenant, rule)
+		stored, err = s.P.Alerts.ReplaceRuleAt(who.Tenant, rule, expected)
 		return err
 	})
 	if err != nil {
@@ -617,7 +630,7 @@ func (s *Server) ruleScopeExists(w http.ResponseWriter, r *http.Request, who aut
 		s.problem(w, err)
 		return false
 	}
-	return s.resolveRuleHandles(w, who.Tenant, rule.Notify)
+	return true
 }
 
 func (s *Server) deleteRule(w http.ResponseWriter, r *http.Request, who auth.Principal) {

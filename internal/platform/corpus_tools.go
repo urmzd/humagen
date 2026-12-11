@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
@@ -28,9 +28,9 @@ const ToolCorpusQuery = "corpus_query"
 // has it only when its revision names it; a corpus decides what it reaches.
 // It runs with the login of the person the run acts for, which the registry
 // declares.
-func (p *Platform) corpusQueryTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolCorpusQuery,
+func (p *Platform) corpusQueryTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolCorpusQuery,
 			Description: "Run one read-only SQL SELECT on a warehouse a corpus holds, such as Snowflake or BigQuery, with your own login to it, so the warehouse decides what you may read. Available only in a direct conversation (your own private one, or your DM with the app), in a corpus granted to this agent that you may read. Rows are never stored. Find tables with catalog_search; select only the columns you need and filter early.",
 			Parameters: schema([]string{"corpus", "connector", "sql"}, map[string]string{
 				"corpus":    "The corpus's name",
@@ -73,9 +73,9 @@ func (p *Platform) corpusQueryTool(req runtime.Request) saigetypes.Tool {
 	}
 }
 
-func (p *Platform) corpusGraphTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolCorpusGraph,
+func (p *Platform) corpusGraphTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolCorpusGraph,
 			Description: "Look up the workspace graph of the corpora granted to this agent, with your own access: documents, warehouse tables, the systems they sit in, who owns each and how stale it is, and the people and things one step away. Use it for questions such as who owns a policy or what sits in a warehouse. It uses only what everyone the answer reaches may read, as corpus_search does.",
 			Parameters: schema([]string{"query"}, map[string]string{
 				"query":  "Names to look for: a person, a document, a table or a system, at most 1000 characters",

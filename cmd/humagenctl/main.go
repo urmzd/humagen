@@ -1,5 +1,5 @@
 // Command humagenctl runs the platform: API, sign-in, event stream, schedules and
-// agent execution, in one process. Every turn runs on saige. A program that
+// agent execution, in one process. Every turn runs on the Humagen SDK. A program that
 // adds providers, tools or stores calls humagen.Main with options of its
 // own. See internal/app for the composition root.
 package main

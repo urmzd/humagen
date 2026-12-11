@@ -193,9 +193,9 @@ releases the turns they want others to read.
 | #617 `memoryConfined` | The lane rule: a lane proposes only to its owner's memory | Shared memory learns only from room text |
 | Personal layers in the per-agent journal (see the next paragraph) | Fixed by construction | A lane journal holds one person's turns |
 
-The trigger text that saige journals is the composed turn: `Text:
+The trigger text that the Humagen SDK journals is the composed turn: `Text:
 p.turnContext(...)` (`threads.go:1705-1707`, `converse.go:587-590`) is what
-`Input.asked` renders (`saige orchestration/runtime/input.go:60-66`) and `remember`
+`Input.asked` renders (`SDK orchestration/runtime/input.go:60-66`) and `remember`
 stores (`orchestration/runtime/runtime.go:1318-1333`). The journal is keyed by
 thread and agent (`orchestration/runtime/session.go:51-56`), so in a shared session
 one agent's history holds every asker's personal briefing next to their
@@ -240,20 +240,20 @@ Sources:
 Gemini 4 has no explicit caching. The Gemini API page does not give the
 explicit-cache minimum or default lifetime; the table gives Vertex's.
 
-### What Humagen and saige do today
+### What Humagen and the Humagen SDK do today
 
-- **Anthropic:** Humagen sets saige's default cache policy for every model
+- **Anthropic:** Humagen sets the Humagen SDK's default cache policy for every model
   that declares cache markers (`internal/app/providers.go:104-105`). It
   places three breakpoints, with a 5-minute lifetime: the last tool, the last
   system block, and the last block of a trailing user message
-  (saige `agent/provider/anthropic/prompt_cache.go:37-39`, `:57-100`). The
-  fourth breakpoint is unused. saige reads both cache fields
+  (the Humagen SDK `agent/provider/anthropic/prompt_cache.go:37-39`, `:57-100`). The
+  fourth breakpoint is unused. The Humagen SDK reads both cache fields
   (`anthropic/stream.go:170-171`).
-- **Gemini:** implicit caching only. saige can create explicit caches
-  (`google/context_cache.go:34-58`), and Humagen does not call it. saige
+- **Gemini:** implicit caching only. The Humagen SDK can create explicit caches
+  (`google/context_cache.go:34-58`), and Humagen does not call it. The Humagen SDK
   reads `CachedContentTokenCount` (`google/adapter.go:491`) and reports no
   cache write, because implicit caching has none.
-- **OpenAI:** saige reads cached tokens (`openai/chat_stream.go:335`,
+- **OpenAI:** the Humagen SDK reads cached tokens (`openai/chat_stream.go:335`,
   `openai/responses_stream.go:400`). Humagen sets no `prompt_cache_key`.
 - **Recording:** each run's usage holds `cached_prompt_tokens` and
   `cache_write_tokens` (`api/openapi.yaml`, schema `Usage`). The analytics
@@ -262,7 +262,7 @@ explicit-cache minimum or default lifetime; the table gives Vertex's.
   tokens.
 - **Volatile text:** no timestamp, request id or nonce goes into system text
   or tool descriptions. Tools are sorted by name
-  (saige `agent/types/tool.go:232-241`).
+  (the Humagen SDK `agent/types/tool.go:232-241`).
 
 ### Measured hit rate
 
@@ -430,7 +430,7 @@ ranked: PR 1 below.
    runs share up to 4,000 tokens (about 45% of a first call).
 2. **Shared layers first in the turn, with a fourth breakpoint.** Order the
    user message as shared notes, then personal layers, skills, entry hints
-   and the message. saige sends it as two blocks and marks the end of the
+   and the message. The Humagen SDK sends it as two blocks and marks the end of the
    shared block. Gain: a first call reads tools, system and shared notes
    for every person in a project: 5,000 of 8,600 tokens, against 0 today.
 3. **The room as appended history.** An agent answering in a room is sent
@@ -438,7 +438,7 @@ ranked: PR 1 below.
    summarizes in fixed checkpoints, so the prefix changes only at a
    checkpoint. Gain: the room (3,000 tokens and growing) becomes a cache
    read on every turn inside the lifetime.
-4. **Journal what was sent.** saige stores the user text as sent, with
+4. **Journal what was sent.** The Humagen SDK stores the user text as sent, with
    skills, and keeps retrieved passages in a trailing block that the
    history drops. The next turn is then an extension of the last request.
 5. **1-hour lifetime where gaps are 5 to 60 minutes** (Anthropic only). Set
@@ -459,13 +459,13 @@ Each step is one pull request. Lanes stay behind a spec field until step 8.
    one of `uncached`, `cache_read`, `cache_write`, plus
    `humagen_model_calls_total{provider, model, first_in_turn}` to the #611
    listener. The labels are bounded names (docs/reference/metrics.md).
-2. **One tool list** (recommendation 1). Humagen, and saige for the group
+2. **One tool list** (recommendation 1). Humagen, and the Humagen SDK for the group
    boundary marker.
-3. **Turn order and the fourth breakpoint** (recommendation 2). saige
+3. **Turn order and the fourth breakpoint** (recommendation 2). The Humagen SDK
    sends the user turn as blocks. A spec field
    `models.prompt_cache.ttl` (default `5m`) replaces the constant at
    `providers.go:105`.
-4. **Journal what was sent** (recommendation 4). saige.
+4. **Journal what was sent** (recommendation 4). The Humagen SDK.
 5. **Room as history** (recommendation 3), with #625's checkpoints.
 6. **Lanes and release.** `sessions.lanes` (default `off`). A lane is #617's
    side identity, opened for each participant. Release is #617's post-back,

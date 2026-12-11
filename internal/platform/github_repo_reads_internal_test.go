@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -66,6 +67,22 @@ func TestHostileReadsStayInsideTheDataBlock(t *testing.T) {
 func TestEachReadGetsItsOwnNonce(t *testing.T) {
 	if a, b := readNonce(), readNonce(); a == b || len(a) != 24 {
 		t.Fatalf("nonces %q and %q", a, b)
+	}
+	// Letters only: a digit could let the data guard's card, bank or ID
+	// number patterns match a marker it never rewrites.
+	letters := regexp.MustCompile(`^[a-z]{24}$`)
+	seen := map[byte]bool{}
+	for range 200 {
+		nonce := readNonce()
+		if !letters.MatchString(nonce) {
+			t.Fatalf("nonce %q is not 24 lowercase letters", nonce)
+		}
+		for i := range len(nonce) {
+			seen[nonce[i]] = true
+		}
+	}
+	if len(seen) != 26 {
+		t.Fatalf("nonces used %d of 26 letters", len(seen))
 	}
 }
 

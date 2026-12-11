@@ -18,7 +18,7 @@ import (
 	"sync"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	ghtransport "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation/isolationtest"
@@ -188,7 +188,7 @@ func stageCheckouts(t *testing.T, app bool) *checkoutStage {
 	cfg.GitHubAPI = func(string) github.API { return gh }
 	cfg.Sandbox = isolation.Sandbox{Leaser: leaser, Name: "test"}
 	cfg.Log = slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Done."), say("Done."), say("Done.")}}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done."), say("Done."), say("Done.")}}}, cfg)
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{
 			ID: "gh", Name: "gh", Surface: clients.GitHub, Enabled: true,

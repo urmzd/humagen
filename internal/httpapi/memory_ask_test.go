@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -21,8 +21,8 @@ func memoryAskFixture(t *testing.T) (*fixture, string, *atomic.Value) {
 	reply := &atomic.Value{}
 	reply.Store(`{"answer":"Nothing is kept yet.","used":[],"changes":[]}`)
 	f := newFixtureWith(t, platform.Config{AgentOptions: []native.Option{
-		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (saigetypes.Provider, error) {
-			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse(reply.Load().(string))}}, nil
+		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
+			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse(reply.Load().(string))}}, nil
 		}),
 	}})
 	owner := f.person(t, "acme", "ada", "Ada", "humagen-admins")

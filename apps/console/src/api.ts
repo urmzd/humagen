@@ -1446,10 +1446,11 @@ export const api = {
   /** Retires an agent: it leaves the workspace; its sessions and revisions stay readable. */
   retireAgent: (name: string, rev?: number) =>
     call<void>("DELETE", `/api/agents/${encodeURIComponent(name)}${rev ? `?rev=${rev}` : ""}`),
-  reviseAgent: (spec: AgentSpec, expectedRev: number) =>
+  reviseAgent: (spec: AgentSpec, expectedRev: number, restoreFromRev?: number) =>
     call<Revision>("PUT", `/api/agents/${encodeURIComponent(spec.name)}`, {
       spec,
       expected_rev: expectedRev,
+      restore_from_rev: restoreFromRev,
     }),
   runs: () => call<{ runs: Run[] }>("GET", "/api/runs").then((r) => r.runs),
   run: (id: string) => call<Run>("GET", `/api/runs/${encodeURIComponent(id)}`),

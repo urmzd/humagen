@@ -2,8 +2,8 @@
 
 Status: decided. The defaults below were accepted on 2026-12-01. The
 repository reader and the Humagen settings are implemented. The runtime
-integration is tracked below. The reader and the runtime contract are saige's,
-in saige ADR 0049 ([urmzd/saige#202](https://github.com/urmzd/humagen-sdk/pull/202)).
+integration is tracked below. The reader and the runtime contract are the Humagen SDK's,
+in SDK ADR 0049 ([urmzd/saige#202](https://github.com/urmzd/humagen-sdk/pull/202)).
 
 ## Goal
 
@@ -43,9 +43,9 @@ untrusted text.
 
 ## Decisions
 
-### 1. saige reads, Humagen decides
+### 1. The Humagen SDK reads, Humagen decides
 
-saige's `agent/projectcontext` turns a file tree into a manifest of
+The Humagen SDK's `agent/projectcontext` turns a file tree into a manifest of
 instructions and skills, with each file's path, format, ref and hash (ADR
 0049). Humagen does not parse any format. It decides which repository, which
 ref, whether to read at all, and what a run gets. This follows "Compose,
@@ -120,7 +120,7 @@ Repository settings gain one field:
 |---|---|---|
 | `instructions` | `false` | Give the repository's instructions to runs here. |
 | `skills` | `off` | `offer`: list the repository's skills to agents that may load skills here; `off`: never. |
-| `formats` | every format saige recognizes | Narrow which formats are read. It names skill formats too: a skill format left out is never offered, even with `skills: offer`. Refused files are listed whatever it says. |
+| `formats` | every format the Humagen SDK recognizes | Narrow which formats are read. It names skill formats too: a skill format left out is never offered, even with `skills: offer`. Refused files are listed whatever it says. |
 
 The client may set a default for every repository it covers
 (`github.repo_context` in the client's spec, same shape, default off), and a
@@ -157,7 +157,7 @@ Everything that must hold is a policy enforced by the platform, never text:
   `approve: never` in settings still wins.
 - **Who the run acts for**: from the run's record.
 - **Skill `allowed-tools`**: only narrows the loading agent's own tools
-  (saige ADR 0028). Frontmatter such as `model`, `tools`, `hooks`,
+  (SDK ADR 0028). Frontmatter such as `model`, `tools`, `hooks`,
   `mcpServers` and `permissionMode` is ignored.
 
 ### 5. Prompt injection
@@ -241,7 +241,7 @@ The manifest is stored in `pkg/blob` under its digest, and looked up by
 share it. The digest covers every field of the result (scopes, imports,
 `excludeAgent` audiences, ignored fields, skill resources, skipped files)
 and the formats and limits used, so a change to any of them is a new digest
-and a pinned run never silently reads another. Reads are bounded by saige's
+and a pinned run never silently reads another. Reads are bounded by the Humagen SDK's
 defaults, checked before each read, with a 16 MiB cap on everything one
 manifest reads; the platform lowers them, never raises them.
 
@@ -261,9 +261,9 @@ the next review, never a review already accepted.
 
 ### 10. Events and the API
 
-- One new event type from saige, `run.context.loaded.v1`, in the opt-in
+- One new event type from the Humagen SDK, `run.context.loaded.v1`, in the opt-in
   `run.context` family. It carries paths, formats, hashes, sizes, scopes and
-  statuses, never file text. Its renderer is saige's; Humagen adds the
+  statuses, never file text. Its renderer is the Humagen SDK's; Humagen adds the
   `RunEvent` variant to `api/openapi.yaml`, which
   `TestSpecSchemasHaveTheFieldsTheGoTypesMarshal` checks, and the adapter
   folds it into the run.
@@ -289,10 +289,10 @@ the next review, never a review already accepted.
 Each step is one pull request with tests. Steps 2 to 6 ship behind
 `repo_context`, off unless an admin turns it on.
 
-1. **saige** (ADR 0049 rollout 1 to 3): `agent/projectcontext`,
+1. **The Humagen SDK** (ADR 0049 rollout 1 to 3): `agent/projectcontext`,
    `github.TreeFS`, `turn.Input.Repository`, `run.context.loaded.v1`, native
-   rendering. Then a saige release.
-2. **Settings.** Bump saige. `repo_context` in `pkg/reposettings`, the
+   rendering. Then an SDK release.
+2. **Settings.** Bump the Humagen SDK. `repo_context` in `pkg/reposettings`, the
    client spec field with its default in docs/reference/spec.md (tested
    examples), `api/openapi.yaml`, `make client`, and the console switch in
    Repository settings. No run changes yet. Tests: store round trip, default
@@ -312,7 +312,7 @@ Each step is one pull request with tests. Steps 2 to 6 ship behind
 6. **Reviewers.** The shipped reviewer instructions, `excludeAgent`, and the
    "changes agent instructions" note. Eval cases with a fixture repository.
 7. **Programs that read files.** The projection through `pkg/skillfiles`
-   (saige ADR 0049 rollout 4), with the masked-path test.
+   (SDK ADR 0049 rollout 4), with the masked-path test.
 
 Each step updates docs/architecture/overview.md#status.
 

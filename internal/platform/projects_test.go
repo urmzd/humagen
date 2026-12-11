@@ -16,7 +16,7 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/connectors/cron"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -512,9 +512,9 @@ func TestFortyRacersInTwoChildrenAgainstAParentsLimitAdmitSeven(t *testing.T) {
 // parent's limit mid-run is stopped.
 func TestSpendStopsAtTheParentsLimitToTheMicroDollar(t *testing.T) {
 	p := metered(t, platform.Config{}, map[string]agentModel{
-		"lead": {model: func(int) saigetypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
-		"probe": {tools: probes, model: func(int) saigetypes.Provider {
-			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		"lead": {model: func(int) sdktypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
+		"probe": {tools: probes, model: func(int) sdktypes.Provider {
+			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				spends(probe("p1"), 1000, 100), spends(probe("p2"), 1000, 100),
 			}}, n: 2}, pricing: card}
 		}},

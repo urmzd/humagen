@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
 	transport "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/session"
 	"github.com/urmzd/humagen/internal/legacy"
@@ -242,11 +242,11 @@ func reviewToolDone(e event.Envelope) (event.ToolDone, bool) {
 	case event.ToolDone:
 		return b, true
 	case event.MessageDelta:
-		if b.Kind != saigetypes.WireToolExecEnd || len(b.Parent) != 0 {
+		if b.Kind != sdktypes.WireToolExecEnd || len(b.Parent) != 0 {
 			break
 		}
-		delta, _, err := saigejournal.DecodeDelta(b)
-		d, ok := delta.(saigetypes.ToolExecEndDelta)
+		delta, _, err := sdkjournal.DecodeDelta(b)
+		d, ok := delta.(sdktypes.ToolExecEndDelta)
 		if err != nil || !ok || d.ToolCallID == "" || d.Error != "" || d.Arguments == nil || !d.Arguments.FromExecution {
 			break
 		}
@@ -362,14 +362,14 @@ func reviewTerminal(e event.Envelope) string {
 	case event.Completed, event.Stopped:
 		return e.Type
 	case event.Message:
-		if e.Seq == 0 || e.Seq%runtime.DefaultStride != 0 || len(b.Parent) != 0 || b.Role != string(saigetypes.RoleSystem) {
+		if e.Seq == 0 || e.Seq%runtime.DefaultStride != 0 || len(b.Parent) != 0 || b.Role != string(sdktypes.RoleSystem) {
 			return ""
 		}
 		phase, _ := b.Status()
-		switch saigetypes.RunPhase(phase) {
-		case saigetypes.RunCompleted:
+		switch sdktypes.RunPhase(phase) {
+		case sdktypes.RunCompleted:
 			return event.TypeCompleted
-		case saigetypes.RunStopped:
+		case sdktypes.RunStopped:
 			return event.TypeStopped
 		}
 	}

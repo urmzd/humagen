@@ -86,7 +86,7 @@ func reviewDecision(ctx context.Context, cfg Config, v transport.View, report pr
 
 // commitsRead reads who wrote a pull request's commits for the person who
 // asked, asker by GitHub user ID. read is true only for a whole list: one
-// or more commits, fewer than saige's bound, the reviewed commit among them,
+// or more commits, fewer than the Humagen SDK's bound, the reviewed commit among them,
 // and every commit's author and committer linked to a GitHub account
 // (GitHub links them by email, so an unlinked one could be anyone). A
 // commit GitHub's web-flow account committed (CommittedByWebFlow), a merge
@@ -254,7 +254,7 @@ func (a *approvals) take(run, commit string) (pendingApproval, bool) {
 // and the checks as they are now, with the pull request's author and draft
 // state, the author's user ID and the app's outstanding reviews as the
 // transport read them from GitHub, and says yes only when the app did not
-// open the pull request, saige's ChecksAllow and ReviewEvent still approve,
+// open the pull request, the Humagen SDK's ChecksAllow and ReviewEvent still approve,
 // the app has not approved the commit already, every change request the app
 // has outstanding is one the host recorded for this agent, and this run
 // wins the commit's durable claim. A request for another pull

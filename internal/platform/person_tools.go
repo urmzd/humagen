@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -254,7 +254,7 @@ func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, a
 	if err := p.aloneWith(req, person); err != nil {
 		return native.ToolGroup{}, err
 	}
-	var out []saigetypes.Tool
+	var out []sdktypes.Tool
 	var notes []string
 	for _, server := range c.ToolServers {
 		if !c.Settings.Ceilings.AllowsToolServer(server.Host()) {
@@ -316,8 +316,8 @@ func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, a
 		}
 		// Other plugins can still work. Make the specific failures discoverable
 		// without adding them to an unrelated plugin's schema or description.
-		out = append(out, &pluginSetupTool{ToolFunc: saigetypes.ToolFunc{
-			Def: saigetypes.ToolDef{Name: "personal_plugin_setup", Description: "Check setup for a personal plugin whose requested tool is missing.", Capability: saigetypes.ToolCapabilityRead, Parameters: schema(nil, nil)},
+		out = append(out, &pluginSetupTool{ToolFunc: sdktypes.ToolFunc{
+			Def: sdktypes.ToolDef{Name: "personal_plugin_setup", Description: "Check setup for a personal plugin whose requested tool is missing.", Capability: sdktypes.ToolCapabilityRead, Parameters: schema(nil, nil)},
 			Fn: func(_ context.Context, _ map[string]any) (string, error) {
 				if err := p.aloneWith(req, person); err != nil {
 					return "", err
@@ -329,7 +329,7 @@ func (p *Platform) personalToolGroup(ctx context.Context, req runtime.Request, a
 	return native.ToolGroup{Name: personToolsGrant, Tools: out}, nil
 }
 
-type pluginSetupTool struct{ saigetypes.ToolFunc }
+type pluginSetupTool struct{ sdktypes.ToolFunc }
 
 func (*pluginSetupTool) ActsForPerson() bool { return true }
 
@@ -348,7 +348,7 @@ func personServerUnavailable(server personctx.ToolServer, err error) string {
 	}
 }
 
-func (p *Platform) connectPersonalTools(ctx context.Context, req runtime.Request, person string, server personctx.ToolServer, approved []toolprovider.Tool) ([]saigetypes.Tool, error) {
+func (p *Platform) connectPersonalTools(ctx context.Context, req runtime.Request, person string, server personctx.ToolServer, approved []toolprovider.Tool) ([]sdktypes.Tool, error) {
 	offered, err := p.discoverPersonToolsFor(ctx, req.Tenant, person, server)
 	if err != nil {
 		return nil, err
@@ -379,7 +379,7 @@ func (p *Platform) connectPersonalTools(ctx context.Context, req runtime.Request
 		return nil, err
 	}
 	context.AfterFunc(ctx, func() { _ = session.Close() })
-	out := make([]saigetypes.Tool, 0, len(approved))
+	out := make([]sdktypes.Tool, 0, len(approved))
 	for _, tool := range tools.All() {
 		out = append(out, &personServerTool{Tool: tool, p: p, req: req, server: server, person: person})
 	}
@@ -390,7 +390,7 @@ func (p *Platform) connectPersonalTools(ctx context.Context, req runtime.Request
 // against what the person approved each time it runs. What it declares
 // (declaration) is read by the one wrapper every run tool passes through.
 type personServerTool struct {
-	saigetypes.Tool
+	sdktypes.Tool
 	p      *Platform
 	req    runtime.Request
 	server personctx.ToolServer
@@ -402,7 +402,7 @@ type personServerTool struct {
 // for that person, who may be the one asking, for a day.
 func (t *personServerTool) declaration() SystemTool {
 	d := SystemTool{Name: t.Definition().Name, ActsForPerson: true}
-	if t.Definition().Capability != saigetypes.ToolCapabilityRead {
+	if t.Definition().Capability != sdktypes.ToolCapabilityRead {
 		d.Approval = ToolApproval{Mode: ApprovalAlways, Approvers: []string{t.person}, SelfApproval: true, Expires: 24 * time.Hour, Prompt: t.approvalPrompt}
 	}
 	return d
@@ -538,16 +538,16 @@ func (t *personServerTool) Execute(ctx context.Context, args map[string]any) (st
 	return text, explainRefusal(t.server, err)
 }
 
-func (t *personServerTool) ExecuteRich(ctx context.Context, args map[string]any) (saigetypes.ToolResult, error) {
+func (t *personServerTool) ExecuteRich(ctx context.Context, args map[string]any) (sdktypes.ToolResult, error) {
 	if err := t.checkCurrent(ctx); err != nil {
-		return saigetypes.ToolResult{}, err
+		return sdktypes.ToolResult{}, err
 	}
-	if rich, ok := t.Tool.(saigetypes.RichTool); ok {
+	if rich, ok := t.Tool.(sdktypes.RichTool); ok {
 		result, err := rich.ExecuteRich(ctx, args)
 		return result, explainRefusal(t.server, err)
 	}
 	text, err := t.Tool.Execute(ctx, args)
-	return saigetypes.TextResult(text), explainRefusal(t.server, err)
+	return sdktypes.TextResult(text), explainRefusal(t.server, err)
 }
 
 // googleEnrollment matches the refusal Google's Workspace tool servers
@@ -586,7 +586,7 @@ func explainRefusal(server personctx.ToolServer, err error) error {
 	return err
 }
 
-var _ saigetypes.RichTool = (*personServerTool)(nil)
+var _ sdktypes.RichTool = (*personServerTool)(nil)
 
 func (p *Platform) personHTTPClient() *http.Client {
 	base := http.DefaultClient

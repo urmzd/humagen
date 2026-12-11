@@ -12,7 +12,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
@@ -222,7 +222,7 @@ func (p *Platform) operationsCatalog(base runtime.Catalog, groups runtime.ToolGr
 		return &operationsCatalog{p: p, req: req, inner: inner, groups: groups}, nil
 	}
 }
-func (c *operationsCatalog) Lookup(name string) (saigetypes.Tool, error) {
+func (c *operationsCatalog) Lookup(name string) (sdktypes.Tool, error) {
 	if name == ToolSkillFileRead {
 		// Not a grant, and not held by a skill's tool list or the action
 		// policy: it reads only the run's pinned skill packages.
@@ -287,14 +287,14 @@ func (c *operationsCatalog) ToolGroup(name string) (native.ToolGroup, error) {
 // a call to both: the tool's own approvers are asked first, then the policy
 // for its category allows, asks or refuses.
 type operationTool struct {
-	saigetypes.Tool
+	sdktypes.Tool
 	p    *Platform
 	req  runtime.Request
 	decl SystemTool
 }
 
 // operationTool wraps t for req with what it declares.
-func (p *Platform) operationTool(req runtime.Request, t saigetypes.Tool, decl SystemTool) saigetypes.Tool {
+func (p *Platform) operationTool(req runtime.Request, t sdktypes.Tool, decl SystemTool) sdktypes.Tool {
 	return &operationTool{Tool: t, p: p, req: req, decl: decl}
 }
 func (t *operationTool) ActsForPerson() bool {
@@ -314,7 +314,7 @@ func allowPrompt(q ApprovalCall) string {
 // declaredApproval is the approval decl declares for a call of req, when it
 // declares one: every call of a tool with approvers of its own, or the calls
 // its PerCall holds.
-func declaredApproval(req runtime.Request, decl SystemTool, c saigetypes.ToolCallPart) (native.ApprovalRequest, bool) {
+func declaredApproval(req runtime.Request, decl SystemTool, c sdktypes.ToolCallPart) (native.ApprovalRequest, bool) {
 	q := ApprovalCall{Request: req, Tool: decl.Name, Call: c}
 	a := decl.Approval
 	if a.PerCall != nil {
@@ -332,7 +332,7 @@ func declaredApproval(req runtime.Request, decl SystemTool, c saigetypes.ToolCal
 	}
 	return native.ApprovalRequest{Prompt: prompt, Approvers: slices.Clone(a.Approvers), SelfApproval: a.SelfApproval, ExpiresIn: a.Expires}, true
 }
-func (t *operationTool) Approval(c saigetypes.ToolCallPart) (native.ApprovalRequest, bool) {
+func (t *operationTool) Approval(c sdktypes.ToolCallPart) (native.ApprovalRequest, bool) {
 	q, needed := t.ownApproval(c)
 	if t.leavesTheRun() {
 		if person, private := t.p.privateTree(t.req.Tenant, t.req.RunID); private {
@@ -358,7 +358,7 @@ func (t *operationTool) Approval(c saigetypes.ToolCallPart) (native.ApprovalRequ
 
 // ownApproval is the approval a call needs whatever the run read: the
 // tool's own approvers, then the action policy's ask.
-func (t *operationTool) ownApproval(c saigetypes.ToolCallPart) (native.ApprovalRequest, bool) {
+func (t *operationTool) ownApproval(c sdktypes.ToolCallPart) (native.ApprovalRequest, bool) {
 	if q, needed := declaredApproval(t.req, t.decl, c); needed {
 		return q, true
 	}
@@ -419,7 +419,7 @@ func (t *operationTool) check(ctx context.Context) error {
 	case operations.Never:
 		return operations.ErrDenied
 	case operations.Ask:
-		info, _ := saigetypes.ToolCallInfoFromContext(ctx)
+		info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 		approved := t.p.approvedCallTo(t.req.Tenant, t.req.RunID, info.ID+":action", "tool:"+t.Definition().Name)
 		if t.req.Resume != nil {
 			if a, ok := t.req.Resume.Answers[info.ID]; ok && a.Decision == event.DecisionApprove {
@@ -432,7 +432,7 @@ func (t *operationTool) check(ctx context.Context) error {
 	}
 	if t.leavesTheRun() {
 		if person, private := t.p.privateTree(t.req.Tenant, t.req.RunID); private {
-			info, _ := saigetypes.ToolCallInfoFromContext(ctx)
+			info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 			approved := false
 			if t.req.Resume != nil {
 				if a, ok := t.req.Resume.Answers[info.ID]; ok && a.Decision == event.DecisionApprove {
@@ -459,20 +459,20 @@ func (t *operationTool) Execute(ctx context.Context, args map[string]any) (strin
 	}
 	return t.Tool.Execute(context.WithValue(ctx, operationRequestKey{}, t.req), args)
 }
-func (t *operationTool) ExecuteRich(ctx context.Context, args map[string]any) (saigetypes.ToolResult, error) {
+func (t *operationTool) ExecuteRich(ctx context.Context, args map[string]any) (sdktypes.ToolResult, error) {
 	if err := t.check(ctx); err != nil {
-		return saigetypes.ToolResult{}, err
+		return sdktypes.ToolResult{}, err
 	}
-	if rich, ok := t.Tool.(saigetypes.RichTool); ok {
+	if rich, ok := t.Tool.(sdktypes.RichTool); ok {
 		return rich.ExecuteRich(context.WithValue(ctx, operationRequestKey{}, t.req), args)
 	}
 	out, err := t.Tool.Execute(context.WithValue(ctx, operationRequestKey{}, t.req), args)
-	return saigetypes.TextResult(out), err
+	return sdktypes.TextResult(out), err
 }
 
 var _ native.Approving = (*operationTool)(nil)
 var _ native.PersonScoped = (*operationTool)(nil)
-var _ saigetypes.RichTool = (*operationTool)(nil)
+var _ sdktypes.RichTool = (*operationTool)(nil)
 
 func (p *Platform) SetActionPolicy(who auth.Principal, scope operations.Scope, rules map[operations.Category]operations.Level, version int) (result operations.Policy, resultErr error) {
 	switch scope.Kind {
@@ -741,7 +741,7 @@ func (p *Platform) bindOperationContext(ctx context.Context, req runtime.Request
 	return func() { p.operationContexts.Delete(key) }
 }
 
-func (p *Platform) wrapOperationGroup(req runtime.Request, name string, ts []saigetypes.Tool) (native.ToolGroup, error) {
+func (p *Platform) wrapOperationGroup(req runtime.Request, name string, ts []sdktypes.Tool) (native.ToolGroup, error) {
 	allowed, restricted, err := p.operationTools(req)
 	if err != nil {
 		return native.ToolGroup{}, err
@@ -750,7 +750,7 @@ func (p *Platform) wrapOperationGroup(req runtime.Request, name string, ts []sai
 	if strings.HasSuffix(name, ":write") {
 		category = operations.Other
 	}
-	out := make([]saigetypes.Tool, 0, len(ts))
+	out := make([]sdktypes.Tool, 0, len(ts))
 	for _, t := range ts {
 		if restricted && !slices.Contains(allowed, t.Definition().Name) {
 			continue
@@ -764,7 +764,7 @@ func (p *Platform) wrapOperationGroup(req runtime.Request, name string, ts []sai
 		}
 		decl.Category = category
 		decl.Group = name
-		readPersonal := name == personToolsGrant && t.Definition().Capability == saigetypes.ToolCapabilityRead
+		readPersonal := name == personToolsGrant && t.Definition().Capability == sdktypes.ToolCapabilityRead
 		if readPersonal {
 			decl.Category = operations.ReadContext
 		}

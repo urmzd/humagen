@@ -391,7 +391,7 @@ func TestAnAskerApprovesOnlyWhenTheyWroteNoneOfIt(t *testing.T) {
 		"commits without the reviewed one":          {commits: []transport.PRCommit{{SHA: "cd" + approvalSHA[2:], AuthorID: 583231, CommitterID: 583231}}, want: "COMMENT"},
 		"no commits":                                {want: "COMMENT"},
 		"commits that cannot be read":               {commitsFail: true, want: "COMMENT"},
-		"commits at saige's bound":                  {commits: many, want: "COMMENT"},
+		"commits at the Humagen SDK's bound":        {commits: many, want: "COMMENT"},
 		"a review request, commits unread":          {requested: true, commitsFail: true, want: "COMMENT"},
 		"a co-author by the mapped address":         {commits: theirs, coAuthors: []string{"Ada@Acme.example"}, want: "COMMENT"},
 		"a co-author by the no-reply address":       {commits: theirs, coAuthors: []string{"1001+ada@users.noreply.github.com"}, want: "COMMENT"},

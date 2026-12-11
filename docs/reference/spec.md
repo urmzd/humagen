@@ -16,8 +16,14 @@ or a Kubernetes cluster). Both read `-f PATH` (repeatable; a directory reads its
 `HUMAGEN_HOME`, else the user config directory, and `humagenctl start` runs on defaults
 if there is none, with the platform's own agents and no example ones. `humagenctl setup`
 writes one by asking a few questions, after it says whether Docker answers and which
-model key the environment holds. `humagenctl setup -if-missing` asks nothing when
-the file exists and is valid, and fails when it exists but is not valid.
+model keys the environment holds. On a first run with `dev` sign-in, when there
+is no file yet, it adds a model provider for each of `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY` and `GOOGLE_API_KEY` that is set, named for its kind and reading
+its key from the variable when used, without asking. A later run keeps the
+file's providers as they are, and a first run with `tailscale` or `oidc`
+sign-in asks which providers to add. `humagenctl setup -if-missing` asks
+nothing when the file exists and is valid, and fails when it exists but is not
+valid.
 
 Every first run of `humagenctl start`, the questions asked or not (`-yes`, or no
 terminal), is seeded the same: one alert rule, `any-run-fails`, and no project.
@@ -25,7 +31,7 @@ terminal), is seeded the same: one alert rule, `any-run-fails`, and no project.
 seeded. On a loopback address, `humagenctl start` also reads `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY` and `GOOGLE_API_KEY` as references, never as values: the
 workspace's model providers may name each one set (`env:NAME`, listed in Model
-providers), and when no Platform document declares a model, the first one set
+providers), and when no Platform document declares a model, each one set
 is declared as a provider named for its kind (`anthropic`, `openai` or `google`),
 which the platform's own agents run on. `humagenctl serve` reads none of them.
 
@@ -80,6 +86,7 @@ spec:
     role: all               # all | api | worker: which parts this process runs (Process roles)
     replicas: 1             # how many server processes the deployment runs; more than 1 is refused on the memory bus (Process roles)
     github_links: auto      # auto | always | never: whether GitHub posts link to the console (Links on GitHub)
+    host_workdirs: true     # sessions may name a directory of this host for agents to work in; loopback addr only (sessions.md)
 
   telemetry:                # omit each collector to keep its traces off
     server:
@@ -361,7 +368,7 @@ and that uses the machine's Docker configuration, its logins included. It
 can fetch only a digest the workspace's own pull already resolved and its
 check passed, never an image the workspace could not read; and where the
 machine has no login for the registry, a private image does not start on
-such a host. The follow-up is in saige: start instances with `--pull=never`,
+such a host. The follow-up is in the Humagen SDK: start instances with `--pull=never`,
 or with a configuration of their own. A registry mirror with
 credentials of its own in the daemon's configuration is the daemon's, and
 serves every workspace. At most three pulls run at once, two of one
@@ -399,7 +406,7 @@ Flags override the block: `-sandbox`, `-sandbox-runtime`,
 `-sandbox-image-registries`, `-sandbox-connectors-image`,
 `-sandbox-work-root`, `-sandbox-host` and `-sandbox-tls-dir`. A binary can register
 another kind with `humagen.WithKind(humagen.Sandbox, name, factory)`, whose
-factory returns an `isolation.Leaser` (`saige/orchestration/isolation`).
+factory returns an `isolation.Leaser` (`humagen-sdk/orchestration/isolation`).
 
 ### Egress
 
@@ -873,6 +880,22 @@ sign-in kind a program built on the
 `humagen` package adds also posts no link under `auto`. Slack is a private
 workspace, so its messages keep their link whatever this says.
 
+### Local workdirs
+
+`server.host_workdirs` (or `-host-workdirs`) says whether a session may name
+a directory on the server's host for its agents to work in, as the humagen
+CLI does for the directory it runs in ([Local workdir](sessions.md#local-workdir)).
+
+| Value | Workdirs |
+|-------|----------|
+| Left out | taken on a loopback `server.addr`, such as `127.0.0.1:8080`, and refused on any other |
+| `true` | taken; on an address that is not loopback the server refuses to start |
+| `false` | refused |
+
+A workdir also needs a sandbox that runs tools on this host: `-sandbox=local`
+or `-sandbox=unisolated`. The `docker` sandbox does not mount a directory of
+the host yet, so a server on it refuses a workdir.
+
 ```bash
 humagenctl serve -f humagen.yaml -github-links never
 ```
@@ -1020,7 +1043,7 @@ spec:
         review: {approve: when_clean, block_on: warning}   # see Review policy
     - project: Globex       # its home: only Globex's readers see it, and it answers only where they alone read
       spec: {name: globex-helper, provider: local, model: YOUR_LOCAL_MODEL, system_prompt: You know the Globex account.}
-    - file: agents/reviewer.agent.md   # saige's own format; a .json or .yaml file holds a spec instead
+    - file: agents/reviewer.agent.md   # the Humagen SDK's own format; a .json or .yaml file holds a spec instead
       policy: {answerers: ["role:field-leads"], tagged_only: true}   # what the .agent.md does not say
 
   surfaces:
@@ -1111,12 +1134,12 @@ A turn uses the native tool only when all of these hold:
 
 1. The agent is granted the tool (`tools: [web_search]`). An agent without the grant gets no search of either kind.
 2. Every model the turn may call, its own and each fallback, runs on a block that lists the tool.
-3. saige's model catalog says each model supports the tool and lists USD prices for the model and its search fee. The provider's adapter can send the tool.
+3. The Humagen SDK's model catalog says each model supports the tool and lists USD prices for the model and its search fee. The provider's adapter can send the tool.
 4. Nothing would hold a call for a person. A native search runs inside the model call, so it cannot wait. The turn keeps Humagen's tool when the agent asks approval for `web_search`, when the operations policy asks before reads or forbids them, and when the run carries, or could gain, a person's private context: grounding sources, a tool that reads with a person's account, a tool group, `use_skill`, a corpus tool, or calls to other agents, including those started by mentions.
 
 Otherwise the turn keeps Humagen's own `web_search`, which searches from
 the server. A native search leaves no tool call and no source in the
-conversation yet: saige's flow does not publish the citations a provider
+conversation yet: the Humagen SDK's flow does not publish the citations a provider
 returns. A native search is capped at 5 searches per model call where the
 provider takes a cap. Each Anthropic search costs $0.01. The fee counts
 against the run budget and the workspace and agent spending limits.
@@ -1410,7 +1433,7 @@ builds on:
 ### Agent files
 
 An agent is a `spec` inline, or a `file`. A file ending in `.agent.md` is a
-saige definition: YAML frontmatter (`apiVersion: saige/v1`, `name`,
+SDK definition: YAML frontmatter (`apiVersion: saige/v1`, `name`,
 `version`, `model.use: provider/model`, `tools`, `subagents`,
 `approval.ask`), then the system prompt. Any other file holds a spec as JSON
 or YAML.
@@ -1428,13 +1451,13 @@ Review the change and list what is risky.
 ```
 
 `policy` goes beside an `.agent.md` file, and only there. It holds what
-saige's format does not: `approvers`, `self_approval`, `answerers`,
+the Humagen SDK's format does not: `approvers`, `self_approval`, `answerers`,
 `tagged_only`, `workspace_areas`, `mcp_write` (the MCP servers whose write
 tools it may call), `knowledge` and `fallback_on`. Left out, it grants
 nothing beyond the file.
 
 People pick agents, not models: an agent's model chain and reasoning effort
-are its definition's, and nothing overrides them per message. saige's format
+are its definition's, and nothing overrides them per message. The Humagen SDK's format
 has no effort field, so an `.agent.md` file sets it in its metadata,
 `metadata: {humagen_effort: high}`, and the API as the agent's `effort`. It
 is sent only to the chain's first model, and only when that model takes it;
@@ -1518,7 +1541,7 @@ until someone chooses it.
 A `choices` block
 from an older policy or agent spec is not read: a file that has one still
 starts, with a load note. `subscriptions` is refused: the platform decides
-what wakes an agent. saige checks the file at start, then the platform's
+what wakes an agent. The Humagen SDK checks the file at start, then the platform's
 own rules apply as to any spec. The file's `version` is not kept: the store
 numbers each change, and a run pins the version, digest and policy it
 started with.
@@ -1542,7 +1565,7 @@ A review approves only when all of these hold:
 2. The verdict is `approve`, and no finding is at or above `block_on`.
 3. The host read every check on the reviewed commit itself, fewer than
    1,000. Leaving out the app's own checks, none is pending or failed, and
-   at least one concluded success (saige's `ChecksAllow`).
+   at least one concluded success (the Humagen SDK's `ChecksAllow`).
 4. The pull request is open, not a draft and still on the reviewed commit,
    and its author is not the app.
 5. The run was an automatic review, or asked (by a comment or a review
@@ -2070,7 +2093,7 @@ does the job, and that page's own control and permission act there.
 `enabled: false` turns every kind off, and `off` names the kinds that are not
 raised. Left out, the setting is the console's (`suggestions` in
 `PUT /api/settings`, kept when a write leaves it out). A kind that does not
-exist fails `humagen config check` and the start, and a settings write that
+exist fails `humagenctl config check` and the start, and a settings write that
 names one is 400. A pass resolves the open suggestions of a kind turned off.
 
 | Kind | Raised when | For | Opens | Done when |
@@ -2079,6 +2102,7 @@ names one is 400. A pass resolves the open suggestions of a kind turned off.
 | `agent.unused` | An agent the workspace made 30 days ago or more has not run in 30 days. | As `agent.flagged`. | `/agents/<name>` | It runs, or it is retired. |
 | `agent.no_manager` | An agent the workspace made, or a Store agent, ran 5 times in 30 days with no manager, while 2 or more people may change agents. | `role:admin`. | `/agents/<name>/control` | A manager is set. |
 | `project.weekly_update` | A project had 5 sessions from 2 people in the last 14 days, and no schedule is filed in it. Only sessions a person asked for in the project itself count, none in a private conversation or a restricted channel. Never the workspace itself or a Personal project. | The owners the nearest project on its chain names, who may read alerts and write schedules. Else `role:admin`. | `/projects/<name>?sheet=scheduled`, the project's Scheduled sheet | A schedule is filed in the project, or it goes quiet. |
+| `skill.proposed` | An owner of a project proposed one of its published skills to the workspace (RFC 0020). Its body counts the skill's uses when it was proposed, and the project words a reviewer must allow. | The owners the root project names who may read alerts and write the workspace library. Else `role:admin`. | `/library/skills?scope=workspace&proposal=<id>`, the proposal on the Skills page | The proposal is approved or declined. |
 
 - **Who sees it.** Only the people in its `who`. Nobody else finds it in
   `GET /api/alerts`, with `mine` or without, and `PATCH /api/alerts/{id}`
@@ -2113,6 +2137,8 @@ names one is 400. A pass resolves the open suggestions of a kind turned off.
   project, for at most 200 projects; where it does not reach 14 days back,
   `project.weekly_update` leaves a project that does not look busy as it
   is. Filing a schedule in a project starts a pass for that project.
+  Proposing a skill, and approving or declining a proposal, starts a pass
+  for that proposal.
 - **A policy with no admin role.** A suggestion that would be for
   `role:admin` is not raised, and the server logs it once.
 
@@ -2145,7 +2171,7 @@ only answers: it gets none of its agent's tools, calls or tool servers.
 `workspace.housekeeping: {daily_runs: 2000, daily_spend_micros: 5000000}` is
 the default: at most 2,000 runs and $5 a UTC day across naming, notes,
 summaries and approval decisions. A field left out takes its default, and
-zero starts or spends nothing. A value below zero fails `humagen config
+zero starts or spends nothing. A value below zero fails `humagenctl config
 check` and the start. Left out, the ceiling is the default again at the
 next start. A settings write from the console leaves it as it is, and
 `GET /api/settings` shows it as `housekeeping`.

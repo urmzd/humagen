@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/pkg/auth"
@@ -246,9 +246,9 @@ func (p *Platform) FinishMemory(ctx context.Context, run runs.Run, installed []d
 	return out, errors.Join(errs...)
 }
 
-func (p *Platform) memorySearchTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolMemorySearch,
+func (p *Platform) memorySearchTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolMemorySearch,
 			Description: "Search the memory this conversation may read: your own notes, the project's, and the person asking's own where it reaches this conversation. Returns where each match is kept and an excerpt. Read the file for the whole of it.",
 			Parameters:  schema([]string{"query"}, map[string]string{"query": "Words to find, at most 1000 characters"})},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {

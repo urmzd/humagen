@@ -23,7 +23,7 @@ func (s *Server) getCallPolicy(w http.ResponseWriter, r *http.Request, who auth.
 func (s *Server) writeCallPolicy(w http.ResponseWriter, who auth.Principal, pol callpolicy.Policy) {
 	names := s.P.Names(who.Tenant)
 	pol = s.P.Seer(who).CallPolicy(pol)
-	pol.Approvers = ruleHandles(names, pol.Approvers)
+	pol.Approvers = (ruleRecipients{pol.Approvers, int64(pol.Version)}).shown(names)
 	ok(w, http.StatusOK, callPolicyView{Policy: pol, UpdatedByName: names.Of(pol.UpdatedBy)})
 }
 
@@ -51,7 +51,17 @@ func (s *Server) putCallPolicy(w http.ResponseWriter, r *http.Request, who auth.
 		s.problem(w, err)
 		return
 	}
-	if !s.resolveRuleHandles(w, who.Tenant, body.Approvers) {
+	existing, err := s.P.CallPolicy(r.Context(), who.Tenant, r.PathValue("name"))
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	var expected *callpolicy.Policy
+	if hasSavedRecipient(body.Approvers) {
+		expected = &existing
+	}
+	prior := ruleRecipients{existing.Approvers, int64(existing.Version)}
+	if !prior.resolve(s, w, who.Tenant, body.Approvers) {
 		return
 	}
 	// An agent the caller may not read is not one, and the callers it lists
@@ -59,7 +69,7 @@ func (s *Server) putCallPolicy(w http.ResponseWriter, r *http.Request, who auth.
 	pol, err := s.P.SetCallPolicyBy(r.Context(), who, r.PathValue("name"), callpolicy.Policy{
 		Callers: body.Callers, Allow: body.Allow, Approval: body.Approval, Trusted: body.Trusted,
 		Approvers: body.Approvers, SelfApproval: body.SelfApproval, ExpiresSeconds: body.ExpiresSeconds,
-	})
+	}, expected)
 	if err != nil {
 		s.problem(w, err)
 		return

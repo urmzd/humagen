@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
@@ -30,8 +30,8 @@ const patSubject = "tailscale:pat@example.com"
 func namesFixture(t *testing.T) (f *fixture, ana, pat string) {
 	t.Helper()
 	f = newFixtureWith(t, platform.Config{AgentOptions: []native.Option{
-		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (saigetypes.Provider, error) {
-			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
+			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				agenttest.ToolCallResponse("call-ask", "ask_person", map[string]any{"question": "Which colour?", "options": []any{"red", "blue"}}),
 				agenttest.TextResponse("Red."),
 			}}, nil
