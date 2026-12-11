@@ -296,7 +296,7 @@ export function SourceCatalog({ onSelect }: { onSelect: (provider: SourceChoice)
   );
 }
 
-/** The catalog's intro, held under the inspector header while the list scrolls. */
+/** The catalog's intro, the first line of the drawer that offers it. */
 export function SourceCatalogLead() {
   return (
     <p className="text-sm leading-6 text-aui-muted">{defaultCopy.sourceCatalog.description}</p>

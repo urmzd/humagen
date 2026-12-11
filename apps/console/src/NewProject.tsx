@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { DrawerFooter } from "@humagen/web";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import {
   ApiError,
@@ -246,7 +247,7 @@ export function NewProjectForm({
         onChange={setAccess}
       />
       <Problem message={problem} />
-      <div className="flex flex-wrap justify-end gap-2">
+      <DrawerFooter>
         <button type="button" className={button} disabled={saving} onClick={onCancel}>
           {cancelLabel}
         </button>
@@ -258,7 +259,7 @@ export function NewProjectForm({
         >
           {saving ? words.creating : words.createProject}
         </button>
-      </div>
+      </DrawerFooter>
     </>
   );
 

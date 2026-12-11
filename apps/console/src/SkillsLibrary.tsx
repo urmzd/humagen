@@ -15,7 +15,7 @@ import { Label } from "@humagen/renderweb/ui/label";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@humagen/renderweb/ui/tabs";
 import { Textarea } from "@humagen/renderweb/ui/textarea";
-import { FileBrowser, Inspector, ResourceBrowser } from "@humagen/web";
+import { Drawer, DrawerFooter, FileBrowser, ResourceBrowser } from "@humagen/web";
 import { zipSync } from "fflate";
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -1136,10 +1136,10 @@ export function SkillsLibrary({
           )}
         </div>
       </ResourceBrowser>
-      <Inspector open={createOpen} title={copy.newFolder} onClose={() => setCreateOpen(false)}>
+      <Drawer open={createOpen} title={copy.newFolder} onClose={() => setCreateOpen(false)}>
         {createOpen && (
           <form
-            className="space-y-5"
+            className="flex flex-col gap-5"
             onSubmit={(event) => {
               event.preventDefault();
               const next = {
@@ -1180,14 +1180,19 @@ export function SkillsLibrary({
                 onChange={(event) => setNewPurpose(event.target.value)}
               />
             </div>
-            <Button type="submit">{copy.newFolder}</Button>
+            <DrawerFooter>
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                {copy.cancel}
+              </Button>
+              <Button type="submit">{copy.newFolder}</Button>
+            </DrawerFooter>
           </form>
         )}
-      </Inspector>
-      <Inspector open={fileOpen} title={copy.addFile} onClose={() => setFileOpen(false)}>
+      </Drawer>
+      <Drawer open={fileOpen} title={copy.addFile} onClose={() => setFileOpen(false)}>
         {fileOpen && (
           <form
-            className="space-y-5"
+            className="flex flex-col gap-5"
             onSubmit={(event) => {
               event.preventDefault();
               if (
@@ -1216,10 +1221,15 @@ export function SkillsLibrary({
               <span className="text-muted-foreground">{copy.filePathHint}</span>
             </label>
             <Problem message={problem} />
-            <Button type="submit">{copy.addFile}</Button>
+            <DrawerFooter>
+              <Button type="button" variant="outline" onClick={() => setFileOpen(false)}>
+                {copy.cancel}
+              </Button>
+              <Button type="submit">{copy.addFile}</Button>
+            </DrawerFooter>
           </form>
         )}
-      </Inspector>
+      </Drawer>
     </Page>
   );
 }

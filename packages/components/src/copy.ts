@@ -2916,6 +2916,7 @@ export const defaultCopy = {
       "Each folder holds SKILL.md and its supporting files. Changes are saved as new drafts.",
     changes: "Unsaved changes",
     discardChanges: "Discard Changes",
+    cancel: "Cancel",
     clean: "Saved revision",
     retry: "Retry",
 

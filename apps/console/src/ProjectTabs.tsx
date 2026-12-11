@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { ActionId, isAnnouncement, messageState, type UiAction } from "@humagen/core";
 import { BanIcon, buttonClass } from "@humagen/renderweb";
-import type { MailboxShow } from "@humagen/web";
+import { DrawerFooter, type MailboxShow } from "@humagen/web";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
@@ -280,7 +280,7 @@ export function PostUpdate({
         onChange={(warning) => setDraft({ ...draft, warning })}
       />
       <Problem message={problem} />
-      <div className="flex justify-end gap-2">
+      <DrawerFooter>
         <button type="button" className={button} disabled={posting} onClick={onCancel}>
           {copy.projects.page.cancel}
         </button>
@@ -291,7 +291,7 @@ export function PostUpdate({
         >
           {action}
         </button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }

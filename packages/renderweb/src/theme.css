@@ -274,6 +274,11 @@
   --animate-aui-pop-out: aui-pop-out 110ms var(--aui-ease-leave) forwards;
   --animate-aui-pane: aui-pane-in 150ms var(--aui-ease-arrive) backwards;
   --animate-aui-pane-back: aui-pane-back 150ms var(--aui-ease-arrive) backwards;
+  /* A drawer slides in from the right and the page behind it dims (DES-163). */
+  --animate-aui-drawer-in: aui-drawer-in 220ms var(--aui-ease-arrive);
+  --animate-aui-drawer-out: aui-drawer-out 200ms var(--aui-ease-leave) forwards;
+  --animate-aui-scrim-in: aui-scrim-in 220ms var(--aui-ease-arrive);
+  --animate-aui-scrim-out: aui-scrim-out 200ms var(--aui-ease-leave) forwards;
   --animate-aui-expand: aui-expand var(--aui-dur-page) var(--aui-ease-arrive);
   --animate-aui-collapse: aui-collapse-out var(--aui-dur-row) var(--aui-ease-leave);
   --color-background: var(--background);
@@ -974,6 +979,18 @@
 }
 @keyframes aui-pane-back {
   from { opacity: 0; transform: translateX(-8px); }
+}
+@keyframes aui-drawer-in {
+  from { transform: translateX(100%); }
+}
+@keyframes aui-drawer-out {
+  to { transform: translateX(100%); }
+}
+@keyframes aui-scrim-in {
+  from { opacity: 0; }
+}
+@keyframes aui-scrim-out {
+  to { opacity: 0; }
 }
 @keyframes aui-expand {
   from { height: 0; opacity: 0; }
