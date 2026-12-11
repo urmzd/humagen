@@ -21,7 +21,7 @@ import { settingsGroups } from "./navigationLists.ts";
 import { PersonalPreferences } from "./PersonalPreferences.tsx";
 import { placeIcon } from "./placeIcons.tsx";
 import type { PrefsRead } from "./preferences.ts";
-import { href, type Route, type SettingsSection } from "./route.ts";
+import { href, type Route, type SettingsSection, type SetupStep } from "./route.ts";
 import { SettingsFormRow, settingHint, settingName } from "./SettingsFormRow.tsx";
 import { Avatar, workspaceSettingsRoute } from "./settingsLinks.tsx";
 import {
@@ -68,10 +68,13 @@ export function Settings({
   onNavigate,
   index = false,
   limitDraft,
+  setupStep,
   onAgentsChanged,
 }: {
   /** Limits opens with a spend limit filled in, saved only on Save (Set up's Set a Spend Limit). */
   limitDraft?: "spend";
+  /** The step of Set up on screen, from its address. */
+  setupStep?: SetupStep;
   /** Set up installed agents: the agent list is read again. */
   onAgentsChanged?: () => void;
   me: Me;
@@ -182,7 +185,14 @@ export function Settings({
               </>
             ))}
 
-          {section === "setup" && <WorkspaceSetup me={me} onAgentsChanged={onAgentsChanged} />}
+          {section === "setup" && (
+            <WorkspaceSetup
+              me={me}
+              step={setupStep}
+              onNavigate={onNavigate}
+              onAgentsChanged={onAgentsChanged}
+            />
+          )}
 
           {section === "providers" && (
             <ModelProviderSettings canEdit={me.permissions.includes("clients:write")} />

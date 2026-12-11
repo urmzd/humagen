@@ -7,7 +7,7 @@ import { BillingSettings } from "./Billing.tsx";
 import { stubFetch } from "./dom.ts";
 import { HomePage } from "./HomePage.tsx";
 import { knowReadiness } from "./readiness.ts";
-import { workspaceSettingsRoute } from "./settingsLinks.tsx";
+import { setupLeft, workspaceSettingsRoute } from "./settingsLinks.tsx";
 import { corePackage } from "./store.fixtures.ts";
 import { WorkspaceSetup } from "./WorkspaceSetup.tsx";
 
@@ -147,6 +147,7 @@ function newWorkspace(over: Record<string, (body: unknown, q: URLSearchParams) =
     "GET /api/preferences": () =>
       prefs({ urgent: "immediate", normal: "digest", approval: "immediate" }),
     "GET /api/clients": () => ({ clients: [], caps: { max: 10, max_per_surface: 10 } }),
+    "GET /api/connections/presets": () => [],
     "GET /api/people": (_, q) => ({
       people: [],
       next: null,
@@ -159,47 +160,46 @@ function newWorkspace(over: Record<string, (body: unknown, q: URLSearchParams) =
           : undefined,
       grants: [],
     }),
-    "GET /api/marks": () => ({ archived: [], read: {}, tips: [] }),
     ...over,
   });
 }
 
-const row = (key: string) => {
-  const el = document.querySelector(`[data-setup="${key}"]`);
-  assert.ok(el, key);
+/** The step on screen: its section, named by its heading. */
+const shown = () => {
+  const el = document.querySelector("[data-setup]");
+  assert.ok(el, "a step is on screen");
   return el as HTMLElement;
 };
+const rail = () => screen.getByRole("navigation", { name: words.steps });
 
-test("Set up: each row is worked out from the workspace, done or not, with the one action that does it", async () => {
+test("Set up: a new workspace opens on its first step not done, one step a screen, and Next goes on", async () => {
   net = newWorkspace();
-  render(<WorkspaceSetup me={admin} />);
+  const went: unknown[] = [];
+  render(<WorkspaceSetup me={admin} onNavigate={(r) => went.push(r)} />);
   assert.ok(await screen.findByText(words.progress(1, 6)));
   assert.ok(screen.getByRole("heading", { level: 1, name: words.title }));
-  const action = (key: string) => within(row(key)).getAllByRole("link")[0]?.getAttribute("href");
-  // Model provider: not set, and Set Up opens Model providers.
-  assert.equal(row("provider").dataset.done, "false");
-  assert.ok(within(row("provider")).getByText(words.provider.notSet));
-  assert.equal(within(row("provider")).getByRole("link").textContent, words.provider.setUp);
-  assert.equal(action("provider"), "/settings/providers");
-  // Writer and analyst: not installed, with Install Core.
-  assert.ok(within(row("core")).getByText(words.core.notInstalled));
-  assert.ok(within(row("core")).getByRole("button", { name: words.core.install }));
-  // Spend limit: a Pill that says it is not set, and Limits with one filled in.
-  assert.ok(within(row("spend")).getByText(words.spend.notSet));
-  assert.equal(action("spend"), "/settings/limits?draft=spend");
-  // Notifications: the person's own setting, done.
-  assert.equal(row("notifications").dataset.done, "true");
-  assert.match(row("notifications").textContent ?? "", /Urgent alerts: Immediately/);
-  assert.equal(action("notifications"), "/settings/notifications");
-  // Slack or GitHub: Connect opens Apps.
-  assert.ok(within(row("apps")).getByText(words.apps.notConnected));
-  assert.equal(action("apps"), "/settings/apps");
-  // People: who waits, and Open People opens them.
-  assert.ok(within(row("people")).getByText(words.people.waiting(2)));
-  assert.equal(action("people"), "/settings/people/waiting");
+  assert.equal(shown().dataset.setup, "provider");
+  assert.ok(screen.getByRole("heading", { level: 2, name: words.provider.title }));
+  // Every step that applies is listed, done or not; Notifications is done.
+  const listed = [...rail().querySelectorAll("[data-step]")].map(
+    (li) => `${(li as HTMLElement).dataset.step}:${(li as HTMLElement).dataset.done}`,
+  );
+  assert.deepEqual(listed, [
+    "provider:false",
+    "agents:false",
+    "spend:false",
+    "notifications:true",
+    "integrations:false",
+    "people:false",
+  ]);
+  assert.equal(
+    within(rail()).getAllByRole("link")[0]?.getAttribute("aria-current"),
+    "step",
+    "the rail says where the person is",
+  );
   // Opened, it read no more than it shows, and changed nothing.
   assert.ok(net.seen.every((r) => r.method === "GET"));
-  // A row is open, so Workspace settings opens here.
+  // A step is open, so Workspace settings opens here.
   assert.deepEqual(
     workspaceSettingsRoute(() => true, ["admin"]),
     {
@@ -207,9 +207,57 @@ test("Set up: each row is worked out from the workspace, done or not, with the o
       section: "setup",
     },
   );
+  fireEvent.click(screen.getByRole("button", { name: words.next }));
+  await waitFor(() => assert.equal(shown().dataset.setup, "agents"));
+  assert.ok(screen.getByText(words.progress(2, 6)));
+  assert.deepEqual(went, [{ page: "settings", section: "setup", step: "agents" }]);
+  // A step in the rail opens in place, at its own address.
+  const spend = within(rail()).getByRole("link", { name: new RegExp(words.spend.title) });
+  assert.equal(spend.getAttribute("href"), "/settings/setup/spend");
+  fireEvent.click(spend);
+  await waitFor(() => assert.equal(shown().dataset.setup, "spend"));
 });
 
-test("Set up: Install Core asks first, listing each agent's tools, and installs only on its confirm", async () => {
+test("Set up: a provider is chosen from a list, and only then its form opens under it", async () => {
+  let ready = false;
+  net = newWorkspace({
+    "GET /api/me": () => ({
+      ...admin,
+      ready: ready ? { ok: true } : { ok: false, cause: "no_provider" },
+    }),
+    "GET /api/model-providers": () => ({
+      providers: ready ? [{ name: "anthropic", declared: true, kind: "anthropic" }] : [],
+      kinds: ["anthropic", "openai", "google"],
+      key_refs: [],
+    }),
+    "PUT /api/model-providers/anthropic": (body) => {
+      ready = true;
+      return { name: "anthropic", ...(body as object), key_stored: true };
+    },
+  });
+  render(<WorkspaceSetup me={admin} step="provider" />);
+  const anthropic = await screen.findByRole("button", { name: "Anthropic" });
+  assert.equal(screen.queryByLabelText(words.provider.key), null, "no form before a choice");
+  assert.equal(anthropic.getAttribute("aria-expanded"), "false");
+  fireEvent.click(anthropic);
+  assert.equal(anthropic.getAttribute("aria-expanded"), "true");
+  const form = screen.getByRole("form", { name: "Anthropic" });
+  assert.ok(within(form).getByRole("link", { name: words.provider.openKeys("Anthropic") }));
+  const save = within(form).getByRole("button", { name: words.provider.save("Anthropic") });
+  assert.ok((save as HTMLButtonElement).disabled, "nothing to save without a key");
+  fireEvent.change(within(form).getByLabelText(words.provider.key), {
+    target: { value: "sk-ant-1" },
+  });
+  fireEvent.click(save);
+  await waitFor(() => assert.ok(screen.getByText(words.provider.answers("Anthropic"))));
+  assert.deepEqual(net.seen.find((r) => r.method === "PUT")?.body, {
+    kind: "anthropic",
+    key: "sk-ant-1",
+  });
+  assert.equal(shown().dataset.done, "true");
+});
+
+test("Set up: Core lists each agent's tools, and Install Core installs it", async () => {
   let changed = 0;
   net = newWorkspace({
     "POST /api/store/packages/humagen%2Fcore/install": () => ({
@@ -217,21 +265,13 @@ test("Set up: Install Core asks first, listing each agent's tools, and installs 
       added: ["humagen-writer", "humagen-analyst"],
     }),
   });
-  render(<WorkspaceSetup me={admin} onAgentsChanged={() => changed++} />);
-  await screen.findByText(words.progress(1, 6));
-  fireEvent.click(within(row("core")).getByRole("button", { name: words.core.install }));
-  const sheet = await screen.findByRole("dialog", { name: words.core.install });
-  assert.match(sheet.textContent ?? "", /file_write, file_read/);
-  assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is installed before the confirm");
-  // Cancel installs nothing.
-  fireEvent.click(within(sheet).getByRole("button", { name: words.core.cancel }));
-  await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
-  assert.ok(!net.seen.some((r) => r.method === "POST"));
-  fireEvent.click(within(row("core")).getByRole("button", { name: words.core.install }));
-  const again = await screen.findByRole("dialog", { name: words.core.install });
-  fireEvent.click(within(again).getByRole("button", { name: words.core.install }));
-  await waitFor(() => assert.equal(row("core").dataset.done, "true"));
-  assert.ok(within(row("core")).getByText(words.core.installed));
+  render(<WorkspaceSetup me={admin} step="agents" onAgentsChanged={() => changed++} />);
+  await screen.findByRole("heading", { level: 2, name: words.core.title });
+  assert.match(shown().textContent ?? "", /file_write, file_read/);
+  assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is installed before Install Core");
+  fireEvent.click(screen.getByRole("button", { name: words.core.install }));
+  await waitFor(() => assert.equal(shown().dataset.done, "true"));
+  assert.ok(within(shown()).getByText(words.core.installed));
   assert.equal(changed, 1);
   assert.deepEqual(
     net.seen.filter((r) => r.method === "POST").map((r) => r.path),
@@ -239,78 +279,138 @@ test("Set up: Install Core asks first, listing each agent's tools, and installs 
   );
 });
 
-test("Set up: Skip keeps a row in the person's tips, and with every row done or skipped Workspace settings opens on Workspace", async () => {
-  let tips: string[] = ["setup.core", "setup.spend", "setup.people"];
+test("Set up: the spend limit starts at $50 a month, asks for approval when reached, and saves on Save Limit", async () => {
   net = newWorkspace({
-    "GET /api/me": () => ({ ...admin, ready: { ok: true } }),
-    "GET /api/model-providers": () => ({
-      providers: [{ name: "anthropic", declared: true, kind: "anthropic", source: "deployment" }],
-      kinds: ["anthropic"],
-    }),
-    "GET /api/marks": () => ({ archived: [], read: {}, tips }),
-    "POST /api/marks/tips": (body) => {
-      tips = [...tips, (body as { name: string }).name];
-      return { archived: [], read: {}, tips };
+    "PUT /api/policies": (body) => ({ ...(body as object), version: 1, updated_at: at }),
+  });
+  render(<WorkspaceSetup me={admin} step="spend" />);
+  const amount = (await screen.findByLabelText(words.spend.amount("month"))) as HTMLInputElement;
+  assert.equal(amount.value, "50");
+  fireEvent.click(screen.getByRole("button", { name: words.spend.save }));
+  await waitFor(() => assert.equal(shown().dataset.done, "true"));
+  const saved = net.seen.find((r) => r.method === "PUT")?.body as Record<string, unknown>;
+  assert.deepEqual(
+    { spend: saved.spend_limit, period: saved.period, action: saved.action, scope: saved.scope },
+    { spend: 50_000_000, period: "month", action: "approve", scope: { kind: "tenant" } },
+  );
+});
+
+test("Set up: integrations are listed by category, and Slack's numbered form opens only when chosen", async () => {
+  let clients: unknown[] = [];
+  net = newWorkspace({
+    "GET /api/agents": () => ({ agents: [{ spec: { name: "humagen" } }], jobs: {} }),
+    "GET /api/clients": () => ({ clients, caps: { max: 10, max_per_surface: 10 } }),
+    "POST /api/clients": (body) => {
+      clients = [{ ...(body as object), version: 1, enabled: true }];
+      return clients[0];
     },
   });
-  render(<WorkspaceSetup me={admin} />);
-  assert.ok(await screen.findByText(words.provider.answers("Anthropic")));
-  assert.equal(within(row("provider")).getByRole("link").textContent, words.provider.change);
-  assert.ok(within(row("core")).getByText(words.skipped));
-  // A skipped row keeps its action, and has no Skip left.
-  assert.ok(within(row("core")).getByRole("button", { name: words.core.install }));
-  assert.equal(
-    within(row("core")).queryByRole("button", { name: words.more(words.core.title) }),
-    null,
-  );
-  // Slack or GitHub is the one row open, so Workspace settings opens on Set up.
+  render(<WorkspaceSetup me={admin} step="integrations" />);
+  await screen.findByRole("heading", { level: 2, name: words.integrations.title });
+  assert.ok(screen.getByRole("heading", { level: 3, name: words.integrations.categories.chat }));
+  assert.ok(screen.getByRole("heading", { level: 3, name: words.integrations.categories.code }));
+  assert.equal(screen.queryByRole("form"), null, "no form before a choice");
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${words.integrations.slack}`) }));
+  const form = screen.getByRole("form", { name: words.integrations.slack });
   assert.deepEqual(
-    workspaceSettingsRoute(() => true, ["admin"]),
-    {
-      page: "settings",
-      section: "setup",
-    },
+    within(form)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.slice(0, 1)),
+    ["1", "2", "3", "4"],
   );
-  fireEvent.click(within(row("apps")).getByRole("button", { name: words.more(words.apps.title) }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: words.skip }));
-  await waitFor(() => assert.ok(within(row("apps")).getByText(words.skipped)));
-  assert.deepEqual(
-    net.seen.filter((r) => r.method === "POST").map((r) => r.body),
-    [{ name: "setup.apps" }],
-  );
-  // Nothing is open now: Workspace settings opens on its first section.
+  assert.equal(screen.queryByRole("form", { name: words.integrations.github }), null);
+  const connect = within(form).getByRole("button", { name: words.integrations.connect });
+  assert.ok((connect as HTMLButtonElement).disabled);
+  const fill = (label: string, value: string) =>
+    fireEvent.change(within(form).getByLabelText(label), { target: { value } });
+  fill(words.integrations.team, "T0123ABC");
+  fill(words.integrations.token, "xoxb-1");
+  fill(words.integrations.signing, "s3cret");
   await waitFor(() =>
+    assert.equal(
+      (within(form).getByLabelText(words.integrations.agent) as HTMLSelectElement).value,
+      "humagen",
+    ),
+  );
+  fireEvent.click(connect);
+  await waitFor(() => assert.ok(screen.getByText(words.integrations.connected)));
+  const sent = net.seen.find((r) => r.method === "POST")?.body as Record<string, unknown>;
+  assert.deepEqual(
+    { surface: sent.surface, identity: sent.identity, agent: sent.default_agent },
+    { surface: "slack", identity: { team: "T0123ABC" }, agent: "humagen" },
+  );
+  assert.equal(shown().dataset.done, "true");
+});
+
+test("Set up: where the workspace may install Slack itself, its form is the one Install step", async () => {
+  net = newWorkspace({
+    "GET /api/connections/presets": () => [
+      {
+        id: "slack",
+        name: "Slack",
+        kind: "client_oauth",
+        available: true,
+        connected: false,
+        scope: "workspace",
+      },
+    ],
+  });
+  render(<WorkspaceSetup me={admin} step="integrations" />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: new RegExp(`^${words.integrations.slack}`) }),
+  );
+  assert.ok(screen.getByRole("button", { name: words.integrations.install("Slack") }));
+  assert.equal(screen.queryByLabelText(words.integrations.token), null);
+});
+
+test("Set up: Skip and Finish lead to the app, and Set up stops opening by itself", async () => {
+  for (const [step, press] of [
+    ["provider", words.skip],
+    ["people", words.finish],
+  ] as const) {
+    net = newWorkspace();
+    const went: unknown[] = [];
+    render(<WorkspaceSetup me={admin} step={step} onNavigate={(r) => went.push(r)} />);
+    fireEvent.click(await screen.findByRole("button", { name: press }));
+    assert.deepEqual(went, [{ page: "new" }]);
+    assert.ok(setupLeft());
+    // Workspace settings opens on its first section now; Settings still lists Set up.
     assert.deepEqual(
       workspaceSettingsRoute(() => true, ["admin"]),
       {
         page: "settings",
         section: "workspace",
       },
-    ),
-  );
-  // A provider that stops answering opens Set up again.
-  knowReadiness({ ...admin, ready: { ok: false, cause: "key_unreadable" } });
-  assert.deepEqual(
-    workspaceSettingsRoute(() => true, ["admin"]),
-    {
-      page: "settings",
-      section: "setup",
-    },
-  );
+    );
+    cleanup();
+    net.restore();
+    localStorage.clear();
+  }
+  net = undefined;
 });
 
-test("Set up: shows the rows a person may read, and each action only to who may take it", async () => {
+test("Set up: shows only the steps a person may take, and People only while someone waits", async () => {
   const reader = who(["manager"], ["runs:read", "agents:read", "agents:write", "people:read"]);
   net = newWorkspace();
   render(<WorkspaceSetup me={reader} />);
-  assert.ok(await screen.findByText(words.progress(1, 4)));
-  // No billing or clients reads: those rows are not drawn.
-  assert.equal(document.querySelector('[data-setup="spend"]'), null);
-  assert.equal(document.querySelector('[data-setup="apps"]'), null);
-  assert.ok(!net.seen.some((r) => r.path === "/api/policies" || r.path === "/api/clients"));
-  // A manager may install Core, but sets up no provider.
-  assert.equal(within(row("provider")).queryByRole("link"), null);
-  assert.ok(within(row("core")).getByRole("button", { name: words.core.install }));
+  assert.ok(await screen.findByText(words.progress(1, 3)));
+  const listed = [...rail().querySelectorAll("[data-step]")].map(
+    (li) => (li as HTMLElement).dataset.step,
+  );
+  assert.deepEqual(listed, ["agents", "notifications", "people"]);
+  assert.ok(
+    !net.seen.some((r) =>
+      ["/api/policies", "/api/clients", "/api/model-providers"].includes(r.path),
+    ),
+  );
+  cleanup();
+  net.restore();
+  net = newWorkspace({
+    "GET /api/people": () => ({ people: [], next: null, waiting: [], grants: [] }),
+  });
+  render(<WorkspaceSetup me={reader} />);
+  assert.ok(await screen.findByText(words.progress(1, 2)));
+  assert.equal(document.querySelector('[data-step="people"]'), null);
 });
 
 test("Limits from Set up: $50 a month, asking for approval when reached, saved only on Save", async () => {

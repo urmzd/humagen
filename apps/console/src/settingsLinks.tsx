@@ -94,6 +94,23 @@ export const linked = [
 ];
 
 const SETUP_DONE = "humagen:setup-done";
+const SETUP_LEFT = "humagen:setup-left";
+
+/** The person left Set up by Skip or Finish: it no longer opens by itself. Settings still opens it. */
+export function noteSetupLeft(): void {
+  try {
+    localStorage.setItem(SETUP_LEFT, "1");
+  } catch {}
+}
+
+/** Whether the person left Set up in this browser. */
+export function setupLeft(): boolean {
+  try {
+    return localStorage.getItem(SETUP_LEFT) === "1";
+  } catch {
+    return false;
+  }
+}
 
 /** Whether Set up has a row open, as it was last seen: until it is seen with none, it has. */
 export function noteSetupOpen(open: boolean): void {
@@ -104,8 +121,8 @@ export function noteSetupOpen(open: boolean): void {
 }
 
 /**
- * Where Workspace settings opens for someone: Set up while a row is open
- * there, for someone who may change agents; else its first section for an
+ * Where Workspace settings opens for someone: Set up while a step is open
+ * there and they have not left it, for someone who may change agents; else its first section for an
  * admin, else the first workspace page they may read, else nowhere.
  */
 export function workspaceSettingsRoute(
@@ -116,7 +133,7 @@ export function workspaceSettingsRoute(
   try {
     done = localStorage.getItem(SETUP_DONE) === "1";
   } catch {}
-  if (can("agents:write") && !done) return { page: "settings", section: "setup" };
+  if (can("agents:write") && !done && !setupLeft()) return { page: "settings", section: "setup" };
   if (roles.includes("admin") || can("agents:write") || can("projects:govern"))
     return { page: "settings", section: "workspace" } as Route;
   return linked.find((item) => can(item.permission))?.route ?? null;

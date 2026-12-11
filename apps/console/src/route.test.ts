@@ -512,6 +512,12 @@ test("the mailbox is Alerts > Updates, and every old inbox address opens it", ()
   assert.equal(href(updates), "/alerts/updates");
   for (const route of [
     updates,
+  // Each step of Set up has an address; an unknown one opens Set up on its first open step.
+  const step = { page: "settings", section: "setup", step: "integrations" } as const;
+  assert.equal(href(step), "/settings/setup/integrations");
+  assert.deepEqual(at("/settings/setup/integrations"), step);
+  assert.equal(screenOf(step), screenOf(setup), "a step changes in place");
+  assert.deepEqual(at("/settings/setup/nothing"), setup);
     { page: "alerts", tab: "updates", message: "m 1", kind: "result", view: "hidden" },
   ] as Route[])
     assert.deepEqual(at(href(route)), route, href(route));

@@ -115,6 +115,22 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 ];
 
 export type ConversationPanel =
+/** The steps of Set up, the first-run flow, in their order. A step shows only where it applies. */
+export type SetupStep =
+  | "provider"
+  | "agents"
+  | "spend"
+  | "notifications"
+  | "integrations"
+  | "people";
+export const SETUP_STEPS: SetupStep[] = [
+  "provider",
+  "agents",
+  "spend",
+  "notifications",
+  "integrations",
+  "people",
+];
   | "overview"
   | "activity"
   /** One response's activity: every run behind it, flat and in time order. Needs `run`. */
@@ -377,9 +393,17 @@ export type Route =
    * A settings section. `index` is the list of every section, at `/settings`:
    * on a phone it is the grouped list a section opens from; elsewhere the
    * list is beside the section, so it shows the section. `draft: "spend"`
-   * opens Limits with a spend limit filled in, saved only on Save.
+   * opens Limits with a spend limit filled in, saved only on Save. `step`
+   * is the step of Set up on screen; without it Set up opens on the first
+   * step not done.
    */
-  | { page: "settings"; section: SettingsSection; index?: boolean; draft?: "spend" };
+  | {
+      page: "settings";
+      section: SettingsSection;
+      index?: boolean;
+      draft?: "spend";
+      step?: SetupStep;
+    };
 
 export type Page = Route["page"];
 
@@ -811,6 +835,7 @@ function legacy(q: URLSearchParams): Route | null {
       return { page: "knowledge" };
     case "storage":
       return { page: "files", tab: "deliverables", artifact: queryText(q, "artifact", 160) };
+      if (r.section === "setup" && r.step) return `/settings/setup/${r.step}`;
     case "evals":
       return { page: "agents" };
     case "analytics":
@@ -1314,6 +1339,7 @@ export function screenOf(r: Route): string {
       return `channel:${r.project}/${r.channel}`;
     case "agent":
     case "agent-setup":
+      if (a === "setup") return { page: "settings", section: "setup", step: oneOf(b, SETUP_STEPS) };
       return `${r.page}:${r.name ?? ""}`;
     case "agent-create":
       return "agent-create";

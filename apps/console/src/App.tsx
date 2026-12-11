@@ -93,6 +93,7 @@ import {
 } from "./pages.ts";
 import { usePreferences } from "./preferences.ts";
 import { knowReadiness } from "./readiness.ts";
+import { setupLeft } from "./settingsLinks.tsx";
 import {
   type AgentTab,
   documentTitle,
@@ -490,12 +491,13 @@ function Console({
 
   // While no model provider answers, nothing can: someone who may set one up
   // lands on Set up, as `ready` on GET /api/me says. Once per load; a person
-  // who cannot set one up is not moved, and later navigation is their own.
+  // who cannot set one up, or who left Set up with Skip or Finish, is not
+  // moved, and later navigation is their own.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on arrival only, not on every route
   useEffect(() => {
     const ready = me.ready;
     const provider = ready && !ready.ok && ready.cause !== "sandbox_down";
-    if (provider && can("clients:write") && route.page !== "settings")
+    if (provider && can("clients:write") && route.page !== "settings" && !setupLeft())
       go({ page: "settings", section: "setup" }, { replace: true });
   }, [can]);
 
@@ -1908,6 +1910,7 @@ function Console({
                 </SettingsFrame>
               ) : (
                 pages
+                      setupStep={route.step}
               );
             })()}
           </PageChrome.Provider>
