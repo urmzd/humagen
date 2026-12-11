@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/urmzd/humagen-sdk/orchestration/runtime"
+
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
@@ -173,6 +175,23 @@ func summarySource(prior threads.HistorySummary, before []threads.Turn, n int, n
 // the run. It is a housekeeping run read where the conversation is.
 func (p *Platform) summarizeAfter(ctx context.Context, run runs.Run, agent string) error {
 	if p.histories == nil || run.Thread == "" {
+		return nil
+	}
+	// A group in shadow claims no branch: it records the run the hook's
+	// claim would start, and leaves the claim to the hook.
+	if starts := shadowing(ctx); starts != nil {
+		rec, err := p.histories.Lookup(run.Tenant, run.Thread)
+		if errors.Is(err, state.ErrNotFound) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		for _, b := range rec.Value.Branches {
+			if !b.Model && b.Source != "" && (b.Asked == "" || b.Asked == run.ID) {
+				starts.ids = append(starts.ids, runtime.RunID(run.Tenant, fmt.Sprintf("sys-%s-%s", hookHistory, run.ID)))
+				break
+			}
+		}
 		return nil
 	}
 	var asked branchSummary

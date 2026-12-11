@@ -295,6 +295,9 @@ func (p *Platform) HasHistorySummary(tenant, thread string) bool {
 // AfterTurn starts the housekeeping a finished turn calls for, as its
 // completion does, and as a completion done again does once more.
 func (p *Platform) AfterTurn(ctx context.Context, turn runs.Run) error {
+	if err := p.titleAgentAfter(ctx, turn); err != nil {
+		return err
+	}
 	return p.afterTurn(ctx, turn)
 }
 
