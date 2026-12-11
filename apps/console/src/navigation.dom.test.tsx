@@ -260,7 +260,7 @@ test("Go To is built from the navigation a person has, once each, by the names t
   assert.deepEqual(
     everyone.map((g) => [g.title, g.items.map((i) => i.label)]),
     [
-      [nav.you, [nav.profile, nav.notifications, nav.appearance, nav.plugins]],
+      [nav.you, [nav.profile, nav.notifications, nav.appearance, nav.memory, nav.plugins]],
       [
         nav.workspace,
         [

@@ -11,11 +11,11 @@
 //
 // What the memory agent writes is a proposal. It is held as pending, it is not
 // sent to the agent, and it becomes a memory only when a person approves it.
-// That is saige's own default for memory writes: its Policy asks a human before
+// That is the Humagen SDK's own default for memory writes: its Policy asks a human before
 // every write unless AutoApprove is set, and a workspace can choose the same.
 //
-// What may be stored at all is also saige's rule. Every note passes through
-// saige's memory Policy, which refuses text that carries personal data.
+// What may be stored at all is also the Humagen SDK's rule. Every note passes through
+// the Humagen SDK's memory Policy, which refuses text that carries personal data.
 //
 // The store reads and writes per request (pkg/state, per request): an owner's
 // notes are read from its tree in pkg/drive on every call, through the
@@ -35,7 +35,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	saigememory "github.com/urmzd/humagen-sdk/agent/memory"
+	sdkmemory "github.com/urmzd/humagen-sdk/agent/memory"
 
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/drive"
@@ -131,6 +131,13 @@ type Note struct {
 	// By is the person who wrote it, or the run it was drawn from.
 	By string    `json:"by,omitempty"`
 	At time.Time `json:"at"`
+	// Replaces is, on a proposal, the approved note it changes: keeping the
+	// proposal puts its text in that note's place, under that note's id.
+	// An approved note never carries it.
+	Replaces string `json:"replaces,omitempty"`
+	// Forget is, on a proposal that replaces a note, that keeping it removes
+	// the note and keeps nothing in its place. Its text is the note's.
+	Forget bool `json:"forget,omitempty"`
 	// seq orders an owner's notes. It is kept in the note's file.
 	seq int
 }
@@ -157,6 +164,9 @@ type usage struct {
 // Before notes were files, Notes held them. Open moves them to files once and
 // marks the record Exported.
 type stored struct {
+	// Off is an owner's memory turned off: its notes are kept but not
+	// sent, and nothing is proposed for it after a turn (SetOff).
+	Off      bool              `json:"off,omitempty"`
 	Notes    []Note            `json:"notes,omitempty"`
 	Next     int               `json:"next"`
 	Origins  map[string]string `json:"reviewed_origins,omitempty"`
@@ -408,10 +418,10 @@ func clean(text string) (string, error) {
 	case utf8.RuneCountInString(text) > MaxChars:
 		return "", fmt.Errorf("%w: a note is at most %d characters", ErrInvalid, MaxChars)
 	}
-	// saige's memory policy decides what may be stored. With no redactor
+	// The Humagen SDK's memory policy decides what may be stored. With no redactor
 	// configured it refuses text its detector finds personal data in.
-	if _, err := (saigememory.Policy{}).CheckContent(context.Background(), saigememory.Scope{}, text); err != nil {
-		if errors.Is(err, saigememory.ErrSensitive) {
+	if _, err := (sdkmemory.Policy{}).CheckContent(context.Background(), sdkmemory.Scope{}, text); err != nil {
+		if errors.Is(err, sdkmemory.ErrSensitive) {
 			return "", fmt.Errorf("%w: %v", ErrSensitive, err)
 		}
 		return "", err
@@ -535,7 +545,36 @@ func (s *Store) Approve(tenant, agent string, ids []string, reviews ...Review) (
 				continue
 			}
 			note := notes[i]
-			rest, err := makeRoom(slices.Delete(slices.Clone(notes), i, i+1), Approved)
+			rest := slices.Delete(slices.Clone(notes), i, i+1)
+			// A proposal that replaces a note changes that note where it
+			// stands, as a person's correction does, or forgets it. One
+			// whose note is gone since adds its text, or keeps nothing.
+			if note.Replaces != "" {
+				j := slices.IndexFunc(rest, func(n Note) bool { return n.ID == note.Replaces && n.Status == Approved })
+				if note.Forget {
+					if j >= 0 {
+						rest = slices.Delete(rest, j, j+1)
+					}
+					notes = rest
+					approved++
+					continue
+				}
+				if j >= 0 {
+					old := rest[j]
+					old.Text, old.Kind = note.Text, note.Kind
+					old.EditedBy, old.EditedAt = note.By, note.At
+					if len(reviews) == 1 {
+						old.ReviewedBy, old.ReviewedAt = reviews[0].By, reviews[0].At
+						old.EditedBy, old.EditedAt = reviews[0].By, reviews[0].At
+					}
+					rest[j] = old
+					notes = rest
+					approved++
+					continue
+				}
+				note.Replaces, note.Forget = "", false
+			}
+			rest, err := makeRoom(rest, Approved)
 			if err != nil {
 				refused = err
 				break
@@ -658,7 +697,8 @@ func (s *Store) Drop(tenant, owner string) error {
 		if !ok || cur.Origins == nil && cur.Usage == nil && cur.Notes == nil {
 			return cur, state.ErrUnchanged
 		}
-		return stored{Exported: true}, nil
+		// Whether the owner's memory is on outlives its notes.
+		return stored{Exported: true, Off: cur.Off}, nil
 	}); err != nil {
 		return fmt.Errorf("memory: write: %w", err)
 	}

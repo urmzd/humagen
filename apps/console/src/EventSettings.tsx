@@ -1,12 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { Input } from "@humagen/renderweb/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@humagen/renderweb/ui/select";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { Switch } from "@humagen/renderweb/ui/switch";
 import { useCallback, useEffect, useState } from "react";
 import type { EventItem } from "../../../packages/client/src/generated/types.ts";
@@ -16,9 +10,10 @@ import { follow, Pill } from "./cards.tsx";
 import { DataTable } from "./DataTable.tsx";
 import { dollars } from "./format.ts";
 import { href, type Route } from "./route.ts";
-import { SettingsFormRow, settingHint } from "./SettingsFormRow.tsx";
+import { settingHint } from "./SettingsFormRow.tsx";
+import { SettingRow } from "./SettingsParts.tsx";
 import { eventsApi } from "./systemEventsApi.ts";
-import { AgentMark, button, Problem, pageLede, pageTitle, SkeletonRows } from "./ui.tsx";
+import { AgentMark, boxedRows, button, Problem, pageLede, pageTitle, SkeletonRows } from "./ui.tsx";
 
 const words = defaultCopy.systemEvents;
 
@@ -232,143 +227,149 @@ function EventDetail({
         {!canEdit && <p className={pageLede}>{words.readOnly}</p>}
       </header>
       <Problem message={problem} />
-      <div className="border-t border-aui-border">
+      <div className={boxedRows}>
         {item.switch && (
-          <SettingsFormRow
+          <SettingRow
             id={`${id}-on`}
             label={words.switchLabel}
-            description={words.switchHint}
-            compact
-          >
-            <Switch
-              id={`${id}-on`}
-              aria-describedby={`${id}-on-hint`}
-              checked={!v.off}
-              disabled={!canEdit}
-              onCheckedChange={(on) => onSave(item.key, { off: !on })}
-            />
-          </SettingsFormRow>
+            hint={words.switchHint}
+            control={
+              <Switch
+                id={`${id}-on`}
+                aria-describedby={`${id}-on-hint`}
+                checked={!v.off}
+                disabled={!canEdit}
+                onCheckedChange={(on) => onSave(item.key, { off: !on })}
+              />
+            }
+          />
         )}
-        <SettingsFormRow
-          id={`${id}-agent`}
+        <SettingRow
+          id={item.pick ? `${id}-agent` : undefined}
           label={words.handler}
-          description={item.pick ? words.handlerHint : undefined}
-        >
-          {item.pick ? (
-            <div className="min-w-0 rounded-md border border-input bg-aui-surface">
-              <Select
+          hint={item.pick ? words.handlerHint : undefined}
+          field
+          control={
+            item.pick ? (
+              <NativeSelect
+                id={`${id}-agent`}
+                aria-describedby={`${id}-agent-hint`}
                 value={chosen}
                 disabled={!canEdit || (item.switch && !!v.off)}
-                onValueChange={(name) => onSave(item.key, { agent: name === DEFAULT ? "" : name })}
+                onChange={(e) =>
+                  onSave(item.key, { agent: e.target.value === DEFAULT ? "" : e.target.value })
+                }
               >
-                <SelectTrigger
-                  id={`${id}-agent`}
-                  aria-describedby={`${id}-agent-hint`}
-                  className="w-full min-w-0 border-0 px-3 shadow-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg focus-visible:ring-0 dark:bg-transparent"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  <SelectItem value={DEFAULT}>
-                    {words.defaultChoice(item.default ? agentShown(item.default) : words.automatic)}
-                  </SelectItem>
-                  {item.agents
-                    .filter((name) => name !== item.default)
-                    .map((name) => (
-                      <SelectItem key={name} value={name}>
-                        <AgentMark name={name} size={16} />
-                        {agentShown(name)}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ) : (
-            <p className="text-aui-sm">
-              <Handler item={item} />
-            </p>
-          )}
-        </SettingsFormRow>
+                <NativeSelectOption value={DEFAULT}>
+                  {words.defaultChoice(item.default ? agentShown(item.default) : words.automatic)}
+                </NativeSelectOption>
+                {item.agents
+                  .filter((name) => name !== item.default)
+                  .map((name) => (
+                    <NativeSelectOption key={name} value={name}>
+                      {agentShown(name)}
+                    </NativeSelectOption>
+                  ))}
+              </NativeSelect>
+            ) : (
+              <p className="text-aui-sm">
+                <Handler item={item} />
+              </p>
+            )
+          }
+        />
         {item.key === "session.started" && (
           <>
-            <SettingsFormRow
+            <SettingRow
               id={`${id}-rename`}
               label={words.rename}
-              description={words.renameHint}
-              compact
-            >
-              <Switch
-                id={`${id}-rename`}
-                aria-describedby={`${id}-rename-hint`}
-                checked={v.rename !== false}
-                disabled={!canEdit || !!v.off}
-                onCheckedChange={(on) => onSave(item.key, { rename: on })}
-              />
-            </SettingsFormRow>
-            <SettingsFormRow
+              hint={words.renameHint}
+              control={
+                <Switch
+                  id={`${id}-rename`}
+                  aria-describedby={`${id}-rename-hint`}
+                  checked={v.rename !== false}
+                  disabled={!canEdit || !!v.off}
+                  onCheckedChange={(on) => onSave(item.key, { rename: on })}
+                />
+              }
+            />
+            <SettingRow
               id={`${id}-length`}
               label={words.maxLength}
-              description={words.maxLengthHint}
-            >
-              <Input
-                id={`${id}-length`}
-                aria-describedby={`${id}-length-hint`}
-                type="number"
-                min={20}
-                max={200}
-                step={1}
-                disabled={!canEdit || !!v.off}
-                defaultValue={v.max_length ?? 60}
-                key={v.max_length}
-                onBlur={(e) => {
-                  const n = Number(e.target.value);
-                  if (n && n !== v.max_length) onSave(item.key, { max_length: n });
-                }}
-              />
-            </SettingsFormRow>
+              hint={words.maxLengthHint}
+              field
+              control={
+                <Input
+                  id={`${id}-length`}
+                  aria-describedby={`${id}-length-hint`}
+                  type="number"
+                  min={20}
+                  max={200}
+                  step={1}
+                  disabled={!canEdit || !!v.off}
+                  defaultValue={v.max_length ?? 60}
+                  key={v.max_length}
+                  onBlur={(e) => {
+                    const n = Number(e.target.value);
+                    if (n && n !== v.max_length) onSave(item.key, { max_length: n });
+                  }}
+                />
+              }
+            />
           </>
         )}
         {item.key === "turn.ended" && workspace && (
-          <SettingsFormRow
+          <SettingRow
             id={`${id}-review`}
             label={words.memoryReview}
-            description={words.memoryReviewHint}
-            compact
-          >
-            <Switch
-              id={`${id}-review`}
-              aria-describedby={`${id}-review-hint`}
-              checked={workspace.memory_auto_approve}
-              disabled={!canEdit || !!v.off}
-              onCheckedChange={(next) => onSave(item.key, {}, { memory_auto_approve: next })}
-            />
-          </SettingsFormRow>
+            hint={words.memoryReviewHint}
+            control={
+              <Switch
+                id={`${id}-review`}
+                aria-describedby={`${id}-review-hint`}
+                checked={workspace.memory_auto_approve}
+                disabled={!canEdit || !!v.off}
+                onCheckedChange={(next) => onSave(item.key, {}, { memory_auto_approve: next })}
+              />
+            }
+          />
         )}
-        <SettingsFormRow id={`${id}-produces`} label={words.produces} link>
-          <p className="text-aui-sm">{item.produces}</p>
-          {item.housekeeping && <p className={settingHint}>{weekOf(item)}</p>}
-        </SettingsFormRow>
-        <SettingsFormRow id={`${id}-contract`} label={words.contract} link>
-          <p className="text-aui-sm">
-            {words.contractLine(
-              words.tools[contract.tools] ?? contract.tools,
-              words.models[contract.model] ?? contract.model,
-            )}
-          </p>
-          <p className={settingHint}>{contract.output}</p>
-          <p className={settingHint}>
-            {words.reads}: {contract.reads}
-          </p>
-        </SettingsFormRow>
+        <SettingRow
+          label={words.produces}
+          wide
+          control={
+            <div>
+              <p className="text-aui-sm">{item.produces}</p>
+              {item.housekeeping && <p className={settingHint}>{weekOf(item)}</p>}
+            </div>
+          }
+        />
+        <SettingRow
+          label={words.contract}
+          wide
+          control={
+            <div>
+              <p className="text-aui-sm">
+                {words.contractLine(
+                  words.tools[contract.tools] ?? contract.tools,
+                  words.models[contract.model] ?? contract.model,
+                )}
+              </p>
+              <p className={settingHint}>{contract.output}</p>
+              <p className={settingHint}>
+                {words.reads}: {contract.reads}
+              </p>
+            </div>
+          }
+        />
         {item.many && (
-          <SettingsFormRow
-            id={`${id}-automations`}
+          <SettingRow
             label={words.automations}
-            description={words.automationsHint}
-            link
-          >
-            {link({ page: "automations" }, words.openAutomations)}
-          </SettingsFormRow>
+            hint={words.automationsHint}
+            wide
+            control={<div>{link({ page: "automations" }, words.openAutomations)}</div>}
+          />
         )}
       </div>
       {runs && link(runs, words.seeRuns)}

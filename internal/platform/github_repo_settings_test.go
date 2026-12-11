@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/webhooktest"
@@ -32,7 +32,7 @@ import (
 func repoStage(t *testing.T) (*platform.Platform, *fakes, func(kind, delivery, body string)) {
 	t.Helper()
 	f := &fakes{}
-	answers := map[string][][]saigetypes.Delta{}
+	answers := map[string][][]sdktypes.Delta{}
 	for _, name := range []string{"lead", "reviewer"} {
 		for range 4 {
 			answers[name] = append(answers[name], say("Done."))

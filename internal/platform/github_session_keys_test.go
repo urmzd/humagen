@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -21,7 +21,7 @@ import (
 // that agent in the session does not continue it.
 func TestAConsoleTurnToAnotherAgentDoesNotReachAGitHubRun(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here."), say("Ops again.")}}, continues: true}
+	c := &cast{says: map[string][][]sdktypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here."), say("Ops again.")}}, continues: true}
 	cfg := f.config()
 	cfg.Policy = operators(t, "ana", "mona")
 	cfg.Log = slog.New(slog.DiscardHandler)

@@ -351,7 +351,7 @@ func NewAppHTTPAPI(cfg AppConfig) (*HTTPAPI, error) {
 }
 
 // NewAppHTTPAPIAt returns an HTTPAPI that authenticates as a GitHub App
-// installation against base. It is Saige's HTTPAPI with a transport that
+// installation against base. It is the Humagen SDK's HTTPAPI with a transport that
 // replaces the Authorization header with a current installation token.
 func NewAppHTTPAPIAt(base string, cfg AppConfig) (*HTTPAPI, error) {
 	source, err := NewAppTokenSource(base, cfg)

@@ -7,6 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@humagen/renderweb/ui/dropdown-menu";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, useEffect, useState } from "react";
 import type { GitHubAutomation } from "../../../packages/client/src/generated/types.ts";
 import { api, type Client } from "./api.ts";
@@ -268,8 +269,7 @@ function RuleForm({
           />
         </Label>
         <Label text="Event">
-          <select
-            className={field}
+          <NativeSelect
             value={rule.event}
             onChange={(e) => {
               const next = events.find((x) => x.id === e.target.value) ?? pullRequest;
@@ -284,26 +284,27 @@ function RuleForm({
             }}
           >
             {events.map((x) => (
-              <option key={x.id} value={x.id}>
+              <NativeSelectOption key={x.id} value={x.id}>
                 {x.label}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </Label>
         {rule.event !== "push" && (
           <Label text="Action">
-            <select
-              className={field}
+            <NativeSelect
               value={event.actions.includes(rule.action) ? rule.action : ""}
               onChange={(e) => set({ action: e.target.value })}
             >
-              {!event.actions.includes(rule.action) && <option value="">{rule.action}</option>}
+              {!event.actions.includes(rule.action) && (
+                <NativeSelectOption value="">{rule.action}</NativeSelectOption>
+              )}
               {event.actions.map((a) => (
-                <option key={a} value={a}>
+                <NativeSelectOption key={a} value={a}>
                   {a.replaceAll("_", " ")}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </Label>
         )}
         {rule.event === "check_run" && (
@@ -318,31 +319,26 @@ function RuleForm({
           </Label>
         )}
         <Label text="Agent">
-          <select
-            className={field}
-            value={rule.agent}
-            onChange={(e) => set({ agent: e.target.value })}
-          >
+          <NativeSelect value={rule.agent} onChange={(e) => set({ agent: e.target.value })}>
             {!agents.includes(rule.agent) && (
-              <option value={rule.agent}>{rule.agent || "Choose"}</option>
+              <NativeSelectOption value={rule.agent}>{rule.agent || "Choose"}</NativeSelectOption>
             )}
             {agents.map((a) => (
-              <option key={a} value={a}>
+              <NativeSelectOption key={a} value={a}>
                 @{a}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </Label>
         {canReview(rule.event) && (
           <Label text={shapeCopy.label} hint={shapeCopy.hint}>
-            <select
-              className={field}
+            <NativeSelect
               value={rule.shape ?? defaultShape(rule.event)}
               onChange={(e) => set({ shape: e.target.value as Shape })}
             >
-              <option value="review">{shapeCopy.review}</option>
-              <option value="reply">{shapeCopy.reply}</option>
-            </select>
+              <NativeSelectOption value="review">{shapeCopy.review}</NativeSelectOption>
+              <NativeSelectOption value="reply">{shapeCopy.reply}</NativeSelectOption>
+            </NativeSelect>
           </Label>
         )}
       </div>

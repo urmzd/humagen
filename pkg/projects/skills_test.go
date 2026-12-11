@@ -215,7 +215,7 @@ func TestSkillsSurviveARestart(t *testing.T) {
 }
 
 // A skill's name and description are ones a SKILL.md takes, so every skill
-// declared here can be written out as a skill package saige reads.
+// declared here can be written out as a skill package the Humagen SDK reads.
 func TestASkillIsOneASkillPackageTakes(t *testing.T) {
 	for _, name := range []string{"review", "a", "q4-report", "a1-b2-c3", strings.Repeat("a", 64), strings.Repeat("a", 65), "Review", "5x", "-a", "a-", "a--b", "a_b", "a.b", "a b", ""} {
 		if !projects.ValidSkill(name) {
@@ -224,7 +224,7 @@ func TestASkillIsOneASkillPackageTakes(t *testing.T) {
 		md := fmt.Sprintf("---\nname: %s\ndescription: %s\n---\nDo it.\n", name, strings.Repeat("d", projects.MaxSkillDescription))
 		meta, body, err := skills.ParseSkill([]byte(md))
 		if err != nil || meta.Name != name || strings.TrimSpace(body) != "Do it." {
-			t.Errorf("%q is a skill here and saige reads %+v, %q, %v", name, meta, body, err)
+			t.Errorf("%q is a skill here and the Humagen SDK reads %+v, %q, %v", name, meta, body, err)
 		}
 	}
 }

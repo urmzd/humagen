@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/repoguidance"
@@ -61,7 +61,7 @@ func TestRepositoryGuidanceReviewPinsTheBaseDefaultBranch(t *testing.T) {
 func TestRepositoryGuidanceChildReadsItsParentsPin(t *testing.T) {
 	f := &fakes{}
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("Parent answer.")}, "helper": {say("Child answer.")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("Parent answer.")}, "helper": {say("Child answer.")}},
 		spawn: map[string][]string{"lead": {"helper"}},
 		gates: map[string]chan struct{}{"lead": make(chan struct{})},
 	}

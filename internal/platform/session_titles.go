@@ -12,7 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -337,7 +337,7 @@ func (p *Platform) nameSessionNow(ctx context.Context, tenant string, th threads
 	var spent atomic.Int64
 	var model atomic.Value
 	if m, ok := titler.(modelTitler); ok {
-		m.meter = func(prov saigetypes.Provider, name string, u saigetypes.UsageDelta) {
+		m.meter = func(prov sdktypes.Provider, name string, u sdktypes.UsageDelta) {
 			model.Store(name)
 			spent.Add(p.meterModelCall(tenant, th.Project, agent, HousekeepingNaming, prov, u).Micros)
 		}
@@ -451,7 +451,7 @@ type titleModel struct {
 // names it. meter, when set, is told what each call used.
 type modelTitler struct {
 	models []titleModel
-	meter  func(saigetypes.Provider, string, saigetypes.UsageDelta)
+	meter  func(sdktypes.Provider, string, sdktypes.UsageDelta)
 }
 
 func (m modelTitler) Title(ctx context.Context, in TitleInput) (string, error) {
@@ -467,9 +467,9 @@ func (m modelTitler) Title(ctx context.Context, in TitleInput) (string, error) {
 	if strings.TrimSpace(in.Answer) != "" {
 		fmt.Fprintf(&b, "\n\nThe first answer:\n<answer>\n%s\n</answer>", in.Answer)
 	}
-	req := saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{
-		saigetypes.SystemMsg(saigetypes.Text(instruction)),
-		saigetypes.UserMsg(saigetypes.Text(b.String())),
+	req := sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{
+		sdktypes.SystemMsg(sdktypes.Text(instruction)),
+		sdktypes.UserMsg(sdktypes.Text(b.String())),
 	})}
 	var errs []error
 	for _, model := range m.models {
@@ -497,8 +497,8 @@ func (m modelTitler) Title(ctx context.Context, in TitleInput) (string, error) {
 }
 
 // streamText sends one request and reads its text, and what it used.
-func streamText(ctx context.Context, provider saigetypes.Provider, req saigetypes.Request) (string, saigetypes.UsageDelta, error) {
-	var used saigetypes.UsageDelta
+func streamText(ctx context.Context, provider sdktypes.Provider, req sdktypes.Request) (string, sdktypes.UsageDelta, error) {
+	var used sdktypes.UsageDelta
 	ch, err := provider.Stream(ctx, req)
 	if err != nil {
 		return "", used, err
@@ -507,11 +507,11 @@ func streamText(ctx context.Context, provider saigetypes.Provider, req saigetype
 	var serr error
 	for d := range ch {
 		switch v := d.(type) {
-		case saigetypes.PartDelta:
+		case sdktypes.PartDelta:
 			text.WriteString(v.Text)
-		case saigetypes.UsageDelta:
+		case sdktypes.UsageDelta:
 			used = used.Merge(v)
-		case saigetypes.ErrorDelta:
+		case sdktypes.ErrorDelta:
 			if serr == nil {
 				serr = v.Error
 			}

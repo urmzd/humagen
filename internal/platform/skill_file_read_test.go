@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -71,39 +71,39 @@ type skillReader struct {
 	calls   []readCall
 }
 
-func (m *skillReader) Stream(_ context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *skillReader) Stream(_ context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	text, at := "", -1
 	messages := req.Messages.All()
 	for i, msg := range messages {
-		u, ok := msg.(saigetypes.UserMessage)
+		u, ok := msg.(sdktypes.UserMessage)
 		if !ok {
 			continue
 		}
 		for _, part := range u.Parts {
-			if tp, ok := part.(saigetypes.TextPart); ok && strings.Contains(tp.Text, "$") {
+			if tp, ok := part.(sdktypes.TextPart); ok && strings.Contains(tp.Text, "$") {
 				text, at = tp.Text, i
 			}
 		}
 	}
-	var asked []saigetypes.ToolCallPart
-	results := map[string]saigetypes.ToolResultPart{}
+	var asked []sdktypes.ToolCallPart
+	results := map[string]sdktypes.ToolResultPart{}
 	for _, msg := range messages[at+1:] {
 		switch msg := msg.(type) {
-		case saigetypes.AssistantMessage:
+		case sdktypes.AssistantMessage:
 			for _, part := range msg.Parts {
-				if c, ok := part.(saigetypes.ToolCallPart); ok {
+				if c, ok := part.(sdktypes.ToolCallPart); ok {
 					asked = append(asked, c)
 				}
 			}
-		case saigetypes.UserMessage:
+		case sdktypes.UserMessage:
 			for _, part := range msg.Parts {
-				if r, ok := part.(saigetypes.ToolResultPart); ok {
+				if r, ok := part.(sdktypes.ToolResultPart); ok {
 					results[r.CallID] = r
 				}
 			}
-		case saigetypes.SystemMessage:
+		case sdktypes.SystemMessage:
 			for _, part := range msg.Parts {
-				if r, ok := part.(saigetypes.ToolResultPart); ok {
+				if r, ok := part.(sdktypes.ToolResultPart); ok {
 					results[r.CallID] = r
 				}
 			}
@@ -117,7 +117,7 @@ func (m *skillReader) Stream(_ context.Context, req saigetypes.Request) (<-chan 
 		}
 		var b strings.Builder
 		for _, part := range r.Parts {
-			if tp, ok := part.(saigetypes.TextPart); ok {
+			if tp, ok := part.(sdktypes.TextPart); ok {
 				b.WriteString(tp.Text)
 			}
 		}
@@ -130,16 +130,16 @@ func (m *skillReader) Stream(_ context.Context, req saigetypes.Request) (<-chan 
 	}
 
 	// Each round is one response: one call, or a burst of calls at once.
-	var script [][]saigetypes.ToolCallPart
-	call := func(name string, args map[string]any) saigetypes.ToolCallPart {
-		return saigetypes.ToolCallPart{ID: "call-" + strconv.Itoa(len(script)) + "-" + name, Name: name, Arguments: args}
+	var script [][]sdktypes.ToolCallPart
+	call := func(name string, args map[string]any) sdktypes.ToolCallPart {
+		return sdktypes.ToolCallPart{ID: "call-" + strconv.Itoa(len(script)) + "-" + name, Name: name, Arguments: args}
 	}
 	tool, guide := "", ""
 	if found := toldTool.FindStringSubmatch(text); found != nil {
 		tool = found[1]
 		if g := toldGuide.FindStringSubmatch(text); g != nil {
 			guide = g[1]
-			script = append(script, []saigetypes.ToolCallPart{call(tool, map[string]any{"path": guide})})
+			script = append(script, []sdktypes.ToolCallPart{call(tool, map[string]any{"path": guide})})
 		}
 	}
 	// The person's own words are the turn's last paragraph: the context
@@ -147,23 +147,23 @@ func (m *skillReader) Stream(_ context.Context, req saigetypes.Request) (<-chan 
 	words := text[strings.LastIndex(text, "\n\n")+1:]
 	for word := range strings.FieldsSeq(words) {
 		if path, ok := strings.CutPrefix(word, "READ:"); ok && tool != "" {
-			script = append(script, []saigetypes.ToolCallPart{call(tool, map[string]any{"path": path})})
+			script = append(script, []sdktypes.ToolCallPart{call(tool, map[string]any{"path": path})})
 		}
 		if name, ok := strings.CutPrefix(word, "CALL:"); ok {
-			script = append(script, []saigetypes.ToolCallPart{call(name, map[string]any{})})
+			script = append(script, []sdktypes.ToolCallPart{call(name, map[string]any{})})
 		}
 		if name, ok := strings.CutPrefix(word, "CALLPATH:"); ok {
-			script = append(script, []saigetypes.ToolCallPart{call(name, map[string]any{"path": "absent.md"})})
+			script = append(script, []sdktypes.ToolCallPart{call(name, map[string]any{"path": "absent.md"})})
 		}
 		if path, ok := strings.CutPrefix(word, "WITH:"); ok && guide != "" {
 			// path and the guide at once, so the round is not all failures.
 			first, second := call(tool, map[string]any{"path": path}), call(tool, map[string]any{"path": guide})
 			second.ID += "-guide"
-			script = append(script, []saigetypes.ToolCallPart{first, second})
+			script = append(script, []sdktypes.ToolCallPart{first, second})
 		}
 		if n, ok := strings.CutPrefix(word, "BURST:"); ok && guide != "" {
 			count, _ := strconv.Atoi(n)
-			var burst []saigetypes.ToolCallPart
+			var burst []sdktypes.ToolCallPart
 			for i := range count {
 				c := call(tool, map[string]any{"path": guide})
 				c.ID += "-" + strconv.Itoa(i)
@@ -184,10 +184,10 @@ func (m *skillReader) Stream(_ context.Context, req saigetypes.Request) (<-chan 
 			break
 		}
 	}
-	var deltas []saigetypes.Delta
+	var deltas []sdktypes.Delta
 	if next >= 0 {
 		for i, c := range script[next] {
-			deltas = append(deltas, saigetypes.PartStart{Index: i, Kind: saigetypes.KindToolCall, ID: c.ID, Name: c.Name}, saigetypes.PartEnd{Index: i, Part: c})
+			deltas = append(deltas, sdktypes.PartStart{Index: i, Kind: sdktypes.KindToolCall, ID: c.ID, Name: c.Name}, sdktypes.PartEnd{Index: i, Part: c})
 		}
 	} else if len(calls) > 0 && !calls[len(calls)-1].isError {
 		deltas = say("Read it.")
@@ -202,11 +202,11 @@ func (m *skillReader) Stream(_ context.Context, req saigetypes.Request) (<-chan 
 	}
 	m.calls = calls
 	m.mu.Unlock()
-	out := make(chan saigetypes.Delta, len(deltas)+1)
+	out := make(chan sdktypes.Delta, len(deltas)+1)
 	for _, d := range deltas {
 		out <- d
 	}
-	out <- saigetypes.DoneDelta{}
+	out <- sdktypes.DoneDelta{}
 	close(out)
 	return out, nil
 }
@@ -243,7 +243,7 @@ func skillShelfOf(t *testing.T, open func(*testing.T) state.Store) *skillShelf {
 	p := startWith(t, platform.Config{
 		Now:      func() time.Time { return time.Now().Add(time.Duration(skew.Load())) },
 		Backends: platform.Backends{State: store},
-		Ext:      platform.Extensions{Providers: map[string]native.ProviderFunc{"reader": func(native.Spec) (saigetypes.Provider, error) { return model, nil }}},
+		Ext:      platform.Extensions{Providers: map[string]native.ProviderFunc{"reader": func(native.Spec) (sdktypes.Provider, error) { return model, nil }}},
 	})
 	// No agent here is granted a file tool. careful holds file_list
 	// for approval, to show that other tools' approvals are unchanged.

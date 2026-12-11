@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { Inspector } from "@humagen/web";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import {
@@ -381,36 +382,36 @@ export function ShareDialog({
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Label text={words.shareProject} hint={fixed ? words.shareProjectFixed : undefined}>
-            <select
-              className={field}
+            <NativeSelect
               value={project}
               disabled={fixed}
               onChange={(e) => setProject(e.target.value)}
             >
-              <option value="">{workspaceName || defaultCopy.projects.workspace}</option>
+              <NativeSelectOption value="">
+                {workspaceName || defaultCopy.projects.workspace}
+              </NativeSelectOption>
               {projects
                 .filter((p) => p.name !== "")
                 .map((p) => (
-                  <option key={p.name} value={p.name}>
+                  <NativeSelectOption key={p.name} value={p.name}>
                     {p.title || p.name}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-            </select>
+            </NativeSelect>
           </Label>
           {!session && (
             <Label text={words.shareChannel}>
-              <select
-                className={field}
+              <NativeSelect
                 value={channel}
                 disabled={fixed}
                 onChange={(e) => setChannel(e.target.value)}
               >
                 {names.map((n) => (
-                  <option key={n} value={n}>
+                  <NativeSelectOption key={n} value={n}>
                     {restricted(n) ? words.membersOnly(words.channel(n)) : words.channel(n)}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
           )}
         </div>

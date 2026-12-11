@@ -20,7 +20,19 @@ import {
   validEvery,
 } from "./evalHealth.ts";
 import { age } from "./format.ts";
-import { ago, button, Chip, card, field, Label, Menu, Problem, primary, took } from "./ui.tsx";
+import {
+  ago,
+  button,
+  Chip,
+  card,
+  Empty,
+  field,
+  Label,
+  Menu,
+  Problem,
+  primary,
+  took,
+} from "./ui.tsx";
 
 const sched = defaultCopy.evalSchedule;
 
@@ -244,9 +256,7 @@ function Results({ run, onOpenRun }: { run: EvalRun; onOpenRun?: (id: string) =>
                   ))}
                 </ol>
               )}
-              {r.hits && r.hits.length === 0 && (
-                <p className="text-aui-muted">Nothing was retrieved.</p>
-              )}
+              {r.hits && r.hits.length === 0 && <Empty inline title="Nothing was retrieved." />}
               {r.run_id && onOpenRun && (
                 <button
                   type="button"
@@ -561,7 +571,9 @@ export function Evals({
         />
       )}
       {mine.length === 0 && !editing && (
-        <p className={`${card} text-aui-sm text-aui-muted`}>No evals yet.</p>
+        <div className={card}>
+          <Empty inline title="No evals yet." />
+        </div>
       )}
       {mine.map((s) => {
         const last = s.runs[0];

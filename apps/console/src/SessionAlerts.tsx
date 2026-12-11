@@ -161,8 +161,9 @@ export function alertSaid(alert: Alert): string {
 }
 
 /**
- * A failed run's own alert: its failure card already says the run failed
- * and offers Retry, so the alert adds Mark Done there instead of a line.
+ * A failed run's own alert: its failure callout already says the run failed
+ * and offers Retry, so the alert is a fact there, with Mark Alert Done in its
+ * menu, instead of a line.
  */
 export function foldsIntoFailure(alert: Alert, turns: ThreadTurn[]): string | undefined {
   if (!alert.run_id || !(alert.kind === "run_failed" || alert.action === "retry")) return;
@@ -231,9 +232,8 @@ type Fix = { alert: Alert; agent: string };
 /**
  * A session's alerts, one quiet line each, where they happened in the
  * transcript. The same alert raised again on one answer is one line with a
- * count. Each line has one action; the rest wait in its ⋯ menu. As
- * `controls`, the alerts of a failed answer are only Mark Done and the menu,
- * drawn in that answer's failure card.
+ * count. Each line has one action; the rest wait in its ⋯ menu. A failed
+ * answer's own alerts are said in its failure callout (FailureCard.tsx).
  */
 export function SessionAlerts({
   alerts,
@@ -242,7 +242,6 @@ export function SessionAlerts({
   agents,
   onOpen,
   beside = false,
-  controls = false,
 }: {
   alerts: Alert[];
   attention: SessionAttention;
@@ -254,7 +253,6 @@ export function SessionAlerts({
    * that answer goes nowhere new. A function decides it alert by alert.
    */
   beside?: boolean | ((alert: Alert) => boolean);
-  controls?: boolean;
 }) {
   const [fix, setFix] = useState<Fix>();
   const [text, setText] = useState("");
@@ -309,7 +307,6 @@ export function SessionAlerts({
       agents={agents}
       beside={typeof beside === "function" ? beside(group.lead) : beside}
       wide={wide}
-      controls={controls}
       attention={attention}
       reviewing={reviewing}
       reviewProblem={reviewProblem}
@@ -324,18 +321,7 @@ export function SessionAlerts({
     />
   );
   let drawn: ReactNode = null;
-  if (controls) {
-    // A failed answer's alerts act together: one Mark Done, one menu. Once
-    // settled, the card keeps a muted Done with Reopen in its menu.
-    const open = byTime(alerts.filter(openAlert));
-    const all = byTime(alerts);
-    drawn =
-      open.length > 0
-        ? line({ key: "failure", alerts: [...open].reverse(), lead: open.at(-1)!, open: true })
-        : all.length > 0
-          ? line({ key: "failure", alerts: [...all].reverse(), lead: all.at(-1)!, open: false })
-          : null;
-  } else if (groups.length > 0)
+  if (groups.length > 0)
     // One slot's lines sit together, as one entry of the transcript.
     drawn = <div className="flex min-w-0 flex-col">{groups.map(line)}</div>;
   return (
@@ -402,7 +388,6 @@ function AlertLine({
   agents,
   beside,
   wide,
-  controls,
   attention,
   reviewing,
   reviewProblem,
@@ -416,7 +401,6 @@ function AlertLine({
   agents: string[];
   beside: boolean;
   wide: boolean;
-  controls: boolean;
   attention: SessionAttention;
   reviewing?: string;
   reviewProblem?: { id: string; message: string };
@@ -425,8 +409,8 @@ function AlertLine({
   onFix: (alert: Alert, agent: string) => void;
 }) {
   const detail = useId();
-  // A line, or the controls in a failure card: either way the element focus returns to.
-  const self = useRef<HTMLFieldSetElement>(null);
+  // The line, which focus returns to.
+  const self = useRef<HTMLElement>(null);
   const words = defaultCopy.attention;
   const alert = alerts[0]!;
   const anchor = alertAnchor(alert);
@@ -437,7 +421,7 @@ function AlertLine({
     ? page
     : alert.action === "reconnect"
       ? "/connections"
-      : (beside || controls) && anchor
+      : beside && anchor
         ? undefined
         : // An answer that is not on view, such as a specialist's, opens at its own address.
           alert.run_id && alert.run_id === anchor && !alert.message
@@ -477,8 +461,7 @@ function AlertLine({
   if (!open && alert.review && onOpen)
     actions.push({ kind: "button", label: words.openReview, run: () => onOpen(alert.review!) });
   // A settled line asks nothing, and a phone has no room: the action waits in the menu.
-  // In a failure card, the card's own Retry is the action.
-  const main = open && wide && !controls ? actions[0] : undefined;
+  const main = open && wide ? actions[0] : undefined;
   const rest = main ? actions.slice(1) : actions;
   const menu: PageAction[] = rest.map((a) => ({
     label: a.label,
@@ -519,21 +502,6 @@ function AlertLine({
   );
   const more = menu.length > 0 && <MoreMenu label={words.more} items={menu} />;
   const name = `Alert: ${alertSaid(alert)}`;
-  if (controls)
-    return (
-      <fieldset
-        ref={self}
-        tabIndex={-1}
-        aria-label={name}
-        data-alert-line=""
-        data-alert-state={state}
-        className="inline-flex min-w-0 items-center gap-1 rounded-aui focus-visible:outline-2 focus-visible:outline-aui-accent"
-      >
-        {!open && <Pill size="compact">{words.states[state]}</Pill>}
-        {markDone}
-        {more}
-      </fieldset>
-    );
   return (
     <section
       ref={self}

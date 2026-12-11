@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { SearchIcon } from "@humagen/renderweb";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { toast } from "@humagen/renderweb/ui/sonner";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type {
@@ -411,29 +412,30 @@ function RepositorySettings({
           <fieldset disabled={!canWrite || busy} className="flex min-w-0 flex-col gap-5">
             <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               <Label text={words.form.review}>
-                <select
-                  className={field}
+                <NativeSelect
                   value={review}
                   onChange={(e) => setReview(e.target.value as Review | "")}
                 >
-                  <option value="">{words.follow(appReview)}</option>
+                  <NativeSelectOption value="">{words.follow(appReview)}</NativeSelectOption>
                   {(["off", "opened", "pushes", "both"] as const).map((r) => (
-                    <option key={r} value={r}>
+                    <NativeSelectOption key={r} value={r}>
                       {words.review[r]}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </Label>
               <Label text={words.form.agent}>
-                <select className={field} value={agent} onChange={(e) => setAgent(e.target.value)}>
-                  <option value="">{words.follow(appAgent)}</option>
-                  {agent && !choices.includes(agent) && <option value={agent}>@{agent}</option>}
+                <NativeSelect value={agent} onChange={(e) => setAgent(e.target.value)}>
+                  <NativeSelectOption value="">{words.follow(appAgent)}</NativeSelectOption>
+                  {agent && !choices.includes(agent) && (
+                    <NativeSelectOption value={agent}>@{agent}</NativeSelectOption>
+                  )}
                   {choices.map((a) => (
-                    <option key={a} value={a}>
+                    <NativeSelectOption key={a} value={a}>
                       @{a}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </Label>
             </div>
             {missing && (

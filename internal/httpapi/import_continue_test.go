@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -38,12 +38,12 @@ type factModel struct {
 	sent []string
 }
 
-func (m *factModel) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *factModel) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	var parts []string
 	for _, msg := range req.Messages.All() {
-		if u, ok := msg.(saigetypes.UserMessage); ok {
+		if u, ok := msg.(sdktypes.UserMessage); ok {
 			for _, part := range u.Parts {
-				if t, ok := part.(saigetypes.TextPart); ok {
+				if t, ok := part.(sdktypes.TextPart); ok {
 					parts = append(parts, t.Text)
 				}
 			}
@@ -57,7 +57,7 @@ func (m *factModel) Stream(ctx context.Context, req saigetypes.Request) (<-chan 
 	if got := portFact.FindStringSubmatch(text); got != nil {
 		reply = "The staging proxy uses port " + got[1] + "."
 	}
-	return (&agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse(reply)}}).Stream(ctx, req)
+	return (&agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse(reply)}}).Stream(ctx, req)
 }
 
 func (m *factModel) last() string {
@@ -83,7 +83,7 @@ func newContinueFixture(t *testing.T, st state.Store) continueFixture {
 	t.Helper()
 	model := &factModel{}
 	f := newFixtureWith(t, platform.Config{Backends: platform.Backends{State: st}, Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{
-		"generated": func(native.Spec) (saigetypes.Provider, error) { return model, nil },
+		"generated": func(native.Spec) (sdktypes.Provider, error) { return model, nil },
 	}}})
 	c := continueFixture{fixture: f, model: model, st: st,
 		ana: f.person(t, "acme", "00u-ana", "Ana", "humagen-admins"),

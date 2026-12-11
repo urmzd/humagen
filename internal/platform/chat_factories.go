@@ -19,14 +19,14 @@ import (
 	"github.com/urmzd/humagen-sdk/agent/provider/openai"
 	"github.com/urmzd/humagen-sdk/agent/provider/retry"
 	"github.com/urmzd/humagen-sdk/agent/provider/workload"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/dataguard"
 	"github.com/urmzd/humagen/pkg/credref"
 	"github.com/urmzd/humagen/pkg/spec"
 )
 
-// The model kinds are built on saige's adapters, as fiber's built-in
+// The model kinds are built on the Humagen SDK's adapters, as fiber's built-in
 // providers are, so a workspace model named like a built-in behaves like it:
 // Anthropic sends prompt cache breakpoints (the short lifetime fiber uses by
 // default) and Google reaches Gemini or Vertex AI. A local server such as
@@ -52,16 +52,16 @@ func (w *ModelFactories) modelProvider(kind, name string, b spec.ModelBlock, key
 // sends tools as native tools, none for a nil list. The block's workload
 // identity is built once, so the provider with and without native tools
 // shares one access token. Each failed call is reported by w.
-func (w *ModelFactories) DeclaredModel(kind, name string, b spec.ModelBlock, keys credref.Resolver) func(tools []saigetypes.ServerTool) native.ProviderFunc {
+func (w *ModelFactories) DeclaredModel(kind, name string, b spec.ModelBlock, keys credref.Resolver) func(tools []sdktypes.ServerTool) native.ProviderFunc {
 	id, err := workloadIdentity(kind, b, "")
 	if id != nil && w != nil && w.protection != nil {
 		if exchange := dataguard.NewWorkloadExchange(kind, id); exchange != nil {
 			id.Source = exchange
 		}
 	}
-	return func(tools []saigetypes.ServerTool) native.ProviderFunc {
+	return func(tools []sdktypes.ServerTool) native.ProviderFunc {
 		if err != nil {
-			return func(s native.Spec) (saigetypes.Provider, error) {
+			return func(s native.Spec) (sdktypes.Provider, error) {
 				return nil, fmt.Errorf("%w: agent %q asks for the %s provider: %v", native.ErrInvalid, s.Name, name, err)
 			}
 		}
@@ -72,11 +72,11 @@ func (w *ModelFactories) DeclaredModel(kind, name string, b spec.ModelBlock, key
 // nativeModel is a declared model block as its native tools need it: what
 // it allows, and build, which makes the provider with tools sent as native
 // tools.
-func DeclaredNativeModel(b spec.ModelBlock, build func(tools []saigetypes.ServerTool) native.ProviderFunc) NativeModel {
+func DeclaredNativeModel(b spec.ModelBlock, build func(tools []sdktypes.ServerTool) native.ProviderFunc) NativeModel {
 	return NativeModel{Allowed: slices.Clone(b.NativeTools), Build: build}
 }
 
-// workloadIdentity is the saige identity a model block's workload_identity
+// workloadIdentity is the SDK identity a model block's workload_identity
 // asks for, or nil for a block that has none. It is built once per declared
 // model, so every turn's adapter shares one access token. metadataURL is the
 // Google metadata server, empty for its own address; a test passes a fake.
@@ -127,7 +127,7 @@ func (w *ModelFactories) WorkspaceModel(kind, name string, b spec.ModelBlock, ke
 
 // WorkspaceNativeModel is WorkspaceModel with tools sent as native tools
 // (ModelKinds.BuildNative).
-func (w *ModelFactories) WorkspaceNativeModel(kind, name string, b spec.ModelBlock, key KeyFunc, tools []saigetypes.ServerTool) native.ProviderFunc {
+func (w *ModelFactories) WorkspaceNativeModel(kind, name string, b spec.ModelBlock, key KeyFunc, tools []sdktypes.ServerTool) native.ProviderFunc {
 	return modelProviderKey(kind, name, spec.ModelDefaults(kind, b), key, nil, w, tools)
 }
 
@@ -172,10 +172,10 @@ func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, effort, envBaseUR
 	// for such a model (resolveModel), and the adapter refuses every request
 	// that carries one its model does not take, so any other runs at the
 	// model's default here too.
-	if effort != "" && caps.Supports(saigetypes.CapReasoningEffort) && slices.Contains(caps.ReasoningEfforts, effort) {
+	if effort != "" && caps.Supports(sdktypes.CapReasoningEffort) && slices.Contains(caps.ReasoningEfforts, effort) {
 		opts = append(opts, anthropic.WithReasoningEffort(effort))
 	}
-	if caps.Supports(saigetypes.CapPromptCacheMarkers) {
+	if caps.Supports(sdktypes.CapPromptCacheMarkers) {
 		opts = append(opts, anthropic.WithPromptCachePolicy(anthropic.DefaultPromptCachePolicy(native.PromptCacheShort)))
 	}
 	if len(opts) > n {
@@ -189,12 +189,12 @@ func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, effort, envBaseUR
 // hosts. A model the catalog says calls tools only through the Responses API,
 // such as gpt-6.2-sol, is served there for every request: Chat Completions
 // refuses its tools before the request is sent, and every built-in agent has
-// tools. Any other model stays on Chat Completions. This is the choice saige's
+// tools. Any other model stays on Chat Completions. This is the choice the Humagen SDK's
 // provider.Build makes, which Humagen cannot call: it takes no workload
 // identity. Both adapters take the same Config and options, so the identity,
 // address, environment headers and output cap reach either. more is added
 // last, for a test that points the adapter at its own server.
-func openaiAdapter(cfg openai.Config, b spec.ModelBlock, more ...openai.Option) (saigetypes.Provider, error) {
+func openaiAdapter(cfg openai.Config, b spec.ModelBlock, more ...openai.Option) (sdktypes.Provider, error) {
 	opts := []openai.Option{openai.WithBaseURL(cmp.Or(b.BaseURL, native.DefaultOpenAIBaseURL))}
 	// Sent as max_completion_tokens, or max_output_tokens to the Responses
 	// API.
@@ -206,7 +206,7 @@ func openaiAdapter(cfg openai.Config, b spec.ModelBlock, more ...openai.Option) 
 	if err != nil {
 		return nil, err
 	}
-	if a.Capabilities().ChatCompletionsTools == saigetypes.ChatToolsResponsesOnly {
+	if a.Capabilities().ChatCompletionsTools == sdktypes.ChatToolsResponsesOnly {
 		return openai.NewResponses(cfg, opts...)
 	}
 	return a, nil
@@ -231,7 +231,7 @@ func outputCap(b spec.ModelBlock, limit int) (int, bool) {
 // outputLimit is the most output tokens the catalog says model takes behind
 // a provider of kind, as the adapter of that kind reads it. Zero is a model
 // it gives no limit for.
-func outputLimit(kind saigetypes.ProviderName, model string) int {
+func outputLimit(kind sdktypes.ProviderName, model string) int {
 	return catalog.MustLookup(kind, model).MaxOutputTokens
 }
 
@@ -252,8 +252,8 @@ func eagerToolInput(b spec.ModelBlock, envBaseURL string) bool {
 // retries; nil reports none. tools are sent as the provider's own server
 // tools: Anthropic's and Google's adapters send them, and the OpenAI adapter
 // refuses any, as the platform never asks it for one.
-func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *workload.Identity, w *ModelFactories, tools []saigetypes.ServerTool) native.ProviderFunc {
-	return func(s native.Spec) (saigetypes.Provider, error) {
+func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *workload.Identity, w *ModelFactories, tools []sdktypes.ServerTool) native.ProviderFunc {
+	return func(s native.Spec) (sdktypes.Provider, error) {
 		if s.Model == "" {
 			return nil, fmt.Errorf("%w: agent %q asks for the %s provider with no model", native.ErrInvalid, s.Name, name)
 		}
@@ -275,7 +275,7 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *w
 		if err != nil {
 			return nil, fmt.Errorf("%w: agent %q asks for the %s provider: %v", native.ErrInvalid, s.Name, name, err)
 		}
-		var p saigetypes.Provider
+		var p sdktypes.Provider
 		switch kind {
 		case "anthropic":
 			var more []anthropic.Option
@@ -292,7 +292,7 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *w
 				env = ""
 			}
 			var a *anthropic.Adapter
-			a, err = anthropicAdapter(anthropic.Config{APIKey: key, Identity: id, Model: saigetypes.ModelID(s.Model)}, b, s.Effort, env, more...)
+			a, err = anthropicAdapter(anthropic.Config{APIKey: key, Identity: id, Model: sdktypes.ModelID(s.Model)}, b, s.Effort, env, more...)
 			p = a
 		case "google":
 			var opts []google.Option
@@ -318,7 +318,7 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *w
 			if len(tools) > 0 {
 				opts = append(opts, google.WithServerTools(tools...))
 			}
-			p, err = google.New(context.Background(), google.Config{APIKey: key, Model: saigetypes.ModelID(s.Model)}, opts...)
+			p, err = google.New(context.Background(), google.Config{APIKey: key, Model: sdktypes.ModelID(s.Model)}, opts...)
 		default:
 			if len(tools) > 0 {
 				return nil, fmt.Errorf("%w: agent %q: the %s provider cannot send native tools", native.ErrInvalid, s.Name, name)
@@ -327,7 +327,7 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *w
 			if guarded != nil {
 				opts = append(opts, openai.WithRequestOptions(openaioption.WithHTTPClient(guarded)))
 			}
-			p, err = openaiAdapter(openai.Config{APIKey: key, Identity: id, Model: saigetypes.ModelID(s.Model)}, b, opts...)
+			p, err = openaiAdapter(openai.Config{APIKey: key, Identity: id, Model: sdktypes.ModelID(s.Model)}, b, opts...)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: agent %q: %w", native.ErrInvalid, s.Name, err)

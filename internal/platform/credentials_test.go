@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -78,7 +78,7 @@ type toolUser struct {
 // found is what the issues search tells a recalling model.
 const found = "The tracker holds PRIV-7, a payroll export bug."
 
-func (m *toolUser) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *toolUser) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	var names []string
 	for _, t := range req.Tools {
 		names = append(names, t.Name)
@@ -106,7 +106,7 @@ func (m *toolUser) Stream(ctx context.Context, req saigetypes.Request) (<-chan s
 		default:
 			reply = agenttest.TextResponse("Done.")
 		}
-		return (&agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{reply}}).Stream(ctx, req)
+		return (&agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{reply}}).Stream(ctx, req)
 	}
 	switch {
 	case recall && strings.Contains(text, "should remember for later conversations"):
@@ -122,16 +122,16 @@ func (m *toolUser) Stream(ctx context.Context, req saigetypes.Request) (<-chan s
 	case recall && strings.Contains(text, found):
 		reply = agenttest.TextResponse(found)
 	}
-	return (&agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{reply}}).Stream(ctx, req)
+	return (&agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{reply}}).Stream(ctx, req)
 }
 
 // userText is the text of every user message, in order.
-func userText(msgs []saigetypes.Message) string {
+func userText(msgs []sdktypes.Message) string {
 	var b strings.Builder
 	for _, msg := range msgs {
-		if m, ok := msg.(saigetypes.UserMessage); ok {
+		if m, ok := msg.(sdktypes.UserMessage); ok {
 			for _, p := range m.Parts {
-				if t, ok := p.(saigetypes.TextPart); ok {
+				if t, ok := p.(sdktypes.TextPart); ok {
 					b.WriteString(t.Text)
 					b.WriteString("\n")
 				}
@@ -141,21 +141,21 @@ func userText(msgs []saigetypes.Message) string {
 	return b.String()
 }
 
-func hasToolResult(msgs []saigetypes.Message) bool {
+func hasToolResult(msgs []sdktypes.Message) bool {
 	for _, msg := range msgs {
 		var parts []any
 		switch m := msg.(type) {
-		case saigetypes.UserMessage:
+		case sdktypes.UserMessage:
 			for _, p := range m.Parts {
 				parts = append(parts, p)
 			}
-		case saigetypes.SystemMessage:
+		case sdktypes.SystemMessage:
 			for _, p := range m.Parts {
 				parts = append(parts, p)
 			}
 		}
 		for _, p := range parts {
-			if _, ok := p.(saigetypes.ToolResultPart); ok {
+			if _, ok := p.(sdktypes.ToolResultPart); ok {
 				return true
 			}
 		}
@@ -164,22 +164,22 @@ func hasToolResult(msgs []saigetypes.Message) bool {
 }
 
 // toolResults is the text of each tool result in msgs, in order.
-func toolResults(msgs []saigetypes.Message) []string {
+func toolResults(msgs []sdktypes.Message) []string {
 	var out []string
 	for _, msg := range msgs {
 		var parts []any
 		switch m := msg.(type) {
-		case saigetypes.UserMessage:
+		case sdktypes.UserMessage:
 			for _, p := range m.Parts {
 				parts = append(parts, p)
 			}
-		case saigetypes.SystemMessage:
+		case sdktypes.SystemMessage:
 			for _, p := range m.Parts {
 				parts = append(parts, p)
 			}
 		}
 		for _, p := range parts {
-			if r, ok := p.(saigetypes.ToolResultPart); ok {
+			if r, ok := p.(sdktypes.ToolResultPart); ok {
 				out = append(out, r.Text())
 			}
 		}
@@ -271,7 +271,7 @@ func newWorldOn(t *testing.T, cfg platform.Config, server *mcpfake.Server, provi
 		cfg.CredentialValues = map[string]bool{tenant: true}
 	}
 	cfg.Log = slog.New(slog.NewTextHandler(w.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	cfg.AgentOptions = []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) {
+	cfg.AgentOptions = []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) {
 		return w.model, nil
 	})}
 	w.p = startWith(t, cfg)

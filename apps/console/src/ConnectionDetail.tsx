@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { connectionApi, type ConnectionDetail as Detail } from "./connectionApi.ts";
-import { card, Problem } from "./ui.tsx";
+import { card, Empty, Problem } from "./ui.tsx";
 
 export function ConnectionDetail({ provider }: { provider: string }) {
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -38,7 +38,7 @@ export function ConnectionDetail({ provider }: { provider: string }) {
           </p>
           <p className="text-aui-xs text-aui-muted">{detail.note}</p>
           {detail.mappings.length === 0 ? (
-            <p className="text-aui-sm">No configured uses are visible to you.</p>
+            <Empty inline title="No configured uses are visible to you." />
           ) : (
             <ul className="flex flex-col gap-3">
               {detail.mappings.map((use) => (

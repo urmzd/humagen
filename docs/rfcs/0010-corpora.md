@@ -29,7 +29,7 @@ documents they are entitled to and nothing more.
 - **Built.** `pkg/knowledge` keeps sources as named collections of passages,
   ranked by BM25, with access rules per reader. RFC 0005 adds connector
   capabilities (`live`, `collect`, `catalog`), the embedder slot, hybrid
-  fusion and the catalog. saige's `rag` already has keyword and vector
+  fusion and the catalog. The Humagen SDK's `rag` already has keyword and vector
   retrievers, fusion, a reranker, parent retrieval, HyDE, a knowledge graph
   with extraction, a graph retriever scoped by group, and search, lookup,
   update and delete tools.
@@ -229,7 +229,7 @@ and stale documents, open proposals, and the maintenance agent's last run.
 | Document | "Which docs about payroll are current, and who owns them?" | `<corpus>_search` with document results, filtered by owner, topic, system, staleness |
 | System | "What depends on the billing schema, and who should I ask?" | `<corpus>_graph`, or `graph_search` across every corpus the agent is granted |
 
-**Scoped storage.** saige's group id is the workspace; corpus membership is a
+**Scoped storage.** The Humagen SDK's group id is the workspace; corpus membership is a
 property on each node and edge, and `graphretriever` filters by the corpora
 the reader and agent are granted.
 
@@ -372,9 +372,9 @@ inferred expertise, each with Correct and Remove.
 | Warehouse records: schema sync, `<corpus>_sql` under the reader's identity | humagen connectors (RFC 0005), Snowflake and BigQuery first |
 | Maintenance agent and its proposals | humagen built-in agent, proposals as RFC 0009 alerts |
 | Sync scheduler, cursors, freshness and alerts | humagen `internal/platform` |
-| Recipe executor and merge | humagen `pkg/knowledge`, composing saige `rag` retrievers, fusion and reranker |
-| Federated retriever interface for `live` strategies | saige `rag` (new), connectors from RFC 0005 |
-| Semantic extraction, entity resolution, provenance, corpus filter on traversal | saige `rag/knowledge/graph` (group is the workspace; corpus membership is a new node and edge property) |
+| Recipe executor and merge | humagen `pkg/knowledge`, composing the Humagen SDK `rag` retrievers, fusion and reranker |
+| Federated retriever interface for `live` strategies | The Humagen SDK `rag` (new), connectors from RFC 0005 |
+| Semantic extraction, entity resolution, provenance, corpus filter on traversal | The Humagen SDK `rag/knowledge/graph` (group is the workspace; corpus membership is a new node and edge property) |
 | Corpus tool builder and agent grant `knowledge.corpora` | humagen `internal/platform`, spec field in `pkg/spec` |
 | Retrieval evals | humagen `pkg/evals` |
 | API `/api/corpora` and the console pages | humagen `api/openapi.yaml`, `apps/console` |

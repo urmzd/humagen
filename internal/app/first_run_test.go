@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,13 +22,19 @@ import (
 // returns where it listens.
 func startFor(t *testing.T, stdin string, args ...string) string {
 	t.Helper()
+	return startWith(t, stdin, io.Discard, args...)
+}
+
+// startWith is startFor with what start says written to out.
+func startWith(t *testing.T, stdin string, out io.Writer, args ...string) string {
+	t.Helper()
 	t.Setenv(envWebDir, "")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	ctx, cancel := context.WithCancel(context.Background())
 	addrs, done := make(chan string, 1), make(chan error, 1)
 	o := Options{ctx: ctx, ready: func(a string) { addrs <- a }}
 	go func() {
-		done <- start(o, append(args, "-addr", "127.0.0.1:0", "-sandbox", "unisolated"), strings.NewReader(stdin), io.Discard)
+		done <- start(o, append(args, "-addr", "127.0.0.1:0", "-sandbox", "unisolated"), strings.NewReader(stdin), out)
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -77,8 +84,8 @@ func getJSON(t *testing.T, addr, path string) map[string]any {
 	}
 }
 
-// start reads a model key from its environment as a reference and declares
-// the first one set, so a new workspace answers: never a value, only where
+// start reads model keys from its environment as references and declares
+// every one set, so a new workspace answers: never a value, only where
 // it is. With none set, it says so before anyone sends a message.
 func TestStartTakesAModelKeyFromItsEnvironment(t *testing.T) {
 	for _, name := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"} {
@@ -99,7 +106,21 @@ func TestStartTakesAModelKeyFromItsEnvironment(t *testing.T) {
 		t.Setenv("HUMAGEN_HOME", t.TempDir())
 		t.Setenv("OPENAI_API_KEY", "sk-openai-test")
 		t.Setenv("GOOGLE_API_KEY", "google-test")
-		addr := startFor(t, "", "-yes")
+		var said lockedBuffer
+		addr := startWith(t, "", &said, "-yes")
+		// Agents answer on the first key read, in the built-in chain's
+		// order, and the others are named once each, never a key.
+		for _, line := range []string{
+			"humagen: agents answer on openai, its key read from $OPENAI_API_KEY when used\n",
+			"humagen: google is declared too, its key read from $GOOGLE_API_KEY when used\n",
+		} {
+			if !strings.Contains(said.String(), line) {
+				t.Errorf("start did not say %q:\n%s", line, said.String())
+			}
+		}
+		if s := said.String(); strings.Count(s, "agents answer on") != 1 || strings.Contains(s, "sk-openai-test") || strings.Contains(s, "google-test") {
+			t.Errorf("start's notes:\n%s", s)
+		}
 		ready, _ := getJSON(t, addr, "/api/me")["ready"].(map[string]any)
 		if ready["ok"] != true {
 			t.Fatalf("ready = %v", ready)
@@ -111,8 +132,10 @@ func TestStartTakesAModelKeyFromItsEnvironment(t *testing.T) {
 				declared = append(declared, m["name"].(string))
 			}
 		}
-		if !slices.Equal(declared, []string{"openai"}) {
-			t.Fatalf("declared = %v, want the first one set", declared)
+		// Model providers lists names sorted (ModelProviderChoices), not
+		// in the order the keys were read.
+		if !slices.Equal(declared, []string{"google", "openai"}) {
+			t.Fatalf("declared = %v, want every key set", declared)
 		}
 		refs, _ := json.Marshal(providers["key_refs"])
 		if string(refs) != `["env:OPENAI_API_KEY","env:GOOGLE_API_KEY"]` {
@@ -127,9 +150,9 @@ func TestAModelTheSpecDeclaresIsKept(t *testing.T) {
 	if !declaresModels(cfg) || declaresModels(spec.Config{}) {
 		t.Fatal("declaresModels")
 	}
-	added := withModel(spec.Config{Platforms: []spec.Platform{{Metadata: spec.Metadata{Name: "default"}}}}, "default", envModel("GOOGLE_API_KEY"))
+	added := withModels(spec.Config{Platforms: []spec.Platform{{Metadata: spec.Metadata{Name: "default"}}}}, "default", []spec.Model{envModel("GOOGLE_API_KEY")})
 	if !declaresModels(added) || len(added.Platforms) != 2 || added.Platforms[1].Spec.Models[0].Name != "google" {
-		t.Fatalf("withModel = %+v", added.Platforms)
+		t.Fatalf("withModels = %+v", added.Platforms)
 	}
 	b, err := spec.Block[spec.ModelBlock](added.Platforms[1].Spec.Models[0].Slot)
 	if err != nil || b.Key.Ref != "env:GOOGLE_API_KEY" || added.Platforms[1].Spec.Models[0].Kind != "google" {
@@ -214,7 +237,7 @@ func TestSetupChecksDockerAndTheKeyFirst(t *testing.T) {
 	}
 	var out bytes.Buffer
 	setupChecks(&out, env("GOOGLE_API_KEY", "OPENAI_API_KEY"), func(context.Context) error { return nil })
-	if s := out.String(); !strings.Contains(s, "Docker: answers") || !strings.Contains(s, "$OPENAI_API_KEY is set") {
+	if s := out.String(); !strings.Contains(s, "Docker: answers") || !strings.Contains(s, "Model keys set: $OPENAI_API_KEY, $GOOGLE_API_KEY.\n") {
 		t.Fatalf("all well:\n%s", s)
 	}
 	out.Reset()
@@ -253,4 +276,22 @@ func TestASandboxThatCannotStartSaysWhy(t *testing.T) {
 	if err := dockerDaemon("tcp://127.0.0.1:1", "")(ctx); err == nil {
 		t.Fatal("a daemon nobody runs answers")
 	}
+}
+
+// lockedBuffer is a buffer a running command writes to while a test reads it.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }

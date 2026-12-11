@@ -41,6 +41,11 @@ type SessionInput struct {
 	// repositories it works on, chosen from SessionOptions.
 	Image string   `json:"image,omitempty"`
 	Repos []string `json:"repos,omitempty"`
+	// Workdir is a directory on the server's host for the session's agents
+	// to work in, as an absolute path: only a local server takes one
+	// (workdir.go). A child session left without one works in its
+	// parent's.
+	Workdir string `json:"workdir,omitempty"`
 	// Surface and ActAs are a chat surface's thread and the person a
 	// message from it is posted for: only that client's machine sends them,
 	// and the place's root session is found or started (surface_sessions.go).
@@ -124,6 +129,9 @@ type SessionSummary struct {
 	Title        string        `json:"title"`
 	Status       string        `json:"status"`
 	UpdatedAt    time.Time     `json:"updated_at"`
+	// Workdir is the directory on the server's host the session's agents
+	// work in, when it was started with one (workdir.go).
+	Workdir string `json:"workdir,omitempty"`
 	// rank is how far the reader's open alerts raise the session in a
 	// listing (prioritizeSessions): 0 for a session with none.
 	rank int
@@ -245,6 +253,19 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 			return SessionView{}, auth.ErrForbidden
 		}
 	}
+	// The workdir the request names, with its links resolved: a session
+	// continued under the same label must already work there.
+	asked := ""
+	if in.Workdir != "" {
+		if in.Surface != nil || in.ActAs != nil {
+			return SessionView{}, fmt.Errorf("%w: a workdir is taken only for a session started on this machine", threads.ErrInvalid)
+		}
+		dir, err := p.checkWorkdir(in.Workdir)
+		if err != nil {
+			return SessionView{}, err
+		}
+		in.Workdir, asked = dir, dir
+	}
 	if in.Surface != nil {
 		v, _, err := p.StartSurfaceSession(ctx, who, in)
 		return v, err
@@ -293,6 +314,12 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 		if in.SourceAlert == "" {
 			in.SourceAlert = parent.Session.SourceAlert
 		}
+		if in.Workdir == "" {
+			in.Workdir, err = p.sessionWorkdir(who.Tenant, parent.ID)
+			if err != nil {
+				return SessionView{}, err
+			}
+		}
 	}
 	if project == "" && in.Parent == "" {
 		pr, err := p.PersonalProject(who)
@@ -327,7 +354,7 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 	if err != nil {
 		return SessionView{}, err
 	}
-	th := threads.Thread{ID: rec.ID, Project: project, Channel: ch.Name, Title: startTitle(in), TitleSource: threads.TitlePlaceholder, Visibility: threads.Private, Default: agent, Agents: []string{agent}, CreatedBy: who.Subject, Session: &threads.SessionIdentity{Agent: agent, Parent: rec.Key.Parent, Label: rec.Key.Label, SourceAlert: in.SourceAlert, Image: in.Image, Repos: slices.Clone(in.Repos)}}
+	th := threads.Thread{ID: rec.ID, Project: project, Channel: ch.Name, Title: startTitle(in), TitleSource: threads.TitlePlaceholder, Visibility: threads.Private, Default: agent, Agents: []string{agent}, CreatedBy: who.Subject, Session: &threads.SessionIdentity{Agent: agent, Parent: rec.Key.Parent, Label: rec.Key.Label, SourceAlert: in.SourceAlert, Image: in.Image, Repos: slices.Clone(in.Repos), Workdir: in.Workdir}}
 	if parent.ID != "" {
 		th.Participants = slices.Clone(parent.Participants)
 		th.Visibility = parent.Visibility
@@ -340,6 +367,9 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 	existing, err := p.Threads.Get(who.Tenant, rec.ID)
 	if err != nil {
 		return SessionView{}, err
+	}
+	if existing.Session != nil && asked != "" && existing.Session.Workdir != asked {
+		return SessionView{}, fmt.Errorf("%w: this session already works in another directory", threads.ErrInvalid)
 	}
 	if existing.Session == nil || existing.Session.SourceAlert != in.SourceAlert {
 		return SessionView{}, fmt.Errorf("%w: this session belongs to another source alert", threads.ErrInvalid)
@@ -783,7 +813,7 @@ func (p *Platform) summarizeSession(who auth.Principal, row sessionRow, rr []run
 			conversation.LastAgent = false
 		}
 	}
-	return SessionSummary{Conversation: conversation, ID: th.ID, Agent: th.Answering(), Parent: th.Session.Parent, Label: th.Session.Label, Project: th.Project, Title: th.Title, Status: sessionStatus(rr), UpdatedAt: at, rank: row.rank}
+	return SessionSummary{Conversation: conversation, ID: th.ID, Agent: th.Answering(), Parent: th.Session.Parent, Label: th.Session.Label, Project: th.Project, Title: th.Title, Status: sessionStatus(rr), UpdatedAt: at, Workdir: th.Session.Workdir, rank: row.rank}
 }
 
 // sessionRows is the sessions a query selects, ordered as a listing shows
@@ -1298,6 +1328,10 @@ func (p *Platform) StopSession(ctx context.Context, who auth.Principal, id strin
 	}
 	return nil
 }
+
+// SharedState is the store every server process shares, where a browser's
+// sign-in is kept (httpapi.Authn.KeepSignInsIn).
+func (p *Platform) SharedState() state.Store { return p.sharedState() }
 
 func (p *Platform) sharedState() state.Store {
 	if p.cfg.Backends.Shared != nil {

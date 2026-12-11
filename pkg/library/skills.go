@@ -97,6 +97,9 @@ type Provenance struct {
 	Scope   Scope  `json:"scope"`
 	Name    string `json:"name"`
 	Version int    `json:"version"`
+	// Proposal is the approved proposal that brought a project's revision
+	// into the workspace, when one did (RFC 0020).
+	Proposal string `json:"proposal,omitempty"`
 }
 
 // ViaImport marks a revision drafted from a skill folder on someone's
@@ -287,6 +290,9 @@ func Open(st state.Store) (*Store, error) {
 	if err := s.kv.convertOnce(s.convert); err != nil {
 		return nil, fmt.Errorf("library: convert skills: %w", err)
 	}
+	if err := s.migrateProposals(); err != nil {
+		return nil, fmt.Errorf("library: convert proposals: %w", err)
+	}
 	return s, nil
 }
 
@@ -388,14 +394,14 @@ const fullSkill = "a skill's revisions are never removed, so save this one as an
 // Draft appends an immutable revision; expected is the latest version read.
 // Provenance is validated by the platform before entering this store.
 func (s *Store) Draft(tenant, by string, scope Scope, d Definition, expected int, from *Provenance, at time.Time, trustedOrigin ...string) (Revision, error) {
-	return s.draft(tenant, by, scope, d, expected, from, at, "", "", trustedOrigin)
+	return s.draft(tenant, by, scope, d, expected, from, at, "", "", trustedOrigin, nil)
 }
 
 // Import is Draft for a revision read from a skill folder: the same
 // immutable, unpublished revision, marked ViaImport. It publishes nothing
 // and changes no revision already there.
 func (s *Store) Import(tenant, by string, scope Scope, d Definition, expected int, at time.Time) (Revision, error) {
-	return s.draft(tenant, by, scope, d, expected, nil, at, ViaImport, "", nil)
+	return s.draft(tenant, by, scope, d, expected, nil, at, ViaImport, "", nil, nil)
 }
 
 // ImportFromRepository creates a new unpublished skill from an approved source.
@@ -403,10 +409,10 @@ func (s *Store) ImportFromRepository(tenant, by string, scope Scope, d Definitio
 	if source == "" || len(source) > 2048 || !utf8.ValidString(source) || strings.ContainsAny(source, "\x00\r\n") {
 		return Revision{}, ErrInvalid
 	}
-	return s.draft(tenant, by, scope, d, 0, nil, at, ViaImport, source, nil)
+	return s.draft(tenant, by, scope, d, 0, nil, at, ViaImport, source, nil, nil)
 }
 
-func (s *Store) draft(tenant, by string, scope Scope, d Definition, expected int, from *Provenance, at time.Time, via, repositorySource string, trustedOrigin []string) (Revision, error) {
+func (s *Store) draft(tenant, by string, scope Scope, d Definition, expected int, from *Provenance, at time.Time, via, repositorySource string, trustedOrigin []string, withDraft func(*ops, Revision) error) (Revision, error) {
 	var err error
 	if via == ViaImport {
 		if d, err = ImportTools(d); err != nil {
@@ -469,6 +475,11 @@ func (s *Store) draft(tenant, by string, scope Scope, d Definition, expected int
 			}
 			o.put(tenant, scopeCountKey(scope), count+1, cv)
 			o.set(tenant, idKey(r.ID), skillKey(scope, d.Name))
+		}
+		if withDraft != nil {
+			if err := withDraft(o, r); err != nil {
+				return err
+			}
 		}
 		if err := o.commit(s.kv); err != nil {
 			return err

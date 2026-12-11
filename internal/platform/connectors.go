@@ -113,6 +113,9 @@ type seat struct {
 	// session's checkout (repo_checkout.go). Nil for a client that is no
 	// GitHub App.
 	repos repoReader
+	// pusher reads a pull request's head and pushes a fix to it
+	// (github_push_tool.go). Nil for a client that is no GitHub App.
+	pusher github.PullPushAPI
 	// guidance is the same GitHub client as the connector, for opted-in repository reads.
 	guidance repoguidance.GitHubAPI
 	// guard holds the client's writes to its surface to the egress policy
@@ -206,6 +209,11 @@ func (s *surface) pump(ctx context.Context, st *seat, publish connector.Publish)
 		var admit githubAdmission
 		if login := strings.TrimSpace(wire.Meta(e)[wire.MetaGitHubAsker]); st.client.Surface == clients.GitHub && login != "" {
 			admit = githubAdmission{kind: admittedAsker, by: login}
+			// A signed event supplies the sender's ID. It identifies the
+			// admitted author only when those logins match.
+			if strings.EqualFold(wire.Meta(e)[metaGitHubSender], login) {
+				admit.userID, _ = strconv.ParseInt(wire.Meta(e)[wire.MetaGitHubSenderID], 10, 64)
+			}
 		}
 		for _, t := range s.stamp(ctx, st, e, admit) {
 			if err := publish(ctx, t); err != nil {

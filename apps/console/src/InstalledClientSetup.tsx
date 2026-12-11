@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useState } from "react";
 import { api, type Client } from "./api.ts";
 import { button, field, Label, Problem } from "./ui.tsx";
@@ -93,19 +94,18 @@ export function InstalledClientSetup({
         Actions to grant its capabilities before enabling it.
       </p>
       <Label text="Default agent">
-        <select
-          className={field}
+        <NativeSelect
           value={agent}
           onChange={(e) => setAgent(e.target.value)}
           disabled={names === null}
         >
-          <option value="">No default agent</option>
+          <NativeSelectOption value="">No default agent</NativeSelectOption>
           {known.map((name) => (
-            <option key={name} value={name}>
+            <NativeSelectOption key={name} value={name}>
               {name}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </Label>
       {client.surface === "github" && (
         <Label text="GitHub App bot login" hint="For example, humagen[bot]">
@@ -159,19 +159,19 @@ export function InstalledClientSetup({
         ))}
       </fieldset>
       <Label text="Project" hint="Leave empty for the workspace">
-        <select className={field} value={project} onChange={(e) => setProject(e.target.value)}>
-          <option value="">Workspace</option>
+        <NativeSelect value={project} onChange={(e) => setProject(e.target.value)}>
+          <NativeSelectOption value="">Workspace</NativeSelectOption>
           {project && !projects.some((p) => p.name === project) && (
-            <option value={project}>{project}</option>
+            <NativeSelectOption value={project}>{project}</NativeSelectOption>
           )}
           {projects
             .filter((p) => p.name !== "~")
             .map((p) => (
-              <option key={p.name} value={p.name}>
+              <NativeSelectOption key={p.name} value={p.name}>
                 {p.title || p.name}
-              </option>
+              </NativeSelectOption>
             ))}
-        </select>
+        </NativeSelect>
       </Label>
       {project.trim() && (
         <Label text="Channel">

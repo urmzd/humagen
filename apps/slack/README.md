@@ -105,7 +105,7 @@ File intake requires a configured Slack client whose bot token can read the
 message, and `files:read`. The record the server keeps for an app it starts
 (`slack-app-<team>`) has no bot token, so an app run that way reads no files:
 a message with a file is refused. Bytes live in the server workspace's `attachments`
-directory as tenant-scoped, content-addressed blobs. `saige/orchestration/attachment` bounds file count,
+directory as tenant-scoped, content-addressed blobs. `humagen-sdk/orchestration/attachment` bounds file count,
 bytes and fetch time, checks content types, and resolves the references for the
 model. The app supplies only a message location, never a download URL or digest.
 Files from another person's Slack message are refused. Reinstall or reauthorize

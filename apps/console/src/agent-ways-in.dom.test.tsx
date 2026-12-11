@@ -57,6 +57,7 @@ function open(path: string, permissions: string[], roles: string[] = ["member"])
     }),
     "GET /api/agents/lead/history": () => ({ revisions: [lead] }),
     "GET /api/schedules": () => ({ schedules: [], presets: [] }),
+    "GET /api/assignments": () => [],
   });
   render(<App />);
 }
@@ -78,6 +79,7 @@ test("Automations' menu opens the work items for a reader of runs, and offers no
   fireEvent.click(more);
   fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Work Items" }));
   await waitFor(() => assert.equal(window.location.pathname, "/assignments"));
+  await screen.findByRole("heading", { name: "Work Items" });
   cleanup();
   net?.restore();
   open("/automations", ["schedules:read"]);

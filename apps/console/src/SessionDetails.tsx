@@ -3,7 +3,7 @@ import { call } from "./api.ts";
 import { follow } from "./cards.tsx";
 import { type ConversationPanel, href } from "./route.ts";
 import { followSession } from "./sessionStream.ts";
-import { AgentMark, Problem, SkeletonRows } from "./ui.tsx";
+import { AgentMark, Empty, Problem, SkeletonRows } from "./ui.tsx";
 
 export const DetailsNavigation = createContext<ReactNode>(null);
 
@@ -144,7 +144,7 @@ export function SessionRelations({ id, canWrite = false }: { id: string; canWrit
             ))}
           </ul>
         ) : (
-          <p className="text-aui-sm text-aui-muted">This agent has not called another agent yet.</p>
+          <Empty inline title="This agent has not called another agent yet." />
         )}
       </section>
       <section>
@@ -164,9 +164,7 @@ export function SessionRelations({ id, canWrite = false }: { id: string; canWrit
             ))}
           </ul>
         ) : (
-          <p className="text-aui-sm text-aui-muted">
-            Sessions read as context or cited as evidence appear here.
-          </p>
+          <Empty inline title="Sessions read as context or cited as evidence appear here." />
         )}
       </section>
       {canWrite && id.startsWith("s_") && (

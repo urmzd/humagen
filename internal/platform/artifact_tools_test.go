@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -452,7 +452,7 @@ grant poster to subject "ada"`)
 		t.Fatal(err)
 	}
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"writer": nil},
+		says:  map[string][][]sdktypes.Delta{"writer": nil},
 		tools: map[string][]string{"writer": append(platform.FileTools(), platform.ArtifactTools()...)},
 	}
 	p := stage(t, c, platform.Config{Policy: pol})
@@ -471,7 +471,7 @@ grant poster to subject "ada"`)
 
 	// Each run's model is built from the script as it stands when the run
 	// starts, so a later turn can name what an earlier one published.
-	c.says["writer"] = [][]saigetypes.Delta{
+	c.says["writer"] = [][]sdktypes.Delta{
 		agenttest.ToolCallResponse("list", platform.ToolArtifactList, map[string]any{"scope": "project"}),
 		agenttest.ToolCallResponse("read", platform.ToolArtifactRead, map[string]any{"id": plan.ID}),
 		agenttest.ToolCallResponse("write", platform.ToolFileWrite, map[string]any{"path": "summary.md", "content": "The plan ships in March."}),
@@ -501,7 +501,7 @@ grant poster to subject "ada"`)
 	// The next turn revises the summary with edits, then tries the same
 	// revision again from the version it no longer is.
 	edit := map[string]any{"to": "artifact:" + summary.ID, "edits": []any{map[string]any{"old": "March", "new": "April"}}}
-	c.says["writer"] = [][]saigetypes.Delta{
+	c.says["writer"] = [][]sdktypes.Delta{
 		agenttest.ToolCallResponse("revise", platform.ToolPublish, edit),
 		agenttest.ToolCallResponse("stale", platform.ToolPublish, edit),
 		say("Revised once."),

@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { ChevronRightIcon, MonitorIcon, MoonIcon, SunIcon } from "@humagen/renderweb";
 import { Input } from "@humagen/renderweb/ui/input";
 import { Switch as SettingSwitch } from "@humagen/renderweb/ui/switch";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { doing } from "./access.ts";
 import {
   ApiError,
@@ -17,16 +17,18 @@ import { ClientSettings } from "./Clients.tsx";
 import { DeletionQueue } from "./DeletionQueue.tsx";
 import { EventSettings } from "./EventSettings.tsx";
 import { ImageSettings } from "./ImageSettings.tsx";
+import { PersonalMemorySettings } from "./MemorySettings.tsx";
 import { ModelProviderSettings } from "./ModelProviders.tsx";
 import { settingsGroups } from "./navigationLists.ts";
 import { PersonalPreferences } from "./PersonalPreferences.tsx";
 import { placeIcon } from "./placeIcons.tsx";
 import type { PrefsRead } from "./preferences.ts";
 import { href, type Route, type SettingsSection, type SetupStep } from "./route.ts";
-import { SettingsFormRow, settingHint, settingName } from "./SettingsFormRow.tsx";
-import { type NavGroup, SectionNav } from "./SettingsParts.tsx";
+import { settingHint, settingName } from "./SettingsFormRow.tsx";
+import { type NavGroup, SectionNav, SettingRow } from "./SettingsParts.tsx";
 import { Avatar, settingsRoute } from "./settingsLinks.tsx";
 import {
+  boxedRows,
   button,
   card,
   field,
@@ -274,24 +276,23 @@ export function Settings({
                 </section>
               )}
               {read && prefs.personal && (
-                // The row keeps its own padding, so the card adds none above or below it.
-                <section className={`${card} py-0`}>
-                  <SettingsFormRow
+                <section className={boxedRows}>
+                  <SettingRow
                     id="suggest-skills"
                     label={defaultCopy.personalPreferences.suggestSkills}
-                    description={defaultCopy.personalPreferences.suggestSkillsHint}
-                    compact
-                  >
-                    <SettingSwitch
-                      id="suggest-skills"
-                      aria-describedby="suggest-skills-hint"
-                      checked={prefs.personal.suggest_skills ?? false}
-                      onCheckedChange={(on) =>
-                        prefs.personal &&
-                        savePrefs({ personal: { ...prefs.personal, suggest_skills: on } })
-                      }
-                    />
-                  </SettingsFormRow>
+                    hint={defaultCopy.personalPreferences.suggestSkillsHint}
+                    control={
+                      <SettingSwitch
+                        id="suggest-skills"
+                        aria-describedby="suggest-skills-hint"
+                        checked={prefs.personal.suggest_skills ?? false}
+                        onCheckedChange={(on) =>
+                          prefs.personal &&
+                          savePrefs({ personal: { ...prefs.personal, suggest_skills: on } })
+                        }
+                      />
+                    }
+                  />
                 </section>
               )}
               <section
@@ -345,6 +346,15 @@ export function Settings({
             </>
           )}
 
+          {section === "memory" && (
+            <PersonalMemorySettings
+              prefs={prefs}
+              read={read}
+              memoryAgent={workspace?.memory_agent ?? ""}
+              onPrefs={onPrefs}
+            />
+          )}
+
           {section === "appearance" && (
             <>
               <header className="pb-2">
@@ -377,42 +387,44 @@ export function Settings({
                 {!canAdmin && <p className={pageLede}>Only an admin can change these.</p>}
               </header>
               {!workspace ? null : (
-                <div className="border-t border-aui-border">
-                  <SettingsFormRow
+                <div className={boxedRows}>
+                  <SettingRow
                     id="workspace-history"
                     label="Carry the conversation forward"
-                    description="Include recent messages when starting the next turn."
-                    compact
-                  >
-                    <SettingSwitch
-                      id="workspace-history"
-                      aria-describedby="workspace-history-hint"
-                      checked={workspace.history === "recent"}
-                      disabled={!canAdmin}
-                      onCheckedChange={(on) => saveWorkspace({ history: on ? "recent" : "none" })}
-                    />
-                  </SettingsFormRow>
-                  <SettingsFormRow
+                    hint="Include recent messages when starting the next turn."
+                    control={
+                      <SettingSwitch
+                        id="workspace-history"
+                        aria-describedby="workspace-history-hint"
+                        checked={workspace.history === "recent"}
+                        disabled={!canAdmin}
+                        onCheckedChange={(on) => saveWorkspace({ history: on ? "recent" : "none" })}
+                      />
+                    }
+                  />
+                  <SettingRow
                     id="workspace-history-limit"
                     label="Keep at most (characters)"
-                    description="Older messages stay on record and are left out of the next turn."
-                  >
-                    <Input
-                      id="workspace-history-limit"
-                      aria-describedby="workspace-history-limit-hint"
-                      type="number"
-                      min={1000}
-                      max={200000}
-                      step={1000}
-                      disabled={!canAdmin || workspace.history !== "recent"}
-                      defaultValue={workspace.history_limit}
-                      key={workspace.history_limit}
-                      onBlur={(e) => {
-                        const n = Number(e.target.value);
-                        if (n !== workspace.history_limit) saveWorkspace({ history_limit: n });
-                      }}
-                    />
-                  </SettingsFormRow>
+                    hint="Older messages stay on record and are left out of the next turn."
+                    field
+                    control={
+                      <Input
+                        id="workspace-history-limit"
+                        aria-describedby="workspace-history-limit-hint"
+                        type="number"
+                        min={1000}
+                        max={200000}
+                        step={1000}
+                        disabled={!canAdmin || workspace.history !== "recent"}
+                        defaultValue={workspace.history_limit}
+                        key={workspace.history_limit}
+                        onBlur={(e) => {
+                          const n = Number(e.target.value);
+                          if (n !== workspace.history_limit) saveWorkspace({ history_limit: n });
+                        }}
+                      />
+                    }
+                  />
                 </div>
               )}
             </>

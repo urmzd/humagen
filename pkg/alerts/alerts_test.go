@@ -344,3 +344,25 @@ func TestAnAlertCarriesItsRulesRecipients(t *testing.T) {
 		t.Fatalf("raised %+v", got)
 	}
 }
+
+func TestRecipientEditCannotUndoConcurrentAlertRemoval(t *testing.T) {
+	e := NewEngine()
+	old := Rule{Name: "failure", Kind: RunFailed, Severity: Critical, Notify: []string{"saved-person"}}
+	if err := e.AddRule("acme", old); err != nil {
+		t.Fatal(err)
+	}
+	next := old
+	next.Notify = nil
+	if _, err := e.ReplaceRule("acme", next); err != nil {
+		t.Fatal(err)
+	}
+	stale := old
+	stale.Description = "Updated description"
+	if _, err := e.ReplaceRuleAt("acme", stale, &old); !errors.Is(err, ErrRuleChanged) {
+		t.Fatalf("stale write = %v", err)
+	}
+	got, err := e.Rule("acme", old.Name)
+	if err != nil || len(got.Notify) != 0 {
+		t.Fatalf("stored recipients = %v, %v", got.Notify, err)
+	}
+}

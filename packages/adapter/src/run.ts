@@ -8,6 +8,7 @@ import type {
   Interrupt,
   Notice,
   Task,
+  Try,
   Turn,
   TurnEvent,
 } from "@humagen/core";
@@ -51,7 +52,7 @@ export interface PreparedCallInput {
 }
 
 
-/** Money in integer millionths of a currency, from saige's price catalog. */
+/** Money in integer millionths of a currency, from the Humagen SDK's price catalog. */
 export interface Cost {
   micros: number;
   currency: string;
@@ -141,6 +142,8 @@ export interface Run {
    * acts for had not made, by provider.
    */
   needs_connection?: { provider: string; name?: string }[];
+  /** A person's report that the failed run is a bug, filed in its project's action items. */
+  report?: { by: string; at: string; summary: string; note?: string; details?: string };
   root: string;
   parent?: string;
   depth: number;
@@ -187,6 +190,7 @@ export interface Run {
   questions?: WireQuestion[];
   /** The trigger id the run was accepted with. Its `id` is derived from it and the workspace. */
   tag_id?: string;
+  retry_of?: string;
   /** Asked to stop and not ended yet. It ends stopped, or completed or failed if it finished first. */
   stopping?: boolean;
   /** When the run was first asked to stop, while it is stopping. */
@@ -622,10 +626,15 @@ export function adapter(
       }
       case "run.failed.v1": {
         const l = e.data;
-        // A failed attempt may still be retried by the durable engine. Only a
-        // terminal failure ends the turn.
-        if (!l?.terminal) return [];
+        // A failed try may still be tried again by the durable engine: it is
+        // said as a try, and only a terminal failure ends the turn.
+        const tried: TurnEvent[] =
+          l?.attempt && l.attempt > 0
+            ? [{ type: "try.failed", try: tryOf(l.attempt, e.time, l.error) }]
+            : [];
+        if (!l?.terminal) return tried;
         return [
+          ...tried,
           ...unwritten(),
           ...publishing.splice(0).map((id) => unpublishedFile(id)),
           {
@@ -741,7 +750,32 @@ export function turnOf(run: Run): Turn {
       run.status === "failed"
         ? failureOf(run.error, run.id)
         : undefined,
+    triesAllowed: RUN_TRIES,
   };
+}
+
+/**
+ * How many tries the runtime gives a turn before it fails for good: the
+ * platform's `runs.MaxTries`, which `TestRunTriesMatchTheConsole` checks.
+ */
+export const RUN_TRIES = 5;
+
+/** The durable engine's words before the last try's error, once every try failed. */
+const EXHAUSTED = /^durable: max attempts exhausted(?::\s*)?/i;
+
+/** One failed try, as a person may read it: its error with every key and credential path hidden. */
+export function tryOf(attempt: number, at: string | undefined, error: string | undefined): Try {
+  return {
+    attempt,
+    ...(at ? { at } : {}),
+    // Errors nest one per line and the last is the cause, as the runtime said it.
+    error: shownError(lastLine((error ?? "").replace(EXHAUSTED, ""))) || "No error was recorded.",
+  };
+}
+
+/** An error as it may be shown in full: scrubbed, and with where a credential is kept left out. */
+export function shownError(error: string): string {
+  return scrubbed(error.trim()).replace(/op:\/\/[^\s"']+/gi, "[hidden]");
 }
 
 /** The connections a run's record says it needed, each named once, by its display name or else its provider. */
@@ -757,7 +791,7 @@ export function needsOf(run: Pick<Run, "needs_connection">): NonNullable<Turn["n
 /**
  * Whether the model provider is what refused: the error has a segment in the
  * runtime's own form for one, "provider anthropic (model m, status 401): …"
- * or "provider anthropic: …" (saige's ProviderError). The agent's handle and
+ * or "provider anthropic: …" (the Humagen SDK's ProviderError). The agent's handle and
  * the names of tools and servers are not read for it, and a provider segment
  * under a tool's or a server's own is theirs. Anything else is not said to be
  * the model provider's.
@@ -775,15 +809,16 @@ function fromModelProvider(error: string): boolean {
  * wraps the error of the last attempt, so it names the cause only when
  * nothing under it does, and an answer the app refused is that whatever the
  * app's reason was. A refused key or a rate limit is the model provider's
- * only when the error names one. The strings are humagen's and saige's own
+ * only when the error names one. The strings are humagen's and the Humagen SDK's own
  * (internal/platform/models.go, agent/types, durable/run, orchestration/connector,
  * orchestration/session).
  */
 export function failureCause(error: string | undefined): FailureCause {
   const text = error ?? "";
   if (/needs a model provider/i.test(text)) return "no_model_provider";
+  if (/\bdata guard:/i.test(text)) return "data_guard";
   if (/undeliverable/i.test(text)) return "undeliverable";
-  // saige's own words for a turn its model's output limit cut short. A stream
+  // The Humagen SDK's own words for a turn its model's output limit cut short. A stream
   // that only ended early ("response truncated: stream ended...") is another
   // failure, which may be a dropped connection and is worth a retry.
   if (/response truncated \(finish reason/i.test(text)) return "output_limit";
@@ -793,7 +828,11 @@ export function failureCause(error: string | undefined): FailureCause {
     return fromModelProvider(text) ? "provider_credential" : "credential";
   if (/rate.?limit|too many requests|(?:status|http)[: ]+429/i.test(text))
     return fromModelProvider(text) ? "provider_rate_limited" : "rate_limited";
-  if (/timed? ?out|deadline exceeded/i.test(text)) return "timeout";
+  if (/timed? ?out|deadline exceeded/i.test(text))
+    return fromModelProvider(text) ? "provider_timeout" : "timeout";
+  if (/\bis not connected\b|\bnot connected for\b|needs (?:a|the person's own) connection/i.test(text))
+    return "missing_connection";
+  if (refusedTool(text)) return "refused_tool";
   if (
     /permission denied|access denied|denied by (?:policy|grant)|egress: denied|forbidden|(?:status|http)[: ]+403/i.test(
       text,
@@ -804,8 +843,114 @@ export function failureCause(error: string | undefined): FailureCause {
     return "unavailable";
   if (/too many consecutive failed tool turns/i.test(text)) return "failed_steps";
   if (/max(?:imum)? iterations/i.test(text)) return "max_iterations";
+  if (/\bcheckouts?:|could not check out|\bcheckout failed/i.test(text)) return "checkout";
+  if (/(?:^|:\s+|\n\s*)sandbox:/i.test(text)) return "sandbox";
+  if (fromModelProvider(text)) return "provider_error";
   if (/max attempts exhausted/i.test(text)) return "max_attempts";
   return "unknown";
+}
+
+/** The tool a refused call named, when the error says a tool's call was refused. */
+function refusedTool(text: string): string | undefined {
+  // Named by the runtime as "tool <name>: …", and refused in words: a denial
+  // or a 403 is a permission the agent lacks (permission_denied), not this.
+  const m = /(?:^|:\s+|\n\s*)tool "?([\w.-]+)"?:[^\n]*?\b(?:refused|not allowed)\b/i.exec(text);
+  return m?.[1];
+}
+
+/** A model provider as people know it. */
+function providerName(id: string): string {
+  const known: Record<string, string> = {
+    anthropic: "Anthropic",
+    openai: "OpenAI",
+    google: "Google",
+    gemini: "Google",
+    vertex: "Google",
+    bedrock: "Amazon Bedrock",
+    azure: "Azure OpenAI",
+    mistral: "Mistral",
+    ollama: "Ollama",
+  };
+  return known[id.toLowerCase()] ?? id;
+}
+
+/** Every model provider the error names, each once, in the order it names them. */
+function providersIn(error: string): string[] {
+  const seen: string[] = [];
+  for (const m of error.matchAll(/\bprovider "?([a-z][\w-]*)"?(?=\s*[:(])/gi)) {
+    const name = providerName(m[1] ?? "");
+    if (name && !seen.includes(name)) seen.push(name);
+  }
+  return seen;
+}
+
+/** "A", "A and B", "A, B and C". */
+function listed(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * The error the run failed on, as one line a person reads: the last line,
+ * without the runtime's own wrapping (the durable engine's, the run's, the
+ * agent's and the task's names), scrubbed. Empty when nothing is left.
+ */
+function innerLine(error: string): string {
+  let line = lastLine(error.replace(EXHAUSTED, ""));
+  for (;;) {
+    const next = line
+      .replace(EXHAUSTED, "")
+      .replace(/^(?:runtime|native|turn|sandbox): (?:run|task) [\w-]+:\s*/i, "")
+      .replace(/^(?:runtime|native):\s*/i, "")
+      .replace(/^agent "[^"]*"(?: version [^:\s]*)?:\s*/i, "")
+      .replace(/^(?:run|task) [\w-]+:\s*/i, "");
+    if (next === line) break;
+    line = next;
+  }
+  const shown = shownError(line);
+  return shown.length > 160 ? `${shown.slice(0, 157).trimEnd()}…` : shown;
+}
+
+/**
+ * What failed, in one plain line, from the run's real error: what its cause
+ * means to a person where the cause is known, naming the provider or tool
+ * the error names, and else the error's own words. "It failed on every try"
+ * only when the error says nothing more.
+ */
+export function failureLine(error: string | undefined, cause = failureCause(error)): string {
+  const text = error ?? "";
+  const words = defaultCopy.runFailure.line;
+  const providers = providersIn(text);
+  const provider = listed(providers);
+  switch (cause) {
+    case "data_guard":
+      return /no verified decision/i.test(text)
+        ? words.dataGuardUnchecked(provider)
+        : words.dataGuard(provider);
+    case "provider_error": {
+      const status = /\bstatus (\d{3})\b/i.exec(text)?.[1];
+      const model = /\(model ([^,)\s]+)/i.exec(text)?.[1];
+      if (status === "404" && model && /model/i.test(text)) return words.noModel(provider, model);
+      return words.providerError(provider, status);
+    }
+    case "provider_timeout":
+      return words.providerTimeout(provider);
+    case "refused_tool": {
+      const tool = refusedTool(text);
+      return words.refusedTool(tool ? title(tool) : "");
+    }
+    case "missing_connection": {
+      const service = /\b([A-Z][\w.-]*(?: [A-Z][\w.-]*)?) is not connected\b/.exec(text)?.[1];
+      return words.missingConnection(service);
+    }
+    case "max_attempts":
+    case "unknown": {
+      const line = innerLine(text);
+      return line ? words.stoppedOn(line) : defaultCopy.runFailure.because.max_attempts;
+    }
+    default:
+      return defaultCopy.runFailure.because[cause];
+  }
 }
 
 /**
@@ -875,7 +1020,7 @@ export function failureOf(error: string | undefined, reference: string): Failure
   return {
     ...handling(error),
     cause,
-    message: defaultCopy.runFailure.because[cause],
+    message: failureLine(error, cause),
     ...(detail && DETAILED.has(cause) && !CREDENTIAL_TEXT.test(error ?? "")
       ? { detail: scrubbed(detail) }
       : {}),

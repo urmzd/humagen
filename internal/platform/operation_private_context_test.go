@@ -8,7 +8,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -20,12 +20,12 @@ import (
 )
 
 type privateOperationProbe struct {
-	*saigetypes.ToolFunc
-	rich func() (saigetypes.ToolResult, error)
+	*sdktypes.ToolFunc
+	rich func() (sdktypes.ToolResult, error)
 }
 
 func (*privateOperationProbe) ActsForPerson() bool { return true }
-func (p *privateOperationProbe) ExecuteRich(context.Context, map[string]any) (saigetypes.ToolResult, error) {
+func (p *privateOperationProbe) ExecuteRich(context.Context, map[string]any) (sdktypes.ToolResult, error) {
 	return p.rich()
 }
 
@@ -59,11 +59,11 @@ func TestPersonScopedOperationPersistsPrivacyBeforeExecuting(t *testing.T) {
 						t.Fatal("private result executed before durable privacy classification")
 					}
 				}
-				probe := &privateOperationProbe{ToolFunc: &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: "person_read"}, Fn: func(context.Context, map[string]any) (string, error) { verify(); return "private", nil }}, rich: func() (saigetypes.ToolResult, error) { verify(); return saigetypes.TextResult("private"), nil }}
+				probe := &privateOperationProbe{ToolFunc: &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: "person_read"}, Fn: func(context.Context, map[string]any) (string, error) { verify(); return "private", nil }}, rich: func() (sdktypes.ToolResult, error) { verify(); return sdktypes.TextResult("private"), nil }}
 				tool := p.operationTool(req, probe, SystemTool{Category: operations.ReadContext})
 				execute := func() error {
 					if rich {
-						_, err := tool.(saigetypes.RichTool).ExecuteRich(t.Context(), nil)
+						_, err := tool.(sdktypes.RichTool).ExecuteRich(t.Context(), nil)
 						return err
 					}
 					_, err := tool.Execute(t.Context(), nil)

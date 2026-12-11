@@ -78,8 +78,9 @@ func (p *Platform) sourcesFor(tag event.Envelope, edge call.Edge, project string
 // revision, what the platform decides about it before orchestration reads it: the
 // workspace's model policy for the one the agent names (resolveModel), the
 // knowledge sources the run was pinned with (withSources), and the skills it
-// was told to use, ahead of its text (withSkills), and the background tools
-// every agent's turn for a person has (withBackgroundTools), and, last, the
+// was told to use, ahead of its text (withSkills), the background tools
+// every agent's turn for a person has (withBackgroundTools), use_skill for
+// an agent that lists skills it may load (withUseSkill), and, last, the
 // tools its models run themselves (withNativeTools). The pinned definition
 // itself is never changed.
 func (p *Platform) resolveRevision(req runtime.Request) (runtime.Request, error) {
@@ -98,6 +99,7 @@ func (p *Platform) resolveRevision(req runtime.Request) (runtime.Request, error)
 		return req, err
 	}
 	req = p.withBackgroundTools(req)
+	req = p.withUseSkill(req)
 	req = p.withStartedReview(req)
 	req = p.withReviewTool(req)
 	if req, err = boundRunContext(req); err != nil {

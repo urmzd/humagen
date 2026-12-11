@@ -4,6 +4,7 @@ import type {
   AgentJob,
   AgentLook,
   AgentLookView,
+  AgentMemorySettings,
   AgentReadiness,
   AgentSession,
   AgentSetup,
@@ -30,6 +31,7 @@ import type {
   LibraryScope,
   LibrarySkill,
   LibrarySkillDefinition,
+  MemoryAnswer,
   MemoryFile,
   MemoryFiles,
   MemoryRestoreInput,
@@ -809,6 +811,7 @@ export interface PolicyChange {
 }
 
 export type Note = GeneratedNote;
+export type { AgentMemorySettings, MemoryAnswer };
 export type { ThreadUsage };
 
 /**
@@ -1055,12 +1058,18 @@ function forgetWritten(path: string): void {
   for (const read of reading.keys()) if (written.includes(collectionOf(read))) reading.delete(read);
 }
 
-export function call<T>(method: string, path: string, json?: unknown): Promise<T> {
+export function call<T>(
+  method: string,
+  path: string,
+  json?: unknown,
+  /** Abandons the request; the server stops what it started for it. */
+  signal?: AbortSignal,
+): Promise<T> {
   if (method !== "GET") {
     // Before it is sent, and again once it settles: a read begun while it
     // was in flight may hold what it replaced.
     forgetWritten(path);
-    const write = send<T>(method, path, json);
+    const write = send<T>(method, path, json, signal);
     const settled = () => forgetWritten(path);
     write.then(settled, settled);
     return write;
@@ -1098,7 +1107,12 @@ export function opening<T>(path: string): Promise<T> {
   return call<T>("GET", path);
 }
 
-async function send<T>(method: string, path: string, json?: unknown): Promise<T> {
+async function send<T>(
+  method: string,
+  path: string,
+  json?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   // The first screen's reads may have started before this code loaded (early.ts).
   const ahead = method === "GET" && json === undefined ? takeEarly(path) : undefined;
   const res = await (ahead ??
@@ -1107,6 +1121,7 @@ async function send<T>(method: string, path: string, json?: unknown): Promise<T>
       credentials: "same-origin",
       headers: json === undefined ? undefined : { "Content-Type": "application/json" },
       body: json === undefined ? undefined : JSON.stringify(json),
+      signal,
     }));
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -1345,6 +1360,11 @@ export const api = {
   approvePersonal: (ids: string[]) =>
     call<{ approved: number }>("POST", "/api/me/memory/approve", { ids }),
   forgetPersonal: (id: string) => call<void>("DELETE", `/api/me/memory/${encodeURIComponent(id)}`),
+  /** Ask your own memory, or ask it to change: changes come back as proposals. */
+  askPersonalMemory: (text: string, signal?: AbortSignal) =>
+    call<MemoryAnswer>("POST", "/api/me/memory/ask", { text }, signal),
+  /** Delete every note and proposal of your own memory. */
+  forgetAllPersonal: () => call<void>("DELETE", "/api/me/memory"),
   audit: (filters: Record<string, string> = {}) =>
     call<{ records: AuditRecord[] }>("GET", `/api/audit?${new URLSearchParams(filters)}`).then(
       (r) => r.records,
@@ -1430,10 +1450,11 @@ export const api = {
   /** Retires an agent: it leaves the workspace; its sessions and revisions stay readable. */
   retireAgent: (name: string, rev?: number) =>
     call<void>("DELETE", `/api/agents/${encodeURIComponent(name)}${rev ? `?rev=${rev}` : ""}`),
-  reviseAgent: (spec: AgentSpec, expectedRev: number) =>
+  reviseAgent: (spec: AgentSpec, expectedRev: number, restoreFromRev?: number) =>
     call<Revision>("PUT", `/api/agents/${encodeURIComponent(spec.name)}`, {
       spec,
       expected_rev: expectedRev,
+      restore_from_rev: restoreFromRev,
     }),
   runs: () => call<{ runs: Run[] }>("GET", "/api/runs").then((r) => r.runs),
   run: (id: string) => call<Run>("GET", `/api/runs/${encodeURIComponent(id)}`),
@@ -1495,6 +1516,23 @@ export const api = {
       `/api/agents/${encodeURIComponent(agent)}/memory/${encodeURIComponent(id)}`,
       input,
     ),
+  /** Ask an agent's memory, or ask it to change: changes come back as proposals. */
+  askMemory: (agent: string, text: string, signal?: AbortSignal) =>
+    call<MemoryAnswer>(
+      "POST",
+      `/api/agents/${encodeURIComponent(agent)}/memory/ask`,
+      { text },
+      signal,
+    ),
+  /** Delete every note and proposal an agent keeps across the workspace. */
+  forgetAllMemory: (agent: string) =>
+    call<void>("DELETE", `/api/agents/${encodeURIComponent(agent)}/memory`),
+  memorySettings: (agent: string) =>
+    call<AgentMemorySettings>("GET", `/api/agents/${encodeURIComponent(agent)}/memory/settings`),
+  setMemoryOn: (agent: string, on: boolean) =>
+    call<AgentMemorySettings>("PUT", `/api/agents/${encodeURIComponent(agent)}/memory/settings`, {
+      on,
+    }),
   approveMemory: (agent: string, ids: string[]) =>
     call<{ approved: number }>("POST", `/api/agents/${encodeURIComponent(agent)}/memory/approve`, {
       ids,

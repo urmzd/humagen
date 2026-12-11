@@ -1,0 +1,296 @@
+import { type Copy, failureLead } from "@humagen/components";
+import { ActionId, isRetryable, type Try, type Turn } from "@humagen/core";
+import {
+  ActionContext,
+  ActionsExtraContext,
+  buttonClass,
+  CopyButton,
+  RefreshIcon,
+} from "@humagen/renderweb";
+import { cn } from "@humagen/renderweb/lib/utils";
+import { createContext, type ReactNode, useContext, useId, useState } from "react";
+
+/**
+ * What a callout in a conversation is about: a failure (red), work that went
+ * on without something it wanted (amber), or a limit or a notice (blue).
+ */
+export type CalloutTone = "bad" | "warn" | "info";
+
+const toned: Record<CalloutTone, string> = {
+  bad: "border-l-aui-bad bg-aui-bad/[0.06]",
+  warn: "border-l-aui-warn bg-aui-warn/[0.08]",
+  info: "border-l-aui-info bg-aui-info/[0.07]",
+};
+
+/**
+ * One callout inside a message: a thin edge in its tone's color over a faint
+ * tint, its first line saying what happened, then a line of facts, what
+ * opens on request, and its actions. No icon and no title: the message's
+ * header already says the turn's state.
+ */
+export function StatusCallout({
+  tone,
+  lead,
+  facts,
+  actions,
+  children,
+  label,
+  busy = false,
+  blockId,
+}: {
+  tone: CalloutTone;
+  /** What happened, in one plain line. */
+  lead: ReactNode;
+  /** Short facts, said one after another: how many tries, when, an alert's state. */
+  facts?: ReactNode[];
+  actions?: ReactNode;
+  /** What opens on request, such as each try's error. */
+  children?: ReactNode;
+  /** The callout as a screen reader names it. */
+  label?: string;
+  /** Work is under way: the callout says so to a screen reader. */
+  busy?: boolean;
+  /** Names its actions as a row of the turn, as `Actions` names one (`failure:<turn>`). */
+  blockId?: string;
+}) {
+  const shown = (facts ?? []).filter(
+    (f) => f !== null && f !== undefined && f !== false && f !== "",
+  );
+  return (
+    <section
+      data-aui="status-callout"
+      data-tone={tone}
+      aria-label={label}
+      aria-busy={busy || undefined}
+      className={`flex min-w-0 flex-col gap-1.5 rounded-r-aui border-l-2 py-2.5 pr-3 pl-3.5 text-aui-sm ${toned[tone]}`}
+    >
+      <p data-callout-lead="" className="min-w-0 break-words text-aui-fg leading-relaxed">
+        {lead}
+      </p>
+      {shown.length > 0 && (
+        <p
+          data-callout-facts=""
+          className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-aui-muted text-aui-xs"
+        >
+          {shown.map((fact, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: facts keep their order
+            <span key={i} className="inline-flex min-w-0 items-center gap-1.5">
+              {i > 0 && <span aria-hidden>·</span>}
+              {fact}
+            </span>
+          ))}
+        </p>
+      )}
+      {children}
+      {actions && (
+        <div
+          data-callout-actions=""
+          data-aui-block-id={blockId}
+          className="flex min-w-0 flex-wrap items-center gap-2 pt-1"
+        >
+          {actions}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A callout's button: Retry, and any other action a host puts beside its ⋯. */
+export const calloutButton = cn(
+  buttonClass("default"),
+  "h-7 gap-1.5 px-2.5 py-0 text-aui-xs pointer-coarse:h-11",
+);
+
+/** A try's time of day, for the list of tries. */
+function clock(at?: string): string {
+  if (!at) return "";
+  const d = new Date(at);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+/** Every try as text, for Copy and for a report. */
+export function triesText(tries: Try[], copy: Copy): string {
+  return tries
+    .map((t) => `${copy.turnCallout.tryLine(t.attempt)}${t.at ? ` (${t.at})` : ""}\n${t.error}`)
+    .join("\n\n");
+}
+
+/**
+ * Each try, behind Show Details: its number, its time and its error as the
+ * runtime said it, in monospace, with one Copy for all of them.
+ */
+export function TriesDetails({
+  tries,
+  copy,
+  quiet,
+}: {
+  tries: Try[];
+  copy: Copy;
+  /** Drawn in a quiet line rather than a callout: the line's words, before Details. */
+  quiet?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const words = copy.turnCallout;
+  if (tries.length === 0) return quiet ? <span>{quiet}</span> : null;
+  const toggle = (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={id}
+      onClick={() => setOpen(!open)}
+      className="min-h-6 w-fit rounded-aui-sm text-aui-muted text-aui-xs underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+    >
+      {quiet ? words.details : open ? words.hideDetails : words.showDetails}
+    </button>
+  );
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      {quiet ? (
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+          <span>{quiet}</span>
+          <span aria-hidden>·</span>
+          {toggle}
+        </span>
+      ) : (
+        toggle
+      )}
+      {open && (
+        <div
+          id={id}
+          data-testid="tries"
+          className="relative flex min-w-0 flex-col gap-2 rounded-aui-sm bg-aui-hover px-2.5 py-2"
+        >
+          <span className="absolute top-1 right-1">
+            <CopyButton text={triesText(tries, copy)} label={words.copy} />
+          </span>
+          <ol className="m-0 flex min-w-0 list-none flex-col gap-2 p-0 pr-9">
+            {tries.map((t) => (
+              <li key={t.attempt} className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-aui-2xs text-aui-muted">
+                  {words.tryLine(t.attempt)}
+                  {t.at && <> · {clock(t.at)}</>}
+                </span>
+                <code className="whitespace-pre-wrap font-aui-mono text-aui-2xs text-aui-fg/85 [overflow-wrap:anywhere]">
+                  {t.error}
+                </code>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What a host adds to a failed turn's callout: facts after the tries (when,
+ * an alert's state), its own controls in place of the built-in Retry (Retry
+ * and a ⋯ menu, or who may retry), and whether a Retry it started is under way.
+ */
+export interface FailureHost {
+  facts?: ReactNode[];
+  /** In place of the built-in Retry: the host's Retry, or who may retry. */
+  controls?: ReactNode;
+  /** After Retry: the host's ⋯ menu. */
+  more?: ReactNode;
+  retrying?: boolean;
+}
+
+/** The host's part of each failed turn's callout. Leave it out for the built-in Retry alone. */
+export const FailureHostContext = createContext<((turn: Turn) => FailureHost | null) | null>(null);
+
+/** A turn that failed, is being tried again, or worked after some tries failed. */
+export function turnCalloutState(turn: Turn): "failed" | "retrying" | "retried" | null {
+  if (turn.status === "failed" && turn.failure) return "failed";
+  const tried = (turn.tries?.length ?? 0) > 0;
+  if (tried && (turn.status === "working" || turn.status === "queued")) return "retrying";
+  if (tried && turn.status === "done") return "retried";
+  return null;
+}
+
+/**
+ * A failed turn as one callout: what failed in plain words, how many tries
+ * and the host's facts, each try behind Show Details, and Retry, or the
+ * host's controls. While the runtime tries again it says which try it is on;
+ * once a try works, it is one quiet line.
+ */
+export function TurnCallout({ turn, copy }: { turn: Turn; copy: Copy }) {
+  const host = useContext(FailureHostContext)?.(turn) ?? null;
+  const onAction = useContext(ActionContext);
+  // A host without a failure host of its own adds controls the way it adds them to any row.
+  const extra = useContext(ActionsExtraContext)?.(`failure:${turn.id}`);
+  const state = turnCalloutState(turn);
+  const words = copy.turnCallout;
+  const tries = turn.tries ?? [];
+  if (!state) return null;
+  if (state === "retried")
+    return (
+      <div data-aui="retried-line" className="min-w-0 text-aui-muted text-aui-xs">
+        <TriesDetails tries={tries} copy={copy} quiet={words.retried(tries.length)} />
+      </div>
+    );
+  const last = tries[tries.length - 1];
+  if (state === "retrying") {
+    const next = (last?.attempt ?? 0) + 1;
+    return (
+      <StatusCallout
+        tone="bad"
+        busy
+        label={words.retrying(next, turn.triesAllowed)}
+        lead={words.retrying(next, turn.triesAllowed)}
+        facts={[words.tries(tries.length), ...(host?.facts ?? [])]}
+      >
+        <TriesDetails tries={tries} copy={copy} />
+      </StatusCallout>
+    );
+  }
+  const failure = turn.failure!;
+  const retrying = !!host?.retrying;
+  const lead = retrying ? words.retryingNow : failureLead(failure, copy);
+  const builtIn =
+    isRetryable(failure) && !failure.retryNotOffered ? (
+      <button
+        type="button"
+        className={calloutButton}
+        onClick={() =>
+          onAction({ id: ActionId.retry, payload: { turnId: turn.id, target: failure.kind } })
+        }
+      >
+        <RefreshIcon size={14} aria-hidden />
+        {words.retry}
+      </button>
+    ) : failure.retryNotOffered ? (
+      <span className="text-aui-muted text-aui-xs">{failure.retryNotOffered}</span>
+    ) : null;
+  const retry = host?.controls !== undefined ? host.controls : builtIn;
+  const controls =
+    retry || extra || host?.more ? (
+      <>
+        {retry}
+        {extra}
+        {host?.more}
+      </>
+    ) : null;
+  return (
+    <StatusCallout
+      tone="bad"
+      busy={retrying}
+      label={copy.status.failed}
+      lead={lead}
+      facts={[tries.length > 0 ? words.tries(tries.length) : null, ...(host?.facts ?? [])]}
+      actions={controls}
+      blockId={`failure:${turn.id}`}
+    >
+      <TriesDetails tries={tries.length > 0 ? tries : fallbackTries(turn)} copy={copy} />
+    </StatusCallout>
+  );
+}
+
+/** A failure read from its record alone: its error, as the one try it knows of. */
+function fallbackTries(turn: Turn): Try[] {
+  const detail = turn.failure?.detail;
+  return detail ? [{ attempt: 1, error: detail }] : [];
+}

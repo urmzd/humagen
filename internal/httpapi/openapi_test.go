@@ -31,10 +31,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/bus"
 	"github.com/urmzd/humagen-sdk/orchestration/connectors/cron"
-	saigegithub "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
+	sdkgithub "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	orchsession "github.com/urmzd/humagen-sdk/orchestration/session"
@@ -635,7 +635,7 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 		"Principal": {typ: auth.Principal{}}, "AccessDecision": {typ: accessDecision{}}, "AccessHeldRole": {typ: heldRole{}}, "AgentSpec": {typ: wire.AgentSpec{}}, "AgentSource": {typ: wire.Source{}},
 		"StorePackage": {typ: platform.StorePackage{}}, "StoreAgent": {typ: platform.StoreAgent{}}, "StoreInstall": {typ: platform.StoreInstall{}}, "StoreRemoval": {typ: platform.StoreRemoval{}},
 		"PackageBase": {typ: wire.PackageBase{}}, "AgentPackage": {typ: wire.AgentPackage{}}, "AgentAccess": {typ: wire.Access{}}, "Revision": {typ: revisionView{}}, "JoinDecision": {typ: join.Decision{}},
-		"Note": {typ: noteView{}}, "DriveTree": {typ: drive.Tree{}}, "DriveEntry": {typ: drive.Entry{}}, "DriveChange": {typ: drive.Change{}}, "DriveProposal": {typ: drive.Proposal{}}, "DriveVersion": {typ: drive.Version{}}, "DriveHit": {typ: drive.Hit{}}, "MemoryFiles": {typ: memoryTree{}}, "MemoryFile": {typ: memoryFile{}}, "MemoryRestoreInput": {typ: memoryRestore{}, written: true}, "MemoryWriteInput": {typ: memoryWrite{}, written: true}, "MemoryDecisionInput": {typ: memoryDecision{}, written: true}, "LibraryScope": {typ: library.Scope{}}, "MemoryFolder": {typ: platform.MemoryFolder{}}, "LibrarySkillFile": {typ: library.File{}}, "LibrarySkillDefinition": {typ: library.Definition{}}, "LibrarySkill": {typ: skillView{}}, "LibraryProvenance": {typ: library.Provenance{}}, "AuditRecord": {typ: audit.Record{}}, "PersonalPreferences": {typ: prefs.Personal{}}, "NativeNotification": {typ: platform.Notification{}}, "NativeNotificationItem": {typ: platform.NotificationItem{}}, "Actor": {typ: event.Actor{}}, "Run": {typ: runs.Run{}}, "ContextFile": {typ: event.ContextFile{}},
+		"Note": {typ: noteView{}}, "DriveTree": {typ: drive.Tree{}}, "DriveEntry": {typ: drive.Entry{}}, "DriveChange": {typ: drive.Change{}}, "DriveProposal": {typ: drive.Proposal{}}, "DriveVersion": {typ: drive.Version{}}, "DriveHit": {typ: drive.Hit{}}, "MemoryFiles": {typ: memoryTree{}}, "MemoryFile": {typ: memoryFile{}}, "MemoryRestoreInput": {typ: memoryRestore{}, written: true}, "MemoryWriteInput": {typ: memoryWrite{}, written: true}, "MemoryDecisionInput": {typ: memoryDecision{}, written: true}, "LibraryScope": {typ: library.Scope{}}, "MemoryFolder": {typ: platform.MemoryFolder{}}, "LibrarySkillFile": {typ: library.File{}}, "LibrarySkillDefinition": {typ: library.Definition{}}, "LibrarySkill": {typ: skillView{}}, "LibraryProvenance": {typ: library.Provenance{}}, "LibrarySkillUses": {typ: platform.SkillUses{}}, "SkillProjectUse": {typ: platform.SkillProjectUse{}}, "SkillFinding": {typ: library.Finding{}}, "SkillSession": {typ: platform.SkillSession{}}, "SkillEvidence": {typ: platform.SkillEvidence{}}, "SkillProposalCheck": {typ: platform.SkillProposalCheck{}}, "SkillProposal": {typ: platform.SkillProposalView{}}, "AuditRecord": {typ: audit.Record{}}, "PersonalPreferences": {typ: prefs.Personal{}}, "NativeNotification": {typ: platform.Notification{}}, "NativeNotificationItem": {typ: platform.NotificationItem{}}, "Actor": {typ: event.Actor{}}, "Run": {typ: runs.Run{}}, "ContextFile": {typ: event.ContextFile{}},
 
 		"SourceDependency": {typ: platform.SourceDependency{}}, "SourceDependencies": {typ: platform.SourceDependencies{}},
 		"ThreadSummary": {typ: platform.ThreadSummary{}},
@@ -1065,11 +1065,11 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	// event's group gave up on (POST /api/housekeeping/events/{id}/retry).
 	events := bus.NewMemory()
 	f := newFixtureWith(t, platform.Config{Bus: events, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
-		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (saigetypes.Provider, error) {
-			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
+		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
+			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
 		}),
-		native.WithProvider(native.ProviderAnthropic, func(native.Spec) (saigetypes.Provider, error) {
-			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		native.WithProvider(native.ProviderAnthropic, func(native.Spec) (sdktypes.Provider, error) {
+			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				agenttest.ToolCallResponse("call-ask", "ask_person", map[string]any{"question": "Which colour?", "options": []any{"red", "blue"}}),
 				agenttest.TextResponse("Red."),
 			}}, nil
@@ -1112,6 +1112,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	exerciseBackgroundContract(t, c)
 	exerciseBigQueryContract(t, c)
 	exerciseImagesContract(t, c)
+	exerciseMemoryAskContract(t, c)
 	exerciseReadinessContract(t, c)
 	sessionContract := exerciseSessionContract(t, c)
 	exerciseBrowserContract(t, c, sessionContract["token"])
@@ -1715,6 +1716,33 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		t.Errorf("an account under Field is not two levels down: %s", account.raw)
 	}
 	c.call(acme, "POST", "/api/projects", "/api/projects", `{"name":"Initech","parent":"Globex","kind":"account"}`, http.StatusBadRequest)
+	// Share a skill (RFC 0020): the published workspace skill, copied into
+	// Field, tested and published there, is proposed back to the workspace,
+	// approved once, proposed again and declined.
+	const propose, approve, decline = "/api/library/skills/{id}/versions/{version}/propose", "/api/library/proposals/{id}/approve", "/api/library/proposals/{id}/decline"
+	inField := c.call(auditAdmin, "POST", "/api/library/skills/{id}/versions/{version}/promote", "/api/library/skills/"+libraryID+"/versions/1/promote", `{"scope":{"kind":"project","project":"Field"},"version":0}`, http.StatusCreated).str("id")
+	fieldTest := c.call(auditAdmin, "POST", "/api/library/skills/{id}/versions/{version}/test", "/api/library/skills/"+inField+"/versions/1/test", `{"agent":"helper","project":"Field","text":"Try the skill"}`, http.StatusAccepted)
+	c.settled(auditAdmin, fieldTest.str("id"))
+	c.call(auditAdmin, "POST", "/api/library/skills/{id}/versions/{version}/publish", "/api/library/skills/"+inField+"/versions/1/publish", "", http.StatusOK)
+	proposeAt := "/api/library/skills/" + inField + "/versions/1/propose"
+	c.call(auditAdmin, "POST", propose, "/api/library/skills/"+libraryID+"/versions/1/propose", `{}`, http.StatusBadRequest)
+	if check := c.call(auditAdmin, "POST", propose, proposeAt, `{"preview":true}`, http.StatusOK); check.field("blocked") != false {
+		t.Errorf("a clean skill's check is blocked: %s", check.raw)
+	}
+	proposalID := c.call(auditAdmin, "POST", propose, proposeAt, `{}`, http.StatusCreated).str("id")
+	c.call(auditAdmin, "POST", propose, proposeAt, `{}`, http.StatusConflict)
+	c.call(auditAdmin, "GET", "/api/library/proposals", "/api/library/proposals", "", http.StatusOK)
+	c.call(auditAdmin, "GET", "/api/library/proposals/{id}", "/api/library/proposals/"+proposalID, "", http.StatusOK)
+	c.call(auditAdmin, "GET", "/api/library/proposals/{id}", "/api/library/proposals/sp-missing", "", http.StatusNotFound)
+	c.call(auditAdmin, "POST", approve, "/api/library/proposals/"+proposalID+"/approve", `{"allow":[`+strings.TrimSuffix(strings.Repeat(`"x",`, 33), ",")+`]}`, http.StatusBadRequest)
+	if approved := c.call(auditAdmin, "POST", approve, "/api/library/proposals/"+proposalID+"/approve", `{}`, http.StatusOK); approved.str("state") != "approved" || approved.field("draft") == nil {
+		t.Errorf("approving did not draft: %s", approved.raw)
+	}
+	c.call(auditAdmin, "POST", approve, "/api/library/proposals/"+proposalID+"/approve", `{}`, http.StatusConflict)
+	declinedID := c.call(auditAdmin, "POST", propose, proposeAt, `{}`, http.StatusCreated).str("id")
+	c.call(auditAdmin, "POST", decline, "/api/library/proposals/"+declinedID+"/decline", `{"reason":" "}`, http.StatusBadRequest)
+	c.call(auditAdmin, "POST", decline, "/api/library/proposals/"+declinedID+"/decline", `{"reason":"Too close to one customer"}`, http.StatusOK)
+	c.call(auditAdmin, "POST", decline, "/api/library/proposals/"+declinedID+"/decline", `{"reason":"Again"}`, http.StatusConflict)
 	c.call(acme, "POST", "/api/projects", "/api/projects", `{"name":"Nowhere","parent":"Ghost"}`, http.StatusNotFound)
 	c.call(acme, "GET", "/api/projects", "/api/projects?parent=~", "", http.StatusOK)
 	if within := c.call(acme, "GET", "/api/projects", "/api/projects?within=Field", "", http.StatusOK); len(sliceOf(within.field("projects"))) != 2 {
@@ -2272,8 +2300,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "POST", repoImportRoute, repoImportPath, `{}`, http.StatusBadRequest)
 	c.call(acme, "POST", repoImportRoute, repoImportPath, importBody(defaultHead, "sha256:"+strings.Repeat("a", 64)), http.StatusServiceUnavailable)
 	ref := github.Ref{Owner: "acme", Repo: "site"}
-	sourceFake.SeedDefaultBranch(ref, saigegithub.RepositoryBase{Name: "trunk", SHA: defaultHead})
-	if err := sourceFake.SeedTree(ref, defaultHead, saigegithub.FakeTree{Files: map[string]string{
+	sourceFake.SeedDefaultBranch(ref, sdkgithub.RepositoryBase{Name: "trunk", SHA: defaultHead})
+	if err := sourceFake.SeedTree(ref, defaultHead, sdkgithub.FakeTree{Files: map[string]string{
 		"AGENTS.md":             guidanceText,
 		".claude/settings.json": "{}",
 		repoSkillPath:           repoSkillFile,
@@ -3049,6 +3077,23 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "PUT", "/api/projects/{name}/memory/{id}", "/api/projects/Launch/memory/"+freshProjectNote.str("id"), `{"text":"Corrected project note"}`, http.StatusOK)
 	c.call(acme, "PUT", "/api/projects/{name}/memory/{id}", "/api/projects/Launch/memory/"+freshProjectNote.str("id"), `{"text":""}`, http.StatusBadRequest)
 	freshPersonalNote := c.call(auditAdmin, "POST", "/api/me/memory", "/api/me/memory", `{"text":"Personal correction source"}`, http.StatusCreated)
+	// A failed turn that acted for nobody: reported as a bug once, and asked again in its conversation.
+	failedThread, _, err := f.p.Threads.Start("acme", threads.Thread{Project: "Launch", Channel: "general", Visibility: threads.Shared}, threads.Message{By: "acme", Text: "Draft the note"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	failedID := runtime.RunID("acme", "contract-failed")
+	if err := f.p.Runs.Record(failedID, wire.NewEvent(wire.Raise{ID: "contract-failed", Tenant: "acme", Agent: "helper", Origin: runs.OriginAPI, Actor: event.Actor{ID: "svc", Bot: true}, Text: "Draft the note", Context: map[string]string{runs.MetaThread: failedThread.ID}, At: time.Now()}), 1); err != nil {
+		t.Fatal(err)
+	}
+	f.p.Runs.End("acme", failedID, runs.Failed, "", "durable: max attempts exhausted: provider anthropic (model m, status 404): not found", time.Now())
+	failedAt := "/api/runs/" + failedID
+	c.call(acme, "POST", "/api/runs/{id}/report", failedAt+"/report", `{"summary":"Anthropic has no model named m.","note":"Every time."}`, http.StatusCreated)
+	c.call(acme, "POST", "/api/runs/{id}/report", failedAt+"/report", `{"summary":"Again."}`, http.StatusOK)
+	c.call(acme, "POST", "/api/projects/{name}/action-items/{run}/close", "/api/projects/Launch/action-items/"+failedID+"/close", "", http.StatusNoContent)
+	c.call(acme, "POST", "/api/runs/{id}/retry", "/api/runs/"+id+"/retry", "", http.StatusBadRequest)
+	c.call(acme, "POST", "/api/runs/{id}/retry", failedAt+"/retry", "", http.StatusCreated)
+
 	real := map[string]map[string]string{
 		"/api/sessions/{id}":                                        {"id": sessionContract["id"]},
 		"/api/messages/{id}":                                        {"id": sessionContract["id"]},
@@ -3096,6 +3141,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/runs/{id}/questions/{question}/answer":          {"id": id, "question": "x"},
 		"/api/runs/{id}/answers":                              {"id": id},
 		"/api/runs/{id}/feedback":                             {"id": id},
+		"/api/runs/{id}/report":                               {"id": id},
 		"/api/runs/{id}/learning":                             {"id": learningID},
 		"/api/runs/{id}/skill-draft":                          {"id": learningID},
 		"/api/runs/{id}/decision-memory":                      {"id": learningID},
@@ -3110,6 +3156,10 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/library/skills/{id}/versions/{version}/test":    {"id": libraryID, "version": "1"},
 		"/api/library/skills/{id}/versions/{version}/publish": {"id": libraryID, "version": "1"},
 		"/api/library/skills/{id}/versions/{version}/promote": {"id": libraryID, "version": "1"},
+		"/api/library/skills/{id}/versions/{version}/propose": {"id": libraryID, "version": "1"},
+		"/api/library/proposals/{id}":                         {"id": proposalID},
+		"/api/library/proposals/{id}/approve":                 {"id": proposalID},
+		"/api/library/proposals/{id}/decline":                 {"id": proposalID},
 
 		"/api/projects/{name}/action-policy": {"name": "Launch"},
 		"/api/source-link-rules/{id}":        {"id": link.str("id")},
@@ -3155,6 +3205,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/threads/{id}/reactions":                    {"id": tid},
 		"/api/projects/{name}/action-items":              {"name": "Field"},
 		"/api/projects/{name}/action-items/{run}/assign": {"name": "Field", "run": "contract-action"},
+		"/api/projects/{name}/action-items/{run}/close":  {"name": "Launch", "run": failedID},
 		"/api/threads/{id}/messages":                     {"id": tid}, "/api/threads/{id}/participants": {"id": tid},
 		"/api/threads/{id}/share":       {"id": tid},
 		"/api/threads/{id}/publication": {"id": draftID},
@@ -3183,6 +3234,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/projects/{name}":                          `{"version":1}`, "/api/projects/{name}/memory": `{"text":"x"}`, "/api/projects/{name}/memory/approve": `{"ids":[]}`,
 		"/api/inbox/{id}/deliveries/{client}": `{"channel":"C0123ABC","ts":"1700000000.000100"}`, "/api/inbox/{id}/dismiss": ``, "/api/inbox/{id}/unhide": ``,
 		"/api/inbox/marks": `{"ids":["m-1"],"mark":"read"}`, "/api/inbox/read-all": `{"view":"inbox"}`,
+		"/api/agents/{name}/memory/settings": `{"on":true}`, "/api/agents/{name}/memory/ask": `{"text":"x"}`,
 		"/api/projects/{name}/agents": `{"version":1}`, "/api/agents/{name}/home": `{"project":""}`, "/api/agents/{name}/look": `{"look":{}}`, "/api/agents/{name}/slack-app": `{"token":{"value":"xoxb-x"}}`, "/api/agents/{name}/mark": "\x89PNG\r\n\x1a\n",
 		"/api/runs/{id}/calls":                       `{"key":"k9","agent":"helper","text":"hi","mode":"delegate"}`,
 		"/api/runs/{id}/questions/{question}/answer": `{"action":"choose","choice":"red"}`,
@@ -3206,6 +3258,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/catalog/connectors/{name}/login": `{"ref":"op://People/svc-globex/x"}`,
 		"/api/graph/nodes/{id}/owner":          `{"action":"confirm"}`,
 		"/api/images/{id}":                     `{"warm":true}`,
+		"/api/library/proposals/{id}/approve":  `{}`, "/api/library/proposals/{id}/decline": `{"reason":"No"}`,
+		"/api/library/skills/{id}/versions/{version}/propose": `{}`,
 	}
 	for _, op := range c.spec.ops {
 		params := pathParams(op.path)
@@ -3368,27 +3422,28 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 // it is documented anyway. Keep it short: an entry is a code the server can
 // send that is hard to provoke in a test, never a guess.
 var unexercised = map[string]string{
-	"POST /api/files/shares 409":                            "an opaque share ID collided during its atomic creation",
-	"DELETE /api/files/shares/{id} 409":                     "concurrent revocation lost the write after reading the grant",
-	"PUT /api/clients/{id}/repositories/{owner}/{repo} 429": "a client's settings past its 1000th repository, covered by TestSettingsAreBounded in pkg/reposettings",
-	"POST /api/agents/{name}/slack-app 404":                 "an agent that does not exist, the same seenAgent and catalog read the GET covers",
-	"PUT /api/agents/{name}/home 409":                       "a home is refused only while the agent's default skills would not fit it; the guard is in platform.homeUsers",
-	"POST /api/sessions/{id}/messages 503":                  "a sandbox that cannot start an instance for a command, the same postCommand path POST /api/sessions answers 503 from (exerciseBangCommandContract)",
-	"POST /api/threads/{id}/messages 503":                   "a sandbox that cannot start an instance for a command, the same postCommand path POST /api/sessions answers 503 from (exerciseBangCommandContract)",
-	"POST /api/sessions 409":                                "governed admission to a deleted project uses the same path tested by POST /api/runs deleted-project response",
-	"POST /api/sessions 200":                                "a chat surface's reply landing in its existing root, covered by TestAChatServiceFindsOrStartsASlackThreadsRootSession",
-	"POST /api/messages/{id} 409":                           "a full or moved conversation, the same PostMessage path POST /api/sessions/{id}/messages takes",
-	"POST /api/messages/{id}/feedback 409":                  "rating an unfinished run, the same putFeedback path the legacy feedback route exercises",
-	"POST /api/messages 409":                                "a place nobody answers (no entry agent, no client default, no mention), covered by TestAPlaceNobodyAnswersIsRefusedSayingWhy",
-	"POST /api/sessions/{id}/messages 409":                  "deleted-project admission uses the same PostMessage path tested by thread/run responses",
-	"POST /api/sessions/{id}/people 409":                    "concurrent participant changes fail thread version CAS covered by participant race tests",
-	"POST /api/sessions/{id}/handoff 403":                   "someone in the session who did not start it, covered by TestASessionIsHandedToAnotherAgent",
-	"POST /api/sessions/{id}/handoff 409":                   "a handoff at a stale version fails the thread's CAS, covered by TestASessionIsHandedOffOnlyByHandOffAndTheTranscriptSaysSo",
-	"PUT /api/threads/{id}/who-answers 403":                 "someone who may not post in the conversation, covered by TestWhoAnswersASessionsUntaggedMessages",
-	"POST /api/sessions/{id}/alerts 409":                    "random alert identity collision fails CreateSession CAS; callers cannot supply the ID",
-	"POST /api/alerts/{id}/review 400":                      "a review session whose key another source alert holds, the same StartSession check POST /api/sessions makes",
-	"POST /api/alerts/{id}/review 409":                      "deleted-project admission, the same StartSession path POST /api/sessions takes",
-	"PUT /api/sessions/{id}/messages/{mid}/feedback 409":    "same putFeedback handler unfinished-run409 is exercised via legacy feedback route",
+	"POST /api/library/skills/{id}/versions/{version}/propose 429": "a project holds at most 3 open proposals and a workspace 50; TestProposalsAreCappedPerProject in pkg/library fills the cap",
+	"POST /api/files/shares 409":                                   "an opaque share ID collided during its atomic creation",
+	"DELETE /api/files/shares/{id} 409":                            "concurrent revocation lost the write after reading the grant",
+	"PUT /api/clients/{id}/repositories/{owner}/{repo} 429":        "a client's settings past its 1000th repository, covered by TestSettingsAreBounded in pkg/reposettings",
+	"POST /api/agents/{name}/slack-app 404":                        "an agent that does not exist, the same seenAgent and catalog read the GET covers",
+	"PUT /api/agents/{name}/home 409":                              "a home is refused only while the agent's default skills would not fit it; the guard is in platform.homeUsers",
+	"POST /api/sessions/{id}/messages 503":                         "a sandbox that cannot start an instance for a command, the same postCommand path POST /api/sessions answers 503 from (exerciseBangCommandContract)",
+	"POST /api/threads/{id}/messages 503":                          "a sandbox that cannot start an instance for a command, the same postCommand path POST /api/sessions answers 503 from (exerciseBangCommandContract)",
+	"POST /api/sessions 409":                                       "governed admission to a deleted project uses the same path tested by POST /api/runs deleted-project response",
+	"POST /api/sessions 200":                                       "a chat surface's reply landing in its existing root, covered by TestAChatServiceFindsOrStartsASlackThreadsRootSession",
+	"POST /api/messages/{id} 409":                                  "a full or moved conversation, the same PostMessage path POST /api/sessions/{id}/messages takes",
+	"POST /api/messages/{id}/feedback 409":                         "rating an unfinished run, the same putFeedback path the legacy feedback route exercises",
+	"POST /api/messages 409":                                       "a place nobody answers (no entry agent, no client default, no mention), covered by TestAPlaceNobodyAnswersIsRefusedSayingWhy",
+	"POST /api/sessions/{id}/messages 409":                         "deleted-project admission uses the same PostMessage path tested by thread/run responses",
+	"POST /api/sessions/{id}/people 409":                           "concurrent participant changes fail thread version CAS covered by participant race tests",
+	"POST /api/sessions/{id}/handoff 403":                          "someone in the session who did not start it, covered by TestASessionIsHandedToAnotherAgent",
+	"POST /api/sessions/{id}/handoff 409":                          "a handoff at a stale version fails the thread's CAS, covered by TestASessionIsHandedOffOnlyByHandOffAndTheTranscriptSaysSo",
+	"PUT /api/threads/{id}/who-answers 403":                        "someone who may not post in the conversation, covered by TestWhoAnswersASessionsUntaggedMessages",
+	"POST /api/sessions/{id}/alerts 409":                           "random alert identity collision fails CreateSession CAS; callers cannot supply the ID",
+	"POST /api/alerts/{id}/review 400":                             "a review session whose key another source alert holds, the same StartSession check POST /api/sessions makes",
+	"POST /api/alerts/{id}/review 409":                             "deleted-project admission, the same StartSession path POST /api/sessions takes",
+	"PUT /api/sessions/{id}/messages/{mid}/feedback 409":           "same putFeedback handler unfinished-run409 is exercised via legacy feedback route",
 
 	// Voice mode's refusals, each covered by its own test in voice_session_test.go.
 	"POST /api/sessions/{id}/voice/transcriptions 402": "a spend limit reached, covered by TestVoiceModeStopsAtTheSpendLimit",

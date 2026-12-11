@@ -648,7 +648,7 @@ func (s *Seer) CallPolicy(pol callpolicy.Policy) callpolicy.Policy {
 // written policy still has them: in allow while it admits only the agents
 // it lists, and in trusted while it holds every caller it does not trust. A
 // policy that admits anyone, or no one, reaches them too.
-func (p *Platform) SetCallPolicyBy(ctx context.Context, who auth.Principal, agent string, pol callpolicy.Policy) (callpolicy.Policy, error) {
+func (p *Platform) SetCallPolicyBy(ctx context.Context, who auth.Principal, agent string, pol callpolicy.Policy, expected *callpolicy.Policy) (callpolicy.Policy, error) {
 	if _, err := p.Catalog().Get(ctx, who.Tenant, agent, 0); err != nil {
 		return callpolicy.Policy{}, err
 	}
@@ -697,7 +697,7 @@ func (p *Platform) SetCallPolicyBy(ctx context.Context, who auth.Principal, agen
 		_, err := p.Catalog().Get(ctx, who.Tenant, name, 0)
 		return err == nil
 	}
-	return p.CallPolicies.PutKeeping(who.Tenant, written, known, func(stored callpolicy.Policy) ([]string, []string) {
+	return p.CallPolicies.PutKeepingAt(who.Tenant, written, expected, known, func(stored callpolicy.Policy) ([]string, []string) {
 		return hiddenOf(stored.Allow), hiddenOf(stored.Trusted)
 	}, who.Subject, p.now())
 }

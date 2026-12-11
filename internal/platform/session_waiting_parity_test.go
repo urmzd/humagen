@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -84,7 +84,7 @@ func parkedIn(t *testing.T, p *platform.Platform, by auth.Principal, agent strin
 func picking(t *testing.T, cfg platform.Config, answerers ...string) *platform.Platform {
 	t.Helper()
 	return stage(t, &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"picker": {asked(map[string]any{"question": "Which region should I deploy to?"}), say("Done.")},
 		},
 		tools: map[string][]string{"picker": {"ask_person"}},
@@ -142,7 +142,7 @@ func TestAnApprovalWaitsOnItsApproversLessTheRequesterUnlessTheSpecAllowsIt(t *t
 	for _, self := range []bool{false, true} {
 		t.Run(fmt.Sprintf("self_approval=%v", self), func(t *testing.T) {
 			p := stage(t, &cast{continues: true,
-				says:  map[string][][]saigetypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
+				says:  map[string][][]sdktypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
 				tools: map[string][]string{"deployer": {platform.ToolFileWrite}},
 				shape: map[string]func(*wire.AgentSpec){"deployer": func(s *wire.AgentSpec) {
 					s.Approvals, s.Approvers, s.SelfApproval = []string{platform.ToolFileWrite}, []string{admin.Subject, operator.Subject}, self
@@ -165,7 +165,7 @@ func TestAnApprovalWaitsOnItsApproversLessTheRequesterUnlessTheSpecAllowsIt(t *t
 // who did not ask.
 func TestAnApprovalAskedForThroughSlackWaitsOnNoNameOfItsRequester(t *testing.T) {
 	staged := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
+		says:  map[string][][]sdktypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
 		tools: map[string][]string{"deployer": {platform.ToolFileWrite}},
 		shape: map[string]func(*wire.AgentSpec){"deployer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolFileWrite} }},
 	}, (&fakes{}).config())

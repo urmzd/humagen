@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, useState } from "react";
 import { ApiError, api, type ClientCreateInput, type ToolCredentialInput } from "./api.ts";
 import { button, card, field, Label, Problem, primary } from "./ui.tsx";
@@ -126,8 +127,7 @@ export function ClientConnect({
       <p className="text-aui-sm text-aui-muted">{words.intro}</p>
       <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
         <Label text={words.system}>
-          <select
-            className={field}
+          <NativeSelect
             value={surface}
             onChange={(e) => {
               setSurface(e.target.value as ClientCreateInput["surface"]);
@@ -138,9 +138,9 @@ export function ClientConnect({
               setProblem(null);
             }}
           >
-            <option value="slack">{words.slack}</option>
-            <option value="github">{words.github}</option>
-          </select>
+            <NativeSelectOption value="slack">{words.slack}</NativeSelectOption>
+            <NativeSelectOption value="github">{words.github}</NativeSelectOption>
+          </NativeSelect>
         </Label>
         <Label text={words.id} hint={words.idHint}>
           <input
@@ -227,17 +227,16 @@ export function ClientConnect({
         </Label>
         <p className="text-aui-xs text-aui-muted">{words.credentialHint}</p>
         <Label text={words.tokenSource}>
-          <select
-            className={field}
+          <NativeSelect
             value={tokenWay}
             onChange={(e) => {
               setTokenWay(e.target.value);
               setToken("");
             }}
           >
-            <option value="value">{words.value}</option>
-            <option value="reference">{words.reference}</option>
-          </select>
+            <NativeSelectOption value="value">{words.value}</NativeSelectOption>
+            <NativeSelectOption value="reference">{words.reference}</NativeSelectOption>
+          </NativeSelect>
         </Label>
         <Label text={tokenWay === "value" ? words.token : words.tokenReference}>
           <input
@@ -253,17 +252,16 @@ export function ClientConnect({
           />
         </Label>
         <Label text={words.signingSource}>
-          <select
-            className={field}
+          <NativeSelect
             value={signingWay}
             onChange={(e) => {
               setSigningWay(e.target.value);
               setSigning("");
             }}
           >
-            <option value="value">{words.value}</option>
-            <option value="reference">{words.reference}</option>
-          </select>
+            <NativeSelectOption value="value">{words.value}</NativeSelectOption>
+            <NativeSelectOption value="reference">{words.reference}</NativeSelectOption>
+          </NativeSelect>
         </Label>
         <Label text={signingWay === "value" ? words.signing : words.signingReference}>
           <input

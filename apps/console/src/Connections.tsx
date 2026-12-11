@@ -1,13 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { CheckIcon, SearchIcon } from "@humagen/renderweb";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@humagen/renderweb/ui/sheet";
 import { toast } from "@humagen/renderweb/ui/sonner";
+import { Drawer } from "@humagen/web";
 import { type FormEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { LibrarySkill } from "../../../packages/client/src/generated/types.ts";
 import {
@@ -1057,310 +1051,289 @@ export function Connections({
           })()}
         </>
       )}
-      <Sheet
+      <Drawer
         open={sheetOpen}
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
+        title={adding ? "Add MCP" : (current?.name ?? "Connection")}
+        onClose={close}
+        returnFocus={sheetOpener}
       >
-        <SheetContent
-          onCloseAutoFocus={(event) => {
-            if (sheetOpener.current?.isConnected) {
-              event.preventDefault();
-              sheetOpener.current.focus();
-            }
-          }}
-        >
-          <SheetHeader>
-            <SheetTitle>{adding ? "Add MCP" : (current?.name ?? "Connection")}</SheetTitle>
-            <SheetDescription>
-              {adding
-                ? other?.available
-                  ? "By URL, or by signing in to it."
-                  : "By URL."
-                : current?.group === "apps"
-                  ? "Installed once for the workspace."
-                  : (current?.note ?? "MCP")}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="flex min-w-0 flex-col gap-4">
-            <Problem message={problem} />
-            {/* Add MCP offers sign-in only when it is on, and says nothing about it otherwise. */}
-            {currentPreset &&
-              !adding &&
-              !currentPreset.available &&
-              enableNote(currentPreset.reason)}
-            {currentPreset && currentPreset.id !== "other" && currentPreset.connected && (
-              <ConnectionDetail
-                key={`${currentPreset.id}:${revision}`}
-                provider={currentPreset.id}
-              />
-            )}
-            {currentPreset && (currentPreset.connected || currentPreset.reconnect_required) && (
-              <ConnectionHealth
-                key={`${currentPreset.id}:health:${revision}`}
-                provider={currentPreset.id}
-                initial={currentPreset.health}
-                canCheck={canConnect && (currentPreset.scope !== "workspace" || canWrite)}
-              />
-            )}
-            {review?.id === selected && review && (
-              <section className={card} aria-label="Review connection tools">
-                <ToolList server={review.server} />
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button className={button} type="button" onClick={() => setReview(null)}>
-                    Cancel
-                  </button>
-                  <button className={primary} type="button" disabled={busy} onClick={approve}>
-                    Approve Tool List
-                  </button>
-                </div>
-              </section>
-            )}
-            {current?.group === "apps" &&
-              (canWrite ? (
-                <>
-                  {clients
-                    .filter((c) => c.surface === selected)
-                    .map((c) => (
-                      <section
-                        key={c.id}
-                        className={`${card} flex flex-col gap-2`}
-                        aria-label={c.name}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="font-medium">{c.name}</h3>
-                          <Pill tone={c.enabled ? "ok" : "neutral"}>
-                            {c.enabled ? "Enabled" : "Disabled"}
-                          </Pill>
-                        </div>
-                        {c.managed === "installation" && (
-                          <InstalledClientSetup
-                            key={`${c.id}:${c.version}`}
-                            client={c}
-                            onChanged={changed}
-                          />
-                        )}
-                        {c.surface === "github" &&
-                          link(
-                            { page: "repositories", client: c.id },
-                            defaultCopy.githubRepos.open,
-                          )}
-                        {c.surface === "github" && (
-                          <GitHubRules
-                            key={`${c.id}:rules:${c.version}`}
-                            client={c}
-                            canWrite={c.managed !== "file"}
-                            onChanged={changed}
-                          />
-                        )}
-                        {(c.surface === "github" || c.surface === "slack") && (
-                          <LinkedPeople client={c.id} canUnlink={canWrite} />
-                        )}
-                        {link(
-                          {
-                            page: "operations",
-                            section: "integrations",
-                            selected: `client:${c.id}`,
-                          },
-                          "Events, links and actions",
-                        )}
-                      </section>
-                    ))}
-                  {(selected === "slack" || selected === "github") && (
-                    <details className="text-aui-sm">
-                      <summary className="-mx-1.5 w-fit cursor-pointer rounded-aui px-1.5 py-0.5 text-aui-muted focus-visible:outline-2 focus-visible:outline-aui-accent">
-                        Set up by hand
-                      </summary>
-                      <div className="pt-3">
-                        <ClientConnect
-                          key={selected}
-                          initialSurface={selected}
-                          onCancel={close}
-                          onCreated={() => {
-                            close();
-                            changed();
-                          }}
-                        />
-                      </div>
-                    </details>
-                  )}
-                </>
-              ) : (
-                <p className="text-aui-sm">A workspace administrator installs workspace apps.</p>
-              ))}
-            {selected?.startsWith("cred:") && !canConnect && (
-              <p className="text-aui-sm text-aui-muted">{cannotConnect}</p>
-            )}
-            {selected?.startsWith("cred:") &&
-              creds &&
-              (() => {
-                const c = creds.providers.find((p) => `cred:${p.provider}` === selected);
-                return c ? (
-                  <ConnectionCard
-                    connection={c}
-                    ways={credentialWays}
-                    references={creds.references}
-                    canConnect={canConnect}
-                    open={canConnect && credentialWays.length > 0}
-                    busy={busy}
-                    onOpen={() => {}}
-                    onCancel={close}
-                    onSave={(way, text) =>
-                      void act(async () => {
-                        await api.connectTool(
-                          c.provider,
-                          way === "value" ? { value: text } : { ref: text.trim() },
-                        );
-                        changed();
-                        close();
-                      })
-                    }
-                    onRemove={() =>
-                      void act(async () => {
-                        await api.disconnectTool(c.provider);
-                        changed();
-                      })
-                    }
-                  />
-                ) : null;
-              })()}
-            {selected?.startsWith("server:") &&
-              (() => {
-                const s = context?.tool_servers.find((t) => `server:${t.name}` === selected);
-                return s ? (
-                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-aui-sm">
-                    <dt className="text-aui-muted">Address</dt>
-                    <dd className="break-all">{s.url}</dd>
-                    <dt className="text-aui-muted">Credential</dt>
-                    <dd className="break-words">{credentialWords(s)}</dd>
-                    <dt className="text-aui-muted">Approved tools</dt>
-                    <dd>{s.tools?.length ?? 0}</dd>
-                  </dl>
-                ) : null;
-              })()}
-            {selected === "other" && (
+        <div className="flex min-w-0 flex-col gap-4">
+          <p className="text-aui-muted text-aui-sm">
+            {adding
+              ? other?.available
+                ? "By URL, or by signing in to it."
+                : "By URL."
+              : current?.group === "apps"
+                ? "Installed once for the workspace."
+                : (current?.note ?? "MCP")}
+          </p>
+          <Problem message={problem} />
+          {/* Add MCP offers sign-in only when it is on, and says nothing about it otherwise. */}
+          {currentPreset && !adding && !currentPreset.available && enableNote(currentPreset.reason)}
+          {currentPreset && currentPreset.id !== "other" && currentPreset.connected && (
+            <ConnectionDetail key={`${currentPreset.id}:${revision}`} provider={currentPreset.id} />
+          )}
+          {currentPreset && (currentPreset.connected || currentPreset.reconnect_required) && (
+            <ConnectionHealth
+              key={`${currentPreset.id}:health:${revision}`}
+              provider={currentPreset.id}
+              initial={currentPreset.health}
+              canCheck={canConnect && (currentPreset.scope !== "workspace" || canWrite)}
+            />
+          )}
+          {review?.id === selected && review && (
+            <section className={card} aria-label="Review connection tools">
+              <ToolList server={review.server} />
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button className={button} type="button" onClick={() => setReview(null)}>
+                  Cancel
+                </button>
+                <button className={primary} type="button" disabled={busy} onClick={approve}>
+                  Approve Tool List
+                </button>
+              </div>
+            </section>
+          )}
+          {current?.group === "apps" &&
+            (canWrite ? (
               <>
-                {other?.available && (
-                  <Segmented<"address" | "oauth">
-                    label="How to add it"
-                    value={addWay}
-                    options={[
-                      { id: "address", label: "URL" },
-                      { id: "oauth", label: "Sign In" },
-                    ]}
-                    onChange={setAddWay}
-                  />
-                )}
-                {(addWay === "address" || !other?.available) && context && (
-                  <AddToolServer
-                    context={context}
-                    references={creds?.references ?? []}
-                    allowedHosts={creds?.allowed_hosts}
-                    onCancel={close}
-                    onAdded={(next) => {
-                      setContext(next);
-                      close();
-                      toast.success("MCP added");
-                    }}
-                  />
-                )}
-                {addWay === "oauth" && other?.available && (
-                  <form
-                    aria-label="Connect MCP with OAuth"
-                    className="flex flex-col gap-3"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void act(async () => {
-                        const auth = await connectionApi.authorize("other", {
-                          endpoint: endpoint.trim(),
-                          scope: "person",
-                          ...(registered
-                            ? {
-                                registration: {
-                                  issuer: issuer.trim(),
-                                  client_id: clientID.trim(),
-                                  ...(clientSecret ? { client_secret: clientSecret } : {}),
-                                },
-                              }
-                            : {}),
-                        });
-                        sessionStorage.setItem(
-                          "humagen.connection.provider",
-                          auth.provider ?? "other",
-                        );
-                        window.location.assign(auth.url);
-                      });
-                    }}
-                  >
-                    <Label text="URL">
-                      <input
-                        className={field}
-                        type="url"
-                        required
-                        value={endpoint}
-                        onChange={(e) => setEndpoint(e.target.value)}
-                        placeholder="https://tools.example.com/mcp"
-                      />
-                    </Label>
-                    <label className="flex items-center gap-2 text-aui-sm">
-                      <input
-                        type="checkbox"
-                        checked={registered}
-                        onChange={(e) => setRegistered(e.target.checked)}
-                      />
-                      Use a registered application
-                    </label>
-                    {registered && (
-                      <div className="flex flex-col gap-3">
-                        <p className="text-aui-xs text-aui-muted">
-                          For a service that does not register clients itself. The issuer must match
-                          its authorization server.
-                        </p>
-                        <Label text="Authorization issuer">
-                          <input
-                            className={field}
-                            type="url"
-                            required
-                            value={issuer}
-                            onChange={(e) => setIssuer(e.target.value)}
-                            autoComplete="off"
-                          />
-                        </Label>
-                        <Label text="Client ID">
-                          <input
-                            className={field}
-                            required
-                            value={clientID}
-                            onChange={(e) => setClientID(e.target.value)}
-                            autoComplete="off"
-                          />
-                        </Label>
-                        <Label text="Client secret (if required)">
-                          <input
-                            className={field}
-                            type="password"
-                            value={clientSecret}
-                            onChange={(e) => setClientSecret(e.target.value)}
-                            autoComplete="off"
-                          />
-                        </Label>
-                      </div>
-                    )}
-                    <button
-                      className={`${primary} self-start`}
-                      type="submit"
-                      disabled={busy || !canConnect}
+                {clients
+                  .filter((c) => c.surface === selected)
+                  .map((c) => (
+                    <section
+                      key={c.id}
+                      className={`${card} flex flex-col gap-2`}
+                      aria-label={c.name}
                     >
-                      {busy ? "Connecting…" : "Connect with OAuth"}
-                    </button>
-                  </form>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-medium">{c.name}</h3>
+                        <Pill tone={c.enabled ? "ok" : "neutral"}>
+                          {c.enabled ? "Enabled" : "Disabled"}
+                        </Pill>
+                      </div>
+                      {c.managed === "installation" && (
+                        <InstalledClientSetup
+                          key={`${c.id}:${c.version}`}
+                          client={c}
+                          onChanged={changed}
+                        />
+                      )}
+                      {c.surface === "github" &&
+                        link({ page: "repositories", client: c.id }, defaultCopy.githubRepos.open)}
+                      {c.surface === "github" && (
+                        <GitHubRules
+                          key={`${c.id}:rules:${c.version}`}
+                          client={c}
+                          canWrite={c.managed !== "file"}
+                          onChanged={changed}
+                        />
+                      )}
+                      {(c.surface === "github" || c.surface === "slack") && (
+                        <LinkedPeople client={c.id} canUnlink={canWrite} />
+                      )}
+                      {link(
+                        {
+                          page: "operations",
+                          section: "integrations",
+                          selected: `client:${c.id}`,
+                        },
+                        "Events, links and actions",
+                      )}
+                    </section>
+                  ))}
+                {(selected === "slack" || selected === "github") && (
+                  <details className="text-aui-sm">
+                    <summary className="-mx-1.5 w-fit cursor-pointer rounded-aui px-1.5 py-0.5 text-aui-muted focus-visible:outline-2 focus-visible:outline-aui-accent">
+                      Set up by hand
+                    </summary>
+                    <div className="pt-3">
+                      <ClientConnect
+                        key={selected}
+                        initialSurface={selected}
+                        onCancel={close}
+                        onCreated={() => {
+                          close();
+                          changed();
+                        }}
+                      />
+                    </div>
+                  </details>
                 )}
               </>
-            )}
-          </div>
-        </SheetContent>
-      </Sheet>
+            ) : (
+              <p className="text-aui-sm">A workspace administrator installs workspace apps.</p>
+            ))}
+          {selected?.startsWith("cred:") && !canConnect && (
+            <p className="text-aui-sm text-aui-muted">{cannotConnect}</p>
+          )}
+          {selected?.startsWith("cred:") &&
+            creds &&
+            (() => {
+              const c = creds.providers.find((p) => `cred:${p.provider}` === selected);
+              return c ? (
+                <ConnectionCard
+                  connection={c}
+                  ways={credentialWays}
+                  references={creds.references}
+                  canConnect={canConnect}
+                  open={canConnect && credentialWays.length > 0}
+                  busy={busy}
+                  onOpen={() => {}}
+                  onCancel={close}
+                  onSave={(way, text) =>
+                    void act(async () => {
+                      await api.connectTool(
+                        c.provider,
+                        way === "value" ? { value: text } : { ref: text.trim() },
+                      );
+                      changed();
+                      close();
+                    })
+                  }
+                  onRemove={() =>
+                    void act(async () => {
+                      await api.disconnectTool(c.provider);
+                      changed();
+                    })
+                  }
+                />
+              ) : null;
+            })()}
+          {selected?.startsWith("server:") &&
+            (() => {
+              const s = context?.tool_servers.find((t) => `server:${t.name}` === selected);
+              return s ? (
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-aui-sm">
+                  <dt className="text-aui-muted">Address</dt>
+                  <dd className="break-all">{s.url}</dd>
+                  <dt className="text-aui-muted">Credential</dt>
+                  <dd className="break-words">{credentialWords(s)}</dd>
+                  <dt className="text-aui-muted">Approved tools</dt>
+                  <dd>{s.tools?.length ?? 0}</dd>
+                </dl>
+              ) : null;
+            })()}
+          {selected === "other" && (
+            <>
+              {other?.available && (
+                <Segmented<"address" | "oauth">
+                  label="How to add it"
+                  value={addWay}
+                  options={[
+                    { id: "address", label: "URL" },
+                    { id: "oauth", label: "Sign In" },
+                  ]}
+                  onChange={setAddWay}
+                />
+              )}
+              {(addWay === "address" || !other?.available) && context && (
+                <AddToolServer
+                  context={context}
+                  references={creds?.references ?? []}
+                  allowedHosts={creds?.allowed_hosts}
+                  onCancel={close}
+                  onAdded={(next) => {
+                    setContext(next);
+                    close();
+                    toast.success("MCP added");
+                  }}
+                />
+              )}
+              {addWay === "oauth" && other?.available && (
+                <form
+                  aria-label="Connect MCP with OAuth"
+                  className="flex flex-col gap-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void act(async () => {
+                      const auth = await connectionApi.authorize("other", {
+                        endpoint: endpoint.trim(),
+                        scope: "person",
+                        ...(registered
+                          ? {
+                              registration: {
+                                issuer: issuer.trim(),
+                                client_id: clientID.trim(),
+                                ...(clientSecret ? { client_secret: clientSecret } : {}),
+                              },
+                            }
+                          : {}),
+                      });
+                      sessionStorage.setItem(
+                        "humagen.connection.provider",
+                        auth.provider ?? "other",
+                      );
+                      window.location.assign(auth.url);
+                    });
+                  }}
+                >
+                  <Label text="URL">
+                    <input
+                      className={field}
+                      type="url"
+                      required
+                      value={endpoint}
+                      onChange={(e) => setEndpoint(e.target.value)}
+                      placeholder="https://tools.example.com/mcp"
+                    />
+                  </Label>
+                  <label className="flex items-center gap-2 text-aui-sm">
+                    <input
+                      type="checkbox"
+                      checked={registered}
+                      onChange={(e) => setRegistered(e.target.checked)}
+                    />
+                    Use a registered application
+                  </label>
+                  {registered && (
+                    <div className="flex flex-col gap-3">
+                      <p className="text-aui-xs text-aui-muted">
+                        For a service that does not register clients itself. The issuer must match
+                        its authorization server.
+                      </p>
+                      <Label text="Authorization issuer">
+                        <input
+                          className={field}
+                          type="url"
+                          required
+                          value={issuer}
+                          onChange={(e) => setIssuer(e.target.value)}
+                          autoComplete="off"
+                        />
+                      </Label>
+                      <Label text="Client ID">
+                        <input
+                          className={field}
+                          required
+                          value={clientID}
+                          onChange={(e) => setClientID(e.target.value)}
+                          autoComplete="off"
+                        />
+                      </Label>
+                      <Label text="Client secret (if required)">
+                        <input
+                          className={field}
+                          type="password"
+                          value={clientSecret}
+                          onChange={(e) => setClientSecret(e.target.value)}
+                          autoComplete="off"
+                        />
+                      </Label>
+                    </div>
+                  )}
+                  <button
+                    className={`${primary} self-start`}
+                    type="submit"
+                    disabled={busy || !canConnect}
+                  >
+                    {busy ? "Connecting…" : "Connect with OAuth"}
+                  </button>
+                </form>
+              )}
+            </>
+          )}
+        </div>
+      </Drawer>
     </Page>
   );
 }

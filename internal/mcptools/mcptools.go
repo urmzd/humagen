@@ -70,17 +70,17 @@
 // # The seam with pkg/turn/native
 //
 // native resolves a spec's tool names through its Tools interface,
-// Lookup(name string) (saige types.Tool, error), and runs what it gets back.
+// Lookup(name string) (SDK types.Tool, error), and runs what it gets back.
 // *Toolset has exactly that method, so the wiring is
 //
 //	ts, err := session.Toolset(ctx, snapshot, grant)
 //	var tools native.Tools = ts
 //
-// and each callable is a plain saige types.Tool whose Definition carries the
+// and each callable is a plain SDK types.Tool whose Definition carries the
 // qualified name (toolprovider.QualifiedName, "<provider>__<tool>"), the
 // accepted description and schema, and a Capability of read or write.
 // Execute returns a Go error for a refusal (ErrHeldBack, ErrDenied) and for a
-// tool that reported failure, which saige records as the call's error and
+// tool that reported failure, which the Humagen SDK records as the call's error and
 // shows the model; the turn continues.
 //
 // # Provider grants
@@ -140,7 +140,7 @@ var (
 
 	// ErrUnsupportedSchema reports an accepted tool whose input schema
 	// cannot be offered to a model as written: not an object, or using a
-	// construct saige cannot represent (a union of several types, allOf, a
+	// construct the Humagen SDK cannot represent (a union of several types, allOf, a
 	// $ref that is not local, names no definition, or is recursive). The
 	// error names where in the schema and why.
 	ErrUnsupportedSchema = errors.New("mcptools: unsupported input schema")

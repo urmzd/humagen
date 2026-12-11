@@ -11,7 +11,7 @@ import { CardFrame } from "./TitleCard.tsx";
  * land, and are the mark as their shadows fade. No flare; black and white.
  * Once the cubes land, the mark lifts and the name comes into focus as it
  * approaches the mark's plane. The line appears once they settle.
- * The way out or in is at the foot from the first frame.
+ * The way out or in is under the line from the first frame.
  *
  * Every rule is inside the no-preference query: with less motion the card is
  * its last frame, the mark still.
@@ -49,7 +49,7 @@ export function IntroCard({
   children,
 }: {
   branding: Branding;
-  line: string;
+  line?: string;
   children: ReactNode;
 }) {
   return (

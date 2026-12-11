@@ -3,7 +3,7 @@ package signals
 import (
 	"slices"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/journal"
 )
@@ -45,7 +45,7 @@ func typedObservations(e event.Envelope, legacy map[uint64]event.Body) ([]event.
 			return nil, false
 		}
 		m, err := journal.DecodeMessage(b)
-		system, ok := m.(saigetypes.SystemMessage)
+		system, ok := m.(sdktypes.SystemMessage)
 		if err != nil || !ok {
 			return nil, false
 		}
@@ -54,13 +54,13 @@ func typedObservations(e event.Envelope, legacy map[uint64]event.Body) ([]event.
 		for _, p := range system.Parts {
 			var body event.Body
 			switch part := p.(type) {
-			case saigetypes.StatusPart:
+			case sdktypes.StatusPart:
 				body = statusObservation(part)
 				if body != nil && e.Seq != 0 && (sameStatus(legacy[e.Seq-1], part) || sameStatus(legacy[e.Seq+1], part)) {
 					typed = true
 					continue
 				}
-			case saigetypes.UsagePart:
+			case sdktypes.UsagePart:
 				// Child totals belong to the child. The journal writes one
 				// UsagePart for each individual model call.
 				if part.Child != "" || part.Calls > 1 {
@@ -80,11 +80,11 @@ func typedObservations(e event.Envelope, legacy map[uint64]event.Body) ([]event.
 		}
 		return out, typed
 	case event.MessageDelta:
-		if b.Kind != saigetypes.WireToolExecEnd {
+		if b.Kind != sdktypes.WireToolExecEnd {
 			return nil, false
 		}
 		d, parent, err := journal.DecodeDelta(b)
-		done, ok := d.(saigetypes.ToolExecEndDelta)
+		done, ok := d.(sdktypes.ToolExecEndDelta)
 		if err != nil || !ok {
 			return nil, false
 		}
@@ -103,30 +103,30 @@ func at(e event.Envelope, body event.Body) event.Envelope {
 	return e
 }
 
-func statusObservation(s saigetypes.StatusPart) event.Body {
+func statusObservation(s sdktypes.StatusPart) event.Body {
 	if s.Run != "" {
 		return nil
 	}
 	switch s.Phase {
-	case saigetypes.RunAccepted:
+	case sdktypes.RunAccepted:
 		return event.Accepted{Attempt: s.Attempt}
-	case saigetypes.RunStarted:
+	case sdktypes.RunStarted:
 		return event.Started{Attempt: s.Attempt}
-	case saigetypes.RunParked:
+	case sdktypes.RunParked:
 		return event.Parked{Attempt: s.Attempt}
-	case saigetypes.RunResumed:
+	case sdktypes.RunResumed:
 		return event.Resumed{Attempt: s.Attempt}
-	case saigetypes.RunCompleted:
+	case sdktypes.RunCompleted:
 		return event.Completed{Attempt: s.Attempt}
-	case saigetypes.RunStopped:
+	case sdktypes.RunStopped:
 		return event.Stopped{Attempt: s.Attempt}
-	case saigetypes.RunFailed:
+	case sdktypes.RunFailed:
 		return event.Failed{Attempt: s.Attempt, Terminal: s.Terminal}
 	}
 	return nil
 }
 
-func sameStatus(body event.Body, s saigetypes.StatusPart) bool {
+func sameStatus(body event.Body, s sdktypes.StatusPart) bool {
 	if body == nil {
 		return false
 	}
@@ -135,14 +135,14 @@ func sameStatus(body event.Body, s saigetypes.StatusPart) bool {
 		return false
 	}
 	for _, p := range m.Parts {
-		if old, ok := p.(saigetypes.StatusPart); ok && old.Run == "" {
+		if old, ok := p.(sdktypes.StatusPart); ok && old.Run == "" {
 			return old.Phase == s.Phase && old.Attempt == s.Attempt && old.Terminal == s.Terminal
 		}
 	}
 	return false
 }
 
-func usageObservation(p saigetypes.UsagePart) event.UsageCall {
+func usageObservation(p sdktypes.UsagePart) event.UsageCall {
 	c := event.UsageCall{AccountingID: p.AccountingID, Depth: p.Depth, PromptTokens: p.PromptTokens,
 		CompletionTokens: p.CompletionTokens, ResponseCacheHit: p.CacheHit}
 	if p.Cost != nil {

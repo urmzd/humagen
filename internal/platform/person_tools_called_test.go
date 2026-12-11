@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -210,7 +210,7 @@ const runsNamespace = "runs.v2"
 
 type noGroups struct{}
 
-func (noGroups) Expand(context.Context, string, string) ([]saigetypes.Tool, bool, error) {
+func (noGroups) Expand(context.Context, string, string) ([]sdktypes.Tool, bool, error) {
 	return nil, false, nil
 }
 

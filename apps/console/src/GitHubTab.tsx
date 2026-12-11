@@ -9,6 +9,7 @@ import { githubRef } from "./github-ref.ts";
 import { openTab, type PaneTab } from "./pane.ts";
 import type { PullReview } from "./review-pins.ts";
 import type { ConversationView } from "./route.ts";
+import { Empty } from "./ui.tsx";
 
 export const reviewView = (view: ConversationView, ref: string): ConversationView => ({
   ...openTab(view, { kind: "review", ref }),
@@ -237,7 +238,7 @@ function GitHubContent({ tab, review }: { tab: PaneTab; review?: PullReview }) {
                     : {run.conclusion || run.status}
                   </p>
                 ))}
-              {"workflows" in value && !value.workflows?.length && <p>{w.noCI}</p>}
+              {"workflows" in value && !value.workflows?.length && <Empty inline title={w.noCI} />}
               <h3 className="mt-4 font-medium">{w.findings}</h3>
               {["error", "warning", "info"].map((severity) => (
                 <div key={severity}>
@@ -258,7 +259,7 @@ function GitHubContent({ tab, review }: { tab: PaneTab; review?: PullReview }) {
                     ))}
                 </div>
               ))}
-              {!pins.length && <p>{w.noFindings}</p>}
+              {!pins.length && <Empty inline title={w.noFindings} />}
             </>
           )}
           {"labels" in value && (

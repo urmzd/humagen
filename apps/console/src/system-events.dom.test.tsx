@@ -145,7 +145,7 @@ test("an event with no switch is always on, and a read-only reader is told why",
   await screen.findByRole("heading", { level: 1, name: "A call is held" });
   assert.equal(screen.queryByRole("switch", { name: words.switchLabel }), null);
   assert.ok(screen.getByText(words.readOnly));
-  assert.ok((screen.getByRole("combobox", { name: words.handler }) as HTMLButtonElement).disabled);
+  assert.ok((screen.getByRole("combobox", { name: words.handler }) as HTMLSelectElement).disabled);
 });
 
 const run = (over: Partial<HousekeepingRun>): HousekeepingRun => ({

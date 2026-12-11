@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation/isolationtest"
@@ -21,14 +21,14 @@ import (
 // expansions records the context each tool group was expanded under.
 type expansions struct{ ctxs []context.Context }
 
-func (e *expansions) Expand(ctx context.Context, _, _ string) ([]saigetypes.Tool, bool, error) {
+func (e *expansions) Expand(ctx context.Context, _, _ string) ([]sdktypes.Tool, bool, error) {
 	e.ctxs = append(e.ctxs, ctx)
 	return nil, false, nil
 }
 
 type noTools struct{}
 
-func (noTools) Lookup(string) (saigetypes.Tool, error) { return nil, native.ErrNoSuchTool }
+func (noTools) Lookup(string) (sdktypes.Tool, error) { return nil, native.ErrNoSuchTool }
 
 // A run's tool groups are expanded under the run's claim on its instance,
 // though the context the turn was bound with was taken before the claim: a

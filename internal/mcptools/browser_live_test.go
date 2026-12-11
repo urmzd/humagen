@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/spec"
 	"github.com/urmzd/humagen/pkg/toolprovider"
@@ -432,7 +432,7 @@ func TestBrowserLiveKeepsItsPageWhenEveryClientLeaves(t *testing.T) {
 }
 
 // sharedTool is one accepted browser tool on a connection of its own.
-func sharedTool(t *testing.T, ctx context.Context, endpoint string, accepted []toolprovider.Tool, name string) (saigetypes.Tool, error) {
+func sharedTool(t *testing.T, ctx context.Context, endpoint string, accepted []toolprovider.Tool, name string) (sdktypes.Tool, error) {
 	t.Helper()
 	provider := toolprovider.Provider{Tenant: "browser-test", Name: "browser", Transport: toolprovider.TransportHTTP, Endpoint: endpoint}
 	session, err := mcptools.Connect(ctx, provider)
@@ -466,9 +466,9 @@ func browserFixtureURL(t *testing.T, listener string) string {
 	return u.String()
 }
 
-func browserPixels(t *testing.T, ctx context.Context, tool saigetypes.Tool) []byte {
+func browserPixels(t *testing.T, ctx context.Context, tool sdktypes.Tool) []byte {
 	t.Helper()
-	rich, ok := tool.(saigetypes.RichTool)
+	rich, ok := tool.(sdktypes.RichTool)
 	if !ok {
 		t.Fatal("browser screenshot tool does not preserve image content")
 	}
@@ -477,10 +477,10 @@ func browserPixels(t *testing.T, ctx context.Context, tool saigetypes.Tool) []by
 		t.Fatal(err)
 	}
 	for _, part := range result.Parts {
-		if part.Kind() != saigetypes.KindImage {
+		if part.Kind() != sdktypes.KindImage {
 			continue
 		}
-		source, ok := saigetypes.SourceOf(part)
+		source, ok := sdktypes.SourceOf(part)
 		if !ok {
 			t.Fatal("screenshot has no byte source")
 		}

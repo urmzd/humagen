@@ -327,9 +327,36 @@ export type FailureCause =
   | "output_limit"
   /** The surface the conversation is on refused the answer. */
   | "undeliverable"
+  /** The workspace's data guard held back what the run would have sent a model provider. */
+  | "data_guard"
+  /** A model provider answered with an error no other cause names. */
+  | "provider_error"
+  /** A model provider did not answer in time. */
+  | "provider_timeout"
+  /** The run's sandbox could not start, or failed under it. */
+  | "sandbox"
+  /** A repository the run works on could not be checked out. */
+  | "checkout"
+  /** A tool the agent called refused the call. */
+  | "refused_tool"
+  /** A connection the run needed has not been made. */
+  | "missing_connection"
   /** Every attempt failed, for a reason no other cause names. */
   | "max_attempts"
   | "unknown";
+
+/**
+ * One try of a turn that failed: the runtime runs a turn up to its budget of
+ * tries before the turn fails for good (`RUN_TRIES` in the adapter).
+ */
+export interface Try {
+  /** Its number, from 1. */
+  attempt: number;
+  /** When it failed, as an ISO time. */
+  at?: string;
+  /** The runtime's error, scrubbed of anything that reads as a key. */
+  error: string;
+}
 
 export interface Failure {
   kind: FailureKind;
@@ -530,6 +557,14 @@ export interface Turn {
   feedbackReason?: string;
   /** Set when status is "failed". */
   failure?: Failure;
+  /**
+   * The tries of this turn that failed, oldest first: while the runtime
+   * tries again, those before the one under way; once it fails, every one.
+   * A turn that worked after some failed carries them too.
+   */
+  tries?: Try[];
+  /** How many tries the runtime gives a turn, when the host knows it. */
+  triesAllowed?: number;
   /**
    * Connections the run needed and the person has not made: the platform
    * records each when a tool group could not be opened for want of the

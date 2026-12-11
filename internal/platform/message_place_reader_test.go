@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/session"
 	"github.com/urmzd/humagen/internal/platform"
@@ -52,7 +52,7 @@ func placeRoomOn(t *testing.T, st state.Store) (*platform.Platform, state.Store,
 		events := kept(p.Journal.Events(tenant, []string{run.ID}))
 		for _, e := range events {
 			if m, ok := e.Data.(event.Message); ok {
-				if phase, _ := m.Status(); phase == string(saigetypes.RunCompleted) {
+				if phase, _ := m.Status(); phase == string(sdktypes.RunCompleted) {
 					return true
 				}
 			}

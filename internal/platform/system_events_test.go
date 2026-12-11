@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/bus"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -146,7 +146,7 @@ func TestAJobRunsOnceWhileBothPathsAreOn(t *testing.T) {
 // titler counts its calls.
 func namedSession(t *testing.T, calls *atomic.Int32) (*platform.Platform, threads.Thread) {
 	t.Helper()
-	c := &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Sure.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Sure.")}}}
 	p := stage(t, c, platform.Config{Titler: func(string, string) platform.Titler {
 		return platform.TitlerFunc(func(context.Context, platform.TitleInput) (string, error) {
 			calls.Add(1)
@@ -224,7 +224,7 @@ func TestARedeliveredEventStartsNothingNew(t *testing.T) {
 // A session's first write publishes session.started.v1, and a write that
 // does not happen publishes nothing.
 func TestAStateWriteAndItsEventCommitTogether(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Sure.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Sure.")}}}
 	p := stage(t, c, platform.Config{})
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -276,7 +276,7 @@ func TestAnAlertIsTriagedFromItsEventOnTheBus(t *testing.T) {
 // moves past it, and admins are told once a day. Sent again once it can be
 // handled, it is no longer set aside.
 func TestAnEventPastItsTriesIsDeadAndCommitted(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Sure.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Sure.")}}}
 	p := stage(t, c, platform.Config{EventGroupOptions: []bus.HandleOption{bus.WithTries(2), bus.WithBackoff(time.Millisecond, 2*time.Millisecond)}})
 	dispatch(t, p, platform.EventSessionStarted, platform.DispatchBus)
 	// A session with no message yet: the naming group asks for its event
@@ -354,7 +354,7 @@ func TestTheApprovalGroupResumesAHeldCallAfterAPostgresRestart(t *testing.T) {
 		t.Cleanup(func() { _ = release() })
 		broker := b.Bus.(*bus.Postgres)
 		b.Bus = delayedApprovalBus{broker}
-		p, _, first := judgedOn(t, b, selfApproving, [][]saigetypes.Delta{say(allowed)})
+		p, _, first := judgedOn(t, b, selfApproving, [][]sdktypes.Delta{say(allowed)})
 		dispatch(t, p, platform.EventCallHeld, platform.DispatchBus)
 		if _, err := p.SetApprovalMode(admin, first.Thread, threads.ApprovalAuto); err != nil {
 			t.Fatal(err)
@@ -382,12 +382,12 @@ func TestTheApprovalGroupResumesAHeldCallAfterAPostgresRestart(t *testing.T) {
 	t.Cleanup(func() { _ = release() })
 	cfg := platform.Config{
 		Backends: b, Bus: b.Bus, OfflineHooks: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
-		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (saigetypes.Provider, error) {
+		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (sdktypes.Provider, error) {
 			answer := "Done."
 			if spec.Name == platform.BuiltinApprover {
 				answer = allowed
 			}
-			return &agenttest.FunctionModel{Fn: func(context.Context, []saigetypes.Message, []saigetypes.ToolDef, agenttest.Request) (agenttest.Response, error) {
+			return &agenttest.FunctionModel{Fn: func(context.Context, []sdktypes.Message, []sdktypes.ToolDef, agenttest.Request) (agenttest.Response, error) {
 				return agenttest.Response{Text: answer}, nil
 			}}, nil
 		})},

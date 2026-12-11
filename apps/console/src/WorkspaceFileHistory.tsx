@@ -2,6 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { Button } from "@humagen/renderweb/ui/button";
 import { Input } from "@humagen/renderweb/ui/input";
 import { useId, useState } from "react";
+import { Empty } from "./ui.tsx";
 import {
   type WorkspaceFileHistory as History,
   validWorkspacePath,
@@ -100,9 +101,7 @@ export function WorkspaceFileHistory({
         </p>
       )}
       <div aria-busy={busy}>
-        {history && history.versions.length === 0 && (
-          <p className="mt-2 text-aui-xs text-aui-muted">{words.noVersions}</p>
-        )}
+        {history && history.versions.length === 0 && <Empty inline title={words.noVersions} />}
         {history && history.versions.length > 0 && (
           <ul className="mt-2 divide-y divide-aui-border">
             {history.versions.map(({ version, at, revision }) => (

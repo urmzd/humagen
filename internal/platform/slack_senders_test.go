@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
@@ -60,11 +60,11 @@ func slackCommand(teamID, user, trigger string) string {
 // the run acts for that person.
 func TestASlackConnectorStartsRunsForMappedPeople(t *testing.T) {
 	f := &fakes{}
-	var says [][]saigetypes.Delta
+	var says [][]sdktypes.Delta
 	for range 6 {
 		says = append(says, say("Docs here."))
 	}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"docs": says}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"docs": says}}, f.config())
 	in := slackClient("docs-app", "A0DOCS", team, "docs")
 	in.Slack.Commands = []clients.Command{{Name: "run-tests", Description: "Run the test suite"}}
 	create(t, p, tenant, in)
@@ -110,7 +110,7 @@ func TestASlackConnectorStartsRunsForMappedPeople(t *testing.T) {
 // command is answered to its sender alone.
 func TestASlackConnectorStartsNothingForAnyoneElse(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"docs": {say("Docs here."), say("Never.")}}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"docs": {say("Docs here."), say("Never.")}}}, f.config())
 	in := slackClient("docs-app", "A0DOCS", team, "docs")
 	in.Slack.Commands = []clients.Command{{Name: "run-tests", Description: "Run the test suite"}}
 	create(t, p, tenant, in)
@@ -190,7 +190,7 @@ func TestASlackConnectorStartsNothingForAnyoneElse(t *testing.T) {
 // start no runs; one whose team another client maps people for is not.
 func TestSlackClientsWithoutPeopleAreListed(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"docs": nil}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"docs": nil}}, f.config())
 	create(t, p, tenant, mapsNobody(slackClient("alone", "A0ALONE", "T02ALONE", "docs")))
 	create(t, p, tenant, mapsNobody(slackClient("helped", "A0HELPED", team, "docs")))
 	create(t, p, tenant, slackClient("people", "A0PEOPLE", team, "docs"))
@@ -217,7 +217,7 @@ func TestAConnectionWithoutAClientStartsNothingOnSlack(t *testing.T) {
 		t.Fatal(err)
 	}
 	heard := &logs{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Never.")}}}, platform.Config{
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Never.")}}}, platform.Config{
 		Policy: slackPeoplePolicy, Log: slog.New(slog.NewTextHandler(heard, nil)),
 		Connections: func(wire.AgentStore) ([]platform.Connection, error) {
 			return []platform.Connection{{Tenant: tenant, Peer: peer}}, nil

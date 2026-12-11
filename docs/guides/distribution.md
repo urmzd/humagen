@@ -35,7 +35,7 @@ a copy of it.
 6. Check the spec: `./workspace config check -f humagen.yaml`.
 7. Start it: `./workspace start -f humagen.yaml`.
 
-The program has the same commands as `humagen`
+The program has the same commands as `humagenctl`
 ([commands](../reference/cli.md)): `start`, `serve`, `worker`, `config`,
 `deploy` and the rest.
 

@@ -29,6 +29,7 @@ import (
 var (
 	ErrInvalid = errors.New("callpolicy: invalid")
 	ErrLimit   = errors.New("callpolicy: limit")
+	ErrChanged = errors.New("call policy changed; reload it before saving")
 )
 
 // Callers is which agents may call an agent.
@@ -463,11 +464,20 @@ func (s *Store) Put(tenant string, p Policy, known func(string) bool, by string,
 // writer moved it, so a name another writer keeps between the read and the
 // write is never lost.
 func (s *Store) PutKeeping(tenant string, p Policy, known func(string) bool, keep func(stored Policy) (allow, trusted []string), by string, at time.Time) (Policy, error) {
+	return s.PutKeepingAt(tenant, p, nil, known, keep, by, at)
+}
+
+// PutKeepingAt also checks the policy whose saved approvers the edit reuses.
+// The check runs inside every conditional write attempt.
+func (s *Store) PutKeepingAt(tenant string, p Policy, expected *Policy, known func(string) bool, keep func(stored Policy) (allow, trusted []string), by string, at time.Time) (Policy, error) {
 	p = p.Normalize()
 	if err := p.ValidateShape(known); err != nil {
 		return Policy{}, err
 	}
 	return s.save(tenant, p, by, at, func(p *Policy, stored Policy, _ bool) error {
+		if expected != nil && (expected.Version != stored.Version || !slices.Equal(expected.Approvers, stored.Approvers)) {
+			return ErrChanged
+		}
 		if err := p.withinLimits(stored); err != nil {
 			return err
 		}

@@ -8,6 +8,7 @@ import {
   ago,
   button,
   card,
+  Empty,
   field,
   LoadMore,
   Menu,
@@ -44,12 +45,15 @@ function AddToSuite({
 
   if (suites.length === 0)
     return (
-      <div className="flex flex-col gap-2">
-        <p className="text-aui-sm text-aui-muted">{words.noSuite}</p>
-        <button type="button" className={`${button} self-start`} onClick={onClose}>
-          {words.cancel}
-        </button>
-      </div>
+      <Empty
+        inline
+        title={words.noSuite}
+        action={
+          <button type="button" className={button} onClick={onClose}>
+            {words.cancel}
+          </button>
+        }
+      />
     );
 
   const add = () => {

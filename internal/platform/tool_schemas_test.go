@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/google"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -25,7 +25,7 @@ import (
 // runToolDefs is the definition of every tool a run can be offered, built
 // the way a turn builds its tools: from the registry, by name. A connector
 // action is not built here, since no client is seated.
-func runToolDefs(t *testing.T, p *Platform) []saigetypes.ToolDef {
+func runToolDefs(t *testing.T, p *Platform) []sdktypes.ToolDef {
 	t.Helper()
 	req := runtime.Request{Tenant: "acme", RunID: "r1", Definition: native.Revision{Spec: native.Spec{Name: "lead"}}}
 	tools, err := p.registryTools()(req, func(event.Action) error { return nil })
@@ -36,7 +36,7 @@ func runToolDefs(t *testing.T, p *Platform) []saigetypes.ToolDef {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []saigetypes.ToolDef
+	var out []sdktypes.ToolDef
 	for _, tl := range all {
 		if !tl.Exposure.Runs() || tl.Upstream {
 			continue
@@ -68,7 +68,7 @@ var stringsThatHoldJSON = map[string]string{
 }
 
 // A tool that asks for JSON declares an array or an object, not a string.
-// saige checks a call's arguments against the schema before the tool runs,
+// The Humagen SDK checks a call's arguments against the schema before the tool runs,
 // so a string property refuses the array or object its words ask for.
 // The test reads words only: it catches a property, or a tool, whose
 // description mentions JSON. A string property that takes structured text
@@ -79,7 +79,7 @@ func TestNoToolAsksForJSONInAStringProperty(t *testing.T) {
 	for _, def := range runToolDefs(t, p) {
 		typed := false
 		for name, prop := range def.Parameters.Properties {
-			if prop.Type != saigetypes.SchemaString {
+			if prop.Type != sdktypes.SchemaString {
 				typed = true
 				continue
 			}
@@ -105,8 +105,8 @@ func TestNoToolAsksForJSONInAStringProperty(t *testing.T) {
 	}
 	for key := range stringsThatHoldJSON {
 		tool, prop, _ := strings.Cut(key, ".")
-		if !slices.ContainsFunc(runToolDefs(t, p), func(d saigetypes.ToolDef) bool {
-			return d.Name == tool && d.Parameters.Properties[prop].Type == saigetypes.SchemaString
+		if !slices.ContainsFunc(runToolDefs(t, p), func(d sdktypes.ToolDef) bool {
+			return d.Name == tool && d.Parameters.Properties[prop].Type == sdktypes.SchemaString
 		}) {
 			t.Errorf("%s is allowed to hold JSON as a string, and is no string property of a run tool", key)
 		}
@@ -123,7 +123,7 @@ var asksForANumber = regexp.MustCompile(`(?i)\bhow many\b|\boffset\b|\b\d+ to \d
 var stringsThatHoldNumbers = map[string]string{}
 
 // A tool that asks for a number declares an integer or a number, not a
-// string. saige checks a call's arguments against the schema before the
+// string. The Humagen SDK checks a call's arguments against the schema before the
 // tool runs, so a string property refuses the number a model sends:
 // runs_summary refused {"hours": 24} with "property "hours" must be string,
 // got number".
@@ -133,7 +133,7 @@ func TestNoToolAsksForANumberInAStringProperty(t *testing.T) {
 	for _, def := range defs {
 		for name, prop := range def.Parameters.Properties {
 			key := def.Name + "." + name
-			if prop.Type == saigetypes.SchemaString && asksForANumber.MatchString(prop.Description) && stringsThatHoldNumbers[key] == "" {
+			if prop.Type == sdktypes.SchemaString && asksForANumber.MatchString(prop.Description) && stringsThatHoldNumbers[key] == "" {
 				found = append(found, key+": "+prop.Description)
 			}
 		}
@@ -155,7 +155,7 @@ func TestNoToolAsksForANumberInAStringProperty(t *testing.T) {
 		{ToolGoalStart, "turns", float64(5)},
 	} {
 		def := toolDef(t, defs, c.tool)
-		if err := saigetypes.ValidateToolArgs(def.Parameters, map[string]any{c.prop: c.value}); err != nil && strings.Contains(err.Error(), c.prop) {
+		if err := sdktypes.ValidateToolArgs(def.Parameters, map[string]any{c.prop: c.value}); err != nil && strings.Contains(err.Error(), c.prop) {
 			t.Errorf("%s refuses the number it asks for: %v", c.tool, err)
 		}
 	}
@@ -181,7 +181,7 @@ func TestNumArgReadsANumberAndItsText(t *testing.T) {
 }
 
 // toolDef is one run tool's definition.
-func toolDef(t *testing.T, defs []saigetypes.ToolDef, name string) saigetypes.ToolDef {
+func toolDef(t *testing.T, defs []sdktypes.ToolDef, name string) sdktypes.ToolDef {
 	t.Helper()
 	for _, d := range defs {
 		if d.Name == name {
@@ -189,7 +189,7 @@ func toolDef(t *testing.T, defs []saigetypes.ToolDef, name string) saigetypes.To
 		}
 	}
 	t.Fatalf("no run tool %q", name)
-	return saigetypes.ToolDef{}
+	return sdktypes.ToolDef{}
 }
 
 // jsonTools are the tools that take an array or an object, with a value a
@@ -198,18 +198,18 @@ var jsonTools = []struct {
 	tool, prop, typ string
 	value           any
 }{
-	{ToolPublish, "edits", saigetypes.SchemaArray, []any{map[string]any{"old": "Costs fell", "new": "Costs held"}}},
-	{ToolRecordEval, "checks", saigetypes.SchemaArray, []any{map[string]any{"kind": "contains", "value": "evidence"}}},
-	{ToolWriteEval, "suite", saigetypes.SchemaObject, map[string]any{
+	{ToolPublish, "edits", sdktypes.SchemaArray, []any{map[string]any{"old": "Costs fell", "new": "Costs held"}}},
+	{ToolRecordEval, "checks", sdktypes.SchemaArray, []any{map[string]any{"kind": "contains", "value": "evidence"}}},
+	{ToolWriteEval, "suite", sdktypes.SchemaObject, map[string]any{
 		"name": "evidence", "target": "agent", "subject": "writer",
 		"cases": []any{map[string]any{"id": "1", "input": "question", "checks": []any{map[string]any{"kind": "contains", "value": "evidence"}}}},
 	}},
-	{ToolWorkspacePrompt, "config", saigetypes.SchemaObject, map[string]any{"workspace": "Be brief.", "slack_word_budget": float64(300)}},
-	{ToolPreviewWorkspacePrompt, "config", saigetypes.SchemaObject, map[string]any{"workspace": "Be brief.", "slack_word_budget": float64(300)}},
+	{ToolWorkspacePrompt, "config", sdktypes.SchemaObject, map[string]any{"workspace": "Be brief.", "slack_word_budget": float64(300)}},
+	{ToolPreviewWorkspacePrompt, "config", sdktypes.SchemaObject, map[string]any{"workspace": "Be brief.", "slack_word_budget": float64(300)}},
 }
 
 // Each tool that takes JSON declares the array or object it takes, so the
-// value a model sends passes saige's check of a call's arguments, and no
+// value a model sends passes the Humagen SDK's check of a call's arguments, and no
 // nested array is without items or nested object without properties.
 func TestToolsThatTakeJSONDeclareIt(t *testing.T) {
 	defs := runToolDefs(t, registryPlatform(t))
@@ -219,7 +219,7 @@ func TestToolsThatTakeJSONDeclareIt(t *testing.T) {
 		if prop.Type != c.typ {
 			t.Errorf("%s.%s is declared %q, want %q", c.tool, c.prop, prop.Type, c.typ)
 		}
-		if err := saigetypes.ValidateToolArgs(def.Parameters, map[string]any{c.prop: c.value}); err != nil && strings.Contains(err.Error(), c.prop) {
+		if err := sdktypes.ValidateToolArgs(def.Parameters, map[string]any{c.prop: c.value}); err != nil && strings.Contains(err.Error(), c.prop) {
 			t.Errorf("%s refuses the %s it asks for: %v", c.tool, c.typ, err)
 		}
 		// What Anthropic and OpenAI are sent: PropertyDef.JSONSchema.
@@ -236,14 +236,14 @@ func TestToolsThatTakeJSONDeclareIt(t *testing.T) {
 // properties and requires only ones it names.
 func describedJSONSchema(node map[string]any, path string, problems *[]string) {
 	switch node["type"] {
-	case saigetypes.SchemaArray:
+	case sdktypes.SchemaArray:
 		items, ok := node["items"].(map[string]any)
 		if !ok {
 			*problems = append(*problems, path+" is an array with no items")
 			return
 		}
 		describedJSONSchema(items, path+"[]", problems)
-	case saigetypes.SchemaObject:
+	case sdktypes.SchemaObject:
 		props, _ := node["properties"].(map[string]any)
 		if len(props) == 0 {
 			*problems = append(*problems, path+" is an object with no properties")
@@ -259,7 +259,7 @@ func describedJSONSchema(node map[string]any, path string, problems *[]string) {
 				describedJSONSchema(m, path+"."+name, problems)
 			}
 		}
-	case saigetypes.SchemaString, saigetypes.SchemaInteger, saigetypes.SchemaNumber, saigetypes.SchemaBoolean:
+	case sdktypes.SchemaString, sdktypes.SchemaInteger, sdktypes.SchemaNumber, sdktypes.SchemaBoolean:
 	default:
 		*problems = append(*problems, path+" has type "+strings.TrimSpace(strings.Join([]string{"", toText(node["type"])}, " ")))
 	}
@@ -270,10 +270,10 @@ func toText(v any) string {
 	return string(b)
 }
 
-// googleDeclarations sends defs to Google through saige's adapter, the one
+// googleDeclarations sends defs to Google through the Humagen SDK's adapter, the one
 // the google kind builds, and returns the function declarations of the
 // request it wrote, by name.
-func googleDeclarations(t *testing.T, defs []saigetypes.ToolDef) map[string]map[string]any {
+func googleDeclarations(t *testing.T, defs []sdktypes.ToolDef) map[string]map[string]any {
 	t.Helper()
 	seen := make(chan map[string]any, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -289,7 +289,7 @@ func googleDeclarations(t *testing.T, defs []saigetypes.ToolDef) map[string]map[
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := p.Stream(t.Context(), saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{saigetypes.UserMsg(saigetypes.TextPart{Text: "hi"})}), Tools: defs})
+	out, err := p.Stream(t.Context(), sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.TextPart{Text: "hi"})}), Tools: defs})
 	if err == nil {
 		for range out {
 		}
@@ -377,7 +377,7 @@ func TestEveryRunToolConvertsForGoogle(t *testing.T) {
 	for _, problem := range problems {
 		t.Error(problem)
 	}
-	want := map[string]string{saigetypes.SchemaArray: "ARRAY", saigetypes.SchemaObject: "OBJECT"}
+	want := map[string]string{sdktypes.SchemaArray: "ARRAY", sdktypes.SchemaObject: "OBJECT"}
 	for _, c := range jsonTools {
 		params, _ := decls[c.tool]["parameters"].(map[string]any)
 		props, _ := params["properties"].(map[string]any)

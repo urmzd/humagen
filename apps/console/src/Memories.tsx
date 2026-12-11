@@ -9,7 +9,7 @@ import type {
   SessionMemoryTree,
 } from "../../../packages/client/src/generated/types.ts";
 import { href } from "./route.ts";
-import { AgentMark, ago, SkeletonRows } from "./ui.tsx";
+import { AgentMark, ago, Empty, SkeletonRows } from "./ui.tsx";
 import { type ConversationMemory, workspaceFiles } from "./workspace-files.ts";
 
 const words = defaultCopy.workspace.memories;
@@ -102,7 +102,7 @@ function RunDetail({ run, onBack }: { run: RunMemory; onBack: () => void }) {
         <span className="text-aui-xs font-normal text-aui-muted">{ago(run.created_at)}</span>
       </h3>
       {run.trees.length === 0 ? (
-        <p className="text-aui-xs text-aui-muted">{words.none}</p>
+        <Empty inline title={words.none} />
       ) : (
         <ul className="flex min-w-0 flex-col gap-2">
           {run.trees.map((t) => (
@@ -191,7 +191,7 @@ export function Memories({
       <section aria-label={words.conversation} className="flex flex-col gap-2">
         <h3 className="text-aui-xs font-medium text-aui-muted">{words.conversation}</h3>
         {value.conversation.length === 0 ? (
-          <p className="text-aui-xs text-aui-muted">{words.none}</p>
+          <Empty inline title={words.none} />
         ) : (
           <ul className="flex min-w-0 flex-col gap-2">
             {value.conversation.map((t) => (
@@ -206,7 +206,7 @@ export function Memories({
       <section aria-label={words.session} className="flex flex-col gap-2">
         <h3 className="text-aui-xs font-medium text-aui-muted">{words.session}</h3>
         {value.session.length === 0 ? (
-          <p className="text-aui-xs text-aui-muted">{words.noRuns}</p>
+          <Empty inline title={words.noRuns} />
         ) : (
           <ul className="flex min-w-0 flex-col gap-2">
             {value.session.map((t) => (
@@ -228,7 +228,7 @@ export function Memories({
       <section aria-label={words.runs} className="flex min-w-0 flex-col gap-1">
         <h3 className="text-aui-xs font-medium text-aui-muted">{words.runs}</h3>
         {value.runs.length === 0 ? (
-          <p className="text-aui-xs text-aui-muted">{words.noRuns}</p>
+          <Empty inline title={words.noRuns} />
         ) : (
           <ul className="flex min-w-0 flex-col">
             {value.runs.map((r) => (

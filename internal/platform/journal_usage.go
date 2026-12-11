@@ -3,7 +3,7 @@ package platform
 import (
 	"context"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/journal"
 )
@@ -15,20 +15,20 @@ func (p *Platform) observeJournalRecord(ctx context.Context, e event.Envelope) {
 		return
 	}
 	body, ok := e.Data.(event.Message)
-	if !ok || len(body.Parent) != 0 || body.Role != string(saigetypes.RoleSystem) || body.Visibility != string(saigetypes.VisibilityInternal) {
+	if !ok || len(body.Parent) != 0 || body.Role != string(sdktypes.RoleSystem) || body.Visibility != string(sdktypes.VisibilityInternal) {
 		return
 	}
 	decoded, err := journal.DecodeMessage(body)
 	if err != nil {
 		return
 	}
-	message, ok := decoded.(saigetypes.SystemMessage)
+	message, ok := decoded.(sdktypes.SystemMessage)
 	if !ok {
 		return
 	}
 	for _, part := range message.Parts {
 		switch record := part.(type) {
-		case saigetypes.UsagePart:
+		case sdktypes.UsagePart:
 			// Typed and legacy twins have different sequences, so only the
 			// runtime's accounting ID can deduplicate them.
 			if record.AccountingID != "" {
@@ -37,13 +37,13 @@ func (p *Platform) observeJournalRecord(ctx context.Context, e event.Envelope) {
 				fold.Type, fold.Data = report.Type(), report
 				p.observeUsage(ctx, fold)
 			}
-		case saigetypes.StatusPart:
+		case sdktypes.StatusPart:
 			p.observeJournalStatus(ctx, e, record)
 		}
 	}
 }
 
-func usageReport(u saigetypes.UsagePart) event.Body {
+func usageReport(u sdktypes.UsagePart) event.Body {
 	var cost *event.Cost
 	if u.Cost != nil {
 		cost = &event.Cost{Micros: u.Cost.Micros, Currency: u.Cost.Currency, AsOf: u.Cost.AsOf}
@@ -57,7 +57,7 @@ func usageReport(u saigetypes.UsagePart) event.Body {
 	}
 	if u.Child == "" {
 		return event.UsageCall{
-			AccountingID: u.AccountingID, SaigeAccountingID: u.CallID, Agent: u.Agent, Depth: u.Depth, Model: u.Model,
+			AccountingID: u.AccountingID, CallID: u.CallID, Agent: u.Agent, Depth: u.Depth, Model: u.Model,
 			Requests: u.Requests, PromptTokens: u.PromptTokens, CachedPromptTokens: u.CachedPromptTokens,
 			CacheWriteTokens: u.CacheWriteTokens, CompletionTokens: u.CompletionTokens, ServerToolUses: serverTools,
 			ResponseCacheHit: u.CacheHit, Cost: cost, ContextWindow: u.ContextWindow,

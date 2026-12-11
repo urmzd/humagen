@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 )
 
@@ -27,7 +27,7 @@ type RouterStub struct {
 
 // Func is the stub as a deployment's provider.
 func (s *RouterStub) Func() native.ProviderFunc {
-	return func(spec native.Spec) (saigetypes.Provider, error) {
+	return func(spec native.Spec) (sdktypes.Provider, error) {
 		s.mu.Lock()
 		s.specs = append(s.specs, spec)
 		s.mu.Unlock()
@@ -49,12 +49,12 @@ func (s *RouterStub) Specs() []native.Spec {
 	return append([]native.Spec(nil), s.specs...)
 }
 
-func (s *RouterStub) Stream(_ context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (s *RouterStub) Stream(_ context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	s.mu.Lock()
 	s.calls++
 	s.mu.Unlock()
 	messages := req.Messages.All()
-	system, user := saigetypes.TextOf(messages[0]), saigetypes.TextOf(messages[1])
+	system, user := sdktypes.TextOf(messages[0]), sdktypes.TextOf(messages[1])
 	var answer any
 	if strings.Contains(system, "while an agent was still working") {
 		answer = map[string]string{"outcome": s.Outcome, "reason": "The person changed the request."}
@@ -65,9 +65,9 @@ func (s *RouterStub) Stream(_ context.Context, req saigetypes.Request) (<-chan s
 		answer = map[string]any{"join": s.Joins != nil && s.Joins(agent, message), "reason": "It fits what " + agent + " is for."}
 	}
 	b, _ := json.Marshal(answer)
-	ch := make(chan saigetypes.Delta, 2)
-	ch <- saigetypes.PartDelta{Text: string(b)}
-	ch <- saigetypes.UsageDelta{PromptTokens: 50, CompletionTokens: 10}
+	ch := make(chan sdktypes.Delta, 2)
+	ch <- sdktypes.PartDelta{Text: string(b)}
+	ch <- sdktypes.UsageDelta{PromptTokens: 50, CompletionTokens: 10}
 	close(ch)
 	return ch, nil
 }

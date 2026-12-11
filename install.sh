@@ -1,6 +1,7 @@
 #!/bin/sh
-# Install Humagen: one binary that carries the API, the agents and the web
-# console.
+# Install the Humagen server, humagenctl: one binary that carries the API,
+# the agents and the web console. The humagen command is the separate CLI
+# (https://github.com/urmzd/humagen-cli), which this script does not install.
 #
 #   curl -fsSL https://raw.githubusercontent.com/urmzd/humagen/main/install.sh | sh
 #
@@ -73,11 +74,11 @@ install -m 0755 "$binary" "$bindir/humagenctl" 2>/dev/null || {
 	cp "$binary" "$bindir/humagenctl"
 	chmod 0755 "$bindir/humagenctl"
 }
-say "installed $("$bindir/humagenctl" version 2>/dev/null || echo humagen) to $bindir/humagenctl"
+say "installed $("$bindir/humagenctl" version 2>/dev/null || echo humagenctl) to $bindir/humagenctl"
 # Earlier releases installed the server as humagen. That name now belongs to
-# the workspace client, so leave the file alone and warn only when it is the
-# server: a server binary holds its own package path, and the client may not
-# import this module.
+# the CLI, so leave the file alone and warn only when it is the server: a
+# server binary holds the package path of its command tree, which the CLI
+# never imports (it builds on pkg/client alone).
 if [ -f "$bindir/humagen" ] && LC_ALL=C grep -q 'github.com/urmzd/humagen/internal/app' "$bindir/humagen" 2>/dev/null; then
 	say "$bindir/humagen is the server from an earlier release. Remove it and run humagenctl instead"
 fi

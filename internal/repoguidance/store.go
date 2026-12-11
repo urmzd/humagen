@@ -16,7 +16,7 @@ import (
 	"github.com/urmzd/humagen/pkg/blob"
 )
 
-// Allow JSON encoding overhead beyond Saige's raw discovery budget, including
+// Allow JSON encoding overhead beyond the Humagen SDK's raw discovery budget, including
 // base64 for supporting files. Reject any snapshot larger than this.
 const maxSnapshotBytes = 32 << 20
 
@@ -26,7 +26,7 @@ const digestPrefix = "sha256:"
 var ErrIntegrity = errors.New("repository guidance: snapshot integrity check failed")
 
 // Pin identifies a manifest and the exact bytes stored for it. Digest is
-// Saige's digest of discovery and its options. SHA256 also covers the origin
+// the Humagen SDK's digest of discovery and its options. SHA256 also covers the origin
 // and the attached skill files. The tenant is supplied at lookup.
 type Pin struct {
 	Repository string `json:"repository"`
@@ -38,7 +38,7 @@ type Pin struct {
 type snapshot struct {
 	Manifest projectcontext.Manifest `json:"manifest"`
 	// Each entry holds the file bytes for the skill at the same position in
-	// Manifest.Skills. Saige omits file bytes from the manifest's own JSON.
+	// Manifest.Skills. The Humagen SDK omits file bytes from the manifest's own JSON.
 	Resources []map[string][]byte `json:"resources,omitempty"`
 }
 

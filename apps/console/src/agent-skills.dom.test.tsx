@@ -64,6 +64,7 @@ function open({
   workspace,
   personal = [],
   revisions = {},
+  callAgents,
   routes = {},
   onChanged = () => {},
 }: {
@@ -79,6 +80,8 @@ function open({
   personal?: object[];
   /** Each skill's revisions, by id. */
   revisions?: Record<string, object[]>;
+  /** The effective action rule for calling agents; unset, the policy is not read. */
+  callAgents?: "allow" | "ask" | "never";
   /** Routes answered otherwise than here. */
   routes?: Parameters<typeof stubFetch>[0];
   /** The agent was saved: the page reads it again. */
@@ -127,6 +130,16 @@ function open({
         () => ({ revisions: revisions[row.id] ?? [row] }),
       ]),
     ),
+    ...(callAgents && {
+      "GET /api/agents/reviewer/action-policy": () => ({
+        scope: { kind: "agent", name: "reviewer" },
+        rules: {},
+        effective: { call_agents: { level: callAgents, locked: true, sources: [] } },
+        version: 0,
+        updated_by: "",
+        updated_at: "",
+      }),
+    }),
     "PUT /api/agents/reviewer": (body) => {
       saved.push(body as (typeof saved)[number]);
       return { ...revision, rev: 4 + saved.length, spec: saved.at(-1)?.spec };
@@ -373,6 +386,26 @@ test("only skills with a published revision are offered, at that revision", asyn
   assert.ok(within(await rowOf("go-style")).getByText(defaultCopy.agentSkillDefaults.version(1)));
 });
 
+test("an action policy that forbids calling agents turns When needed off and says why", async () => {
+  open({ callAgents: "never", extra: { skills: { loadable: ["deploy-check"] } } });
+  await rowOf("deploy-check");
+  assert.ok(await screen.findByText(copy.offByPolicy));
+});
+
+test("an Always skill whose tool limit leaves out use_skill turns When needed off", async () => {
+  const limited = { ...skill("go-style", { kind: "workspace" }), tools: ["file_read"] };
+  open({
+    workspace: [limited, skill("secure-review", { kind: "workspace" })],
+    always: [{ id: limited.id, version: 1 }],
+    extra: { skills: { loadable: ["deploy-check"] } },
+  });
+  await rowOf("deploy-check");
+  assert.ok(await screen.findByText(copy.offByAlways("go-style")));
+  // Its own row may still become When needed: that takes the limit away.
+  const go = await rowOf("go-style");
+  assert.equal(mode(go, copy.needed).title, "");
+});
+
 test("a refused Always save puts the agent back, keeps the Always skills it had, and keeps what was picked", async () => {
   let reads = 0;
   const refusals: unknown[] = [];
@@ -442,7 +475,7 @@ test("a refused Always save puts the agent back, keeps the Always skills it had,
   });
 });
 
-test("a refused change to the Always skills alone is read again, so the next try sends the current version", async () => {
+test("a retry preserves another editor’s new Always skill and uses the current version", async () => {
   const versions: number[] = [];
   let reads = 0;
   open({
@@ -452,11 +485,16 @@ test("a refused change to the Always skills alone is read again, so the next try
         agent: "reviewer",
         agent_revision: 4,
         version: ++reads,
-        skills: [{ id: "skill-go-style", version: 1 }],
+        skills: [
+          { id: "skill-go-style", version: 1 },
+          ...(reads > 1 ? [{ id: "skill-deploy-check", version: 2 }] : []),
+        ],
       }),
       "PUT /api/agents/reviewer/skills": (body) => {
         const b = body as { version: number; skills: unknown[] };
         versions.push(b.version);
+        if (versions.length === 2)
+          assert.deepEqual(b.skills, [{ id: "skill-deploy-check", version: 2 }]);
         return versions.length === 1
           ? new Response(JSON.stringify({ error: "Version changed" }), { status: 409 })
           : { agent: "reviewer", agent_revision: 4, version: b.version + 1, skills: b.skills };

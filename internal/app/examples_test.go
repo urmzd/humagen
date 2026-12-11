@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/fallback"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/attachment"
 	"github.com/urmzd/humagen-sdk/orchestration/attachment/resolve"
 	"github.com/urmzd/humagen-sdk/orchestration/blob"
@@ -153,15 +153,15 @@ func TestExampleAgentsGrantOnlyToolsThatExist(t *testing.T) {
 
 // exampleChains builds every example agent's model the way a turn does: each
 // model of its chain through the file's own provider construction
-// (fileExtensions), with a fake key and no network, joined as saige's native
+// (fileExtensions), with a fake key and no network, joined as the Humagen SDK's native
 // runtime joins them (its modelChain): one model alone, or a fallback chain,
 // which accepts only the media every member accepts.
-func exampleChains(t *testing.T) map[string]saigetypes.Provider {
+func exampleChains(t *testing.T) map[string]sdktypes.Provider {
 	t.Helper()
 	for _, env := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "GROQ_API_KEY"} {
 		t.Setenv(env, "fake-not-a-key")
 	}
-	out := map[string]saigetypes.Provider{}
+	out := map[string]sdktypes.Provider{}
 	for _, path := range exampleProfiles(t) {
 		cfg, err := spec.Load(path)
 		if err != nil {
@@ -177,7 +177,7 @@ func exampleChains(t *testing.T) map[string]saigetypes.Provider {
 					continue
 				}
 				refs := append([]wire.ModelRef{{Provider: a.Spec.Provider, Model: a.Spec.Model}}, a.Spec.Fallbacks...)
-				var members []saigetypes.Provider
+				var members []sdktypes.Provider
 				for _, ref := range refs {
 					build, ok := ext.Providers[ref.Provider]
 					if !ok {
@@ -202,9 +202,9 @@ func exampleChains(t *testing.T) map[string]saigetypes.Provider {
 	return out
 }
 
-func nativeMedia(t *testing.T, p saigetypes.Provider) saigetypes.ContentSupport {
+func nativeMedia(t *testing.T, p sdktypes.Provider) sdktypes.ContentSupport {
 	t.Helper()
-	caps, ok := saigetypes.ProviderCapabilities(p)
+	caps, ok := sdktypes.ProviderCapabilities(p)
 	if !ok {
 		t.Fatal("the model reports no capabilities, so a turn treats it as text only")
 	}
@@ -213,18 +213,18 @@ func nativeMedia(t *testing.T, p saigetypes.Provider) saigetypes.ContentSupport 
 
 // What each example's guide says its agent reads of an attachment: the
 // media types its model chain must take natively, and those it must not.
-var exampleMediaClaims = map[string]struct{ takes, refuses []saigetypes.MediaType }{
+var exampleMediaClaims = map[string]struct{ takes, refuses []sdktypes.MediaType }{
 	// docs/guides/media-evidence.md: PDF pages, images, MP3, WAV and MP4 on
 	// Gemini; M4A not as audio.
 	"media-evidence/humagen.yaml#analyst": {
-		takes:   []saigetypes.MediaType{"application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "audio/mpeg", "audio/wav", "video/mp4"},
-		refuses: []saigetypes.MediaType{"audio/mp4"},
+		takes:   []sdktypes.MediaType{"application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "audio/mpeg", "audio/wav", "video/mp4"},
+		refuses: []sdktypes.MediaType{"audio/mp4"},
 	},
 	// docs/guides/records-research.md: a scan, photo or PDF record is attached.
-	"records-research/humagen.yaml#records": {takes: []saigetypes.MediaType{"application/pdf", "image/png", "image/jpeg"}},
+	"records-research/humagen.yaml#records": {takes: []sdktypes.MediaType{"application/pdf", "image/png", "image/jpeg"}},
 	// The browser and desktop guides: the model reads returned screenshots.
-	"browser/humagen.yaml#browser": {takes: []saigetypes.MediaType{"image/png"}},
-	"desktop/humagen.yaml#desktop": {takes: []saigetypes.MediaType{"image/png"}},
+	"browser/humagen.yaml#browser": {takes: []sdktypes.MediaType{"image/png"}},
+	"desktop/humagen.yaml#desktop": {takes: []sdktypes.MediaType{"image/png"}},
 }
 
 func TestExampleAgentsReadTheMediaTheirGuidesSay(t *testing.T) {
@@ -295,7 +295,7 @@ func TestMediaEvidenceAgentHearsAudio(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mixed, err := fallback.New(fallback.Config{Providers: []saigetypes.Provider{chain, anthropic}})
+	mixed, err := fallback.New(fallback.Config{Providers: []sdktypes.Provider{chain, anthropic}})
 	if err != nil {
 		t.Fatal(err)
 	}

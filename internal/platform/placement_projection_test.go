@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -45,6 +45,7 @@ func TestMovedHistoryDoesNotRevealPrivatePlacementMetadata(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw.Outcome = &runs.Outcome{Kind: "recommendation", Summary: "Review " + personal.Name, Decisions: []string{"Use private-source"}, NextAction: "Ask " + personal.Name}
+		raw.Report = &runs.Report{Summary: "Failure in " + personal.Name, Note: "See private-source", Details: personal.Name + " private-source"}
 		raw.Citations = []runs.Citation{{ID: "[1]", Title: "private-source", Snippet: "Private evidence"}}
 		if _, err := p.Threads.Share(tenant, th.ID, th.Version, "Field", "general", "", nil, "", nil, nil, "ada", time.Now()); err != nil {
 			t.Fatal(err)
@@ -66,6 +67,9 @@ func TestMovedHistoryDoesNotRevealPrivatePlacementMetadata(t *testing.T) {
 			t.Fatalf("search exposed redacted historical placement: %+v %v", hits, err)
 		}
 		projected := p.ShownRun(tenant, raw)
+		if raw.Report.Note != "See private-source" || projected.Report == nil || projected.Report.Note != "See [Private context]" {
+			t.Fatal("report projection failed or mutated the original")
+		}
 		if len(projected.Citations) != 0 || strings.Contains(projected.Outcome.Summary, personal.Name) || strings.Contains(projected.Outcome.Decisions[0], "private-source") {
 			t.Fatalf("private retained outcome/evidence: %+v", projected)
 		}
@@ -77,7 +81,7 @@ func TestMovedHistoryDoesNotRevealPrivatePlacementMetadata(t *testing.T) {
 		if !json.Valid([]byte(shownJSON)) || strings.Contains(shownJSON, personal.Name) || strings.Contains(shownJSON, "private-source") {
 			t.Fatalf("private provenance in decoded event: %s", shownJSON)
 		}
-		delta, err := saigejournal.EncodeDelta(saigetypes.PartDelta{Text: "reply from private-source in " + personal.Name})
+		delta, err := sdkjournal.EncodeDelta(sdktypes.PartDelta{Text: "reply from private-source in " + personal.Name})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -280,4 +284,35 @@ func TestForkHistoryCarriesTheRunAsItIsShownNow(t *testing.T) {
 			t.Fatalf("the fork carries the project the run was first filed in: %+v", fork.Fork.Context)
 		}
 	}
+}
+
+func TestShownRetryKeepsItsOriginalIdempotencyTagPrivate(t *testing.T) {
+	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
+		p, err := newOn(t, open(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		prior := runtime.RunID(tenant, "original")
+		for _, suffix := range []string{"", "-helper"} {
+			// The subject "é-a" occupies four bytes.
+			key := "api-retry-4-é-a-" + prior + suffix
+			id := runtime.RunID(tenant, key)
+			tag := wire.NewEvent(wire.Raise{ID: key, Tenant: tenant, Agent: "helper", Origin: runs.OriginAPI, Text: "ask", At: time.Now()})
+			if err := p.Runs.Record(id, tag, 1); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := p.Runs.Get(tenant, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			shown := p.ShownRun(tenant, raw)
+			if shown.RetryOf != prior || strings.Contains(shown.TagID, "é-a") || shown.TagID == key {
+				t.Fatalf("unexpected public retry: %+v", shown)
+			}
+			stored, err := p.Runs.Get(tenant, id)
+			if err != nil || stored.TagID != key {
+				t.Fatalf("stored retry tag changed: %q (%v)", stored.TagID, err)
+			}
+		}
+	})
 }

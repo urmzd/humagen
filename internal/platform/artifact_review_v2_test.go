@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/artifacts"
@@ -14,7 +14,7 @@ import (
 
 func TestSaveReviewV2ArtifactPreservesStructuredAnswer(t *testing.T) {
 	answer := `{"format":"humagen.review.v2","title":"Retry review","summary":"No confirmed findings.","verdict":"comment","scope":{"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"findings":[]}`
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"reviewer": {say(answer)}}}, platform.Config{})
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"reviewer": {say(answer)}}}, platform.Config{})
 	tag := wire.NewEvent(wire.Raise{ID: "save-review-v2", Tenant: tenant, Agent: "reviewer", Origin: runs.OriginAPI, Text: "Review this change", Actor: platform.ActorOf(operator)})
 	wire.SetGitHubHeadSHA(&tag, strings.Repeat("a", 40))
 	r, err := p.Invoke(t.Context(), tag)

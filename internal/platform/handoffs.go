@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -40,7 +40,7 @@ func (p *Platform) checkOperationCall(ctx context.Context, parent runs.Run, req 
 		return operations.ErrDenied
 	}
 	if level == operations.Ask && !approvedCall(ctx, req.Agent) {
-		info, _ := saigetypes.ToolCallInfoFromContext(ctx)
+		info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 		tool := ToolAgent
 		if workflow, _ := ctx.Value(workflowActionKey{}).(bool); workflow {
 			tool = orchestration.ToolName

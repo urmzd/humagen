@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/anthropic"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -31,12 +31,12 @@ func TestLiveNativeOfficeAcceptance(t *testing.T) {
 	if model == "" || ref == "" {
 		t.Fatal("set HUMAGEN_LIVE_OFFICE_MODEL and HUMAGEN_LIVE_OFFICE_KEY_REF")
 	}
-	p, err := platform.New(platform.Config{Workspace: t.TempDir(), Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{"live-office": func(s native.Spec) (saigetypes.Provider, error) {
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{"live-office": func(s native.Spec) (sdktypes.Provider, error) {
 		key, err := (credref.Resolver{}).Resolve(context.Background(), ref)
 		if err != nil {
 			return nil, err
 		}
-		return anthropic.New(anthropic.Config{APIKey: key, Model: saigetypes.ModelID(s.Model)})
+		return anthropic.New(anthropic.Config{APIKey: key, Model: sdktypes.ModelID(s.Model)})
 	}}}})
 	if err != nil {
 		t.Fatal(err)

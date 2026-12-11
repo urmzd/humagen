@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 )
 
 // Candidate is an agent that could join.
@@ -133,7 +133,7 @@ func Joined(ds []Decision) []Decision {
 // of at most 4 KiB. Meter, when set, hears what each call used, once; a call
 // the provider reported nothing for is heard at a conservative estimate.
 type Model struct {
-	Provider saigetypes.Provider
+	Provider sdktypes.Provider
 	// Timeout bounds one question. Zero leaves the caller's deadline.
 	Timeout time.Duration
 	// MaxOutput caps the answer's tokens, for a provider that takes
@@ -143,7 +143,7 @@ type Model struct {
 	// the provider reported no usage for is heard at estimate: a prompt
 	// token for every three bytes sent, and the output cap (or a token for
 	// every three bytes read), so limits still accrue.
-	Meter func(saigetypes.UsageDelta)
+	Meter func(sdktypes.UsageDelta)
 }
 
 // complete sends one system and user message and returns the answer's text.
@@ -157,36 +157,36 @@ func (m Model) complete(ctx context.Context, system, user string, limit int) (st
 		ctx, cancel = context.WithTimeout(ctx, m.Timeout)
 		defer cancel()
 	}
-	req := saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{
-		saigetypes.SystemMsg(saigetypes.Text(system)),
-		saigetypes.UserMsg(saigetypes.Text(user)),
+	req := sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{
+		sdktypes.SystemMsg(sdktypes.Text(system)),
+		sdktypes.UserMsg(sdktypes.Text(user)),
 	})}
-	if m.MaxOutput > 0 && saigetypes.AcceptsOptions(m.Provider) {
+	if m.MaxOutput > 0 && sdktypes.AcceptsOptions(m.Provider) {
 		n := m.MaxOutput
-		req.Options = &saigetypes.RequestOptions{MaxOutputTokens: &n}
+		req.Options = &sdktypes.RequestOptions{MaxOutputTokens: &n}
 	}
 	sent := len(system) + len(user)
 	ch, err := m.Provider.Stream(ctx, req)
 	if err != nil {
 		if m.Meter != nil {
-			m.Meter(m.estimate(saigetypes.UsageDelta{}, sent, 0))
+			m.Meter(m.estimate(sdktypes.UsageDelta{}, sent, 0))
 		}
 		return "", err
 	}
 	var text strings.Builder
-	var used saigetypes.UsageDelta
+	var used sdktypes.UsageDelta
 	var serr error
 	for d := range ch {
 		switch v := d.(type) {
-		case saigetypes.PartDelta:
+		case sdktypes.PartDelta:
 			if limit > 0 && text.Len()+len(v.Text) > limit {
 				serr = firstErr(serr, errors.New("join: the answer is too long"))
 				continue
 			}
 			text.WriteString(v.Text)
-		case saigetypes.UsageDelta:
+		case sdktypes.UsageDelta:
 			used = mergeUsage(used, v)
-		case saigetypes.ErrorDelta:
+		case sdktypes.ErrorDelta:
 			serr = firstErr(serr, v.Error)
 		}
 	}
@@ -203,7 +203,7 @@ func (m Model) complete(ctx context.Context, system, user string, limit int) (st
 // tokens for a call it did not serve from a cache, a conservative guess
 // from the bytes sent and read: a token for every three bytes, and the
 // whole output cap when there is one.
-func (m Model) estimate(used saigetypes.UsageDelta, sent, read int) saigetypes.UsageDelta {
+func (m Model) estimate(used sdktypes.UsageDelta, sent, read int) sdktypes.UsageDelta {
 	if used.CacheHit || used.PromptTokens+used.CompletionTokens > 0 {
 		return used
 	}
@@ -216,7 +216,7 @@ func (m Model) estimate(used saigetypes.UsageDelta, sent, read int) saigetypes.U
 }
 
 // mergeUsage adds b to a, or takes b when it is a provider's running total.
-func mergeUsage(a, b saigetypes.UsageDelta) saigetypes.UsageDelta {
+func mergeUsage(a, b sdktypes.UsageDelta) sdktypes.UsageDelta {
 	if b.Cumulative {
 		return b
 	}

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/connector"
 	transport "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
@@ -138,7 +138,7 @@ func TestFixPRRequiresActualRequesterRepositoryPermissionAndApproval(t *testing.
 		t.Fatal("revoked repository write accepted")
 	}
 	req := runtime.Request{Tenant: "t", RunID: "run", Definition: native.Revision{Spec: native.Spec{Name: "a"}}}
-	tool := p.operationTool(req, &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: "github_create_fix_pr"}}, p.toolDeclaration("github_create_fix_pr")).(*operationTool)
+	tool := p.operationTool(req, &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: "github_create_fix_pr"}}, p.toolDeclaration("github_create_fix_pr")).(*operationTool)
 	if tool.decision() != operations.Ask {
 		t.Fatal("fix PR default did not ask for approval")
 	}

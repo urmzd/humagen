@@ -16,7 +16,7 @@ type RunRequest struct {
 	// Thread is the thread the run's exchange is journaled in.
 	Thread thread.Key
 	// Asked is the request as it was asked, as the thread journal records it
-	// from saige's "journal each request as it was asked" on: the trigger as
+	// from the Humagen SDK's "journal each request as it was asked" on: the trigger as
 	// the catalog renders it (its trigger context, then its request text),
 	// and, for a trigger the catalog renders empty, its request text and
 	// context as a turn is sent them before retrieval.

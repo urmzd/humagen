@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -308,9 +308,9 @@ func TestReviewedSetupCannotActivateAnOfflineNoticeWithoutAModelCall(t *testing.
 	}
 }
 
-type setupStrictApprovalProbe struct{ *saigetypes.ToolFunc }
+type setupStrictApprovalProbe struct{ *sdktypes.ToolFunc }
 
-func (*setupStrictApprovalProbe) Approval(saigetypes.ToolCallPart) (native.ApprovalRequest, bool) {
+func (*setupStrictApprovalProbe) Approval(sdktypes.ToolCallPart) (native.ApprovalRequest, bool) {
 	return native.ApprovalRequest{Prompt: "Stricter tool policy", Approvers: []string{"strict-reviewer"}, SelfApproval: false}, true
 }
 func TestSetupAskApprovalPreservesExplicitAudienceAndUnderlyingRestrictions(t *testing.T) {
@@ -327,14 +327,14 @@ func TestSetupAskApprovalPreservesExplicitAudienceAndUnderlyingRestrictions(t *t
 		t.Fatal(err)
 	}
 	calls := 0
-	base := &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: "action"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}
+	base := &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: "action"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}
 	tool := p.operationTool(req, base, SystemTool{Category: operations.Other})
-	approval, needed := tool.(native.Approving).Approval(saigetypes.ToolCallPart{Name: "action"})
+	approval, needed := tool.(native.Approving).Approval(sdktypes.ToolCallPart{Name: "action"})
 	if !needed || !approval.SelfApproval || !slices.Equal(approval.Approvers, []string{"designated-reviewer"}) {
 		t.Fatalf("declared approval audience widened: %+v", approval)
 	}
 	strict := p.operationTool(req, &setupStrictApprovalProbe{ToolFunc: base}, SystemTool{Category: operations.Other})
-	approval, needed = strict.(native.Approving).Approval(saigetypes.ToolCallPart{Name: "action"})
+	approval, needed = strict.(native.Approving).Approval(sdktypes.ToolCallPart{Name: "action"})
 	if !needed || approval.SelfApproval || !slices.Equal(approval.Approvers, []string{"strict-reviewer"}) {
 		t.Fatalf("underlying tool approval weakened: %+v", approval)
 	}

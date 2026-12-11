@@ -2913,6 +2913,10 @@ export const defaultCopy = {
     full: "At most 4 skills are Always.",
     personalOnly: "A Personal skill can only be Always.",
     covered: "Any published skill already covers it.",
+    offByPolicy:
+      "When needed is off. The action policy does not let this agent call other agents, and When needed skills run as sub-agents.",
+    offByAlways: (name: string) =>
+      `When needed is off while ${name} is Always. Its tool limit leaves out use_skill, which runs When needed skills.`,
     saveFirst: "Create the agent first.",
     stale: "The agent changed after its Always skills were kept. They stop until you keep them.",
     keep: "Keep Always Skills",
@@ -2979,6 +2983,7 @@ export const defaultCopy = {
       "Each folder holds SKILL.md and its supporting files. Changes are saved as new drafts.",
     changes: "Unsaved changes",
     discardChanges: "Discard Changes",
+    cancel: "Cancel",
     clean: "Saved revision",
     retry: "Retry",
 
@@ -3048,6 +3053,72 @@ export const defaultCopy = {
     refresh: "Refresh",
     provenance: "Promoted From",
     readOnly: "You may read this scope. Its owners manage revisions.",
+    /** A skill's uses in the last 13 weeks, by every revision, in one line (RFC 0020). */
+    used: (u: {
+      runs: number;
+      projects: number;
+      people: number;
+      more_projects?: boolean;
+      more_people?: boolean;
+    }) => {
+      if (u.runs === 0) return "Not used in 90 days";
+      const times = u.runs === 1 ? "once" : `${u.runs} times`;
+      const projects = u.more_projects
+        ? `${u.projects} or more projects`
+        : `${u.projects} ${u.projects === 1 ? "project" : "projects"}`;
+      const people = u.more_people
+        ? `${u.people} or more people`
+        : `${u.people} ${u.people === 1 ? "person" : "people"}`;
+      return `Used ${times} in ${projects} by ${people}`;
+    },
+    /** Propose to Workspace: an owner of a project offers one of its published skills (RFC 0020). */
+    propose: "Propose to Workspace",
+    proposeChecking: "Checking the skill",
+    proposeFailed: "The skill could not be checked. Try again.",
+    evidence: "Evidence",
+    tested: "A test of this version passed",
+    untested: "No test of this version passed",
+    ratings: (up: number, down: number) =>
+      up + down === 0 ? "No ratings yet" : `${up} rated up, ${down} rated down`,
+    inProjects: (titles: string) => `In ${titles}`,
+    sessions: "Sessions",
+    hiddenSessions: (n: number) =>
+      n === 1 ? "1 session you cannot read" : `${n} sessions you cannot read`,
+    openSession: (n: number) => `Session ${n}`,
+    findings: "Check",
+    checkClean: "Nothing to remove: no personal data and no word that names the project.",
+    personalFinding: (label: string) => `Personal data or a secret (${label})`,
+    personalBlocks: "Remove it, publish the skill again, then propose it.",
+    /** What a project term names, by its label. */
+    termLabels: {
+      project: "the project's name",
+      customer: "the project's customer",
+      channel: "a channel of the project",
+      member: "a member of the project",
+      repository: "a repository of the project",
+    } as Record<string, string>,
+    termFinding: (word: string, label: string, labels: Record<string, string>) =>
+      `${word} is ${labels[label] ?? label}`,
+    termWaits: "A reviewer must allow this word before approving, or you can remove it.",
+    where: (file: string, line: number) => `${file}, line ${line}`,
+    send: "Send",
+    sent: "Sent to the workspace's reviewers.",
+    waiting: "This skill is proposed already. It waits for review.",
+    /** Review Proposal: a reviewer approves or declines it. */
+    proposals: "Proposals",
+    proposalTitle: (project: string, skill: string) => `${project} proposes ${skill}`,
+    proposedBy: (name: string, when: string) => `Proposed by ${name}, ${when}`,
+    proposalFailed: "The proposal could not be loaded.",
+    proposalStates: { open: "Open", approved: "Approved", declined: "Declined" } as Record<
+      string,
+      string
+    >,
+    allow: (word: string) => `Allow ${word}`,
+    approve: "Approve",
+    approved: "Approved. Test the workspace draft, then publish it.",
+    decline: "Decline",
+    declineReason: "Reason",
+    declined: "Declined. The proposer was told why.",
   },
   personalAgents: {
     title: "My Agents",
@@ -3281,6 +3352,70 @@ export const defaultCopy = {
     approve: "Approve",
     discard: "Discard",
     more: "Load More",
+  },
+  /**
+   * An agent's memory and a person's own, kept the same way: the notes as one
+   * document, a bar to ask it or ask it to change, and its settings rows.
+   */
+  memoryKeeping: {
+    ask: {
+      label: "Ask or update memory",
+      placeholder: "Ask or update this memory",
+      thinking: "Reading memory",
+      used: (n: number) => `From ${n} ${n === 1 ? "note" : "notes"}`,
+      proposed: (n: number) =>
+        `${n} ${n === 1 ? "change waits" : "changes wait"} for you under Proposed.`,
+      dismiss: "Dismiss Answer",
+      noAgent: "Choose a memory agent in Settings, under General, to ask memory.",
+      failed: "The memory could not be asked. Try again.",
+    },
+    proposal: {
+      change: "Change",
+      forget: "Forget",
+      was: "Was",
+    },
+    agent: {
+      title: "Settings",
+      on: "Memory",
+      onHint: (agent: string) =>
+        `On, ${agent} is sent these notes in each conversation, and new ones are proposed after a turn.`,
+      offHint: "Off, the notes are kept but not sent, and nothing new is proposed.",
+      writer: "Written by",
+      writerHint: "Proposes notes after each turn. Each one waits for a person to keep it.",
+      noWriter: "No agent",
+      changeWriter: "Change",
+      deleteAll: "Delete all memory",
+      deleteHint: "Deletes every note and proposal, with their history.",
+    },
+    personal: {
+      remember: "Remember things about you",
+      rememberHint:
+        "Humagen proposes notes from your private conversations. Each one waits for you to keep it.",
+      summary: "What Humagen remembers",
+      summaryHint: (n: number, updated: string) =>
+        n === 0 ? "Nothing yet." : `${n} ${n === 1 ? "note" : "notes"}, updated ${updated}`,
+      manage: "Manage",
+      tools: "Learn from conversations that used tools",
+      toolsHint:
+        "Allow notes from conversations where an agent used connected tools or your accounts.",
+      projects: "Use in project conversations",
+      projectsHint: "Agents are sent your memory when they answer you in a project.",
+      deleteAll: "Delete all memory",
+      deleteHint: "Deletes every note Humagen keeps about you, with its history.",
+      title: "Your memory",
+      updated: (ago: string) => `Updated ${ago}`,
+      empty: "Nothing remembered yet.",
+      saveFailed: "Your memory settings could not be saved.",
+    },
+    confirm: {
+      title: "Delete all memory?",
+      body: "Every note and proposal is deleted, with its history. This cannot be undone.",
+      delete: "Delete All",
+      cancel: "Cancel",
+      failed: "The memory could not be deleted.",
+    },
+    close: "Close",
+    deleted: "Memory deleted.",
   },
   memoryLibrary: {
     chains: "Memory Chains",
@@ -3647,6 +3782,7 @@ export const defaultCopy = {
       "agent.unused": "Review Agent",
       "agent.no_manager": "Assign Manager",
       "project.weekly_update": "Add Weekly Update",
+      "skill.proposed": "Review Proposal",
     } as Record<string, string>,
     /** The button of a kind this console does not know yet. */
     open: "Open",
@@ -3660,6 +3796,7 @@ export const defaultCopy = {
       "agent.unused": "Unused agents",
       "agent.no_manager": "Agents with no manager",
       "project.weekly_update": "Weekly update ideas",
+      "skill.proposed": "Skill proposals",
     } as Record<string, string>,
     /** Said once, beside Undo, by the dismissal that muted a kind. */
     muted: (kinds: string) =>
@@ -3977,8 +4114,6 @@ export const defaultCopy = {
      */
     soon: "You’re signed in. A workspace admin needs to grant you access.",
     signOut: "Sign Out",
-    /** The line under the name when there is no session, with Sign In at the foot. */
-    signedOut: "You’re not signed in.",
     signIn: "Sign In",
     /** In place of the console when the server cannot be reached, with a way to try again. */
     unreachable: "The platform is not reachable. Check your connection, then try again.",
@@ -3991,6 +4126,7 @@ export const defaultCopy = {
       unverified: "This sign-in could not be verified. Sign in again.",
       tailnet: "Open this page from your own device on the tailnet.",
       iap: "Open this page at its own address, where Google signs you in.",
+      unavailable: "Sign-in is unavailable right now. Try again in a moment.",
       unknown: "This sign-in did not finish. Sign in again.",
     },
   },
@@ -4734,8 +4870,89 @@ export const defaultCopy = {
         "Its answer was longer than its model can write in one go. Ask for less at once, or for it in parts.",
       undeliverable:
         "The app this conversation is in refused the answer. Check that the app is still connected, then try again.",
-      max_attempts: "It failed on every try. Try again later.",
+      max_attempts: "It failed on every try.",
       unknown: "It stopped on an error. Try again, or report it if it happens again.",
+      data_guard: "The data guard withheld the request to its model provider.",
+      provider_error: "Its model provider answered with an error.",
+      provider_timeout: "Its model provider did not answer in time.",
+      sandbox: "The sandbox it works in failed.",
+      checkout: "A repository it works on could not be checked out.",
+      refused_tool: "A tool it called refused the call.",
+      missing_connection: "A connection it needs has not been made.",
+    },
+    /**
+     * The first line of a failed turn, from its real error: what the cause
+     * means, naming the provider, model or tool the error names.
+     */
+    line: {
+      dataGuard: (providers: string) =>
+        `The data guard withheld the request to ${providers || "its model provider"}.`,
+      dataGuardUnchecked: (providers: string) =>
+        `The data guard could not check the request to ${providers || "its model provider"}, so it held it back.`,
+      noModel: (provider: string, model: string) =>
+        `${provider || "Its model provider"} has no model named ${model}.`,
+      providerError: (provider: string, status?: string) =>
+        `${provider || "Its model provider"} answered with an error${status ? ` (${status})` : ""}.`,
+      providerTimeout: (provider: string) =>
+        `${provider || "Its model provider"} did not answer in time.`,
+      refusedTool: (tool: string) =>
+        tool ? `The ${tool} tool refused its call.` : "A tool it called refused the call.",
+      missingConnection: (service?: string) =>
+        service
+          ? `${service} is not connected for the person it acts for.`
+          : "A connection it needs has not been made.",
+      /** An error no cause names, in its own words. */
+      stoppedOn: (error: string) => `It stopped on an error: ${error.replace(/[.\s]+$/, "")}.`,
+    },
+  },
+  /**
+   * A failed turn as one callout in a conversation: the plain line, a line
+   * of facts, Retry, and the rest in its ⋯ menu.
+   */
+  turnCallout: {
+    tries: (n: number) => (n === 1 ? "1 try" : `${n} tries`),
+    /** While the runtime tries again. `of` is the turn's budget, when known. */
+    retrying: (attempt: number, of?: number) =>
+      of ? `Retrying, try ${attempt} of ${of}` : `Retrying, try ${attempt}`,
+    /** A person's Retry, before its first try has an answer. */
+    retryingNow: "Retrying",
+    /** A turn that worked after some of its tries failed. */
+    retried: (failed: number) =>
+      failed === 1 ? "Failed once, then retried" : `Failed ${failed} times, then retried`,
+    alert: { open: "Alert open", done: "Alert done", snoozed: "Alert snoozed" },
+    details: "Details",
+    showDetails: "Show Details",
+    hideDetails: "Hide Details",
+    tryLine: (attempt: number) => `Try ${attempt}`,
+    copy: "Copy",
+    copied: "Copied",
+    retry: "Retry",
+    more: "More actions for this failure",
+    menu: {
+      report: "Report Issue",
+      reported: "Reported",
+      copyDetails: "Copy Details",
+      openRun: "Open Run",
+      markDone: "Mark Alert Done",
+      reopen: "Reopen Alert",
+    },
+    /** Who may retry, said in place of Retry to anyone else. */
+    onlyPerson: (name: string) => `Only ${name} can retry this.`,
+    onlyRunners: "Only people who may start runs can retry this.",
+    report: {
+      title: "Report Issue",
+      note: "Note",
+      notePlaceholder: "What were you trying to do? (optional)",
+      details: "Details",
+      submit: "Report Issue",
+      cancel: "Cancel",
+      close: "Close",
+      workspace: "the workspace",
+      sending: "Reporting…",
+      done: (project: string) => `Reported to ${project}'s action items.`,
+      already: (project: string) => `Already reported in ${project}'s action items.`,
+      open: "Open Action Items",
+      failed: "The report was not saved. Try again.",
     },
   },
   /**
@@ -5741,6 +5958,12 @@ export const defaultCopy = {
       sendFailed: "Could not start the assignment.",
       more: "Load older conversations",
       completed: "Results",
+      /** A failed run a person reported (Report Issue on its failure). */
+      bug: "Bug",
+      reportedBy: (name: string, when: string) =>
+        name ? `Reported by ${name} ${when}` : `Reported ${when}`,
+      showDetails: "Show Details",
+      hideDetails: "Hide Details",
       status: {
         open: "Open",
         /** An item the agent proposed beside its next action (record_outcome's next_actions). */
@@ -6945,6 +7168,19 @@ export const defaultCopy = {
     thinking: "Thinking",
     input: "Input",
     result: "Result",
+    /** A tool result that is a graph, drawn in its call. */
+    graph: {
+      label: (nodes: number, edges: number) =>
+        `Graph of ${nodes} ${nodes === 1 ? "node" : "nodes"} and ${edges} ${edges === 1 ? "link" : "links"}`,
+      bestPath: "Best path",
+      more: (n: number) => `${n} more ${n === 1 ? "step" : "steps"} not shown`,
+      /** A node's hover title: its name, and its kind when it has one. */
+      node: (label: string, kind: string) => (kind ? `${label} (${kind})` : label),
+      /** An edge's hover title: what it says of its two ends. */
+      edge: (from: string, relation: string, to: string) =>
+        relation ? `${from} ${relation} ${to}` : `${from} and ${to}`,
+      open: "Open the full graph",
+    },
     privateSteps: (n: number) => `${n} private ${n === 1 ? "step" : "steps"}`,
     approve: "Approve",
     deny: "Deny",
@@ -7093,11 +7329,6 @@ export const defaultCopy = {
       replaced: "Replaced the current answer",
       stopped: (reason: string) => (reason ? `Stopped: ${reason}` : "Stopped"),
     },
-    /** A failed answer to the reader's own message: it is asked again for them from their inbox. */
-    retryFromInbox: "Retry it from your inbox, where it answers your message again.",
-    /** A failed turn that acted for nobody, such as a machine's from before threads: it is retried for nobody, by anyone who may start runs. */
-    retryNobodyFromInbox:
-      "This turn acted for nobody, so anyone who may start runs can retry it from the inbox.",
     answer: "Answer",
     answered: "Answered",
     /** An agent's answer, as a screen reader names it. */

@@ -1,9 +1,9 @@
 package journal
 
 import (
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 
 	"github.com/urmzd/humagen/internal/wire"
 )
@@ -14,14 +14,14 @@ import (
 // keep the legacy timestamp so traces remain stable during rollout.
 func traceStatus(e event.Envelope, legacy map[uint64]string) (event.Envelope, bool) {
 	b, ok := e.Data.(event.Message)
-	if !ok || len(b.Parent) > 0 || b.Role != string(saigetypes.RoleSystem) {
+	if !ok || len(b.Parent) > 0 || b.Role != string(sdktypes.RoleSystem) {
 		return e, false
 	}
 	phase, ok := b.Status()
 	if !ok {
 		return e, false
 	}
-	typ := traceStatusType(saigetypes.RunPhase(phase))
+	typ := traceStatusType(sdktypes.RunPhase(phase))
 	if typ == "" {
 		return e, false
 	}
@@ -32,16 +32,16 @@ func traceStatus(e event.Envelope, legacy map[uint64]string) (event.Envelope, bo
 	} else if e.Seq > 0 && legacy[e.Seq-1] == typ {
 		return e, false
 	}
-	msg, err := saigejournal.DecodeMessage(b)
+	msg, err := sdkjournal.DecodeMessage(b)
 	if err != nil {
 		return e, false
 	}
-	record, ok := msg.(saigetypes.SystemMessage)
+	record, ok := msg.(sdktypes.SystemMessage)
 	if !ok {
 		return e, false
 	}
 	for _, part := range record.Parts {
-		status, ok := part.(saigetypes.StatusPart)
+		status, ok := part.(sdktypes.StatusPart)
 		if !ok || status.Run != "" || string(status.Phase) != phase {
 			continue
 		}
@@ -57,21 +57,21 @@ func traceStatus(e event.Envelope, legacy map[uint64]string) (event.Envelope, bo
 	return e, false
 }
 
-func traceStatusType(phase saigetypes.RunPhase) string {
+func traceStatusType(phase sdktypes.RunPhase) string {
 	switch phase {
-	case saigetypes.RunAccepted:
+	case sdktypes.RunAccepted:
 		return event.TypeAccepted
-	case saigetypes.RunStarted:
+	case sdktypes.RunStarted:
 		return event.TypeStarted
-	case saigetypes.RunParked:
+	case sdktypes.RunParked:
 		return event.TypeParked
-	case saigetypes.RunResumed:
+	case sdktypes.RunResumed:
 		return event.TypeResumed
-	case saigetypes.RunCompleted:
+	case sdktypes.RunCompleted:
 		return event.TypeCompleted
-	case saigetypes.RunFailed:
+	case sdktypes.RunFailed:
 		return event.TypeFailed
-	case saigetypes.RunStopped:
+	case sdktypes.RunStopped:
 		return event.TypeStopped
 	default:
 		return ""

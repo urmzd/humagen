@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { useEffect, useState } from "react";
 import { api, type ReadAuditRecord } from "./api.ts";
 import { auditLimit } from "./audit.ts";
-import { Problem, Section, SkeletonRows } from "./ui.tsx";
+import { Empty, Problem, Section, SkeletonRows } from "./ui.tsx";
 
 /** The rows of the section, on hairlines, flush with its header. */
 const auditRows = "flex flex-col divide-y divide-[var(--humagen-rule)]";
@@ -58,7 +58,7 @@ export function ReadAudit({
       ) : records === null ? (
         <SkeletonRows count={2} />
       ) : records.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">{copy.empty}</p>
+        <Empty inline title={copy.empty} />
       ) : (
         <ol className={auditRows}>
           {records.map((r, i) => (

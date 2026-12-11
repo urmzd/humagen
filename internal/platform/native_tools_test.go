@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -22,7 +22,7 @@ import (
 // tools, which, and the tools the model was offered.
 type nativeBuild struct {
 	provider string
-	native   []saigetypes.ServerTool
+	native   []sdktypes.ServerTool
 	offered  *agenttest.ScriptedProvider
 }
 
@@ -34,9 +34,9 @@ type nativeRecorder struct {
 }
 
 func (r *nativeRecorder) kinds() platform.ModelKinds {
-	build := func(name string, tools []saigetypes.ServerTool) native.ProviderFunc {
-		return func(native.Spec) (saigetypes.Provider, error) {
-			sp := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse("done")}}
+	build := func(name string, tools []sdktypes.ServerTool) native.ProviderFunc {
+		return func(native.Spec) (sdktypes.Provider, error) {
+			sp := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("done")}}
 			r.mu.Lock()
 			r.builds = append(r.builds, nativeBuild{provider: name, native: tools, offered: sp})
 			r.mu.Unlock()
@@ -47,7 +47,7 @@ func (r *nativeRecorder) kinds() platform.ModelKinds {
 		Build: func(_, name string, _ spec.ModelBlock, _ platform.KeyFunc) native.ProviderFunc {
 			return build(name, nil)
 		},
-		BuildNative: func(_, name string, _ spec.ModelBlock, _ platform.KeyFunc, tools []saigetypes.ServerTool) native.ProviderFunc {
+		BuildNative: func(_, name string, _ spec.ModelBlock, _ platform.KeyFunc, tools []sdktypes.ServerTool) native.ProviderFunc {
 			return build(name, tools)
 		},
 	}
@@ -73,11 +73,13 @@ func (b nativeBuild) offered1() []string {
 // allows none is the default, and a chain whose fallback cannot search
 // natively keeps Humagen's tool for every model: each keeps web_search. So
 // does a turn whose search a person must approve, or that could read with a
-// person's own account, load a skill, or call another agent, since a
-// native search cannot wait for anyone.
+// person's own account or call another agent, since a native search cannot
+// wait for anyone. Loading skills changes nothing: an agent with use_skill,
+// or with a When needed skill that grants it, keeps the native search, and
+// in that turn loads no person's own skill (loadingPerson).
 // An agent not granted web_search gets neither (default deny).
 func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *testing.T) {
-	webSearch := []saigetypes.ServerTool{saigetypes.WebSearchTool(5)}
+	webSearch := []sdktypes.ServerTool{sdktypes.WebSearchTool(5)}
 	both := []string{platform.ToolWebSearch, platform.ToolWebFetch}
 	for _, c := range []struct {
 		name      string
@@ -88,7 +90,8 @@ func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *
 		fallback  *wire.ModelRef
 		approvals []string
 		spawn     []string
-		native    []saigetypes.ServerTool
+		loadable  []string
+		native    []sdktypes.ServerTool
 		offered   []string
 		notOffers []string
 	}{
@@ -106,8 +109,12 @@ func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *
 			approvals: []string{platform.ToolWebSearch}, offered: both},
 		{name: "a tool that reads as the person keeps the function", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
 			grant: append(slices.Clone(both), platform.ToolSourceSearch), offered: both},
-		{name: "skill loading keeps the function", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
-			grant: append(slices.Clone(both), platform.ToolUseSkill), offered: both},
+		{name: "skill loading keeps the native search", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
+			grant:  append(slices.Clone(both), platform.ToolUseSkill),
+			native: webSearch, offered: []string{platform.ToolWebFetch, platform.ToolUseSkill}, notOffers: []string{platform.ToolWebSearch}},
+		{name: "a When needed skill keeps the native search", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
+			grant: both, loadable: []string{wire.AnySkill},
+			native: webSearch, offered: []string{platform.ToolWebFetch, platform.ToolUseSkill}, notOffers: []string{platform.ToolWebSearch}},
 		{name: "agent calls keep the function", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
 			grant: both, spawn: []string{"native-helper"}, offered: both},
 		{name: "not granted gets neither", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch}, grant: []string{platform.ToolWebFetch},
@@ -133,6 +140,9 @@ func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *
 				agent.Access.Spawn = c.spawn
 			}
 			agent.Approvals = c.approvals
+			if c.loadable != nil {
+				agent.Skills = &wire.Skills{Loadable: c.loadable}
+			}
 			if c.fallback != nil {
 				agent.Fallbacks = []wire.ModelRef{*c.fallback}
 			}
@@ -170,7 +180,7 @@ func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *
 	}
 }
 
-// What a model has of native tools is read from saige's catalog, what its
+// What a model has of native tools is read from the Humagen SDK's catalog, what its
 // provider allows from the provider, and a model runs only what both say.
 // An unknown native tool is refused, a replaced provider keeps its list
 // when the new one names none, and another workspace's provider is not
@@ -233,7 +243,7 @@ func TestADeclaredProviderRunsNativeWebSearch(t *testing.T) {
 		Providers: map[string]native.ProviderFunc{"anthropic": kinds.Build(platform.KindAnthropic, "anthropic", spec.ModelBlock{}, nil)},
 		Native: map[string]platform.NativeModel{"anthropic": {
 			Allowed: []string{spec.NativeWebSearch},
-			Build: func(tools []saigetypes.ServerTool) native.ProviderFunc {
+			Build: func(tools []sdktypes.ServerTool) native.ProviderFunc {
 				return kinds.BuildNative(platform.KindAnthropic, "anthropic", spec.ModelBlock{}, nil, tools)
 			},
 		}},
@@ -262,7 +272,7 @@ func TestADeclaredProviderRunsNativeWebSearch(t *testing.T) {
 	await(t, p, r.ID, runs.Completed)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if len(rec.builds) == 0 || !reflect.DeepEqual(rec.builds[0].native, []saigetypes.ServerTool{saigetypes.WebSearchTool(5)}) {
+	if len(rec.builds) == 0 || !reflect.DeepEqual(rec.builds[0].native, []sdktypes.ServerTool{sdktypes.WebSearchTool(5)}) {
 		t.Fatalf("builds = %+v", rec.builds)
 	}
 	if got := rec.builds[0].offered1(); slices.Contains(got, platform.ToolWebSearch) || !slices.Contains(got, platform.ToolWebFetch) {

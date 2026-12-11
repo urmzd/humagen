@@ -38,6 +38,7 @@ func (s *Server) projectRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/projects/{name}", s.authed(auth.ProjectsWrite, s.seenProject(s.updateProject)))
 	mux.HandleFunc("DELETE /api/projects/{name}", s.authed(auth.ProjectsWrite, s.seenProject(s.deleteProject)))
 	mux.HandleFunc("GET /api/projects/{name}/action-items", s.authed(auth.RunsRead, s.seenProject(s.projectActionItems)))
+	mux.HandleFunc("POST /api/projects/{name}/action-items/{run}/close", s.authed(auth.RunsWrite, s.seenProject(s.closeProjectBug)))
 	mux.HandleFunc("POST /api/projects/{name}/action-items/{run}/assign", s.authed(auth.RunsWrite, s.seenProject(s.startProjectAction)))
 	mux.HandleFunc("GET /api/projects/{name}/rollup", s.authed(auth.ProjectsRead, s.seenProject(s.projectRollup)))
 	mux.HandleFunc("GET /api/projects/{name}/history", s.authed(auth.ProjectsRead, s.seenProject(s.projectHistory)))
@@ -826,4 +827,12 @@ func (s *Server) startProjectAction(w http.ResponseWriter, r *http.Request, who 
 		return
 	}
 	ok(w, http.StatusOK, item)
+}
+
+func (s *Server) closeProjectBug(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	if err := s.P.CloseProjectBug(who, r.PathValue("name"), r.PathValue("run")); err != nil {
+		s.problem(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

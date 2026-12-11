@@ -1,8 +1,9 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useState } from "react";
 import { href } from "./route.ts";
 import type { Stored } from "./storage.ts";
-import { button, field, Label, Problem } from "./ui.tsx";
+import { button, Label, Problem } from "./ui.tsx";
 
 const words = defaultCopy.conversation;
 export interface ArtifactPromotionAccess {
@@ -107,19 +108,18 @@ export function ArtifactPromotion({
         <>
           {sources?.length ? (
             <Label text={words.artifactSource}>
-              <select
-                className={field}
+              <NativeSelect
                 value={source}
                 onChange={(event) => setSource(event.target.value)}
                 disabled={busy}
               >
-                <option value="">{words.artifactChooseSource}</option>
+                <NativeSelectOption value="">{words.artifactChooseSource}</NativeSelectOption>
                 {sources.map((item) => (
-                  <option key={item.name} value={item.name}>
+                  <NativeSelectOption key={item.name} value={item.name}>
                     {item.name}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
           ) : sources ? (
             <p className="text-aui-xs text-aui-muted">

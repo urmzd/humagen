@@ -1,6 +1,6 @@
 import { continuable, continueBody } from "@humagen/adapter/imported";
 import { defaultCopy } from "@humagen/components";
-import { Inspector } from "@humagen/web";
+import { Drawer, DrawerFooter } from "@humagen/web";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   ApiError,
@@ -37,7 +37,6 @@ import {
   Problem,
   primary,
   rows,
-  Tabs,
 } from "./ui.tsx";
 
 const continueWords = defaultCopy.continueImport;
@@ -220,21 +219,23 @@ export function Knowledge({
       <p className="rounded-aui border border-aui-border px-3 py-2 text-aui-xs text-aui-muted">
         {defaultCopy.sourceLifecycle.grounding}
       </p>
-      <Inspector
+      <Drawer
         open={creating}
         title={defaultCopy.sourceCatalog.title}
-        lead={sourceKind ? undefined : <SourceCatalogLead />}
         onClose={() => setCreating(false)}
       >
         {!sourceKind ? (
-          <SourceCatalog onSelect={setSourceKind} />
+          <div className="flex flex-col gap-4">
+            <SourceCatalogLead />
+            <SourceCatalog onSelect={setSourceKind} />
+          </div>
         ) : (
-          <div className="space-y-4">
+          <div className="flex flex-col gap-4">
             <button type="button" className={button} onClick={() => setSourceKind(undefined)}>
               {defaultCopy.sourceCatalog.back}
             </button>
             {sourceKind === "manual" ? (
-              <form onSubmit={create} className={`${card} flex flex-col gap-3`}>
+              <form onSubmit={create} className="flex flex-col gap-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Label text="Name" hint="Lowercase letters, digits and dashes.">
                     <input
@@ -253,14 +254,14 @@ export function Knowledge({
                   </Label>
                 </div>
                 <Problem message={problem} />
-                <div className="flex justify-end gap-2">
+                <DrawerFooter>
                   <button type="button" className={button} onClick={() => setCreating(false)}>
                     Cancel
                   </button>
                   <button type="submit" className={primary}>
                     Create Source
                   </button>
-                </div>
+                </DrawerFooter>
               </form>
             ) : (
               <ConnectSource
@@ -276,7 +277,7 @@ export function Knowledge({
             )}
           </div>
         )}
-      </Inspector>
+      </Drawer>
 
       {sources.length === 0 ? (
         <div className={card}>
@@ -577,9 +578,7 @@ function SourceDetail({
           )}
           {hits !== null &&
             (hits.length === 0 ? (
-              <p className="text-aui-sm text-aui-muted">
-                Nothing in this source matches those words.
-              </p>
+              <Empty inline title="Nothing in this source matches those words." />
             ) : (
               <ol className="flex flex-col gap-2 pt-1">
                 {hits.map((h, i) => (

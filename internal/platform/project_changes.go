@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
@@ -285,9 +285,9 @@ func (p *Platform) changeSections() []changeSection {
 	}
 }
 
-func (p *Platform) projectChangesTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{
+func (p *Platform) projectChangesTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{
 			Name: ToolProjectChanges,
 			Description: "List what changed in this conversation's project and the projects below it over the last days: " +
 				"runs by agent and by project, threads started and settled, announcements, files published, notes kept, " +

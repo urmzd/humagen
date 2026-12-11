@@ -250,6 +250,14 @@ type Config struct {
 	// run a command of their own in a conversation's sandbox
 	// (person_command.go). The zero value refuses.
 	SandboxContained bool
+	// HostWorkdirs lets a session name a directory on this host for its
+	// agents to work in (workdir.go): set only on a server that listens on
+	// a loopback address, by -host-workdirs. The zero value refuses.
+	HostWorkdirs bool
+	// SandboxOnHost says Sandbox runs tools as processes of this host, as
+	// the local and unisolated sandboxes do, so they can work in a
+	// directory of it. A session's workdir is refused without it.
+	SandboxOnHost bool
 	// SandboxImages lets workspaces add images of their own for sessions
 	// to run in (images.go). Nil: every session runs Sandbox's own image.
 	SandboxImages *ImageConfig
@@ -395,6 +403,9 @@ type Platform struct {
 	// (egress_guard.go).
 	deliveryFailures *state.Table[deliveryFailure]
 	memoryFailures   *egressguard.MemoryFailures
+	// reactionOwners keeps which delivery added each of a GitHub App's
+	// status reactions (pkg/integrations/github/reactions.go).
+	reactionOwners reactionOwners
 	// linkPrompts remembers who was told how to link an account, in which
 	// conversation (link_prompts.go), and notes counts the notes being
 	// posted on GitHub.
@@ -926,7 +937,8 @@ func New(cfg Config) (*Platform, error) {
 		runtime.WithWaker(p.queue), runtime.WithRoles(p.rolesOf),
 		runtime.WithQuestionTTL(cfg.QuestionTTL),
 	)
-	rt, err := runtime.New(durable.New(p.ledger, p.queue), p.Agents.Resolver(), p.broker, opts...)
+	// Every run gets runs.MaxTries, which the console counts tries against.
+	rt, err := runtime.New(durable.New(p.ledger, p.queue, durable.WithDefaultMaxAttempts(runs.MaxTries)), p.Agents.Resolver(), p.broker, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("platform: runtime: %w", err)
 	}
@@ -1213,6 +1225,9 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 		}
 	}
 	p.recordContextUse(tag, project)
+	// What it was admitted with counts toward each shared skill's uses
+	// (skill_uses.go).
+	p.recordSkillUses(tag, edge, project, acc.RunID)
 	// Who asked, by every name they go by now: a mapping removed later does
 	// not let them approve their own calls.
 	p.Runs.PinRequesters(tag.Tenant, acc.RunID, p.resolveRequester(tag.Tenant, tag, client))
