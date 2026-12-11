@@ -1,5 +1,23 @@
 # Changelog
 
+<!-- sr:release 0.284.0 -->
+## 0.284.0 (2026-12-11)
+
+### Breaking
+
+- **models**: use generic OpenAI-compatible server settings (#837) ([c9c3fb5](https://github.com/urmzd/humagen/commit/c9c3fb592eba7b21854286e90b975ddf12bfdc40))
+
+### Features
+
+- **console**: integrate decisions and agent activity into native sessions (#835) ([97e39c9](https://github.com/urmzd/humagen/commit/97e39c9b14162824a39643ca755f09f581dd23ca))
+
+### Bug Fixes
+
+- **console**: keep replayed agent calls offline in the transcript gallery (#839) ([1dc32d3](https://github.com/urmzd/humagen/commit/1dc32d39e2d927c0cf5a18ace7cdb2a796a209e5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.283.0...v0.284.0)
+
+
 <!-- sr:release 0.280.0 -->
 ## 0.280.0 (2026-12-11)
 
