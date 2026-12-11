@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { useEffect, useState } from "react";
 import { coworking, type Deletion } from "./api.ts";
-import { card, Problem, pageTitle, SkeletonRows } from "./ui.tsx";
+import { card, Empty, Problem, pageTitle, SkeletonRows } from "./ui.tsx";
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -80,12 +80,12 @@ export function DeletionQueue() {
       {rows === null ? (
         !problem && <SkeletonRows count={3} />
       ) : rows.length === 0 ? (
-        <p className="text-aui-muted">{words.empty}</p>
+        <Empty inline title={words.empty} />
       ) : (
         <>
           <section className="flex flex-col gap-2">
             <h2 className="text-aui-sm font-medium text-aui-fg">{words.waiting(due.length)}</h2>
-            {due.length ? list(due) : <p className="text-aui-sm text-aui-muted">{words.notDue}</p>}
+            {due.length ? list(due) : <Empty inline title={words.notDue} />}
           </section>
           {waiting.length > 0 && (
             <section className="flex flex-col gap-2 pt-4">

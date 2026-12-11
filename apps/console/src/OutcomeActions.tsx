@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { BookmarkIcon, WrenchIcon } from "@humagen/renderweb";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { Inspector, messageActionButton } from "@humagen/web";
 import { type FormEvent, useRef, useState } from "react";
 import type {
@@ -216,9 +217,8 @@ export function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean 
             preview && (
               <form onSubmit={save} className="flex min-w-0 flex-col gap-4">
                 <Label text={copy.scope}>
-                  <select
+                  <NativeSelect
                     aria-label={copy.scope}
-                    className={field}
                     value={scope}
                     disabled={busy}
                     onChange={(event) => {
@@ -227,11 +227,13 @@ export function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean 
                       load(next);
                     }}
                   >
-                    <option value="personal">{copy.personal}</option>
+                    <NativeSelectOption value="personal">{copy.personal}</NativeSelectOption>
                     {preview.may_project && (
-                      <option value="project">{preview.project_title || copy.project}</option>
+                      <NativeSelectOption value="project">
+                        {preview.project_title || copy.project}
+                      </NativeSelectOption>
                     )}
-                  </select>
+                  </NativeSelect>
                 </Label>
                 {!preview.may_project && (
                   <p className="text-aui-xs text-aui-muted">{copy.noProject}</p>
@@ -280,9 +282,8 @@ export function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean 
                 ) : (
                   <>
                     <Label text={copy.decision}>
-                      <select
+                      <NativeSelect
                         aria-label={copy.decision}
-                        className={field}
                         value={decision}
                         disabled={busy}
                         onChange={(event) => {
@@ -294,12 +295,12 @@ export function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean 
                         {preview.outcome.decisions?.map(
                           (item, index) =>
                             item.trim() !== "" && (
-                              <option key={index} value={index}>
+                              <NativeSelectOption key={index} value={index}>
                                 {item}
-                              </option>
+                              </NativeSelectOption>
                             ),
                         )}
-                      </select>
+                      </NativeSelect>
                     </Label>
                     <blockquote className="whitespace-pre-wrap break-words text-aui-sm">
                       {preview.outcome.decisions?.[decision]}

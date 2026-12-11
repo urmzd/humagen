@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import type { CatalogPage } from "../../../packages/client/src/generated/types.ts";
 import { api } from "./api.ts";
 import { href } from "./route.ts";
-import { button, field, Label, Page, Problem } from "./ui.tsx";
+import { button, Empty, field, Label, Page, Problem } from "./ui.tsx";
 
 /** Metadata discovery and owner actions share the server's visibility rules. */
 export function Catalog({
@@ -123,17 +123,18 @@ export function Catalog({
           </section>
           <section aria-label={copy.title} className="min-w-0 space-y-4">
             {!entries.length && (
-              <div>
-                <h2 className="text-base font-medium">{copy.empty}</h2>
-                <p className="mt-2 text-sm text-aui-muted">
-                  {page.connectors.length ? copy.noMatch : copy.emptyHint}
-                </p>
-                {!page.connectors.length && (
-                  <a className={`${button} mt-3`} href={href({ page: "connections" })}>
-                    Open Plugins
-                  </a>
-                )}
-              </div>
+              <Empty
+                title={copy.empty}
+                action={
+                  page.connectors.length ? undefined : (
+                    <a className={button} href={href({ page: "connections" })}>
+                      Open Plugins
+                    </a>
+                  )
+                }
+              >
+                {page.connectors.length ? copy.noMatch : copy.emptyHint}
+              </Empty>
             )}
             {entries.map((entry) => (
               <article

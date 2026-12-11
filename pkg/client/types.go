@@ -498,6 +498,8 @@ type WhoAnswersChange struct {
 // Run is one agent execution: an agent's turn in a session, or a call one
 // agent made to another.
 type Run struct {
+	RetryOf   string          `json:"retry_of,omitempty"`
+	Report    json.RawMessage `json:"report,omitempty"`
 	Citations json.RawMessage `json:"citations"`
 	ID        string          `json:"id"`
 	TagID     string          `json:"tag_id"`

@@ -1,6 +1,5 @@
 import { ActionId, FEEDBACK_CLEAR, type Turn, type UiAction } from "@humagen/core";
 import { ActionContext, RatingSelectionContext } from "@humagen/renderweb";
-import { Modal } from "@humagen/web";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import type {
   RunFeedback,
@@ -23,7 +22,6 @@ export function RunFeedbackHost({
   const forward = useContext(ActionContext);
   const [records, setRecords] = useState<Records>({});
   const [problem, setProblem] = useState("");
-  const [report, setReport] = useState(false);
   const latest = useRef<Records>({});
   const revision = useRef(0);
   const findingRevision = useRef<Record<string, number>>({});
@@ -55,10 +53,9 @@ export function RunFeedbackHost({
   }, [turn.id, terminal]);
 
   const onAction = (action: UiAction) => {
-    if (action.id === ActionId.report) {
-      setReport(true);
-      return;
-    }
+    // Report Issue is the failure callout's own (FailureCard.tsx): it files a
+    // bug in the project's action items and sends nothing outside the workspace.
+    if (action.id === ActionId.report) return;
     if (action.id === ActionId.reconnect) {
       window.location.assign("/connections");
       return;
@@ -116,8 +113,6 @@ export function RunFeedbackHost({
         }
       });
   };
-  const issueTitle = turn.failure?.title || "Agent run failed";
-  const issueBody = `An agent run failed.\n\nAgent: ${turn.agent.name}\nReference: ${turn.id}\n\nSteps to reproduce:\n\nExpected behavior:\n`;
   return (
     <ActionContext.Provider value={onAction}>
       <RatingSelectionContext.Provider
@@ -128,37 +123,6 @@ export function RunFeedbackHost({
           <p role="alert" className="mt-1 text-aui-xs text-aui-bad">
             {problem}
           </p>
-        )}
-        {report && (
-          <Modal title="Report issue" onClose={() => setReport(false)}>
-            <div className="flex flex-col gap-4 p-5">
-              <h2 className="text-aui-base font-medium">Report issue</h2>
-              <p className="text-aui-sm">
-                Review the report on GitHub before submitting it. Your messages and credentials are
-                not included.
-              </p>
-              <pre className="whitespace-pre-wrap rounded-aui bg-aui-hover p-3 text-aui-xs">
-                {issueBody}
-              </pre>
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setReport(false)}
-                  className="rounded-aui px-3 py-2"
-                >
-                  Cancel
-                </button>
-                <a
-                  href={`https://github.com/urmzd/humagen/issues/new?${new URLSearchParams({ title: issueTitle, body: issueBody })}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-aui bg-aui-primary px-3 py-2 text-aui-primary-fg"
-                >
-                  Review on GitHub
-                </a>
-              </div>
-            </div>
-          </Modal>
         )}
       </RatingSelectionContext.Provider>
     </ActionContext.Provider>

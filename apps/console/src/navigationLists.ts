@@ -72,6 +72,7 @@ export function settingsGroups(
     ...section("profile", true),
     ...section("notifications", true),
     ...section("appearance", true),
+    ...section("memory", true),
     { id: "plugins", label: nav.plugins, route: { page: "connections" } },
   ];
   const groups: SettingsGroup[] = [

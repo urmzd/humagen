@@ -370,68 +370,6 @@ body {
 }
 
 /*
- * The run tape. One tick per run, oldest on the left, standing on a rule.
- * Height is how long the run took. A finished run is ink, and only a run that
- * failed, is running, or is waiting on a person takes a color.
- */
-.humagen-tape {
-  --humagen-tape-h: 1.75rem;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  gap: 2px;
-  height: var(--humagen-tape-h);
-  border-bottom: 1px solid var(--humagen-rule);
-  overflow: hidden;
-}
-.humagen-tick {
-  flex: 0 0 auto;
-  width: 4px;
-  height: calc(3px + (var(--humagen-tape-h) - 3px) * var(--t, 0));
-  padding: 0;
-  border: 0;
-  border-radius: 1px 1px 0 0;
-  background: var(--humagen-ink);
-}
-.humagen-tick[data-status="failed"] {
-  background: var(--aui-bad);
-}
-.humagen-tick[data-status="running"] {
-  background: var(--aui-accent);
-  animation: humagen-tick-live 1.6s ease-in-out infinite;
-}
-/* Waiting on a person: colored, and still. */
-.humagen-tick[data-status="parked"] {
-  background: var(--aui-warn);
-}
-.humagen-tick[data-status="accepted"] {
-  background: var(--humagen-ink-faint);
-}
-/* A slot no run has filled yet keeps the ruler's rhythm. */
-.humagen-tick[data-status="none"] {
-  height: 2px;
-  background: var(--humagen-ink-faint);
-}
-button.humagen-tick {
-  cursor: pointer;
-}
-button.humagen-tick:hover,
-button.humagen-tick:focus-visible {
-  outline: 2px solid var(--aui-fg);
-  outline-offset: 1px;
-}
-@keyframes humagen-tick-live {
-  50% {
-    opacity: 0.45;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .humagen-tick[data-status="running"] {
-    animation: none;
-  }
-}
-
-/*
  * A stroke is the edge of a surface. Left alone it is the neutral rule. Given
  * an agent, it takes that agent's hue, so what an agent made or owns is known
  * by its edge and nothing needs a filled box. It is one flat line: no glow and
@@ -611,6 +549,39 @@ button.humagen-tick:focus-visible {
 }
 
 /*
+ * A row of a list that leaves: it fades while its height closes, so the rows
+ * under it move up rather than jump. Set data-leaving="true" for as long as
+ * the change takes; the row is gone when the list is read again. A row that
+ * arrives takes humagen-enter. Memory's notes and proposals use it.
+ */
+.humagen-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--humagen-dur) var(--humagen-ease-in),
+    opacity var(--humagen-dur-fast) var(--humagen-ease-in);
+}
+.humagen-row > * {
+  min-height: 0;
+}
+.humagen-row[data-leaving="true"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.humagen-row[data-leaving="true"] > * {
+  overflow: hidden;
+}
+
+/*
+ * A disclosure's body, as it opens: it rises in, as anything that arrives
+ * does. Closing is at once: what a person put away is out of the way.
+ */
+details[open] > :not(summary) {
+  animation: humagen-enter var(--humagen-dur) var(--humagen-ease-out) backwards;
+}
+
+/*
  * The sidebar. Its width eases open, and what only an open sidebar shows
  * fades in a beat behind it, so labels are not seen squeezed into a narrow
  * rail. On a phone it is a drawer from the left over a fading backdrop.
@@ -660,8 +631,12 @@ button.humagen-tick:focus-visible {
   .humagen-enter,
   .humagen-pop,
   .humagen-drawer,
-  .humagen-note {
+  .humagen-note,
+  details[open] > :not(summary) {
     animation: humagen-fade var(--humagen-dur-fast) linear backwards;
+  }
+  .humagen-row {
+    transition: opacity var(--humagen-dur-fast) linear;
   }
   .humagen-pop[data-leaving="true"],
   .humagen-drawer[data-leaving="true"],
@@ -766,6 +741,15 @@ button.humagen-tick:focus-visible {
 .humagen-conversation-title { grid-column: 1; grid-row: 1; }
 .humagen-conversation-actions { grid-column: 2; grid-row: 1; }
 .humagen-search-modal { height: min(36rem, calc(100dvh - 4rem)); }
+@media (max-width: 639px) {
+  dialog[data-fullscreen-phone] {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+}
 .humagen-search-modal input[type="search"]::-webkit-search-cancel-button { display: none; }
 .humagen-inspector-dock { display: contents; }
 @media (min-width: 1024px) {

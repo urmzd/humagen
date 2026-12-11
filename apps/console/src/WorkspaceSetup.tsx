@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { CheckIcon, ChevronDownIcon } from "@humagen/renderweb";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Step } from "./AgentIntegrations.tsx";
 import {
@@ -22,7 +23,17 @@ import { knowReadiness } from "./readiness.ts";
 import { href, type Route, SETUP_STEPS, type SetupStep } from "./route.ts";
 import { SetupIntegrations } from "./SetupIntegrations.tsx";
 import { noteSetupLeft, noteSetupOpen } from "./settingsLinks.tsx";
-import { button, dollars, field, Label, Problem, pageTitle, primary, SkeletonRows } from "./ui.tsx";
+import {
+  button,
+  dollars,
+  Empty,
+  field,
+  Label,
+  Problem,
+  pageTitle,
+  primary,
+  SkeletonRows,
+} from "./ui.tsx";
 
 const words = defaultCopy.workspaceSetup;
 
@@ -368,7 +379,10 @@ export function WorkspaceSetup({
   const current =
     steps.find((s) => s.key === chosen) ?? (reading ? undefined : (open[0] ?? steps[0]));
   useEffect(() => {
-    if (!reading && current && current.key !== chosen) setChosen(current.key);
+    if (!reading && current && current.key !== chosen) {
+      // Initial reads can finish just as Next is pressed. Keep a newer navigation.
+      setChosen((latest) => (latest === chosen ? current.key : latest));
+    }
   }, [reading, current, chosen]);
 
   // Settings opens here again only while a step is open.
@@ -400,11 +414,16 @@ export function WorkspaceSetup({
       {reading ? (
         <SkeletonRows count={4} />
       ) : !current ? (
-        <div className="flex flex-col items-start gap-4 py-6">
-          <p className="text-aui-sm text-aui-muted">{words.nothing}</p>
-          <button type="button" className={primary} onClick={leave}>
-            {words.finish}
-          </button>
+        <div className="py-6">
+          <Empty
+            inline
+            title={words.nothing}
+            action={
+              <button type="button" className={primary} onClick={leave}>
+                {words.finish}
+              </button>
+            }
+          />
         </div>
       ) : (
         <div className="flex flex-col gap-6">
@@ -587,14 +606,14 @@ function ProviderForm({
           <div className="grid w-full min-w-0 gap-3 sm:grid-cols-2">
             {found.length > 0 && (
               <Label text={words.provider.key}>
-                <select className={field} value={way} onChange={(e) => setWay(e.target.value)}>
+                <NativeSelect value={way} onChange={(e) => setWay(e.target.value)}>
                   {found.map((ref) => (
-                    <option key={ref} value={ref}>
+                    <NativeSelectOption key={ref} value={ref}>
                       {words.provider.fromServer(ref.replace(/^env:/, ""))}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                  <option value="">{words.provider.pasteKey}</option>
-                </select>
+                  <NativeSelectOption value="">{words.provider.pasteKey}</NativeSelectOption>
+                </NativeSelect>
               </Label>
             )}
             {paste && (

@@ -1,9 +1,20 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useState } from "react";
 import { api, type HandoffContract, type AgentNetwork as Network } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { OperationPersonField } from "./OperationPersonField.tsx";
-import { AgentMark, button, field, Label, Page, Problem, primary, SkeletonRows } from "./ui.tsx";
+import {
+  AgentMark,
+  button,
+  Empty,
+  field,
+  Label,
+  Page,
+  Problem,
+  primary,
+  SkeletonRows,
+} from "./ui.tsx";
 
 const words = defaultCopy.operations;
 
@@ -76,7 +87,7 @@ export function AgentNetwork({
       {!network ? (
         !problem && <SkeletonRows count={3} />
       ) : edges.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">{words.networkEmpty}</p>
+        <Empty inline title={words.networkEmpty} />
       ) : (
         <>
           {network.truncated && (
@@ -252,16 +263,12 @@ function HandoffDecision({
         </button>
       )}
       <Label text={words.rule}>
-        <select
-          className={field}
-          value={state}
-          onChange={(e) => setState(e.target.value as typeof state)}
-        >
-          <option value="accepted">{words.states.accepted}</option>
-          <option value="blocked">{words.states.blocked}</option>
-          <option value="needs_person">{words.states.needs_person}</option>
-          <option value="result">{words.states.result}</option>
-        </select>
+        <NativeSelect value={state} onChange={(e) => setState(e.target.value as typeof state)}>
+          <NativeSelectOption value="accepted">{words.states.accepted}</NativeSelectOption>
+          <NativeSelectOption value="blocked">{words.states.blocked}</NativeSelectOption>
+          <NativeSelectOption value="needs_person">{words.states.needs_person}</NativeSelectOption>
+          <NativeSelectOption value="result">{words.states.result}</NativeSelectOption>
+        </NativeSelect>
       </Label>
       <Label text={words.blocker}>
         <textarea
@@ -299,7 +306,7 @@ function HandoffInputs({
     <section className="min-w-0 space-y-2">
       <h3 className="text-aui-sm font-medium">{words.inputs}</h3>
       {(contract.inputs ?? []).length === 0 ? (
-        <p className="text-aui-xs text-aui-muted">{words.noInputs}</p>
+        <Empty inline title={words.noInputs} />
       ) : (
         <ul className="space-y-2">
           {contract.inputs.map((input, index) => (

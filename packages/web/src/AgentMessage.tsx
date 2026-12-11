@@ -63,6 +63,7 @@ import { StopBanner } from "./Alerts";
 import { MessageActionRow, messageActionButton } from "./MessageActionRow";
 import { MessageMore } from "./MessageMore";
 import { Reasoning } from "./Reasoning";
+import { calloutButton, StatusCallout, TurnCallout, turnCalloutState } from "./StatusCallout";
 import { ToolSteps } from "./ToolViews";
 import { TurnChanges } from "./TurnChanges";
 import { type Block, Elapsed, failureLine, interleave } from "./WorkSteps";
@@ -550,34 +551,34 @@ export const ConnectLinkContext = createContext<(provider: string) => string>(
   (provider) => `/settings/plugins/${encodeURIComponent(provider)}`,
 );
 
+/**
+ * Work that went on without a connection it wanted: an amber callout each,
+ * what was missing and Connect, which opens that connection.
+ */
 function ConnectCards({ needs, copy }: { needs: ConnectionNeed[]; copy: Copy }) {
   const link = useContext(ConnectLinkContext);
   const w = copy.conversation.connect;
   return (
     <ul className="m-0 flex list-none flex-col gap-2 p-0">
       {needs.map((n) => (
-        <li
-          key={n.provider}
-          data-testid="connect-card"
-          data-provider={n.provider}
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-aui border border-aui-border bg-aui-surface px-3 py-2.5"
-        >
-          <span
-            aria-hidden
-            className="flex size-8 shrink-0 items-center justify-center rounded-aui-sm border border-aui-border text-aui-fg"
-          >
-            {n.provider === "github" ? <GitHubIcon size={16} /> : <PlugIcon />}
-          </span>
-          <span className="flex min-w-0 flex-1 basis-48 flex-col">
-            <span className="font-medium text-aui-fg text-aui-sm">{w.title(n.name)}</span>
-            <span className="text-aui-muted text-aui-xs">{w.body(n.name)}</span>
-          </span>
-          <a
-            href={link(n.provider)}
-            className="inline-flex h-8 pointer-coarse:h-11 shrink-0 items-center rounded-aui bg-aui-fg px-3 font-medium text-aui-bg text-aui-xs hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aui-accent"
-          >
-            {w.action(n.name)}
-          </a>
+        <li key={n.provider} data-testid="connect-card" data-provider={n.provider}>
+          <StatusCallout
+            tone="warn"
+            lead={
+              <span className="inline-flex items-center gap-2">
+                <span aria-hidden className="text-aui-fg">
+                  {n.provider === "github" ? <GitHubIcon size={14} /> : <PlugIcon />}
+                </span>
+                {w.title(n.name)}
+              </span>
+            }
+            facts={[w.body(n.name)]}
+            actions={
+              <a href={link(n.provider)} className={calloutButton}>
+                {w.action(n.name)}
+              </a>
+            }
+          />
         </li>
       ))}
     </ul>
@@ -589,8 +590,8 @@ function PlugIcon() {
     <svg
       aria-hidden="true"
       focusable="false"
-      width={16}
-      height={16}
+      width={14}
+      height={14}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -602,6 +603,9 @@ function PlugIcon() {
     </svg>
   );
 }
+
+/** The adapter's notice under an answer given at the agent's step limit. */
+const STEP_LIMIT = "step-limit";
 
 /** Copy, regenerate, rate (then an optional comment), and usage. */
 function MessageActions({
@@ -912,6 +916,8 @@ export function AgentMessage({
     }
     return { nodes, handed: after };
   };
+  const calloutState = turnCalloutState(turn);
+  const stepLimit = turn.notices.find((n) => n.id === STEP_LIMIT);
   const before = chat(blocks, false);
   const lastWords = tail.trim() !== "";
   const later = chat(rest, before.handed && !lastWords);
@@ -996,16 +1002,34 @@ export function AgentMessage({
                 <TurnMetaContext.Provider value={turn}>
                   <SuppressContext.Provider value={suppressed}>
                     <div className="aui-stack">
+                      {/* Tries that failed before one worked: one quiet line, first. */}
+                      {calloutState === "retried" && <TurnCallout turn={turn} copy={copy} />}
                       {/* What happened, in the order it happened, before the last words. */}
                       {before.nodes}
                       {before.handed && lastWords && <Speaker agent={turn.agent} />}
                       <TurnView
-                        turn={{ ...inlineTurn, text: tail }}
+                        turn={{
+                          ...inlineTurn,
+                          text: tail,
+                          // The failure and the step limit are this message's own callouts.
+                          failure: undefined,
+                          notices: inlineTurn.notices.filter((n) => n.id !== STEP_LIMIT),
+                        }}
                         agentName={who}
                         copy={copy}
                         capabilities={{ ...capabilities, followUp }}
                         hideTasks
                       />
+                      {(calloutState === "failed" || calloutState === "retrying") && (
+                        <TurnCallout turn={turn} copy={copy} />
+                      )}
+                      {stepLimit && (
+                        <StatusCallout
+                          tone="info"
+                          lead={stepLimit.title ?? copy.stepLimit.title}
+                          facts={[stepLimit.body]}
+                        />
+                      )}
                       {decisions.length > 0 && (
                         <section
                           className="aui-stack min-w-0"

@@ -1084,6 +1084,40 @@ func (p *Platform) retry(ctx context.Context, who auth.Principal, runID string) 
 	return p.Converse(ctx, who.Tenant, t)
 }
 
+// RetryRun asks a failed turn again where it was asked, from its
+// conversation: the same rules as Retry in the inbox (mayRetry), the same
+// run (retry), and the inbox's message about it and the alerts the failure
+// opened are settled as the inbox's Retry settles them.
+func (p *Platform) RetryRun(ctx context.Context, who auth.Principal, runID string) (runs.Run, error) {
+	run, err := p.Runs.Get(who.Tenant, runID)
+	if err != nil || !p.Seer(who).Run(run) {
+		return runs.Run{}, runs.ErrNotFound
+	}
+	if run.Status != runs.Failed {
+		return runs.Run{}, fmt.Errorf("%w: only a failed turn is asked again", ErrAction)
+	}
+	started, err := p.retry(ctx, who, run.ID)
+	if err != nil {
+		return runs.Run{}, err
+	}
+	note := "Started again as " + started.ID
+	if m, ok := p.Inbox.ByKey(who.Tenant, runKey(run.ID)); ok {
+		for _, part := range m.Parts {
+			if part.Type == inbox.PartFailure && part.State == inbox.PartOpen {
+				_, _, _ = p.Inbox.Resolve(who.Tenant, m.ID, part.ID, inbox.Outcome{Action: ActRetry, By: who.Subject, At: p.now(), Note: note})
+			}
+		}
+	}
+	if all, err := p.Alerts.Alerts(who.Tenant); err == nil {
+		for _, a := range all {
+			if a.RunID == run.ID && a.Open() {
+				_, _ = p.AckAlert(who.Tenant, a.ID, who.Subject)
+			}
+		}
+	}
+	return started, nil
+}
+
 // retryAnswer asks a failed run that answered a person's message in a
 // shared thread to answer that message again: the same agent, sent the room
 // up to the message, filed under it beside the failed run. The message is

@@ -1322,6 +1322,10 @@ export interface Note {
   /** What the person who wrote it is called, their name, else their handle, never a subject that holds an address. `by` is the subject. */
   by_name?: string;
   at: string;
+  /** On a proposal, the approved note it changes. Keeping it puts its text in that note's place, under that note's id. An approved note never carries it. */
+  replaces?: string;
+  /** On a proposal that replaces a note, keeping it removes that note and keeps nothing. Its text is the note's. */
+  forget?: boolean;
 }
 
 export interface SavedFileCopyInput {
@@ -1483,6 +1487,35 @@ export interface NoteInput {
   text: string;
   kind?: "fact" | "decision" | "preference" | "person" | "risk";
   expires_at?: string | null;
+}
+
+/** A question to a memory, or a change to it, in words. */
+export interface MemoryRequest {
+  text: string;
+}
+
+/** The memory agent's answer to a request, the notes it says it used,
+and the proposals filed for what the request asked to change. Nothing
+is changed until a person keeps a proposal.
+ */
+export interface MemoryAnswer {
+  answer: string;
+  used: Note[];
+  proposals: Note[];
+  /** The housekeeping run that answered. */
+  run: string;
+}
+
+/** How an agent's memory is kept. */
+export interface AgentMemorySettings {
+  /** Off, its notes are kept but not sent to its turns, and nothing is proposed for it after a turn. */
+  on: boolean;
+  /** The workspace's memory agent, which proposes notes after a turn; empty for none, or one the caller may not read. */
+  writer: string;
+}
+
+export interface AgentMemorySettingsInput {
+  on: boolean;
 }
 
 export interface NoteSelection {
@@ -1798,12 +1831,14 @@ export interface Run {
   force_ask?: boolean;
   /** The run's id, `r` and 32 hex digits, derived from the workspace and the trigger's id. */
   id: string;
+  /** The failed run this run retries, when present. */
+  retry_of?: string;
   /** The trigger's id the run was accepted with: an event id, or for a
 run started through the API with an `Idempotency-Key`,
 `api-<length of subject in bytes>-<subject>-<key>`, which is
 unambiguous. A run started without a key has `api-r-<random>`.
 The run's `id` is derived from it and the workspace, and cannot be
-turned back into it.
+turned back into it. For retries this field is an opaque value.
  */
   tag_id: string;
   tenant: string;
@@ -1898,6 +1933,7 @@ the schema.
   sandbox?: RunSandboxRecord;
   memory?: RunMemoryUse[];
   repos?: RunRepoCheckout[];
+  report?: RunReport;
   /** Connections the run needed and the person it acts for had not
 made: a tool group it was granted could not be opened without
 that person's own credential. A run that called another agent
@@ -2172,8 +2208,32 @@ not selected. Absent when none is selected.
   updated_at: string;
 }
 
+export interface RunReport {
+  /** The subject of the person who reported it. */
+  by: string;
+  /** The project marked this report done. */
+  done?: boolean;
+  at: string;
+  /** The failure in one plain line. */
+  summary: string;
+  note?: string;
+  /** The session link, the run id, the error and each try, as the report form showed them. */
+  details?: string;
+}
+
+export interface ReportRunBody {
+  /** The failure in one plain line. */
+  summary: string;
+  /** What the reporter adds. */
+  note?: string;
+  /** The session link, the run id, the error and each try. */
+  details?: string;
+}
+
 export interface ProjectActionItem {
   id: string;
+  /** `next_action`: a next action a run recorded. `bug`: a failed run a person reported (`reportRun`). */
+  kind: "next_action" | "bug";
   source_run: string;
   thread: string;
   title: string;
@@ -2184,6 +2244,13 @@ export interface ProjectActionItem {
   can_start: boolean;
   /** The agent proposed it among further follow-ups (`next_actions`), beside the next action it recorded. */
   proposed?: boolean;
+  /** A bug's reporter, by name. */
+  reported_by?: string;
+  reported_at?: string;
+  /** What a bug's reporter added. */
+  note?: string;
+  /** A bug's session link, run id, error and tries. */
+  details?: string;
 }
 
 export interface ProjectActionItems {
@@ -3986,6 +4053,8 @@ export interface PersonalPreferences {
   use_personal_memory_in_projects: boolean;
   /** Offer published skills that match a message that names none, for the person to pick, and tell an agent that may load skills the same shortlist. Off by default. */
   suggest_skills?: boolean;
+  /** With remember on, let a turn that reached outside the workspace with tools (a tool server's, your own, source search) propose notes to your memory. Off by default. */
+  remember_from_tools?: boolean;
 }
 
 /** How the console brands itself for the caller's workspace. */

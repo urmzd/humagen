@@ -203,7 +203,7 @@ test("Memory: a writer keeps a built-in's memory, as the server allows; a reader
     // Each note is edited where it stands, a line adds one, and a proposal is kept or discarded.
     assert.match(
       html,
-      /aria-label="Note"[^>]*value="Releases go out on Tuesdays\."/,
+      /<textarea\b[^>]*aria-label="Note"[^>]*>Releases go out on Tuesdays\.<\/textarea>/,
       `builtin ${builtin}`,
     );
     assert.match(html, /aria-label="Forget: Releases go out on Tuesdays\."/, `builtin ${builtin}`);

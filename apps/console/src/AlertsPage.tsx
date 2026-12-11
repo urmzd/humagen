@@ -28,6 +28,7 @@ import {
 import {
   ago,
   button,
+  Empty,
   MoreMenu,
   Page,
   Problem,
@@ -373,9 +374,7 @@ export function AlertsPage({
               ))}
             </ul>
           ) : (
-            <p className="text-aui-sm text-aui-muted">
-              No standing alerts. Ask an agent what you want to watch.
-            </p>
+            <Empty inline title="No standing alerts. Ask an agent what you want to watch." />
           )}
         </>
       ) : (
@@ -651,7 +650,7 @@ export function AlertsPage({
               </ul>
             </div>
           ) : (
-            <p className="text-aui-sm text-aui-muted">{words.empty[route.state ?? "open"]}</p>
+            <Empty inline title={words.empty[route.state ?? "open"]} />
           )}
         </>
       )}

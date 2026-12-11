@@ -1031,8 +1031,7 @@ spec:
         fallbacks: [{provider: openai, model: gpt-6.2-sol}]
         system_prompt: You coordinate work.
         access: {spawn: [helper]}
-        tools: [use_skill]
-        skills: {loadable: [secure-review]}   # library skills it may load mid-run, or [*]; none when left out
+        skills: {loadable: [secure-review]}   # library skills it may load mid-run with use_skill, or [*]; none when left out
         max_steps: 32           # model calls one turn may make while it calls tools, 1 to 64. Left out: 16
     - spec: {name: helper, provider: local, model: YOUR_LOCAL_MODEL, system_prompt: Do one task well.}
     - spec:
@@ -1135,7 +1134,7 @@ A turn uses the native tool only when all of these hold:
 1. The agent is granted the tool (`tools: [web_search]`). An agent without the grant gets no search of either kind.
 2. Every model the turn may call, its own and each fallback, runs on a block that lists the tool.
 3. The Humagen SDK's model catalog says each model supports the tool and lists USD prices for the model and its search fee. The provider's adapter can send the tool.
-4. Nothing would hold a call for a person. A native search runs inside the model call, so it cannot wait. The turn keeps Humagen's tool when the agent asks approval for `web_search`, when the operations policy asks before reads or forbids them, and when the run carries, or could gain, a person's private context: grounding sources, a tool that reads with a person's account, a tool group, `use_skill`, a corpus tool, or calls to other agents, including those started by mentions.
+4. Nothing would hold a call for a person. A native search runs inside the model call, so it cannot wait. The turn keeps Humagen's tool when the agent asks approval for `web_search`, when the operations policy asks before reads or forbids them, and when the run carries, or could gain, a person's private context: grounding sources, a tool that reads with a person's account, a tool group, a corpus tool, or calls to other agents, including those started by mentions. `use_skill` does not take the native search away: in a turn whose models search natively, it loads only the skills of the project chain, never a person's own.
 
 Otherwise the turn keeps Humagen's own `web_search`, which searches from
 the server. A native search leaves no tool call and no source in the
@@ -1491,8 +1490,12 @@ answer, checked against the whole schema, is kept on the run as `output`. An
 a JSON string.
 
 An agent may load library skills mid-run: `skills: {loadable: [<name>, ...]}`,
-or `[*]` for any published skill of the run's project chain, with `use_skill`
-in its `tools`. Left out, it loads none. Each load runs the skill as a
+or `[*]` for any published skill of the run's project chain. Left out, it
+loads none. The list grants `use_skill`: each turn of an agent that lists at
+least one skill is offered the tool, whether or not its `tools` name it, and
+the stored revision does not change. A run's tool ceiling that leaves
+`use_skill` out, a pinned skill's tool limit that leaves it out, and an action
+policy of `never` for calling agents still take it away. Each load runs the skill as a
 subagent, `skill-runner` from the Review package, under the same depth,
 fan-out and budget limits as the agent tool. The host pins that one skill on
 it and narrows its tools as the skill says; the model only names the skill.
@@ -1511,7 +1514,7 @@ personal skill, and no run loads another person's. An
 comma-separated string.
 
 A repository skill has the name `repo:<name>`. An agent can load one when
-its pinned spec names it or `repo:*`, grants `use_skill`, and the repository
+its pinned spec names it or `repo:*`, which grants `use_skill`, and the repository
 settings offer skills. The agent can list repository selectors alongside
 library selectors. The run uses the skill from its pinned repository commit.
 The repository's `allowed-tools` can restrict the subagent within the caller's
@@ -1885,10 +1888,10 @@ it:
 | asked by the Slack app built on the API for a Slack person its client maps (`act_as`) | the mapped person, never the app. A message the app posts for them into the Humagen thread their Slack thread is (with its `surface`) is theirs, and so is every run it starts |
 | asked about with that app's message shortcut, on someone else's message | nobody: the app asks as itself, since those words are the whole request. Under a dev sign-in, where the app's own credential is the person `dev`, asking as itself acts for `dev`. In a channel bound to a project the app refuses it, since only a person's own words are posted there |
 | raised by a Slack client's own connector | the one person the team's Slack clients map that Slack user to; none, or two different people, is nobody. It is started only if that person may start it where it is filed: the policy grants their subject `runs:write` and they are a member of the project. On Slack nothing is started for nobody, in any channel ([who can start and stop a run](slack.md#who-can-start-and-stop-a-run-on-the-webhook-connector)) |
-| started by a message in a shared thread (a tagged agent, an agent that joined, or the thread's default) | the person who posted it, never another participant, though it is sent what the others said in the room ahead of the poster's words; its retry is the poster's alone, from their inbox |
+| started by a message in a shared thread (a tagged agent, an agent that joined, or the thread's default) | the person who posted it, never another participant, though it is sent what the others said in the room ahead of the poster's words; its retry is the poster's alone, from their inbox or the failure's callout in the conversation |
 | Run Now on a schedule | whoever pressed it, when they wrote what it runs (whoever last changed its text, or its creator while nobody has, unless someone else has since chosen its agent or its project, whose instructions and notes go ahead of the text); anyone else's press acts for nobody. When the answer may hold what their own credentials reached, `deliver` does not post it in the project, hold it for the owners or send it to someone else who created the schedule: it goes to them alone, saying why |
-| Retry on a failed turn in the inbox, and Retry or Resume in the Slack app | whoever the turn acted for. A turn that acted for a person is retried only by that person, as themselves, and anyone else, an operator included, is refused, except a turn the Slack app asked as itself, which it asks again the same way, by the person who asked or an operator: under a dev sign-in, one that acted for `dev`. A turn that acted for nobody is retried for nobody: in the inbox by anyone who may start runs, in the Slack app by the person who asked or an operator |
-| Retry or Regenerate in a console conversation | the person pressing it, as anything they send there, so each is offered only on a turn that acted for them |
+| Retry on a failed turn in the inbox or on its callout in a console conversation, and Retry or Resume in the Slack app | whoever the turn acted for. A turn that acted for a person is retried only by that person, as themselves, and anyone else, an operator included, is refused, except a turn the Slack app asked as itself, which it asks again the same way, by the person who asked or an operator: under a dev sign-in, one that acted for `dev`. A turn that acted for nobody is retried for nobody: in the inbox and its conversation by anyone who may start runs, in the Slack app by the person who asked or an operator |
+| Regenerate in a console conversation | the person pressing it, as anything they send there, so it is offered only on a turn that acted for them |
 | asked by a machine as itself, a schedule on its own clock, an eval, housekeeping, or another agent's call | nobody |
 | raised by GitHub | nobody: no client maps GitHub logins to people yet |
 

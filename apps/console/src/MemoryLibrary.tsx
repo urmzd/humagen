@@ -12,7 +12,7 @@ import { Button, buttonVariants } from "@humagen/renderweb/ui/button";
 import { Input } from "@humagen/renderweb/ui/input";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
 import { Textarea } from "@humagen/renderweb/ui/textarea";
-import { FileBrowser, Inspector, ResourceBrowser } from "@humagen/web";
+import { Drawer, DrawerFooter, FileBrowser, ResourceBrowser } from "@humagen/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   MemoryFolder,
@@ -635,7 +635,7 @@ export function MemoryLibrary({
           )}
         </ResourceBrowser>
       )}
-      <Inspector
+      <Drawer
         open={editorOpen}
         title={editing ? copy.saveEdit : copy.add}
         onClose={() => {
@@ -644,7 +644,7 @@ export function MemoryLibrary({
       >
         {editorOpen && (
           <form
-            className="space-y-5"
+            className="flex flex-col gap-5"
             onSubmit={(event) => {
               event.preventDefault();
               void save();
@@ -685,17 +685,22 @@ export function MemoryLibrary({
                 onChange={(event) => setExpires(event.target.value)}
               />
             </label>
-            <div className="flex flex-wrap gap-2">
+            <DrawerFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setEditorOpen(false)}
+              >
+                {copy.cancel}
+              </Button>
               <Button type="submit" disabled={busy || !canSubmit || !text.trim()}>
                 {editing ? copy.saveEdit : copy.save}
               </Button>
-              <Button variant="outline" disabled={busy} onClick={() => setEditorOpen(false)}>
-                {copy.cancel}
-              </Button>
-            </div>
+            </DrawerFooter>
           </form>
         )}
-      </Inspector>
+      </Drawer>
     </Page>
   );
 }

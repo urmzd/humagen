@@ -50,7 +50,7 @@ func (r *AutomationRules) forHook(hook string) AutomationRule {
 		switch hook {
 		case hookTitle:
 			return r.Title
-		case hookMemory, hookConversation, hookHistory:
+		case hookMemory, hookConversation, hookHistory, hookMemoryAsk:
 			return r.Memory
 		case hookTriage:
 			return r.Triage

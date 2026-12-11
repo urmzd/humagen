@@ -132,7 +132,7 @@ test("Propose shows the findings and keeps Send off while one blocks", async () 
 
   // Edited and published again: only a word for the reviewer to allow is left, and Send is on.
   check = { evidence, blocked: false, findings: [check.findings[1]!] };
-  fireEvent.click(sheet.getByRole("button", { name: "Close Propose to Workspace" }));
+  fireEvent.click(sheet.getByRole("button", { name: "Close" }));
   fireEvent.click(await screen.findByRole("button", { name: "Propose to Workspace" }));
   const again = within(await screen.findByRole("dialog", { name: "Propose to Workspace" }));
   assert.ok(

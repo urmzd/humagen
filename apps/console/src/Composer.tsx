@@ -132,6 +132,8 @@ export const floatNote =
   "absolute right-2 bottom-full left-2 z-(--aui-z-popover) mb-1 rounded-aui border border-aui-border bg-aui-surface px-3 py-2 text-aui-xs text-aui-muted shadow-lg";
 
 export function Composer({
+  attach: attaches = true,
+  label = "Message",
   queue,
   queuePlace,
   placeholder,
@@ -159,6 +161,10 @@ export function Composer({
   note,
   hold,
 }: {
+  /** Whether + attaches files. Off for a bar whose message takes none. */
+  attach?: boolean;
+  /** The box's accessible name. */
+  label?: string;
   /** A line the bar says about the draft as it stands, such as what a "!" command will do. */
   note?: ReactNode;
   /** Why the draft, with its file count, may not be sent; the bar says it. */
@@ -1053,7 +1059,7 @@ export function Composer({
           </ul>
         )}
         <label className="sr-only" htmlFor="composer-input">
-          Message
+          {label}
         </label>
         {tokens.length > 0 && (
           // The skills the message names, drawn behind the text as tokens.
@@ -1139,15 +1145,17 @@ export function Composer({
               <Glyph d={PLUS} />
             </button>
           ) : (
-            <button
-              type="button"
-              className={`${tool} humagen-composer-plus`}
-              aria-label="Attach files"
-              title="Attach text files"
-              onClick={() => picker.current?.click()}
-            >
-              <Glyph d={PLUS} />
-            </button>
+            attaches && (
+              <button
+                type="button"
+                className={`${tool} humagen-composer-plus`}
+                aria-label="Attach files"
+                title="Attach text files"
+                onClick={() => picker.current?.click()}
+              >
+                <Glyph d={PLUS} />
+              </button>
+            )
           )}
           <textarea
             id="composer-input"

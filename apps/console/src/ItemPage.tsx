@@ -7,7 +7,7 @@ import { href, type Route } from "./route.ts";
 import { SessionRow } from "./SessionCenter.tsx";
 import { type AgentSessionSummary, type Alert, sessionCenter } from "./sessionCenter.ts";
 import { referenceOf } from "./trace.ts";
-import { Page, Problem, SkeletonRows } from "./ui.tsx";
+import { Empty, Page, Problem, SkeletonRows } from "./ui.tsx";
 
 const failure = (error: unknown) =>
   error instanceof Error ? error.message : "This could not be loaded. Try again.";
@@ -115,7 +115,7 @@ export function ItemPage({
                 ))}
               </ul>
             ) : (
-              <p className="text-aui-muted text-aui-sm">{words.noSessions}</p>
+              <Empty inline title={words.noSessions} />
             )}
           </section>
           {item.backlinks.length > 0 && (
