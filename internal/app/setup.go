@@ -254,7 +254,7 @@ func setupChecks(out io.Writer, getenv func(string) string, docker func(context.
 		fmt.Fprintln(out, "  Docker: answers. Agents' tools run in its sandbox.")
 	}
 	if found := modelKeysSet(getenv); len(found) > 0 {
-		fmt.Fprintf(out, "  Model keys set: $%s. Humagen reads each key from its variable when used.\n", strings.Join(found, ", $"))
+		fmt.Fprintf(out, "  Model keys set: $%s.\n", strings.Join(found, ", $"))
 	} else {
 		fmt.Fprintf(out, "  Model key: none of $%s is set. Export one before humagenctl start, or say below where yours is kept.\n", strings.Join(platform.ModelKeyEnv, ", $"))
 	}
