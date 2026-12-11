@@ -482,9 +482,6 @@ test("Assignments is a place of its own, and the network opens at one agent's ha
   assert.equal(documentTitle(theirs), "Agent Network - Humagen");
 });
 
-test("settings opens on its list at its own address, and each section keeps its own", () => {
-  const list = { page: "settings", section: "profile", index: true } as const;
-  assert.equal(href(list), "/settings");
 test("Approvals is a page of its own, narrowed to one agent and to the answered by its address", () => {
   // Waiting, the default, is left out of the address.
   assert.deepEqual(at("/approvals"), { page: "approvals" });
@@ -500,6 +497,9 @@ test("Approvals is a page of its own, narrowed to one agent and to the answered 
   assert.deepEqual(at("/agents/helper/queue"), { page: "agent", name: "helper", tab: "queue" });
 });
 
+test("settings opens on its list at its own address, and each section keeps its own", () => {
+  const list = { page: "settings", section: "profile", index: true } as const;
+  assert.equal(href(list), "/settings");
   assert.deepEqual(at("/settings"), list);
   assert.deepEqual(at("/settings/profile"), { page: "settings", section: "profile" });
   // The list and a section are two screens on a phone.
@@ -565,7 +565,7 @@ test("the browser tab names a place as its navigation does", () => {
   assert.equal(documentTitle(at("/settings/plugins")), "Plugins - Humagen");
   assert.equal(documentTitle(at("/settings/notifications")), "Notifications - Humagen");
   assert.equal(documentTitle(at("/settings/images")), "Environments - Humagen");
-  assert.equal(documentTitle({ page: "files" }), "Files - Humagen");
+  assert.equal(documentTitle({ page: "files" }), "Materials - Humagen");
   assert.equal(documentTitle({ page: "automations" }), "Automations - Humagen");
 });
 
@@ -640,7 +640,6 @@ test("the workspace graph has its own address, apart from any corpus's name", ()
 
 test("Knowledge and each corpus have addresses, with tabs as paths, and old links still open", () => {
   const routes: Route[] = [
-    { page: "knowledge" },
     { page: "corpus", name: "hr-policies", tab: "sources" },
     { page: "corpus", name: "hr-policies", tab: "access" },
     { page: "corpus", name: "hr-policies", tab: "search" },
@@ -653,9 +652,9 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     { page: "context", source: "handbook", tab: "evals" },
   ];
   for (const route of routes) assert.deepEqual(at(href(route)), route, href(route));
-  // A reload of the Knowledge tab stays on Knowledge, never Connections.
-  assert.equal(href({ page: "knowledge" }), "/knowledge");
-  assert.equal(href({ page: "context" }), "/knowledge");
+  // Knowledge is a kind in Materials: its list opens there, filtered to it, never Connections.
+  assert.equal(href({ page: "knowledge" }), "/files?kind=knowledge");
+  assert.equal(href({ page: "context" }), "/files?kind=knowledge");
   assert.equal(
     href({ page: "corpus", name: "hr-policies", tab: "sources" }),
     "/knowledge/hr-policies",
@@ -688,10 +687,10 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     tab: "access",
   });
   const links: [string, Route][] = [
-    ["/knowledge", { page: "knowledge" }],
-    ["/context", { page: "knowledge" }],
-    ["/?view=knowledge", { page: "knowledge" }],
-    ["/?view=context", { page: "knowledge" }],
+    ["/knowledge", { page: "files", kind: "knowledge" }],
+    ["/context", { page: "files", kind: "knowledge" }],
+    ["/?view=knowledge", { page: "files", kind: "knowledge" }],
+    ["/?view=context", { page: "files", kind: "knowledge" }],
     ["/context/handbook", { page: "context", source: "handbook", tab: "documents" }],
     ["/context/handbook/variants", { page: "context", source: "handbook", tab: "variants" }],
     // Before corpora, `/knowledge/{source}/{tab}` was a source's tab. Search is now a
@@ -794,15 +793,17 @@ test("old Access links resolve to the personal profile", () => {
 
 test("a saved file and a validation draft preserve the selected project, path, and version", () => {
   const file = "evidence/Release notes.md";
-  const saved: Route = { page: "files", tab: "project", project: "Release", file };
+  const saved: Route = { page: "files", where: "project", project: "Release", file };
   const verify: Route = { page: "new", verify: { file, version: 7, project: "Release" } };
   assert.deepEqual(at(href(saved)), saved);
+  // A link made before the filters names the Project Files tab.
+  assert.deepEqual(at(href({ page: "files", tab: "project", project: "Release", file })), saved);
   assert.deepEqual(at(href(verify)), verify);
   assert.deepEqual(at("/?verifyFile=notes.md&verifyVersion=-1"), { page: "new" });
 });
 
-test("existing artifact addresses open the exact deliverable inside Files", () => {
-  const canonical: Route = { page: "files", tab: "deliverables", artifact: "older-version" };
+test("existing artifact addresses open the exact deliverable inside Materials", () => {
+  const canonical: Route = { page: "files", by: "agents", artifact: "older-version" };
   for (const url of [
     "/artifacts/older-version",
     "/library/deliverables?artifact=older-version",
@@ -811,6 +812,35 @@ test("existing artifact addresses open the exact deliverable inside Files", () =
   ]) {
     assert.deepEqual(at(url), canonical);
   }
-  assert.equal(href(canonical), "/files?tab=deliverables&artifact=older-version");
-  assert.equal(screenOf(canonical), screenOf({ page: "files", tab: "mine" }));
+  assert.equal(href(canonical), "/files?by=agents&artifact=older-version");
+  assert.equal(screenOf(canonical), screenOf({ page: "files" }));
+});
+
+test("Materials filters are its address, and each old Files tab opens the filter it became", () => {
+  const routes: Route[] = [
+    { page: "files" },
+    { page: "files", q: "budget" },
+    { page: "files", where: "mine" },
+    { page: "files", where: "sent" },
+    { page: "files", where: "project" },
+    { page: "files", where: "project", project: "Sales" },
+    { page: "files", by: "me" },
+    { page: "files", by: "agent:writer", kind: "spreadsheet" },
+    { page: "files", kind: "knowledge" },
+    { page: "files", where: "mine", file: "notes/plan.md" },
+  ];
+  for (const route of routes) assert.deepEqual(at(href(route)), route, href(route));
+  const links: [string, Route][] = [
+    ["/files?tab=mine", { page: "files", where: "mine" }],
+    ["/files?tab=shared", { page: "files", where: "shared" }],
+    ["/files?tab=project&project=Globex", { page: "files", where: "project", project: "Globex" }],
+    ["/files?tab=deliverables", { page: "files", by: "agents" }],
+    // Connected Sources held no files: it opens where connections live.
+    ["/files?tab=sources", { page: "connections" }],
+    ["/files?where=nowhere", { page: "files" }],
+    // A project names where only under a project.
+    ["/files?where=mine&project=Globex", { page: "files", where: "mine" }],
+  ];
+  for (const [url, route] of links) assert.deepEqual(at(url), route, url);
+  assert.equal(href({ page: "files", tab: "sources" }), href({ page: "connections" }));
 });

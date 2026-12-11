@@ -34,9 +34,8 @@ export type SidebarPlace =
   | "projects"
   | "agents"
   | "skills"
-  | "knowledge"
-  | "automations"
   | "files"
+  | "automations"
   | "store";
 
 /**
@@ -49,20 +48,20 @@ export function sidebarPlaces(
   const nav = defaultCopy.navigation;
   const places: [SidebarPlace, Route, boolean][] = [
     ["sessions", { page: "sessions" }, can("runs:read")],
+    ["alerts", { page: "alerts" }, can("alerts:read")],
     // Held calls waiting for a person, across agents: read as the inbox is.
     ["approvals", { page: "approvals" }, can("runs:read")],
-    ["alerts", { page: "alerts" }, can("alerts:read")],
     ["projects", { page: "projects" }, can("projects:read")],
     ["agents", { page: "agents" }, can("agents:read")],
     // What agents draw on, each a place of its own beside them.
     ["skills", { page: "library", section: "skills" }, can("projects:read")],
-    ["knowledge", { page: "knowledge" }, can("knowledge:read")],
-    ["automations", { page: "automations" }, can("schedules:read")],
+    // Files, deliverables and knowledge are one place (navigation.files).
     [
       "files",
-      { page: "files", tab: can("runs:read") ? undefined : "deliverables" },
-      can("runs:read") || can("artifacts:read"),
+      { page: "files" },
+      can("runs:read") || can("artifacts:read") || can("knowledge:read"),
     ],
+    ["automations", { page: "automations" }, can("schedules:read")],
     // Ready-made agents to install: a marketplace, apart from the workspace's own.
     ["store", { page: "agent-store" }, can("agents:read")],
   ];

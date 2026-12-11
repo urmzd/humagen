@@ -405,7 +405,16 @@ test("New, Search and the places stay above the scroll area, and Search shows th
     within(places)
       .getAllByRole("link")
       .map((a) => a.textContent),
-    [nav.newConversation, nav.sessions, nav.alerts, nav.projects, nav.automations, nav.files],
+    [
+      nav.newConversation,
+      nav.sessions,
+      nav.alerts,
+      nav.approvals,
+      nav.projects,
+      nav.skills,
+      nav.files,
+      nav.automations,
+    ],
   );
 });
 

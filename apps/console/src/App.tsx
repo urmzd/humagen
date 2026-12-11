@@ -87,7 +87,6 @@ import {
   ShortcutHelp,
   SkillsLibrary,
   Splash,
-  Storage,
   Usage,
   WorkspaceGraph,
   YourConnections,
@@ -127,8 +126,8 @@ import {
   SkeletonRows,
   setAgentHues,
 } from "./ui.tsx";
-import { useWaitingApprovals } from "./waitingApprovals.ts";
 import { defaultUsageView } from "./usage.ts";
+import { useWaitingApprovals } from "./waitingApprovals.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
 import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
@@ -373,9 +372,9 @@ function Console({
   // One count: open Urgent and Normal session alerts addressed to this person.
   const attention = useSessionAttention(can("alerts:read"), thread);
   const badge = attention.count;
+  const [inboxTick, setInboxTick] = useState(0);
   // Read again whenever the inbox changes, as the Approvals page is.
   const approvalsWaiting = useWaitingApprovals(can("runs:read"), inboxTick);
-  const [inboxTick, setInboxTick] = useState(0);
   useBrandingStyle(branding.style);
   const product = branding.title;
   useEffect(() => {
@@ -863,8 +862,8 @@ function Console({
           pinned={prefs.pinned}
           onPin={pin}
           onPinProject={pinProject}
-          approvalCount={approvalsWaiting}
           inboxCount={badge}
+          approvalCount={approvalsWaiting}
           live={live}
           onSearch={() => {
             setSearchOpen(true);
@@ -1119,6 +1118,7 @@ function Console({
                       <Page title={defaultCopy.navigation.assignments}>
                         <Problem message={defaultCopy.noPermission} />
                       </Page>
+                    ))}
                   {route.page === "approvals" &&
                     (can("runs:read") ? (
                       <Approvals
@@ -1143,7 +1143,6 @@ function Console({
                       <Page title={defaultCopy.navigation.approvals}>
                         <Problem message={defaultCopy.noPermission} />
                       </Page>
-                    ))}
                     ))}
                   {route.page === "agent-store" && (
                     <AgentStore
@@ -1837,48 +1836,32 @@ function Console({
                       onView={(view) => go({ page: "directory", tab: "people", view })}
                     />
                   )}
-                  {route.page === "files" && (can("runs:read") || can("artifacts:read")) && (
-                    <FilesPage
-                      route={route}
-                      projects={projects ?? []}
-                      viewer={me.principal.subject}
-                      canShare={can("runs:write")}
-                      canBrowse={can("runs:read")}
-                      onNavigate={(next) => go(next)}
-                      deliverables={
-                        can("artifacts:read") ? (
-                          <Storage
-                            signal={tick}
-                            agents={agents.map((a) => a.spec.name)}
-                            projects={projects ?? []}
-                            workspaceName={workspaceName}
-                            canDelete={can("artifacts:write")}
-                            onStart={
-                              can("runs:write") ? (ask) => go({ page: "new", ask }) : undefined
-                            }
-                            onOpenRun={openRun}
-                            onOpenThread={openThread}
-                            selectedId={route.artifact ?? null}
-                            onOpenArtifact={(file) =>
-                              go({
-                                page: "conversation",
-                                id: file.thread,
-                                panel: "deliverables",
-                                artifact: file.id,
-                              })
-                            }
-                            onSelect={(artifact) =>
-                              go({
-                                page: "files",
-                                tab: "deliverables",
-                                artifact: artifact ?? undefined,
-                              })
-                            }
-                          />
-                        ) : undefined
-                      }
-                    />
-                  )}
+                  {route.page === "files" &&
+                    (can("runs:read") || can("artifacts:read") || can("knowledge:read")) && (
+                      <FilesPage
+                        route={route}
+                        projects={projects ?? []}
+                        viewer={me.principal.subject}
+                        personalProject={me.personal_project}
+                        can={can}
+                        agents={agents.map((a) => a.spec.name)}
+                        sources={sources}
+                        workspaceName={workspaceName}
+                        signal={tick}
+                        onNavigate={(next, opts) => go(next, opts)}
+                        onOpenCorpus={(name) => go({ page: "corpus", name, tab: "sources" })}
+                        onOpenRun={openRun}
+                        onOpenThread={openThread}
+                        onOpenArtifact={(file) =>
+                          go({
+                            page: "conversation",
+                            id: file.thread,
+                            panel: "deliverables",
+                            artifact: file.id,
+                          })
+                        }
+                      />
+                    )}
                   {(route.page === "connections" ||
                     (route.page === "customize" &&
                       ["connections", "tools"].includes(route.section))) && (

@@ -108,18 +108,18 @@ test("Notifications is one page with one title: no tab strip above it", () => {
   }
 });
 
-test("the Knowledge tab opens the corpora and stays current on a corpus and its sources", () => {
+test("Knowledge is a kind in Materials, and a corpus and its sources sit under no hub", () => {
   for (const route of [
-    { page: "knowledge" },
     { page: "corpus", name: "hr-policies", tab: "access" },
     { page: "context", corpus: "hr-policies", source: "handbook" },
     { page: "context", source: "handbook" },
-  ] as Route[]) {
-    assert.equal(workspaceHub(route), "agents");
-    const knowledge = hubTabs("agents", route, () => true).find((t) => t.label === "Knowledge");
-    assert.equal(knowledge?.active, true);
-    assert.equal(href(knowledge!.route), "/knowledge");
-  }
+  ] as Route[])
+    assert.equal(workspaceHub(route), null);
+  const knowledge = new URL(href({ page: "knowledge" }), "http://localhost");
+  assert.deepEqual(parse(knowledge.pathname, knowledge.search), {
+    page: "files",
+    kind: "knowledge",
+  });
 });
 
 test("Assignments is a tab of the Agents hub, current on its own page alone", () => {
@@ -148,13 +148,23 @@ test("the sidebar's places have one name each, the one their page and browser ta
   const places = sidebarPlaces(() => true);
   assert.deepEqual(
     places.map((place) => place.id),
-    ["sessions", "alerts", "approvals", "projects", "agents", "automations", "files"],
+    [
+      "sessions",
+      "alerts",
+      "approvals",
+      "projects",
+      "agents",
+      "skills",
+      "files",
+      "automations",
+      "store",
+    ],
   );
   for (const place of places) {
     assert.equal(documentTitle(place.route), `${place.label} - Humagen`, place.id);
   }
-  // Each page titles itself with the same words.
-  assert.equal(nav.files, defaultCopy.savedFiles.title);
+  // Files, deliverables and knowledge are one place, by one name.
+  assert.equal(places.find((place) => place.id === "files")?.label, nav.files);
   assert.equal(nav.automations, defaultCopy.automations.title);
   assert.equal(nav.projects, defaultCopy.projects.title);
   assert.equal(nav.alerts, defaultCopy.attention.table.label);
@@ -173,6 +183,11 @@ test("a place the reader may not open is not offered", () => {
   );
   assert.deepEqual(
     sidebarPlaces((p) => p === "artifacts:read").map((place) => href(place.route)),
-    ["/files?tab=deliverables"],
+    ["/files"],
+  );
+  // Knowledge alone opens Materials too, where corpora are a kind.
+  assert.deepEqual(
+    sidebarPlaces((p) => p === "knowledge:read").map((place) => href(place.route)),
+    ["/files"],
   );
 });

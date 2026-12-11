@@ -1176,9 +1176,8 @@ export function Sidebar({
     skills:
       (route.page === "library" && route.section === "skills") ||
       (route.page === "customize" && route.section === "skills"),
-    knowledge: here("knowledge", "corpus", "context", "knowledge-graph"),
     automations: here("automations", "schedules"),
-    files: here("files"),
+    files: here("files", "knowledge", "corpus", "context", "knowledge-graph"),
     store: here("agent-store"),
   };
   const entries = sidebarPlaces(can).map((place) => {

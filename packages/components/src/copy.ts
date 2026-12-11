@@ -1239,6 +1239,13 @@ export const defaultCopy = {
       ndcg: "nDCG",
     },
     noSources: "No sources yet",
+    /** Who reads a corpus, as its card's tag. */
+    reach: {
+      onlyYou: "Only you",
+      everyone: "Everyone",
+      shared: "Shared",
+      sharedWithYou: "Shared with you",
+    },
     addSource: "Add Source",
     holds: { files: "Files", references: "References", records: "Records" },
     status: {
@@ -1426,15 +1433,20 @@ export const defaultCopy = {
      */
     sessions: "Sessions",
     alerts: "Alerts",
+    /** Held calls waiting for a person, across agents (Approvals.tsx). */
+    approvals: "Approvals",
     automations: "Automations",
-    files: "Files",
+    /**
+     * The one place for uploaded files, what agents deliver and knowledge
+     * corpora (FilesPage.tsx). Change its name here: the sidebar, its title,
+     * search and the browser tab follow.
+     */
+    files: "Materials",
     apps: "Apps",
     plugins: "Plugins",
     workspace: "Workspace",
     limits: "Limits",
     yourSettings: "Your settings",
-    /** Held calls waiting for a person, across agents (Approvals.tsx). */
-    approvals: "Approvals",
     workspaceSettings: "Workspace settings",
     /** On a phone, the way back from a settings page to the list of them. */
     settings: "Settings",
@@ -2675,7 +2687,6 @@ export const defaultCopy = {
       behavior: "Behavior",
       capabilities: "Capabilities",
       access: "Access",
-      integrations: "Integrations",
       quality: "Quality",
     },
     sections: {
@@ -2898,6 +2909,8 @@ export const defaultCopy = {
     keep: "Keep Always Skills",
     unreadable: "Reading the skill library requires access to projects. Saved skills are kept.",
     failed: "The skill library could not be read.",
+    saveFailed: "The Always skills could not be saved.",
+    save: "Save Skills",
   },
   agentSkillDefaults: {
     inspect: (name: string, version: number) => `Open ${name}, Version ${version}, in a new tab`,
@@ -2938,8 +2951,6 @@ export const defaultCopy = {
     source: "Source",
     editor: "File Contents",
     addFile: "Add File",
-    saveFailed: "The Always skills could not be saved.",
-    save: "Save Skills",
     removeFile: "Remove File",
     filePath: "File Path",
     filePathHint: "For example, references/style.md or scripts/report.py",
@@ -3163,6 +3174,49 @@ export const defaultCopy = {
     connectGitHub: "GitHub repositories",
     connectKnowledge: "Knowledge sources",
     connectApps: "Connected apps",
+    /** An empty My Files or Project Files tree. */
+    empty: "No files yet",
+  },
+  /**
+   * The page that holds files, deliverables and knowledge in one list
+   * (FilesPage.tsx). Its name is `navigation.files`; nothing here repeats it.
+   */
+  materials: {
+    search: "Search",
+    searchHint: "Search by name",
+    where: "Where",
+    everywhere: "Everywhere",
+    mine: "Mine",
+    sharedWithMe: "Shared with me",
+    sharedByMe: "Shared by me",
+    anyProject: "Any project",
+    madeBy: "Made by",
+    anyone: "Made by anyone",
+    me: "Made by me",
+    anyAgent: "Made by agents",
+    agent: (name: string) => `@${name}`,
+    kind: "Kind",
+    anyKind: "Any kind",
+    knowledge: "Knowledge",
+    files: "Files",
+    deliverables: "Deliverables",
+    /** Nothing at all yet, before any search or filter. */
+    empty: "Nothing here yet",
+    /** A search or a filter hides everything there is. */
+    noMatch: "Nothing matches",
+    clear: "Clear Filters",
+    from: (who: string) => `From @${who}`,
+    to: (who: string) => `To @${who}`,
+    columns: { name: "Name", where: "Where", kind: "Kind", size: "Size" },
+    showMore: "Show More",
+    moreProjects: (n: number) =>
+      `Files of ${n} more ${n === 1 ? "project show" : "projects show"} when you choose one under Where.`,
+    uploaded: (name: string) => `${name} uploaded.`,
+    exists: "A file with that name already exists.",
+    filesFailed: "Some files could not be loaded.",
+    deliverablesFailed: "Deliverables could not be loaded.",
+    revoke: "Revoke Access",
+    revokeAsk: (file: string, who: string) => `Stop sharing ${file} with @${who}?`,
   },
   memoryFiles: {
     views: "Memory views",
