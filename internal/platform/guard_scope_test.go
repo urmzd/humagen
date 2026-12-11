@@ -18,6 +18,7 @@ import (
 	github "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
+	"github.com/urmzd/humagen-sdk/orchestration/session"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
 
 	"github.com/urmzd/humagen/internal/egressscope"
@@ -28,6 +29,7 @@ import (
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/threads"
 )
 
 // guardedStage starts a primary sign-in platform on a guarded Anthropic
@@ -387,9 +389,10 @@ func TestAnotherAgentsHistoryStaysInItsProject(t *testing.T) {
 }
 
 // A run that cannot be filed in its place's session in its own project (its
-// home channel is archived) is a fresh conversation of its own: what the
-// place's earlier session holds under another project never reaches it.
-func TestARunThatCannotBeFiledStartsAFreshConversation(t *testing.T) {
+// home channel is archived) keeps its project's conversation of the place:
+// what the place's earlier session holds under another project never
+// reaches it.
+func TestARunThatCannotBeFiledKeepsItsProjectsConversation(t *testing.T) {
 	f := &fakes{}
 	p, m := guardedStage(t, f)
 	homed := func(project, channel string) platform.ClientInput {
@@ -416,6 +419,161 @@ func TestARunThatCannotBeFiledStartsAFreshConversation(t *testing.T) {
 	}
 	if carries(after[len(before):], "site", "DOCSERAMARKER") {
 		t.Fatal("an unfiled run under site carries the docs session's history")
+	}
+}
+
+// A run that could not be filed in docs keeps docs's conversation of its
+// place. Rehomed to site, the place's first session opens in site, and
+// neither its owner nor another agent there continues what was asked in
+// docs: every conversation a GitHub run keeps is its project's. Within one
+// project, two mentions continue one conversation.
+func TestAnUnfiledRunsConversationStaysInItsProject(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// first answers in docs; site answers first in site, then later.
+		first, site, later string
+	}{
+		{"the place's owner in site", platform.BuiltinEntry, platform.BuiltinEntry, platform.BuiltinEntry},
+		{"another agent in site", platform.BuiltinAnalyst, platform.BuiltinEntry, platform.BuiltinAnalyst},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakes{}
+			p, m := guardedStage(t, f)
+			if _, err := p.InstallPackage(t.Context(), installer, "humagen/core"); err != nil {
+				t.Fatal(err)
+			}
+			homed := func(project, channel, agent string) platform.ClientInput {
+				return homedClient(func(c *clients.Client) {
+					c.Home, c.DefaultAgent = &clients.Home{Project: project, Channel: channel}, agent
+					c.Agents = []string{platform.BuiltinEntry, platform.BuiltinAnalyst}
+				})
+			}
+			if _, err := p.CreateChannel(t.Context(), tenant, "docs", projects.Writer{By: "ada"}, platform.ChannelInput{Name: "ops"}); err != nil {
+				t.Fatal(err)
+			}
+			create(t, p, tenant, homed("docs", "ops", tc.first))
+			if _, err := p.ArchiveChannel(tenant, "docs", "ops", projects.Writer{By: "ada"}); err != nil {
+				t.Fatal(err)
+			}
+			seedPull815(t, f)
+			mention := func(delivery, text string) runs.Run {
+				t.Helper()
+				return await(t, p, runtime.RunID(tenant, githubMention(t, p, delivery, 815, "octocat", text)), runs.Completed)
+			}
+			if unfiled := mention("m1", "@humagen remember DOCSERAMARKER"); unfiled.Thread != unfiled.ID {
+				t.Fatalf("the docs run was filed in %q", unfiled.Thread)
+			}
+			_, decisions, _ := m.Snapshot()
+			if !carries(decisions, "docs", "DOCSERAMARKER") {
+				t.Fatal("docs was not told the marker")
+			}
+			replaceGitHubClient(t, p, homed("site", "", tc.site))
+			first := mention("m2", "@humagen remember SITEERAMARKER")
+			replaceGitHubClient(t, p, homed("site", "", tc.later))
+			_, decisions, _ = m.Snapshot()
+			n := len(decisions)
+			later := mention("m3", "@humagen what did I ask you to remember?")
+			_, decisions, _ = m.Snapshot()
+			if later.Thread != first.Thread || later.Agent != tc.later || len(decisions) == n {
+				t.Fatalf("the later mention by %s is in %q, the first in %q", later.Agent, later.Thread, first.Thread)
+			}
+			if carries(decisions[n:], "site", "DOCSERAMARKER") {
+				t.Fatal("a request under site carries what was asked under docs")
+			}
+			if tc.site == tc.later && !carries(decisions[n:], "site", "SITEERAMARKER") {
+				t.Fatal("a second mention in site does not continue the first one's conversation")
+			}
+		})
+	}
+}
+
+// Two runs that cannot be filed, one in docs and one in site, keep two
+// conversations of the place: one per project.
+func TestUnfiledRunsInTwoProjectsKeepTwoConversations(t *testing.T) {
+	f := &fakes{}
+	p, m := guardedStage(t, f)
+	homed := func(project string) platform.ClientInput {
+		return homedClient(func(c *clients.Client) { c.Home = &clients.Home{Project: project, Channel: "ops"} })
+	}
+	for _, project := range []string{"docs", "site"} {
+		if _, err := p.CreateChannel(t.Context(), tenant, project, projects.Writer{By: "ada"}, platform.ChannelInput{Name: "ops"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive := func(project string) {
+		t.Helper()
+		if _, err := p.ArchiveChannel(tenant, project, "ops", projects.Writer{By: "ada"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create(t, p, tenant, homed("docs"))
+	archive("docs")
+	seedPull815(t, f)
+	await(t, p, runtime.RunID(tenant, githubMention(t, p, "m1", 815, "octocat", "@humagen remember DOCSERAMARKER")), runs.Completed)
+	replaceGitHubClient(t, p, homed("site"))
+	archive("site")
+	_, before, _ := m.Snapshot()
+	run := await(t, p, runtime.RunID(tenant, githubMention(t, p, "m2", 815, "octocat", "@humagen what did I ask you to remember?")), runs.Completed)
+	_, after, _ := m.Snapshot()
+	if run.Thread != run.ID || len(after) == len(before) {
+		t.Fatalf("the site run is in %q with %d guard decisions", run.Thread, len(after)-len(before))
+	}
+	if carries(after[len(before):], "site", "DOCSERAMARKER") {
+		t.Fatal("an unfiled run under site continues the unfiled docs run's conversation")
+	}
+}
+
+// A session of a place opened before sessions were labelled for their
+// project (its key names no project) is not continued, even in its own
+// project: what it holds may be any project's. The next mention opens the
+// place's session labelled for the project, and the surface finds that one.
+func TestAnUnlabelledSessionOfAPlaceIsNotContinued(t *testing.T) {
+	f := &fakes{}
+	p, _ := guardedStage(t, f)
+	create(t, p, tenant, homedClient(nil))
+	seedPull815(t, f)
+	place := "github://acme/site/pull/815"
+	sf := threads.Surface{Client: "gh", Channel: "acme/site", TS: "pull/815"}
+	rec, err := p.Sessions.Open(t.Context(), tenant, session.Open{Parent: place, Agent: platform.BuiltinEntry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := p.Threads.Create(tenant, threads.Thread{ID: rec.ID, Project: "site", Channel: "general", Visibility: threads.Private, Default: platform.BuiltinEntry, Agents: []string{platform.BuiltinEntry}, Surface: &sf,
+		Session: &threads.SessionIdentity{Agent: platform.BuiltinEntry, Parent: place}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := await(t, p, runtime.RunID(tenant, githubMention(t, p, "m1", 815, "octocat", "@humagen review please")), runs.Completed)
+	th, err := p.Threads.Get(tenant, run.Thread)
+	if err != nil || th.ID == legacy.ID || th.Project != "site" || th.Session == nil || th.Session.Label != "home:site" {
+		t.Fatalf("the mention is in %+v (%v), the unlabelled session is %s", th, err, legacy.ID)
+	}
+	if found, ok, err := p.Threads.BySurface(tenant, sf); err != nil || !ok || found.ID != th.ID {
+		t.Fatalf("the surface finds %q, %v, %v", found.ID, ok, err)
+	}
+}
+
+// A client that replaces another on the same repository and home names the
+// same session key for a place, but the session there is on the other
+// client's surface: its run is not filed in it, and the session keeps its
+// surface.
+func TestAnotherClientsSessionOfAPlaceIsNotFiledInto(t *testing.T) {
+	f := &fakes{}
+	p, _ := guardedStage(t, f)
+	create(t, p, tenant, homedClient(nil))
+	seedPull815(t, f)
+	first := await(t, p, runtime.RunID(tenant, githubMention(t, p, "m1", 815, "octocat", "@humagen review please")), runs.Completed)
+	if err := p.DeleteClient(t.Context(), tenant, "gh", "test"); err != nil {
+		t.Fatal(err)
+	}
+	create(t, p, tenant, homedClient(func(c *clients.Client) { c.ID, c.Name = "gh2", "GitHub 2" }))
+	seedPull815(t, f)
+	later := await(t, p, runtime.RunID(tenant, githubMention(t, p, "m2", 815, "octocat", "@humagen review please again")), runs.Completed)
+	if later.Client != "gh2" || later.Thread == first.Thread || later.Thread != later.ID {
+		t.Fatalf("the replacing client's run (client %q) is in %q; the first client's session is %q", later.Client, later.Thread, first.Thread)
+	}
+	if held, err := p.Threads.Get(tenant, first.Thread); err != nil || held.Surface == nil || held.Surface.Client != "gh" {
+		t.Fatalf("the first client's session = %+v, %v", held, err)
 	}
 }
 

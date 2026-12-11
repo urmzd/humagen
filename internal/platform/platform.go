@@ -1132,14 +1132,15 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 		rec, lookupErr := p.Sessions.Get(ctx, tag.Tenant, th.ID)
 		if lookupErr != nil {
 			err = lookupErr
-		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || wire.Meta(tag)[wire.MetaHandedOff] == "true" {
+		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || wire.Meta(tag)[wire.MetaHandedOff] == "true" || wire.Origin(tag) == runs.OriginGitHub && !strings.HasPrefix(rec.Key.Label, githubHomePrefix) {
 			// Another agent answering in the session's conversation (the one a
 			// message mentions, or the entry agent for several), or any agent
 			// once the session was handed off: the session's transcript stays
 			// its first agent's, and this run keeps one of its own, sent the
 			// conversation in its place. In a GitHub session labelled for a
-			// project, that one is labelled for the project too.
-			if own, labelled, ownErr := p.githubOwnSession(ctx, tag, th, agent); ownErr != nil {
+			// project, that one is labelled for the project too, and a GitHub
+			// run never continues a transcript under no project's label.
+			if own, labelled, ownErr := p.githubOwnSession(ctx, tag, th, agent, project); ownErr != nil {
 				err = ownErr
 			} else if labelled {
 				acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, own)
@@ -1153,10 +1154,12 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 			acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, rec)
 			transcript = th.ID
 		}
-	} else if fresh, ok, freshErr := p.githubFreshSession(ctx, tag, agent, project); freshErr != nil {
-		err = freshErr
-	} else if ok {
-		acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, fresh)
+	} else if own, labelled, ownErr := p.githubConversation(ctx, tag, agent, project); ownErr != nil {
+		// A GitHub run filed in no session keeps its project's conversation
+		// of its place.
+		err = ownErr
+	} else if labelled {
+		acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, own)
 	} else {
 		acc, err = p.rt.AcceptOwn(ctx, tag, agent)
 	}

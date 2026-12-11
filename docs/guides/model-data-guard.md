@@ -120,9 +120,13 @@ A GitHub run keeps that scope only while all of these are true for the client:
 A client homed at the workspace root sends no GitHub model request.
 The project a client is homed in cannot be deleted. Change the client's home first.
 
-An issue or pull request keeps one session in each project. A session opened before its client had a home stays in the workspace root with what it holds. The next mention there opens a new session in the client's home, and later mentions continue that session.
-Each agent's own conversation on the issue or pull request is kept per project too, so what an agent was told under one project never reaches a request under another.
-A run that cannot be filed in its session (for example, because the home channel is archived) starts a fresh conversation with no earlier history.
+Every conversation a GitHub run keeps is keyed by its project, so what an agent was told under one project never reaches a request under another:
+
+- An issue or pull request keeps one session in each project. The next mention continues it.
+- Another agent answering in that session keeps its own conversation, also per project.
+- A run that cannot be filed in its session (for example, because the home channel is archived) keeps its project's conversation of the issue or pull request.
+
+A session opened before this keying, including one in the workspace root from before the client had a home, stays where it is with what it holds. It is never continued. After an upgrade, the next mention on each issue or pull request starts its project's conversation with no earlier history. Later mentions in the same project continue it.
 
 Session titles use the session's project, while the person who started the session is active.
 

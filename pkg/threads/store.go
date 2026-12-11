@@ -481,7 +481,7 @@ func (s *Store) open(tenantName string, in Thread, m *Message, at time.Time, reh
 				if err != nil && !errors.Is(err, ErrNotFound) {
 					return err
 				}
-				if err == nil && had.Project == in.Project {
+				if err == nil && had.Project == in.Project && sessionLabel(had.Thread) == sessionLabel(in) {
 					return fmt.Errorf("%w: that surface's thread is %q", ErrExists, id)
 				}
 				held = it.Version
@@ -551,12 +551,14 @@ func (s *Store) Create(tenantName string, t Thread, at time.Time) (Thread, error
 	return th, err
 }
 
-// Rehome creates a thread on a surface whose thread was started in another
-// project: a surface filed somewhere new since. The earlier thread keeps its
-// messages, its runs and its own record of the surface where they are, and
-// the surface finds the new thread from now on (BySurface). It answers
-// ErrExists when the surface's thread is in t's project already, or t's id
-// is taken, and opens t as Create does when the surface has no thread.
+// Rehome creates a thread on a surface whose thread is another project's, or
+// another session's of the same project (its label differs): a surface
+// filed somewhere new since, or kept under a new key. The earlier thread
+// keeps its messages, its runs and its own record of the surface where they
+// are, and the surface finds the new thread from now on (BySurface). It
+// answers ErrExists when the surface's thread is in t's project with t's
+// session label already, or t's id is taken, and opens t as Create does
+// when the surface has no thread.
 func (s *Store) Rehome(tenantName string, t Thread, at time.Time) (Thread, error) {
 	if t.Surface == nil {
 		return Thread{}, fmt.Errorf("%w: only a thread on a surface is rehomed", ErrInvalid)
@@ -568,6 +570,14 @@ func (s *Store) Rehome(tenantName string, t Thread, at time.Time) (Thread, error
 	}
 	th, _, err := s.open(tenantName, t, nil, at, true)
 	return th, err
+}
+
+// sessionLabel is a thread's session label, "" for none.
+func sessionLabel(t Thread) string {
+	if t.Session == nil {
+		return ""
+	}
+	return t.Session.Label
 }
 
 // edit reads a thread a write may change, lets fn change its record, and

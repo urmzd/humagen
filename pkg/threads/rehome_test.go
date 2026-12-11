@@ -53,6 +53,21 @@ func TestRehomeGivesASurfaceAThreadInAnotherProject(t *testing.T) {
 		if _, err := one.Rehome("acme", threads.Thread{Project: "github", Channel: "general"}, t0); !errors.Is(err, threads.ErrInvalid) {
 			t.Fatalf("Rehome with no surface = %v", err)
 		}
+		// In the same project, a session under another label takes the
+		// surface; one under the same label does not.
+		labelled := func(id, label string) threads.Thread {
+			return threads.Thread{ID: id, Project: "github", Channel: "general", Visibility: threads.Private, Surface: &sf, Default: "lead", Agents: []string{"lead"},
+				Session: &threads.SessionIdentity{Agent: "lead", Parent: "github://acme/site/pull/815", Label: label}}
+		}
+		if got, err := two.Rehome("acme", labelled("s_00000000000000000000000000000004", "home:github"), t0); err != nil || got.Session.Label != "home:github" {
+			t.Fatalf("Rehome under a new label in the same project = %+v, %v", got, err)
+		}
+		if _, err := one.Rehome("acme", labelled("s_00000000000000000000000000000005", "home:github"), t0); !errors.Is(err, threads.ErrExists) {
+			t.Fatalf("Rehome under the surface's own label = %v", err)
+		}
+		if found, ok, err := one.BySurface("acme", sf); err != nil || !ok || found.ID != "s_00000000000000000000000000000004" {
+			t.Fatalf("the surface finds %q, %v, %v", found.ID, ok, err)
+		}
 	})
 }
 
