@@ -83,7 +83,7 @@ def raw_strings(text):
     return [(a, b, plain, field) for (a, b, plain), field in zip(tokens, fields)]
 
 
-def inspect(detector, texts, fragments, cache, renamed=()):
+def inspect(detector, texts, fragments, cache, renamed=(), expired=None):
     detector.validate(texts, MAX_CHAT_TEXTS)
     views = [(text,) for text in texts]
     if len(texts) > 1:
@@ -93,7 +93,7 @@ def inspect(detector, texts, fragments, cache, renamed=()):
     for group in fragments.groups:
         views.extend((group, joined([(text,) for text in group], " ")))
     values = ["".join(parts) for parts in views]
-    matches = detector.inspect(values, max_texts=2 * MAX_CHAT_TEXTS + 1, token_limit=MAX_CHAT_TOKENS, cache=cache)
+    matches = detector.inspect(values, max_texts=2 * MAX_CHAT_TEXTS + 1, token_limit=MAX_CHAT_TOKENS, cache=cache, expired=expired)
 
     # Detect exact credential and identifier patterns split across arbitrary fields.
     # Tenant terms also keep the two complete concatenated forms below.
@@ -293,8 +293,11 @@ def review_chat(detector, policy, rules, destination, document, clock=time.monot
             return Review(False, None, audit, "fence", attempt + 1, omitted, structural)
         aliases = reference_aliases(texts, destination) if attempt == 0 else {}
         # Every pass inspects the exact candidate afresh, with no earlier result.
-        values, counts, edits, private_key, unsafe_tools, blocked, ignored = inspect(
-            detector, texts, fragments, {}, aliases)
+        try:
+            values, counts, edits, private_key, unsafe_tools, blocked, ignored = inspect(
+                detector, texts, fragments, {}, aliases, expired=lambda: clock() >= deadline)
+        except TimeoutError:
+            return Review(False, None, audit, "time_limit", attempt + 1, omitted, structural)
         structural += ignored
         audit.update(counts)
         policy_counts = Counter()
@@ -308,18 +311,24 @@ def review_chat(detector, policy, rules, destination, document, clock=time.monot
         if blocked:
             outcome = "fence" if "fence" in blocked else "remaining_structure"
             return Review(False, None, audit, outcome, attempt + 1, omitted, structural)
+        if clock() >= deadline:
+            return Review(False, None, audit, "time_limit", attempt + 1, omitted, structural)
         if not counts and not aliases:
             return Review(True, candidate if attempt else None, audit, "redacted" if attempt else "allowed",
                           attempt + 1, omitted, structural)
         if (not edits and not unsafe_tools and not aliases) or attempt == MAX_REWRITES:
             break
         now = clock()
-        if now + (now - started) > deadline:
+        pass_duration = now - started
+        if now + pass_duration > deadline:
             return Review(False, None, audit, "time_limit", attempt + 1, omitted, structural)
         if unsafe_tools:
             root["tools"] = [tool for i, tool in enumerate(root["tools"]) if i not in unsafe_tools]
             omitted += len(unsafe_tools)
-        replacement = rewrite(root, edits, aliases, coarse=attempt > 0)
+        # When only one more inspection fits, remove flagged lines now.
+        # The next pass still verifies the full candidate before release.
+        coarse = attempt > 0 or now + 2 * pass_duration > deadline
+        replacement = rewrite(root, edits, aliases, coarse=coarse)
         if replacement == candidate or len(replacement.encode("utf-8")) > MAX_BYTES:
             break
         candidate = replacement

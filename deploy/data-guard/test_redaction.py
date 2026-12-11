@@ -334,6 +334,22 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual((review.allowed, review.replacement, review.outcome), (False, None, "remaining_text"))
         self.assertEqual((review.passes, detector.calls), (MAX_REWRITES + 1, MAX_REWRITES + 1))
 
+    def test_removes_the_flagged_line_when_only_verification_fits(self):
+        clock = Clock()
+        detector = Rules((r"Mira Chen", "private_person"), (r"(?<=… )secondary", "private_person"),
+                         clock=clock, cost=TIME_BUDGET * 0.4)
+        root = review_request(review_text(body=("Reported by Mira Chen secondary account", "A clean line.")))
+        review = self.review(root, detector, clock=clock)
+        self.assertEqual((review.allowed, review.outcome, review.passes), (True, "redacted", 2))
+        text = self.released_text(review)
+        self.assertIn("…\nA clean line.", text)
+        self.assertEqual(fence_of(text), fence_of(review_text()))
+
+    def test_a_clean_but_expired_inspection_withholds_the_document(self):
+        clock = Clock()
+        review = self.review(review_request(), Rules(clock=clock, cost=TIME_BUDGET + 1), clock=clock)
+        self.assertEqual((review.allowed, review.replacement, review.outcome), (False, None, "time_limit"))
+
     def test_refuses_before_a_pass_that_would_end_after_the_budget(self):
         clock = Clock()
         detector = Rules((r"Mira Chen", "private_person"), clock=clock, cost=TIME_BUDGET * 0.6)

@@ -152,6 +152,12 @@ class DetectorWindowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "token limit"):
             detector.check(["safe fixture"])
 
+        detector._classify_tokens.reset_mock()
+        budget_expired = Mock(side_effect=[False, True])
+        with self.assertRaises(TimeoutError):
+            detector.inspect(["safe fixture"], token_limit=MAX_CHAT_TOKENS, expired=budget_expired)
+        detector._classify_tokens.assert_called_once()
+
 
 def message(text):
     return json.dumps({"messages": [{"role": "user", "content": text}]})

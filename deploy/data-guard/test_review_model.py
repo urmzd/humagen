@@ -89,8 +89,17 @@ class PinnedReviewTests(unittest.TestCase):
             with self.subTest(destination=destination):
                 document = compact(document)
                 started = time.monotonic()
-                review = self.review(destination, document)
-                # The run log shows how long a near-limit request takes on this runner.
+                # Exercise the production clock. A slower runner can fail closed at
+                # the deadline; also check what the detector releases given time.
+                review = review_chat(self.detector, self.policy, self.rules, destination, document)
+                if review.outcome == "time_limit":
+                    print(f"\nlater turn {destination}: time_limit in {review.passes} passes, "
+                          f"{time.monotonic() - started:.1f}s", file=sys.stderr)
+                    self.assertFalse(review.allowed)
+                    self.assertIsNone(review.replacement)
+                    started = time.monotonic()
+                    review = self.review(destination, document)
+                # Exclude the independent second inspection below from this timing.
                 print(f"\nlater turn {destination}: {review.outcome} in {review.passes} passes, "
                       f"{time.monotonic() - started:.1f}s", file=sys.stderr)
                 released = self.assert_released_clean(destination, document, review)
