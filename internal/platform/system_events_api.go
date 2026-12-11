@@ -77,8 +77,8 @@ func (p *Platform) SettingsEvents(ctx context.Context, who auth.Principal) ([]Ev
 
 // HousekeepingEvent is one default handler's row in Automations ›
 // Housekeeping: its last 7 days and its newest record who may read. An
-// admin (agents:write) also reads its consumer group: lag, dead events and,
-// in shadow, the comparison with its hook.
+// admin (agents:write and projects:govern) also reads its consumer group:
+// lag, dead events and, in shadow, the comparison with its hook.
 type HousekeepingEvent struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`
@@ -100,7 +100,9 @@ func (p *Platform) HousekeepingEvents(ctx context.Context, who auth.Principal) (
 	if err != nil {
 		return nil, err
 	}
-	billing, admin := who.Can(auth.BillingRead), who.Can(auth.AgentsWrite)
+	// A group's state names runs and sessions across the workspace: only
+	// someone who reads every project reads it.
+	billing, admin := who.Can(auth.BillingRead), who.Can(auth.AgentsWrite) && who.Can(auth.ProjectsGovern)
 	seer := p.Seer(who)
 	var out []HousekeepingEvent
 	for _, info := range SystemEvents() {

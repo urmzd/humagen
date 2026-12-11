@@ -2712,9 +2712,9 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "PUT", "/api/settings", "/api/settings", `{"history":"recent","history_limit":10,"projects":[]}`, http.StatusBadRequest)
 	c.call(acme, "GET", "/api/settings/events", "/api/settings/events", "", http.StatusOK)
 	c.call(acme, "GET", "/api/housekeeping/events", "/api/housekeeping/events", "", http.StatusOK)
-	c.call(acme, "GET", "/api/housekeeping/runs?job=naming", "/api/housekeeping/runs", "", http.StatusOK)
-	c.call(acme, "GET", "/api/housekeeping/runs?job=nothing", "/api/housekeeping/runs", "", http.StatusBadRequest)
-	c.call(acme, "POST", "/api/housekeeping/events/event:call-held~9/retry", "/api/housekeeping/events/{id}/retry", "", http.StatusNotFound)
+	c.call(acme, "GET", "/api/housekeeping/runs", "/api/housekeeping/runs?job=naming", "", http.StatusOK)
+	c.call(acme, "GET", "/api/housekeeping/runs", "/api/housekeeping/runs?job=nothing", "", http.StatusBadRequest)
+	c.call(acme, "POST", "/api/housekeeping/events/{id}/retry", "/api/housekeeping/events/event:call-held~9/retry", "", http.StatusNotFound)
 	// A held call with no question is handled at once; one about a run the
 	// index has never seen fails again and stays set aside.
 	for pos, e := range map[uint64]event.Envelope{
@@ -2725,8 +2725,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c.call(acme, "POST", "/api/housekeeping/events/event:call-held~1/retry", "/api/housekeeping/events/{id}/retry", "", http.StatusNoContent)
-	c.call(acme, "POST", "/api/housekeeping/events/event:call-held~2/retry", "/api/housekeeping/events/{id}/retry", "", http.StatusConflict)
+	c.call(acme, "POST", "/api/housekeeping/events/{id}/retry", "/api/housekeeping/events/event:call-held~1/retry", "", http.StatusNoContent)
+	c.call(acme, "POST", "/api/housekeeping/events/{id}/retry", "/api/housekeeping/events/event:call-held~2/retry", "", http.StatusConflict)
 	c.call(acme, "PUT", "/api/settings/router", "/api/settings/router", `{"enabled":false,"provider":"","model":"tiny-1"}`, http.StatusOK)
 	c.call(acme, "PUT", "/api/settings/router", "/api/settings/router", `{"enabled":true,"provider":"nowhere","model":"tiny-1"}`, http.StatusBadRequest)
 	c.call(acme, "PUT", "/api/preferences", "/api/preferences", `{"display_name":"Service","theme":"dark","accent":"teal","onboarded":true}`, http.StatusOK)

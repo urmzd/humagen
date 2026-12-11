@@ -5898,7 +5898,8 @@ only to a caller with `billing:read`. A choice changes through
   /** One row for each system event whose default handler does
 housekeeping: its runs over 7 days, spend only with
 `billing:read`, and the newest record the caller may read. A caller
-with `agents:write` also reads the event's consumer group: what it
+with `agents:write` and `projects:govern` also reads the event's
+consumer group: what it
 has not handled yet, its dead events and, while its job is in
 shadow, the comparison with its hook.
  */
