@@ -31,7 +31,11 @@ func dispatch(t *testing.T, p *platform.Platform, key, mode string) {
 	for k, v := range s.Events {
 		events[k] = v
 	}
-	v := events[key]
+	v, chosen := events[key]
+	if !chosen && key == platform.EventSummaryDue {
+		// A dispatch-only edit preserves the inherited memory agent.
+		v = s.Event(key)
+	}
 	v.Dispatch = mode
 	events[key] = v
 	s.Events = events
