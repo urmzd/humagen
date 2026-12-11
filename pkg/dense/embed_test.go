@@ -122,7 +122,7 @@ func (rec *recorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": data})
 }
 
-// One request shape serves OpenAI, Fireworks and Ollama. This pins that shape:
+// One request shape serves OpenAI, Fireworks and local servers. This pins that shape:
 // the path, the body, the bearer token, and batches reassembled in order.
 func TestHTTPEmbedderSpeaksTheOpenAIEmbeddingsShape(t *testing.T) {
 	t.Parallel()
@@ -175,7 +175,7 @@ func TestHTTPEmbedderSendsOnlyWhatItIsConfiguredTo(t *testing.T) {
 	srv := httptest.NewServer(rec)
 	defer srv.Close()
 
-	// No key, as for a local Ollama, and a model that can be shortened.
+	// No key, as for a local server, and a model that can be shortened.
 	e, err := dense.NewHTTP(dense.HTTPConfig{BaseURL: srv.URL, Model: "text-embedding-3-small", Dimensions: 2, RequestDimensions: true})
 	if err != nil {
 		t.Fatal(err)

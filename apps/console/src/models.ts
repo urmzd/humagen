@@ -38,7 +38,7 @@ export const providerCatalog: ProviderInfo[] = [
   {
     id: "openai",
     name: "OpenAI",
-    hint: "Or a server that speaks its API, such as Ollama or vLLM",
+    hint: "Or a server that speaks its API",
     models: [{ id: "gpt-6.2-sol", name: "GPT-6.2 Sol" }],
   },
   {
@@ -74,7 +74,7 @@ export const providers = [
   {
     value: "openai",
     label: "openai",
-    hint: "OpenAI, or a server that speaks its API, such as Ollama or vLLM.",
+    hint: "OpenAI, or a server that speaks its API.",
   },
 ];
 

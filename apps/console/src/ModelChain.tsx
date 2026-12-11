@@ -2,7 +2,6 @@ import {
   AnthropicIcon,
   GeminiIcon,
   GripIcon,
-  OllamaIcon,
   PlusIcon,
   ServerIcon,
   SparkleIcon,
@@ -40,7 +39,6 @@ export function ProviderMark({ provider, size = 16 }: { provider: string; size?:
   if (provider === "anthropic") return <AnthropicIcon size={size} className={cls} />;
   if (provider === "google") return <GeminiIcon size={size} className={cls} />;
   if (provider === "openai") return <ServerIcon size={size} className={cls} />;
-  if (provider === "ollama") return <OllamaIcon size={size} className={cls} />;
   return <SparkleIcon size={size} className={cls} />;
 }
 

@@ -58,7 +58,7 @@ var modelPresets = []struct {
 	{"Anthropic", "anthropic", "anthropic", "", "env:ANTHROPIC_API_KEY"},
 	{"OpenAI", "openai", "openai", "", "env:OPENAI_API_KEY"},
 	{"Google Gemini", "google", "google", "", "env:GOOGLE_API_KEY"},
-	{"An OpenAI-compatible server, such as Ollama or vLLM", "openai", "local", "http://127.0.0.1:11434/v1", ""},
+	{"An OpenAI-compatible server", "openai", "local", "http://127.0.0.1:8000/v1", ""},
 }
 
 // runSetup asks for the deployment's choices and writes them to path as a

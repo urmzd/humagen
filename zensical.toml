@@ -70,6 +70,7 @@ nav = [
   ] },
   { "Reference" = [
     { "Configuration" = "reference/spec.md" },
+    { "OpenAI-compatible servers" = "reference/openai-compatible.md" },
     { "Commands" = "reference/cli.md" },
     { "Sessions" = "reference/sessions.md" },
     { "Permissions" = "reference/authorization.md" },
