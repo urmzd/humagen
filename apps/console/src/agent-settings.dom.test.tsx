@@ -40,7 +40,7 @@ test("every section is in exactly one group, and each keeps its own address", ()
   assert.equal(new Set(all).size, all.length);
   assert.deepEqual(
     SETTINGS_GROUPS.map((g) => g.id),
-    ["overview", "identity", "behavior", "capabilities", "access", "integrations", "quality"],
+    ["overview", "identity", "behavior", "capabilities", "access", "quality"],
   );
   // Appearance is part of Profile, and Starters are a Behavior section (owner, 2026-12-10).
   assert.deepEqual(SETTINGS_GROUPS.find((g) => g.id === "identity")?.tabs, ["general"]);
@@ -53,8 +53,15 @@ test("every section is in exactly one group, and each keeps its own address", ()
   assert.equal(sectionOf("look"), "general");
   assert.equal(groupOf("look"), "identity");
   assert.equal(groupOf("starters"), "behavior");
-  assert.equal(groupOf("slack"), "integrations");
-  assert.equal(groupOf("review"), "integrations");
+  assert.equal(groupOf("slack"), "access");
+  assert.equal(groupOf("review"), "access");
+  // Integrations sits under Access, so no group stands headless with only a gap above it.
+  assert.deepEqual(SETTINGS_GROUPS.find((g) => g.id === "access")?.tabs, [
+    "access",
+    "calls",
+    "queue",
+    "integrations",
+  ]);
   assert.equal(groupOf("memory"), "behavior");
   const picked: string[] = [];
   render(

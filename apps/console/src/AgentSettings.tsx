@@ -28,7 +28,7 @@ export type SettingsTab = Exclude<AgentTab, "home">;
 /**
  * An agent's settings, grouped by the question each answers: how it is doing
  * (Overview), who it is (Identity), how it works (Behavior), what it draws on
- * (Capabilities), who reaches it (Access) and how it is checked (Quality).
+ * (Capabilities), who reaches it and where (Access) and how it is checked (Quality).
  * Each section keeps the address its tab always had (owner, 2026-12-10).
  * Appearance is part of Profile and its starters are a Behavior section of
  * their own (owner, 2026-12-10); its old address opens Profile.
@@ -38,8 +38,7 @@ export const SETTINGS_GROUPS: readonly { id: SettingsGroup; tabs: readonly Setti
   { id: "identity", tabs: ["general"] },
   { id: "behavior", tabs: ["prompt", "starters", "model", "memory"] },
   { id: "capabilities", tabs: ["skills", "context"] },
-  { id: "access", tabs: ["access", "calls", "queue"] },
-  { id: "integrations", tabs: ["integrations"] },
+  { id: "access", tabs: ["access", "calls", "queue", "integrations"] },
   { id: "quality", tabs: ["evals", "alerts", "revisions"] },
 ];
 
