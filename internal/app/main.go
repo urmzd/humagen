@@ -730,6 +730,11 @@ func serve(o Options, args []string, d serveDefaults) error {
 	if primarySignIn && authn != nil {
 		authn.UsePrimarySignIn(p.People)
 	}
+	// A browser's sign-in is kept where every server process reads it, so
+	// a deploy, a restart or another replica does not sign anyone out.
+	if authn != nil {
+		authn.KeepSignInsIn(p.SharedState())
+	}
 	seeGranted(p, *tenant, ac.claimed(), pol, log)
 	extensions, err := fileRunners(ctx, o, file.cfg)
 	if err != nil {

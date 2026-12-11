@@ -181,15 +181,44 @@ func TestIAPSessionAloneCannotEnrollCredential(t *testing.T) {
 }
 
 func TestExpiredCredentialConsentCannotComplete(t *testing.T) {
-	now := time.Now()
-	a := &Authn{now: func() time.Time { return now }, sessions: map[string]session{
-		"test-browser": {expires: now.Add(time.Hour), credentials: map[string]credentialConsent{
-			"drive": {state: "test-state", expires: now},
-		}},
-	}}
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	s := twoServers(t, &now)
+	a := s.first
+	cookie, err := a.signIns().start(s.ada, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.signIns().grant(cookie, "drive", credentialConsent{State: "test-state", Expires: now.Add(time.Minute)}, now); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
 	r := httptest.NewRequest("POST", "/api/connections/drive/callback", nil)
-	r.AddCookie(&http.Cookie{Name: "humagen_session", Value: "test-browser"})
+	r.AddCookie(&http.Cookie{Name: "humagen_session", Value: cookie})
 	if a.spendCredentialConsent(r, "drive", "test-state") {
 		t.Fatal("expired consent accepted")
+	}
+}
+
+func TestACredentialConsentIsSpentOnce(t *testing.T) {
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	s := twoServers(t, &now)
+	a, other := s.first, s.second
+	cookie, err := a.signIns().start(s.ada, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.signIns().grant(cookie, "drive", credentialConsent{State: "test-state", Expires: now.Add(time.Minute)}, now); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/api/connections/drive/callback", nil)
+	r.AddCookie(&http.Cookie{Name: "humagen_session", Value: cookie})
+	if other.spendCredentialConsent(r, "drive", "wrong-state") {
+		t.Fatal("a consent was spent with another state")
+	}
+	if !other.spendCredentialConsent(r, "drive", "test-state") {
+		t.Fatal("a consent given on one server could not be spent on another")
+	}
+	if a.spendCredentialConsent(r, "drive", "test-state") {
+		t.Fatal("a consent was spent twice")
 	}
 }

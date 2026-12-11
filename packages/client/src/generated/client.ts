@@ -2326,12 +2326,15 @@ here; a script has no use for it.
 
   /** The identity provider redirects here. On success it sets the
 `humagen_session` cookie (`__Host-humagen_session` over https),
-HttpOnly, SameSite=Lax, valid for 8 hours, and redirects to the
-`return_to` path. When the sign-in does not finish, a browser
+HttpOnly, SameSite=Lax, and redirects to the `return_to` path. The
+session is kept where every server process reads it. It ends 8
+hours after its last use and 24 hours after the sign-in, and the
+cookie lasts 24 hours. When the sign-in does not finish, a browser
 (a GET that accepts text/html) on a server that serves the console
-goes to `/?signin=` and the reason: `elsewhere`,
-`expired`, `refused` or `unverified`, which the console shows on its
-sign-in card. Anything else gets the reason in plain text, not JSON.
+goes to `/?signin=` and the reason: `elsewhere`, `expired`,
+`refused`, `unverified` or `unavailable`, which the console shows on
+its sign-in card. Anything else gets the reason in plain text, not
+JSON.
  */
   async finishLogin(state?: string, code?: string, error?: string, options?: RequestOptions): Promise<void> {
     let path = "/auth/callback";
@@ -2359,7 +2362,10 @@ sign-in card. Anything else gets the reason in plain text, not JSON.
     });
   }
 
-  /** Forgets the session and clears the cookie. Succeeds without a session too. */
+  /** Clears the cookie and forgets the session. Succeeds without a
+session too. The cookie is cleared even when the session cannot be
+forgotten; that answer is 503, and the session ends at its time.
+ */
   async logout(options?: RequestOptions): Promise<void> {
     const path = "/auth/logout";
     await this.request<void>("POST", path, {

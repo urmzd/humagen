@@ -106,8 +106,9 @@ test("a signed-out visitor can choose Sign In and keep their destination", async
   net = stubFetch({ "GET /api/me": () => new Response("{}", { status: 401 }) });
   render(<App />);
 
-  await screen.findByText(defaultCopy.splash.signedOut);
-  const signIn = screen.getByRole<HTMLAnchorElement>("link", { name: defaultCopy.splash.signIn });
+  const signIn = await screen.findByRole<HTMLAnchorElement>("link", {
+    name: defaultCopy.splash.signIn,
+  });
   const target = new URL(signIn.href);
   assert.equal(target.pathname, "/auth/login");
   assert.equal(target.searchParams.get("return_to"), path);
