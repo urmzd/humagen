@@ -190,6 +190,7 @@ export interface Run {
   questions?: WireQuestion[];
   /** The trigger id the run was accepted with. Its `id` is derived from it and the workspace. */
   tag_id?: string;
+  retry_of?: string;
   /** Asked to stop and not ended yet. It ends stopped, or completed or failed if it finished first. */
   stopping?: boolean;
   /** When the run was first asked to stop, while it is stopping. */

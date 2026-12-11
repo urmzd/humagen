@@ -258,12 +258,13 @@ type Run struct {
 	// event id, or the one the API made from its caller and idempotency key.
 	// The run's id is derived from it and the tenant, and cannot be turned
 	// back into it, so a caller that named its own run reads it here.
-	TagID  string `json:"tag_id"`
-	Tenant string `json:"tenant"`
-	Agent  string `json:"agent"`
-	Rev    int    `json:"rev"`
-	Origin string `json:"origin"`
-	Text   string `json:"text"`
+	TagID   string `json:"tag_id"`
+	RetryOf string `json:"retry_of,omitempty"` // Public projection of the failed run this run retries.
+	Tenant  string `json:"tenant"`
+	Agent   string `json:"agent"`
+	Rev     int    `json:"rev"`
+	Origin  string `json:"origin"`
+	Text    string `json:"text"`
 	// Input keeps the exact helper messages and original references.
 	Input *call.Prepared `json:"input,omitempty"`
 	Actor event.Actor    `json:"actor,omitzero"`

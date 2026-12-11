@@ -2,7 +2,9 @@ package platform
 
 import (
 	"cmp"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/urmzd/humagen/internal/wire"
@@ -35,6 +37,26 @@ func (p *Platform) RunPlace(tenant string, run runs.Run) Place {
 func (p *Platform) ShownRun(tenant string, run runs.Run) runs.Run {
 	th, err := p.Threads.Get(tenant, run.Thread)
 	return shownRun(run, th, err)
+}
+
+var retryTargetID = regexp.MustCompile(`^r[0-9a-f]{32}$`)
+
+// retryTarget reads historical retry tags, whose subject length is measured in bytes.
+// A shared answer can append its agent after the failed run ID.
+func retryTarget(rest, agent string) string {
+	size, tail, ok := strings.Cut(rest, "-")
+	n, err := strconv.Atoi(size)
+	if !ok || err != nil || n < 0 || n >= len(tail) || tail[n] != '-' {
+		return ""
+	}
+	target := tail[n+1:]
+	if agent != "" {
+		target = strings.TrimSuffix(target, "-"+agent)
+	}
+	if !retryTargetID.MatchString(target) {
+		return ""
+	}
+	return target
 }
 
 // shownRun is ShownRun given the read of the run's thread record.
@@ -83,6 +105,10 @@ func shownRun(run runs.Run, th threads.Thread, err error) runs.Run {
 		run.Project, run.Channel = th.Project, th.Channel
 		run.Within = nil
 		run.Input = nil
+	}
+	if rest, ok := strings.CutPrefix(run.TagID, "api-retry-"); ok && run.Origin == runs.OriginAPI && rest != run.ID {
+		run.RetryOf = retryTarget(rest, run.Agent)
+		run.TagID = "api-retry-" + run.ID
 	}
 	return run
 }

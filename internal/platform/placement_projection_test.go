@@ -281,3 +281,34 @@ func TestForkHistoryCarriesTheRunAsItIsShownNow(t *testing.T) {
 		}
 	}
 }
+
+func TestShownRetryKeepsItsOriginalIdempotencyTagPrivate(t *testing.T) {
+	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
+		p, err := newOn(t, open(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		prior := runtime.RunID(tenant, "original")
+		for _, suffix := range []string{"", "-helper"} {
+			// The subject "é-a" occupies four bytes.
+			key := "api-retry-4-é-a-" + prior + suffix
+			id := runtime.RunID(tenant, key)
+			tag := wire.NewEvent(wire.Raise{ID: key, Tenant: tenant, Agent: "helper", Origin: runs.OriginAPI, Text: "ask", At: time.Now()})
+			if err := p.Runs.Record(id, tag, 1); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := p.Runs.Get(tenant, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			shown := p.ShownRun(tenant, raw)
+			if shown.RetryOf != prior || strings.Contains(shown.TagID, "é-a") || shown.TagID == key {
+				t.Fatalf("unexpected public retry: %+v", shown)
+			}
+			stored, err := p.Runs.Get(tenant, id)
+			if err != nil || stored.TagID != key {
+				t.Fatalf("stored retry tag changed: %q (%v)", stored.TagID, err)
+			}
+		}
+	})
+}

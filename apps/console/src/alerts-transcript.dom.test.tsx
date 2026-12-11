@@ -561,7 +561,7 @@ test("a failed answer asked again is one callout: it counts the earlier tries, a
   const retry = (status: string, answer = "") =>
     ({
       ...run("r-2", "github-reviewer", "2026-11-22T09:01:00Z"),
-      tag_id: "api-retry-3-ada-r-1",
+      retry_of: "r-1",
       status,
       answer,
       ...(status === "failed" ? { error: failedRun.error } : {}),
@@ -596,22 +596,22 @@ test("a failed answer asked again is one callout: it counts the earlier tries, a
 });
 
 test("a retry's run names the run it asks again, and only the inbox's people may retry here", async () => {
-  const { retriedFrom, retryChains, retryRight } = await import("./FailureCard.tsx");
-  assert.equal(retriedFrom("api-retry-3-ada-r-1"), "r-1");
-  // A subject with dashes is read by its length, not by guessing.
-  assert.equal(retriedFrom("api-retry-8-ada-lynn-r-1"), "r-1");
-  assert.equal(retriedFrom("thread-s_x-m-1-helper"), "");
-  assert.equal(retriedFrom(undefined), "");
-  const failed = (id: string, tag = id) =>
+  const { reportText, retryChains, retryRight } = await import("./FailureCard.tsx");
+  for (const limit of [300, 2000, 8000]) {
+    const prefix = "x".repeat(limit - 4);
+    assert.equal(reportText(`${prefix}😀é`, limit), `${prefix}😀`);
+    assert.equal(reportText(`${prefix}é😀`, limit), `${prefix}é`);
+  }
+  const failed = (id: string, retry_of?: string) =>
     ({
       ...run(id, "helper", "2026-11-22T09:00:01Z"),
-      tag_id: tag,
+      retry_of,
       status: "failed",
     }) as unknown as Run;
   const chain = retryChains([
     failed("r-1"),
-    failed("r-2", "api-retry-3-ada-r-1"),
-    { ...failed("r-3", "api-retry-3-ada-r-2"), status: "completed" } as unknown as Run,
+    failed("r-2", "r-1"),
+    { ...failed("r-3", "r-2"), status: "completed" } as unknown as Run,
     failed("r-9"),
   ]);
   assert.deepEqual([...chain.hidden].sort(), ["r-1", "r-2"]);

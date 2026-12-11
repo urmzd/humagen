@@ -1686,12 +1686,14 @@ export interface Run {
   force_ask?: boolean;
   /** The run's id, `r` and 32 hex digits, derived from the workspace and the trigger's id. */
   id: string;
+  /** The failed run this run retries, when present. */
+  retry_of?: string;
   /** The trigger's id the run was accepted with: an event id, or for a
 run started through the API with an `Idempotency-Key`,
 `api-<length of subject in bytes>-<subject>-<key>`, which is
 unambiguous. A run started without a key has `api-r-<random>`.
 The run's `id` is derived from it and the workspace, and cannot be
-turned back into it.
+turned back into it. For retries this field is an opaque value.
  */
   tag_id: string;
   tenant: string;

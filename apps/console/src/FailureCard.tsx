@@ -37,15 +37,6 @@ export function retryRight(
   return canRun ? { allowed: true } : { allowed: false, line: words.onlyRunners };
 }
 
-/** The run that a retry asks again, from its tag (`api-retry-<n>-<subject>-<run>`), or "". */
-export function retriedFrom(tag: string | undefined): string {
-  const m = /^api-retry-(\d+)-/.exec(tag ?? "");
-  if (!m) return "";
-  const rest = (tag ?? "").slice(m[0].length);
-  const n = Number(m[1]);
-  return rest.length > n + 1 && rest[n] === "-" ? rest.slice(n + 1) : "";
-}
-
 /**
  * The runs of a conversation that ask a failed run again, as chains: each
  * failed run that a later run retried is drawn as that later run, which
@@ -54,29 +45,27 @@ export function retriedFrom(tag: string | undefined): string {
  */
 export function retryChains(runs: Run[]): { hidden: Set<string>; earlier: Map<string, Run[]> } {
   const byId = new Map(runs.map((r) => [r.id, r]));
-  const next = new Map<string, Run>();
-  for (const r of runs) {
-    const from = retriedFrom(r.tag_id);
-    // The tag may carry the agent after the run's id, for a message several answered.
-    const id = from && [...byId.keys()].find((k) => from === k || from.startsWith(`${k}-`));
-    const prior = id ? byId.get(id) : undefined;
-    if (prior && prior.status === "failed") next.set(prior.id, r);
-  }
-  const hidden = new Set(next.keys());
-  const earlier = new Map<string, Run[]>();
-  for (const r of runs) {
-    if (hidden.has(r.id) || ![...next.values()].includes(r)) continue;
-    const chain: Run[] = [];
-    let at: Run | undefined = r;
-    for (let guard = 0; at && guard < 32; guard++) {
-      const from: string = retriedFrom(at.tag_id);
-      const id: string | undefined = from
-        ? [...byId.keys()].find((k) => from === k || from.startsWith(`${k}-`))
-        : undefined;
-      at = id ? byId.get(id) : undefined;
-      if (at && hidden.has(at.id)) chain.unshift(at);
+  const hidden = new Set<string>();
+  const parents = new Map<string, Run>();
+  for (const run of runs) {
+    const prior = run.retry_of && byId.get(run.retry_of);
+    if (prior && prior.status === "failed") {
+      hidden.add(prior.id);
+      parents.set(run.id, prior);
     }
-    if (chain.length) earlier.set(r.id, chain);
+  }
+  const earlier = new Map<string, Run[]>();
+  for (const run of runs) {
+    if (hidden.has(run.id)) continue;
+    const chain: Run[] = [];
+    const seen = new Set<string>();
+    let parent = parents.get(run.id);
+    while (parent && !seen.has(parent.id)) {
+      seen.add(parent.id);
+      chain.push(parent);
+      parent = parents.get(parent.id);
+    }
+    if (chain.length) earlier.set(run.id, chain.reverse());
   }
   return { hidden, earlier };
 }
@@ -104,6 +93,12 @@ export function useEarlierTries(runs: Run[]): Try[] {
   return tries;
 }
 
+/** Clip a report field at the last complete code point within its server byte limit. */
+export function reportText(value: string, bytes: number): string {
+  const { read } = new TextEncoder().encodeInto(value, new Uint8Array(bytes));
+  return value.slice(0, read);
+}
+
 /** The session's address, for a report and for Copy Details. */
 function sessionLink(run: Run): string {
   return `${window.location.origin}${href({ page: "conversation", id: run.thread })}`;
@@ -120,7 +115,7 @@ export function failureDetails(run: Run, turn: Turn): string {
   const tries = turn.tries ?? [];
   if (tries.length) lines.push("", triesText(tries, defaultCopy));
   else if (turn.failure?.detail) lines.push("", turn.failure.detail);
-  return lines.join("\n").slice(0, 8000);
+  return reportText(lines.join("\n"), 8000);
 }
 
 /**
@@ -315,7 +310,10 @@ function ReportIssue({
     setSending(true);
     setProblem("");
     call<ProjectActionItem>("POST", `/api/runs/${encodeURIComponent(run.id)}/report`, {
-      summary: (turn.failure ? failureLead(turn.failure) : defaultCopy.status.failed).slice(0, 300),
+      summary: reportText(
+        turn.failure ? failureLead(turn.failure) : defaultCopy.status.failed,
+        300,
+      ),
       ...(note.trim() ? { note: note.trim() } : {}),
       details,
     })
@@ -359,9 +357,8 @@ function ReportIssue({
               <textarea
                 className={`${field} min-h-24`}
                 value={note}
-                maxLength={2000}
                 placeholder={w.notePlaceholder}
-                onChange={(event) => setNote(event.target.value)}
+                onChange={(event) => setNote(reportText(event.target.value, 2000))}
               />
             </label>
             <div className="flex min-w-0 flex-col gap-1.5 text-aui-sm">
