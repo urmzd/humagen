@@ -217,3 +217,37 @@ test("a reader who may not answer a call is shown it without Approve or Deny", a
   assert.ok(!screen.queryByRole("button", { name: "Approve" }));
   assert.ok(!screen.queryByRole("button", { name: "Deny" }));
 });
+
+test("a run held at a limit is answered here with plain words, by someone who may change limits", async () => {
+  const held = (actions: string[]): QueuedApproval => ({
+    ...waiting({}),
+    subject: "boss is held at the spend limit",
+    parts: [
+      {
+        id: "p1",
+        actions,
+        question: {
+          run: "run-1",
+          id: "q1",
+          prompt: "boss reached the daily spend limit. Allow it more?",
+          kind: "budget",
+        } as Question,
+      },
+    ],
+  });
+  open(held(["approve", "deny"]), "ben");
+  await screen.findByText(/reached the daily spend limit/);
+  assert.ok(screen.getByRole("button", { name: "Allow More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Keep Stopped" }));
+  const posted = () => (net?.seen ?? []).find((s) => s.method === "POST");
+  await waitFor(() => assert.ok(posted()));
+  assert.deepEqual(posted()?.body, { action: "deny" });
+  cleanup();
+  net?.restore();
+
+  // Without billing:write the server offers no answer, and the row says who answers.
+  open(held([]), "ben");
+  await screen.findByText(/reached the daily spend limit/);
+  assert.ok(!screen.queryByRole("button", { name: "Allow More" }));
+  assert.ok(screen.getByText("Only someone who can change limits can answer this."));
+});

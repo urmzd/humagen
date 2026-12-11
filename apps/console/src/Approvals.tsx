@@ -221,6 +221,10 @@ export function Approvals({
             const open = waiting && q && status === "Waiting";
             // An older server sends no actions; it then decides on the answer.
             const may = (a: string) => !part?.actions || part.actions.includes(a);
+            const answerable = open && (may("approve") || may("deny"));
+            // A run held at a spend or token limit is answered as an approval is,
+            // through the same answer, by someone who may also change limits.
+            const held = (q as { kind?: string } | undefined)?.kind === "budget";
             const outcome = part?.outcome;
             return (
               <li
@@ -260,7 +264,7 @@ export function Approvals({
                   {q?.prompt ?? m.subject}
                 </p>
                 {q?.judgement && <JudgementNote judgement={q.judgement} />}
-                {open && (may("approve") || may("deny")) && (
+                {answerable && (
                   <div className="flex flex-wrap items-center gap-2">
                     {mayNote(q) && (
                       <input
@@ -280,7 +284,7 @@ export function Approvals({
                           disabled={busy === m.id}
                           onClick={() => decide(m, "deny")}
                         >
-                          Deny
+                          {held ? "Keep Stopped" : "Deny"}
                         </button>
                       )}
                       {may("approve") && (
@@ -290,16 +294,24 @@ export function Approvals({
                           disabled={busy === m.id}
                           onClick={() => decide(m, "approve")}
                         >
-                          Approve
+                          {held ? "Allow More" : "Approve"}
                         </button>
                       )}
                     </span>
                     {q.expires_at && (
                       <span className="text-aui-xs text-aui-muted">
-                        Denied {ago(q.expires_at)} if nobody answers
+                        {held ? "Stops" : "Denied"} {ago(q.expires_at)} if nobody answers
                       </span>
                     )}
                   </div>
+                )}
+                {open && !answerable && (
+                  // Answering needs runs:write, and a held run billing:write too.
+                  <p className="text-aui-xs text-aui-muted">
+                    {held
+                      ? "Only someone who can change limits can answer this."
+                      : "Only its approvers can answer this."}
+                  </p>
                 )}
                 {!waiting && outcome && (
                   <p className="text-aui-xs text-aui-muted">
@@ -316,7 +328,7 @@ export function Approvals({
                 {q?.tool?.acts_for_person && (
                   <p className="text-aui-xs text-aui-muted">{defaultCopy.actsForPerson}</p>
                 )}
-                {open && !mayNote(q) && (
+                {answerable && !mayNote(q) && (
                   <p className="text-aui-xs text-aui-muted">
                     Only {q.steered_for_name || "the person it acts for"} may add a note: this run
                     uses their own credentials. Approve or deny it as asked.
