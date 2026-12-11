@@ -225,6 +225,11 @@ func (p *Platform) PublishSkill(who auth.Principal, id string, version int) (lib
 	if completion := attempt.Finish(err); completion != nil {
 		p.LogAuditCompletionFailure(completion)
 	}
+	if err == nil {
+		// A revision a proposal brought in tells its proposer
+		// (skill_proposals.go).
+		p.publishedFromProposal(who.Tenant, saved)
+	}
 	return saved, err
 }
 

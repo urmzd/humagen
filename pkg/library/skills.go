@@ -97,6 +97,9 @@ type Provenance struct {
 	Scope   Scope  `json:"scope"`
 	Name    string `json:"name"`
 	Version int    `json:"version"`
+	// Proposal is the approved proposal that brought a project's revision
+	// into the workspace, when one did (RFC 0020).
+	Proposal string `json:"proposal,omitempty"`
 }
 
 // ViaImport marks a revision drafted from a skill folder on someone's
