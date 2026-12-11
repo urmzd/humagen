@@ -59,6 +59,9 @@ const scenes: Scene[] = [
     },
   },
   { name: "running-step", scene: "running" },
+  // A graph search drawn in its call: three paths, and a long best path whose caption is cut.
+  { name: "result-graph", scene: "graph" },
+  { name: "result-graph-long", scene: "graph-long" },
   // A source refused and then read at its full address: the line says retried, not failed.
   { name: "retried-source", scene: "retried" },
   {

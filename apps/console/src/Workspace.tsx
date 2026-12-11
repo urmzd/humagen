@@ -42,7 +42,7 @@ import type { ConversationView } from "./route.ts";
 import { SaveAsArtifact } from "./SaveAsArtifact.tsx";
 import { Scratchpads, usePadDrafts } from "./Scratchpads.tsx";
 import { DetailsNavigation } from "./SessionDetails.tsx";
-import { AgentMark, ago, Popover, SkeletonRows } from "./ui.tsx";
+import { AgentMark, ago, Empty, Popover, SkeletonRows } from "./ui.tsx";
 import { WorkspaceFiles } from "./WorkspaceFiles.tsx";
 import {
   type ConversationSandboxes,
@@ -155,7 +155,9 @@ export function Sandboxes({
       <section aria-label={words.runs} className="flex min-w-0 flex-col gap-1">
         <h3 className="px-2 text-aui-xs font-medium text-aui-muted">{words.runs}</h3>
         {value.runs.length === 0 ? (
-          <p className="px-2 py-3 text-aui-xs text-aui-muted">{words.noRuns}</p>
+          <div className="px-2 py-3">
+            <Empty inline title={words.noRuns} />
+          </div>
         ) : (
           <ul className="flex min-w-0 flex-col">
             {value.runs.map((r) => (
@@ -229,7 +231,7 @@ function RunDetail({
       <section aria-label={words.filesLeft} className="flex min-w-0 flex-col gap-1">
         <h4 className="text-aui-xs font-medium text-aui-muted">{words.filesLeft}</h4>
         {run.files.length === 0 ? (
-          <p className="text-aui-xs text-aui-muted">{words.noFiles}</p>
+          <Empty inline title={words.noFiles} />
         ) : (
           <ul className="flex min-w-0 flex-col">
             {run.files.map((f) => (

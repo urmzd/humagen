@@ -91,11 +91,43 @@ export function Problem({
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+/**
+ * The one empty state (DES-165): a title and at most one action, the way back
+ * to filling it. A page or a whole view that holds nothing uses the default,
+ * a display title with an optional line under it; a list inside a section, a
+ * sheet or a card uses `inline`, one muted line. Never draw an empty state as
+ * a bare `<p>`: `consolidation-guard.test.ts` fails on one.
+ */
+export function Empty({
+  title,
+  children,
+  action,
+  inline = false,
+}: {
+  title: string;
+  /** One line under the title, such as what fills it. Not for `inline`. */
+  children?: ReactNode;
+  /** The one action, such as Add Source: a button or a link styled as one. */
+  action?: ReactNode;
+  /** One muted line, for a list inside a section rather than a whole view. */
+  inline?: boolean;
+}) {
+  if (inline)
+    return action ? (
+      <div data-empty className="flex flex-col items-start gap-3">
+        <p className="text-aui-sm text-aui-muted">{title}</p>
+        {action}
+      </div>
+    ) : (
+      <p data-empty className="text-aui-sm text-aui-muted">
+        {title}
+      </p>
+    );
   return (
-    <div className="flex flex-col gap-1 py-10">
+    <div data-empty className="flex flex-col items-start gap-1 py-10">
       <p className="humagen-display text-aui-lg font-medium text-aui-fg">{title}</p>
       {children && <p className="max-w-md text-aui-sm text-aui-muted">{children}</p>}
+      {action && <div className="pt-3">{action}</div>}
     </div>
   );
 }

@@ -13,7 +13,7 @@ import { ApiError } from "./api.ts";
 import { follow } from "./cards.tsx";
 import { ago, bytes } from "./format.ts";
 import { href } from "./route.ts";
-import { button, LoadMore, SkeletonRows } from "./ui.tsx";
+import { button, LoadMore, Segmented, SkeletonRows } from "./ui.tsx";
 import type { WorkbenchTabProps } from "./workbench.ts";
 import {
   type ChangedFile,
@@ -357,26 +357,21 @@ function FileChanges({
     panel: "workspace",
     tabs: [`file:${file.path}`],
   });
-  const choice = (id: Compare, label: string) => (
-    <button
-      key={id}
-      type="button"
-      aria-pressed={mode === id}
-      onClick={() => setCompare(id)}
-      className="inline-flex h-9 items-center rounded-aui-sm px-3 text-aui-base text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-hover aria-pressed:font-medium aria-pressed:text-aui-fg pointer-coarse:h-11"
-    >
-      {label}
-    </button>
-  );
   return (
     <div data-testid="changes-file" className="flex min-w-0 flex-col gap-3 pt-1 pb-4">
       {file.conflict && <p className="text-aui-base text-aui-fg">{words.conflict}</p>}
       {hasLast && (
-        <fieldset className="inline-flex self-start rounded-aui border border-aui-border p-0.5">
-          <legend className="sr-only">{words.compare}</legend>
-          {choice("last", words.compareLast)}
-          {choice("all", words.compareAll)}
-        </fieldset>
+        <div className="self-start">
+          <Segmented
+            label={words.compare}
+            value={mode}
+            options={[
+              { id: "last", label: words.compareLast },
+              { id: "all", label: words.compareAll },
+            ]}
+            onChange={setCompare}
+          />
+        </div>
       )}
       {read.kind === "loading" && <SkeletonRows count={3} />}
       {read.kind === "binary" && <p className={quiet}>{words.binary(bytes(file.size ?? 0))}</p>}

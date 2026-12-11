@@ -4,6 +4,7 @@ import { api, type Note } from "./api.ts";
 import { MemoryAsk } from "./MemoryAsk.tsx";
 import { type MemoryAccess, MemoryDocument } from "./MemoryDocument.tsx";
 import { AgentMemorySettings } from "./MemorySettings.tsx";
+import { Empty } from "./ui.tsx";
 
 /** An agent's workspace-wide notes, through its routes. */
 export function agentMemoryAccess(name: string): MemoryAccess {
@@ -58,7 +59,7 @@ export function AgentMemory({
               onAnswered={onChanged}
             />
           ) : (
-            <p className="text-aui-xs text-aui-muted">{defaultCopy.memoryKeeping.ask.noAgent}</p>
+            <Empty inline title={defaultCopy.memoryKeeping.ask.noAgent} />
           )}
         </div>
       )}

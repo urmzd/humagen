@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { ActionId, isAnnouncement, messageState, type UiAction } from "@humagen/core";
 import { BanIcon, buttonClass } from "@humagen/renderweb";
-import type { MailboxShow } from "@humagen/web";
+import { DrawerFooter, type MailboxShow } from "@humagen/web";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
@@ -280,7 +280,7 @@ export function PostUpdate({
         onChange={(warning) => setDraft({ ...draft, warning })}
       />
       <Problem message={problem} />
-      <div className="flex justify-end gap-2">
+      <DrawerFooter>
         <button type="button" className={button} disabled={posting} onClick={onCancel}>
           {copy.projects.page.cancel}
         </button>
@@ -291,7 +291,7 @@ export function PostUpdate({
         >
           {action}
         </button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }
@@ -604,8 +604,7 @@ export function ProjectHistory({ project, tick }: { project: ProjectView; tick?:
       .catch((err) => setProblem(sorry("Its history could not be loaded.")(err)));
   }, [name, project.version, tick]);
   if (!changes) return problem ? <Problem message={problem} /> : <SkeletonRows count={4} />;
-  if (changes.length === 0)
-    return <p className="text-aui-sm text-aui-muted">{copy.project.noHistory}</p>;
+  if (changes.length === 0) return <Empty inline title={copy.project.noHistory} />;
   return (
     <div className="flex flex-col gap-3">
       <Problem message={problem} />

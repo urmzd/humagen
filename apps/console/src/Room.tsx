@@ -137,6 +137,7 @@ import {
   answeredAt,
   button,
   Checkpoint,
+  Empty,
   field,
   isWorking,
   Label,
@@ -2202,9 +2203,7 @@ export function ChannelPage({
     >
       <Problem message={problem} />
       {info?.archived && <p className="text-aui-xs text-aui-muted">{words.archived}</p>}
-      {threads && threads.length === 0 && (
-        <p className="text-aui-sm text-aui-muted">{words.noThreads}</p>
-      )}
+      {threads && threads.length === 0 && <Empty inline title={words.noThreads} />}
       {threads && threads.length > 0 && (
         <ul className="flex flex-col" aria-label="Threads">
           {threads.map((t) => (
@@ -2413,9 +2412,7 @@ export function ChannelsTab({
           ))}
         </ul>
       )}
-      {channels && channels.length <= 1 && (
-        <p className="text-aui-xs text-aui-muted">{words.noChannels}</p>
-      )}
+      {channels && channels.length <= 1 && <Empty inline title={words.noChannels} />}
     </section>
   );
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, type ScopeUsage, type ThreadUsage } from "./api.ts";
 import { usd } from "./format.ts";
 import { PaneMenu } from "./PaneMenu.tsx";
-import { AgentMark, composerIconControl } from "./ui.tsx";
+import { AgentMark, composerIconControl, Empty } from "./ui.tsx";
 
 /*
  * The quiet row under a conversation's composer: the agent answering (and
@@ -202,8 +202,7 @@ function SessionSection({ usage }: { usage: Read<ThreadUsage> }) {
   const cost = u.usage.cost?.currency === "USD" ? u.usage.cost.micros : 0;
   const c = u.context;
   const top = u.agents.slice(0, 2);
-  if (u.runs === 0 || (!tokens && !c))
-    return <p className="text-aui-xs text-aui-muted">{words.nothingYet}</p>;
+  if (u.runs === 0 || (!tokens && !c)) return <Empty inline title={words.nothingYet} />;
   return (
     <>
       <dl

@@ -2,7 +2,19 @@ import { defaultCopy } from "@humagen/components";
 import { useEffect, useRef, useState } from "react";
 import { api, type Bucket, type Group, type Summary } from "./api.ts";
 import { Burn } from "./Billing.tsx";
-import { AgentMark, button, card, Menu, Page, SkeletonRows, Stat, textLink, took } from "./ui.tsx";
+import {
+  AgentMark,
+  button,
+  card,
+  Empty,
+  Menu,
+  Page,
+  Segmented,
+  SkeletonRows,
+  Stat,
+  textLink,
+  took,
+} from "./ui.tsx";
 import { defaultUsageView, money, type UsageView } from "./usage.ts";
 
 const words = defaultCopy.usagePage;
@@ -212,7 +224,7 @@ function AgentBreakdown({
     <section className={card}>
       <h2 className="mb-3 font-medium text-aui-sm">{words.agents}</h2>
       {groups.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">{words.noData}</p>
+        <Empty inline title={words.noData} />
       ) : (
         <ul className="divide-y divide-aui-border">
           {groups.map((g) => (
@@ -353,20 +365,15 @@ export function Usage({
     <Page
       title={words.title}
       actions={
-        <fieldset className="flex flex-wrap gap-1">
-          <legend className="sr-only">{words.range}</legend>
-          {([7, 14, 30] as const).map((days) => (
-            <button
-              key={days}
-              type="button"
-              aria-pressed={view.days === days}
-              className={`${button} aria-pressed:bg-aui-fg aria-pressed:text-aui-bg`}
-              onClick={() => change({ days, display: view.display })}
-            >
-              {words.days(days)}
-            </button>
-          ))}
-        </fieldset>
+        <Segmented
+          label={words.range}
+          value={String(view.days) as "7" | "14" | "30"}
+          options={([7, 14, 30] as const).map((days) => ({
+            id: String(days) as "7" | "14" | "30",
+            label: words.days(days),
+          }))}
+          onChange={(days) => change({ days: Number(days) as 7 | 14 | 30, display: view.display })}
+        />
       }
     >
       {error && (
@@ -465,7 +472,7 @@ export function Usage({
                   {words.unknown}: {total.human_help_unknown}. {words.unknownNote}
                 </p>
               )}
-              {total.runs === 0 && <p className="text-aui-sm text-aui-muted">{words.noData}</p>}
+              {total.runs === 0 && <Empty inline title={words.noData} />}
               <AgentBreakdown
                 groups={shown?.by_agent ?? []}
                 onOpenAgent={onOpenAgent}

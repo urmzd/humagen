@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { ChevronDownIcon, GitHubIcon, SlackIcon } from "@humagen/renderweb";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Step } from "./AgentIntegrations.tsx";
 import { ApiError, api, type Client, type ClientCreateInput } from "./api.ts";
@@ -203,13 +204,13 @@ function AgentPick({ value, onChange }: { value: string; onChange: (name: string
   }, [value, first, onChange]);
   return (
     <Label text={words.agent}>
-      <select className={field} value={value} onChange={(e) => onChange(e.target.value)}>
+      <NativeSelect value={value} onChange={(e) => onChange(e.target.value)}>
         {names.map((n) => (
-          <option key={n} value={n}>
+          <NativeSelectOption key={n} value={n}>
             {n}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
     </Label>
   );
 }

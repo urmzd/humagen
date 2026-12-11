@@ -23,10 +23,12 @@ import {
   button,
   Chip,
   card,
+  Empty,
   field,
   figures,
   Menu,
   Page,
+  Segmented,
   SkeletonRows,
   Stat,
   textLink,
@@ -350,7 +352,7 @@ function Breakdown({
     <section className={card}>
       <h2 className="pb-2 text-aui-sm font-medium text-aui-fg">{title}</h2>
       {groups.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">Nothing ran in this window.</p>
+        <Empty inline title="Nothing ran in this window." />
       ) : (
         <table className="w-full text-aui-sm">
           <thead>
@@ -506,7 +508,7 @@ function Journal({
         </button>
       </form>
       {entries === null ? null : entries.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">No events match.</p>
+        <Empty inline title="No events match." />
       ) : (
         <div className="aui-scroll max-h-96 overflow-y-auto">
           <table className="w-full text-aui-xs">
@@ -591,22 +593,7 @@ export function Analytics({
     <Shell
       title="Analytics"
       lede="How runs are going: volume, outcomes and duration, then the events behind them."
-      actions={
-        <fieldset className="flex rounded-aui border border-aui-border p-0.5">
-          <legend className="sr-only">Time range</legend>
-          {windows.map((w) => (
-            <button
-              key={w.id}
-              type="button"
-              aria-pressed={win === w.id}
-              onClick={() => setWin(w.id)}
-              className="h-7 rounded-aui-sm px-2.5 text-aui-xs text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-surface aria-pressed:text-aui-fg"
-            >
-              {w.label}
-            </button>
-          ))}
-        </fieldset>
-      }
+      actions={<Segmented label="Time range" value={win} options={windows} onChange={setWin} />}
     >
       {!summary || !t ? (
         <SkeletonRows count={5} height="3rem" />
@@ -657,9 +644,9 @@ export function Analytics({
               </button>
             </div>
             {t.runs === 0 ? (
-              <p className="py-8 text-center text-aui-sm text-aui-muted">
-                Nothing ran in this window.
-              </p>
+              <div className="py-8 text-center">
+                <Empty inline title="Nothing ran in this window." />
+              </div>
             ) : table ? (
               <div className="aui-scroll max-h-64 overflow-y-auto">
                 <table className="w-full text-aui-xs tabular-nums">

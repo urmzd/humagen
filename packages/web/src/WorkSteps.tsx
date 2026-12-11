@@ -14,6 +14,8 @@ import {
   fileEdits,
   formatArgs,
   formatResult,
+  type ResultGraph as Graph,
+  graphOfResult,
   recoveredCalls,
   type Segment,
   type Task,
@@ -44,6 +46,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ResultGraph } from "./ResultGraph";
 
 /**
  * A turn as it happened: words, the steps taken between them, and the calls
@@ -391,6 +394,7 @@ function CallInput({ task, copy }: { task: Task; copy: Copy }) {
 function ToolRow({
   turn,
   task,
+  graph,
   edit,
   copy,
   retried,
@@ -398,6 +402,7 @@ function ToolRow({
 }: {
   turn: Turn;
   task: Task;
+  graph: Graph | undefined;
   edit?: FileEdit;
   copy: Copy;
   /** It failed and a later call in the turn recovered it: said quietly, with its reason kept. */
@@ -525,6 +530,11 @@ function ToolRow({
           </button>
         </p>
       )}
+      {graph && (
+        <div className="min-w-0 px-2.5 pt-1 pb-2 pl-[2.1rem]">
+          <ResultGraph graph={graph} words={copy.trace.graph} />
+        </div>
+      )}
       {open && (
         <div id={detailId} className="flex min-w-0 flex-col gap-2 px-2.5 pt-1 pb-2.5 pl-[2.1rem]">
           <CallInput task={task} copy={copy} />
@@ -601,7 +611,17 @@ export function StepGroup({
     [tasks, copy, edits, recovered],
   );
   const runningTask = tasks.find(live);
-  const shown = open ?? (waiting || (!!runningTask && lineKind(runningTask) === "run"));
+  const graphs = useMemo(() => {
+    const found = new Map<Task, Graph>();
+    for (const task of tasks) {
+      const graph = toolFailed(task) ? null : graphOfResult(task.output);
+      if (graph) found.set(task, graph);
+    }
+    return found;
+  }, [tasks]);
+  // A step that returned a graph opens its line, so the graph is seen.
+  const shown =
+    open ?? (waiting || graphs.size > 0 || (!!runningTask && lineKind(runningTask) === "run"));
   const w = copy.conversation.toolLine;
   const first = tasks[0];
   const kind = line.file ? "file" : first ? lineKind(first) : "tool";
@@ -690,23 +710,26 @@ export function StepGroup({
           data-testid="step-card"
           className="mt-1 flex min-w-0 flex-col divide-y divide-aui-border overflow-hidden rounded-aui border border-aui-border"
         >
-          {tasks.map((t) =>
-            full(t) ? (
+          {tasks.map((t) => {
+            const graph = graphs.get(t);
+            return full(t) ? (
               <li key={t.id} className="min-w-0 px-2.5 py-1">
                 <TaskList turn={{ ...turn, planTitle: undefined, tasks: [t] }} copy={copy} />
+                {graph && <ResultGraph graph={graph} words={copy.trace.graph} />}
               </li>
             ) : (
               <ToolRow
                 key={t.id}
                 turn={turn}
                 task={t}
+                graph={graph}
                 edit={edits.get(t.id)}
                 copy={copy}
                 retried={recovered.has(t.id)}
                 arrive={toFailed && t.id === firstFailed}
               />
-            ),
-          )}
+            );
+          })}
         </ul>
       )}
     </div>

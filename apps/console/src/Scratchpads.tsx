@@ -17,7 +17,7 @@ import { CodeEditor } from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "./api.ts";
 import { SaveToMyFiles } from "./SaveToMyFiles.tsx";
-import { ago, SkeletonRows } from "./ui.tsx";
+import { ago, Empty, Segmented, SkeletonRows } from "./ui.tsx";
 import { type Scratchpad, type ScratchpadList, scratchpadApi } from "./workspace-files.ts";
 
 const words = defaultCopy.workspace.scratchpads;
@@ -341,20 +341,15 @@ export function Scratchpads({
         )}
         <div className="flex min-w-0 flex-col rounded-aui border border-aui-border">
           <div className="flex flex-wrap items-center justify-between gap-1 border-b border-aui-border p-2">
-            <fieldset aria-label={words.edit} className="flex gap-1">
-              {(["edit", "preview"] as const).map((item) => (
-                <Button
-                  key={item}
-                  variant={mode === item ? "secondary" : "ghost"}
-                  size="sm"
-                  aria-pressed={mode === item}
-                  onClick={() => setMode(item)}
-                >
-                  {item === "edit" && <CodeIcon size={14} />}
-                  {words[item]}
-                </Button>
-              ))}
-            </fieldset>
+            <Segmented
+              label={words.edit}
+              value={mode}
+              options={[
+                { id: "edit", label: words.edit, icon: <CodeIcon size={14} /> },
+                { id: "preview", label: words.preview },
+              ]}
+              onChange={setMode}
+            />
             <Button
               size="sm"
               disabled={!changed || !writable || !!busy || draft.conflict}
@@ -480,7 +475,9 @@ export function Scratchpads({
       {problem && <Alert>{problem}</Alert>}
       {note && <output className="text-aui-xs text-aui-muted">{note}</output>}
       {list.scratchpads.length === 0 ? (
-        <p className="py-3 text-aui-xs text-aui-muted">{words.empty}</p>
+        <div className="py-3">
+          <Empty inline title={words.empty} />
+        </div>
       ) : (
         <ul className="flex min-w-0 flex-col">
           {list.scratchpads.map((pad) => (

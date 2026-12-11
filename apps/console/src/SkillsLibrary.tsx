@@ -15,7 +15,7 @@ import { Label } from "@humagen/renderweb/ui/label";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@humagen/renderweb/ui/tabs";
 import { Textarea } from "@humagen/renderweb/ui/textarea";
-import { FileBrowser, Inspector, ResourceBrowser } from "@humagen/web";
+import { Drawer, DrawerFooter, FileBrowser, ResourceBrowser } from "@humagen/web";
 import { zipSync } from "fflate";
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -675,7 +675,9 @@ export function SkillsLibrary({
               ) : visible.length === 0 ? (
                 <div className="humagen-glass rounded-aui-lg px-5">
                   {query ? (
-                    <p className="py-10 text-sm text-muted-foreground">{copy.noMatches}</p>
+                    <div className="py-10">
+                      <Empty inline title={copy.noMatches} />
+                    </div>
                   ) : (
                     <Empty title={copy.empty}>{copy.emptyHint}</Empty>
                   )}
@@ -818,9 +820,7 @@ export function SkillsLibrary({
                         </output>
                       ) : (
                         <>
-                          <p className="text-sm text-muted-foreground">
-                            {uses.agents.length === 0 ? copy.noUses : ""}
-                          </p>
+                          {uses.agents.length === 0 && <Empty inline title={copy.noUses} />}
                           <ul>
                             {uses.agents.map((use) => (
                               <li key={use.agent} className="flex items-center gap-2 py-2 text-sm">
@@ -1047,7 +1047,7 @@ export function SkillsLibrary({
                           </output>
                         )}
                         {available && eligibleAgents.length === 0 && (
-                          <p className="text-sm text-muted-foreground">{copy.noTestAgents}</p>
+                          <Empty inline title={copy.noTestAgents} />
                         )}
                         <label className="flex flex-col gap-2 text-sm">
                           {copy.request}
@@ -1233,10 +1233,10 @@ export function SkillsLibrary({
           });
         }}
       />
-      <Inspector open={createOpen} title={copy.newFolder} onClose={() => setCreateOpen(false)}>
+      <Drawer open={createOpen} title={copy.newFolder} onClose={() => setCreateOpen(false)}>
         {createOpen && (
           <form
-            className="space-y-5"
+            className="flex flex-col gap-5"
             onSubmit={(event) => {
               event.preventDefault();
               const next = {
@@ -1277,14 +1277,19 @@ export function SkillsLibrary({
                 onChange={(event) => setNewPurpose(event.target.value)}
               />
             </div>
-            <Button type="submit">{copy.newFolder}</Button>
+            <DrawerFooter>
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                {copy.cancel}
+              </Button>
+              <Button type="submit">{copy.newFolder}</Button>
+            </DrawerFooter>
           </form>
         )}
-      </Inspector>
-      <Inspector open={fileOpen} title={copy.addFile} onClose={() => setFileOpen(false)}>
+      </Drawer>
+      <Drawer open={fileOpen} title={copy.addFile} onClose={() => setFileOpen(false)}>
         {fileOpen && (
           <form
-            className="space-y-5"
+            className="flex flex-col gap-5"
             onSubmit={(event) => {
               event.preventDefault();
               if (
@@ -1313,10 +1318,15 @@ export function SkillsLibrary({
               <span className="text-muted-foreground">{copy.filePathHint}</span>
             </label>
             <Problem message={problem} />
-            <Button type="submit">{copy.addFile}</Button>
+            <DrawerFooter>
+              <Button type="button" variant="outline" onClick={() => setFileOpen(false)}>
+                {copy.cancel}
+              </Button>
+              <Button type="submit">{copy.addFile}</Button>
+            </DrawerFooter>
           </form>
         )}
-      </Inspector>
+      </Drawer>
     </Page>
   );
 }

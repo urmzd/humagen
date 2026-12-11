@@ -2913,6 +2913,10 @@ export const defaultCopy = {
     full: "At most 4 skills are Always.",
     personalOnly: "A Personal skill can only be Always.",
     covered: "Any published skill already covers it.",
+    offByPolicy:
+      "When needed is off. The action policy does not let this agent call other agents, and When needed skills run as sub-agents.",
+    offByAlways: (name: string) =>
+      `When needed is off while ${name} is Always. Its tool limit leaves out use_skill, which runs When needed skills.`,
     saveFirst: "Create the agent first.",
     stale: "The agent changed after its Always skills were kept. They stop until you keep them.",
     keep: "Keep Always Skills",
@@ -2979,6 +2983,7 @@ export const defaultCopy = {
       "Each folder holds SKILL.md and its supporting files. Changes are saved as new drafts.",
     changes: "Unsaved changes",
     discardChanges: "Discard Changes",
+    cancel: "Cancel",
     clean: "Saved revision",
     retry: "Retry",
 
@@ -6973,6 +6978,19 @@ export const defaultCopy = {
     thinking: "Thinking",
     input: "Input",
     result: "Result",
+    /** A tool result that is a graph, drawn in its call. */
+    graph: {
+      label: (nodes: number, edges: number) =>
+        `Graph of ${nodes} ${nodes === 1 ? "node" : "nodes"} and ${edges} ${edges === 1 ? "link" : "links"}`,
+      bestPath: "Best path",
+      more: (n: number) => `${n} more ${n === 1 ? "step" : "steps"} not shown`,
+      /** A node's hover title: its name, and its kind when it has one. */
+      node: (label: string, kind: string) => (kind ? `${label} (${kind})` : label),
+      /** An edge's hover title: what it says of its two ends. */
+      edge: (from: string, relation: string, to: string) =>
+        relation ? `${from} ${relation} ${to}` : `${from} and ${to}`,
+      open: "Open the full graph",
+    },
     privateSteps: (n: number) => `${n} private ${n === 1 ? "step" : "steps"}`,
     approve: "Approve",
     deny: "Deny",

@@ -1,8 +1,9 @@
 import { defaultCopy } from "@humagen/components";
-import { Inspector } from "@humagen/web";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
+import { Drawer, DrawerFooter } from "@humagen/web";
 import { useEffect, useState } from "react";
 import { api, type Note, type ProjectForkOperation, type ProjectView } from "./api.ts";
-import { button, field, Label, Problem, primary } from "./ui.tsx";
+import { button, Empty, field, Label, Problem, primary } from "./ui.tsx";
 
 const words = defaultCopy.projectFork;
 
@@ -78,7 +79,7 @@ export function ForkProject({
       .finally(() => setSaving(false));
   };
   return (
-    <Inspector open={open} title={words.title} onClose={onClose}>
+    <Drawer open={open} title={words.title} onClose={onClose}>
       <form
         className="flex min-w-0 flex-col gap-5"
         onSubmit={(event) => {
@@ -108,14 +109,13 @@ export function ForkProject({
           />
         </Label>
         <Label text={words.parent}>
-          <select
+          <NativeSelect
             aria-label={words.parent}
-            className={field}
             value={parent}
             disabled={saving || operation !== null}
             onChange={(event) => setParent(event.target.value)}
           >
-            <option value="">{words.company}</option>
+            <NativeSelectOption value="">{words.company}</NativeSelectOption>
             {projects
               .filter(
                 (project) =>
@@ -123,18 +123,18 @@ export function ForkProject({
                   (project.access.role === "owner" || project.access.role === "member"),
               )
               .map((project) => (
-                <option key={project.name} value={project.name}>
+                <NativeSelectOption key={project.name} value={project.name}>
                   {project.title || project.name}
-                </option>
+                </NativeSelectOption>
               ))}
-          </select>
+          </NativeSelect>
         </Label>
         <fieldset className="flex flex-col gap-2" disabled={saving || operation !== null}>
           <legend className="mb-2 text-aui-sm font-medium">{words.memory}</legend>
           {notes === null ? (
             <p className="text-aui-xs text-aui-muted">{words.loading}</p>
           ) : notes.length === 0 ? (
-            <p className="text-aui-xs text-aui-muted">{words.noMemory}</p>
+            <Empty inline title={words.noMemory} />
           ) : (
             notes.map((note) => (
               <label key={note.id} className="flex min-h-10 items-start gap-2 text-aui-sm">
@@ -208,7 +208,7 @@ export function ForkProject({
           </section>
         )}
         <Problem message={problem} />
-        <div className="flex flex-wrap justify-end gap-2">
+        <DrawerFooter>
           <button type="button" className={button} onClick={onClose}>
             {words.cancel}
           </button>
@@ -219,8 +219,8 @@ export function ForkProject({
           >
             {operation ? words.retry : words.create}
           </button>
-        </div>
+        </DrawerFooter>
       </form>
-    </Inspector>
+    </Drawer>
   );
 }

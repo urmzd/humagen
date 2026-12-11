@@ -22,9 +22,12 @@ import (
 
 // Skills loaded as subagents.
 //
-// An agent whose spec lists skills it may load (wire.Skills.Loadable) and
-// names the use_skill tool loads one library skill mid-run: use_skill(name,
-// task). The model only names the skill. The host checks the name against
+// An agent whose spec lists skills it may load (wire.Skills.Loadable) loads
+// one library skill mid-run: use_skill(name, task). The list is the grant:
+// each turn of such an agent is offered use_skill whether or not its tools
+// name it (withUseSkill), as Access.Spawn grants the agent tool, and the
+// run's tool ceiling, a pinned skill's tool limit and the action policy
+// still take it away. The model only names the skill. The host checks the name against
 // the caller's pinned spec, resolves it on the run's project chain to an
 // exact published revision (librarySkill), and starts a child run of
 // skill-runner through pkg/call, like any agent call, so depth, fan-out and
@@ -160,8 +163,14 @@ func skillRunnerSpec(chain []wire.ModelRef) wire.AgentSpec {
 // nobody called, while that person alone reads its conversation
 // (aloneWith). A called run acts for nobody (pkg/call), and so does a bot's
 // or a schedule's. A run whose record or conversation cannot be read is
-// nobody's.
+// nobody's. So is a turn whose models run a tool of their own (nativeTurn):
+// a native search runs inside the model call, where nothing can hold it once
+// a person's own skill made the run private, so that turn keeps its native
+// tools and loads only the skills of its project chain.
 func (p *Platform) loadingPerson(req runtime.Request) string {
+	if nativeTurn(req) {
+		return ""
+	}
 	run, err := p.runRecordOf(req.Tenant, req.RunID)
 	if err != nil || run.Parent != "" {
 		return ""
@@ -233,6 +242,27 @@ func (p *Platform) loadableSkill(req runtime.Request, spec wire.AgentSpec, proje
 		return pinnedSkill{}, false
 	}
 	return pinRevision(r), true
+}
+
+// withUseSkill offers use_skill to the turn of an agent whose pinned spec
+// lists at least one skill it may load (skills.loadable), on the request's
+// copy of the revision: the pinned definition itself is never changed, so no
+// stored revision, hash or package changes. A spec that lists none is
+// offered nothing here, and one whose tools name it keeps it as it is. It
+// runs before the turn is held to its limits, so the run's tool ceiling and
+// a pinned skill's tool limit still take the tool away (boundRunContext,
+// resolveOperations), and the action policy for calling agents still holds
+// or refuses each load (operationTool, checkOperationCall).
+func (p *Platform) withUseSkill(req runtime.Request) runtime.Request {
+	if slices.Contains(req.Definition.Spec.Tools, ToolUseSkill) {
+		return req
+	}
+	spec, err := p.pinnedSpec(req)
+	if err != nil || spec.Skills == nil || len(spec.Skills.Loadable) == 0 {
+		return req
+	}
+	req.Definition.Spec.Tools = append(slices.Clone(req.Definition.Spec.Tools), ToolUseSkill)
+	return req
 }
 
 // useSkillTool is the use_skill tool for one run.

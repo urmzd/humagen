@@ -297,6 +297,19 @@ func (p *Platform) AfterTurn(ctx context.Context, turn runs.Run) error {
 	return p.afterTurn(ctx, turn)
 }
 
+// LoadableSkillNames is the names of the skills a turn of req may load
+// (loadablePinned), and NativeProvider names provider as a turn whose
+// models run web search themselves names it (withNativeTools).
+func (p *Platform) LoadableSkillNames(req runtime.Request) []string {
+	var out []string
+	for _, s := range p.loadablePinned(req) {
+		out = append(out, s.Name)
+	}
+	return out
+}
+
+func NativeProvider(provider string) string { return nativeRef([]string{"web_search"}, provider) }
+
 // UsedOutsideTools reports whether a turn reached outside the workspace with
 // tools, the rule a person's memory learns from it by.
 func (p *Platform) UsedOutsideTools(ctx context.Context, run runs.Run) bool {

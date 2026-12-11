@@ -1,10 +1,11 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, useEffect, useState } from "react";
 
 import { api, type Source, type SourceConfiguration, type SourceDependencies } from "./api.ts";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
 import { whereReferences } from "./connections.ts";
-import { ago, button, Chip, card, field, Label, Problem } from "./ui.tsx";
+import { ago, button, Chip, card, Empty, field, Label, Problem } from "./ui.tsx";
 
 const words = defaultCopy.sourceLifecycle;
 
@@ -248,8 +249,7 @@ export function SourceLifecycle({
           <p className="mt-2 text-aui-xs text-aui-muted">{words.scopeHint}</p>
           <form onSubmit={configure} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Label text={words.provider}>
-              <select
-                className={field}
+              <NativeSelect
                 value={config.provider}
                 onChange={(event) =>
                   setConfig({
@@ -262,15 +262,14 @@ export function SourceLifecycle({
                 }
               >
                 {Object.entries(words.providers).map(([value, label]) => (
-                  <option key={value} value={value}>
+                  <NativeSelectOption key={value} value={value}>
                     {label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label text={words.mode}>
-              <select
-                className={field}
+              <NativeSelect
                 value={config.mode}
                 onChange={(event) =>
                   setConfig({
@@ -287,11 +286,11 @@ export function SourceLifecycle({
                       value === "indexed",
                   )
                   .map(([value, label]) => (
-                    <option key={value} value={value}>
+                    <NativeSelectOption key={value} value={value}>
                       {label}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label text={words.origin}>
               <input
@@ -340,7 +339,7 @@ export function SourceLifecycle({
             (dependencies.skills?.length ?? 0) +
             (dependencies.memory?.length ?? 0) ===
           0 ? (
-            <p className="text-aui-xs text-aui-muted">{words.noDependents}</p>
+            <Empty inline title={words.noDependents} />
           ) : (
             <ul className="flex flex-wrap gap-3">
               {dependencies.projects.map((name) => (
@@ -434,7 +433,7 @@ export function SourceLifecycle({
             ))}
           </ol>
         ) : (
-          <p className="mt-2 text-aui-xs text-aui-muted">{words.emptyAttempts}</p>
+          <Empty inline title={words.emptyAttempts} />
         )}
       </details>
     </section>
@@ -535,7 +534,7 @@ export function SourceResources({
           {words.incomplete}
         </p>
       )}
-      {resources?.length === 0 && <p className="text-aui-sm text-aui-muted">{words.noResources}</p>}
+      {resources?.length === 0 && <Empty inline title={words.noResources} />}
       <ul className="divide-y divide-aui-border">
         {resources?.map((resource) => (
           <li key={resource.id} className="py-2">
@@ -759,9 +758,8 @@ export function SourceAccessMode({
       <Problem message={problem} />
       <p className="text-aui-sm text-aui-muted">{words.scopeHint}</p>
       <Label text={words.mode}>
-        <select
+        <NativeSelect
           aria-label={words.mode}
-          className={field}
           value={config.mode}
           disabled={!canWrite || busy || source.lifecycle?.snapshot}
           onChange={(event) =>
@@ -773,11 +771,11 @@ export function SourceAccessMode({
           }
         >
           {Object.entries(defaultCopy.sourceLifecycle.modes).map(([value, label]) => (
-            <option key={value} value={value}>
+            <NativeSelectOption key={value} value={value}>
               {label}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </Label>
       <p className="text-aui-xs text-aui-muted">
         {config.mode === "live"
@@ -877,9 +875,7 @@ export function SourceAttachments({
       )}
       <Problem message={problem} />
       {!attachments && !problem && <output>{words.loading}</output>}
-      {attachments?.length === 0 && (
-        <p className="text-aui-sm text-aui-muted">{words.noAttachments}</p>
-      )}
+      {attachments?.length === 0 && <Empty inline title={words.noAttachments} />}
       <ul className="divide-y divide-aui-border">
         {attachments?.map((target) => (
           <li
