@@ -16,6 +16,7 @@ import {
   UserIcon,
   UsersIcon,
 } from "@humagen/renderweb";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { ComposerDock, Drawer, DrawerFooter, useComposerDock } from "@humagen/web";
 import {
   type FormEvent,
@@ -72,6 +73,7 @@ import {
   barHeader,
   button,
   Confirm,
+  Empty,
   FlashNote,
   field,
   InBar,
@@ -881,7 +883,7 @@ function Recents({
       {list === null ? (
         !failed && <SkeletonRows count={3} />
       ) : list.sessions.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">{here.noSessions}</p>
+        <Empty inline title={here.noSessions} />
       ) : (
         <ul className={hairlines}>
           {list.sessions.map((s) => (
@@ -955,20 +957,12 @@ function InstructionsForm({
   );
 }
 
-/**
- * A sheet with nothing in it yet: its title, and the one way to add
- * something, a link to the page that does it, for whoever may.
- */
-function EmptySheet({ title, action }: { title: string; action?: { text: string; to: string } }) {
+/** The one way to fill an empty sheet: a link, drawn as a button, to the page that does it. */
+function fillLink(action: { text: string; to: string }) {
   return (
-    <div className="flex min-w-0 flex-col items-start gap-3">
-      <p className="text-aui-sm font-medium text-aui-fg">{title}</p>
-      {action && (
-        <a href={action.to} onClick={(e) => follow(e)} className={button}>
-          {action.text}
-        </a>
-      )}
-    </div>
+    <a href={action.to} onClick={(e) => follow(e)} className={button}>
+      {action.text}
+    </a>
   );
 }
 
@@ -1025,11 +1019,12 @@ function ContextForm({
   };
   if (offered.length === 0)
     return (
-      <EmptySheet
+      <Empty
+        inline
         title={here.context.noCorpora}
         action={
           canAddSource
-            ? { text: here.context.addSource, to: href({ page: "knowledge" }) }
+            ? fillLink({ text: here.context.addSource, to: href({ page: "knowledge" }) })
             : undefined
         }
       />
@@ -1154,7 +1149,7 @@ function MemorySheet({
           <h3 className="text-aui-xs font-medium text-aui-muted">{here.memory.kept}</h3>
         )}
         {kept.length === 0 ? (
-          <p className="text-aui-sm text-aui-muted">{here.memory.none}</p>
+          <Empty inline title={here.memory.none} />
         ) : (
           <ul className={rows}>
             {kept.map((n) =>
@@ -1229,12 +1224,13 @@ function SlackForm({
   // Only someone who may link channels sees this, and they may connect Slack in Apps.
   if (clients.length === 0)
     return (
-      <EmptySheet
+      <Empty
+        inline
         title={words.noClients}
-        action={{
+        action={fillLink({
           text: words.connect,
           to: href({ page: "connections", scope: "apps", provider: "slack" }),
-        }}
+        })}
       />
     );
   const link = (e: FormEvent) => {
@@ -1261,18 +1257,13 @@ function SlackForm({
   return (
     <form onSubmit={link} className="flex min-w-0 flex-col gap-4">
       <Label text={words.client}>
-        <select
-          className={field}
-          value={client}
-          disabled={saving}
-          onChange={(e) => setClient(e.target.value)}
-        >
+        <NativeSelect value={client} disabled={saving} onChange={(e) => setClient(e.target.value)}>
           {clients.map((c) => (
-            <option key={c.id} value={c.id}>
+            <NativeSelectOption key={c.id} value={c.id}>
               {c.name || c.id}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </Label>
       <Label text={words.channel} hint={words.channelHint}>
         <input
@@ -1449,7 +1440,7 @@ const FILES_SHOWN = 20;
 function FilesSheet({ project, files }: { project: string; files: ProjectFile[] }) {
   const words = here.files;
   const open = { text: words.open, to: href({ page: "files", tab: "project", project }) };
-  if (files.length === 0) return <EmptySheet title={words.none} action={open} />;
+  if (files.length === 0) return <Empty inline title={words.none} action={fillLink(open)} />;
   const shown = [...files].sort((a, b) => a.path.localeCompare(b.path)).slice(0, FILES_SHOWN);
   return (
     <div className="flex min-w-0 flex-col gap-5">

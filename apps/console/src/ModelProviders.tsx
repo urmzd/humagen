@@ -18,6 +18,7 @@ import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
 import {
   button,
   Confirm,
+  Empty,
   field,
   Label,
   MoreMenu,
@@ -345,7 +346,7 @@ export function ModelProviderSettings({
         <>
           <ProviderGroup label={words.configured}>
             {configured.length === 0 ? (
-              <p className="text-aui-sm text-aui-muted">{words.empty}</p>
+              <Empty inline title={words.empty} />
             ) : (
               <ul aria-label={words.configured} className={providerList}>
                 {deployed.map((p) => (

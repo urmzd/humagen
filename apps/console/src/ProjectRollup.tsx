@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { useEffect, useState } from "react";
 import { api, type ProjectRollup as Rollup } from "./api.ts";
 import { href } from "./route.ts";
-import { Problem } from "./ui.tsx";
+import { Empty, Problem } from "./ui.tsx";
 
 const words = defaultCopy.projectRollup;
 const link =
@@ -49,9 +49,7 @@ export function ProjectRollup({ project, signal = 0 }: { project: string; signal
           </nav>
           <div>
             <h2 className="mb-3 text-aui-sm font-semibold">{words.children}</h2>
-            {data.projects.length === 0 && (
-              <p className="text-aui-sm text-aui-muted">{words.emptyProjects}</p>
-            )}
+            {data.projects.length === 0 && <Empty inline title={words.emptyProjects} />}
             <ul className="divide-y divide-aui-border">
               {data.projects.map((row) => (
                 <li key={row.name} className="flex min-w-0 flex-col gap-3 py-4">
@@ -84,9 +82,7 @@ export function ProjectRollup({ project, signal = 0 }: { project: string; signal
           </div>
           <div>
             <h2 className="mb-3 text-aui-sm font-semibold">{words.notes}</h2>
-            {data.notes.length === 0 && (
-              <p className="text-aui-sm text-aui-muted">{words.emptyNotes}</p>
-            )}
+            {data.notes.length === 0 && <Empty inline title={words.emptyNotes} />}
             <ul className="divide-y divide-aui-border">
               {data.notes.map((note) => (
                 <li key={`${note.project}:${note.id}`} className="flex min-w-0 flex-col gap-2 py-3">
@@ -103,9 +99,7 @@ export function ProjectRollup({ project, signal = 0 }: { project: string; signal
           </div>
           <div>
             <h2 className="mb-3 text-aui-sm font-semibold">{words.needs}</h2>
-            {data.needs.length === 0 && (
-              <p className="text-aui-sm text-aui-muted">{words.emptyNeeds}</p>
-            )}
+            {data.needs.length === 0 && <Empty inline title={words.emptyNeeds} />}
             <ul className="divide-y divide-aui-border">
               {data.needs.map((need) => (
                 <li key={need.id} className="flex min-w-0 flex-col gap-2 py-3">

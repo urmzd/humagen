@@ -22,9 +22,11 @@ import { PersonalPreferences } from "./PersonalPreferences.tsx";
 import { placeIcon } from "./placeIcons.tsx";
 import type { PrefsRead } from "./preferences.ts";
 import { href, type Route, type SettingsSection } from "./route.ts";
-import { SettingsFormRow, settingHint, settingName } from "./SettingsFormRow.tsx";
+import { settingHint, settingName } from "./SettingsFormRow.tsx";
+import { SettingRow } from "./SettingsParts.tsx";
 import { Avatar, workspaceSettingsRoute } from "./settingsLinks.tsx";
 import {
+  boxedRows,
   button,
   card,
   dropPointerFocus,
@@ -273,24 +275,23 @@ export function Settings({
                 </section>
               )}
               {read && prefs.personal && (
-                // The row keeps its own padding, so the card adds none above or below it.
-                <section className={`${card} py-0`}>
-                  <SettingsFormRow
+                <section className={boxedRows}>
+                  <SettingRow
                     id="suggest-skills"
                     label={defaultCopy.personalPreferences.suggestSkills}
-                    description={defaultCopy.personalPreferences.suggestSkillsHint}
-                    compact
-                  >
-                    <SettingSwitch
-                      id="suggest-skills"
-                      aria-describedby="suggest-skills-hint"
-                      checked={prefs.personal.suggest_skills ?? false}
-                      onCheckedChange={(on) =>
-                        prefs.personal &&
-                        savePrefs({ personal: { ...prefs.personal, suggest_skills: on } })
-                      }
-                    />
-                  </SettingsFormRow>
+                    hint={defaultCopy.personalPreferences.suggestSkillsHint}
+                    control={
+                      <SettingSwitch
+                        id="suggest-skills"
+                        aria-describedby="suggest-skills-hint"
+                        checked={prefs.personal.suggest_skills ?? false}
+                        onCheckedChange={(on) =>
+                          prefs.personal &&
+                          savePrefs({ personal: { ...prefs.personal, suggest_skills: on } })
+                        }
+                      />
+                    }
+                  />
                 </section>
               )}
               <section
@@ -385,42 +386,46 @@ export function Settings({
                     onSave={saveWorkspace}
                     onNavigate={onNavigate}
                   />
-                  <div className="border-t border-aui-border">
-                    <SettingsFormRow
+                  <div className={boxedRows}>
+                    <SettingRow
                       id="workspace-history"
                       label="Carry the conversation forward"
-                      description="Include recent messages when starting the next turn."
-                      compact
-                    >
-                      <SettingSwitch
-                        id="workspace-history"
-                        aria-describedby="workspace-history-hint"
-                        checked={workspace.history === "recent"}
-                        disabled={!canAdmin}
-                        onCheckedChange={(on) => saveWorkspace({ history: on ? "recent" : "none" })}
-                      />
-                    </SettingsFormRow>
-                    <SettingsFormRow
+                      hint="Include recent messages when starting the next turn."
+                      control={
+                        <SettingSwitch
+                          id="workspace-history"
+                          aria-describedby="workspace-history-hint"
+                          checked={workspace.history === "recent"}
+                          disabled={!canAdmin}
+                          onCheckedChange={(on) =>
+                            saveWorkspace({ history: on ? "recent" : "none" })
+                          }
+                        />
+                      }
+                    />
+                    <SettingRow
                       id="workspace-history-limit"
                       label="Keep at most (characters)"
-                      description="Older messages stay on record and are left out of the next turn."
-                    >
-                      <Input
-                        id="workspace-history-limit"
-                        aria-describedby="workspace-history-limit-hint"
-                        type="number"
-                        min={1000}
-                        max={200000}
-                        step={1000}
-                        disabled={!canAdmin || workspace.history !== "recent"}
-                        defaultValue={workspace.history_limit}
-                        key={workspace.history_limit}
-                        onBlur={(e) => {
-                          const n = Number(e.target.value);
-                          if (n !== workspace.history_limit) saveWorkspace({ history_limit: n });
-                        }}
-                      />
-                    </SettingsFormRow>
+                      hint="Older messages stay on record and are left out of the next turn."
+                      field
+                      control={
+                        <Input
+                          id="workspace-history-limit"
+                          aria-describedby="workspace-history-limit-hint"
+                          type="number"
+                          min={1000}
+                          max={200000}
+                          step={1000}
+                          disabled={!canAdmin || workspace.history !== "recent"}
+                          defaultValue={workspace.history_limit}
+                          key={workspace.history_limit}
+                          onBlur={(e) => {
+                            const n = Number(e.target.value);
+                            if (n !== workspace.history_limit) saveWorkspace({ history_limit: n });
+                          }}
+                        />
+                      }
+                    />
                   </div>
                 </>
               )}

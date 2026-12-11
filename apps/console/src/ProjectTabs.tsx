@@ -604,8 +604,7 @@ export function ProjectHistory({ project, tick }: { project: ProjectView; tick?:
       .catch((err) => setProblem(sorry("Its history could not be loaded.")(err)));
   }, [name, project.version, tick]);
   if (!changes) return problem ? <Problem message={problem} /> : <SkeletonRows count={4} />;
-  if (changes.length === 0)
-    return <p className="text-aui-sm text-aui-muted">{copy.project.noHistory}</p>;
+  if (changes.length === 0) return <Empty inline title={copy.project.noHistory} />;
   return (
     <div className="flex flex-col gap-3">
       <Problem message={problem} />

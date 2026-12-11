@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { DrawerFooter } from "@humagen/web";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import {
@@ -224,18 +225,13 @@ export function NewProjectForm({
       </Label>
       {offered.length > 0 && !template && (
         <Label text={words.form.kind}>
-          <select
-            className={field}
-            value={kind}
-            disabled={saving}
-            onChange={(e) => setKind(e.target.value)}
-          >
+          <NativeSelect value={kind} disabled={saving} onChange={(e) => setKind(e.target.value)}>
             {offered.map((k) => (
-              <option key={k} value={k}>
+              <NativeSelectOption key={k} value={k}>
                 {kindWord(k, kinds)}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </Label>
       )}
       <RadioCards

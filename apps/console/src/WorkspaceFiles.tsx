@@ -24,6 +24,7 @@ import { FileBody, NativePreview, type Previewed } from "./Deliverables.tsx";
 import { recordFileDelete, recordFileSave } from "./fileActivity.ts";
 import { type ConversationView, href } from "./route.ts";
 import { SaveToMyFiles } from "./SaveToMyFiles.tsx";
+import { Empty, Segmented } from "./ui.tsx";
 import { WorkspaceFileHistory } from "./WorkspaceFileHistory.tsx";
 import {
   documentType,
@@ -686,7 +687,9 @@ export function WorkspaceFiles({
         onChange={(event) => setFilter(event.target.value)}
       />
       {listing && paths.length === 0 && (
-        <p className="py-3 text-aui-xs text-aui-muted">{filter ? words.noMatches : words.empty}</p>
+        <div className="py-3">
+          <Empty inline title={filter ? words.noMatches : words.empty} />
+        </div>
       )}
       {(paths.length > 0 || draft) && (
         <FileBrowser
@@ -710,24 +713,16 @@ export function WorkspaceFiles({
           ) : draft ? (
             <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center justify-between gap-1 border-b border-aui-border p-2">
-                <fieldset aria-label={words.modes} className="flex flex-wrap gap-1">
-                  {(["edit", "preview", "changes"] as const).map((item) => (
-                    <Button
-                      key={item}
-                      variant={mode === item ? "secondary" : "ghost"}
-                      size="sm"
-                      aria-pressed={mode === item}
-                      onClick={() => changeMode(item)}
-                    >
-                      {item === "changes" ? (
-                        <DiffIcon size={14} />
-                      ) : item === "edit" ? (
-                        <CodeIcon size={14} />
-                      ) : null}
-                      {words[item]}
-                    </Button>
-                  ))}
-                </fieldset>
+                <Segmented
+                  label={words.modes}
+                  value={mode}
+                  options={[
+                    { id: "edit", label: words.edit, icon: <CodeIcon size={14} /> },
+                    { id: "preview", label: words.preview },
+                    { id: "changes", label: words.changes, icon: <DiffIcon size={14} /> },
+                  ]}
+                  onChange={changeMode}
+                />
                 <Button
                   size="sm"
                   disabled={!dirty || !writable || !!busy || draft.conflict}

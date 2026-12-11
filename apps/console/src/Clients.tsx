@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, type Client, type ClientCaps } from "./api.ts";
 import { ClientConnect } from "./ClientConnect.tsx";
 import { ConnectionHealth } from "./ConnectionHealth.tsx";
-import { button, Confirm, card, Problem, pageTitle, Switch } from "./ui.tsx";
+import { button, Confirm, card, Empty, Problem, pageTitle, Switch } from "./ui.tsx";
 
 const surfaces: Record<Client["surface"], string> = { slack: "Slack", github: "GitHub" };
 
@@ -104,13 +104,12 @@ export function ClientSettings({ canWrite }: { canWrite: boolean }) {
         />
       )}
       {clients?.length === 0 && (
-        <section className={`${card} flex flex-col gap-2`}>
-          <p className="text-aui-sm text-aui-fg">No clients yet.</p>
-          <p className="text-aui-sm text-aui-muted">
+        <section className={card}>
+          <Empty title="No clients yet.">
             {canWrite
               ? defaultCopy.clientConnect.emptyAdmin
               : defaultCopy.clientConnect.emptyReader}
-          </p>
+          </Empty>
         </section>
       )}
       {clients?.map((c) => (

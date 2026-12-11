@@ -1,20 +1,12 @@
 import { defaultCopy } from "@humagen/components";
 import { DatabaseIcon, SearchIcon } from "@humagen/renderweb";
 import { Button, buttonVariants } from "@humagen/renderweb/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@humagen/renderweb/ui/empty";
 import { Input } from "@humagen/renderweb/ui/input";
 import { useCallback, useEffect, useState } from "react";
 import { api, type Source } from "./api.ts";
 import { href } from "./route.ts";
 import { SourceLifecycle, SourceSyncSettings } from "./SourceLifecycle.tsx";
-import { ago, Chip, Page, Problem, SkeletonRows } from "./ui.tsx";
+import { ago, Chip, Empty, Page, Problem, SkeletonRows } from "./ui.tsx";
 
 const words = defaultCopy.sourceOperations;
 const lifecycleWords = defaultCopy.sourceLifecycle;
@@ -99,22 +91,18 @@ export function ContextHealth({
       <Problem message={problem} />
       {!sources && !problem && <SkeletonRows count={4} />}
       {sources?.length === 0 ? (
-        <Empty className="min-h-80 border border-border bg-card/30">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <DatabaseIcon />
-            </EmptyMedia>
-            <EmptyTitle>{words.healthEmptyTitle}</EmptyTitle>
-            <EmptyDescription>{words.healthEmptyHint}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
+        <Empty
+          title={words.healthEmptyTitle}
+          action={
             <a
               className={buttonVariants({ variant: canWrite ? "default" : "outline" })}
               href={href({ page: "library", section: "sources" })}
             >
               {canWrite ? words.addSources : words.browseSources}
             </a>
-          </EmptyContent>
+          }
+        >
+          {words.healthEmptyHint}
         </Empty>
       ) : (
         sources && (

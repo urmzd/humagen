@@ -139,12 +139,17 @@ export function CorpusEvals({ corpus }: { corpus: string }) {
       <Problem message={problem} />
       {suites.length === 0 && !problem && (
         <div className="flex flex-col items-start gap-3">
-          <Empty title={words.none} />
-          {canEdit && !adding && (
-            <button type="button" className={primary} onClick={() => setAdding(true)}>
-              {words.addCase}
-            </button>
-          )}
+          <Empty
+            title={words.none}
+            action={
+              canEdit &&
+              !adding && (
+                <button type="button" className={primary} onClick={() => setAdding(true)}>
+                  {words.addCase}
+                </button>
+              )
+            }
+          />
           {adding && <CaseForm onSave={create} onClose={() => setAdding(false)} />}
         </div>
       )}
@@ -260,7 +265,7 @@ function SuiteSection({
         />
       )}
       {suite.cases.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">{words.noCases}</p>
+        <Empty inline title={words.noCases} />
       ) : (
         <ul aria-label={words.cases} className={rows}>
           {suite.cases.map((c) => (
@@ -320,7 +325,7 @@ function CaseOutcome({ result }: { result?: EvalResult }) {
 
 /** A suite's runs as a table, newest first: when, how it ended, and its recall, precision and nDCG. */
 function Runs({ runs }: { runs: EvalRun[] }) {
-  if (runs.length === 0) return <p className="text-aui-xs text-aui-muted">{words.noRuns}</p>;
+  if (runs.length === 0) return <Empty inline title={words.noRuns} />;
   const num = "py-1.5 pl-3 text-right tabular-nums";
   return (
     <div className="aui-scroll min-w-0 overflow-x-auto">

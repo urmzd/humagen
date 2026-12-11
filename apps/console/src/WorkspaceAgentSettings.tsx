@@ -28,8 +28,8 @@ import { call, type Revision, type Settings } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { dollars } from "./format.ts";
 import { href, type Route } from "./route.ts";
-import { SettingsFormRow } from "./SettingsFormRow.tsx";
-import { AgentMark } from "./ui.tsx";
+import { SettingRow } from "./SettingsParts.tsx";
+import { AgentMark, boxedRows } from "./ui.tsx";
 import { useAgentJobs } from "./workers.ts";
 
 const words = defaultCopy.preferences.platformAgents;
@@ -219,47 +219,47 @@ export function WorkspaceAgentSettings({
     const name = agentShown(spec.name);
     const route: Route = { page: "agent", name: spec.name, tab: "model" };
     return (
-      <SettingsFormRow
+      <SettingRow
         key={spec.name}
-        id={id}
         label={role(agent)}
-        description={jobs[spec.name] === "approval" ? week(["approval"]) : undefined}
-        link
-      >
-        <Button
-          asChild
-          variant="outline"
-          className="h-auto min-h-9 w-full min-w-0 justify-start gap-2 px-3 py-2 text-left font-normal focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg focus-visible:ring-0"
-        >
-          <a
-            id={id}
-            href={href(route)}
-            aria-label={words.modelSettings(name)}
-            onClick={(event) => {
-              if (
-                !onNavigate ||
-                event.button !== 0 ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              )
-                return;
-              event.preventDefault();
-              onNavigate(route);
-            }}
+        hint={jobs[spec.name] === "approval" ? week(["approval"]) : undefined}
+        field
+        control={
+          <Button
+            asChild
+            variant="outline"
+            className="h-auto min-h-9 w-full min-w-0 justify-start gap-2 px-3 py-2 text-left font-normal focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg focus-visible:ring-0"
           >
-            <AgentMark name={spec.name} size={16} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{name}</span>
-              <span className="block truncate text-aui-xs text-aui-muted" title={spec.model}>
-                {spec.model || words.unconfigured}
+            <a
+              id={id}
+              href={href(route)}
+              aria-label={words.modelSettings(name)}
+              onClick={(event) => {
+                if (
+                  !onNavigate ||
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                onNavigate(route);
+              }}
+            >
+              <AgentMark name={spec.name} size={16} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{name}</span>
+                <span className="block truncate text-aui-xs text-aui-muted" title={spec.model}>
+                  {spec.model || words.unconfigured}
+                </span>
               </span>
-            </span>
-            <ChevronRightIcon className="size-4 opacity-60" />
-          </a>
-        </Button>
-      </SettingsFormRow>
+              <ChevronRightIcon className="size-4 opacity-60" />
+            </a>
+          </Button>
+        }
+      />
     );
   };
   return (
@@ -267,132 +267,139 @@ export function WorkspaceAgentSettings({
       <h2 id="agent-assignments" className="mb-3 font-medium text-aui-base">
         {words.assignments}
       </h2>
-      {roleOrder.flatMap((name) =>
-        platform.filter((agent) => role(agent) === name).map(platformRow),
-      )}
-      {assignments.map(({ key, id, copy, jobs: counted, switched }) => {
-        const control = `workspace-${id}-agent`;
-        const configured = value[key];
-        const rule = value.automation_rules?.[id];
-        const current = agents.find(({ spec }) => spec.name === configured);
-        const choices = groups.map((group) => ({
-          ...group,
-          agents: group.agents.filter((agent) => eligible(agent, rule) || agent === current),
-        }));
-        const picker = (
-          <div className="min-w-0 rounded-md border border-input bg-aui-surface">
-            <Select
-              value={configured || "none:"}
-              disabled={!canEdit}
-              onValueChange={(name) => onSave({ [key]: name === "none:" ? "" : name })}
-            >
-              <SelectTrigger
-                id={control}
-                aria-describedby={switched ? undefined : `${control}-hint`}
-                className="w-full min-w-0 rounded-b-none border-0 px-3 shadow-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg focus-visible:ring-0 dark:bg-transparent"
+      <div className={boxedRows}>
+        {roleOrder.flatMap((name) =>
+          platform.filter((agent) => role(agent) === name).map(platformRow),
+        )}
+        {assignments.map(({ key, id, copy, jobs: counted, switched }) => {
+          const control = `workspace-${id}-agent`;
+          const configured = value[key];
+          const rule = value.automation_rules?.[id];
+          const current = agents.find(({ spec }) => spec.name === configured);
+          const choices = groups.map((group) => ({
+            ...group,
+            agents: group.agents.filter((agent) => eligible(agent, rule) || agent === current),
+          }));
+          const picker = (
+            <div className="min-w-0 rounded-md border border-input bg-aui-surface">
+              <Select
+                value={configured || "none:"}
+                disabled={!canEdit}
+                onValueChange={(name) => onSave({ [key]: name === "none:" ? "" : name })}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {/* A switch turns a job off; Session naming is Automatic without an agent. */}
-                {!switched && <SelectItem value="none:">{copy.none}</SelectItem>}
-                {configured && !agents.some(({ spec }) => spec.name === configured) && (
-                  <SelectItem value={configured}>{configured}</SelectItem>
-                )}
-                {choices
-                  .filter((group) => group.agents.length > 0)
-                  .map((group) => (
-                    <SelectGroup key={group.label}>
-                      <SelectLabel>{group.label}</SelectLabel>
-                      {group.agents.map((agent) => (
-                        <SelectItem
-                          key={agent.spec.name}
-                          value={agent.spec.name}
-                          disabled={!eligible(agent, rule)}
-                        >
-                          <AgentMark name={agent.spec.name} size={16} />
-                          {agentShown(agent.spec.name)}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  ))}
-              </SelectContent>
-            </Select>
-            {current && !eligible(current, rule) && (
-              <p className="px-3 pb-2 text-aui-xs text-aui-muted">{words.assignmentPaused}</p>
-            )}
-            <Requirements
-              key={JSON.stringify(rule)}
-              id={control}
-              saved={rule}
-              agent={current}
-              canEdit={canEdit}
-              onSave={(next) =>
-                onSave({ automation_rules: { ...value.automation_rules, [id]: next } })
-              }
-            />
-          </div>
-        );
-        if (!switched)
-          return (
-            <SettingsFormRow
-              key={key}
-              id={control}
-              label={copy.label}
-              description={described(copy.hint, counted)}
-            >
-              {picker}
-            </SettingsFormRow>
-          );
-        // Turning the job on chooses the housekeeper, else the first agent that may do it.
-        const eligibleNow = choices
-          .flatMap((group) => group.agents)
-          .filter((a) => eligible(a, rule));
-        const preset =
-          eligibleNow.find((agent) => jobs[agent.spec.name] === "housekeeper") ?? eligibleNow[0];
-        const on = !!configured;
-        const toggle = `workspace-${id}-on`;
-        return (
-          <Fragment key={key}>
-            <SettingsFormRow
-              id={toggle}
-              label={copy.label}
-              description={described(copy.hint, counted)}
-              compact
-            >
-              <Switch
-                id={toggle}
-                aria-describedby={`${toggle}-hint`}
-                checked={on}
-                disabled={!canEdit || (!on && !preset)}
-                onCheckedChange={(next) => onSave({ [key]: next ? (preset?.spec.name ?? "") : "" })}
+                <SelectTrigger
+                  id={control}
+                  aria-describedby={switched ? undefined : `${control}-hint`}
+                  className="w-full min-w-0 rounded-b-none border-0 px-3 shadow-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg focus-visible:ring-0 dark:bg-transparent"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  {/* A switch turns a job off; Session naming is Automatic without an agent. */}
+                  {!switched && <SelectItem value="none:">{copy.none}</SelectItem>}
+                  {configured && !agents.some(({ spec }) => spec.name === configured) && (
+                    <SelectItem value={configured}>{configured}</SelectItem>
+                  )}
+                  {choices
+                    .filter((group) => group.agents.length > 0)
+                    .map((group) => (
+                      <SelectGroup key={group.label}>
+                        <SelectLabel>{group.label}</SelectLabel>
+                        {group.agents.map((agent) => (
+                          <SelectItem
+                            key={agent.spec.name}
+                            value={agent.spec.name}
+                            disabled={!eligible(agent, rule)}
+                          >
+                            <AgentMark name={agent.spec.name} size={16} />
+                            {agentShown(agent.spec.name)}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))}
+                </SelectContent>
+              </Select>
+              {current && !eligible(current, rule) && (
+                <p className="px-3 pb-2 text-aui-xs text-aui-muted">{words.assignmentPaused}</p>
+              )}
+              <Requirements
+                key={JSON.stringify(rule)}
+                id={control}
+                saved={rule}
+                agent={current}
+                canEdit={canEdit}
+                onSave={(next) =>
+                  onSave({ automation_rules: { ...value.automation_rules, [id]: next } })
+                }
               />
-            </SettingsFormRow>
-            {on && (
-              <SettingsFormRow id={control} label={words.agentFor(copy.label)}>
-                {picker}
-              </SettingsFormRow>
-            )}
-          </Fragment>
-        );
-      })}
-      {value.memory_agent && (
-        <SettingsFormRow
-          id="workspace-memory-approve"
-          label={words.memoryReview.label}
-          description={words.memoryReview.hint}
-          compact
-        >
-          <Switch
+            </div>
+          );
+          if (!switched)
+            return (
+              <SettingRow
+                key={key}
+                id={control}
+                label={copy.label}
+                hint={described(copy.hint, counted)}
+                field
+                control={picker}
+              />
+            );
+          // Turning the job on chooses the housekeeper, else the first agent that may do it.
+          const eligibleNow = choices
+            .flatMap((group) => group.agents)
+            .filter((a) => eligible(a, rule));
+          const preset =
+            eligibleNow.find((agent) => jobs[agent.spec.name] === "housekeeper") ?? eligibleNow[0];
+          const on = !!configured;
+          const toggle = `workspace-${id}-on`;
+          return (
+            <Fragment key={key}>
+              <SettingRow
+                id={toggle}
+                label={copy.label}
+                hint={described(copy.hint, counted)}
+                control={
+                  <Switch
+                    id={toggle}
+                    aria-describedby={`${toggle}-hint`}
+                    checked={on}
+                    disabled={!canEdit || (!on && !preset)}
+                    onCheckedChange={(next) =>
+                      onSave({ [key]: next ? (preset?.spec.name ?? "") : "" })
+                    }
+                  />
+                }
+              />
+              {on && (
+                <SettingRow
+                  id={control}
+                  label={words.agentFor(copy.label)}
+                  field
+                  control={picker}
+                />
+              )}
+            </Fragment>
+          );
+        })}
+        {value.memory_agent && (
+          <SettingRow
             id="workspace-memory-approve"
-            aria-describedby="workspace-memory-approve-hint"
-            checked={value.memory_auto_approve}
-            disabled={!canEdit}
-            onCheckedChange={(on) => onSave({ memory_auto_approve: on })}
+            label={words.memoryReview.label}
+            hint={words.memoryReview.hint}
+            control={
+              <Switch
+                id="workspace-memory-approve"
+                aria-describedby="workspace-memory-approve-hint"
+                checked={value.memory_auto_approve}
+                disabled={!canEdit}
+                onCheckedChange={(on) => onSave({ memory_auto_approve: on })}
+              />
+            }
           />
-        </SettingsFormRow>
-      )}
-      {platform.filter((agent) => !roleOrder.includes(role(agent))).map(platformRow)}
+        )}
+        {platform.filter((agent) => !roleOrder.includes(role(agent))).map(platformRow)}
+      </div>
     </section>
   );
 }

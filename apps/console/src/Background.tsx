@@ -8,7 +8,7 @@ import type { Tone } from "./cards.tsx";
 import { ago } from "./format.ts";
 import { href } from "./route.ts";
 import { Section } from "./SessionSections.tsx";
-import { AgentMark } from "./ui.tsx";
+import { AgentMark, Empty } from "./ui.tsx";
 
 const words = defaultCopy.background;
 
@@ -83,7 +83,7 @@ function TaskRuns({ id, active }: { id: string; active: boolean }) {
   }, [id, active]);
   if (failed) return <output>Could not load agent activity.</output>;
   if (!runs) return <output>Loading agent activity…</output>;
-  if (!runs.length) return <p>No agent runs recorded.</p>;
+  if (!runs.length) return <Empty inline title="No agent runs recorded." />;
   return (
     <ul aria-label="Agents on this task" className="space-y-2">
       {runs.map((run) => (

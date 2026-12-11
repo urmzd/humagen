@@ -6,7 +6,7 @@ import { ApiError, call } from "./api.ts";
 import { Pill, type Tone } from "./cards.tsx";
 import { EnvironmentRecipe } from "./EnvironmentRecipe.tsx";
 import { forgetSessionOptions } from "./sessionOptions.ts";
-import { button, field, Label, Problem, pageTitle, primary, Segmented } from "./ui.tsx";
+import { button, Empty, field, Label, Problem, pageTitle, primary, Segmented } from "./ui.tsx";
 
 const words = defaultCopy.images;
 
@@ -273,9 +273,7 @@ export function ImageSettings({
           </p>
         ) : (
           <>
-            {data.images.length === 0 && !adding && (
-              <p className="text-aui-muted text-aui-sm">{words.empty}</p>
-            )}
+            {data.images.length === 0 && !adding && <Empty inline title={words.empty} />}
             {canEdit && adding && (
               <Modal compact title={words.add} onClose={() => setAdding(false)}>
                 <div className="flex min-w-0 flex-col gap-4 overflow-y-auto p-5 [--ring:var(--aui-fg)]">

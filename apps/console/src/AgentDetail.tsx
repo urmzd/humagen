@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { SettingsIcon } from "@humagen/renderweb";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useMemo, useState } from "react";
 import type { AgentEvaluationHealth } from "../../../packages/client/src/generated/types.ts";
 import { AgentAlertRules } from "./AgentAlertRules.tsx";
@@ -202,28 +203,26 @@ function ModelTab({
       </Section>
       <Section title="Reasoning">
         <div className={boxedRows}>
-          <div className={boxedRow}>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-aui-sm text-aui-fg">Effort</span>
-              <span className="text-aui-xs text-aui-muted">
-                How hard the primary model thinks. Fallbacks answer at their default.
-              </span>
-            </span>
-            <select
-              className={`${field} sm:w-56`}
-              aria-label="Reasoning effort"
-              value={spec.effort ?? ""}
-              disabled={!editable}
-              onChange={(e) => onChange({ effort: e.target.value || undefined })}
-            >
-              <option value="">Model's default</option>
-              {[...new Set([...EFFORTS, ...(spec.effort ? [spec.effort] : [])])].map((e) => (
-                <option key={e} value={e}>
-                  {e.charAt(0).toUpperCase() + e.slice(1)}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SettingRow
+            label="Effort"
+            hint="How hard the primary model thinks. Fallbacks answer at their default."
+            field
+            control={
+              <NativeSelect
+                aria-label="Reasoning effort"
+                value={spec.effort ?? ""}
+                disabled={!editable}
+                onChange={(e) => onChange({ effort: e.target.value || undefined })}
+              >
+                <NativeSelectOption value="">Model's default</NativeSelectOption>
+                {[...new Set([...EFFORTS, ...(spec.effort ? [spec.effort] : [])])].map((e) => (
+                  <NativeSelectOption key={e} value={e}>
+                    {e.charAt(0).toUpperCase() + e.slice(1)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            }
+          />
         </div>
       </Section>
     </div>

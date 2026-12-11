@@ -578,9 +578,7 @@ function SourceDetail({
           )}
           {hits !== null &&
             (hits.length === 0 ? (
-              <p className="text-aui-sm text-aui-muted">
-                Nothing in this source matches those words.
-              </p>
+              <Empty inline title="Nothing in this source matches those words." />
             ) : (
               <ol className="flex flex-col gap-2 pt-1">
                 {hits.map((h, i) => (

@@ -631,7 +631,9 @@ export function SkillsLibrary({
               ) : visible.length === 0 ? (
                 <div className="humagen-glass rounded-aui-lg px-5">
                   {query ? (
-                    <p className="py-10 text-sm text-muted-foreground">{copy.noMatches}</p>
+                    <div className="py-10">
+                      <Empty inline title={copy.noMatches} />
+                    </div>
                   ) : (
                     <Empty title={copy.empty}>{copy.emptyHint}</Empty>
                   )}
@@ -759,9 +761,7 @@ export function SkillsLibrary({
                         </output>
                       ) : (
                         <>
-                          <p className="text-sm text-muted-foreground">
-                            {uses.agents.length === 0 ? copy.noUses : ""}
-                          </p>
+                          {uses.agents.length === 0 && <Empty inline title={copy.noUses} />}
                           <ul>
                             {uses.agents.map((use) => (
                               <li key={use.agent} className="flex items-center gap-2 py-2 text-sm">
@@ -988,7 +988,7 @@ export function SkillsLibrary({
                           </output>
                         )}
                         {available && eligibleAgents.length === 0 && (
-                          <p className="text-sm text-muted-foreground">{copy.noTestAgents}</p>
+                          <Empty inline title={copy.noTestAgents} />
                         )}
                         <label className="flex flex-col gap-2 text-sm">
                           {copy.request}

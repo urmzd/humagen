@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { useRef, useState } from "react";
 import type { HelpSuggestion } from "../../../packages/client/src/generated/types.ts";
-import { AgentMark, field, textAction } from "./ui.tsx";
+import { AgentMark, Empty, field, textAction } from "./ui.tsx";
 
 export type { HelpSuggestion } from "../../../packages/client/src/generated/types.ts";
 
@@ -85,9 +85,7 @@ export function FindHelp({
           {c.failed}
         </p>
       )}
-      {!pending && !error && results?.length === 0 && (
-        <p className="mt-3 text-aui-sm text-aui-muted">{c.empty}</p>
-      )}
+      {!pending && !error && results?.length === 0 && <Empty inline title={c.empty} />}
       {!pending && !error && results && results.length > 0 && (
         <ul className="mt-3 divide-y divide-aui-border">
           {results.map((result) => (
