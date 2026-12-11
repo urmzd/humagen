@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/pkg/toolprovider"
@@ -30,7 +30,7 @@ type searcher struct {
 	sent []string
 }
 
-func (m *searcher) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *searcher) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	m.mu.Lock()
 	m.sent = append(m.sent, fmt.Sprintf("%+v", req.Messages.All()))
 	m.mu.Unlock()
@@ -39,10 +39,10 @@ func (m *searcher) Stream(ctx context.Context, req saigetypes.Request) (<-chan s
 	switch {
 	case strings.Contains(text, "ToolResultPart") || strings.Contains(text, "call_id") || strings.Contains(text, "open issues"):
 		reply = agenttest.TextResponse("Done.")
-	case slices.ContainsFunc(req.Tools, func(t saigetypes.ToolDef) bool { return t.Name == "issues__search" }):
+	case slices.ContainsFunc(req.Tools, func(t sdktypes.ToolDef) bool { return t.Name == "issues__search" }):
 		reply = agenttest.ToolCallResponse("call-search", "issues__search", map[string]any{"q": "bugs"})
 	}
-	return (&agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{reply}}).Stream(ctx, req)
+	return (&agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{reply}}).Stream(ctx, req)
 }
 
 // toolFixture is a server whose acme workspace has one tool that acts as
@@ -56,7 +56,7 @@ func toolFixture(t *testing.T) (*fixture, *mcpfake.Server, *searcher) {
 	// The Slack app asks for people by their subject alone, so the policy
 	// grants each subject what they may do: ana runs agents, ben reads.
 	f := newFixtureGranting(t, platform.Config{
-		AgentOptions: []native.Option{native.WithProvider(native.ProviderOpenAI, func(native.Spec) (saigetypes.Provider, error) { return model, nil })},
+		AgentOptions: []native.Option{native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) { return model, nil })},
 		Ext: platform.Extensions{
 			ToolProviders: []platform.ToolProviderSeed{{Provider: toolprovider.Provider{
 				Tenant: "acme", Name: "issues", Transport: toolprovider.TransportHTTP, Endpoint: server.URL, CredentialScope: toolprovider.ScopePerson,

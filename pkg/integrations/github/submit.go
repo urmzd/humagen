@@ -35,7 +35,7 @@ type Submitted struct {
 }
 
 // SubmitReview posts the review a run submitted with the submit_review tool,
-// on the pull request and head v's channel pins, through saige's
+// on the pull request and head v's channel pins, through the Humagen SDK's
 // SubmitReview: the one place a submitted review is posted. The host
 // chooses the event (ReviewEvent) when it posts, for the head it posts on,
 // never the model:
@@ -50,7 +50,7 @@ type Submitted struct {
 //
 // Submitted names the event actually posted. A head that moved since the
 // run pinned it is ErrHeadMoved. Callers claim the run's one review first
-// (runs.Index.ClaimReview); saige's SubmitReview is safe to call twice for
+// (runs.Index.ClaimReview); the Humagen SDK's SubmitReview is safe to call twice for
 // one run and head, and returns the review posted for them.
 func (c *Connector) SubmitReview(ctx context.Context, v transport.View, report presentation.ReviewReport) (Submitted, error) {
 	if c.submit == nil {
@@ -97,7 +97,7 @@ func (c *Connector) submitter(cfg Config, pending *approvals, mayApprove bool) f
 			}
 			dismissStale(decideCtx, cfg, c.Connector, ref, v.Agent, review.CommitID, review.Event)
 			// Which agent wrote it is kept before it posts, by the marker
-			// saige posts it with, so its own later approval may replace a
+			// the Humagen SDK posts it with, so its own later approval may replace a
 			// change request.
 			if err := recordReviewAgent(decideCtx, cfg, v, review.CommitID); err != nil {
 				return transport.Review{}, err

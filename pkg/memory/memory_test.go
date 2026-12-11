@@ -135,7 +135,7 @@ func TestPendingIsBounded(t *testing.T) {
 	}
 }
 
-// saige's memory policy refuses personal data, for people and agents alike.
+// The Humagen SDK's memory policy refuses personal data, for people and agents alike.
 func TestPersonalDataIsRefused(t *testing.T) {
 	s := NewStore()
 	for _, text := range []string{

@@ -16,6 +16,32 @@ def reject():
     raise ValueError("unsupported chat payload")
 
 
+DATA_URL = re.compile(r"data:[^\s,]{0,128};base64,", re.I)
+ENCODED_RUN = re.compile(r"[A-Za-z0-9+/_=-]{96,}")
+
+
+def scrambled(segment):
+    # Encoded bytes switch between upper case, lower case and digits about
+    # every second character. Words, identifiers and hex hashes do not.
+    if len(segment) < 16 or segment.lower() == segment or segment.upper() == segment:
+        return False
+    kinds = [2 if c.isdigit() else 1 if c.isupper() else 0 for c in segment]
+    switches = sum(a != b for a, b in zip(kinds, kinds[1:]))
+    return switches >= 0.4 * (len(segment) - 1)
+
+
+def path_like(run):
+    # A file or URL path: segments split by "/" that read as names.
+    if "/" not in run or "+" in run or "=" in run:
+        return False
+    return all(len(segment) <= 64 and not scrambled(segment) for segment in run.split("/"))
+
+
+def encoded(value):
+    """Media and encoded payloads cannot be inspected, so they never leave."""
+    return bool(DATA_URL.search(value)) or any(not path_like(m.group()) for m in ENCODED_RUN.finditer(value))
+
+
 def unique(pairs):
     obj = {}
     for key, value in pairs:
@@ -44,6 +70,21 @@ class TextField(str):
     """Decoded text in a field where redaction preserves the provider protocol."""
 
     decoded = None
+    # The tool whose call arguments or result hold this text, if any.
+    call = None
+
+
+class ToolNumber(JSONNumber):
+    """A number in a tool call's arguments or result, with its tool and key."""
+
+    call = None
+    key = None
+
+
+class ToolKey(str):
+    """An object key in a tool call's arguments or result, with its tool."""
+
+    call = None
 
 
 class CallReference(str):
@@ -63,6 +104,8 @@ class TextFragments(list):
     def __init__(self):
         super().__init__()
         self.groups = []
+        # Each call reference seen so far, with the tool it called.
+        self.calls = {}
 
     def complete(self, start):
         if len(self) > start + 1:
@@ -83,11 +126,12 @@ def function_arguments(obj):
     decoded = read_json(obj["arguments"])
     if decoded is not None and not isinstance(decoded, dict):
         reject()
-    mark_text(obj, "arguments")
+    mark_text(obj, "arguments", call=obj["name"])
 
 
-def mark_text(parent, key, fragments=None):
+def mark_text(parent, key, fragments=None, call=None):
     text = TextField(parent[key])
+    text.call = call
     parent[key] = text
     if fragments is not None:
         fragments.append(text)
@@ -98,13 +142,27 @@ def mark_reference(parent, key):
     parent[key] = CallReference(parent[key])
 
 
-def mark_data(value):
+def tool_key(name, call):
+    if call is None:
+        return name
+    key = ToolKey(name)
+    key.call = call
+    return key
+
+
+def mark_data(value, call=None, key=None):
     if type(value) is str:
-        return TextField(value)
+        text = TextField(value)
+        text.call = call
+        return text
+    if call is not None and type(value) is JSONNumber:
+        number = ToolNumber(value)
+        number.call, number.key = call, key
+        return number
     if isinstance(value, dict):
-        return {key: mark_data(item) for key, item in value.items()}
+        return {tool_key(name, call): mark_data(item, call, name) for name, item in value.items()}
     if isinstance(value, list):
-        return [mark_data(item) for item in value]
+        return [mark_data(item, call, key) for item in value]
     return value
 
 
@@ -115,22 +173,22 @@ def cache_policy(obj):
         reject()
 
 
-def blocks(parent, key, fragments):
+def blocks(parent, key, fragments, call=None):
     value = parent.get(key)
     if type(value) is str:
-        mark_text(parent, key, fragments)
+        mark_text(parent, key, fragments, call)
         return
     start = len(fragments)
     for part in array(value):
-        text_block(part, fragments)
+        text_block(part, fragments, call)
     fragments.complete(start)
 
 
-def text_block(part, fragments):
+def text_block(part, fragments, call=None):
     fields(part, {"type", "text", "cache_control"})
     if part.get("type") not in ("text", "input_text", "output_text") or type(part.get("text")) is not str:
         reject()
-    mark_text(part, "text", fragments)
+    mark_text(part, "text", fragments, call)
     cache_policy(part)
 
 
@@ -141,20 +199,23 @@ def messages(value, fragments, *, chat=False, responses=False):
                 fields(msg, {"type", "call_id", "name", "arguments"})
                 mark_reference(msg, "call_id")
                 function_arguments(msg)
+                fragments.calls[msg["call_id"]] = msg["name"]
                 continue
             if msg.get("type") == "function_call_output":
                 fields(msg, {"type", "call_id", "output"})
                 mark_reference(msg, "call_id")
                 if type(msg.get("output")) is not str:
                     reject()
-                mark_text(msg, "output", fragments)
+                mark_text(msg, "output", fragments, fragments.calls.get(msg["call_id"]))
                 continue
         allowed = {"role", "type", "content", "tool_call_id", "name"}
         fields(msg, allowed | {"tool_calls"} if chat else allowed)
         if msg.get("role") not in ("system", "developer", "user", "assistant", "tool") or msg.get("type", "message") != "message":
             reject()
+        result_of = None
         if chat and msg["role"] == "tool" and "tool_call_id" in msg:
             mark_reference(msg, "tool_call_id")
+            result_of = fragments.calls.get(msg["tool_call_id"])
         if chat and "tool_calls" in msg:
             if msg["role"] != "assistant" or not array(msg["tool_calls"]):
                 reject()
@@ -166,10 +227,11 @@ def messages(value, fragments, *, chat=False, responses=False):
                 fn = call.get("function")
                 fields(fn, {"name", "arguments"})
                 function_arguments(fn)
+                fragments.calls[call["id"]] = fn["name"]
             if msg.get("content") is None:
                 continue
         if chat or responses:
-            blocks(msg, "content", fragments)
+            blocks(msg, "content", fragments, result_of)
         else:
             anthropic_content(msg, fragments)
 
@@ -187,14 +249,15 @@ def anthropic_content(msg, fragments):
             required_strings(part, "name")
             if not isinstance(part.get("input"), dict):
                 reject()
-            part["input"] = mark_data(part["input"])
+            part["input"] = mark_data(part["input"], part["name"])
+            fragments.calls[part["id"]] = part["name"]
             cache_policy(part)
         elif isinstance(part, dict) and role == "user" and part.get("type") == "tool_result":
             fields(part, {"type", "tool_use_id", "content", "is_error", "cache_control"})
             mark_reference(part, "tool_use_id")
             if "is_error" in part and not isinstance(part["is_error"], bool):
                 reject()
-            blocks(part, "content", fragments)
+            blocks(part, "content", fragments, fragments.calls.get(part["tool_use_id"]))
             cache_policy(part)
         else:
             text_block(part, fragments)
@@ -213,7 +276,7 @@ def google_content(msg, fragments, *, tools=True):
             if "args" in call and not isinstance(call["args"], dict):
                 reject()
             if "args" in call:
-                call["args"] = mark_data(call["args"])
+                call["args"] = mark_data(call["args"], call["name"])
         elif tools and msg.get("role") == "user" and isinstance(part, dict) and "functionResponse" in part:
             fields(part, {"functionResponse"})
             result = part["functionResponse"]
@@ -224,9 +287,9 @@ def google_content(msg, fragments, *, tools=True):
                 reject()
             for key in ("result", "error"):
                 if type(response.get(key)) is str:
-                    mark_text(response, key, fragments)
+                    mark_text(response, key, fragments, result["name"])
             for key in response.keys() - {"result", "error"}:
-                response[key] = mark_data(response[key])
+                response[key] = mark_data(response[key], result["name"], key)
         else:
             fields(part, {"text"})
             if type(part.get("text")) is not str:
@@ -362,14 +425,18 @@ def chat_document(destination, document, *, track_tools=False):
             for item in value:
                 collect(item, depth + 1, tool)
         elif isinstance(value, str):
-            if re.search(r"data:[^\s,]{0,128};base64,|[A-Za-z0-9+/_=-]{96,}", value, re.I):
+            if encoded(value):
                 reject()
             texts.append(ToolField(value, tool) if tool is not None and not isinstance(value, TextField) else value)
-            # Tool results can contain a second JSON document as text.
+            # Tool results can contain a second JSON document as text. Text
+            # that only starts like one stays text and is inspected as text.
             if value.lstrip().startswith(("{", "[")):
-                decoded = read_json(value)
+                try:
+                    decoded = read_json(value)
+                except ValueError:
+                    return
                 if isinstance(value, TextField):
-                    value.decoded = mark_data(decoded)
+                    value.decoded = mark_data(decoded, value.call)
                     decoded = value.decoded
                 collect(decoded, depth + 1, tool)
         elif type(value) in (int, float):

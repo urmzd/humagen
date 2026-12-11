@@ -9,7 +9,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -280,9 +280,9 @@ func (p *Platform) sessionOrigin(tenant, session string) (root, origin string, e
 // getContextTool is get_context for a run, bound to the session the run
 // answers in: the registry's one definition of the tool (def), read here for
 // the run. Like every tool, an agent has it only when its revision names it.
-func (p *Platform) getContextTool(def SystemTool, req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: def.Name, Description: def.Description, Parameters: parametersOf(def.Input)},
+func (p *Platform) getContextTool(def SystemTool, req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: def.Name, Description: def.Description, Parameters: parametersOf(def.Input)},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
 			run, err := p.runRecordOf(req.Tenant, req.RunID)
 			if err != nil {

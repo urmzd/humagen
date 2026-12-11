@@ -37,10 +37,15 @@ const SuggestionNoManager = "agent.no_manager"
 // would tell its people what moved.
 const SuggestionWeeklyUpdate = "project.weekly_update"
 
+// SuggestionSkillProposed is the suggestion about a project's skill an
+// owner of the project proposed to the workspace, for the people who may
+// approve it (RFC 0020).
+const SuggestionSkillProposed = "skill.proposed"
+
 // SuggestionKinds are the kinds of suggestion, by the names
 // workspace.suggestions.off takes.
 func SuggestionKinds() []string {
-	return []string{SuggestionFlagged, SuggestionUnused, SuggestionNoManager, SuggestionWeeklyUpdate}
+	return []string{SuggestionFlagged, SuggestionUnused, SuggestionNoManager, SuggestionWeeklyUpdate, SuggestionSkillProposed}
 }
 
 // On reports whether suggestions are on: they are unless enabled is false.

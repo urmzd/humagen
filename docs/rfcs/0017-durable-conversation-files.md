@@ -41,7 +41,7 @@ database, the content by hash in the blob store.
   base; `Finish` diffs against that base and commits on the version that
   was installed, so two writers from one head cannot both win. It never
   removes content from the blob store.
-- A turn is one workflow in saige's `durable`. The agent loop, with every
+- A turn is one workflow in the Humagen SDK's `durable`. The agent loop, with every
   model call and tool call in it, is **one** recorded activity
   (`orchestration/runtime`, `ActivityAgent`). When a worker dies inside it, the next
   attempt runs the loop again from its start, on the history pinned when the
@@ -148,7 +148,7 @@ What a checkpoint is for:
 1. **The instance is gone at release.** The platform stages the checkpoint
    instead of reading `/work`. The run's record says that files written
    after the last checkpoint were not kept.
-2. **The instance dies during the loop.** With the change to saige below,
+2. **The instance dies during the loop.** With the change to the Humagen SDK below,
    the run leases another instance and the platform installs the checkpoint
    into it. The loop continues with the files its finished tool calls left.
 3. **A new attempt** does not install the checkpoint. It installs the base,
@@ -207,7 +207,7 @@ need routes and a place in the panel. They are the last step below.
   committed as version 1 and marked as moved. A deployment whose pods lose
   their disks has nothing to move.
 
-## What saige changes
+## What the Humagen SDK changes
 
 In `orchestration/runtime`, carry the staged file reference from instance release
 into the recorded agent or resume outcome. After the outcome is recorded,
@@ -248,7 +248,7 @@ the run's changes, and is destroyed with the instance.
 |------|------------|-----------|
 | 1 | The `files` kind with its bounds and the executable bit; `runFiles` with the pinned base on every sandbox kind; a `orchestration/runtime` outcome that publishes staged changes; the Files panel on the tree; the move of a directory; retention by `Drop` | Two platforms on one database and one blob store: a file a run writes through one is read through the other, and after both restart. Two runs on two platforms that change different files both keep them; two that change one file leave a conflict whose refused content can still be read. A second attempt installs the version the first installed, though the head moved. Kill a worker before recording the outcome, after recording it and before publish, and after publish. Each completed activity publishes once, replay neither repeats the committed model work nor conflicts with its own writes, and a pending question appears after its files. A script written executable runs on the next turn |
 | 2 | Checkpoints after `file_write`, `shell` and a person's command; stage from a checkpoint when the instance is gone | An instance destroyed after a tool call: a completed or parked outcome publishes the checkpoint and the run's record says what was not kept. False listing hashes affect only the run's checkpoint freshness. Both normal staging and the fallback publish only content checked by the platform |
-| 3 | saige: a `Run` replaces an instance that died | An instance destroyed between two tool calls: the second call runs in a new instance and reads what the first wrote |
+| 3 | The Humagen SDK: a `Run` replaces an instance that died | An instance destroyed between two tool calls: the second call runs in a new instance and reads what the first wrote |
 | 4 | Collection of content nothing refers to | Content of an unpinned, pruned version is gone after the grace. An active retry can read its pinned base after 200 later versions and seven days. A retained run can still read its refused copy after the grace. Race a new reference to an old hash with a sweep and read the content after both finish. A checkpoint, another tree and a second tenant with the same bytes each keep their content |
 | 5 | History and restore in the API and the Files panel | A person puts a file back to an earlier version, and the change is a new version |
 

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
@@ -274,7 +274,7 @@ func TestPersonToolsWorkOnlyWhereThePersonAloneReads(t *testing.T) {
 			if _, err := group.Tools[0].Execute(ctx, nil); !errors.Is(err, errNotAlone) {
 				t.Fatalf("after the change: %v, want refused", err)
 			}
-			if _, err := group.Tools[0].(saigetypes.RichTool).ExecuteRich(ctx, nil); !errors.Is(err, errNotAlone) {
+			if _, err := group.Tools[0].(sdktypes.RichTool).ExecuteRich(ctx, nil); !errors.Is(err, errNotAlone) {
 				t.Fatalf("rich, after the change: %v, want refused", err)
 			}
 			if got := withToken(); got != 0 {
@@ -417,12 +417,12 @@ func TestEveryProviderGroupToolLeavesTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Close() })
-	read := &fixturePersonTool{capability: saigetypes.ToolCapabilityRead}
-	write := &fixturePersonTool{capability: saigetypes.ToolCapabilityWrite}
+	read := &fixturePersonTool{capability: sdktypes.ToolCapabilityRead}
+	write := &fixturePersonTool{capability: sdktypes.ToolCapabilityWrite}
 	for _, c := range []struct {
 		name  string
 		group string
-		tool  saigetypes.Tool
+		tool  sdktypes.Tool
 		want  bool
 	}{
 		{"a provider's read", "mcp:search", read, true},
@@ -430,7 +430,7 @@ func TestEveryProviderGroupToolLeavesTheRun(t *testing.T) {
 		{"the person's own read", personToolsGrant, &personServerTool{Tool: read, person: "ana"}, true},
 		{"the person's own write", personToolsGrant, &personServerTool{Tool: write, person: "ana"}, true},
 	} {
-		group, err := p.wrapOperationGroup(runtime.Request{Tenant: "acme"}, c.group, []saigetypes.Tool{c.tool})
+		group, err := p.wrapOperationGroup(runtime.Request{Tenant: "acme"}, c.group, []sdktypes.Tool{c.tool})
 		if err != nil || len(group.Tools) != 1 {
 			t.Fatalf("%s: %d tools, %v", c.name, len(group.Tools), err)
 		}
@@ -443,11 +443,11 @@ func TestEveryProviderGroupToolLeavesTheRun(t *testing.T) {
 	// no-action-approval behavior.
 	id := ownPrivateRun(t, p, "acme", "ana")
 	req := runtime.Request{Tenant: "acme", RunID: id}
-	ownRead, err := p.wrapOperationGroup(req, personToolsGrant, []saigetypes.Tool{&personServerTool{Tool: read, person: "ana"}})
+	ownRead, err := p.wrapOperationGroup(req, personToolsGrant, []sdktypes.Tool{&personServerTool{Tool: read, person: "ana"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q, needed := ownRead.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c1", Name: "lookup"}); needed {
+	if q, needed := ownRead.Tools[0].(*operationTool).Approval(sdktypes.ToolCallPart{ID: "c1", Name: "lookup"}); needed {
 		t.Fatalf("her own read before private context asks %+v", q)
 	}
 
@@ -456,29 +456,29 @@ func TestEveryProviderGroupToolLeavesTheRun(t *testing.T) {
 	if err := p.MarkPrivateContext("acme", id); err != nil {
 		t.Fatal(err)
 	}
-	provider, err := p.wrapOperationGroup(req, "mcp:search", []saigetypes.Tool{read})
+	provider, err := p.wrapOperationGroup(req, "mcp:search", []sdktypes.Tool{read})
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, needed := provider.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c2", Name: "lookup"})
+	q, needed := provider.Tools[0].(*operationTool).Approval(sdktypes.ToolCallPart{ID: "c2", Name: "lookup"})
 	if !needed || !slices.Equal(q.Approvers, []string{"ana"}) {
 		t.Fatalf("a provider's read in ana's private run asks %+v, %v; want ana", q, needed)
 	}
 	if _, err := provider.Tools[0].Execute(t.Context(), nil); err == nil {
 		t.Fatal("a provider's read in ana's private run ran without her approval")
 	}
-	q, needed = ownRead.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c3", Name: "lookup", Arguments: map[string]any{"q": "private account data"}})
+	q, needed = ownRead.Tools[0].(*operationTool).Approval(sdktypes.ToolCallPart{ID: "c3", Name: "lookup", Arguments: map[string]any{"q": "private account data"}})
 	if !needed || !slices.Equal(q.Approvers, []string{"ana"}) {
 		t.Fatalf("her own read in ana's private run asks %+v, %v; want ana", q, needed)
 	}
 	if _, err := ownRead.Tools[0].Execute(t.Context(), map[string]any{"q": "private account data"}); err == nil {
 		t.Fatal("her own read in ana's private run ran without her approval")
 	}
-	own, err := p.wrapOperationGroup(req, personToolsGrant, []saigetypes.Tool{&personServerTool{Tool: write, person: "ana"}})
+	own, err := p.wrapOperationGroup(req, personToolsGrant, []sdktypes.Tool{&personServerTool{Tool: write, person: "ana"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q, needed := own.Tools[0].(*operationTool).Approval(saigetypes.ToolCallPart{ID: "c4", Name: "lookup"}); !needed || !slices.Equal(q.Approvers, []string{"ana"}) {
+	if q, needed := own.Tools[0].(*operationTool).Approval(sdktypes.ToolCallPart{ID: "c4", Name: "lookup"}); !needed || !slices.Equal(q.Approvers, []string{"ana"}) {
 		t.Fatalf("her own plugin's write in her private run asks %+v, %v; want ana", q, needed)
 	}
 }

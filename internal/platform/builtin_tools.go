@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/legacy"
@@ -83,9 +83,9 @@ var ErrBuilder = errors.New("platform: builder")
 
 // builtinTool is one of the analyst's and the builder's own tools for one
 // turn: runs_summary, list_alerts, list_agents, read_agent or save_agent.
-func (p *Platform) builtinTool(name string, req runtime.Request) saigetypes.Tool {
-	tool := func(name, desc string, params saigetypes.ParameterSchema, fn func(ctx context.Context, args map[string]any) (string, error)) saigetypes.Tool {
-		return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: name, Description: desc, Parameters: params}, Fn: fn}
+func (p *Platform) builtinTool(name string, req runtime.Request) sdktypes.Tool {
+	tool := func(name, desc string, params sdktypes.ParameterSchema, fn func(ctx context.Context, args map[string]any) (string, error)) sdktypes.Tool {
+		return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: name, Description: desc, Parameters: params}, Fn: fn}
 	}
 	switch name {
 	case ToolRunsSummary:

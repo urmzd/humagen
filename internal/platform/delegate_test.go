@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/wire"
@@ -31,7 +31,7 @@ type gated struct {
 	gate <-chan struct{}
 }
 
-func (g *gated) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (g *gated) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	select {
 	case <-g.gate:
 	case <-ctx.Done():
@@ -45,7 +45,7 @@ func (g *gated) Stream(ctx context.Context, req saigetypes.Request) (<-chan saig
 type cast struct {
 	models  sync.Map
 	talking sync.Map
-	says    map[string][][]saigetypes.Delta
+	says    map[string][][]sdktypes.Delta
 	spawn   map[string][]string
 	tools   map[string][]string
 	gates   map[string]chan struct{}
@@ -73,11 +73,11 @@ type cast struct {
 	// sent is every request each agent's model was sent, flattened to text.
 	sent map[string][]string
 	// raw is every request each agent's model was sent, as it was sent.
-	raw map[string][]saigetypes.Request
+	raw map[string][]sdktypes.Request
 	// shown is what every request showed each agent's model.
 	shown map[string][]modelTurn
 	// schemas is every response schema each agent's model was asked for.
-	schemas map[string][]*saigetypes.ParameterSchema
+	schemas map[string][]*sdktypes.ParameterSchema
 	// freeText are agents whose model gives no structured output.
 	freeText map[string]bool
 	// described is the description of each tool each agent's model was
@@ -122,7 +122,7 @@ func (c *cast) requests(agent string) []string {
 
 // rawRequests returns the requests an agent's model has been sent, as they
 // were sent, oldest first.
-func (c *cast) rawRequests(agent string) []saigetypes.Request {
+func (c *cast) rawRequests(agent string) []sdktypes.Request {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.raw[agent])
@@ -153,12 +153,12 @@ func (c *cast) offered(agent string) []string {
 
 // recorded keeps what a model is sent, for a test to read.
 type recorded struct {
-	saigetypes.Provider
+	sdktypes.Provider
 	c     *cast
 	agent string
 }
 
-func (r *recorded) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (r *recorded) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	r.c.mu.Lock()
 	r.c.sent[r.agent] = append(r.c.sent[r.agent], fmt.Sprintf("%+v", req.Messages.All()))
 	r.c.raw[r.agent] = append(r.c.raw[r.agent], req)
@@ -172,21 +172,21 @@ func (r *recorded) Stream(ctx context.Context, req saigetypes.Request) (<-chan s
 	}
 	for _, m := range req.Messages.All() {
 		switch m := m.(type) {
-		case saigetypes.AssistantMessage:
+		case sdktypes.AssistantMessage:
 			for _, part := range m.Parts {
-				if _, ok := part.(saigetypes.ToolCallPart); ok {
+				if _, ok := part.(sdktypes.ToolCallPart); ok {
 					shown.toolCalls++
 				}
 			}
-		case saigetypes.UserMessage:
+		case sdktypes.UserMessage:
 			for _, part := range m.Parts {
-				if _, ok := part.(saigetypes.ToolResultPart); ok {
+				if _, ok := part.(sdktypes.ToolResultPart); ok {
 					shown.toolResults++
 				}
 			}
-		case saigetypes.SystemMessage:
+		case sdktypes.SystemMessage:
 			for _, part := range m.Parts {
-				if _, ok := part.(saigetypes.ToolResultPart); ok {
+				if _, ok := part.(sdktypes.ToolResultPart); ok {
 					shown.toolResults++
 				}
 			}
@@ -219,16 +219,16 @@ type talker struct {
 	started func()
 }
 
-func (t *talker) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (t *talker) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	if int(t.calls.Add(1)) <= t.at {
 		return t.ScriptedProvider.Stream(ctx, req)
 	}
-	out := make(chan saigetypes.Delta)
+	out := make(chan sdktypes.Delta)
 	go func() {
 		defer close(out)
-		for _, d := range []saigetypes.Delta{
-			saigetypes.PartStart{Index: 0, Kind: saigetypes.KindText},
-			saigetypes.PartDelta{Index: 0, Text: t.text},
+		for _, d := range []sdktypes.Delta{
+			sdktypes.PartStart{Index: 0, Kind: sdktypes.KindText},
+			sdktypes.PartDelta{Index: 0, Text: t.text},
 		} {
 			select {
 			case out <- d:
@@ -246,17 +246,17 @@ func (t *talker) Stream(ctx context.Context, req saigetypes.Request) (<-chan sai
 	return out, nil
 }
 
-func tagging(agent, text string) []saigetypes.Delta {
+func tagging(agent, text string) []sdktypes.Delta {
 	return agenttest.ToolCallResponse("call-"+agent, platform.ToolAgent, map[string]any{"agent": agent, "title": "Ask " + agent, "brief": text})
 }
 
 // handing is a background agent call: the work is handed to agent and the
 // caller carries on.
-func handing(id, agent, text string) []saigetypes.Delta {
+func handing(id, agent, text string) []sdktypes.Delta {
 	return agenttest.ToolCallResponse(id, platform.ToolAgent, map[string]any{"agent": agent, "title": "Hand to " + agent, "brief": text, "background": true})
 }
 
-func say(text string) []saigetypes.Delta { return agenttest.TextResponse(text) }
+func say(text string) []sdktypes.Delta { return agenttest.TextResponse(text) }
 
 // stage runs a platform whose agents are a cast.
 func stage(t *testing.T, c *cast, cfg platform.Config) *platform.Platform {
@@ -266,8 +266,8 @@ func stage(t *testing.T, c *cast, cfg platform.Config) *platform.Platform {
 		c.once[name] = &sync.Once{}
 	}
 	c.instances, c.cut, c.sent = map[string]int{}, map[string]chan struct{}{}, map[string][]string{}
-	c.raw = map[string][]saigetypes.Request{}
-	c.schemas = map[string][]*saigetypes.ParameterSchema{}
+	c.raw = map[string][]sdktypes.Request{}
+	c.schemas = map[string][]*sdktypes.ParameterSchema{}
 	c.shown = map[string][]modelTurn{}
 	c.described = map[string]map[string]string{}
 	c.scripts = map[string]*agenttest.ScriptedProvider{}
@@ -279,7 +279,7 @@ func stage(t *testing.T, c *cast, cfg platform.Config) *platform.Platform {
 	if cfg.StopGrace == 0 {
 		cfg.StopGrace = 2 * time.Second
 	}
-	cfg.AgentOptions = []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (saigetypes.Provider, error) {
+	cfg.AgentOptions = []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (sdktypes.Provider, error) {
 		c.mu.Lock()
 		c.instances[spec.Name]++
 		first := c.instances[spec.Name] == 1
@@ -369,7 +369,7 @@ func called(t *testing.T, p *platform.Platform, root, agent string, want runs.St
 // attached to the caller, in the caller's conversation.
 func TestATaggedAgentIsARunOfItsOwn(t *testing.T) {
 	p := stage(t, &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {tagging("helper", "Count the failing tests"), say("The helper counted three.")},
 			"helper": {say("Three tests fail.")},
 		},
@@ -406,7 +406,7 @@ func TestATaggedAgentIsARunOfItsOwn(t *testing.T) {
 // it, and its answer goes to the inbox. What it attaches dies with it alone.
 func TestADelegatedRunIsIndependent(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead": {
 				handing("c1", "worker", "Write the long report"),
 				tagging("mid", "Wait here"),
@@ -478,7 +478,7 @@ func TestADelegatedRunIsIndependent(t *testing.T) {
 // What a delegated run attaches belongs to it, not to whoever delegated.
 func TestAttachedToADelegateDiesWithTheDelegate(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {handing("c1", "worker", "Take this on"), say("Handed over.")},
 			"worker": {tagging("leaf", "Help me"), say("unreachable")},
 			"leaf":   {say("unreachable")},
@@ -515,7 +515,7 @@ func TestAttachedToADelegateDiesWithTheDelegate(t *testing.T) {
 // working, and is done the moment the last of them is.
 func TestACallerWaitsForWhatIsAttached(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {say("My part is done.")},
 			"helper": {say("Mine too.")},
 		},
@@ -563,7 +563,7 @@ func TestACallerWaitsForWhatIsAttached(t *testing.T) {
 // exist.
 func TestACallMadeBeforeItsCallerIsRecordedWaitsForTheRecord(t *testing.T) {
 	p := stage(t, &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {tagging("helper", "Your part"), say("Done.")},
 			"helper": {say("Mine.")},
 		},
@@ -584,7 +584,7 @@ func TestACallMadeBeforeItsCallerIsRecordedWaitsForTheRecord(t *testing.T) {
 // waiter, so there is always one for work that answers somebody.
 func TestWaitingNeverTakesTheLastPlace(t *testing.T) {
 	p := stage(t, &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead": {tagging("mid", "Go deeper"), say("Done at the top.")},
 			"mid":  {tagging("leaf", "Deeper still"), say("I could not ask the leaf.")},
 			"leaf": {say("unreachable")},
@@ -612,13 +612,13 @@ func TestWaitingNeverTakesTheLastPlace(t *testing.T) {
 // The platform's writer writes a file and publishes it, on its own and when
 // another agent tags it, and in both cases the file is the conversation's.
 func TestTheWriterPublishesAFile(t *testing.T) {
-	writing := [][]saigetypes.Delta{
+	writing := [][]sdktypes.Delta{
 		agenttest.ToolCallResponse("w1", platform.ToolFileWrite, map[string]any{"path": "plan.md", "content": "# Plan\n\nShip on Tuesday."}),
 		agenttest.ToolCallResponse("w2", platform.ToolPublish, map[string]any{"path": "plan.md", "description": "The launch plan"}),
 		say("I published plan.md."),
 	}
 	p := stage(t, &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			platform.BuiltinWriter: writing,
 			"lead":                 {tagging(platform.BuiltinWriter, "Write the launch plan"), say("The plan is published.")},
 		},

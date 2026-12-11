@@ -19,7 +19,7 @@ import (
 	"sort"
 	"strings"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -64,15 +64,15 @@ func New(_ context.Context, raw json.RawMessage) (any, error) {
 // lookup is the one tool. It reads and changes nothing.
 type lookup struct{ terms map[string]string }
 
-func (lookup) Definition() saigetypes.ToolDef {
-	return saigetypes.ToolDef{
+func (lookup) Definition() sdktypes.ToolDef {
+	return sdktypes.ToolDef{
 		Name:        ToolName,
 		Description: "Look up what a company term means.",
-		Capability:  saigetypes.ToolCapabilityRead,
-		Parameters: saigetypes.ParameterSchema{
+		Capability:  sdktypes.ToolCapabilityRead,
+		Parameters: sdktypes.ParameterSchema{
 			Type:     "object",
 			Required: []string{"term"},
-			Properties: map[string]saigetypes.PropertyDef{
+			Properties: map[string]sdktypes.PropertyDef{
 				"term": {Type: "string", Description: "The term to look up, such as SLA."},
 			},
 		},

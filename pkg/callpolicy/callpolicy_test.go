@@ -174,3 +174,25 @@ func TestPutKeepingKeepsWhatIsStoredWhenItWrites(t *testing.T) {
 		t.Fatalf("a write admitting anyone = %v, %v", got.Allow, err)
 	}
 }
+
+func TestRecipientEditCannotUndoConcurrentPolicyRemoval(t *testing.T) {
+	s := callpolicy.NewStore()
+	at := time.Unix(1, 0)
+	old, err := s.Put("acme", callpolicy.Policy{Agent: "helper", Callers: callpolicy.Anyone, Approval: callpolicy.Always, Approvers: []string{"saved-person"}}, known(), "root", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := old
+	next.Approvers = nil
+	if _, err := s.Put("acme", next, known(), "other", at); err != nil {
+		t.Fatal(err)
+	}
+	keep := func(callpolicy.Policy) ([]string, []string) { return nil, nil }
+	if _, err := s.PutKeepingAt("acme", old, &old, known(), keep, "root", at); !errors.Is(err, callpolicy.ErrChanged) {
+		t.Fatalf("stale write = %v", err)
+	}
+	got, _, err := s.Get("acme", old.Agent)
+	if err != nil || len(got.Approvers) != 0 {
+		t.Fatalf("stored approvers = %v, %v", got.Approvers, err)
+	}
+}

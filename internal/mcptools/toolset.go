@@ -9,7 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 )
 
@@ -68,7 +68,7 @@ func (ts *Toolset) Diff() toolprovider.Diff { return ts.diff }
 // Lookup returns the callable with the qualified name, or ErrHeldBack for a
 // tool that is not accepted as offered, or ErrDenied for one the grant does
 // not permit.
-func (ts *Toolset) Lookup(name string) (saigetypes.Tool, error) {
+func (ts *Toolset) Lookup(name string) (sdktypes.Tool, error) {
 	c, err := ts.lookup(name)
 	if err != nil {
 		return nil, ts.session.red.err(err)
@@ -90,8 +90,8 @@ func (ts *Toolset) lookup(name string) (*callable, error) {
 }
 
 // All returns every callable the grant permits, sorted by name.
-func (ts *Toolset) All() []saigetypes.Tool {
-	out := []saigetypes.Tool{}
+func (ts *Toolset) All() []sdktypes.Tool {
+	out := []sdktypes.Tool{}
 	for _, n := range ts.names {
 		if c := ts.byName[n]; ts.grant.Permits(c.tool.Class) {
 			out = append(out, c)
@@ -113,7 +113,7 @@ type callable struct {
 	session     *Session
 	tool        toolprovider.Tool
 	grant       toolprovider.Grant
-	def         saigetypes.ToolDef
+	def         sdktypes.ToolDef
 }
 
 func newCallable(s *Session, t toolprovider.Tool, grant toolprovider.Grant) (*callable, error) {
@@ -126,7 +126,7 @@ func newCallable(s *Session, t toolprovider.Tool, grant toolprovider.Grant) (*ca
 
 // ApprovedDefinition describes a reviewed tool without contacting the server.
 // A session must still confirm the approved schema before executing it.
-func ApprovedDefinition(provider string, t toolprovider.Tool, logger *slog.Logger) (saigetypes.ToolDef, error) {
+func ApprovedDefinition(provider string, t toolprovider.Tool, logger *slog.Logger) (sdktypes.ToolDef, error) {
 	params, stats, err := parameterSchema(t.InputSchema)
 	log := logger.With("tool", t.Name, "schema_hash", t.SchemaHash)
 	if err != nil {
@@ -134,16 +134,16 @@ func ApprovedDefinition(provider string, t toolprovider.Tool, logger *slog.Logge
 		// error already names the location and the reason.
 		log.Warn("mcptools: input schema refused", "err", err)
 		log.Debug("mcptools: refused input schema", "schema", string(t.InputSchema))
-		return saigetypes.ToolDef{}, fmt.Errorf("mcptools: tool %q of %q: %w", t.Name, provider, err)
+		return sdktypes.ToolDef{}, fmt.Errorf("mcptools: tool %q of %q: %w", t.Name, provider, err)
 	}
 	if stats.Inlined > 0 {
 		log.Debug("mcptools: inlined $defs", "defs", stats.Defs, "refs", stats.Inlined)
 	}
-	capability := saigetypes.ToolCapabilityWrite
+	capability := sdktypes.ToolCapabilityWrite
 	if t.Class.Effective() == toolprovider.ClassRead {
-		capability = saigetypes.ToolCapabilityRead
+		capability = sdktypes.ToolCapabilityRead
 	}
-	return saigetypes.ToolDef{
+	return sdktypes.ToolDef{
 		Name:        toolprovider.QualifiedName(provider, t.Name),
 		Volatile:    true,
 		Description: t.Description,
@@ -152,7 +152,7 @@ func ApprovedDefinition(provider string, t toolprovider.Tool, logger *slog.Logge
 	}, nil
 }
 
-func (c *callable) Definition() saigetypes.ToolDef { return c.def }
+func (c *callable) Definition() sdktypes.ToolDef { return c.def }
 
 // ActsForPerson reports whether the tool runs with the credential of the
 // person the turn acts for, which it does when its provider is
@@ -171,35 +171,35 @@ func (c *callable) Execute(ctx context.Context, args map[string]any) (string, er
 
 // ExecuteRich preserves the accepted server's ordered content. Credential
 // redaction and the same grant/revision checks apply to both entry points.
-func (c *callable) ExecuteRich(ctx context.Context, args map[string]any) (saigetypes.ToolResult, error) {
+func (c *callable) ExecuteRich(ctx context.Context, args map[string]any) (sdktypes.ToolResult, error) {
 	result, err := c.execute(ctx, args)
 	if err != nil {
-		return saigetypes.ToolResult{}, c.session.red.err(err)
+		return sdktypes.ToolResult{}, c.session.red.err(err)
 	}
 	return result, nil
 }
 
-var _ saigetypes.RichTool = (*callable)(nil)
+var _ sdktypes.RichTool = (*callable)(nil)
 
-func (c *callable) execute(ctx context.Context, args map[string]any) (saigetypes.ToolResult, error) {
+func (c *callable) execute(ctx context.Context, args map[string]any) (sdktypes.ToolResult, error) {
 	if !c.grant.Permits(c.tool.Class) {
-		return saigetypes.ToolResult{}, fmt.Errorf("%w: %q is a %s tool and the grant is %s",
+		return sdktypes.ToolResult{}, fmt.Errorf("%w: %q is a %s tool and the grant is %s",
 			ErrDenied, c.def.Name, c.tool.Class.Effective(), grantName(c.grant))
 	}
 	if c.checkPerson != nil {
 		if err := c.checkPerson(ctx); err != nil {
-			return saigetypes.ToolResult{}, err
+			return sdktypes.ToolResult{}, err
 		}
 	}
 	offered, ok, err := c.session.current(ctx, c.tool.Name)
 	if err != nil {
-		return saigetypes.ToolResult{}, err
+		return sdktypes.ToolResult{}, err
 	}
 	switch {
 	case !ok:
-		return saigetypes.ToolResult{}, fmt.Errorf("%w: %q is no longer offered by %q", ErrHeldBack, c.def.Name, c.session.provider.Name)
+		return sdktypes.ToolResult{}, fmt.Errorf("%w: %q is no longer offered by %q", ErrHeldBack, c.def.Name, c.session.provider.Name)
 	case offered.Description != c.tool.Description || offered.SchemaHash != c.tool.SchemaHash:
-		return saigetypes.ToolResult{}, fmt.Errorf("%w: %q changed on %q since it was accepted", ErrHeldBack, c.def.Name, c.session.provider.Name)
+		return sdktypes.ToolResult{}, fmt.Errorf("%w: %q changed on %q since it was accepted", ErrHeldBack, c.def.Name, c.session.provider.Name)
 	}
 	if args == nil {
 		args = map[string]any{}
@@ -208,15 +208,15 @@ func (c *callable) execute(ctx context.Context, args map[string]any) (saigetypes
 	res, err := c.session.cs.CallTool(ctx, &mcp.CallToolParams{Name: c.tool.Name, Arguments: args})
 	if err != nil {
 		log.Warn("mcptools: call failed", "err", err)
-		return saigetypes.ToolResult{}, fmt.Errorf("mcptools: call %q: %w", c.def.Name, err)
+		return sdktypes.ToolResult{}, fmt.Errorf("mcptools: call %q: %w", c.def.Name, err)
 	}
 	result, err := richResult(res, c.session.red)
 	if err != nil {
-		return saigetypes.ToolResult{}, err
+		return sdktypes.ToolResult{}, err
 	}
 	if res.IsError {
 		log.Warn("mcptools: tool reported failure", "result", result.Text())
-		return saigetypes.ToolResult{}, fmt.Errorf("%w: %s: %s", ErrToolFailed, c.def.Name, result.Text())
+		return sdktypes.ToolResult{}, fmt.Errorf("%w: %s: %s", ErrToolFailed, c.def.Name, result.Text())
 	}
 	log.Debug("mcptools: call", "class", string(c.tool.Class.Effective()))
 	return result, nil

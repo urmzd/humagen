@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -303,6 +303,109 @@ func TestSetupWithNoAnswersWritesAWorkingSpec(t *testing.T) {
 	}
 }
 
+// The first setup of this machine alone adds a provider for every model key
+// it finds and asks nothing for them. A later run keeps the file as it is,
+// so a provider taken out stays out and a second workspace is not given a
+// name it already uses, and a server others sign in to is asked about.
+func TestSetupAddsAProviderForEveryModelKeyOnAFirstRun(t *testing.T) {
+	keys := map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test", "OPENAI_API_KEY": "sk-openai-test", "GOOGLE_API_KEY": " "}
+	setupEnv = func(name string) string { return keys[name] }
+	t.Cleanup(func() { setupEnv = func(string) string { return "" } })
+	type got struct{ name, kind, ref string }
+	models := func(path string) []got {
+		t.Helper()
+		cfg, err := spec.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []got
+		for _, p := range cfg.Platforms {
+			for _, m := range p.Spec.Models {
+				b, _ := spec.Block[spec.ModelBlock](m.Slot)
+				ref := ""
+				if b.Key.Set() {
+					ref = b.Key.Ref
+				}
+				out = append(out, got{m.Name, m.Kind, ref})
+			}
+		}
+		return out
+	}
+	noKey := func(what string, b []byte) {
+		t.Helper()
+		for _, k := range keys {
+			if k = strings.TrimSpace(k); k != "" && bytes.Contains(b, []byte(k)) {
+				t.Fatalf("the %s holds a key value", what)
+			}
+		}
+	}
+
+	// A first run with dev sign-in: every answer is the default.
+	path := filepath.Join(t.TempDir(), "humagen.yaml")
+	var out bytes.Buffer
+	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, path); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	want := []got{{"anthropic", "anthropic", "env:ANTHROPIC_API_KEY"}, {"openai", "openai", "env:OPENAI_API_KEY"}}
+	if m := models(path); !reflect.DeepEqual(m, want) {
+		t.Fatalf("models = %+v, want %+v\n%s", m, want, out.String())
+	}
+	for _, line := range []string{"Added model provider anthropic, its key read from $ANTHROPIC_API_KEY", "Added model provider openai, its key read from $OPENAI_API_KEY", "Add a model provider? [y/N]"} {
+		if !strings.Contains(out.String(), line) {
+			t.Errorf("setup did not say %q:\n%s", line, out.String())
+		}
+	}
+	b, _ := os.ReadFile(path)
+	noKey("file", b)
+	noKey("output", out.Bytes())
+
+	// A later run keeps the file: openai, taken out, stays out.
+	cfg, _ := spec.Load(path)
+	cfg.Platforms[0].Spec.Models = cfg.Platforms[0].Spec.Models[:1]
+	if err := saveSpec(cfg, path); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, path); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if m := models(path); !reflect.DeepEqual(m, want[:1]) || strings.Contains(out.String(), "Added model provider") {
+		t.Fatalf("a second run changed the models: %+v\n%s", m, out.String())
+	}
+
+	// A file with two workspaces, the second naming openai another way,
+	// is kept as it is: setup neither fails nor adds a name. Its own
+	// answers are the defaults, which keep the file's.
+	multi := filepath.Join(t.TempDir(), "humagen.yaml")
+	two := "api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n  auth:\n    kind: oidc\n" +
+		"    oidc: {issuer: https://login.example.com, client_id: humagen, client_secret: {ref: env:HUMAGEN_OIDC_CLIENT_SECRET}, audience: humagen}\n" +
+		"    tenant: {claim: org}\n---\n" +
+		"api_version: humagen/v1\nkind: Platform\nmetadata: {name: default}\nspec:\n  models:\n  - {name: anthropic, kind: anthropic, anthropic: {key: {ref: \"env:ANTHROPIC_API_KEY\"}}}\n---\n" +
+		"api_version: humagen/v1\nkind: Platform\nmetadata: {name: research}\nspec:\n  models:\n  - {name: openai, kind: openai, openai: {key: {ref: \"keychain:openai\"}}}\n"
+	if err := os.WriteFile(multi, []byte(two), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := models(multi)
+	out.Reset()
+	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, multi); err != nil {
+		t.Fatalf("two workspaces: %v\n%s", err, out.String())
+	}
+	if m := models(multi); !reflect.DeepEqual(m, before) {
+		t.Fatalf("models = %+v, want %+v", m, before)
+	}
+
+	// A first run for a server others sign in to asks, as before.
+	fresh := filepath.Join(t.TempDir(), "humagen.yaml")
+	in := strings.Join([]string{"", "oidc", "https://login.example.com", "", "", "", "n", "n", "n"}, "\n") + "\n"
+	out.Reset()
+	if err := runSetup(bufio.NewReader(strings.NewReader(in)), &out, fresh); err != nil {
+		t.Fatalf("oidc: %v\n%s", err, out.String())
+	}
+	if m := models(fresh); len(m) != 0 || !strings.Contains(out.String(), "Add a model provider? [Y/n]") {
+		t.Fatalf("an oidc first run added %+v without asking:\n%s", m, out.String())
+	}
+}
+
 func TestSetupNeverTakesAKeyForAReference(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "humagen.yaml")
 	in := "\ndev\ny\n2\n\nsk-live-abc\n\nn\nn\nn\n"
@@ -415,7 +518,7 @@ spec:
 	var gotBlock string
 	o := Options{Kinds: map[string]map[string]Factory{spec.SlotModels: {"house-model": func(_ context.Context, b json.RawMessage) (any, error) {
 		gotBlock = string(b)
-		return native.ProviderFunc(func(native.Spec) (saigetypes.Provider, error) { return nil, nil }), nil
+		return native.ProviderFunc(func(native.Spec) (sdktypes.Provider, error) { return nil, nil }), nil
 	}}}}
 	// The file says 127.0.0.1:1; the flag wins.
 	addr := serveFor(t, o, "-f", path, "-addr", "127.0.0.1:0")

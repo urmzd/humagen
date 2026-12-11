@@ -50,7 +50,7 @@ against the running work:
 | The new message | Result |
 |---|---|
 | Adds to the ask ("also check the migration") | Queued; handled as a follow-up in the same conversation when the run settles |
-| Replaces the ask ("actually only review auth.go") | The running work stops with its context kept (saige's mid-turn stop with a reason) and the new ask starts |
+| Replaces the ask ("actually only review auth.go") | The running work stops with its context kept (the Humagen SDK's mid-turn stop with a reason) and the new ask starts |
 | Stops it ("stop", "cancel", "never mind") | The run stops and reports where it reached |
 
 The classification is a small, cheap model call with a deterministic fallback:
@@ -117,10 +117,10 @@ before anyone can switch a channel to them.
 | Follow-up classifier and verbs | humagen `internal/platform/threads.go`, `pkg/join` | new event `run.followup` with its renderer and OpenAPI variant; verb parser |
 | Channel modes | humagen `pkg/threads` / channel records, Slack connector, console channel settings | mode field (mention, listen, hush), bounded hush context |
 | Auto-review setting | humagen `pkg/clients` (`GitHubOptions.AutoReview`), console Connected Accounts | replaces `HUMAGEN_GITHUB_AUTO_LABELS` |
-| Check run name and progress rows | Saige `orchestration/connectors/github` (`checks.go`), humagen `internal/presentation/github/progress.go` | check named for the entry agent; rows from delegation events |
-| Sticky comment | Saige `guide.go` generalized to `UpdateSticky` | per PR, not per run |
-| Inline review | Saige `api.go` `CreateReview`; humagen `ReviewFinding` gains `path`, `line`, `found_by` | new |
-| Fix PRs | humagen `pkg/integrations/github/mutations.go`; Saige `CreateFixBranch`, `OpenPullRequest` | new, approval-gated |
+| Check run name and progress rows | The Humagen SDK `orchestration/connectors/github` (`checks.go`), humagen `internal/presentation/github/progress.go` | check named for the entry agent; rows from delegation events |
+| Sticky comment | The Humagen SDK `guide.go` generalized to `UpdateSticky` | per PR, not per run |
+| Inline review | The Humagen SDK `api.go` `CreateReview`; humagen `ReviewFinding` gains `path`, `line`, `found_by` | new |
+| Fix PRs | humagen `pkg/integrations/github/mutations.go`; the Humagen SDK `CreateFixBranch`, `OpenPullRequest` | new, approval-gated |
 
 ## Order
 

@@ -996,6 +996,7 @@ function Console({
                         key={`${route.scope}:${route.project}:${route.skill}:${route.version}`}
                         file={route.file}
                         libraryTab={route.libraryTab}
+                        proposal={route.proposal}
                         onLocationChange={(location) =>
                           go({
                             page: route.page === "customize" ? "customize" : "library",

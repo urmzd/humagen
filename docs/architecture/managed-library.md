@@ -70,7 +70,7 @@ actions. These controls retain native audit permissions and bounded queries.
 
 A skill folder contains `SKILL.md` and supporting files such as `references/`,
 `scripts/` and `assets/`. The [Agent Skills format](https://agentskills.io/specification)
-is parsed and snapshotted by saige. Humagen retains its existing skill invocation
+is parsed and snapshotted by the Humagen SDK. Humagen retains its existing skill invocation
 name rule: a lowercase letter first, then lowercase letters or digits separated
 by single hyphens. This keeps amounts such as `$5` out of the skill grammar.
 
@@ -117,7 +117,7 @@ agents to that skill.
 
 `POST /api/library/skills` takes a body as large as a full package in base64
 and 1 MiB besides. Main instructions allow 32000 characters. Relative paths
-must be canonical and unique. The in-memory archive adapts saved bytes to saige's
+must be canonical and unique. The in-memory archive adapts saved bytes to the Humagen SDK's
 filesystem interface; no uploaded path is opened on the host.
 
 A run started with `POST /api/runs` names skills as a message does: `$name`,
@@ -333,5 +333,5 @@ is simulated explicitly; populated source states and library mutations use the
 native API. These checks do not establish live external-provider behavior.
 
 Agent Skills packages preserve orchestration AgentSpec registration, setup, revisions
-and runtime. Unifying AgentSpec with saige definitions and Markdown agent loading
+and runtime. Unifying AgentSpec with SDK definitions and Markdown agent loading
 remains the separate work recorded in [the ecosystem plan](ecosystem.md).

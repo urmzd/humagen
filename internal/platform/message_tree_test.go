@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/projects"
@@ -48,7 +48,7 @@ func latestIn(t *testing.T, p *platform.Platform, session string, beneath []plat
 // by option stands beneath the message it was started for. Counts and latest
 // changes add up at every level.
 func TestAMessageTreeShowsTheOneAnswerBeneathTheMessage(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.\n\nBoth point at the migration."), say("You are welcome.")}, map[string][][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.\n\nBoth point at the migration."), say("You are welcome.")}, map[string][][]sdktypes.Delta{
 		"ops":     {say("A migration was missing."), say("The rollback is clean.")},
 		"analyst": {say("It cost three dollars.")},
 	})
@@ -135,7 +135,7 @@ func TestAMessageTreeShowsTheOneAnswerBeneathTheMessage(t *testing.T) {
 // A child session its reader may not read is left out of the tree and not
 // counted: the reader learns of the sessions they may read alone.
 func TestAMessageTreeWithholdsAChildSessionItsReaderMayNotRead(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{say("Hello.")}, map[string][][]saigetypes.Delta{"ops": {say("A migration was missing.")}, "analyst": {say("It cost three dollars.")}})
+	c := entryCast([][]sdktypes.Delta{say("Hello.")}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}, "analyst": {say("It cost three dollars.")}})
 	p := stageEntry(t, c)
 	ana := operator
 	seePeople(t, p, ana)

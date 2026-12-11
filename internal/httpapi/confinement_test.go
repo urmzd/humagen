@@ -66,11 +66,13 @@ type hidden struct {
 	credentialID            string
 	session, sessionMessage string
 	// sessionNote is a note the hidden session keeps for its agents.
-	sessionNote                                                   string
-	setup                                                         string
-	handoff                                                       string
-	notificationID                                                string
-	librarySkill                                                  string
+	sessionNote    string
+	setup          string
+	handoff        string
+	notificationID string
+	librarySkill   string
+	// skillProposal is a proposal of librarySkill to the workspace.
+	skillProposal                                                 string
 	sourceRule                                                    string
 	sourceSuggestion                                              string
 	project, agent, schedule, rule, source, eval, client, variant string
@@ -228,6 +230,11 @@ func hide(t *testing.T, f *fixture, owner string, inside bool) hidden {
 		t.Fatal(err)
 	}
 	h.librarySkill = skill.ID
+	skillProposal, err := f.p.SkillLibrary.Propose("acme", library.Proposal{Source: library.Provenance{Scope: skill.Scope, Name: skill.Name, Version: skill.Version}, By: "svc-acme", At: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.skillProposal = skillProposal.ID
 	h.connector = "canary-" + marker
 	if _, err := f.p.CatalogStore.Declare("acme", catalog.Connector{Name: h.connector, System: "bigquery", Owner: "svc-acme", Project: h.project}); err != nil {
 		t.Fatal(err)
@@ -729,6 +736,8 @@ func (h hidden) value(path, param string) (string, bool) {
 			return h.session, h.session != ""
 		case prefix("/api/library/skills/"):
 			return h.librarySkill, true
+		case prefix("/api/library/proposals/"):
+			return h.skillProposal, h.skillProposal != ""
 		case prefix("/api/me/notifications/"):
 			return h.notificationID, true
 		case prefix("/api/me/memory/"):

@@ -535,7 +535,7 @@ export function AgentDetail({
     if (!revision) return;
     setProblem(null);
     try {
-      const next = await api.reviseAgent(old.spec, revision.rev);
+      const next = await api.reviseAgent(old.spec, revision.rev, old.rev);
       onChanged(next.spec.name);
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "The revision could not be restored.");

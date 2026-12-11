@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/durable"
 	"github.com/urmzd/humagen-sdk/durable/ledger"
 	dqueue "github.com/urmzd/humagen-sdk/durable/queue"
@@ -124,7 +124,7 @@ func TestGitHubCollaborationFlowsThroughDurableSandboxAndEgress(t *testing.T) {
 		}
 		return string(encoded)
 	}
-	scripts := [][][]saigetypes.Delta{
+	scripts := [][][]sdktypes.Delta{
 		{agenttest.ToolCallResponse("context", "github_read_context", map[string]any{}), agenttest.ToolCallResponse("file", "github_read_file", map[string]any{"path": "retry.go"}), agenttest.TextResponse(report(firstSHA))},
 		{agenttest.ToolCallResponse("context", "github_read_context", map[string]any{}), agenttest.TextResponse(report(secondSHA))},
 		{agenttest.ToolCallResponse("context", "github_read_context", map[string]any{}), agenttest.TextResponse("The thread context includes both thumbs-up and thumbs-down feedback.")},
@@ -133,7 +133,7 @@ func TestGitHubCollaborationFlowsThroughDurableSandboxAndEgress(t *testing.T) {
 	}
 	var scriptMu sync.Mutex
 	scriptIndex := 0
-	provider := native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) {
+	provider := native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) {
 		scriptMu.Lock()
 		defer scriptMu.Unlock()
 		if scriptIndex >= len(scripts) {

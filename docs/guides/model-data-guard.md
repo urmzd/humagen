@@ -89,14 +89,64 @@ Add each permitted chat endpoint to `dataGuard.destinations`. Use the final HTTP
 
 Anthropic and OpenAI workload identity exchanges send only the declared identity and its freshly obtained assertion to the provider's fixed token endpoint. The exchange cannot carry model data. Every model request still requires a guard decision on its complete payload.
 
-The supported text formats are Chat Completions, Responses with storage disabled, Anthropic Messages, and Google streaming generation. The guard rejects unknown formats, media blocks, hosted tools, and requests above its limits. It accepts typed Anthropic adaptive thinking settings and checks long text requests in overlapping token windows. It inspects the complete input, including text split across fields. The exact identifiers `claude-sonnet-4-6` and `claude-sonnet-5-5` have an exception in the top-level Anthropic model field. The detector checks those same strings if they occur in user content.
+The supported text formats are Chat Completions, Responses with storage disabled, Anthropic Messages, and Google streaming generation. The guard rejects unknown formats, media blocks, encoded payloads, hosted tools, and requests above its limits. A long run of letters, digits and `/` counts as encoded unless it reads as a file or URL path. Text that starts with `[` or `{` but is not JSON is inspected as text. It accepts typed Anthropic adaptive thinking settings and checks long text requests in overlapping token windows. It inspects the complete input, including text split across fields. The exact identifiers `claude-sonnet-4-6` and `claude-sonnet-5-5` have an exception in the top-level Anthropic model field. The detector checks those same strings if they occur in user content.
 
-Chat redaction replaces detected spans in decoded text and tool data with `…` inside the guard. If a finding persists in prose, the guard can remove the affected line. A tool definition with a flagged protocol field can be omitted without changing the tool's name or calling convention. The guard checks the exact replacement JSON before the SDK forwards it. The original request must still meet tenant and project destination rules. Requests stop when a finding remains in the replacement or the guard cannot rewrite the request safely. The audit records the destination, category counts and, for chat redaction, the outcome, number of passes and number of omitted tools. Embedding requests still withhold the full batch on a finding.
+Chat redaction replaces detected spans in decoded text and tool data with `…` inside the guard. If a finding persists in prose, the guard can remove the affected line. A tool definition with a flagged protocol field can be omitted without changing the tool's name or calling convention. The guard rewrites a request at most twice. Each pass inspects the exact copy again from the start, and the guard releases a copy only when that inspection finds nothing. The original request must still meet tenant and project destination rules.
+
+A code review carries identifiers that the detector reads as private data. A detector label inside one of these structural identifiers is not a finding:
+
+| Identifier | Shape |
+| --- | --- |
+| Commit hash or digest | Lowercase hex of 7 to 12, 40 or 64 characters, with a digit and a letter |
+| Diff index line | `index <hex>..<hex> <mode>` |
+| Link to a repository object | `https://github.com/<owner>/<repo>/` then `pull`, `issues`, `commit`, `compare` or `actions/runs` with numbers, commits and review anchors; the `api.github.com/repos/…` forms; `github://<owner>/<repo>/pull/<n>`; the reference `<owner>/<repo>#<n>` |
+| Link to a file at a commit | `https://github.com/<owner>/<repo>/blob/<commit>` and the `#L<line>` anchor; the file path is still inspected |
+| GitHub tool data | Field names of the GitHub connector, and numeric IDs, pages and lines in the arguments and results of `github_*` tools |
+| Humagen's fence | The `<github-data id="…">` lines, the sentence before them, and the connector's untrusted data notice |
+
+The pattern checks for card, bank and ID numbers, secret formats and private keys apply everywhere, these identifiers included. Everything else, such as names, emails, phones and addresses in a description, a comment, a path or code, is inspected and redacted as before.
+
+The guard never rewrites the fence or the sentence before it. A copy whose fence lines differ from the original is refused. A finding that no rewrite can remove, such as one in a JSON number, an object key or the fence, stops delivery after the first pass. The guard estimates the next inspection's cost from the one that just finished. When only one further inspection fits within its 80-second budget, it removes flagged lines in the first rewrite to give verification time. It refuses if even one further inspection is predicted to exceed that budget. Each inference batch checks the deadline before starting, and a completed inspection that ran out of time also withholds the document. The workload waits 90 seconds. The guard checks the exact replacement JSON before the SDK forwards it. The audit records the destination, category counts and, for chat redaction, the outcome (`redacted`, `remaining_text`, `remaining_structure`, `fence` or `time_limit`), number of passes and number of omitted tools. Embedding requests still withhold the full batch on a finding.
 
 IAP, OIDC, and Okta require a chat guard. Without a configured guard, these deployments can start, but external chat factories refuse to build. The protected registry accepts model descriptions and constructs the SDK providers. It rejects custom provider factories, routers and turn runtimes.
 
 The client requires a guard for every configured embedder under IAP, OIDC, or Okta. Other sign-in modes can enable it with the same two variables the chart sets, `HUMAGEN_DATA_GUARD_URL` and `HUMAGEN_DATA_GUARD_TLS`. The protected embedding slot accepts a guard wrapper for the built-in hashing, OpenAI-compatible or Vertex embedder.
 Custom embedding transports require a deployment that permits unguarded access. A separate model identifier forces guarded indexes to be rebuilt.
+
+### GitHub conversations
+
+Under primary sign-in, a GitHub user acts for no person. A GitHub run is the GitHub client's work, so the guard is asked under the client's home project.
+The environment's client files its conversations in the `github` project by default. Set `HUMAGEN_GITHUB_HOME` to use another project ([GitHub reference](../reference/github.md)).
+Add a `github` entry under the tenant's `projects` in `policy.json`, and put each model destination in its `public` list. Without that entry, the guard refuses every GitHub model request.
+
+```json
+"github": {
+  "public": ["https://api.anthropic.com/v1/messages", "https://api.openai.com/v1/responses"],
+  "categories": {}
+}
+```
+
+A GitHub run keeps that scope only while all of these are true for the client:
+
+1. The client is enabled.
+2. Its home is still the run's project.
+3. The reason it took the run still holds: the asker is still allowed by its `askers`, the automation still exists and is not paused, or automatic review is still on for the repository.
+
+A client homed at the workspace root sends no GitHub model request.
+The project a client is homed in cannot be deleted. Change the client's home first.
+
+Every conversation a GitHub run keeps is keyed by its project, so what an agent was told under one project never reaches a request under another:
+
+- An issue or pull request keeps one session in each project. The next mention continues it.
+- Another agent answering in that session keeps its own conversation, also per project.
+- A run that cannot be filed in its session (for example, because the home channel is archived) keeps its project's conversation of the issue or pull request.
+- A person's turn in the console to an agent other than the session's owner is a conversation of its own. A GitHub run does not continue it.
+- A message through the API that names the issue or pull request goes to its session in the GitHub client's current home, for someone who reads it.
+
+A session opened before this keying, including one in the workspace root from before the client had a home, stays where it is with what it holds. No GitHub run continues it. The API posts to it only while no keyed session has been opened for that issue or pull request.
+After an upgrade, the next mention on each issue or pull request starts its project's conversation with no earlier history. Later mentions in the same project continue it.
+
+Session titles use the session's project, while the person who started the session is active.
 
 ## Verify with the actual detector
 

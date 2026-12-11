@@ -1,5 +1,5 @@
 // Package agents keeps each tenant's agent definitions on a state.Store. It
-// is a definition.Source: saige definitions with their orchestration policy, insert
+// is a definition.Source: SDK definitions with their orchestration policy, insert
 // only, and held to the definitiontest suite like orchestration's own sources.
 //
 // It reads and writes the database per request (pkg/state, per request): it
@@ -24,7 +24,7 @@ import (
 const (
 	// VersionsNamespace holds one record per version, keyed
 	// "<name>@<version>", and one head per agent, keyed "h:<name>". A name
-	// is a saige name, which holds neither "@" nor ":".
+	// is an SDK name, which holds neither "@" nor ":".
 	VersionsNamespace = "agents.version"
 	// RetiredNamespace held one record per retired name, keyed by the name,
 	// before a retirement was kept on the agent's head. It is read once, to

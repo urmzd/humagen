@@ -4,13 +4,16 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
+	"github.com/urmzd/humagen-sdk/orchestration/session"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/clients"
+	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
@@ -243,7 +246,7 @@ func TestASurfaceRunsApprovalIsAddressedOnlyToItsApprovers(t *testing.T) {
 	cfg := f.config()
 	cfg.Policy = operators(t, "ada")
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
+		says:  map[string][][]sdktypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
 		tools: map[string][]string{"deployer": {platform.ToolFileWrite}},
 		shape: map[string]func(*wire.AgentSpec){"deployer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolFileWrite} }},
 	}, cfg)
@@ -312,4 +315,85 @@ func TestAReplyFromAnywhereUnderASlackRootAnswersInTheThread(t *testing.T) {
 	if !strings.HasPrefix(tag.Channel, "slack://T0TEAM/C01ANY") || reply.Posted.Runs[0].Client != "app" || wire.ActorOf(tag).User != "ana" {
 		t.Fatalf("a console reply answers on %q through %q as %+v", tag.Channel, reply.Posted.Runs[0].Client, wire.ActorOf(tag))
 	}
+}
+
+// legacyPullSession records the session of acme/handbook#12 as it was opened
+// before sessions were keyed by project: at the place's unlabelled key,
+// owned by docs, filed in Launch, read by ana.
+func legacyPullSession(t *testing.T, p *platform.Platform) threads.Thread {
+	t.Helper()
+	place := "github://acme/handbook/pull/12"
+	rec, err := p.Sessions.Open(t.Context(), tenant, session.Open{Parent: place, Agent: "docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sf := threads.Surface{Client: "gh", Channel: "acme/handbook", TS: "pull/12"}
+	th, err := p.Threads.Create(tenant, threads.Thread{ID: rec.ID, Project: "Launch", Channel: "general", Visibility: threads.Private, Default: "docs", Agents: []string{"docs"}, Surface: &sf,
+		Participants: []threads.Participant{{Kind: threads.Person, Name: "ana", At: time.Now()}},
+		Session:      &threads.SessionIdentity{Agent: "docs", Parent: place}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return th
+}
+
+// A message through the API that names a pull request goes to its session,
+// keyed by the project its GitHub client files it in, for someone who reads
+// it, and is not found for anyone else. A session from before that keying
+// is posted to only while no keyed one was opened on its surface; once a
+// mention opens one, the API posts there.
+func TestTheAPIPostsIntoAPullRequestsSessionInItsClientsHome(t *testing.T) {
+	ref := &platform.ExternalRef{Type: platform.RefGitHub, Repo: "acme/handbook", Kind: "pull", Number: 12}
+	ana := auth.Principal{Subject: "ana", Tenant: tenant, Kind: auth.User, Roles: []auth.Role{auth.Viewer}}
+	vic := auth.Principal{Subject: "vic", Tenant: tenant, Kind: auth.User, Roles: []auth.Role{auth.Viewer}}
+	pull := "github://acme/handbook/pull/12"
+
+	t.Run("keyed", func(t *testing.T) {
+		p, r := githubSessionRoom(t)
+		r.raise(t, mentionAt("gh-pr-1", "docs", pull+"?head_sha="+strings.Repeat("a", 40), "octocat"))
+		_, th := filedRun(t, p, r, mentionAt("gh-pr-1", "docs", pull+"?head_sha="+strings.Repeat("a", 40), "octocat"))
+		if th.Session.Label != "home:Launch" {
+			t.Fatalf("the mention's session is labelled %q", th.Session.Label)
+		}
+		out, err := p.SendMessages(t.Context(), ana, sayIn("@docs and the follow-up?", ref))
+		if err != nil || out.Root != th.ID || out.Created {
+			t.Fatalf("ana's message on the pull request: root %q created %v, %v; want %s", out.Root, out.Created, err, th.ID)
+		}
+		if out, err := p.SendMessages(t.Context(), vic, sayIn("@docs anything?", ref)); !errors.Is(err, threads.ErrNotFound) {
+			t.Fatalf("vic's message on the pull request: root %q, %v; want not found", out.Root, err)
+		}
+	})
+	t.Run("from before the keying", func(t *testing.T) {
+		p, r := githubSessionRoom(t)
+		legacy := legacyPullSession(t, p)
+		out, err := p.SendMessages(t.Context(), ana, sayIn("@docs where are we?", ref))
+		if err != nil || out.Root != legacy.ID {
+			t.Fatalf("with only the unlabelled session: root %q, %v; want %s", out.Root, err, legacy.ID)
+		}
+		first := mentionAt("gh-pr-1", "docs", pull+"?head_sha="+strings.Repeat("a", 40), "octocat")
+		r.raise(t, first)
+		_, th := filedRun(t, p, r, first)
+		if th.ID == legacy.ID {
+			t.Fatal("the mention continued the unlabelled session")
+		}
+		if out, err := p.SendMessages(t.Context(), ana, sayIn("@docs and now?", ref)); err != nil || out.Root != th.ID {
+			t.Fatalf("once a keyed session is open: root %q, %v; want %s", out.Root, err, th.ID)
+		}
+		// The client files in another project now, where no mention has
+		// opened a session yet: the earlier roots are not posted to.
+		if _, err := p.CreateProject(t.Context(), tenant, ada, platform.ProjectInput{Name: "Field"}); err != nil && !errors.Is(err, projects.ErrExists) {
+			t.Fatal(err)
+		}
+		c, err := p.Clients.Get(tenant, "gh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Home = &clients.Home{Project: "Field"}
+		if _, err := p.UpdateClient(t.Context(), tenant, "gh", "test", platform.ClientInput{Client: c}); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := p.SendMessages(t.Context(), ana, sayIn("@docs and here?", ref)); !errors.Is(err, threads.ErrNotFound) {
+			t.Fatalf("with no session in the client's home now: root %q, %v; want not found", out.Root, err)
+		}
+	})
 }

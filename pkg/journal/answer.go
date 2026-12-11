@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 )
 
 // RunAnswer reads one run's own assistant text, including a turn still
@@ -55,25 +55,25 @@ func appendAttemptAnswer(answer *strings.Builder, events []event.Envelope) error
 				legacy.WriteString(b.Text)
 			}
 		case event.Message:
-			if len(b.Parent) != 0 || b.Internal() || b.Role != string(saigetypes.RoleAssistant) {
+			if len(b.Parent) != 0 || b.Internal() || b.Role != string(sdktypes.RoleAssistant) {
 				continue
 			}
 			// The complete assistant message replaces its streamed fragments.
 			live.Reset()
-			m, err := saigejournal.DecodeMessage(b)
+			m, err := sdkjournal.DecodeMessage(b)
 			if err != nil {
 				return fmt.Errorf("journal: answer for %q at sequence %d: %w", e.Run, e.Seq, err)
 			}
-			recorded.WriteString(saigetypes.TextOf(m))
+			recorded.WriteString(sdktypes.TextOf(m))
 		case event.MessageDelta:
 			if len(b.Parent) != 0 || b.Kind != "part.delta" {
 				continue
 			}
-			d, _, err := saigejournal.DecodeDelta(b)
+			d, _, err := sdkjournal.DecodeDelta(b)
 			if err != nil {
 				return fmt.Errorf("journal: answer for %q at sequence %d: %w", e.Run, e.Seq, err)
 			}
-			if fragment, ok := d.(saigetypes.PartDelta); ok {
+			if fragment, ok := d.(sdktypes.PartDelta); ok {
 				live.WriteString(fragment.Text)
 			}
 		}

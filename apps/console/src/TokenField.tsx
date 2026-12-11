@@ -97,7 +97,10 @@ export function TokenField({
     if (shown) document.getElementById(optionId(at))?.scrollIntoView?.({ block: "nearest" });
   });
 
-  const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? names[v] ?? v;
+  const labelOf = (v: string) =>
+    options.find((o) => o.value === v)?.label ??
+    names[v] ??
+    (people && v.startsWith("@unavailable:") ? "Unavailable recipient" : v);
   const markOf = (v: string) => options.find((o) => o.value === v)?.mark;
   const pick = (o: Token) => {
     onChange([...value, o.value]);

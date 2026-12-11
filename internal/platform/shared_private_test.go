@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/mcpfake"
@@ -52,7 +52,7 @@ func sharedPrivateWorld(t *testing.T, c *cast) (p *platform.Platform, issues, wi
 // the wiki through his request.
 func TestAnAnswerThatUsedAPersonsAccountIsNotSentToAnotherPersonsTurn(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"worker": {agenttest.ToolCallResponse("s1", "issues__search", map[string]any{"q": "open bugs"}), say("The tracker holds " + privateFound + ".")},
 			"wiki":   {agenttest.ToolCallResponse("w1", "wiki__search", map[string]any{"q": "carry on"}), say("Done.")},
 		},
@@ -93,7 +93,7 @@ func TestAnAnswerThatUsedAPersonsAccountIsNotSentToAnotherPersonsTurn(t *testing
 // reached.
 func TestASessionTurnCarryingAnotherPersonsPrivateAnswerSendsNothingOut(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"worker": {
 				agenttest.ToolCallResponse("s1", "issues__search", map[string]any{"q": "open bugs"}),
 				say("The tracker holds " + privateFound + "."),
@@ -138,7 +138,7 @@ func TestASessionTurnCarryingAnotherPersonsPrivateAnswerSendsNothingOut(t *testi
 // anyone: ben may not let out what the conversation read with ana's account.
 func TestGetContextAndApprovalsDoNotHandAnotherPersonsPrivateAnswerOut(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"worker": {agenttest.ToolCallResponse("s1", "issues__search", map[string]any{"q": "open bugs"}), say("The tracker holds " + privateFound + ".")},
 			"gcbot": {
 				agenttest.ToolCallResponse("g1", platform.ToolGetContext, map[string]any{"request": "what the tracker search found"}),
@@ -187,7 +187,7 @@ func TestGetContextAndApprovalsDoNotHandAnotherPersonsPrivateAnswerOut(t *testin
 // later request is still sent her own answer.
 func TestAnAnswerDrawnFromAnotherPersonsTranscriptIsNotSentOnAsTheAskers(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"worker": {
 				say("Hello."),
 				agenttest.ToolCallResponse("s1", "issues__search", map[string]any{"q": "open bugs"}),
@@ -250,7 +250,7 @@ func TestAnAnswerDrawnFromAnotherPersonsTranscriptIsNotSentOnAsTheAskers(t *test
 // ben's turn to the session agent may still send out what he asks for.
 func TestASessionAgentWhoseTranscriptHoldsNothingPrivateMaySendOut(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"worker": {agenttest.ToolCallResponse("s1", "issues__search", map[string]any{"q": "open bugs"}), say("The tracker holds " + privateFound + ".")},
 			"host": {
 				say("Hello."),

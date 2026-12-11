@@ -12,8 +12,8 @@
 // top k. Nothing asks a model to grade a model, so the same answer always gets
 // the same score, and a score that moved means the agent moved.
 //
-// The scoring itself is saige's: this package declares cases and stores
-// results, and hands the arithmetic to saige/eval and saige/rag/eval.
+// The scoring itself is the Humagen SDK's: this package declares cases and stores
+// results, and hands the arithmetic to humagen-sdk/eval and humagen-sdk/rag/eval.
 //
 // It reads and writes the database per request (pkg/state, per request): it
 // holds nothing in memory, so any number of processes on one database agree,
@@ -33,7 +33,7 @@ import (
 	"strings"
 	"time"
 
-	saigeeval "github.com/urmzd/humagen-sdk/eval"
+	sdkeval "github.com/urmzd/humagen-sdk/eval"
 	evaltrace "github.com/urmzd/humagen-sdk/eval/trace"
 	rageval "github.com/urmzd/humagen-sdk/rag/eval"
 	ragtypes "github.com/urmzd/humagen-sdk/rag/types"
@@ -239,15 +239,15 @@ type Run struct {
 	EndedAt   time.Time          `json:"ended_at,omitzero"`
 }
 
-// scorerOf turns a check into the saige scorer that carries it out.
-func scorerOf(c Check) (saigeeval.Scorer, error) {
+// scorerOf turns a check into the SDK scorer that carries it out.
+func scorerOf(c Check) (sdkeval.Scorer, error) {
 	if c.Value == "" {
 		return nil, fmt.Errorf("a %q check needs a value", c.Kind)
 	}
 	name := string(c.Kind) + ": " + c.Value
-	text := func(pred func(out string) (bool, string)) saigeeval.Scorer {
-		return saigeeval.NewCheckScorer(name, func(_ context.Context, obs saigeeval.Observation) (bool, string, error) {
-			ok, reason := pred(saigeeval.OutputText(obs))
+	text := func(pred func(out string) (bool, string)) sdkeval.Scorer {
+		return sdkeval.NewCheckScorer(name, func(_ context.Context, obs sdkeval.Observation) (bool, string, error) {
+			ok, reason := pred(sdkeval.OutputText(obs))
 			return ok, reason, nil
 		})
 	}
@@ -291,7 +291,7 @@ func scorerOf(c Check) (saigeeval.Scorer, error) {
 		if _, err := fmt.Sscan(c.Value, &ms); err != nil || ms <= 0 {
 			return nil, fmt.Errorf("a within_ms check needs a number of milliseconds above zero")
 		}
-		return saigeeval.Named(saigeeval.RespondsWithinScorer(time.Duration(ms)*time.Millisecond), name), nil
+		return sdkeval.Named(sdkeval.RespondsWithinScorer(time.Duration(ms)*time.Millisecond), name), nil
 	}
 	return nil, fmt.Errorf("unknown check %q", c.Kind)
 }
@@ -299,7 +299,7 @@ func scorerOf(c Check) (saigeeval.Scorer, error) {
 // ScoreAnswer checks an agent's answer against a case.
 func ScoreAnswer(ctx context.Context, c Case, output string, took time.Duration) (Result, error) {
 	res := Result{CaseID: c.ID, Input: c.Input, Output: output, DurationMs: took.Milliseconds()}
-	scorers := make([]saigeeval.Scorer, 0, len(c.Checks))
+	scorers := make([]sdkeval.Scorer, 0, len(c.Checks))
 	for _, ch := range c.Checks {
 		s, err := scorerOf(ch)
 		if err != nil {
@@ -309,11 +309,11 @@ func ScoreAnswer(ctx context.Context, c Case, output string, took time.Duration)
 	}
 	in, _ := json.Marshal(c.Input)
 	out, _ := json.Marshal(output)
-	suite, err := saigeeval.Run(ctx, c.ID, []saigeeval.Observation{{
+	suite, err := sdkeval.Run(ctx, c.ID, []sdkeval.Observation{{
 		ID: c.ID, Input: in, Output: out,
-		// saige declines a time check on an observation with no recorded
+		// The Humagen SDK declines a time check on an observation with no recorded
 		// time, so a run faster than a millisecond is recorded as one.
-		Timing: saigeeval.ObservationTiming{TotalMs: max(took.Milliseconds(), 1)},
+		Timing: sdkeval.ObservationTiming{TotalMs: max(took.Milliseconds(), 1)},
 	}}, scorers)
 	if err != nil {
 		return res, err
@@ -345,7 +345,7 @@ type Retrieved struct {
 }
 
 // ScoreRetrieval checks what a source returned for a case. It returns the
-// result and the retrieval scores saige computed for it.
+// result and the retrieval scores the Humagen SDK computed for it.
 func ScoreRetrieval(c Case, got []Retrieved, k int, took time.Duration) (Result, rageval.RetrievalScores) {
 	if k <= 0 {
 		k = DefaultK

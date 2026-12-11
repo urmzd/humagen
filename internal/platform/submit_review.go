@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
 	transport "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -46,23 +46,23 @@ const (
 )
 
 // submitReviewDef is the tool as a model sees it.
-var submitReviewDef = saigetypes.ToolDef{
+var submitReviewDef = sdktypes.ToolDef{
 	Name: ToolSubmitReview,
 	Description: "Submit your review of the pull request. Call it exactly once, when you have finished reviewing; Humagen posts it as the pull request's review, " +
 		"with each finding that has a path and a line of the diff as an inline comment, and answers with {review_url, id}. " +
 		"Humagen chooses the GitHub event from your verdict, this agent's review policy and the checks it reads itself. " +
 		"An approve the policy does not allow is refused with the reason, and nothing is posted: read it and submit again with another verdict. " +
 		"After it, answer in one or two plain sentences; do not repeat the review.",
-	Parameters: saigetypes.ParameterSchema{
+	Parameters: sdktypes.ParameterSchema{
 		Type:     "object",
 		Required: []string{"verdict", "summary", "findings"},
-		Properties: map[string]saigetypes.PropertyDef{
+		Properties: map[string]sdktypes.PropertyDef{
 			"verdict": {Type: "string", Enum: []string{"approve", "comment", "request_changes"}, Description: "approve when the review is complete and nothing blocks merging; request_changes when something must change; comment otherwise."},
 			"summary": {Type: "string", Description: "One to three sentences: what the change does and what you found. Humagen writes the verdict line and the counts. At most 1500 characters."},
-			"findings": {Type: "array", Description: "What you found, at most 100. Empty for a clean review.", Items: &saigetypes.PropertyDef{
+			"findings": {Type: "array", Description: "What you found, at most 100. Empty for a clean review.", Items: &sdktypes.PropertyDef{
 				Type:     "object",
 				Required: []string{"severity", "title", "body"},
-				Properties: map[string]saigetypes.PropertyDef{
+				Properties: map[string]sdktypes.PropertyDef{
 					"severity":   {Type: "string", Enum: []string{"error", "warning", "info"}, Description: "error: must fix before merging; warning: should fix; info: a note."},
 					"title":      {Type: "string", Description: "A short phrase, at most 150 characters."},
 					"body":       {Type: "string", Description: "One or two sentences: what goes wrong and why it matters. At most 600 characters."},
@@ -208,8 +208,8 @@ func submittedReport(r runs.Review, head string) presentation.ReviewReport {
 }
 
 // submitReviewTool is submit_review for one turn.
-func (p *Platform) submitReviewTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
+func (p *Platform) submitReviewTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
 		Def: submitReviewDef,
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
 			if req.RunID == "" {

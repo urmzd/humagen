@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/webhooktest"
@@ -25,7 +25,7 @@ import (
 // is asked with identifiers only, never the pull request's own words.
 func TestAPullRequestIsReviewedAutomaticallyOncePerCommit(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Reviewed."), say("Reviewed again.")}}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Reviewed."), say("Reviewed again.")}}}, f.config())
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "lead", GitHub: &clients.GitHubOptions{AutoReview: reviewOn()}},
 		Token:  clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},
@@ -85,11 +85,11 @@ func TestAPullRequestIsReviewedAutomaticallyOncePerCommit(t *testing.T) {
 // reviewed from where review stopped.
 func TestAutomaticReviewPausesAfterFivePushesUntilSomeoneAsks(t *testing.T) {
 	f := &fakes{}
-	answers := make([][]saigetypes.Delta, 0, 8)
+	answers := make([][]sdktypes.Delta, 0, 8)
 	for range 8 {
 		answers = append(answers, say("Reviewed."))
 	}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": answers}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": answers}}, f.config())
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "lead", GitHub: &clients.GitHubOptions{Login: "humagen[bot]", AutoReview: reviewOn()}},
 		Token:  clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},
@@ -163,7 +163,7 @@ func TestAutomaticReviewWaitsForTheReviewPackage(t *testing.T) {
 	cfg := f.config()
 	cfg.Log = slog.New(slog.NewTextHandler(said, nil))
 	cfg.TestBuiltinProvider, cfg.TestBuiltinModel = "offline", "offline"
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{platform.BuiltinCodeReviewer: {say("Reviewed.")}}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{platform.BuiltinCodeReviewer: {say("Reviewed.")}}}, cfg)
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}

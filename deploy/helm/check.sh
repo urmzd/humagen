@@ -223,13 +223,22 @@ for claim in ["", "privacy-model"]:
     mounts = [m for m in pod["containers"][0]["volumeMounts"] if m["mountPath"] == "/model"]
     assert volumes == ([{"claimName": claim, "readOnly": True}] if claim else [])
     assert mounts == ([{"name": "model", "mountPath": "/model", "readOnly": True}] if claim else [])
-for request, override in [("500m", []), ("2", ["--set-string", "dataGuard.cpuRequest=2"])]:
+# The CPU limit is 2, or the request when it is larger.
+for request, limit, override in [
+    ("500m", "2", []),
+    ("2", "2", ["--set-string", "dataGuard.cpuRequest=2"]),
+    ("2000m", "2", ["--set-string", "dataGuard.cpuRequest=2000m"]),
+    ("4", "4", ["--set-string", "dataGuard.cpuRequest=4"]),
+    ("4", "4", ["--set", "dataGuard.cpuRequest=4"]),
+    ("2.5", "2.5", ["--set-string", "dataGuard.cpuRequest=2.5"]),
+    ("3000m", "3000m", ["--set-string", "dataGuard.cpuRequest=3000m"]),
+]:
     docs = render(*guard, *override)
     pod = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == guard_name)["spec"]["template"]["spec"]
     assert pod["containers"][0]["resources"] == {
         "requests": {"cpu": request, "memory": "2Gi"},
-        "limits": {"cpu": "2", "memory": "4Gi"},
-    }
+        "limits": {"cpu": limit, "memory": "4Gi"},
+    }, (override, pod["containers"][0]["resources"])
 guard_docs = render(*guard, "-f", chart + "/ci/scale-values.yaml")
 account = next(d for d in guard_docs if d["kind"] == "ServiceAccount" and d["metadata"]["name"] == guard_name)
 assert account["automountServiceAccountToken"] is False

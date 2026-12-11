@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/catalog"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -17,9 +17,9 @@ import (
 
 // Native tools are tools a model's provider runs itself, inside its own
 // model call. Native web search uses Anthropic's web search tool.
-// Their names are saige's server tool kinds (saigetypes.ServerToolKind),
+// Their names are the Humagen SDK's server tool kinds (sdktypes.ServerToolKind),
 // the same for every provider, and a model has
-// one when saige's model catalog lists it for that model and the provider's
+// one when the Humagen SDK's model catalog lists it for that model and the provider's
 // adapter can send it (availableNativeTools).
 //
 // A native tool is off until it is allowed: a declared model block lists it
@@ -72,45 +72,45 @@ func parseNativeRef(ref string) (tools []string, base string, ok bool) {
 // need it: the tools its block allows, and how to build it with some.
 type NativeModel struct {
 	Allowed []string
-	Build   func(tools []saigetypes.ServerTool) native.ProviderFunc
+	Build   func(tools []sdktypes.ServerTool) native.ProviderFunc
 }
 
-// serverTools are the server tools saige sends for native tools.
-func serverTools(names []string) []saigetypes.ServerTool {
-	out := make([]saigetypes.ServerTool, 0, len(names))
+// serverTools are the server tools the Humagen SDK sends for native tools.
+func serverTools(names []string) []sdktypes.ServerTool {
+	out := make([]sdktypes.ServerTool, 0, len(names))
 	for _, name := range names {
 		if name == spec.NativeWebSearch {
-			out = append(out, saigetypes.WebSearchTool(nativeWebSearchMaxUses))
+			out = append(out, sdktypes.WebSearchTool(nativeWebSearchMaxUses))
 		}
 	}
 	return out
 }
 
-// availableNativeTools are the native tools saige's catalog lists for model
+// availableNativeTools are the native tools the Humagen SDK's catalog lists for model
 // behind a provider of kind, when the adapter can send them and Humagen
 // can meter their fees, sorted.
 // It may name tools Humagen does not run yet (spec.NativeToolNames).
 func availableNativeTools(kind, model string) []string {
 	out := []string{}
-	if kind == "" || model == "" || catalog.ExpressibleServerTools(saigetypes.ProviderName(kind)) != nil {
+	if kind == "" || model == "" || catalog.ExpressibleServerTools(sdktypes.ProviderName(kind)) != nil {
 		return out
 	}
-	caps := catalog.MustLookup(saigetypes.ProviderName(kind), model)
+	caps := catalog.MustLookup(sdktypes.ProviderName(kind), model)
 	for _, k := range caps.ServerTools {
-		if k == saigetypes.ServerToolWebSearch {
+		if k == sdktypes.ServerToolWebSearch {
 			// Google does not request native tool invocations today. A search
 			// and its model tokens also need a USD price so the fee reaches the
 			// same spending limits as the rest of the call.
 			price := caps.Pricing
-			usd := price.Currency == "" || price.Currency == saigetypes.DefaultCurrency
-			if kind == KindGoogle || !usd || price.Unpriced(saigetypes.TokenUsage{
+			usd := price.Currency == "" || price.Currency == sdktypes.DefaultCurrency
+			if kind == KindGoogle || !usd || price.Unpriced(sdktypes.TokenUsage{
 				InputTokens: 1, OutputTokens: 1,
-				ServerToolUses: map[saigetypes.ServerToolKind]int{k: 1},
+				ServerToolUses: map[sdktypes.ServerToolKind]int{k: 1},
 			}) {
 				continue
 			}
 		}
-		if caps.Supports(saigetypes.ServerTool{Kind: k}.Capability()) {
+		if caps.Supports(sdktypes.ServerTool{Kind: k}.Capability()) {
 			out = append(out, string(k))
 		}
 	}
@@ -122,14 +122,14 @@ func availableNativeTools(kind, model string) []string {
 // workspaceRef) says of native tools in tenant's workspace: its kind, the
 // tools it allows, and how to build it with them. ok is false for a provider
 // that cannot run any.
-func (p *Platform) nativeSetup(tenant, name string) (kind string, allowed []string, build func([]saigetypes.ServerTool) native.ProviderFunc, ok bool) {
+func (p *Platform) nativeSetup(tenant, name string) (kind string, allowed []string, build func([]sdktypes.ServerTool) native.ProviderFunc, ok bool) {
 	if owner, own, isRef := parseWorkspaceRef(name); isRef {
 		m, found := p.workspaceProvider(owner, own)
 		if owner != tenant || !found || m.Disabled || p.cfg.ModelKinds.BuildNative == nil {
 			return "", nil, nil, false
 		}
 		key := p.modelKey(owner, m)
-		return m.Kind, m.NativeTools, func(tools []saigetypes.ServerTool) native.ProviderFunc {
+		return m.Kind, m.NativeTools, func(tools []sdktypes.ServerTool) native.ProviderFunc {
 			return p.cfg.ModelKinds.BuildNative(m.Kind, m.Name, m.block(), key, tools)
 		}, true
 	}
@@ -141,7 +141,7 @@ func (p *Platform) nativeSetup(tenant, name string) (kind string, allowed []stri
 }
 
 // nativeRuns reports whether the model behind provider runs tool natively in
-// tenant's workspace: the provider allows it, saige says the model has it,
+// tenant's workspace: the provider allows it, the Humagen SDK says the model has it,
 // and the provider can be built with it.
 func (p *Platform) nativeRuns(tenant string, ref native.ModelRef, tool string) bool {
 	kind, allowed, _, ok := p.nativeSetup(tenant, ref.Provider)
@@ -254,7 +254,7 @@ func (p *Platform) resolveNative(ref string) (native.ProviderFunc, bool) {
 		}
 	}
 	inner := build(serverTools(tools))
-	return func(s native.Spec) (saigetypes.Provider, error) {
+	return func(s native.Spec) (sdktypes.Provider, error) {
 		have := availableNativeTools(kind, s.Model)
 		for _, t := range tools {
 			if !slices.Contains(have, t) {
@@ -266,7 +266,7 @@ func (p *Platform) resolveNative(ref string) (native.ProviderFunc, bool) {
 }
 
 // NativeTools is what one model behind one provider has of native tools:
-// what saige's catalog lists for it and Humagen can meter (Available), what the provider allows (Allowed), and what a turn on
+// what the Humagen SDK's catalog lists for it and Humagen can meter (Available), what the provider allows (Allowed), and what a turn on
 // it alone would use for an agent granted each (Runs).
 type NativeTools struct {
 	Provider  string   `json:"provider"`

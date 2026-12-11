@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	github "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -23,10 +23,10 @@ const reviewedHead = "abababababababababababababababababababab"
 // reviewStage is a platform whose GitHub client posts to a fake GitHub
 // with one pull request, acme/site#7 at reviewedHead, and whose reviewer
 // is a scripted model.
-func reviewStage(t *testing.T, script ...[]saigetypes.Delta) (*platform.Platform, *github.Fake) {
+func reviewStage(t *testing.T, script ...[]sdktypes.Delta) (*platform.Platform, *github.Fake) {
 	t.Helper()
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"reviewer": script}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"reviewer": script}}, f.config())
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "reviewer", GitHub: &clients.GitHubOptions{Login: "humagen[bot]"}},
 		Token:  clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},
@@ -74,7 +74,7 @@ func awaitEnded(t *testing.T, p *platform.Platform, id string) runs.Run {
 }
 
 // submit is a model's submit_review call.
-func submit(id, verdict string, findings ...map[string]any) []saigetypes.Delta {
+func submit(id, verdict string, findings ...map[string]any) []sdktypes.Delta {
 	list := []any{}
 	for _, f := range findings {
 		list = append(list, f)

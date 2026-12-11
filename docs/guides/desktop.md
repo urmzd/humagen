@@ -61,7 +61,7 @@ the snapshot reference parser and PNG delivery remain unverified while capture
 is blocked. The live fixture check must pass before claiming this workflow.
 
 The selected inventory omits `set_value`, whose union-valued schema is not
-representable by the current saige parameter schema. It also omits the server's
+representable by the current SDK parameter schema. It also omits the server's
 nested agent, analysis, browser, and clipboard tools. Unsupported schemas are
 not weakened or silently accepted. Text entry uses the supported `type` tool.
 

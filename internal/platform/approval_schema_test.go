@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -152,14 +152,14 @@ func TestAnApprovalModelWithoutStructuredOutputIsRefused(t *testing.T) {
 
 // readsTheSession is the approval agent reading the session with a tool
 // before it answers, as a model may.
-func readsTheSession() []saigetypes.Delta {
+func readsTheSession() []sdktypes.Delta {
 	return agenttest.ToolCallResponse("call-read", "session_read", map[string]any{})
 }
 
 // An answer after a tool call is the draft followed by the structured
 // reply, whose object decides.
 func TestTheApprovalAgentDecidesAfterCallingATool(t *testing.T) {
-	p, c, first := judgedBy(t, selfApproving, [][]saigetypes.Delta{
+	p, c, first := judgedBy(t, selfApproving, [][]sdktypes.Delta{
 		readsTheSession(),
 		say("The session asked for this."),
 		say(`{"decision": "allow", "reason": "Asked for in the session.", "references": ["admin: Check it"]}`),
@@ -198,7 +198,7 @@ func TestAnUnreadableAnswerAfterAToolCallWaitsForAPerson(t *testing.T) {
 		"no reason":        `{"decision": "allow", "references": []}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			p, _, first := judgedBy(t, selfApproving, [][]saigetypes.Delta{
+			p, _, first := judgedBy(t, selfApproving, [][]sdktypes.Delta{
 				readsTheSession(),
 				say("Let me think."),
 				say(reply),

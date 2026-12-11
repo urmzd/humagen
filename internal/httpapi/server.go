@@ -285,6 +285,11 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("POST /api/library/skills/{id}/versions/{version}/test", s.authed(auth.RunsWrite, s.testLibrarySkill))
 	mux.HandleFunc("POST /api/library/skills/{id}/versions/{version}/publish", s.authed(auth.ProjectsWrite, s.publishLibrarySkill))
 	mux.HandleFunc("POST /api/library/skills/{id}/versions/{version}/promote", s.authed(auth.ProjectsWrite, s.promoteLibrarySkill))
+	mux.HandleFunc("POST /api/library/skills/{id}/versions/{version}/propose", s.authed(auth.ProjectsWrite, s.proposeLibrarySkill))
+	mux.HandleFunc("GET /api/library/proposals", s.authed(auth.ProjectsRead, s.listSkillProposals))
+	mux.HandleFunc("GET /api/library/proposals/{id}", s.authed(auth.ProjectsRead, s.getSkillProposal))
+	mux.HandleFunc("POST /api/library/proposals/{id}/approve", s.authed(auth.ProjectsWrite, s.approveSkillProposal))
+	mux.HandleFunc("POST /api/library/proposals/{id}/decline", s.authed(auth.ProjectsWrite, s.declineSkillProposal))
 	mux.HandleFunc("GET /api/audit", s.authed(auth.ProjectsGovern, s.listAudit))
 	mux.HandleFunc("GET /api/read-audit", s.authed(auth.ProjectsGovern, s.listReadAudit))
 	mux.HandleFunc("GET /api/settings", s.authed(auth.AgentsRead, s.getSettings))
@@ -656,8 +661,12 @@ type revisionView struct {
 func (s *Server) viewRevisions(names platform.Names, revs []wire.Revision) []revisionView {
 	out := make([]revisionView, len(revs))
 	for i, rev := range revs {
-		rev.Spec.Approvers = ruleHandles(names, rev.Spec.Approvers)
-		rev.Spec.Answerers = ruleHandles(names, rev.Spec.Answerers)
+		approvers := (ruleRecipients{rev.Spec.Approvers, int64(rev.Rev)}).shown(names)
+		answerers := (ruleRecipients{rev.Spec.Answerers, int64(rev.Rev)}).shown(names)
+		if !slices.Equal(approvers, rev.Spec.Approvers) || !slices.Equal(answerers, rev.Spec.Answerers) {
+			rev.Spec.Approvers, rev.Spec.Answerers = approvers, answerers
+			rev.Hash = rev.Spec.Hash()
+		}
 		out[i] = revisionView{Revision: s.P.PackageRevision(rev), CreatedByName: names.Of(rev.CreatedBy)}
 	}
 	return out
@@ -678,7 +687,7 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 		s.problem(w, err)
 		return
 	}
-	if !s.resolveRuleHandles(w, who.Tenant, spec.Approvers, spec.Answerers) {
+	if !(ruleRecipients{}).resolve(s, w, who.Tenant, spec.Approvers) || !(ruleRecipients{}).resolve(s, w, who.Tenant, spec.Answerers) {
 		return
 	}
 	// Every agent it may call is one the caller may read.
@@ -698,13 +707,15 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 func (s *Server) reviseAgent(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	// One that is not there is said so before the body is read, as one the
 	// caller may not see is, so neither tells them apart.
-	if _, err := s.P.Catalog().Get(r.Context(), who.Tenant, r.PathValue("name"), 0); err != nil {
+	existing, err := s.P.Catalog().Get(r.Context(), who.Tenant, r.PathValue("name"), 0)
+	if err != nil {
 		s.problem(w, err)
 		return
 	}
 	var body struct {
-		Spec        wire.AgentSpec `json:"spec"`
-		ExpectedRev int            `json:"expected_rev"`
+		Spec           wire.AgentSpec `json:"spec"`
+		ExpectedRev    int            `json:"expected_rev"`
+		RestoreFromRev int            `json:"restore_from_rev"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -722,7 +733,30 @@ func (s *Server) reviseAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 		s.problem(w, err)
 		return
 	}
-	if !s.resolveRuleHandles(w, who.Tenant, body.Spec.Approvers, body.Spec.Answerers) {
+	// Restore resolves saved recipients against its selected, visible source.
+	// The destination still has to be at the revision the editor opened.
+	if body.RestoreFromRev < 0 || body.RestoreFromRev > existing.Rev {
+		fail(w, http.StatusBadRequest, "Choose an existing revision to restore.")
+		return
+	}
+	if body.ExpectedRev == 0 && (body.RestoreFromRev != 0 || hasSavedRecipient(body.Spec.Approvers) || hasSavedRecipient(body.Spec.Answerers)) {
+		body.ExpectedRev = existing.Rev
+	}
+	if body.RestoreFromRev != 0 && body.RestoreFromRev != existing.Rev {
+		if !who.Can(auth.AgentsRead) {
+			fail(w, http.StatusForbidden, "Reading the source revision requires agents:read.")
+			return
+		}
+		existing, err = s.P.Catalog().Get(r.Context(), who.Tenant, body.Spec.Name, body.RestoreFromRev)
+		if err != nil {
+			s.problem(w, err)
+			return
+		}
+	}
+	existing = s.P.Seer(who).Revision(existing)
+	approvers := ruleRecipients{existing.Spec.Approvers, int64(existing.Rev)}
+	answerers := ruleRecipients{existing.Spec.Answerers, int64(existing.Rev)}
+	if !approvers.resolve(s, w, who.Tenant, body.Spec.Approvers) || !answerers.resolve(s, w, who.Tenant, body.Spec.Answerers) {
 		return
 	}
 	// Every agent it may call is one the caller may read, and the ones it
@@ -1495,7 +1529,7 @@ func eventFilter(r *http.Request) (platform.EventFilter, bool) {
 // problem maps a domain error to a response. Anything unrecognized is logged
 // and reported without detail, so an internal error never leaks through.
 func (s *Server) problem(w http.ResponseWriter, err error) {
-	if errors.Is(err, prefs.ErrVersion) || errors.Is(err, personctx.ErrVersion) {
+	if errors.Is(err, prefs.ErrVersion) || errors.Is(err, personctx.ErrVersion) || errors.Is(err, alerts.ErrRuleChanged) || errors.Is(err, callpolicy.ErrChanged) {
 		fail(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -1544,6 +1578,8 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		fail(w, http.StatusConflict, detail(err, platform.ErrImages))
 	case errors.Is(err, library.ErrNotFound):
 		notFound(w)
+	case errors.Is(err, library.ErrLimit):
+		fail(w, http.StatusTooManyRequests, detail(err, library.ErrLimit))
 	case errors.Is(err, library.ErrInvalid):
 		fail(w, http.StatusBadRequest, detail(err, library.ErrInvalid))
 	case errors.Is(err, library.ErrConflict):
@@ -1760,6 +1796,9 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Humagen-Server", "1")
 	if s.StateBackend != "" {
 		w.Header().Set("Humagen-Storage", s.StateBackend)
+	}
+	if s.P != nil && s.P.HostWorkdirsEnabled() {
+		w.Header().Set("Humagen-Host-Workdirs", "1")
 	}
 	if s.Ready == nil {
 		ok(w, http.StatusOK, ready.Report{Status: ready.Ready, Checks: []ready.Result{}})

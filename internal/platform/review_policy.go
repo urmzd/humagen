@@ -141,7 +141,7 @@ func (p *Platform) trustedReviewRun(c clients.Client, run runs.Run, repo string,
 	return p.mappedAsker(c, login, id), login, id
 }
 
-// metaGitHubSender is the trigger key saige writes a GitHub event's sender
+// metaGitHubSender is the trigger key the Humagen SDK writes a GitHub event's sender
 // under.
 const metaGitHubSender = "github_sender"
 

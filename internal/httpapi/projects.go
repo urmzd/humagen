@@ -495,13 +495,14 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request, who auth.
 }
 
 // deleteProject removes a project and its shared notes. It needs ownership,
-// and is refused, naming them, while sub-projects, schedules, alert rules or
-// limits point at it. Its conversations keep its name.
+// and is refused, naming them, while sub-projects, schedules, alert rules,
+// connections homed in it or limits point at it; a connection is named only
+// to a caller who may read connections. Its conversations keep its name.
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	if _, _, found := s.visible(w, who, r.PathValue("name"), projects.Owner); !found {
 		return
 	}
-	if err := s.P.DeleteProject(r.Context(), who.Tenant, r.PathValue("name"), writer(who)); err != nil {
+	if err := s.P.DeleteProjectAs(r.Context(), who, r.PathValue("name")); err != nil {
 		s.problem(w, err)
 		return
 	}
