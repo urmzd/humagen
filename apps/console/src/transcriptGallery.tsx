@@ -1,4 +1,4 @@
-import { foldAll, type ResponseState, type Task, type Turn } from "@humagen/core";
+import type { ResponseState, Task, Turn } from "@humagen/core";
 import { responseStreams } from "@humagen/core/fixtures/responses";
 import { WebSurface } from "@humagen/renderweb";
 import {
@@ -17,14 +17,14 @@ import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { setEntryAgent } from "./branding.ts";
 import { callThreadsOf, inlineCallsOf } from "./MessageRefs.tsx";
-import { type TranscriptScene, transcriptScenes } from "./transcript.fixtures.ts";
+import { galleryResponse, type TranscriptScene, transcriptScenes } from "./transcript.fixtures.ts";
 import { AgentTint, setAgentHues } from "./ui.tsx";
 
 /**
  * A conversation transcript, one scene at a time, drawn from fixtures alone:
- * `?scene=failed|connect|refs|tools|running|thinking|retried|graph|graph-long|parallel|nested` and
- * `?theme=light|dark`. The last two are recorded responses with agents that
- * ran at the same time, each drawn as its own thread in the turn. Open
+ * `?scene=failed|connect|refs|tools|running|thinking|retried|graph|graph-long|parallel|nested|trace|agents` and
+ * `?theme=light|dark`. The last four replay recorded responses.
+ * Select an ordinary call to open its drawer. Open
  * /transcript-gallery.html on the dev server. It calls nothing on the
  * platform and is not part of the built console; the screen captures of
  * this change are taken from it.
@@ -138,7 +138,7 @@ const recorded = {
   nested: { ask: "Roll the fix out to production.", events: responseStreams.nestedApproval },
 } as const;
 const record = recorded[sceneName as keyof typeof recorded];
-const recordedState = record ? foldAll(record.events) : undefined;
+const recordedState = record ? galleryResponse(record.events) : undefined;
 const shown = recordedState
   ? {
       ask: record.ask,
