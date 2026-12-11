@@ -303,75 +303,103 @@ func TestSetupWithNoAnswersWritesAWorkingSpec(t *testing.T) {
 	}
 }
 
-// Setup adds a provider for every model key it finds, asks nothing for
-// them, and on a later run leaves a provider of the same name, or one that
-// already reads that variable, as it is.
-func TestSetupAddsAProviderForEveryModelKeySet(t *testing.T) {
+// The first setup of this machine alone adds a provider for every model key
+// it finds and asks nothing for them. A later run keeps the file as it is,
+// so a provider taken out stays out and a second workspace is not given a
+// name it already uses, and a server others sign in to is asked about.
+func TestSetupAddsAProviderForEveryModelKeyOnAFirstRun(t *testing.T) {
 	keys := map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test", "OPENAI_API_KEY": "sk-openai-test", "GOOGLE_API_KEY": " "}
 	setupEnv = func(name string) string { return keys[name] }
 	t.Cleanup(func() { setupEnv = func(string) string { return "" } })
+	type got struct{ name, kind, ref string }
+	models := func(path string) []got {
+		t.Helper()
+		cfg, err := spec.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []got
+		for _, p := range cfg.Platforms {
+			for _, m := range p.Spec.Models {
+				b, _ := spec.Block[spec.ModelBlock](m.Slot)
+				ref := ""
+				if b.Key.Set() {
+					ref = b.Key.Ref
+				}
+				out = append(out, got{m.Name, m.Kind, ref})
+			}
+		}
+		return out
+	}
+	noKey := func(what string, b []byte) {
+		t.Helper()
+		for _, k := range keys {
+			if k = strings.TrimSpace(k); k != "" && bytes.Contains(b, []byte(k)) {
+				t.Fatalf("the %s holds a key value", what)
+			}
+		}
+	}
 
+	// A first run with dev sign-in: every answer is the default.
 	path := filepath.Join(t.TempDir(), "humagen.yaml")
 	var out bytes.Buffer
-	// Every answer is the default: no question about a model is asked
-	// with "yes" as its default once the keys made providers.
 	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, path); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	cfg, err := spec.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	type got struct{ name, kind, ref string }
-	var models []got
-	for _, m := range cfg.Platforms[0].Spec.Models {
-		b, _ := spec.Block[spec.ModelBlock](m.Slot)
-		ref := ""
-		if b.Key.Set() {
-			ref = b.Key.Ref
-		}
-		models = append(models, got{m.Name, m.Kind, ref})
-	}
 	want := []got{{"anthropic", "anthropic", "env:ANTHROPIC_API_KEY"}, {"openai", "openai", "env:OPENAI_API_KEY"}}
-	if !reflect.DeepEqual(models, want) {
-		t.Fatalf("models = %+v, want %+v\n%s", models, want, out.String())
+	if m := models(path); !reflect.DeepEqual(m, want) {
+		t.Fatalf("models = %+v, want %+v\n%s", m, want, out.String())
 	}
 	for _, line := range []string{"Added model provider anthropic, its key read from $ANTHROPIC_API_KEY", "Added model provider openai, its key read from $OPENAI_API_KEY", "Add a model provider? [y/N]"} {
 		if !strings.Contains(out.String(), line) {
 			t.Errorf("setup did not say %q:\n%s", line, out.String())
 		}
 	}
-	if b, _ := os.ReadFile(path); bytes.Contains(b, []byte("sk-")) {
-		t.Fatal("a key was written")
-	}
+	b, _ := os.ReadFile(path)
+	noKey("file", b)
+	noKey("output", out.Bytes())
 
-	// A file that already names a provider anthropic, and one that reads
-	// $OPENAI_API_KEY under another name, gains only google.
-	keys["GOOGLE_API_KEY"] = "g-test"
-	doc := "api_version: humagen/v1\nkind: Platform\nmetadata: {name: default}\nspec:\n  models:\n" +
-		"  - {name: anthropic, kind: anthropic, anthropic: {key: {ref: \"keychain:anthropic\"}}}\n" +
-		"  - {name: gpt, kind: openai, openai: {key: {ref: \"env:OPENAI_API_KEY\"}}}\n"
-	kept := filepath.Join(t.TempDir(), "humagen.yaml")
-	if err := os.WriteFile(kept, []byte(doc), 0o600); err != nil {
+	// A later run keeps the file: openai, taken out, stays out.
+	cfg, _ := spec.Load(path)
+	cfg.Platforms[0].Spec.Models = cfg.Platforms[0].Spec.Models[:1]
+	if err := saveSpec(cfg, path); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, kept); err != nil {
+	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, path); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	again, err := spec.Load(kept)
-	if err != nil {
+	if m := models(path); !reflect.DeepEqual(m, want[:1]) || strings.Contains(out.String(), "Added model provider") {
+		t.Fatalf("a second run changed the models: %+v\n%s", m, out.String())
+	}
+
+	// A file with two workspaces, the second naming openai another way,
+	// is kept as it is: setup neither fails nor adds a name.
+	multi := filepath.Join(t.TempDir(), "humagen.yaml")
+	two := "api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n  auth: {kind: dev}\n---\n" +
+		"api_version: humagen/v1\nkind: Platform\nmetadata: {name: default}\nspec:\n  models:\n  - {name: anthropic, kind: anthropic, anthropic: {key: {ref: \"env:ANTHROPIC_API_KEY\"}}}\n---\n" +
+		"api_version: humagen/v1\nkind: Platform\nmetadata: {name: research}\nspec:\n  models:\n  - {name: openai, kind: openai, openai: {key: {ref: \"keychain:openai\"}}}\n"
+	if err := os.WriteFile(multi, []byte(two), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var names []string
-	for _, m := range again.Platforms[0].Spec.Models {
-		names = append(names, m.Name)
+	before := models(multi)
+	out.Reset()
+	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, multi); err != nil {
+		t.Fatalf("two workspaces: %v\n%s", err, out.String())
 	}
-	if !slices.Equal(names, []string{"anthropic", "gpt", "google"}) {
-		t.Fatalf("models after a second setup = %v\n%s", names, out.String())
+	if m := models(multi); !reflect.DeepEqual(m, before) {
+		t.Fatalf("models = %+v, want %+v", m, before)
 	}
-	if b, _ := spec.Block[spec.ModelBlock](again.Platforms[0].Spec.Models[0].Slot); b.Key.Ref != "keychain:anthropic" {
-		t.Errorf("setup replaced the file's anthropic key: %+v", b.Key)
+
+	// A first run for a server others sign in to asks, as before.
+	fresh := filepath.Join(t.TempDir(), "humagen.yaml")
+	in := strings.Join([]string{"", "oidc", "https://login.example.com", "", "", "", "n", "n", "n"}, "\n") + "\n"
+	out.Reset()
+	if err := runSetup(bufio.NewReader(strings.NewReader(in)), &out, fresh); err != nil {
+		t.Fatalf("oidc: %v\n%s", err, out.String())
+	}
+	if m := models(fresh); len(m) != 0 || !strings.Contains(out.String(), "Add a model provider? [Y/n]") {
+		t.Fatalf("an oidc first run added %+v without asking:\n%s", m, out.String())
 	}
 }
 

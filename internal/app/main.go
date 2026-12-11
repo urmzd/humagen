@@ -453,8 +453,11 @@ func serve(o Options, args []string, d serveDefaults) error {
 		}
 		models = withModels(file.cfg, *tenant, declared)
 		if d.notes != nil {
-			for i, m := range declared {
-				fmt.Fprintf(d.notes, "humagen: agents answer on %s, its key read from $%s when used\n", m.Name, keyed[i])
+			// The keys are read in the built-in chain's order, so agents
+			// answer on the first and fall back to the rest.
+			fmt.Fprintf(d.notes, "humagen: agents answer on %s, its key read from $%s when used\n", declared[0].Name, keyed[0])
+			for i, m := range declared[1:] {
+				fmt.Fprintf(d.notes, "humagen: %s is declared too, its key read from $%s when used\n", m.Name, keyed[i+1])
 			}
 		}
 	}

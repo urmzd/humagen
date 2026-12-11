@@ -65,6 +65,8 @@ var modelPresets = []struct {
 // System and a Platform document, keeping what is already there as each
 // question's default. It never asks for a key, only where one is kept.
 func runSetup(r *bufio.Reader, out io.Writer, path string) error {
+	_, statErr := os.Stat(path)
+	fresh := os.IsNotExist(statErr)
 	cfg, err := openSpec(path)
 	if err != nil {
 		return err
@@ -109,17 +111,18 @@ func runSetup(r *bufio.Reader, out io.Writer, path string) error {
 	if len(have) > 0 {
 		fmt.Fprintf(out, "Model providers already declared: %d\n", len(have))
 	}
-	// Each model key the environment holds becomes a provider without a
-	// question, as its preset would make it, unless the file already has a
-	// provider of that name or one that reads that variable.
-	for _, variable := range modelKeysSet(setupEnv) {
-		m := envModel(variable)
-		if have[m.Name] || readsKey(plat.Spec.Models, "env:"+variable) {
-			continue
+	// The first setup of this machine alone (no file yet, dev sign-in) makes
+	// a provider of each model key the environment holds, without a
+	// question, as its preset would. A file written before is kept as it
+	// is, so a provider taken out of it stays out, and a server others sign
+	// in to is asked about, since its keys go where it is deployed.
+	if fresh && kind == "dev" {
+		for _, variable := range modelKeysSet(setupEnv) {
+			m := envModel(variable)
+			plat.Spec.Models = append(plat.Spec.Models, m)
+			have[m.Name] = true
+			fmt.Fprintf(out, "Added model provider %s, its key read from $%s when used.\n", m.Name, variable)
 		}
-		plat.Spec.Models = append(plat.Spec.Models, m)
-		have[m.Name] = true
-		fmt.Fprintf(out, "Added model provider %s, its key read from $%s when used.\n", m.Name, variable)
 	}
 	for q.yes("Add a model provider?", len(plat.Spec.Models) == 0) {
 		for i, p := range modelPresets {
@@ -251,20 +254,10 @@ func setupChecks(out io.Writer, getenv func(string) string, docker func(context.
 		fmt.Fprintln(out, "  Docker: answers. Agents' tools run in its sandbox.")
 	}
 	if found := modelKeysSet(getenv); len(found) > 0 {
-		fmt.Fprintf(out, "  Model keys set: $%s. Setup adds a provider for each, and Humagen reads the key from it when used.\n", strings.Join(found, ", $"))
+		fmt.Fprintf(out, "  Model keys set: $%s. Humagen reads each key from its variable when used.\n", strings.Join(found, ", $"))
 	} else {
 		fmt.Fprintf(out, "  Model key: none of $%s is set. Export one before humagenctl start, or say below where yours is kept.\n", strings.Join(platform.ModelKeyEnv, ", $"))
 	}
-}
-
-// readsKey reports whether any of models reads its key from ref.
-func readsKey(models []spec.Model, ref string) bool {
-	for _, m := range models {
-		if b, err := spec.Block[spec.ModelBlock](m.Slot); err == nil && b.Key.Set() && b.Key.Ref == ref {
-			return true
-		}
-	}
-	return false
 }
 
 // openSpec reads the spec at path for a command that asks and writes it back,

@@ -16,11 +16,12 @@ or a Kubernetes cluster). Both read `-f PATH` (repeatable; a directory reads its
 `HUMAGEN_HOME`, else the user config directory, and `humagenctl start` runs on defaults
 if there is none, with the platform's own agents and no example ones. `humagenctl setup`
 writes one by asking a few questions, after it says whether Docker answers and which
-model keys the environment holds. It adds a model provider for each of
-`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GOOGLE_API_KEY` that is set, named for
-its kind and reading its key from the variable when used, without asking. It
-skips one whose name the file already declares, or whose variable a declared
-provider already reads. `humagenctl setup -if-missing` asks nothing when
+model keys the environment holds. On a first run with `dev` sign-in, when there
+is no file yet, it adds a model provider for each of `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY` and `GOOGLE_API_KEY` that is set, named for its kind and reading
+its key from the variable when used, without asking. A later run keeps the
+file's providers as they are, and a server others sign in to (`tailscale` or
+`oidc`) asks which providers to add, since its keys go where it is deployed. `humagenctl setup -if-missing` asks nothing when
 the file exists and is valid, and fails when it exists but is not valid.
 
 Every first run of `humagenctl start`, the questions asked or not (`-yes`, or no
