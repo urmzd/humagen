@@ -78,6 +78,12 @@ type Settings struct {
 	// the default, leaves it to the rules (alert_triage.go).
 	TriageAgent     string           `json:"triage_agent"`
 	AutomationRules *AutomationRules `json:"automation_rules,omitempty"`
+	// Events are the workspace's choices for each system event, by key
+	// (system_events.go): its agent, whether it is on, how its job is
+	// dispatched and its own settings. TitleAgent, MemoryAgent and
+	// TriageAgent read into it and are written from it. A write that leaves
+	// it out keeps what is stored, changed by those older fields.
+	Events map[string]EventSetting `json:"events,omitempty"`
 	// Suggestions is whether workspace maintenance raises suggestions, and
 	// which kinds it leaves out (workspace_maintenance.go). A read always
 	// holds it; a write that leaves it out keeps what is stored.
@@ -333,6 +339,14 @@ func (p *Platform) setSettings(ctx context.Context, tenant string, next Settings
 	next.WorkspaceName = strings.TrimSpace(next.WorkspaceName)
 	if len(next.WorkspaceName) > 80 || strings.ContainsAny(next.WorkspaceName, "\r\n\t<>") {
 		return fmt.Errorf("%w: a workspace name is plain text on one line, at most 80 characters", ErrSettings)
+	}
+	// A client that knows only the older agent fields changes the stored
+	// events through them.
+	if next.Events == nil {
+		next.Events = legacyEvents(stored, next)
+	}
+	if err := p.normalEvents(ctx, tenant, &next, stored); err != nil {
+		return err
 	}
 	// Each agent is kept by its own name, whatever spelling named it, as a
 	// home and a list are.

@@ -643,6 +643,19 @@ type Platform struct {
 	// admission serializes letting a run in. It is taken inside calls, never
 	// the other way round.
 	admission sync.Mutex
+	// jobRecords keeps what each default handler did, for Automations ›
+	// Housekeeping (housekeeping_records.go), and the naming records.
+	jobRecords *state.Table[HousekeepingRun]
+	// shadows keeps the runs each system event's group would have started
+	// while its job is dispatched in shadow (system_event_groups.go).
+	shadows *state.Table[shadowRecord]
+	// outbox publishes a system event in the transaction of the write it
+	// announces, when the state and the bus share one database; nil
+	// publishes right after the write.
+	outbox bus.TxPublisher
+	// groupOptions are added to every system event group's handler: a test
+	// shortens its backoff.
+	groupOptions []bus.HandleOption
 	// titling counts the session titles being generated (nameSession).
 	titling sync.WaitGroup
 	// triaging counts the triage agents being asked about alerts
@@ -882,6 +895,13 @@ func New(cfg Config) (*Platform, error) {
 	if o := cfg.Backends.Outbox; o != nil && p.broker == cfg.Backends.Bus && p.ledger == cfg.Backends.Ledger {
 		opts = append(opts, runtime.WithOutbox(o))
 	}
+	// A system event commits with the state write it announces when the
+	// state and the bus are one database, as the run outbox's are.
+	if txp, ok := p.broker.(bus.TxPublisher); ok && cfg.Backends.Outbox != nil && p.broker == cfg.Backends.Bus {
+		p.outbox = txp
+	}
+	p.Threads.AnnounceSessions(p.announceSession)
+	p.Alerts.Announce(p.announceAlerts)
 	// The durable turn, composed on the flow runtime: the turn runtime, the
 	// thread journal, child runs, and the surface message id that is kept on
 	// the journal entry for a run's request.
@@ -1799,6 +1819,11 @@ func (p *Platform) Run(ctx context.Context) error {
 			loop(group+" "+tenant, func() error { return p.observeTenant(ctx, group, sub, observed) })
 		}
 		loop("egress "+tenant, func() error { return p.deliver.Run(ctx, tenant) })
+		// Each system event's job reads through a group of its own
+		// (system_event_groups.go).
+		for _, g := range p.systemGroups() {
+			loop(g.name+" "+tenant, func() error { return p.runSystemGroup(ctx, tenant, g) })
+		}
 	})
 	// A run another replica admitted is not watched here, and when that
 	// replica stops, its tenant's observer and egress would have no member

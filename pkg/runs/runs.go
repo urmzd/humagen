@@ -1712,3 +1712,8 @@ func (x *Index) finishAssistance(r *Run) {
 		r.Assistance = "none"
 	}
 }
+
+// Folded reports whether the index has folded the run's lifecycle events up
+// to seq: a consumer that reads the bus beside the observer waits until it
+// has, before it reads the run as that event left it.
+func (r Run) Folded(seq uint64) bool { return r.lastSeq >= seq }

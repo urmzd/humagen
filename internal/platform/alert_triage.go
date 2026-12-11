@@ -141,6 +141,11 @@ func (p *Platform) alertRaised(tenant string, a alerts.Alert) {
 	if a.Kind == alerts.Suggestion {
 		return
 	}
+	// On the bus, the triage group labels it from alert.opened.v1, which
+	// the alert's own write published (system_event_groups.go).
+	if p.onBus(tenant, EventAlertOpened) {
+		return
+	}
 	q := &p.triage
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -185,7 +190,7 @@ func (p *Platform) triageBatch(tenant string, batch []alerts.Alert) {
 		all = nil
 	}
 	places := p.placesOf(tenant, all, batch)
-	agent := p.Settings(tenant).TriageAgent
+	agent := p.eventAgent(tenant, EventAlertOpened)
 	asked := map[string]string{}
 	for _, a := range batch {
 		run := places.run(a.RunID)
@@ -197,11 +202,16 @@ func (p *Platform) triageBatch(tenant string, batch []alerts.Alert) {
 		if rules.At.IsZero() {
 			rules.At = p.now()
 		}
+		labelled := false
 		if _, err := p.Alerts.UpdateTriage(tenant, a.ID, func(cur *alerts.Triage) (alerts.Triage, bool) {
+			labelled = cur == nil
 			return rules, cur == nil
 		}); err != nil {
 			p.log.Warn("platform: an alert's triage could not be kept", "tenant", tenant, "alert", a.ID, "error", err)
 			continue
+		}
+		if labelled {
+			p.keepRulesLabel(tenant, a, rules)
 		}
 		if agent == "" || run != nil && (run.Origin == runs.OriginSystem || IsEvaluation(*run)) {
 			continue

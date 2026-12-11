@@ -51,7 +51,7 @@ func TestSessionNamingIsMeteredAsAHousekeepingJob(t *testing.T) {
 	var spent int64
 	titler := modelTitler{
 		models: []titleModel{{build: func(native.Spec) (saigetypes.Provider, error) { return pricedNamer{}, nil }, spec: native.Spec{Name: "lead", Provider: KindAnthropic, Model: "claude-haiku-5-5"}}},
-		meter: func(prov saigetypes.Provider, u saigetypes.UsageDelta) {
+		meter: func(prov saigetypes.Provider, _ string, u saigetypes.UsageDelta) {
 			spent += p.meterModelCall("acme", "", "lead", HousekeepingNaming, prov, u).Micros
 		},
 	}

@@ -685,11 +685,11 @@ func (p *Platform) observeQuestion(ctx context.Context, e event.Envelope) {
 			// answered on its own.
 			for _, q := range body.Questions {
 				// What could not be kept is logged where it was tried.
-				if m, err := p.raiseQuestion(ctx, run, q, ""); err == nil {
+				if m, err := p.raiseQuestion(ctx, run, q, ""); err == nil && !p.onBus(run.Tenant, EventCallHeld) {
 					// A conversation that approves for a person answers
 					// here, off the event loop, since an answer wakes the
-					// run.
-					go p.autoApprove(ctx, run, q, m)
+					// run. On the bus, the approval group answers it.
+					go func() { _ = p.autoApprove(ctx, run, q, m) }()
 				}
 			}
 		}
