@@ -115,7 +115,7 @@ test("Propose shows the findings and keeps Send off while one blocks", async () 
   // The evidence, then each finding and where it is.
   assert.ok(await sheet.findByText("A test of this version passed"));
   assert.ok(sheet.getByText("Used 12 times in 2 projects by 4 people"));
-  assert.ok(sheet.getByText("Rated up 3 and down 1 times"));
+  assert.ok(sheet.getByText("3 rated up, 1 rated down"));
   assert.equal(
     sheet.getByRole("link", { name: "Session 1" }).getAttribute("href"),
     "/conversations/th-1",

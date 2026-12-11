@@ -62,7 +62,7 @@ export function Evidence({ evidence }: { evidence: SkillEvidence }) {
         <li>{copy.used(evidence.uses)}</li>
         {evidence.uses.named.length > 0 && (
           <li className="text-muted-foreground">
-            {evidence.uses.named.map((p) => p.title).join(", ")}
+            {copy.inProjects(evidence.uses.named.map((p) => p.title).join(", "))}
           </li>
         )}
         <li>{copy.ratings(evidence.up, evidence.down)}</li>

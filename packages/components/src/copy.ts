@@ -2990,7 +2990,9 @@ export const defaultCopy = {
     evidence: "Evidence",
     tested: "A test of this version passed",
     untested: "No test of this version passed",
-    ratings: (up: number, down: number) => `Rated up ${up} and down ${down} times`,
+    ratings: (up: number, down: number) =>
+      up + down === 0 ? "No ratings yet" : `${up} rated up, ${down} rated down`,
+    inProjects: (titles: string) => `In ${titles}`,
     sessions: "Sessions",
     hiddenSessions: (n: number) =>
       n === 1 ? "1 session you cannot read" : `${n} sessions you cannot read`,
