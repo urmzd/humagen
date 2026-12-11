@@ -50,6 +50,7 @@ import {
   AgentCreate,
   AgentDetail,
   AgentNetwork,
+  AgentOperations,
   AgentStore,
   Agents,
   AlertsPage,
@@ -1551,6 +1552,8 @@ function Console({
                       }
                       onOpenRun={openRun}
                       onOpenAgent={openAgent}
+                      // The durable work items were a tab of the Agents hub; this is their way in now.
+                      onWorkItems={can("runs:read") ? () => go({ page: "assignments" }) : undefined}
                     />
                   )}
                   {route.page === "monitor" && route.tab === "health" && (
@@ -1711,7 +1714,6 @@ function Console({
                       onOpen={(name) => openAgent(name)}
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
-                      // Which agent does each workspace job is set in one place, Settings > General.
                     />
                   )}
                   {(route.page === "agent-create" ||
@@ -1779,6 +1781,17 @@ function Console({
                       )
                     ) : (
                       <AgentDetail
+                        operations={
+                          route.name ? (
+                            <AgentOperations
+                              revision={editing?.rev ?? 0}
+                              onRun={openRun}
+                              name={route.name}
+                              canReadRuns={can("runs:read")}
+                              canWrite={can("agents:write")}
+                            />
+                          ) : undefined
+                        }
                         key={route.name ?? "new"}
                         revision={editing}
                         tab={route.tab}
@@ -1835,6 +1848,9 @@ function Console({
                       can={can}
                       view={route.view}
                       onView={(view) => go({ page: "directory", tab: "people", view })}
+                      me={me}
+                      prefs={prefsRead === "read" ? prefs : null}
+                      onPrefs={setPrefs}
                     />
                   )}
                   {route.page === "files" &&
@@ -1861,6 +1877,7 @@ function Console({
                             artifact: file.id,
                           })
                         }
+                        onStart={can("runs:write") ? (ask) => go({ page: "new", ask }) : undefined}
                       />
                     )}
                   {(route.page === "connections" ||

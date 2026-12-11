@@ -9,13 +9,15 @@ import {
 } from "@humagen/renderweb/ui/select";
 import { Switch } from "@humagen/renderweb/ui/switch";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, api, type EventItem, type EventSetting, type Settings } from "./api.ts";
+import type { EventItem } from "../../../packages/client/src/generated/types.ts";
+import { ApiError, api, type EventSetting, type Settings } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { follow, Pill } from "./cards.tsx";
 import { DataTable } from "./DataTable.tsx";
 import { dollars } from "./format.ts";
 import { href, type Route } from "./route.ts";
 import { SettingsFormRow, settingHint } from "./SettingsFormRow.tsx";
+import { eventsApi } from "./systemEventsApi.ts";
 import { AgentMark, button, Problem, pageLede, pageTitle, SkeletonRows } from "./ui.tsx";
 
 const words = defaultCopy.systemEvents;
@@ -65,7 +67,7 @@ export function EventSettings({
   const [events, setEvents] = useState<EventItem[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const read = useCallback(() => {
-    api
+    eventsApi
       .settingsEvents()
       .then((r) => setEvents(r.events))
       .catch((e) => setProblem(e instanceof ApiError ? e.message : words.couldNotRead));

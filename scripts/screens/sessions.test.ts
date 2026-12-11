@@ -148,9 +148,18 @@ test("navigation checks every current destination as a real link", async () => {
     ?.act?.(page);
   assert.deepEqual(
     calls.filter((call) => call.action === "wait").map((call) => call.selector),
-    ["New", "Sessions", "Alerts", "Projects", "Agents", "Automations", "Files"].map(
-      (name) => `navigation:Sections>link:/^${name}(?:[ ,]|$)/`,
-    ),
+    [
+      "New",
+      "Sessions",
+      "Alerts",
+      "Approvals",
+      "Projects",
+      "Agents",
+      "Skills",
+      "Materials",
+      "Automations",
+      "Store",
+    ].map((name) => `navigation:Sections>link:/^${name}(?:[ ,]|$)/`),
   );
 });
 
@@ -160,9 +169,9 @@ test("artifacts waits for loaded content and Connections waits for its MCPs", as
   await screens.find((screen) => screen.name === "artifacts")?.act?.(page);
   await screens.find((screen) => screen.name === "connections-mcps")?.act?.(page);
   assert.deepEqual(calls, [
-    { action: "wait", selector: "tab:Deliverables" },
-    { action: "wait", selector: "searchbox:Search deliverables" },
-    { action: "wait", selector: "list:Deliverables|text:No deliverables yet" },
+    { action: "wait", selector: "searchbox:Search" },
+    { action: "wait", selector: "combobox:Made by>text:Made by agents" },
+    { action: "wait", selector: "list:Deliverables|text:Nothing matches" },
     { action: "wait", selector: "heading:Plugins" },
     { action: "wait", selector: "region:MCPs" },
   ]);

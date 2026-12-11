@@ -1,12 +1,17 @@
 import { defaultCopy } from "@humagen/components";
 import { SettingsIcon } from "@humagen/renderweb";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, api, type HousekeepingEvent, type HousekeepingRun } from "./api.ts";
+import type {
+  HousekeepingEvent,
+  HousekeepingRun,
+} from "../../../packages/client/src/generated/types.ts";
+import { ApiError } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { follow, Pill, type Tone } from "./cards.tsx";
 import { DataTable } from "./DataTable.tsx";
 import { ago, dollars } from "./format.ts";
 import { href, type Route } from "./route.ts";
+import { eventsApi } from "./systemEventsApi.ts";
 import { AgentMark, button, Empty, LoadMore, Problem, SkeletonRows } from "./ui.tsx";
 
 const words = defaultCopy.housekeeping;
@@ -54,7 +59,7 @@ export function Housekeeping({
   const [rows, setRows] = useState<HousekeepingEvent[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const read = useCallback(() => {
-    api
+    eventsApi
       .housekeepingEvents()
       .then((r) => setRows(r.events))
       .catch((e) => setProblem(e instanceof ApiError ? e.message : words.couldNotRead));
@@ -175,7 +180,7 @@ function HandlerRuns({
   const page = useCallback(
     (before?: string) => {
       setBusy(true);
-      api
+      eventsApi
         .housekeepingRuns(job, before)
         .then((r) => {
           setRuns((had) => (before ? [...(had ?? []), ...r.runs] : r.runs));
@@ -191,7 +196,7 @@ function HandlerRuns({
   const send = (id: string) => {
     setProblem(null);
     setNotice(null);
-    api
+    eventsApi
       .retryDeadEvent(id)
       .then(() => {
         setNotice(words.sent);

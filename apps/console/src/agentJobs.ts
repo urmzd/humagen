@@ -9,7 +9,6 @@ export type { AgentJob };
 export const crew: {
   jobs: Readonly<Record<string, AgentJob>>;
   fallback: string;
-  /** The system events each agent acts on, by agent (RFC 0021). */
   actsOn: Readonly<Record<string, readonly string[]>>;
 } = {
   jobs: {},

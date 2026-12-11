@@ -10,8 +10,10 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/urmzd/humagen/internal/httpapi"
 	"github.com/urmzd/humagen/internal/platform"
@@ -19,6 +21,7 @@ import (
 	"github.com/urmzd/humagen/pkg/auth/mockidp"
 	"github.com/urmzd/humagen/pkg/authz"
 	"github.com/urmzd/humagen/pkg/people"
+	"github.com/urmzd/humagen/pkg/prefs"
 	"github.com/urmzd/humagen/pkg/state"
 )
 
@@ -127,7 +130,10 @@ type authConfig struct {
 	// iapKeysURL is where IAP's keys are read; empty is Google's. Tests set it.
 	iapKeysURL string
 	getenv     func(string) string
-	log        *slog.Logger
+	// devName is the name a dev server offers the developer to keep, read
+	// once at start: gitUserName when left nil.
+	devName func(context.Context) string
+	log     *slog.Logger
 }
 
 // claimed is the claim each caller's tenant is read from, or "" when every
@@ -138,6 +144,30 @@ func (c authConfig) claimed() string {
 		return "tenant"
 	}
 	return c.tenantClaim
+}
+
+// gitUserName is the name `git config user.name` gives where the server runs,
+// or "" when git, or the name, is missing or would not be a display name. A
+// dev server listens on loopback alone, so this is the developer's own
+// machine; the name is offered to them in Set up and sent nowhere else.
+func gitUserName(ctx context.Context) string {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "config", "--get", "user.name").Output()
+	if err != nil {
+		return ""
+	}
+	return devDisplayName(string(out))
+}
+
+// devDisplayName is a name git gave, trimmed, or "" when it could not be
+// saved as a display name.
+func devDisplayName(raw string) string {
+	name := strings.TrimSpace(raw)
+	if !prefs.ValidDisplayName(name) {
+		return ""
+	}
+	return name
 }
 
 // newAuthn builds the authenticator for a mode. stop releases what it started.
@@ -155,7 +185,11 @@ func newAuthn(ctx context.Context, c authConfig) (authn *httpapi.Authn, stop fun
 		dev := auth.Principal{
 			Subject: "dev", Tenant: c.tenant, Kind: auth.User, Name: "Developer", Roles: []auth.Role{auth.Admin},
 		}.WithPolicy(c.policy)
-		return &httpapi.Authn{Dev: &dev}, stop, nil
+		named := c.devName
+		if named == nil {
+			named = gitUserName
+		}
+		return &httpapi.Authn{Dev: &dev, DevName: named(ctx)}, stop, nil
 
 	case "tailscale":
 		if c.tenantClaim != "" {

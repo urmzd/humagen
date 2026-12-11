@@ -3,6 +3,7 @@ import {
   CalendarIcon,
   ClockIcon,
   GitHubIcon,
+  ListChecksIcon,
   MegaphoneIcon,
   ScrollTextIcon,
   SlackIcon,
@@ -22,6 +23,7 @@ import {
   ago,
   button,
   Empty,
+  MoreMenu,
   Page,
   PageChrome,
   Problem,
@@ -88,6 +90,7 @@ export function Automations({
   onChanged,
   onSchedule,
   onNavigate,
+  onWorkItems,
 }: {
   schedules: ScheduleView[];
   /** What the reader may make with one press: their Weekly Brief, until it is made. */
@@ -107,6 +110,8 @@ export function Automations({
   onChanged: () => void;
   onSchedule: (name: string) => void;
   onNavigate?: (route: Route) => void;
+  /** Open the durable work items (/assignments), for a reader who may read them. */
+  onWorkItems?: () => void;
 }) {
   // The form while it is open, blank or filled with an example. The key draws it afresh for each.
   const [making, setMaking] = useState<{ key: number; initial?: Schedule } | null>(null);
@@ -115,7 +120,8 @@ export function Automations({
   const canSchedule = can("schedules:write");
   // On a phone the tabs fill the shell's bar, so the toolbar is the first row under them.
   const { bar } = useContext(PageChrome);
-  const phone = !!bar && canSchedule;
+  // With tabs, which a person who may make one or read runs has.
+  const phone = !!bar && (canSchedule || can("runs:read"));
   const examples = canSchedule && view === "examples";
   // Housekeeping is for anyone who reads runs: each sees the runs whose input they may read.
   const canHousekeeping = can("runs:read");
@@ -153,6 +159,14 @@ export function Automations({
       choices={presets.map((p) => ({ label: exampleName(p), onSelect: () => start(p.schedule) }))}
     />
   );
+  // Durable work with an owner and a goal is started elsewhere; its list is one row away.
+  const more = onWorkItems && (
+    <MoreMenu
+      items={[
+        { label: words.workItems, icon: <ListChecksIcon size={14} />, onSelect: onWorkItems },
+      ]}
+    />
+  );
   const noMatch = <p className="py-6 text-aui-sm text-aui-muted">{words.noMatch}</p>;
   return (
     <Page
@@ -175,18 +189,20 @@ export function Automations({
       }
       actions={
         !phone &&
-        (search || create) && (
+        (search || create || more) && (
           <>
             {search}
             {create}
+            {more}
           </>
         )
       }
     >
-      {phone && (search || create) && (
+      {phone && (search || create || more) && (
         <div className="flex min-w-0 items-center gap-2">
           {search}
           {create}
+          {more}
         </div>
       )}
       {making && (
@@ -339,7 +355,10 @@ export function AutomationPage({
   onSchedule,
   onOpenRun,
   onOpenAgent,
+  onWorkItems,
 }: {
+  /** Open the durable work items, for a reader who may read them. */
+  onWorkItems?: () => void;
   selected?: string;
   /** The list's open tab. */
   view?: AutomationView;
@@ -428,6 +447,7 @@ export function AutomationPage({
       onView={onView}
       onSchedule={onSchedule}
       onNavigate={onNavigate}
+      onWorkItems={onWorkItems}
     />
   );
 }

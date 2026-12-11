@@ -404,7 +404,8 @@ test("stale default bindings expose a review link without granting a resume or d
   });
   render(<AgentControls agent="reviewer" canWrite />);
   const link = await screen.findByRole("link", { name: "Review Default Skills" });
-  assert.equal(link.getAttribute("href"), "/agents/reviewer/context");
+  // The Always skills are on Skills; Context holds only the sources it reads.
+  assert.equal(link.getAttribute("href"), "/agents/reviewer/skills");
   assert.equal(
     net.seen.some((request) => request.method !== "GET"),
     false,

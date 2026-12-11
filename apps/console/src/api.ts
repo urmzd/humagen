@@ -21,13 +21,10 @@ import type {
   DriveVersion,
   EvalCandidate,
   EvalCandidatePage,
-  EventItem,
   EventSetting,
   Note as GeneratedNote,
   GitHubAutomation,
   Health as HealthReport,
-  HousekeepingEvent,
-  HousekeepingRun,
   KnowledgeLifecycle,
   KnowledgeSourceConfig,
   LibraryScope,
@@ -95,10 +92,7 @@ export type {
   Branding,
   ContextLayer,
   DefaultResolved,
-  EventItem,
   EventSetting,
-  HousekeepingEvent,
-  HousekeepingRun,
   Person,
   PersonContext,
   PersonContextInput,
@@ -180,6 +174,10 @@ export interface Me {
   first_admin?: boolean;
   /** How threads and participants name the caller: their handle, or a subject holding no address. */
   handle?: string;
+  /** The caller has no name of their own, and Set up asks for one. */
+  ask_name?: boolean;
+  /** Under development sign-in, the server's `git config user.name`, offered while `ask_name`. */
+  suggested_name?: string;
   /** Whether the workspace's agents can answer now, and if not the first thing in the way. */
   ready?: AgentReadiness;
 }
@@ -630,7 +628,6 @@ export interface Settings {
   /** Set once by the server when an admin first saves settings. */
   setup_at?: string;
   setup_by?: string;
-  /** The workspace's choice for each system event, by key (Settings › Events). */
   events?: Record<string, EventSetting>;
 }
 
@@ -1401,7 +1398,6 @@ export const api = {
       protected?: string[];
       /** Each agent's job (agentJobs.ts). */
       jobs?: Record<string, AgentJob>;
-      /** The system events each agent acts on, by agent (RFC 0021). */
       acts_on?: Record<string, string[]>;
     }>("GET", "/api/agents"),
   /** How an agent looks, its color, the colors others hold, and every choice. */
@@ -1480,20 +1476,6 @@ export const api = {
       `/api/join?${new URLSearchParams(project ? { q, project } : { q })}`,
     ).then((r) => r.decisions),
   settings: () => call<Settings>("GET", "/api/settings"),
-  /** Every system event, the workspace's choice for it and its picker's agents (RFC 0021). */
-  settingsEvents: () => call<{ events: EventItem[] }>("GET", "/api/settings/events"),
-  /** Each default handler's row in Automations › Housekeeping. */
-  housekeepingEvents: () =>
-    call<{ events: HousekeepingEvent[] }>("GET", "/api/housekeeping/events"),
-  /** One page of a housekeeping job's runs, newest first. */
-  housekeepingRuns: (job: string, before?: string) =>
-    call<{ runs: HousekeepingRun[]; next: string }>(
-      "GET",
-      `/api/housekeeping/runs?job=${encodeURIComponent(job)}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
-    ),
-  /** Send a dead event to its handler again. */
-  retryDeadEvent: (id: string) =>
-    call<void>("POST", `/api/housekeeping/events/${encodeURIComponent(id)}/retry`),
   saveSettings: (s: Omit<Settings, "router">) => call<Settings>("PUT", "/api/settings", s),
   history: (name: string) =>
     call<{ revisions: Revision[] }>("GET", `/api/agents/${encodeURIComponent(name)}/history`).then(

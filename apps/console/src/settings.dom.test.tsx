@@ -248,6 +248,16 @@ test("someone who cannot change General or Limits is told only that an admin can
   net = undefined;
 });
 
+test("on a phone, a section the list does not offer leaves the picker on no section, not the first", () => {
+  net = stubFetch({});
+  // A reader who may change nothing of the workspace's has no General in the list.
+  const member = { ...me, principal: { ...me.principal, roles: ["member"] } };
+  render(page(saved, "read", "workspace", () => {}, { me: member, canAdmin: false }));
+  const picker = screen.getByLabelText("Section") as HTMLSelectElement;
+  assert.equal(picker.value, "");
+  assert.notEqual(picker.options[picker.selectedIndex]?.textContent, "Profile");
+});
+
 const clientsCaps = { max: 10, max_per_surface: 5 };
 const connectField = (name: string) =>
   (screen.queryByLabelText(name, { exact: true }) ??

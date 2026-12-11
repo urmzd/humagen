@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { ChevronRightIcon, MonitorIcon, MoonIcon, SunIcon } from "@humagen/renderweb";
 import { Input } from "@humagen/renderweb/ui/input";
 import { Switch as SettingSwitch } from "@humagen/renderweb/ui/switch";
-import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { doing } from "./access.ts";
 import {
   ApiError,
@@ -181,6 +181,7 @@ export function Settings({
               step={setupStep}
               onNavigate={onNavigate}
               onAgentsChanged={onAgentsChanged}
+              onPrefs={onPrefs}
             />
           )}
 

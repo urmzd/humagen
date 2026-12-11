@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { EventItem, HousekeepingEvent, HousekeepingRun, Settings } from "./api.ts";
+import type {
+  EventItem,
+  HousekeepingEvent,
+  HousekeepingRun,
+} from "../../../packages/client/src/generated/types.ts";
+import type { Settings } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import { EventSettings } from "./EventSettings.tsx";
 import { Housekeeping } from "./Housekeeping.tsx";

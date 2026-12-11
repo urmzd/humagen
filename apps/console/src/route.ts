@@ -119,6 +119,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 ];
 /** The steps of Set up, the first-run flow, in their order. A step shows only where it applies. */
 export type SetupStep =
+  | "name"
   | "provider"
   | "agents"
   | "spend"
@@ -126,6 +127,7 @@ export type SetupStep =
   | "integrations"
   | "people";
 export const SETUP_STEPS: SetupStep[] = [
+  "name",
   "provider",
   "agents",
   "spend",
@@ -372,11 +374,6 @@ export type Route =
   | { page: "channel"; project: string; channel: string }
   | { page: "schedules"; name?: string }
   /** Automations: work an agent starts without being asked, each on a schedule. `examples` is the tab of examples to start from. */
-  /**
-   * Automations: the list, its examples, or Housekeeping, the default
-   * handlers' runs; `job` opens one handler's runs
-   * (`/automations/housekeeping/<job>`).
-   */
   | { page: "automations"; view?: "examples" | "housekeeping"; job?: string }
   | { page: "monitor"; tab: MonitorTab }
   /** The inbox, at a message, at the message an alert raised, or narrowed to one kind. */
@@ -431,7 +428,6 @@ export type Route =
       section: SettingsSection;
       draft?: "spend";
       step?: SetupStep;
-      /** Events: the system event open, by its key (`/settings/events/<key>`). */
       event?: string;
     };
 
@@ -1365,6 +1361,7 @@ function read(pathname: string, search: string): Route {
         return b
           ? { page: "settings", section: "events", event: dec(b) }
           : { page: "settings", section: "events" };
+      if (a === "workspace" && b === "assignments") return { page: "settings", section: "events" };
       // Plugins is a section of Settings' You group, with a path of its own. It was Connections.
       if (a === "plugins" || a === "connections") return { page: "connections", provider: b };
       // Apps are the workspace's installs, in Settings' Workspace group.

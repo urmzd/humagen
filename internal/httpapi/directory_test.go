@@ -65,6 +65,43 @@ func TestASubjectThatIsAnAddressNeverReachesTheDirectory(t *testing.T) {
 	}
 }
 
+// A rule names a person by subject, so a reader who writes rules (an agent's
+// approvers, a call policy, an alert's Notify) is given every subject, one
+// that holds an address too, and can pick that person. Everyone else still
+// reads none, and nobody's search reaches a subject.
+func TestAReaderWhoNamesPeopleInRulesIsGivenEverySubject(t *testing.T) {
+	f := newFixture(t)
+	f.p.SeePerson(auth.Principal{Kind: auth.User, Tenant: "acme", Subject: "tailscale:grace@acme.test", Name: "Grace"})
+	subjectOf := func(tok string) (string, bool) {
+		t.Helper()
+		for _, p := range want(t, f, tok, "GET", "/api/people", "", http.StatusOK)["people"].([]any) {
+			if person := p.(map[string]any); person["handle"] == "grace" {
+				subject, has := person["subject"].(string)
+				return subject, has
+			}
+		}
+		t.Fatal("Grace is not in the directory")
+		return "", false
+	}
+	for _, perms := range [][]string{
+		{"humagen:people:read", "humagen:agents:write"},
+		{"humagen:people:read", "humagen:alerts:write"},
+	} {
+		tok := f.machine(t, "acme", perms...)
+		if got, _ := subjectOf(tok); got != "tailscale:grace@acme.test" {
+			t.Fatalf("%v reads Grace's subject as %q, want the subject a rule can hold", perms, got)
+		}
+		if found := want(t, f, tok, "GET", "/api/people?q=acme.test", "", http.StatusOK)["people"].([]any); len(found) != 0 {
+			t.Fatalf("%v found %v by an address: subjects are not searched", perms, found)
+		}
+	}
+	for _, perms := range [][]string{{"humagen:people:read"}, {"humagen:people:read", "humagen:agents:read", "humagen:alerts:read"}} {
+		if got, has := subjectOf(f.machine(t, "acme", perms...)); has {
+			t.Fatalf("%v reads Grace's subject %q", perms, got)
+		}
+	}
+}
+
 func TestAMachineIsNotAPerson(t *testing.T) {
 	f := newFixture(t)
 	tok := f.machine(t, "acme", "humagen:people:read")
@@ -182,6 +219,28 @@ func TestTheDirectoryListsAPersonsProjectsTheReaderMaySee(t *testing.T) {
 	}
 	if got := projectsOf(f.machine(t, "acme", "humagen:people:read")); len(got) != 0 {
 		t.Fatalf("a reader without projects:read reads Ada's projects as %v", got)
+	}
+}
+
+// A personal project is never one of a person's projects in the directory:
+// everyone has one, so it says nothing about them, even to its owner or to
+// projects:govern.
+func TestTheDirectoryLeavesOutAPersonalProject(t *testing.T) {
+	f := newFixture(t)
+	ada := auth.Principal{Kind: auth.User, Tenant: "acme", Subject: "okta|00u-ada", Name: "Ada", Roles: []auth.Role{auth.Viewer}}
+	f.p.SeePerson(ada)
+	if _, err := f.p.PersonalProject(ada); err != nil {
+		t.Fatal(err)
+	}
+	w := projects.Writer{By: "root", Govern: true}
+	in := platform.ProjectInput{Name: "Field", Members: []projects.Entry{{Who: projects.Everyone, Role: projects.Viewer}, {Who: ada.Subject, Role: projects.Member}}}
+	if _, err := f.p.CreateProject(t.Context(), "acme", w, in); err != nil {
+		t.Fatal(err)
+	}
+	out := want(t, f, f.machine(t, "acme", "humagen:people:read", "humagen:projects:read", "humagen:projects:govern"), "GET", "/api/people", "", http.StatusOK)
+	got := out["people"].([]any)[0].(map[string]any)["projects"].([]any)
+	if len(got) != 1 || got[0].(map[string]any)["name"] != "Field" {
+		t.Fatalf("Ada's projects are %v, want Field alone", got)
 	}
 }
 

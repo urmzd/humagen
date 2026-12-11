@@ -88,6 +88,31 @@ test("a rename made on Profile since the page was read is kept when Appearance s
   assert.deepEqual(saved, [{ display_name: "Barb", character: "writer" }]);
 });
 
+test("saving starters keeps the name and greeting the editor read, not older ones read with the agent list", async () => {
+  const saved: AgentLook[] = [];
+  // The agent list was read earlier; another admin has changed the name and greeting since.
+  setAgentLooks({ barbara: { greeting: "Hello.", display_name: "Barb" } }, ["barbara"]);
+  net = stubFetch({
+    "GET /api/agents/barbara/look": () =>
+      view({ greeting: "Welcome to billing.", display_name: "Billing Bot" }),
+    "PUT /api/agents/barbara/look": (body) => {
+      saved.push((body as { look: AgentLook }).look);
+      return view((body as { look: AgentLook }).look);
+    },
+  });
+  render(<AgentStarters name="barbara" canWrite />);
+  await screen.findByText(copy.noStarters);
+  fireEvent.click(screen.getByRole("button", { name: copy.addStarter }));
+  fireEvent.change(screen.getByLabelText(copy.starter(1)), {
+    target: { value: "Which invoices failed?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: copy.saveStarters }));
+  await screen.findByText(copy.startersSaved);
+  assert.equal(saved[0]?.display_name, "Billing Bot");
+  assert.equal(saved[0]?.greeting, "Welcome to billing.");
+  assert.equal(agentLook("barbara")?.display_name, "Billing Bot");
+});
+
 test("Use Default Appearance clears the character and greeting, and Discard brings them back", async () => {
   net = stubFetch({
     "GET /api/agents/barbara/look": () =>

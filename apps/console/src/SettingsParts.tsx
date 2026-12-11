@@ -45,6 +45,7 @@ export function SectionNav({
 }) {
   const id = useId();
   const all = groups.flatMap((g) => g.sections);
+  const listed = all.some((s) => s.id === current);
   // A plain click opens the section in place; a modified one is left to the browser.
   const follow = (section: NavSection) => (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -60,12 +61,14 @@ export function SectionNav({
         </label>
         <NativeSelect
           id={id}
-          value={current ?? ""}
+          value={listed ? current : ""}
           onChange={(e) => {
             const next = all.find((s) => s.id === e.target.value);
             if (next) onPick(next);
           }}
         >
+          {/* A section on screen that the list does not offer names none, rather than the first. */}
+          {!listed && <option value="" disabled hidden />}
           {groups.map((g) => (
             <optgroup key={g.id} label={g.title}>
               {g.sections.map((s) => (

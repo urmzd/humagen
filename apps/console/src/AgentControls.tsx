@@ -4,6 +4,7 @@ import { Modal } from "@humagen/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type AgentControl, api } from "./api.ts";
 import { OperationPersonField } from "./OperationPersonField.tsx";
+import { href } from "./route.ts";
 import { AgentMark, field, Label, Page, Problem, primary } from "./ui.tsx";
 
 const words = defaultCopy.operations;
@@ -148,7 +149,7 @@ export function AgentControls({
                 <p className="text-aui-sm">{defaultCopy.agentSkillDefaults.needsReview}</p>
                 <a
                   className="inline-flex min-h-11 items-center text-aui-accent"
-                  href={`/agents/${encodeURIComponent(agent)}/context`}
+                  href={href({ page: "agent", name: agent, tab: "skills" })}
                 >
                   {defaultCopy.agentSkillDefaults.review}
                 </a>
