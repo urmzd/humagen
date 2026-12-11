@@ -923,6 +923,8 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
   /* The page's own header slot; Search and New Session follow it. */
   .humagen-phone-bar > [data-phone-slot]:empty { display: none; }
   .humagen-phone-bar:has(> [data-phone-slot]:empty) { border-bottom-color: transparent; }
+  /* The bar's own border is the rule under tabs in it: a tab row's rule would stop short above it. */
+  .humagen-phone-bar [data-tab-rule] { display: none; }
 
   .humagen-content > .humagen-home { overscroll-behavior: contain; }
   .humagen-home-prompt {
