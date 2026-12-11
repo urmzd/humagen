@@ -20,6 +20,7 @@ export type Integration = "slack" | "github";
 export function AgentIntegrations({
   name,
   canLink,
+  canEdit = true,
   open: opened = null,
   github,
   githubSet,
@@ -27,6 +28,8 @@ export function AgentIntegrations({
   name: string;
   /** clients:write: may connect a Slack app. */
   canLink: boolean;
+  /** May change the agent, so set up its GitHub review rules. */
+  canEdit?: boolean;
   /** The setup open when the page opens, from an old Slack or GitHub address. */
   open?: Integration | null;
   /** This agent's GitHub review rules. */
@@ -53,7 +56,7 @@ export function AgentIntegrations({
     ...(!slackSet && canLink
       ? [{ id: "slack" as const, label: "Slack bot", icon: <SlackIcon size={14} /> }]
       : []),
-    ...(!githubSet
+    ...(!githubSet && canEdit
       ? [{ id: "github" as const, label: "GitHub reviews", icon: <GitHubIcon size={14} /> }]
       : []),
   ];
@@ -141,7 +144,11 @@ export function AgentIntegrations({
       </SettingsGroup>
       <Problem message={problem} />
 
-      {open === "slack" && app && !slackSet && (
+      {/* The steps take a bot token and a signing secret: only for someone who may connect one. */}
+      {open === "slack" && app && !slackSet && !canLink && (
+        <p className="text-aui-sm text-aui-muted">{words.askAdmin}</p>
+      )}
+      {open === "slack" && app && !slackSet && canLink && (
         <SlackSteps
           name={name}
           app={app}

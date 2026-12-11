@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components/copy";
 import { href, type Route, type SettingsSection, settingsSectionTitle } from "./route.ts";
 import type { ShortcutId } from "./shortcuts.ts";
-import { hubTabs, sidebarPlaces } from "./workspace-navigation.ts";
+import { hubTabs, sidebarPlaces, workspaceAdmin } from "./workspace-navigation.ts";
 
 /*
  * The places a person may open and what they may do, built from the
@@ -62,7 +62,7 @@ export function settingsGroups(
   roles: readonly string[] = [],
 ): SettingsGroup[] {
   const nav = defaultCopy.navigation;
-  const admin = roles.includes("admin") || can("agents:write") || can("projects:govern");
+  const admin = workspaceAdmin(can, roles);
   const section = (id: SettingsSection, shown = admin): Place[] =>
     shown
       ? [{ id, label: settingsSectionTitle(id), route: { page: "settings", section: id } }]
