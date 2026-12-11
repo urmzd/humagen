@@ -5,7 +5,7 @@
 A Go module that composes the Humagen SDK into one agent platform and its
 web and Slack presentation in one repository. The SDK
 (`github.com/urmzd/humagen-sdk`) supplies `agent`, `orchestration`,
-`durable` and `sandbox`. See [docs/architecture/overview.md](docs/architecture/overview.md). Current console design requirements
+`durable` and `sandbox`. See [docs/architecture/overview.md](docs/architecture/overview.md). Each term (session, thread, run, child session, handoff, question, task, memory scope, workspace) has one meaning, in [docs/architecture/vocabulary.md](docs/architecture/vocabulary.md): use it in code, copy and docs. Current console design requirements
 and their acceptance criteria are tracked in [docs/reference/design-requirements.md](docs/reference/design-requirements.md). Read it
 before changing presentation or integrations, and update its requirement status
 and evidence when implementing a requirement.

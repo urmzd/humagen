@@ -9,6 +9,10 @@ The `humagen` command is not the server. It is the
 talks to a server only through its HTTP API, with the client in `pkg/client`.
 It can start a local `humagenctl` for you.
 
+The words this page and the API use (session, run, child session, handoff,
+question and the rest) each have one meaning, listed in
+[Vocabulary](../architecture/vocabulary.md).
+
 ```mermaid
 flowchart LR
   people([People]) --> console[Console<br/>static files]

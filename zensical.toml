@@ -80,6 +80,7 @@ nav = [
   ] },
   { "Internals" = [
     { "Architecture" = "architecture/overview.md" },
+    { "Vocabulary" = "architecture/vocabulary.md" },
     { "Develop" = "guides/develop.md" },
     { "CI and release" = "guides/ci-and-release.md" },
     { "API contract" = "reference/api.md" },
