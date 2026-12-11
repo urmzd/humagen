@@ -107,18 +107,18 @@ func exerciseMemoryAskContract(t *testing.T, c *contract) {
 	}
 
 	// Off keeps the notes and is kept across Delete All.
-	if s := on.call(owner, "GET", "/api/agents/{name}/memory/settings", "/api/agents/helper/memory/settings", "", http.StatusOK); string(s.raw) != `{"on":true,"writer":"keeper"}` {
+	if s := on.call(owner, "GET", "/api/agents/{name}/memory/settings", "/api/agents/helper/memory/settings", "", http.StatusOK); strings.TrimSpace(string(s.raw)) != `{"on":true,"writer":"keeper"}` {
 		t.Errorf("settings = %s", s.raw)
 	}
 	on.call(owner, "PUT", "/api/agents/{name}/memory/settings", "/api/agents/helper/memory/settings", `{}`, http.StatusBadRequest)
-	if s := on.call(owner, "PUT", "/api/agents/{name}/memory/settings", "/api/agents/helper/memory/settings", `{"on":false}`, http.StatusOK); string(s.raw) != `{"on":false,"writer":"keeper"}` {
+	if s := on.call(owner, "PUT", "/api/agents/{name}/memory/settings", "/api/agents/helper/memory/settings", `{"on":false}`, http.StatusOK); strings.TrimSpace(string(s.raw)) != `{"on":false,"writer":"keeper"}` {
 		t.Errorf("settings = %s", s.raw)
 	}
 	on.call(owner, "DELETE", "/api/agents/{name}/memory", "/api/agents/helper/memory", "", http.StatusNoContent)
 	if _, raw := get(t, f, owner, "/api/agents/helper/memory"); strings.Contains(raw, "pipeline") || strings.Contains(raw, "Tuesdays") {
 		t.Errorf("notes outlived Delete All: %s", raw)
 	}
-	if s := on.call(owner, "GET", "/api/agents/{name}/memory/settings", "/api/agents/helper/memory/settings", "", http.StatusOK); string(s.raw) != `{"on":false,"writer":"keeper"}` {
+	if s := on.call(owner, "GET", "/api/agents/{name}/memory/settings", "/api/agents/helper/memory/settings", "", http.StatusOK); strings.TrimSpace(string(s.raw)) != `{"on":false,"writer":"keeper"}` {
 		t.Errorf("Delete All turned memory back on: %s", s.raw)
 	}
 }
