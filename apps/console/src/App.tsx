@@ -50,6 +50,7 @@ import {
   AgentCreate,
   AgentDetail,
   AgentNetwork,
+  AgentOperations,
   AgentStore,
   Agents,
   AlertsPage,
@@ -129,7 +130,12 @@ import {
 import { defaultUsageView } from "./usage.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
 import { useWaitingApprovals } from "./waitingApprovals.ts";
-import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
+import {
+  hubTabs,
+  settingsPageLabel,
+  workspaceAdmin,
+  workspaceHub,
+} from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
 // Every agent mark draws the look its agent chose.
@@ -1549,6 +1555,8 @@ function Console({
                       }
                       onOpenRun={openRun}
                       onOpenAgent={openAgent}
+                      // The durable work items were a tab of the Agents hub; this is their way in now.
+                      onWorkItems={can("runs:read") ? () => go({ page: "assignments" }) : undefined}
                     />
                   )}
                   {route.page === "monitor" && route.tab === "health" && (
@@ -1709,8 +1717,14 @@ function Console({
                       onOpen={(name) => openAgent(name)}
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
-                      // Which agent does each workspace job is set in one place, Settings > General.
-                      onAssignments={() => go({ page: "settings", section: "workspace" })}
+                      // Which agent does each workspace job is set in one place, General's
+                      // Assignments, offered to whoever Settings lists General for.
+                      onAssignments={
+                        workspaceAdmin(can, me.principal.roles ?? [])
+                          ? () =>
+                              go({ page: "settings", section: "workspace", part: "assignments" })
+                          : undefined
+                      }
                     />
                   )}
                   {(route.page === "agent-create" ||
@@ -1778,6 +1792,17 @@ function Console({
                       )
                     ) : (
                       <AgentDetail
+                        operations={
+                          route.name ? (
+                            <AgentOperations
+                              revision={editing?.rev ?? 0}
+                              onRun={openRun}
+                              name={route.name}
+                              canReadRuns={can("runs:read")}
+                              canWrite={can("agents:write")}
+                            />
+                          ) : undefined
+                        }
                         key={route.name ?? "new"}
                         revision={editing}
                         tab={route.tab}
@@ -1863,6 +1888,7 @@ function Console({
                             artifact: file.id,
                           })
                         }
+                        onStart={can("runs:write") ? (ask) => go({ page: "new", ask }) : undefined}
                       />
                     )}
                   {(route.page === "connections" ||
@@ -1913,6 +1939,7 @@ function Console({
                       projects={projectNames}
                       limitDraft={route.draft}
                       setupStep={route.step}
+                      part={route.part}
                       onAgentsChanged={loadAgents}
                     />
                   )}

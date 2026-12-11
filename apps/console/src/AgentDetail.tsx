@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { SettingsIcon } from "@humagen/renderweb";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvaluationHealth } from "../../../packages/client/src/generated/types.ts";
 import { AgentAlertRules } from "./AgentAlertRules.tsx";
 import { BuilderButton } from "./AgentBuilder.tsx";
@@ -267,7 +267,13 @@ export function AgentDetail({
   seed,
   onRetired,
   onOpenThread,
+  operations,
 }: {
+  /**
+   * How the agent is running, at the top of its Overview: its state, its
+   * last run, its handoffs and, for a Draft, Resume Setup (AgentOperations).
+   */
+  operations?: ReactNode;
   onBuilderSession?: (id: string) => void;
   /** null creates a new agent. */
   revision: Revision | null;
@@ -346,7 +352,17 @@ export function AgentDetail({
   const asked = onTab ? wanted : own;
   const tab: Tab =
     revision ||
-    ["prompt", "model", "access", "calls", "queue", "skills", "context", "review"].includes(asked)
+    [
+      "prompt",
+      "model",
+      "access",
+      "calls",
+      "queue",
+      "skills",
+      "context",
+      "integrations",
+      "review",
+    ].includes(asked)
       ? asked
       : "prompt";
   const setTab = (next: Tab) => (onTab ? onTab(next) : setOwn(next));
@@ -362,9 +378,15 @@ export function AgentDetail({
   // The server refuses a built-in's revision, so the editor does not offer one.
   const editable = canWrite && !(builtin && revision);
 
-  // A new revision of the same agent replaces the draft with what was saved.
+  // A new revision of the same agent replaces the draft with what was saved,
+  // except the one a refused save put back: the draft waits to be saved again.
+  const keepDraft = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the saved revision changes
   useEffect(() => {
+    if (keepDraft.current) {
+      keepDraft.current = false;
+      return;
+    }
     setSpec(saved);
     setProblem(null);
   }, [revision?.spec.name, revision?.rev]);
@@ -447,9 +469,31 @@ export function AgentDetail({
           ? await api.reviseAgent(draft, revision.rev)
           : revision
         : await api.createAgent(draft);
-      // Then the Always skills, for the revision just saved. A refusal shows in
-      // Skills and keeps what was picked.
-      if (always.dirty) await always.save(next.rev);
+      // Then the Always skills, for the revision just saved: they name the
+      // revision, so they can only follow it.
+      const refused = always.dirty ? await always.save(next.rev, true) : null;
+      if (refused !== null) {
+        // Half a save would leave a skill moved to Always in neither list, so
+        // a revision written for this Save is put back, and the Always skills
+        // kept before are kept for it. What was changed waits to be saved again.
+        const end = (line: string) => line.replace(/[.\s]*$/, ".");
+        let said = end(`The Always skills could not be saved: ${refused}`);
+        if (revision && next !== revision) {
+          // The message stays when the revisions are read again.
+          keepDraft.current = true;
+          try {
+            const back = await api.reviseAgent(revision.spec, next.rev);
+            await always.rekeep(revision.rev, back.rev);
+            said += " Nothing was changed, and your changes wait to be saved again.";
+            onChanged(back.spec.name);
+          } catch (e) {
+            said += ` ${end(`The rest of the agent was saved and could not be put back: ${e instanceof ApiError ? e.message : "try again"}`)}`;
+            onChanged(next.spec.name);
+          }
+        }
+        setProblem(said);
+        return;
+      }
       if (dirty || !revision) onChanged(next.spec.name);
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "The agent could not be saved.");
@@ -470,6 +514,7 @@ export function AgentDetail({
   };
 
   // A new agent has only the sections its spec holds; a saved one has them all.
+  // Its Integrations are its GitHub review rules alone: a Slack bot needs it saved.
   const has = (t: SettingsTab) =>
     !!revision ||
     t === "prompt" ||
@@ -479,6 +524,7 @@ export function AgentDetail({
     t === "queue" ||
     t === "skills" ||
     t === "context" ||
+    t === "integrations" ||
     t === "review";
   const counts: Partial<Record<SettingsTab, number>> = {
     calls: spawn.length,
@@ -637,8 +683,10 @@ export function AgentDetail({
           />
           <div className="flex min-w-0 flex-col gap-6" data-section-body={tab}>
             {revision && tab === "overview" && (
-              // Analytics: the figures first, health among them, then each list in a block of its own.
+              // How it is running, then the analytics: the figures first, health
+              // among them, then each list in a block of its own.
               <>
+                {operations}
                 <AgentStats
                   stats={stats}
                   openAlerts={myOpen}
@@ -682,6 +730,7 @@ export function AgentDetail({
               <AgentIntegrations
                 name={name}
                 canLink={canLinkSlack}
+                canEdit={editable}
                 open={tab === "slack" ? "slack" : tab === "review" ? "github" : null}
                 githubSet={!!spec.review}
                 github={
@@ -1023,7 +1072,7 @@ export function AgentDetail({
                 onChange={setSpec}
               />
             )}
-            {!revision && tab === "review" && (
+            {!revision && (tab === "integrations" || tab === "review") && (
               <ReviewSettings spec={spec} saved={saved} editable={editable} onChange={setSpec} />
             )}
             {tab === "context" && (

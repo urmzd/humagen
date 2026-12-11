@@ -16,10 +16,23 @@ import { TokenField } from "./TokenField.tsx";
 import { AgentMark, ago, boxedRow, button, field, Problem, primary } from "./ui.tsx";
 
 const HOURS = [1, 4, 24, 72, 168];
-const waitWords = (seconds: number) =>
-  seconds % 86400 === 0
-    ? `${seconds / 86400} ${seconds === 86400 ? "day" : "days"}`
-    : `${seconds / 3600} hours`;
+/** A wait in the largest unit that holds it whole: "1 hour", "2 days", "90 minutes". */
+const waitWords = (seconds: number) => {
+  const [n, unit] =
+    seconds % 86400 === 0
+      ? [seconds / 86400, "day"]
+      : seconds % 3600 === 0
+        ? [seconds / 3600, "hour"]
+        : seconds % 60 === 0
+          ? [seconds / 60, "minute"]
+          : [seconds, "second"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+};
+/** The waits offered: the usual ones, and a saved one among them where it is not one of them. */
+const waitChoices = (saved: number): [string, string][] =>
+  [...new Set([...HOURS.map((h) => h * 3600), saved])]
+    .sort((a, b) => a - b)
+    .map((s) => [String(s), waitWords(s)]);
 
 /** A policy as the form edits it. */
 function inputOf(p: CallPolicy): CallPolicyInput {
@@ -265,7 +278,7 @@ export function CallPolicyEditor({
               control={select(
                 "Deny if nobody answers within",
                 String(draft.expires_seconds ?? 86400),
-                HOURS.map((h) => [String(h * 3600), waitWords(h * 3600)]),
+                waitChoices(saved.expires_seconds ?? 86400),
                 (v) => set({ expires_seconds: Number(v) }),
               )}
             />

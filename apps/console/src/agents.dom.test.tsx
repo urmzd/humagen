@@ -415,7 +415,7 @@ test("an agent's row counts its working and waiting sessions, each opening them,
   assert.equal(figure("Waiting"), "2");
 });
 
-test("agent detail offers Context review for native skill audience review even with current revision", async () => {
+test("an agent's Overview sends a skill review to its Skills, even with the current revision", async () => {
   const { AgentOperations } = await import("./AgentOperations.tsx");
   net = stubFetch({
     "GET /api/agent-roster": () => ({
@@ -442,7 +442,8 @@ test("agent detail offers Context review for native skill audience review even w
     <AgentOperations name="humagen-writer" revision={2} canReadRuns canWrite onRun={() => {}} />,
   );
   const review = await screen.findByRole("link", { name: "Review Default Skills" });
-  assert.equal(review.getAttribute("href"), "/agents/humagen-writer/context");
+  // The Always skills are on Skills; Context holds only the sources it reads.
+  assert.equal(review.getAttribute("href"), "/agents/humagen-writer/skills");
   assert.ok(screen.getByText("Needs Review"));
 });
 
