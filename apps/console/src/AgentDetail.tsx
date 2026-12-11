@@ -213,7 +213,6 @@ function ModelTab({
   );
 }
 
-
 /** What is wrong with an agent's models, before the server says so. */
 export function policyProblem(spec: AgentSpec, policies: ModelPolicy[] = []): string | null {
   if (spec.provider === POLICY)
