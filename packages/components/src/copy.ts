@@ -1444,8 +1444,14 @@ export const defaultCopy = {
     files: "Materials",
     apps: "Apps",
     plugins: "Plugins",
-    /** Settings' group of what an admin sets for everyone. Its group of yours is `you`. */
+    /**
+     * Settings' groups of what an admin sets for everyone, after `you`:
+     * Workspace, then models and tools, rules and limits, and records.
+     */
     workspace: "Workspace",
+    modelsAndTools: "Models and tools",
+    rulesAndLimits: "Rules and limits",
+    records: "Records",
     /** The workspace's own section of Settings: default agents, hooks and conversation history. */
     general: "General",
     limits: "Limits",

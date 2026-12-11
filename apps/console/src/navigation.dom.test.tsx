@@ -240,11 +240,11 @@ test("Go To is built from the navigation a person has, once each, by the names t
     if (place.route.page === "knowledge") continue;
     assert.equal(documentTitle(place.route), `${place.label} - Humagen`, place.id);
   }
-  // A member who cannot change the workspace sees its pages they may read, under Workspace.
+  // A member who cannot change the workspace sees only the groups holding a page they may read.
   const member = settingsGroups(allowed(["runs:read"]), ["member"]);
   assert.deepEqual(
     member.map((g) => g.title),
-    [nav.you, nav.workspace],
+    [nav.you, nav.records],
   );
   assert.deepEqual(
     member[1]?.items.map((i) => i.label),
@@ -255,29 +255,23 @@ test("Go To is built from the navigation a person has, once each, by the names t
     settingsGroups(() => false).map((g) => g.title),
     [nav.you],
   );
-  // You holds what is the person's own; the workspace's sections are all under Workspace.
+  // You holds what is the person's own; the workspace's sections are split by what they set.
   const everyone = settingsGroups(allowed(everything), ["admin"]);
   assert.deepEqual(
-    everyone[0]?.items.map((i) => i.id),
-    ["profile", "notifications", "appearance", "plugins"],
-  );
-  assert.deepEqual(
-    everyone[1]?.items.map((i) => i.label),
+    everyone.map((g) => [g.title, g.items.map((i) => i.label)]),
     [
-      defaultCopy.workspaceSetup.title,
-      nav.general,
-      defaultCopy.modelProviders.title,
-      defaultCopy.images.title,
-      nav.limits,
-      defaultCopy.voiceSettings.title,
-      defaultCopy.deletions.title,
-      nav.apps,
-      nav.people,
-      nav.usage,
-      nav.health,
-      nav.policies,
-      nav.audit,
-      nav.controls,
+      [nav.you, [nav.profile, nav.notifications, nav.appearance, nav.plugins]],
+      [nav.workspace, [defaultCopy.workspaceSetup.title, nav.general, nav.people, nav.apps]],
+      [
+        nav.modelsAndTools,
+        [
+          defaultCopy.modelProviders.title,
+          defaultCopy.voiceSettings.title,
+          defaultCopy.images.title,
+        ],
+      ],
+      [nav.rulesAndLimits, [nav.limits, nav.policies, nav.controls]],
+      [nav.records, [nav.usage, nav.health, nav.audit, defaultCopy.deletions.title]],
     ],
   );
 });
@@ -326,7 +320,7 @@ const admin: Me = {
   permissions: everything,
 };
 
-test("Settings is one list in two groups, You and Workspace, so each reaches the other", () => {
+test("Settings is one list in labelled groups, You and the workspace's, so each reaches the other", () => {
   net = stubFetch({});
   const went: string[] = [];
   render(
@@ -342,7 +336,7 @@ test("Settings is one list in two groups, You and Workspace, so each reaches the
     within(list)
       .getAllByRole("heading", { level: 2 })
       .map((h) => h.textContent),
-    [nav.you, nav.workspace],
+    [nav.you, nav.workspace, nav.modelsAndTools, nav.rulesAndLimits, nav.records],
   );
   const profile = within(list).getByRole("link", { name: nav.profile });
   assert.equal(profile.getAttribute("aria-current"), "page");
@@ -404,7 +398,7 @@ test("on a phone Settings' list is one labelled picker, grouped as the list is, 
   assert.ok(box?.contains(picker));
   assert.deepEqual(
     [...picker.querySelectorAll("optgroup")].map((g) => g.getAttribute("label")),
-    [nav.you, nav.workspace],
+    [nav.you, nav.workspace, nav.modelsAndTools, nav.rulesAndLimits, nav.records],
   );
   // A linked page on screen is the picker's value.
   assert.equal(picker.selectedOptions[0]?.textContent, nav.usage);
