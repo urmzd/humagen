@@ -21,6 +21,7 @@ import { loadTests } from "./testload.ts";
 // may still be running the tests after this module returns.
 GlobalRegistrator.register({ url: "http://localhost:5173/" });
 await loadTests([
+  "/src/share-skill.dom.test.tsx",
   "/src/title-card.dom.test.tsx",
   "/src/composer-overlay.dom.test.tsx",
   "/src/active-runs.dom.test.tsx",

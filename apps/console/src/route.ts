@@ -247,6 +247,8 @@ export type Route =
       version?: number;
       file?: string;
       libraryTab?: "overview" | "contents" | "versions";
+      /** A skill proposal open in its review sheet (RFC 0020). */
+      proposal?: string;
     }
   | {
       page: "library";
@@ -259,6 +261,8 @@ export type Route =
       file?: string;
       catalogQuery?: string;
       libraryTab?: "overview" | "contents" | "versions";
+      /** A skill proposal open in its review sheet (RFC 0020). */
+      proposal?: string;
       /** Memory shown as its files instead of its notes. */
       memoryView?: "files";
     }
@@ -564,6 +568,7 @@ export function href(r: Route): string {
       if (r.file) q.set("file", r.file);
       if (r.catalogQuery) q.set("q", r.catalogQuery);
       if (r.libraryTab) q.set("tab", r.libraryTab);
+      if (r.section === "skills" && r.proposal) q.set("proposal", r.proposal);
       if (r.section === "memory" && r.memoryView) q.set("view", r.memoryView);
       return `/library/${r.section}${q.size ? `?${q}` : ""}`;
     }
@@ -968,6 +973,7 @@ function read(pathname: string, search: string): Route {
         project: queryText(q, "project", 63),
         owner: queryText(q, "owner", 512),
         skill: queryText(q, "skill", 160),
+        proposal: a === "skills" ? queryText(q, "proposal", 64) : undefined,
         version:
           Number.isSafeInteger(Number(q.get("version"))) && Number(q.get("version")) > 0
             ? Number(q.get("version"))
