@@ -3,7 +3,7 @@ import { CheckIcon, XIcon } from "@humagen/renderweb";
 import { type ReactNode, useEffect, useState } from "react";
 import { ApiError, type Note } from "./api.ts";
 import { ago, daysAgo } from "./format.ts";
-import { boxedRows, Problem, SearchField, Section, Segmented } from "./ui.tsx";
+import { boxedRows, Presence, Problem, SearchField, Section, Segmented } from "./ui.tsx";
 
 export type Kind = NonNullable<Note["kind"]>;
 
@@ -106,7 +106,8 @@ export function MemoryDocument({
   const away = (n: Note, change: (n: Note) => Promise<unknown>, what: string) => {
     setProblem("");
     setLeaving((cur) => new Set(cur).add(n.id));
-    change(n)
+    // The list is read again once the row has closed, so its leaving is seen.
+    Promise.all([change(n), new Promise((done) => setTimeout(done, leaveMs()))])
       .then(onChanged)
       .catch((e: unknown) => {
         setLeaving((cur) => {
@@ -146,25 +147,35 @@ export function MemoryDocument({
       </div>
       <Problem message={problem} />
 
-      {proposed.length > 0 && (
-        <div className={proposed.every((n) => fresh.has(rowKey(n))) ? "humagen-enter" : ""}>
-          <Section title="Proposed" count={proposed.length} hint="Not used until someone keeps it.">
-            <ul className={boxedRows}>
-              {proposed.map((n) => (
-                <ProposalLine
-                  key={rowKey(n)}
-                  note={n}
-                  replaces={n.replaces ? byId.get(n.replaces) : undefined}
-                  editable={canWrite}
-                  {...row(n)}
-                  onKeep={() => keep(n)}
-                  onDiscard={() => remove(n)}
-                />
-              ))}
-            </ul>
-          </Section>
-        </div>
-      )}
+      {/* The section rises in with its first proposal and fades out after its last. */}
+      <Presence when={proposed.length > 0}>
+        {(going) => (
+          <div
+            data-leaving={going || undefined}
+            className={`humagen-note ${proposed.length > 0 && !proposed.every((n) => fresh.has(rowKey(n))) ? "[animation:none]" : ""}`}
+          >
+            <Section
+              title="Proposed"
+              count={proposed.length}
+              hint="Not used until someone keeps it."
+            >
+              <ul className={boxedRows}>
+                {proposed.map((n) => (
+                  <ProposalLine
+                    key={rowKey(n)}
+                    note={n}
+                    replaces={n.replaces ? byId.get(n.replaces) : undefined}
+                    editable={canWrite}
+                    {...row(n)}
+                    onKeep={() => keep(n)}
+                    onDiscard={() => remove(n)}
+                  />
+                ))}
+              </ul>
+            </Section>
+          </div>
+        )}
+      </Presence>
 
       {/* The two views are one document read two ways: the swap fades. */}
       <div key={view} className="humagen-fade">
@@ -211,6 +222,21 @@ export function MemoryDocument({
       </div>
     </div>
   );
+}
+
+/**
+ * How long a row takes to leave: the shared row length (--humagen-dur), or
+ * nothing with motion reduced, where it only fades.
+ */
+function leaveMs(): number {
+  if (
+    typeof window === "undefined" ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  )
+    return 0;
+  const value = getComputedStyle(document.documentElement).getPropertyValue("--humagen-dur").trim();
+  const ms = value.endsWith("ms") ? Number.parseFloat(value) : Number.parseFloat(value) * 1000;
+  return Number.isFinite(ms) ? ms : 0;
 }
 
 /** Today, Yesterday, or the date, for the heading a journal entry sits under. */

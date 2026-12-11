@@ -87,7 +87,8 @@ test("Ask or update answers from the notes it used and files changes as proposal
       }),
     );
     await waitFor(() => assert.ok(screen.getByDisplayValue("Deploys run from the pipeline.")));
-    assert.equal(screen.queryByText(was), null);
+    // The section fades out after its last proposal.
+    await waitFor(() => assert.equal(screen.queryByText(was), null));
     assert.deepEqual(seen.find((s) => s.path === `${path}/approve`)?.body, { ids: ["m_3"] });
   } finally {
     restore();

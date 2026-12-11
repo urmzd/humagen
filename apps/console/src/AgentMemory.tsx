@@ -50,7 +50,8 @@ export function AgentMemory({
       />
       {canWrite && writer !== null && (
         // Pinned to the bottom of the page's scroll while the section is on screen.
-        <div className="sticky bottom-0 z-10 -mx-1 bg-gradient-to-t from-aui-bg from-70% to-transparent px-1 pt-4 pb-4">
+        // Solid behind the bar, with a short fade above it, so the notes pass under it cleanly.
+        <div className="sticky bottom-0 z-10 -mx-1 bg-aui-bg px-1 pt-2 pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-aui-bg before:to-transparent">
           {writer ? (
             <MemoryAsk
               ask={(text, signal) => api.askMemory(name, text, signal)}

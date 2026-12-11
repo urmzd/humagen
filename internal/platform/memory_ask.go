@@ -63,7 +63,7 @@ const memoryAskPrompt = `You keep %s. Below are the notes it holds, each with it
 Reply with one JSON object and nothing else:
 {"answer": "...", "used": ["<id>"], "changes": [{"op": "add", "text": "...", "kind": "fact"}, {"op": "edit", "id": "<id>", "text": "..."}, {"op": "forget", "id": "<id>"}]}
 
-- answer: one to four short sentences, from the notes alone. If the notes do not say, say so plainly. When you propose changes, say what you propose: nothing changes until a person keeps it.
+- answer: one to four short sentences, from the notes alone, in plain words: never a note's id. If the notes do not say, say so plainly. When you propose changes, say what you propose: nothing changes until a person keeps it.
 - used: the ids of the notes the answer relies on, or [].
 - changes: only what the person asked to change, at most %d, or []. "add" is something new to remember, "edit" is new text for one note, "forget" removes one note. A note's text is one full sentence. kind is one of fact, decision, preference, person, risk.
 - Never put a password, a key, an email address or a phone number in a note.
