@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync/atomic"
 
 	transport "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 )
@@ -28,9 +29,12 @@ type HTTPAPI struct {
 	// narrow is the transport a repository reader sends through: the
 	// client's own, under its egress guard, with no token of the App's.
 	narrow http.RoundTripper
-	// owners keeps which delivery added each status reaction, nil to keep
-	// none (reactions.go).
-	owners ReactionOwners
+	// owners keeps which delivery owns each status reaction, nil to keep
+	// none; reactionLogin is the App's bot account and reactionUser its id,
+	// once known (reactions.go).
+	owners        ReactionOwners
+	reactionLogin string
+	reactionUser  atomic.Int64
 }
 
 // AppLogin is the login of the App's bot account as GitHub names it, read

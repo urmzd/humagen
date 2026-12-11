@@ -94,24 +94,39 @@ The platform reads the reactions on each delivered GitHub answer, one answer
 per client every 15 seconds, for feedback (`pollSurfaceFeedback`). The read
 runs under a guard attempt, so the platform learns GitHub's status:
 
-- A 404 or 410 means the answer, or the issue it was on, was deleted. The
-  answer's poll row is removed, one `info` line says so, and nothing reads it
-  again, on any replica or after a restart.
-- Any other failure keeps the cursor on the answer and holds the next poll for
-  30 seconds, doubling up to 15 minutes. After 6 failures in a row the cursor
-  moves past the answer, which is read again on the next pass.
+- A failed read waits out a backoff on the answer's own poll row: 30 seconds,
+  doubling up to 15 minutes. The cursor moves on, so one answer never holds
+  the client's other answers.
+- Three reads in a row that GitHub answers 404 or 410 for the answer's own
+  reactions mean the answer, or the issue it was on, was deleted. The poll
+  row is removed, one `info` line says so, and nothing reads it again, on any
+  replica or after a restart. A 404 for anything else the poll reads, such as
+  a file that a later commit renamed, is a failed read like any other.
 
-The flush loop also spaces a flush that fails with an error the guard did not
-take care of (a store that failed, a row that does not decode): 2 seconds,
-doubling up to a minute, then every tick again once a flush succeeds.
+A message whose delivery state cannot be updated for a reason no provider
+call explains (a store that failed, a state that does not decode) is held
+alone by the guard: 2 seconds, doubling up to 5 minutes. The wrapped store
+leaves it off the pending list until then, so the client's other messages
+are flushed on every tick.
 
 A run's status reactions (eyes, rocket, confused, -1) are its own. GitHub
 keeps one reaction per account, content and subject, so all runs of one App
-on one comment share the App's reactions. `pkg/integrations/github` keeps the
-owner of each reaction it adds, by the id GitHub returned to that delivery's
-own create call (`github_reactions` in the state store). Inside a status
-delivery it lists only the reactions the delivery owns, and removes one from
-GitHub only when no other delivery owns it. Reactions of people, other Apps,
+on one comment share the App's reactions. `pkg/integrations/github` records
+which delivery owns each of them, by the id GitHub returned to that
+delivery's own create call (`github_reactions` in the state store, or in
+memory with no store). Inside a status delivery it lists only the reactions
+the delivery owns, and removes one from GitHub only when no other delivery
+owns it. A delivery that takes a reaction while another removes it gets it
+back, created again.
+
+An eyes of the App that no delivery owns is stale, because no run ends on
+eyes. A lost answer to a create, a process that stopped between a create and
+its record, and runs that were working at a deploy leave one. The next
+delivery on the subject takes it: it keeps it while it works and removes it
+when it ends. The App's reactions are told apart by the App's user id (from
+a reaction it owns, or `GET /users/{login}`) and its login, never by content
+alone. A final status that no delivery owns is left alone, because it may be
+the only record of how an earlier run ended. Reactions of people, other Apps,
 other runs and other clients are never taken for a delivery's own.
 
 ## Limits

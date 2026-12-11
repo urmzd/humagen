@@ -173,6 +173,12 @@ type message struct {
 	notBefore time.Time
 	last      *Refusal
 	touched   time.Time
+	// stateFailures counts the updates of the message's delivery state that
+	// failed in a row with an error no provider call explains (a store that
+	// failed, a state that does not decode); stateHold keeps it off the
+	// pending list until then.
+	stateFailures int
+	stateHold     time.Time
 }
 
 const (
@@ -518,12 +524,39 @@ func (g *Guard) stoppedKey(k deliverystate.Key) bool {
 	return found
 }
 
-// backingOff reports whether a message is waiting out a transient failure.
+// backingOff reports whether a message is waiting out a transient failure,
+// of a provider call or of its delivery state.
 func (g *Guard) backingOff(k deliverystate.Key) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	m := g.messages[keyID(k)]
-	return m != nil && g.now().Before(m.notBefore)
+	now := g.now()
+	return m != nil && (now.Before(m.notBefore) || now.Before(m.stateHold))
+}
+
+// stateOutcome applies the outcome of an update of a message's delivery
+// state. A failed one holds that message alone for a backoff, so one message
+// whose state cannot be read or written is not tried on every flush, and the
+// client's other messages are not held with it.
+func (g *Guard) stateOutcome(k deliverystate.Key, err error) {
+	if err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		return
+	}
+	g.mu.Lock()
+	now := g.now()
+	m := g.entry(keyID(k), now)
+	if err == nil {
+		m.stateFailures, m.stateHold = 0, time.Time{}
+		g.mu.Unlock()
+		return
+	}
+	m.stateFailures++
+	attempt := m.stateFailures
+	wait := g.backoff(g.policy.BackoffBase, g.policy.BackoffMax, attempt)
+	m.stateHold = now.Add(wait)
+	g.mu.Unlock()
+	g.log.Warn("egress: a message's delivery state could not be updated, backing off",
+		append(append([]any{}, g.cfg.Attrs...), "run", k.Run, "target", k.Target, "kind", messageKind(k.Scope), "attempt", attempt, "retry_in", wait.String(), "error", err)...)
 }
 
 // stop records that a message's delivery has stopped and tells the host,

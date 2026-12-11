@@ -580,3 +580,46 @@ func TestMessageOfNamesTheMessageBeingWritten(t *testing.T) {
 		t.Fatal("a message was named with no attempt")
 	}
 }
+
+// A message whose delivery state cannot be updated is held alone, for a
+// backoff that doubles, and is listed again once an update succeeds.
+func TestAMessageWhoseStateFailsIsHeldAlone(t *testing.T) {
+	h := newHarness(t, egressguard.Policy{})
+	bad, good := key("bad"), key("good")
+	for _, k := range []deliverystate.Key{bad, good} {
+		if err := h.inner.Update(t.Context(), k, func([]byte) ([]byte, bool, error) { return []byte("pending"), true, nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	broken := errors.New("sink: unsupported state format 9")
+	fail := func() error {
+		ctx, _ := h.guard.Begin(t.Context())
+		return h.store.Update(ctx, bad, func([]byte) ([]byte, bool, error) { return nil, false, broken })
+	}
+	if err := fail(); !errors.Is(err, broken) {
+		t.Fatal(err)
+	}
+	if got := h.pending(); len(got) != 1 || got[0] != good {
+		t.Fatalf("pending while the failed message is held: %v", got)
+	}
+	h.clock.at = h.clock.at.Add(egressguard.DefaultBackoffBase)
+	if got := h.pending(); len(got) != 2 {
+		t.Fatalf("pending after the backoff: %v", got)
+	}
+	_ = fail()
+	h.clock.at = h.clock.at.Add(egressguard.DefaultBackoffBase)
+	if got := h.pending(); len(got) != 1 {
+		t.Fatalf("the second backoff did not double: %v", got)
+	}
+	h.clock.at = h.clock.at.Add(egressguard.DefaultBackoffBase)
+	ctx, _ := h.guard.Begin(t.Context())
+	if err := h.store.Update(ctx, bad, func([]byte) ([]byte, bool, error) { return []byte("pending"), true, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.pending(); len(got) != 2 {
+		t.Fatalf("pending after an update succeeded: %v", got)
+	}
+	if _, held := h.guard.Held(); held {
+		t.Fatal("a failed state held the client's writes")
+	}
+}

@@ -187,11 +187,14 @@ func (s *store) Update(ctx context.Context, k deliverystate.Key, update func([]b
 	}
 	att := attemptFrom(ctx)
 	if att == nil {
-		return s.inner.Update(ctx, k, update)
+		err := s.inner.Update(ctx, k, update)
+		s.g.stateOutcome(k, err)
+		return err
 	}
 	previous := att.enter(&k)
 	err := s.inner.Update(ctx, k, update)
 	att.enter(previous)
+	s.g.stateOutcome(k, err)
 	if r, ok := att.takeStopped(k); ok {
 		s.g.stop(ctx, k, r)
 		s.settle(ctx, k)

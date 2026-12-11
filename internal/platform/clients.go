@@ -599,8 +599,8 @@ func (p *Platform) dial(c clients.Client, secrets resolved) (*seat, error) {
 		// Each delivery's status reactions are its own, by the id GitHub
 		// gave it, so another run, client, person or app on the same comment
 		// never changes them. The guard names the delivery a call is for.
-		if h, ok := api.(*github.HTTPAPI); ok && guard != nil {
-			h.KeepReactionOwners(p.reactionOwners)
+		if h, ok := api.(*github.HTTPAPI); ok && guard != nil && c.GitHub != nil && c.GitHub.Login != "" {
+			h.KeepReactionOwners(p.reactionOwners, c.GitHub.Login)
 		}
 		if p.cfg.GitHubAPI != nil {
 			api, guard = p.cfg.GitHubAPI(secrets.token), nil
