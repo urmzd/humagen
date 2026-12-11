@@ -114,6 +114,14 @@ conversation or a restricted channel. It is for the project's owners, else
 (`/projects/<name>?sheet=scheduled`). Filing any schedule in the project
 resolves it at once.
 
+`skill.proposed` is a project's skill an owner of the project proposed to
+the workspace. Its title names the project and the skill, such as "Field
+proposes launch-plan", and its body the skill's uses when it was proposed.
+It is for the owners of the root project who may write the workspace
+library, else `role:admin`. Review Proposal opens the proposal on the Skills
+page (`/library/skills?scope=workspace&proposal=<id>`). Approving or
+declining it resolves it at once.
+
 ## Workspace alerts
 
 Broken machinery is not a suggestion. Workspace maintenance raises a Normal

@@ -2079,6 +2079,7 @@ names one is 400. A pass resolves the open suggestions of a kind turned off.
 | `agent.unused` | An agent the workspace made 30 days ago or more has not run in 30 days. | As `agent.flagged`. | `/agents/<name>` | It runs, or it is retired. |
 | `agent.no_manager` | An agent the workspace made, or a Store agent, ran 5 times in 30 days with no manager, while 2 or more people may change agents. | `role:admin`. | `/agents/<name>/control` | A manager is set. |
 | `project.weekly_update` | A project had 5 sessions from 2 people in the last 14 days, and no schedule is filed in it. Only sessions a person asked for in the project itself count, none in a private conversation or a restricted channel. Never the workspace itself or a Personal project. | The owners the nearest project on its chain names, who may read alerts and write schedules. Else `role:admin`. | `/projects/<name>?sheet=scheduled`, the project's Scheduled sheet | A schedule is filed in the project, or it goes quiet. |
+| `skill.proposed` | An owner of a project proposed one of its published skills to the workspace (RFC 0020). Its body counts the skill's uses when it was proposed, and the project words a reviewer must allow. | The owners the root project names who may read alerts and write the workspace library. Else `role:admin`. | `/library/skills?scope=workspace&proposal=<id>`, the proposal on the Skills page | The proposal is approved or declined. |
 
 - **Who sees it.** Only the people in its `who`. Nobody else finds it in
   `GET /api/alerts`, with `mine` or without, and `PATCH /api/alerts/{id}`
@@ -2113,6 +2114,8 @@ names one is 400. A pass resolves the open suggestions of a kind turned off.
   project, for at most 200 projects; where it does not reach 14 days back,
   `project.weekly_update` leaves a project that does not look busy as it
   is. Filing a schedule in a project starts a pass for that project.
+  Proposing a skill, and approving or declining a proposal, starts a pass
+  for that proposal.
 - **A policy with no admin role.** A suggestion that would be for
   `role:admin` is not raised, and the server logs it once.
 

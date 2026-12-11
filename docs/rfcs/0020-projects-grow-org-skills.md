@@ -1,6 +1,6 @@
 # Projects grow the organization's skills
 
-Status: proposed. Nothing described here is built by this RFC.
+Status: accepted with its defaults (2026-12-10). Phase 1, Share a skill, is built in #822; "As built" under each part of decision 3 says where the build differs from what was proposed. The other phases are not built.
 
 ## Goal
 
@@ -187,6 +187,8 @@ sequenceDiagram
 
 **A proposal is a record, not a revision.** `pkg/library` gains proposals. Each holds the source revision, the proposer, the time, a state, a reason, the evidence and the findings. The state is open, approved or declined. A declined proposal never takes one of the workspace skill's 32 revisions. A project keeps at most 3 open proposals and a workspace keeps at most 50. A declined proposal is kept for 90 days.
 
+As built: a skill has at most one open proposal, so a later revision waits until the open one is decided. A decided proposal of either state is kept 90 days, and a workspace keeps at most 100 proposals in all: the oldest decided one makes room.
+
 **Evidence the reviewer sees:**
 
 | Evidence | Source | Required to approve |
@@ -195,7 +197,7 @@ sequenceDiagram
 | Uses in 90 days: runs, people, projects | The skill use record (new, below) | No. Shown. |
 | Ratings of the runs that used it | `pkg/feedback`, read for the last 50 runs that used it | No. Shown as up and down counts. |
 | Eval pass rate on the source revision | A suite with target `skill` (phase 6) | No until phase 6. Shown when a suite exists. |
-| The sessions it came from and was used in | `OriginRun` and the use record's run ids | No. Each is a link only for a reviewer who may read it. Others are a count: "3 sessions you cannot read". |
+| The sessions it came from and was used in | `OriginRun` and the use record's run ids | No. Each is a link only for a reviewer who may read it in their own right: a reviewer's `projects:govern` is break-glass, recorded when used, so it does not count. Others are a count: "3 sessions you cannot read". |
 | A clean content check | Below | Yes |
 
 **The skill use record (new).** `pkg/library` keeps one bounded record for each skill. A run adds to it when it is admitted with the skill pinned (`pinSkills`) or when it loads the skill (`use_skill`). The record holds:
@@ -208,6 +210,8 @@ sequenceDiagram
 
 Test runs, eval runs, system runs, private-thread runs and runs that used a person's credential are not recorded. The write runs after admission. A failed write never fails the run.
 
+As built: a use is kept by the root run of its tree, so a turn that names a skill and loads it with `use_skill` counts once. A run in a restricted channel, and a run that carries a person's own notes or skills, is private too. "In 90 days" is the 13 weekly buckets, up to 91 days. A project's count is its runs since the record first named it. A project or a person not seen in the 13 weeks makes room for a new one; a full list with no such room is counted as "more" instead. A run that starts using a person's credential after admission is not known at admission, so it is counted when its tree was not private before.
+
 **The content check.** It runs when a person proposes and again when a reviewer approves. It reads the instructions, the description and every text file of the package.
 
 | Check | How | On a finding |
@@ -215,9 +219,13 @@ Test runs, eval runs, system runs, private-thread runs and runs that used a pers
 | Personal data and secrets | saige's memory policy detector, the one every memory note passes (`clean`) | Blocks. The proposer edits the project skill, publishes a new revision and proposes again. |
 | Project terms | Exact, case-folded words: the project's name and title, an account's customer and external id, channel names, member names and handles, and linked repository names | Blocks, unless the reviewer allows that word for this proposal. The allowance is audited. |
 
+As built: personal data or a secret keeps Send off, so a proposal never holds one. A project term does not keep Send off: the sheet says a reviewer must allow it, the proposal carries it, and Approve is refused until the reviewer allows each word or declines. Otherwise a reviewer could never allow a word, and a common word that names a project, such as a channel called `planning`, would stop every proposal. The channel `general`, which every project has, and the channels a project template gives every project made from it, name no project, so they are not terms. A finding of personal data says what and where (`EMAIL`, `SKILL.md`, line 3), never the value.
+
 The check is deterministic. It uses no model as a judge.
 
 **What crosses the boundary.** Only the skill package crosses: `SKILL.md`, its supporting files, and its tool list. `OriginRun` does not cross (`outcomeOrigin` already drops it). Project memory, sessions and files never cross. The workspace revision records `From` (the project, the skill and its version) and the proposal id. Everyone who reads the workspace skill sees which project it came from.
+
+As built: `From` is answered as promotion's always was (`LibraryView`): to a reader who may read the source project. A members-only project's name is not shown to the rest.
 
 **Approve and publish.** Approve writes a workspace draft through the existing `draftSkill` path with `From`. The reviewer then tests and publishes it with the existing routes. Approve never publishes.
 
@@ -235,6 +243,8 @@ The check is deterministic. It uses no model as a judge.
 | Kind | Raised when | For | Button | Done when |
 | --- | --- | --- | --- | --- |
 | `skill.proposed` | A proposal is open | Root owners | Review Proposal | It is approved or declined |
+
+As built: `skill.proposed` is a suggestion kind (`spec.SuggestionKinds`, the console's suggestion button and kind copy, and the `SuggestionKind` enum in `api/openapi.yaml`). It is not a bus event, so the SDK event catalog and `TestCatalogComplete` are unchanged. Its recipients are the owners the root project names who may read alerts and write the workspace library (`projects:write` and `projects:govern`), else `role:admin`. It takes the RFC 0019 caps: 3 open for each recipient, so a fourth open proposal waits in Alerts while the Skills page lists it. Decline tells the proposer in their inbox, and so does publishing the approved draft ("launch-plan is now a workspace skill"); approving alone does not.
 | `skill.ready_to_share` (phase 4) | A published project skill is 14 days old, ran 10 times for 3 people in 90 days, and has a passing test | The project's owners | Propose to Workspace | A proposal exists, or the skill changes |
 
 ### 4. Measuring contribution
@@ -352,8 +362,9 @@ Phase 1 adds these. Each route checks one permission in `Server.Handler`, and th
 | --- | --- | --- | --- |
 | Skill use record | `pkg/library` usage records | None | Written after admission. Bounded as above. |
 | Usage on a skill | `GET /api/library/skills/{id}` gains `usage` | `projects:read` (as today) | Names only for projects the reader may read |
-| Propose | `POST /api/library/skills/{id}/versions/{version}/propose` | `projects:write` | The caller owns the source project. The revision is published and in project scope. |
+| Propose | `POST /api/library/skills/{id}/versions/{version}/propose` | `projects:write` | The caller owns the source project. The revision is published and in project scope. As built, `{"preview": true}` answers the evidence and the findings and writes nothing: the sheet shows them before Send. |
 | List proposals | `GET /api/library/proposals` | `projects:read` | Root owners see all. A proposer sees their own. At most 50. |
+| Read a proposal (as built) | `GET /api/library/proposals/{id}` | `projects:read` | The same readers. It adds the proposed revision's text, which the list leaves out to stay small. |
 | Approve | `POST /api/library/proposals/{id}/approve` | `projects:write` | The caller may write the workspace library. Checks again, then drafts. |
 | Decline | `POST /api/library/proposals/{id}/decline` | `projects:write` | The same caller rule. A reason of at most 300 characters. |
 | Allow a word | `approve` body gains `allow: [word]` | As approve | Audited as `skill.proposal.allow` |
@@ -394,12 +405,12 @@ What it leaves out: the Work list, Learned, the signals and Add-ons.
 **Demo on real models:**
 
 1. Export `ANTHROPIC_API_KEY`. Run `make start` and take the Anthropic preset. Install Core.
-2. Make the project Field from the Delivery template. In it, ask the writer for a launch plan for the customer Globex.
+2. Make the project Field from the Customer Account template, with the customer Globex. In it, ask the writer for a launch plan for Globex. (As built: the check finds Globex only where the project names it. The Delivery template has no customer, so a Field made from it does not.)
 3. Open the answer's outcome and draft a skill, `launch-plan`. Test it and publish it in Field.
 4. Use `/launch-plan` in three sessions as two people. The skill shows "Used 3 times in 1 project by 2 people".
-5. Propose to Workspace. The check finds "Globex" in the instructions, and Send stays off. Edit the skill, publish it again, and propose again. Send it.
+5. Propose to Workspace. The check finds "Globex" in the instructions. (As built: Send stays on, and the sheet says a reviewer must allow the word; Send stays off only for personal data or a secret.) Edit the skill, publish it again, and propose again: no findings. Send it.
 6. As a root owner, open Alerts. One Low row reads "Field proposes launch-plan". Review Proposal shows the evidence. Approve, then test and publish.
-7. In the project Platform, `/launch-plan` resolves to the workspace skill. Its facts read "From Field. Used in 2 projects."
+7. In the project Platform, `/launch-plan` resolves to the workspace skill. Its facts read "From Field. Used in 2 projects." (As built in phase 1: the workspace skill's provenance shows on its Versions tab, and its usage line counts its own uses. Field keeps resolving its own copy until Follow Workspace, which phase 1 does not build, so the workspace skill reads "Used once in 1 project by 1 person" after one use in Platform.)
 8. Stop. Run `make start` again with the OpenAI preset and `OPENAI_API_KEY`. Repeat steps 2 to 7.
 
 Capture Skills and the proposal before and after, at 1280x800 and 390x844, in light and dark. Write the results as text in the draft pull request, and keep the screenshots in the local library.

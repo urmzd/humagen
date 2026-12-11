@@ -742,6 +742,43 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   console (`suggestions`, `reach`, `home`, `project-action-items` and
   `alert-triage` DOM tests). Not built: muting for roles, and a console
   list of a person's dismissed next steps.
+- Share a skill, backend and console (RFC 0020, phase 1). A run admitted
+  with a workspace or project library skill pinned (`/name`, an agent's
+  defaults, or `use_skill`) adds to that skill's use record
+  (`pkg/library`, `library.skill_uses`): runs in 13 weekly buckets, 20
+  projects, 200 people kept hashed, the last use and the last 50 runs, one
+  use per tree. Tests, evals, the platform's own runs, private
+  conversations, restricted channels and runs with a person's own context
+  or credential are not counted, and a failed write never fails the run.
+  `GET /api/library/skills/{id}` gains `usage`, naming only the projects the
+  reader reads in their own right. An owner of a project proposes one of its
+  published skills (`POST /api/library/skills/{id}/versions/{version}/propose`,
+  `projects:write`, with `preview` for the check alone). The content check
+  (`library.Check`) reads every text of the skill for personal data and
+  secrets, with the detector memory notes pass, which refuses the proposal,
+  and for the project's words (name, title, customer, channels but
+  `general` and template channels, members, linked repositories), which
+  wait for a reviewer to allow each. A proposal (`library.proposals`) keeps
+  the evidence (test, uses, ratings of the last 50 runs, sessions) and the
+  findings; a project holds 3 open, a workspace 50, a skill one, and a
+  decided one is kept 90 days. `GET /api/library/proposals` and
+  `GET /api/library/proposals/{id}` (`projects:read`) show reviewers every
+  proposal and anyone else their own. Approve
+  (`POST /api/library/proposals/{id}/approve`, `projects:write`, `allow`
+  audited as `skill.proposal.allow`) checks again and writes a workspace
+  draft through promotion's path, `from` naming the project revision and
+  the proposal; it never publishes. Decline keeps a reason of at most 300
+  characters and tells the proposer in their inbox; publishing the approved
+  draft tells them too. An open proposal is the Low suggestion
+  `skill.proposed` for the root's owners who may write the workspace
+  library, else `role:admin`, opening the proposal on the Skills page.
+  Tested in `pkg/library`, `internal/platform`
+  (`skill_proposals_test.go`), `internal/httpapi`
+  (`skill_proposals_test.go`, and the contract) and the console
+  (`share-skill` DOM tests). The Skills page shows the usage line, Propose
+  to Workspace with the evidence and findings, and Review Proposal with
+  Approve and Decline. Not built: the Work list, Learned, the contribution
+  signals and Add-ons (later phases).
 - Project files for project runs: not built. Files keeps a project's own
   files (`scope=project-files`) and the project page lists them (DES-162),
   but a run filed in the project cannot read them: `saved_file_context`
