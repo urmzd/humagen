@@ -1677,6 +1677,9 @@ function Console({
                       onOpen={(name) => openAgent(name)}
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
+                      onAssignments={
+                        can("runs:read") ? () => go({ page: "assignments" }) : undefined
+                      }
                     />
                   )}
                   {(route.page === "agent-create" ||

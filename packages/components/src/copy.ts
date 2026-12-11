@@ -639,6 +639,7 @@ export const defaultCopy = {
     runs: "Runs (24h)",
     success: "Success",
     median: "Median",
+    spend: "Spend (24h)",
     working: "Working",
     waiting: "Waiting",
     draft: "Draft",
@@ -1386,6 +1387,8 @@ export const defaultCopy = {
     /** The sidebar's destination for files agents made, and that page's title. */
     artifacts: "Artifacts",
     skills: "Skills",
+    knowledge: "Knowledge",
+    store: "Store",
     memory: "Memory",
     needsYou: "Needs You",
     agents: "Agents",

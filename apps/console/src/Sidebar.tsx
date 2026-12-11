@@ -1169,8 +1169,13 @@ export function Sidebar({
     alerts: here("alerts", "inbox", "notifications"),
     projects: here("projects", "project"),
     agents: hub === "agents" || hub === "customize",
+    skills:
+      (route.page === "library" && route.section === "skills") ||
+      (route.page === "customize" && route.section === "skills"),
+    knowledge: here("knowledge", "corpus", "context", "knowledge-graph"),
     automations: here("automations", "schedules"),
     files: here("files"),
+    store: here("agent-store"),
   };
   const entries = sidebarPlaces(can).map((place) => {
     const Glyph = PLACE_ICONS[place.id];

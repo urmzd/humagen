@@ -171,6 +171,7 @@ export function ItemCard({
   time,
   menu,
   menuLabel,
+  figures,
   actions,
   onOpen,
   href,
@@ -188,6 +189,11 @@ export function ItemCard({
   /** One line on what it is. */
   description?: ReactNode;
   facts?: ReactNode;
+  /**
+   * Numbers about the thing, read at a glance (an agent's last day). They are
+   * part of the card's link; a link inside them stays clickable above it.
+   */
+  figures?: ReactNode;
   time?: ReactNode;
   /** Its ⋯ menu, the shared More menu. */
   menu?: PageAction[];
@@ -268,6 +274,7 @@ export function ItemCard({
         </div>
       )}
       {children && <div className="relative z-10 min-w-0">{children}</div>}
+      {figures && <div className="mt-auto min-w-0">{figures}</div>}
       {actions && (
         <footer className="relative z-10 mt-auto flex flex-wrap items-center gap-2 pt-1">
           {actions}
