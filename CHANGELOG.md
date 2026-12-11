@@ -1,5 +1,19 @@
 # Changelog
 
+<!-- sr:release 0.278.0 -->
+## 0.278.0 (2026-12-11)
+
+### Features
+
+- **setup**: add a model provider for every model key set (#830) ([d076e59](https://github.com/urmzd/humagen/commit/d076e59d74c8031d2e3697c4f06bb6c38709b34f))
+
+### Bug Fixes
+
+- **guard**: apply the last redaction and verify it before refusing (#826) ([18bd751](https://github.com/urmzd/humagen/commit/18bd751cceb547ca9291a9c3d43fbaa9c277bf5a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.277.2...v0.278.0)
+
+
 <!-- sr:release 0.277.1 -->
 ## 0.277.1 (2026-12-11)
 
