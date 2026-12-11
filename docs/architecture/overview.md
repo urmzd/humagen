@@ -758,16 +758,17 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   secrets, with the detector memory notes pass, which refuses the proposal,
   and for the project's words (name, title, customer, channels but
   `general` and template channels, members, linked repositories), which
-  wait for a reviewer to allow each. A proposal (`library.proposals`) keeps
+  wait for a reviewer to allow each. A proposal in the skill library keeps
   the evidence (test, uses, ratings of the last 50 runs, sessions) and the
   findings; a project holds 3 open, a workspace 50, a skill one, and a
   decided one is kept 90 days. `GET /api/library/proposals` and
   `GET /api/library/proposals/{id}` (`projects:read`) show reviewers every
   proposal and anyone else their own. Approve
   (`POST /api/library/proposals/{id}/approve`, `projects:write`, `allow`
-  audited as `skill.proposal.allow`) checks again and writes a workspace
-  draft through promotion's path, `from` naming the project revision and
-  the proposal; it never publishes. Decline keeps a reason of at most 300
+  audited as `skill.proposal.allow`) checks again, starts the approval and
+  promotion audits, then commits the decision and workspace draft in one
+  conditional write. The draft records its project revision and proposal in
+  `from`. Decline keeps a reason of at most 300
   characters and tells the proposer in their inbox; publishing the approved
   draft tells them too. An open proposal is the Low suggestion
   `skill.proposed` for the root's owners who may write the workspace

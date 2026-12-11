@@ -26,16 +26,12 @@ import (
 // ProposalKeep, and a workspace keeps at most MaxProposals in all: the
 // oldest decided one makes room for a new one.
 
-// proposalsNamespace is where proposals are kept. The tenant is the shard
-// key; within it:
-//
-//	p:<id>   a proposal
-//	#index   every proposal's id, project, source skill and state
-const proposalsNamespace = "library.proposals"
+// Proposals and their workspace drafts share a state namespace so approval
+// can write both with a single compare-and-set.
+const proposalPrefix = "#proposal:"
+const proposalIndexKey = "#proposal-index"
 
-const proposalIndexKey = "#index"
-
-func proposalKey(id string) string { return "p:" + id }
+func proposalKey(id string) string { return proposalPrefix + id }
 
 // Bounds on proposals.
 const (
@@ -143,7 +139,22 @@ type indexEntry struct {
 	DecidedAt time.Time `json:"decided_at,omitzero"`
 }
 
-func (s *Store) proposals() kv { return kv{st: s.kv.st, namespace: proposalsNamespace} }
+// Migrate proposal records created before approval shared the draft transaction.
+func (s *Store) migrateProposals() error {
+	old := kv{st: s.kv.st, namespace: "library.proposals"}
+	return old.convertOnce(func(records []state.Record) error {
+		var list []state.Op
+		for _, r := range records {
+			switch {
+			case r.Key == "#index":
+				list = append(list, state.Create(r.Tenant, proposalIndexKey, r.Value))
+			case strings.HasPrefix(r.Key, "p:"):
+				list = append(list, state.Create(r.Tenant, proposalKey(strings.TrimPrefix(r.Key, "p:")), r.Value))
+			}
+		}
+		return s.kv.createAll(list)
+	})
+}
 
 // Propose keeps a new open proposal, with a new id, and answers it. It is
 // refused with ErrLimit past a cap, and with ErrConflict while the same
@@ -160,7 +171,7 @@ func (s *Store) Propose(tenant string, p Proposal) (Proposal, error) {
 	if tenant == "" || !p.valid() {
 		return Proposal{}, ErrInvalid
 	}
-	store := s.proposals()
+	store := s.kv
 	err := state.Retry(func() error {
 		var index []indexEntry
 		ver, err := store.lookupMaybe(tenant, proposalIndexKey, &index)
@@ -233,7 +244,7 @@ func (s *Store) Proposal(tenant, id string) (Proposal, error) {
 		return Proposal{}, ErrNotFound
 	}
 	var p Proposal
-	if _, err := s.proposals().lookup(tenant, proposalKey(id), &p); errors.Is(err, state.ErrNotFound) {
+	if _, err := s.kv.lookup(tenant, proposalKey(id), &p); errors.Is(err, state.ErrNotFound) {
 		return Proposal{}, ErrNotFound
 	} else if err != nil {
 		return Proposal{}, err
@@ -248,7 +259,7 @@ func (s *Store) Proposal(tenant, id string) (Proposal, error) {
 // ones first, the oldest first, then the decided ones, the newest first.
 // One kept past ProposalKeep is left out; the next proposal deletes it.
 func (s *Store) Proposals(tenant string, now time.Time) ([]Proposal, error) {
-	items, err := state.NewTable[json.RawMessage](s.kv.st, proposalsNamespace).All(tenant, "p:", MaxProposals)
+	items, err := s.raw.All(tenant, proposalPrefix, MaxProposals)
 	if err != nil {
 		return nil, err
 	}
@@ -281,46 +292,50 @@ func (s *Store) Proposals(tenant string, now time.Time) ([]Proposal, error) {
 // decide changes an open proposal by compare-and-set, with its index entry.
 // One decided already is ErrConflict.
 func (s *Store) decide(tenant, id string, fn func(p *Proposal)) (Proposal, error) {
-	store := s.proposals()
 	var out Proposal
 	err := state.Retry(func() error {
-		var p Proposal
-		pv, err := store.lookup(tenant, proposalKey(id), &p)
-		if errors.Is(err, state.ErrNotFound) {
-			return ErrNotFound
-		} else if err != nil {
-			return err
-		}
-		if p.State != ProposalOpen {
-			return fmt.Errorf("%w: the proposal is %s already", ErrConflict, p.State)
-		}
-		var index []indexEntry
-		iv, err := store.lookupMaybe(tenant, proposalIndexKey, &index)
+		o := &ops{}
+		decided, err := s.decisionOps(o, tenant, id, fn)
 		if err != nil {
 			return err
 		}
-		fn(&p)
-		if !p.valid() {
-			return ErrInvalid
-		}
-		for i := range index {
-			if index[i].ID == id {
-				index[i].State, index[i].DecidedAt = p.State, p.DecidedAt
-			}
-		}
-		o := &ops{}
-		o.put(tenant, proposalKey(id), p, pv)
-		o.put(tenant, proposalIndexKey, index, iv)
-		if err := o.commit(store); err != nil {
+		if err := o.commit(s.kv); err != nil {
 			return err
 		}
-		out = p
+		out = decided
 		return nil
 	})
+	return out, err
+}
+
+func (s *Store) decisionOps(o *ops, tenant, id string, fn func(p *Proposal)) (Proposal, error) {
+	var p Proposal
+	pv, err := s.kv.lookup(tenant, proposalKey(id), &p)
+	if errors.Is(err, state.ErrNotFound) {
+		return Proposal{}, ErrNotFound
+	} else if err != nil {
+		return Proposal{}, err
+	}
+	if p.State != ProposalOpen {
+		return Proposal{}, fmt.Errorf("%w: the proposal is %s already", ErrConflict, p.State)
+	}
+	var index []indexEntry
+	iv, err := s.kv.lookupMaybe(tenant, proposalIndexKey, &index)
 	if err != nil {
 		return Proposal{}, err
 	}
-	return cloneProposal(out), nil
+	fn(&p)
+	if !p.valid() {
+		return Proposal{}, ErrInvalid
+	}
+	for i := range index {
+		if index[i].ID == id {
+			index[i].State, index[i].DecidedAt = p.State, p.DecidedAt
+		}
+	}
+	o.put(tenant, proposalKey(id), p, pv)
+	o.put(tenant, proposalIndexKey, index, iv)
+	return cloneProposal(p), nil
 }
 
 // Approve records that a reviewer approved an open proposal, the words they
@@ -344,4 +359,31 @@ func (s *Store) Decline(tenant, id, by, reason string, at time.Time) (Proposal, 
 	return s.decide(tenant, id, func(p *Proposal) {
 		p.State, p.DecidedBy, p.DecidedAt, p.Reason = ProposalDeclined, by, at, reason
 	})
+}
+
+// ApproveDraft creates the workspace revision and decides its proposal in
+// the same write. A concurrent decline or failed write leaves no new draft.
+func (s *Store) ApproveDraft(tenant, by string, src Revision, proposal string, allowed []string, expected int, at time.Time) (Proposal, error) {
+	if len(allowed) > MaxAllowed || src.PublishedAt.IsZero() {
+		return Proposal{}, ErrInvalid
+	}
+	from := Provenance{Scope: src.Scope, Name: src.Name, Version: src.Version, Proposal: proposal}
+	d := src.Definition
+	d.Tools = src.ToolLimit()
+	var out Proposal
+	_, err := s.draft(tenant, by, Scope{Kind: "workspace"}, d, expected, &from, at, "", "", nil, func(o *ops, r Revision) error {
+		var err error
+		out, err = s.decisionOps(o, tenant, proposal, func(p *Proposal) {
+			p.State, p.DecidedBy, p.DecidedAt = ProposalApproved, by, at
+			p.Allowed, p.Draft = slices.Clone(allowed), &SkillRef{ID: r.ID, Version: r.Version}
+		})
+		if err == nil && (out.Source.Scope != src.Scope || out.Source.Name != src.Name || out.Source.Version != src.Version) {
+			return ErrInvalid
+		}
+		return err
+	})
+	if err != nil {
+		return Proposal{}, err
+	}
+	return out, nil
 }

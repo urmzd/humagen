@@ -154,6 +154,51 @@ func proposalOf(r Revision) Proposal {
 	return Proposal{Source: Provenance{Scope: r.Scope, Name: r.Name, Version: r.Version}, By: "ada", At: useAt, Evidence: Evidence{Tested: true}}
 }
 
+func TestCompetingProposalDecisionsKeepExactlyTheApprovedDraft(t *testing.T) {
+	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
+		s, err := Open(open(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := published(t, s, "acme", Scope{Kind: "project", Project: "field"}, "launch-plan")
+		pr, err := s.Propose("acme", proposalOf(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		done := make(chan error, 2)
+		go func() {
+			<-start
+			_, err := s.ApproveDraft("acme", "root", src, pr.ID, nil, 0, useAt)
+			done <- err
+		}()
+		go func() {
+			<-start
+			_, err := s.Decline("acme", pr.ID, "root", "Use the project skill", useAt)
+			done <- err
+		}()
+		close(start)
+		a, b := <-done, <-done
+		if (a == nil) == (b == nil) || !errors.Is(errors.Join(a, b), ErrConflict) {
+			t.Fatalf("concurrent decision results: %v, %v", a, b)
+		}
+		pr, err = s.Proposal("acme", pr.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		history, err := s.History("acme", Scope{Kind: "workspace"}, src.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pr.State == ProposalDeclined && len(history) == 0 {
+			return
+		}
+		if pr.State != ProposalApproved || len(history) != 1 || pr.Draft == nil || history[0].ID != pr.Draft.ID || history[0].Version != pr.Draft.Version {
+			t.Fatalf("decision = %s, draft = %+v, workspace revisions = %d", pr.State, pr.Draft, len(history))
+		}
+	})
+}
+
 func TestADeclinedProposalTakesNoRevision(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		s, err := Open(open(t))

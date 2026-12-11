@@ -503,16 +503,43 @@ func (p *Platform) ApproveProposal(ctx context.Context, who auth.Principal, id s
 			p.LogAuditCompletionFailure(completion)
 		}
 	}
-	draft, err := p.approvedDraft(who, pr, src)
+	if p.LibraryScope(who, src.Scope, false) != nil {
+		return SkillProposalView{}, library.ErrNotFound
+	}
+	history, err := p.SkillLibrary.History(who.Tenant, workspaceLibrary, src.Name)
 	if err != nil {
 		return SkillProposalView{}, err
 	}
-	change := audit.Change{Action: "skill.proposal.approve", Resource: "skill_proposal", ID: pr.ID, Scope: "workspace", Project: pr.Source.Scope.Project, Rule: string(auth.ProjectsWrite), After: map[string]string{"skill": src.Name, "draft_version": strconv.Itoa(draft.Version)}}
+	// Recover a draft left by an interrupted approval on an older server.
+	// Its promotion was already audited and must not create a second revision.
+	draftVersion := len(history) + 1
+	for _, previous := range history {
+		if previous.From != nil && previous.From.Proposal == pr.ID && previous.From.Scope == src.Scope && previous.From.Name == src.Name && previous.From.Version == src.Version {
+			draftVersion = previous.Version
+			break
+		}
+	}
+	change := audit.Change{Action: "skill.proposal.approve", Resource: "skill_proposal", ID: pr.ID, Scope: "workspace", Project: pr.Source.Scope.Project, Rule: string(auth.ProjectsWrite), After: map[string]string{"skill": src.Name, "draft_version": strconv.Itoa(draftVersion)}}
 	attempt, err := p.BeginAudit(who, change)
 	if err != nil {
 		return SkillProposalView{}, err
 	}
-	saved, err := p.SkillLibrary.Approve(who.Tenant, pr.ID, who.Subject, found, library.SkillRef{ID: draft.ID, Version: draft.Version}, p.now())
+	var saved library.Proposal
+	if draftVersion <= len(history) {
+		draft := history[draftVersion-1]
+		saved, err = p.SkillLibrary.Approve(who.Tenant, pr.ID, who.Subject, found, library.SkillRef{ID: draft.ID, Version: draft.Version}, p.now())
+	} else {
+		promotion := skillChange("promote", workspaceLibrary, library.ID(workspaceLibrary, src.Name), draftVersion)
+		promotion.Rule = string(auth.ProjectsWrite)
+		promoteAudit, beginErr := p.BeginAudit(who, promotion)
+		err = beginErr
+		if err == nil {
+			saved, err = p.SkillLibrary.ApproveDraft(who.Tenant, who.Subject, src, pr.ID, found, len(history), p.now())
+			if completion := promoteAudit.Finish(err); completion != nil {
+				p.LogAuditCompletionFailure(completion)
+			}
+		}
+	}
 	if completion := attempt.Finish(err); completion != nil {
 		p.LogAuditCompletionFailure(completion)
 	}
@@ -521,23 +548,6 @@ func (p *Platform) ApproveProposal(ctx context.Context, who auth.Principal, id s
 	}
 	p.maintainSoon(who.Tenant, skillProposals{p}, pr.ID)
 	return p.proposalView(who, saved, false), nil
-}
-
-// approvedDraft writes the workspace draft of an approved proposal through
-// the path promotion takes (draftSkill), which copies the exact published
-// revision and none of its run. A name the workspace has gets its next
-// revision. A draft an earlier approval of the same proposal wrote, which
-// did not get to record it, is the one answered.
-func (p *Platform) approvedDraft(who auth.Principal, pr library.Proposal, src library.Revision) (library.Revision, error) {
-	history, err := p.SkillLibrary.History(who.Tenant, workspaceLibrary, src.Name)
-	if err != nil {
-		return library.Revision{}, err
-	}
-	if n := len(history); n > 0 && history[n-1].From != nil && history[n-1].From.Proposal == pr.ID {
-		return history[n-1], nil
-	}
-	from := library.Provenance{Scope: src.Scope, Name: src.Name, Version: src.Version, Proposal: pr.ID}
-	return p.DraftSkill(who, workspaceLibrary, src.Definition, len(history), &from)
 }
 
 // DeclineProposal declines an open proposal as a reviewer, with a reason of
