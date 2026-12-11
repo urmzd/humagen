@@ -181,6 +181,8 @@ export type { AgentReadiness, RoleGrant, WaitingPerson };
 export interface ModelRef {
   provider: string;
   model: string;
+  /** The reasoning effort this model answers at; none runs it at its default. */
+  effort?: string;
 }
 
 /** A workspace's named, ordered list of models and when a call moves down it. */
@@ -1375,6 +1377,12 @@ export const api = {
     call<void>("DELETE", `/api/model-providers/${encodeURIComponent(name)}`),
   checkModelProvider: (name: string) =>
     call<ModelProviderCheck>("POST", `/api/model-providers/${encodeURIComponent(name)}/check`),
+  /** The reasoning efforts one model takes, as the catalog lists them: none means it has no setting. */
+  modelEfforts: (provider: string, model: string) =>
+    call<{ provider: string; model: string; efforts: string[] }>(
+      "GET",
+      `/api/model-providers/${encodeURIComponent(provider)}/efforts?model=${encodeURIComponent(model)}`,
+    ),
   /**
    * Every agent, the platform's own by name, and the project each is homed in,
    * which says who sees it. `enabled_in` is always empty now.

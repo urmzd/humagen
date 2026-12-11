@@ -119,6 +119,74 @@ function modelOptions(models: ModelRef[], configured: ConfiguredProvider[]): Opt
  * or a cancelled run never moves on: no other model could fix it. Rows reorder
  * by dragging their handle, or with the arrow keys while the handle has focus.
  */
+/** What each model takes of reasoning effort, read once per page load. */
+const effortsRead = new Map<string, Promise<string[]>>();
+
+/** The efforts one model takes: undefined while read, empty when it takes none or cannot be read. */
+function useModelEfforts(provider: string, model: string): string[] | undefined {
+  const k = key(provider, model);
+  const [efforts, setEfforts] = useState<{ k: string; list: string[] }>();
+  useEffect(() => {
+    if (!provider || !model.trim()) return setEfforts({ k, list: [] });
+    let live = true;
+    let read = effortsRead.get(k);
+    if (!read) {
+      read = api.modelEfforts(provider, model).then(
+        (r) => r.efforts,
+        () => [],
+      );
+      effortsRead.set(k, read);
+    }
+    read.then((list) => live && setEfforts({ k, list }));
+    return () => {
+      live = false;
+    };
+  }, [k, provider, model]);
+  return efforts?.k === k ? efforts.list : undefined;
+}
+
+/**
+ * One model's reasoning effort, beside it in the chain: only what that model
+ * takes, its default first. A model that takes none says so, in the same width,
+ * so the chain's columns line up.
+ */
+function EffortPick({
+  model,
+  label,
+  disabled,
+  onChange,
+}: {
+  model: ModelRef;
+  label: string;
+  disabled: boolean;
+  onChange: (effort: string | undefined) => void;
+}) {
+  const efforts = useModelEfforts(model.provider, model.model);
+  if (!efforts || efforts.length === 0)
+    return (
+      <span className="w-36 shrink-0 px-2 text-aui-xs text-aui-muted">
+        {efforts ? "No effort setting" : ""}
+      </span>
+    );
+  const options = [...new Set([...efforts, ...(model.effort ? [model.effort] : [])])];
+  return (
+    <select
+      aria-label={label}
+      className={`${field} !w-36 shrink-0`}
+      value={model.effort ?? ""}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value || undefined)}
+    >
+      <option value="">Default effort</option>
+      {options.map((e) => (
+        <option key={e} value={e}>
+          {e.charAt(0).toUpperCase() + e.slice(1)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function ModelChain({
   models,
   fallbackOn,
@@ -288,7 +356,8 @@ export function ModelChain({
                 className="min-w-48 flex-1"
                 onChange={(v) => {
                   const [provider = m.provider, model = ""] = v.split("::");
-                  edit(i, { provider, model: model === OTHER ? "" : model });
+                  // Another model starts at its own default effort.
+                  edit(i, { provider, model: model === OTHER ? "" : model, effort: undefined });
                 }}
               />
               {custom && (
@@ -301,6 +370,12 @@ export function ModelChain({
                   onChange={(e) => edit(i, { model: e.target.value })}
                 />
               )}
+              <EffortPick
+                model={m}
+                label={`Effort, ${role.toLowerCase()}`}
+                disabled={!editable}
+                onChange={(effort) => edit(i, { effort })}
+              />
               {editable && models.length > 1 && (
                 <button
                   type="button"

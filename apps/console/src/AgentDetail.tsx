@@ -170,7 +170,10 @@ function ModelTab({
   const followed = onPolicy ? policies.find((p) => p.name === spec.model) : undefined;
   const chain: ModelRef[] = onPolicy
     ? (followed?.models ?? [{ provider: "anthropic", model: defaultModel.anthropic ?? "" }])
-    : [{ provider: spec.provider, model: spec.model }, ...(spec.fallbacks ?? [])];
+    : [
+        { provider: spec.provider, model: spec.model, effort: spec.effort },
+        ...(spec.fallbacks ?? []),
+      ];
   const fallbackOn = onPolicy ? (followed?.fallback_on ?? []) : (spec.fallback_on ?? []);
   const writeChain = (models: ModelRef[], when: string[]) => {
     const [primary, ...rest] = models;
@@ -178,6 +181,8 @@ function ModelTab({
     onChange({
       provider: primary.provider,
       model: primary.model,
+      // The primary's effort is the agent's; each fallback keeps its own.
+      effort: primary.effort || undefined,
       fallbacks: rest.length > 0 ? rest : undefined,
       fallback_on: rest.length > 0 && when.length > 0 ? when : undefined,
     });
@@ -185,7 +190,10 @@ function ModelTab({
 
   return (
     <div className="flex flex-col gap-8">
-      <Section title="Models" hint="Tried in order: when one cannot answer, the next one does.">
+      <Section
+        title="Models"
+        hint="Each model with its own effort, tried in order: when one cannot answer, the next one does."
+      >
         {onPolicy && (
           <p className="text-aui-xs text-aui-muted">
             {followed
@@ -200,38 +208,10 @@ function ModelTab({
           onChange={writeChain}
         />
       </Section>
-      <Section title="Reasoning">
-        <div className={boxedRows}>
-          <div className={boxedRow}>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-aui-sm text-aui-fg">Effort</span>
-              <span className="text-aui-xs text-aui-muted">
-                How hard the primary model thinks. Fallbacks answer at their default.
-              </span>
-            </span>
-            <select
-              className={`${field} sm:w-56`}
-              aria-label="Reasoning effort"
-              value={spec.effort ?? ""}
-              disabled={!editable}
-              onChange={(e) => onChange({ effort: e.target.value || undefined })}
-            >
-              <option value="">Model's default</option>
-              {[...new Set([...EFFORTS, ...(spec.effort ? [spec.effort] : [])])].map((e) => (
-                <option key={e} value={e}>
-                  {e.charAt(0).toUpperCase() + e.slice(1)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </Section>
     </div>
   );
 }
 
-/** The reasoning efforts an agent's editor offers; a saved one outside them stays listed. */
-const EFFORTS = ["low", "medium", "high"];
 
 /** What is wrong with an agent's models, before the server says so. */
 export function policyProblem(spec: AgentSpec, policies: ModelPolicy[] = []): string | null {
