@@ -1898,6 +1898,7 @@ function Console({
                       onWorkspace={setWorkspace}
                       projects={projectNames}
                       limitDraft={route.draft}
+                      setupStep={route.step}
                       onAgentsChanged={loadAgents}
                     />
                   )}
@@ -1910,7 +1911,6 @@ function Console({
                 </SettingsFrame>
               ) : (
                 pages
-                      setupStep={route.step}
               );
             })()}
           </PageChrome.Provider>

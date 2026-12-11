@@ -113,8 +113,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "connections",
   "deletions",
 ];
-
-export type ConversationPanel =
 /** The steps of Set up, the first-run flow, in their order. A step shows only where it applies. */
 export type SetupStep =
   | "provider"
@@ -131,6 +129,8 @@ export const SETUP_STEPS: SetupStep[] = [
   "integrations",
   "people",
 ];
+
+export type ConversationPanel =
   | "overview"
   | "activity"
   /** One response's activity: every run behind it, flat and in time order. Needs `run`. */
@@ -795,6 +795,7 @@ export function href(r: Route): string {
       if (r.index) return "/settings";
       if (r.section === "connections") return "/settings/plugins";
       if (r.section === "limits" && r.draft) return `/settings/limits?draft=${r.draft}`;
+      if (r.section === "setup" && r.step) return `/settings/setup/${r.step}`;
       return `/settings/${r.section}`;
     }
   }
@@ -835,7 +836,6 @@ function legacy(q: URLSearchParams): Route | null {
       return { page: "knowledge" };
     case "storage":
       return { page: "files", tab: "deliverables", artifact: queryText(q, "artifact", 160) };
-      if (r.section === "setup" && r.step) return `/settings/setup/${r.step}`;
     case "evals":
       return { page: "agents" };
     case "analytics":
@@ -1289,6 +1289,7 @@ function read(pathname: string, search: string): Route {
           section: "limits",
           draft: oneOf(q.get("draft"), ["spend"] as const),
         };
+      if (a === "setup") return { page: "settings", section: "setup", step: oneOf(b, SETUP_STEPS) };
       // Plugins is a section of your settings, with a path of its own. It was Connections.
       if (a === "plugins" || a === "connections") return { page: "connections", provider: b };
       // Apps are the workspace's installs, under Workspace settings.
@@ -1339,7 +1340,6 @@ export function screenOf(r: Route): string {
       return `channel:${r.project}/${r.channel}`;
     case "agent":
     case "agent-setup":
-      if (a === "setup") return { page: "settings", section: "setup", step: oneOf(b, SETUP_STEPS) };
       return `${r.page}:${r.name ?? ""}`;
     case "agent-create":
       return "agent-create";

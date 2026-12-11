@@ -494,6 +494,12 @@ test("Set up, Limits with a spend limit filled in, and People waiting have addre
   assert.equal(href(setup), "/settings/setup");
   assert.deepEqual(at("/settings/setup"), setup);
   assert.equal(documentTitle(setup), "Set up - Humagen");
+  // Each step of Set up has an address; an unknown one opens Set up on its first open step.
+  const step = { page: "settings", section: "setup", step: "integrations" } as const;
+  assert.equal(href(step), "/settings/setup/integrations");
+  assert.deepEqual(at("/settings/setup/integrations"), step);
+  assert.equal(screenOf(step), screenOf(setup), "a step changes in place");
+  assert.deepEqual(at("/settings/setup/nothing"), setup);
   const draft = { page: "settings", section: "limits", draft: "spend" } as const;
   assert.equal(href(draft), "/settings/limits?draft=spend");
   assert.deepEqual(at(href(draft)), draft);
@@ -512,12 +518,6 @@ test("the mailbox is Alerts > Updates, and every old inbox address opens it", ()
   assert.equal(href(updates), "/alerts/updates");
   for (const route of [
     updates,
-  // Each step of Set up has an address; an unknown one opens Set up on its first open step.
-  const step = { page: "settings", section: "setup", step: "integrations" } as const;
-  assert.equal(href(step), "/settings/setup/integrations");
-  assert.deepEqual(at("/settings/setup/integrations"), step);
-  assert.equal(screenOf(step), screenOf(setup), "a step changes in place");
-  assert.deepEqual(at("/settings/setup/nothing"), setup);
     { page: "alerts", tab: "updates", message: "m 1", kind: "result", view: "hidden" },
   ] as Route[])
     assert.deepEqual(at(href(route)), route, href(route));

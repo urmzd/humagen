@@ -4741,6 +4741,7 @@ export const defaultCopy = {
     change: "Change",
     provider: {
       title: "Model provider",
+      hint: "Agents answer with its models.",
       answers: (name: string) => `${name} answers`,
       unreadable: "Its key cannot be read. Set it up again.",
       choose: "Choose a provider",
@@ -4759,6 +4760,7 @@ export const defaultCopy = {
     },
     core: {
       title: "Writer and analyst",
+      hint: "Two agents anyone here can ask, from Humagen's Core package.",
       installed: "Installed",
       install: "Install Core",
       installing: "Installing…",
@@ -4768,6 +4770,7 @@ export const defaultCopy = {
     },
     spend: {
       title: "Spend limit",
+      hint: "Runs ask for approval once the workspace reaches it.",
       notSet: "Not set",
       set: (amount: string, period: string) => `${amount} a ${period}`,
       amount: (period: string) => `US dollars a ${period}`,
@@ -4777,6 +4780,7 @@ export const defaultCopy = {
     },
     notifications: {
       title: "Notifications",
+      hint: "How alerts and questions reach you.",
       off: "Off",
       /** The priorities that reach the person, and how: "Urgent: Immediately, Normal: Digest". */
       on: (parts: string[]) => parts.join(", "),
@@ -4869,7 +4873,6 @@ export const defaultCopy = {
     /** One line saying how it is set up, never its key. */
     summary: (model: string, voice: string, key: string) => `${model} · voice ${voice} · ${key}`,
     keyKept: "key kept",
-      hint: "Agents answer with its models.",
     noKey: "no key",
     formTitle: (kind: string) => `Set up ${kind}`,
     changeTitle: (kind: string) => `Change ${kind}`,
@@ -4878,7 +4881,6 @@ export const defaultCopy = {
     pasteIt: "Paste it",
     envVar: "Environment variable",
     value: "Value",
-      hint: "Two agents anyone here can ask, from Humagen's Core package.",
     keepsKey: "Leave empty to keep the key it has.",
     keptHint: "Kept in the secret store, never shown again.",
     reference: "Reference",
@@ -4890,14 +4892,12 @@ export const defaultCopy = {
     hearPrice: "Dollars an hour of audio heard",
     minSeconds: "Least seconds billed a recording",
     speakPrice: "Dollars a million characters spoken",
-      hint: "Runs ask for approval once the workspace reaches it.",
     priceHint:
       "The provider's published price unless you change it. Every call is counted in Usage.",
     badPrice: "A price is dollars, such as 0.04, up to 1000.",
     cancel: "Cancel",
     save: "Save",
     saving: "Saving",
-      hint: "How alerts and questions reach you.",
     readOnly: "Only someone who manages the workspace's connections can change voice.",
     loadFailed: "Voice settings could not be read.",
     saveFailed: "Voice could not be saved.",
