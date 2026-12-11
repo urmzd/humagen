@@ -322,6 +322,42 @@ func TestStatusTellsAHumagenServerFromAnotherService(t *testing.T) {
 	}
 }
 
+func TestStatusReadsHostWorkdirCapability(t *testing.T) {
+	for _, tc := range []struct {
+		name, server, workdirs string
+		want                   bool
+	}{
+		{name: "enabled", server: "1", workdirs: "1", want: true},
+		{name: "disabled or older server", server: "1"},
+		{name: "unrecognized value", server: "1", workdirs: "true"},
+		{name: "legacy readiness response", workdirs: "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if tc.server != "" {
+					w.Header().Set("Humagen-Server", tc.server)
+				}
+				if tc.workdirs != "" {
+					w.Header().Set("Humagen-Host-Workdirs", tc.workdirs)
+				}
+				fmt.Fprint(w, `{"status":"ready","checks":[]}`)
+			}))
+			defer srv.Close()
+			c, err := New(srv.URL, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			status, err := c.Status(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status.HostWorkdirs != tc.want {
+				t.Fatalf("HostWorkdirs = %v, want %v", status.HostWorkdirs, tc.want)
+			}
+		})
+	}
+}
+
 func TestSignInAndServerErrorsAreNamed(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

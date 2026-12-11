@@ -47,6 +47,12 @@ const maxWorkdirAncestors = 32
 // workdirEnv names the workdir in a shell command's environment.
 const workdirEnv = "HUMAGEN_WORKDIR"
 
+// HostWorkdirsEnabled reports whether the server accepts host workdirs and
+// its sandbox can reach them.
+func (p *Platform) HostWorkdirsEnabled() bool {
+	return p.cfg.HostWorkdirs && p.cfg.SandboxOnHost
+}
+
 // checkWorkdir resolves a session's requested workdir, or refuses one this
 // server may not run agents in.
 func (p *Platform) checkWorkdir(raw string) (string, error) {

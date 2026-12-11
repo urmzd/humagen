@@ -1730,6 +1730,9 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	if s.StateBackend != "" {
 		w.Header().Set("Humagen-Storage", s.StateBackend)
 	}
+	if s.P != nil && s.P.HostWorkdirsEnabled() {
+		w.Header().Set("Humagen-Host-Workdirs", "1")
+	}
 	if s.Ready == nil {
 		ok(w, http.StatusOK, ready.Report{Status: ready.Ready, Checks: []ready.Result{}})
 		return

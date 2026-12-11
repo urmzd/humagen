@@ -114,10 +114,12 @@ func (c *Client) Console(settings bool) string {
 	return c.base.String() + path
 }
 
-// Status reports the server identity and configured storage engine when available.
+// Status reports readiness and server capabilities.
 type Status struct {
 	Status  string `json:"status"`
 	Storage string `json:"storage,omitempty"`
+	// HostWorkdirs is true when the server advertises access to directories on its host.
+	HostWorkdirs bool `json:"host_workdirs,omitempty"`
 }
 
 // Status probes readiness without sending credentials. A Humagen server
@@ -163,7 +165,11 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 	if (resp.StatusCode == 200) != (report.Status == readyStatus) {
 		return Status{}, fmt.Errorf("inconsistent Humagen readiness status")
 	}
-	return Status{Status: report.Status, Storage: resp.Header.Get("Humagen-Storage")}, nil
+	return Status{
+		Status:       report.Status,
+		Storage:      resp.Header.Get("Humagen-Storage"),
+		HostWorkdirs: humagen && resp.Header.Get("Humagen-Host-Workdirs") == "1",
+	}, nil
 }
 
 // notHumagen names what answered: the port of a local server, else the host.

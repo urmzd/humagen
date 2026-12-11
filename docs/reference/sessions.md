@@ -28,7 +28,8 @@ through a fix pull request, never a push from the instance.
 
 A person who runs the server on their own machine can start a session in a
 directory of it, as a coding agent in a terminal works in its current
-directory. The humagen CLI sends the directory it runs in.
+directory. The humagen CLI sends its directory when the local server
+advertises support.
 
 ```http
 POST /api/sessions
@@ -46,6 +47,8 @@ such as `127.0.0.1:8080`, and `server.host_workdirs` (or `-host-workdirs`)
 allows it ([spec](spec.md#local-workdirs)). Left out, that is true on a
 loopback address and false on any other. The server also needs a sandbox that
 runs tools on its own host: `-sandbox=local` or `-sandbox=unisolated`.
+When both conditions hold, `GET /readyz` returns `Humagen-Host-Workdirs: 1`.
+A client can omit `workdir` if that header is absent.
 
 **What is refused.** Each refusal is `400` with these words:
 
