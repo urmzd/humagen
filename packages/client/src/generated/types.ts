@@ -5737,6 +5737,8 @@ settings (`/api/clients/{id}/repositories`) override it there.
   login?: string;
   action_repositories?: string[];
   fix_pull_requests?: boolean;
+  /** Lets a pull request's session push a tested fix to that pull request's own branch, for the person whose comment started the turn when they can write to the repository. The `github_push_pr_branch` action must be allowed too. Off by default. */
+  push_pull_requests?: boolean;
 }
 
 /** A client as a caller writes it. The tenant, who manages it and its version are the server's to say. */

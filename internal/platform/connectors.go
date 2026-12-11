@@ -113,6 +113,9 @@ type seat struct {
 	// session's checkout (repo_checkout.go). Nil for a client that is no
 	// GitHub App.
 	repos repoReader
+	// pusher reads a pull request's head and pushes a fix to it
+	// (github_push_tool.go). Nil for a client that is no GitHub App.
+	pusher github.PullPushAPI
 	// guidance is the same GitHub client as the connector, for opted-in repository reads.
 	guidance repoguidance.GitHubAPI
 	// guard holds the client's writes to its surface to the egress policy
