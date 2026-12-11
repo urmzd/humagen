@@ -56,7 +56,7 @@ func judgedOn(t *testing.T, backends platform.Backends, shape func(*wire.AgentSp
 		tools: map[string][]string{"lead": {legacy.CallAgentTool}},
 		shape: map[string]func(*wire.AgentSpec){"lead": shape},
 	}
-	cfg := platform.Config{Backends: backends, Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}, OfflineHooks: true}
+	cfg := platform.Config{Backends: backends, Bus: backends.Bus, Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}, OfflineHooks: true}
 	if script != nil {
 		c.says[platform.BuiltinApprover] = script
 		cfg.TestBuiltinProvider, cfg.TestBuiltinModel = "offline", "offline"

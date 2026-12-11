@@ -352,7 +352,8 @@ func TestTheApprovalGroupResumesAHeldCallAfterAPostgresRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = release() })
-		b.Bus = delayedApprovalBus{b.Bus.(*bus.Postgres)}
+		broker := b.Bus.(*bus.Postgres)
+		b.Bus = delayedApprovalBus{broker}
 		p, _, first := judgedOn(t, b, selfApproving, [][]saigetypes.Delta{say(allowed)})
 		dispatch(t, p, platform.EventCallHeld, platform.DispatchBus)
 		if _, err := p.SetApprovalMode(admin, first.Thread, threads.ApprovalAuto); err != nil {
@@ -362,6 +363,11 @@ func TestTheApprovalGroupResumesAHeldCallAfterAPostgresRestart(t *testing.T) {
 		heldID = held.ID
 		await(t, p, heldID, runs.Parked)
 		parkedEvent(t, p, held)
+		sub := bus.Subscription{Tenant: tenant, Channels: []string{"humagen://"}, Types: []string{event.TypeParked}, Run: heldID}
+		lag, err := broker.Lag(t.Context(), "event:call-held", sub)
+		if err != nil || lag.Pending != 1 {
+			t.Fatalf("durable parked events waiting for approval = %d, want 1 (err %v)", lag.Pending, err)
+		}
 		if got := approvalRuns(p); len(got) != 0 {
 			t.Fatalf("approval ran before restart: %v", got)
 		}
@@ -375,7 +381,7 @@ func TestTheApprovalGroupResumesAHeldCallAfterAPostgresRestart(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = release() })
 	cfg := platform.Config{
-		Backends: b, OfflineHooks: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
+		Backends: b, Bus: b.Bus, OfflineHooks: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
 		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (saigetypes.Provider, error) {
 			answer := "Done."
 			if spec.Name == platform.BuiltinApprover {
