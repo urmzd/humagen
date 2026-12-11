@@ -2867,7 +2867,7 @@ turned off until those assignments are moved.
   }
 
   /** A native tool runs inside the provider's own model call. `available`
-is what saige's model catalog lists for the model where the provider's
+is what the Humagen SDK's model catalog lists for the model where the provider's
 adapter can send it, and may name tools Humagen does not run yet.
 `allowed` is what the provider allows. `runs` is what a turn on this
 model alone uses for an agent granted the tool of the same name; a

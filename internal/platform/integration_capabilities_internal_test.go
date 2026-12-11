@@ -12,7 +12,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
 	"github.com/urmzd/humagen-sdk/orchestration/connector"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
@@ -134,7 +134,7 @@ func TestNativeGitHubAndSlackEffectsRespectExternalMessagesPolicy(t *testing.T) 
 	req := runtime.Request{Tenant: "t", Definition: native.Revision{Spec: native.Spec{Name: "a"}}}
 	policy(operations.Never, operations.Allow)
 	for _, name := range []string{"github_comment", "github_request_review", "github_add_labels", "github_apply_changes", "slack_add_reaction", "slack_post_message"} {
-		tool := p.operationTool(req, &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: name}, Fn: func(context.Context, map[string]any) (string, error) {
+		tool := p.operationTool(req, &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: name}, Fn: func(context.Context, map[string]any) (string, error) {
 			t.Fatal("forbidden native effect executed")
 			return "", nil
 		}}, p.toolDeclaration(name))
@@ -143,8 +143,8 @@ func TestNativeGitHubAndSlackEffectsRespectExternalMessagesPolicy(t *testing.T) 
 		}
 	}
 	policy(operations.Allow, operations.Ask)
-	tool := p.operationTool(req, &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: "github_apply_changes"}}, p.toolDeclaration("github_apply_changes"))
-	if _, needed := tool.(native.Approving).Approval(saigetypes.ToolCallPart{Name: "github_apply_changes"}); !needed {
+	tool := p.operationTool(req, &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: "github_apply_changes"}}, p.toolDeclaration("github_apply_changes"))
+	if _, needed := tool.(native.Approving).Approval(sdktypes.ToolCallPart{Name: "github_apply_changes"}); !needed {
 		t.Fatal("file-write Ask did not use native approval")
 	}
 	policy(operations.Allow, operations.Never)

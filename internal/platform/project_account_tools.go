@@ -7,7 +7,7 @@ import (
 	"maps"
 	"slices"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/audit"
@@ -24,7 +24,7 @@ type projectAccountTool struct {
 	req      runtime.Request
 	person   string
 	server   personctx.ToolServer
-	def      saigetypes.ToolDef
+	def      sdktypes.ToolDef
 	accounts map[string]connectionauth.Credential
 	nested   bool
 }
@@ -48,7 +48,7 @@ func (p *Platform) liveProjectCredentials(req runtime.Request, person string, se
 	return live.Ceilings.Credentials, nil
 }
 
-func (p *Platform) projectAccountTools(ctx context.Context, req runtime.Request, person string, server personctx.ToolServer, approved []toolprovider.Tool, pinned []string) ([]saigetypes.Tool, string, error) {
+func (p *Platform) projectAccountTools(ctx context.Context, req runtime.Request, person string, server personctx.ToolServer, approved []toolprovider.Tool, pinned []string) ([]sdktypes.Tool, string, error) {
 	grantNote := server.Name + " has approved tools but no eligible project credential grant. Use a private conversation in a project that allows the connected account. The workspace operator sets run.ceilings.credentials for that project."
 	if len(pinned) == 0 {
 		return nil, grantNote, nil
@@ -89,7 +89,7 @@ func (p *Platform) projectAccountTools(ctx context.Context, req runtime.Request,
 		return nil, grantNote, nil
 	}
 	server.Tools = approved
-	out := make([]saigetypes.Tool, 0, len(approved))
+	out := make([]sdktypes.Tool, 0, len(approved))
 	selectors := slices.Sorted(maps.Keys(accounts))
 	for _, tool := range approved {
 		def, err := mcptools.ApprovedDefinition("person-"+server.Name, tool, slog.New(slog.DiscardHandler))
@@ -99,21 +99,21 @@ func (p *Platform) projectAccountTools(ctx context.Context, req runtime.Request,
 		params := &def.Parameters
 		_, nested := params.Properties["account"]
 		if nested {
-			upstream := saigetypes.PropertyDef{Type: params.Type, Properties: params.Properties, Required: params.Required}
-			params.Properties = map[string]saigetypes.PropertyDef{"arguments": upstream}
+			upstream := sdktypes.PropertyDef{Type: params.Type, Properties: params.Properties, Required: params.Required}
+			params.Properties = map[string]sdktypes.PropertyDef{"arguments": upstream}
 			params.Required = []string{"arguments"}
 		}
 		if params.Properties == nil {
-			params.Properties = map[string]saigetypes.PropertyDef{}
+			params.Properties = map[string]sdktypes.PropertyDef{}
 		}
-		params.Properties["account"] = saigetypes.PropertyDef{Type: "string", Enum: selectors, Description: "Select the connected account for this call."}
+		params.Properties["account"] = sdktypes.PropertyDef{Type: "string", Enum: selectors, Description: "Select the connected account for this call."}
 		params.Required = append(params.Required, "account")
 		t := &projectAccountTool{p: p, req: req, person: person, server: server, def: def, accounts: accounts, nested: nested}
 		out = append(out, &personServerTool{Tool: t, p: p, req: req, server: server, person: person})
 	}
 	return out, "", nil
 }
-func (t *projectAccountTool) Definition() saigetypes.ToolDef { return t.def }
+func (t *projectAccountTool) Definition() sdktypes.ToolDef { return t.def }
 
 func (t *projectAccountTool) Execute(ctx context.Context, args map[string]any) (string, error) {
 	result, err := t.ExecuteRich(ctx, args)
@@ -134,7 +134,7 @@ func (t *projectAccountTool) selectedAccount(selector string) (connectionauth.Cr
 	return connectionauth.Credential{}, false
 }
 
-func (t *projectAccountTool) ExecuteRich(ctx context.Context, args map[string]any) (result saigetypes.ToolResult, resultErr error) {
+func (t *projectAccountTool) ExecuteRich(ctx context.Context, args map[string]any) (result sdktypes.ToolResult, resultErr error) {
 	selector, _ := args["account"].(string)
 	cred, ok := t.selectedAccount(selector)
 	if !ok {
@@ -166,7 +166,7 @@ func (t *projectAccountTool) ExecuteRich(ctx context.Context, args map[string]an
 	if err := check(ctx); err != nil {
 		return result, err
 	}
-	info, _ := saigetypes.ToolCallInfoFromContext(ctx)
+	info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 	change := audit.Change{
 		Action: "credential.use", Resource: "credential", ID: cred.ID,
 		Subject: t.person, Agent: t.req.Agent(),
@@ -203,7 +203,7 @@ func (t *projectAccountTool) ExecuteRich(ctx context.Context, args map[string]an
 	if err != nil {
 		return result, err
 	}
-	rich, ok := tool.(saigetypes.RichTool)
+	rich, ok := tool.(sdktypes.RichTool)
 	if !ok {
 		return result, mcptools.ErrHeldBack
 	}

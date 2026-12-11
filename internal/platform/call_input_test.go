@@ -9,7 +9,7 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/artifacts"
@@ -40,7 +40,7 @@ func textMessage(role, text string) call.Message {
 // the helper exactly those messages, with the return instruction its format
 // asks for, and nothing of its caller's conversation.
 func TestHelperReceivesConstructedMessagesAndReturnsOneResultToItsCaller(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead":   {say("Parent answer")},
 		"helper": {say("Three tests fail. Investigate fixtures.")},
 	}, spawn: map[string][]string{"lead": {"helper"}}, gates: map[string]chan struct{}{"lead": make(chan struct{})}}
@@ -74,14 +74,14 @@ func TestHelperReceivesConstructedMessagesAndReturnsOneResultToItsCaller(t *test
 	if len(msgs) != 4 {
 		t.Fatalf("helper input has %d messages: %+v", len(msgs), msgs)
 	}
-	if msgs[0].Role() != saigetypes.RoleSystem || !strings.Contains(saigetypes.TextOf(msgs[0]), "within 8 words") {
+	if msgs[0].Role() != sdktypes.RoleSystem || !strings.Contains(sdktypes.TextOf(msgs[0]), "within 8 words") {
 		t.Fatalf("return instruction missing: %+v", msgs[0])
 	}
-	if msgs[2].Role() != saigetypes.RoleAssistant || saigetypes.TextOf(msgs[2]) != "Example summary" {
+	if msgs[2].Role() != sdktypes.RoleAssistant || sdktypes.TextOf(msgs[2]) != "Example summary" {
 		t.Fatal("example role or text changed")
 	}
 	for _, m := range msgs {
-		if strings.Contains(saigetypes.TextOf(m), "PRIVATE PARENT CONTEXT") {
+		if strings.Contains(sdktypes.TextOf(m), "PRIVATE PARENT CONTEXT") {
 			t.Fatal("parent context was inherited")
 		}
 	}
@@ -91,7 +91,7 @@ func TestHelperReceivesConstructedMessagesAndReturnsOneResultToItsCaller(t *test
 }
 
 func TestInvalidHelperResultFailsWithoutAnAcceptedAnswer(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead":   {say("Parent answer")},
 		"helper": {say("This is longer than two words.")},
 	}, spawn: map[string][]string{"lead": {"helper"}}, gates: map[string]chan struct{}{"lead": make(chan struct{})}}
@@ -142,7 +142,7 @@ func TestAHandoffsWordsAreHeldUntilItsAnswerPasses(t *testing.T) {
 		{"an answer that passes", call.SummaryFormat{MaxWords: 20}, runs.Completed, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			cast := &cast{says: map[string][][]saigetypes.Delta{
+			cast := &cast{says: map[string][][]sdktypes.Delta{
 				"lead":   {say("Parent answer")},
 				"helper": {say("This is longer than two words.")},
 			}, spawn: map[string][]string{"lead": {"helper"}}, gates: map[string]chan struct{}{"lead": make(chan struct{})}}
@@ -171,7 +171,7 @@ func TestAHandoffsWordsAreHeldUntilItsAnswerPasses(t *testing.T) {
 
 func TestCallReferencesAreTenantScopedAndFrozenBeforeExecution(t *testing.T) {
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"source": {say("Reference answer")}, "lead": {say("Parent answer")}, "helper": {say("Understood")}},
+		says:  map[string][][]sdktypes.Delta{"source": {say("Reference answer")}, "lead": {say("Parent answer")}, "helper": {say("Understood")}},
 		spawn: map[string][]string{"lead": {"helper"}},
 		gates: map[string]chan struct{}{"lead": make(chan struct{}), "helper": make(chan struct{})},
 	}
@@ -255,7 +255,7 @@ func TestCallReferencesAreTenantScopedAndFrozenBeforeExecution(t *testing.T) {
 	messages := modelFor(t, c, "helper").Requests()[0].Messages
 	var seen strings.Builder
 	for _, m := range messages {
-		seen.WriteString(saigetypes.TextOf(m))
+		seen.WriteString(sdktypes.TextOf(m))
 	}
 	for _, text := range []string{"Inspect these references", "Reference question", "Reference answer", "ORIGINAL ARTIFACT"} {
 		if !strings.Contains(seen.String(), text) {
@@ -282,7 +282,7 @@ func TestCallReferencesAreTenantScopedAndFrozenBeforeExecution(t *testing.T) {
 // the run it started, however often it is made, and starts no second run.
 func TestTheSameCallKeyJoinsTheSameRun(t *testing.T) {
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("Parent answer")}, "helper": {say("Once")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("Parent answer")}, "helper": {say("Once")}},
 		spawn: map[string][]string{"lead": {"helper"}},
 		gates: map[string]chan struct{}{"lead": make(chan struct{}), "helper": make(chan struct{})},
 	}

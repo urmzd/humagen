@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -20,11 +20,11 @@ import (
 // raises an alert for each failure, and the triage agent triager scripted
 // as says has it (nil leaves it out). triageAgent is the workspace's
 // setting.
-func triaged(t *testing.T, triager [][]saigetypes.Delta, errs []error, tools []string, triageAgent string) (*platform.Platform, *cast) {
+func triaged(t *testing.T, triager [][]sdktypes.Delta, errs []error, tools []string, triageAgent string) (*platform.Platform, *cast) {
 	t.Helper()
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("never")}},
-		errs:  map[string][]error{"lead": modelFails(saigetypes.ErrorKindContextLength)},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("never")}},
+		errs:  map[string][]error{"lead": modelFails(sdktypes.ErrorKindContextLength)},
 		tools: map[string][]string{},
 	}
 	if triager != nil || errs != nil {
@@ -103,7 +103,7 @@ func TestTheTriageAgentLabelsAnAlertAsASuggestionOnly(t *testing.T) {
 	// al-1 is in another conversation; al-2 is in the conversation the
 	// triaged alert al-3 is in, so only al-2 may be named to the agent.
 	answer := `Here is my triage: {"cause": "The model's context window was exceeded.", "severity": "Critical", "next_step": "Shorten the history the agent is sent.", "related": ["al-1", "al-2", "al-999"]}`
-	p, c := triaged(t, [][]saigetypes.Delta{say(answer)}, nil, nil, "")
+	p, c := triaged(t, [][]sdktypes.Delta{say(answer)}, nil, nil, "")
 	elsewhere := fail(t, p, "api-0", "secret question zero")
 	other := alertOf(t, p, elsewhere.ID, "the alert elsewhere was labelled", func(tr alerts.Triage) bool { return tr.Source == alerts.TriageRules })
 	first := fail(t, p, "api-1", "secret question one")
@@ -168,7 +168,7 @@ func TestTheTriageAgentLabelsAnAlertAsASuggestionOnly(t *testing.T) {
 // A triage agent that fails leaves the rules' suggestion with a note, and
 // the alert its own failure raises is labelled by the rules alone.
 func TestATriageAgentThatFailsLeavesTheRulesSuggestion(t *testing.T) {
-	p, c := triaged(t, [][]saigetypes.Delta{say("never")}, modelFails(saigetypes.ErrorKindContextLength), nil, "triager")
+	p, c := triaged(t, [][]sdktypes.Delta{say("never")}, modelFails(sdktypes.ErrorKindContextLength), nil, "triager")
 	r := fail(t, p, "api-1", "Hi")
 	a := alertOf(t, p, r.ID, "the note says the agent did not answer", func(tr alerts.Triage) bool { return tr.Note != "" })
 	if a.Triage.Source != alerts.TriageRules || a.Triage.Pending || a.Triage.Agent != "triager" || !strings.Contains(a.Triage.Note, "did not answer") {
@@ -189,7 +189,7 @@ func TestATriageAgentThatFailsLeavesTheRulesSuggestion(t *testing.T) {
 
 // An answer that is not in the expected shape leaves the rules' suggestion.
 func TestAnUnreadableTriageAnswerLeavesTheRulesSuggestion(t *testing.T) {
-	p, _ := triaged(t, [][]saigetypes.Delta{say("Probably the network, I would check it.")}, nil, nil, "triager")
+	p, _ := triaged(t, [][]sdktypes.Delta{say("Probably the network, I would check it.")}, nil, nil, "triager")
 	r := fail(t, p, "api-1", "Hi")
 	a := alertOf(t, p, r.ID, "the note says the answer was unread", func(tr alerts.Triage) bool { return tr.Note != "" })
 	if a.Triage.Source != alerts.TriageRules || !strings.Contains(a.Triage.Note, "could not be read") {
@@ -200,7 +200,7 @@ func TestAnUnreadableTriageAnswerLeavesTheRulesSuggestion(t *testing.T) {
 // The triage run has no tools, even when its agent holds the alert tools,
 // and acts for nobody besides: it cannot resolve the alert it labels.
 func TestTheTriageAgentCannotResolveAnAlert(t *testing.T) {
-	p, c := triaged(t, [][]saigetypes.Delta{
+	p, c := triaged(t, [][]sdktypes.Delta{
 		say(`{"cause": "Unknown.", "severity": "warning", "next_step": "Look.", "related": []}`),
 	}, nil, []string{platform.ToolAlertResolve, platform.ToolAlertCreate}, "triager")
 	r := fail(t, p, "api-1", "Hi")
@@ -221,7 +221,7 @@ func TestTheTriageAgentCannotResolveAnAlert(t *testing.T) {
 // them, the rules' suggestion stands, with a note.
 func TestATriageAgentIsAdmittedUnderTheLimits(t *testing.T) {
 	answer := `{"cause": "Something broke.", "severity": "warning", "next_step": "Look.", "related": []}`
-	p, _ := triaged(t, [][]saigetypes.Delta{say(answer)}, nil, nil, "triager")
+	p, _ := triaged(t, [][]sdktypes.Delta{say(answer)}, nil, nil, "triager")
 	if _, err := p.Policies.Put(tenant, policy.Policy{Scope: policy.Scope{Kind: policy.Agent, Name: "triager"}, Period: policy.Day, MaxRuns: 1, Action: policy.Block}, "test", time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestATriageAgentIsAdmittedUnderTheLimits(t *testing.T) {
 // keep the rules' suggestion, with a note.
 func TestAnAlertStormAsksTheTriageAgentAtMostItsBurst(t *testing.T) {
 	answer := `{"cause": "Something broke.", "severity": "warning", "next_step": "Look.", "related": []}`
-	p, c := triaged(t, [][]saigetypes.Delta{say(answer)}, nil, nil, "triager")
+	p, c := triaged(t, [][]sdktypes.Delta{say(answer)}, nil, nil, "triager")
 	const storm = 15
 	for i := range storm {
 		if _, ok, err := p.Alerts.Raise(tenant, fmt.Sprintf("storm-%d", i), alerts.Alert{Kind: alerts.Budget, Severity: alerts.Warning, Title: "Close to a limit", At: time.Now()}); err != nil || !ok {

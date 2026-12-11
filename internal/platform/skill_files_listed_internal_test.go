@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	saigeskills "github.com/urmzd/humagen-sdk/agent/skills"
+	sdkskills "github.com/urmzd/humagen-sdk/agent/skills"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/pkg/library"
@@ -19,20 +19,20 @@ import (
 
 // skillResources is a generated package's supporting files, sorted by path
 // as a snapshot gives them: n fillers under a/, and extra.
-func skillResources(n int, extra ...string) []saigeskills.SkillResource {
+func skillResources(n int, extra ...string) []sdkskills.SkillResource {
 	paths := slices.Clone(extra)
 	for i := range n {
 		paths = append(paths, fmt.Sprintf("a/f%03d.xsd", i))
 	}
 	slices.Sort(paths)
-	out := make([]saigeskills.SkillResource, len(paths))
+	out := make([]sdkskills.SkillResource, len(paths))
 	for i, p := range paths {
-		out[i] = saigeskills.SkillResource{Path: p, Size: 10}
+		out[i] = sdkskills.SkillResource{Path: p, Size: 10}
 	}
 	return out
 }
 
-func listedPaths(instructions string, resources []saigeskills.SkillResource) []string {
+func listedPaths(instructions string, resources []sdkskills.SkillResource) []string {
 	var out []string
 	for _, r := range listedSkillFiles(instructions, resources) {
 		out = append(out, r.Path)

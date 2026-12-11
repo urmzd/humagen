@@ -12,7 +12,7 @@ boundary" column below was corrected on that date. The
 | Decision | State | Evidence |
 |---|---|---|
 | Corpus, CorpusRun, CorpusFile, FileVersion, RunFile and Chunk records | Not built, superseded by RFC 0010 | A corpus holds no content (`pkg/corpora/corpora.go`); no run, file or version records on main |
-| Lexical and vector retrieval | Built, in Humagen's own store | `pkg/knowledge/vectors.go`, `pkg/dense` (#132). Not through a Saige retrieval adapter |
+| Lexical and vector retrieval | Built, in Humagen's own store | `pkg/knowledge/vectors.go`, `pkg/dense` (#132). Not through an SDK retrieval adapter |
 | Additional collection providers | Built | OneDrive (#284); GCS and S3 in `pkg/catalog/objectstorage` (#197) |
 | Reviewed improvement from production cases | Partly built | The eval candidate review queue (`internal/platform/eval_candidates.go`). Candidate comparison and rollback: not confirmed |
 | Browser workspace; A2UI, A2A and AG-UI adapters; capability-gap response | Not confirmed | No code found on main |
@@ -35,9 +35,9 @@ and open an editable native draft before any work runs.
 | --- | --- | --- |
 | Conversation delivery | Native runs, SSE, shared presentation and immutable deliverables | More registered generators and inline views over existing result versions |
 | Skills and Memory | Scoped file browsers over native stores and actions | Additional managed resource types through those same stores and policies |
-| Sources | Collections searched by BM25, fused with vectors when an embedder is set (`pkg/knowledge`, `pkg/dense`); Drive, Notion, OneDrive, GCS and S3 providers; recorded refresh attempts | A permission-aware Saige retrieval adapter and additional collection providers |
+| Sources | Collections searched by BM25, fused with vectors when an embedder is set (`pkg/knowledge`, `pkg/dense`); Drive, Notion, OneDrive, GCS and S3 providers; recorded refresh attempts | A permission-aware SDK retrieval adapter and additional collection providers |
 | Browser access | No embedded Chrome service | An authenticated, isolated browser workspace and phone interaction |
-| Agent protocols | The `saige/orchestration` runtime with saige definitions, and `pkg/call` | Explicit A2UI, A2A and AG-UI adapters with conformance evidence |
+| Agent protocols | The `humagen-sdk/orchestration` runtime with SDK definitions, and `pkg/call` | Explicit A2UI, A2A and AG-UI adapters with conformance evidence |
 | Improvement loop | Native eval suites, an eval candidate review queue and reviewed publication primitives | Reviewed production fixtures, candidate comparison and human-approved release/rollback |
 
 ## Proposed corpus model
@@ -115,17 +115,17 @@ operation and does not silently create a shared corpus publication.
 
 ## Compose retrieval rather than fork it
 
-> **Corrected (2026-11-19):** main pins saige v0.45.1 (`go.mod`), and
+> **Corrected (2026-11-19):** main pins SDK v0.45.1 (`go.mod`), and
 > `pkg/knowledge` now fuses BM25 with vectors itself (RFC 0005, change 1).
 > The links below stay at v0.41.0, the version this section was written
 > against.
 
 Humagen currently retrieves local passages through its own BM25 store. The
-pinned Saige v0.41.0 already exposes lexical/vector composition, reciprocal
+pinned SDK v0.41.0 already exposes lexical/vector composition, reciprocal
 rank fusion, reranking and incremental source synchronization. Reuse those
 interfaces behind the native retriever; Humagen keeps tenant identity, source
 configuration, authorization, scheduling and atomic publication. See
-[Saige's retrieval configuration](https://github.com/urmzd/humagen-sdk/blob/v0.41.0/rag/config.go)
+[the Humagen SDK's retrieval configuration](https://github.com/urmzd/humagen-sdk/blob/v0.41.0/rag/config.go)
 and [the ecosystem plan](../architecture/ecosystem.md).
 
 The adapter must fix the pipeline to the host's tenant scope, preserve external
@@ -136,11 +136,11 @@ Stage partial sync results and publish a complete successful collection
 atomically; a failed refresh must retain the last-good version without serving
 unauthorized cached content.
 
-Saige's graph interfaces expose fact search and episode provenance. A future
+The Humagen SDK's graph interfaces expose fact search and episode provenance. A future
 Humagen fact must resolve to readable supporting sources at query time.
 Unattributed facts from protected collections are withheld. Entity merging and
 cross-document relationships must preserve source authority and deletion
-lineage. See [Saige's graph contract](https://github.com/urmzd/humagen-sdk/blob/v0.41.0/rag/knowledge/types/types.go).
+lineage. See [the Humagen SDK's graph contract](https://github.com/urmzd/humagen-sdk/blob/v0.41.0/rag/knowledge/types/types.go).
 
 ## Slack has two separate paths
 
@@ -162,7 +162,7 @@ and [API terms](https://slack.com/terms-of-service/api).
 ## Website retrieval and a browser workspace
 
 Start website retrieval with explicit URLs, bounded responses and a guarded
-HTTP client. Saige's HTTP source accepts an injected client; its default client
+HTTP client. The Humagen SDK's HTTP source accepts an injected client; its default client
 does not itself establish Humagen's network policy. Compose it with the guarded
 fetch client and the deployment's authorized network policy. See
 [the HTTP source](https://github.com/urmzd/humagen-sdk/blob/v0.41.0/rag/source/http.go)
@@ -198,9 +198,9 @@ A proposed improvement starts with an authorized production case. A person
 reviews a redacted fixture, a bounded repair run creates a candidate, and evals
 compare it with the retained baseline. Missing measurements remain inconclusive.
 Only explicit human publication promotes the candidate, with its evidence and
-a rollback version retained. Saige provides comparison and regression gates;
+a rollback version retained. The Humagen SDK provides comparison and regression gates;
 Humagen owns the review and deployment decision. See
-[Saige's comparison gate](https://github.com/urmzd/humagen-sdk/blob/v0.41.0/eval/compare_gate.go).
+[the Humagen SDK's comparison gate](https://github.com/urmzd/humagen-sdk/blob/v0.41.0/eval/compare_gate.go).
 
 This loop does not authorize unreviewed model changes, deployments or broader
 access. Acceptance needs reproducible fixtures, permission regressions, native

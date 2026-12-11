@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -29,7 +29,7 @@ func workflowOffered(t *ToolTurn) error {
 	return nil
 }
 
-func (p *Platform) workflowTool(t *ToolTurn) (saigetypes.Tool, error) {
+func (p *Platform) workflowTool(t *ToolTurn) (sdktypes.Tool, error) {
 	if err := workflowOffered(t); err != nil {
 		return nil, err
 	}
@@ -53,10 +53,10 @@ func (p *Platform) workflowTool(t *ToolTurn) (saigetypes.Tool, error) {
 	for _, w := range workflows {
 		names = append(names, w.Name)
 	}
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{
 			Name: orchestration.ToolName, Description: "Run one of your configured workflows. Supply the workflow name and the task input. Read the results before answering.",
-			Parameters: saigetypes.ParameterSchema{Type: "object", Required: []string{"name", "input"}, Properties: map[string]saigetypes.PropertyDef{
+			Parameters: sdktypes.ParameterSchema{Type: "object", Required: []string{"name", "input"}, Properties: map[string]sdktypes.PropertyDef{
 				"name":  {Type: "string", Enum: names},
 				"input": {Type: "string", Description: "Task and its context, up to 8000 bytes."},
 			}},
@@ -88,7 +88,7 @@ type workflowRunner struct {
 }
 
 func (p *Platform) runWorkflow(ctx context.Context, t *ToolTurn, caller wire.AgentSpec, plan orchestration.Workflow, input string) (string, error) {
-	info, _ := saigetypes.ToolCallInfoFromContext(ctx)
+	info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 	if info.ID == "" {
 		return "", fmt.Errorf("%w: workflow needs its tool call's id", call.ErrInvalid)
 	}

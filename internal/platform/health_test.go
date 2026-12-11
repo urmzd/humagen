@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/call"
@@ -25,7 +25,7 @@ func TestHealthSaysAnOutageWithNoModelProvider(t *testing.T) {
 }
 
 func TestHealthChecksEachProviderAndKeepsItsHistory(t *testing.T) {
-	build := func(native.Spec) (saigetypes.Provider, error) { return nil, errors.New("unused") }
+	build := func(native.Spec) (sdktypes.Provider, error) { return nil, errors.New("unused") }
 	p := startWith(t, platform.Config{Ext: platform.Extensions{
 		Providers: map[string]native.ProviderFunc{"good": build, "bad": build},
 		Probes: map[string]platform.Probe{

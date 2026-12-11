@@ -72,9 +72,9 @@ a provider tile does not mean the capability is available.
 
 | Order | Task | Next concrete step |
 | --- | --- | --- |
-| 10 | Native corpora, runs, files and retrieval | Implement the proposed Corpus/CorpusRun/CorpusFile/FileVersion/RunFile/chunk contracts, bounded pull planner, independent ACL invalidation and atomic last-good manifest. Keep Source APIs compatible and compose Saige synchronization/retrieval. |
+| 10 | Native corpora, runs, files and retrieval | Implement the proposed Corpus/CorpusRun/CorpusFile/FileVersion/RunFile/chunk contracts, bounded pull planner, independent ACL invalidation and atomic last-good manifest. Keep Source APIs compatible and compose SDK synchronization/retrieval. |
 | 11 | Slack live search and permitted channel collection | Keep user-authorized MCP search separate from approved internal channel ingestion. Specify scopes, policy eligibility, rate limits, edits, deletions, retention and membership revocation before adding an index. |
-| 12 | Vector and knowledge-graph augmentation | Compose the existing Saige index and graph interfaces behind the native retriever. Require readable source attribution for every passage and fact; never treat a graph namespace as an access grant. |
+| 12 | Vector and knowledge-graph augmentation | Compose the existing SDK index and graph interfaces behind the native retriever. Require readable source attribution for every passage and fact; never treat a graph namespace as an access grant. |
 | 13 | Website retrieval and a browser workspace | Start with explicit URL retrieval and safe network boundaries. Scope the authenticated browser service, phone interaction and private Tailscale access separately from the local development preview. |
 | 14 | Conversation-first generation and protocol adapters | Define a bounded missing-capability response and text/file fallback. Add reviewed renderer and generator registrations, then explicit A2UI, A2A and AG-UI adapters through existing run and call boundaries. |
 | 15 | Human-reviewed improvement loop | Turn reviewed production cases into eval fixtures, compare bounded repair drafts, and require human publication with rollback. Keep AgentSpec and the existing native runtime as the execution boundary. |

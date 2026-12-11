@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -28,7 +28,7 @@ import (
 // longer ends with its caller, answers later.
 
 // agentTool is the agent tool for one run.
-func (p *Platform) agentTool(parent runtime.Request, report func(event.Action) error) saigetypes.Tool {
+func (p *Platform) agentTool(parent runtime.Request, report func(event.Action) error) sdktypes.Tool {
 	targets := p.callTargets(parent.Tenant, parent.RunID, parent.Definition.Spec.Name, parent.Definition.Spec.Access.Spawn)
 	def, _ := p.SystemTool(ToolAgent)
 	description := def.Description
@@ -40,14 +40,14 @@ func (p *Platform) agentTool(parent runtime.Request, report func(event.Action) e
 	caller := parent.Definition.Spec.Name
 	parameters := parametersOf(def.Input)
 	parameters.Properties["agent"] = agentProperty(targets)
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolAgent, Description: description, Parameters: parameters},
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolAgent, Description: description, Parameters: parameters},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
 			raw, err := json.Marshal(args)
 			if err != nil {
 				return "", err
 			}
-			info, _ := saigetypes.ToolCallInfoFromContext(ctx)
+			info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 			if info.ID == "" {
 				return "", fmt.Errorf("%w: an agent call needs its tool call's id", call.ErrInvalid)
 			}

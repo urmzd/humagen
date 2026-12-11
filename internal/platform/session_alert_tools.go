@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/pkg/alerts"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -38,10 +38,10 @@ func (p *Platform) sessionAlertCaller(req runtime.Request) (auth.Principal, thre
 	}
 	return who, th, err
 }
-func (p *Platform) sessionAlertCreateTool(req runtime.Request) saigetypes.Tool {
+func (p *Platform) sessionAlertCreateTool(req runtime.Request) sdktypes.Tool {
 	params := schema([]string{"session", "title", "priority"}, map[string]string{"session": "This run's session ID", "title": "The action needed, at most 500 characters", "priority": "urgent, normal, or low", "body": "Details that help the person decide", "resolve_when": "What answer or action resolves this alert", "action": "answer, approve, retry, or reconnect"})
-	params.Properties["who"] = saigetypes.PropertyDef{Type: "array", Description: "At most 20 existing session readers, as public handles or role names; defaults to the initiating person", Items: &saigetypes.PropertyDef{Type: "string"}}
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: ToolAlertCreate, Description: "Raise an alert on this session only when a person needs to act. Reading does not resolve an alert.", Parameters: params}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
+	params.Properties["who"] = sdktypes.PropertyDef{Type: "array", Description: "At most 20 existing session readers, as public handles or role names; defaults to the initiating person", Items: &sdktypes.PropertyDef{Type: "string"}}
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: ToolAlertCreate, Description: "Raise an alert on this session only when a person needs to act. Reading does not resolve an alert.", Parameters: params}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
 		who, th, err := p.sessionAlertCaller(req)
 		if err != nil {
 			return "", err
@@ -75,8 +75,8 @@ func (p *Platform) sessionAlertCreateTool(req runtime.Request) saigetypes.Tool {
 		return string(b), err
 	}}
 }
-func (p *Platform) sessionAlertResolveTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: ToolAlertResolve, Description: "Resolve an alert in this session once its requested action is complete.", Parameters: schema([]string{"id"}, map[string]string{"id": "The alert id in this session"})}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
+func (p *Platform) sessionAlertResolveTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: ToolAlertResolve, Description: "Resolve an alert in this session once its requested action is complete.", Parameters: schema([]string{"id"}, map[string]string{"id": "The alert id in this session"})}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
 		who, th, err := p.sessionAlertCaller(req)
 		if err != nil {
 			return "", err

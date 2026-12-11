@@ -9,7 +9,7 @@ import (
 	"os"
 	"slices"
 
-	saigegithub "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
+	sdkgithub "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen/internal/app"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/integrations/github"
@@ -54,8 +54,8 @@ func fixtureConfig(cfg *platform.Config) error {
 	}
 	const guidanceSHA = "abcdef0123456789abcdef0123456789abcdef01"
 	ref := github.Ref{Owner: fixture.Owner, Repo: fixture.Repo}
-	api.SeedDefaultBranch(ref, saigegithub.RepositoryBase{Name: "trunk", SHA: guidanceSHA})
-	if err := api.SeedTree(ref, guidanceSHA, saigegithub.FakeTree{Files: map[string]string{
+	api.SeedDefaultBranch(ref, sdkgithub.RepositoryBase{Name: "trunk", SHA: guidanceSHA})
+	if err := api.SeedTree(ref, guidanceSHA, sdkgithub.FakeTree{Files: map[string]string{
 		"AGENTS.md": "Check the launch owner before sharing a briefing.",
 		".agents/skills/launch-briefing/SKILL.md": "---\nname: launch-briefing\ndescription: Prepare a launch briefing.\n---\nCheck the launch plan and confirm its owner.\n",
 		".claude/settings.json":                   "{}",

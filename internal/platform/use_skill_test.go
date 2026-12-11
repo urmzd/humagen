@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -32,10 +32,10 @@ const skillFound = `{"summary":"Checked the change.","findings":[{"id":"f1","sev
 func loading(t *testing.T, c *cast, loads map[string][]string, cfg platform.Config) *platform.Platform {
 	t.Helper()
 	if c.says == nil {
-		c.says = map[string][][]saigetypes.Delta{}
+		c.says = map[string][][]sdktypes.Delta{}
 	}
 	if c.says[platform.BuiltinSkillRunner] == nil {
-		c.says[platform.BuiltinSkillRunner] = [][]saigetypes.Delta{say(skillFound)}
+		c.says[platform.BuiltinSkillRunner] = [][]sdktypes.Delta{say(skillFound)}
 	}
 	if c.tools == nil {
 		c.tools = map[string][]string{}
@@ -80,7 +80,7 @@ func publishSkill(t *testing.T, p *platform.Platform, author string, scope libra
 }
 
 // loadingSkill is a model turn that loads skill with use_skill.
-func loadingSkill(id, skill string) []saigetypes.Delta {
+func loadingSkill(id, skill string) []sdktypes.Delta {
 	return agenttest.ToolCallResponse(id, platform.ToolUseSkill, map[string]any{"name": skill, "task": "Check the change to the login handler."})
 }
 
@@ -119,7 +119,7 @@ func skillRunners(t *testing.T, p *platform.Platform, root string) []runs.Run {
 // its findings come back found_by skill-runner#<skill>, and the root keeps
 // the skills its person's message named, and no other.
 func TestALoadedSkillRunsAsSkillRunnerWithThatSkillAlone(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead": {loadingSkill("load-1", "secure-review"), say("Merged the findings.")},
 	}}
 	p := loading(t, c, map[string][]string{"lead": {"secure-review"}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
@@ -158,7 +158,7 @@ func TestALoadedSkillRunsAsSkillRunnerWithThatSkillAlone(t *testing.T) {
 // run's project chain, and a skill the run's person cannot read, or that
 // is someone's own, does not load. A refused load starts no run.
 func TestOnlyALoadableSkillThePersonMayReadLoads(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"named": {loadingSkill("named-1", "go-style"), say("Done.")},
 		"any": {
 			// A run fails after two failed tool turns in a row, so the
@@ -217,7 +217,7 @@ func TestOnlyALoadableSkillThePersonMayReadLoads(t *testing.T) {
 // it.
 func TestALoadIsHeldToTheCallLimitsAndIsTheOnlyWayToSkillRunner(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":  {loadingSkill("wide-1", "go-style"), loadingSkill("wide-2", "go-style"), say("Done.")},
 			"boss":  {tagging("deep", "Review it."), say("Done.")},
 			"deep":  {loadingSkill("deep-1", "go-style"), say("Done.")},
@@ -254,8 +254,8 @@ func TestALoadIsHeldToTheCallLimitsAndIsTheOnlyWayToSkillRunner(t *testing.T) {
 }
 
 // skillListing is skill-runner listing files, then answering skillFound.
-func skillListing() [][]saigetypes.Delta {
-	return [][]saigetypes.Delta{
+func skillListing() [][]sdktypes.Delta {
+	return [][]sdktypes.Delta{
 		agenttest.ToolCallResponse("list", platform.ToolFileList, map[string]any{"path": "."}),
 		say(skillFound),
 	}
@@ -281,7 +281,7 @@ func reviseLead(t *testing.T, p *platform.Platform, tool string, change func(*wi
 // Only the caller's approvers answer a question its loaded skill asks: a
 // manager the caller does not name may not approve it, and one it names may.
 func TestTheCallersApproversAnswerItsLoadedSkill(t *testing.T) {
-	c := &cast{continues: true, says: map[string][][]saigetypes.Delta{
+	c := &cast{continues: true, says: map[string][][]sdktypes.Delta{
 		"lead":                      {loadingSkill("load-1", "go-style"), say("Done.")},
 		platform.BuiltinSkillRunner: skillListing(),
 	}}
@@ -312,7 +312,7 @@ func TestTheCallersApproversAnswerItsLoadedSkill(t *testing.T) {
 
 // A tool the caller's spec holds for a person waits in its loaded skill too.
 func TestTheCallersSpecApprovalsHoldItsLoadedSkill(t *testing.T) {
-	c := &cast{continues: true, says: map[string][][]saigetypes.Delta{
+	c := &cast{continues: true, says: map[string][][]sdktypes.Delta{
 		"lead":                      {loadingSkill("load-1", "go-style"), say("Done.")},
 		platform.BuiltinSkillRunner: skillListing(),
 	}}
@@ -336,7 +336,7 @@ func TestTheCallersSpecApprovalsHoldItsLoadedSkill(t *testing.T) {
 // other skills, and a run another agent called, which acts for nobody, are
 // neither offered it nor load it.
 func TestAPersonsOwnSkillLoadsOnlyWhereTheyAloneRead(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"mine": {
 			say("Hello."),
 			loadingSkill("mine-2", "ada-notes"), say("Done."),
@@ -426,7 +426,7 @@ func TestAPersonsOwnSkillLoadsOnlyWhereTheyAloneRead(t *testing.T) {
 
 // chain with the same name: a listed name, and "*", load the reviewed one.
 func TestAPersonsOwnSkillCannotShadowAWorkspaceSkill(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"listed": {loadingSkill("listed-1", "go-style"), say("Done.")},
 		"any":    {loadingSkill("any-1", "go-style"), say("Done.")},
 	}}

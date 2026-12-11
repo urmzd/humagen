@@ -366,20 +366,20 @@ Not yet: project history is filtered after its page is cut, so a page can
 come back shorter than asked; and a turn queued before a member was removed
 is not rechecked before it runs.
 
-### Who takes part, and saige's membership
+### Who takes part, and the Humagen SDK's membership
 
 **Decision: Humagen keeps its own participant list and channel members, and
-does not compose `saige/orchestration/membership`.** AGENTS.md says to compose what
-saige owns; saige does not own this concern. The two answer different
+does not compose `humagen-sdk/orchestration/membership`.** AGENTS.md says to compose what
+the Humagen SDK owns; the Humagen SDK does not own this concern. The two answer different
 questions:
 
-| | `saige/orchestration/membership` | Humagen's participants and channel members |
+| | `humagen-sdk/orchestration/membership` | Humagen's participants and channel members |
 |---|---|---|
 | Question | which agents wake for events on a bus channel | who reads a conversation or channel, and who has taken part |
 | Who | agents only, by event token (`event.ValidToken`) | people (subjects), `role:<name>`, and agents |
 | Rule | a `Rule` over event types, addressed or ambient | the read rule in `platform.Seer` (project role, channel members, private participation) |
 | Record | `(tenant, channel prefix, agent) → rule, joined` | `threads.Thread.Participants` (owner, added by, when) and `projects.Channel.Members`, written with the thread or channel record |
-| Reader | saige's dispatcher, which was not carried into saige | every read path, through one seer |
+| Reader | The Humagen SDK's dispatcher, which was not carried into the Humagen SDK | every read path, through one seer |
 
 Three reasons not to wire it:
 
@@ -395,12 +395,12 @@ Three reasons not to wire it:
    read and a write disagree, which fails open.
 3. **Nothing would read it.** Humagen decides who answers in
    `threads.Decide`, the entry agent and `pkg/join`, with its call and
-   availability policies. saige's dispatcher, the one reader of
-   `Members`, is not in saige, and Humagen's cron connector passes no
+   availability policies. The Humagen SDK's dispatcher, the one reader of
+   `Members`, is not in the Humagen SDK, and Humagen's cron connector passes no
    membership store (`Members` is nil). Wiring a store nothing reads adds a
    second source of truth and no behavior.
 
-Revisit when saige ships a dispatcher and Humagen moves agent wake-up to bus
+Revisit when the Humagen SDK ships a dispatcher and Humagen moves agent wake-up to bus
 subscriptions, for example agents that listen to a channel ambiently. Then
 the agents in a conversation could join through `orchestration/membership`, while
 people, roles and read confinement stay in Humagen's records.
@@ -534,7 +534,7 @@ description, an optional argument hint, and instructions of at most 8,000
 characters. Its name and description are ones a SKILL.md takes (lower case
 words joined by single dashes, starting with a letter, at most 64; a
 description of at most 1,024), so a skill declared here can be written out as
-a skill package, and the tests hold the two to saige's parser.
+a skill package, and the tests hold the two to the Humagen SDK's parser.
 
 - **A project declares skills**, at most 32, in the Platform document
   (`workspace.skills`, `projects[].skills`, the file's when set, even as

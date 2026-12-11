@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/call"
@@ -62,7 +62,7 @@ func TestAnApprovalIsAnsweredByItsToolUseID(t *testing.T) {
 // waits, with the call that asked it, and is answered by that call's id; the
 // trace then shows the answer and who gave it.
 func TestAWaitingQuestionShowsInTheTraceAndIsAnsweredByItsCall(t *testing.T) {
-	c := &cast{continues: true, says: map[string][][]saigetypes.Delta{
+	c := &cast{continues: true, says: map[string][][]sdktypes.Delta{
 		"lead": {agenttest.ToolCallResponse("ask-1", "ask_person", map[string]any{"question": "Ship today?", "options": []any{"yes", "no"}}), say("Shipping today.")},
 	}, tools: map[string][]string{"lead": {"ask_person"}}}
 	p := stage(t, c, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})

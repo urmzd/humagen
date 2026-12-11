@@ -8,7 +8,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
@@ -120,7 +120,7 @@ func (p *Platform) CallTargets(tenant, runID, caller string, spawn []string) []s
 // CallToolApproval asks the call tool a turn would get whether a call needs
 // approval, as the runtime's approval gate does.
 func (p *Platform) CallToolApproval(req runtime.Request, args map[string]any) (native.ApprovalRequest, bool) {
-	return declaredApproval(req, p.toolDeclaration(ToolAgent), saigetypes.ToolCallPart{Name: ToolAgent, Arguments: args})
+	return declaredApproval(req, p.toolDeclaration(ToolAgent), sdktypes.ToolCallPart{Name: ToolAgent, Arguments: args})
 }
 
 // LandFor is who answers an untagged message a client raised where nothing

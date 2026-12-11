@@ -2955,7 +2955,7 @@ paths:
       summary: Report the native tools of one model behind one provider
       description: |
         A native tool runs inside the provider's own model call. `available`
-        is what saige's model catalog lists for the model where the provider's
+        is what the Humagen SDK's model catalog lists for the model where the provider's
         adapter can send it, and may name tools Humagen does not run yet.
         `allowed` is what the provider allows. `runs` is what a turn on this
         model alone uses for an agent granted the tool of the same name; a
@@ -15105,7 +15105,7 @@ components:
         model: {type: string}
         kind: {type: string}
         available:
-          description: The server tool kinds saige's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet.
+          description: The server tool kinds the Humagen SDK's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet.
           type: array
           items: {type: string}
         allowed:
@@ -21601,7 +21601,7 @@ components:
         limit: {type: integer, format: int64}
         projected: {type: integer, format: int64}
         metered:
-          description: True. The runtime prices model calls from saige's catalog.
+          description: True. The runtime prices model calls from the Humagen SDK's catalog.
           type: boolean
         unpriced_calls:
           description: Calls in the period with no price. Their spend is unknown, not zero.
@@ -22293,7 +22293,7 @@ components:
       properties:
         attempt: {type: integer}
     RunMessagePayload:
-      description: One conversation message or internal run record in Saige's message format.
+      description: One conversation message or internal run record in the Humagen SDK's message format.
       type: object
       required: [role, parts]
       properties:
@@ -22311,7 +22311,7 @@ components:
           type: array
           items: {type: string}
     RunMessageDeltaPayload:
-      description: One fragment of a streamed run message in Saige's delta format.
+      description: One fragment of a streamed run message in the Humagen SDK's delta format.
       type: object
       required: [v, kind]
       properties:
@@ -22503,7 +22503,7 @@ components:
     Cost:
       description: |
         An amount of money in integer millionths of a currency. One US dollar
-        is 1,000,000 with currency `USD`. Prices come from saige's catalog
+        is 1,000,000 with currency `USD`. Prices come from the Humagen SDK's catalog
         only, and are never converted between currencies.
       type: object
       required: [micros, currency]
@@ -22524,7 +22524,7 @@ components:
       properties:
         model_calls: {type: integer}
         requests:
-          description: Billable provider requests. A call answered from saige's response cache made none.
+          description: Billable provider requests. A call answered from the Humagen SDK's response cache made none.
           type: integer
         prompt_tokens:
           description: All input, cached and written to cache included.
@@ -22549,7 +22549,7 @@ components:
       properties:
         model: {type: string}
         window:
-          description: The model's input token limit from saige's catalog. Absent when the catalog declares none.
+          description: The model's input token limit from the Humagen SDK's catalog. Absent when the catalog declares none.
           type: integer
         tokens:
           description: The prompt that call sent, in tokens.

@@ -11,7 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 )
@@ -47,7 +47,7 @@ var pydanticSchema = map[string]any{
 	},
 }
 
-func definitionOf(t *testing.T, schema map[string]any) (saigetypes.ParameterSchema, error) {
+func definitionOf(t *testing.T, schema map[string]any) (sdktypes.ParameterSchema, error) {
 	t.Helper()
 	ctx := context.Background()
 	store := toolprovider.NewMemory()
@@ -57,7 +57,7 @@ func definitionOf(t *testing.T, schema map[string]any) (saigetypes.ParameterSche
 	snap := accept(t, store, s, 0, map[string]toolprovider.Class{"subject": toolprovider.ClassRead})
 	ts, err := s.Toolset(ctx, snap, toolprovider.GrantRead)
 	if err != nil {
-		return saigetypes.ParameterSchema{}, err
+		return sdktypes.ParameterSchema{}, err
 	}
 	tool, err := ts.Lookup("fake__subject")
 	if err != nil {

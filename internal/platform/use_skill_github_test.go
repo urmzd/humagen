@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
 	"github.com/urmzd/humagen/internal/webhooktest"
 
@@ -31,7 +31,7 @@ import (
 // and the client is asked for the caller it routes, not for skill-runner.
 func TestALoadedSkillReadsItsCallersRepositoryAsItsOwn(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"reviewer": {loadingSkill("load-gh", "repo-check"), say("Reviewed.")},
 		platform.BuiltinSkillRunner: {
 			agenttest.ToolCallResponse("own", "github_read_context", map[string]any{"address": "github://acme/repo/pull/7"}),
@@ -161,7 +161,7 @@ func skillOnPullRequest(t *testing.T, c *cast, before func(p *platform.Platform)
 // loaded run acts in its caller's place, so with the caller's reads set to
 // never, it reads nothing there either, though its own agent has no rule.
 func TestTheCallersActionRulesHoldForTheSkillItLoads(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"reviewer": {
 			agenttest.ToolCallResponse("self", "github_read_context", map[string]any{"address": "github://acme/repo/pull/7"}),
 			loadingSkill("load-gh", "repo-check"), say("Reviewed."),
@@ -195,7 +195,7 @@ func TestTheCallersActionRulesHoldForTheSkillItLoads(t *testing.T) {
 // the caller is paused, the loaded run's tool calls are refused as the
 // caller's own would be.
 func TestAPausedCallersLoadedSkillActsNoFurther(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead": {loadingSkill("load-1", "go-style"), say("Done.")},
 		platform.BuiltinSkillRunner: {
 			agenttest.ToolCallResponse("list", platform.ToolFileList, map[string]any{"path": "."}),

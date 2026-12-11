@@ -10,7 +10,7 @@ import (
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
 	"github.com/urmzd/humagen-sdk/agent/provider/catalog"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/wire"
@@ -23,10 +23,10 @@ import (
 	"github.com/urmzd/humagen/pkg/usage"
 )
 
-// The price card every priced test model declares, as saige's catalog would
+// The price card every priced test model declares, as the Humagen SDK's catalog would
 // for a real model: $3 a million tokens in, $15 out. A call of 1,000 tokens
 // in and 100 out costs 3,000 + 1,500 = 4,500 micro-USD.
-var card = saigetypes.Pricing{InputPerMTok: 3, OutputPerMTok: 15, AsOf: "2026-07-24"}
+var card = sdktypes.Pricing{InputPerMTok: 3, OutputPerMTok: 15, AsOf: "2026-07-24"}
 
 const window = 200_000
 
@@ -36,22 +36,22 @@ func cost(in, out int64) int64 { return in*3 + out*15 }
 // priced is a model that declares a price card and a context window, which is
 // how orchestration learns what a call cost.
 type priced struct {
-	saigetypes.Provider
-	pricing saigetypes.Pricing
+	sdktypes.Provider
+	pricing sdktypes.Pricing
 }
 
-func (p priced) Capabilities() saigetypes.ModelCapabilities {
-	return saigetypes.ModelCapabilities{Model: "claude-test", ContextWindow: window, Known: true, Pricing: p.pricing}
+func (p priced) Capabilities() sdktypes.ModelCapabilities {
+	return sdktypes.ModelCapabilities{Model: "claude-test", ContextWindow: window, Known: true, Pricing: p.pricing}
 }
 
 // spends is a scripted response that reports what its call used.
-func spends(deltas []saigetypes.Delta, in, out int) []saigetypes.Delta {
-	return append(append([]saigetypes.Delta(nil), deltas...), saigetypes.UsageDelta{PromptTokens: in, CompletionTokens: out})
+func spends(deltas []sdktypes.Delta, in, out int) []sdktypes.Delta {
+	return append(append([]sdktypes.Delta(nil), deltas...), sdktypes.UsageDelta{PromptTokens: in, CompletionTokens: out})
 }
 
 // probe lists the conversation's files: a harmless tool call, after which the
 // loop asks the model again, which is all a test of spending needs.
-func probe(id string) []saigetypes.Delta {
+func probe(id string) []sdktypes.Delta {
 	return agenttest.ToolCallResponse(id, platform.ToolFileList, map[string]any{})
 }
 
@@ -68,7 +68,7 @@ type heldAfter struct {
 	mu    sync.Mutex
 }
 
-func (h *heldAfter) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (h *heldAfter) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	h.mu.Lock()
 	h.calls++
 	n := h.calls
@@ -76,7 +76,7 @@ func (h *heldAfter) Stream(ctx context.Context, req saigetypes.Request) (<-chan 
 	if n <= h.n {
 		return h.ScriptedProvider.Stream(ctx, req)
 	}
-	out := make(chan saigetypes.Delta)
+	out := make(chan sdktypes.Delta)
 	go func() {
 		defer close(out)
 		<-ctx.Done()
@@ -89,7 +89,7 @@ func (h *heldAfter) Stream(ctx context.Context, req saigetypes.Request) (<-chan 
 type agentModel struct {
 	spawn []string
 	tools []string
-	model func(n int) saigetypes.Provider
+	model func(n int) sdktypes.Provider
 }
 
 // metered runs a platform whose agents are given models by number.
@@ -101,7 +101,7 @@ func metered(t *testing.T, cfg platform.Config, agents map[string]agentModel) *p
 	if cfg.StopGrace == 0 {
 		cfg.StopGrace = time.Second
 	}
-	cfg.AgentOptions = []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (saigetypes.Provider, error) {
+	cfg.AgentOptions = []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (sdktypes.Provider, error) {
 		mu.Lock()
 		made[spec.Name]++
 		n := made[spec.Name]
@@ -136,7 +136,7 @@ func metered(t *testing.T, cfg platform.Config, agents map[string]agentModel) *p
 }
 
 // script is a priced model saying the given responses.
-func script(responses ...[]saigetypes.Delta) saigetypes.Provider {
+func script(responses ...[]sdktypes.Delta) sdktypes.Provider {
 	return priced{Provider: &agenttest.ScriptedProvider{Responses: responses}, pricing: card}
 }
 
@@ -162,7 +162,7 @@ func settledIn(p *platform.Platform, tenantName, runID string) int {
 // change nothing.
 func TestARunsUsageIsRecordedOnceDespiteRedeliveredTerminalEventsAndReconcilerPasses(t *testing.T) {
 	p := metered(t, platform.Config{}, map[string]agentModel{
-		"lead": {model: func(int) saigetypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
+		"lead": {model: func(int) sdktypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
 	})
 	ctx := t.Context()
 	r, err := p.Invoke(ctx, tag("evt-1", "lead"))
@@ -220,7 +220,7 @@ func TestNativeSearchFeesCountAgainstDailySpend(t *testing.T) {
 		webSearch = "web_search"
 	)
 	for _, tt := range []struct {
-		provider saigetypes.ProviderName
+		provider sdktypes.ProviderName
 		model    string
 		fee      int64
 	}{
@@ -230,12 +230,12 @@ func TestNativeSearchFeesCountAgainstDailySpend(t *testing.T) {
 		t.Run(string(tt.provider), func(t *testing.T) {
 			price := catalog.MustLookup(tt.provider, tt.model).Pricing
 			p := metered(t, platform.Config{}, map[string]agentModel{
-				"lead": {tools: probes, model: func(int) saigetypes.Provider {
-					first := append(probe("search-paid"), saigetypes.UsageDelta{
-						ServerToolUses: map[saigetypes.ServerToolKind]int{saigetypes.ServerToolWebSearch: searches},
+				"lead": {tools: probes, model: func(int) sdktypes.Provider {
+					first := append(probe("search-paid"), sdktypes.UsageDelta{
+						ServerToolUses: map[sdktypes.ServerToolKind]int{sdktypes.ServerToolWebSearch: searches},
 					})
 					return priced{Provider: &heldAfter{
-						ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{first}}, n: 1,
+						ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{first}}, n: 1,
 					}, pricing: price}
 				}},
 			})
@@ -272,7 +272,7 @@ func TestNativeSearchFeesCountAgainstDailySpend(t *testing.T) {
 				if c.Cost == nil {
 					t.Fatal("the call with searches has no cost")
 				}
-				withoutSearch := saigetypes.UsageFromDelta(saigetypes.UsageDelta{
+				withoutSearch := sdktypes.UsageFromDelta(sdktypes.UsageDelta{
 					PromptTokens: c.PromptTokens, CachedPromptTokens: c.CachedPromptTokens, CacheWriteTokens: c.CacheWriteTokens,
 					CompletionTokens: c.CompletionTokens, Requests: c.Requests,
 				})
@@ -299,8 +299,8 @@ func TestNativeSearchFeesCountAgainstDailySpend(t *testing.T) {
 // and that spend counts: on its record and against its scopes.
 func TestAStoppedRunsSpendCounts(t *testing.T) {
 	p := metered(t, platform.Config{}, map[string]agentModel{
-		"lead": {tools: probes, model: func(int) saigetypes.Provider {
-			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		"lead": {tools: probes, model: func(int) sdktypes.Provider {
+			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				spends(probe("p1"), 2000, 50),
 			}}, n: 1}, pricing: card}
 		}},
@@ -317,7 +317,7 @@ func TestAStoppedRunsSpendCounts(t *testing.T) {
 	await(t, p, r.ID, runs.Stopped)
 	within(t, "the stopped run is settled", func() bool { return settled(p, r.ID) == 1 })
 	stopped, _ := p.Runs.Get(tenant, r.ID)
-	// The call that was cut short is counted too, as saige settled it.
+	// The call that was cut short is counted too, as the Humagen SDK settled it.
 	if stopped.Usage == nil || stopped.Usage.Total.Cost == nil || stopped.Usage.Total.Cost.Micros < cost(2000, 50) {
 		t.Fatalf("the stopped run's usage is %+v", stopped.Usage)
 	}
@@ -336,7 +336,7 @@ func TestChildrenRollUpExactlyOnceThroughTheDelegator(t *testing.T) {
 	p := metered(t, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}}, map[string]agentModel{
 		"lead": {
 			spawn: []string{"helper", "worker"},
-			model: func(int) saigetypes.Provider {
+			model: func(int) sdktypes.Provider {
 				return script(
 					spends(tagging("helper", "Count the failing tests"), 1000, 100),
 					spends(handing("d1", "worker", "Write it up"), 1000, 100),
@@ -344,8 +344,8 @@ func TestChildrenRollUpExactlyOnceThroughTheDelegator(t *testing.T) {
 				)
 			},
 		},
-		"helper": {model: func(int) saigetypes.Provider { return script(spends(say("Three tests fail."), 500, 50)) }},
-		"worker": {model: func(int) saigetypes.Provider { return script(spends(say("Written."), 300, 30)) }},
+		"helper": {model: func(int) sdktypes.Provider { return script(spends(say("Three tests fail."), 500, 50)) }},
+		"worker": {model: func(int) sdktypes.Provider { return script(spends(say("Written."), 300, 30)) }},
 	})
 	ctx := t.Context()
 	r, err := p.Invoke(ctx, tag("evt-1", "lead"))
@@ -405,7 +405,7 @@ func TestChildrenRollUpExactlyOnceThroughTheDelegator(t *testing.T) {
 // reached its limit, naming the limit and the policy.
 func TestAdmissionRefusesAtTheSpendLimit(t *testing.T) {
 	p := metered(t, platform.Config{}, map[string]agentModel{
-		"lead": {model: func(int) saigetypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
+		"lead": {model: func(int) sdktypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
 	})
 	ctx := t.Context()
 	if _, err := p.Policies.Put(tenant, policy.Policy{
@@ -436,8 +436,8 @@ func TestAdmissionRefusesAtTheSpendLimit(t *testing.T) {
 // warning threshold on the way raises one inbox message.
 func TestARunCrossingTheHardLimitMidRunIsStoppedThroughTheRuntime(t *testing.T) {
 	p := metered(t, platform.Config{}, map[string]agentModel{
-		"lead": {tools: probes, model: func(int) saigetypes.Provider {
-			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		"lead": {tools: probes, model: func(int) sdktypes.Provider {
+			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				spends(probe("p1"), 1000, 100), // 4,500: 90% of the limit
 				spends(probe("p2"), 1000, 100), // 9,000: over it
 			}}, n: 2}, pricing: card}
@@ -465,7 +465,7 @@ func TestARunCrossingTheHardLimitMidRunIsStoppedThroughTheRuntime(t *testing.T) 
 		t.Fatal("the runtime did not publish lifecycle.stopped for the limit")
 	}
 	within(t, "the stopped run is settled", func() bool { return settled(p, r.ID) == 1 })
-	// Both calls, and the one the stop cut short as saige settled it: the
+	// Both calls, and the one the stop cut short as the Humagen SDK settled it: the
 	// same as the run's own record.
 	stopped, _ = p.Runs.Get(tenant, r.ID)
 	if got := spendOf(p, tenant); got.Spend < 2*cost(1000, 100) || stopped.Usage == nil || got.Spend != stopped.Usage.Total.Cost.Micros {
@@ -501,7 +501,7 @@ func TestARunCrossingTheHardLimitMidRunIsStoppedThroughTheRuntime(t *testing.T) 
 // and runs cross it while it is open.
 func TestTheWarningThresholdRaisesOneInboxMessage(t *testing.T) {
 	p := metered(t, platform.Config{}, map[string]agentModel{
-		"lead": {tools: probes, model: func(int) saigetypes.Provider {
+		"lead": {tools: probes, model: func(int) sdktypes.Provider {
 			return script(spends(probe("p1"), 1000, 100), spends(probe("p2"), 1000, 100), spends(say("Done."), 1000, 100))
 		}},
 	})
@@ -534,11 +534,11 @@ func TestUnpricedAndNonUSDCallsFollowTheRule(t *testing.T) {
 	euro := card
 	euro.Currency = "EUR"
 	p := metered(t, platform.Config{}, map[string]agentModel{
-		"plain": {model: func(int) saigetypes.Provider {
-			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{spends(say("Done."), 1000, 100)}}
+		"plain": {model: func(int) sdktypes.Provider {
+			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{spends(say("Done."), 1000, 100)}}
 		}},
-		"euro": {model: func(int) saigetypes.Provider {
-			return priced{Provider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{spends(say("Fertig."), 1000, 100)}}, pricing: euro}
+		"euro": {model: func(int) sdktypes.Provider {
+			return priced{Provider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{spends(say("Fertig."), 1000, 100)}}, pricing: euro}
 		}},
 	})
 	ctx := t.Context()
@@ -589,7 +589,7 @@ func TestUnpricedAndNonUSDCallsFollowTheRule(t *testing.T) {
 // another workspace's run is not found.
 func TestAnotherTenantsUsageNeverAffectsALimit(t *testing.T) {
 	p := metered(t, platform.Config{}, map[string]agentModel{
-		"lead": {model: func(int) saigetypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
+		"lead": {model: func(int) sdktypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
 	})
 	ctx := t.Context()
 	if _, err := p.Policies.Put(tenant, policy.Policy{
@@ -626,11 +626,11 @@ func TestALeaseIsHeldToRealCostAndSettlesWithTheCaller(t *testing.T) {
 		}
 	})
 	p := metered(t, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}}, map[string]agentModel{
-		"lead": {spawn: []string{"helper"}, model: func(int) saigetypes.Provider {
-			return &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("Done.")}}, gate: gate}
+		"lead": {spawn: []string{"helper"}, model: func(int) sdktypes.Provider {
+			return &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("Done.")}}, gate: gate}
 		}},
-		"helper": {tools: probes, model: func(int) saigetypes.Provider {
-			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		"helper": {tools: probes, model: func(int) sdktypes.Provider {
+			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				spends(probe("p1"), 1000, 100), // 4,500 of a 5,000 lease
 				spends(probe("p2"), 1000, 100), // 9,000: the lease is spent
 			}}, n: 2}, pricing: card}
@@ -666,10 +666,10 @@ func TestALeaseIsHeldToRealCostAndSettlesWithTheCaller(t *testing.T) {
 // total, and moves neither the run's Spent nor its caller's.
 func TestACallReportedAfterItsRunSettledDoesNotInflateSpent(t *testing.T) {
 	p := metered(t, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}}, map[string]agentModel{
-		"lead": {spawn: []string{"helper"}, model: func(int) saigetypes.Provider {
+		"lead": {spawn: []string{"helper"}, model: func(int) sdktypes.Provider {
 			return script(tagging("helper", "Count"), say("Done."))
 		}},
-		"helper": {model: func(int) saigetypes.Provider { return script(spends(say("Three."), 1000, 100)) }},
+		"helper": {model: func(int) sdktypes.Provider { return script(spends(say("Three."), 1000, 100)) }},
 	})
 	ctx := t.Context()
 	r, err := p.Invoke(ctx, tag("evt-1", "lead"))
@@ -726,18 +726,18 @@ func TestALeaseCountsWhatIsHandedToCallsStillWorking(t *testing.T) {
 	gate := make(chan struct{})
 	t.Cleanup(func() { close(gate) })
 	p := metered(t, platform.Config{Limits: call.Limits{MaxDepth: 3, MaxFanOut: 4}}, map[string]agentModel{
-		"lead": {spawn: []string{"helper"}, model: func(int) saigetypes.Provider {
-			return &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("Done.")}}, gate: gate}
+		"lead": {spawn: []string{"helper"}, model: func(int) sdktypes.Provider {
+			return &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("Done.")}}, gate: gate}
 		}},
-		"helper": {spawn: []string{"worker"}, tools: probes, model: func(int) saigetypes.Provider {
-			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		"helper": {spawn: []string{"worker"}, tools: probes, model: func(int) sdktypes.Provider {
+			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				spends(handing("d1", "worker", "Go"), 1000, 100), // 4,500
 				spends(probe("p1"), 500, 100),                    // 3,000: 7,500 spent, below the lease on its own
 			}}, n: 2}, pricing: card}
 		}},
 		// The worker holds what it was granted and never finishes.
-		"worker": {model: func(int) saigetypes.Provider {
-			return &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("Done.")}}, gate: gate}
+		"worker": {model: func(int) sdktypes.Provider {
+			return &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("Done.")}}, gate: gate}
 		}},
 	})
 	ctx := t.Context()
@@ -768,17 +768,17 @@ func TestACallEndingAfterItsCallerReachesTheRoot(t *testing.T) {
 	gate, rootGate := make(chan struct{}), make(chan struct{})
 	t.Cleanup(func() { close(rootGate) })
 	p := metered(t, platform.Config{Limits: call.Limits{MaxDepth: 3, MaxFanOut: 4}}, map[string]agentModel{
-		"lead": {spawn: []string{"mid"}, model: func(int) saigetypes.Provider {
-			return &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("Done.")}}, gate: rootGate}
+		"lead": {spawn: []string{"mid"}, model: func(int) sdktypes.Provider {
+			return &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("Done.")}}, gate: rootGate}
 		}},
-		"mid": {spawn: []string{"worker"}, model: func(int) saigetypes.Provider {
+		"mid": {spawn: []string{"worker"}, model: func(int) sdktypes.Provider {
 			return script(
 				spends(handing("d1", "worker", "Go"), 1000, 100),
 				spends(say("Handed over."), 100, 10),
 			)
 		}},
-		"worker": {model: func(int) saigetypes.Provider {
-			return priced{Provider: &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		"worker": {model: func(int) sdktypes.Provider {
+			return priced{Provider: &gated{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				spends(say("Done late."), 2000, 200),
 			}}, gate: gate}, pricing: card}
 		}},
@@ -808,10 +808,10 @@ func TestACallEndingAfterItsCallerReachesTheRoot(t *testing.T) {
 // spends counts. (It does not start past one: housekeeping.go.)
 func TestHousekeepingIsExemptFromTheSpendStop(t *testing.T) {
 	p := metered(t, platform.Config{OfflineHooks: true}, map[string]agentModel{
-		"lead": {model: func(int) saigetypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
+		"lead": {model: func(int) sdktypes.Provider { return script(spends(say("Done."), 1000, 100)) }},
 		// A housekeeping run only answers: whatever its agent's tools, it
 		// is offered none, so it makes one call.
-		"scribe": {tools: probes, model: func(int) saigetypes.Provider {
+		"scribe": {tools: probes, model: func(int) sdktypes.Provider {
 			return script(spends(say("A title"), 1000, 100))
 		}},
 	})

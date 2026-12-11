@@ -12,7 +12,7 @@ import (
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
 	"github.com/urmzd/humagen-sdk/agent/provider/fallback"
 	"github.com/urmzd/humagen-sdk/agent/provider/workload/workloadtest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"log/slog"
@@ -49,9 +49,9 @@ func failures(t *testing.T, w *ModelFactories) map[string]float64 {
 	return out
 }
 
-func watchStreamText(t *testing.T, p saigetypes.Provider) (string, error) {
+func watchStreamText(t *testing.T, p sdktypes.Provider) (string, error) {
 	t.Helper()
-	ch, err := p.Stream(t.Context(), saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{saigetypes.UserMsg(saigetypes.TextPart{Text: "hi"})})})
+	ch, err := p.Stream(t.Context(), sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.TextPart{Text: "hi"})})})
 	if err != nil {
 		return "", err
 	}
@@ -59,11 +59,11 @@ func watchStreamText(t *testing.T, p saigetypes.Provider) (string, error) {
 	var streamErr error
 	for d := range ch {
 		switch v := d.(type) {
-		case saigetypes.PartEnd:
-			if tp, ok := v.Part.(saigetypes.TextPart); ok {
+		case sdktypes.PartEnd:
+			if tp, ok := v.Part.(sdktypes.TextPart); ok {
 				text.WriteString(tp.Text)
 			}
-		case saigetypes.ErrorDelta:
+		case sdktypes.ErrorDelta:
 			streamErr = v.Error
 		}
 	}
@@ -75,11 +75,11 @@ func watchStreamText(t *testing.T, p saigetypes.Provider) (string, error) {
 // error's text.
 func TestAFallbackToTheNextModelIsLoggedAndCounted(t *testing.T) {
 	w, logged := newTestWatch()
-	refused := &saigetypes.ProviderError{Provider: "anthropic", Model: "claude-x", Kind: saigetypes.ErrorKindAuth, Code: 401,
+	refused := &sdktypes.ProviderError{Provider: "anthropic", Model: "claude-x", Kind: sdktypes.ErrorKindAuth, Code: 401,
 		Err: errors.New("Authentication failed for sk-ant-oat01-secret")}
 	primary := &agenttest.ScriptedProvider{Errors: []error{refused}}
-	outage := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{{saigetypes.ErrorDelta{Error: &saigetypes.ProviderError{Kind: saigetypes.ErrorKindUnavailable, Err: errors.New("overloaded")}}}}}
-	last := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse("ok")}}
+	outage := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{{sdktypes.ErrorDelta{Error: &sdktypes.ProviderError{Kind: sdktypes.ErrorKindUnavailable, Err: errors.New("overloaded")}}}}}
+	last := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("ok")}}
 	chain, err := fallback.Of(w.wrap("claude", primary), w.wrap("mid", outage), w.wrap("gpt", last))
 	if err != nil {
 		t.Fatal(err)

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/durable/ledger"
 	"github.com/urmzd/humagen-sdk/durable/queue"
 	"github.com/urmzd/humagen-sdk/orchestration/bus"
@@ -31,7 +31,7 @@ type holdWorkingAnswer struct {
 	finish  chan struct{}
 }
 
-func (m *holdWorkingAnswer) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *holdWorkingAnswer) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	if m.calls.Add(1) == 2 {
 		close(m.written)
 		select {
@@ -68,7 +68,7 @@ func startWorkingWriter(t *testing.T, p *platform.Platform) platform.Posted {
 func TestSharedWorkingFilesAreVisibleOnAnotherReplicaAfterRecordedOutcome(t *testing.T) {
 	shared, blobs := state.NewMemory(), blob.NewMemory()
 	model := &holdWorkingAnswer{
-		ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 			agenttest.ToolCallResponse("write", platform.ToolFileWrite, map[string]any{"path": "note.md", "content": "kept across hosts"}),
 			agenttest.TextResponse("Wrote the note."),
 		}}, written: make(chan struct{}), finish: make(chan struct{}),
@@ -76,7 +76,7 @@ func TestSharedWorkingFilesAreVisibleOnAnotherReplicaAfterRecordedOutcome(t *tes
 	var finish sync.Once
 	t.Cleanup(func() { finish.Do(func() { close(model.finish) }) })
 	cfg := platform.Config{Backends: platform.Backends{State: shared, Shared: shared, Ledger: ledger.NewMemory(), Queue: queue.NewMemory(), Bus: bus.NewMemory()}, Blobs: blobs,
-		AgentOptions: []native.Option{native.WithProvider("files-test", func(native.Spec) (saigetypes.Provider, error) { return model, nil })},
+		AgentOptions: []native.Option{native.WithProvider("files-test", func(native.Spec) (sdktypes.Provider, error) { return model, nil })},
 	}
 	writer := startWith(t, cfg)
 	createWorkingWriter(t, writer)
@@ -111,7 +111,7 @@ func TestSharedWorkingFilesAreVisibleOnAnotherReplicaAfterRecordedOutcome(t *tes
 
 func TestSharedWorkingFilesSurvivePostgresReplicaRestart(t *testing.T) {
 	pools := statetest.Pools(t, 3)
-	model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+	model := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 		agenttest.ToolCallResponse("write", platform.ToolFileWrite, map[string]any{"path": "note.md", "content": "kept after restart"}),
 		agenttest.TextResponse("Wrote the note."),
 	}}
@@ -126,7 +126,7 @@ func TestSharedWorkingFilesSurvivePostgresReplicaRestart(t *testing.T) {
 			Workspace:    t.TempDir(),
 			Backends:     backends,
 			Blobs:        blob.NewState(backends.Shared),
-			AgentOptions: []native.Option{native.WithProvider("files-test", func(native.Spec) (saigetypes.Provider, error) { return model, nil })},
+			AgentOptions: []native.Option{native.WithProvider("files-test", func(native.Spec) (sdktypes.Provider, error) { return model, nil })},
 		}
 	}
 	writer, stopWriter := runningWith(t, open(0))
@@ -174,14 +174,14 @@ func (s *workingStageOnceFault) Write(ctx context.Context, ns string, ops ...sta
 
 func TestSharedWorkingFilesRetriesAStageErrorAndPublishesOnlyTheRetry(t *testing.T) {
 	shared := &workingStageOnceFault{Store: state.NewMemory()}
-	model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+	model := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 		agenttest.ToolCallResponse("write-lost", platform.ToolFileWrite, map[string]any{"path": "lost.md", "content": "lost attempt"}),
 		agenttest.TextResponse("Drafted a file."),
 		agenttest.ToolCallResponse("write-winner", platform.ToolFileWrite, map[string]any{"path": "winner.md", "content": "successful attempt"}),
 		agenttest.TextResponse("Finished."),
 	}}
 	p := startWith(t, platform.Config{Backends: platform.Backends{State: shared, Shared: shared}, Blobs: blob.NewMemory(),
-		AgentOptions: []native.Option{native.WithProvider("files-test", func(native.Spec) (saigetypes.Provider, error) { return model, nil })},
+		AgentOptions: []native.Option{native.WithProvider("files-test", func(native.Spec) (sdktypes.Provider, error) { return model, nil })},
 	})
 	createWorkingWriter(t, p)
 	posted := startWorkingWriter(t, p)

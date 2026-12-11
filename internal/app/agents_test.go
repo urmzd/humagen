@@ -127,7 +127,7 @@ func TestTheLanguagesBuiltinAgentsAreThePlatforms(t *testing.T) {
 	}
 }
 
-// An agent file in saige's own format is read with its policy, and lands as
+// An agent file in the Humagen SDK's own format is read with its policy, and lands as
 // the same agent a spec would make.
 func TestAnAgentMdFileLandsWithItsPolicy(t *testing.T) {
 	p := newProjectsPlatform(t)
@@ -157,7 +157,7 @@ func TestAnAgentMdFileLandsWithItsPolicy(t *testing.T) {
 	}
 	doc.Spec.Agents = []spec.Agent{{File: bad}}
 	if err := applyPlatforms(t.Context(), p, spec.Config{Platforms: []spec.Platform{doc}}, nil); err == nil {
-		t.Fatal("an .agent.md file saige cannot read was accepted")
+		t.Fatal("an .agent.md file the Humagen SDK cannot read was accepted")
 	}
 }
 

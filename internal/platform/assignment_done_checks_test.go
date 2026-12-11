@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -16,7 +16,7 @@ func doneChecks() []operations.Check {
 
 func TestAnAssignmentIsContinuedUntilItsAnswerPassesItsChecks(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b platform.Backends, _ func() platform.Backends) {
-		c := &cast{continues: true, says: map[string][][]saigetypes.Delta{"worker": {say("A first draft. TODO: the summary."), say("DONE: but TODO remains."), say("DONE: the report is filed.")}}}
+		c := &cast{continues: true, says: map[string][][]sdktypes.Delta{"worker": {say("A first draft. TODO: the summary."), say("DONE: but TODO remains."), say("DONE: the report is filed.")}}}
 		p := stage(t, c, platform.Config{Backends: b})
 		a, err := p.SetAssignment(t.Context(), admin, operations.Assignment{ID: "report", Agent: "worker", Owner: admin.Subject, Goal: "File the report", DoneWhen: "The answer starts DONE", DoneChecks: doneChecks(), State: operations.Requested}, 0)
 		if err != nil {
@@ -55,7 +55,7 @@ func TestAnAssignmentIsContinuedUntilItsAnswerPassesItsChecks(t *testing.T) {
 
 func TestAnAssignmentThatNeverPassesIsBlockedForItsOwner(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b platform.Backends, _ func() platform.Backends) {
-		c := &cast{continues: true, says: map[string][][]saigetypes.Delta{"worker": {say("Not yet."), say("Still not."), say("Never asked for.")}}}
+		c := &cast{continues: true, says: map[string][][]sdktypes.Delta{"worker": {say("Not yet."), say("Still not."), say("Never asked for.")}}}
 		p := stage(t, c, platform.Config{Backends: b})
 		a, err := p.SetAssignment(t.Context(), admin, operations.Assignment{ID: "stuck", Agent: "worker", Owner: admin.Subject, Goal: "File the report", DoneWhen: "The answer starts DONE", DoneChecks: doneChecks()[:1], MaxContinue: 1, State: operations.Requested}, 0)
 		if err != nil {
@@ -81,7 +81,7 @@ func TestAnAssignmentThatNeverPassesIsBlockedForItsOwner(t *testing.T) {
 
 func TestAnAssignmentWhoseFirstAnswerPassesSettlesAtOnce(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b platform.Backends, _ func() platform.Backends) {
-		c := &cast{says: map[string][][]saigetypes.Delta{"worker": {say("DONE: filed.")}}}
+		c := &cast{says: map[string][][]sdktypes.Delta{"worker": {say("DONE: filed.")}}}
 		p := stage(t, c, platform.Config{Backends: b})
 		a, err := p.SetAssignment(t.Context(), admin, operations.Assignment{ID: "easy", Agent: "worker", Owner: admin.Subject, Goal: "File the report", DoneWhen: "The answer starts DONE", DoneChecks: doneChecks(), State: operations.Requested}, 0)
 		if err != nil {
@@ -102,7 +102,7 @@ func TestAnAssignmentWhoseFirstAnswerPassesSettlesAtOnce(t *testing.T) {
 }
 
 func TestAnAssignmentsChecksAreItsContract(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{"worker": {say("x")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"worker": {say("x")}}}
 	p := stage(t, c, platform.Config{})
 	base := operations.Assignment{ID: "contract", Agent: "worker", Owner: admin.Subject, Goal: "g", DoneWhen: "d", DoneChecks: doneChecks(), State: operations.Requested}
 	a, err := p.SetAssignment(t.Context(), admin, base, 0)

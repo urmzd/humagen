@@ -3,7 +3,7 @@ package wire
 import (
 	"encoding/json"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 )
 
@@ -14,21 +14,21 @@ func RepositoryContextOf(e event.Envelope) (event.ContextLoaded, bool, error) {
 	case event.ContextLoaded:
 		return b, true, nil
 	case event.Message:
-		if len(b.Parent) != 0 || !b.Internal() || b.Role != string(saigetypes.RoleSystem) {
+		if len(b.Parent) != 0 || !b.Internal() || b.Role != string(sdktypes.RoleSystem) {
 			break
 		}
 		for _, raw := range b.Parts {
 			var header struct {
-				Type saigetypes.PartKind `json:"type"`
+				Type sdktypes.PartKind `json:"type"`
 			}
-			if json.Unmarshal(raw, &header) != nil || header.Type != saigetypes.KindRepositoryContext {
+			if json.Unmarshal(raw, &header) != nil || header.Type != sdktypes.KindRepositoryContext {
 				continue
 			}
-			part, err := saigetypes.UnmarshalPart(raw)
+			part, err := sdktypes.UnmarshalPart(raw)
 			if err != nil {
 				return event.ContextLoaded{}, false, err
 			}
-			c, ok := part.(saigetypes.RepositoryContextPart)
+			c, ok := part.(sdktypes.RepositoryContextPart)
 			if !ok {
 				continue
 			}

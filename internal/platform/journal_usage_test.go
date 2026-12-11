@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen/internal/platform"
@@ -28,13 +28,13 @@ func TestJournalUsageMetersTypedRecordsAndDeduplicatesLegacy(t *testing.T) {
 		t.Helper()
 		p.Redeliver(t.Context(), event.Envelope{Tenant: tenant, Run: runID, Seq: seq, Time: at, Type: report.Type(), Data: report})
 	}
-	typed := func(seq uint64, report event.Body, parent []string, visibility saigetypes.Visibility) {
+	typed := func(seq uint64, report event.Body, parent []string, visibility sdktypes.Visibility) {
 		t.Helper()
 		m, ok, err := journal.Record(report)
 		if err != nil || !ok {
 			t.Fatalf("usage record = %+v %v %v", m, ok, err)
 		}
-		body, err := journal.EncodeMessage(saigetypes.WithVisibility(m, visibility), parent)
+		body, err := journal.EncodeMessage(sdktypes.WithVisibility(m, visibility), parent)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,16 +53,16 @@ func TestJournalUsageMetersTypedRecordsAndDeduplicatesLegacy(t *testing.T) {
 			OtherCosts: []event.Cost{{Micros: 1_000, Currency: "EUR"}},
 		},
 	}
-	typed(49, call, []string{"embedded-call"}, saigetypes.VisibilityInternal)
-	typed(50, call, nil, saigetypes.VisibilityExternal)
+	typed(49, call, []string{"embedded-call"}, sdktypes.VisibilityInternal)
+	typed(50, call, nil, sdktypes.VisibilityExternal)
 	withoutID := call
 	withoutID.AccountingID = ""
-	typed(51, withoutID, nil, saigetypes.VisibilityInternal)
+	typed(51, withoutID, nil, sdktypes.VisibilityInternal)
 	if got := spendOf(p, tenant); got.Spend != 0 || got.ModelCalls != 0 {
 		t.Fatalf("untallied records affected spend: %+v", got)
 	}
-	typed(53, call, nil, saigetypes.VisibilityInternal)
-	typed(55, child, nil, saigetypes.VisibilityInternal)
+	typed(53, call, nil, sdktypes.VisibilityInternal)
+	typed(55, child, nil, sdktypes.VisibilityInternal)
 	run, err := p.Runs.Get(tenant, runID)
 	if err != nil {
 		t.Fatal(err)
@@ -76,12 +76,12 @@ func TestJournalUsageMetersTypedRecordsAndDeduplicatesLegacy(t *testing.T) {
 	}
 	deliver(52, call)
 	deliver(54, child)
-	typed(53, call, nil, saigetypes.VisibilityInternal)
-	typed(55, child, nil, saigetypes.VisibilityInternal)
+	typed(53, call, nil, sdktypes.VisibilityInternal)
+	typed(55, child, nil, sdktypes.VisibilityInternal)
 	legacyFirst := call
 	legacyFirst.AccountingID = "r1/a1/2"
 	deliver(56, legacyFirst)
-	typed(57, legacyFirst, nil, saigetypes.VisibilityInternal)
+	typed(57, legacyFirst, nil, sdktypes.VisibilityInternal)
 	if got := spendOf(p, tenant); got.Spend != 2*call.Cost.Micros || got.ModelCalls != 2 || got.Tokens != 90 {
 		t.Fatalf("dual publication changed accounting: %+v", got)
 	}

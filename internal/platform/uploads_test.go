@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -20,14 +20,14 @@ import (
 
 type uploadModel struct{ agenttest.ScriptedProvider }
 
-func (*uploadModel) Capabilities() saigetypes.ModelCapabilities {
-	return saigetypes.ModelCapabilities{Provider: "uploads", Model: "vision", Known: true, Media: saigetypes.ContentSupport{NativeTypes: map[saigetypes.MediaType]bool{saigetypes.MediaPNG: true}}}
+func (*uploadModel) Capabilities() sdktypes.ModelCapabilities {
+	return sdktypes.ModelCapabilities{Provider: "uploads", Model: "vision", Known: true, Media: sdktypes.ContentSupport{NativeTypes: map[sdktypes.MediaType]bool{sdktypes.MediaPNG: true}}}
 }
 
 func uploadPlatform(t *testing.T) (*platform.Platform, *uploadModel) {
 	t.Helper()
-	model := &uploadModel{ScriptedProvider: agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse("Observed the image."), agenttest.TextResponse("The original pixels are still present.")}}}
-	p, err := platform.New(platform.Config{Workspace: t.TempDir(), AgentOptions: []native.Option{native.WithProvider("uploads", func(native.Spec) (saigetypes.Provider, error) { return model, nil })}})
+	model := &uploadModel{ScriptedProvider: agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Observed the image."), agenttest.TextResponse("The original pixels are still present.")}}}
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), AgentOptions: []native.Option{native.WithProvider("uploads", func(native.Spec) (sdktypes.Provider, error) { return model, nil })}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestUploadedImageReachesModelAndLaterHistory(t *testing.T) {
 	for i, call := range calls {
 		seen := false
 		for _, msg := range call.Messages {
-			for _, part := range saigetypes.Each[saigetypes.ImagePart](msg) {
+			for _, part := range sdktypes.Each[sdktypes.ImagePart](msg) {
 				seen = seen || bytes.Equal(part.Source.Inline, file.Data)
 			}
 		}

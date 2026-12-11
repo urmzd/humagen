@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -23,11 +23,11 @@ import (
 // work; grace answers its question.
 func threeWrites(t *testing.T) (*platform.Platform, runs.Run, []string, string) {
 	t.Helper()
-	write := func(id, path string) []saigetypes.Delta {
+	write := func(id, path string) []sdktypes.Delta {
 		return agenttest.ToolCallResponse(id, platform.ToolFileWrite, map[string]any{"path": path, "content": "x"})
 	}
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"batcher": {
 				together(
 					write("call-a", "a.md"),

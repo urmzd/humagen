@@ -115,7 +115,7 @@ func countOwnershipReferences(ctx context.Context, pool *pgxpool.Pool, tenant st
 			}
 			runTable := pgx.Identifier{tables[0]}.Sanitize()
 			recordTable := pgx.Identifier{tables[1]}.Sanitize()
-			// Saige stores Input and Output as JSON-encoded byte slices.
+			// The Humagen SDK stores Input and Output as JSON-encoded byte slices.
 			// The accepted trigger in Input is the tenant authority for both rows.
 			sql := `WITH inputs AS (
 				SELECT run_id, envelope, decode(envelope->>'Input', 'base64') AS input

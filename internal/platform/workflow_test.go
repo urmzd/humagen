@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -18,8 +18,8 @@ import (
 	"github.com/urmzd/humagen/pkg/runs"
 )
 
-func workflowCast(plan orchestration.Workflow, workers map[string][][]saigetypes.Delta, members ...string) *cast {
-	workers["lead"] = [][]saigetypes.Delta{
+func workflowCast(plan orchestration.Workflow, workers map[string][][]sdktypes.Delta, members ...string) *cast {
+	workers["lead"] = [][]sdktypes.Delta{
 		agenttest.ToolCallResponse("workflow-call", orchestration.ToolName, map[string]any{"name": plan.Name, "input": "Prepare the rollout brief."}),
 		say("Workflow finished."),
 	}
@@ -60,7 +60,7 @@ func TestConfiguredAgentWorkflowRunsParallelGraphAndConditionalJoin(t *testing.T
 		{ID: "risks", Agent: "analyst", Brief: "Identify the remaining risk."},
 		{ID: "brief", Agent: "writer", Brief: "Write the brief.", After: []string{"review", "risks"}, When: &orchestration.Condition{Node: "review", Equals: "ready"}},
 		{ID: "skip", Agent: "writer", Brief: "Do not run this branch.", After: []string{"review"}, When: &orchestration.Condition{Node: "review", Equals: "blocked"}},
-	}}, map[string][][]saigetypes.Delta{
+	}}, map[string][][]sdktypes.Delta{
 		"reviewer": {say("ready")}, "analyst": {say("Known risk: translation coverage.")}, "writer": {say("The brief is ready.")},
 	}, "reviewer", "analyst", "writer")
 	c.gates = map[string]chan struct{}{"reviewer": make(chan struct{}), "analyst": make(chan struct{})}
@@ -94,7 +94,7 @@ func TestConfiguredAgentWorkflowRunsParallelGraphAndConditionalJoin(t *testing.T
 func TestConfiguredAgentWorkflowCapsSwarmHandoffs(t *testing.T) {
 	c := workflowCast(orchestration.Workflow{Name: "brief", Swarm: &orchestration.Swarm{
 		Entry: "reviewer", Members: []string{"reviewer", "writer"}, MaxSteps: 2,
-	}}, map[string][][]saigetypes.Delta{
+	}}, map[string][][]sdktypes.Delta{
 		"reviewer": {say(`{"next":"writer","answer":"Facts confirmed."}`)},
 		"writer":   {say(`{"next":"reviewer","answer":"Draft complete."}`)},
 	}, "reviewer", "writer")
@@ -116,7 +116,7 @@ func TestConfiguredAgentWorkflowCapsSwarmHandoffs(t *testing.T) {
 func TestConfiguredAgentWorkflowCannotBypassCalleeApproval(t *testing.T) {
 	c := workflowCast(orchestration.Workflow{Name: "brief", Graph: []orchestration.Node{
 		{ID: "review", Agent: "reviewer", Brief: "Check the findings."},
-	}}, map[string][][]saigetypes.Delta{"reviewer": {say("Should never run.")}}, "reviewer")
+	}}, map[string][][]sdktypes.Delta{"reviewer": {say("Should never run.")}}, "reviewer")
 	p := stage(t, c, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
 	if _, err := p.SetCallPolicy(t.Context(), tenant, "reviewer", admin.Subject, callpolicy.Policy{
 		Callers: callpolicy.Anyone, Approval: callpolicy.Always,
@@ -137,7 +137,7 @@ func TestConfiguredAgentWorkflowCannotBypassCalleeApproval(t *testing.T) {
 func TestConfiguredAgentWorkflowWaitsForActionApproval(t *testing.T) {
 	c := workflowCast(orchestration.Workflow{Name: "brief", Graph: []orchestration.Node{
 		{ID: "review", Agent: "reviewer", Brief: "Check the findings."},
-	}}, map[string][][]saigetypes.Delta{"reviewer": {say("Ready.")}}, "reviewer")
+	}}, map[string][][]sdktypes.Delta{"reviewer": {say("Ready.")}}, "reviewer")
 	c.continues = true
 	p := stage(t, c, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
 	if _, err := p.SetActionPolicy(admin, operations.Scope{Kind: "workspace"},
@@ -159,7 +159,7 @@ func TestConfiguredAgentWorkflowStopsAllAttachedWorkers(t *testing.T) {
 	c := workflowCast(orchestration.Workflow{Name: "brief", Graph: []orchestration.Node{
 		{ID: "review", Agent: "reviewer", Brief: "Check the findings."},
 		{ID: "risks", Agent: "analyst", Brief: "Identify the remaining risk."},
-	}}, map[string][][]saigetypes.Delta{
+	}}, map[string][][]sdktypes.Delta{
 		"reviewer": {say("Should be stopped.")}, "analyst": {say("Should be stopped.")},
 	}, "reviewer", "analyst")
 	c.gates = map[string]chan struct{}{"reviewer": make(chan struct{}), "analyst": make(chan struct{})}

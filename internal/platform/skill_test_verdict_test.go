@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -80,7 +80,7 @@ func verdictShelf(t *testing.T) (*skillShelf, *retryLog) {
 		Log:      slog.New(logs),
 		Now:      func() time.Time { return time.Now().Add(time.Duration(skew.Load())) },
 		Backends: platform.Backends{State: store},
-		Ext:      platform.Extensions{Providers: map[string]native.ProviderFunc{"reader": func(native.Spec) (saigetypes.Provider, error) { return model, nil }}},
+		Ext:      platform.Extensions{Providers: map[string]native.ProviderFunc{"reader": func(native.Spec) (sdktypes.Provider, error) { return model, nil }}},
 	})
 	for _, spec := range []wire.AgentSpec{
 		{Name: "reader", Provider: "reader", Model: "m", SystemPrompt: "Answer."},

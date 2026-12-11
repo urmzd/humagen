@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -20,7 +20,7 @@ import (
 // someone else.
 func TestTheAgentNamedAfterTheAppsMentionAnswersOnSlack(t *testing.T) {
 	f := &fakes{}
-	answers := map[string][][]saigetypes.Delta{}
+	answers := map[string][][]sdktypes.Delta{}
 	for _, name := range []string{"docs", "ops"} {
 		for range 10 {
 			answers[name] = append(answers[name], say(name+" here."))
@@ -71,7 +71,7 @@ func TestTheAgentNamedAfterTheAppsMentionAnswersOnSlack(t *testing.T) {
 	found := false
 	for _, req := range models.rawRequests("docs") {
 		for _, message := range req.Messages.All() {
-			if message.Role() == saigetypes.RoleUser && strings.HasSuffix(saigetypes.TextOf(message), "howdy") {
+			if message.Role() == sdktypes.RoleUser && strings.HasSuffix(sdktypes.TextOf(message), "howdy") {
 				found = true
 			}
 		}

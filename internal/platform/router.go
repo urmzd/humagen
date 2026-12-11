@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -163,7 +163,7 @@ func (a *routerAsker) model(agent string) (join.Model, error) {
 	}
 	return join.Model{
 		Provider: prov, Timeout: routerTimeout, MaxOutput: routerMaxOutput,
-		Meter: func(u saigetypes.UsageDelta) { p.meterRouter(a.tenant, a.project, a.within, agent, prov, u) },
+		Meter: func(u sdktypes.UsageDelta) { p.meterRouter(a.tenant, a.project, a.within, agent, prov, u) },
 	}, nil
 }
 
@@ -186,7 +186,7 @@ func spendLimits(applied []policy.Applied) []policy.Applied {
 
 // routerProvider builds the router's provider as a turn would: a declared
 // one by its own function, a workspace's with its key.
-func (p *Platform) routerProvider(tenant string, r Router) (saigetypes.Provider, error) {
+func (p *Platform) routerProvider(tenant string, r Router) (sdktypes.Provider, error) {
 	spec := native.Spec{Name: "router", Provider: r.Provider, Model: r.Model}
 	if p.takesEffort(tenant, r.Provider, r.Model, routerEffort) {
 		spec.Effort = routerEffort
@@ -208,7 +208,7 @@ func (p *Platform) routerProvider(tenant string, r Router) (saigetypes.Provider,
 // a run's model call does. It is priced on the provider's rate card, as a
 // turn prices its calls; a call with no price is counted as unpriced. Each
 // call has a key of its own and no run.
-func (p *Platform) meterRouter(tenant, project string, within []string, agent string, prov saigetypes.Provider, u saigetypes.UsageDelta) {
+func (p *Platform) meterRouter(tenant, project string, within []string, agent string, prov sdktypes.Provider, u sdktypes.UsageDelta) {
 	if p.Usage == nil {
 		return
 	}
@@ -216,12 +216,12 @@ func (p *Platform) meterRouter(tenant, project string, within []string, agent st
 		PromptTokens: u.PromptTokens, CachedPromptTokens: u.CachedPromptTokens, CacheWriteTokens: u.CacheWriteTokens,
 		CompletionTokens: u.CompletionTokens, ResponseCacheHit: u.CacheHit,
 	}
-	billed := saigetypes.UsageFromDelta(u)
-	caps, _ := saigetypes.ProviderCapabilities(prov)
+	billed := sdktypes.UsageFromDelta(u)
+	caps, _ := sdktypes.ProviderCapabilities(prov)
 	if pr := caps.Pricing; !u.CacheHit && billed.Total() > 0 && !pr.IsZero() && !pr.Unpriced(billed) {
 		currency := pr.Currency
 		if currency == "" {
-			currency = saigetypes.DefaultCurrency
+			currency = sdktypes.DefaultCurrency
 		}
 		call.Cost = &event.Cost{Micros: int64(pr.Cost(billed)), Currency: currency, AsOf: pr.AsOf}
 	}

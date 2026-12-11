@@ -606,7 +606,7 @@ is the mention that opened the session: its line names the run.
 
 ## Journaling each request as it was asked
 
-From this release, which runs saige v0.52.1, the thread journal records
+From this release, which runs SDK v0.52.1, the thread journal records
 each turn's request as it was asked: the trigger's context, then the
 request's text, with its attachments. Each turn retrieves its own passages
 from its knowledge sources for its own request, and they stay on that

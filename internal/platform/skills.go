@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	saigeskills "github.com/urmzd/humagen-sdk/agent/skills"
+	sdkskills "github.com/urmzd/humagen-sdk/agent/skills"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
@@ -56,14 +56,14 @@ import (
 
 // pinnedSkill is one skill as a run's tag carries it.
 type pinnedSkill struct {
-	Repository  *repoSkillPin               `json:"repository,omitempty"`
-	PackageID   string                      `json:"package_id,omitempty"`
-	PackageHash string                      `json:"package_hash,omitempty"`
-	Resources   []saigeskills.SkillResource `json:"resources,omitempty"`
-	Private     bool                        `json:"private,omitempty"`
-	Version     int                         `json:"version,omitempty"`
-	Tools       *[]string                   `json:"tools,omitempty"`
-	Name        string                      `json:"name"`
+	Repository  *repoSkillPin             `json:"repository,omitempty"`
+	PackageID   string                    `json:"package_id,omitempty"`
+	PackageHash string                    `json:"package_hash,omitempty"`
+	Resources   []sdkskills.SkillResource `json:"resources,omitempty"`
+	Private     bool                      `json:"private,omitempty"`
+	Version     int                       `json:"version,omitempty"`
+	Tools       *[]string                 `json:"tools,omitempty"`
+	Name        string                    `json:"name"`
 	// From is the project that declared it when the message was accepted.
 	From         string `json:"from"`
 	Instructions string `json:"instructions"`
@@ -378,7 +378,7 @@ const maxListedSkillFiles = 63
 // most one search a file, for at most MaxPackageFiles files over at most
 // MaxPackageInstructions characters. Files named at the same place are
 // ordered by path.
-func listedSkillFiles(instructions string, resources []saigeskills.SkillResource) []saigeskills.SkillResource {
+func listedSkillFiles(instructions string, resources []sdkskills.SkillResource) []sdkskills.SkillResource {
 	if len(resources) <= maxListedSkillFiles {
 		return resources
 	}
@@ -423,7 +423,7 @@ func listedSkillFiles(instructions string, resources []saigeskills.SkillResource
 		}
 	}
 	slices.SortStableFunc(named, func(a, b mention) int { return cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.i, b.i)) })
-	out := make([]saigeskills.SkillResource, 0, maxListedSkillFiles)
+	out := make([]sdkskills.SkillResource, 0, maxListedSkillFiles)
 	for _, m := range named[:min(len(named), maxListedSkillFiles)] {
 		out = append(out, resources[m.i])
 	}

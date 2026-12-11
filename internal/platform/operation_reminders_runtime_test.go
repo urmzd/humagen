@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/inbox"
 	"github.com/urmzd/humagen/pkg/operations"
@@ -20,7 +20,7 @@ func TestRealPendingQuestionReminderUsesTheLedgerAndSurvivesRestart(t *testing.T
 		now := func() time.Time { return time.Unix(0, clock.Load()).UTC() }
 		var messageID, runID string
 		t.Run("first-process", func(t *testing.T) {
-			p := stage(t, &cast{continues: true, says: map[string][][]saigetypes.Delta{"picker": {asking("Which direction?", "left", "right"), say("Reviewed.")}}, tools: map[string][]string{"picker": {"ask_person"}}}, platform.Config{Backends: b, Now: now})
+			p := stage(t, &cast{continues: true, says: map[string][][]sdktypes.Delta{"picker": {asking("Which direction?", "left", "right"), say("Reviewed.")}}, tools: map[string][]string{"picker": {"ask_person"}}}, platform.Config{Backends: b, Now: now})
 			run := ask(t, p, "reminder-real", "picker")
 			runID = run.ID
 			message := questionFor(t, p, run.ID)

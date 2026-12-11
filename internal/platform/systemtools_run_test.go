@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -94,7 +94,7 @@ func TestEveryRunToolDeclaresTheCategoryItHad(t *testing.T) {
 // tool the registry does not hold is held by its name.
 func TestOnlyAToolOutsideTheRegistryIsHeldByItsName(t *testing.T) {
 	p := registryPlatform(t)
-	build := func(*ToolTurn) (saigetypes.Tool, error) { return &saigetypes.ToolFunc{}, nil }
+	build := func(*ToolTurn) (sdktypes.Tool, error) { return &sdktypes.ToolFunc{}, nil }
 	if err := p.RegisterSystemTool(SystemTool{Name: "send_nothing", Category: operations.ReadContext, Exposure: ExposeRuns, Run: build}); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestOnlyAToolOutsideTheRegistryIsHeldByItsName(t *testing.T) {
 func TestAToolDeclaresItselfToBeRegistered(t *testing.T) {
 	p := registryPlatform(t)
 	call := func(context.Context, SystemCall, json.RawMessage) (SystemResult, error) { return SystemResult{}, nil }
-	build := func(*ToolTurn) (saigetypes.Tool, error) { return &saigetypes.ToolFunc{}, nil }
+	build := func(*ToolTurn) (sdktypes.Tool, error) { return &sdktypes.ToolFunc{}, nil }
 	input := map[string]any{"type": "object"}
 	for why, tl := range map[string]SystemTool{
 		"no name":                 {Category: operations.Other, Exposure: ExposeMCP, Input: input, Call: call},
@@ -279,8 +279,8 @@ func TestEachToolsOwnApprovalIsWhatItAsked(t *testing.T) {
 		ToolWorkspacePrompt:      {Prompt: "Apply these shared instructions after every agent's sampled evals pass?", Approvers: admins},
 		ToolApplyWorkspacePrompt: {Prompt: "Approve the reviewed shared instruction change?", Approvers: admins},
 	} {
-		held := p.operationTool(req, &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: name}}, p.toolDeclaration(name))
-		got, needed := held.(native.Approving).Approval(saigetypes.ToolCallPart{Name: name})
+		held := p.operationTool(req, &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: name}}, p.toolDeclaration(name))
+		got, needed := held.(native.Approving).Approval(sdktypes.ToolCallPart{Name: name})
 		if !needed || got.Prompt != want.Prompt || !slices.Equal(got.Approvers, want.Approvers) || got.SelfApproval != want.SelfApproval || got.ExpiresIn != 0 {
 			t.Errorf("%s asks %+v, %v; want %+v", name, got, needed, want)
 		}
@@ -327,16 +327,16 @@ func TestTheWrapperReadsTheDeclarationAndThePolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	held := func(name string) saigetypes.Tool {
-		return p.operationTool(req, &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: name}, Fn: func(context.Context, map[string]any) (string, error) { return "ok", nil }}, p.toolDeclaration(name))
+	held := func(name string) sdktypes.Tool {
+		return p.operationTool(req, &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: name}, Fn: func(context.Context, map[string]any) (string, error) { return "ok", nil }}, p.toolDeclaration(name))
 	}
 	rule(operations.ReadContext, operations.Ask)
-	got, needed := held(ToolCatalogQuery).(native.Approving).Approval(saigetypes.ToolCallPart{Name: ToolCatalogQuery})
+	got, needed := held(ToolCatalogQuery).(native.Approving).Approval(sdktypes.ToolCallPart{Name: ToolCatalogQuery})
 	if !needed || got.Prompt != "Allow a to use catalog_query?" || !slices.Equal(got.Approvers, []string{"reviewer"}) || !got.SelfApproval || got.ExpiresIn != 24*time.Hour {
 		t.Errorf("a policy ask = %+v, %v", got, needed)
 	}
 	// The same policy does not reach a tool of another category.
-	if _, needed := held(ToolFileWrite).(native.Approving).Approval(saigetypes.ToolCallPart{Name: ToolFileWrite}); needed {
+	if _, needed := held(ToolFileWrite).(native.Approving).Approval(sdktypes.ToolCallPart{Name: ToolFileWrite}); needed {
 		t.Error("file_write was asked about under a read_context rule")
 	}
 	rule(operations.ReadContext, operations.Never)

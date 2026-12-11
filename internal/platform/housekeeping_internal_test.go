@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/pkg/call"
@@ -19,16 +19,16 @@ import (
 // a rate card of $1 a million tokens in and $5 out.
 type pricedNamer struct{}
 
-func (pricedNamer) Stream(context.Context, saigetypes.Request) (<-chan saigetypes.Delta, error) {
-	ch := make(chan saigetypes.Delta, 3)
-	ch <- saigetypes.PartDelta{Text: "Harbour sentences"}
-	ch <- saigetypes.UsageDelta{PromptTokens: 1000, CompletionTokens: 10}
+func (pricedNamer) Stream(context.Context, sdktypes.Request) (<-chan sdktypes.Delta, error) {
+	ch := make(chan sdktypes.Delta, 3)
+	ch <- sdktypes.PartDelta{Text: "Harbour sentences"}
+	ch <- sdktypes.UsageDelta{PromptTokens: 1000, CompletionTokens: 10}
 	close(ch)
 	return ch, nil
 }
 
-func (pricedNamer) Capabilities() saigetypes.ModelCapabilities {
-	return saigetypes.ModelCapabilities{Pricing: saigetypes.Pricing{Currency: "USD", InputPerMTok: 1, OutputPerMTok: 5}}
+func (pricedNamer) Capabilities() sdktypes.ModelCapabilities {
+	return sdktypes.ModelCapabilities{Pricing: sdktypes.Pricing{Currency: "USD", InputPerMTok: 1, OutputPerMTok: 5}}
 }
 
 // meteredPlatform is a platform on a clock the test reads.
@@ -50,8 +50,8 @@ func TestSessionNamingIsMeteredAsAHousekeepingJob(t *testing.T) {
 	p, clock := meteredPlatform(t)
 	var spent int64
 	titler := modelTitler{
-		models: []titleModel{{build: func(native.Spec) (saigetypes.Provider, error) { return pricedNamer{}, nil }, spec: native.Spec{Name: "lead", Provider: KindAnthropic, Model: "claude-haiku-5-5"}}},
-		meter: func(prov saigetypes.Provider, u saigetypes.UsageDelta) {
+		models: []titleModel{{build: func(native.Spec) (sdktypes.Provider, error) { return pricedNamer{}, nil }, spec: native.Spec{Name: "lead", Provider: KindAnthropic, Model: "claude-haiku-5-5"}}},
+		meter: func(prov sdktypes.Provider, u sdktypes.UsageDelta) {
 			spent += p.meterModelCall("acme", "", "lead", HousekeepingNaming, prov, u).Micros
 		},
 	}

@@ -153,7 +153,7 @@ possible moment and only for the authorized tool and destination. Reuse and
 extend the `internal/mcptools` secret wrapper and redaction where applicable;
 do not expose a value to the agent's general shell or process environment. The
 existing `runInstances` lease, shell, file copy-back and browser MCP do not
-currently provide this guarantee. Any saige sandbox or gateway capability
+currently provide this guarantee. Any SDK sandbox or gateway capability
 needed here belongs upstream, composed through its interface rather than a
 parallel runtime.
 
@@ -209,7 +209,7 @@ action. Agents can request a grant and report why a grant is unavailable.
 People approve access through the same policy and audit records as the API.
 Test the permitted destination and a denied destination for each connection.
 Exercise cross-session denial and revocation with an already open connection.
-Use Saige's isolation interfaces for enforcement and lease management.
+Use the Humagen SDK's isolation interfaces for enforcement and lease management.
 
 ## Interface and lifecycle
 
@@ -255,7 +255,7 @@ implemented and visually verified.
    any new event's sensitivity, renderer and OpenAPI mapping. Test denial,
    cancellation, replay, retries and shared-thread privacy.
 4. Add scoped connector injection and a separately verified trusted browser
-   operation, including any saige changes. Test a canary secret against model
+   operation, including any the Humagen SDK changes. Test a canary secret against model
    input and output, tool arguments and results, logs, errors, audit, ledger,
    API responses, terminal, files, DOM/accessibility snapshots, screenshots,
    recordings and traces; include echo, encoded/transformed output, redirect,

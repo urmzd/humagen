@@ -87,7 +87,7 @@ type Backends struct {
 	// need no lock, so Shared may be open in any number of processes at
 	// once. Nil uses State.
 	Shared state.Store
-	// Agents is where agent definitions are kept, as saige definitions.
+	// Agents is where agent definitions are kept, as SDK definitions.
 	// Nil keeps them in memory.
 	Agents wire.AgentStore
 	// Ledger and Queue are anchor's run ledger and queue, which a run in

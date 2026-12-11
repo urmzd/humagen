@@ -2,7 +2,7 @@ import { ActionId, FEEDBACK_CLEAR, type UiAction } from "./actions";
 import type { Attachment, Citation, Failure, Interrupt, Notice, Rating, Task, Turn } from "./types";
 
 /**
- * Stream events an agent runtime emits. Any producer (saige, opentag, an HTTP
+ * Stream events an agent runtime emits. Any producer (the Humagen SDK, opentag, an HTTP
  * SSE feed) maps onto these; `reduce` folds them into a Turn.
  */
 export type TurnEvent =

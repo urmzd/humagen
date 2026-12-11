@@ -1076,7 +1076,7 @@ export interface ModelNativeTools {
   provider: string;
   model: string;
   kind?: string;
-  /** The server tool kinds saige's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet. */
+  /** The server tool kinds the Humagen SDK's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet. */
   available: string[];
   allowed: NativeToolName[];
   runs: NativeToolName[];
@@ -5475,7 +5475,7 @@ export interface SpendMeasure {
   used: number;
   limit: number;
   projected?: number;
-  /** True. The runtime prices model calls from saige's catalog. */
+  /** True. The runtime prices model calls from the Humagen SDK's catalog. */
   metered: boolean;
   /** Calls in the period with no price. Their spend is unknown, not zero. */
   unpriced_calls: number;
@@ -5939,7 +5939,7 @@ export interface StartedPayload {
   attempt?: number;
 }
 
-/** One conversation message or internal run record in Saige's message format. */
+/** One conversation message or internal run record in the Humagen SDK's message format. */
 export interface RunMessagePayload {
   role: "user" | "assistant" | "system";
   /** External when omitted. */
@@ -5948,7 +5948,7 @@ export interface RunMessagePayload {
   parent?: string[];
 }
 
-/** One fragment of a streamed run message in Saige's delta format. */
+/** One fragment of a streamed run message in the Humagen SDK's delta format. */
 export interface RunMessageDeltaPayload {
   v: number;
   kind: string;
@@ -6088,7 +6088,7 @@ export interface StoppedPayload {
 }
 
 /** An amount of money in integer millionths of a currency. One US dollar
-is 1,000,000 with currency `USD`. Prices come from saige's catalog
+is 1,000,000 with currency `USD`. Prices come from the Humagen SDK's catalog
 only, and are never converted between currencies.
  */
 export interface Cost {
@@ -6105,7 +6105,7 @@ zero; calls priced in another currency are in `other_costs`.
  */
 export interface Usage {
   model_calls?: number;
-  /** Billable provider requests. A call answered from saige's response cache made none. */
+  /** Billable provider requests. A call answered from the Humagen SDK's response cache made none. */
   requests?: number;
   /** All input, cached and written to cache included. */
   prompt_tokens?: number;
@@ -6123,7 +6123,7 @@ export interface Usage {
 /** How full the run's context was at its latest model call. */
 export interface ContextUsage {
   model?: string;
-  /** The model's input token limit from saige's catalog. Absent when the catalog declares none. */
+  /** The model's input token limit from the Humagen SDK's catalog. Absent when the catalog declares none. */
   window?: number;
   /** The prompt that call sent, in tokens. */
   tokens?: number;

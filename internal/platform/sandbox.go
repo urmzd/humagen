@@ -22,7 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -664,11 +664,11 @@ func arg(args map[string]any, key string) string {
 }
 
 // jsonArg is an argument a tool declares as an array or an object (kind is
-// saigetypes.SchemaArray or SchemaObject), as JSON text for the tool to
+// sdktypes.SchemaArray or SchemaObject), as JSON text for the tool to
 // decode and bound as it always has. A model sends the value itself, which
 // is encoded again. A caller that does not check a call's arguments against
 // the schema may send the JSON as a string, as every caller did while these
-// properties were declared as strings: saige refuses that form before the
+// properties were declared as strings: the Humagen SDK refuses that form before the
 // tool runs. Absent and null are "".
 func jsonArg(args map[string]any, key, kind string) (string, error) {
 	value := args[key]
@@ -681,7 +681,7 @@ func jsonArg(args map[string]any, key, kind string) (string, error) {
 	shape := reflect.ValueOf(value).Kind()
 	fits := shape == reflect.Slice || shape == reflect.Array
 	a := "an array"
-	if kind == saigetypes.SchemaObject {
+	if kind == sdktypes.SchemaObject {
 		fits, a = shape == reflect.Map || shape == reflect.Struct, "an object"
 	}
 	if !fits {
@@ -716,19 +716,19 @@ func numArg(args map[string]any, key string) string {
 
 // integers declares the named properties of params as integers. Each was
 // built as a string by schema, which holds every property's description.
-func integers(params saigetypes.ParameterSchema, names ...string) saigetypes.ParameterSchema {
+func integers(params sdktypes.ParameterSchema, names ...string) sdktypes.ParameterSchema {
 	for _, name := range names {
 		prop := params.Properties[name]
-		prop.Type = saigetypes.SchemaInteger
+		prop.Type = sdktypes.SchemaInteger
 		params.Properties[name] = prop
 	}
 	return params
 }
 
-func schema(required []string, props map[string]string) saigetypes.ParameterSchema {
-	out := saigetypes.ParameterSchema{Type: "object", Required: required, Properties: map[string]saigetypes.PropertyDef{}}
+func schema(required []string, props map[string]string) sdktypes.ParameterSchema {
+	out := sdktypes.ParameterSchema{Type: "object", Required: required, Properties: map[string]sdktypes.PropertyDef{}}
 	for name, desc := range props {
-		out.Properties[name] = saigetypes.PropertyDef{Type: "string", Description: desc}
+		out.Properties[name] = sdktypes.PropertyDef{Type: "string", Description: desc}
 	}
 	return out
 }
@@ -738,13 +738,13 @@ func schema(required []string, props map[string]string) saigetypes.ParameterSche
 const maxOutcomeDecisions = 20
 
 // outcomeParams is what record_outcome takes. decisions is declared as the
-// array of strings its description names: saige checks a call's arguments
+// array of strings its description names: the Humagen SDK checks a call's arguments
 // against this before the tool runs, so a property declared as a string
 // refuses the array a model sends.
-func outcomeParams() saigetypes.ParameterSchema {
+func outcomeParams() sdktypes.ParameterSchema {
 	params := schema([]string{"kind", "summary"}, map[string]string{"kind": "recommendation, decision or update", "summary": "Result summary, up to 4000 bytes", "next_action": "Next action, up to 2000 bytes"})
-	params.Properties["decisions"] = saigetypes.PropertyDef{Type: saigetypes.SchemaArray, Description: fmt.Sprintf("At most %d decisions, each up to 1000 bytes", maxOutcomeDecisions), Items: &saigetypes.PropertyDef{Type: saigetypes.SchemaString}}
-	params.Properties["next_actions"] = saigetypes.PropertyDef{Type: saigetypes.SchemaArray, Description: fmt.Sprintf("Further follow-ups you propose, at most %d, each one line of up to 300 bytes. In a project they are listed as its action items for a person to start or leave", runs.MaxNextActions), Items: &saigetypes.PropertyDef{Type: saigetypes.SchemaString}}
+	params.Properties["decisions"] = sdktypes.PropertyDef{Type: sdktypes.SchemaArray, Description: fmt.Sprintf("At most %d decisions, each up to 1000 bytes", maxOutcomeDecisions), Items: &sdktypes.PropertyDef{Type: sdktypes.SchemaString}}
+	params.Properties["next_actions"] = sdktypes.PropertyDef{Type: sdktypes.SchemaArray, Description: fmt.Sprintf("Further follow-ups you propose, at most %d, each one line of up to 300 bytes. In a project they are listed as its action items for a person to start or leave", runs.MaxNextActions), Items: &sdktypes.PropertyDef{Type: sdktypes.SchemaString}}
 	return params
 }
 
@@ -753,7 +753,7 @@ func outcomeParams() saigetypes.ParameterSchema {
 // before. Absent, null and an empty string are no decisions.
 // runs.Outcome.Validate bounds each decision.
 //
-// saige refuses a string for a property declared as an array before the
+// The Humagen SDK refuses a string for a property declared as an array before the
 // tool runs, so the string form is read only for a caller that does not
 // check a call's arguments against the schema.
 func outcomeDecisions(v any) ([]string, error) {
@@ -822,10 +822,10 @@ func outcomeLines(v any, most int, name string) ([]string, error) {
 }
 
 // publishParams is what publish_artifact takes. edits is declared as the
-// array of replacements it is: saige checks a call's arguments against this
+// array of replacements it is: the Humagen SDK checks a call's arguments against this
 // before the tool runs, so a property declared as a string refuses the array
 // a model sends.
-func publishParams() saigetypes.ParameterSchema {
+func publishParams() sdktypes.ParameterSchema {
 	params := schema(nil, map[string]string{
 		"path":        "Relative path of the file to publish. Leave out only when giving edits",
 		"title":       "File name to show and save it under. Defaults to the file's own name",
@@ -833,16 +833,16 @@ func publishParams() saigetypes.ParameterSchema {
 		"description": "One line on what is in it",
 		"to":          "What the publish is aimed at: conversation (the default), artifact:<id> for the next version of that artifact, or person:<name> to address the notice to one person",
 	})
-	text := func(desc string) saigetypes.PropertyDef {
-		return saigetypes.PropertyDef{Type: saigetypes.SchemaString, Description: desc}
+	text := func(desc string) sdktypes.PropertyDef {
+		return sdktypes.PropertyDef{Type: sdktypes.SchemaString, Description: desc}
 	}
-	params.Properties["edits"] = saigetypes.PropertyDef{
-		Type:        saigetypes.SchemaArray,
+	params.Properties["edits"] = sdktypes.PropertyDef{
+		Type:        sdktypes.SchemaArray,
 		Description: fmt.Sprintf("With to=artifact:<id>, up to %d replacements applied in order to that version's text. Each old text must be in it exactly once. All apply or nothing is published. Leave out when giving a path", MaxArtifactEdits),
-		Items: &saigetypes.PropertyDef{
-			Type:     saigetypes.SchemaObject,
+		Items: &sdktypes.PropertyDef{
+			Type:     sdktypes.SchemaObject,
 			Required: []string{"old", "new"},
-			Properties: map[string]saigetypes.PropertyDef{
+			Properties: map[string]sdktypes.PropertyDef{
 				"old": text("The text to replace, exactly as it is in that version"),
 				"new": text("The text to put in its place"),
 			},
@@ -865,7 +865,7 @@ func fileReadDescription(tools []string) string {
 // fileTool is one of the file tools (FileTools) for one turn. An agent has a
 // tool only if its spec names it; this decides what the tool does, not who
 // has it.
-func (p *Platform) fileTool(name string, req runtime.Request, action func(event.Action) error) saigetypes.Tool {
+func (p *Platform) fileTool(name string, req runtime.Request, action func(event.Action) error) sdktypes.Tool {
 	// The conversation is looked up when a tool is used, not when the turn
 	// starts. A turn delegated by another agent inside its own turn has no
 	// run of its own, so it has no conversation and no files.
@@ -912,8 +912,8 @@ func (p *Platform) fileTool(name string, req runtime.Request, action func(event.
 		}
 		return thread, run.Project, lockedWorkspaceArea{fileArea: rootArea{root}, unlock: p.workspaceMu.Unlock}, nil
 	}
-	tool := func(name, desc string, params saigetypes.ParameterSchema, fn func(ctx context.Context, args map[string]any) (string, error)) saigetypes.Tool {
-		return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: name, Description: desc, Parameters: params}, Fn: fn}
+	tool := func(name, desc string, params sdktypes.ParameterSchema, fn func(ctx context.Context, args map[string]any) (string, error)) sdktypes.Tool {
+		return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: name, Description: desc, Parameters: params}, Fn: fn}
 	}
 	switch name {
 	case ToolOutcome:

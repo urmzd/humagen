@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -26,8 +26,8 @@ import (
 func recapping(t *testing.T, answer string) *platform.Platform {
 	t.Helper()
 	p := startWith(t, platform.Config{Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{
-		"says": func(native.Spec) (saigetypes.Provider, error) {
-			out := make([][]saigetypes.Delta, 8)
+		"says": func(native.Spec) (sdktypes.Provider, error) {
+			out := make([][]sdktypes.Delta, 8)
 			for i := range out {
 				out[i] = agenttest.TextResponse(answer)
 			}

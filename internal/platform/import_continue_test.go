@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -40,12 +40,12 @@ type sentModel struct {
 	model *agenttest.ScriptedProvider
 }
 
-func (a *sentModel) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (a *sentModel) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	var parts []string
 	for _, m := range req.Messages.All() {
-		if u, ok := m.(saigetypes.UserMessage); ok {
+		if u, ok := m.(sdktypes.UserMessage); ok {
 			for _, part := range u.Parts {
-				if t, ok := part.(saigetypes.TextPart); ok {
+				if t, ok := part.(sdktypes.TextPart); ok {
 					parts = append(parts, t.Text)
 				}
 			}
@@ -84,13 +84,13 @@ func continuingAt(t *testing.T, now func() time.Time) (*platform.Platform, *sent
 // continuingWith is continuing with cfg's clock and backends.
 func continuingWith(t *testing.T, cfg platform.Config) (*platform.Platform, *sentModel) {
 	t.Helper()
-	answers := make([][]saigetypes.Delta, 32)
+	answers := make([][]sdktypes.Delta, 32)
 	for i := range answers {
 		answers[i] = agenttest.TextResponse("generated reply")
 	}
 	rec := &sentModel{model: &agenttest.ScriptedProvider{Responses: answers}}
 	cfg.Ext = platform.Extensions{Providers: map[string]native.ProviderFunc{
-		"recorder": func(native.Spec) (saigetypes.Provider, error) { return rec, nil },
+		"recorder": func(native.Spec) (sdktypes.Provider, error) { return rec, nil },
 	}}
 	p := startWith(t, cfg)
 	if _, err := p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: "coder", Provider: "recorder", Model: "r1", SystemPrompt: "Answer."}, "test"); err != nil {

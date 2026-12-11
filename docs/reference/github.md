@@ -693,7 +693,7 @@ run leases its instance
        ├─ a GitHub App client of the workspace covers it?   no: refused
        ├─ mint a token for it alone (contents and metadata: read)
        ├─ resolve the commit: the run's recorded one, else the pinned ref, else the default branch head
-       ├─ this host has the commit?   no: download the archive (saige CheckoutAPI)
+       ├─ this host has the commit?   no: download the archive (SDK CheckoutAPI)
        └─ copy it into /project/repos/<owner>/<name>
 ```
 
@@ -753,7 +753,7 @@ run leases its instance
 
 A checkout copies regular files only: links and special files in the
 repository are skipped and listed. The checkout is a tree on the server's
-disk, so a reader of a repository's own agent files (saige's
+disk, so a reader of a repository's own agent files (the Humagen SDK's
 `agent/projectcontext`, RFC 0014) can read it through `os.Root.FS()` at the
 same commit.
 
@@ -1019,7 +1019,7 @@ A run reviews by calling `submit_review` once:
 The executor (`internal/platform/submit_review.go`) checks the arguments,
 gives the findings ids (`f1` and on), claims the run's one review on its
 record in the run index (`runs.Index.ClaimReview`, a versioned write), and
-posts it through saige's `SubmitReview`, the one place a submitted review is
+posts it through the Humagen SDK's `SubmitReview`, the one place a submitted review is
 posted, at the head the host pinned. It answers with
 `{"review_url": …, "id": …, "event": …}`.
 
@@ -1027,7 +1027,7 @@ posted, at the head the host pinned. It answers with
   arguments. Of calls made at once, one posts; the same call made again
   waits for it and returns its review; a different one is refused. The
   posted review also carries a hidden marker of the tenant, the run and the
-  head, so saige's `SubmitReview` finds a review posted before and posts
+  head, so the Humagen SDK's `SubmitReview` finds a review posted before and posts
   nothing.
 - **A failed post releases the claim.** A refusal or a GitHub error leaves
   nothing claimed, so the model submits again. A head that moved since the
@@ -1037,7 +1037,7 @@ posted, at the head the host pinned. It answers with
   posted: the model submits again with the verdict it names. An `approve` the
   policy, the repository's settings or the commit's checks do not allow is
   posted as a comment, and the call's `event` and `note` say so. Only an
-  approval that passes the guard and saige's `MayApprove` posts as one.
+  approval that passes the guard and the Humagen SDK's `MayApprove` posts as one.
 - **What posted is recorded.** `Run.review` holds the event GitHub was sent,
   its id and its address. Nothing else posts a submitted review: the sink
   posts no review at delivery.
@@ -1072,7 +1072,7 @@ and what it reads itself, and nothing the model or the pull request wrote:
 
 | Event | When |
 | :--- | :--- |
-| Approve | All of these hold: the agent's `review.approve` is `when_clean` and the repository's settings do not say `approve: never`; the verdict is `approve`; no finding is at or above `review.block_on`; the host read the reviewed commit's checks, found fewer than 1,000, and saige's `ChecksAllow` accepts them: leaving out every check of the app's own (a check run or suite of its app ID or slug, or a status its bot set), whatever its name or run, none is pending or failed (a check suite still running is pending; another app's check run that concluded neutral or skipped neither passes nor fails) and at least one concluded success; the pull request is open, not a draft and still on the reviewed commit, the app did not open it, and both the signed event and GitHub, when the approval is decided, give the author's GitHub user ID, the same one; the app has not approved this commit already, and every change request the app has outstanding is one the host recorded for this agent; and the run was an automatic review, or was asked (by a comment, or by requesting the review) or resumed by a person the client acts for (a linked account, `github.people` or `github.askers`) who is known by user ID, is not the author, and authored, committed or co-authored none of the pull request's commits |
+| Approve | All of these hold: the agent's `review.approve` is `when_clean` and the repository's settings do not say `approve: never`; the verdict is `approve`; no finding is at or above `review.block_on`; the host read the reviewed commit's checks, found fewer than 1,000, and the Humagen SDK's `ChecksAllow` accepts them: leaving out every check of the app's own (a check run or suite of its app ID or slug, or a status its bot set), whatever its name or run, none is pending or failed (a check suite still running is pending; another app's check run that concluded neutral or skipped neither passes nor fails) and at least one concluded success; the pull request is open, not a draft and still on the reviewed commit, the app did not open it, and both the signed event and GitHub, when the approval is decided, give the author's GitHub user ID, the same one; the app has not approved this commit already, and every change request the app has outstanding is one the host recorded for this agent; and the run was an automatic review, or was asked (by a comment, or by requesting the review) or resumed by a person the client acts for (a linked account, `github.people` or `github.askers`) who is known by user ID, is not the author, and authored, committed or co-authored none of the pull request's commits |
 | Request changes | The verdict is `request_changes`, or a finding is at or above `review.block_on` (`error` when the agent sets none) |
 | Comment | Anything else |
 
@@ -1143,7 +1143,7 @@ host did not record for the same agent. The host records which agent wrote
 each review the sink posts, by the sink's delivery marker
 (`ReviewMarker`), in the store every replica shares, before it posts; a
 review posted through the tool has no marker and is no agent's. Only the
-app's own reviews are dismissed, through saige's host-only dismissal; no
+app's own reviews are dismissed, through the Humagen SDK's host-only dismissal; no
 model tool reaches it. A dismissal that fails is logged and never stops the
 new review.
 Review recovery uses an app-owned marker and the durable delivery store to

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/artifacts"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -14,7 +14,7 @@ import (
 
 func TestWriterProducesAnEditableDeliverableAndRecordsItsActualOutcome(t *testing.T) {
 	p := stage(t, &cast{
-		says: map[string][][]saigetypes.Delta{"writer": {
+		says: map[string][][]sdktypes.Delta{"writer": {
 			agenttest.ToolCallResponse("native", platform.ToolFileWrite, map[string]any{"path": "launch.pptx", "format": "native", "content": `{"slides":[{"title":"Launch","body":["Tuesday"],"notes":"Confirm the owner","sources":["https://example.test/launch"]}]}`}),
 			agenttest.ToolCallResponse("publish", platform.ToolPublish, map[string]any{"path": "launch.pptx"}),
 			agenttest.ToolCallResponse("outcome", platform.ToolOutcome, map[string]any{"kind": "update", "summary": "Published launch.pptx.", "decisions": []any{"Keep the Tuesday launch"}, "next_action": "Confirm the launch owner"}),
@@ -40,7 +40,7 @@ func TestWriterProducesAnEditableDeliverableAndRecordsItsActualOutcome(t *testin
 // outcome recorded on the first call.
 func TestAnOutcomeTakesItsDecisionsAsAnArray(t *testing.T) {
 	p := stage(t, &cast{
-		says: map[string][][]saigetypes.Delta{"writer": {
+		says: map[string][][]sdktypes.Delta{"writer": {
 			agenttest.ToolCallResponse("outcome", platform.ToolOutcome, map[string]any{"kind": "decision", "summary": "Use the Tuesday plan.", "decisions": []any{"Keep the Tuesday launch", "Ship the deck"}}),
 			say("Recorded."),
 		}}, tools: map[string][]string{"writer": {platform.ToolOutcome}},

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -359,7 +359,7 @@ func TestRunManifest(t *testing.T) {
 	}
 }
 
-func TestRunHistoryProjectsOnlySaigeAssistantText(t *testing.T) {
+func TestRunHistoryProjectsOnlySDKAssistantText(t *testing.T) {
 	f := newFixture(t)
 	acme, globex := f.machine(t, "acme", everything...), f.machine(t, "globex", everything...)
 	at := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
@@ -368,32 +368,32 @@ func TestRunHistoryProjectsOnlySaigeAssistantText(t *testing.T) {
 	if err := f.p.Runs.Record(id, tag, 1); err != nil {
 		t.Fatal(err)
 	}
-	delta := func(d saigetypes.Delta) event.MessageDelta {
+	delta := func(d sdktypes.Delta) event.MessageDelta {
 		t.Helper()
-		body, err := saigejournal.EncodeDelta(d)
+		body, err := sdkjournal.EncodeDelta(d)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return body
 	}
 	long := strings.Repeat("x", event.MaxToolOutput+1)
-	full, err := saigejournal.EncodeMessage(saigetypes.AssistantMsg(saigetypes.Text("assembled text")), nil)
+	full, err := sdkjournal.EncodeMessage(sdktypes.AssistantMsg(sdktypes.Text("assembled text")), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	unknown := delta(saigetypes.PartDelta{Index: 0, Text: "unknown wire version"})
-	unknown.V = saigetypes.WireVersion + 1
+	unknown := delta(sdktypes.PartDelta{Index: 0, Text: "unknown wire version"})
+	unknown.V = sdktypes.WireVersion + 1
 	bodies := []event.Body{
 		event.Accepted{},
 		event.Text{Text: "old text"},
 		event.Text{Text: long},
-		delta(saigetypes.PartDelta{Index: 0, Text: saigejournal.Clip(long)}),
-		delta(saigetypes.PartDelta{Index: 0, Text: "typed text"}),
-		delta(saigetypes.PartDelta{Index: 0, Text: "typed text"}),
-		delta(saigetypes.ToolExecDelta{ToolCallID: "child", Inner: saigetypes.PartDelta{Index: 0, Text: "nested output"}}),
-		delta(saigetypes.PartDelta{Index: 0, Thinking: "reasoning"}),
-		delta(saigetypes.PartDelta{Index: 0, Args: `{"private":"args"}`}),
-		event.MessageDelta{V: saigetypes.WireVersion, Kind: saigetypes.WirePartDelta, Data: json.RawMessage(`{"index":0,"text":"invalid","args":"unredacted"}`)},
+		delta(sdktypes.PartDelta{Index: 0, Text: sdkjournal.Clip(long)}),
+		delta(sdktypes.PartDelta{Index: 0, Text: "typed text"}),
+		delta(sdktypes.PartDelta{Index: 0, Text: "typed text"}),
+		delta(sdktypes.ToolExecDelta{ToolCallID: "child", Inner: sdktypes.PartDelta{Index: 0, Text: "nested output"}}),
+		delta(sdktypes.PartDelta{Index: 0, Thinking: "reasoning"}),
+		delta(sdktypes.PartDelta{Index: 0, Args: `{"private":"args"}`}),
+		event.MessageDelta{V: sdktypes.WireVersion, Kind: sdktypes.WirePartDelta, Data: json.RawMessage(`{"index":0,"text":"invalid","args":"unredacted"}`)},
 		unknown,
 		full,
 		event.Completed{Text: "done"},
@@ -468,11 +468,11 @@ func TestRunHistorySplicesLiveWithoutSkippingLegacy(t *testing.T) {
 	}
 	status := func(body event.Body) event.Message {
 		t.Helper()
-		m, ok, err := saigejournal.Record(body)
+		m, ok, err := sdkjournal.Record(body)
 		if err != nil || !ok {
 			t.Fatalf("status for %T = %v, %v", body, ok, err)
 		}
-		record, err := saigejournal.EncodeMessage(m, nil)
+		record, err := sdkjournal.EncodeMessage(m, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -480,7 +480,7 @@ func TestRunHistorySplicesLiveWithoutSkippingLegacy(t *testing.T) {
 	}
 	textDelta := func(text string) event.MessageDelta {
 		t.Helper()
-		body, err := saigejournal.EncodeDelta(saigetypes.PartDelta{Text: text})
+		body, err := sdkjournal.EncodeDelta(sdktypes.PartDelta{Text: text})
 		if err != nil {
 			t.Fatal(err)
 		}
