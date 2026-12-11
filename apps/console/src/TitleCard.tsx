@@ -15,10 +15,7 @@ const cardName =
 /*
  * The title card: every page in place of the console (no role, signed out,
  * a sign-in that did not finish, the platform not reachable), one layout:
- * the mark, the name and one line on the centre line, what to do right under
- * them. What to do stands still from the first frame: it is outside the part
- * the intro moves. A card with no line puts it under the name, and keeps the
- * line's room below it, so the mark stands where it does on every card.
+ * the mark, the name and one line on the centre line, what to do under them.
  * The mark stands still where the first paint's landed (boot.ts); after Sign
  * Out and on Splash it plays the friendly intro (TitleIntro.tsx). A logo of
  * the workspace's own is drawn still; one that cannot be (`markless`) leaves
@@ -78,8 +75,7 @@ export function CardFrame({
   return (
     <main
       className="relative flex h-full flex-col items-center justify-center overflow-clip px-6 text-center"
-      // The line keeps room for two lines, and a card without one keeps that
-      // room under what to do, so the mark stays at CARD_LIFT.
+      // The line keeps room for two lines, so the mark stays at CARD_LIFT.
       style={
         {
           "--splash-mark": CARD_MARK,
@@ -115,12 +111,12 @@ export function CardFrame({
           </p>
         )}
       </div>
-      {/* There from the first frame, still while the intro plays, and above
-          the card the intro moves, whose name and line pass over it unseen. */}
-      <div className="splash-way relative z-10 mt-6 flex h-9 items-center justify-center gap-3 text-aui-sm text-aui-muted">
+      {/* Above the moving card. */}
+      <div
+        className={`splash-way relative z-10 mt-6 flex h-9 items-center justify-center gap-3 text-aui-muted ${line ? "" : "mb-16"}`}
+      >
         {children}
       </div>
-      {!line && <div aria-hidden="true" className="h-16 shrink-0" />}
     </main>
   );
 }
@@ -149,9 +145,6 @@ export function SignedOut({
   const words = defaultCopy.splash;
   // A late read must not replace the focused link on the still card.
   const [intro] = useState(TitleIntro.loaded);
-  // Signed out, the card says nothing the page and Sign In do not: only a
-  // sign-in that did not finish has a line, which says why.
-  const said = line;
   const way = (
     <a className={primary} href={signIn}>
       {words.signIn}
@@ -159,12 +152,12 @@ export function SignedOut({
   );
   if (!intro || line !== undefined || markless || branding.logo)
     return (
-      <TitleCard branding={branding} line={said} markless={markless}>
+      <TitleCard branding={branding} line={line} markless={markless}>
         {way}
       </TitleCard>
     );
   return (
-    <TitleIntro branding={branding} line={said}>
+    <TitleIntro branding={branding} line={line}>
       {way}
     </TitleIntro>
   );

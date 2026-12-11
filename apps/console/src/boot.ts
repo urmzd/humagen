@@ -19,9 +19,9 @@ export const CARD_NAME_GAP = 0.09;
 
 /**
  * How far above the page's centre a title card's mark stands: half of what
- * stands under it (the name and its gap, then 1rem and two lines of 1.5rem,
- * then what to do: 1.5rem and a 2.25rem button). The first paint's mark
- * lands there so the card can continue from it.
+ * stands under it (the name, its gap, 1rem, two 1.5rem lines, 1.5rem, a
+ * 2.25rem button). The first paint's mark lands there so the card can
+ * continue from it.
  */
 export const CARD_LIFT = `calc(var(--splash-mark) * ${(CARD_NAME + CARD_NAME_GAP) / 2} + 3.875rem)`;
 

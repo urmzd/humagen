@@ -224,7 +224,7 @@ test("signed out, the card is the name and the way back in, with no line to read
   assert.doesNotMatch(html, /<p /, "the card says what Sign In already says");
   assert.match(html, /<a [^>]*href="\/auth\/login\?return_to=%2F"[^>]*>Sign In<\/a>/);
   // The line's room is kept under Sign In, so the mark stands where it does on every card.
-  assert.match(html, /<div aria-hidden="true" class="h-16 shrink-0"><\/div><\/main>/);
+  assert.match(classesOf(html, "splash-way"), /\bmb-16\b/);
 });
 
 test("a sign-in that did not finish says why on the same card", () => {
@@ -234,7 +234,11 @@ test("a sign-in that did not finish says why on the same card", () => {
   assert.equal(signInProblemLine("toString"), defaultCopy.splash.problems.unknown);
   const html = signedOut({ line });
   assert.ok(text(html).includes(line));
-  assert.doesNotMatch(html, /class="h-16 shrink-0"/, "a card with a line keeps its room twice");
+  assert.doesNotMatch(
+    classesOf(html, "splash-way"),
+    /\bmb-16\b/,
+    "a card with a line keeps its room twice",
+  );
 });
 
 test("every title card stands on one centre line, at one size and one spacing", () => {
