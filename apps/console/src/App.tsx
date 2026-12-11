@@ -1121,7 +1121,7 @@ function Console({
                         onConversation={openThread}
                       />
                     ) : (
-                      <Page title={defaultCopy.navigation.assignments}>
+                      <Page title={defaultCopy.automations.workItems}>
                         <Problem message={defaultCopy.noPermission} />
                       </Page>
                     ))}

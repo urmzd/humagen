@@ -662,6 +662,8 @@ type revisionView struct {
 func (s *Server) viewRevisions(names platform.Names, revs []wire.Revision) []revisionView {
 	out := make([]revisionView, len(revs))
 	for i, rev := range revs {
+		rev.Spec.Approvers = ruleHandles(names, rev.Spec.Approvers)
+		rev.Spec.Answerers = ruleHandles(names, rev.Spec.Answerers)
 		out[i] = revisionView{Revision: s.P.PackageRevision(rev), CreatedByName: names.Of(rev.CreatedBy)}
 	}
 	return out
@@ -680,6 +682,9 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 	}
 	if err := s.P.CheckAgentModel(who.Tenant, spec); err != nil {
 		s.problem(w, err)
+		return
+	}
+	if !s.resolveRuleHandles(w, who.Tenant, spec.Approvers, spec.Answerers) {
 		return
 	}
 	// Every agent it may call is one the caller may read.
@@ -721,6 +726,9 @@ func (s *Server) reviseAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 	}
 	if err := s.P.CheckAgentModel(who.Tenant, body.Spec); err != nil {
 		s.problem(w, err)
+		return
+	}
+	if !s.resolveRuleHandles(w, who.Tenant, body.Spec.Approvers, body.Spec.Answerers) {
 		return
 	}
 	// Every agent it may call is one the caller may read, and the ones it

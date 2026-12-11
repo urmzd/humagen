@@ -306,7 +306,7 @@ export type Route =
       selected?: string;
       tab?: "connect" | "resources" | "links" | "access" | "events" | "actions";
     }
-  /** Assignments, a tab of the Agents hub; `agent` starts a new one for that agent. */
+  /** Work Items, reached from Automations; `agent` starts a new one for that agent. */
   | { page: "assignments"; id?: string; agent?: string }
   /** Held calls waiting for a person, across agents, or one `agent`'s; `answered` lists the settled ones. */
   | { page: "approvals"; agent?: string; state?: ApprovalsState }
@@ -460,7 +460,7 @@ const PAGE_TITLES: Record<Page, string> = {
   customize: "Customize",
   library: "Library",
   operations: "Operations",
-  assignments: "Assignments",
+  assignments: defaultCopy.automations.workItems,
   approvals: "Approvals",
   "agent-network": "Agent Network",
   "agent-store": defaultCopy.agentStore.title,
@@ -501,7 +501,6 @@ const PAGE_TITLES: Record<Page, string> = {
 const NAVIGATION_TITLES: Partial<Record<Page, keyof typeof defaultCopy.navigation>> = {
   library: "library",
   operations: "operations",
-  assignments: "assignments",
   approvals: "approvals",
   "agent-network": "network",
   "agent-control": "controls",
@@ -1090,7 +1089,7 @@ function read(pathname: string, search: string): Route {
             ? oneOf(c, ["connect", "resources", "links", "access", "events", "actions"] as const)
             : undefined,
       };
-    // Assignments is a tab of the Agents hub, and the network opens from an agent's handoffs.
+    // Work Items opens from Automations, and the network opens from an agent's handoffs.
     case "assignments":
       return { page: "assignments", id: a, agent: queryText(q, "agent", 200) || undefined };
     case "approvals":

@@ -10,10 +10,8 @@ export const ROLES = [
 /**
  * Who may approve, answer or be told, in one field: roles from the list and
  * people found in the workspace's directory, each a chip. Both are kept in
- * the one list the spec holds, roles as `role:<name>` and people by sign-in
- * subject. Any other name the server takes is typed and kept as it is: a
- * role of the workspace's own (`role:viewer`) or someone as a host names
- * them (`slack:U1`).
+ * the one list the spec holds. Directory picks are sent by @handle and
+ * resolved to a subject by the server.
  */
 export function ApproversField({
   label,
@@ -35,7 +33,7 @@ export function ApproversField({
       value={value ?? []}
       options={ROLES.map((r) => ({ ...r, group: "Roles" }))}
       people
-      free
+      free={(text) => /^role:[^\s:]+$/.test(text)}
       placeholder="Add a role or a person"
       empty={emptyRoles}
       disabled={disabled}

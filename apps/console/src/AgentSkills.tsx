@@ -268,6 +268,21 @@ export function useAlwaysSkills(agent: string | null, agentRevision?: number): A
     if (!agent) return null;
     try {
       const fresh = await api.agentSkillDefaults(agent);
+      // Replay our edits on the current list. Another editor's additions,
+      // removals and changed pins win if both changed the same skill.
+      if (saved) {
+        const old = new Map(saved.skills.map((ref) => [ref.id, ref.version]));
+        const chosen = new Map(refs.map((ref) => [ref.id, ref.version]));
+        const current = new Set(fresh.skills.map((ref) => ref.id));
+        setRefs([
+          ...fresh.skills.flatMap((ref) => {
+            if (old.get(ref.id) !== ref.version) return [ref];
+            const version = chosen.get(ref.id);
+            return version === undefined ? [] : [{ ...ref, version }];
+          }),
+          ...refs.filter((ref) => !old.has(ref.id) && !current.has(ref.id)),
+        ]);
+      }
       setSaved(fresh);
       return fresh;
     } catch {

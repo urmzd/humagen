@@ -100,8 +100,8 @@ export function MemoryDocument({
       },
       (e: unknown) => {
         failed(what)(e);
-        // What is kept may have changed since it was read: read it again.
-        onChanged();
+        // A conflict may mean another person changed the note.
+        if (e instanceof ApiError && e.status === 409) onChanged();
         return false;
       },
     );
