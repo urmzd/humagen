@@ -6,11 +6,15 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/urmzd/humagen-sdk/orchestration/bus"
 
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/approve"
 	"github.com/urmzd/humagen/pkg/projects"
+	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -249,6 +253,9 @@ func (v EventSetting) renames() bool { return v.Rename == nil || *v.Rename }
 // dispatchOf is how a tenant's job for an event starts now. Settings that
 // cannot be read keep the hook, which is how it ran before.
 func (p *Platform) dispatchOf(tenant, key string) string {
+	if _, ok := p.broker.(bus.Groups); !ok {
+		return DispatchHook
+	}
 	cfg, err := p.settings.get(tenant)
 	if err != nil {
 		return DispatchHook
@@ -256,9 +263,84 @@ func (p *Platform) dispatchOf(tenant, key string) string {
 	return cfg.Event(key).Dispatch
 }
 
-// onBus reports whether an event's group starts its job in a tenant: the
-// hook then returns.
-func (p *Platform) onBus(tenant, key string) bool { return p.dispatchOf(tenant, key) == DispatchBus }
+// A dispatch boundary keeps the old mode through an inclusive source timestamp.
+// Only a settings change after a newer observed source needs another boundary.
+type dispatchBoundary struct {
+	Through time.Time `json:"through"`
+	Mode    string    `json:"mode"`
+}
+type dispatchClock struct {
+	Observed time.Time          `json:"observed"`
+	Past     []dispatchBoundary `json:"past,omitempty"`
+}
+
+// sealDispatch runs in the same settings CAS as the change. Any source that a
+// handler already observed keeps its mode, even when its other path arrives late.
+func (s *storedSettings) sealDispatch(next Settings) {
+	for key, clock := range s.DispatchClocks {
+		old := s.Event(key).Dispatch
+		if old == next.Event(key).Dispatch {
+			continue
+		}
+		n := len(clock.Past)
+		if n != 0 && !clock.Observed.After(clock.Past[n-1].Through) {
+			continue
+		}
+		if n != 0 && clock.Past[n-1].Mode == old {
+			clock.Past[n-1].Through = clock.Observed
+		} else {
+			clock.Past = append(clock.Past, dispatchBoundary{Through: clock.Observed, Mode: old})
+		}
+		s.DispatchClocks[key] = clock
+	}
+}
+
+// dispatchAt and a settings change serialize on the same tenant record. Both
+// paths supply the same immutable time of the parked event, alert, session, or run.
+// Advancing the maximum before acting prevents a later settings save from
+// retroactively changing an event's owner, including on another replica.
+func (s *settings) dispatchAt(tenant, key string, source time.Time) (string, error) {
+	var mode string
+	err := s.update(tenant, func(v *storedSettings) error {
+		clock, seen := v.DispatchClocks[key]
+		mode = v.Event(key).Dispatch
+		for _, boundary := range clock.Past {
+			if !source.After(boundary.Through) {
+				mode = boundary.Mode
+				return state.ErrUnchanged
+			}
+		}
+		if seen && !source.After(clock.Observed) {
+			return state.ErrUnchanged
+		}
+		if v.DispatchClocks == nil {
+			v.DispatchClocks = make(map[string]dispatchClock)
+		}
+		clock.Observed = source.UTC()
+		v.DispatchClocks[key] = clock
+		return nil
+	})
+	return mode, err
+}
+
+// A broker without durable groups leaves every job on its compatibility hook.
+func (p *Platform) dispatchAt(tenant, key string, source time.Time) (string, error) {
+	if _, ok := p.broker.(bus.Groups); !ok {
+		return DispatchHook, nil
+	}
+	return p.settings.dispatchAt(tenant, key, source)
+}
+
+// A producer without a retryable return keeps the compatibility hook if the
+// store cannot confirm that the group owns this event.
+func (p *Platform) onBusAt(tenant, key string, source time.Time) bool {
+	mode, err := p.dispatchAt(tenant, key, source)
+	if err != nil {
+		p.log.Warn("platform: could not establish system event dispatch; using its hook", "tenant", tenant, "event", key, "error", err)
+		return false
+	}
+	return mode == DispatchBus
+}
 
 // normalEvents checks and canonicalizes the events a settings write names,
 // and writes the older agent fields from them. stored is what the
@@ -283,6 +365,9 @@ func (p *Platform) normalEvents(ctx context.Context, tenant string, next *Settin
 		}
 		if v.Dispatch != "" && !info.Bus {
 			return fmt.Errorf("%w: %s has no consumer group to dispatch on", ErrSettings, info.Name)
+		}
+		if _, supported := p.broker.(bus.Groups); !supported && v.Dispatch == DispatchBus && before[key].Dispatch != DispatchBus {
+			return fmt.Errorf("%w: this broker has no durable consumer groups for %s", ErrSettings, info.Name)
 		}
 		if v.Off && !info.Switch {
 			return fmt.Errorf("%w: %s cannot be turned off", ErrSettings, info.Name)

@@ -239,9 +239,14 @@ func (p *Platform) laggingGroupAlerts(ctx context.Context, tenant string) (map[s
 	if !ok {
 		return out, nil
 	}
+	settings, _, err := p.settings.read(tenant)
+	if err != nil {
+		return nil, err
+	}
 	var admins []string
 	for _, g := range p.systemGroups() {
-		if p.dispatchOf(tenant, g.event) == DispatchHook {
+		// A rollback leaves earlier bus-owned work with the group.
+		if settings.Event(g.event).Dispatch == DispatchHook && !slices.ContainsFunc(settings.DispatchClocks[g.event].Past, func(b dispatchBoundary) bool { return b.Mode == DispatchBus }) {
 			continue
 		}
 		lag, err := graves.Lag(ctx, g.name, p.groupSubscription(g, tenant))

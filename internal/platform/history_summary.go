@@ -222,7 +222,11 @@ func (p *Platform) queueSummary(ctx context.Context, run runs.Run) error {
 		}
 		return nil
 	})
-	if err != nil || branch.Model || branch.Source == "" || setting.Dispatch == DispatchBus {
+	if err != nil || branch.Model || branch.Source == "" {
+		return err
+	}
+	mode, err := p.dispatchAt(run.Tenant, EventSummaryDue, run.CreatedAt)
+	if err != nil || mode == DispatchBus {
 		return err
 	}
 	return p.startSummary(ctx, run, setting.Agent, branch)

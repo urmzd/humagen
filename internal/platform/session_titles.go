@@ -136,7 +136,7 @@ func startTitle(in SessionInput) string {
 // the first answer (nameSessionAfterAnswer). With Session Naming on the bus,
 // its group names it from session.started.v1 instead.
 func (p *Platform) nameSessionAtStart(ctx context.Context, tenant string, th threads.Thread, text string) {
-	if p.onBus(tenant, EventSessionStarted) {
+	if p.onBusAt(tenant, EventSessionStarted, th.CreatedAt) {
 		return
 	}
 	p.nameIfNameable(ctx, tenant, th, text, namingFirst)

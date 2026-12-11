@@ -156,7 +156,8 @@ type settings struct {
 // wrote is told apart even when its array is null.
 type storedSettings struct {
 	Settings
-	LegacyProjects json.RawMessage `json:"projects,omitempty"`
+	DispatchClocks map[string]dispatchClock `json:"dispatch_clocks,omitempty"`
+	LegacyProjects json.RawMessage          `json:"projects,omitempty"`
 	// LegacyBaseline is the agent that once answered when nobody chose one.
 	// The root's default replaces it: the migration reads it once, and it is
 	// never written again.
@@ -434,6 +435,7 @@ func (p *Platform) setSettings(ctx context.Context, tenant string, next Settings
 			next.Suggestions = v.Suggestions
 		}
 		next.Housekeeping = v.Housekeeping
+		v.sealDispatch(next)
 		v.Settings = next
 		return nil
 	})

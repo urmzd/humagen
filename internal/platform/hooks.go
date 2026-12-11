@@ -154,7 +154,11 @@ func (p *Platform) ended(ctx context.Context, run runs.Run) {
 			case run.Origin == runs.OriginAPI && run.Parent == "" && run.Status == runs.Completed && wire.Meta(run.Tag())[metaBackground] == "":
 				// A job on the bus is its group's (system_event_groups.go);
 				// the hook returns.
-				if !p.onBus(run.Tenant, EventSessionStarted) {
+				mode, err := p.dispatchAt(run.Tenant, EventSessionStarted, run.CreatedAt)
+				if err != nil {
+					return err
+				}
+				if mode != DispatchBus {
 					if err := p.nameAfterTurnHook(ctx, run); err != nil {
 						return err
 					}
@@ -162,7 +166,11 @@ func (p *Platform) ended(ctx context.Context, run runs.Run) {
 				if err := p.queueSummary(ctx, run); err != nil {
 					return err
 				}
-				if p.onBus(run.Tenant, EventTurnEnded) {
+				mode, err = p.dispatchAt(run.Tenant, EventTurnEnded, run.CreatedAt)
+				if err != nil {
+					return err
+				}
+				if mode == DispatchBus {
 					return nil
 				}
 				return p.afterTurn(ctx, run)

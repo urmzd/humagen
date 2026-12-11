@@ -134,10 +134,6 @@ func (p *Platform) runSystemGroup(ctx context.Context, tenant string, g systemGr
 // an Auto session has the event's agent decide each it may.
 func (p *Platform) onCallHeld(ctx context.Context, d bus.Delivery) error {
 	e := d.Event
-	mode := p.dispatchOf(e.Tenant, EventCallHeld)
-	if mode == DispatchHook {
-		return nil
-	}
 	body, err := wire.LifecycleOf(e)
 	if err != nil || len(body.Questions) == 0 {
 		return nil
@@ -151,6 +147,10 @@ func (p *Platform) onCallHeld(ctx context.Context, d bus.Delivery) error {
 	}
 	if !folded {
 		return errNotFolded
+	}
+	mode, err := p.dispatchAt(e.Tenant, EventCallHeld, e.Time)
+	if err != nil || mode == DispatchHook {
+		return err
 	}
 	for _, q := range body.Questions {
 		if mode == DispatchShadow {
@@ -187,10 +187,6 @@ func (p *Platform) onCallHeld(ctx context.Context, d bus.Delivery) error {
 // then the event's agent is asked when one is chosen.
 func (p *Platform) onAlertOpened(ctx context.Context, d bus.Delivery) error {
 	e := d.Event
-	mode := p.dispatchOf(e.Tenant, EventAlertOpened)
-	if mode == DispatchHook {
-		return nil
-	}
 	body, ok := e.Data.(event.AlertOpened)
 	if !ok || body.Alert == "" {
 		return nil
@@ -200,6 +196,10 @@ func (p *Platform) onAlertOpened(ctx context.Context, d bus.Delivery) error {
 		if errors.Is(err, alerts.ErrNotFound) {
 			return nil
 		}
+		return err
+	}
+	mode, err := p.dispatchAt(e.Tenant, EventAlertOpened, a.At)
+	if err != nil || mode == DispatchHook {
 		return err
 	}
 	if a.Kind == alerts.Suggestion {
@@ -219,8 +219,7 @@ func (p *Platform) onAlertOpened(ctx context.Context, d bus.Delivery) error {
 		}
 		return p.keepShadow(e.Tenant, EventAlertOpened, e.ID, []string{runtime.RunID(e.Tenant, "sys-"+hookTriage+"-"+a.ID)})
 	}
-	p.triageBatch(e.Tenant, []alerts.Alert{a})
-	return nil
+	return p.triageBatch(e.Tenant, []alerts.Alert{a})
 }
 
 // onAlertNotice projects a session alert to its original audience. Alerts
@@ -228,7 +227,7 @@ func (p *Platform) onAlertOpened(ctx context.Context, d bus.Delivery) error {
 func (p *Platform) onAlertNotice(_ context.Context, d bus.Delivery) error {
 	e := d.Event
 	body, ok := e.Data.(event.AlertOpened)
-	if !ok || body.Kind != "session" || !p.onBus(e.Tenant, EventAlertOpened) {
+	if !ok || body.Kind != "session" {
 		return nil
 	}
 	a, err := p.Alerts.Alert(e.Tenant, body.Alert)
@@ -240,6 +239,10 @@ func (p *Platform) onAlertNotice(_ context.Context, d bus.Delivery) error {
 	}
 	if a.Kind != "session" || a.Session == "" || a.Projection != "" || a.View(p.now()).State != alerts.OpenState {
 		return nil
+	}
+	mode, err := p.dispatchAt(e.Tenant, EventAlertOpened, a.At)
+	if err != nil || mode != DispatchBus {
+		return err
 	}
 	return p.inboxAlertCompletion(e.Tenant, a)
 }
@@ -267,12 +270,12 @@ func (p *Platform) turnOf(e event.Envelope) (runs.Run, bool, error) {
 // has the memory agent propose notes.
 func (p *Platform) onTurnEnded(ctx context.Context, d bus.Delivery) error {
 	e := d.Event
-	mode := p.dispatchOf(e.Tenant, EventTurnEnded)
-	if mode == DispatchHook {
-		return nil
-	}
 	run, ok, err := p.turnOf(e)
 	if err != nil || !ok {
+		return err
+	}
+	mode, err := p.dispatchAt(e.Tenant, EventTurnEnded, run.CreatedAt)
+	if err != nil || mode == DispatchHook {
 		return err
 	}
 	if mode == DispatchShadow {
@@ -294,7 +297,7 @@ func (p *Platform) onSummaryDue(ctx context.Context, d bus.Delivery) error {
 		return err
 	}
 	v := cfg.Event(EventSummaryDue)
-	if v.Off || v.Agent == "" || v.Dispatch == DispatchHook {
+	if v.Off || v.Agent == "" {
 		return nil
 	}
 	run, err := p.Runs.Get(e.Tenant, body.Turn)
@@ -303,6 +306,10 @@ func (p *Platform) onSummaryDue(ctx context.Context, d bus.Delivery) error {
 	}
 	if run.Thread != body.Session || run.Status != runs.Completed {
 		return nil
+	}
+	mode, err := p.dispatchAt(e.Tenant, EventSummaryDue, run.CreatedAt)
+	if err != nil || mode == DispatchHook {
+		return err
 	}
 	rec, err := p.histories.Lookup(e.Tenant, body.Session)
 	if errors.Is(err, state.ErrNotFound) {
@@ -315,7 +322,7 @@ func (p *Platform) onSummaryDue(ctx context.Context, d bus.Delivery) error {
 		if b.Asked != run.ID || b.Through != body.Through {
 			continue
 		}
-		if v.Dispatch == DispatchShadow {
+		if mode == DispatchShadow {
 			return p.shadowStart(ctx, e.Tenant, EventSummaryDue, e.ID, func(ctx context.Context) error { return p.startSummary(ctx, run, v.Agent, b) })
 		}
 		if !b.Model && b.Source != "" {
@@ -330,11 +337,11 @@ func (p *Platform) onSummaryDue(ctx context.Context, d bus.Delivery) error {
 // session named by a model is named again as its topic moves.
 func (p *Platform) onSessionNaming(ctx context.Context, d bus.Delivery) error {
 	e := d.Event
-	mode := p.dispatchOf(e.Tenant, EventSessionStarted)
-	if mode == DispatchHook {
-		return nil
-	}
-	shadow := func(fn func(ctx context.Context) error) error {
+	shadow := func(at time.Time, fn func(ctx context.Context) error) error {
+		mode, err := p.dispatchAt(e.Tenant, EventSessionStarted, at)
+		if err != nil || mode == DispatchHook {
+			return err
+		}
 		if mode == DispatchShadow {
 			return p.shadowStart(ctx, e.Tenant, EventSessionStarted, e.ID, fn)
 		}
@@ -348,25 +355,27 @@ func (p *Platform) onSessionNaming(ctx context.Context, d bus.Delivery) error {
 			}
 			return err
 		}
-		head, err := p.Threads.Summary(e.Tenant, th.ID)
-		if err != nil {
-			return err
-		}
-		if head.Messages == 0 {
-			// The first message is posted right after the session is
-			// made; a session that stays empty is named by nothing.
-			if p.now().Sub(th.CreatedAt) < time.Minute {
-				return errNotFolded
+		return shadow(th.CreatedAt, func(ctx context.Context) error {
+			head, err := p.Threads.Summary(e.Tenant, th.ID)
+			if err != nil {
+				return err
 			}
-			return nil
-		}
-		return shadow(func(ctx context.Context) error { return p.nameSessionStarted(ctx, e.Tenant, th, head.First) })
+			if head.Messages == 0 {
+				// The first message is posted right after the session is
+				// made; a session that stays empty is named by nothing.
+				if p.now().Sub(th.CreatedAt) < time.Minute {
+					return errNotFolded
+				}
+				return nil
+			}
+			return p.nameSessionStarted(ctx, e.Tenant, th, head.First)
+		})
 	}
 	run, ok, err := p.turnOf(e)
 	if err != nil || !ok {
 		return err
 	}
-	return shadow(func(ctx context.Context) error { return p.nameAfterTurn(ctx, run) })
+	return shadow(run.CreatedAt, func(ctx context.Context) error { return p.nameAfterTurn(ctx, run) })
 }
 
 // shadowRecord is a run, or a naming, a group would have started while its
