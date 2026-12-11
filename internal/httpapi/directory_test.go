@@ -65,6 +65,43 @@ func TestASubjectThatIsAnAddressNeverReachesTheDirectory(t *testing.T) {
 	}
 }
 
+// A rule names a person by subject, so a reader who writes rules (an agent's
+// approvers, a call policy, an alert's Notify) is given every subject, one
+// that holds an address too, and can pick that person. Everyone else still
+// reads none, and nobody's search reaches a subject.
+func TestAReaderWhoNamesPeopleInRulesIsGivenEverySubject(t *testing.T) {
+	f := newFixture(t)
+	f.p.SeePerson(auth.Principal{Kind: auth.User, Tenant: "acme", Subject: "tailscale:grace@acme.test", Name: "Grace"})
+	subjectOf := func(tok string) (string, bool) {
+		t.Helper()
+		for _, p := range want(t, f, tok, "GET", "/api/people", "", http.StatusOK)["people"].([]any) {
+			if person := p.(map[string]any); person["handle"] == "grace" {
+				subject, has := person["subject"].(string)
+				return subject, has
+			}
+		}
+		t.Fatal("Grace is not in the directory")
+		return "", false
+	}
+	for _, perms := range [][]string{
+		{"humagen:people:read", "humagen:agents:write"},
+		{"humagen:people:read", "humagen:alerts:write"},
+	} {
+		tok := f.machine(t, "acme", perms...)
+		if got, _ := subjectOf(tok); got != "tailscale:grace@acme.test" {
+			t.Fatalf("%v reads Grace's subject as %q, want the subject a rule can hold", perms, got)
+		}
+		if found := want(t, f, tok, "GET", "/api/people?q=acme.test", "", http.StatusOK)["people"].([]any); len(found) != 0 {
+			t.Fatalf("%v found %v by an address: subjects are not searched", perms, found)
+		}
+	}
+	for _, perms := range [][]string{{"humagen:people:read"}, {"humagen:people:read", "humagen:agents:read", "humagen:alerts:read"}} {
+		if got, has := subjectOf(f.machine(t, "acme", perms...)); has {
+			t.Fatalf("%v reads Grace's subject %q", perms, got)
+		}
+	}
+}
+
 func TestAMachineIsNotAPerson(t *testing.T) {
 	f := newFixture(t)
 	tok := f.machine(t, "acme", "humagen:people:read")
