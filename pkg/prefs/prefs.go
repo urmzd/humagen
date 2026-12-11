@@ -36,6 +36,16 @@ const MaxPhoto = 512 << 10
 // maxName bounds a display name, in bytes.
 const maxName = 80
 
+// notInName are the characters a display name may not hold: it is plain text
+// on one line.
+const notInName = "\r\n\t<>"
+
+// ValidDisplayName reports whether a name, already trimmed, may be saved as
+// a display name.
+func ValidDisplayName(name string) bool {
+	return len(name) <= maxName && !strings.ContainsAny(name, notInName)
+}
+
 // MaxPinned bounds each list of conversation and project pins.
 const MaxPinned = 50
 
@@ -232,7 +242,7 @@ func (s *Store) Set(tenant, subject string, next Preferences, personal ...Person
 	switch {
 	case len(next.DisplayName) > maxName:
 		return Preferences{}, fmt.Errorf("%w: a display name is at most %d characters", ErrInvalid, maxName)
-	case strings.ContainsAny(next.DisplayName, "\r\n\t<>"):
+	case strings.ContainsAny(next.DisplayName, notInName):
 		return Preferences{}, fmt.Errorf("%w: a display name is plain text on one line", ErrInvalid)
 	case next.Theme != System && next.Theme != Light && next.Theme != Dark:
 		return Preferences{}, fmt.Errorf("%w: theme is system, light or dark", ErrInvalid)

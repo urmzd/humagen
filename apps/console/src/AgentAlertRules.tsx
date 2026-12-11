@@ -1,9 +1,8 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type AlertKind, type AlertRule, ApiError, alertRuleEdit, api } from "./api.ts";
-import { ROLES } from "./approvers.tsx";
+import { ApproversField } from "./approvers.tsx";
 import { Pill } from "./cards.tsx";
 import { SettingsGroup } from "./SettingsParts.tsx";
-import { TokenField } from "./TokenField.tsx";
 import {
   boxedRow,
   button,
@@ -708,13 +707,10 @@ function RuleItem({
                 />
               </Field>
               <Field label="Notify" wide>
-                <TokenField
+                <ApproversField
                   label="Notify"
                   value={draft.notify}
-                  options={ROLES.map((r) => ({ ...r, group: "Roles" }))}
-                  people
-                  placeholder="Add a role or a person"
-                  empty="Everyone who can see alerts"
+                  emptyRoles="Everyone who can see alerts"
                   disabled={saving}
                   onChange={(notify) => set({ notify })}
                 />

@@ -119,6 +119,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 ];
 /** The steps of Set up, the first-run flow, in their order. A step shows only where it applies. */
 export type SetupStep =
+  | "name"
   | "provider"
   | "agents"
   | "spend"
@@ -126,6 +127,7 @@ export type SetupStep =
   | "integrations"
   | "people";
 export const SETUP_STEPS: SetupStep[] = [
+  "name",
   "provider",
   "agents",
   "spend",
@@ -426,6 +428,8 @@ export type Route =
       section: SettingsSection;
       draft?: "spend";
       step?: SetupStep;
+      /** A part of the section to open at: General's Assignments, which agent does each workspace job. */
+      part?: "assignments";
     };
 
 export type Page = Route["page"];
@@ -559,7 +563,8 @@ export function documentTitle(r: Route, unread = 0, product = "Humagen"): string
   // Skills is a sidebar place of its own, so its tab says Skills, not Library.
   else if (r.page === "library" && r.section === "skills") place = nav.skills;
   else if (r.page === "connections") place = r.scope === "apps" ? nav.apps : nav.plugins;
-  else if (r.page === "settings") place = settingsSectionTitle(r.section);
+  else if (r.page === "settings")
+    place = r.part === "assignments" ? nav.assignments : settingsSectionTitle(r.section);
   else if (r.page === "agent" && r.name) place = r.name;
   else if (r.page === "project") place = r.name === "" ? "Workspace" : r.name;
   else if (r.page === "corpus") place = r.name;
@@ -842,6 +847,7 @@ export function href(r: Route): string {
       if (r.section === "connections") return "/settings/plugins";
       if (r.section === "limits" && r.draft) return `/settings/limits?draft=${r.draft}`;
       if (r.section === "setup" && r.step) return `/settings/setup/${r.step}`;
+      if (r.section === "workspace" && r.part) return `/settings/workspace/${r.part}`;
       return `/settings/${r.section}`;
     }
   }
@@ -1346,6 +1352,8 @@ function read(pathname: string, search: string): Route {
           draft: oneOf(q.get("draft"), ["spend"] as const),
         };
       if (a === "setup") return { page: "settings", section: "setup", step: oneOf(b, SETUP_STEPS) };
+      if (a === "workspace" && b === "assignments")
+        return { page: "settings", section: "workspace", part: "assignments" };
       // Plugins is a section of Settings' You group, with a path of its own. It was Connections.
       if (a === "plugins" || a === "connections") return { page: "connections", provider: b };
       // Apps are the workspace's installs, in Settings' Workspace group.

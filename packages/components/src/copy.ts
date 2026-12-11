@@ -1444,8 +1444,14 @@ export const defaultCopy = {
     files: "Materials",
     apps: "Apps",
     plugins: "Plugins",
-    /** Settings' group of what an admin sets for everyone. Its group of yours is `you`. */
+    /**
+     * Settings' groups of what an admin sets for everyone, after `you`:
+     * Workspace, then models and tools, rules and limits, and records.
+     */
     workspace: "Workspace",
+    modelsAndTools: "Models and tools",
+    rulesAndLimits: "Rules and limits",
+    records: "Records",
     /** The workspace's own section of Settings: default agents, hooks and conversation history. */
     general: "General",
     limits: "Limits",
@@ -4974,6 +4980,14 @@ export const defaultCopy = {
       connecting: "Connecting…",
       failed: "It could not be connected. Check the details and try again.",
     },
+    name: {
+      title: "Your name",
+      hint: "How people here see you.",
+      label: "Name",
+      save: "Save Name",
+      saving: "Saving…",
+      failed: "Your name could not be saved. Try again.",
+    },
     people: {
       title: "People",
       hint: "They signed in and wait for a role.",
@@ -5328,9 +5342,23 @@ export const defaultCopy = {
     noMatch: "Nothing matches that search.",
     /** A person's handle, which is how they are tagged. */
     handle: (handle: string) => `@${handle}`,
-    /** The projects a person's row names, and how many more there are. */
-    personProjects: (names: string[], more: number) =>
-      `${names.join(", ")}${more ? ` and ${more} more` : ""}`,
+    /** How many more of a person's projects there are than their row names. */
+    moreProjects: (more: number) => `+${more}`,
+    /** Marks the reader's own row. */
+    you: "You",
+    /** A person's roles at the right of their row: "Admin". */
+    role: (roles: string[]) =>
+      roles.length
+        ? roles.map((r) => r.charAt(0).toUpperCase() + r.slice(1)).join(", ")
+        : "No role",
+    /** Under the list: why no role can be changed here. */
+    rolesSet: "The server's configuration sets each role.",
+    /** The reader's own name, changed in place on their row. */
+    editName: "Edit Your Name",
+    yourName: "Your name",
+    saveName: "Save",
+    cancelName: "Cancel",
+    nameFailed: "Your name could not be saved. Try again.",
     more: "Show More",
     failed: "The directory could not be read.",
     /** A project's row: what it holds besides its tasks. */
@@ -5341,8 +5369,6 @@ export const defaultCopy = {
       ]
         .filter(Boolean)
         .join(", "),
-    /** People are tagged by handle; agents by name. */
-    roles: (roles: string[]) => (roles.length ? roles.join(", ") : "No role"),
     /** People's tabs: everyone with a role, and who signed in holding none (RFC 0019). */
     views: { label: "People views", people: "People", waiting: "Waiting" },
     waiting: {
@@ -5393,6 +5419,8 @@ export const defaultCopy = {
     noMatch: "Nothing matches that search.",
     active: "Active",
     paused: "Paused",
+    /** The toolbar's menu row to the durable work items (/assignments): an owner, a goal, a definition of done. */
+    workItems: "Work Items",
   },
   /** Work a session's agents keep at for it: shown in that session's Details, nowhere else. */
   background: {

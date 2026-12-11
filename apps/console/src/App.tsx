@@ -42,6 +42,7 @@ import { forgetEarly } from "./early.ts";
 import { coordinatorSuggestions } from "./HomePage.tsx";
 import type { Source as About } from "./mail.ts";
 import { SharedMarks, useMarks } from "./marks.ts";
+import { settingsGroups } from "./navigationLists.ts";
 import { useNotifications } from "./notificationDelivery.ts";
 import {
   ActionPolicies,
@@ -50,6 +51,7 @@ import {
   AgentCreate,
   AgentDetail,
   AgentNetwork,
+  AgentOperations,
   AgentStore,
   Agents,
   AlertsPage,
@@ -93,7 +95,6 @@ import {
 } from "./pages.ts";
 import { usePreferences } from "./preferences.ts";
 import { knowReadiness } from "./readiness.ts";
-import { setupLeft } from "./settingsLinks.tsx";
 import {
   type AgentTab,
   documentTitle,
@@ -108,6 +109,7 @@ import {
 import { reflects } from "./runsRead.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
 import { DrawerButton, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
+import { setupLeft } from "./settingsLinks.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { globalShortcut } from "./shortcuts.ts";
 import { DRAWER_BELOW, SIDEBAR_KEY, sidebarStartsOpen } from "./sidebarState.ts";
@@ -127,8 +129,8 @@ import {
   setAgentHues,
 } from "./ui.tsx";
 import { defaultUsageView } from "./usage.ts";
-import { useWaitingApprovals } from "./waitingApprovals.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
+import { useWaitingApprovals } from "./waitingApprovals.ts";
 import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
@@ -1549,6 +1551,8 @@ function Console({
                       }
                       onOpenRun={openRun}
                       onOpenAgent={openAgent}
+                      // The durable work items were a tab of the Agents hub; this is their way in now.
+                      onWorkItems={can("runs:read") ? () => go({ page: "assignments" }) : undefined}
                     />
                   )}
                   {route.page === "monitor" && route.tab === "health" && (
@@ -1709,8 +1713,18 @@ function Console({
                       onOpen={(name) => openAgent(name)}
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
-                      // Which agent does each workspace job is set in one place, Settings > General.
-                      onAssignments={() => go({ page: "settings", section: "workspace" })}
+                      // Which agent does each workspace job is set in one place, General's
+                      // Assignments, offered to whoever Settings lists General for.
+                      onAssignments={
+                        settingsGroups(can, me.principal.roles ?? []).some((g) =>
+                          g.items.some(
+                            (i) => i.route.page === "settings" && i.route.section === "workspace",
+                          ),
+                        )
+                          ? () =>
+                              go({ page: "settings", section: "workspace", part: "assignments" })
+                          : undefined
+                      }
                     />
                   )}
                   {(route.page === "agent-create" ||
@@ -1778,6 +1792,17 @@ function Console({
                       )
                     ) : (
                       <AgentDetail
+                        operations={
+                          route.name ? (
+                            <AgentOperations
+                              revision={editing?.rev ?? 0}
+                              onRun={openRun}
+                              name={route.name}
+                              canReadRuns={can("runs:read")}
+                              canWrite={can("agents:write")}
+                            />
+                          ) : undefined
+                        }
                         key={route.name ?? "new"}
                         revision={editing}
                         tab={route.tab}
@@ -1834,6 +1859,9 @@ function Console({
                       can={can}
                       view={route.view}
                       onView={(view) => go({ page: "directory", tab: "people", view })}
+                      me={me}
+                      prefs={prefsRead === "read" ? prefs : null}
+                      onPrefs={setPrefs}
                     />
                   )}
                   {route.page === "files" &&
@@ -1910,6 +1938,7 @@ function Console({
                       projects={projectNames}
                       limitDraft={route.draft}
                       setupStep={route.step}
+                      part={route.part}
                       onAgentsChanged={loadAgents}
                     />
                   )}

@@ -64,6 +64,8 @@ function open({
   workspace,
   personal = [],
   revisions = {},
+  routes = {},
+  onChanged = () => {},
 }: {
   extra?: Partial<AgentSpec>;
   canWrite?: boolean;
@@ -77,6 +79,10 @@ function open({
   personal?: object[];
   /** Each skill's revisions, by id. */
   revisions?: Record<string, object[]>;
+  /** Routes answered otherwise than here. */
+  routes?: Parameters<typeof stubFetch>[0];
+  /** The agent was saved: the page reads it again. */
+  onChanged?: (name: string) => void;
 }) {
   const revision = revisionOf(extra);
   const saved: { spec: AgentSpec; expected_rev: number }[] = [];
@@ -123,13 +129,14 @@ function open({
     ),
     "PUT /api/agents/reviewer": (body) => {
       saved.push(body as (typeof saved)[number]);
-      return { ...revision, rev: 5, spec: saved.at(-1)?.spec };
+      return { ...revision, rev: 4 + saved.length, spec: saved.at(-1)?.spec };
     },
+    ...routes,
   });
   const noop = () => {};
-  render(
+  const page = (at: Revision) => (
     <AgentDetail
-      revision={revision}
+      revision={at}
       tab="skills"
       home={home}
       agents={[revision]}
@@ -143,13 +150,20 @@ function open({
       canEval={false}
       canAlert={false}
       onBack={noop}
-      onChanged={noop}
+      onChanged={onChanged}
       onRulesChanged={noop}
       onSuitesChanged={noop}
       onOpenRun={noop}
-    />,
+    />
   );
-  return { saved, bound, section: () => screen.getByRole("region", { name: title }) };
+  const view = render(page(revision));
+  return {
+    saved,
+    bound,
+    section: () => screen.getByRole("region", { name: title }),
+    /** The page given the agent as read again. */
+    reread: (at: Revision) => view.rerender(page(at)),
+  };
 }
 
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -357,4 +371,117 @@ test("only skills with a published revision are offered, at that revision", asyn
   assert.equal(screen.queryByRole("button", { name: /^draft-only/ }), null);
   fireEvent.click(offered);
   assert.ok(within(await rowOf("go-style")).getByText(defaultCopy.agentSkillDefaults.version(1)));
+});
+
+test("a refused Always save puts the agent back, keeps the Always skills it had, and keeps what was picked", async () => {
+  let reads = 0;
+  const refusals: unknown[] = [];
+  const { saved, bound, reread } = open({
+    always: [{ id: "skill-go-style", version: 1 }],
+    extra: { skills: { loadable: ["deploy-check"] } },
+    routes: {
+      // The second read sees the version another person's change moved on to.
+      "GET /api/agents/reviewer/skills": () => ({
+        agent: "reviewer",
+        agent_revision: 4,
+        version: ++reads === 1 ? 1 : 2,
+        skills: [{ id: "skill-go-style", version: 1 }],
+      }),
+      "PUT /api/agents/reviewer/skills": (body) => {
+        const b = body as { agent_revision: number; version: number; skills: unknown[] };
+        // The page's pick is refused once, on the version it read first.
+        if (b.version === 1) {
+          refusals.push(body);
+          return new Response(JSON.stringify({ error: "Version changed" }), { status: 409 });
+        }
+        bound.push(body);
+        return {
+          agent: "reviewer",
+          agent_revision: b.agent_revision,
+          version: 3,
+          skills: b.skills,
+        };
+      },
+    },
+    onChanged: () => {},
+  });
+  fireEvent.click(mode(await rowOf("deploy-check"), copy.always));
+  fireEvent.click(button("Save as Revision 5"));
+  await screen.findByText(
+    /^The Always skills could not be saved: Version changed\. Nothing was changed/,
+  );
+  // Revision 5 left deploy-check out of When needed; revision 6 puts the agent back as it was.
+  assert.deepEqual(saved[0]?.spec.skills, undefined);
+  assert.deepEqual(saved[1], {
+    spec: revisionOf({ skills: { loadable: ["deploy-check"] } }).spec,
+    expected_rev: 5,
+  });
+  assert.equal(refusals.length, 1);
+  // The Always skills it had are kept for the revision put back, so its turns go on.
+  assert.deepEqual(bound[0], {
+    agent_revision: 6,
+    version: 2,
+    skills: [{ id: "skill-go-style", version: 1 }],
+  });
+  // The page reads the agent again, and the pick waits to be saved again.
+  reread({ ...revisionOf({ skills: { loadable: ["deploy-check"] } }), rev: 6 });
+  assert.ok(screen.getByText(/^The Always skills could not be saved/));
+  assert.ok(screen.getByText("Unsaved changes"));
+  assert.equal(mode(await rowOf("deploy-check"), copy.always).getAttribute("aria-pressed"), "true");
+  // Trying again saves revision 7 and the Always skills on the version read again.
+  fireEvent.click(button("Save as Revision 7"));
+  await waitFor(() => assert.equal(bound.length, 2));
+  assert.deepEqual(saved[2]?.spec.skills, undefined);
+  assert.deepEqual(bound[1], {
+    agent_revision: 7,
+    version: 3,
+    skills: [
+      { id: "skill-go-style", version: 1 },
+      { id: "skill-deploy-check", version: 2 },
+    ],
+  });
+});
+
+test("a refused change to the Always skills alone is read again, so the next try sends the current version", async () => {
+  const versions: number[] = [];
+  let reads = 0;
+  open({
+    always: [{ id: "skill-go-style", version: 1 }],
+    routes: {
+      "GET /api/agents/reviewer/skills": () => ({
+        agent: "reviewer",
+        agent_revision: 4,
+        version: ++reads,
+        skills: [{ id: "skill-go-style", version: 1 }],
+      }),
+      "PUT /api/agents/reviewer/skills": (body) => {
+        const b = body as { version: number; skills: unknown[] };
+        versions.push(b.version);
+        return versions.length === 1
+          ? new Response(JSON.stringify({ error: "Version changed" }), { status: 409 })
+          : { agent: "reviewer", agent_revision: 4, version: b.version + 1, skills: b.skills };
+      },
+    },
+  });
+  fireEvent.click(within(await rowOf("go-style")).getByRole("button", { name: "Remove go-style" }));
+  fireEvent.click(button(copy.save));
+  await screen.findByText(/^The Always skills could not be saved: Version changed\.$/);
+  // Nothing else was written, so nothing is put back.
+  assert.equal(
+    net?.seen.filter((r) => r.method === "PUT" && r.path === "/api/agents/reviewer").length,
+    0,
+  );
+  await waitFor(() => assert.equal(button(copy.save).disabled, false));
+  fireEvent.click(button(copy.save));
+  await waitFor(() => assert.deepEqual(versions, [1, 2]));
+  await waitFor(() => assert.equal(screen.queryByText("Unsaved changes"), null));
+});
+
+test("removing the last When needed skill leaves skills out of the spec", async () => {
+  const { saved } = open({ extra: { skills: { loadable: ["go-style"] } } });
+  fireEvent.click(within(await rowOf("go-style")).getByRole("button", { name: "Remove go-style" }));
+  fireEvent.click(button("Save as Revision 5"));
+  await waitFor(() => assert.equal(saved.length, 1));
+  assert.deepEqual(saved[0]?.spec, revisionOf().spec);
+  assert.equal("skills" in (saved[0]?.spec ?? {}), false);
 });

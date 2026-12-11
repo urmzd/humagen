@@ -37,65 +37,53 @@ const TAB_IDS: Partial<Record<Route["page"], string>> = {
 };
 
 export interface SettingsGroup {
-  id: "you" | "workspace";
+  id: "you" | "workspace" | "models" | "rules" | "records";
   title: string;
   items: Place[];
 }
 
-/** The workspace's pages Settings lists, each for whoever may read it. Schedules and Projects live in the sidebar. */
-const PAGES: { route: Route; permission: string }[] = [
-  { route: { page: "directory", tab: "people" }, permission: "people:read" },
-  { route: { page: "usage" }, permission: "runs:read" },
-  { route: { page: "monitor", tab: "health" }, permission: "alerts:read" },
-  { route: { page: "action-policy" }, permission: "agents:read" },
-  { route: { page: "audit" }, permission: "projects:govern" },
-  { route: { page: "agent-control" }, permission: "agents:write" },
-];
+/** A workspace page Settings lists, by the name `navigation` gives it, for whoever may read it. */
+function page(can: (permission: string) => boolean, route: Route, permission: string): Place[] {
+  const id = LINKED[route.page];
+  const label = id ? defaultCopy.navigation[id] : undefined;
+  return id && typeof label === "string" && can(permission) ? [{ id, label, route }] : [];
+}
 
 /**
- * Settings' list, in two groups: You, what is the person's own, then
- * Workspace, what an admin sets for everyone. Workspace's sections are for
- * someone who can change them, and its pages for whoever may read each; a
- * group with nothing in it is left out, so a person who may see none of the
- * workspace's sees You alone.
+ * Settings' list: You, what is the person's own, then what an admin sets
+ * for everyone, in four groups (Workspace, Models and tools, Rules and
+ * limits, Records). A settings section is for someone who can change the
+ * workspace, and a page for whoever may read it; a group with nothing in it
+ * is left out, so a person who may see none of the workspace's sees You
+ * alone, with no empty heading.
  */
 export function settingsGroups(
   can: (permission: string) => boolean,
   roles: readonly string[] = [],
 ): SettingsGroup[] {
   const nav = defaultCopy.navigation;
-  const section = (id: SettingsSection): Place => ({
-    id,
-    label: settingsSectionTitle(id),
-    route: { page: "settings", section: id },
-  });
+  const admin = roles.includes("admin") || can("agents:write") || can("projects:govern");
+  const section = (id: SettingsSection, shown = admin): Place[] =>
+    shown
+      ? [{ id, label: settingsSectionTitle(id), route: { page: "settings", section: id } }]
+      : [];
   // Yours, in order. A section of your own (Memory, for one) is added here.
   const yours: Place[] = [
-    section("profile"),
-    section("notifications"),
-    section("appearance"),
-    section("memory"),
+    ...section("profile", true),
+    ...section("notifications", true),
+    ...section("appearance", true),
+    ...section("memory", true),
     { id: "plugins", label: nav.plugins, route: { page: "connections" } },
   ];
-  const admin = roles.includes("admin") || can("agents:write") || can("projects:govern");
-  const sections: SettingsSection[] = admin
-    ? ["setup", "workspace", "providers", "images", "limits", "voice"]
-    : [];
-  if (admin && can("projects:govern")) sections.push("deletions");
-  const pages = PAGES.flatMap((item): Place[] => {
-    const id = LINKED[item.route.page];
-    const label = id ? nav[id] : undefined;
-    return id && typeof label === "string" && can(item.permission)
-      ? [{ id, label, route: item.route }]
-      : [];
-  });
   const groups: SettingsGroup[] = [
     { id: "you", title: nav.you, items: yours },
     {
       id: "workspace",
       title: nav.workspace,
       items: [
-        ...sections.map(section),
+        ...section("setup"),
+        ...section("workspace"),
+        ...page(can, { page: "directory", tab: "people" }, "people:read"),
         ...(can("clients:write")
           ? [
               {
@@ -105,7 +93,30 @@ export function settingsGroups(
               },
             ]
           : []),
-        ...pages,
+      ],
+    },
+    {
+      id: "models",
+      title: nav.modelsAndTools,
+      items: [...section("providers"), ...section("voice"), ...section("images")],
+    },
+    {
+      id: "rules",
+      title: nav.rulesAndLimits,
+      items: [
+        ...section("limits"),
+        ...page(can, { page: "action-policy" }, "agents:read"),
+        ...page(can, { page: "agent-control" }, "agents:write"),
+      ],
+    },
+    {
+      id: "records",
+      title: nav.records,
+      items: [
+        ...page(can, { page: "usage" }, "runs:read"),
+        ...page(can, { page: "monitor", tab: "health" }, "alerts:read"),
+        ...page(can, { page: "audit" }, "projects:govern"),
+        ...section("deletions", admin && can("projects:govern")),
       ],
     },
   ];

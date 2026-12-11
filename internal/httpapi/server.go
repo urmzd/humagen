@@ -546,6 +546,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, who auth.Principal) 
 	// before anyone sends a message. Someone signed in with no role waits
 	// for an admin, who sees them under People.
 	out["ready"] = s.P.Readiness(r.Context(), who.Tenant)
+	s.askName(out, who)
 	s.P.SeeWaiting(who)
 	if who.Kind == auth.User && who.Subject != "" && who.Tenant != "" && len(who.Granted()) > 0 {
 		personal, err := s.P.PersonalProject(who)
@@ -564,6 +565,28 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, who auth.Principal) 
 		}
 	}
 	ok(w, http.StatusOK, out)
+}
+
+// askName says whether Set up asks the caller for a name: a person with no
+// display name of their own who signed in under development sign-in, whose
+// name is the placeholder every request shares, or whose sign-in gave none.
+// Under development sign-in it offers the server's `git config user.name`.
+// A name from a real identity provider is theirs, and nothing is asked.
+func (s *Server) askName(out map[string]any, who auth.Principal) {
+	if who.Kind != auth.User || who.Subject == "" || who.Tenant == "" {
+		return
+	}
+	dev := s.Authn != nil && s.Authn.Dev != nil && who.Subject == s.Authn.Dev.Subject
+	if !dev && strings.TrimSpace(who.Name) != "" {
+		return
+	}
+	if s.P.PreferencesOf(who.Tenant, who.Subject).DisplayName != "" {
+		return
+	}
+	out["ask_name"] = true
+	if dev && s.Authn.DevName != "" {
+		out["suggested_name"] = s.Authn.DevName
+	}
 }
 
 func (s *Server) listAgents(w http.ResponseWriter, r *http.Request, who auth.Principal) {

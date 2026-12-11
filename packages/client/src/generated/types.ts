@@ -710,6 +710,18 @@ their subject when they have none and it holds no address. Empty
 when neither.
  */
   handle?: string;
+  /** The caller is a person with no name of their own, and Set up asks
+them for one: they signed in under development sign-in, whose name
+every request shares, or their sign-in gave no name, and they have
+no display name in their preferences. Absent otherwise, as under a
+sign-in that gave a name.
+ */
+  ask_name?: boolean;
+  /** Under development sign-in, while `ask_name`, the name `git config
+user.name` gives where the server runs, read once at start, for
+the caller to keep as their display name. Absent otherwise.
+ */
+  suggested_name?: string;
   ready?: AgentReadiness;
 }
 
@@ -3680,11 +3692,16 @@ export interface VoiceTranscript {
 }
 
 /** One person in the directory. No email address is shown: a subject
-that holds one, as a Tailscale login does, is left out.
+that holds one, as a Tailscale login does, is left out, except for a
+reader who names people in rules (below).
  */
 export interface Person {
-  /** Who they are to the identity provider, which member entries and
-grants name. Absent when it holds an email address.
+  /** Who they are to the identity provider, which member entries,
+grants and rules name. Absent when it holds an email address,
+unless the reader holds agents:write or alerts:write: an agent's
+approvers and answerers, a call policy's approvers and an alert
+rule's notify hold the subject itself, so such a reader is given
+every subject.
  */
   subject?: string;
   /** The name they chose for themselves, or signed in with. Absent until one is known. */
@@ -3700,7 +3717,8 @@ grants name. Absent when it holds an email address.
   /** Their own projects, in tree order: each project where an entry
 naming their subject, or a role they held when last seen, makes
 them a member or an owner, there or as an owner above. One reached
-only through everyone is not theirs. Only projects the reader may
+only through everyone is not theirs, and a personal project is
+never listed: everyone has one. Only projects the reader may
 see are named, and none without `projects:read`. At most 20;
 absent when there are none.
  */

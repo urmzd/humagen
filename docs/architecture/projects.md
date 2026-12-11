@@ -1007,7 +1007,9 @@ refused (409 "a person goes by @dana"), and a colliding handle at first
 sign-in gets a suffix. `auto` and `sme` are reserved: no agent or person is
 named either. No email is asked for
 or shown: a subject that holds an address (a Tailscale login) is kept as the
-key it is, left out of the directory, and subjects are never searched.
+key it is, left out of the directory except for a reader with `agents:write`
+or `alerts:write`, who names people by subject in rules, and subjects are
+never searched.
 
 ### Changes to existing stores
 
@@ -1718,7 +1720,7 @@ mirror. `{name}` is `~` for the root (a name cannot start with `~`).
 | `POST /api/projects/{name}/move` | `projects:write` | `{version, parent}` → ProjectView. 400 cycle, depth, kind, openness; 403 the limit rule; 409 a default, a homed agent or a schedule below it that would lose its agent |
 | `PUT /api/projects/{name}` | `projects:write` | gains `kind`, `archived`; on the root, `kinds` |
 | `PUT`, `DELETE /api/projects/{name}/limits` | `projects:write` | owner of a strict ancestor; writes a project-scope policy with `Authority: owner`; looser than the effective chain is 400 naming the binding scope; an admin policy is 409 |
-| `GET /api/people` | `people:read` | `?q=&limit=` (<= 50)`&before=` → `{people: [{subject?, name?, handle, roles, picture, seen_at?, projects?, projects_more?}], next}`; a subject that holds an address is left out, and so is anyone known only by one. `projects` is the person's own projects the reader may see (none without `projects:read`), at most 20 |
+| `GET /api/people` | `people:read` | `?q=&limit=` (<= 50)`&before=` → `{people: [{subject?, name?, handle, roles, picture, seen_at?, projects?, projects_more?}], next}`; a subject that holds an address is left out, and so is anyone known only by one, except for a reader with `agents:write` or `alerts:write`, who names people by subject in approvers, answerers and an alert rule's notify and so is given every subject. `projects` is the person's own projects the reader may see (none without `projects:read`), at most 20 |
 
 ### Phase 3
 

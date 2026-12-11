@@ -151,7 +151,23 @@ test("an unknown page stays visible as not found while legacy tabs fall back saf
   assert.equal(href({ page: "agent", name: "lead", tab: "starters" }), "/agents/lead/starters");
   assert.deepEqual(at("/agents/lead/review"), { page: "agent", name: "lead", tab: "review" });
   assert.equal(href({ page: "agent", name: "lead", tab: "review" }), "/agents/lead/review");
+  // Overview, Calls, Integrations and Skills each have an address too.
+  for (const tab of ["overview", "calls", "integrations", "skills"] as const) {
+    assert.deepEqual(at(`/agents/lead/${tab}`), { page: "agent", name: "lead", tab });
+    assert.equal(href({ page: "agent", name: "lead", tab }), `/agents/lead/${tab}`);
+  }
   assert.deepEqual(at("/settings/bogus"), { page: "settings", section: "profile" });
+  // General's Assignments, which agent does each workspace job, has an address of its own.
+  assert.deepEqual(at("/settings/workspace/assignments"), {
+    page: "settings",
+    section: "workspace",
+    part: "assignments",
+  });
+  assert.equal(
+    href({ page: "settings", section: "workspace", part: "assignments" }),
+    "/settings/workspace/assignments",
+  );
+  assert.deepEqual(at("/settings/workspace/other"), { page: "settings", section: "workspace" });
 });
 
 test("the legacy read audit address opens the shared Audit page", () => {
@@ -570,6 +586,10 @@ test("Set up, Limits with a spend limit filled in, and People waiting have addre
   assert.deepEqual(at("/settings/setup/integrations"), step);
   assert.equal(screenOf(step), screenOf(setup), "a step changes in place");
   assert.deepEqual(at("/settings/setup/nothing"), setup);
+  // Your name, asked first of someone with none of their own, has an address too.
+  const name = { page: "settings", section: "setup", step: "name" } as const;
+  assert.equal(href(name), "/settings/setup/name");
+  assert.deepEqual(at("/settings/setup/name"), name);
   const draft = { page: "settings", section: "limits", draft: "spend" } as const;
   assert.equal(href(draft), "/settings/limits?draft=spend");
   assert.deepEqual(at(href(draft)), draft);

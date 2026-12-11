@@ -215,6 +215,59 @@ test("Set up: a new workspace opens on its first step not done, one step a scree
   await waitFor(() => assert.equal(shown().dataset.setup, "spend"));
 });
 
+test("Set up: someone with no name of their own is asked for one first, filled in with the server's offer", async () => {
+  const saved: Preferences[] = [];
+  net = newWorkspace({
+    "PUT /api/preferences": (body) => ({ ...prefs({}), ...(body as object) }),
+  });
+  const developer: Me = { ...admin, ask_name: true, suggested_name: "Rowan Vale" };
+  render(<WorkspaceSetup me={developer} onPrefs={(p) => saved.push(p)} />);
+  assert.ok(await screen.findByText(words.progress(1, 7)));
+  assert.equal(shown().dataset.setup, "name");
+  assert.equal(shown().dataset.done, "false");
+  assert.ok(screen.getByRole("heading", { level: 2, name: words.name.title }));
+  const name = screen.getByLabelText(words.name.label) as HTMLInputElement;
+  assert.equal(name.value, "Rowan Vale");
+  assert.ok(!net.seen.some((r) => r.method === "PUT"), "nothing is saved before Save Name");
+  fireEvent.click(screen.getByRole("button", { name: words.name.save }));
+  await waitFor(() => assert.equal(shown().dataset.done, "true"));
+  // The same override Profile writes, with the saved theme and accent.
+  assert.deepEqual(net.seen.find((r) => r.method === "PUT")?.body, {
+    display_name: "Rowan Vale",
+    theme: "system",
+    accent: "red",
+  });
+  assert.equal(saved[0]?.display_name, "Rowan Vale");
+  // Saved, the step stays in the rail, done, and Next is the one primary.
+  assert.equal(document.querySelector('[data-step="name"]')?.getAttribute("data-done"), "true");
+});
+
+test("Set up: with nothing offered the name starts empty, and Next goes on with the name from sign-in", async () => {
+  net = newWorkspace();
+  render(<WorkspaceSetup me={{ ...admin, ask_name: true }} />);
+  const name = (await screen.findByLabelText(words.name.label)) as HTMLInputElement;
+  assert.equal(name.value, "");
+  assert.ok((screen.getByRole("button", { name: words.name.save }) as HTMLButtonElement).disabled);
+  fireEvent.click(screen.getByRole("button", { name: words.next }));
+  await waitFor(() => assert.equal(shown().dataset.setup, "provider"));
+  assert.ok(!net.seen.some((r) => r.method === "PUT"));
+});
+
+test("Set up: a name from sign-in, or one saved since, is never asked for", async () => {
+  net = newWorkspace({
+    "GET /api/preferences": () => ({ ...prefs({}), display_name: "Rowan" }),
+  });
+  render(<WorkspaceSetup me={{ ...admin, ask_name: true }} />);
+  assert.ok(await screen.findByText(words.progress(1, 6)));
+  assert.equal(document.querySelector('[data-step="name"]'), null);
+  cleanup();
+  net.restore();
+  net = newWorkspace();
+  render(<WorkspaceSetup me={admin} />);
+  assert.ok(await screen.findByText(words.progress(1, 6)));
+  assert.equal(document.querySelector('[data-step="name"]'), null);
+});
+
 test("Set up: a provider is chosen from a list, and only then its form opens under it", async () => {
   let ready = false;
   net = newWorkspace({
