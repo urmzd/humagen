@@ -1888,6 +1888,7 @@ function Console({
                             artifact: file.id,
                           })
                         }
+                        onStart={can("runs:write") ? (ask) => go({ page: "new", ask }) : undefined}
                       />
                     )}
                   {(route.page === "connections" ||
