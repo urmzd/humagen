@@ -1037,8 +1037,19 @@ func configHome(getenv func(string) string) string {
 // Only a missing entry allows fallback. Keep a blocked path or a dangling
 // symlink selected so a lookup error cannot redirect writes to another file.
 func specMissing(path string) bool {
-	_, err := os.Lstat(path)
-	return errors.Is(err, os.ErrNotExist)
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	// ENOENT also covers a broken link in the directory chain. Only
+	// accept a missing suffix below a directory we can actually reach.
+	for parent := filepath.Dir(path); parent != path; parent = filepath.Dir(path) {
+		if _, err := os.Lstat(parent); !errors.Is(err, os.ErrNotExist) {
+			info, err := os.Stat(parent)
+			return err == nil && info.IsDir()
+		}
+		path = parent
+	}
+	return false
 }
 
 // defaultSpec is specPath when the file is there, else "".
