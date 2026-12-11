@@ -58,6 +58,7 @@ import {
   type RowState,
   rowSource,
   rowState,
+  sessionGroups,
 } from "./conversationList.ts";
 import { daysAgo } from "./format.ts";
 import { useSharedMarks } from "./marks.ts";
@@ -1322,12 +1323,21 @@ export function Sidebar({
   // section above Pinned; Recent is the rest.
   const participatedRows = unpinned.filter((t) => t.joined);
   const recentRows = unpinned.filter((t) => !t.joined);
+  const groups = sessionMode && view === "flat" ? sessionGroups(recentRows) : [];
+  const grouped = groups.some((g) => g.id !== "recent");
+  const labels: Record<string, string> = {
+    needs: defaultCopy.supervision.needsYou,
+    active: "Active",
+    recent: defaultCopy.sidebar.recent,
+  };
   const bulkAllowed = view === "flat" || view === "recents";
   const bulkScope = JSON.stringify([who.subject, view, agent, standing]);
   const bulkRows =
     view === "recents"
       ? recentGroups(recentRows, new Date(now)).flatMap((group) => group.items)
-      : recentRows;
+      : grouped
+        ? groups.flatMap((g) => g.items)
+        : recentRows;
   const bulk = useSessionSelection(bulkAllowed ? bulkRows.map((t) => t.id) : [], bulkScope);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkOpened, setBulkOpened] = useState(false);
@@ -1724,7 +1734,11 @@ export function Sidebar({
                   </Popover>
                 }
               >
-                {view === "archived" ? defaultCopy.sidebar.archived : defaultCopy.sidebar.recent}
+                {view === "archived"
+                  ? defaultCopy.sidebar.archived
+                  : grouped
+                    ? "Sessions"
+                    : defaultCopy.sidebar.recent}
               </Label>
               {bulkAllowed && (bulk.active || bulkOpened) && (
                 <div hidden={!recentsFold.open} className="sticky top-0 z-[12] mx-2 bg-aui-bg">
@@ -1814,7 +1828,17 @@ export function Sidebar({
                           : "Your sessions appear here."}
                   </li>
                 )}
-                {view === "flat" && recentRows.map((t) => row(t, { selectable: true }))}
+                {view === "flat" &&
+                  (grouped
+                    ? groups.map((group, index) => (
+                        <li key={group.id} className={index ? "pt-3" : ""}>
+                          <p className="px-2.5 pb-1 text-aui-xs text-aui-muted">
+                            {labels[group.id]}
+                          </p>
+                          <ul>{group.items.map((t) => row(t, { selectable: true }))}</ul>
+                        </li>
+                      ))
+                    : recentRows.map((t) => row(t, { selectable: true })))}
                 {view === "recents" &&
                   recentGroups(recentRows, new Date(now)).map((g, i) => (
                     <li

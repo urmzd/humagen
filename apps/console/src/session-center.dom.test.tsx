@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AlertsPage } from "./AlertsPage.tsx";
 import { ItemCard } from "./cards.tsx";
+import { sessionGroups } from "./conversationList.ts";
 import { stubFetch } from "./dom.ts";
 import { unreadPrefs } from "./preferences.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
@@ -65,7 +66,7 @@ const alert = (
   severity: "warning",
   at: now,
 });
-test("Home lists nothing under the chat bar: it reads only whether the person has started anything", async () => {
+test("Home keeps the composer clear with no decisions", async () => {
   const asked: string[] = [];
   net = stubFetch({
     "GET /api/sessions": () => ({ sessions: [session("s_root")], next: "" }),
@@ -434,4 +435,42 @@ test("session card links preserve native modified clicks and intercept only ordi
   fireEvent(link, ordinary);
   assert.equal(ordinary.defaultPrevented, true);
   assert.equal(opened, 1);
+});
+
+test("Home links only to decisions the reader can answer", async () => {
+  const mine = session("s_mine");
+  Object.assign(mine.conversation, {
+    waiting: 1,
+    waiting_on_you: true,
+    waiting_for: "Publish the briefing?",
+  });
+  const other = session("s_other");
+  other.conversation.waiting = 1;
+  net = stubFetch({ "GET /api/sessions": () => ({ sessions: [other, mine], next: "" }) });
+  render(<HomeStarted tick={1} onHasSessions={() => {}} />);
+  const link = await screen.findByRole("link", { name: /Publish the briefing/ });
+  assert.equal(link.getAttribute("href"), "/messages/s_mine");
+  assert.equal(screen.queryByText(other.title), null);
+  assert.equal(
+    screen.getByRole("link", { name: "Needs you" }).getAttribute("href"),
+    "/sessions?status=needs",
+  );
+});
+
+test("session groups keep reader decisions first and never repeat a running row", () => {
+  const rows = ["other", "running", "mine", "done"].map((id) => session(id).conversation);
+  const [other, , mine, done] = rows;
+  assert.ok(other && mine && done);
+  other.waiting = 1;
+  mine.waiting = 1;
+  mine.waiting_on_you = true;
+  done.active = 0;
+  assert.deepEqual(
+    sessionGroups(rows).map((g) => [g.id, g.items.map((t) => t.id)]),
+    [
+      ["needs", ["mine"]],
+      ["active", ["running"]],
+      ["recent", ["other", "done"]],
+    ],
+  );
 });

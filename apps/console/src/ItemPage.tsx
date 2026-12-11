@@ -4,7 +4,7 @@ import { ApiError, call } from "./api.ts";
 import { itemGrid, Reference } from "./cards.tsx";
 import { MessageTime } from "./MessageTime.tsx";
 import { href, type Route } from "./route.ts";
-import { SessionRow } from "./SessionCenter.tsx";
+import { SessionRow } from "./SessionRow.tsx";
 import { type AgentSessionSummary, type Alert, sessionCenter } from "./sessionCenter.ts";
 import { referenceOf } from "./trace.ts";
 import { Empty, Page, Problem, SkeletonRows } from "./ui.tsx";
