@@ -259,7 +259,7 @@ test("Go To is built from the navigation a person has, once each, by the names t
   const everyone = settingsGroups(allowed(everything), ["admin"]);
   assert.deepEqual(
     everyone[0]?.items.map((i) => i.id),
-    ["profile", "notifications", "appearance", "plugins"],
+    ["profile", "notifications", "appearance", "memory", "plugins"],
   );
   assert.deepEqual(
     everyone[1]?.items.map((i) => i.label),

@@ -186,3 +186,65 @@ func TestCreatingAnExistingNameKeepsItsAgentNotes(t *testing.T) {
 		t.Fatalf("a refused create forgot the existing project's agent notes: %+v", got)
 	}
 }
+
+// An agent whose memory is turned off is sent none of its notes, in a
+// project or across the workspace, and is given none of its own memory to
+// read; the project's own notes are not its to turn off.
+func TestAnAgentWhoseMemoryIsOffIsSentNoneOfIt(t *testing.T) {
+	p := start(t, call.Limits{})
+	field(t, p)
+	ctx := t.Context()
+	const here, everywhere, shared = "In Field, invoices are called bills.", "Answer in plain words.", "Field ships on Fridays."
+	for owner, text := range map[string]string{memory.AgentOwnerIn("Field", "lead"): here, "lead": everywhere, memory.ProjectOwner("Field"): shared} {
+		if _, err := p.Memory.Add(tenant, owner, text, memory.Person, memory.Approved, "ada", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.Memory.SetOff(tenant, "lead", true); err != nil {
+		t.Fatal(err)
+	}
+	who := auth.Principal{Kind: auth.User, Tenant: tenant, Subject: "ada", Roles: []auth.Role{auth.Admin}}
+	r, err := p.Converse(ctx, tenant, platform.Turn{ID: "off-in-field", Agent: "lead", Text: "Hello", Project: "Field", Actor: platform.ActorOf(who)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := await(t, p, r.ID, runs.Completed)
+	got := wire.TextOf(run.Tag())
+	if strings.Contains(got, here) || strings.Contains(got, everywhere) || !strings.Contains(got, shared) {
+		t.Fatalf("a turn of an agent whose memory is off: %q", got)
+	}
+	for _, m := range p.MemoryMounts(run) {
+		if m.Tree.Kind == drive.AgentKind {
+			t.Fatalf("an agent whose memory is off is given its memory: %+v", m)
+		}
+	}
+	// On again, it is sent its notes.
+	if err := p.Memory.SetOff(tenant, "lead", false); err != nil {
+		t.Fatal(err)
+	}
+	r, err = p.Converse(ctx, tenant, platform.Turn{ID: "on-in-field", Agent: "lead", Text: "Hello", Project: "Field"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := wire.TextOf(await(t, p, r.ID, runs.Completed).Tag()); !strings.Contains(got, here) || !strings.Contains(got, everywhere) {
+		t.Fatalf("a turn of an agent whose memory is on again: %q", got)
+	}
+}
+
+// A turn reached outside the workspace when its agent was granted source
+// search, a tool server's tools or a person's own; one whose agent was
+// granted none did not. A person's memory learns from the first only when
+// they choose it (prefs.Personal.RememberFromTools).
+func TestATurnThatReachedOutsideIsKnown(t *testing.T) {
+	p := start(t, call.Limits{})
+	ctx := t.Context()
+	if _, err := p.Agents.Create(ctx, tenant, wire.AgentSpec{Name: "private-reader", Model: "offline", Provider: "offline", SystemPrompt: "Read privately.", Tools: []string{platform.ToolSourceSearch}}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	for agent, outside := range map[string]bool{"lead": false, "private-reader": true, "ghost": true} {
+		run := runs.Run{Tenant: tenant, Agent: agent}
+		if got := p.UsedOutsideTools(ctx, run); got != outside {
+			t.Errorf("%s: reached outside = %v, want %v", agent, got, outside)
+		}
+	}
+}

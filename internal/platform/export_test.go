@@ -296,3 +296,9 @@ func (p *Platform) HasHistorySummary(tenant, thread string) bool {
 func (p *Platform) AfterTurn(ctx context.Context, turn runs.Run) error {
 	return p.afterTurn(ctx, turn)
 }
+
+// UsedOutsideTools reports whether a turn reached outside the workspace with
+// tools, the rule a person's memory learns from it by.
+func (p *Platform) UsedOutsideTools(ctx context.Context, run runs.Run) bool {
+	return p.usedOutsideTools(ctx, run)
+}

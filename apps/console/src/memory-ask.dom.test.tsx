@@ -77,8 +77,8 @@ test("Ask or update answers from the notes it used and files changes as proposal
       text: "Deploys now run from the pipeline.",
     });
     // The change waits as a proposal: the note is still as it was.
-    await screen.findByText(words.proposal.change);
-    assert.ok(screen.getByText(`${words.proposal.was}: Deploys run from the old script.`));
+    const was = `${words.proposal.was}: Deploys run from the old script.`;
+    await screen.findByText(was);
     assert.ok(screen.getByDisplayValue("Deploys run from the old script."));
 
     fireEvent.click(
@@ -87,7 +87,7 @@ test("Ask or update answers from the notes it used and files changes as proposal
       }),
     );
     await waitFor(() => assert.ok(screen.getByDisplayValue("Deploys run from the pipeline.")));
-    assert.equal(screen.queryByText(words.proposal.change), null);
+    assert.equal(screen.queryByText(was), null);
     assert.deepEqual(seen.find((s) => s.path === `${path}/approve`)?.body, { ids: ["m_3"] });
   } finally {
     restore();
@@ -141,8 +141,8 @@ test("an agent's memory settings turn it off and delete it after a confirm step"
     fireEvent.click(screen.getByRole("button", { name: words.confirm.delete }));
     assert.equal(deleted, false, "the first press only asks");
     assert.ok(screen.getByText(words.confirm.body));
-    const [, confirm] = screen.getAllByRole("button", { name: words.confirm.delete });
-    fireEvent.click(confirm as HTMLElement);
+    assert.ok(screen.getByRole("button", { name: words.confirm.cancel }));
+    fireEvent.click(screen.getByRole("button", { name: words.confirm.delete }));
     await waitFor(() => assert.equal(deleted, true));
   } finally {
     restore();
