@@ -17,7 +17,14 @@ func (s *Server) getCallPolicy(w http.ResponseWriter, r *http.Request, who auth.
 		s.problem(w, err)
 		return
 	}
-	ok(w, http.StatusOK, callPolicyView{Policy: s.P.Seer(who).CallPolicy(pol), UpdatedByName: s.P.NameOf(who.Tenant, pol.UpdatedBy)})
+	s.writeCallPolicy(w, who, pol)
+}
+
+func (s *Server) writeCallPolicy(w http.ResponseWriter, who auth.Principal, pol callpolicy.Policy) {
+	names := s.P.Names(who.Tenant)
+	pol = s.P.Seer(who).CallPolicy(pol)
+	pol.Approvers = ruleHandles(names, pol.Approvers)
+	ok(w, http.StatusOK, callPolicyView{Policy: pol, UpdatedByName: names.Of(pol.UpdatedBy)})
 }
 
 // callPolicyBody is what a caller writes: a policy without the agent, which
@@ -44,6 +51,9 @@ func (s *Server) putCallPolicy(w http.ResponseWriter, r *http.Request, who auth.
 		s.problem(w, err)
 		return
 	}
+	if !s.resolveRuleHandles(w, who.Tenant, body.Approvers) {
+		return
+	}
 	// An agent the caller may not read is not one, and the callers it lists
 	// that they were not shown stay.
 	pol, err := s.P.SetCallPolicyBy(r.Context(), who, r.PathValue("name"), callpolicy.Policy{
@@ -54,7 +64,7 @@ func (s *Server) putCallPolicy(w http.ResponseWriter, r *http.Request, who auth.
 		s.problem(w, err)
 		return
 	}
-	ok(w, http.StatusOK, callPolicyView{Policy: s.P.Seer(who).CallPolicy(pol), UpdatedByName: s.P.NameOf(who.Tenant, pol.UpdatedBy)})
+	s.writeCallPolicy(w, who, pol)
 }
 
 // reachable answers, for the agent in the path as a caller, every other agent
