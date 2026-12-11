@@ -418,16 +418,18 @@ export function Page({
     const head = (
       <>
         <div className="humagen-conversation-title min-w-0">
-          <h1
-            className="truncate text-aui-base font-semibold leading-6 text-aui-fg"
-            title={typeof title === "string" ? title : undefined}
-          >
-            {title}
-          </h1>
-          {(start || meta) && (
+          <div className="flex min-w-0 items-center gap-2">
+            {start}
+            <h1
+              className="min-w-0 flex-1 truncate text-aui-base font-semibold leading-6 text-aui-fg"
+              title={typeof title === "string" ? title : undefined}
+            >
+              {title}
+            </h1>
+          </div>
+          {meta && (
             // On a phone the header is one line; where it is and who is in it move to its menu.
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-aui-xs text-aui-muted max-md:hidden">
-              {start}
+            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-aui-xs text-aui-muted empty:hidden max-md:hidden">
               {meta}
             </div>
           )}

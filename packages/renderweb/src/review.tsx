@@ -445,6 +445,9 @@ function Place({ location }: { location: NonNullable<Finding["location"]> }) {
  */
 export function Review(p: PrimitiveProps["Review"]) {
   const titleId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const compact = !!p.pullRequest && !p.pending && p.groups.length > 0;
+  const total = p.groups.reduce((n, g) => n + g.findings.length, 0);
   return (
     <section
       data-aui="review"
@@ -523,21 +526,33 @@ export function Review(p: PrimitiveProps["Review"]) {
           <p className="text-aui-muted text-aui-xs">{p.labels.noFindings}</p>
         )}
       </div>
-      {p.groups.map((g) => (
-        <section key={g.id} aria-label={g.label} className="flex min-w-0 flex-col">
-          <h4 className="flex items-center gap-2 border-aui-border border-t bg-aui-subtle/60 px-3.5 py-1.5 font-medium text-aui-2xs text-aui-muted">
-            <span aria-hidden className={`size-1.5 rounded-full ${toneDot[g.tone]}`} />
-            {g.label}
-            <span className="tabular-nums">{g.findings.length}</span>
-          </h4>
-          <ol className="flex min-w-0 flex-col">
-            {g.findings.map((f, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: findings have no id; the report is fixed once parsed
-              <FindingItem key={i} finding={f} tone={g.tone} labels={p.labels} />
-            ))}
-          </ol>
-        </section>
-      ))}
+      {compact && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          className="flex min-h-10 items-center gap-2 border-t border-aui-border px-3.5 text-aui-sm hover:bg-aui-hover"
+        >
+          <ChevronRightIcon size={14} className={expanded ? "rotate-90" : ""} />
+          {total} {total === 1 ? "finding" : "findings"}
+        </button>
+      )}
+      {(!compact || expanded) &&
+        p.groups.map((g) => (
+          <section key={g.id} aria-label={g.label} className="flex min-w-0 flex-col">
+            <h4 className="flex items-center gap-2 border-aui-border border-t bg-aui-subtle/60 px-3.5 py-1.5 font-medium text-aui-2xs text-aui-muted">
+              <span aria-hidden className={`size-1.5 rounded-full ${toneDot[g.tone]}`} />
+              {g.label}
+              <span className="tabular-nums">{g.findings.length}</span>
+            </h4>
+            <ol className="flex min-w-0 flex-col">
+              {g.findings.map((f, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: findings have no id; the report is fixed once parsed
+                <FindingItem key={i} finding={f} tone={g.tone} labels={p.labels} />
+              ))}
+            </ol>
+          </section>
+        ))}
       {p.comments && p.comments.items.length > 0 && (
         <section
           aria-label={p.comments.label}

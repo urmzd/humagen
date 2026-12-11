@@ -1,26 +1,45 @@
-import { foldAll, type ResponseState, type Task, type Turn } from "@humagen/core";
+import type { ResponseState, Task, Turn } from "@humagen/core";
 import { responseStreams } from "@humagen/core/fixtures/responses";
 import { WebSurface } from "@humagen/renderweb";
-import { AgentMessage, CallThreadContext, RetryCallContext, UserMessage } from "@humagen/web";
+import {
+  AgentMessage,
+  CallThreadContext,
+  InlineCallContext,
+  RetryCallContext,
+  UserMessage,
+} from "@humagen/web";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import events from "./agentsTrial.jsonl?raw";
+import deploy from "./deployTrace.json?raw";
+import { traceEvents } from "./responseSource.ts";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { setEntryAgent } from "./branding.ts";
-import { callThreadsOf } from "./MessageRefs.tsx";
-import { type TranscriptScene, transcriptScenes } from "./transcript.fixtures.ts";
+import { callThreadsOf, inlineCallsOf } from "./MessageRefs.tsx";
+import { galleryResponse, type TranscriptScene, transcriptScenes } from "./transcript.fixtures.ts";
 import { AgentTint, setAgentHues } from "./ui.tsx";
 
 /**
  * A conversation transcript, one scene at a time, drawn from fixtures alone:
- * `?scene=failed|connect|refs|tools|running|thinking|retried|graph|graph-long|parallel|nested` and
- * `?theme=light|dark`. The last two are recorded responses with agents that
- * ran at the same time, each drawn as its own thread in the turn. Open
+ * `?scene=failed|connect|refs|tools|running|thinking|retried|graph|graph-long|parallel|nested|trace|agents` and
+ * `?theme=light|dark`. The last four replay recorded responses.
+ * Select an ordinary call to open its drawer. Open
  * /transcript-gallery.html on the dev server. It calls nothing on the
  * platform and is not part of the built console; the screen captures of
  * this change are taken from it.
  */
-setAgentHues({ humagen: 12, "github-reviewer": 48 });
+setAgentHues({
+  humagen: 12,
+  "github-reviewer": 48,
+  ops: 202,
+  scout: 32,
+  forge: 290,
+  scribe: 180,
+  pulse: 345,
+  quill: 85,
+  atlas: 235,
+});
 // The default agent, as the workspace's branding names it.
 setEntryAgent("humagen", "Humagen");
 
@@ -65,7 +84,11 @@ function turnOf(state: ResponseState, base: Turn): Turn {
         title: b.agent ?? b.name,
         tool: "call_agent",
         status,
-        input: JSON.stringify({ agent: b.agent, title: b.title }),
+        input: JSON.stringify({
+          agent: b.agent,
+          title: b.title,
+          brief: sceneName === "agents" ? b.title : undefined,
+        }),
         output: b.result?.text,
         durationMs: b.elapsedMs,
         startedAt: new Date(started + wave * 600_000).toISOString(),
@@ -99,6 +122,15 @@ function turnOf(state: ResponseState, base: Turn): Turn {
 }
 
 const recorded = {
+  // Captured from tracedDeploy in internal/platform/message_trace_test.go with the offline provider.
+  trace: { ask: "Why did the deploy fail last night?", events: traceEvents(JSON.parse(deploy)) },
+  agents: {
+    ask: "Review the remaining pull requests and fix the conflicts before merging.",
+    events: events
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+  },
   parallel: {
     ask: "Plan the launch: research why teams self-host, and draft the note.",
     events: responseStreams.parallelAgents,
@@ -106,7 +138,7 @@ const recorded = {
   nested: { ask: "Roll the fix out to production.", events: responseStreams.nestedApproval },
 } as const;
 const record = recorded[sceneName as keyof typeof recorded];
-const recordedState = record ? foldAll(record.events) : undefined;
+const recordedState = record ? galleryResponse(record.events) : undefined;
 const shown = recordedState
   ? {
       ask: record.ask,
@@ -122,17 +154,23 @@ function Transcript() {
         <div className="self-end">
           <UserMessage text={shown.ask} />
         </div>
-        <WebSurface>
-          <AgentTint name={turn.agent.name}>
-            <RetryCallContext.Provider value={{ ask: async () => {} }}>
-              <CallThreadContext.Provider
-                value={recordedState ? callThreadsOf(recordedState) : null}
-              >
-                <AgentMessage turn={turn} disclaimer={false} activity={false} />
-              </CallThreadContext.Provider>
-            </RetryCallContext.Provider>
-          </AgentTint>
-        </WebSurface>
+        <div>
+          <WebSurface>
+            <AgentTint name={turn.agent.name}>
+              <RetryCallContext.Provider value={{ ask: async () => {} }}>
+                <CallThreadContext.Provider
+                  value={recordedState ? callThreadsOf(recordedState) : null}
+                >
+                  <InlineCallContext.Provider
+                    value={recordedState ? inlineCallsOf(recordedState) : null}
+                  >
+                    <AgentMessage turn={turn} disclaimer={false} activity={false} />
+                  </InlineCallContext.Provider>
+                </CallThreadContext.Provider>
+              </RetryCallContext.Provider>
+            </AgentTint>
+          </WebSurface>
+        </div>
       </div>
     </main>
   );

@@ -185,3 +185,25 @@ export function deriveTitle(first: string, limit = 60): string {
 export function placeholderTitle(first: string): string {
   return deriveTitle(first, 39);
 }
+
+/** It waits on the reader: one of its runs asks them something they may answer. */
+export function needsYou(t: Pick<ThreadSummary, "waiting" | "waiting_on_you">): boolean {
+  return (t.waiting ?? 0) > 0 && t.waiting_on_you === true;
+}
+
+/** Stable order within each section. Bulk selection must use the same visible order. */
+export function sessionGroups(rows: ThreadSummary[]) {
+  const needs: ThreadSummary[] = [],
+    active: ThreadSummary[] = [],
+    recent: ThreadSummary[] = [];
+  for (const row of rows) {
+    if (needsYou(row)) needs.push(row);
+    else if (row.active > 0 && !row.waiting) active.push(row);
+    else recent.push(row);
+  }
+  return [
+    { id: "needs", items: needs },
+    { id: "active", items: active },
+    { id: "recent", items: recent },
+  ].filter((group) => group.items.length);
+}

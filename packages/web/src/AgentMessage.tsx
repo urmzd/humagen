@@ -349,6 +349,8 @@ export function callTitle(task: Task): string {
  * leaves the call as one line.
  */
 export const CallThreadContext = createContext<((task: Task) => ReactNode) | null>(null);
+/** A compact call stays under the current speaker. Returning null preserves the full thread. */
+export const InlineCallContext = createContext<((task: Task) => ReactNode) | null>(null);
 
 /**
  * The name people see for an agent, from the name it is known by: a host
@@ -833,6 +835,7 @@ export function AgentMessage({
       if (kind === "pull" || !kinds.has(label)) kinds.set(label, kind);
     return kinds;
   }, [sessionKinds, turn.text]);
+  const inlineCall = useContext(InlineCallContext);
   const callThread = useContext(CallThreadContext);
   const doing = useTurnActivity(turn);
   const activity = sayActivity ? doing : null;
@@ -887,16 +890,21 @@ export function AgentMessage({
       b?.kind === "call" ? (callThread?.(b.task) ?? undefined) : undefined;
     for (let i = 0; i < list.length; i++) {
       const b = list[i] as Block;
-      const thread = threadOf(b);
+      const inline = b.kind === "call" ? inlineCall?.(b.task) : null;
       if (after) nodes.push(<Speaker key={`speaker-${b.key}`} agent={turn.agent} />);
       after = false;
+      if (inline != null) {
+        nodes.push(<Fragment key={b.key}>{inline}</Fragment>);
+        continue;
+      }
+      const thread = threadOf(b);
       if (b.kind !== "call" || !thread) {
         nodes.push(block(b));
         continue;
       }
       const answers: ReactNode[] = [<Fragment key={b.key}>{thread}</Fragment>];
       nodes.push(<CallAsk key={`ask-${b.key}`} task={b.task} copy={copy} />);
-      for (let next = list[i + 1]; next?.kind === "call"; next = list[i + 1]) {
+      for (let next = list[i + 1]; !inlineCall && next?.kind === "call"; next = list[i + 1]) {
         const beside = threadOf(next);
         if (!beside) break;
         nodes.push(<CallAsk key={`ask-${next.key}`} task={next.task} copy={copy} />);
