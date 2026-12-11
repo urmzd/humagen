@@ -199,13 +199,14 @@ test("memory correction retains scope and never resubmits source provenance", as
   render(<MemoryLibrary />);
   fireEvent.click(await screen.findByText(original.text));
   const edit = await screen.findByRole("button", { name: "Edit" });
-  fireEvent.click(edit);
+  // The source is read on the memory itself: the correction opens in a modal drawer (DES-163).
   assert.equal(
     (
       screen.getByRole("link", { name: original.source_name ?? "Open Source" }) as HTMLAnchorElement
     ).getAttribute("href"),
     original.source_url,
   );
+  fireEvent.click(edit);
   fireEvent.change(screen.getByLabelText(defaultCopy.memoryLibrary.text), {
     target: { value: "Ship on Wednesday" },
   });
