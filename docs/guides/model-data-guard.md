@@ -98,6 +98,28 @@ IAP, OIDC, and Okta require a chat guard. Without a configured guard, these depl
 The client requires a guard for every configured embedder under IAP, OIDC, or Okta. Other sign-in modes can enable it with the same two variables the chart sets, `HUMAGEN_DATA_GUARD_URL` and `HUMAGEN_DATA_GUARD_TLS`. The protected embedding slot accepts a guard wrapper for the built-in hashing, OpenAI-compatible or Vertex embedder.
 Custom embedding transports require a deployment that permits unguarded access. A separate model identifier forces guarded indexes to be rebuilt.
 
+### GitHub conversations
+
+Under primary sign-in, a GitHub user acts for no person. A GitHub run is the GitHub client's work, so the guard is asked under the client's home project.
+The environment's client files its conversations in the `github` project by default. Set `HUMAGEN_GITHUB_HOME` to use another project ([GitHub reference](../reference/github.md)).
+Add a `github` entry under the tenant's `projects` in `policy.json`, and put each model destination in its `public` list. Without that entry, the guard refuses every GitHub model request.
+
+```json
+"github": {
+  "public": ["https://api.anthropic.com/v1/messages", "https://api.openai.com/v1/responses"],
+  "categories": {}
+}
+```
+
+A GitHub run keeps that scope only while all of these are true for the client:
+
+1. The client is enabled.
+2. Its home is still the run's project.
+3. The reason it took the run still holds: the asker is still allowed by its `askers`, the automation still exists and is not paused, or automatic review is still on for the repository.
+
+A client homed at the workspace root sends no GitHub model request.
+Session titles use the session's project, while the person who started the session is active.
+
 ## Verify with the actual detector
 
 ```sh

@@ -20,7 +20,6 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/egressscope"
-	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/images"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -477,29 +476,14 @@ func (p *Platform) ModelEgressScope(ctx context.Context) egressscope.Scope {
 // model input under primary sign-in. A run that acts for a person needs that
 // person to be active now. A GitHub login acts for nobody there
 // (githubPerson), so a run a GitHub client raised for nobody is that
-// client's work: it needs the client to be seated and enabled now. Any
-// other run that acts for nobody, a bot claiming a person included, has no
-// owner to check and sends nothing.
+// client's work, while the reason the client took it still holds
+// (githubClientOwns). Any other run that acts for nobody, a bot claiming a
+// person included, has no owner to check and sends nothing.
 func (p *Platform) modelOwnerActive(ctx context.Context, owner runs.Run) bool {
-	if owner.Actor.User == "" && owner.Origin == runs.OriginGitHub && owner.Client != "" {
-		return p.githubClientServes(owner.Tenant, owner.Client)
+	if owner.Actor.User == "" && owner.Origin == runs.OriginGitHub {
+		return p.githubClientOwns(owner)
 	}
 	return p.People.RequireActive(ctx, owner.Tenant, personOf(owner.Actor)) == nil
-}
-
-// githubClientServes reports whether a tenant's GitHub client is seated and
-// still enabled, read now.
-func (p *Platform) githubClientServes(tenant, id string) bool {
-	s := p.surfaces["github"]
-	if s == nil || id == "" {
-		return false
-	}
-	st := s.seat(tenant, id)
-	if st == nil {
-		return false
-	}
-	c, enabled := p.currentInstallation(st.client)
-	return enabled && c.Tenant == tenant && c.Surface == clients.GitHub
 }
 
 // sessionModel is a session a model call outside any run is made for.

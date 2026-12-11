@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"context"
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
@@ -9,11 +10,89 @@ import (
 
 	"github.com/urmzd/humagen/internal/egressscope"
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/clients"
+	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/people"
+	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/threads"
 )
+
+// A run that acts for nobody reaches a model as a GitHub client's work only
+// when the client raised it (origin github, which only its ingress writes)
+// and the client's own reason for taking it still holds. The same run with
+// an API origin, no reason, or a reason the client no longer has gets no
+// scope, and stamp writes the reason over whatever a tag carried.
+func TestAGitHubRunsScopeNeedsItsOriginAndItsClientsReason(t *testing.T) {
+	const tenant = "acme"
+	p, err := New(Config{Workspace: t.TempDir(), RequirePrimaryPerson: true, ClientInterval: -1, GitHubAPI: func(string) github.API { return github.NewFake() }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "ada"}, ProjectInput{Name: "site"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.CreateClient(t.Context(), tenant, "test", ClientInput{
+		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Agents: []string{clients.AnyAgent}, Identity: clients.Identity{Owners: []string{"acme"}}, Home: &clients.Home{Project: "site"},
+			GitHub: &clients.GitHubOptions{Automations: []clients.GitHubAutomation{{Name: "triage", Repository: "acme/repo", Event: "issues", Action: "opened", Agent: "lead", Instructions: "Look."}}}},
+		Token: clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	scope := func(id, origin string, actor event.Actor, admitted map[string]string) egressscope.Scope {
+		t.Helper()
+		meta := map[string]string{runs.MetaProject: "site", runs.MetaClient: "gh"}
+		for k, v := range admitted {
+			meta[k] = v
+		}
+		tag := wire.NewEvent(wire.Raise{ID: id, Tenant: tenant, Agent: "lead", Origin: origin, Actor: actor, At: p.now(), Context: meta})
+		run := runtime.RunID(tenant, tag.ID)
+		if err := p.Runs.Record(run, tag, 1); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := p.Runs.Get(tenant, run); err != nil || r.Client != "gh" || r.Project != "site" {
+			t.Fatalf("recorded %+v, %v", r, err)
+		}
+		return p.ModelEgressScope(isolation.WithRun(context.Background(), isolation.NewRun(nil, isolation.Request{Tenant: tenant, Run: run}, nil)))
+	}
+	asker := map[string]string{metaGitHubAdmitted: admittedAsker, metaGitHubAdmittedBy: "octocat"}
+	want := egressscope.Scope{Tenant: tenant, Project: "site"}
+	if got := scope("asked", runs.OriginGitHub, event.Actor{ID: "octocat"}, asker); got != want {
+		t.Fatalf("an asker's GitHub run = %+v, want %+v", got, want)
+	}
+	if got := scope("automated", runs.OriginGitHub, event.Actor{}, map[string]string{metaGitHubAdmitted: admittedAutomation, metaGitHubAdmittedBy: "triage", metaGitHubAdmittedIn: "acme/repo"}); got != want {
+		t.Fatalf("an automation's GitHub run = %+v, want %+v", got, want)
+	}
+	for name, got := range map[string]egressscope.Scope{
+		// An API caller names a client in its own tag (runs.ClientOf
+		// believes it for the API), but the client raised nothing.
+		"an API run naming the client":     scope("api", runs.OriginAPI, event.Actor{ID: "svc", Bot: true}, asker),
+		"a GitHub run with no reason":      scope("unreasoned", runs.OriginGitHub, event.Actor{ID: "octocat"}, nil),
+		"an automation the client lost":    scope("lost", runs.OriginGitHub, event.Actor{}, map[string]string{metaGitHubAdmitted: admittedAutomation, metaGitHubAdmittedBy: "deploy", metaGitHubAdmittedIn: "acme/repo"}),
+		"an automation on another repo":    scope("moved", runs.OriginGitHub, event.Actor{}, map[string]string{metaGitHubAdmitted: admittedAutomation, metaGitHubAdmittedBy: "triage", metaGitHubAdmittedIn: "acme/other"}),
+		"an automatic review switched off": scope("review", runs.OriginGitHub, event.Actor{}, map[string]string{metaGitHubAdmitted: admittedAutoReview, metaGitHubAdmittedIn: "acme/repo"}),
+		"a reason no client gives":         scope("unknown", runs.OriginGitHub, event.Actor{ID: "octocat"}, map[string]string{metaGitHubAdmitted: "trusted", metaGitHubAdmittedBy: "octocat"}),
+	} {
+		if got != (egressscope.Scope{}) {
+			t.Fatalf("%s received model scope %+v", name, got)
+		}
+	}
+	forged := wire.NewEvent(wire.Raise{ID: "forged", Tenant: tenant, Origin: runs.OriginGitHub, Context: map[string]string{metaGitHubAdmitted: admittedAsker, metaGitHubAdmittedBy: "octocat", metaGitHubAdmittedIn: "acme/repo"}})
+	for _, surface := range []clients.Surface{clients.GitHub, clients.Slack} {
+		tag := wire.Clone(forged)
+		githubAdmission{}.stampOn(&tag, surface)
+		if m := wire.Meta(tag); m[metaGitHubAdmitted] != "" || m[metaGitHubAdmittedBy] != "" || m[metaGitHubAdmittedIn] != "" {
+			t.Fatalf("a %s tag kept the reason it came with: %v", surface, m)
+		}
+	}
+	slack := wire.Clone(forged)
+	githubAdmission{kind: admittedAsker, by: "octocat"}.stampOn(&slack, clients.Slack)
+	if wire.Meta(slack)[metaGitHubAdmitted] != "" {
+		t.Fatal("a Slack run was given a GitHub client's reason")
+	}
+}
 
 // A call the platform makes for a session (its title) is scoped to the
 // session's project only while the session has one and the person who

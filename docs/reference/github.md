@@ -29,6 +29,11 @@ create the default client, `default-github`:
 | `HUMAGEN_GITHUB_PEOPLE` | `github.people`: `login=subject` pairs, comma separated, such as `urmzd=tailscale:urmzd@github`. The subject is the person's console sign-in subject. A malformed or repeated entry stops the server. Optional, and read only for a GitHub user nobody linked: people [link their own accounts](#who-may-ask) instead |
 | `HUMAGEN_GITHUB_AUTO_REVIEW` | `github.auto_review.enabled`: `true` switches automatic review on, `false` off. Unset, it is off. A repository's [settings](#repository-settings) override it |
 | `HUMAGEN_GITHUB_AUTO_REVIEW_REPOSITORIES` | `github.auto_review.repositories`, as `owner/repo=on` or `owner/repo=off` pairs, comma separated |
+| `HUMAGEN_GITHUB_HOME` | `home`: the project the client files its conversations in, as `project` or `project/channel`, or `~` for the workspace root. Unset, it is `github`, a project the server creates at start if the workspace has none of that name. A project the variable names must exist, and a malformed value stops the server |
+
+Under a [model data guard](../guides/model-data-guard.md#github-conversations),
+a GitHub run reaches a model only from a project. A client homed at the root
+(`~`) sends no model request.
 
 `HUMAGEN_GITHUB_AUTO_LABELS` is retired: labels start nothing, and the server
 refuses to start while it is set. Use [Automatic review](#automatic-review).
