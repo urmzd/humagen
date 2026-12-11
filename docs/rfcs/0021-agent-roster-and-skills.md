@@ -61,6 +61,7 @@ Checked in code on `origin/main` (v0.277.1) on 2026-12-10.
 5. **The review gate lives in habits.** Of the 41 pull requests merged from #775 to #816, 6 carry a cross-review comment (a scan on 2026-12-10).
 6. **When needed skills depend on Review.** `skill-runner` ships in the Review package. Without Review, a When needed skill on any other agent cannot load.
 7. **Housekeeping checks only agents.** No check covers stale work, open pull requests, drift, spend or skills.
+8. **Jobs hang on roles and settings fields.** Three settings fields and three agents marked by name decide who does the platform's jobs. Approval, naming and triage do not survive a crash.
 
 ### Where the practices come from
 
@@ -153,23 +154,23 @@ Runner-up: give the approver `review-gate` and let it allow a merge in Auto when
 
 #### `skill-runner` moves to the System package
 
-It is a platform role that every When needed skill needs. In Review, it exists only where Review is installed. Draft #821 lets any agent load When needed skills, so this gap now reaches every agent. In System, `skill-runner` is in every workspace beside the approver and the housekeeper.
+It is the default handler of "a skill is loaded" (decision 7), which every When needed skill needs. In Review, it exists only where Review is installed. Draft #821 lets any agent load When needed skills, so this gap now reaches every agent. In System, `skill-runner` is in every workspace beside the approver and the housekeeper.
 
 #### The roster after this RFC
 
 Model classes: **main** is `BuiltinChain` (`claude-sonnet-5-5`, then `gpt-6.2-sol`, then `gemini-4-hydrogen`). **Small** is the housekeeper's chain (`claude-haiku-5-5`, then `gpt-5-mini`, then `gemini-flash-latest`).
 
-| Agent | Job | Who calls it | Model | Tools | Kind |
+| Agent | Job | Who calls it, or what it acts on | Model | Tools | Kind |
 | --- | --- | --- | --- | --- | --- |
-| `humagen` | The one coordinator: answers, calls specialists, builds agents with approval | A person, for any message that names nobody. A schedule. | Main, medium | Builder tools, run and alert reads, context, outcome, conversation search, GitHub merge and draft with the person's approval, `person_tools` | Built in, `humagen/entry` |
+| `humagen` | The one coordinator: answers, calls specialists, builds agents with approval | Acts on "a message names no agent". A schedule. | Main, medium | Builder tools, run and alert reads, context, outcome, conversation search, GitHub merge and draft with the person's approval, `person_tools` | Built in, `humagen/entry` |
 | `humagen-writer` | Writes text people can read, checks it, and publishes it | `humagen`, or a tag | Main, medium | File tools, web tools, and `check_writing` from phase 2 | Built in, Core |
 | `humagen-researcher` (was `humagen-analyst`) | Finds out what is true, in the workspace and on the web, and says how it knows | `humagen`, or a tag | Main, high, 40 steps | Web tools, run and alert reads, `project_changes`, file tools, the agent tool for its own threads | Built in, Core |
 | `humagen-coder` | Edits and tests code in a sandbox, and opens draft pull requests with approval | `humagen`, or a tag | Main, high | Shell, file tools, draft pull request, workflow status | Built in, Code |
 | `code-reviewer` | Runs the review gate and gives one verdict at the head | A mention, automatic review, `humagen` | Main, high | Review read tools, `start_review`, `submit_review`, `use_skill`, the agent tool for specialists | Built in, Review |
 | `security-reviewer`, `architect-reviewer`, `qa-reviewer` | Review one concern each | `code-reviewer` | Main, high | Review read tools | Built in, Review |
-| `skill-runner` | Runs one loaded skill and returns findings | The host, for `use_skill` | Main, high | Review read tools, narrowed by the skill | Built in, System (moved) |
-| `approver` | Decides held tool calls in Auto sessions | The host | Main, medium | None. Structured output. | Built in, System |
-| `housekeeper` | Chores an admin assigns, and the weekly check-in | The host | Small, low | None | Built in, System |
+| `skill-runner` | Runs one loaded skill and returns findings | Acts on "a skill is loaded" | Main, high | Review read tools, narrowed by the skill | Built in, System (moved) |
+| `approver` | Decides held tool calls in Auto sessions | Acts on "a call is held" | Main, medium | None. Structured output. | Built in, System |
+| `housekeeper` | Notes, summaries, triage labels and the weekly check-in | Acts on the events an admin points at it, and the check-in timer | Small, low | None | Built in, System |
 | `researcher`, `writer` | Cheap custom agents for development | `humagen` in `make dev-live` | Small | None | Example |
 | `lead` | Removed. `humagen` does its job. | | | | Example, removed |
 
@@ -179,7 +180,7 @@ Model classes: **main** is `BuiltinChain` (`claude-sonnet-5-5`, then `gpt-6.2-so
 
 The prompt keeps the file mechanics: formats, read back, publish, record the outcome. It gains one line: "When asked for text to paste, reply with the text itself."
 
-The method moves to an Always skill, `plain-language`. Its full text is in Appendix A. It binds in stages: the writer in phase 1, `humagen` in phase 2 and the researcher in phase 3. In phase 6 it replaces `reviewerVoice` in the Review agents.
+The method moves to an Always skill, `plain-language`. Its full text is in Appendix A. It binds in stages: the writer in phase 1, `humagen` in phase 2 and the researcher in phase 3. In phase 7 it replaces `reviewerVoice` in the Review agents.
 
 #### What a pure function can check
 
@@ -330,7 +331,7 @@ The full text of `review-gate` and `validate-findings` is in Appendix B.
 
 ```
 housekeeping
-├── chores (exist, assigned by an admin, small model, no tools)
+├── chores: default handler of system events (decision 7), small model, no tools
 │   ├── memory notes and conversation notes
 │   ├── history summaries
 │   ├── alert triage
@@ -342,7 +343,7 @@ housekeeping
 └── weekly check-in (new, off by default, small model, workspace-check pinned)
 ```
 
-Detection runs without a model, so it is cheap and repeatable. The housekeeper's model writes words only: notes, summaries, triage labels and the check-in.
+Each pass and the check-in is a timer event (decision 7). Detection runs without a model, so it is cheap and repeatable. The housekeeper's model writes words only: notes, summaries, triage labels and the check-in.
 
 #### New checks
 
@@ -372,7 +373,7 @@ Each is a suggestion as RFC 0019 defines one: Low, in Alerts only, never in the 
 #### Limits
 
 - New kinds share RFC 0019's caps: 3 open suggestions for each recipient, 20 for each workspace, 28 days to expire, dismissals kept.
-- Reads are bounded. A pass reads at most 200 open pull requests a workspace, 50 Work rows a project and 500 skills. It reads at most 20 instruction files a repository, with 200 paths each. Phase 5 measures these estimates.
+- Reads are bounded. A pass reads at most 200 open pull requests a workspace, 50 Work rows a project and 500 skills. It reads at most 20 instruction files a repository, with 200 paths each. Phase 6 measures these estimates.
 - GitHub reads use the installation's read grant. A repository the workspace cannot read is skipped.
 - The check-in runs at most once a week and counts toward `workspace.housekeeping`. At the cap, it is skipped.
 
@@ -413,22 +414,158 @@ The check-in pins `workspace-check` on its own run only. An Always skill would l
 | Documents, reports, decks and sheets | `humagen-writer` |
 | Code changes, patches and draft pull requests | `humagen-coder` |
 | Reviews. It never reviews work it or its coder made. | `code-reviewer` |
-| Held calls in Auto sessions | `approver`, through the host |
-| Notes, summaries, triage and the check-in | `housekeeper`, through the host |
+| Held calls in Auto sessions | `approver`, the default handler of "a call is held" |
+| Notes, summaries, triage and the check-in | `housekeeper`, when it handles those events |
 
 The `track-asks` suite sends a message with four asks and checks four status lines with `matches`, plus `plain: reply`.
 
-### 7. The skills
+### 7. System events and the agents that act on them
+
+The owner's words: "the idea should be system events and those system events have default agents that act on it".
+
+This replaces two ideas. The first is agent assignments: the `title_agent`, `memory_agent` and `triage_agent` settings (`internal/platform/converse.go:66-79`) and their pickers (`apps/console/src/WorkspaceAgentSettings.tsx:45-55`). The second is platform roles as kinds of agent (`internal/platform/platform_roles.go:11-56`).
+
+#### The model
+
+```mermaid
+flowchart LR
+  E[A system event] --> K{Its contract}
+  K -->|exactly one| D1[One default handler]
+  K -->|many| D2[One default handler]
+  K -->|many| AU[Automations that people add]
+  D1 --> O[What the platform keeps: an answer, a decision, a title, notes, a summary]
+  D2 --> L[What the platform keeps: a label, suggestions]
+  AU --> S[A session for people]
+```
+
+- A system event is a type in the SDK event catalog (`orchestration/event`). It is registered once with its body, its renderer and its sensitivity (SDK `orchestration/event/catalog.go:12-27`).
+- Each system event has a default handler: an agent, or the platform itself. An admin may change the agent.
+- Each event has a contract: the tools, model class and output shape a handler must have, and the body fields it reads.
+- A many-agent event also takes Automations, which people add.
+
+What exists, checked in code:
+
+- The platform already decides what wakes an agent. The platform file refuses an agent's own subscriptions (`pkg/spec/platform.go:1163-1164`). A subscription receives only the types it names (`event.Selects`, SDK `orchestration/event/type.go`), so it denies by default.
+- Schedules and GitHub events already arrive as catalog events through the triggers (`internal/platform/platform.go:1922-1930`).
+- The exactly-one jobs do not use subscriptions today. Each is a code path that reads an agent's name from settings, or names a fixed agent: `afterTurn` (`hooks.go:239-330`), `autoApprove` (`approval_agent.go:160`) and triage (`alert_triage.go:356`). Decision 9 moves each onto the bus as a consumer group, so every handler starts the same way.
+- Part of the contract check exists. `AutomationRules` checks instructions and required tools when an admin picks an agent (`automation_rules.go:62-69`), and again when a run starts (`hooks.go:532`).
+
+#### The events
+
+| Event | Catalog type | Default handler today | Handlers | Produces |
+| --- | --- | --- | --- | --- |
+| A message names no agent | `message.posted.v1` with no addressee (`event.Addressees`). Console messages arrive as it too (`internal/wire/trigger.go:66`). | `workspace.agents.default`, else the entry agent `humagen` (`pkg/spec/platform.go:219`) | Exactly one. `"*"` hands the choice to the router (`pkg/join`), as today. | An answer, or a handoff |
+| A call is held | `run.parked.v1` with an approval question (`approval_mode.go:75-100`) | `approver`, fixed in code (`approval_agent.go:160`). No setting today. | Exactly one | Allow, deny with a reason, or ask a person |
+| A session starts | None. Starting a session calls `nameSessionAtStart` (`sessions.go:352,384`, `surface_sessions.go:216`). New: `session.started.v1`. | The small-model titler, which is not an agent (`session_titles.go:23-47`), or `title_agent` (`hooks.go:270-271`) | Exactly one | A title |
+| A turn ends | `run.completed.v1`. The completion step reads the run (`hooks.go:143-153`). | `memory_agent`, empty by default (`converse.go:69-71`) | Exactly one | Proposed notes |
+| A conversation grows long | None. `summarizeAfter` runs when the history keeps an extract (`history_summary.go:174-199`). New: `session.summary_due.v1`. | `memory_agent` as well (`hooks.go:265-266`) | Exactly one | A summary |
+| An alert opens | None. `Engine.Raise` hands the alert to a queue (`alert_triage.go:38-44`). New: `alert.opened.v1`. | The rules, with no model (`alert_triage.go:196`), then `triage_agent` when set (`converse.go:75-78`) | Many. One label wins. | A label: cause, severity, next step, related alerts |
+| A skill is loaded | None needed: it is an agent call (`use_skill.go:347`) | `skill-runner` | Exactly one | Findings |
+| A schedule fires | `cron.tick.v1`, from the SDK cron connector (`platform.go:1926-1928`; `Schedules` is its store, `schedules.go:323-345`) | The schedule's own agent (`platform.go:1977-1985`) | Many | A session |
+| A pull request merges | None. The catalog's pull request types are opened, ready for review, review requested, synchronize and labeled. New: `github.pull_request.closed.v1`, with `merged`. | None | Many | A session |
+| Maintenance pass, every 15 minutes | None: a leader loop (`platform.go:1893`, `workspace_maintenance.go:59-60,253-256`). It becomes a platform-owned `cron.tick.v1`. | The platform, with no model | Exactly one | Suggestions |
+| Daily housekeeping pass (new, decision 5) | A platform-owned `cron.tick.v1` | The platform, with no model | Exactly one | Suggestions |
+| Weekly check-in (new, decision 5) | A platform-owned `cron.tick.v1` | `housekeeper`, off by default | Exactly one | One check-in |
+| Scheduled evals | None: a leader loop (`platform.go:1885`). It becomes a platform-owned `cron.tick.v1`. | The platform | Exactly one | Eval results |
+
+Four events need a new catalog type: `session.started.v1`, `session.summary_due.v1`, `alert.opened.v1` and `github.pull_request.closed.v1`. The platform's own timers have none today. They reuse `cron.tick.v1`, so every timer is one type.
+
+#### Exactly one, or many
+
+- **Exactly one.** The coordinator, approval, naming, memory and summaries take one agent, because one answer must win: one reply, one decision, one title, one set of notes, one summary. They take no Automations.
+- **Many.** A many-agent event keeps its default handler and also takes Automations.
+- **An Automation** is a handler a person adds to a timer event or to any many-agent event. A pull request that merges and an alert that opens are examples. It carries its own request and its own agent. Its output goes to a session for people (`schedule_sessions.go`).
+- **A schedule is a timer event.** A schedule today is an Automation on `cron.tick.v1`: the tick names no agent, and the schedule names it (`platform.go:1977-1985`).
+- **One writer for each record.** An Automation on an alert opens a session. It never changes the alert's label, which only the default handler writes.
+- **Platform timers need one owner.** The maintenance pass, the daily pass, the check-in and scheduled evals each write a platform record once. They run on the leader, once a deployment (`platform.go:1882-1884`). Every other timer event is many.
+
+#### The contract moves from the agent to the event
+
+Today `platform_roles.go` marks three agents by name as roles that take no work (`:52-56`). `RefusePlatformRole` refuses them as workers (`:67-74`). This decision removes roles as kinds of agent, and moves the rule to each event's contract.
+
+| Event | Tools in its runs | Model | Output | Reads |
+| --- | --- | --- | --- | --- |
+| A message names no agent | The agent's own | Any | Free text | The message and the session, as today |
+| A call is held | None | Any with structured output | The approval schema, with `decision` and `reason` (`approve.DefaultSchema`) | The call as `approve.Describe` writes it |
+| A session starts | None | Small | One line, within the maximum length | Text every reader of the session reads |
+| A turn ends | None | Any | Notes in the memory prompt's form | The turn, unless it carried private context |
+| A conversation grows long | None | Any | A summary | The extract to summarize |
+| An alert opens | None | Any | The triage shape | The alert, its run's error and related alerts |
+| A skill is loaded | Read tools, narrowed by the skill | Any with structured output | Findings (`skillRunnerSchema`) | The task and the skill |
+| The weekly check-in | None | Small | One check-in | The open findings, as data |
+
+- Any agent that meets an event's contract may hold the event. The picker lists only those agents.
+- The platform checks the contract when an admin picks the agent. It checks again when each run starts, as `AutomationRules` does today. It checks tools, model class and output shape. It also checks that the agent's home lets it read the event's body (`hooks.go:546-552`).
+- An event's runs get only what its contract grants, whatever the agent holds elsewhere. Housekeeping runs already get no tools (RFC 0019 slice 4).
+- An agent that holds an event may still take other work. `approver`, `housekeeper` and `skill-runner` stay the defaults, because their prompts and schemas fit their events.
+
+#### The guard
+
+- Catalog sensitivity is one flag for each type (SDK `orchestration/event/catalog.go:20-23`). It decides what egress and logs leave out. It does not decide what a handler reads.
+- So each contract also names the body fields its handler receives. The host builds the input from those fields alone. Each hook does this in code today, in the prompt it writes (`hooks.go:271,302`).
+- Session naming reads the first message that asks for something. It reads the first answer only when that message is too thin to name the session by. Even then, the answer must carry nothing a person's own credential reached (`session_titles.go:30-38,59-66`).
+- A rename as the topic moves reads the latest message that asks for something, under the same rule.
+- Memory reads nothing from a turn that carried private context (`hooks.go:342-366`).
+
+#### Settings › Workspace › Events
+
+A new section at `/settings/events`, for admins. One item for each event, each with:
+
+1. Its agent picker, which lists only agents that meet the contract.
+2. What it produces.
+3. Its runs and cost over 7 days (`HousekeepingUsage`, `housekeeping.go:423-470`). Cost shows only to people with `billing:read`, as today (`Settings.tsx:384`).
+4. An on and off switch, where off is safe: Session Naming, Memory, Summaries, Alert Triage's agent and the check-in. The coordinator, approval, a loaded skill and the platform's timers have none.
+5. The event's own settings. Session Naming has two:
+   - "Rename as the topic moves": on by default. It never replaces a person's rename, because `threads.Store.Retitle` skips a title a person gave (`pkg/threads/store.go:1081-1091`).
+   - "Maximum length": 60 characters by default, at most `threads.MaxTitle`, which is 200 (`pkg/threads/threads.go:102-103`). The model is asked for at most 40 today (`session_titles.go:85`).
+
+Other screens:
+
+- An agent's page shows a read-only line, "Acts on: A call is held", that links to the event's item.
+- The Agents page keeps no assignment control. The housekeeping pickers in Settings › Workspace ("Agent assignments", `WorkspaceAgentSettings.tsx`) move to Events. Draft #817's Assignments button on the Agents page goes.
+- The durable-work page keeps `/assignments` for now (`apps/console/src/route.ts:271-272`). It is renamed later, so "assignment" names one thing.
+
+#### Automations › Housekeeping
+
+The owner's words: "we can have a default House chores or something where people can see all the runs where applicable".
+
+- **A third view** beside the list and Examples, at `/automations/housekeeping`. Draft #817 names the first two Automations and Examples (`apps/console/src/Automations.tsx`).
+- **One row for each default handler:** Session Naming, Memory, Summaries, Approval, Alert Triage and the housekeeping timers. Each row shows runs, cost and the last run, over 7 days.
+- **Opening a row** lists its runs: when, which agent, what it produced, its cost and its outcome.
+- **The name is Housekeeping**, to match the code (`housekeeping.go`), the usage meter's jobs (`HousekeepingJobs`, `housekeeping.go:58-61`) and the daily ceiling (`workspace.housekeeping`).
+- **Visibility.** A person sees only runs whose input they may read. For example, a person sees naming runs of their own sessions and memory runs for agents they can open. They also see approval runs in sessions they read, and triage runs for alerts they see. Admins see all. Cost shows only with `billing:read`.
+- **Bounds.** 7 days, at most 50 runs a page and 1,000 runs a handler.
+- **Who acts.** An admin's row links to its item on the Events page. Everyone else only watches.
+
+What the code records today:
+
+| Handler | A listable run today | Evidence | What it would take |
+| --- | --- | --- | --- |
+| Session naming, small model | No. A counted model call with no run record. | `session_titles.go:155-200`, `meterModelCall` (`housekeeping.go:390`) | A light naming record: session, time, model, cost and title. Kept 7 days, at most 1,000 a workspace. It stays a call, not a run, so naming stays cheap. |
+| Session naming, `title_agent` | Yes, a system run | `hooks.go:270-271` | A list by job |
+| Memory and conversation notes | Yes | `hooks.go:292,302,330` | A list by job |
+| Summaries | Yes | `history_summary.go:197` | A list by job |
+| Approval | Yes | `approval_agent.go:160` | A list by job |
+| Alert triage, by an agent | Yes | `alert_triage.go:356` | A list by job |
+| Alert triage, by the rules | No run. The label is kept on the alert. | `alert_triage.go:196-205` | Read the labels from the alerts |
+| Maintenance and daily passes | No run. A pass writes alerts. | `workspace_maintenance.go` | A pass record: time, raised and resolved. Kept 7 days. |
+| Weekly check-in | Not built | Decision 5 | A system run, like the other hooks |
+
+- Every system run starts through `startHook`, with the id `sys-<hook>-<turn>` and the hook in its meta (`hooks.go:519-560`, `hookMeta` at `:608`).
+- The run index already keeps system threads (`pkg/runs/store.go:657-659`). A list by job needs one more index key, by hook and day. It also needs one route: `GET /api/housekeeping/runs?job=&before=`, with `runs:read` and the bounds above.
+- The meter's day tallies give counts and cost (`meterHousekeepingRun`, `housekeeping.go:369`). The last run is the list's newest row.
+
+### 8. The skills
 
 | Skill | Owner agent | Mode | Source practice | Exists | Phase |
 | --- | --- | --- | --- | --- | --- |
-| `plain-language` | `humagen-writer`, then `humagen`, `humagen-researcher` and the Review agents | Always | The plain-language contract: answer first, short sentences, show the shape, no em dashes | New. Replaces `reviewerVoice` in phase 6. | 1 |
+| `plain-language` | `humagen-writer`, then `humagen`, `humagen-researcher` and the Review agents | Always | The plain-language contract: answer first, short sentences, show the shape, no em dashes | New. Replaces `reviewerVoice` in phase 7. | 1 |
 | `track-asks` | `humagen` | Always | List every ask first. End with a state for each. | New | 2 |
 | `research-method` | `humagen-researcher` | Always | Plan, fan out, cite, separate found from inferred, stop | New. Takes the Researcher template's rules and `entry.go:41`. | 3 |
 | `review-gate` | `code-reviewer` | Always | The adversarial review and its checks, verdict at the head, blockers apart from follow-ups | New. Takes rules from `codeReviewerPrompt`. | 4 |
 | `validate-findings` | `code-reviewer`, run by `skill-runner` | When needed | A second agent confirms or refutes each finding | New | 4 |
 | `visual-review` | `code-reviewer`, run by `skill-runner` | When needed | Look at the real thing. Before and after. Say what you did not see. | New | 4 |
-| `workspace-check` | `housekeeper` | Pinned by the check-in job | Report from the machine: one line, a table, at most 3 next actions | New | 5 |
+| `workspace-check` | `housekeeper` | Pinned by the check-in job | Report from the machine: one line, a table, at most 3 next actions | New | 6 |
 | `verify-work`, `write-handoff`, `recover-context`, `skill-creator`, `agent-creator` | Any agent, from the `/` menu | Invoked by a person | As shipped | Exist. No change. | |
 
 No agent carries more than two Always skills, within the limit of 4.
@@ -445,7 +582,7 @@ No agent carries more than two Always skills, within the limit of 4.
 
 Every shipped skill fits in 8,000 characters and passes `plain: document`. Only `validate-findings` and `visual-review` carry a tool list, and it names read tools only. A workspace may edit a shipped skill, and the edit makes it the workspace's own. It may also unbind the skill, or bind it to its own agents.
 
-### 8. Backend contract
+### 9. Backend contract
 
 Every change to a route or a JSON field updates `api/openapi.yaml`, then `make client`.
 
@@ -466,9 +603,112 @@ Every change to a route or a JSON field updates `api/openapi.yaml`, then `make c
 | The verdict line names the head and the validator | `internal/presentation/github` | None | 4 |
 | Repository setting `review.gate: shown \| required` | `pkg/reposettings` | The repository settings route's own | 4 |
 | The gate on the merge approval card, and the refusal when required | `github_merge_tool.go` | None | 4 |
-| Suggestion kinds | `pkg/spec/suggestions.go`, `workspace_maintenance.go` | None | 5 |
-| Daily pass | `workspace_maintenance.go` | None | 5 |
-| Housekeeping job `check_in` | `hooks.go`, `housekeeping.go`, `workspace.housekeeping.check_in: {enabled: false}` | The spec file | 5 |
+| Suggestion kinds | `pkg/spec/suggestions.go`, `workspace_maintenance.go` | None | 6 |
+| Daily pass, as a platform-owned timer event | `workspace_maintenance.go` | None | 6 |
+| Housekeeping job `check_in` | `hooks.go`, `housekeeping.go`, `workspace.housekeeping.check_in: {enabled: false}` | The spec file | 6 |
+| Catalog types `session.started.v1`, `session.summary_due.v1`, `alert.opened.v1` and `github.pull_request.closed.v1` | SDK `orchestration/event` | None | 5 |
+| Dead events, lag and a retrying handler for consumer groups | SDK `orchestration/bus` | None | 5 |
+| Stores publish their events through the outbox | `pkg/threads`, `pkg/alerts`, `history_summary.go`, with `state.WriteTx` | None | 5 |
+| A consumer group for each exactly-one event and each Automation | `internal/platform` | None | 5 |
+| `Settings.events`: for each event, its agent, switch, options and dispatch. `title_agent`, `memory_agent` and `triage_agent` read into it. | `converse.go`, `GET` and `PUT /api/settings` | `agents:read`, `agents:write`, as today (`internal/httpapi/server.go:290-291`) | 5 |
+| Event contracts replace platform roles | `platform_roles.go` goes. `automation_rules.go` grows. | None | 5 |
+| The naming record | `session_titles.go`, on `pkg/state` | None | 5 |
+| Housekeeping runs | `GET /api/housekeeping/runs?job=&before=` | `runs:read` | 5 |
+| Dead events and lag | `GET /api/housekeeping/events` | `runs:read` | 5 |
+| Send a dead event again | `POST /api/housekeeping/events/{id}/retry` | `agents:write` | 5 |
+| Pages `/settings/events` and `/automations/housekeeping` | `apps/console/src/route.ts`, with tests | None | 5 |
+
+#### System events on the bus
+
+The owner's words: "we need an internal message/bus broker for the information which will likely power approvals/alerts too".
+
+The SDK already has the broker, `orchestration/bus`, and Humagen already runs on it. SDK references below are to the SDK repository (`github.com/urmzd/humagen-sdk`) on its `main`.
+
+| What the bus gives | Where, in the SDK |
+| --- | --- |
+| Subscriptions deny by default: an empty tenant, channel list or type list matches nothing | `orchestration/bus/bus.go:18-25` |
+| At-least-once delivery, so consumers are idempotent | `bus.go:45-50` |
+| Consumer groups: one cursor and one lease for each tenant. Another member takes over from the last commit. | `bus.go:65-82`, `Consume` at `:146`, `Commit` at `:182-186` |
+| The outbox: `PublishTx` writes the event in the caller's transaction | `bus.go:84-90,149-160`, `postgres.go:233-244` |
+| LISTEN and NOTIFY wake readers | `postgres.go:145,529` |
+| Retention: Postgres keeps an event 24 hours by default | `bus.go:59-63`, `DefaultIndexTTL` |
+| A hop limit of 8 | `bus.go:39-43`, `DefaultMaxHops` |
+
+What Humagen uses today:
+
+- Two consumer groups for each tenant, `observer` and `journal-message-observer` (`internal/platform/platform.go:1785-1800`, names at `:2006-2010`).
+- The outbox for accepting a run: the ledger row and its event commit together (`internal/runschema/outbox.go`).
+- `state.WriteTx`, which writes state in a caller's transaction (`pkg/state/postgres.go:263`), as `pkg/usage/shared.go:410` does.
+
+How each job runs today:
+
+| Job | Today | Survives a crash |
+| --- | --- | --- |
+| Memory, conversation notes, summaries and the title agent | The `housekeeping` step of `Platform.ended` (`hooks.go:143-153`), inside the observer group's handler (`platform.go:1585-1588`). Each step is claimed and acknowledged (`hooks.go:86-100,157-176`). | Yes, at least once. But they share one cursor and one failure path with folding run events. |
+| Naming when a session starts | A goroutine from `nameSession` (`session_titles.go:155-170`) | No. The session keeps its placeholder title. |
+| Approval | The observer folds `run.parked.v1`, raises the question, then starts `autoApprove` in a goroutine (`questions.go:676-692`) | No. The question waits for a person, so Auto stops for it. |
+| Triage | `Engine.Raise` calls `alertRaised` (`platform.go:785`), which queues the alert in memory (`alert_triage.go:136-157`) | No. The queue is lost, and the rules' label stays. |
+| Alert notices | `CreateSessionAlert` records the alert and its inbox transport. A worker repairs a projection that stopped (`session_alert_delivery.go:11-13`). | Yes, by repair |
+
+**1. Each system event goes through the outbox**, in the transaction of the change that causes it.
+
+| Event | Published by | In the transaction of |
+| --- | --- | --- |
+| `run.completed.v1`, `run.parked.v1` | The runtime, as today | The run's change in the ledger |
+| `session.started.v1` | `pkg/threads`, when it makes a session | The thread's first write, through `state.WriteTx` |
+| `session.summary_due.v1` | `history_summary.go`, when it keeps an extract | The history record's write |
+| `alert.opened.v1` | `alerts.Engine.Raise`, when it opens an alert | The alert's write |
+| `github.pull_request.closed.v1` | The GitHub connector | None. An ingress event is deduplicated by its id (SDK `bus.go:27-33`). |
+| The platform's timers | The cron connector, as `cron.tick.v1` | None. A tick is its own change. |
+
+The memory backend has no transaction to join (SDK `bus.go:152-153`). There, a store publishes right after its write. That backend serves one process in development.
+
+**2. One consumer group for each handler.**
+
+- An exactly-one event has one group, named for the event, for example `event:call-held`. Its handler starts the event's default agent.
+- A many-agent event has one group for its default handler, and one for each Automation, for example `automation:<id>`.
+- A handler starts a run whose id comes from the event: `sys-<hook>-<key>`, as `startHook` names runs today (`hooks.go:553-558`). A run that exists is joined, not started again. So a redelivered event starts nothing new.
+- A naming by the small model is not a run. Its record (decision 7) is keyed by session and message, so it is idempotent too.
+- A group commits an event once its run is accepted. After that, the run's retries are durable's.
+
+**3. Approvals and alerts run on it.**
+
+- **A held call.** The `run.parked.v1` that parks a run is already on the bus. The observer still raises the question. The approval group reads the same event and keeps only approval questions in Auto sessions (`autoApprovable`, `approval_mode.go:78`). Then it starts the approval run. The goroutine at `questions.go:692` goes.
+- **An alert.** `Raise` publishes `alert.opened.v1`. The triage group reads it, labels the alert with the rules, then asks the triage agent when one is set. The in-memory queue goes. Its rate limits stay, for each tenant (`alert_triage.go:40-44`).
+- **Notices.** A notice group reads `alert.opened.v1` and writes the inbox transport, idempotent by alert id. The repair worker stays as a backstop.
+- Suggestions are still never labelled (`alert_triage.go:139-143`).
+
+**4. Failure policy.**
+
+| Failure | What happens | Where it lives |
+| --- | --- | --- |
+| A handler's run fails | Durable retries it with backoff, at most 5 attempts by default (SDK `durable/client.go:32-34`, `durable/README.md:26`). A run out of attempts is a failed system run. It shows in Automations › Housekeeping, and RFC 0019's workspace alert "A housekeeping job keeps failing" tells admins. | SDK `durable`, as it is. Humagen shows it. |
+| A group cannot start the run, or cannot read the event | The member tries the same position again with backoff: 1 second, doubling, at most 5 minutes. After 5 tries it marks the event dead for that group, commits past it, and goes on. | SDK `bus`, new: a dead set for each group and tenant, with the event, its position, the last error and the tries |
+| A dead event | It shows under its handler in Automations › Housekeeping. Dead events raise one workspace alert a day to admins. An admin may send one again. | Humagen, new |
+| Lag | For each group and tenant: the newest position less the committed cursor, and the age of the oldest event not committed. An exactly-one group more than 5 minutes behind raises a workspace alert. No group may fall 24 hours behind, the retention window. | SDK `bus`, new: a read-only lag call. Humagen shows it and raises the alert. |
+
+Retries, dead events and lag apply to every consumer group and every run. So they belong in the SDK ("Compose, don't reimplement", `AGENTS.md`). The SDK change lands upstream first. Humagen names the groups, writes the handlers, shows dead events and lag, and raises the alerts.
+
+**5. Moving over without double runs.** One job at a time: approval, then triage, then the turn-end jobs, then naming.
+
+1. Publish the event through the outbox. Nothing reads it yet.
+2. Add the group in shadow mode. It reads each event and records the run id it would start. It starts nothing, and the hook still runs.
+3. Compare for a week: each run the hook started has a matching shadow record, and no shadow record lacks a run.
+4. Flip the job's switch, `dispatch: bus` in its event's settings, in one release. The hook reads the switch and returns. The group starts the runs.
+5. Remove the hook's path one release later.
+
+Both paths name the run `sys-<hook>-<key>` with the same key. If both try during the flip, the ledger accepts the run once, because acceptance is idempotent (`internal/runschema/outbox.go`: "a retried Accept writes each once").
+
+| Test | It proves |
+| --- | --- |
+| `TestAJobRunsOnceWhileBothPathsAreOn` | For each job, the hook and the group fire on one event, at once and again after a lease is lost. Exactly one run has the id, with one usage entry. |
+| `TestAShadowGroupStartsNothing` | Shadow mode only records. |
+| `TestARedeliveredEventStartsNothingNew` | At-least-once delivery runs a job once. |
+| `TestAStateWriteAndItsEventCommitTogether` | A write that rolls back publishes nothing. |
+| `TestAnEventPastItsTriesIsDeadAndCommitted`, `TestDeadEventsRaiseOneAlertADay` | The failure policy. |
+| `TestASessionIsNamedOnceWhileBothPathsAreOn` | The naming record is idempotent. |
+
+**6. Where it lands.** The bus is the first slice of phase 5, before the Events page. Approval and triage move first, because today a crash loses them.
 
 ## The first phase
 
@@ -520,10 +760,13 @@ Capture the writer's Evals page before and after, at 1280x800 and 390x844, in li
 | 2 | Humagen answers plainly | `plain-language` and `track-asks` on `humagen`. `check_writing`. Checks read published files. Templates carry skills. `skill-runner` moves to System, or sooner as its own pull request, because it is a bug today. | Missing 2, 6 |
 | 3 | The researcher | The rename, `research-method`, one level of threads, the budget, the moved latest-release rule, the researcher's suite | Missing 4 |
 | 4 | The review gate | `review-gate`, `validate-findings`, `visual-review`, a finding's status, the verdict line, `review.gate`, the gate on the merge card. One line in Humagen's own `AGENTS.md`: results as text, images stay local. | Missing 5 |
-| 5 | Housekeeper checks | The seven kinds, the daily pass, the weekly check-in with `workspace-check` | Missing 7 |
-| 6 | One voice | `plain-language` replaces `reviewerVoice` in the Review agents, once their suites score the same or better | Missing 3, for reviews |
+| 5 | System events | Slice 1: system events on the bus, with approval and triage first, then the turn-end jobs and naming. Slice 2: Settings › Workspace › Events, Automations › Housekeeping and the naming record. Platform roles and agent assignments go. | Missing 8 |
+| 6 | Housekeeper checks | The seven kinds, the daily pass, the weekly check-in with `workspace-check` | Missing 7 |
+| 7 | One voice | `plain-language` replaces `reviewerVoice` in the Review agents, once their suites score the same or better | Missing 3, for reviews |
 
-Phase 5's `work.stale` needs RFC 0020's Work list. Until it lands, the kind reads assignments only.
+Phase 5 depends on no earlier phase, so it may be built first.
+
+Phase 6's `work.stale` needs RFC 0020's Work list. Until it lands, the kind reads durable-work assignments only.
 
 ## Risks
 
@@ -536,17 +779,21 @@ Phase 5's `work.stale` needs RFC 0020's Work list. Until it lands, the kind read
 7. **Validation cannot run code.** In phase 4, a finding that only a run settles stays "not checked".
 8. **Noise.** Seven new kinds lengthen Alerts. They share RFC 0019's caps, expiry and dismissals. Measure dismissals for each kind before adding another.
 9. **GitHub limits.** `reference.missing` reads repository files. It is daily, bounded, and skipped without a read grant.
+10. **A worker holds approval.** Any agent that meets the contract may hold "a call is held", though its prompt may not fit approvals. The default stays `approver`, approval runs get no tools, and the output must match the approval schema.
+11. **Bus lag.** A stuck group delays approvals and labels. The lag alert fires at 5 minutes, long before the 24-hour retention ends.
+12. **The move.** A job could run twice, or not at all, while it moves to the bus. Shadow mode, one run id for both paths and the switch tests guard it.
+13. **Titles that move.** "Rename as the topic moves" changes titles people know. It never replaces a person's rename, and the setting turns it off.
 
 ## How this honors the owner's decisions
 
 | Decision | How this RFC keeps it |
 | --- | --- |
 | One coordinator (DES-093) | `lead` folds into `humagen`. No second coordinator. |
-| One name for one thing | `lead` and "Lead" become `humagen` and "Coordinator". `humagen-analyst` becomes `humagen-researcher`. `reviewerVoice` becomes `plain-language`. |
+| One name for one thing | `lead` and "Lead" become `humagen` and "Coordinator". `humagen-analyst` becomes `humagen-researcher`. `reviewerVoice` becomes `plain-language`. Housekeeping pickers become Events, so "assignment" names only durable work. |
 | Evals are deterministic | The `plain` check is a pure function. No model judges. Each suite says what it does not check. |
 | Safety lives in the harness | The gate's state, the author check, one level of threads and the caps are host code. |
 | A suggestion never applies itself (RFC 0019) | The housekeeper reports. Draft a Fix starts on a person's press. |
-| Optional packages are installed by choice | Core and Review stay optional. `skill-runner` moves to System because it is a platform role. |
+| Optional packages are installed by choice | Core and Review stay optional. `skill-runner` moves to System because every workspace needs the default handler of "a skill is loaded". |
 | People pick agents, not models | Model classes are part of each definition. No picker is added. |
 | Production is live and denies by default | Nothing merges, grants or publishes without a person. Skills grant no tools. |
 | Alerts is the one attention center (DES-071) | The new checks are suggestions in Alerts. |
@@ -565,6 +812,8 @@ Each has a default, listed first.
 6. **Do the development examples keep `researcher` and `writer`?** Yes, as cheap custom agents. Alternative: remove them and install Core in development.
 7. **Does the project meta line say "Coordinator"?** Yes. Alternative: "Answers".
 8. **Earlier merges with no visible review: did reviews run elsewhere?** Treat them as unreviewed in counts, and take no action on them. Alternative: record them as reviewed where the owner confirms it.
+9. **May any agent that meets the contract hold the approval event?** Yes, and `approver` stays the default. Alternative: only `approver`.
+10. **Do summaries get their own picker?** Yes, set at first to the memory agent's choice. Alternative: one picker for memory and summaries, as today.
 
 ## Appendix A: `plain-language`
 
