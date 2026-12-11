@@ -336,6 +336,10 @@ does not change who may answer a question a run already asked:
 | Approval | `approvers` when the spec names them, else anyone in the workspace. Never the person whose request raised the run, nor the person who started the tree it is in, by any name they go by (a Slack user is also every principal a Slack client of the run's team maps them to, pinned when the run starts), unless the spec sets `self_approval`. orchestration's `AnswerRequest` takes no requester alias, so Humagen checks this before it asks the runtime. A GitHub actor is mapped to no principal, so self-approval there is not detected |
 | Choice, reply | `answerers` when the spec names them, else anyone in the workspace. A run whose answer may reach the credentials of the person it acts for (it, or a run that called it, acts for a person and is answered by a revision granted a person-scoped tool provider, or granted `person_tools` and either having used a person's account or answering where that person alone reads with a server of theirs pinned) is answered by that person alone, since an answer steers what its tools, and its callers', are asked next: the question is addressed to them, and anyone else's answer is refused (`maySteer`, `steeredFor`). When `answerers`, a called agent's own for what it asks, leaves that person out, nobody may answer: the run waits until the question expires and takes its default, or until it is stopped |
 
+The console chooses directory people by `@handle`. Agent revisions, call
+policies and alert rules keep their sign-in subjects on the server and show
+handles to their editors. For an unavailable private subject the editor gets
+a reference that preserves that recipient when it saves the same record.
 `approvers` and `answerers` name principals by subject and this workspace's
 roles as `role:<name>`. The runtime asks Humagen for a person's roles
 (`runtime.WithRoles`): the roles they signed in with, or for a person a surface

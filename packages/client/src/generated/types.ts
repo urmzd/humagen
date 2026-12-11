@@ -937,8 +937,10 @@ with no approvals or approvers of its own keeps them.
  */
   approvals?: string[];
   /** When set, the only people who may answer an approval: principals by
-subject, or this workspace's roles as `role:<name>`. Empty lets
-anyone in the workspace approve, except the person who asked.
+subject or directory `@handle`, or this workspace's roles as `role:<name>`.
+Reads use handles for directory people. An unavailable private
+recipient has an opaque reference that an edit can send back to
+keep the stored recipient. Empty lets anyone in the workspace approve, except the person who asked.
  */
   approvers?: string[];
   /** Lets the person whose request raised a call approve it. Off by default. */
@@ -4146,8 +4148,8 @@ export interface CallPolicyInput {
   approval: "never" | "always" | "unlisted";
   /** Callers whose calls skip approval when `approval` is `unlisted`. */
   trusted?: string[];
-  /** Who may approve a held call: subjects, and this workspace's roles
-as `role:<name>`, at most 32. Empty means `role:manager` and
+  /** Who may approve a held call: subjects, directory `@handles`, returned
+private-recipient references, and roles as `role:<name>`, at most 32. Empty means `role:manager` and
 `role:admin`, so a held call is never open to the whole workspace.
  */
   approvers?: string[];
@@ -4164,6 +4166,7 @@ export interface CallPolicy {
   allow: string[];
   approval: "never" | "always" | "unlisted";
   trusted: string[];
+  /** Roles, directory handles, legacy non-email subjects and opaque references for unavailable private recipients. */
   approvers: string[];
   self_approval: boolean;
   expires_seconds: number;
@@ -4717,8 +4720,8 @@ last alert is open.
   cooldown_seconds?: number;
   /** A paused rule is not evaluated. Absent or false means the rule is enabled. */
   paused?: boolean;
-  /** Who the inbox message about an alert is for: people by subject, as
-agent approvers are written, and roles as `role:<name>`. A reader
+  /** Who the inbox message about an alert is for. People follow the same
+read and write conventions as agent approvers. Roles use `role:<name>`. A reader
 sees the message if their subject is listed or they hold a role
 listed. Empty or absent means everyone who may read alerts. Either
 way only people with `alerts:read` see it, and `GET /api/alerts`

@@ -656,8 +656,12 @@ type revisionView struct {
 func (s *Server) viewRevisions(names platform.Names, revs []wire.Revision) []revisionView {
 	out := make([]revisionView, len(revs))
 	for i, rev := range revs {
-		rev.Spec.Approvers = ruleHandles(names, rev.Spec.Approvers)
-		rev.Spec.Answerers = ruleHandles(names, rev.Spec.Answerers)
+		approvers := (ruleRecipients{rev.Spec.Approvers, int64(rev.Rev)}).shown(names)
+		answerers := (ruleRecipients{rev.Spec.Answerers, int64(rev.Rev)}).shown(names)
+		if !slices.Equal(approvers, rev.Spec.Approvers) || !slices.Equal(answerers, rev.Spec.Answerers) {
+			rev.Spec.Approvers, rev.Spec.Answerers = approvers, answerers
+			rev.Hash = rev.Spec.Hash()
+		}
 		out[i] = revisionView{Revision: s.P.PackageRevision(rev), CreatedByName: names.Of(rev.CreatedBy)}
 	}
 	return out
@@ -678,7 +682,7 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 		s.problem(w, err)
 		return
 	}
-	if !s.resolveRuleHandles(w, who.Tenant, spec.Approvers, spec.Answerers) {
+	if !(ruleRecipients{}).resolve(s, w, who.Tenant, spec.Approvers) || !(ruleRecipients{}).resolve(s, w, who.Tenant, spec.Answerers) {
 		return
 	}
 	// Every agent it may call is one the caller may read.
@@ -698,7 +702,8 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 func (s *Server) reviseAgent(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	// One that is not there is said so before the body is read, as one the
 	// caller may not see is, so neither tells them apart.
-	if _, err := s.P.Catalog().Get(r.Context(), who.Tenant, r.PathValue("name"), 0); err != nil {
+	existing, err := s.P.Catalog().Get(r.Context(), who.Tenant, r.PathValue("name"), 0)
+	if err != nil {
 		s.problem(w, err)
 		return
 	}
@@ -722,7 +727,10 @@ func (s *Server) reviseAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 		s.problem(w, err)
 		return
 	}
-	if !s.resolveRuleHandles(w, who.Tenant, body.Spec.Approvers, body.Spec.Answerers) {
+	existing = s.P.Seer(who).Revision(existing)
+	approvers := ruleRecipients{existing.Spec.Approvers, int64(existing.Rev)}
+	answerers := ruleRecipients{existing.Spec.Answerers, int64(existing.Rev)}
+	if !approvers.resolve(s, w, who.Tenant, body.Spec.Approvers) || !answerers.resolve(s, w, who.Tenant, body.Spec.Answerers) {
 		return
 	}
 	// Every agent it may call is one the caller may read, and the ones it

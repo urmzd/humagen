@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,6 +49,41 @@ func TestAlertRecipientHandleResolvesWithinItsWorkspace(t *testing.T) {
 		t.Fatalf("stored recipients = %v, %v", kept.Notify, err)
 	}
 	want(t, f, f.machine(t, "other", everything...), "POST", "/api/alert-rules", rule, http.StatusBadRequest)
+}
+
+func TestAlertRecipientsKeepDirectoryHandlesAndUnresolvedPrivateSubjects(t *testing.T) {
+	f := newFixture(t)
+	acme := f.machine(t, "acme", everything...)
+	f.p.SeePerson(auth.Principal{Kind: auth.User, Tenant: "acme", Subject: "oidc|123", Name: "Pat"})
+	const prior = "legacy:unavailable@example.test"
+	input := map[string]any{"name": "saved-people", "kind": "run_failed", "severity": "critical", "notify": []string{"@pat", prior, "role:operator"}}
+	body, _ := json.Marshal(input)
+	made := want(t, f, acme, "POST", "/api/alert-rules", string(body), http.StatusCreated)
+	listed := want(t, f, acme, "GET", "/api/alert-rules", "", http.StatusOK)["rules"].([]any)
+	var read map[string]any
+	for _, row := range listed {
+		r := row.(map[string]any)
+		if r["name"] == "saved-people" {
+			read = r
+		}
+	}
+	if read == nil {
+		t.Fatal("missing rule")
+	}
+	for _, row := range []map[string]any{made, read} {
+		raw, _ := json.Marshal(row)
+		text := string(raw)
+		if strings.Contains(text, prior) || strings.Contains(text, "oidc|123") || !strings.Contains(text, `"@pat"`) || !strings.Contains(text, unavailableRecipient) {
+			t.Fatalf("unexpected public recipient list: %s", raw)
+		}
+	}
+	read["description"] = "Changed description"
+	body, _ = json.Marshal(read)
+	want(t, f, acme, "PUT", "/api/alert-rules/saved-people", string(body), http.StatusOK)
+	stored, err := f.p.Alerts.Rule("acme", "saved-people")
+	if err != nil || !slices.Equal(stored.Notify, []string{"oidc|123", prior, "role:operator"}) {
+		t.Fatalf("stored recipients after an unrelated edit = %v, %v", stored.Notify, err)
+	}
 }
 
 // A subject can hold an address: a Tailscale login does, and so can the
