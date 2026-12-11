@@ -258,6 +258,33 @@ test("exact published skill links preserve the selected immutable version", () =
   assert.equal(at("/library/skills?skill=x&version=-1").page, "library");
 });
 
+test("a skill proposal has an address on the workspace's Skills, which its suggestion opens", () => {
+  const route: Route = {
+    page: "library",
+    section: "skills",
+    scope: "workspace",
+    proposal: "sp-abc",
+  };
+  assert.equal(href(route), "/library/skills?scope=workspace&proposal=sp-abc");
+  assert.deepEqual(at(href(route)), route);
+  // The suggestion's action is that address.
+  assert.deepEqual(at("/library/skills?scope=workspace&proposal=sp-abc"), route);
+  // Only Skills holds a proposal, and an id past 64 characters is no address.
+  assert.deepEqual(parse("/library/memory", "?proposal=sp-abc"), {
+    page: "library",
+    section: "memory",
+  });
+  assert.deepEqual(parse("/library/skills", `?proposal=${"x".repeat(65)}`), {
+    page: "library",
+    section: "skills",
+  });
+  assert.equal(
+    (parse("/customize/skills", "?scope=workspace&proposal=sp-abc") as { proposal?: string })
+      .proposal,
+    "sp-abc",
+  );
+});
+
 test("a change of screen is told from a change on the same screen", () => {
   const same = (a: Route, b: Route) => screenOf(a) === screenOf(b);
   // Another page, or the same page about another thing, is another screen.
@@ -494,7 +521,7 @@ test("Assignments is a place of its own, and the network opens at one agent's ha
   assert.equal(href(theirs), "/agent-network?agent=humagen-writer");
   assert.deepEqual(at(href(theirs)), theirs);
   assert.deepEqual(at(`/agent-network?agent=${"a".repeat(201)}`), { page: "agent-network" });
-  assert.equal(documentTitle({ page: "assignments" }), "Assignments - Humagen");
+  assert.equal(documentTitle({ page: "assignments" }), "Work Items - Humagen");
   assert.equal(documentTitle(theirs), "Agent Network - Humagen");
 });
 

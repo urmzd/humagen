@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -18,9 +18,9 @@ import (
 
 // together is one model message that makes several tool calls: the parts of
 // each response, renumbered to play as one stream.
-func together(responses ...[]saigetypes.Delta) []saigetypes.Delta {
+func together(responses ...[]sdktypes.Delta) []sdktypes.Delta {
 	renumber := agenttest.Reindexer()
-	var out []saigetypes.Delta
+	var out []sdktypes.Delta
 	for _, r := range responses {
 		for _, d := range r {
 			out = append(out, renumber(d))
@@ -66,7 +66,7 @@ func lifecycleOf(p *platform.Platform, runID, typ string) []event.Envelope {
 // answered, with every answer.
 func TestABatchOfWaitingCallsParksOnceOnEveryQuestion(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"batcher": {
 				together(
 					agenttest.ToolCallResponse("call-colour", "ask_person", map[string]any{"question": "Which colour?", "options": []any{"red", "blue"}}),
@@ -212,7 +212,7 @@ func TestABatchOfWaitingCallsParksOnceOnEveryQuestion(t *testing.T) {
 // wait for the others.
 func TestStoppingARunParkedOnABatchSettlesEveryQuestion(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"batcher": {
 				together(
 					agenttest.ToolCallResponse("call-colour", "ask_person", map[string]any{"question": "Which colour?", "options": []any{"red", "blue"}}),
@@ -245,7 +245,7 @@ func TestStoppingARunParkedOnABatchSettlesEveryQuestion(t *testing.T) {
 // asked it, while the run waits and once each is answered.
 func TestATraceShowsEveryQuestionOfABatch(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"batcher": {
 				together(
 					agenttest.ToolCallResponse("call-colour", "ask_person", map[string]any{"question": "Which colour?", "options": []any{"red", "blue"}}),
@@ -323,13 +323,13 @@ func TestATraceShowsEveryQuestionOfABatch(t *testing.T) {
 // and one denied: the approved agent is called, the denied one is not, and
 // the caller resumes once.
 func TestABatchOfHeldAgentCallsParksOnceOnEveryApproval(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{
 		together(
 			agentCall("ask-ops", "ops", "Explain the deploy failure", "Why did the deploy fail?"),
 			agentCall("ask-analyst", "analyst", "Cost of the failure", "What did the failed deploy cost?"),
 		),
 		say("ops found a missing migration."),
-	}, map[string][][]saigetypes.Delta{
+	}, map[string][][]sdktypes.Delta{
 		"ops":     {say("A migration was missing.")},
 		"analyst": {say("It cost three dollars.")},
 	})

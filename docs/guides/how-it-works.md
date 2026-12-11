@@ -1,8 +1,17 @@
 # How it fits together
 
-Humagen is one program, `humagen`. Everything else it uses is either inside
-that program, started by it, or a service you point it at. This page says
-which is which, so you know what to run and what scales.
+The Humagen server is one program, `humagenctl`. Everything else it uses is
+either inside that program, started by it, or a service you point it at. This
+page says which is which, so you know what to run and what scales.
+
+The `humagen` command is not the server. It is the
+[Humagen CLI](https://github.com/urmzd/humagen-cli), a separate program that
+talks to a server only through its HTTP API, with the client in `pkg/client`.
+It can start a local `humagenctl` for you.
+
+The words this page and the API use (session, run, child session, handoff,
+question and the rest) each have one meaning, listed in
+[Vocabulary](../architecture/vocabulary.md).
 
 ```mermaid
 flowchart LR
@@ -11,7 +20,7 @@ flowchart LR
   agents([MCP clients]) -->|/api/mcp| api
   console -->|/api, /auth| api
   github([GitHub]) -->|webhooks| api
-  subgraph humagen [humagen process]
+  subgraph humagenctl [humagenctl process]
     api[API] --- turns[Turns]
     api -. starts .-> slackapp[Slack app<br/>node main.mjs]
   end
@@ -28,10 +37,10 @@ flowchart LR
 
 | Piece | What it is | How it runs |
 |-------|------------|-------------|
-| API | Sign-in, the HTTP API, `/api/mcp`, connector webhooks | Inside `humagen`; `-webhook-addr` puts webhooks on a listener of their own |
-| Turns | The agents' work: each turn of a conversation, a schedule or a call between agents | Inside `humagen`, on the same process as the API unless you split them (below) |
-| Console | The web app, plain static files | Served by `humagen` from the copy inside a release binary or image, `apps/console/dist` in a checkout, or `HUMAGEN_WEB_DIR` |
-| Slack app | A Node program, bundled into one file | Started by `humagen` as a child process when a workspace turns on `surfaces.slack`; needs Node.js 22+ ([Slack](slack.md)) |
+| API | Sign-in, the HTTP API, `/api/mcp`, connector webhooks | Inside `humagenctl`; `-webhook-addr` puts webhooks on a listener of their own |
+| Turns | The agents' work: each turn of a conversation, a schedule or a call between agents | Inside `humagenctl`, on the same process as the API unless you split them (below) |
+| Console | The web app, plain static files | Served by `humagenctl` from the copy inside a release binary or image, `apps/console/dist` in a checkout, or `HUMAGEN_WEB_DIR` |
+| Slack app | A Node program, bundled into one file | Started by `humagenctl` as a child process when a workspace turns on `surfaces.slack`; needs Node.js 22+ ([Slack](slack.md)) |
 | Sandboxes | Where a run's tools and shell execute | A Docker container per run by default, or `local`; `sandbox.kind` in [the spec](../reference/spec.md) |
 | Postgres | Conversations, settings, the run queue, the event bus and leader election | A database you run; without it state is in memory and one process is the limit |
 | Files | Conversation files and attachments | Disk, or a bucket (`gcs`) for more than one replica ([Blobs and the volume](deploy.md#blobs-and-the-volume)) |

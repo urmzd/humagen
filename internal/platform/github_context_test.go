@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
 	"github.com/urmzd/humagen/internal/webhooktest"
 
@@ -36,7 +36,7 @@ func githubAsked(t *testing.T, opts ...func(*platform.Config)) (p *platform.Plat
 	t.Helper()
 	f := &fakes{}
 	c = &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"reviewer": {
 				agenttest.ToolCallResponse("ctx", platform.ToolGetContext, map[string]any{"request": "what does it change?"}),
 				tagging("helper", "Summarize the change in one line."),
@@ -393,7 +393,7 @@ func (f *installedFake) reads() int {
 // owners it serves.
 func TestARunOnAnOwnerItsClientNoLongerServesIsNotGrantedItsPlace(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"reviewer": {say("Looked.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"reviewer": {say("Looked.")}}}
 	cfg := f.config()
 	fake := &installedFake{Fake: f.githubFor("token-acme-gh"), repos: []string{"acme/web"}}
 	cfg.GitHubAPI = func(token string) github.API {

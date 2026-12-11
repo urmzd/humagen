@@ -13,7 +13,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -26,7 +26,7 @@ func TestOperationToolFailsClosedAndKeepsPersonScope(t *testing.T) {
 	}
 	req := runtime.Request{Tenant: "t", Definition: native.Revision{Spec: native.Spec{Name: "a"}}}
 	calls := 0
-	tool := p.operationTool(req, &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: "file_write"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}, SystemTool{Category: operations.WriteFiles})
+	tool := p.operationTool(req, &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: "file_write"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}, SystemTool{Category: operations.WriteFiles})
 	rule := func(level operations.Level) {
 		pol, _ := p.Operations.Policy("t", operations.Scope{Kind: "workspace"})
 		if _, err := p.Operations.SetPolicy("t", operations.Policy{Scope: pol.Scope, Rules: map[operations.Category]operations.Level{operations.WriteFiles: level}}, pol.Version, "manager", time.Now()); err != nil {
@@ -41,7 +41,7 @@ func TestOperationToolFailsClosedAndKeepsPersonScope(t *testing.T) {
 	if _, err := tool.Execute(t.Context(), nil); !errors.Is(err, operations.ErrDenied) {
 		t.Fatalf("unapproved Ask = %v", err)
 	}
-	q, needed := tool.(native.Approving).Approval(saigetypes.ToolCallPart{Name: "file_write"})
+	q, needed := tool.(native.Approving).Approval(sdktypes.ToolCallPart{Name: "file_write"})
 	if !needed || len(q.Approvers) == 0 {
 		t.Fatal("Ask did not use native durable approval")
 	}
@@ -82,11 +82,11 @@ func TestForceAskPreservesNeverAndDoesNotGrantTools(t *testing.T) {
 
 }
 
-type fallbackOperationTools struct{ tool saigetypes.Tool }
+type fallbackOperationTools struct{ tool sdktypes.Tool }
 
-func (g fallbackOperationTools) Lookup(string) (saigetypes.Tool, error) { return g.tool, nil }
+func (g fallbackOperationTools) Lookup(string) (sdktypes.Tool, error) { return g.tool, nil }
 func (g fallbackOperationTools) ToolGroup(name string) (native.ToolGroup, error) {
-	return native.ToolGroup{Name: name, Tools: []saigetypes.Tool{g.tool}}, nil
+	return native.ToolGroup{Name: name, Tools: []sdktypes.Tool{g.tool}}, nil
 }
 func TestFallbackToolGroupsCannotBypassOperations(t *testing.T) {
 	p, err := New(Config{Workspace: t.TempDir()})
@@ -94,7 +94,7 @@ func TestFallbackToolGroupsCannotBypassOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
-	raw := &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: "custom__write"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}
+	raw := &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: "custom__write"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}
 	req := runtime.Request{Tenant: "t", Definition: native.Revision{Spec: native.Spec{Name: "a"}}}
 	catalog := &operationsCatalog{p: p, req: req, inner: fallbackOperationTools{raw}}
 	if _, err := p.Operations.SetPolicy("t", operations.Policy{Scope: operations.Scope{Kind: "workspace"}, Rules: map[operations.Category]operations.Level{operations.ReadContext: operations.Never}}, 0, "manager", time.Now()); err != nil {
@@ -112,7 +112,7 @@ func TestFallbackToolGroupsCannotBypassOperations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, needed := group.Tools[0].(native.Approving).Approval(saigetypes.ToolCallPart{Name: "custom__write"}); !needed {
+	if _, needed := group.Tools[0].(native.Approving).Approval(sdktypes.ToolCallPart{Name: "custom__write"}); !needed {
 		t.Fatal("fallback ForceAsk bypass")
 	}
 	catalog.req.Meta = map[string]string{operations.MetaTools: "[]"}
@@ -129,8 +129,8 @@ func TestAnApprovedToolRechecksTightenedPolicyAndPause(t *testing.T) {
 	}
 	req := runtime.Request{Tenant: "t", RunID: "run", Definition: native.Revision{Spec: native.Spec{Name: "a"}}, Resume: &native.Parked{Answers: map[string]event.Answer{"approved": {Decision: event.DecisionApprove}}}}
 	calls := 0
-	tool := p.operationTool(req, &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: "file_write"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}, SystemTool{Category: operations.WriteFiles})
-	ctx := saigetypes.WithToolCallInfo(t.Context(), saigetypes.ToolCallInfo{ID: "approved", Name: "file_write"})
+	tool := p.operationTool(req, &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: "file_write"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}, SystemTool{Category: operations.WriteFiles})
+	ctx := sdktypes.WithToolCallInfo(t.Context(), sdktypes.ToolCallInfo{ID: "approved", Name: "file_write"})
 	_, err = p.Operations.SetPolicy("t", operations.Policy{Scope: operations.Scope{Kind: "workspace"}, Rules: map[operations.Category]operations.Level{operations.WriteFiles: operations.Ask}}, 0, "manager", time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -209,9 +209,9 @@ func TestAssignmentRecoveryAdvancesPastFullPageOfUnfinishedRuns(t *testing.T) {
 	}
 }
 
-type operationStrictApprovalProbe struct{ *saigetypes.ToolFunc }
+type operationStrictApprovalProbe struct{ *sdktypes.ToolFunc }
 
-func (*operationStrictApprovalProbe) Approval(saigetypes.ToolCallPart) (native.ApprovalRequest, bool) {
+func (*operationStrictApprovalProbe) Approval(sdktypes.ToolCallPart) (native.ApprovalRequest, bool) {
 	return native.ApprovalRequest{Prompt: "Stricter tool policy", Approvers: []string{"strict-reviewer"}, SelfApproval: false}, true
 }
 func TestAddedAskApprovalPreservesExplicitAudienceAndUnderlyingRestrictions(t *testing.T) {
@@ -228,9 +228,9 @@ func TestAddedAskApprovalPreservesExplicitAudienceAndUnderlyingRestrictions(t *t
 		t.Fatal(err)
 	}
 	calls := 0
-	base := &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: "action"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}
+	base := &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: "action"}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}
 	tool := p.operationTool(req, base, SystemTool{Category: operations.Other})
-	approval, needed := tool.(native.Approving).Approval(saigetypes.ToolCallPart{Name: "action"})
+	approval, needed := tool.(native.Approving).Approval(sdktypes.ToolCallPart{Name: "action"})
 	if !needed || !approval.SelfApproval || !slices.Equal(approval.Approvers, []string{"designated-reviewer"}) {
 		t.Fatalf("declared approval audience widened: %+v", approval)
 	}
@@ -238,12 +238,12 @@ func TestAddedAskApprovalPreservesExplicitAudienceAndUnderlyingRestrictions(t *t
 	fallbackReq.Definition.Spec.Approvers = nil
 	fallbackReq.Definition.Spec.SelfApproval = false
 	fallback := p.operationTool(fallbackReq, base, SystemTool{Category: operations.Other})
-	fallbackApproval, fallbackNeeded := fallback.(native.Approving).Approval(saigetypes.ToolCallPart{Name: "action"})
+	fallbackApproval, fallbackNeeded := fallback.(native.Approving).Approval(sdktypes.ToolCallPart{Name: "action"})
 	if !fallbackNeeded || fallbackApproval.SelfApproval || !slices.Contains(fallbackApproval.Approvers, "outside-manager") {
 		t.Fatalf("missing native audience lost the existing fallback: %+v", fallbackApproval)
 	}
 	strict := p.operationTool(req, &operationStrictApprovalProbe{ToolFunc: base}, SystemTool{Category: operations.Other})
-	approval, needed = strict.(native.Approving).Approval(saigetypes.ToolCallPart{Name: "action"})
+	approval, needed = strict.(native.Approving).Approval(sdktypes.ToolCallPart{Name: "action"})
 	if !needed || approval.SelfApproval || !slices.Equal(approval.Approvers, []string{"strict-reviewer"}) {
 		t.Fatalf("underlying tool approval weakened: %+v", approval)
 	}
@@ -276,7 +276,7 @@ func TestAToolRestrictionNamesTheAgentToolByItsEarlierNames(t *testing.T) {
 	} {
 		req := runtime.Request{Tenant: "t", Definition: native.Revision{Spec: native.Spec{Name: "a"}}, Meta: map[string]string{operations.MetaTools: restriction}}
 		calls := 0
-		tool := p.operationTool(req, &saigetypes.ToolFunc{Def: saigetypes.ToolDef{Name: ToolAgent}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}, p.toolDeclaration(ToolAgent))
+		tool := p.operationTool(req, &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: ToolAgent}, Fn: func(context.Context, map[string]any) (string, error) { calls++; return "ok", nil }}, p.toolDeclaration(ToolAgent))
 		_, err := tool.Execute(t.Context(), map[string]any{"agent": "helper"})
 		if allowed := err == nil && calls == 1; allowed != want {
 			t.Errorf("restricted to %s, the agent tool ran: %v (%v), want %v", restriction, allowed, err, want)

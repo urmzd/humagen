@@ -18,7 +18,13 @@ type Attempt struct {
 	key     *deliverystate.Key
 	touched map[string]bool
 	stopped map[string]stoppedMessage
+	// refused is the refusal of each call the provider refused during the
+	// attempt, for a message or not, at most maxRefused of them.
+	refused []Refusal
 }
+
+// maxRefused bounds what an attempt keeps of the calls it saw refused.
+const maxRefused = 16
 
 type stoppedMessage struct {
 	key     deliverystate.Key
@@ -61,6 +67,42 @@ func (a *Attempt) touch(k *deliverystate.Key) {
 	a.mu.Lock()
 	a.touched[keyID(*k)] = true
 	a.mu.Unlock()
+}
+
+func (a *Attempt) refuse(r Refusal) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	if len(a.refused) < maxRefused {
+		a.refused = append(a.refused, r)
+	}
+	a.mu.Unlock()
+}
+
+// Refused is what the provider said of each call it refused during the
+// attempt, in order, including reads made for no message. A connector
+// reports a failed call only as an error; this is how its caller learns the
+// status, such as a 404 for a comment that was deleted.
+func (a *Attempt) Refused() []Refusal {
+	if a == nil {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]Refusal(nil), a.refused...)
+}
+
+// MessageOf is the message whose delivery ctx is writing, when it is inside
+// the delivery-state update of one: the connector's provider calls for a
+// message are made from there. It is false outside an attempt and for a
+// call made for no message.
+func MessageOf(ctx context.Context) (deliverystate.Key, bool) {
+	k := attemptFrom(ctx).current()
+	if k == nil {
+		return deliverystate.Key{}, false
+	}
+	return *k, true
 }
 
 func (a *Attempt) stop(k deliverystate.Key, r Refusal) {
@@ -145,11 +187,14 @@ func (s *store) Update(ctx context.Context, k deliverystate.Key, update func([]b
 	}
 	att := attemptFrom(ctx)
 	if att == nil {
-		return s.inner.Update(ctx, k, update)
+		err := s.inner.Update(ctx, k, update)
+		s.g.stateOutcome(k, err)
+		return err
 	}
 	previous := att.enter(&k)
 	err := s.inner.Update(ctx, k, update)
 	att.enter(previous)
+	s.g.stateOutcome(k, err)
 	if r, ok := att.takeStopped(k); ok {
 		s.g.stop(ctx, k, r)
 		s.settle(ctx, k)

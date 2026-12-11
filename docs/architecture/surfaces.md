@@ -78,10 +78,10 @@ Shared components use only primitives, never DOM or Block Kit. When a concept ca
 ## Open questions
 
 1. **Interleaved turns.** A turn stores one `text` and one `tasks[]`. Text and tool calls aren't kept in the order they happened. Adding `blocks: (text | task)[]` would fix that for both surfaces.
-2. **Branches and edits.** The sample has edit-and-resend, regenerate, fork and ◀ N/M ▶ navigation. The model has no tree yet; saige's conversation tree is a natural source for one.
+2. **Branches and edits.** The sample has edit-and-resend, regenerate, fork and ◀ N/M ▶ navigation. The model has no tree yet; the Humagen SDK's conversation tree is a natural source for one.
 3. **Multi-question clarifications.** A stepper on the web; on Slack, one modal with several inputs.
 4. **Slash commands and skills in the composer.** Web only. Slack has native slash commands defined in the manifest.
 5. **Evidence strength.** A score from unverified to strong, based on citation count and distinct domains. Show it on both surfaces, or only on the web?
 6. **Agent sessions in Slack App Home.** A log of recent actions and the "Always Allow" grants that can be revoked.
 7. **Delivery receipts.** Whether to borrow the sample's alerting copy ("didn't reach #x") for renderslack delivery errors.
-8. **Producers.** Map saige's stream deltas and opentag's envelope events onto `TurnEvent`, so either runtime can feed both surfaces.
+8. **Producers.** Map the Humagen SDK's stream deltas and opentag's envelope events onto `TurnEvent`, so either runtime can feed both surfaces.

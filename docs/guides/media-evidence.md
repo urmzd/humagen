@@ -15,12 +15,12 @@ in all. Nothing is read from a folder on the host.
 | PDF | As the document itself, with its pages (at most 20 MiB) |
 | PNG, JPEG, GIF, WebP | As the image itself (at most 4 MiB each) |
 | MP3 or WAV | Heard (at most 20 MiB and 30 minutes) |
-| M4A (`audio/mp4`) | **Not as audio.** saige's model catalog lists only `audio/mpeg` and `audio/wav` as audio Gemini takes, so the model gets a note that the file could not be read |
+| M4A (`audio/mp4`) | **Not as audio.** The Humagen SDK's model catalog lists only `audio/mpeg` and `audio/wav` as audio Gemini takes, so the model gets a note that the file could not be read |
 | MP4 video | Listed in the catalog as a type Gemini takes (at most 20 MiB and 10 minutes); not exercised |
 
 The table is for this profile's agent, which runs on Gemini
 (`gemini-pro-latest`, with `gemini-flash-latest` as its one fallback). Both
-names are matched in saige's catalog by their Gemini family, not as listed
+names are matched in the Humagen SDK's catalog by their Gemini family, not as listed
 models. Anthropic and OpenAI models read PDFs and images and hear no audio.
 
 One run sends at most 24 MiB of media in all. A file a model cannot take

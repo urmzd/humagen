@@ -19,8 +19,7 @@ const TYPED = "Typed";
  * Several picks in one field, the way reviewers and labels are picked: each
  * one a chip with ×, and typing in the field finds more, grouped by kind. With
  * `people`, the workspace's people are looked up as the person types, and a
- * person is kept by their sign-in subject; one the directory gives no subject
- * is not offered, so nothing empty is ever kept. With `free`, what is typed
+ * person is picked by @handle. With `free`, what is typed
  * may be kept as it is, for a name no list holds (`role:viewer`, `slack:U1`).
  *
  * It is a combobox over a listbox: Up and Down move through the suggestions,
@@ -46,7 +45,7 @@ export function TokenField({
   /** Find the workspace's people as the person types. */
   people?: boolean;
   /** What is typed may be kept as it is. */
-  free?: boolean;
+  free?: boolean | ((text: string) => boolean);
   placeholder?: string;
   /** What having nothing picked means, said in the field. */
   empty?: string;
@@ -65,15 +64,12 @@ export function TokenField({
   const typed = query.trim();
   const all: Token[] = [
     ...options,
-    // A person the directory gives no subject cannot be kept, so is not offered.
-    ...(found ?? [])
-      .filter((p) => !!p.subject)
-      .map((p) => ({
-        value: p.subject,
-        label: p.name || p.handle,
-        hint: `@${p.handle}`,
-        group: "People",
-      })),
+    ...(found ?? []).map((p) => ({
+      value: `@${p.handle}`,
+      label: p.name || p.handle,
+      hint: `@${p.handle}`,
+      group: "People",
+    })),
   ];
   const matches = all.filter(
     (o, i) =>
@@ -83,7 +79,10 @@ export function TokenField({
   );
   // What is typed, kept as it is, last, unless a suggestion or a chip is it already.
   const listed: Token[] =
-    free && typed && !value.includes(typed) && !all.some((o) => o.value === typed)
+    (typeof free === "function" ? free(typed) : free) &&
+    typed &&
+    !value.includes(typed) &&
+    !all.some((o) => o.value === typed)
       ? [...matches, { value: typed, label: `Add “${typed}”`, group: TYPED }]
       : matches;
   const groups = [...new Set(listed.map((o) => o.group ?? ""))];
@@ -98,7 +97,10 @@ export function TokenField({
     if (shown) document.getElementById(optionId(at))?.scrollIntoView?.({ block: "nearest" });
   });
 
-  const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? names[v] ?? v;
+  const labelOf = (v: string) =>
+    options.find((o) => o.value === v)?.label ??
+    names[v] ??
+    (people && v.startsWith("@unavailable:") ? "Unavailable recipient" : v);
   const markOf = (v: string) => options.find((o) => o.value === v)?.mark;
   const pick = (o: Token) => {
     onChange([...value, o.value]);
@@ -170,9 +172,9 @@ export function TokenField({
                 }
                 const step = e.key === "ArrowDown" ? 1 : -1;
                 setActive((at + step + suggestions.length) % suggestions.length);
-              } else if (e.key === "Enter" && shown && suggestions[at]) {
+              } else if (e.key === "Enter" && (shown || query)) {
                 e.preventDefault();
-                pick(suggestions[at]);
+                if (shown && suggestions[at]) pick(suggestions[at]);
               } else if (e.key === "Backspace" && !query && value.length > 0) {
                 onChange(value.slice(0, -1));
               } else if (e.key === "Escape" && shown) {
@@ -254,7 +256,7 @@ function usePeople(q: string) {
     }
     let live = true;
     const wait = setTimeout(() => {
-      coworking.people(q, 6).then(
+      coworking.people(q.replace(/^@/, ""), 6).then(
         (people) => live && setFound(people),
         () => live && setFound(null),
       );

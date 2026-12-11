@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/openai"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -209,8 +209,8 @@ func TestAgentSetupDryRunUsesRealAdapterAndApprovalBeforeActivation(t *testing.T
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	defer server.Close()
-	p, err := platform.New(platform.Config{Workspace: t.TempDir(), Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{"local-real": func(spec native.Spec) (saigetypes.Provider, error) {
-		return openai.New(openai.Config{APIKey: "isolated-fixture", Model: saigetypes.ModelID(spec.Model)}, openai.WithBaseURL(server.URL+"/v1"))
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{"local-real": func(spec native.Spec) (sdktypes.Provider, error) {
+		return openai.New(openai.Config{APIKey: "isolated-fixture", Model: sdktypes.ModelID(spec.Model)}, openai.WithBaseURL(server.URL+"/v1"))
 	}}}})
 	if err != nil {
 		t.Fatal(err)

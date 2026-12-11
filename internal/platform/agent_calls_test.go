@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/platform"
@@ -23,7 +23,7 @@ import (
 // launched, with the run it started, and that run carries the call's id.
 func TestABackgroundAgentCallAnswersAtOnceThatTheWorkWasLaunched(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {handing("c1", "worker", "Write the long report"), say("Handed over.")},
 			"worker": {say("The report is written.")},
 		},
@@ -63,7 +63,7 @@ func TestABackgroundAgentCallAnswersAtOnceThatTheWorkWasLaunched(t *testing.T) {
 // caller may not call is refused, and the refusal is the call's result.
 func TestABackgroundAgentCallIsHeldToTheSameChecks(t *testing.T) {
 	c := &cast{
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {handing("c1", "stranger", "Do it"), say("It was refused.")},
 			"worker": {say("unreachable")},
 		},
@@ -96,7 +96,7 @@ func TestABackgroundAgentCallIsHeldToTheSameChecks(t *testing.T) {
 // waited one.
 func TestASpecThatNamesDelegateTaskIsReadAsGrantingTheAgentTool(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {handing("c1", "helper", "Check it."), say("Done.")},
 			"helper": {say("Checked.")},
 		},
@@ -130,7 +130,7 @@ func TestASpecThatNamesDelegateTaskIsReadAsGrantingTheAgentTool(t *testing.T) {
 // offered even to a spec that lists it.
 func TestAnApprovalOfOneAgentsCallsHoldsOnlyCallsToIt(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {tagging("worker", "Count them."), tagging("helper", "Check it."), say("Done.")},
 			"helper": {say("Checked.")},
 			"worker": {say("Three.")},
@@ -165,7 +165,7 @@ func TestAnApprovalOfOneAgentsCallsHoldsOnlyCallsToIt(t *testing.T) {
 // model that names one anyway starts nothing. The verbs that read and cite
 // another session stay.
 func TestARunWithASessionIsOfferedOneWayToCallAnAgent(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead":   {agenttest.ToolCallResponse("inspect", "session_call", map[string]any{"agent": "helper", "text": "Inspect the details"}), say("I could not hand that on.")},
 		"helper": {say("unreachable")},
 	}, spawn: map[string][]string{"lead": {"helper"}}}
@@ -207,7 +207,7 @@ func TestAMentionCallTheActionPolicyAsksAboutWaitsForApproval(t *testing.T) {
 			name = "approved"
 		}
 		t.Run(name, func(t *testing.T) {
-			c := entryCast([][]saigetypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]saigetypes.Delta{
+			c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
 				"ops":     {say("A migration was missing.")},
 				"analyst": {say("It cost three dollars.")},
 			})

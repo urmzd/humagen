@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
@@ -31,7 +31,7 @@ import (
 func triggerRoom(t *testing.T, mutate func(*platform.ClientInput)) (p *platform.Platform, comment func(delivery string, number int, login, body string) string) {
 	t.Helper()
 	f := &fakes{}
-	answers := map[string][][]saigetypes.Delta{}
+	answers := map[string][][]sdktypes.Delta{}
 	for _, name := range []string{"docs", "ops"} {
 		for range 6 {
 			answers[name] = append(answers[name], say(name+" here."))

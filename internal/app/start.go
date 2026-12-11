@@ -25,7 +25,7 @@ const envWebDir = "HUMAGEN_WEB_DIR"
 // humagen.yaml from the config directory when there is one, and on a terminal
 // with none it asks the first-run questions, every one with a default Enter
 // accepts. Every first run, the questions asked or not, is seeded the same
-// (seedWorkspace), and a model key in the environment is taken as a
+// (seedWorkspace), and every model key the environment holds is taken as a
 // reference (envModels). Every serve flag works here too and wins over the
 // file. These are a laptop's defaults; serve keeps a server's.
 func start(o Options, args []string, in io.Reader, out io.Writer) error {
@@ -205,11 +205,14 @@ func declaresModels(cfg spec.Config) bool {
 	return false
 }
 
-// withModel is cfg with m declared in tenant's workspace, in a Platform
+// withModels is cfg with ms declared in tenant's workspace, in a Platform
 // document of its own: what the models are built from, never written down.
-func withModel(cfg spec.Config, tenant string, m spec.Model) spec.Config {
+func withModels(cfg spec.Config, tenant string, ms []spec.Model) spec.Config {
+	if len(ms) == 0 {
+		return cfg
+	}
 	out := cfg
 	out.Platforms = append(slices.Clone(cfg.Platforms), spec.Platform{Metadata: spec.Metadata{Name: tenant}})
-	out.Platforms[len(out.Platforms)-1].Spec.Models = []spec.Model{m}
+	out.Platforms[len(out.Platforms)-1].Spec.Models = slices.Clone(ms)
 	return out
 }

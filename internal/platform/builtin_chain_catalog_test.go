@@ -4,10 +4,10 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/catalog"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 )
 
-// Every model the built-in chain names is declared in saige's catalog, with
+// Every model the built-in chain names is declared in the Humagen SDK's catalog, with
 // a context window, an output cap and a rate card, and none is superseded.
 func TestBuiltinChainModelsAreKnownAndPriced(t *testing.T) {
 	want := []string{"anthropic/claude-sonnet-5-5", "openai/gpt-6.2-sol", "google/gemini-4-hydrogen"}
@@ -18,7 +18,7 @@ func TestBuiltinChainModelsAreKnownAndPriced(t *testing.T) {
 		if got := ref.Provider + "/" + ref.Model; got != want[i] {
 			t.Fatalf("chain[%d] = %s, want %s", i, got, want[i])
 		}
-		caps, ok := catalog.Lookup(saigetypes.ProviderName(ref.Provider), ref.Model)
+		caps, ok := catalog.Lookup(sdktypes.ProviderName(ref.Provider), ref.Model)
 		if !ok || !caps.Known {
 			t.Fatalf("%s/%s is not a declared model: %+v", ref.Provider, ref.Model, caps)
 		}
@@ -29,12 +29,12 @@ func TestBuiltinChainModelsAreKnownAndPriced(t *testing.T) {
 			t.Errorf("%s/%s is unpriced: %+v", ref.Provider, ref.Model, caps.Pricing)
 		}
 		if ref.Provider == "google" {
-			o, ok := catalog.LookupOffering("google-vertex", saigetypes.ProviderName(ref.Provider), ref.Model)
+			o, ok := catalog.LookupOffering("google-vertex", sdktypes.ProviderName(ref.Provider), ref.Model)
 			if !ok || o.ID == "" {
 				t.Errorf("%s/%s has no Vertex AI offering", ref.Provider, ref.Model)
 			}
 		}
-		if next, ok := catalog.Successor(saigetypes.ProviderName(ref.Provider), ref.Model); ok {
+		if next, ok := catalog.Successor(sdktypes.ProviderName(ref.Provider), ref.Model); ok {
 			t.Errorf("%s/%s is superseded by %s", ref.Provider, ref.Model, next)
 		}
 	}

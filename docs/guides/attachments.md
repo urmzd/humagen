@@ -38,7 +38,7 @@ OCR and long video processing likewise need an appropriate model or tool.
 Reviewed MCP tools preserve ordered image, audio and embedded document content
 through the same typed model boundary. Personal tools still require the person's
 reviewed tool list, current consent and any action approval. A model that cannot
-consume a tool's returned modality refuses it under saige's conversion policy;
+consume a tool's returned modality refuses it under the Humagen SDK's conversion policy;
 the adapter does not replace the media with an omission marker.
 
 The upload path reuses the deployment's file-blob directory. A deployment with

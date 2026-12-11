@@ -1,5 +1,25 @@
 # Upgrading
 
+## Release archives hold humagenctl alone
+
+From this release each archive (`humagen_<os>_<arch>.tar.gz`) holds
+`humagenctl` and no `humagen` link to it. The `humagen` name belongs to the
+[Humagen CLI](https://github.com/urmzd/humagen-cli), a separate program that
+talks to the server only through its API. The image and the chart do not
+change: they run `humagenctl`.
+
+An installer saved from an earlier release copies `humagen` out of the
+archive, so it fails on this one. If yours did, or you are unsure:
+
+1. Run `install.sh` again from `main`. It installs `humagenctl` only.
+2. Run `humagenctl version` to see the server you now have.
+3. Check what `humagen` is: `install.sh` says when the `humagen` in its
+   directory is the earlier server. Remove that file.
+4. Replace `humagen` with `humagenctl` in scripts and units that run the
+   server.
+5. Install the CLI from `urmzd/humagen-cli` if you want the `humagen`
+   command.
+
 ## Suggestions a person keeps dismissing are muted
 
 From this release, when one person dismisses three suggestions of the same
@@ -99,8 +119,9 @@ move those to `humagenctl` when you can.
 3. Rerun `install.sh`. It installs `humagenctl` and leaves an existing
    `humagen` in place. Remove that file if it is the earlier server.
 
-Release archives keep their names. Each archive also holds `humagen` as a link
-to `humagenctl`, so installers from earlier releases still work.
+Release archives keep their names. Archives of the releases that made this
+change also held `humagen` as a link to `humagenctl`; later ones do not (see
+[Release archives hold humagenctl alone](#release-archives-hold-humagenctl-alone)).
 
 ## Humagen SDK import path
 
@@ -585,7 +606,7 @@ is the mention that opened the session: its line names the run.
 
 ## Journaling each request as it was asked
 
-From this release, which runs saige v0.52.1, the thread journal records
+From this release, which runs SDK v0.52.1, the thread journal records
 each turn's request as it was asked: the trigger's context, then the
 request's text, with its attachments. Each turn retrieves its own passages
 from its knowledge sources for its own request, and they stay on that

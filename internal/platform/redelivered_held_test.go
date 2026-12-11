@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -26,12 +26,12 @@ type slowFirst struct {
 	calls  atomic.Int32
 }
 
-func (m *slowFirst) Stream(ctx context.Context, _ saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *slowFirst) Stream(ctx context.Context, _ sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	first := m.calls.Add(1) == 1
 	if first {
 		close(m.called)
 	}
-	out := make(chan saigetypes.Delta)
+	out := make(chan sdktypes.Delta)
 	go func() {
 		defer close(out)
 		if first {
@@ -93,7 +93,7 @@ func TestARunDeliveredAgainWhileItsFirstAttemptWorksCompletes(t *testing.T) {
 				m.open = make(chan struct{})
 			}
 			p, _ := runningWith(t, platform.Config{Backends: b, AgentOptions: []native.Option{
-				native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return m, nil }),
+				native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return m, nil }),
 			}})
 			if _, err := p.Agents.Create(ctx, tenant, wire.AgentSpec{Name: "lead", Model: "offline", Provider: "offline", SystemPrompt: "Lead."}, "test"); err != nil {
 				t.Fatal(err)

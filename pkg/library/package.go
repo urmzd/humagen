@@ -81,7 +81,7 @@ func cloneFiles(files []File) []File {
 	return out
 }
 
-// Package composes saige's standard parser, bounds and immutable snapshot.
+// Package composes the Humagen SDK's standard parser, bounds and immutable snapshot.
 // The archive is only an in-memory fs.FS adapter; no host paths are opened.
 func (d Definition) Package() (skills.Skill, error) {
 	if len(d.Files) == 0 || len(d.Files) > MaxPackageFiles {

@@ -10,8 +10,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	saigeskills "github.com/urmzd/humagen-sdk/agent/skills"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdkskills "github.com/urmzd/humagen-sdk/agent/skills"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/wire"
@@ -63,12 +63,12 @@ type skillFileTool struct {
 	reads int
 }
 
-func (p *Platform) skillFileTool(req runtime.Request) saigetypes.Tool {
+func (p *Platform) skillFileTool(req runtime.Request) sdktypes.Tool {
 	return &skillFileTool{p: p, req: req}
 }
 
-func (t *skillFileTool) Definition() saigetypes.ToolDef {
-	return saigetypes.ToolDef{
+func (t *skillFileTool) Definition() sdktypes.ToolDef {
+	return sdktypes.ToolDef{
 		Name:        ToolSkillFileRead,
 		Volatile:    true,
 		Description: "Read a supporting file of a skill this turn uses, with the exact path the turn lists: skill:<name>/<path>. It reads only the files of those skills, at most 131072 bytes a file. Reading a script does not execute it.",
@@ -122,11 +122,11 @@ func (p *Platform) readPinnedSkillFile(req runtime.Request, tool, requested stri
 		}
 		data, _, err := pkg.ReadResource(path, maxSkillFileRead)
 		switch {
-		case errors.Is(err, saigeskills.ErrResourceTooLarge):
+		case errors.Is(err, sdkskills.ErrResourceTooLarge):
 			return "", fmt.Errorf("%w: that skill file is over the %d bytes %s returns", ErrSandbox, maxSkillFileRead, tool)
-		case errors.Is(err, saigeskills.ErrOutsideSkillRoot):
+		case errors.Is(err, sdkskills.ErrOutsideSkillRoot):
 			return "", fmt.Errorf("%w: %q is outside the package of skill %s", ErrSandbox, path, name)
-		case errors.Is(err, saigeskills.ErrResourceNotFound):
+		case errors.Is(err, sdkskills.ErrResourceNotFound):
 			return "", fmt.Errorf("%w: skill %s has no file %q", ErrSandbox, name, path)
 		}
 		if err != nil || !utf8.Valid(data) || strings.ContainsRune(string(data), 0) {
@@ -141,22 +141,22 @@ func (p *Platform) readPinnedSkillFile(req runtime.Request, tool, requested stri
 // names, in the run's own tenant, and only while its snapshot still has the
 // hash the run was admitted with. A later draft is another version, so it
 // is never what this reads.
-func (p *Platform) pinnedPackage(tenant string, skill pinnedSkill) (saigeskills.Skill, error) {
+func (p *Platform) pinnedPackage(tenant string, skill pinnedSkill) (sdkskills.Skill, error) {
 	if skill.Repository != nil {
 		s, err := p.repositorySkill(context.Background(), tenant, skill.Name, *skill.Repository)
 		return s.Package, err
 	}
 	latest, err := p.SkillLibrary.Find(tenant, skill.PackageID)
 	if err != nil {
-		return saigeskills.Skill{}, fmt.Errorf("%w: no pinned skill file", ErrSandbox)
+		return sdkskills.Skill{}, fmt.Errorf("%w: no pinned skill file", ErrSandbox)
 	}
 	revision, err := p.SkillLibrary.Get(tenant, latest.Scope, latest.Name, skill.Version)
 	if err != nil || revision.Name != skill.Name {
-		return saigeskills.Skill{}, fmt.Errorf("%w: no pinned skill file", ErrSandbox)
+		return sdkskills.Skill{}, fmt.Errorf("%w: no pinned skill file", ErrSandbox)
 	}
 	pkg, err := revision.Package()
 	if err != nil || pkg.Hash != skill.PackageHash {
-		return saigeskills.Skill{}, fmt.Errorf("%w: skill package does not match this run", ErrSandbox)
+		return sdkskills.Skill{}, fmt.Errorf("%w: skill package does not match this run", ErrSandbox)
 	}
 	return pkg, nil
 }
@@ -246,7 +246,7 @@ func (p *Platform) hostSkillFiles(req runtime.Request, skills []pinnedSkill) (ho
 		}
 		packages++
 		for _, resource := range skill.Resources {
-			clean, err := saigeskills.CleanResourcePath(resource.Path)
+			clean, err := sdkskills.CleanResourcePath(resource.Path)
 			if err != nil || clean != resource.Path {
 				return hostFiles{}, fmt.Errorf("%w: skill %q names a file outside its package", ErrSandbox, skill.Name)
 			}

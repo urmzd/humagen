@@ -36,7 +36,7 @@ type AgentCatalog interface {
 }
 
 // AgentStore keeps every revision of every agent definition. Revision N is
-// the saige definition at version N.0.0.
+// the SDK definition at version N.0.0.
 type AgentStore interface {
 	AgentCatalog
 	// Create writes revision 1 of a new agent, or the next revision of a
@@ -63,7 +63,7 @@ var (
 	ErrInvalidPage = errors.New("registry: invalid")
 )
 
-// Agents is an AgentStore over saige definitions in pkg/agents.
+// Agents is an AgentStore over SDK definitions in pkg/agents.
 type Agents struct {
 	*DefinitionCatalog
 	src       *agents.Store
@@ -273,7 +273,7 @@ func (a *Agents) Retire(ctx context.Context, tenant, name string, expectedRev in
 	return a.src.Keep(ctx, tenant, name, by)
 }
 
-// RecordOf converts a spec to the saige definition stored as revision rev.
+// RecordOf converts a spec to the SDK definition stored as revision rev.
 func RecordOf(spec AgentSpec, rev int) (definition.Record, error) {
 	raw, err := json.Marshal(spec)
 	if err != nil {
@@ -291,7 +291,7 @@ func RecordOf(spec AgentSpec, rev int) (definition.Record, error) {
 		}
 		return definition.Record{}, fmt.Errorf("%w: %w", ErrInvalidAgent, err)
 	}
-	// What saige's format has no field for goes in its metadata extension,
+	// What the Humagen SDK's format has no field for goes in its metadata extension,
 	// without rewriting files from before it was used.
 	var metadata []string
 	if spec.Package != nil {
@@ -304,7 +304,7 @@ func RecordOf(spec AgentSpec, rev int) (definition.Record, error) {
 		metadata = append(metadata, "  humagen_effort: "+string(value))
 	}
 	if spec.MaxSteps != 0 {
-		// saige's metadata holds strings.
+		// The Humagen SDK's metadata holds strings.
 		metadata = append(metadata, "  humagen_max_steps: \""+strconv.Itoa(spec.MaxSteps)+"\"")
 	}
 	if spec.Output != nil {

@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/runschema"
 	"github.com/urmzd/humagen/internal/wire"
@@ -184,8 +184,8 @@ func TestARunClaimedAsThePlatformStopsIsResumedAfterTheRestart(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = release() })
 
-	model := func(m saigetypes.Provider) []native.Option {
-		return []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return m, nil })}
+	model := func(m sdktypes.Provider) []native.Option {
+		return []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return m, nil })}
 	}
 	held := &holding{called: make(chan struct{})}
 	p, stop := runningWith(t, platform.Config{Backends: first, AgentOptions: model(held)})
@@ -245,7 +245,7 @@ func TestARunClaimedAsThePlatformStopsIsResumedAfterTheRestart(t *testing.T) {
 	const answer = "Answered after the restart."
 	q, _ := runningWith(t, platform.Config{
 		Backends:     again,
-		AgentOptions: model(&agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say(answer)}}),
+		AgentOptions: model(&agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say(answer)}}),
 	})
 	if got := await(t, q, r.ID, runs.Completed); got.Answer != answer {
 		t.Fatalf("the run answered %q, want %q", got.Answer, answer)

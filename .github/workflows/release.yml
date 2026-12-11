@@ -475,8 +475,6 @@ jobs:
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -tags "embedconsole embedslack" \
               -ldflags="-s -w -X main.version=$TAG -X main.commit=$sha -X main.date=$date" \
               -o "$out/humagenctl" ./cmd/humagenctl
-            # Installers from earlier releases copy humagen from the archive.
-            ln -s humagenctl "$out/humagen"
             cp LICENSE README.md "$out/"
             tar -C "$out" -czf "dist/humagen_${os}_${arch}.tar.gz" .
           done

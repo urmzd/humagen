@@ -22,6 +22,7 @@ create the default client, `default-github`:
 | `HUMAGEN_GITHUB_APP`, `HUMAGEN_GITHUB_INSTALLATION` | `identity.app_id`, `identity.installation`. Optional |
 | `HUMAGEN_GITHUB_BOTS` | `bots` |
 | `HUMAGEN_GITHUB_CHECKS`, `HUMAGEN_GITHUB_GUIDES`, `HUMAGEN_GITHUB_MUTATIONS` | `github.checks`, `github.guides`, `github.mutations` |
+| `HUMAGEN_GITHUB_PUSH_PULL_REQUESTS` | `github.push_pull_requests`: a pull request's session may push a fix to its branch ([Push a fix to a pull request's branch](#push-a-fix-to-a-pull-requests-branch)). Optional, off |
 | `HUMAGEN_GITHUB_READ_REPOSITORIES` | `github.read_repositories`. Optional: empty means the repositories the app is installed on (see [Repositories the app is installed on](#repositories-the-app-is-installed-on)) |
 | `HUMAGEN_GITHUB_LOGIN` | `github.login` |
 | `HUMAGEN_GITHUB_DEFAULT_AGENT` | `default_agent`: who answers `@humagen` when no agent is named, ahead of the entry agent, and who does automatic reviews. Optional |
@@ -29,6 +30,11 @@ create the default client, `default-github`:
 | `HUMAGEN_GITHUB_PEOPLE` | `github.people`: `login=subject` pairs, comma separated, such as `urmzd=tailscale:urmzd@github`. The subject is the person's console sign-in subject. A malformed or repeated entry stops the server. Optional, and read only for a GitHub user nobody linked: people [link their own accounts](#who-may-ask) instead |
 | `HUMAGEN_GITHUB_AUTO_REVIEW` | `github.auto_review.enabled`: `true` switches automatic review on, `false` off. Unset, it is off. A repository's [settings](#repository-settings) override it |
 | `HUMAGEN_GITHUB_AUTO_REVIEW_REPOSITORIES` | `github.auto_review.repositories`, as `owner/repo=on` or `owner/repo=off` pairs, comma separated |
+| `HUMAGEN_GITHUB_HOME` | `home`: the project the client files its conversations in, as `project` or `project/channel`, or `~` for the workspace root. Unset, it is `github`, a project the server creates at start if the workspace has none of that name. A project the variable names must exist, and a malformed value stops the server |
+
+Under a [model data guard](../guides/model-data-guard.md#github-conversations),
+a GitHub run reaches a model only from a project. A client homed at the root
+(`~`) sends no model request.
 
 `HUMAGEN_GITHUB_AUTO_LABELS` is retired: labels start nothing, and the server
 refuses to start while it is set. Use [Automatic review](#automatic-review).
@@ -688,7 +694,7 @@ run leases its instance
        ├─ a GitHub App client of the workspace covers it?   no: refused
        ├─ mint a token for it alone (contents and metadata: read)
        ├─ resolve the commit: the run's recorded one, else the pinned ref, else the default branch head
-       ├─ this host has the commit?   no: download the archive (saige CheckoutAPI)
+       ├─ this host has the commit?   no: download the archive (SDK CheckoutAPI)
        └─ copy it into /project/repos/<owner>/<name>
 ```
 
@@ -717,7 +723,9 @@ run leases its instance
   `/project` is read only inside the instance. To change a repository, an
   agent copies what it needs into its working directory and proposes the
   change with `github_create_fix_pr` ([Separate fix pull
-  requests](#separate-fix-pull-requests)).
+  requests](#separate-fix-pull-requests)). A run asked on a pull request
+  pushes to that pull request's branch through the server instead ([Push a
+  fix to a pull request's branch](#push-a-fix-to-a-pull-requests-branch)).
 - **Cache.** A commit is downloaded once per workspace and kept in the
   server's directory under `checkouts/`. It is charged what it takes on
   disk: each file rounded up to a 4 KiB block, and 4 KiB more for each file
@@ -748,7 +756,7 @@ run leases its instance
 
 A checkout copies regular files only: links and special files in the
 repository are skipped and listed. The checkout is a tree on the server's
-disk, so a reader of a repository's own agent files (saige's
+disk, so a reader of a repository's own agent files (the Humagen SDK's
 `agent/projectcontext`, RFC 0014) can read it through `os.Root.FS()` at the
 same commit.
 
@@ -901,6 +909,61 @@ tests. The GitHub token needs Contents write permission for commits and Metadata
 read permission to check the requester. Workflow-file changes may need additional
 GitHub permission.
 
+## Push a fix to a pull request's branch
+
+A person who can write to the repository asks on a pull request, for example
+`@humagen fix the failing check`. The agent edits and tests the change in its
+sandbox, then `github_push_pr_branch` pushes it to the pull request's own
+branch as one commit. Anyone else gets the change as a patch in the reply.
+
+```
+@humagen comment on a pull request
+  └─ run filed in the connection's project (its home)
+       ├─ the entry agent calls humagen-coder, or the agent named answers
+       ├─ sandbox lease: the pull request's head at /project/repos/<owner>/<name>, ref pull/<n>
+       ├─ the agent edits copies in its working directory and runs the tests
+       └─ github_push_pr_branch
+            ├─ every rule below holds?   no: not pushed, the reason and a patch for the reply
+            └─ one commit on top of the checked-out head (createCommitOnBranch, expectedHeadOid)
+```
+
+| Rule | Push only when |
+|------|----------------|
+| Who | The signed sender and the admitted asker have the same login. GitHub must confirm that the same user ID still holds that login and has write or admin permission on the repository (see [Who may ask](#who-may-ask)). A run with no recorded sender ID returns a patch. Automations and automatic reviews never push. When `github.askers` is set, they must be one of them |
+| Where | The pull request is open. GitHub explicitly reports the head branch as unprotected, and the branch differs from its repository's default branch. A fork's head only when its author allows edits from maintainers and the App's installation is on the fork's account |
+| How | One commit on top of the head the run checked out. GitHub refuses the commit if the branch moved (`expectedHeadOid`). If the commit response is lost, Humagen reads the head and its operation marker. An unconfirmed outcome requires checking the branch before retrying or applying a patch |
+| Switches | `github.push_pull_requests` is on, the `github_push_pr_branch` action is allowed (Events, links and actions), the connection routes to the agent, and the workspace's action policy allows the call (external messages and file writes). The connection signs in as a GitHub App |
+| Data | The run stays in the connection's project. The server reads the named files from the run's working directory and sends them to the repository they came from. The sandbox holds no credential |
+
+Turn it on:
+
+1. Give the GitHub App the repository permissions below, then accept them on the installation.
+2. Set `github.push_pull_requests` to `true` (`HUMAGEN_GITHUB_PUSH_PULL_REQUESTS=true` for the default client).
+3. Allow the `github_push_pr_branch` action on the connection, if its actions are listed.
+4. Route the connection to `humagen-coder`, or to the agent that pushes, and run an isolated sandbox (`sandbox.kind: docker`). An unisolated deployment checks nothing out, so it only gives patches.
+
+| GitHub App permission | Access | Used for |
+|-----------------------|--------|----------|
+| Contents | Read and write | The checkout, the branch's protection and the commit |
+| Pull requests | Read-only | The pull request's head, its fork and its state |
+| Metadata | Read-only | Who may write to the repository |
+| Workflows | Read and write | Only to change files under `.github/workflows/` |
+
+When the installation lacks one, the refusal names it and the repository, for
+example: The GitHub App needs the "Contents" repository permission set to
+"Read and write" on acme/site to push this fix.
+
+The commit's first line is the agent's message. Its body names who asked and
+the pull request, links the session when [GitHub posts may link to the
+console](spec.md#links-on-github), and ends with a `Humagen-Push:` line. That line is a
+hash of the call, so a retry after a lost answer finds its commit and pushes
+nothing twice. The commit is sent with a token minted for the head's
+repository alone, with `contents: write` and `metadata: read` (and
+`workflows: write` for a workflow file). Every push is audited as
+`client.action` with the repository, the pull request, the asker and the head.
+The bounds are those of [Requested fixes](#requested-fixes): up to 20 UTF-8
+text files and 500,000 bytes.
+
 ## Running and observing checks
 
 With mutations enabled, a repository writer can request:
@@ -1014,7 +1077,7 @@ A run reviews by calling `submit_review` once:
 The executor (`internal/platform/submit_review.go`) checks the arguments,
 gives the findings ids (`f1` and on), claims the run's one review on its
 record in the run index (`runs.Index.ClaimReview`, a versioned write), and
-posts it through saige's `SubmitReview`, the one place a submitted review is
+posts it through the Humagen SDK's `SubmitReview`, the one place a submitted review is
 posted, at the head the host pinned. It answers with
 `{"review_url": …, "id": …, "event": …}`.
 
@@ -1022,7 +1085,7 @@ posted, at the head the host pinned. It answers with
   arguments. Of calls made at once, one posts; the same call made again
   waits for it and returns its review; a different one is refused. The
   posted review also carries a hidden marker of the tenant, the run and the
-  head, so saige's `SubmitReview` finds a review posted before and posts
+  head, so the Humagen SDK's `SubmitReview` finds a review posted before and posts
   nothing.
 - **A failed post releases the claim.** A refusal or a GitHub error leaves
   nothing claimed, so the model submits again. A head that moved since the
@@ -1032,7 +1095,7 @@ posted, at the head the host pinned. It answers with
   posted: the model submits again with the verdict it names. An `approve` the
   policy, the repository's settings or the commit's checks do not allow is
   posted as a comment, and the call's `event` and `note` say so. Only an
-  approval that passes the guard and saige's `MayApprove` posts as one.
+  approval that passes the guard and the Humagen SDK's `MayApprove` posts as one.
 - **What posted is recorded.** `Run.review` holds the event GitHub was sent,
   its id and its address. Nothing else posts a submitted review: the sink
   posts no review at delivery.
@@ -1067,7 +1130,7 @@ and what it reads itself, and nothing the model or the pull request wrote:
 
 | Event | When |
 | :--- | :--- |
-| Approve | All of these hold: the agent's `review.approve` is `when_clean` and the repository's settings do not say `approve: never`; the verdict is `approve`; no finding is at or above `review.block_on`; the host read the reviewed commit's checks, found fewer than 1,000, and saige's `ChecksAllow` accepts them: leaving out every check of the app's own (a check run or suite of its app ID or slug, or a status its bot set), whatever its name or run, none is pending or failed (a check suite still running is pending; another app's check run that concluded neutral or skipped neither passes nor fails) and at least one concluded success; the pull request is open, not a draft and still on the reviewed commit, the app did not open it, and both the signed event and GitHub, when the approval is decided, give the author's GitHub user ID, the same one; the app has not approved this commit already, and every change request the app has outstanding is one the host recorded for this agent; and the run was an automatic review, or was asked (by a comment, or by requesting the review) or resumed by a person the client acts for (a linked account, `github.people` or `github.askers`) who is known by user ID, is not the author, and authored, committed or co-authored none of the pull request's commits |
+| Approve | All of these hold: the agent's `review.approve` is `when_clean` and the repository's settings do not say `approve: never`; the verdict is `approve`; no finding is at or above `review.block_on`; the host read the reviewed commit's checks, found fewer than 1,000, and the Humagen SDK's `ChecksAllow` accepts them: leaving out every check of the app's own (a check run or suite of its app ID or slug, or a status its bot set), whatever its name or run, none is pending or failed (a check suite still running is pending; another app's check run that concluded neutral or skipped neither passes nor fails) and at least one concluded success; the pull request is open, not a draft and still on the reviewed commit, the app did not open it, and both the signed event and GitHub, when the approval is decided, give the author's GitHub user ID, the same one; the app has not approved this commit already, and every change request the app has outstanding is one the host recorded for this agent; and the run was an automatic review, or was asked (by a comment, or by requesting the review) or resumed by a person the client acts for (a linked account, `github.people` or `github.askers`) who is known by user ID, is not the author, and authored, committed or co-authored none of the pull request's commits |
 | Request changes | The verdict is `request_changes`, or a finding is at or above `review.block_on` (`error` when the agent sets none) |
 | Comment | Anything else |
 
@@ -1138,7 +1201,7 @@ host did not record for the same agent. The host records which agent wrote
 each review the sink posts, by the sink's delivery marker
 (`ReviewMarker`), in the store every replica shares, before it posts; a
 review posted through the tool has no marker and is no agent's. Only the
-app's own reviews are dismissed, through saige's host-only dismissal; no
+app's own reviews are dismissed, through the Humagen SDK's host-only dismissal; no
 model tool reaches it. A dismissal that fails is logged and never stops the
 new review.
 Review recovery uses an app-owned marker and the durable delivery store to

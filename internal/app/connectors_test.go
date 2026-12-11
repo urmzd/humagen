@@ -43,7 +43,7 @@ func TestNoEnvironmentConfiguresNoClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := seedClients(context.Background(), p, "default", envOf(nil)); err != nil {
+	if err := seedClients(context.Background(), p, "default", envOf(nil), true); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/connectors/slack", "/connectors/slack/commands", "/connectors/github"} {
@@ -133,7 +133,7 @@ func TestTheLegacyEnvironmentYieldsOneWorkingDefaultClientPerSurface(t *testing.
 	if _, err := p.Agents.Create(ctx, "trial", wire.AgentSpec{Name: "helper", Provider: "offline", Model: "offline", SystemPrompt: "Answer."}, "test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := seedClients(ctx, p, "trial", envOf(vars)); err != nil {
+	if err := seedClients(ctx, p, "trial", envOf(vars), true); err != nil {
 		t.Fatal(err)
 	}
 	if !tokens["xoxb-legacy"] || !tokens["ghs-legacy"] {
@@ -236,7 +236,7 @@ func TestTheLegacyEnvironmentYieldsOneWorkingDefaultClientPerSurface(t *testing.
 	}
 	// Seeding twice, as a restart with a durable store would, is refused
 	// rather than doubled.
-	if err := seedClients(ctx, p, "trial", envOf(vars)); err == nil {
+	if err := seedClients(ctx, p, "trial", envOf(vars), true); err == nil {
 		t.Fatal("the default clients were created twice")
 	}
 }

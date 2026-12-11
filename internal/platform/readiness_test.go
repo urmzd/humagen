@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -39,7 +39,7 @@ func readyPlatform(t *testing.T, cfg Config) (p *Platform, key *atomic.Value, no
 	}
 	cfg.SecretRefs = map[string][]string{"acme": {"ANTHROPIC_API_KEY"}}
 	cfg.ModelKinds = ModelKinds{Build: func(string, string, spec.ModelBlock, KeyFunc) native.ProviderFunc {
-		return func(native.Spec) (saigetypes.Provider, error) { return nil, errors.New("unused") }
+		return func(native.Spec) (sdktypes.Provider, error) { return nil, errors.New("unused") }
 	}}
 	p, err := New(cfg)
 	if err != nil {
@@ -98,7 +98,7 @@ func TestReadinessSaysWhyAgentsCannotAnswer(t *testing.T) {
 func TestADeclaredProvidersKeyIsCheckedAtMostEveryInterval(t *testing.T) {
 	var calls atomic.Int64
 	var refuse atomic.Bool
-	build := func(native.Spec) (saigetypes.Provider, error) { return nil, errors.New("unused") }
+	build := func(native.Spec) (sdktypes.Provider, error) { return nil, errors.New("unused") }
 	p, _, now := readyPlatform(t, Config{Ext: Extensions{
 		Providers: map[string]native.ProviderFunc{KindAnthropic: build},
 		Keys: map[string]Probe{KindAnthropic: func(context.Context) error {
@@ -279,7 +279,7 @@ func (l *checkedLeaser) Lease(context.Context, isolation.Request) (isolation.Ins
 func TestCallersOfAStaleCheckShareOneRun(t *testing.T) {
 	var calls atomic.Int64
 	release := make(chan struct{})
-	build := func(native.Spec) (saigetypes.Provider, error) { return nil, errors.New("unused") }
+	build := func(native.Spec) (sdktypes.Provider, error) { return nil, errors.New("unused") }
 	p, _, _ := readyPlatform(t, Config{Ext: Extensions{
 		Providers: map[string]native.ProviderFunc{KindAnthropic: build},
 		Keys: map[string]Probe{KindAnthropic: func(context.Context) error {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -15,7 +15,7 @@ import (
 // An agent call runs the agent as a child of the run that called, under the
 // call's id: the child carries it, and its answer is the call's result.
 func TestAnAgentCallRunsTheAgentUnderItsCallID(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead":   {tagging("helper", "Check the service and say if it is up."), say("The helper says it is up.")},
 		"helper": {say("It is up.")},
 	}, spawn: map[string][]string{"lead": {"helper"}}}
@@ -38,7 +38,7 @@ func TestAnAgentCallRunsTheAgentUnderItsCallID(t *testing.T) {
 	}
 	result := false
 	for _, m := range modelFor(t, c, "lead").Requests()[1].Messages {
-		for _, r := range saigetypes.Each[saigetypes.ToolResultPart](m) {
+		for _, r := range sdktypes.Each[sdktypes.ToolResultPart](m) {
 			result = result || strings.Contains(fmt.Sprint(r.Parts), "It is up.")
 		}
 	}

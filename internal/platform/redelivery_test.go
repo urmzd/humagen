@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -73,7 +73,7 @@ func redeliver(t *testing.T, p *platform.Platform, runID string) {
 // again, and the run stays parked on it.
 func TestRedeliveredEventsRaiseAQuestionOnce(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
+		says:  map[string][][]sdktypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
 		tools: map[string][]string{"picker": {"ask_person"}},
 		shape: map[string]func(*wire.AgentSpec){"picker": func(s *wire.AgentSpec) { s.Answerers = []string{"grace"} }},
 	}, platform.Config{})
@@ -99,7 +99,7 @@ func TestRedeliveredEventsRaiseAQuestionOnce(t *testing.T) {
 func TestRedeliveredEventsEndAFailedRunOnce(t *testing.T) {
 	p := startWith(t, platform.Config{
 		Backoff: func(int) time.Duration { return time.Millisecond },
-		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) {
+		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) {
 			return refusing{}, nil
 		})},
 	})

@@ -23,7 +23,9 @@ type Home struct {
 	Channel string `json:"channel,omitempty"`
 }
 
-func (h Home) validate() error {
+// Validate checks a home's shape: a project's name or "~", and a channel
+// slug. Whether the project and channel exist is the workspace's to say.
+func (h Home) Validate() error {
 	if h.Project != projects.RootAddress && !projects.ValidName(h.Project) {
 		return fmt.Errorf("%w: a client's home is a project's name, or ~ for the workspace", ErrInvalid)
 	}

@@ -113,6 +113,9 @@ type seat struct {
 	// session's checkout (repo_checkout.go). Nil for a client that is no
 	// GitHub App.
 	repos repoReader
+	// pusher reads a pull request's head and pushes a fix to it
+	// (github_push_tool.go). Nil for a client that is no GitHub App.
+	pusher github.PullPushAPI
 	// guidance is the same GitHub client as the connector, for opted-in repository reads.
 	guidance repoguidance.GitHubAPI
 	// guard holds the client's writes to its surface to the egress policy
@@ -200,7 +203,19 @@ func (s *surface) pump(ctx context.Context, st *seat, publish connector.Publish)
 	defer close(st.done)
 	err := st.peer.Ingest(ctx, func(ctx context.Context, e event.Envelope) error {
 		st.raised.Add(1)
-		for _, t := range s.stamp(ctx, st, e) {
+		// hand gives a GitHub connector only deliveries whose asker may ask,
+		// and names that asker on the request (github.WithAsker): the
+		// author the check read, who need not be the event's sender.
+		var admit githubAdmission
+		if login := strings.TrimSpace(wire.Meta(e)[wire.MetaGitHubAsker]); st.client.Surface == clients.GitHub && login != "" {
+			admit = githubAdmission{kind: admittedAsker, by: login}
+			// A signed event supplies the sender's ID. It identifies the
+			// admitted author only when those logins match.
+			if strings.EqualFold(wire.Meta(e)[metaGitHubSender], login) {
+				admit.userID, _ = strconv.ParseInt(wire.Meta(e)[wire.MetaGitHubSenderID], 10, 64)
+			}
+		}
+		for _, t := range s.stamp(ctx, st, e, admit) {
 			if err := publish(ctx, t); err != nil {
 				return err
 			}
@@ -234,7 +249,11 @@ func (s *surface) pump(ctx context.Context, st *seat, publish connector.Publish)
 // The run acts for the person the client's team maps the surface's user to,
 // so it is held to what that person may do where it is filed (mayRaise),
 // and goes no further when they may not.
-func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope) []event.Envelope {
+//
+// On GitHub, admit is why the client took the run (githubAdmission). It is
+// written over whatever the tag said, and a run that acts for nobody may
+// reach a model only while that reason still holds (githubClientOwns).
+func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope, admit githubAdmission) []event.Envelope {
 	c := st.client
 	if wire.Origin(tag) != s.name {
 		s.p.log.Warn("platform: dropped an event from another surface", "surface", s.name, "client", c.ID, "event", tag.ID, "origin", wire.Origin(tag))
@@ -396,6 +415,7 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope) []eve
 		actor := wire.ActorOf(t)
 		actor.User = person
 		wire.SetActor(&t, actor)
+		admit.stampOn(&t, c.Surface)
 		out = append(out, t)
 	}
 	return out
@@ -757,6 +777,8 @@ func (s *surface) dismissApprovalsBefore(st *seat, repo string, number int, head
 func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []byte) {
 	// refused is why someone who may not ask an agent wrote this delivery.
 	refused := ""
+	// asker is who a GitHub delivery the connector reads was admitted for.
+	asker := ""
 	// started counts the runs event rules and automatic review start here,
 	// beside what the connector raises, for the delivery's log line.
 	var started int64
@@ -785,13 +807,16 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 			// review or a pull request from anyone else starts nothing at
 			// all; an issue from them still meets the client's own rules,
 			// which are written to read issues, but asks no agent.
-			if _, allowed, why := s.p.githubAsker(current, kind, body); !allowed {
+			login, allowed, why := s.p.githubAsker(current, kind, body)
+			if !allowed {
 				if kind != "issues" {
 					s.logIgnored(r, body, &current, http.StatusOK, why)
 					w.WriteHeader(http.StatusOK)
 					return
 				}
 				refused = why
+			} else {
+				asker = login
 			}
 			// Automatic review follows the repository's settings, else the
 			// client's switch; a repository whose settings cannot be read is
@@ -811,7 +836,7 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 						At:      time.Now().UTC(),
 						Context: map[string]string{wire.MetaGitHubEvent: kind, wire.MetaGitHubOwner: strings.SplitN(rule.Repository, "/", 2)[0], wire.MetaGitHubRepo: strings.SplitN(rule.Repository, "/", 2)[1], wire.MetaAnswerShape: rule.AnswerShape()},
 					})
-					for _, raised := range s.stamp(r.Context(), st, tag) {
+					for _, raised := range s.stamp(r.Context(), st, tag, githubAdmission{kind: admittedAutomation, by: rule.Name, repo: rule.Repository}) {
 						if _, err := s.p.Invoke(r.Context(), raised); err != nil {
 							http.Error(w, "automation admission failed", http.StatusServiceUnavailable)
 							return
@@ -848,7 +873,7 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 						s.p.log.Info("automatic review paused", "client", current.ID, "repository", req.Repository, "pull", req.Number, "pushes", AutoReviewPushes)
 					}
 					if review {
-						for _, raised := range s.stamp(r.Context(), st, autoReviewTag(inRepoClient, kind, req, from)) {
+						for _, raised := range s.stamp(r.Context(), st, autoReviewTag(inRepoClient, kind, req, from), githubAdmission{kind: admittedAutoReview, repo: req.Repository}) {
 							if _, err := s.p.Invoke(r.Context(), raised); err != nil {
 								http.Error(w, "automatic review admission failed", http.StatusServiceUnavailable)
 								return
@@ -865,7 +890,7 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	r = r.Clone(r.Context())
+	r = r.Clone(github.WithAsker(r.Context(), asker))
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
 	before := st.raised.Load()

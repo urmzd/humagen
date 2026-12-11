@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/toolprovider"
@@ -53,16 +53,16 @@ func (m *steered) searched() []string {
 	return slices.Clone(m.queries)
 }
 
-func (m *steered) agent(name string) saigetypes.Provider { return &steeredAgent{m: m, name: name} }
+func (m *steered) agent(name string) sdktypes.Provider { return &steeredAgent{m: m, name: name} }
 
 type steeredAgent struct {
 	m    *steered
 	name string
 }
 
-func (a *steeredAgent) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (a *steeredAgent) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	results := toolResults(req.Messages.All())
-	search := func(tool, q string) []saigetypes.Delta {
+	search := func(tool, q string) []sdktypes.Delta {
 		a.m.mu.Lock()
 		a.m.queries = append(a.m.queries, q)
 		a.m.mu.Unlock()
@@ -99,7 +99,7 @@ func (a *steeredAgent) Stream(ctx context.Context, req saigetypes.Request) (<-ch
 	case a.name == "aide":
 		reply = agenttest.TextResponse(results[0])
 	}
-	return (&agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{reply}}).Stream(ctx, req)
+	return (&agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{reply}}).Stream(ctx, req)
 }
 
 // steeredWorld is a platform whose issues and tracker take each person's own
@@ -122,7 +122,7 @@ func steeredWorld(t *testing.T, cfg platform.Config) (*platform.Platform, *mcpfa
 	}}.MCP()
 	cfg.CredentialRefs = map[string][]string{tenant: {"env:HUMAGEN_PERSON_{subject}_"}}
 	cfg.Log = slog.New(slog.DiscardHandler)
-	cfg.AgentOptions = []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (saigetypes.Provider, error) {
+	cfg.AgentOptions = []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (sdktypes.Provider, error) {
 		return model.agent(spec.Name), nil
 	})}
 	p := startWith(t, cfg)

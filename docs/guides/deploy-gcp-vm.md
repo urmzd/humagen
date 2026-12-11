@@ -228,7 +228,7 @@ First boot waits for the configured images to become available. Its log is `/var
 ## Know before you deploy { #limits }
 
 - This layout uses a single VM. For replicas or separate workers, see [Kubernetes with Helm](deploy.md#kubernetes-with-helm).
-- Sessions are in memory. A restart signs everyone out.
+- Sessions are kept in the state store. With in-memory state, a restart signs everyone out.
 - The Compose example uses `sandbox.kind: unisolated`. File tools and stdio MCP servers run in the Humagen container, and the shell tool is refused. See [Choosing a sandbox](deploy.md#upgrading-choose-a-sandbox).
 - Tailnet sign-in applies to the web console. See the [Slack guide](slack.md) for its own authentication and setup.
 

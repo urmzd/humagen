@@ -14,7 +14,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -91,7 +91,7 @@ type SystemTool struct {
 	Call func(ctx context.Context, c SystemCall, args json.RawMessage) (SystemResult, error)
 	// Run builds the tool for one turn of a run: what a tool offered to
 	// runs is, bound to the run's request.
-	Run func(t *ToolTurn) (saigetypes.Tool, error)
+	Run func(t *ToolTurn) (sdktypes.Tool, error)
 	// Offered reports whether a turn is offered the tool at all, for a tool
 	// that works only for some people or in some places. A refusal is a
 	// notOffered: the tool is left out of the turn and the model is told
@@ -177,7 +177,7 @@ type ToolApproval struct {
 type ApprovalCall struct {
 	Request runtime.Request
 	Tool    string
-	Call    saigetypes.ToolCallPart
+	Call    sdktypes.ToolCallPart
 }
 
 // ToolTurn is one turn of a run, as the constructor of a run tool sees it.

@@ -17,7 +17,7 @@
 // # What is metered
 //
 // Runs started in the period and runs in flight are counted exactly. Spend is
-// what the runtime priced in US dollars, in micro-USD, from saige's catalog.
+// what the runtime priced in US dollars, in micro-USD, from the Humagen SDK's catalog.
 // A model call with no price, or priced in another currency, cannot be held
 // against a dollar limit: it is counted in Usage.UnpricedCalls or
 // Usage.OtherCosts and never as zero spend silently, and its tokens count
@@ -298,7 +298,7 @@ type Usage struct {
 	// ModelCalls is every model call made in the period.
 	ModelCalls int `json:"model_calls"`
 	// UnpricedCalls is the calls in the period that had no price: a model
-	// saige's catalog does not price. Their spend is unknown, not zero.
+	// the Humagen SDK's catalog does not price. Their spend is unknown, not zero.
 	UnpricedCalls int `json:"unpriced_calls"`
 	// OtherCosts is what was priced in a currency other than US dollars, one
 	// entry per currency. It is never converted and never compared with a

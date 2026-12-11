@@ -1,6 +1,6 @@
 /**
  * What runs used, in words. The figures are the runtime's, through the
- * platform: tokens, cost from saige's price catalog in integer micro-units of
+ * platform: tokens, cost from the Humagen SDK's price catalog in integer micro-units of
  * a currency, and how full the context was. Nothing here estimates: a call
  * with no price is said to have none, and money in another currency is
  * written in that currency, never converted. No React.

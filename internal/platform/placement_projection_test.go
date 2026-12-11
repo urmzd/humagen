@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -77,7 +77,7 @@ func TestMovedHistoryDoesNotRevealPrivatePlacementMetadata(t *testing.T) {
 		if !json.Valid([]byte(shownJSON)) || strings.Contains(shownJSON, personal.Name) || strings.Contains(shownJSON, "private-source") {
 			t.Fatalf("private provenance in decoded event: %s", shownJSON)
 		}
-		delta, err := saigejournal.EncodeDelta(saigetypes.PartDelta{Text: "reply from private-source in " + personal.Name})
+		delta, err := sdkjournal.EncodeDelta(sdktypes.PartDelta{Text: "reply from private-source in " + personal.Name})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/definition"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
@@ -186,7 +186,7 @@ func (g *Grants) personFor(ctx context.Context, p toolprovider.Provider) (*perso
 // caller resolves some other way. An error means the grant could not be
 // expanded right now (no such provider in this tenant, the server
 // unreachable).
-func (g *Grants) Expand(ctx context.Context, tenant, grant string) (tools []saigetypes.Tool, ok bool, err error) {
+func (g *Grants) Expand(ctx context.Context, tenant, grant string) (tools []sdktypes.Tool, ok bool, err error) {
 	parsed, ok, err := definition.ParseMCPGrant(grant)
 	if !ok || err != nil || !toolprovider.ValidName(parsed.Provider) {
 		return nil, false, nil

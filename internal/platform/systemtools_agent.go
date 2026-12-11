@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/operations"
@@ -100,7 +100,7 @@ func (p *Platform) registerOwnSystemTools() error {
 		Approval: ToolApproval{PerCall: p.agentCallApproval},
 		Exposure: ExposeMCP | ExposeRuns,
 		Call:     p.systemAgentCall,
-		Run: func(t *ToolTurn) (saigetypes.Tool, error) {
+		Run: func(t *ToolTurn) (sdktypes.Tool, error) {
 			return p.agentTool(t.Request, t.Action), nil
 		},
 	}); err != nil {
@@ -130,7 +130,7 @@ func (p *Platform) registerOwnSystemTools() error {
 		Call:       p.systemGetContext,
 	}
 	// A run reads the same definition, bound to the session it answers in.
-	getContext.Run = func(t *ToolTurn) (saigetypes.Tool, error) {
+	getContext.Run = func(t *ToolTurn) (sdktypes.Tool, error) {
 		return p.getContextTool(getContext, t.Request), nil
 	}
 	return p.RegisterSystemTool(getContext)
@@ -139,8 +139,8 @@ func (p *Platform) registerOwnSystemTools() error {
 // parametersOf is a registry tool's input schema as a run's tool takes its
 // parameters: each argument's type, description and choices. Bounds the
 // schema states (a maximum length) are checked by the tool's call.
-func parametersOf(input map[string]any) saigetypes.ParameterSchema {
-	out := saigetypes.ParameterSchema{Type: "object", Properties: map[string]saigetypes.PropertyDef{}}
+func parametersOf(input map[string]any) sdktypes.ParameterSchema {
+	out := sdktypes.ParameterSchema{Type: "object", Properties: map[string]sdktypes.PropertyDef{}}
 	switch required := input["required"].(type) {
 	case []string:
 		out.Required = slices.Clone(required)
@@ -154,7 +154,7 @@ func parametersOf(input map[string]any) saigetypes.ParameterSchema {
 	properties, _ := input["properties"].(map[string]any)
 	for name, raw := range properties {
 		property, _ := raw.(map[string]any)
-		def := saigetypes.PropertyDef{}
+		def := sdktypes.PropertyDef{}
 		def.Type, _ = property["type"].(string)
 		def.Description, _ = property["description"].(string)
 		if enum, ok := property["enum"].([]string); ok {

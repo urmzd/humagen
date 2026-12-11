@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/wire"
 
@@ -354,7 +354,7 @@ func TestMemoryDecidedElsewhereClosesItsMessage(t *testing.T) {
 // A failed run is one message whether or not a rule was watching for it, and
 // an alert and its message are settled together from either side.
 // refusing is a model that fails every call at once.
-type refusing struct{ saigetypes.Provider }
+type refusing struct{ sdktypes.Provider }
 
 // spoken reports whether an operator's inbox holds a message about a run.
 func spoken(p *platform.Platform, run string) bool {
@@ -369,7 +369,7 @@ func spoken(p *platform.Platform, run string) bool {
 	return false
 }
 
-func (refusing) Stream(context.Context, saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (refusing) Stream(context.Context, sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	return nil, errors.New("the model is unavailable")
 }
 
@@ -381,7 +381,7 @@ func TestInboxHoldsFailures(t *testing.T) {
 	// the attempts are not spaced out.
 	p := startWith(t, platform.Config{
 		Backoff: func(int) time.Duration { return time.Millisecond },
-		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) {
+		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) {
 			return refusing{}, nil
 		})},
 	})
@@ -552,7 +552,7 @@ func TestKeepingAHomedAgentsNotesNeedsItsHome(t *testing.T) {
 func TestRetryingAFailedTurnInAProjectTakesAMember(t *testing.T) {
 	p := startWith(t, platform.Config{
 		Backoff: func(int) time.Duration { return time.Millisecond },
-		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) {
+		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) {
 			return refusing{}, nil
 		})},
 	})
@@ -635,7 +635,7 @@ func inboxCount(t testing.TB, p *platform.Platform, who auth.Principal) inbox.Co
 func TestASlackAppsCredentialRetriesNoFailedTurnThroughTheInbox(t *testing.T) {
 	p := startWith(t, platform.Config{
 		Backoff: func(int) time.Duration { return time.Millisecond },
-		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) {
+		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) {
 			return refusing{}, nil
 		})},
 		ClientInterval: -1,

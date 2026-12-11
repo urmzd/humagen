@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/session"
 	presentation "github.com/urmzd/humagen/internal/presentation/github"
@@ -144,34 +144,34 @@ func TestReviewProvenanceNeedsAReviewedCommit(t *testing.T) {
 
 func TestReviewProvenanceReadsExecutedTypedEvidence(t *testing.T) {
 	p, run, who, at := reviewFixture(t)
-	encode := func(d saigetypes.Delta) event.MessageDelta {
+	encode := func(d sdktypes.Delta) event.MessageDelta {
 		t.Helper()
-		b, err := saigejournal.EncodeDelta(d)
+		b, err := sdkjournal.EncodeDelta(d)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return b
 	}
-	request := saigetypes.PartEnd{Index: 0, Part: saigetypes.ToolCallPart{
+	request := sdktypes.PartEnd{Index: 0, Part: sdktypes.ToolCallPart{
 		ID: "real", Name: "test", Arguments: map[string]any{"path": "requested.go"},
 	}}
-	executed := &saigetypes.ToolExecArguments{
+	executed := &sdktypes.ToolExecArguments{
 		JSON: json.RawMessage(`{"path":"approved.go"}`), FromExecution: true,
 	}
-	claim := saigetypes.ToolExecEndDelta{ToolCallID: "real", Name: "test", Result: "validation failed", Arguments: executed}
+	claim := sdktypes.ToolExecEndDelta{ToolCallID: "real", Name: "test", Result: "validation failed", Arguments: executed}
 	reviewAppend(t, p, run, 1, at, encode(request))
 	reviewAppend(t, p, run, 2, at, encode(claim))
 	unproven := claim
-	unproven.ToolCallID, unproven.Arguments = "unproven", &saigetypes.ToolExecArguments{JSON: executed.JSON}
+	unproven.ToolCallID, unproven.Arguments = "unproven", &sdktypes.ToolExecArguments{JSON: executed.JSON}
 	reviewAppend(t, p, run, 3, at, encode(unproven))
-	reviewAppend(t, p, run, 4, at, encode(saigetypes.ToolExecDelta{ToolCallID: "nested", Inner: saigetypes.ToolExecEndDelta{
+	reviewAppend(t, p, run, 4, at, encode(sdktypes.ToolExecDelta{ToolCallID: "nested", Inner: sdktypes.ToolExecEndDelta{
 		ToolCallID: "nested-step", Name: "test", Result: "approved.go", Arguments: executed,
 	}}))
 	failed := claim
 	failed.ToolCallID, failed.Error = "interrupted", "tool cancelled"
 	reviewAppend(t, p, run, 5, at, encode(failed))
 	omitted := claim
-	omitted.ToolCallID, omitted.Arguments = "size-only", &saigetypes.ToolExecArguments{Bytes: 8000, FromExecution: true}
+	omitted.ToolCallID, omitted.Arguments = "size-only", &sdktypes.ToolExecArguments{Bytes: 8000, FromExecution: true}
 	reviewAppend(t, p, run, 6, at, encode(omitted))
 	noID := claim
 	noID.ToolCallID = ""
@@ -186,8 +186,8 @@ func TestReviewProvenanceReadsExecutedTypedEvidence(t *testing.T) {
 		presentation.ReviewEvidence{Step: malformed.ID, Source: "approved.go"},
 		presentation.ReviewEvidence{Step: "later", Source: "approved.go"},
 	)
-	final, err := saigejournal.EncodeMessage(saigetypes.InternalMsg(saigetypes.StatusPart{
-		Phase: saigetypes.RunCompleted, Attempt: 1,
+	final, err := sdkjournal.EncodeMessage(sdktypes.InternalMsg(sdktypes.StatusPart{
+		Phase: sdktypes.RunCompleted, Attempt: 1,
 	}), nil)
 	if err != nil {
 		t.Fatal(err)

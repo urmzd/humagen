@@ -324,6 +324,11 @@ func (a *AutoReview) Reviews(repo string) bool {
 type GitHubOptions struct {
 	// FixPullRequests permits separately approved draft fix PRs; existing /fix is unchanged.
 	FixPullRequests bool `json:"fix_pull_requests,omitempty"`
+	// PushPullRequests lets a pull request's session push a tested fix to
+	// that pull request's own branch, for the person whose comment started
+	// the turn when they may write to the repository. The
+	// github_push_pr_branch action must be allowed too. Off by default.
+	PushPullRequests bool `json:"push_pull_requests,omitempty"`
 	// ActionRepositories explicitly grant writes from another surface to exact repositories.
 	ActionRepositories []string           `json:"action_repositories,omitempty"`
 	Automations        []GitHubAutomation `json:"automations,omitempty"`
@@ -537,7 +542,7 @@ func (c Client) Validate() error {
 		return bad("the app id is not an identifier")
 	}
 	if c.Home != nil {
-		if err := c.Home.validate(); err != nil {
+		if err := c.Home.Validate(); err != nil {
 			return err
 		}
 	}

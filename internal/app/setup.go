@@ -65,6 +65,8 @@ var modelPresets = []struct {
 // System and a Platform document, keeping what is already there as each
 // question's default. It never asks for a key, only where one is kept.
 func runSetup(r *bufio.Reader, out io.Writer, path string) error {
+	_, statErr := os.Stat(path)
+	fresh := os.IsNotExist(statErr)
 	cfg, err := openSpec(path)
 	if err != nil {
 		return err
@@ -72,7 +74,7 @@ func runSetup(r *bufio.Reader, out io.Writer, path string) error {
 	sys, plat := &cfg.System, &cfg.Platforms[0]
 	q := asker{r: r, out: out}
 	fmt.Fprintln(out, "Setting up Humagen. Press Enter to take the default in brackets. Nothing here asks for a key; you name where each one is kept.")
-	setupChecks(out, os.Getenv, setupDocker)
+	setupChecks(out, setupEnv, setupDocker)
 
 	if sys.Spec.Stores.Kind != "postgres" {
 		fmt.Fprintln(out, "Memory storage loses runs and settings when the server stops. Configure Postgres to keep them across restarts.")
@@ -108,6 +110,19 @@ func runSetup(r *bufio.Reader, out io.Writer, path string) error {
 	}
 	if len(have) > 0 {
 		fmt.Fprintf(out, "Model providers already declared: %d\n", len(have))
+	}
+	// The first setup of this machine alone (no file yet, dev sign-in) makes
+	// a provider of each model key the environment holds, without a
+	// question, as its preset would. A file written before is kept as it
+	// is, so a provider taken out of it stays out, and a server others sign
+	// in to is asked about, since its keys go where it is deployed.
+	if fresh && kind == "dev" {
+		for _, variable := range modelKeysSet(setupEnv) {
+			m := envModel(variable)
+			plat.Spec.Models = append(plat.Spec.Models, m)
+			have[m.Name] = true
+			fmt.Fprintf(out, "Added model provider %s, its key read from $%s when used.\n", m.Name, variable)
+		}
 	}
 	for q.yes("Add a model provider?", len(plat.Spec.Models) == 0) {
 		for i, p := range modelPresets {
@@ -222,6 +237,10 @@ func runSetup(r *bufio.Reader, out io.Writer, path string) error {
 // A test may replace it.
 var setupDocker = dockerDaemon("", "")
 
+// setupEnv reads the environment setup looks for model keys in. A test may
+// replace it.
+var setupEnv = os.Getenv
+
 // setupChecks say, before the first question, what humagenctl start finds on
 // this machine: whether Docker answers, since agents' tools run in its
 // sandbox, and which model key the environment holds (platform.ModelKeyEnv).
@@ -235,7 +254,7 @@ func setupChecks(out io.Writer, getenv func(string) string, docker func(context.
 		fmt.Fprintln(out, "  Docker: answers. Agents' tools run in its sandbox.")
 	}
 	if found := modelKeysSet(getenv); len(found) > 0 {
-		fmt.Fprintf(out, "  Model key: $%s is set. Pick its provider below, and Humagen reads the key from it when used.\n", found[0])
+		fmt.Fprintf(out, "  Model keys set: $%s.\n", strings.Join(found, ", $"))
 	} else {
 		fmt.Fprintf(out, "  Model key: none of $%s is set. Export one before humagenctl start, or say below where yours is kept.\n", strings.Join(platform.ModelKeyEnv, ", $"))
 	}

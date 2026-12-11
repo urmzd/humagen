@@ -3052,6 +3052,72 @@ export const defaultCopy = {
     refresh: "Refresh",
     provenance: "Promoted From",
     readOnly: "You may read this scope. Its owners manage revisions.",
+    /** A skill's uses in the last 13 weeks, by every revision, in one line (RFC 0020). */
+    used: (u: {
+      runs: number;
+      projects: number;
+      people: number;
+      more_projects?: boolean;
+      more_people?: boolean;
+    }) => {
+      if (u.runs === 0) return "Not used in 90 days";
+      const times = u.runs === 1 ? "once" : `${u.runs} times`;
+      const projects = u.more_projects
+        ? `${u.projects} or more projects`
+        : `${u.projects} ${u.projects === 1 ? "project" : "projects"}`;
+      const people = u.more_people
+        ? `${u.people} or more people`
+        : `${u.people} ${u.people === 1 ? "person" : "people"}`;
+      return `Used ${times} in ${projects} by ${people}`;
+    },
+    /** Propose to Workspace: an owner of a project offers one of its published skills (RFC 0020). */
+    propose: "Propose to Workspace",
+    proposeChecking: "Checking the skill",
+    proposeFailed: "The skill could not be checked. Try again.",
+    evidence: "Evidence",
+    tested: "A test of this version passed",
+    untested: "No test of this version passed",
+    ratings: (up: number, down: number) =>
+      up + down === 0 ? "No ratings yet" : `${up} rated up, ${down} rated down`,
+    inProjects: (titles: string) => `In ${titles}`,
+    sessions: "Sessions",
+    hiddenSessions: (n: number) =>
+      n === 1 ? "1 session you cannot read" : `${n} sessions you cannot read`,
+    openSession: (n: number) => `Session ${n}`,
+    findings: "Check",
+    checkClean: "Nothing to remove: no personal data and no word that names the project.",
+    personalFinding: (label: string) => `Personal data or a secret (${label})`,
+    personalBlocks: "Remove it, publish the skill again, then propose it.",
+    /** What a project term names, by its label. */
+    termLabels: {
+      project: "the project's name",
+      customer: "the project's customer",
+      channel: "a channel of the project",
+      member: "a member of the project",
+      repository: "a repository of the project",
+    } as Record<string, string>,
+    termFinding: (word: string, label: string, labels: Record<string, string>) =>
+      `${word} is ${labels[label] ?? label}`,
+    termWaits: "A reviewer must allow this word before approving, or you can remove it.",
+    where: (file: string, line: number) => `${file}, line ${line}`,
+    send: "Send",
+    sent: "Sent to the workspace's reviewers.",
+    waiting: "This skill is proposed already. It waits for review.",
+    /** Review Proposal: a reviewer approves or declines it. */
+    proposals: "Proposals",
+    proposalTitle: (project: string, skill: string) => `${project} proposes ${skill}`,
+    proposedBy: (name: string, when: string) => `Proposed by ${name}, ${when}`,
+    proposalFailed: "The proposal could not be loaded.",
+    proposalStates: { open: "Open", approved: "Approved", declined: "Declined" } as Record<
+      string,
+      string
+    >,
+    allow: (word: string) => `Allow ${word}`,
+    approve: "Approve",
+    approved: "Approved. Test the workspace draft, then publish it.",
+    decline: "Decline",
+    declineReason: "Reason",
+    declined: "Declined. The proposer was told why.",
   },
   personalAgents: {
     title: "My Agents",
@@ -3651,6 +3717,7 @@ export const defaultCopy = {
       "agent.unused": "Review Agent",
       "agent.no_manager": "Assign Manager",
       "project.weekly_update": "Add Weekly Update",
+      "skill.proposed": "Review Proposal",
     } as Record<string, string>,
     /** The button of a kind this console does not know yet. */
     open: "Open",
@@ -3664,6 +3731,7 @@ export const defaultCopy = {
       "agent.unused": "Unused agents",
       "agent.no_manager": "Agents with no manager",
       "project.weekly_update": "Weekly update ideas",
+      "skill.proposed": "Skill proposals",
     } as Record<string, string>,
     /** Said once, beside Undo, by the dismissal that muted a kind. */
     muted: (kinds: string) =>
@@ -3981,8 +4049,6 @@ export const defaultCopy = {
      */
     soon: "You’re signed in. A workspace admin needs to grant you access.",
     signOut: "Sign Out",
-    /** The line under the name when there is no session, with Sign In at the foot. */
-    signedOut: "You’re not signed in.",
     signIn: "Sign In",
     /** In place of the console when the server cannot be reached, with a way to try again. */
     unreachable: "The platform is not reachable. Check your connection, then try again.",
@@ -3995,6 +4061,7 @@ export const defaultCopy = {
       unverified: "This sign-in could not be verified. Sign in again.",
       tailnet: "Open this page from your own device on the tailnet.",
       iap: "Open this page at its own address, where Google signs you in.",
+      unavailable: "Sign-in is unavailable right now. Try again in a moment.",
       unknown: "This sign-in did not finish. Sign in again.",
     },
   },

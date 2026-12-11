@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/wire"
 
@@ -33,7 +33,7 @@ var (
 	stranger = auth.Principal{Subject: "olu", Tenant: "globex", Kind: auth.User, Roles: []auth.Role{auth.Admin}}
 )
 
-func asking(question string, options ...string) []saigetypes.Delta {
+func asking(question string, options ...string) []sdktypes.Delta {
 	args := map[string]any{"question": question}
 	if len(options) > 0 {
 		list := make([]any, len(options))
@@ -45,11 +45,11 @@ func asking(question string, options ...string) []saigetypes.Delta {
 	return agenttest.ToolCallResponse("call-ask", "ask_person", args)
 }
 
-func asked(args map[string]any) []saigetypes.Delta {
+func asked(args map[string]any) []sdktypes.Delta {
 	return agenttest.ToolCallResponse("call-ask", "ask_person", args)
 }
 
-func writing(path, content string) []saigetypes.Delta {
+func writing(path, content string) []sdktypes.Delta {
 	return agenttest.ToolCallResponse("call-write", platform.ToolFileWrite, map[string]any{"path": path, "content": content})
 }
 
@@ -105,7 +105,7 @@ func ask(t *testing.T, p *platform.Platform, id, agent string) runs.Run {
 // whom the agent asked of, but never the person who asked for an approval.
 func TestEachQuestionKindReachesOnlyThoseWhoMayAnswer(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"deployer": {writing("plan.md", "ship"), say("Written.")},
 			"picker":   {asking("Which colour?", "red", "blue"), say("Done.")},
 			"asker":    {asked(map[string]any{"question": "What is the ticket?", "asked_of": "oncall"}), say("Done.")},
@@ -166,7 +166,7 @@ func TestEachQuestionKindReachesOnlyThoseWhoMayAnswer(t *testing.T) {
 // with who answered and what, and the inbox's record says so.
 func TestAnsweringResumesTheRunAndSettlesTheMessage(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"deployer": {writing("plan.md", "ship it"), say("Written.")},
 			"picker":   {asking("Which colour?", "red", "blue"), say("Blue it is.")},
 			"asker":    {asking("What is the ticket?"), say("Filed.")},
@@ -231,7 +231,7 @@ func TestAnsweringResumesTheRunAndSettlesTheMessage(t *testing.T) {
 // any path, and nothing changes when they try. Someone else can.
 func TestARequesterCannotApproveTheirOwnCall(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
+		says:  map[string][][]sdktypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
 		tools: map[string][]string{"deployer": {platform.ToolFileWrite}},
 		shape: map[string]func(*wire.AgentSpec){"deployer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolFileWrite} }},
 	}, platform.Config{})
@@ -262,7 +262,7 @@ func TestARequesterCannotApproveTheirOwnCall(t *testing.T) {
 // neither the run nor the message changes.
 func TestADisallowedPersonIsRefusedAndNothingChanges(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
+		says:  map[string][][]sdktypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
 		tools: map[string][]string{"picker": {"ask_person"}},
 		shape: map[string]func(*wire.AgentSpec){"picker": func(s *wire.AgentSpec) { s.Answerers = []string{"grace", "vic"} }},
 	}, platform.Config{})
@@ -299,7 +299,7 @@ func TestADisallowedPersonIsRefusedAndNothingChanges(t *testing.T) {
 // Two people answering at once: one answer is recorded, and both are shown it.
 func TestASecondAnswerShowsTheFirstOutcome(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
+		says:  map[string][][]sdktypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
 		tools: map[string][]string{"picker": {"ask_person"}},
 	}, platform.Config{})
 	ctx := t.Context()
@@ -342,7 +342,7 @@ func TestASecondAnswerShowsTheFirstOutcome(t *testing.T) {
 // and the message says nobody answered in time.
 func TestAnExpiredQuestionSettlesAsNobodyAnsweredAndTheRunContinues(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"picker":   {asked(map[string]any{"question": "Which colour?", "options": []any{"red", "blue"}, "default": "blue"}), say("Went with blue.")},
 			"deployer": {writing("plan.md", "ship"), say("Not written.")},
 		},
@@ -376,7 +376,7 @@ func TestAnExpiredQuestionSettlesAsNobodyAnsweredAndTheRunContinues(t *testing.T
 // the question then takes no answer.
 func TestStoppingAParkedRunSettlesItsQuestion(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
+		says:  map[string][][]sdktypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
 		tools: map[string][]string{"picker": {"ask_person"}},
 	}, platform.Config{})
 	ctx := t.Context()
@@ -401,7 +401,7 @@ func TestStoppingAParkedRunSettlesItsQuestion(t *testing.T) {
 // answering it lets both finish. The called run's usage is rolled up once.
 func TestADelegatedChildsQuestionReachesTheRightInbox(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {tagging("helper", "Pick a colour"), say("The helper picked.")},
 			"helper": {asking("Which colour?", "red", "blue"), say("Red.")},
 		},
@@ -452,7 +452,7 @@ func TestADelegatedChildsQuestionReachesTheRightInbox(t *testing.T) {
 // A run that parks and resumes counts each model call once.
 func TestUsageIsCountedOnceAcrossAPark(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
+		says:  map[string][][]sdktypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
 		tools: map[string][]string{"picker": {"ask_person"}},
 	}, platform.Config{})
 	run := ask(t, p, "api-1", "picker")
@@ -477,7 +477,7 @@ func TestUsageIsCountedOnceAcrossAPark(t *testing.T) {
 // Another workspace's question does not exist: not to read, not to answer.
 func TestQuestionsStayInTheirWorkspace(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
+		says:  map[string][][]sdktypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
 		tools: map[string][]string{"picker": {"ask_person"}},
 	}, platform.Config{})
 	ctx := t.Context()
@@ -504,7 +504,7 @@ func TestASurfaceAnswersOnlyForAMappedPerson(t *testing.T) {
 	f := &fakes{}
 	cfg := f.config()
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
+		says:  map[string][][]sdktypes.Delta{"picker": {asking("Which colour?", "red", "blue"), say("Done.")}},
 		tools: map[string][]string{"picker": {"ask_person"}},
 		shape: map[string]func(*wire.AgentSpec){"picker": func(s *wire.AgentSpec) { s.Answerers = []string{"role:operator"} }},
 	}, cfg)
@@ -562,8 +562,8 @@ grant operator to subject "olu"
 // An agent whose spec lists publish_artifact under approvals publishes nothing
 // until a person approves, and nothing at all when they deny it.
 func TestPublishingWaitsForApproval(t *testing.T) {
-	script := func(id string) [][]saigetypes.Delta {
-		return [][]saigetypes.Delta{
+	script := func(id string) [][]sdktypes.Delta {
+		return [][]sdktypes.Delta{
 			agenttest.ToolCallResponse(id+"-w", platform.ToolFileWrite, map[string]any{"path": "plan.md", "content": "# Plan"}),
 			agenttest.ToolCallResponse(id+"-p", platform.ToolPublish, map[string]any{"path": "plan.md"}),
 			say("Done."),
@@ -571,7 +571,7 @@ func TestPublishingWaitsForApproval(t *testing.T) {
 	}
 	approvals := func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolPublish} }
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"writer": script("a"), "other": script("b")},
+		says:  map[string][][]sdktypes.Delta{"writer": script("a"), "other": script("b")},
 		tools: map[string][]string{"writer": {platform.ToolFileWrite, platform.ToolPublish}, "other": {platform.ToolFileWrite, platform.ToolPublish}},
 		shape: map[string]func(*wire.AgentSpec){"writer": approvals, "other": approvals},
 	}, platform.Config{})
@@ -605,7 +605,7 @@ func TestPublishingWaitsForApproval(t *testing.T) {
 // answered names the call they were asked about.
 func TestAnApproverCanChangeWhatIsPublished(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{"writer": {
+		says: map[string][][]sdktypes.Delta{"writer": {
 			agenttest.ToolCallResponse("w", platform.ToolFileWrite, map[string]any{"path": "plan.md", "content": "# Plan"}),
 			agenttest.ToolCallResponse("p", platform.ToolPublish, map[string]any{"path": "plan.md", "title": "draft.md"}),
 			say("Done."),
@@ -643,7 +643,7 @@ func TestAnApproverCanChangeWhatIsPublished(t *testing.T) {
 func TestAMappedPersonNeedsTheirOwnRightToAnswer(t *testing.T) {
 	f := &fakes{}
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
+		says:  map[string][][]sdktypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
 		tools: map[string][]string{"deployer": {platform.ToolFileWrite}},
 		shape: map[string]func(*wire.AgentSpec){"deployer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolFileWrite} }},
 	}, f.config())
@@ -698,7 +698,7 @@ grant viewer to subject "vic"
 func TestAMappedPersonAnswersOnlyWhatTheyMayRead(t *testing.T) {
 	f := &fakes{}
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
+		says:  map[string][][]sdktypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
 		tools: map[string][]string{"deployer": {platform.ToolFileWrite}},
 		shape: map[string]func(*wire.AgentSpec){"deployer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolFileWrite} }},
 	}, f.config())
@@ -767,7 +767,7 @@ func TestAConnectorRunsRequesterIsKnownByTheirMappedName(t *testing.T) {
 	cfg := f.config()
 	cfg.Policy = operators(t, "ada")
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
+		says:  map[string][][]sdktypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
 		tools: map[string][]string{"deployer": {platform.ToolFileWrite}},
 		shape: map[string]func(*wire.AgentSpec){"deployer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolFileWrite} }},
 	}, cfg)
@@ -814,7 +814,7 @@ func TestAConnectorRunsRequesterIsKnownByTheirMappedName(t *testing.T) {
 // She is told so, not told the question does not exist.
 func TestThePersonWhoStartedTheTreeCannotApproveInIt(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {tagging("helper", "Write the plan"), say("Done.")},
 			"helper": {writing("plan.md", "ship"), say("Written.")},
 		},
@@ -854,7 +854,7 @@ func TestThePersonWhoStartedTheTreeCannotApproveInIt(t *testing.T) {
 func TestAConnectorRunsRequesterIsKnownThroughAnyClientOfTheTeam(t *testing.T) {
 	f := &fakes{}
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
+		says:  map[string][][]sdktypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
 		tools: map[string][]string{"deployer": {platform.ToolFileWrite}},
 		shape: map[string]func(*wire.AgentSpec){"deployer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolFileWrite} }},
 		gates: map[string]chan struct{}{"deployer": make(chan struct{})},
@@ -926,7 +926,7 @@ func TestAConnectorRunsRequesterIsKnownThroughAnyClientOfTheTeam(t *testing.T) {
 // name, and goes by her handle.
 func TestARefusedAnswerNamesThePersonByName(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"deployer": {writing("plan.md", "ship"), say("Written.")},
 			"picker":   {asking("Which colour?", "red", "blue"), say("Done.")},
 		},

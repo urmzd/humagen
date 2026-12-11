@@ -22,7 +22,7 @@ import (
 
 // A client's writes to its surface go through an egress guard.
 //
-// Saige's connector keeps a run's message pending until a write of it
+// The Humagen SDK's connector keeps a run's message pending until a write of it
 // succeeds, and its Flush writes every pending message again. The platform
 // calls Flush for every client once a second, so a write the surface refuses
 // for good (an installation without write permission) was sent again every

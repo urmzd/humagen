@@ -475,7 +475,7 @@ test("a refused Always save puts the agent back, keeps the Always skills it had,
   });
 });
 
-test("a refused change to the Always skills alone is read again, so the next try sends the current version", async () => {
+test("a retry preserves another editor’s new Always skill and uses the current version", async () => {
   const versions: number[] = [];
   let reads = 0;
   open({
@@ -485,11 +485,16 @@ test("a refused change to the Always skills alone is read again, so the next try
         agent: "reviewer",
         agent_revision: 4,
         version: ++reads,
-        skills: [{ id: "skill-go-style", version: 1 }],
+        skills: [
+          { id: "skill-go-style", version: 1 },
+          ...(reads > 1 ? [{ id: "skill-deploy-check", version: 2 }] : []),
+        ],
       }),
       "PUT /api/agents/reviewer/skills": (body) => {
         const b = body as { version: number; skills: unknown[] };
         versions.push(b.version);
+        if (versions.length === 2)
+          assert.deepEqual(b.skills, [{ id: "skill-deploy-check", version: 2 }]);
         return versions.length === 1
           ? new Response(JSON.stringify({ error: "Version changed" }), { status: 409 })
           : { agent: "reviewer", agent_revision: 4, version: b.version + 1, skills: b.skills };

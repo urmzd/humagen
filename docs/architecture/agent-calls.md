@@ -139,7 +139,7 @@ Fields from another variant, unknown fields and unknown types are errors.
 `text` defaults to 16,000 characters and permits at most 64,000. `summary`
 defaults to 200 whitespace-separated words and permits at most 2,000. JSON
 results must consist of one JSON value, with no surrounding prose or fences.
-Schemas use saige's compiled JSON Schema validator; unsupported keywords fail
+Schemas use the Humagen SDK's compiled JSON Schema validator; unsupported keywords fail
 before execution instead of being ignored.
 
 orchestration's current provider boundary has a system channel, without a separate
@@ -223,7 +223,7 @@ return contract, and also accepts the structured contract under `input`.
 
 ## Runtime dependency
 
-orchestration is `saige/orchestration`, pinned with the rest of saige in `go.mod`
+orchestration is `humagen-sdk/orchestration`, pinned with the rest of the Humagen SDK in `go.mod`
 (`github.com/urmzd/humagen-sdk`). It carries:
 - the call extension;
 - model fallbacks with `fallback_on`, and per-call approvals through

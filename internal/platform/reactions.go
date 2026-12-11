@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/pkg/auth"
@@ -102,8 +102,8 @@ func (p *Platform) MessageReactions(who auth.Principal, id string, ids []string)
 	return out, nil
 }
 
-func (p *Platform) reactToMessageTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+func (p *Platform) reactToMessageTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name: ToolReactToMessage, Description: "Add or remove your emoji reaction on a message or completed answer in this conversation. A flag is a visible signal only and does not change the status or interrupt work.",
 		Parameters: schema([]string{"turn", "emoji", "action"}, map[string]string{"turn": "Turn ID from list_message_reactions", "emoji": "One of 👍 👀 🎉 ❤️ ✅ 🚩", "action": "add or remove"}),
 	}, Fn: func(_ context.Context, in map[string]any) (string, error) {
@@ -122,8 +122,8 @@ func (p *Platform) reactToMessageTool(req runtime.Request) saigetypes.Tool {
 	}}
 }
 
-func (p *Platform) listMessageReactionsTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+func (p *Platform) listMessageReactionsTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name: ToolListMessageReacts, Description: "List recent message and completed answer IDs with their reactions in this conversation.",
 		Parameters: schema(nil, nil),
 	}, Fn: func(_ context.Context, _ map[string]any) (string, error) {

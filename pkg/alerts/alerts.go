@@ -32,9 +32,10 @@ import (
 
 // Errors.
 var (
-	ErrInvalid  = errors.New("alerts: invalid")
-	ErrExists   = errors.New("alerts: rule already exists")
-	ErrNotFound = errors.New("alerts: not found")
+	ErrInvalid     = errors.New("alerts: invalid")
+	ErrExists      = errors.New("alerts: rule already exists")
+	ErrNotFound    = errors.New("alerts: not found")
+	ErrRuleChanged = errors.New("alert rule changed; reload it before saving")
 )
 
 // Bounds. maxAlerts is what a tenant keeps. Only resolved history is evicted;
@@ -504,12 +505,22 @@ func (e *Engine) AddRule(tenantName string, r Rule) error {
 // Who created it and when are kept from the rule it replaces, and so is its
 // cooldown. Alerts it already raised stay.
 func (e *Engine) ReplaceRule(tenantName string, r Rule) (Rule, error) {
+	return e.ReplaceRuleAt(tenantName, r, nil)
+}
+
+// ReplaceRuleAt checks the rule whose saved recipients the edit reuses,
+// in the same conditional update as the replacement itself.
+func (e *Engine) ReplaceRuleAt(tenantName string, r Rule, expected *Rule) (Rule, error) {
 	r = r.normalized()
 	var out Rule
 	_, err := e.kept.Update(tenantName, rulesKey, func(t stored, _ bool) (stored, error) {
 		i := slices.IndexFunc(t.Rules, func(have Rule) bool { return have.Name == r.Name })
 		if i < 0 {
 			return t, fmt.Errorf("%w: rule %q", ErrNotFound, r.Name)
+		}
+		current := t.Rules[i]
+		if expected != nil && (!current.CreatedAt.Equal(expected.CreatedAt) || !current.UpdatedAt.Equal(expected.UpdatedAt) || !slices.Equal(current.Notify, expected.Notify)) {
+			return t, ErrRuleChanged
 		}
 		if err := r.validate(); err != nil {
 			return t, err

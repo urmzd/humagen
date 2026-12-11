@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -52,12 +52,12 @@ func (m *program) ReadsHostFiles() bool { return m.host }
 
 var toldPath = regexp.MustCompile(`(?m)^(/\S+/references/style\.md) \(\d+ bytes\)$`)
 
-func (m *program) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *program) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	ask := ""
 	for _, msg := range req.Messages.All() {
-		if u, ok := msg.(saigetypes.UserMessage); ok {
+		if u, ok := msg.(sdktypes.UserMessage); ok {
 			for _, part := range u.Parts {
-				if text, ok := part.(saigetypes.TextPart); ok {
+				if text, ok := part.(sdktypes.TextPart); ok {
 					ask = text.Text
 				}
 			}
@@ -94,11 +94,11 @@ func (m *program) Stream(ctx context.Context, req saigetypes.Request) (<-chan sa
 		return nil, errors.New("the program failed")
 	}
 	deltas := say(answer)
-	out := make(chan saigetypes.Delta, len(deltas)+1)
+	out := make(chan sdktypes.Delta, len(deltas)+1)
 	for _, d := range deltas {
 		out <- d
 	}
-	out <- saigetypes.DoneDelta{}
+	out <- sdktypes.DoneDelta{}
 	close(out)
 	return out, nil
 }
@@ -144,7 +144,7 @@ func published(t *testing.T, models map[string]*program) (*platform.Platform, au
 	t.Setenv("TMPDIR", t.TempDir())
 	providers := map[string]native.ProviderFunc{}
 	for name, model := range models {
-		providers[name] = func(native.Spec) (saigetypes.Provider, error) { return model, nil }
+		providers[name] = func(native.Spec) (sdktypes.Provider, error) { return model, nil }
 	}
 	p := startWith(t, platform.Config{Ext: platform.Extensions{Providers: providers}})
 	for name := range models {

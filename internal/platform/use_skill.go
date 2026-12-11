@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
@@ -266,7 +266,7 @@ func (p *Platform) withUseSkill(req runtime.Request) runtime.Request {
 }
 
 // useSkillTool is the use_skill tool for one run.
-func (p *Platform) useSkillTool(parent runtime.Request, report func(event.Action) error) saigetypes.Tool {
+func (p *Platform) useSkillTool(parent runtime.Request, report func(event.Action) error) sdktypes.Tool {
 	skills := p.loadableSkills(parent)
 	description := "Load one skill available to this run and run it as a subagent on a task. Give the skill's name and the task: what to check, and the repository, pull request and commit when there is one. " +
 		"The subagent reads the same place you read, follows the skill, and answers with findings, each with found_by set; keep found_by as it is when you use them. Load several at once to run them in parallel."
@@ -287,15 +287,15 @@ func (p *Platform) useSkillTool(parent runtime.Request, report func(event.Action
 	if len(names) == 0 {
 		description += " No skill is loadable for you here right now, so any call will be refused."
 	}
-	name := saigetypes.PropertyDef{Type: "string", Description: "No skill is loadable for you right now"}
+	name := sdktypes.PropertyDef{Type: "string", Description: "No skill is loadable for you right now"}
 	if len(names) > 0 {
-		name = saigetypes.PropertyDef{Type: "string", Enum: names, Description: "The skill's name"}
+		name = sdktypes.PropertyDef{Type: "string", Enum: names, Description: "The skill's name"}
 	}
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolUseSkill, Description: description, Parameters: saigetypes.ParameterSchema{
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolUseSkill, Description: description, Parameters: sdktypes.ParameterSchema{
 			Type:     "object",
 			Required: []string{"name", "task"},
-			Properties: map[string]saigetypes.PropertyDef{
+			Properties: map[string]sdktypes.PropertyDef{
 				"name": name,
 				"task": {Type: "string", Description: fmt.Sprintf("What the skill is to check, and where. At most %d bytes. Nothing else of your conversation reaches it.", MaxUseSkillTask)},
 			},
@@ -312,7 +312,7 @@ func (p *Platform) useSkillTool(parent runtime.Request, report func(event.Action
 			case len(task) > MaxUseSkillTask:
 				return "", fmt.Errorf("%w: the task is at most %d bytes", call.ErrInvalid, MaxUseSkillTask)
 			}
-			info, _ := saigetypes.ToolCallInfoFromContext(ctx)
+			info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 			if info.ID == "" {
 				return "", fmt.Errorf("%w: loading a skill needs its tool call's id", call.ErrInvalid)
 			}
