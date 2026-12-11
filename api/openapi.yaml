@@ -3167,6 +3167,31 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/ServerError"}
+  /api/model-providers/{name}/efforts:
+    get:
+      operationId: getModelEfforts
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$"}}
+        - {name: model, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 200}}
+      tags: [agents]
+      summary: Report the reasoning efforts one model behind one provider takes
+      description: |
+        What saige's model catalog lists for the model, so an agent's editor
+        offers each model in its chain only the efforts it takes. An effort a
+        model does not take runs it at its default.
+      x-permission: agents:read
+      x-readonly: true
+      responses:
+        "200":
+          description: The model's reasoning efforts.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelEfforts"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/model-providers/{name}/check:
     post:
       operationId: checkModelProvider
@@ -15611,6 +15636,20 @@ components:
       properties:
         provider: {type: string}
         model: {type: string}
+        effort:
+          description: The reasoning effort this model is asked for when it answers, one of the efforts GET /api/model-providers/{name}/efforts lists for it. Empty runs it at its default. The agent's `effort` is its primary's; each fallback carries its own.
+          type: string
+    ModelEfforts:
+      description: The reasoning efforts one model behind one provider takes, as the model catalog lists them.
+      type: object
+      required: [provider, model, efforts]
+      properties:
+        provider: {type: string}
+        model: {type: string}
+        efforts:
+          description: Empty when the model takes no reasoning effort and always runs at its default.
+          type: array
+          items: {type: string}
     Revision:
       description: One immutable revision of an agent.
       type: object

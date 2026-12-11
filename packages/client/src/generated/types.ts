@@ -1039,6 +1039,16 @@ export interface ModelPolicy {
 export interface ModelRef {
   provider: string;
   model: string;
+  /** The reasoning effort this model is asked for when it answers, one of the efforts GET /api/model-providers/{name}/efforts lists for it. Empty runs it at its default. The agent's `effort` is its primary's; each fallback carries its own. */
+  effort?: string;
+}
+
+/** The reasoning efforts one model behind one provider takes, as the model catalog lists them. */
+export interface ModelEfforts {
+  provider: string;
+  model: string;
+  /** Empty when the model takes no reasoning effort and always runs at its default. */
+  efforts: string[];
 }
 
 /** One immutable revision of an agent. */

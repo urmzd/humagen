@@ -618,6 +618,7 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 	}
 	shapes := map[string]shape{
 		"VaultCiphertext": {typ: platform.VaultCiphertext{}},
+		"ModelEfforts":    {typ: platform.ModelEfforts{}},
 		"VaultWrite":      {typ: platform.VaultWrite{}, written: true},
 		"VaultSelector":   {typ: platform.VaultSelector{}, written: true},
 		"EvalTrace":       {typ: evals.Trace{}}, "EvalToolOutcome": {typ: evals.ToolResult{}},
@@ -3304,6 +3305,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "POST", "/api/model-providers/{name}/check", "/api/model-providers/house/check", "", http.StatusOK)
 	c.call(acme, "GET", "/api/model-providers/{name}/native-tools", "/api/model-providers/house/native-tools?model=gpt-5", "", http.StatusOK)
 	c.call(acme, "GET", "/api/model-providers/{name}/native-tools", "/api/model-providers/house/native-tools", "", http.StatusBadRequest)
+	c.call(acme, "GET", "/api/model-providers/{name}/efforts", "/api/model-providers/house/efforts?model=gpt-5", "", http.StatusOK)
+	c.call(acme, "GET", "/api/model-providers/{name}/efforts", "/api/model-providers/house/efforts", "", http.StatusBadRequest)
 	c.call(acme, "POST", "/api/model-providers/{name}/check", "/api/model-providers/nowhere/check", "", http.StatusBadRequest)
 	c.call(acme, "POST", "/api/agents", "/api/agents", `{"name":"house-agent","provider":"house","model":"llama3.2","system_prompt":"Answer."}`, http.StatusCreated)
 	c.call(acme, "PATCH", "/api/model-providers/{name}", "/api/model-providers/house", `{"enabled":false}`, http.StatusConflict)

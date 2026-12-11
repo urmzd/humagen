@@ -116,6 +116,14 @@ func (s AgentSpec) HashIn(domain string) string {
 			writeString(h, fb.Provider)
 			writeString(h, fb.Model)
 		}
+		// Each fallback's effort, only when one has any, so a spec without
+		// them hashes as it always did.
+		if slices.ContainsFunc(c.Fallbacks, func(fb ModelRef) bool { return fb.Effort != "" }) {
+			writeString(h, "fallback_efforts")
+			for _, fb := range c.Fallbacks {
+				writeString(h, fb.Effort)
+			}
+		}
 	}
 	if len(c.FallbackOn) > 0 {
 		writeString(h, "fallback_on")

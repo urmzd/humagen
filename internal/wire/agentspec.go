@@ -335,6 +335,10 @@ const MaxOutputSchema = 16 << 10
 type ModelRef struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
+	// Effort is the reasoning effort this model is asked for, as
+	// AgentSpec.Effort is the primary's; empty runs it at its default.
+	// Models take different efforts, so each fallback carries its own.
+	Effort string `json:"effort,omitempty"`
 }
 
 // Source is one retrieval corpus the agent may ground answers in. Options are
@@ -812,10 +816,16 @@ func validFallbacks(c AgentSpec, providers []string, has func(string) bool) erro
 			return fmt.Errorf("%w: agent %q falls back on %q together with other conditions; %q already covers them", ErrInvalidAgent, c.Name, FallbackOnAny, FallbackOnAny)
 		}
 	}
+	// A model is the same model at any effort, so repeats are found by
+	// provider and model alone.
 	seen := make(map[ModelRef]int, len(c.Fallbacks)+1)
 	seen[ModelRef{Provider: c.Provider, Model: c.Model}] = 0
 	for i, fb := range c.Fallbacks {
 		n := i + 1
+		if fb.Effort != "" && !validEffort(fb.Effort) {
+			return fmt.Errorf("%w: agent %q fallback %d asks for reasoning effort %q; an effort is one word, such as low, medium or high", ErrInvalidAgent, c.Name, n, fb.Effort)
+		}
+		fb := ModelRef{Provider: fb.Provider, Model: fb.Model}
 		switch {
 		case fb.Provider == "":
 			return fmt.Errorf("%w: agent %q fallback %d names no provider", ErrInvalidAgent, c.Name, n)
@@ -845,7 +855,11 @@ func normalizeFallbacks(fallbacks []ModelRef) []ModelRef {
 	}
 	out := make([]ModelRef, 0, len(fallbacks))
 	for _, fb := range fallbacks {
-		out = append(out, ModelRef{Provider: NormalizeName(fb.Provider), Model: strings.TrimSpace(fb.Model)})
+		out = append(out, ModelRef{
+			Provider: NormalizeName(fb.Provider),
+			Model:    strings.TrimSpace(fb.Model),
+			Effort:   strings.ToLower(strings.TrimSpace(fb.Effort)),
+		})
 	}
 	return out
 }

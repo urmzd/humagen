@@ -7,8 +7,10 @@ import {
   SparkleIcon,
   XIcon,
 } from "@humagen/renderweb";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useRef, useState } from "react";
 import { api, type ModelRef } from "./api.ts";
+import { useConfiguredProviders } from "./configuredProviders.ts";
 import {
   type ConfiguredProvider,
   catalogFor,
@@ -21,6 +23,7 @@ import {
 } from "./models.ts";
 import { boxedRow, boxedRows, button, field, Menu, type Option, Section } from "./ui.tsx";
 
+export { forgetConfiguredProviders, useConfiguredProviders } from "./configuredProviders.ts";
 export {
   chainProblem,
   chainWords,
@@ -40,36 +43,6 @@ export function ProviderMark({ provider, size = 16 }: { provider: string; size?:
   if (provider === "google") return <GeminiIcon size={size} className={cls} />;
   if (provider === "openai") return <ServerIcon size={size} className={cls} />;
   return <SparkleIcon size={size} className={cls} />;
-}
-
-let configuredRead: Promise<ConfiguredProvider[]> | null = null;
-
-/**
- * The providers agents may run on, read once per page load: the ones the deployment declares
- * and the ones an administrator set up. Null while loading.
- */
-export function useConfiguredProviders(): ConfiguredProvider[] | null {
-  const [list, setList] = useState<ConfiguredProvider[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    configuredRead ??= api
-      .modelProviders()
-      .then((all) => all.filter((p) => p.declared).map((p) => ({ name: p.name, kind: p.kind })))
-      .catch(() => {
-        configuredRead = null;
-        return [];
-      });
-    configuredRead.then((c) => live && setList(c));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return list;
-}
-
-/** Forget the providers read, so the next picker reads them again (after one is set up). */
-export function forgetConfiguredProviders() {
-  configuredRead = null;
 }
 
 /**
@@ -109,6 +82,80 @@ function modelOptions(models: ModelRef[], configured: ConfiguredProvider[]): Opt
     });
   }
   return out.filter((o, i) => out.findIndex((x) => x.value === o.value) === i);
+}
+
+/** What each model takes of reasoning effort, read once per page load. */
+const effortsRead = new Map<string, Promise<string[]>>();
+
+/** The efforts one model takes: undefined while read, empty when it takes none or cannot be read. */
+function useModelEfforts(provider: string, model: string): string[] | undefined {
+  const k = key(provider, model);
+  const [efforts, setEfforts] = useState<{ k: string; list: string[] }>();
+  useEffect(() => {
+    if (!provider || !model.trim()) return setEfforts({ k, list: [] });
+    let live = true;
+    let read = effortsRead.get(k);
+    if (!read) {
+      read = api.modelEfforts(provider, model).then(
+        (r) => r.efforts,
+        () => {
+          // A read that failed is not a model that takes none: the next row
+          // to show this model asks again.
+          effortsRead.delete(k);
+          return [];
+        },
+      );
+      effortsRead.set(k, read);
+    }
+    read.then((list) => live && setEfforts({ k, list }));
+    return () => {
+      live = false;
+    };
+  }, [k, provider, model]);
+  return efforts?.k === k ? efforts.list : undefined;
+}
+
+/**
+ * One model's reasoning effort, beside it in the chain: only what that model
+ * takes, its default first. A model that takes none says so, in the same width,
+ * so the chain's columns line up.
+ */
+function EffortPick({
+  model,
+  label,
+  disabled,
+  onChange,
+}: {
+  model: ModelRef;
+  label: string;
+  disabled: boolean;
+  onChange: (effort: string | undefined) => void;
+}) {
+  const efforts = useModelEfforts(model.provider, model.model);
+  if (!efforts || efforts.length === 0)
+    return (
+      <span className="w-36 shrink-0 px-2 text-aui-xs text-aui-muted">
+        {efforts ? "No effort setting" : ""}
+      </span>
+    );
+  const options = [...new Set([...efforts, ...(model.effort ? [model.effort] : [])])];
+  return (
+    <div className="w-36 shrink-0">
+      <NativeSelect
+        aria-label={label}
+        value={model.effort ?? ""}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value || undefined)}
+      >
+        <NativeSelectOption value="">Default effort</NativeSelectOption>
+        {options.map((e) => (
+          <NativeSelectOption key={e} value={e}>
+            {e.charAt(0).toUpperCase() + e.slice(1)}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </div>
+  );
 }
 
 /**
@@ -286,7 +333,8 @@ export function ModelChain({
                 className="min-w-48 flex-1"
                 onChange={(v) => {
                   const [provider = m.provider, model = ""] = v.split("::");
-                  edit(i, { provider, model: model === OTHER ? "" : model });
+                  // Another model starts at its own default effort.
+                  edit(i, { provider, model: model === OTHER ? "" : model, effort: undefined });
                 }}
               />
               {custom && (
@@ -299,6 +347,12 @@ export function ModelChain({
                   onChange={(e) => edit(i, { model: e.target.value })}
                 />
               )}
+              <EffortPick
+                model={m}
+                label={`Effort, ${role.toLowerCase()}`}
+                disabled={!editable}
+                onChange={(effort) => edit(i, { effort })}
+              />
               {editable && models.length > 1 && (
                 <button
                   type="button"
