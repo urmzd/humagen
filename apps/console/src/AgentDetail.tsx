@@ -2,6 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { SettingsIcon } from "@humagen/renderweb";
 import { useEffect, useMemo, useState } from "react";
 import type { AgentEvaluationHealth } from "../../../packages/client/src/generated/types.ts";
+import { AgentAlertRules } from "./AgentAlertRules.tsx";
 import { BuilderButton } from "./AgentBuilder.tsx";
 import { AgentDefaultSkills } from "./AgentDefaultSkills.tsx";
 import { AgentHealth, AgentStats } from "./AgentHealth.tsx";
@@ -28,12 +29,14 @@ import {
   type SuiteView,
 } from "./api.ts";
 import { agentShown } from "./branding.ts";
+import { Tag } from "./cards.tsx";
 import { Evals } from "./Evals.tsx";
 import { ApprovalQueue, CallPolicyEditor, useReach } from "./Governance.tsx";
 import { chainProblem, defaultModel, ModelChain, POLICY } from "./ModelChain.tsx";
 import { ASK_PERSON, approvable, withApproval, withAsking, withNames } from "./people.ts";
 import { accessLabel, accessOf, homeName } from "./projects.ts";
 import type { AgentTab } from "./route.ts";
+import { HistoryRow, SettingsGroup } from "./SettingsParts.tsx";
 import {
   AgentMark,
   ago,
@@ -45,6 +48,7 @@ import {
   field,
   Label,
   Menu,
+  MoreMenu,
   type Option,
   Page,
   PickMany,
@@ -167,45 +171,6 @@ function Diff({ before, after }: { before: string; after: string }) {
     </pre>
   );
 }
-
-const presets: { label: string; rule: (agent: string) => AlertRule }[] = [
-  {
-    label: "A run fails",
-    rule: (a) => ({ name: `${a}-fails`, kind: "run_failed", agent: a, severity: "critical" }),
-  },
-  {
-    label: "Half its runs fail in 15 minutes",
-    rule: (a) => ({
-      name: `${a}-failure-rate`,
-      kind: "failure_rate",
-      agent: a,
-      severity: "critical",
-      threshold: 50,
-      window_seconds: 900,
-      min_runs: 5,
-    }),
-  },
-  {
-    label: "A run takes over a minute",
-    rule: (a) => ({
-      name: `${a}-slow`,
-      kind: "slow_run",
-      agent: a,
-      severity: "warning",
-      threshold: 60,
-    }),
-  },
-  {
-    label: "An eval passes under 80%",
-    rule: (a) => ({
-      name: `${a}-quality`,
-      kind: "eval_below",
-      agent: a,
-      severity: "warning",
-      threshold: 80,
-    }),
-  },
-];
 
 /**
  * Which models an agent runs on, in order, and when it moves to the next. Each
@@ -535,16 +500,6 @@ export function AgentDetail({
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "The revision could not be restored.");
     }
-  };
-
-  const addRule = (rule: AlertRule) => {
-    setProblem(null);
-    api
-      .createAlertRule(rule)
-      .then(onRulesChanged)
-      .catch((e) =>
-        setProblem(e instanceof ApiError ? e.message : "The rule could not be created."),
-      );
   };
 
   // A new agent has only the sections its spec holds; a saved one has them all.
@@ -1135,128 +1090,67 @@ export function AgentDetail({
             )}
 
             {tab === "alerts" && revision && (
-              <section className="flex flex-col gap-3">
-                <p className="max-w-xl text-aui-sm text-aui-muted">
-                  Rules that watch this agent. When one holds, an alert lands in the inbox and stays
-                  until someone acknowledges it.
-                </p>
-                {canAlert && (
-                  <div className={`${card} flex flex-col gap-2`}>
-                    <h3 className="text-aui-sm font-medium text-aui-fg">Alert me when</h3>
-                    <div className="flex flex-wrap gap-2">
-                      {presets.map((p) => {
-                        const rule = p.rule(name);
-                        const have = myRules.some((r) => r.name === rule.name);
-                        return (
-                          <button
-                            key={rule.name}
-                            type="button"
-                            className={button}
-                            disabled={have}
-                            onClick={() => addRule(rule)}
-                          >
-                            {have ? `On: ${p.label}` : p.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="text-aui-xs text-aui-muted">
-                      For other conditions, people to notify and cooldowns,{" "}
-                      {onOpenAlerts ? (
-                        <button
-                          type="button"
-                          className="underline hover:text-aui-fg"
-                          onClick={onOpenAlerts}
-                        >
-                          add a rule under Alerts
-                        </button>
-                      ) : (
-                        "add a rule under Alerts"
-                      )}
-                      .
-                    </p>
-                  </div>
-                )}
-                {myRules.length === 0 ? (
-                  <p className={`${card} text-aui-sm text-aui-muted`}>
-                    No rules watch this agent. Rules for any agent still apply.
-                  </p>
-                ) : (
-                  <ul className="humagen-glass overflow-hidden rounded-aui-lg">
-                    {myRules.map((r) => (
-                      <li
-                        key={r.name}
-                        className="flex items-center justify-between gap-3 border-aui-border border-b px-4 py-2.5 last:border-b-0"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-aui-sm text-aui-fg">{r.name}</span>
-                          <span className="block text-aui-xs text-aui-muted">
-                            {r.kind.replace("_", " ")}
-                            {r.threshold ? `, threshold ${r.threshold}` : ""}, {r.severity}
-                          </span>
-                        </span>
-                        {canAlert && (
-                          <button
-                            type="button"
-                            className={button}
-                            onClick={() =>
-                              api
-                                .deleteAlertRule(r.name)
-                                .then(onRulesChanged)
-                                .catch(() => {})
-                            }
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+              <AgentAlertRules
+                name={name}
+                rules={myRules}
+                canWrite={canAlert}
+                onChanged={onRulesChanged}
+                onOpenAlerts={onOpenAlerts}
+              />
             )}
 
             {tab === "revisions" && revision && (
-              <ol className="flex flex-col gap-2">
+              <SettingsGroup title="History" count={history.length}>
                 {history.map((h, i) => {
                   const older = history[i + 1];
+                  const changed = older ? changedParts(older.spec, h.spec) : [];
                   return (
-                    <li key={h.rev} className={`${card} flex flex-col gap-2`}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <span className="text-aui-sm font-medium text-aui-fg">
-                            Revision {h.rev}
-                          </span>
+                    <HistoryRow
+                      key={h.rev}
+                      current={h.rev === revision.rev}
+                      title={`Revision ${h.rev}`}
+                      tags={
+                        <>
                           {h.rev === revision.rev && <Chip>Current</Chip>}
-                          <span className="text-aui-xs text-aui-muted">
-                            {ago(h.created_at)} by {h.created_by_name || h.created_by}
-                          </span>
-                          <span className="text-aui-xs text-aui-muted">
-                            {h.spec.provider} / {h.spec.model}
-                          </span>
-                        </div>
-                        {editable && h.rev !== revision.rev && (
-                          <button type="button" className={button} onClick={() => restore(h)}>
-                            Restore as Revision {revision.rev + 1}
-                          </button>
-                        )}
-                      </div>
-                      {older ? (
-                        <details>
-                          <summary className="cursor-pointer text-aui-xs text-aui-muted">
-                            What changed from revision {older.rev}
-                          </summary>
-                          <div className="pt-2">
-                            <Diff before={older.spec.system_prompt} after={h.spec.system_prompt} />
-                          </div>
-                        </details>
-                      ) : (
-                        <p className="text-aui-xs text-aui-muted">The first revision.</p>
-                      )}
-                    </li>
+                          {older ? (
+                            changed.map((part) => <Tag key={part}>{part}</Tag>)
+                          ) : (
+                            <span className="text-aui-xs text-aui-muted">First revision</span>
+                          )}
+                        </>
+                      }
+                      meta={
+                        // Who and when, each a field of its own (DES-002).
+                        <span className="flex gap-3">
+                          <span>{h.created_by_name || h.created_by}</span>
+                          <span>{ago(h.created_at)}</span>
+                        </span>
+                      }
+                      menu={
+                        editable && h.rev !== revision.rev ? (
+                          <MoreMenu
+                            label={`More for revision ${h.rev}`}
+                            items={[
+                              {
+                                label: `Restore as Revision ${revision.rev + 1}`,
+                                onSelect: () => restore(h),
+                              },
+                            ]}
+                          />
+                        ) : undefined
+                      }
+                    >
+                      {older && older.spec.system_prompt !== h.spec.system_prompt ? (
+                        <Diff before={older.spec.system_prompt} after={h.spec.system_prompt} />
+                      ) : older ? (
+                        <p className="text-aui-xs text-aui-muted">
+                          The instructions did not change. {h.spec.provider} / {h.spec.model}
+                        </p>
+                      ) : undefined}
+                    </HistoryRow>
                   );
                 })}
-              </ol>
+              </SettingsGroup>
             )}
           </div>
         </div>
@@ -1344,4 +1238,26 @@ function WhoSeesIt({
       </div>
     </Section>
   );
+}
+
+/**
+ * What changed between two revisions, as the sections that hold it, so a
+ * history says what each revision did before anyone opens it.
+ */
+function changedParts(before: AgentSpec, after: AgentSpec): string[] {
+  const same = (keys: (keyof AgentSpec)[]) =>
+    keys.every((k) => JSON.stringify(before[k] ?? null) === JSON.stringify(after[k] ?? null));
+  const s = defaultCopy.agentSettings.sections;
+  const parts: [string, (keyof AgentSpec)[]][] = [
+    [s.prompt, ["system_prompt"]],
+    [s.model, ["provider", "model", "fallbacks", "fallback_on", "effort"]],
+    [defaultCopy.agentSettings.picked, ["description", "tagged_only"]],
+    [s.skills, ["skills"]],
+    [s.context, ["sources"]],
+    [s.access, ["access", "tools"]],
+    [s.queue, ["approvals", "approvers", "self_approval", "answerers"]],
+    [s.review, ["review"]],
+  ];
+  const out = parts.filter(([, keys]) => !same(keys)).map(([name]) => name);
+  return out.length > 0 ? out : ["No setting changed"];
 }
