@@ -8,7 +8,8 @@ works with Humagen when it accepts the requests on this page.
 
 In the console, open **Settings → Model providers** and select **Add
 OpenAI-Compatible Server**. Give it a name, the base URL and, when the
-server checks one, a key. In a spec, write a model of kind `openai`:
+server checks one, a key. In a `Platform` document, put the following
+under `spec`:
 
 ```yaml
 models:
@@ -25,14 +26,32 @@ models:
 |-------|------|
 | `base_url` | The API root, with its `/v1`. An `http` or `https` URL with no user name or password in it. Humagen adds the path of each request to it |
 | `key` | A reference, such as `{ref: env:NAME}`. Sent as `Authorization: Bearer <key>`. Leave it out for a server that checks no key |
-| `max_output_tokens` | Optional. Sent as `max_completion_tokens` |
+| `max_output_tokens` | Optional. Sent as `max_completion_tokens` for Chat Completions or `max_output_tokens` for Responses |
 | `native_tools` | Not available. Kind `openai` cannot send native tools |
 
 Kind `groq` is kind `openai` with Groq's base URL and `env:GROQ_API_KEY` filled in.
 
-## Chat requests
+## Which endpoint receives a call?
 
-Humagen sends each model call as `POST {base_url}/chat/completions`.
+Humagen looks up the model ID in its OpenAI catalog even when you set a
+custom `base_url`. A proxy that serves a catalog model must support the
+endpoint and options for that model.
+
+- If the catalog says the model can call tools only through the Responses
+  API, Humagen sends every call to `POST {base_url}/responses`. For example,
+  `gpt-6.2-sol` uses this endpoint.
+- All other model IDs use `POST {base_url}/chat/completions`. This includes
+  `gpt-5.1` and IDs outside the catalog.
+
+For a model ID outside the catalog, Humagen asks for structured output
+through a tool named `final_answer` and omits `response_format`. If your
+server supports only Chat Completions, give its models IDs that use that
+endpoint.
+
+Health and the console's **Check** button send `GET {base_url}/models`. A
+status under 400 counts as up. A 401 or 403 means the server refused the key.
+
+## Chat Completions requests
 
 | Field | When Humagen sends it |
 |-------|-----------------------|
@@ -47,18 +66,7 @@ Humagen sends each model call as `POST {base_url}/chat/completions`.
 Humagen sends only fields that the OpenAI API defines. Set a server's own
 options, such as its context window, on the server.
 
-A model on your own server is not in Humagen's model catalog. That has two
-results:
-
-- Humagen does not send `response_format` to it. A call that asks for
-  structured output gets the answer through a tool named `final_answer`.
-- Humagen does not use the Responses API (`POST {base_url}/responses`) for
-  it. That API serves only catalog models that call tools only through it.
-
-Health and the console's **Check** button send `GET {base_url}/models`. A
-status under 400 counts as up. A 401 or 403 means the server refused the key.
-
-## What the server must support
+## What a Chat Completions server must support
 
 1. Stream Chat Completions as server-sent events.
 2. Stream each tool call in `tool_calls` deltas. Send its `id` and `function.name` once, in its first delta. Send the same `index` and the next piece of `function.arguments` in each later delta. Every built-in agent has tools.
@@ -70,7 +78,8 @@ status under 400 counts as up. A 401 or 403 means the server refused the key.
 
 ## Embeddings
 
-A knowledge embedder of kind `openai` sends `POST {base_url}/embeddings`:
+A knowledge embedder of kind `openai` sends `POST {base_url}/embeddings`.
+In a `System` document, put the following under `spec`:
 
 ```yaml
 knowledge:
