@@ -374,9 +374,12 @@ func TestSetupAddsAProviderForEveryModelKeyOnAFirstRun(t *testing.T) {
 	}
 
 	// A file with two workspaces, the second naming openai another way,
-	// is kept as it is: setup neither fails nor adds a name.
+	// is kept as it is: setup neither fails nor adds a name. Its own
+	// answers are the defaults, which keep the file's.
 	multi := filepath.Join(t.TempDir(), "humagen.yaml")
-	two := "api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n  auth: {kind: dev}\n---\n" +
+	two := "api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n  auth:\n    kind: oidc\n" +
+		"    oidc: {issuer: https://login.example.com, client_id: humagen, client_secret: {ref: env:HUMAGEN_OIDC_CLIENT_SECRET}, audience: humagen}\n" +
+		"    tenant: {claim: org}\n---\n" +
 		"api_version: humagen/v1\nkind: Platform\nmetadata: {name: default}\nspec:\n  models:\n  - {name: anthropic, kind: anthropic, anthropic: {key: {ref: \"env:ANTHROPIC_API_KEY\"}}}\n---\n" +
 		"api_version: humagen/v1\nkind: Platform\nmetadata: {name: research}\nspec:\n  models:\n  - {name: openai, kind: openai, openai: {key: {ref: \"keychain:openai\"}}}\n"
 	if err := os.WriteFile(multi, []byte(two), 0o600); err != nil {
