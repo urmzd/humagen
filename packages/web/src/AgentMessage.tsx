@@ -695,6 +695,7 @@ function Less({ children }: { children: ReactNode }) {
  */
 export function AgentMessage({
   turn,
+  inlineCall,
   copy = defaultCopy,
   itemActions,
   feedbackPrompt = true,
@@ -713,6 +714,8 @@ export function AgentMessage({
   decisionProblem,
   hasExternalDecision = false,
 }: {
+  /** Render a call inside the current speaker’s turn without changing speakers. */
+  inlineCall?: (task: Task) => ReactNode;
   turn: Turn;
   /**
    * Each running item's own Stop, at the top of its row: a call to another
@@ -883,16 +886,21 @@ export function AgentMessage({
       b?.kind === "call" ? (callThread?.(b.task) ?? undefined) : undefined;
     for (let i = 0; i < list.length; i++) {
       const b = list[i] as Block;
-      const thread = threadOf(b);
+      const inline = b.kind === "call" ? inlineCall?.(b.task) : null;
       if (after) nodes.push(<Speaker key={`speaker-${b.key}`} agent={turn.agent} />);
       after = false;
+      if (inline != null) {
+        nodes.push(<Fragment key={b.key}>{inline}</Fragment>);
+        continue;
+      }
+      const thread = threadOf(b);
       if (b.kind !== "call" || !thread) {
         nodes.push(block(b));
         continue;
       }
       const answers: ReactNode[] = [<Fragment key={b.key}>{thread}</Fragment>];
       nodes.push(<CallAsk key={`ask-${b.key}`} task={b.task} copy={copy} />);
-      for (let next = list[i + 1]; next?.kind === "call"; next = list[i + 1]) {
+      for (let next = list[i + 1]; !inlineCall && next?.kind === "call"; next = list[i + 1]) {
         const beside = threadOf(next);
         if (!beside) break;
         nodes.push(<CallAsk key={`ask-${next.key}`} task={next.task} copy={copy} />);

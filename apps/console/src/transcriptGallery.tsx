@@ -11,7 +11,7 @@ import { traceEvents } from "./responseSource.ts";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { setEntryAgent } from "./branding.ts";
-import { callThreadsOf } from "./MessageRefs.tsx";
+import { callIn, callThreadsOf } from "./MessageRefs.tsx";
 import { type TranscriptScene, transcriptScenes } from "./transcript.fixtures.ts";
 import { AgentTint, setAgentHues } from "./ui.tsx";
 
@@ -161,8 +161,14 @@ function Transcript() {
                   value={recordedState ? callThreadsOf(recordedState) : null}
                 >
                   <AgentMessage
-                    turn={
-                      trial ? { ...turn, tasks: turn.tasks.filter((task) => !task.subagent) } : turn
+                    turn={turn}
+                    inlineCall={
+                      trial
+                        ? (task) => {
+                            const call = callIn(trial, task);
+                            return call && !call.hidden ? <AgentsTrial row={call} /> : null;
+                          }
+                        : undefined
                     }
                     disclaimer={false}
                     activity={false}
@@ -171,7 +177,6 @@ function Transcript() {
               </RetryCallContext.Provider>
             </AgentTint>
           </WebSurface>
-          {trial && <AgentsTrial state={trial} />}
         </div>
       </div>
     </main>
