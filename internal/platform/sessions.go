@@ -315,7 +315,10 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 			in.SourceAlert = parent.Session.SourceAlert
 		}
 		if in.Workdir == "" {
-			in.Workdir = p.sessionWorkdir(who.Tenant, parent.ID)
+			in.Workdir, err = p.sessionWorkdir(who.Tenant, parent.ID)
+			if err != nil {
+				return SessionView{}, err
+			}
 		}
 	}
 	if project == "" && in.Parent == "" {

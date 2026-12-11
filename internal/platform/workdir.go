@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -99,27 +100,30 @@ func ResolveWorkdir(raw string) (string, error) {
 
 // sessionWorkdir is the workdir of the session thread: its own, else the
 // nearest ancestor session's. Empty for a conversation with none.
-func (p *Platform) sessionWorkdir(tenant, thread string) string {
+func (p *Platform) sessionWorkdir(tenant, thread string) (string, error) {
 	if p.Threads == nil {
-		return ""
+		return "", nil
 	}
 	for range maxWorkdirAncestors {
 		if thread == "" {
-			return ""
+			return "", nil
 		}
 		th, err := p.Threads.Get(tenant, thread)
-		if err != nil || th.Session == nil {
-			return ""
+		if err != nil && !errors.Is(err, threads.ErrNotFound) {
+			return "", err
+		}
+		if th.Session == nil {
+			return "", nil
 		}
 		if th.Session.Workdir != "" {
-			return th.Session.Workdir
+			return th.Session.Workdir, nil
 		}
 		if !threads.SessionParent(th.Session.Parent) {
-			return ""
+			return "", nil
 		}
 		thread = th.Session.Parent
 	}
-	return ""
+	return "", nil
 }
 
 // runWorkdir is the directory a run's tools work in, when its session has
@@ -132,10 +136,16 @@ func (p *Platform) runWorkdir(tenant, runID string) (string, error) {
 		return "", nil
 	}
 	r, err := p.runRecordOf(tenant, runID)
-	if err != nil {
+	if errors.Is(err, runs.ErrNotFound) {
 		return "", nil
 	}
-	dir := p.sessionWorkdir(tenant, r.Thread)
+	if err != nil {
+		return "", err
+	}
+	dir, err := p.sessionWorkdir(tenant, r.Thread)
+	if err != nil {
+		return "", err
+	}
 	if dir == "" {
 		return "", nil
 	}
