@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +24,7 @@ import (
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/state"
 )
 
 const guardTenant = "acme"
@@ -91,7 +93,7 @@ func guardedEnvPlatform(t *testing.T, vars map[string]string, before func(*platf
 	if before != nil {
 		before(p)
 	}
-	if err := seedClients(ctx, p, guardTenant, envOf(vars)); err != nil {
+	if err := seedClients(ctx, p, guardTenant, envOf(vars), true); err != nil {
 		t.Fatal(err)
 	}
 	return p, m
@@ -144,8 +146,8 @@ func TestTheEnvironmentsGitHubClientFilesRunsInTheGitHubProject(t *testing.T) {
 		t.Fatalf("the github project was created by %q", project.CreatedBy)
 	}
 	// Starting again finds the project and creates nothing.
-	if err := githubHome(t.Context(), p, guardTenant, envOf(vars)); err != nil {
-		t.Fatal(err)
+	if ready, err := githubHome(t.Context(), p, guardTenant, envOf(vars), true); err != nil || !ready {
+		t.Fatalf("the second start's home: %v, %v", ready, err)
 	}
 	run := mentionReview(t, p, vars)
 	scopes, decisions, sent := m.Snapshot()
@@ -213,13 +215,45 @@ func TestAMissingGitHubHomeStopsTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Close() })
-	err = seedClients(t.Context(), p, guardTenant, envOf(vars))
+	err = seedClients(t.Context(), p, guardTenant, envOf(vars), true)
 	if err == nil || !strings.Contains(err.Error(), EnvGitHubHome) || !strings.Contains(err.Error(), `"launch"`) {
 		t.Fatalf("seeding a client homed in a missing project = %v", err)
 	}
 	if p.HasProject(guardTenant, DefaultGitHubHome) || p.HasProject(guardTenant, "launch") {
 		t.Fatal("a project was created for a home the variable names")
 	}
+}
+
+// The github project is not deleted while the environment's client files
+// there: the delete names the client, and the next start finds the project.
+// Deleted, its name could not be used again without projects:govern, which
+// the server's start does not hold.
+func TestTheGitHubHomeIsNotDeletedWhileTheEnvironmentFilesThere(t *testing.T) {
+	vars := githubEnv("")
+	st := state.NewMemory()
+	start := func() *platform.Platform {
+		t.Helper()
+		p, err := platform.New(platform.Config{Workspace: t.TempDir(), ClientInterval: -1, Backends: platform.Backends{State: st},
+			Env: func(name string) (string, bool) { v, ok := vars[name]; return v, ok }, SecretRefs: map[string][]string{guardTenant: {EnvGitHubToken, EnvGitHubSecret}},
+			GitHubAPI: func(string) github.API { return github.NewFake() }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := seedClients(t.Context(), p, guardTenant, envOf(vars), true); err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		return p
+	}
+	p := start()
+	err := p.DeleteProject(t.Context(), guardTenant, DefaultGitHubHome, projects.Writer{By: "ada", Govern: true})
+	if !errors.Is(err, projects.ErrInUse) || !strings.Contains(err.Error(), "the connection "+defaultGitHubClient) {
+		t.Fatalf("deleting the environment client's home = %v", err)
+	}
+	if !p.HasProject(guardTenant, DefaultGitHubHome) {
+		t.Fatal("the refused delete removed the project")
+	}
+	_ = p.Close()
+	_ = start().Close()
 }
 
 // The variable reads as a client's home does in the console.

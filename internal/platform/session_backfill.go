@@ -300,7 +300,7 @@ func (p *Platform) backfillGitHubPlace(ctx context.Context, tenant string, apply
 			actor := wire.ActorOf(tag)
 			actor.User = first.person
 			wire.SetActor(&tag, actor)
-			if th, err = p.openGitHubSession(ctx, tag, project, first.place, first.sf, owner, first.person); errors.Is(err, errGitHubSessionElsewhere) {
+			if th, err = p.openGitHubSession(ctx, tag, project, first.place, first.sf, owner, first.person, ""); errors.Is(err, errGitHubSessionElsewhere) {
 				// Opened by another client since the place was read.
 				for _, b := range past {
 					rep.add(BackfillRunLeft, b.run.ID, id, "another client on this repository holds the session of "+first.place+" for "+owner)

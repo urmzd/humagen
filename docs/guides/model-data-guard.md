@@ -118,6 +118,10 @@ A GitHub run keeps that scope only while all of these are true for the client:
 3. The reason it took the run still holds: the asker is still allowed by its `askers`, the automation still exists and is not paused, or automatic review is still on for the repository.
 
 A client homed at the workspace root sends no GitHub model request.
+The project a client is homed in cannot be deleted. Change the client's home first.
+
+An issue or pull request keeps one session in each project. A session opened before its client had a home stays in the workspace root with what it holds. The next mention there opens a new session in the client's home, and later mentions continue that session.
+
 Session titles use the session's project, while the person who started the session is active.
 
 ## Verify with the actual detector

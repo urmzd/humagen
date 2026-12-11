@@ -688,7 +688,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 			return fmt.Errorf("agent spec %s: %w", path, err)
 		}
 	}
-	if err := seedClients(ctx, p, *tenant, getenv); err != nil {
+	if err := seedClients(ctx, p, *tenant, getenv, true); err != nil {
 		return err
 	}
 	if *seed {

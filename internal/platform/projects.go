@@ -173,8 +173,8 @@ func (p *Platform) UpdateProject(_ context.Context, tenant, name string, w proje
 }
 
 // DeleteProject removes a project and what it alone holds: its shared memory.
-// It is refused, naming them, while sub-projects, schedules, alert rules or
-// limits point at it, so nothing is left naming a project that is gone, and it
+// It is refused, naming them, while sub-projects, schedules, alert rules,
+// connections homed there or limits point at it, so nothing is left naming a project that is gone, and it
 // never drops a limit. Its conversations keep its name, and are adopted only if
 // someone holding projects:govern creates it again.
 func (p *Platform) DeleteProject(_ context.Context, tenant, name string, w projects.Writer) error {
@@ -225,7 +225,8 @@ func (p *Platform) forgetAgentNotesIn(tenant, name string) error {
 }
 
 // projectUsers is what outside the tree still points at a project: schedules
-// filed in it, alert rules watching it, and its limits.
+// filed in it, alert rules watching it, connections homed in it, and its
+// limits.
 func (p *Platform) projectUsers(tenant, name string) []string {
 	var out []string
 	// Schedules that cannot be read are named, so a delete is refused
@@ -247,6 +248,18 @@ func (p *Platform) projectUsers(tenant, name string) []string {
 	for _, r := range rules {
 		if r.Project == name {
 			out = append(out, "the alert rule "+r.Name)
+		}
+	}
+	// A client files what it starts in its home, the environment's own
+	// clients included: deleting it would leave the client filing nowhere,
+	// and the environment's GitHub client could not start again.
+	cs, err := p.Clients.List(tenant)
+	if err != nil {
+		out = append(out, "the connections, which could not be read")
+	}
+	for _, c := range cs {
+		if c.Home != nil && c.HomeOf().Project == name {
+			out = append(out, "the connection "+c.ID+", which files its conversations there (change its home first)")
 		}
 	}
 	pols, err := p.Policies.List(tenant)

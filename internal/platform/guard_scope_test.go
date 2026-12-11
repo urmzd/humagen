@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -251,6 +252,113 @@ func TestAnAutomaticReviewReachesTheGuardWhileReviewIsOn(t *testing.T) {
 	replaceGitHubClient(t, p, reviewing(false))
 	if got := p.ModelEgressScope(ctx); got != (egressscope.Scope{}) {
 		t.Fatalf("a review switched off kept scope %+v", got)
+	}
+}
+
+// A pull request mentioned before its client had a home has its session in
+// the root, as #815's has in production. Once the client is homed, a new
+// mention there is filed in a session of the pull request in the client's
+// home, which reaches the guard as that project's; the root session keeps
+// what it holds where it is. Later mentions find the new session, and a
+// client moved between projects finds each project's session again.
+func TestAMentionOnAPullWhoseSessionPredatesItsHomeReachesTheGuard(t *testing.T) {
+	f := &fakes{}
+	p, m := guardedStage(t, f)
+	homed := func(project string) platform.ClientInput {
+		return homedClient(func(c *clients.Client) {
+			c.Home = nil
+			if project != "" {
+				c.Home = &clients.Home{Project: project}
+			}
+		})
+	}
+	create(t, p, tenant, homed(""))
+	pr := github.Context{}
+	pr.Subject.Number, pr.Subject.Title, pr.Subject.State = 815, "Show agents inside background tasks", "open"
+	pr.Subject.Head.SHA = strings.Repeat("ab", 20)
+	pr.Subject.User.Login, pr.Subject.User.ID = "octocat", 583231
+	if err := f.githubFor("token-gh").SeedContext(github.Ref{Owner: "acme", Repo: "site", Number: 815}, pr); err != nil {
+		t.Fatal(err)
+	}
+	mention := func(n int) runs.Run {
+		t.Helper()
+		return awaitEnded(t, p, runtime.RunID(tenant, githubMention(t, p, "m"+strconv.Itoa(n), 815, "octocat", "@humagen review please, pass "+strconv.Itoa(n))))
+	}
+	decided := func() int { _, d, _ := m.Snapshot(); return len(d) }
+	before := mention(1)
+	root, err := p.Threads.Get(tenant, before.Thread)
+	if err != nil || root.Project != "" || before.Status != runs.Failed || decided() != 0 {
+		t.Fatalf("before the home: run %s in %q, session %q (%v), %d guard decisions", before.Status, before.Project, root.Project, err, decided())
+	}
+	type step struct {
+		home string
+		// same is the step whose session a mention is filed in again.
+		same int
+	}
+	sessions := map[int]string{}
+	for i, s := range []step{{"site", -1}, {"site", 0}, {"docs", -1}, {"site", 0}} {
+		replaceGitHubClient(t, p, homed(s.home))
+		n := decided()
+		run := mention(i + 2)
+		th, err := p.Threads.Get(tenant, run.Thread)
+		_, decisions, _ := m.Snapshot()
+		want := egressscope.Scope{Tenant: tenant, Project: s.home}
+		if err != nil || run.Status != runs.Completed || run.Project != s.home || th.Project != s.home || len(decisions) == n || decisions[n].Scope != want {
+			t.Fatalf("step %d (home %s): run %s (%s) in %q, session %s in %q (%v); guard decisions %v", i, s.home, run.Status, run.Error, run.Project, run.Thread, th.Project, err, decisions[n:])
+		}
+		if th.ID == root.ID || th.Session == nil || th.Session.Label != "home:"+s.home || th.Surface == nil || *th.Surface != *root.Surface {
+			t.Fatalf("step %d: session %+v is not the pull request's session in %s", i, th, s.home)
+		}
+		if s.same >= 0 && th.ID != sessions[s.same] {
+			t.Fatalf("step %d: a later mention opened session %s, not %s", i, th.ID, sessions[s.same])
+		}
+		sessions[i] = th.ID
+		if found, ok, err := p.Threads.BySurface(tenant, *root.Surface); err != nil || !ok || found.Project != s.home && s.same < 0 {
+			t.Fatalf("step %d: the surface finds %+v (%v, %v)", i, found, ok, err)
+		}
+	}
+	if kept, err := p.Threads.Get(tenant, root.ID); err != nil || kept.Project != "" {
+		t.Fatalf("the root session was moved: %+v, %v", kept, err)
+	}
+}
+
+// Who asked is who the asker check admitted, not who sent the event: a
+// maintainer who marks an asker's pull request ready for review starts a run
+// the asker asked for, and it keeps its scope while the asker may ask. What
+// the host keeps of that never reaches the model.
+func TestAnAskersPullMarkedReadyByAnotherSenderKeepsItsScope(t *testing.T) {
+	f := &fakes{}
+	p, m := guardedStage(t, f)
+	askers := func(logins ...string) platform.ClientInput {
+		return homedClient(func(c *clients.Client) { c.GitHub.Askers = logins })
+	}
+	create(t, p, tenant, askers("alice"))
+	sha := strings.Repeat("d", 40)
+	body := `{"action":"ready_for_review","number":9,"installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":{"login":"bob","type":"User","id":77},"pull_request":{"number":9,"state":"open","draft":false,"title":"Fix","body":"@humagen review please","user":{"login":"alice","id":76},"author_association":"MEMBER","head":{"sha":"` + sha + `"}}}`
+	deliverGitHub(t, p, "pull_request", "rfr-9", body)
+	run := await(t, p, runtime.RunID(tenant, webhooktest.GitHubEventID(body)), runs.Completed)
+	_, decisions, _ := m.Snapshot()
+	want := egressscope.Scope{Tenant: tenant, Project: "site"}
+	if run.Actor.ID != "bob" || len(decisions) == 0 || decisions[0].Scope != want {
+		t.Fatalf("run sent by %q; guard decisions %v, want %+v", run.Actor.ID, decisions, want)
+	}
+	for _, d := range decisions {
+		if strings.Contains(d.Document, "github_admitted") || strings.Contains(d.Document, "github_asker") {
+			t.Fatal("the model was shown why the client took the run")
+		}
+	}
+	ctx := claimOf(t, run)
+	replaceGitHubClient(t, p, askers("bob"))
+	if got := p.ModelEgressScope(ctx); got != (egressscope.Scope{}) {
+		t.Fatalf("the sender, not the asker, holds the run's scope: %+v", got)
+	}
+	replaceGitHubClient(t, p, askers("alice"))
+	if got := p.ModelEgressScope(ctx); got != want {
+		t.Fatalf("the asker's run = %+v, want %+v", got, want)
+	}
+	// A project a connection files in is not deleted from under it.
+	if err := p.DeleteProject(t.Context(), tenant, "site", projects.Writer{By: "ada", Govern: true}); !errors.Is(err, projects.ErrInUse) || !strings.Contains(err.Error(), "the connection gh") {
+		t.Fatalf("deleting the client's home = %v", err)
 	}
 }
 

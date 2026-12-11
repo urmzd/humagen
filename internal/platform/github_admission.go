@@ -32,9 +32,9 @@ const (
 
 // The tag keys the reason is kept under. Only stamp writes them.
 const (
-	metaGitHubAdmitted   = "humagen.github_admitted"
-	metaGitHubAdmittedBy = "humagen.github_admitted_by"
-	metaGitHubAdmittedIn = "humagen.github_admitted_in"
+	metaGitHubAdmitted   = "_humagen.github_admitted"
+	metaGitHubAdmittedBy = "_humagen.github_admitted_by"
+	metaGitHubAdmittedIn = "_humagen.github_admitted_in"
 )
 
 // githubAdmission is why a GitHub client took a run: the kind, the asker's

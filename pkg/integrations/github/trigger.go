@@ -42,6 +42,23 @@ func askedOf(ctx context.Context) (asked, bool) {
 	return a, ok
 }
 
+type askerKey struct{}
+
+// WithAsker marks a delivery's request with the login the host's asker check
+// admitted it for. prepare writes it on the event the delivery raises
+// (wire.MetaGitHubAsker), over anything else there.
+func WithAsker(ctx context.Context, login string) context.Context {
+	return context.WithValue(ctx, askerKey{}, login)
+}
+
+// applyAsker writes the admitted login on tag, and removes any other.
+func applyAsker(ctx context.Context, tag *event.Envelope) {
+	wire.DeleteMeta(tag, wire.MetaGitHubAsker)
+	if login, _ := ctx.Value(askerKey{}).(string); login != "" {
+		wire.SetMeta(tag, wire.MetaGitHubAsker, login)
+	}
+}
+
 // personText is the part of a comment, review, issue or pull request a person
 // wrote, and where a reply to it would continue a conversation.
 type personText struct {

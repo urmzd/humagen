@@ -201,9 +201,10 @@ func (s *surface) pump(ctx context.Context, st *seat, publish connector.Publish)
 	err := st.peer.Ingest(ctx, func(ctx context.Context, e event.Envelope) error {
 		st.raised.Add(1)
 		// hand gives a GitHub connector only deliveries whose asker may ask,
-		// so what it raises was asked by its sender.
+		// and names that asker on the request (github.WithAsker): the
+		// author the check read, who need not be the event's sender.
 		var admit githubAdmission
-		if login := strings.TrimSpace(wire.ActorOf(e).ID); st.client.Surface == clients.GitHub && login != "" {
+		if login := strings.TrimSpace(wire.Meta(e)[wire.MetaGitHubAsker]); st.client.Surface == clients.GitHub && login != "" {
 			admit = githubAdmission{kind: admittedAsker, by: login}
 		}
 		for _, t := range s.stamp(ctx, st, e, admit) {
@@ -768,6 +769,8 @@ func (s *surface) dismissApprovalsBefore(st *seat, repo string, number int, head
 func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []byte) {
 	// refused is why someone who may not ask an agent wrote this delivery.
 	refused := ""
+	// asker is who a GitHub delivery the connector reads was admitted for.
+	asker := ""
 	// started counts the runs event rules and automatic review start here,
 	// beside what the connector raises, for the delivery's log line.
 	var started int64
@@ -796,13 +799,16 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 			// review or a pull request from anyone else starts nothing at
 			// all; an issue from them still meets the client's own rules,
 			// which are written to read issues, but asks no agent.
-			if _, allowed, why := s.p.githubAsker(current, kind, body); !allowed {
+			login, allowed, why := s.p.githubAsker(current, kind, body)
+			if !allowed {
 				if kind != "issues" {
 					s.logIgnored(r, body, &current, http.StatusOK, why)
 					w.WriteHeader(http.StatusOK)
 					return
 				}
 				refused = why
+			} else {
+				asker = login
 			}
 			// Automatic review follows the repository's settings, else the
 			// client's switch; a repository whose settings cannot be read is
@@ -876,7 +882,7 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	r = r.Clone(r.Context())
+	r = r.Clone(github.WithAsker(r.Context(), asker))
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
 	before := st.raised.Load()

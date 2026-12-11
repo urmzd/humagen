@@ -456,8 +456,10 @@ func opening(t Thread, c counts, at time.Time) (Thread, error) {
 }
 
 // open writes a new thread, and its first message when m is not nil, in one
-// write with its counts, its surface and its activity.
-func (s *Store) open(tenantName string, in Thread, m *Message, at time.Time) (Thread, Message, error) {
+// write with its counts, its surface and its activity. A surface another
+// thread holds is refused, unless rehome and that thread is in another
+// project (Rehome).
+func (s *Store) open(tenantName string, in Thread, m *Message, at time.Time, rehome bool) (Thread, Message, error) {
 	var t Thread
 	var first Message
 	err := state.Retry(func() error {
@@ -465,11 +467,24 @@ func (s *Store) open(tenantName string, in Thread, m *Message, at time.Time) (Th
 		if err != nil {
 			return err
 		}
+		// held is the version of the surface's entry the new thread takes
+		// over, 0 when it creates the entry.
+		var held int64
 		if in.Surface != nil {
 			if it, err := s.kept.Lookup(tenantName, surfaceKey(*in.Surface)); err == nil {
 				var id string
 				_ = json.Unmarshal(it.Value, &id)
-				return fmt.Errorf("%w: that surface's thread is %q", ErrExists, id)
+				if !rehome {
+					return fmt.Errorf("%w: that surface's thread is %q", ErrExists, id)
+				}
+				had, _, err := s.lookup(tenantName, id)
+				if err != nil && !errors.Is(err, ErrNotFound) {
+					return err
+				}
+				if err == nil && had.Project == in.Project {
+					return fmt.Errorf("%w: that surface's thread is %q", ErrExists, id)
+				}
+				held = it.Version
 			} else if !errors.Is(err, state.ErrNotFound) {
 				return readErr(err)
 			}
@@ -498,7 +513,7 @@ func (s *Store) open(tenantName string, in Thread, m *Message, at time.Time) (Th
 		w.at(tenantName, threadKey(t.ID), h, 0)
 		w.moved(tenantName, nil, h)
 		if t.Surface != nil {
-			w.at(tenantName, surfaceKey(*t.Surface), t.ID, 0)
+			w.at(tenantName, surfaceKey(*t.Surface), t.ID, held)
 		}
 		if m != nil {
 			w.at(tenantName, messageKey(t.ID, 1), first, 0)
@@ -532,7 +547,26 @@ func (s *Store) Create(tenantName string, t Thread, at time.Time) (Thread, error
 			return Thread{}, err
 		}
 	}
-	th, _, err := s.open(tenantName, t, nil, at)
+	th, _, err := s.open(tenantName, t, nil, at, false)
+	return th, err
+}
+
+// Rehome creates a thread on a surface whose thread was started in another
+// project: a surface filed somewhere new since. The earlier thread keeps its
+// messages, its runs and its own record of the surface where they are, and
+// the surface finds the new thread from now on (BySurface). It answers
+// ErrExists when the surface's thread is in t's project already, or t's id
+// is taken, and opens t as Create does when the surface has no thread.
+func (s *Store) Rehome(tenantName string, t Thread, at time.Time) (Thread, error) {
+	if t.Surface == nil {
+		return Thread{}, fmt.Errorf("%w: only a thread on a surface is rehomed", ErrInvalid)
+	}
+	if t.Session != nil {
+		if err := t.Session.Check(); err != nil {
+			return Thread{}, err
+		}
+	}
+	th, _, err := s.open(tenantName, t, nil, at, true)
 	return th, err
 }
 
@@ -756,7 +790,7 @@ func (s *Store) Start(tenantName string, t Thread, m Message, at time.Time) (Thr
 	if m.Prev != "" && !validRun.MatchString(m.Prev) {
 		return Thread{}, Message{}, fmt.Errorf("%w: a new thread's first message follows no message", ErrInvalid)
 	}
-	return s.open(tenantName, t, &m, at)
+	return s.open(tenantName, t, &m, at, false)
 }
 
 // posting checks a message as it is posted and fills in what is left out.

@@ -34,14 +34,15 @@ func TestAGitHubRunsScopeNeedsItsOriginAndItsClientsReason(t *testing.T) {
 	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "ada"}, ProjectInput{Name: "site"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.CreateClient(t.Context(), tenant, "test", ClientInput{
+	created, err := p.CreateClient(t.Context(), tenant, "test", ClientInput{
 		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Agents: []string{clients.AnyAgent}, Identity: clients.Identity{Owners: []string{"acme"}}, Home: &clients.Home{Project: "site"},
 			GitHub: &clients.GitHubOptions{Automations: []clients.GitHubAutomation{{Name: "triage", Repository: "acme/repo", Event: "issues", Action: "opened", Agent: "lead", Instructions: "Look."}}}},
 		Token: clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	scope := func(id, origin string, actor event.Actor, admitted map[string]string) egressscope.Scope {
+	record := func(id, origin string, actor event.Actor, admitted map[string]string) context.Context {
 		t.Helper()
 		meta := map[string]string{runs.MetaProject: "site", runs.MetaClient: "gh"}
 		for k, v := range admitted {
@@ -55,7 +56,11 @@ func TestAGitHubRunsScopeNeedsItsOriginAndItsClientsReason(t *testing.T) {
 		if r, err := p.Runs.Get(tenant, run); err != nil || r.Client != "gh" || r.Project != "site" {
 			t.Fatalf("recorded %+v, %v", r, err)
 		}
-		return p.ModelEgressScope(isolation.WithRun(context.Background(), isolation.NewRun(nil, isolation.Request{Tenant: tenant, Run: run}, nil)))
+		return isolation.WithRun(context.Background(), isolation.NewRun(nil, isolation.Request{Tenant: tenant, Run: run}, nil))
+	}
+	scope := func(id, origin string, actor event.Actor, admitted map[string]string) egressscope.Scope {
+		t.Helper()
+		return p.ModelEgressScope(record(id, origin, actor, admitted))
 	}
 	asker := map[string]string{metaGitHubAdmitted: admittedAsker, metaGitHubAdmittedBy: "octocat"}
 	want := egressscope.Scope{Tenant: tenant, Project: "site"}
@@ -91,6 +96,45 @@ func TestAGitHubRunsScopeNeedsItsOriginAndItsClientsReason(t *testing.T) {
 	githubAdmission{kind: admittedAsker, by: "octocat"}.stampOn(&slack, clients.Slack)
 	if wire.Meta(slack)[metaGitHubAdmitted] != "" {
 		t.Fatal("a Slack run was given a GitHub client's reason")
+	}
+
+	// The client is read again on every attempt, not only its seat here:
+	// another process that disables it ends the scope before this one
+	// reseats it.
+	automated := record("automated-again", runs.OriginGitHub, event.Actor{}, map[string]string{metaGitHubAdmitted: admittedAutomation, metaGitHubAdmittedBy: "triage", metaGitHubAdmittedIn: "acme/repo"})
+	off := created
+	off.Enabled = false
+	if _, err := p.Clients.Update(tenant, off, p.now()); err != nil {
+		t.Fatal(err)
+	}
+	if p.surfaces["github"].seat(tenant, "gh") == nil {
+		t.Fatal("the store write reseated the client")
+	}
+	if got := p.ModelEgressScope(automated); got != (egressscope.Scope{}) {
+		t.Fatalf("a client another process disabled kept its run's scope %+v", got)
+	}
+	if _, err := p.Clients.Update(tenant, created, p.now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.ModelEgressScope(automated); got != want {
+		t.Fatalf("a client enabled again = %+v, want %+v", got, want)
+	}
+	// A static client (an embedding program's own) is read from its seat,
+	// whole even when it is disabled, and no store write checks what it
+	// routes: both are held to here.
+	st := p.surfaces["github"].seat(tenant, "gh")
+	st.client.Managed = clients.ManagedStatic
+	if got := p.ModelEgressScope(automated); got != want {
+		t.Fatalf("a static client's automation run = %+v, want %+v", got, want)
+	}
+	st.client.Enabled = false
+	if got := p.ModelEgressScope(automated); got != (egressscope.Scope{}) {
+		t.Fatalf("a disabled static client kept its run's scope %+v", got)
+	}
+	st.client.Enabled = true
+	st.client.Agents, st.client.DefaultAgent = []string{"other"}, "other"
+	if got := p.ModelEgressScope(automated); got != (egressscope.Scope{}) {
+		t.Fatalf("an automation whose agent the client does not route kept scope %+v", got)
 	}
 }
 

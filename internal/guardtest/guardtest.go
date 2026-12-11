@@ -14,6 +14,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -37,6 +38,13 @@ type Decision struct {
 	Destination string
 	Bytes       int
 	Model       string
+	// Document is the request the provider would be sent. String leaves
+	// it out.
+	Document string
+}
+
+func (d Decision) String() string {
+	return fmt.Sprintf("{Scope:%+v Destination:%s Bytes:%d Model:%s}", d.Scope, d.Destination, d.Bytes, d.Model)
 }
 
 // Models is a guard and an Anthropic API, and what each was sent.
@@ -123,7 +131,7 @@ func (m *Models) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal([]byte(in.Document), &doc)
 	m.mu.Lock()
-	m.decisions = append(m.decisions, Decision{in.Scope, in.Destination, len(in.Document), doc.Model})
+	m.decisions = append(m.decisions, Decision{in.Scope, in.Destination, len(in.Document), doc.Model, in.Document})
 	m.mu.Unlock()
 	w.Header().Set("Humagen-Guard-Decision", "chat-allow-v3")
 	w.WriteHeader(http.StatusNoContent)

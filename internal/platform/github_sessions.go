@@ -12,6 +12,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/session"
 	"github.com/urmzd/humagen-sdk/orchestration/thread"
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
@@ -92,7 +93,14 @@ func (p *Platform) fileInGitHubSession(ctx context.Context, tag event.Envelope, 
 	person := personOf(wire.ActorOf(tag))
 	th, found, err := p.Threads.BySurface(tag.Tenant, sf)
 	if err == nil && !found {
-		th, err = p.openGitHubSession(ctx, tag, project, place, sf, agent, person)
+		th, err = p.openGitHubSession(ctx, tag, project, place, sf, agent, person, "")
+	}
+	// A run's session is in the run's project. A place whose session was
+	// opened where the client filed it before (the root, before the client
+	// had a home) gets a session where the client files it now; the earlier
+	// session keeps what it holds where it is.
+	if err == nil && th.Project != project {
+		th, err = p.githubSessionIn(ctx, tag, project, place, sf, th, person)
 	}
 	if err != nil {
 		p.log.Warn("platform: a GitHub run stays its own conversation", "place", place, "client", client, "error", err)
@@ -116,9 +124,42 @@ func (p *Platform) fileInGitHubSession(ctx context.Context, tag event.Envelope, 
 // was before sessions.
 var errGitHubSessionElsewhere = errors.New("another client on this repository holds its session")
 
+// githubSessionIn is the session of an issue or pull request in project,
+// when the session its surface finds, held, is in another one. It is the
+// place's session with held's agent, unlabelled or labelled for project
+// (githubHomeLabel), when that one is in project; else it is opened there
+// with the label, and the surface finds it from then on (threads.Rehome).
+// The label gives it a conversation of its own, so nothing the earlier
+// session holds reaches a model under another project.
+func (p *Platform) githubSessionIn(ctx context.Context, tag event.Envelope, project, place string, sf threads.Surface, held threads.Thread, person string) (threads.Thread, error) {
+	agent := wire.AgentOf(tag)
+	if held.Session != nil && held.Session.Agent != "" {
+		agent = held.Session.Agent
+	}
+	label := githubHomeLabel(project)
+	for _, l := range []string{"", label} {
+		id := session.Key{Tenant: tag.Tenant, Parent: place, Agent: agent, Label: l}.ID()
+		if th, err := p.Threads.Get(tag.Tenant, id); err == nil && th.Project == project && th.Surface != nil && *th.Surface == sf {
+			return th, nil
+		}
+	}
+	return p.openGitHubSession(ctx, tag, project, place, sf, agent, person, label)
+}
+
+// githubHomeLabel is the session label of an issue's or pull request's
+// session in a project other than its first session's.
+func githubHomeLabel(project string) string {
+	if project == projects.Root {
+		return "home:" + projects.RootAddress
+	}
+	return "home:" + project
+}
+
 // openGitHubSession opens the session of an issue or pull request for its
-// first run, or finds the one another process opened at the same time.
-func (p *Platform) openGitHubSession(ctx context.Context, tag event.Envelope, project, place string, sf threads.Surface, agent, person string) (threads.Thread, error) {
+// first run, or finds the one another process opened at the same time. A
+// label opens the place's session in a project other than its first
+// session's (githubSessionIn).
+func (p *Platform) openGitHubSession(ctx context.Context, tag event.Envelope, project, place string, sf threads.Surface, agent, person, label string) (threads.Thread, error) {
 	channel := cmp.Or(wire.Meta(tag)[runs.MetaChannel], runs.DefaultChannel)
 	ch, err := p.Projects.Channel(tag.Tenant, project, channel)
 	if err != nil {
@@ -129,7 +170,7 @@ func (p *Platform) openGitHubSession(ctx context.Context, tag event.Envelope, pr
 	}
 	// The record the runtime opens for this conversation: the same key and
 	// the same channel, so either may open it first.
-	rec, err := p.Sessions.Open(ctx, tag.Tenant, session.Open{Parent: place, Agent: agent, Channel: tag.Channel})
+	rec, err := p.Sessions.Open(ctx, tag.Tenant, session.Open{Parent: place, Agent: agent, Label: label, Channel: tag.Channel})
 	if err != nil {
 		return threads.Thread{}, err
 	}
@@ -138,14 +179,24 @@ func (p *Platform) openGitHubSession(ctx context.Context, tag event.Envelope, pr
 		CreatedBy: person, Default: agent, Agents: []string{agent}, Surface: &sf,
 		Session: &threads.SessionIdentity{Agent: agent, Parent: rec.Key.Parent, Label: rec.Key.Label},
 	}
-	created, err := p.Threads.Create(tag.Tenant, th, p.now())
+	create := p.Threads.Create
+	if label != "" {
+		create = p.Threads.Rehome
+	}
+	created, err := create(tag.Tenant, th, p.now())
 	if !errors.Is(err, threads.ErrExists) {
 		return created, err
 	}
-	// Another process filed the first run on this surface: it is the
-	// session. Otherwise the record's thread is another client's.
-	if got, found, err := p.Threads.BySurface(tag.Tenant, sf); err != nil || found {
+	// Another process filed the run on this surface first: it is the
+	// session, when it is in the run's project. Otherwise the record's
+	// thread is another client's.
+	if got, found, err := p.Threads.BySurface(tag.Tenant, sf); err != nil || found && (label == "" || got.Project == project) {
 		return got, err
+	}
+	if label != "" {
+		if got, err := p.Threads.Get(tag.Tenant, rec.ID); err == nil && got.Project == project {
+			return got, nil
+		}
 	}
 	return threads.Thread{}, errGitHubSessionElsewhere
 }

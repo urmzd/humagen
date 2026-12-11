@@ -179,15 +179,23 @@ func personValues(cfg spec.Config) map[string]bool {
 }
 
 // seedClients creates the clients the environment configures, in one tenant.
-func seedClients(ctx context.Context, p *platform.Platform, tenant string, env func(string) string) error {
+// createHome creates the GitHub client's default home when it is missing
+// (githubHome): the server does at start. Without it nothing is written, as
+// a dry run must not write: a client whose default home is missing is built
+// with no home, which a run that reads only the client does not use.
+func seedClients(ctx context.Context, p *platform.Platform, tenant string, env func(string) string, createHome bool) error {
 	defaults, err := defaultClients(env)
 	if err != nil {
 		return err
 	}
 	for _, in := range defaults {
 		if in.Surface == clients.GitHub {
-			if err := githubHome(ctx, p, tenant, env); err != nil {
+			ready, err := githubHome(ctx, p, tenant, env, createHome)
+			if err != nil {
 				return err
+			}
+			if !ready {
+				in.Home = nil
 			}
 		}
 		if _, err := p.CreateClient(ctx, tenant, "environment", in); err != nil {
@@ -197,28 +205,32 @@ func seedClients(ctx context.Context, p *platform.Platform, tenant string, env f
 	return nil
 }
 
-// githubHome makes sure the environment's GitHub client has its home: it
-// creates DefaultGitHubHome when $HUMAGEN_GITHUB_HOME is unset and the
-// project is missing, as any person creating a project would, and refuses
-// a home the variable names that the workspace does not have.
-func githubHome(ctx context.Context, p *platform.Platform, tenant string, env func(string) string) error {
+// githubHome reports whether the environment's GitHub client's home is
+// there. With create it creates DefaultGitHubHome when $HUMAGEN_GITHUB_HOME
+// is unset and the project is missing, as any person creating a project
+// would; without it, it reports the project missing. A home the variable
+// names that the workspace does not have is an error either way.
+func githubHome(ctx context.Context, p *platform.Platform, tenant string, env func(string) string, create bool) (bool, error) {
 	home, err := githubHomeEnv(env)
 	if err != nil {
-		return err
+		return false, err
 	}
 	name := projects.NameOf(home.Project)
 	if name == projects.Root || p.HasProject(tenant, name) {
-		return nil
+		return true, nil
 	}
 	if strings.TrimSpace(env(EnvGitHubHome)) != "" {
-		return fmt.Errorf("cli: github: $%s names project %q, which workspace %q does not have: create it, or unset $%s to file GitHub conversations in %q", EnvGitHubHome, name, tenant, EnvGitHubHome, DefaultGitHubHome)
+		return false, fmt.Errorf("cli: github: $%s names project %q, which workspace %q does not have: create it, or unset $%s to file GitHub conversations in %q", EnvGitHubHome, name, tenant, EnvGitHubHome, DefaultGitHubHome)
+	}
+	if !create {
+		return false, nil
 	}
 	_, err = p.CreateProject(ctx, tenant, projects.Writer{By: "environment"}, platform.ProjectInput{Name: DefaultGitHubHome, Title: "GitHub", Description: "Conversations the GitHub app starts."})
 	// Another process starting at the same time may have created it.
 	if err != nil && !errors.Is(err, projects.ErrExists) {
-		return fmt.Errorf("cli: github: the project %q for GitHub conversations could not be created (set $%s to another project): %w", DefaultGitHubHome, EnvGitHubHome, err)
+		return false, fmt.Errorf("cli: github: the project %q for GitHub conversations could not be created (set $%s to another project): %w", DefaultGitHubHome, EnvGitHubHome, err)
 	}
-	return nil
+	return true, nil
 }
 
 func boolEnv(env func(string) string, name string) (bool, error) {

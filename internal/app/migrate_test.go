@@ -91,7 +91,7 @@ func pastGitHubStore(t *testing.T, tenant, client string) (state.Store, platform
 	_ = seed.Close()
 	load := func() map[string][]state.Record {
 		out := map[string][]state.Record{}
-		for _, ns := range []string{"threads", "runs.v2", "agent-sessions", "session-audiences", "clients", "clients.secret"} {
+		for _, ns := range []string{"threads", "runs.v2", "agent-sessions", "session-audiences", "clients", "clients.secret", "projects"} {
 			recs, err := st.Load(t.Context(), ns)
 			if err != nil {
 				t.Fatal(err)
@@ -101,6 +101,44 @@ func pastGitHubStore(t *testing.T, tenant, client string) (state.Store, platform
 		return out
 	}
 	return st, b, load
+}
+
+// The GitHub client's default home (the github project) is created by a
+// migration only when it applies: a dry run builds the client without it
+// and writes no project.
+func TestMigrateSessionsCreatesTheGitHubHomeOnlyWhenItApplies(t *testing.T) {
+	st, b, _ := pastGitHubStore(t, "default", "default-github")
+	env := map[string]string{EnvGitHubToken: "token", EnvGitHubSecret: "secret", EnvGitHubOwners: "acme"}
+	getenv := func(name string) string { return env[name] }
+	projectsNow := func() []state.Record {
+		recs, err := st.Load(t.Context(), "projects")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return recs
+	}
+	hasHome := func() bool {
+		p, err := platform.New(platform.Config{Backends: b, Workspace: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = p.Close() }()
+		return p.HasProject("default", DefaultGitHubHome)
+	}
+	before := projectsNow()
+	var out bytes.Buffer
+	if err := migrateWith(t.Context(), b, "postgres db/humagen", migrateTarget{serverTenant: "default", getenv: getenv}, false, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	if after := projectsNow(); !reflect.DeepEqual(before, after) || hasHome() {
+		t.Fatalf("a dry run wrote %d project records", len(after)-len(before))
+	}
+	if err := migrateWith(t.Context(), b, "postgres db/humagen", migrateTarget{serverTenant: "default", getenv: getenv}, true, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !hasHome() {
+		t.Fatal("an applied migration did not create the GitHub client's home")
+	}
 }
 
 // The GitHub client the server's environment configures is never stored,
