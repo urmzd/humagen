@@ -271,7 +271,7 @@ func TestAMovedHeadIsRefused(t *testing.T) {
 	raced := newPullHost(t)
 	raced.moveBeforeCommit = strings.Repeat("4", 40)
 	_, err = raced.api(t).PushPullHead(t.Context(), sitePull, aPush("ana"))
-	refusedBy(t, err, PushHeadMoved)
+	_ = refusedBy(t, err, PushHeadMoved)
 	if raced.head != raced.moveBeforeCommit {
 		t.Fatal("a racing push was overwritten")
 	}
@@ -282,7 +282,7 @@ func TestTheDefaultBranchAndAProtectedBranchAreRefused(t *testing.T) {
 	h := newPullHost(t)
 	h.branch = "main"
 	_, err := h.api(t).PushPullHead(t.Context(), sitePull, aPush("ana"))
-	refusedBy(t, err, PushDefaultBranch)
+	_ = refusedBy(t, err, PushDefaultBranch)
 
 	p := newPullHost(t)
 	p.protected = true
@@ -294,7 +294,7 @@ func TestTheDefaultBranchAndAProtectedBranchAreRefused(t *testing.T) {
 	rule := newPullHost(t)
 	rule.commitError, rule.commitErrorType = "Repository rule violations found: Changes must be made through a pull request.", "UNPROCESSABLE"
 	_, err = rule.api(t).PushPullHead(t.Context(), sitePull, aPush("ana"))
-	refusedBy(t, err, PushProtectedBranch)
+	_ = refusedBy(t, err, PushProtectedBranch)
 	for _, h := range []*pullHost{h, p} {
 		if len(h.inputs) != 0 {
 			t.Fatal("a commit was sent to a default or protected branch")
@@ -330,7 +330,7 @@ func TestAForkIsPushedToOnlyWithMaintainerEditsAndReach(t *testing.T) {
 	sameName.headRepo, sameName.maintainerEdits, sameName.account = "alice/site", true, "alice"
 	sameName.covered = nil
 	_, err = sameName.api(t).PushPullHead(t.Context(), sitePull, aPush("ana"))
-	refusedBy(t, err, PushFork)
+	_ = refusedBy(t, err, PushFork)
 
 	open := newPullHost(t)
 	open.headRepo, open.maintainerEdits, open.account = "alice/site", true, "alice"
@@ -431,7 +431,7 @@ func TestARetriedPushFindsItsCommit(t *testing.T) {
 	}
 	push.Operation = "run-1/call-2"
 	_, err = h.api(t).PushPullHead(t.Context(), sitePull, push)
-	refusedBy(t, err, PushHeadMoved)
+	_ = refusedBy(t, err, PushHeadMoved)
 }
 
 // A client that is no App, and a closed pull request, push nothing.
@@ -442,7 +442,7 @@ func TestAPushNeedsAnAppAndAnOpenPullRequest(t *testing.T) {
 	h := newPullHost(t)
 	h.state = "closed"
 	_, err := h.api(t).PushPullHead(t.Context(), sitePull, aPush("ana"))
-	refusedBy(t, err, PushClosed)
+	_ = refusedBy(t, err, PushClosed)
 }
 
 func TestAcceptedPermissionsAreReadFromGitHubsHeader(t *testing.T) {
