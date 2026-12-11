@@ -589,6 +589,17 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
 
 ## Status
 
+- The server's API client is `pkg/client`, moved here from the SDK's
+  `platformclient`, since the client of this API is this repository's
+  concern. It keeps readiness, local start and stop of `humagenctl`,
+  settings and suites, and adds sessions: `Me`, `Agents`, `AgentMarks`,
+  `SessionOptions`, `Sessions`, `CreateSession`, `Session`, `Send`, `Watch`
+  (the session stream, resumed with `Last-Event-ID`), `Stop`, `Handoff`,
+  `Answer` and `SetApproval`. It imports nothing under `internal/`, so the
+  humagen CLI builds on it without the server. Tested with `httptest` in
+  `pkg/client`, and against the real routes in
+  `internal/httpapi/client_contract_test.go`, which also fails when a
+  session type's JSON and the client's mirror of it differ.
 - Workspace maintenance raises suggestions: Low alerts of kind `suggestion`,
   with no session, for the people who can act (RFC 0019, slice 1). Its one
   kind, `agent.flagged`, counts an agent's rated-down answers and the

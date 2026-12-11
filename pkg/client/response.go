@@ -50,14 +50,24 @@ func redirectHost(location string) string {
 	return host
 }
 
+// StatusError is an API answer that refused a request for a reason other
+// than sign-in: its HTTP status code, and its status line followed by what
+// its body says.
+type StatusError struct {
+	Code   int
+	Status string
+}
+
+func (e *StatusError) Error() string { return "server returned " + e.Status }
+
 // apiError describes an API response that is not a success: ErrSignInRequired
-// for a redirect or 401, else the status with the server's JSON error or a
-// line of its text or HTML body.
+// for a redirect or 401, else a *StatusError with the server's JSON error or
+// a line of its text or HTML body.
 func apiError(resp *http.Response) error {
 	if err := signInError(resp); err != nil {
 		return err
 	}
-	return fmt.Errorf("server returned %s", withSnippet(resp))
+	return &StatusError{Code: resp.StatusCode, Status: withSnippet(resp)}
 }
 
 // withSnippet is the response status, followed by what its body says: the

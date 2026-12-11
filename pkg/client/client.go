@@ -33,7 +33,11 @@ var ErrNotHumagenServer = errors.New("not a Humagen server")
 type Client struct {
 	base  url.URL
 	token string
-	http  *http.Client
+	// http probes readiness and reads settings, api sends the other API
+	// requests, and stream reads event streams, which last as long as their
+	// context. None follows a redirect: the API answers with none, so one is
+	// a sign-in in front of it.
+	http, api, stream *http.Client
 }
 
 // New accepts an HTTPS endpoint, or plain HTTP on a loopback address. The
@@ -52,7 +56,14 @@ func New(address, token string) (*Client, error) {
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	u.RawPath = ""
-	return &Client{base: *u, token: token, http: &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Client{
+		base:   *u,
+		token:  token,
+		http:   &http.Client{Timeout: 4 * time.Second, CheckRedirect: noRedirect},
+		api:    &http.Client{Timeout: apiTimeout, CheckRedirect: noRedirect},
+		stream: &http.Client{CheckRedirect: noRedirect},
+	}, nil
 }
 
 // canonicalHost joins a host and an optional port in canonical form.
