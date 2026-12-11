@@ -995,6 +995,16 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
 }
 
 /*
+ * Dropdowns carry no arrow (DES-096, the owner's call on 2026-12-02). A bare
+ * select drops the browser's own, which sat against its border, so every
+ * select looks like NativeSelect and Menu.
+ */
+select:not([multiple], [size]) {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/*
  * Touch. A field's text is at least 16px, so Safari does not zoom the page
  * when it takes focus, and a field is at least 44px tall.
  */
