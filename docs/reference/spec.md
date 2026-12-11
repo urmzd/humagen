@@ -1031,8 +1031,7 @@ spec:
         fallbacks: [{provider: openai, model: gpt-6.2-sol}]
         system_prompt: You coordinate work.
         access: {spawn: [helper]}
-        tools: [use_skill]
-        skills: {loadable: [secure-review]}   # library skills it may load mid-run, or [*]; none when left out
+        skills: {loadable: [secure-review]}   # library skills it may load mid-run with use_skill, or [*]; none when left out
         max_steps: 32           # model calls one turn may make while it calls tools, 1 to 64. Left out: 16
     - spec: {name: helper, provider: local, model: YOUR_LOCAL_MODEL, system_prompt: Do one task well.}
     - spec:
@@ -1135,7 +1134,7 @@ A turn uses the native tool only when all of these hold:
 1. The agent is granted the tool (`tools: [web_search]`). An agent without the grant gets no search of either kind.
 2. Every model the turn may call, its own and each fallback, runs on a block that lists the tool.
 3. The Humagen SDK's model catalog says each model supports the tool and lists USD prices for the model and its search fee. The provider's adapter can send the tool.
-4. Nothing would hold a call for a person. A native search runs inside the model call, so it cannot wait. The turn keeps Humagen's tool when the agent asks approval for `web_search`, when the operations policy asks before reads or forbids them, and when the run carries, or could gain, a person's private context: grounding sources, a tool that reads with a person's account, a tool group, `use_skill`, a corpus tool, or calls to other agents, including those started by mentions.
+4. Nothing would hold a call for a person. A native search runs inside the model call, so it cannot wait. The turn keeps Humagen's tool when the agent asks approval for `web_search`, when the operations policy asks before reads or forbids them, and when the run carries, or could gain, a person's private context: grounding sources, a tool that reads with a person's account, a tool group, a corpus tool, or calls to other agents, including those started by mentions. `use_skill` does not take the native search away: in a turn whose models search natively, it loads only the skills of the project chain, never a person's own.
 
 Otherwise the turn keeps Humagen's own `web_search`, which searches from
 the server. A native search leaves no tool call and no source in the
@@ -1491,8 +1490,12 @@ answer, checked against the whole schema, is kept on the run as `output`. An
 a JSON string.
 
 An agent may load library skills mid-run: `skills: {loadable: [<name>, ...]}`,
-or `[*]` for any published skill of the run's project chain, with `use_skill`
-in its `tools`. Left out, it loads none. Each load runs the skill as a
+or `[*]` for any published skill of the run's project chain. Left out, it
+loads none. The list grants `use_skill`: each turn of an agent that lists at
+least one skill is offered the tool, whether or not its `tools` name it, and
+the stored revision does not change. A run's tool ceiling that leaves
+`use_skill` out, a pinned skill's tool limit that leaves it out, and an action
+policy of `never` for calling agents still take it away. Each load runs the skill as a
 subagent, `skill-runner` from the Review package, under the same depth,
 fan-out and budget limits as the agent tool. The host pins that one skill on
 it and narrows its tools as the skill says; the model only names the skill.
@@ -1511,7 +1514,7 @@ personal skill, and no run loads another person's. An
 comma-separated string.
 
 A repository skill has the name `repo:<name>`. An agent can load one when
-its pinned spec names it or `repo:*`, grants `use_skill`, and the repository
+its pinned spec names it or `repo:*`, which grants `use_skill`, and the repository
 settings offer skills. The agent can list repository selectors alongside
 library selectors. The run uses the skill from its pinned repository commit.
 The repository's `allowed-tools` can restrict the subagent within the caller's
