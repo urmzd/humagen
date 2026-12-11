@@ -138,6 +138,8 @@ const shown = recordedState
 
 function Transcript() {
   const turn = shown.turn();
+  const trial =
+    sceneName === "agents" && params.get("panel") !== "before" ? recordedState : undefined;
   return (
     <main className="h-full overflow-y-auto bg-aui-bg">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
@@ -150,11 +152,18 @@ function Transcript() {
               <CallThreadContext.Provider
                 value={recordedState ? callThreadsOf(recordedState) : null}
               >
-                <AgentMessage turn={turn} disclaimer={false} activity={false} />
+                <AgentMessage
+                  turn={
+                    trial ? { ...turn, tasks: turn.tasks.filter((task) => !task.subagent) } : turn
+                  }
+                  disclaimer={false}
+                  activity={false}
+                />
               </CallThreadContext.Provider>
             </RetryCallContext.Provider>
           </AgentTint>
         </WebSurface>
+        {trial && <AgentsTrial state={trial} />}
       </div>
     </main>
   );
@@ -164,12 +173,6 @@ const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <StrictMode>
-      {sceneName === "agents" && recordedState && params.get("panel") !== "before" ? (
-        <AgentsTrial state={recordedState}>
-          <Transcript />
-        </AgentsTrial>
-      ) : (
-        <Transcript />
-      )}
+      <Transcript />
     </StrictMode>,
   );
