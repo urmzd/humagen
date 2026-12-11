@@ -450,8 +450,8 @@ func KindOf(p Project) string {
 }
 
 // Model is a model provider agents name as their provider: a slot
-// (anthropic, openai, google, groq) with its name. A local server such as
-// Ollama or vLLM is openai with its base_url: it serves the OpenAI API.
+// (anthropic, openai, google, groq) with its name. A local server that
+// speaks the OpenAI API is openai with its base_url.
 // groq is openai with Groq's base URL and GROQ_API_KEY filled in.
 type Model struct {
 	Slot
@@ -1305,7 +1305,7 @@ func checkModel(kind string, b ModelBlock) error {
 		return w.check(kind, b)
 	}
 	if b.Vertex == nil && b.BaseURL == "" && !b.Key.Set() {
-		return fmt.Errorf("a hosted API needs key, as {ref: env:NAME}, or for anthropic and openai workload_identity; a local server such as Ollama is kind openai with its base_url")
+		return fmt.Errorf("a hosted API needs key, as {ref: env:NAME}, or for anthropic and openai workload_identity; a local server that speaks the OpenAI API is kind openai with its base_url")
 	}
 	return nil
 }

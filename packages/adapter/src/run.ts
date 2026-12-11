@@ -869,7 +869,6 @@ function providerName(id: string): string {
     bedrock: "Amazon Bedrock",
     azure: "Azure OpenAI",
     mistral: "Mistral",
-    ollama: "Ollama",
   };
   return known[id.toLowerCase()] ?? id;
 }
