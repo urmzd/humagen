@@ -3,21 +3,21 @@
 Status: mostly built. Checked against `main` on 2026-11-19. Changes 1 to 9
 have landed, apart from the parts of changes 2 and 9 marked below. "Current
 boundary" describes the system before these changes. The layers this document
-calls sandbox, anchor and orchestration are now `saige/sandbox`, `saige/durable` and
-`saige/orchestration`, in the one module `go.mod` requires
+calls sandbox, anchor and orchestration are now `humagen-sdk/sandbox`, `humagen-sdk/durable` and
+`humagen-sdk/orchestration`, in the one module `go.mod` requires
 (`github.com/urmzd/saige`).
 
 ## What is built
 
 Numbers are the rows of [Changes](#changes). Each was read in code, on `main`
-or in saige v0.45.1. Nothing was run for this list.
+or in SDK v0.45.1. Nothing was run for this list.
 
 | # | Change | State | Evidence |
 |---|--------|-------|----------|
 | 1 | This document | Built | #119 |
-| 2 | The driver seam, the `docker` driver (`runc`, `runsc`), the `local` driver and the pool | Built, in saige | `saige/sandbox/isolate` (`isolate.go`, `pool.go`, `docker/`, `local/`); slot kinds in `pkg/spec/system.go` |
-| 2 | The `firecracker` driver | Not built | No such driver in `saige/sandbox` |
-| 3 | The egress gate, with credential injection | Built, in saige | `saige/sandbox/isolate/egress`; applied in `internal/platform/isolation.go` |
+| 2 | The driver seam, the `docker` driver (`runc`, `runsc`), the `local` driver and the pool | Built, in the Humagen SDK | `humagen-sdk/sandbox/isolate` (`isolate.go`, `pool.go`, `docker/`, `local/`); slot kinds in `pkg/spec/system.go` |
+| 2 | The `firecracker` driver | Not built | No such driver in `humagen-sdk/sandbox` |
+| 3 | The egress gate, with credential injection | Built, in the Humagen SDK | `humagen-sdk/sandbox/isolate/egress`; applied in `internal/platform/isolation.go` |
 | 4 | Tools run through a run's instance | Built | #127; `internal/platform/isolation.go` |
 | 5 | The run context: person store, setting kinds, resolution, pinning at admission, narrowing for called runs | Built | #122; `pkg/runctx`, `pkg/settings`, `pkg/personctx`, `internal/platform/runcontext.go` |
 | 6 | Memory as files, and `memory_search` | Built | #128, #152; `pkg/memory/files.go`, `internal/platform/memory_files.go`. `pkg/memory` is kept |
@@ -188,7 +188,7 @@ a fresh one in the background.
 - **A person's memory** lives under `/me/memory/`. Their runs read and write
   it freely. Nobody else's run mounts it.
 
-saige's memory policy still screens what is written to project memory. Notes
+The Humagen SDK's memory policy still screens what is written to project memory. Notes
 in `pkg/memory` are exported to files once. `pkg/memory` becomes a read
 adapter over the files, and is removed when nothing reads it.
 

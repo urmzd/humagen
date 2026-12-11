@@ -7,11 +7,11 @@ import (
 	"strconv"
 	"strings"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 )
 
-// parameterSchema decodes an accepted JSON schema into saige's form: an
-// object, or nothing. saige cannot resolve references, so each local
+// parameterSchema decodes an accepted JSON schema into the Humagen SDK's form: an
+// object, or nothing. The Humagen SDK cannot resolve references, so each local
 // "#/$defs/<name>" reference is first replaced by the schema it names (see
 // inlineDefs) and $defs is dropped. A nullable property, written as
 // anyOf/oneOf of one type and {"type":"null"} or as a type array of one type
@@ -20,34 +20,34 @@ import (
 // dropped, so a tool is never offered to a model with a schema that means
 // something else. Every refusal wraps ErrUnsupportedSchema and names the
 // location in the schema and the reason.
-func parameterSchema(raw json.RawMessage) (saigetypes.ParameterSchema, schemaStats, error) {
+func parameterSchema(raw json.RawMessage) (sdktypes.ParameterSchema, schemaStats, error) {
 	var stats schemaStats
 	if len(raw) == 0 {
-		return saigetypes.ParameterSchema{Type: saigetypes.SchemaObject}, stats, nil
+		return sdktypes.ParameterSchema{Type: sdktypes.SchemaObject}, stats, nil
 	}
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return saigetypes.ParameterSchema{}, stats, fmt.Errorf("%w: schema is not a JSON object: %w", ErrUnsupportedSchema, err)
+		return sdktypes.ParameterSchema{}, stats, fmt.Errorf("%w: schema is not a JSON object: %w", ErrUnsupportedSchema, err)
 	}
 	if err := inlineDefs(doc, &stats); err != nil {
-		return saigetypes.ParameterSchema{}, stats, err
+		return sdktypes.ParameterSchema{}, stats, err
 	}
 	if err := normalizeNode(doc, "$", 0); err != nil {
-		return saigetypes.ParameterSchema{}, stats, err
+		return sdktypes.ParameterSchema{}, stats, err
 	}
 	b, err := json.Marshal(doc)
 	if err != nil {
-		return saigetypes.ParameterSchema{}, stats, fmt.Errorf("%w: schema is not JSON Schema: %w", ErrUnsupportedSchema, err)
+		return sdktypes.ParameterSchema{}, stats, fmt.Errorf("%w: schema is not JSON Schema: %w", ErrUnsupportedSchema, err)
 	}
-	var s saigetypes.ParameterSchema
+	var s sdktypes.ParameterSchema
 	if err := json.Unmarshal(b, &s); err != nil {
-		return saigetypes.ParameterSchema{}, stats, fmt.Errorf("%w: schema is not JSON Schema: %w", ErrUnsupportedSchema, err)
+		return sdktypes.ParameterSchema{}, stats, fmt.Errorf("%w: schema is not JSON Schema: %w", ErrUnsupportedSchema, err)
 	}
 	if s.Type == "" {
-		s.Type = saigetypes.SchemaObject
+		s.Type = sdktypes.SchemaObject
 	}
-	if s.Type != saigetypes.SchemaObject {
-		return saigetypes.ParameterSchema{}, stats, fmt.Errorf("%w: schema type %q, want object", ErrUnsupportedSchema, s.Type)
+	if s.Type != sdktypes.SchemaObject {
+		return sdktypes.ParameterSchema{}, stats, fmt.Errorf("%w: schema type %q, want object", ErrUnsupportedSchema, s.Type)
 	}
 	return s, stats, nil
 }

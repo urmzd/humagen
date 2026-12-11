@@ -23,8 +23,8 @@ import { ApiError, api, type Preferences } from "./api.ts";
 import { browserNotifications, setBrowserNotifications } from "./browserReach.ts";
 import { kindWords, mutedKinds, turnOn } from "./mutedSuggestions.ts";
 import { PersonalAgents } from "./PersonalAgents.tsx";
-import { SettingsFormRow } from "./SettingsFormRow.tsx";
-import { Page, Problem, SkeletonRows } from "./ui.tsx";
+import { SettingRow } from "./SettingsParts.tsx";
+import { boxedRows, Page, Problem, SkeletonRows } from "./ui.tsx";
 
 function PreferenceRow({
   icon,
@@ -43,16 +43,21 @@ function PreferenceRow({
 }) {
   const id = useId();
   return (
-    <SettingsFormRow id={id} label={label} description={description} icon={icon} compact>
-      <Switch
-        id={id}
-        checked={checked}
-        onCheckedChange={onChange}
-        disabled={disabled}
-        aria-describedby={`${id}-hint`}
-        className="mt-1"
-      />
-    </SettingsFormRow>
+    <SettingRow
+      id={id}
+      label={label}
+      hint={description}
+      icon={icon}
+      control={
+        <Switch
+          id={id}
+          checked={checked}
+          onCheckedChange={onChange}
+          disabled={disabled}
+          aria-describedby={`${id}-hint`}
+        />
+      }
+    />
   );
 }
 
@@ -246,46 +251,50 @@ export function PersonalPreferences({
             >
               {section === "profile" && (
                 <>
-                  <div>
-                    <SettingsFormRow
+                  <div className={boxedRows}>
+                    <SettingRow
                       id={`${formID}-name`}
                       label={copy.displayName}
-                      description={copy.displayNameHint}
+                      hint={copy.displayNameHint}
                       icon={<UserIcon size={18} />}
-                    >
-                      <Input
-                        id={`${formID}-name`}
-                        aria-describedby={`${formID}-name-hint`}
-                        autoComplete="name"
-                        value={profile.display_name}
-                        maxLength={80}
-                        disabled={busy}
-                        onChange={(event) => {
-                          setProfile({ ...profile, display_name: event.target.value });
-                          setSaved(false);
-                        }}
-                      />
-                    </SettingsFormRow>
-                    <SettingsFormRow
+                      field
+                      control={
+                        <Input
+                          id={`${formID}-name`}
+                          aria-describedby={`${formID}-name-hint`}
+                          autoComplete="name"
+                          value={profile.display_name}
+                          maxLength={80}
+                          disabled={busy}
+                          onChange={(event) => {
+                            setProfile({ ...profile, display_name: event.target.value });
+                            setSaved(false);
+                          }}
+                        />
+                      }
+                    />
+                    <SettingRow
                       id={`${formID}-briefing`}
                       label={copy.briefing}
-                      description={copy.briefingHint}
+                      hint={copy.briefingHint}
                       icon={<MessageIcon size={18} />}
-                    >
-                      <Textarea
-                        id={`${formID}-briefing`}
-                        aria-describedby={`${formID}-briefing-hint`}
-                        rows={4}
-                        className="min-h-28 resize-y"
-                        maxLength={500}
-                        value={value.briefing}
-                        disabled={busy}
-                        onChange={(event) => {
-                          setValue({ ...value, briefing: event.target.value });
-                          setSaved(false);
-                        }}
-                      />
-                    </SettingsFormRow>
+                      field
+                      control={
+                        <Textarea
+                          id={`${formID}-briefing`}
+                          aria-describedby={`${formID}-briefing-hint`}
+                          rows={4}
+                          className="min-h-28 resize-y"
+                          maxLength={500}
+                          value={value.briefing}
+                          disabled={busy}
+                          onChange={(event) => {
+                            setValue({ ...value, briefing: event.target.value });
+                            setSaved(false);
+                          }}
+                        />
+                      }
+                    />
                   </div>
                   <p className="text-aui-xs text-aui-muted">
                     {copy.role}: {roles.join(", ")}
@@ -312,52 +321,60 @@ export function PersonalPreferences({
                 <>
                   <section aria-label={copy.notifications}>
                     <p className="pb-2 text-sm leading-6 text-aui-muted">{copy.priorityHint}</p>
-                    <PreferenceRow
-                      icon={<BellIcon size={18} />}
-                      label={copy.email}
-                      description={
-                        emailAvailable ? copy.emailDescription : copy.deliveryUnavailable
-                      }
-                      checked={value.email ?? false}
-                      disabled={busy || (!emailAvailable && !value.email)}
-                      onChange={(email) => {
-                        setValue({ ...value, email });
-                        setSaved(false);
-                      }}
-                    />
-                    <BrowserNotificationsRow />
-                    {(
-                      [
-                        ...Object.entries(copy.priorities),
-                        // What an agent waits on the person for: a new person starts on Immediately.
-                        ["approval", copy.events.approval],
-                        ["clarification", copy.events.clarification],
-                      ] as [string, string][]
-                    ).map(([kind, label]) => (
-                      <SettingsFormRow key={kind} id={`${formID}-${kind}`} label={label}>
-                        <NativeSelect
+                    <div className={boxedRows}>
+                      <PreferenceRow
+                        icon={<BellIcon size={18} />}
+                        label={copy.email}
+                        description={
+                          emailAvailable ? copy.emailDescription : copy.deliveryUnavailable
+                        }
+                        checked={value.email ?? false}
+                        disabled={busy || (!emailAvailable && !value.email)}
+                        onChange={(email) => {
+                          setValue({ ...value, email });
+                          setSaved(false);
+                        }}
+                      />
+                      <BrowserNotificationsRow />
+                      {(
+                        [
+                          ...Object.entries(copy.priorities),
+                          // What an agent waits on the person for: a new person starts on Immediately.
+                          ["approval", copy.events.approval],
+                          ["clarification", copy.events.clarification],
+                        ] as [string, string][]
+                      ).map(([kind, label]) => (
+                        <SettingRow
+                          key={kind}
                           id={`${formID}-${kind}`}
-                          value={value.notifications[kind] ?? "off"}
-                          disabled={busy}
-                          onChange={(event) => {
-                            setValue({
-                              ...value,
-                              notifications: {
-                                ...value.notifications,
-                                [kind]: event.target.value as "immediate" | "digest" | "off",
-                              },
-                            });
-                            setSaved(false);
-                          }}
-                        >
-                          {(["immediate", "digest", "off"] as const).map((mode) => (
-                            <option key={mode} value={mode}>
-                              {copy[mode]}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      </SettingsFormRow>
-                    ))}
+                          label={label}
+                          field
+                          control={
+                            <NativeSelect
+                              id={`${formID}-${kind}`}
+                              value={value.notifications[kind] ?? "off"}
+                              disabled={busy}
+                              onChange={(event) => {
+                                setValue({
+                                  ...value,
+                                  notifications: {
+                                    ...value.notifications,
+                                    [kind]: event.target.value as "immediate" | "digest" | "off",
+                                  },
+                                });
+                                setSaved(false);
+                              }}
+                            >
+                              {(["immediate", "digest", "off"] as const).map((mode) => (
+                                <option key={mode} value={mode}>
+                                  {copy[mode]}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          }
+                        />
+                      ))}
+                    </div>
                   </section>
                   <section aria-labelledby={`${formID}-quiet`}>
                     <h2
@@ -414,7 +431,7 @@ export function PersonalPreferences({
                       <p className="mt-1 text-sm leading-6 text-aui-muted">{copy.privateDefault}</p>
                     </div>
                   </section>
-                  <section aria-label={copy.memorySettings}>
+                  <section aria-label={copy.memorySettings} className={boxedRows}>
                     <PreferenceRow
                       icon={<BrainIcon size={18} />}
                       label={copy.remember}

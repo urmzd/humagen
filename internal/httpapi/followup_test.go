@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -16,13 +16,13 @@ import (
 // held answers once release is closed, so a run stays working until then.
 type held chan struct{}
 
-func (h held) Stream(ctx context.Context, _ saigetypes.Request) (<-chan saigetypes.Delta, error) {
-	ch := make(chan saigetypes.Delta, 1)
+func (h held) Stream(ctx context.Context, _ sdktypes.Request) (<-chan sdktypes.Delta, error) {
+	ch := make(chan sdktypes.Delta, 1)
 	go func() {
 		defer close(ch)
 		select {
 		case <-h:
-			ch <- saigetypes.PartDelta{Text: "Done."}
+			ch <- sdktypes.PartDelta{Text: "Done."}
 		case <-ctx.Done():
 		}
 	}()
@@ -36,7 +36,7 @@ func (h held) Stream(ctx context.Context, _ saigetypes.Request) (<-chan saigetyp
 func TestAMessagePostedWhileARunWorksCarriesItsFollowup(t *testing.T) {
 	release := make(held)
 	f := newFixtureWith(t, platform.Config{Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{
-		"held": func(native.Spec) (saigetypes.Provider, error) { return release, nil },
+		"held": func(native.Spec) (sdktypes.Provider, error) { return release, nil },
 	}}})
 	released := false
 	t.Cleanup(func() {

@@ -13,6 +13,10 @@ const testCommand = "HUMAGEN_TEST_COMMAND"
 
 // TestMain keeps every test away from the machine's own humagen.yaml and cache.
 func TestMain(m *testing.M) {
+	// A first setup adds a provider for each model key it finds, so no
+	// test, nor a command a test runs, sees the machine's own keys unless it
+	// gives setup an environment of its own.
+	setupEnv = func(string) string { return "" }
 	if args := os.Getenv(testCommand); args != "" {
 		os.Exit(Execute(Options{}, strings.Fields(args)))
 	}

@@ -777,7 +777,7 @@ type AcceptTool struct {
 // Agent is one agent, from a file or written inline in the agent JSON orchestration
 // reads (docs/agents.md).
 type Agent struct {
-	// File is a spec as JSON or YAML, or saige's own format when it ends in
+	// File is a spec as JSON or YAML, or the Humagen SDK's own format when it ends in
 	// .agent.md.
 	File string          `json:"file,omitempty"`
 	Spec *wire.AgentSpec `json:"spec,omitempty"`

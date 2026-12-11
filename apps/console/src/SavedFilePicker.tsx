@@ -5,7 +5,7 @@ import { api } from "./api.ts";
 import type { Attached } from "./attachments.ts";
 import { type PaneMenuRow, paneMenuRow } from "./PaneMenu.tsx";
 import { savedFiles } from "./savedFiles.ts";
-import { button, Problem, SearchField, SkeletonRows, Tabs } from "./ui.tsx";
+import { button, Empty, Problem, SearchField, SkeletonRows, Tabs } from "./ui.tsx";
 
 const words = defaultCopy.savedFiles;
 type Scope = "mine" | "shared" | "project";
@@ -112,7 +112,9 @@ function SavedFilePicker({
           </button>
         </div>
       ) : matching.length === 0 ? (
-        <p className="p-2 text-xs text-aui-muted">{defaultCopy.memoryFiles.empty}</p>
+        <div className="p-2">
+          <Empty inline title={defaultCopy.memoryFiles.empty} />
+        </div>
       ) : (
         <div className="max-h-52 overflow-y-auto">
           {matching.map((file) => (

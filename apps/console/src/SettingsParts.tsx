@@ -157,32 +157,69 @@ export function SettingsGroup({
 }
 
 /**
- * One setting: its label and a hint at the left, its control at the right.
- * `wide` puts the control under the label across the row, for a field that
- * needs the width (a description, a list).
+ * One setting: its label and a hint at the left, its control at the right
+ * (DES-166). `wide` puts the control under the label across the row, for a
+ * field that needs the width (a description, a list); `field` gives a select
+ * or a short text field a column of its own at the right, under the label on
+ * a phone. With `id`, the label names the control that has that id and the
+ * hint describes it as `<id>-hint`, so the control needs no aria-label of its
+ * own. This replaces `SettingsFormRow`.
  */
 export function SettingRow({
+  id,
   label,
   hint,
+  icon,
   control,
   wide = false,
+  field = false,
   muted = false,
 }: {
+  /** The control's id: the label is then a `<label for>`, and the hint is `<id>-hint`. */
+  id?: string;
   label: ReactNode;
   hint?: ReactNode;
+  /** A small icon before the label. */
+  icon?: ReactNode;
   control?: ReactNode;
   wide?: boolean;
+  /** A field (a select, a short input) in a column of its own at the right. */
+  field?: boolean;
   /** Its label in the quieter color, for a setting that is off. */
   muted?: boolean;
 }) {
+  const name = muted ? `${settingName} text-aui-muted` : settingName;
   return (
-    <div className={`${boxedRow} ${wide ? "flex-col items-stretch" : ""}`}>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className={muted ? `${settingName} text-aui-muted` : settingName}>{label}</span>
-        {hint && <span className={settingHint}>{hint}</span>}
+    <div
+      className={`${boxedRow} ${wide ? "flex-col items-stretch" : field ? "max-sm:flex-col max-sm:items-stretch" : ""}`}
+    >
+      <span className="flex min-w-0 flex-1 items-start gap-3">
+        {icon && <span className="mt-0.5 shrink-0 text-aui-muted">{icon}</span>}
+        <span className="flex min-w-0 flex-1 flex-col">
+          {id ? (
+            <label htmlFor={id} className={name}>
+              {label}
+            </label>
+          ) : (
+            <span className={name}>{label}</span>
+          )}
+          {hint && (
+            <span id={id ? `${id}-hint` : undefined} className={settingHint}>
+              {hint}
+            </span>
+          )}
+        </span>
       </span>
       {control && (
-        <span className={wide ? "min-w-0" : "flex max-w-full shrink-0 items-center gap-2"}>
+        <span
+          className={
+            wide
+              ? "min-w-0"
+              : field
+                ? "w-full min-w-0 sm:w-[min(48%,22rem)] sm:shrink-0"
+                : "flex max-w-full shrink-0 items-center gap-2"
+          }
+        >
           {control}
         </span>
       )}

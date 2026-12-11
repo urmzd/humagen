@@ -2,7 +2,9 @@ package platform
 
 import (
 	"cmp"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/urmzd/humagen/internal/wire"
@@ -37,6 +39,26 @@ func (p *Platform) ShownRun(tenant string, run runs.Run) runs.Run {
 	return shownRun(run, th, err)
 }
 
+var retryTargetID = regexp.MustCompile(`^r[0-9a-f]{32}$`)
+
+// retryTarget reads historical retry tags, whose subject length is measured in bytes.
+// A shared answer can append its agent after the failed run ID.
+func retryTarget(rest, agent string) string {
+	size, tail, ok := strings.Cut(rest, "-")
+	n, err := strconv.Atoi(size)
+	if !ok || err != nil || n < 0 || n >= len(tail) || tail[n] != '-' {
+		return ""
+	}
+	target := tail[n+1:]
+	if agent != "" {
+		target = strings.TrimSuffix(target, "-"+agent)
+	}
+	if !retryTargetID.MatchString(target) {
+		return ""
+	}
+	return target
+}
+
 // shownRun is ShownRun given the read of the run's thread record.
 func shownRun(run runs.Run, th threads.Thread, err error) runs.Run {
 	if err == nil && (th.Project != run.Project || th.Channel != cmp.Or(run.Channel, projects.General)) {
@@ -49,6 +71,10 @@ func shownRun(run runs.Run, th threads.Thread, err error) runs.Run {
 		// passage even after its journal event expired. A placement move does
 		// not grant those original capabilities to the new audience.
 		run.Citations = nil
+		if run.Report != nil {
+			report := *run.Report
+			run.Report = &report
+		}
 		if run.Review != nil {
 			review := *run.Review
 			review.Findings = slices.Clone(review.Findings)
@@ -65,6 +91,11 @@ func shownRun(run runs.Run, th threads.Thread, err error) runs.Run {
 			run.Error = strings.ReplaceAll(run.Error, old, "[Private context]")
 			run.Reason = strings.ReplaceAll(run.Reason, old, "[Private context]")
 			run.Cause = strings.ReplaceAll(run.Cause, old, "[Private context]")
+			if r := run.Report; r != nil {
+				r.Summary = strings.ReplaceAll(r.Summary, old, "[Private context]")
+				r.Note = strings.ReplaceAll(r.Note, old, "[Private context]")
+				r.Details = strings.ReplaceAll(r.Details, old, "[Private context]")
+			}
 			if r := run.Review; r != nil {
 				r.Summary = strings.ReplaceAll(r.Summary, old, "[Private context]")
 				for i := range r.Findings {
@@ -83,6 +114,10 @@ func shownRun(run runs.Run, th threads.Thread, err error) runs.Run {
 		run.Project, run.Channel = th.Project, th.Channel
 		run.Within = nil
 		run.Input = nil
+	}
+	if rest, ok := strings.CutPrefix(run.TagID, "api-retry-"); ok && run.Origin == runs.OriginAPI && rest != run.ID {
+		run.RetryOf = retryTarget(rest, run.Agent)
+		run.TagID = "api-retry-" + run.ID
 	}
 	return run
 }

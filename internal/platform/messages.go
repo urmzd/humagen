@@ -608,10 +608,22 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 	if owner == "" {
 		return threads.Thread{}, false, fmt.Errorf("%w: nobody answers here: the server has no entry agent and the origin's client names no default agent", ErrNoDefault)
 	}
-	if !verified && (origin.Type == RefSlack || origin.Type == RefGitHub) {
-		// A Slack thread's or a GitHub pull request's root is started only by
-		// its surface. Through the API it is posted to when it is there and
-		// who reads it; otherwise it is not found and nothing is kept.
+	if !verified && origin.Type == RefGitHub {
+		// A GitHub pull request's or issue's root is started only by its
+		// surface, which keys it by the project its client files it in
+		// (githubPlaceSession). Through the API it is posted to when it is
+		// there and who reads it; otherwise it is not found and nothing is
+		// kept.
+		th, err := p.githubPlaceSession(who, place, owner, c)
+		if err != nil {
+			return threads.Thread{}, false, threads.ErrNotFound
+		}
+		return th, false, nil
+	}
+	if !verified && origin.Type == RefSlack {
+		// A Slack thread's root is started only by its surface. Through the
+		// API it is posted to when it is there and who reads it; otherwise
+		// it is not found and nothing is kept.
 		th, err := p.Threads.Get(who.Tenant, session.Key{Tenant: who.Tenant, Parent: place, Agent: owner}.ID())
 		if err != nil || th.Session == nil || !p.SeesSession(who, th.ID) {
 			return threads.Thread{}, false, threads.ErrNotFound

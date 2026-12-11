@@ -28,8 +28,8 @@ import { call, type Revision, type Settings } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { dollars } from "./format.ts";
 import { href, type Route } from "./route.ts";
-import { SettingsFormRow } from "./SettingsFormRow.tsx";
-import { AgentMark } from "./ui.tsx";
+import { SettingRow } from "./SettingsParts.tsx";
+import { AgentMark, boxedRows } from "./ui.tsx";
 import { useAgentJobs } from "./workers.ts";
 
 const words = defaultCopy.preferences.platformAgents;
@@ -230,47 +230,47 @@ export function WorkspaceAgentSettings({
     const name = agentShown(spec.name);
     const route: Route = { page: "agent", name: spec.name, tab: "model" };
     return (
-      <SettingsFormRow
+      <SettingRow
         key={spec.name}
-        id={id}
         label={role(agent)}
-        description={described(hint, counted)}
-        link
-      >
-        <Button
-          asChild
-          variant="outline"
-          className="h-auto min-h-9 w-full min-w-0 justify-start gap-2 px-3 py-2 text-left font-normal focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg focus-visible:ring-0"
-        >
-          <a
-            id={id}
-            href={href(route)}
-            aria-label={words.modelSettings(name)}
-            onClick={(event) => {
-              if (
-                !onNavigate ||
-                event.button !== 0 ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              )
-                return;
-              event.preventDefault();
-              onNavigate(route);
-            }}
+        hint={described(hint, counted)}
+        field
+        control={
+          <Button
+            asChild
+            variant="outline"
+            className="h-auto min-h-9 w-full min-w-0 justify-start gap-2 px-3 py-2 text-left font-normal focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg focus-visible:ring-0"
           >
-            <AgentMark name={spec.name} size={16} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{name}</span>
-              <span className="block truncate text-aui-xs text-aui-muted" title={spec.model}>
-                {spec.model || words.unconfigured}
+            <a
+              id={id}
+              href={href(route)}
+              aria-label={words.modelSettings(name)}
+              onClick={(event) => {
+                if (
+                  !onNavigate ||
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                onNavigate(route);
+              }}
+            >
+              <AgentMark name={spec.name} size={16} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{name}</span>
+                <span className="block truncate text-aui-xs text-aui-muted" title={spec.model}>
+                  {spec.model || words.unconfigured}
+                </span>
               </span>
-            </span>
-            <ChevronRightIcon className="size-4 opacity-60" />
-          </a>
-        </Button>
-      </SettingsFormRow>
+              <ChevronRightIcon className="size-4 opacity-60" />
+            </a>
+          </Button>
+        }
+      />
     );
   };
   return (
@@ -280,7 +280,7 @@ export function WorkspaceAgentSettings({
         {words.assignments}
       </h2>
       <h3 className={groupTitle}>{words.defaults}</h3>
-      <div>
+      <div className={boxedRows}>
         {defaults.flatMap(({ role: name, hint, jobs: counted }) =>
           platform
             .filter((agent) => role(agent) === name)
@@ -288,7 +288,7 @@ export function WorkspaceAgentSettings({
         )}
       </div>
       <h3 className={groupTitle}>{words.hooks}</h3>
-      <div>
+      <div className={boxedRows}>
         {hooks.map(({ key, id, copy, jobs: counted, switched }) => {
           const control = `workspace-${id}-agent`;
           const configured = value[key];
@@ -354,14 +354,14 @@ export function WorkspaceAgentSettings({
           );
           if (!switched)
             return (
-              <SettingsFormRow
+              <SettingRow
                 key={key}
                 id={control}
                 label={copy.label}
-                description={described(copy.hint, counted)}
-              >
-                {picker}
-              </SettingsFormRow>
+                hint={described(copy.hint, counted)}
+                field
+                control={picker}
+              />
             );
           // Turning the job on chooses the housekeeper, else the first agent that may do it.
           const eligibleNow = choices
@@ -373,43 +373,46 @@ export function WorkspaceAgentSettings({
           const toggle = `workspace-${id}-on`;
           return (
             <Fragment key={key}>
-              <SettingsFormRow
+              <SettingRow
                 id={toggle}
                 label={copy.label}
-                description={described(copy.hint, counted)}
-                compact
-              >
-                <Switch
-                  id={toggle}
-                  aria-describedby={`${toggle}-hint`}
-                  checked={on}
-                  disabled={!canEdit || (!on && !preset)}
-                  onCheckedChange={(next) =>
-                    onSave({ [key]: next ? (preset?.spec.name ?? "") : "" })
-                  }
-                />
-              </SettingsFormRow>
+                hint={described(copy.hint, counted)}
+                control={
+                  <Switch
+                    id={toggle}
+                    aria-describedby={`${toggle}-hint`}
+                    checked={on}
+                    disabled={!canEdit || (!on && !preset)}
+                    onCheckedChange={(next) =>
+                      onSave({ [key]: next ? (preset?.spec.name ?? "") : "" })
+                    }
+                  />
+                }
+              />
               {on && (
-                <SettingsFormRow id={control} label={words.agentFor(copy.label)}>
-                  {picker}
-                </SettingsFormRow>
+                <SettingRow
+                  id={control}
+                  label={words.agentFor(copy.label)}
+                  field
+                  control={picker}
+                />
               )}
               {/* What the memory agent proposes, kept with the memory hook. */}
               {on && id === "memory" && (
-                <SettingsFormRow
+                <SettingRow
                   id="workspace-memory-approve"
                   label={words.memoryReview.label}
-                  description={words.memoryReview.hint}
-                  compact
-                >
-                  <Switch
-                    id="workspace-memory-approve"
-                    aria-describedby="workspace-memory-approve-hint"
-                    checked={value.memory_auto_approve}
-                    disabled={!canEdit}
-                    onCheckedChange={(next) => onSave({ memory_auto_approve: next })}
-                  />
-                </SettingsFormRow>
+                  hint={words.memoryReview.hint}
+                  control={
+                    <Switch
+                      id="workspace-memory-approve"
+                      aria-describedby="workspace-memory-approve-hint"
+                      checked={value.memory_auto_approve}
+                      disabled={!canEdit}
+                      onCheckedChange={(next) => onSave({ memory_auto_approve: next })}
+                    />
+                  }
+                />
               )}
             </Fragment>
           );

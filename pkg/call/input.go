@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	saigeeval "github.com/urmzd/humagen-sdk/eval"
+	sdkeval "github.com/urmzd/humagen-sdk/eval"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 )
 
@@ -81,7 +81,7 @@ func (f SummaryFormat) ValidateOutput(text string) error {
 	return nil
 }
 func (f JSONSchemaFormat) ValidateOutput(text string) error {
-	schema, err := saigeeval.CompileJSONSchema(f.Schema)
+	schema, err := sdkeval.CompileJSONSchema(f.Schema)
 	if err != nil {
 		return fmt.Errorf("%w: schema: %v", ErrInvalid, err)
 	}
@@ -106,7 +106,7 @@ func validateFormat(f ResponseFormat) error {
 			return fmt.Errorf("%w: max_words must be 1..2000", ErrInvalid)
 		}
 	case JSONSchemaFormat:
-		if _, err := saigeeval.CompileJSONSchema(v.Schema); err != nil {
+		if _, err := sdkeval.CompileJSONSchema(v.Schema); err != nil {
 			return fmt.Errorf("%w: schema: %v", ErrInvalid, err)
 		}
 	default:

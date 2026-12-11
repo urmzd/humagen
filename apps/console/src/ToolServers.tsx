@@ -1,4 +1,4 @@
-import { Inspector } from "@humagen/web";
+import { Drawer, DrawerFooter } from "@humagen/web";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { ApiError, api, type PersonContext, type PersonToolServer } from "./api.ts";
 import { whereReferences } from "./connections.ts";
@@ -10,7 +10,7 @@ import {
   withoutToolServer,
   withToolServer,
 } from "./toolServers.ts";
-import { button, card, field, Label, Problem, primary, rows } from "./ui.tsx";
+import { button, card, Empty, field, Label, Problem, primary, rows } from "./ui.tsx";
 
 /**
  * MCPs you added by URL. They go only with runs that act for you, and hold a
@@ -147,7 +147,7 @@ export function YourToolServers({
           ))}
         </ul>
       )}
-      <Inspector open={adding} title="Add MCP" onClose={() => setAdding(false)}>
+      <Drawer open={adding} title="Add MCP" onClose={() => setAdding(false)}>
         {context && (
           <AddToolServer
             context={context}
@@ -160,7 +160,7 @@ export function YourToolServers({
             }}
           />
         )}
-      </Inspector>
+      </Drawer>
     </section>
   );
 }
@@ -262,14 +262,14 @@ export function AddToolServer({
           />
         </Label>
       </fieldset>
-      <div className="flex flex-wrap justify-end gap-2">
+      <DrawerFooter>
         <button type="button" className={button} onClick={onCancel}>
           Cancel
         </button>
         <button type="submit" className={primary} disabled={busy}>
           {preview ? "Approve Tool List" : "Review Tools"}
         </button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }
@@ -281,7 +281,7 @@ export function ToolList({ server }: { server: PersonToolServer }) {
       <p className="text-aui-sm text-aui-muted">
         Read tools run with your permission. Every write tool asks for approval.
       </p>
-      {server.tools?.length === 0 && <p>No tools offered.</p>}
+      {server.tools?.length === 0 && <Empty inline title="No tools offered." />}
       <ul>
         {server.tools?.map((tool) => (
           <li key={tool.name} className="py-2">

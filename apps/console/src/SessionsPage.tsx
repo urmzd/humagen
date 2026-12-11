@@ -27,6 +27,7 @@ import { sessionSourceLink } from "./sourceLink.ts";
 import { referenceOf } from "./trace.ts";
 import {
   ago,
+  Empty,
   LoadMore,
   Page,
   Problem,
@@ -425,7 +426,7 @@ export function SessionsPage({
           })}
         />
       ) : (
-        <p className="text-aui-sm text-aui-muted">No sessions match these filters.</p>
+        <Empty inline title="No sessions match these filters." />
       )}
       {next && <LoadMore busy={busy} onMore={() => void more()} />}
     </Page>

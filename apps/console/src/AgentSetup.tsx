@@ -1,6 +1,7 @@
 import { answerOfAction, answers, batchOfAction } from "@humagen/adapter/question";
 import { defaultCopy } from "@humagen/components";
 import { WebSurface } from "@humagen/renderweb";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { AgentMessage, type MascotPersona, mascotPersonaOf } from "@humagen/web";
 import { useEffect, useMemo, useState } from "react";
 import type { AgentSetup, AgentSetupPlan } from "../../../packages/client/src/generated/types.ts";
@@ -29,7 +30,7 @@ import { useRunStop } from "./RunStop.tsx";
 import { useRunTurn } from "./Runs.tsx";
 import { href } from "./route.ts";
 import { SetupPolicies } from "./SetupPolicies.tsx";
-import { button, field, Label, Page, Problem, primary, SkeletonRows } from "./ui.tsx";
+import { button, Empty, field, Label, Page, Problem, primary, SkeletonRows } from "./ui.tsx";
 
 const lookWords = defaultCopy.agentLook;
 const words = defaultCopy.agentSetup;
@@ -428,75 +429,81 @@ export function AgentSetupWizard({
               />
             </Label>
             <Label text={words.template}>
-              <select
-                className={field}
+              <NativeSelect
                 value={template}
                 disabled={!canEdit}
                 onChange={(event) => chooseTemplate(event.target.value as AgentTemplate)}
               >
                 {Object.keys(agentTemplates).map((key) => (
-                  <option key={key} value={key}>
+                  <NativeSelectOption key={key} value={key}>
                     {words.roles[key as AgentTemplate]}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label text={words.project} hint={words.projectHint}>
-              <select
-                className={field}
+              <NativeSelect
                 value={plan.project || "~"}
                 disabled={!!saved}
                 onChange={(event) =>
                   setPlan((current) => ({ ...current, project: event.target.value }))
                 }
               >
-                <option value="~">{defaultCopy.agentAccess.workspace}</option>
+                <NativeSelectOption value="~">
+                  {defaultCopy.agentAccess.workspace}
+                </NativeSelectOption>
                 {me.personal_project &&
                   !projects.some((project) => project.name === me.personal_project) && (
-                    <option value={me.personal_project}>{defaultCopy.agentAccess.private}</option>
+                    <NativeSelectOption value={me.personal_project}>
+                      {defaultCopy.agentAccess.private}
+                    </NativeSelectOption>
                   )}
                 {projects
                   .filter((project) => project.name !== "")
                   .map((project) => (
-                    <option key={project.name} value={project.name}>
+                    <NativeSelectOption key={project.name} value={project.name}>
                       {accessLabel(accessOf(project.name, me.personal_project, projects))}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-              </select>
+              </NativeSelect>
             </Label>
             <Label text={words.provider} hint={words.modelHint}>
-              <select
-                className={field}
+              <NativeSelect
                 value={plan.spec.provider}
                 disabled={!canEdit}
                 onChange={(event) => changeProvider(event.target.value)}
               >
-                <option value="">{words.provider}</option>
+                <NativeSelectOption value="">{words.provider}</NativeSelectOption>
                 {providers?.map((provider) => (
-                  <option key={provider.name} value={provider.name} disabled={!provider.declared}>
+                  <NativeSelectOption
+                    key={provider.name}
+                    value={provider.name}
+                    disabled={!provider.declared}
+                  >
                     {provider.name}
-                  </option>
+                  </NativeSelectOption>
                 ))}
                 {realPolicies.length > 0 && (
-                  <option value="policy">{words.workspaceModelPolicy}</option>
+                  <NativeSelectOption value="policy">
+                    {words.workspaceModelPolicy}
+                  </NativeSelectOption>
                 )}
-              </select>
+              </NativeSelect>
             </Label>
             <Label text={words.model}>
               {plan.spec.provider === "policy" ? (
-                <select
-                  className={field}
+                <NativeSelect
                   value={plan.spec.model}
                   disabled={!canEdit}
                   onChange={(event) => spec({ model: event.target.value })}
                 >
-                  <option value="">{words.model}</option>
+                  <NativeSelectOption value="">{words.model}</NativeSelectOption>
                   {realPolicies.map((policy) => (
-                    <option key={policy.name} value={policy.name}>
+                    <NativeSelectOption key={policy.name} value={policy.name}>
                       {policy.name}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               ) : (
                 <input
                   className={field}
@@ -511,10 +518,15 @@ export function AgentSetupWizard({
               !providers.some((provider) => provider.declared) &&
               !realPolicies.length && (
                 <div className="sm:col-span-2">
-                  <p className="text-aui-sm text-aui-muted">{words.noModels}</p>
-                  <button type="button" className={button} onClick={onModels}>
-                    {words.models}
-                  </button>
+                  <Empty
+                    inline
+                    title={words.noModels}
+                    action={
+                      <button type="button" className={button} onClick={onModels}>
+                        {words.models}
+                      </button>
+                    }
+                  />
                 </div>
               )}
             <div className="sm:col-span-2">
@@ -544,9 +556,7 @@ export function AgentSetupWizard({
             </fieldset>
             <fieldset className="space-y-2">
               <legend className="mb-2 text-aui-sm font-medium">{words.sources}</legend>
-              {!contextSources.length && (
-                <p className="text-aui-xs text-aui-muted">{words.noSources}</p>
-              )}
+              {!contextSources.length && <Empty inline title={words.noSources} />}
               {contextSources.map((source) => (
                 <label key={source.name} className="flex min-h-10 items-center gap-2 text-aui-sm">
                   <input
@@ -761,8 +771,7 @@ export function AgentSetupWizard({
                   />
                 </Label>
                 <Label text={words.trigger}>
-                  <select
-                    className={field}
+                  <NativeSelect
                     value={plan.assignment.trigger ?? "manual"}
                     disabled={!!saved}
                     onChange={(event) =>
@@ -777,10 +786,12 @@ export function AgentSetupWizard({
                       }))
                     }
                   >
-                    <option value="manual">{words.manual}</option>
-                    <option value="cron">{words.cron}</option>
-                    <option value="source_change">{words.sourceChange}</option>
-                  </select>
+                    <NativeSelectOption value="manual">{words.manual}</NativeSelectOption>
+                    <NativeSelectOption value="cron">{words.cron}</NativeSelectOption>
+                    <NativeSelectOption value="source_change">
+                      {words.sourceChange}
+                    </NativeSelectOption>
+                  </NativeSelect>
                 </Label>
                 {plan.assignment.trigger === "cron" && (
                   <Label text={words.cronExpression}>
@@ -799,8 +810,7 @@ export function AgentSetupWizard({
                 )}
                 {plan.assignment.trigger === "source_change" && (
                   <Label text={words.triggerSource}>
-                    <select
-                      className={field}
+                    <NativeSelect
                       value={plan.assignment.source ?? ""}
                       disabled={!!saved}
                       onChange={(event) =>
@@ -810,13 +820,13 @@ export function AgentSetupWizard({
                         }))
                       }
                     >
-                      <option value="">{words.triggerSource}</option>
+                      <NativeSelectOption value="">{words.triggerSource}</NativeSelectOption>
                       {contextSources.map((source) => (
-                        <option key={source.name} value={source.name}>
+                        <NativeSelectOption key={source.name} value={source.name}>
                           {source.name}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </Label>
                 )}
                 <button

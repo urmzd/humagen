@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
@@ -22,7 +22,7 @@ import (
 
 func TestAutomationRequiresTheInstallationsSignature(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Investigated.")}}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Investigated.")}}}, f.config())
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{ID: "automations", Name: "Automations", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "lead", GitHub: &clients.GitHubOptions{Automations: []clients.GitHubAutomation{{Name: "triage", Repository: "acme/repo", Event: "issues", Action: "opened", Agent: "lead", Instructions: "Investigate this issue."}}}},
 		Token:  clients.SecretInput{Value: "token-automation"}, SigningSecret: clients.SecretInput{Value: "secret-automation"},
@@ -67,7 +67,7 @@ func TestAutomationRequiresTheInstallationsSignature(t *testing.T) {
 
 func TestAnAutomationAnswersOnTheThreadThatTriggeredIt(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Looked into it.")}}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Looked into it.")}}}, f.config())
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "lead", GitHub: &clients.GitHubOptions{Automations: []clients.GitHubAutomation{
 			{Name: "triage", Repository: "acme/repo", Event: "issues", Action: "opened", Agent: "lead", Instructions: "Investigate this issue."},
@@ -105,7 +105,7 @@ func TestAnAutomationAnswersOnTheThreadThatTriggeredIt(t *testing.T) {
 // reply, and a rule on any other event replies.
 func TestAnAutomationRuleCarriesItsShape(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Looked."), say("Looked."), say("Looked.")}}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Looked."), say("Looked."), say("Looked.")}}}, f.config())
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "lead", GitHub: &clients.GitHubOptions{Automations: []clients.GitHubAutomation{
 			{Name: "security", Repository: "acme/repo", Event: "pull_request", Action: "opened", Agent: "lead", Instructions: "Check the change for leaked secrets."},
@@ -139,7 +139,7 @@ func TestAnAutomationRuleCarriesItsShape(t *testing.T) {
 // it names, even when another one serves the same workspace, and only there.
 func TestAScheduleDeliversThroughTheSlackConnectionItNames(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Nightly: all green.")}}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Nightly: all green.")}}}, f.config())
 	create(t, p, tenant, slackClient("slack-a", "A0SLACKA", "T0TEAM1", "lead"))
 	create(t, p, tenant, slackClient("slack-b", "A0SLACKB", "T0TEAM1", "lead"))
 	run, err := p.Invoke(t.Context(), wire.NewEvent(wire.Raise{ID: "manual-nightly", Tenant: tenant, Agent: "lead", Origin: runs.OriginManual, Text: "Report.", Actor: event.Actor{ID: "ada"}, Context: map[string]string{

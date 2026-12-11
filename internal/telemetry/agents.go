@@ -18,7 +18,7 @@ import (
 )
 
 // Agents attaches scoped tracing to the turn runtime. The same private agent
-// provider records Saige model and tool spans inside the selected turns.
+// provider records SDK model and tool spans inside the selected turns.
 type Agents struct {
 	provider trace.TracerProvider
 	cfg      spec.AgentTraceExport
@@ -30,7 +30,7 @@ func newAgents(provider trace.TracerProvider, cfg spec.AgentTraceExport) *Agents
 	return &Agents{provider: provider, cfg: cfg}
 }
 
-// NativeOptions adds the existing Saige agent, model and tool instrumentation.
+// NativeOptions adds the existing SDK agent, model and tool instrumentation.
 func (a *Agents) NativeOptions() []native.Option {
 	if a == nil {
 		return nil
@@ -100,7 +100,8 @@ func (a *Agents) Wrap(next turn.Runtime) turn.Runtime {
 func exportableEvent(eventType string) bool {
 	switch eventType {
 	case event.TypeAction, event.TypeChildParked, event.TypeCompacted, event.TypeContextLoaded,
-		event.TypeToolDone, event.TypeUsageCall, event.TypeUsageChild, "saige.route.attempt", "saige.conversion":
+		event.TypeToolDone, event.TypeUsageCall, event.TypeUsageChild,
+		"saige.route.attempt", "saige.conversion", "humagen.route.attempt", "humagen.conversion":
 		return true
 	default:
 		return false

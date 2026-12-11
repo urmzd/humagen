@@ -1,6 +1,7 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import type { AgentSpec } from "./api.ts";
-import { field, Label, Section } from "./ui.tsx";
+import { Label, Section } from "./ui.tsx";
 
 type Review = NonNullable<AgentSpec["review"]>;
 export type ReviewApprove = NonNullable<Review["approve"]>;
@@ -86,8 +87,7 @@ export function ReviewSettings({
     <Section title={words.title} hint={words.hint}>
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Label text={words.approve} hint={words.approveHint[review.approve]}>
-          <select
-            className={field}
+          <NativeSelect
             aria-label={words.approve}
             value={review.approve}
             disabled={!editable}
@@ -96,15 +96,14 @@ export function ReviewSettings({
             }
           >
             {APPROVALS.map((a) => (
-              <option key={a} value={a}>
+              <NativeSelectOption key={a} value={a}>
                 {words.approves[a]}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </Label>
         <Label text={words.blockOn} hint={words.blockOnHint}>
-          <select
-            className={field}
+          <NativeSelect
             aria-label={words.blockOn}
             value={review.block_on}
             disabled={!editable}
@@ -113,11 +112,11 @@ export function ReviewSettings({
             }
           >
             {BLOCKS.map((b) => (
-              <option key={b} value={b}>
+              <NativeSelectOption key={b} value={b}>
                 {words.severities[b]}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </Label>
       </div>
     </Section>

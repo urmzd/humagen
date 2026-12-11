@@ -1,4 +1,4 @@
-// Package sessionstate persists Saige session identities in Humagen's shared state backend.
+// Package sessionstate persists SDK session identities in Humagen's shared state backend.
 package sessionstate
 
 import (

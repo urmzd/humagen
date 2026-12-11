@@ -1,21 +1,21 @@
 package platform
 
 import (
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/journal"
 )
 
 func (p *Platform) recordTypedRetrievalCitation(e event.Envelope, body event.MessageDelta) {
-	if body.Kind != saigetypes.WireCitation || len(body.Parent) != 0 {
+	if body.Kind != sdktypes.WireCitation || len(body.Parent) != 0 {
 		return
 	}
 	delta, _, err := journal.DecodeDelta(body)
 	if err != nil {
 		return
 	}
-	c, ok := delta.(saigetypes.CitationDelta)
-	if !ok || c.Retrieval == nil || c.Citation.Kind != saigetypes.CitationRetrieval || c.ToolCallID != "" {
+	c, ok := delta.(sdktypes.CitationDelta)
+	if !ok || c.Retrieval == nil || c.Citation.Kind != sdktypes.CitationRetrieval || c.ToolCallID != "" {
 		return
 	}
 	source := c.Retrieval

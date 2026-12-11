@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/catalog"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -336,12 +336,12 @@ func (p *Platform) providerKind(tenant, name string) string {
 // takes reasoning effort effort, as the model catalog the runners build
 // with says.
 func (p *Platform) takesEffort(tenant, provider, model, effort string) bool {
-	caps, ok := catalog.Lookup(saigetypes.ProviderName(p.providerKind(tenant, provider)), model)
-	return ok && caps.Supports(saigetypes.CapReasoningEffort) && slices.Contains(caps.ReasoningEfforts, effort)
+	caps, ok := catalog.Lookup(sdktypes.ProviderName(p.providerKind(tenant, provider)), model)
+	return ok && caps.Supports(sdktypes.CapReasoningEffort) && slices.Contains(caps.ReasoningEfforts, effort)
 }
 
 // withEffort puts what the platform keeps with the pinned revision, since
-// saige's definitions carry none of it, on the request's copy of its spec:
+// the Humagen SDK's definitions carry none of it, on the request's copy of its spec:
 // its reasoning effort (wire.AgentSpec.Effort), which resolveModel decides
 // whether to send, its step limit (MaxSteps, and failsAtStepLimit), and the
 // schema its answer is asked for under (outputSchema). A revision that
@@ -351,7 +351,7 @@ func (p *Platform) withEffort(req runtime.Request) runtime.Request {
 	rev, err := p.Catalog().Get(context.Background(), req.Tenant, req.Definition.Name, wire.RevOf(req.Definition.Version))
 	if err == nil {
 		req.Definition.Spec.Effort = rev.Spec.Effort
-		// Each fallback's, which saige's definition has no field for, by
+		// Each fallback's, which the SDK's definition has no field for, by
 		// its place in the chain the definition was built from.
 		if fbs := req.Definition.Spec.Fallbacks; len(fbs) == len(rev.Spec.Fallbacks) {
 			fbs = slices.Clone(fbs)
@@ -448,8 +448,8 @@ func (p *Platform) ModelEfforts(tenant, provider, model string) (ModelEfforts, e
 		return ModelEfforts{}, fmt.Errorf("%w: a model is 1 to 200 characters", ErrModelProvider)
 	}
 	out := ModelEfforts{Provider: provider, Model: model, Efforts: []string{}}
-	caps, ok := catalog.Lookup(saigetypes.ProviderName(p.providerKind(tenant, provider)), model)
-	if ok && caps.Supports(saigetypes.CapReasoningEffort) {
+	caps, ok := catalog.Lookup(sdktypes.ProviderName(p.providerKind(tenant, provider)), model)
+	if ok && caps.Supports(sdktypes.CapReasoningEffort) {
 		out.Efforts = append(out.Efforts, caps.ReasoningEfforts...)
 	}
 	return out, nil

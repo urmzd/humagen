@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 )
 
 var team = []Candidate{
@@ -62,9 +62,9 @@ func TestFailingOrMissingAskerJoinsNobody(t *testing.T) {
 
 type reply string
 
-func (r reply) Stream(context.Context, saigetypes.Request) (<-chan saigetypes.Delta, error) {
-	ch := make(chan saigetypes.Delta, 1)
-	ch <- saigetypes.PartDelta{Text: string(r)}
+func (r reply) Stream(context.Context, sdktypes.Request) (<-chan sdktypes.Delta, error) {
+	ch := make(chan sdktypes.Delta, 1)
+	ch <- sdktypes.PartDelta{Text: string(r)}
 	close(ch)
 	return ch, nil
 }
@@ -94,26 +94,26 @@ func TestModelReadsTheAnswer(t *testing.T) {
 type metered struct {
 	reply   string
 	options bool
-	got     chan saigetypes.Request
-	usage   []saigetypes.UsageDelta
+	got     chan sdktypes.Request
+	usage   []sdktypes.UsageDelta
 	wait    bool
 }
 
 func (m *metered) SupportsOptions() bool { return m.options }
 
-func (m *metered) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *metered) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	if m.got != nil {
 		m.got <- req
 	}
-	ch := make(chan saigetypes.Delta, 4)
+	ch := make(chan sdktypes.Delta, 4)
 	go func() {
 		defer close(ch)
 		if m.wait {
 			<-ctx.Done()
-			ch <- saigetypes.ErrorDelta{Error: ctx.Err()}
+			ch <- sdktypes.ErrorDelta{Error: ctx.Err()}
 			return
 		}
-		ch <- saigetypes.PartDelta{Text: m.reply}
+		ch <- sdktypes.PartDelta{Text: m.reply}
 		for _, u := range m.usage {
 			ch <- u
 		}
@@ -125,11 +125,11 @@ func (m *metered) Stream(ctx context.Context, req saigetypes.Request) (<-chan sa
 // asked for a short answer, one that does not is sent none, and each call's
 // usage reaches Meter once, merged, even when the provider reported none.
 func TestModelBoundsAndMetersEachQuestion(t *testing.T) {
-	var heard []saigetypes.UsageDelta
-	meter := func(u saigetypes.UsageDelta) { heard = append(heard, u) }
+	var heard []sdktypes.UsageDelta
+	meter := func(u sdktypes.UsageDelta) { heard = append(heard, u) }
 
-	takes := &metered{reply: `{"join": true, "reason": "It cuts releases."}`, options: true, got: make(chan saigetypes.Request, 1),
-		usage: []saigetypes.UsageDelta{{PromptTokens: 100, CompletionTokens: 5}, {PromptTokens: 20, CompletionTokens: 1}}}
+	takes := &metered{reply: `{"join": true, "reason": "It cuts releases."}`, options: true, got: make(chan sdktypes.Request, 1),
+		usage: []sdktypes.UsageDelta{{PromptTokens: 100, CompletionTokens: 5}, {PromptTokens: 20, CompletionTokens: 1}}}
 	d, err := Model{Provider: takes, MaxOutput: 64, Meter: meter}.Ask(context.Background(), team[1], "tag the release")
 	if err != nil || !d.Join {
 		t.Fatalf("ask = %+v, %v", d, err)
@@ -142,7 +142,7 @@ func TestModelBoundsAndMetersEachQuestion(t *testing.T) {
 		t.Fatalf("heard %+v, want one call of 120 and 6 tokens", heard)
 	}
 
-	plain := &metered{reply: `{"outcome": "stop", "reason": "They said stop."}`, got: make(chan saigetypes.Request, 1)}
+	plain := &metered{reply: `{"outcome": "stop", "reason": "They said stop."}`, got: make(chan sdktypes.Request, 1)}
 	f, err := Model{Provider: plain, MaxOutput: 64, Meter: meter}.Followup(context.Background(), "build it", "never mind")
 	if err != nil || f.Outcome != FollowupStop {
 		t.Fatalf("followup = %+v, %v", f, err)
@@ -177,7 +177,7 @@ func TestModelCleansTheReasonAndBoundsTheAnswer(t *testing.T) {
 func TestModelGivesUpAtItsTimeout(t *testing.T) {
 	var heard int
 	start := time.Now()
-	_, err := Model{Provider: &metered{wait: true}, Timeout: 50 * time.Millisecond, Meter: func(saigetypes.UsageDelta) { heard++ }}.
+	_, err := Model{Provider: &metered{wait: true}, Timeout: 50 * time.Millisecond, Meter: func(sdktypes.UsageDelta) { heard++ }}.
 		Ask(context.Background(), team[1], "tag the release")
 	if err == nil || time.Since(start) > 5*time.Second {
 		t.Fatalf("a slow model answered %v after %s", err, time.Since(start))

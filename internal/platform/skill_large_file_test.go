@@ -16,7 +16,7 @@ import (
 	"sync"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -66,12 +66,12 @@ type hasher struct {
 
 func (m *hasher) ReadsHostFiles() bool { return m.host }
 
-func (m *hasher) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *hasher) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	ask := ""
 	for _, msg := range req.Messages.All() {
-		if u, ok := msg.(saigetypes.UserMessage); ok {
+		if u, ok := msg.(sdktypes.UserMessage); ok {
 			for _, part := range u.Parts {
-				if text, ok := part.(saigetypes.TextPart); ok {
+				if text, ok := part.(sdktypes.TextPart); ok {
 					ask = text.Text
 				}
 			}
@@ -107,11 +107,11 @@ func (m *hasher) Stream(ctx context.Context, req saigetypes.Request) (<-chan sai
 	}
 	m.mu.Unlock()
 	deltas := say("Checked.")
-	out := make(chan saigetypes.Delta, len(deltas)+1)
+	out := make(chan sdktypes.Delta, len(deltas)+1)
 	for _, d := range deltas {
 		out <- d
 	}
-	out <- saigetypes.DoneDelta{}
+	out <- sdktypes.DoneDelta{}
 	close(out)
 	return out, nil
 }
@@ -125,8 +125,8 @@ func TestALargeSupportingFileReachesACodingAgentWholeAndNeverThePrompt(t *testin
 		t.Setenv("TMPDIR", t.TempDir())
 		coder, plain := &hasher{host: true, hashes: map[string][32]byte{}}, &hasher{hashes: map[string][32]byte{}}
 		providers := map[string]native.ProviderFunc{
-			"coder": func(native.Spec) (saigetypes.Provider, error) { return coder, nil },
-			"plain": func(native.Spec) (saigetypes.Provider, error) { return plain, nil },
+			"coder": func(native.Spec) (sdktypes.Provider, error) { return coder, nil },
+			"plain": func(native.Spec) (sdktypes.Provider, error) { return plain, nil },
 		}
 		p := startWith(t, platform.Config{Backends: platform.Backends{State: open(t)}, Ext: platform.Extensions{Providers: providers}})
 		for _, name := range []string{"coder", "plain"} {
@@ -218,8 +218,8 @@ func TestATurnListsAtMost63SkillFilesAndGivesEveryOne(t *testing.T) {
 		t.Setenv("TMPDIR", t.TempDir())
 		coder, plain := &hasher{host: true, hashes: map[string][32]byte{}}, &hasher{hashes: map[string][32]byte{}}
 		providers := map[string]native.ProviderFunc{
-			"coder": func(native.Spec) (saigetypes.Provider, error) { return coder, nil },
-			"plain": func(native.Spec) (saigetypes.Provider, error) { return plain, nil },
+			"coder": func(native.Spec) (sdktypes.Provider, error) { return coder, nil },
+			"plain": func(native.Spec) (sdktypes.Provider, error) { return plain, nil },
 		}
 		p := startWith(t, platform.Config{Backends: platform.Backends{State: open(t)}, Ext: platform.Extensions{Providers: providers}})
 		for _, name := range []string{"coder", "plain"} {

@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -45,7 +45,7 @@ func TestTheRoutingPreviewAsksOnlyForSomeoneWhoMayStartRuns(t *testing.T) {
 
 type silent struct{}
 
-func (silent) Stream(context.Context, saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (silent) Stream(context.Context, sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	return nil, errors.New("not asked in this test")
 }
 
@@ -54,7 +54,7 @@ func (silent) Stream(context.Context, saigetypes.Request) (<-chan saigetypes.Del
 // refused for it or put back what another admin chose.
 func TestTheRouterHasARouteOfItsOwn(t *testing.T) {
 	f := newFixtureWith(t, platform.Config{Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{
-		"small": func(native.Spec) (saigetypes.Provider, error) { return silent{}, nil },
+		"small": func(native.Spec) (sdktypes.Provider, error) { return silent{}, nil },
 	}}})
 	admin := f.machineAs(t, "svc-admin", "acme", everything...)
 	editor := f.machineAs(t, "ed", "acme", "humagen:agents:read", "humagen:agents:write")

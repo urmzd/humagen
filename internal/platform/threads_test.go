@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/wire"
 
@@ -542,7 +542,7 @@ func TestRetiredRoutingDoesNotExpandLegacyExpertLists(t *testing.T) {
 // resumes the run. The answer starts no run of its own.
 func TestAQuestionForExpertsReachesThemAndAnAnswerInTheThreadResumesTheRun(t *testing.T) {
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed.")}},
+		says:  map[string][][]sdktypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed.")}},
 		tools: map[string][]string{"asker": {"ask_person"}},
 	}
 	p := stage(t, c, platform.Config{})
@@ -591,7 +591,7 @@ func TestAQuestionForExpertsReachesThemAndAnAnswerInTheThreadResumesTheRun(t *te
 func TestAThreadSaysWhomAQuestionIsForAndOffersItOnlyToThem(t *testing.T) {
 	long := "INV-2041 bills the March maintenance twice ($2,400 each). Should the credit note cover only the duplicated line, or the full invoice?"
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"asker": {asked(map[string]any{"question": long, "asked_of": "sme:billing"}), say("Filed.")}},
+		says:  map[string][][]sdktypes.Delta{"asker": {asked(map[string]any{"question": long, "asked_of": "sme:billing"}), say("Filed.")}},
 		tools: map[string][]string{"asker": {"ask_person"}},
 	}
 	p := stage(t, c, platform.Config{})
@@ -659,7 +659,7 @@ func TestAThreadSaysWhomAQuestionIsForAndOffersItOnlyToThem(t *testing.T) {
 // anything.
 func TestAViewerAnswersOnceAndTagsNoOne(t *testing.T) {
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed."), say("Again.")}},
+		says:  map[string][][]sdktypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed."), say("Again.")}},
 		tools: map[string][]string{"asker": {"ask_person"}},
 	}
 	p := stage(t, c, platform.Config{})
@@ -719,7 +719,7 @@ func TestAViewerAnswersOnceAndTagsNoOne(t *testing.T) {
 func TestAnAnswerPostedForAPersonIsCheckedAndRecordedAsThem(t *testing.T) {
 	f := &fakes{}
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed.")}},
+		says:  map[string][][]sdktypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed.")}},
 		tools: map[string][]string{"asker": {"ask_person"}},
 	}
 	p := stage(t, c, f.config())
@@ -1117,7 +1117,7 @@ func TestAMessageTooLongToPostIsRefusedAsItArrives(t *testing.T) {
 // anyone who may resume runs.
 func TestAQuestionForExpertsWithNoExpertGoesToTheNearestOwners(t *testing.T) {
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed.")}},
+		says:  map[string][][]sdktypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme:billing"}), say("Filed.")}},
 		tools: map[string][]string{"asker": {"ask_person"}},
 	}
 	p := stage(t, c, platform.Config{})
@@ -1175,7 +1175,7 @@ func askOfRun(t *testing.T, p *platform.Platform, who auth.Principal, run runs.R
 // to an owner who can read the run.
 func TestAQuestionForExpertsSkipsOwnersWhoCannotReadTheRun(t *testing.T) {
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme"}), say("Filed.")}},
+		says:  map[string][][]sdktypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme"}), say("Filed.")}},
 		tools: map[string][]string{"asker": {"ask_person"}},
 	}
 	p := stage(t, c, platform.Config{})
@@ -1220,7 +1220,7 @@ func TestAQuestionForExpertsSkipsOwnersWhoCannotReadTheRun(t *testing.T) {
 // may answer there.
 func TestAQuestionForExpertsInAPrivateThreadStaysWithItsParticipants(t *testing.T) {
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme"}), say("Filed.")}},
+		says:  map[string][][]sdktypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme"}), say("Filed.")}},
 		tools: map[string][]string{"asker": {"ask_person"}},
 	}
 	p := stage(t, c, platform.Config{})
@@ -1240,7 +1240,7 @@ func TestAQuestionForExpertsInAPrivateThreadStaysWithItsParticipants(t *testing.
 // hold owns the run's project, so the question for the experts reaches them.
 func TestAQuestionForExpertsReachesAnOwnerLetInByARole(t *testing.T) {
 	c := &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme"}), say("Filed.")}},
+		says:  map[string][][]sdktypes.Delta{"asker": {asked(map[string]any{"question": "What is the PO number?", "asked_of": "sme"}), say("Filed.")}},
 		tools: map[string][]string{"asker": {"ask_person"}},
 	}
 	p := stage(t, c, platform.Config{})

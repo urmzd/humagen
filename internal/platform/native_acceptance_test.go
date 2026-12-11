@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/artifacts"
@@ -69,7 +69,7 @@ func TestNativeAgentOfficeRevisionAcceptance(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.ext, func(t *testing.T) {
 			name := "launch." + tc.ext
-			c := &cast{continues: true, shape: map[string]func(*wire.AgentSpec){"writer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolPublish} }}, says: map[string][][]saigetypes.Delta{"writer": {
+			c := &cast{continues: true, shape: map[string]func(*wire.AgentSpec){"writer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolPublish} }}, says: map[string][][]sdktypes.Delta{"writer": {
 				agenttest.ToolCallResponse("write1", platform.ToolFileWrite, map[string]any{"path": name, "format": "native", "content": tc.original}),
 				agenttest.ToolCallResponse("publish1", platform.ToolPublish, map[string]any{"path": name}),
 				agenttest.ToolCallResponse("read", platform.ToolFileRead, map[string]any{"path": name}),
@@ -172,7 +172,7 @@ func TestNativeAgentOfficeRevisionAcceptance(t *testing.T) {
 			sawRead := false
 			for _, request := range modelFor(t, c, "writer").Requests() {
 				for _, message := range request.Messages {
-					for _, result := range saigetypes.Each[saigetypes.ToolResultPart](message) {
+					for _, result := range sdktypes.Each[sdktypes.ToolResultPart](message) {
 						if result.CallID == "read" && !result.IsError && result.Text() == originalModel {
 							sawRead = true
 						}

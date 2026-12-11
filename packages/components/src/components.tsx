@@ -1018,6 +1018,20 @@ function causeSentence(cause: string, copy: Copy): string {
     : copy.runFailure.because.unknown;
 }
 
+/**
+ * What failed, as the one line a surface says first: the adapter's line from
+ * the run's real error, or the cause's sentence, and never a credential's
+ * path. A web callout says it; Slack says it under its title.
+ */
+export function failureLead(failure: Failure, copy: Copy = defaultCopy): string {
+  const text = failure.message?.trim() ?? "";
+  if (CREDENTIAL_PATH.test(text)) return copy.credentialUnavailable;
+  if (failure.cause) return text || causeSentence(failure.cause, copy);
+  return text || copy.runFailure.because.unknown;
+}
+
+const CREDENTIAL_PATH = /(?:op:\/\/|1password|credential|api[_ -]?key|secret reference)/i;
+
 /** Keep credential configuration paths in authorized run details, not the answer body. */
 function failureMessage(failure: Failure, copy: Copy): string {
   if (failure.cause) return causeSentence(failure.cause, copy);

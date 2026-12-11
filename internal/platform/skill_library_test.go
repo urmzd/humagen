@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -120,7 +120,7 @@ func TestPersonalSkillClassifiedBeforeDispatchAndSurvivesReplay(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		st := &faultyIn{Store: open(t)}
 		provider := &privateContextWitness{Provider: script(say("Done.")), calls: make(chan struct{}, 10)}
-		p := startWith(t, platform.Config{Backends: platform.Backends{State: st}, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return provider, nil })}})
+		p := startWith(t, platform.Config{Backends: platform.Backends{State: st}, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return provider, nil })}})
 		who := auth.Principal{Kind: auth.User, Tenant: tenant, Subject: "ada", Roles: []auth.Role{auth.Admin}}
 		home, err := p.PersonalProject(who)
 		if err != nil {
@@ -167,7 +167,7 @@ func TestPersonalSkillRunsThroughOwnedPersonalAgentWithoutBroadeningScope(t *tes
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		st := &faultyIn{Store: open(t)}
 		provider := &privateContextWitness{Provider: script(say("Private skill test complete.")), calls: make(chan struct{}, 10)}
-		p := startWith(t, platform.Config{Backends: platform.Backends{State: st}, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return provider, nil })}})
+		p := startWith(t, platform.Config{Backends: platform.Backends{State: st}, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return provider, nil })}})
 		who := auth.Principal{Kind: auth.User, Tenant: tenant, Subject: "ada", Roles: []auth.Role{auth.Admin}}
 		home, err := p.PersonalProject(who)
 		if err != nil {

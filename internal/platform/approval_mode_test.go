@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/legacy"
@@ -28,9 +28,9 @@ import (
 // else on lead's spec.
 func judged(t *testing.T, shape func(*wire.AgentSpec), answers ...string) (*platform.Platform, *cast, runs.Run) {
 	t.Helper()
-	var script [][]saigetypes.Delta
+	var script [][]sdktypes.Delta
 	if answers != nil {
-		script = [][]saigetypes.Delta{}
+		script = [][]sdktypes.Delta{}
 		for _, a := range answers {
 			script = append(script, say(a))
 		}
@@ -40,10 +40,10 @@ func judged(t *testing.T, shape func(*wire.AgentSpec), answers ...string) (*plat
 
 // judgedBy is judged with the approval agent's model scripted turn by turn,
 // tool calls included.
-func judgedBy(t *testing.T, shape func(*wire.AgentSpec), script [][]saigetypes.Delta) (*platform.Platform, *cast, runs.Run) {
+func judgedBy(t *testing.T, shape func(*wire.AgentSpec), script [][]sdktypes.Delta) (*platform.Platform, *cast, runs.Run) {
 	t.Helper()
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {say("Hello."), tagging("helper", "Check it."), say("Done.")},
 			"helper": {say("Checked.")},
 		},

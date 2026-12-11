@@ -13,7 +13,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/definition"
 )
 
-// DefinitionCatalog is an AgentCatalog over saige definitions (pkg/agents,
+// DefinitionCatalog is an AgentCatalog over SDK definitions (pkg/agents,
 // or any definition.Source). Revision N is the Nth version of a name, lowest
 // first, so an agent moved from the registry keeps its revision numbers.
 type DefinitionCatalog struct{ src definition.Source }
@@ -182,17 +182,17 @@ func RevisionOf(rec definition.Record, rev int) (Revision, error) {
 	return r, nil
 }
 
-// DefinitionPolicy is the sidecar an .agent.md file is read with: what saige's
+// DefinitionPolicy is the sidecar an .agent.md file is read with: what the Humagen SDK's
 // format does not say (approvers, answerers, workspace areas, MCP write
 // grants, knowledge, tagged only).
 type DefinitionPolicy = definition.Policy
 
-// AgentFileSuffix marks an agent file written in saige's own format.
+// AgentFileSuffix marks an agent file written in the Humagen SDK's own format.
 const AgentFileSuffix = ".agent.md"
 
 // SpecOfAgentFile reads one .agent.md file and its policy as the spec the
 // platform stores. Its version is not kept: the store numbers versions.
-// saige's own validation applies here, and the store's when it is created.
+// The Humagen SDK's own validation applies here, and the store's when it is created.
 func SpecOfAgentFile(content string, policy DefinitionPolicy) (AgentSpec, error) {
 	if err := policy.Validate(); err != nil {
 		return AgentSpec{}, fmt.Errorf("%w: %w", ErrInvalidAgent, err)

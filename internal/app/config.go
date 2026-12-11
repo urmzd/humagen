@@ -169,6 +169,9 @@ func loadFiles(ctx context.Context, o Options, paths []string, keys credref.Reso
 	set("role", sp.Server.Role)
 	set("replicas", strconv.Itoa(sp.Server.Replicas))
 	set("github-links", sp.Server.GitHubLinks)
+	if w := sp.Server.HostWorkdirs; w != nil {
+		set("host-workdirs", strconv.FormatBool(*w))
+	}
 	if !sp.Server.Console.On() {
 		l.args = append(l.args, "-web=")
 	} else if d := sp.Server.Console.Dir; d != "" && d != "auto" {
@@ -982,16 +985,52 @@ func loadSpec(o Options, paths ...string) (spec.Config, error) {
 }
 
 // specPath is the spec start and setup read and write when no file is named:
-// humagen.yaml in HUMAGEN_HOME or the user config directory.
+// humagen.yaml in HUMAGEN_HOME, else in configHome. The humagen CLI keeps its
+// own files in the same directory.
 func specPath() (string, error) {
-	if home := strings.TrimSpace(os.Getenv("HUMAGEN_HOME")); home != "" {
-		return filepath.Join(home, "humagen.yaml"), nil
+	return specPathIn(os.Getenv, os.UserConfigDir), nil
+}
+
+// specPathIn is specPath with the environment and the operating system's
+// config directory given. A file that only the older location holds, the
+// operating system's config directory (~/Library/Application Support on
+// macOS), is still read and written there, so an upgrade finds it.
+func specPathIn(getenv func(string) string, userConfigDir func() (string, error)) string {
+	if home := strings.TrimSpace(getenv("HUMAGEN_HOME")); home != "" {
+		return filepath.Join(home, "humagen.yaml")
 	}
-	base, err := os.UserConfigDir()
-	if err != nil {
-		base = "."
+	path := filepath.Join(configHome(getenv), "humagen.yaml")
+	if base, err := userConfigDir(); err == nil {
+		legacy := filepath.Join(base, "humagen", "humagen.yaml")
+		if legacy != path && !fileExists(path) && fileExists(legacy) {
+			return legacy
+		}
 	}
-	return filepath.Join(base, "humagen", "humagen.yaml"), nil
+	return path
+}
+
+// configHome is ~/.config/humagen on every system, or humagen in
+// XDG_CONFIG_HOME when that is an absolute path. Without a home directory it
+// is the operating system's config directory, else the working directory.
+func configHome(getenv func(string) string) string {
+	if xdg := getenv("XDG_CONFIG_HOME"); filepath.IsAbs(xdg) {
+		return filepath.Join(xdg, "humagen")
+	}
+	if home := getenv("HOME"); filepath.IsAbs(home) {
+		return filepath.Join(home, ".config", "humagen")
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, ".config", "humagen")
+	}
+	if base, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(base, "humagen")
+	}
+	return "humagen"
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // defaultSpec is specPath when the file is there, else "".

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/policy"
@@ -42,11 +42,11 @@ func (f *policyFaults) List(ctx context.Context, namespace, tenant string, q sta
 // failAfterFirst makes the policy store fail once the run's first model
 // call has been made, after the run was admitted.
 type failAfterFirst struct {
-	saigetypes.Provider
+	sdktypes.Provider
 	faults *policyFaults
 }
 
-func (f failAfterFirst) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (f failAfterFirst) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	f.faults.failing.Store(true)
 	return f.Provider.Stream(ctx, req)
 }
@@ -58,8 +58,8 @@ func (f failAfterFirst) Stream(ctx context.Context, req saigetypes.Request) (<-c
 func TestSpendStopsWhenItsLimitsCannotBeRead(t *testing.T) {
 	faults := &policyFaults{Store: state.NewMemory()}
 	p := metered(t, platform.Config{Backends: platform.Backends{Shared: faults}}, map[string]agentModel{
-		"lead": {tools: probes, model: func(int) saigetypes.Provider {
-			return priced{Provider: failAfterFirst{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		"lead": {tools: probes, model: func(int) sdktypes.Provider {
+			return priced{Provider: failAfterFirst{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				spends(probe("p1"), 1000, 100),
 			}}, n: 1}, faults: faults}, pricing: card}
 		}},

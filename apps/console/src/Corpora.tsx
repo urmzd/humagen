@@ -1,17 +1,12 @@
 import { defaultCopy } from "@humagen/components";
 import { ChevronRightIcon, DatabaseIcon, EyeOffIcon, FileIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@humagen/renderweb/ui/sheet";
 import { toast } from "@humagen/renderweb/ui/sonner";
+import { Drawer, DrawerFooter } from "@humagen/web";
 import {
   type FormEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useId,
@@ -411,14 +406,14 @@ function CorpusForm({
           onChange={setGraphSearch}
         />
       )}
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className={primary} disabled={busy}>
-          {corpus ? words.form.save : words.form.create}
-        </button>
+      <DrawerFooter>
         <button type="button" className={button} onClick={onCancel}>
           {words.form.cancel}
         </button>
-      </div>
+        <button type="submit" className={primary} disabled={busy}>
+          {corpus ? words.form.save : words.form.create}
+        </button>
+      </DrawerFooter>
     </form>
   );
 }
@@ -468,35 +463,6 @@ function LabelField({
   );
 }
 
-/** The side sheet every corpus form and picker opens in. */
-function SideSheet({
-  open,
-  title,
-  description,
-  wide,
-  onClose,
-  children,
-}: {
-  open: boolean;
-  title: string;
-  description: string;
-  wide?: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent className={wide ? "sm:max-w-xl" : undefined}>
-        <SheetHeader>
-          <SheetTitle>{title}</SheetTitle>
-          <SheetDescription className="sr-only">{description}</SheetDescription>
-        </SheetHeader>
-        {open && children}
-      </SheetContent>
-    </Sheet>
-  );
-}
-
 /** What Knowledge lays out, so the Materials page places it among its groups (FilesPage.tsx). */
 export interface KnowledgeParts {
   /** New Corpus, for the header's right; null for someone who may not make one. */
@@ -540,6 +506,9 @@ export function KnowledgePage({
     { kind: "new" } | { kind: "edit"; name: string } | { kind: "file" } | null
   >(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const newCorpusButton = useRef<HTMLButtonElement>(null);
+  const newCorpusFromFiling = useRef(false);
+  const fileSourcesButton = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(() => {
     api.corpora().then(
@@ -576,7 +545,15 @@ export function KnowledgePage({
   const unfiled = corpora ? unfiledSources(sources, list) : [];
   const editing = sheet?.kind === "edit" ? list.find((c) => c.name === sheet.name) : undefined;
   const newCorpus = canWrite ? (
-    <button type="button" className={primary} onClick={() => setSheet({ kind: "new" })}>
+    <button
+      ref={newCorpusButton}
+      type="button"
+      className={primary}
+      onClick={() => {
+        newCorpusFromFiling.current = false;
+        setSheet({ kind: "new" });
+      }}
+    >
       {words.newCorpus}
     </button>
   ) : null;
@@ -639,7 +616,10 @@ export function KnowledgePage({
                   ? [
                       {
                         label: words.edit,
-                        onSelect: () => setSheet({ kind: "edit", name: c.name }),
+                        onSelect: () => {
+                          newCorpusFromFiling.current = false;
+                          setSheet({ kind: "edit", name: c.name });
+                        },
                       },
                       {
                         label: words.delete,
@@ -669,6 +649,7 @@ export function KnowledgePage({
     canWrite && unfiled.length > 0 ? (
       <button
         type="button"
+        ref={fileSourcesButton}
         onClick={() => setSheet({ kind: "file" })}
         className="flex min-h-11 w-full items-center justify-between gap-3 rounded-aui px-3 text-left text-aui-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
       >
@@ -678,8 +659,9 @@ export function KnowledgePage({
     ) : null;
   const sheets = (
     <>
-      <SideSheet
+      <Drawer
         open={sheet?.kind === "new" || !!editing}
+        returnFocus={() => (newCorpusFromFiling.current ? newCorpusButton.current : undefined)}
         title={editing ? words.form.editTitle(titleOf(editing)) : words.form.newTitle}
         description={words.title}
         onClose={() => setSheet(null)}
@@ -701,23 +683,28 @@ export function KnowledgePage({
             }
           }}
         />
-      </SideSheet>
-      <SideSheet
+      </Drawer>
+      <Drawer
         open={sheet?.kind === "file"}
+        returnFocus={fileSourcesButton}
         title={words.file.title}
         description={words.unfiled(unfiled.length)}
         onClose={() => setSheet(null)}
       >
         <FileSources
+          onCancel={() => setSheet(null)}
           unfiled={unfiled}
           corpora={mine}
-          onNew={() => setSheet({ kind: "new" })}
+          onNew={() => {
+            newCorpusFromFiling.current = true;
+            setSheet({ kind: "new" });
+          }}
           onDone={() => {
             setSheet(null);
             load();
           }}
         />
-      </SideSheet>
+      </Drawer>
     </>
   );
 
@@ -768,7 +755,9 @@ function FileSources({
   corpora,
   onNew,
   onDone,
+  onCancel,
 }: {
+  onCancel: () => void;
   unfiled: Source[];
   corpora: Corpus[];
   onNew: () => void;
@@ -840,11 +829,14 @@ function FileSources({
           </label>
         ))}
       </fieldset>
-      <div>
+      <DrawerFooter>
+        <button type="button" className={button} onClick={onCancel}>
+          {words.form.cancel}
+        </button>
         <button type="submit" className={primary} disabled={busy || !target || picked.length === 0}>
           {words.file.action}
         </button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }
@@ -918,6 +910,7 @@ export function CorpusPage({
   const [corpus, setCorpus] = useState<Corpus | null | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const addSourceButton = useRef<HTMLButtonElement>(null);
   const [loginFor, setLoginFor] = useState<string | null>(null);
   const directory = useDirectory();
   const warehouses = (corpus?.members ?? [])
@@ -966,7 +959,7 @@ export function CorpusPage({
   const owner = corpus.mine && canWrite;
   const title = titleOf(corpus);
   const addSource = owner ? (
-    <button type="button" className={primary} onClick={() => setAdding(true)}>
+    <button ref={addSourceButton} type="button" className={primary} onClick={() => setAdding(true)}>
       {words.addSource}
     </button>
   ) : null;
@@ -1086,6 +1079,7 @@ export function CorpusPage({
       {owner && (
         <AddSource
           open={adding}
+          returnFocus={addSourceButton}
           corpus={corpus}
           sources={sources}
           onClose={() => {
@@ -1099,7 +1093,7 @@ export function CorpusPage({
           onSourcesChanged={onSourcesChanged}
         />
       )}
-      <SideSheet
+      <Drawer
         open={loginFor !== null}
         title={words.login.title(loginFor ?? "")}
         description={title}
@@ -1107,6 +1101,7 @@ export function CorpusPage({
       >
         {loginFor && (
           <LoginForm
+            onCancel={() => setLoginFor(null)}
             connector={loginFor}
             onSaved={() => {
               setLoginFor(null);
@@ -1114,7 +1109,7 @@ export function CorpusPage({
             }}
           />
         )}
-      </SideSheet>
+      </Drawer>
     </Page>
   );
 }
@@ -1377,6 +1372,7 @@ const NEW_SOURCES: NewSource[] = [
  */
 function AddSource({
   open,
+  returnFocus,
   corpus,
   sources,
   onClose,
@@ -1384,6 +1380,7 @@ function AddSource({
   onSourcesChanged,
 }: {
   open: boolean;
+  returnFocus: RefObject<HTMLButtonElement | null>;
   corpus: Corpus;
   sources: Source[];
   onClose: () => void;
@@ -1454,8 +1451,9 @@ function AddSource({
   const login = step && typeof step === "object" ? step.login : null;
 
   return (
-    <SideSheet
+    <Drawer
       open={open}
+      returnFocus={returnFocus}
       wide
       title={
         login
@@ -1469,7 +1467,7 @@ function AddSource({
       description={titleOf(corpus)}
       onClose={onClose}
     >
-      <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-5 [&>form]:grow">
         <Problem message={problem} />
         {step === null && (
           <>
@@ -1526,6 +1524,7 @@ function AddSource({
           <>
             {back}
             <UploadFiles
+              onCancel={() => setStep(null)}
               corpus={corpus.name}
               onCreated={(source) => void created({ kind: "source", name: source })}
             />
@@ -1555,6 +1554,7 @@ function AddSource({
           <>
             {back}
             <SnowflakeSetup
+              onCancel={() => setStep(null)}
               corpus={corpus.name}
               onCreated={async (connector) => {
                 if (await created({ kind: "catalog", name: connector }, false)) {
@@ -1565,22 +1565,21 @@ function AddSource({
             />
           </>
         )}
-        {login && (
-          <>
-            {connectors.find((c) => c.name === login)?.login === "unavailable" ? (
+        {login &&
+          (connectors.find((c) => c.name === login)?.login === "unavailable" ? (
+            <>
               <p className="text-aui-sm text-aui-muted">{words.login.unavailable}</p>
-            ) : (
-              <LoginForm connector={login} onSaved={onClose} />
-            )}
-            <div>
-              <button type="button" className={button} onClick={onClose}>
-                {words.login.done}
-              </button>
-            </div>
-          </>
-        )}
+              <DrawerFooter>
+                <button type="button" className={button} onClick={onClose}>
+                  {words.login.done}
+                </button>
+              </DrawerFooter>
+            </>
+          ) : (
+            <LoginForm connector={login} onSaved={onClose} onCancel={onClose} />
+          ))}
       </div>
-    </SideSheet>
+    </Drawer>
   );
 }
 
@@ -1588,7 +1587,9 @@ function AddSource({
 function SnowflakeSetup({
   corpus,
   onCreated,
+  onCancel,
 }: {
+  onCancel: () => void;
   corpus: string;
   onCreated: (connector: string) => Promise<void>;
 }) {
@@ -1675,11 +1676,14 @@ function SnowflakeSetup({
           </label>
         ))}
       </fieldset>
-      <div>
+      <DrawerFooter>
+        <button type="button" className={button} onClick={onCancel}>
+          {words.form.cancel}
+        </button>
         <button type="submit" className={primary} disabled={busy}>
           {sf.create}
         </button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }
@@ -1689,7 +1693,15 @@ function SnowflakeSetup({
  * token itself where the workspace keeps values. A refusal says why, in the
  * server's words, since the workspace decides which it takes.
  */
-function LoginForm({ connector, onSaved }: { connector: string; onSaved: () => void }) {
+function LoginForm({
+  connector,
+  onSaved,
+  onCancel,
+}: {
+  connector: string;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
   const lw = words.login;
   const group = useId();
   const [kind, setKind] = useState<"ref" | "value">("ref");
@@ -1763,11 +1775,14 @@ function LoginForm({ connector, onSaved }: { connector: string; onSaved: () => v
           />
         </Label>
       )}
-      <div>
+      <DrawerFooter>
+        <button type="button" className={button} onClick={onCancel}>
+          {words.form.cancel}
+        </button>
         <button type="submit" className={primary} disabled={busy}>
           {lw.save}
         </button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }
@@ -1776,7 +1791,9 @@ function LoginForm({ connector, onSaved }: { connector: string; onSaved: () => v
 function UploadFiles({
   corpus,
   onCreated,
+  onCancel,
 }: {
+  onCancel: () => void;
   corpus: string;
   onCreated: (source: string) => void;
 }) {
@@ -1830,11 +1847,14 @@ function UploadFiles({
           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
         />
       </Label>
-      <div>
+      <DrawerFooter>
+        <button type="button" className={button} onClick={onCancel}>
+          {words.form.cancel}
+        </button>
         <button type="submit" className={primary} disabled={busy || files.length === 0}>
           {words.add.uploadAction}
         </button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }
@@ -2158,7 +2178,7 @@ function GraphTab({
         />
       )}
       {view.more && <p className="text-aui-xs text-aui-muted">{gw.more}</p>}
-      <SideSheet
+      <Drawer
         open={handing !== null}
         title={gw.handOffTitle(handing?.name ?? "")}
         description={titleOf(corpus)}
@@ -2183,13 +2203,16 @@ function GraphTab({
               ))}
             </NativeSelect>
           </Label>
-          <div>
+          <DrawerFooter>
+            <button type="button" className={button} onClick={() => setHanding(null)}>
+              {words.form.cancel}
+            </button>
             <button type="submit" className={primary} disabled={busy || !to}>
               {gw.handOff}
             </button>
-          </div>
+          </DrawerFooter>
         </form>
-      </SideSheet>
+      </Drawer>
     </div>
   );
 }

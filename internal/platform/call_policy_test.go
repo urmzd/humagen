@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/bus"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -181,7 +181,7 @@ func TestReachableSaysWhomAnAgentMayCallAndWhy(t *testing.T) {
 // The call tool offers only the agents both sides agree to. One that needs
 // approval is offered: the call waits for a person.
 func TestTheCallToolOffersOnlyCalleesThatAdmitTheCaller(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"lead":   {say("Nothing to do.")},
 		"helper": {say("x")}, "closed": {say("x")}, "gated": {say("x")},
 	}, spawn: map[string][]string{"lead": {"helper", "closed", "gated"}}}
@@ -223,7 +223,7 @@ func TestTheCallToolOffersOnlyCalleesThatAdmitTheCaller(t *testing.T) {
 // message names the callee, and the agent filter finds it.
 func TestACallWaitingForApprovalIsInTheCalleesQueue(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {tagging("helper", "Check it."), say("Done.")},
 			"helper": {say("Checked.")},
 		},
@@ -276,7 +276,7 @@ func TestACallTheCalleeHoldsWaitsForItsApprovers(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			c := &cast{continues: true,
-				says: map[string][][]saigetypes.Delta{
+				says: map[string][][]sdktypes.Delta{
 					"lead":   {tagging("helper", "Check the build."), say("Done.")},
 					"helper": {say("Checked.")},
 				},
@@ -363,7 +363,7 @@ func (s slowToRecord) Publish(ctx context.Context, e event.Envelope) error {
 // the approval is kept for the call while it is retried.
 func TestACallApprovedBeforeItsQuestionIsRecordedGoesThrough(t *testing.T) {
 	c := &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"lead":   {tagging("helper", "Check the build."), say("Done.")},
 			"helper": {say("Checked.")},
 		},

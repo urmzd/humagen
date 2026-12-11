@@ -8,6 +8,7 @@ import {
   SparkleIcon,
   XIcon,
 } from "@humagen/renderweb";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useRef, useState } from "react";
 import { api, type ModelRef } from "./api.ts";
 import { useConfiguredProviders } from "./configuredProviders.ts";
@@ -141,20 +142,21 @@ function EffortPick({
     );
   const options = [...new Set([...efforts, ...(model.effort ? [model.effort] : [])])];
   return (
-    <select
-      aria-label={label}
-      className={`${field} !w-36 shrink-0`}
-      value={model.effort ?? ""}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value || undefined)}
-    >
-      <option value="">Default effort</option>
-      {options.map((e) => (
-        <option key={e} value={e}>
-          {e.charAt(0).toUpperCase() + e.slice(1)}
-        </option>
-      ))}
-    </select>
+    <div className="w-36 shrink-0">
+      <NativeSelect
+        aria-label={label}
+        value={model.effort ?? ""}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value || undefined)}
+      >
+        <NativeSelectOption value="">Default effort</NativeSelectOption>
+        {options.map((e) => (
+          <NativeSelectOption key={e} value={e}>
+            {e.charAt(0).toUpperCase() + e.slice(1)}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </div>
   );
 }
 

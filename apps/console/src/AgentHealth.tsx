@@ -10,7 +10,7 @@ import { ApiError, api, call, type SuiteView } from "./api.ts";
 import { follow, Pill, type Tone } from "./cards.tsx";
 import { checkName, onlineSummary, scheduleLine } from "./evalHealth.ts";
 import { href } from "./route.ts";
-import { ago, button, card, Popover, Problem, SkeletonRows, textLink, took } from "./ui.tsx";
+import { ago, button, card, Empty, Popover, Problem, SkeletonRows, textLink, took } from "./ui.tsx";
 
 const words = defaultCopy.agentHealth;
 
@@ -112,7 +112,7 @@ function RecentRuns({ health, agent }: { health: AgentEvaluationHealth; agent: s
     <section aria-label={words.runs} className={`${card} flex min-w-0 flex-col gap-3`}>
       <h3 className="font-medium text-aui-sm">{words.runs}</h3>
       {s.samples === 0 ? (
-        <p className="text-aui-sm text-aui-muted">{words.noRuns}</p>
+        <Empty inline title={words.noRuns} />
       ) : (
         <dl className="flex flex-col divide-y divide-[var(--humagen-rule)]">
           <Fact name={words.passRate}>{s.rate}%</Fact>
@@ -172,14 +172,17 @@ function Suites({
       <h3 className="font-medium text-aui-sm">{words.suites}</h3>
       <Problem message={problem} />
       {suites.length === 0 ? (
-        <div className="flex flex-col items-start gap-1 text-aui-sm">
-          <p className="text-aui-sm text-aui-muted">{words.noSuites}</p>
-          {canRun && (
-            <TabLink agent={agent} part="eval-suites">
-              {words.addSuite}
-            </TabLink>
-          )}
-        </div>
+        <Empty
+          inline
+          title={words.noSuites}
+          action={
+            canRun ? (
+              <TabLink agent={agent} part="eval-suites">
+                {words.addSuite}
+              </TabLink>
+            ) : undefined
+          }
+        />
       ) : (
         <ul className="flex flex-col divide-y divide-[var(--humagen-rule)]">
           {suites.map((s) => {

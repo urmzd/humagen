@@ -26,7 +26,7 @@ import (
 // only where they alone read the conversation, and never in place of a
 // chain skill of the same name.
 //
-// An agent that may load skills (use_skill and skills.loadable) answering
+// An agent that may load skills (skills.loadable, and use_skill on its turn) answering
 // such a person's message that names no skill is told the same shortlist,
 // drawn from what its pinned revision may load where it runs
 // (loadablePinned), as hints ahead of the message, at the executor seam
@@ -132,14 +132,15 @@ func (p *Platform) skillMatches(tenant, project, person, text string, cs []pinne
 // withSkillHints puts ahead of a run's text the skills that may fit the
 // message it answers, for a run a person who turned suggestions on asked,
 // whose message names no skill, and whose pinned revision may load skills
-// (use_skill and skills.loadable): the shortlist among what it may load
-// where it runs (loadablePinned). Nothing is pinned or loaded by it.
+// (skills.loadable) with the use_skill its turn is still offered once its
+// limits are applied: the shortlist among what it may load where it runs
+// (loadablePinned). Nothing is pinned or loaded by it.
 func (p *Platform) withSkillHints(req runtime.Request) runtime.Request {
 	if req.Meta[runs.MetaMessage] == "" || req.Meta[runs.MetaSkills] != "" {
 		return req
 	}
 	spec, err := p.pinnedSpec(req)
-	if err != nil || spec.Skills == nil || !slices.Contains(spec.Tools, ToolUseSkill) {
+	if err != nil || spec.Skills == nil || !slices.Contains(req.Definition.Spec.Tools, ToolUseSkill) {
 		return req
 	}
 	run, err := p.runRecordOf(req.Tenant, req.RunID)
@@ -151,7 +152,9 @@ func (p *Platform) withSkillHints(req runtime.Request) runtime.Request {
 		return req
 	}
 	project, _ := p.operationPlace(req)
-	found := p.skillMatches(req.Tenant, project, person, req.Meta[runs.MetaAsk], p.loadablePinned(req))
+	// Drawn from what the turn may load once its models are named as they
+	// will run (withNativeTools): a native turn loads no person's own skill.
+	found := p.skillMatches(req.Tenant, project, person, req.Meta[runs.MetaAsk], p.loadablePinned(p.withNativeTools(req)))
 	if len(found) == 0 {
 		return req
 	}

@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useId, useRef, useState } from "react";
 import type {
   GitHubRepositoryContextPreview,
@@ -6,7 +7,7 @@ import type {
   RepositorySkillImport,
 } from "../../../packages/client/src/generated/types.ts";
 import { Reference } from "./cards.tsx";
-import { button, field, Label, Problem, SkeletonRows } from "./ui.tsx";
+import { button, Empty, Label, Problem, SkeletonRows } from "./ui.tsx";
 
 const words = defaultCopy.githubRepos.preview;
 
@@ -105,7 +106,7 @@ function PreviewFiles({ result, importer }: { result: Preview; importer?: Import
         </div>
       )}
       {result.files.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">{words.empty}</p>
+        <Empty inline title={words.empty} />
       ) : (
         <ul className="flex min-w-0 flex-col gap-2" aria-label={words.files}>
           {result.files.map((file) => (
@@ -196,19 +197,18 @@ function DraftImport({
     <div className="flex max-w-md flex-col gap-2 pt-1">
       <Problem message={problem} />
       <Label text={words.importSkill.project}>
-        <select
-          className={field}
+        <NativeSelect
           value={project}
           disabled={busy}
           onChange={(event) => setProject(event.target.value)}
         >
-          <option value="">{words.importSkill.choose}</option>
+          <NativeSelectOption value="">{words.importSkill.choose}</NativeSelectOption>
           {importer.projects.map((item) => (
-            <option key={item.name} value={item.name}>
+            <NativeSelectOption key={item.name} value={item.name}>
               {item.label}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </Label>
       <div className="flex flex-wrap gap-2">
         <button

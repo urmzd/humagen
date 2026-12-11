@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -122,7 +122,7 @@ func share(t *testing.T, p *platform.Platform, id string) {
 // names none, for a person who turned suggestions on. Nothing is pinned or
 // loaded for it, and an agent that loads no skill is told nothing.
 func TestAnAgentThatLoadsSkillsIsToldWhichMayFit(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{
+	c := &cast{says: map[string][][]sdktypes.Delta{
 		"mine":  {say("Done."), say("Done."), say("Done.")},
 		"plain": {say("Done.")},
 	}, tools: map[string][]string{"plain": {}}}

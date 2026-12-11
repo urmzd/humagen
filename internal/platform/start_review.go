@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"maps"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
@@ -36,12 +36,12 @@ const startReviewAlready = "start_review: this run is already a review, and a ru
 // restart, and any later call is refused. A switch that cannot be saved
 // fails the call. The action on the run's stream is what a person reads in
 // the session; nothing is decided from it.
-func (p *Platform) startReviewTool(req runtime.Request, action func(event.Action) error) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{
+func (p *Platform) startReviewTool(req runtime.Request, action func(event.Action) error) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{
 			Name:        ToolStartReview,
 			Description: "Turn this answer into a review of the pull request. Call it once, before you review, when the person asks for a review in any words (\"have a look before I merge\", \"check this for security\"). Do not call it when they discuss, dispute or ask about an earlier review. After it, review and call submit_review once. Only on a pull request, and only in the run the person started.",
-			Parameters:  saigetypes.ParameterSchema{Type: "object", Properties: map[string]saigetypes.PropertyDef{}},
+			Parameters:  sdktypes.ParameterSchema{Type: "object", Properties: map[string]sdktypes.PropertyDef{}},
 		},
 		Fn: func(_ context.Context, _ map[string]any) (string, error) {
 			if req.RunID == "" {

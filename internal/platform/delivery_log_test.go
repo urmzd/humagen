@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/webhooktest"
@@ -25,7 +25,7 @@ func TestEveryGitHubDeliverySaysWhatBecameOfIt(t *testing.T) {
 	said := &logs{}
 	cfg := (&fakes{}).config()
 	cfg.Log = slog.New(slog.NewTextHandler(said, nil))
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"reviewer": {say("Looked.")}}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"reviewer": {say("Looked.")}}}, cfg)
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: "reviewer", GitHub: &clients.GitHubOptions{Login: "humagen[bot]", AutoReview: reviewOn()}},
 		Token:  clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},

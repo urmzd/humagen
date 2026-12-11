@@ -254,7 +254,9 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 		if err != nil {
 			return err
 		}
-		remember = pref.Personal.Remember
+		// A turn that reached outside the workspace with tools teaches a
+		// person's memory only when they chose it.
+		remember = pref.Personal.Remember && (pref.Personal.RememberFromTools || !p.usedOutsideTools(ctx, run))
 	}
 	tree, err := p.Projects.Read(run.Tenant)
 	if err != nil {
@@ -326,6 +328,9 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 			if keeps := wire.Meta(run.Tag())[metaKeepsNotes]; keeps != "" {
 				meta[metaKeepsNotes] = keeps
 			}
+		} else if p.agentMemoryOff(run.Tenant, run.Agent) {
+			// An agent whose memory is turned off is proposed nothing.
+			return nil
 		}
 		return p.startHook(ctx, run, cfg.MemoryAgent, hookMemory, owner,
 			fmt.Sprintf(memoryPrompt, run.Agent, clip(run.Text, 4000), run.Agent, clip(run.Answer, 4000)), meta)
@@ -674,6 +679,10 @@ func (p *Platform) fileHook(run runs.Run) error {
 				p.log.Info("platform: a session's proposed notes were not kept: the turn carried private context", "tenant", run.Tenant, "run", turn.ID)
 				return nil
 			}
+		}
+		if _, agent, isAgent := memory.OwnerAgent(target); isAgent && p.agentMemoryOff(run.Tenant, agent) {
+			// Turned off since the turn: nothing is proposed for it.
+			return nil
 		}
 		cfg, err := p.settings.get(run.Tenant)
 		if err != nil {

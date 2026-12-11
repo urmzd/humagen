@@ -4,17 +4,17 @@ import (
 	"fmt"
 	"strings"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 )
 
 // agentProperty is the call tool's agent argument: one of targets. With no
 // targets there is no enum, since an empty one is not a schema every model
 // accepts, and the call path refuses whatever is named.
-func agentProperty(targets []string) saigetypes.PropertyDef {
+func agentProperty(targets []string) sdktypes.PropertyDef {
 	if len(targets) == 0 {
-		return saigetypes.PropertyDef{Type: "string", Description: "No agent accepts calls from you right now"}
+		return sdktypes.PropertyDef{Type: "string", Description: "No agent accepts calls from you right now"}
 	}
-	return saigetypes.PropertyDef{Type: "string", Enum: targets}
+	return sdktypes.PropertyDef{Type: "string", Enum: targets}
 }
 
 // maxExcerpt bounds how much of a call's request its approval prompt quotes.

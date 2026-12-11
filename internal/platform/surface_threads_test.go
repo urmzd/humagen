@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -246,7 +246,7 @@ func TestAMachineReadsAMappedPersonsInbox(t *testing.T) {
 // default, never the client's, and in the home by the client's default.
 func TestAConnectorsRunIsFiledByItsBinding(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"docs": {say("Docs here."), say("Again.")}, "ops": {say("Ops here.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"docs": {say("Docs here."), say("Again.")}, "ops": {say("Ops here.")}}}
 	cfg := f.config()
 	cfg.Policy = operators(t, "ada")
 	p := stage(t, c, cfg)
@@ -303,7 +303,7 @@ func TestAConnectorsRunIsFiledByItsBinding(t *testing.T) {
 // turns them away before anything is raised.
 func TestAConnectorsRunIsHeldToThePersonItActsFor(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"docs": {say("Docs here."), say("Again.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"docs": {say("Docs here."), say("Again.")}}}
 	cfg := f.config()
 	cfg.Policy = operators(t, "ada", "olu")
 	said := &logs{}

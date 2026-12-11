@@ -137,15 +137,12 @@ const policy = (extra: object = {}) => ({
   ...extra,
 });
 
-test("who approves a call holds a person by the subject the directory gives, one with an address too, and never sends an empty name", async () => {
+test("who approves a call waits for a known directory handle and preserves existing subjects", async () => {
   net = stubFetch({
     "GET /api/agents/boss/call-policy": () => policy({ approvers: ["slack:U1", "role:viewer"] }),
-    // Pat's subject holds an address, which a reader who writes rules is given;
-    // Sam came with none, so cannot be picked.
     "GET /api/people": () => ({
       people: [
         {
-          subject: "tailscale:pat@example.com",
           name: "Pat",
           handle: "pat",
           roles: [],
@@ -162,7 +159,8 @@ test("who approves a call holds a person by the subject the directory gives, one
   assert.ok(screen.getByText("slack:U1"));
   assert.ok(screen.getByText("role:viewer"));
   fireEvent.focus(box);
-  fireEvent.change(box, { target: { value: "a" } });
+  fireEvent.change(box, { target: { value: "Pat" } });
+  fireEvent.keyDown(box, { key: "Enter" });
   const pat = await screen.findByRole("option", { name: /Pat/ });
   assert.equal(screen.queryByRole("option", { name: /Sam/ }), null);
   fireEvent.mouseDown(pat);
@@ -174,8 +172,7 @@ test("who approves a call holds a person by the subject the directory gives, one
   assert.deepEqual((put?.body as { approvers: unknown }).approvers, [
     "slack:U1",
     "role:viewer",
-    "tailscale:pat@example.com",
-    "slack:U2",
+    "@pat",
   ]);
 });
 

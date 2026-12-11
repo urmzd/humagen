@@ -1,5 +1,5 @@
 // Humagen's agent document: the shape its API and files carry. A stored
-// agent is a saige definition (pkg/agents); this is converted to and from
+// agent is an SDK definition (pkg/agents); this is converted to and from
 // one at the store (agents.go).
 
 package wire
@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
-	saigeeval "github.com/urmzd/humagen-sdk/eval"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdkeval "github.com/urmzd/humagen-sdk/eval"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/legacy"
@@ -735,7 +735,7 @@ func validOutput(c AgentSpec) error {
 	case len(schema) > MaxOutputSchema:
 		return fmt.Errorf("%w: agent %q has an output schema of %d bytes, the limit is %d", ErrInvalidAgent, c.Name, len(schema), MaxOutputSchema)
 	}
-	if _, err := saigeeval.CompileJSONSchema(schema); err != nil {
+	if _, err := sdkeval.CompileJSONSchema(schema); err != nil {
 		return fmt.Errorf("%w: agent %q output schema: %v", ErrInvalidAgent, c.Name, err)
 	}
 	var top struct {
@@ -746,7 +746,7 @@ func validOutput(c AgentSpec) error {
 	}
 	// What a model is asked for is the runtime's form of the schema, so a
 	// schema that does not fit it is refused here, not at the first run.
-	var asked saigetypes.ParameterSchema
+	var asked sdktypes.ParameterSchema
 	if err := json.Unmarshal(schema, &asked); err != nil {
 		return fmt.Errorf("%w: agent %q output schema cannot be asked of a model: %v", ErrInvalidAgent, c.Name, err)
 	}

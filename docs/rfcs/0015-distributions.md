@@ -213,9 +213,9 @@ before work starts.
   has a breaking title and adds to `docs/guides/upgrading.md`. This replaces
   the `apidiff` comparison first proposed here: the record needs no second
   checkout, and a reviewer reads the change in the pull request.
-- Several of those types come from saige (`bus.Bus`, `native.ProviderFunc`,
+- Several of those types come from the Humagen SDK (`bus.Bus`, `native.ProviderFunc`,
   `runtime.Catalog`, `turn.Runtime`, `isolation.Leaser`). A distribution
-  builds against the saige version Humagen requires. A saige release that
+  builds against the SDK version Humagen requires. An SDK release that
   breaks one of them is a breaking change to Humagen.
 - While the module is at v0, a breaking change raises the minor version.
 
@@ -251,7 +251,7 @@ to 6 make it enough for an enterprise.
 
 - **A promise slows change.** The stable surface is small on purpose. A
   package joins it only when a slot or an option needs it.
-- **saige is half the surface.** Its types cross the seam, and it has its own
+- **The Humagen SDK is half the surface.** Its types cross the seam, and it has its own
   releases. The template catches a break at build, not before.
 - **A registered sign-in kind is trusted code.** It can claim any subject and
   any group. The platform limits what a claim grants, not whether the claim

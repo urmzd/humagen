@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   BigQuerySetupView,
@@ -8,7 +9,7 @@ import { api } from "./api.ts";
 import { bigqueryApi } from "./bigqueryApi.ts";
 import { type BigQueryDraft, initialBigQueryDraft, prepareBigQuery } from "./bigqueryConnection.ts";
 import { ConnectionSection } from "./ConnectionSection.tsx";
-import { button, field, Label, Problem, primary } from "./ui.tsx";
+import { button, Empty, field, Label, Problem, primary } from "./ui.tsx";
 
 const copy = defaultCopy.bigQueryConnection;
 
@@ -250,21 +251,22 @@ export function BigQueryConnection({
               </Label>
             </div>
             <Label text={copy.authentication} hint={copy.authenticationHint}>
-              <select
-                className={field}
+              <NativeSelect
                 value={draft.credentialMode}
                 onChange={(event) =>
                   change("credentialMode", event.target.value as BigQueryDraft["credentialMode"])
                 }
               >
-                <option value="oauth" disabled={!setup.oauth_available}>
+                <NativeSelectOption value="oauth" disabled={!setup.oauth_available}>
                   {copy.googleAccount}
-                </option>
-                {setup.adc.length > 0 && <option value="adc">{copy.defaultCredentials}</option>}
-                {setup.credential_refs.length > 0 && (
-                  <option value="reference">{copy.reference}</option>
+                </NativeSelectOption>
+                {setup.adc.length > 0 && (
+                  <NativeSelectOption value="adc">{copy.defaultCredentials}</NativeSelectOption>
                 )}
-              </select>
+                {setup.credential_refs.length > 0 && (
+                  <NativeSelectOption value="reference">{copy.reference}</NativeSelectOption>
+                )}
+              </NativeSelect>
             </Label>
             {draft.credentialMode === "oauth" && (
               <div className="flex flex-wrap items-center gap-2 text-aui-sm">
@@ -357,13 +359,12 @@ export function BigQueryConnection({
         {loading ? (
           <output className="text-aui-sm text-aui-muted">{copy.loading}</output>
         ) : !loadError && connectors.length === 0 ? (
-          <p className="text-aui-sm text-aui-muted">{copy.empty}</p>
+          <Empty inline title={copy.empty} />
         ) : null}
         {!loading && connector && (
           <>
             <Label text={copy.select}>
-              <select
-                className={field}
+              <NativeSelect
                 value={selected}
                 disabled={busy !== null}
                 onChange={(event) => {
@@ -373,11 +374,11 @@ export function BigQueryConnection({
                 }}
               >
                 {connectors.map((item) => (
-                  <option key={item.name} value={item.name}>
+                  <NativeSelectOption key={item.name} value={item.name}>
                     {item.name}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </Label>
             <dl className="grid gap-3 text-aui-sm sm:grid-cols-3">
               <div>

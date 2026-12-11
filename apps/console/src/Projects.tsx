@@ -16,13 +16,12 @@ import {
   UserIcon,
   UsersIcon,
 } from "@humagen/renderweb";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@humagen/renderweb/ui/sheet";
-import { ComposerDock, useComposerDock } from "@humagen/web";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
+import { ComposerDock, Drawer, DrawerFooter, useComposerDock } from "@humagen/web";
 import {
   type FormEvent,
   type MouseEvent,
   type ReactNode,
-  type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
@@ -74,6 +73,7 @@ import {
   barHeader,
   button,
   Confirm,
+  Empty,
   FlashNote,
   field,
   InBar,
@@ -290,31 +290,23 @@ export function ProjectsPage({
           controlLabel="More"
         />
       )}
-      <Sheet open={creating} onOpenChange={(next) => !next && setCreating(false)}>
-        <SheetContent
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (opener.current?.isConnected) {
-              event.preventDefault();
-              opener.current.focus();
-            }
+      <Drawer
+        open={creating}
+        onClose={() => setCreating(false)}
+        returnFocus={opener}
+        title={words.form.heading}
+      >
+        <NewProjectForm
+          canPrivate={!!me}
+          kinds={kinds}
+          canGovern={canGovern}
+          onCancel={() => setCreating(false)}
+          onCreated={(p) => {
+            setCreating(false);
+            onCreated(p);
           }}
-        >
-          <SheetHeader>
-            <SheetTitle className="text-aui-base">{words.form.heading}</SheetTitle>
-          </SheetHeader>
-          <NewProjectForm
-            canPrivate={!!me}
-            kinds={kinds}
-            canGovern={canGovern}
-            onCancel={() => setCreating(false)}
-            onCreated={(p) => {
-              setCreating(false);
-              onCreated(p);
-            }}
-          />
-        </SheetContent>
-      </Sheet>
+        />
+      </Drawer>
     </Page>
   );
 }
@@ -487,14 +479,14 @@ function EditProject({
         </div>
       )}
       <Problem message={problem} />
-      <div className="flex flex-wrap justify-end gap-2">
+      <DrawerFooter>
         <button type="button" className={button} disabled={saving} onClick={onCancel}>
           {words.cancel}
         </button>
         <button type="submit" className={primary} disabled={saving}>
           {saving ? words.saving : words.saveChanges}
         </button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }
@@ -510,40 +502,6 @@ interface CardAction {
   text: string;
   label: string;
   heading: string;
-}
-
-/** A sheet beside the page. Closing it puts focus back on what opened it. */
-function SideSheet({
-  open,
-  onClose,
-  opener,
-  heading,
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  opener: RefObject<HTMLButtonElement | null>;
-  heading: string;
-  children: () => ReactNode;
-}) {
-  return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent
-        aria-describedby={undefined}
-        onCloseAutoFocus={(event) => {
-          if (opener.current?.isConnected) {
-            event.preventDefault();
-            opener.current.focus();
-          }
-        }}
-      >
-        <SheetHeader>
-          <SheetTitle className="text-aui-base">{heading}</SheetTitle>
-        </SheetHeader>
-        {open && children()}
-      </SheetContent>
-    </Sheet>
-  );
 }
 
 /**
@@ -619,14 +577,14 @@ function SetupRow({ item, step }: { item: SetupItem; step: boolean }) {
           >
             {action.text}
           </button>
-          <SideSheet
+          <Drawer
             open={open}
             onClose={() => setOpen(false)}
-            opener={opener}
-            heading={action.heading}
+            returnFocus={opener}
+            title={action.heading}
           >
-            {() => sheet(() => setOpen(false))}
-          </SideSheet>
+            {open && sheet(() => setOpen(false))}
+          </Drawer>
         </>
       )}
     </li>
@@ -702,14 +660,14 @@ function AccessLine({
           >
             {action.text}
           </button>
-          <SideSheet
+          <Drawer
             open={open}
             onClose={() => setOpen(false)}
-            opener={opener}
-            heading={action.heading}
+            returnFocus={opener}
+            title={action.heading}
           >
-            {sheet}
-          </SideSheet>
+            {open && sheet()}
+          </Drawer>
         </>
       )}
     </section>
@@ -802,14 +760,14 @@ function SheetButtons({
   onCancel: () => void;
 }) {
   return (
-    <div className="flex flex-wrap justify-end gap-2">
+    <DrawerFooter>
       <button type="button" className={button} disabled={busy} onClick={onCancel}>
         {here.cancel}
       </button>
       <button type="submit" className={primary} disabled={busy || disabled}>
         {busy ? here.saving : label}
       </button>
-    </div>
+    </DrawerFooter>
   );
 }
 
@@ -925,7 +883,7 @@ function Recents({
       {list === null ? (
         !failed && <SkeletonRows count={3} />
       ) : list.sessions.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">{here.noSessions}</p>
+        <Empty inline title={here.noSessions} />
       ) : (
         <ul className={hairlines}>
           {list.sessions.map((s) => (
@@ -999,20 +957,12 @@ function InstructionsForm({
   );
 }
 
-/**
- * A sheet with nothing in it yet: its title, and the one way to add
- * something, a link to the page that does it, for whoever may.
- */
-function EmptySheet({ title, action }: { title: string; action?: { text: string; to: string } }) {
+/** The one way to fill an empty sheet: a link, drawn as a button, to the page that does it. */
+function fillLink(action: { text: string; to: string }) {
   return (
-    <div className="flex min-w-0 flex-col items-start gap-3">
-      <p className="text-aui-sm font-medium text-aui-fg">{title}</p>
-      {action && (
-        <a href={action.to} onClick={(e) => follow(e)} className={button}>
-          {action.text}
-        </a>
-      )}
-    </div>
+    <a href={action.to} onClick={(e) => follow(e)} className={button}>
+      {action.text}
+    </a>
   );
 }
 
@@ -1069,11 +1019,12 @@ function ContextForm({
   };
   if (offered.length === 0)
     return (
-      <EmptySheet
+      <Empty
+        inline
         title={here.context.noCorpora}
         action={
           canAddSource
-            ? { text: here.context.addSource, to: href({ page: "knowledge" }) }
+            ? fillLink({ text: here.context.addSource, to: href({ page: "knowledge" }) })
             : undefined
         }
       />
@@ -1198,7 +1149,7 @@ function MemorySheet({
           <h3 className="text-aui-xs font-medium text-aui-muted">{here.memory.kept}</h3>
         )}
         {kept.length === 0 ? (
-          <p className="text-aui-sm text-aui-muted">{here.memory.none}</p>
+          <Empty inline title={here.memory.none} />
         ) : (
           <ul className={rows}>
             {kept.map((n) =>
@@ -1273,12 +1224,13 @@ function SlackForm({
   // Only someone who may link channels sees this, and they may connect Slack in Apps.
   if (clients.length === 0)
     return (
-      <EmptySheet
+      <Empty
+        inline
         title={words.noClients}
-        action={{
+        action={fillLink({
           text: words.connect,
           to: href({ page: "connections", scope: "apps", provider: "slack" }),
-        }}
+        })}
       />
     );
   const link = (e: FormEvent) => {
@@ -1305,18 +1257,13 @@ function SlackForm({
   return (
     <form onSubmit={link} className="flex min-w-0 flex-col gap-4">
       <Label text={words.client}>
-        <select
-          className={field}
-          value={client}
-          disabled={saving}
-          onChange={(e) => setClient(e.target.value)}
-        >
+        <NativeSelect value={client} disabled={saving} onChange={(e) => setClient(e.target.value)}>
           {clients.map((c) => (
-            <option key={c.id} value={c.id}>
+            <NativeSelectOption key={c.id} value={c.id}>
               {c.name || c.id}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </Label>
       <Label text={words.channel} hint={words.channelHint}>
         <input
@@ -1493,7 +1440,7 @@ const FILES_SHOWN = 20;
 function FilesSheet({ project, files }: { project: string; files: ProjectFile[] }) {
   const words = here.files;
   const open = { text: words.open, to: href({ page: "files", tab: "project", project }) };
-  if (files.length === 0) return <EmptySheet title={words.none} action={open} />;
+  if (files.length === 0) return <Empty inline title={words.none} action={fillLink(open)} />;
   const shown = [...files].sort((a, b) => a.path.localeCompare(b.path)).slice(0, FILES_SHOWN);
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -2261,51 +2208,32 @@ export function ProjectPage({
           </div>
         )}
       </div>
-      <Sheet open={editing} onOpenChange={(next) => !next && setEditing(false)}>
-        <SheetContent aria-describedby={undefined}>
-          <SheetHeader>
-            <SheetTitle className="text-aui-base">{here.editHeading}</SheetTitle>
-          </SheetHeader>
-          {editing && (
-            <EditProject
-              project={p}
-              onCancel={() => setEditing(false)}
-              onSaved={() => {
-                setEditing(false);
-                changed();
-              }}
-            />
-          )}
-        </SheetContent>
-      </Sheet>
-      <Sheet open={posting} onOpenChange={(next) => !next && setPosting(false)}>
-        <SheetContent aria-describedby={undefined}>
-          <SheetHeader>
-            <SheetTitle className="text-aui-base">{here.update.heading}</SheetTitle>
-          </SheetHeader>
-          {posting && (
-            <PostUpdate
-              project={p}
-              action={here.update.post}
-              fallback={here.update.failed}
-              onCancel={() => setPosting(false)}
-              onPosted={() => {
-                setPosting(false);
-                say(here.update.posted);
-                onChanged();
-              }}
-            />
-          )}
-        </SheetContent>
-      </Sheet>
-      <Sheet open={reading} onOpenChange={(next) => !next && setReading(false)}>
-        <SheetContent aria-describedby={undefined}>
-          <SheetHeader>
-            <SheetTitle className="text-aui-base">{here.history.heading}</SheetTitle>
-          </SheetHeader>
-          {reading && <ProjectHistory project={p} tick={tick} />}
-        </SheetContent>
-      </Sheet>
+      <Drawer open={editing} onClose={() => setEditing(false)} title={here.editHeading}>
+        <EditProject
+          project={p}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            changed();
+          }}
+        />
+      </Drawer>
+      <Drawer open={posting} onClose={() => setPosting(false)} title={here.update.heading}>
+        <PostUpdate
+          project={p}
+          action={here.update.post}
+          fallback={here.update.failed}
+          onCancel={() => setPosting(false)}
+          onPosted={() => {
+            setPosting(false);
+            say(here.update.posted);
+            onChanged();
+          }}
+        />
+      </Drawer>
+      <Drawer open={reading} onClose={() => setReading(false)} title={here.history.heading}>
+        <ProjectHistory project={p} tick={tick} />
+      </Drawer>
     </div>
   );
 }

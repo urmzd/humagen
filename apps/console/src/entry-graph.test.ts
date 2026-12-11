@@ -154,8 +154,11 @@ function chain(seen: Map<string, string>, file: string): string {
  * address, which a weekly update suggestion opens, a schedule's zone, and
  * the reader's saved zone handed to Automations and the project page. The
  * presets (schedulePresets.ts) and the schedule form are read on demand.
+ * Raised by 1 kB for sharing a skill (RFC 0020): a skill proposal's address,
+ * which a skill.proposed suggestion opens. Its sheets and its calls
+ * (SkillProposals.tsx, skillProposalApi.ts) are read with the Skills page.
  */
-const HOME_SOURCE_BUDGET = 921_000;
+const HOME_SOURCE_BUDGET = 922_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

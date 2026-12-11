@@ -8,7 +8,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
@@ -120,7 +120,7 @@ func (p *Platform) CallTargets(tenant, runID, caller string, spawn []string) []s
 // CallToolApproval asks the call tool a turn would get whether a call needs
 // approval, as the runtime's approval gate does.
 func (p *Platform) CallToolApproval(req runtime.Request, args map[string]any) (native.ApprovalRequest, bool) {
-	return declaredApproval(req, p.toolDeclaration(ToolAgent), saigetypes.ToolCallPart{Name: ToolAgent, Arguments: args})
+	return declaredApproval(req, p.toolDeclaration(ToolAgent), sdktypes.ToolCallPart{Name: ToolAgent, Arguments: args})
 }
 
 // LandFor is who answers an untagged message a client raised where nothing
@@ -295,4 +295,23 @@ func (p *Platform) HasHistorySummary(tenant, thread string) bool {
 // completion does, and as a completion done again does once more.
 func (p *Platform) AfterTurn(ctx context.Context, turn runs.Run) error {
 	return p.afterTurn(ctx, turn)
+}
+
+// LoadableSkillNames is the names of the skills a turn of req may load
+// (loadablePinned), and NativeProvider names provider as a turn whose
+// models run web search themselves names it (withNativeTools).
+func (p *Platform) LoadableSkillNames(req runtime.Request) []string {
+	var out []string
+	for _, s := range p.loadablePinned(req) {
+		out = append(out, s.Name)
+	}
+	return out
+}
+
+func NativeProvider(provider string) string { return nativeRef([]string{"web_search"}, provider) }
+
+// UsedOutsideTools reports whether a turn reached outside the workspace with
+// tools, the rule a person's memory learns from it by.
+func (p *Platform) UsedOutsideTools(ctx context.Context, run runs.Run) bool {
+	return p.usedOutsideTools(ctx, run)
 }

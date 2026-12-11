@@ -10,7 +10,7 @@ import { agentShown } from "./branding.ts";
 import { Composer } from "./Composer.tsx";
 import { homeName } from "./projects.ts";
 import { href } from "./route.ts";
-import { AgentMark, button, Problem } from "./ui.tsx";
+import { AgentMark, button, Empty, Problem } from "./ui.tsx";
 
 const words = defaultCopy.agentHome;
 
@@ -185,13 +185,18 @@ export function AgentHomeTab({
             {words.putToWork(shown)}
           </h2>
           {starters.length === 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-1">
-              <p className="text-aui-xs text-aui-muted">{words.noStarters}</p>
-              {onLook && (
-                <button type="button" className={button} onClick={onLook}>
-                  {words.addStarters}
-                </button>
-              )}
+            <div className="px-2 pb-1">
+              <Empty
+                inline
+                title={words.noStarters}
+                action={
+                  onLook ? (
+                    <button type="button" className={button} onClick={onLook}>
+                      {words.addStarters}
+                    </button>
+                  ) : undefined
+                }
+              />
             </div>
           ) : (
             <ul className="flex flex-col">

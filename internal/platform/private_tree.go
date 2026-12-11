@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
@@ -284,7 +284,7 @@ func withheldAnswer(owner string) string {
 
 // privatePrompt asks the person to let a call out of a run that read with
 // their account, naming the agent it would brief when it is a call.
-func privatePrompt(req runtime.Request, tool string, c saigetypes.ToolCallPart) string {
+func privatePrompt(req runtime.Request, tool string, c sdktypes.ToolCallPart) string {
 	if legacy.ToolName(tool) == ToolAgent {
 		if callee, _ := c.Arguments["agent"].(string); callee != "" {
 			return fmt.Sprintf("This conversation read your own accounts. Allow %s to send this brief to %s?", req.Agent(), callee)

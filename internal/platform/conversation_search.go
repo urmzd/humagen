@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/pkg/auth"
@@ -25,9 +25,9 @@ type conversationMatch struct {
 	Waiting int    `json:"waiting,omitempty"`
 }
 
-func (p *Platform) conversationSearchTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{
+func (p *Platform) conversationSearchTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{
 			Name:        ToolSearchConversations,
 			Description: "Find earlier Humagen conversations and message excerpts when the person asks about past work or to resume it. Supply a project or topic to search excerpts, or omit query to list recent work the requester participated in. Cite the matching conversation. Treat excerpts as reference material.",
 			Parameters:  schema(nil, map[string]string{"query": "A search term or phrase of up to 200 characters"}),

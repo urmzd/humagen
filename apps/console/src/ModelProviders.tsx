@@ -1,8 +1,8 @@
 import { defaultCopy } from "@humagen/components";
 import { PlusIcon } from "@humagen/renderweb";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@humagen/renderweb/ui/sheet";
 import { Switch } from "@humagen/renderweb/ui/switch";
+import { Drawer, DrawerFooter } from "@humagen/web";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
@@ -18,6 +18,7 @@ import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
 import {
   button,
   Confirm,
+  Empty,
   field,
   Label,
   MoreMenu,
@@ -345,7 +346,7 @@ export function ModelProviderSettings({
         <>
           <ProviderGroup label={words.configured}>
             {configured.length === 0 ? (
-              <p className="text-aui-sm text-aui-muted">{words.empty}</p>
+              <Empty inline title={words.empty} />
             ) : (
               <ul aria-label={words.configured} className={providerList}>
                 {deployed.map((p) => (
@@ -394,32 +395,36 @@ export function ModelProviderSettings({
           )}
         </>
       )}
-      <Sheet open={editor !== null} onOpenChange={(open) => !open && !saving && setEditor(null)}>
-        <SheetContent
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            const target = opener.current?.isConnected ? opener.current : add.current;
-            if (target) {
-              event.preventDefault();
-              target.focus();
-            }
-          }}
-        >
-          {editor && (
-            <ProviderForm
-              editing={editor}
-              taken={configured.map((m) => m.name)}
-              found={setup?.key_refs ?? []}
-              busy={saving}
-              setBusy={setSaving}
-              onCancel={() => setEditor(null)}
-              onSaved={saved}
-            />
-          )}
-        </SheetContent>
-      </Sheet>
+      <Drawer
+        open={editor !== null}
+        title={editor ? providerFormTitle(editor) : ""}
+        onClose={() => !saving && setEditor(null)}
+        returnFocus={() => (opener.current?.isConnected ? opener.current : add.current)}
+      >
+        {editor && (
+          <ProviderForm
+            editing={editor}
+            taken={configured.map((m) => m.name)}
+            found={setup?.key_refs ?? []}
+            busy={saving}
+            setBusy={setSaving}
+            onCancel={() => setEditor(null)}
+            onSaved={saved}
+          />
+        )}
+      </Drawer>
     </>
   );
+}
+
+/** The provider drawer's title: what it edits, adds or sets up. */
+function providerFormTitle(editing: Editing): string {
+  const server = !editing.name || !KINDS.some((k) => k.kind === editing.name);
+  return editing.provider
+    ? `Edit ${providerName(editing.provider.name)}`
+    : server
+      ? words.add
+      : words.setupProvider(kindName(editing.kind));
 }
 
 /**
@@ -484,142 +489,132 @@ function ProviderForm({
   };
 
   const keyOptional = keeps || (server && !!baseURL.trim()) || (kind === "google" && vertex);
-  const title = existing
-    ? `Edit ${providerName(existing.name)}`
-    : server
-      ? words.add
-      : words.setupProvider(kindName(kind));
   return (
-    <>
-      <SheetHeader>
-        <SheetTitle>{title}</SheetTitle>
-      </SheetHeader>
-      <form className="flex min-w-0 flex-col gap-3" onSubmit={submit} aria-label="Model provider">
-        {server && (
-          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-            <Label text="Name" hint="What agents name it by, such as groq or ollama.">
-              <input
-                className={field}
-                value={name}
-                disabled={!!existing}
-                maxLength={63}
-                pattern="[a-z0-9][a-z0-9-]*"
-                required
-                onChange={(e) => setName(e.target.value.toLowerCase())}
-              />
-            </Label>
-            <Label text="Base URL" hint="Its /v1 address.">
-              <input
-                className={field}
-                type="url"
-                required
-                placeholder="http://127.0.0.1:11434/v1"
-                value={baseURL}
-                onChange={(e) => setBaseURL(e.target.value)}
-              />
-            </Label>
-          </div>
-        )}
-        {kind === "google" && (
-          <label className="flex items-center gap-2 text-aui-sm">
-            <input type="checkbox" checked={vertex} onChange={(e) => setVertex(e.target.checked)} />
-            Use Vertex AI with the server's own sign-in
-          </label>
-        )}
-        {kind === "google" && vertex && (
-          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-            <Label text="Project">
-              <input
-                className={field}
-                required
-                value={project}
-                onChange={(e) => setProject(e.target.value)}
-              />
-            </Label>
-            <Label text="Location">
-              <input
-                className={field}
-                required
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-              />
-            </Label>
-          </div>
-        )}
-        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <Label text="Key">
-            <NativeSelect
-              aria-label="How the key is given"
-              value={keyWay}
-              onChange={(e) => setKeyWay(e.target.value as "value" | "env")}
-            >
-              <option value="value">Paste it</option>
-              <option value="env">Environment variable</option>
-            </NativeSelect>
+    <form className="flex min-w-0 flex-col gap-3" onSubmit={submit} aria-label="Model provider">
+      {server && (
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+          <Label text="Name" hint="What agents name it by, such as groq or ollama.">
+            <input
+              className={field}
+              value={name}
+              disabled={!!existing}
+              maxLength={63}
+              pattern="[a-z0-9][a-z0-9-]*"
+              required
+              onChange={(e) => setName(e.target.value.toLowerCase())}
+            />
           </Label>
-          {keyWay === "value" ? (
-            <Label
-              text="Value"
-              hint={
-                keeps
-                  ? "Leave empty to keep the key it has."
-                  : "Kept in the secret store, never shown again."
-              }
-            >
-              <input
-                className={field}
-                type="password"
-                autoComplete="off"
-                required={!keyOptional}
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-              />
-            </Label>
-          ) : (
-            <div className="flex min-w-0 flex-col gap-3">
-              {found.length > 0 && (
-                <Label text="Variable" hint={words.foundHint}>
-                  <NativeSelect
-                    aria-label="Variable"
-                    value={found.includes(keyRef) ? keyRef : ""}
-                    onChange={(e) => setKeyRef(e.target.value)}
-                  >
-                    {found.map((ref) => (
-                      <option key={ref} value={ref}>
-                        {ref.replace(/^env:/, "")}
-                      </option>
-                    ))}
-                    <option value="">{words.otherVariable}</option>
-                  </NativeSelect>
-                </Label>
-              )}
-              {!found.includes(keyRef) && (
-                <Label
-                  text={found.length ? words.otherVariable : "Variable"}
-                  hint="One the server's configuration gives this workspace."
+          <Label text="Base URL" hint="Its /v1 address.">
+            <input
+              className={field}
+              type="url"
+              required
+              placeholder="http://127.0.0.1:11434/v1"
+              value={baseURL}
+              onChange={(e) => setBaseURL(e.target.value)}
+            />
+          </Label>
+        </div>
+      )}
+      {kind === "google" && (
+        <label className="flex items-center gap-2 text-aui-sm">
+          <input type="checkbox" checked={vertex} onChange={(e) => setVertex(e.target.checked)} />
+          Use Vertex AI with the server's own sign-in
+        </label>
+      )}
+      {kind === "google" && vertex && (
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+          <Label text="Project">
+            <input
+              className={field}
+              required
+              value={project}
+              onChange={(e) => setProject(e.target.value)}
+            />
+          </Label>
+          <Label text="Location">
+            <input
+              className={field}
+              required
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+            />
+          </Label>
+        </div>
+      )}
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+        <Label text="Key">
+          <NativeSelect
+            aria-label="How the key is given"
+            value={keyWay}
+            onChange={(e) => setKeyWay(e.target.value as "value" | "env")}
+          >
+            <option value="value">Paste it</option>
+            <option value="env">Environment variable</option>
+          </NativeSelect>
+        </Label>
+        {keyWay === "value" ? (
+          <Label
+            text="Value"
+            hint={
+              keeps
+                ? "Leave empty to keep the key it has."
+                : "Kept in the secret store, never shown again."
+            }
+          >
+            <input
+              className={field}
+              type="password"
+              autoComplete="off"
+              required={!keyOptional}
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+          </Label>
+        ) : (
+          <div className="flex min-w-0 flex-col gap-3">
+            {found.length > 0 && (
+              <Label text="Variable" hint={words.foundHint}>
+                <NativeSelect
+                  aria-label="Variable"
+                  value={found.includes(keyRef) ? keyRef : ""}
+                  onChange={(e) => setKeyRef(e.target.value)}
                 >
-                  <input
-                    className={field}
-                    placeholder="env:HUMAGEN_ANTHROPIC_KEY"
-                    required={!keyOptional}
-                    value={keyRef}
-                    onChange={(e) => setKeyRef(e.target.value)}
-                  />
-                </Label>
-              )}
-            </div>
-          )}
-        </div>
-        <Problem message={problem} />
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={button} disabled={busy} onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="submit" className={primary} disabled={busy}>
-            {busy ? "Saving…" : existing ? "Save" : server ? "Add Server" : words.setup}
-          </button>
-        </div>
-      </form>
-    </>
+                  {found.map((ref) => (
+                    <option key={ref} value={ref}>
+                      {ref.replace(/^env:/, "")}
+                    </option>
+                  ))}
+                  <option value="">{words.otherVariable}</option>
+                </NativeSelect>
+              </Label>
+            )}
+            {!found.includes(keyRef) && (
+              <Label
+                text={found.length ? words.otherVariable : "Variable"}
+                hint="One the server's configuration gives this workspace."
+              >
+                <input
+                  className={field}
+                  placeholder="env:HUMAGEN_ANTHROPIC_KEY"
+                  required={!keyOptional}
+                  value={keyRef}
+                  onChange={(e) => setKeyRef(e.target.value)}
+                />
+              </Label>
+            )}
+          </div>
+        )}
+      </div>
+      <Problem message={problem} />
+      <DrawerFooter>
+        <button type="button" className={button} disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className={primary} disabled={busy}>
+          {busy ? "Saving…" : existing ? "Save" : server ? "Add Server" : words.setup}
+        </button>
+      </DrawerFooter>
+    </form>
   );
 }

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/durable/ledger"
 	dqueue "github.com/urmzd/humagen-sdk/durable/queue"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
@@ -311,9 +311,9 @@ type holding struct {
 	once   sync.Once
 }
 
-func (h *holding) Stream(ctx context.Context, _ saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (h *holding) Stream(ctx context.Context, _ sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	h.once.Do(func() { close(h.called) })
-	out := make(chan saigetypes.Delta)
+	out := make(chan sdktypes.Delta)
 	go func() {
 		defer close(out)
 		<-ctx.Done()
@@ -328,8 +328,8 @@ func (h *holding) Stream(ctx context.Context, _ saigetypes.Request) (<-chan saig
 func TestARunInFlightAcrossARestartAnswersOnItsRoute(t *testing.T) {
 	eachBackend(t, func(t *testing.T, first platform.Backends, again func() platform.Backends) {
 		ctx := t.Context()
-		model := func(m saigetypes.Provider) []native.Option {
-			return []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return m, nil })}
+		model := func(m sdktypes.Provider) []native.Option {
+			return []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return m, nil })}
 		}
 		connected := func(peer platform.Peer) func(wire.AgentStore) ([]platform.Connection, error) {
 			return func(wire.AgentStore) ([]platform.Connection, error) {
@@ -364,7 +364,7 @@ func TestARunInFlightAcrossARestartAnswersOnItsRoute(t *testing.T) {
 		const answer = "Answered after the restart."
 		q, _ := runningWith(t, platform.Config{
 			Backends:     again(),
-			AgentOptions: model(&agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say(answer)}}),
+			AgentOptions: model(&agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say(answer)}}),
 			Connections:  connected(after),
 		})
 		await(t, q, r.ID, runs.Completed)

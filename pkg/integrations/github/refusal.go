@@ -17,7 +17,7 @@ import (
 
 // A refused GitHub call, made diagnosable without echoing the provider.
 //
-// GitHub puts the reason for a refusal in the response body, and Saige's
+// GitHub puts the reason for a refusal in the response body, and the Humagen SDK's
 // HTTP client copies a failed response's body into its error, which is then
 // logged and shown. A body can reflect what was sent, so none is passed on.
 // What is kept is named: the status, the "message" and "documentation_url"

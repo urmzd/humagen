@@ -42,7 +42,6 @@ import { TokenField } from "./TokenField.tsx";
 import {
   AgentMark,
   ago,
-  boxedRow,
   boxedRows,
   button,
   Chip,
@@ -404,12 +403,21 @@ export function AgentDetail({
     };
   }, [name, revision?.rev]);
 
+  const noteRequest = useRef(0);
+  const noteAgent = useRef(name);
   const loadNotes = () => {
+    const request = ++noteRequest.current;
+    if (noteAgent.current !== name) {
+      noteAgent.current = name;
+      setNotes([]);
+    }
     if (name)
       api
         .memory(name)
-        .then(setNotes)
-        .catch(() => setNotes([]));
+        .then((fresh) => {
+          if (request === noteRequest.current) setNotes(fresh);
+        })
+        .catch(() => {});
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the agent changes or its tab is opened
   useEffect(loadNotes, [name, tab]);
@@ -506,7 +514,7 @@ export function AgentDetail({
     if (!revision) return;
     setProblem(null);
     try {
-      const next = await api.reviseAgent(old.spec, revision.rev);
+      const next = await api.reviseAgent(old.spec, revision.rev, old.rev);
       onChanged(next.spec.name);
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "The revision could not be restored.");

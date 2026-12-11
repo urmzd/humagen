@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/platform"
@@ -31,14 +31,14 @@ var billing = auth.Principal{Tenant: tenant, Subject: "ana", Kind: auth.User, Ro
 // loaded machine that moment has outlasted a shorter wait, which let the run
 // go past the call it was to be held at and end without a hold.
 type waitsUntil struct {
-	saigetypes.Provider
+	sdktypes.Provider
 	n     int
 	ready func() bool
 	mu    sync.Mutex
 	calls int
 }
 
-func (g *waitsUntil) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (g *waitsUntil) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	g.mu.Lock()
 	g.calls++
 	n := g.calls
@@ -59,7 +59,7 @@ func approving(t *testing.T) *platform.Platform {
 	t.Helper()
 	var p *platform.Platform
 	p = metered(t, platform.Config{}, map[string]agentModel{
-		"lead": {tools: probes, model: func(n int) saigetypes.Provider {
+		"lead": {tools: probes, model: func(n int) sdktypes.Provider {
 			if n > 1 {
 				// The turn continued after the hold.
 				return script(spends(say("Done."), 10, 1))
@@ -71,7 +71,7 @@ func approving(t *testing.T) *platform.Platform {
 					}
 				}
 				return false
-			}, Provider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+			}, Provider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				spends(probe("p1"), 1000, 100), // 4,500
 				spends(probe("p2"), 1000, 100), // 9,000: over the limit, so the run is held
 				spends(probe("p3"), 1000, 100), // 13,500: the batch the hold parks
@@ -213,8 +213,8 @@ func TestAHeldRunIsStoppedWhenBillingDeclinesOrThePolicyNoLongerGrants(t *testin
 // it would have asked for approval.
 func TestABlockingLimitStillStopsARunAnApprovingOneWouldHold(t *testing.T) {
 	p := metered(t, platform.Config{}, map[string]agentModel{
-		"lead": {tools: probes, model: func(int) saigetypes.Provider {
-			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+		"lead": {tools: probes, model: func(int) sdktypes.Provider {
+			return priced{Provider: &heldAfter{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 				spends(probe("p1"), 1000, 100), spends(probe("p2"), 1000, 100),
 			}}, n: 2}, pricing: card}
 		}},

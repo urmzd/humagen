@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/durable/ledger"
 	dqueue "github.com/urmzd/humagen-sdk/durable/queue"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -68,9 +68,9 @@ func pinned(t *testing.T, r runs.Run) []string {
 // triage on Initech, and opal a member of Globex.
 func skillsRoom(t *testing.T) (*platform.Platform, *agenttest.ScriptedProvider) {
 	t.Helper()
-	model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("1"), say("2"), say("3"), say("4"), say("5"), say("6")}}
+	model := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("1"), say("2"), say("3"), say("4"), say("5"), say("6")}}
 	p := startWith(t, platform.Config{Ext: platform.Extensions{Providers: map[string]native.ProviderFunc{
-		"scripted": func(native.Spec) (saigetypes.Provider, error) { return model, nil },
+		"scripted": func(native.Spec) (sdktypes.Provider, error) { return model, nil },
 	}}})
 	if _, err := p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: "support", Provider: "scripted", Model: "m", SystemPrompt: "Answer.", Description: "renewal reviews and contracts"}, "test"); err != nil {
 		t.Fatal(err)
@@ -474,7 +474,7 @@ func TestARetryKeepsACommandsSkill(t *testing.T) {
 // names. The run's tag keeps them, as orchestration keeps a private key wherever the
 // tag is.
 func TestARunStoppedBeforeItStartsJournalsNoPinnedKeys(t *testing.T) {
-	c := &cast{says: map[string][][]saigetypes.Delta{"blocker": {say("Done.")}, "helper": {say("Help.")}}, gates: map[string]chan struct{}{"blocker": make(chan struct{})}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"blocker": {say("Done.")}, "helper": {say("Help.")}}, gates: map[string]chan struct{}{"blocker": make(chan struct{})}}
 	led := ledger.NewMemory()
 	p := stage(t, c, platform.Config{Concurrency: 1, Backends: platform.Backends{Ledger: led, Queue: dqueue.NewMemory()}})
 	ctx := t.Context()
