@@ -191,7 +191,7 @@ body {
   }
 }
 
-/* Home's first screen has room for the greeting and a composer at its lower edge. */
+/* Home's first screen: on a phone the greeting sits in the middle and the composer at the lower edge. */
 .humagen-home-layout { height: 100%; }
 .humagen-home-layout > * { flex-shrink: 0; }
 .humagen-home-stage { display: flex; min-height: 100%; flex-direction: column; }
@@ -207,10 +207,11 @@ body {
   background: var(--aui-surface);
 }
 @media (min-width: 48rem) {
-  .humagen-home-greeting { padding-top: 3rem; }
+  /* The mark, the heading and the composer are one group, a little above the middle. */
+  .humagen-home-stage { justify-content: center; padding-bottom: 12dvh; }
+  .humagen-home-greeting { margin-block: 0; padding-top: 0; }
   .humagen-home-prompt { padding-bottom: clamp(0.75rem, 3dvh, 2rem); }
   .humagen-home [data-composer-context] { border-color: transparent; }
-  .humagen-home [data-composer-context="skills"] { margin-inline-start: auto; }
   .humagen-content:has(> .humagen-home) {
     margin: 0;
     border: 0;
