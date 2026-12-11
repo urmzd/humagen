@@ -227,6 +227,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("DELETE /api/connections/{provider}/credentials/{credential_id}", s.authed(auth.RunsWrite, s.disconnectConnection))
 	s.agentSetupRoutes(mux)
 	s.outcomeLearningRoutes(mux)
+	s.runFailureRoutes(mux)
 	mux.HandleFunc("POST /api/agents", s.authed(auth.AgentsWrite, s.createAgent))
 	mux.HandleFunc("POST /api/agents/{name}/reset", s.authed(auth.AgentsWrite, agentNamed(s.seenAgent(s.resetAgent))))
 	mux.HandleFunc("DELETE /api/agents/{name}", s.authed(auth.AgentsWrite, agentNamed(s.seenAgent(s.retireAgent))))

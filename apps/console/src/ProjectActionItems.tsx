@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@humagen/renderweb/ui/select";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type {
   ProjectActionItems as Page,
   ProjectActionItem,
@@ -15,6 +15,8 @@ import type {
 import { api, call, projectPath } from "./api.ts";
 import { availableOf } from "./availability.ts";
 import { agentShown } from "./branding.ts";
+import { Pill } from "./cards.tsx";
+import { ago } from "./format.ts";
 import { href } from "./route.ts";
 import { AgentMark, Empty, Problem, SkeletonRows } from "./ui.tsx";
 
@@ -48,6 +50,44 @@ function statusOf(item: ProjectActionItem) {
       // Not started: one its agent proposed among further follow-ups says so.
       return item.proposed ? words.status.proposed : words.status.open;
   }
+}
+
+/** A bug's report: who filed it and when, their note, and the details behind Show Details. */
+function BugReport({ item }: { item: ProjectActionItem }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="flex min-w-0 flex-col gap-1 text-aui-xs text-aui-muted">
+      {item.note && <p className="whitespace-pre-line break-words text-aui-fg">{item.note}</p>}
+      <p className="flex flex-wrap items-baseline gap-x-1.5">
+        <span>
+          {words.reportedBy(item.reported_by ?? "", item.reported_at ? ago(item.reported_at) : "")}
+        </span>
+        {item.details && (
+          <>
+            <span aria-hidden>·</span>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={id}
+              onClick={() => setOpen(!open)}
+              className="rounded-sm underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+            >
+              {open ? words.hideDetails : words.showDetails}
+            </button>
+          </>
+        )}
+      </p>
+      {open && item.details && (
+        <pre
+          id={id}
+          className="m-0 max-h-56 overflow-auto whitespace-pre-wrap rounded-aui-sm bg-aui-hover px-2.5 py-2 font-aui-mono text-aui-2xs text-aui-fg/85 [overflow-wrap:anywhere]"
+        >
+          {item.details}
+        </pre>
+      )}
+    </div>
+  );
 }
 
 function AssignAction({
@@ -188,12 +228,32 @@ export function ProjectActionItems({
       .finally(() => setLoadingMore(false));
   };
 
+  async function closeBug(item: ProjectActionItem) {
+    try {
+      await call(
+        "POST",
+        `${actionItemsPath(project)}/${encodeURIComponent(item.source_run)}/close`,
+      );
+      setReads((n) => n + 1);
+      setSelected(undefined);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : words.failed);
+    }
+  }
+
   const renderItems = (items: ProjectActionItem[]) => (
     <ul className="divide-y divide-aui-border" aria-label={words.title}>
       {items.map((item) => (
         <li className="flex min-w-0 flex-col gap-1.5 py-2.5" key={item.id}>
           <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <p className="min-w-0 flex-1 whitespace-pre-line break-words text-aui-sm text-aui-fg">
+              {item.kind === "bug" && (
+                <span className="mr-2 inline-flex align-[1px]">
+                  <Pill tone="bad" size="compact">
+                    {words.bug}
+                  </Pill>
+                </span>
+              )}
               {item.text}
             </p>
             <span
@@ -206,6 +266,7 @@ export function ProjectActionItems({
               {statusOf(item)}
             </span>
           </div>
+          {item.kind === "bug" && <BugReport item={item} />}
           <div className="flex min-w-0 items-center gap-3">
             <a
               aria-label={`${words.source}: ${item.title}`}
@@ -230,6 +291,11 @@ export function ProjectActionItems({
               <span className="ml-auto truncate text-aui-xs text-aui-muted">
                 {agentShown(item.agent)}
               </span>
+            )}
+            {item.kind === "bug" && item.can_start && (
+              <Button size="sm" variant="ghost" onClick={() => closeBug(item)}>
+                {defaultCopy.attention.markDone}
+              </Button>
             )}
             {item.can_start && (
               <Button
@@ -267,7 +333,7 @@ export function ProjectActionItems({
     page?.items.filter((i) => i.state === "result" || i.state === "cancelled") ?? [];
 
   return (
-    <section aria-label={words.title} className="min-w-0">
+    <section id="action-items" aria-label={words.title} className="min-w-0 scroll-mt-4">
       <h2 className="mb-2 text-aui-base font-medium">{words.title}</h2>
       {problem && (
         <div className="flex flex-wrap items-center gap-2">

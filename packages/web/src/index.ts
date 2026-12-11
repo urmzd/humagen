@@ -24,6 +24,7 @@ export * from "./QueueStrip";
 export * from "./Reasoning";
 export * from "./ResourceBrowser";
 export * from "./ResultGraph";
+export * from "./StatusCallout";
 export * from "./StatusLine";
 export * from "./Thread";
 export * from "./ToolViews";

@@ -48,7 +48,7 @@ test("the failed count opens the steps at the failures, each saying why", () => 
   assert.ok(within(failed).getByRole("button", { name: line.hideDetails }));
 });
 
-test("a failed answer says what happened in one plain sentence, without the runtime's words", () => {
+test("a failed answer is one callout: what failed in plain words, and no title or icon over it", () => {
   const raw =
     'durable: max attempts exhausted: runtime: run r1: agent "github-reviewer" version 1.0.0: platform: model provider: @github-reviewer needs a model provider its models name (anthropic); an administrator enables one in Settings, under Model providers';
   const turn: Turn = {
@@ -62,53 +62,93 @@ test("a failed answer says what happened in one plain sentence, without the runt
       <AgentMessage turn={turn} disclaimer={false} />
     </AgentNameContext.Provider>,
   );
-  // Who can fix it is an admin, so it is a warning, not an alarm.
-  const alert = document.querySelector<HTMLElement>('[data-aui="callout"]') as HTMLElement;
-  assert.equal(alert.getAttribute("data-tone"), "warn");
-  assert.ok(alert.textContent?.includes(words.couldNotRun("GitHub Reviewer")));
-  assert.ok(alert.textContent?.includes(words.because.no_model_provider));
-  // The sentence says what to do, so nothing under it says to send a new message.
-  assert.ok(!document.body.textContent?.includes(defaultCopy.cantRetry));
-  // The sentence explains it, so the runtime's words are not kept, even on request.
+  const callout = document.querySelector<HTMLElement>('[data-aui="status-callout"]') as HTMLElement;
+  assert.equal(callout.getAttribute("data-tone"), "bad");
+  assert.equal(
+    callout.querySelector("[data-callout-lead]")?.textContent,
+    words.because.no_model_provider,
+  );
+  // The header says Failed: the callout has no title of its own, and the old callout is gone.
+  assert.ok(!callout.textContent?.includes(words.couldNotRun("GitHub Reviewer")));
+  assert.equal(document.querySelector('[data-aui="callout"]'), null);
   assert.ok(!document.body.textContent?.includes("max attempts exhausted"));
-  assert.equal(within(alert).queryByRole("button", { name: line.showDetails }), null);
-  // An admin enables a provider: neither Retry nor Report Issue helps here.
+  // An admin enables a provider: Retry does not help here.
   assert.equal(screen.queryByRole("button", { name: defaultCopy.retry }), null);
   assert.equal(screen.queryByRole("button", { name: defaultCopy.report }), null);
 });
 
-test("a failure another sentence explains keeps Retry and Report Issue", () => {
+test("a failure Retry can help offers Retry, and Report Issue is the host's", () => {
   const turn: Turn = {
     ...emptyTurn("r-denied", { name: "helper" }),
     status: "failed",
     failure: failureOf("sandbox: exec: egress: denied", "r-denied"),
   };
-  show(<AgentMessage turn={turn} disclaimer={false} />);
+  const actions: UiAction[] = [];
+  show(<AgentMessage turn={turn} disclaimer={false} />, (a) => actions.push(a));
   assert.ok(document.body.textContent?.includes(defaultCopy.runFailure.because.permission_denied));
-  assert.ok(screen.getByRole("button", { name: defaultCopy.retry }));
-  assert.ok(screen.getByRole("button", { name: defaultCopy.report }));
+  fireEvent.click(screen.getByRole("button", { name: defaultCopy.retry }));
+  assert.equal(actions[0]?.id, ActionId.retry);
+  assert.equal(screen.queryByRole("button", { name: defaultCopy.report }), null);
   assert.ok(!document.body.textContent?.includes("egress"));
 });
 
-test("an error no cause matches falls back to a plain sentence, with its words behind Show details", () => {
+test("an error no cause matches is said in its own words, each try behind Show Details", () => {
   const turn: Turn = {
     ...emptyTurn("r-odd", { name: "helper" }),
     status: "failed",
-    failure: failureOf("agent: step 2\nprovider: 529 overloaded", "r-odd"),
+    failure: failureOf(
+      "durable: max attempts exhausted: agent: step 2\nprovider: 529 overloaded",
+      "r-odd",
+    ),
+    tries: [
+      { attempt: 1, at: "2026-12-11T07:16:00Z", error: "provider: 529 overloaded" },
+      { attempt: 2, at: "2026-12-11T07:16:02Z", error: "provider: 529 overloaded again" },
+    ],
   };
   show(<AgentMessage turn={turn} disclaimer={false} />);
-  const alert = screen.getByRole("alert");
-  assert.ok(alert.textContent?.includes(defaultCopy.runFailure.couldNotFinish("helper")));
-  assert.ok(alert.textContent?.includes(defaultCopy.runFailure.because.unknown));
-  assert.ok(!alert.textContent?.includes("overloaded"));
-  fireEvent.click(
-    within(alert).getByRole("button", { name: defaultCopy.conversation.toolLine.showDetails }),
+  const callout = screen.getByRole("region", { name: defaultCopy.status.failed });
+  assert.equal(
+    callout.querySelector("[data-callout-lead]")?.textContent,
+    "It stopped on an error: provider: 529 overloaded.",
   );
-  assert.match(screen.getByTestId("callout-details").textContent ?? "", /529 overloaded/);
+  assert.ok(callout.textContent?.includes(defaultCopy.turnCallout.tries(2)));
+  assert.equal(screen.queryByTestId("tries"), null);
   fireEvent.click(
-    within(alert).getByRole("button", { name: defaultCopy.conversation.toolLine.hideDetails }),
+    within(callout).getByRole("button", { name: defaultCopy.turnCallout.showDetails }),
   );
-  assert.equal(screen.queryByTestId("callout-details"), null);
+  const tries = screen.getByTestId("tries");
+  assert.match(tries.textContent ?? "", /Try 1.*529 overloaded.*Try 2.*overloaded again/s);
+  assert.ok(within(tries).getByRole("button", { name: defaultCopy.turnCallout.copy }));
+  fireEvent.click(
+    within(callout).getByRole("button", { name: defaultCopy.turnCallout.hideDetails }),
+  );
+  assert.equal(screen.queryByTestId("tries"), null);
+});
+
+test("while the runtime tries again the callout says which try, and a try that worked leaves one quiet line", () => {
+  const tries = [{ attempt: 1, at: "2026-12-11T07:16:00Z", error: "provider: 529 overloaded" }];
+  const base = { ...emptyTurn("r-again", { name: "helper" }), tries, triesAllowed: 5 };
+  const { unmount } = show(
+    <AgentMessage turn={{ ...base, status: "working" }} disclaimer={false} />,
+  );
+  const callout = document.querySelector<HTMLElement>('[data-aui="status-callout"]') as HTMLElement;
+  assert.equal(
+    callout.querySelector("[data-callout-lead]")?.textContent,
+    defaultCopy.turnCallout.retrying(2, 5),
+  );
+  assert.equal(screen.queryByRole("button", { name: defaultCopy.retry }), null);
+  unmount();
+  show(
+    <AgentMessage
+      turn={{ ...base, status: "done", text: "It renews on May 3." }}
+      disclaimer={false}
+    />,
+  );
+  assert.equal(document.querySelector('[data-aui="status-callout"]'), null);
+  const quiet = document.querySelector<HTMLElement>('[data-aui="retried-line"]') as HTMLElement;
+  assert.ok(quiet.textContent?.includes(defaultCopy.turnCallout.retried(1)));
+  fireEvent.click(within(quiet).getByRole("button", { name: defaultCopy.turnCallout.details }));
+  assert.match(screen.getByTestId("tries").textContent ?? "", /529 overloaded/);
 });
 
 test("a failure a later call recovered reads as retried, quietly, with its reason kept", () => {

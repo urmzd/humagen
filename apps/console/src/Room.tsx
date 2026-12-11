@@ -8,7 +8,6 @@ import {
   type UiAction,
 } from "@humagen/core";
 import {
-  ActionsExtraContext,
   AudioLinesIcon,
   BellIcon,
   BringBackIcon,
@@ -20,6 +19,7 @@ import {
 import {
   AgentMessage,
   AgentNameContext,
+  FailureHostContext,
   FileLinkContext,
   type FileLinks,
   MessageActionRow,
@@ -36,7 +36,7 @@ import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useSt
 import { ActiveRuns } from "./ActiveRuns.tsx";
 import { type ApprovalMode, ApprovalToggle, approvalPane } from "./ApprovalToggle.tsx";
 import { AttachedDocument, messageAttachmentPath, opensAsDocument } from "./AttachedDocument.tsx";
-import { actedFor, citationOf, type Run, turnOf } from "./adapter.ts";
+import { actedFor, citationOf, type Run, tryOf, turnOf } from "./adapter.ts";
 import { besideItsTurn, placeAlerts, turnKey } from "./alertPlacement.ts";
 import { useAnswered, withAnswered } from "./answered.ts";
 import {
@@ -44,6 +44,7 @@ import {
   api,
   type BackgroundTask,
   type Channel,
+  call,
   coworking,
   type ProjectView,
   type Revision,
@@ -77,6 +78,7 @@ import { type Completion, useCompletion } from "./completion.ts";
 import { deriveTitle } from "./conversationList.ts";
 import { Deliverables, revisionPrompt } from "./Deliverables.tsx";
 import { useDockArrival } from "./dockArrival.ts";
+import { retryChains, retryRight, useEarlierTries, useFailureCard } from "./FailureCard.tsx";
 import { useFailureFix } from "./FailureFix.tsx";
 import { ForkContext, ImportContext } from "./ForkConversation.tsx";
 import { GitHubTab, reviewView } from "./GitHubTab.tsx";
@@ -113,6 +115,7 @@ import {
   jumpToOpenAlert,
   openLines,
   SessionAlerts,
+  type SessionAttention,
   useAlertRoots,
   useSessionAlerts,
 } from "./SessionAlerts.tsx";
@@ -672,22 +675,6 @@ function AnnouncementView({ a }: { a: ThreadAnnouncement }) {
 }
 
 /**
- * Why the reader is not offered Retry on a failed answer in the room. A run
- * answering a message acts for the person who posted it, so only they ask it
- * again, from the failure in their inbox, where it answers the same message
- * for them. A turn that acted for nobody, such as a machine's from before
- * threads, is retried for nobody, from the inbox by anyone who may start
- * runs, as the inbox decides (mayRetry). Nobody asks it again here, and
- * nobody regenerates an answer: a message posted in the room is how anyone
- * else asks.
- */
-function retryInRoom(run: Run, me: string): string {
-  const person = actedFor(run);
-  if (!person) return words.retryNobodyFromInbox;
-  return person === me ? "" : defaultCopy.retryOnlyTheirs;
-}
-
-/**
  * An agent's turn: what it answered, as the conversation view shows it. A
  * question it waits on is offered to the reader only when it is theirs
  * (ask), and an answer the platform refused says why under it, where it was
@@ -705,11 +692,25 @@ function AnswerView({
   focused = false,
   background = [],
   onBackgroundChanged,
-  failureControls,
+  failureAlerts = [],
+  attention,
+  canWriteAlerts = false,
+  canRun = false,
+  earlier = [],
+  projectTitle: inProject,
+  onChanged = () => {},
 }: {
   run: Run;
-  /** The answer's own open alerts, drawn in its failure card beside Retry. */
-  failureControls?: ReactNode;
+  /** The alerts this answer's failure opened, said in its callout, with Mark Alert Done in its menu. */
+  failureAlerts?: Alert[];
+  attention?: SessionAttention;
+  canWriteAlerts?: boolean;
+  /** The reader may start runs: Retry on a turn that acted for nobody. */
+  canRun?: boolean;
+  /** Failed runs this one asks again, oldest first: their tries come before its own. */
+  earlier?: Run[];
+  projectTitle?: string;
+  onChanged?: () => void;
   canStop?: boolean;
   focused?: boolean;
   /** The reader's background work from this session, which a step's own Stop ends. */
@@ -748,21 +749,35 @@ function AnswerView({
       ? { ...base, citations: run.citations.map(citationOf) }
       : base;
   }, [turn, run, name, answered]);
+  const earlierTries = useEarlierTries(earlier);
   const shown = useMemo(() => {
     const asked = askedOf(drawn, ask);
-    return asked.failure
-      ? { ...asked, failure: { ...asked.failure, retryNotOffered: retryInRoom(run, me) } }
-      : asked;
-  }, [drawn, run, me, ask]);
-  // What fixes the failure, for a reader who may do it: beside Retry, before the alert's own controls.
+    // A run that asks failed ones again counts their tries first, so the
+    // failure is one callout that grows, and a retry that works says how
+    // many tries failed before it.
+    if (!earlier.length) return asked;
+    // A failed run whose journal is not read yet is still a try.
+    const own = asked.tries?.length
+      ? asked.tries
+      : run.status === "failed"
+        ? [tryOf(1, run.updated_at, run.error)]
+        : [];
+    const tries = [...earlierTries, ...own].map((t, i) => ({ ...t, attempt: i + 1 }));
+    return { ...asked, tries, triesAllowed: undefined };
+  }, [drawn, ask, earlier.length, earlierTries, run]);
+  // What fixes the failure, for a reader who may do it: beside Retry.
   const fix = useFailureFix(shown.failure, run.agent);
-  const extra =
-    fix || failureControls ? (
-      <>
-        {fix}
-        {failureControls}
-      </>
-    ) : null;
+  const card = useFailureCard({
+    run,
+    me,
+    canRun,
+    alerts: failureAlerts,
+    attention,
+    canWriteAlerts,
+    fix,
+    projectTitle: inProject,
+    onChanged,
+  });
   return (
     <article
       ref={at}
@@ -784,9 +799,7 @@ function AnswerView({
           {(rated) => (
             <RetryCallContext.Provider value={ownsRun ? retryCalls : null}>
               <CallThreads run={run} calls={rated.tasks.some((t) => t.subagent)}>
-                <ActionsExtraContext.Provider
-                  value={extra ? (block) => (block === `failure:${rated.id}` ? extra : null) : null}
-                >
+                <FailureHostContext.Provider value={card.host}>
                   <AgentMessage
                     actions={actions}
                     stop={stop}
@@ -812,12 +825,13 @@ function AnswerView({
                     onAskAgent={onAsk}
                     onRedirect={onRedirect}
                   />
-                </ActionsExtraContext.Provider>
+                </FailureHostContext.Provider>
               </CallThreads>
             </RetryCallContext.Provider>
           )}
         </RunFeedbackHost>
       </AgentTint>
+      {card.dialog}
       <AnswerRefs run={run} />
       <BrowserCard thread={run.thread} tasks={drawn.tasks} />
       {answered.note && (
@@ -998,13 +1012,18 @@ export function ThreadRoom({
   // is about, or at its own time.
   // A failed answer's own alert is drawn in that answer's failure card.
   const calledBy = useAlertRoots(alertRows, turns);
+  // A failed answer someone asked again is drawn as the run that asks it.
+  const chains = retryChains(turns.flatMap((t) => (t.run ? [t.run] : [])));
+  const shownAs = new Map<string, string>();
+  for (const [run, earlier] of chains.earlier) for (const e of earlier) shownAs.set(e.id, run);
   const folded = new Map<string, Alert[]>();
   const inline: Alert[] = [];
   for (const a of alertRows) {
     // An alert whose run is still being looked up is placed once it is known, not moved.
     if (duplicatesInlineDecision(a, turns) || (a.run_id && calledBy.waiting.has(a.run_id)))
       continue;
-    const run = foldsIntoFailure(a, turns);
+    const failed = foldsIntoFailure(a, turns);
+    const run = failed && (shownAs.get(failed) ?? failed);
     if (run) folded.set(run, [...(folded.get(run) ?? []), a]);
     else inline.push(a);
   }
@@ -1248,14 +1267,13 @@ export function ThreadRoom({
       if (posts && a.payload.text) setSeed({ text: `${a.payload.text} `, mode: "prepend" });
       return;
     }
+    // A failed answer is asked again where it failed, as the inbox's Retry
+    // asks it: for the person it acted for, or for nobody (retryRight).
     if (a.id === ActionId.retry) {
       const run = turns.find((turn) => turn.run?.id === a.payload.turnId)?.run;
-      if (!run || !posts) return;
-      const denied = retryInRoom(run, me);
-      if (denied) return setProblem(denied);
+      if (!run || !retryRight(run, me, canRun).allowed) return;
       setProblem(null);
-      coworking
-        .post(id, { text: run.text, ...(run.force_ask ? { force_ask: true } : {}) })
+      call<Run>("POST", `/api/runs/${encodeURIComponent(run.id)}/retry`)
         .then(() => onChanged())
         .catch((error) => setProblem(error instanceof Error ? error.message : "Retry failed."));
       return;
@@ -1788,88 +1806,90 @@ export function ThreadRoom({
                             }
                           />
                         ) : t.run ? (
-                          <AnswerView
-                            focused={focus === t.run.id}
-                            key={t.run.id}
-                            run={t.run}
-                            failureControls={
-                              folded.has(t.run.id) ? (
-                                <SessionAlerts
-                                  controls
-                                  alerts={folded.get(t.run.id)!}
-                                  attention={attention}
-                                  canWrite={!!alertAccess?.write}
-                                  agents={posts ? agents.map((a) => a.spec.name) : []}
-                                  onOpen={onOpenThread}
-                                />
-                              ) : undefined
-                            }
-                            canStop={posts}
-                            background={background.items}
-                            onBackgroundChanged={background.refresh}
-                            actions={
-                              t.run.status === "completed" ? (
-                                <>
-                                  {!th.read_only && (
-                                    <OutcomeActions run={t.run} canWrite={canLearn} />
-                                  )}
-                                  {posts && th.session?.side && forkActions?.onBringBack && (
-                                    <button
-                                      type="button"
-                                      className={messageActionButton}
-                                      aria-label={defaultCopy.sideThread.postBack}
-                                      title={defaultCopy.sideThread.postBack}
-                                      onClick={() => forkActions.onBringBack?.(t.run!.id)}
-                                    >
-                                      <BringBackIcon size={16} />
-                                    </button>
-                                  )}
-                                  <MessageReactions
-                                    id={t.run.id}
-                                    items={reactions.items[t.run.id]}
-                                    canReact={posts}
-                                    onChange={reactions.change}
-                                    forkLabel={defaultCopy.forking.fromHere}
-                                    onFork={
-                                      posts && !th.session?.side && forkActions?.onFork
-                                        ? () => forkActions.onFork?.(t.run!.id)
-                                        : undefined
-                                    }
-                                  />
-                                </>
-                              ) : undefined
-                            }
-                            onAsk={
-                              posts
-                                ? () => setSeed({ text: `@${t.run?.agent} `, mode: "prepend" })
-                                : undefined
-                            }
-                            onRedirect={
-                              posts
-                                ? () =>
-                                    setSeed({
-                                      text: defaultCopy.conversation.redirectPrompt(
-                                        t.run!.agent,
-                                        href({
-                                          page: "conversation",
-                                          id,
-                                          panel: "activity",
-                                          run: t.run!.id,
-                                        }),
-                                      ),
-                                      mode: "prepend",
-                                    })
-                                : undefined
-                            }
-                            me={me}
-                            ask={asksOf(t)}
-                            refused={refusals[t.run.id]}
-                            live={
-                              t === last ||
-                              asked.has(t.run.id) ||
-                              (t.run.status !== "completed" && t.run.status !== "failed")
-                            }
-                          />
+                          chains.hidden.has(t.run.id) ? null : (
+                            <AnswerView
+                              focused={focus === t.run.id}
+                              key={t.run.id}
+                              run={t.run}
+                              failureAlerts={folded.get(t.run.id)}
+                              attention={attention}
+                              canWriteAlerts={!!alertAccess?.write}
+                              canRun={canRun}
+                              earlier={chains.earlier.get(t.run.id)}
+                              projectTitle={projectTitle(
+                                projects,
+                                t.run.project ?? th.project,
+                                workspaceName,
+                                personalProject,
+                              )}
+                              onChanged={onChanged}
+                              canStop={posts}
+                              background={background.items}
+                              onBackgroundChanged={background.refresh}
+                              actions={
+                                t.run.status === "completed" ? (
+                                  <>
+                                    {!th.read_only && (
+                                      <OutcomeActions run={t.run} canWrite={canLearn} />
+                                    )}
+                                    {posts && th.session?.side && forkActions?.onBringBack && (
+                                      <button
+                                        type="button"
+                                        className={messageActionButton}
+                                        aria-label={defaultCopy.sideThread.postBack}
+                                        title={defaultCopy.sideThread.postBack}
+                                        onClick={() => forkActions.onBringBack?.(t.run!.id)}
+                                      >
+                                        <BringBackIcon size={16} />
+                                      </button>
+                                    )}
+                                    <MessageReactions
+                                      id={t.run.id}
+                                      items={reactions.items[t.run.id]}
+                                      canReact={posts}
+                                      onChange={reactions.change}
+                                      forkLabel={defaultCopy.forking.fromHere}
+                                      onFork={
+                                        posts && !th.session?.side && forkActions?.onFork
+                                          ? () => forkActions.onFork?.(t.run!.id)
+                                          : undefined
+                                      }
+                                    />
+                                  </>
+                                ) : undefined
+                              }
+                              onAsk={
+                                posts
+                                  ? () => setSeed({ text: `@${t.run?.agent} `, mode: "prepend" })
+                                  : undefined
+                              }
+                              onRedirect={
+                                posts
+                                  ? () =>
+                                      setSeed({
+                                        text: defaultCopy.conversation.redirectPrompt(
+                                          t.run!.agent,
+                                          href({
+                                            page: "conversation",
+                                            id,
+                                            panel: "activity",
+                                            run: t.run!.id,
+                                          }),
+                                        ),
+                                        mode: "prepend",
+                                      })
+                                  : undefined
+                              }
+                              me={me}
+                              ask={asksOf(t)}
+                              refused={refusals[t.run.id]}
+                              live={
+                                t === last ||
+                                asked.has(t.run.id) ||
+                                (t.run.status !== "completed" && t.run.status !== "failed")
+                              }
+                            />
+                          )
                         ) : null}
                         <SessionAlerts
                           alerts={placed.after.get(turnKey(t)) ?? []}
