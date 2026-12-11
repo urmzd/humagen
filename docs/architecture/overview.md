@@ -599,7 +599,7 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   conversation by the inbox's rule; `POST /api/runs/{id}/report`
   (`runs:read`) keeps a report on the run's record (`runs.Report`, one per
   run, bounded), and the project's action items list it as kind `bug` to
-  whoever may read its conversation. Every run is given `runs.MaxTries`
+  whoever may read its conversation. Mark Done moves the bug to completed action items and preserves the original report. Every run is given `runs.MaxTries`
   tries. `StatusCallout` in `packages/web` is the shared callout, in red,
   amber and blue. Tested in `pkg/runs`, `internal/httpapi`, the adapter and
   the console's DOM tests.

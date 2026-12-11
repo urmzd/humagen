@@ -76,6 +76,14 @@ func TestAFailedTurnIsReportedOnceAsABugInItsProjectsActionItems(t *testing.T) {
 	if r := want(t, f, reader, "GET", "/api/runs/failed-shared", "", http.StatusOK)["report"].(map[string]any); r["summary"] != "Anthropic has no model named m." {
 		t.Fatalf("run report = %v", r)
 	}
+	closePath := "/api/projects/Launch/action-items/failed-shared/close"
+	want(t, f, reader, "POST", closePath, "", http.StatusForbidden)
+	want(t, f, owner, "POST", closePath, "", http.StatusNoContent)
+	want(t, f, owner, "POST", closePath, "", http.StatusNoContent)
+	closed := want(t, f, owner, "POST", "/api/runs/failed-shared/report", body, http.StatusOK)
+	if closed["state"] != "result" || closed["text"] != first["text"] {
+		t.Fatalf("report after closure = %v", closed)
+	}
 }
 
 func TestAFailedTurnIsRetriedInItsConversationOnlyByWhomTheInboxAllows(t *testing.T) {

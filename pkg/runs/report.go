@@ -32,8 +32,9 @@ var ErrInvalidReport = errors.New("runs: invalid report")
 // and a run is reported once: the first report stands.
 type Report struct {
 	// By is the subject of the person who reported it.
-	By string    `json:"by"`
-	At time.Time `json:"at"`
+	Done bool      `json:"done,omitempty"`
+	By   string    `json:"by"`
+	At   time.Time `json:"at"`
 	// Summary is the failure as the person read it: one plain line.
 	Summary string `json:"summary"`
 	// Note is what the person added, if anything.
@@ -84,4 +85,24 @@ func (x *Index) RecordReport(tenant, runID string, report Report) (Report, bool,
 		return Report{}, false, err
 	}
 	return kept, added, nil
+}
+
+// CloseReport keeps the original report and closes its project action item.
+func (x *Index) CloseReport(tenant, runID string) error {
+	return x.do(tenant, func(t *txn) error {
+		r, err := t.run(runID)
+		if err != nil {
+			return err
+		}
+		if r == nil || r.Report == nil {
+			return ErrNotFound
+		}
+		if !r.Report.Done {
+			report := *r.Report
+			report.Done = true
+			r.Report = &report
+			t.touch(r)
+		}
+		return nil
+	})
 }

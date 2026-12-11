@@ -2064,6 +2064,8 @@ not selected. Absent when none is selected.
 export interface RunReport {
   /** The subject of the person who reported it. */
   by: string;
+  /** The project marked this report done. */
+  done?: boolean;
   at: string;
   /** The failure in one plain line. */
   summary: string;

@@ -228,6 +228,19 @@ export function ProjectActionItems({
       .finally(() => setLoadingMore(false));
   };
 
+  async function closeBug(item: ProjectActionItem) {
+    try {
+      await call(
+        "POST",
+        `${actionItemsPath(project)}/${encodeURIComponent(item.source_run)}/close`,
+      );
+      setReads((n) => n + 1);
+      setSelected(undefined);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : words.failed);
+    }
+  }
+
   const renderItems = (items: ProjectActionItem[]) => (
     <ul className="divide-y divide-aui-border" aria-label={words.title}>
       {items.map((item) => (
@@ -278,6 +291,11 @@ export function ProjectActionItems({
               <span className="ml-auto truncate text-aui-xs text-aui-muted">
                 {agentShown(item.agent)}
               </span>
+            )}
+            {item.kind === "bug" && item.can_start && (
+              <Button size="sm" variant="ghost" onClick={() => closeBug(item)}>
+                {defaultCopy.attention.markDone}
+              </Button>
             )}
             {item.can_start && (
               <Button

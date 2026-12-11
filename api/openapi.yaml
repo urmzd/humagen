@@ -5660,6 +5660,21 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/ServerError"}
+  /api/projects/{name}/action-items/{run}/close:
+    post:
+      operationId: closeProjectBug
+      tags: [projects]
+      summary: Mark a reported bug done in its source project
+      x-permission: runs:write
+      parameters:
+        - {name: name, in: path, required: true, schema: {type: string}}
+        - {name: run, in: path, required: true, schema: {type: string}}
+      responses:
+        "204": {description: The reported bug is done.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/projects/{name}/action-items/{run}/assign:
     post:
       operationId: assignProjectActionItem
@@ -16688,6 +16703,7 @@ components:
       required: [by, at, summary]
       properties:
         by: {type: string, description: The subject of the person who reported it.}
+        done: {type: boolean, description: The project marked this report done.}
         at: {type: string, format: date-time}
         summary: {type: string, maxLength: 300, description: The failure in one plain line.}
         note: {type: string, maxLength: 2000}

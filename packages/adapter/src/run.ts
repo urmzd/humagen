@@ -876,7 +876,7 @@ function providerName(id: string): string {
 /** Every model provider the error names, each once, in the order it names them. */
 function providersIn(error: string): string[] {
   const seen: string[] = [];
-  for (const m of error.matchAll(/\bprovider "?([a-z][\w-]*)"?/gi)) {
+  for (const m of error.matchAll(/\bprovider "?([a-z][\w-]*)"?(?=\s*[:(])/gi)) {
     const name = providerName(m[1] ?? "");
     if (name && !seen.includes(name)) seen.push(name);
   }

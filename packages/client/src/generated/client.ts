@@ -5206,6 +5206,25 @@ here too (429).
     });
   }
 
+  /** Mark a reported bug done in its source project */
+  async closeProjectBug(name: string, run: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/projects/{name}/action-items/{run}/close";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    path = path.replace("{run}", encodeURIComponent(String(run)));
+    await this.request<void>("POST", path, {
+      ...options,
+    });
+  }
+
+  async closeProjectBugRaw(name: string, run: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/projects/{name}/action-items/{run}/close";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    path = path.replace("{run}", encodeURIComponent(String(run)));
+    return this.rawRequest<void>("POST", path, {
+      ...options,
+    });
+  }
+
   /** Send a recorded next action to an eligible agent in its source thread */
   async assignProjectActionItem(name: string, run: string, body: AssignProjectActionItemBody, options?: RequestOptions): Promise<ProjectActionItem> {
     let path = "/api/projects/{name}/action-items/{run}/assign";

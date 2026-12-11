@@ -60,8 +60,12 @@ func bugOf(run runs.Run) (ProjectActionItem, bool) {
 		return ProjectActionItem{}, false
 	}
 	sum := sha256.Sum256([]byte(run.Project + "\x00" + run.ID))
+	var state operations.WorkState
+	if run.Report.Done {
+		state = operations.Result
+	}
 	return ProjectActionItem{
-		ID: "project-bug-" + hex.EncodeToString(sum[:16]), Kind: ActionBug,
+		State: state, ID: "project-bug-" + hex.EncodeToString(sum[:16]), Kind: ActionBug,
 		Text: run.Report.Summary, Thread: run.Thread, SourceRun: run.ID,
 		ReportedAt: run.Report.At, Note: run.Report.Note, Details: run.Report.Details,
 	}, true
@@ -144,7 +148,7 @@ func (p *Platform) ProjectActions(who auth.Principal, project, before string) (P
 				if shown.Report != nil {
 					item.ReportedBy = p.NameOf(who.Tenant, shown.Report.By)
 				}
-				item.CanStart = canPost
+				item.CanStart = canPost && item.State != operations.Result
 				if assigned, ok, err := p.Operations.Assignment(who.Tenant, item.ID); err != nil {
 					return ProjectActionItems{}, err
 				} else if ok {
@@ -158,7 +162,9 @@ func (p *Platform) ProjectActions(who auth.Principal, project, before string) (P
 }
 
 func (p *Platform) projectActionStatus(who auth.Principal, item ProjectActionItem, a operations.Assignment) ProjectActionItem {
-	item.State = a.State
+	if item.State != operations.Result {
+		item.State = a.State
+	}
 	item.CanStart = item.CanStart && (a.Owner == who.Subject || who.Can(auth.ProjectsGovern)) &&
 		(a.State == operations.Accepted || a.State == operations.Requested || a.State == operations.Blocked)
 	if p.SeesAssignment(who, a) {
@@ -198,7 +204,7 @@ func (p *Platform) StartProjectAction(ctx context.Context, who auth.Principal, p
 			break
 		}
 	}
-	if !ok {
+	if !ok || item.State == operations.Result {
 		return ProjectActionItem{}, operations.ErrNotFound
 	}
 	if err := p.MayPost(who, Place{Project: project, Thread: th.ID}); err != nil {
@@ -309,4 +315,23 @@ func (p *Platform) ReportRun(who auth.Principal, runID string, r RunReport) (Pro
 	}
 	item.ReportedBy = p.NameOf(who.Tenant, kept.By)
 	return item, added, nil
+}
+
+// CloseProjectBug marks a reported bug done for everyone who can read its
+// source. The same conversation permission used to assign it allows closure.
+func (p *Platform) CloseProjectBug(who auth.Principal, project, source string) error {
+	project = projects.NameOf(project)
+	run, err := p.Runs.Get(who.Tenant, source)
+	if err != nil || run.Report == nil || !who.Can(auth.RunsRead) || !who.Can(auth.ProjectsRead) ||
+		!who.Can(auth.RunsWrite) || !p.Seer(who).Run(run) {
+		return operations.ErrNotFound
+	}
+	th, err := p.Threads.Get(who.Tenant, run.Thread)
+	if err != nil || th.Project != project || th.Archive != nil {
+		return operations.ErrNotFound
+	}
+	if err := p.MayPost(who, Place{Project: project, Thread: th.ID}); err != nil {
+		return err
+	}
+	return p.Runs.CloseReport(who.Tenant, source)
 }

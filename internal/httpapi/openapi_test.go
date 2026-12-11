@@ -3029,7 +3029,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "PUT", "/api/projects/{name}/memory/{id}", "/api/projects/Launch/memory/"+freshProjectNote.str("id"), `{"text":""}`, http.StatusBadRequest)
 	freshPersonalNote := c.call(auditAdmin, "POST", "/api/me/memory", "/api/me/memory", `{"text":"Personal correction source"}`, http.StatusCreated)
 	// A failed turn that acted for nobody: reported as a bug once, and asked again in its conversation.
-	failedThread, _, err := f.p.Threads.Start("acme", threads.Thread{Channel: "general", Visibility: threads.Shared}, threads.Message{By: "acme", Text: "Draft the note"}, time.Now())
+	failedThread, _, err := f.p.Threads.Start("acme", threads.Thread{Project: "Launch", Channel: "general", Visibility: threads.Shared}, threads.Message{By: "acme", Text: "Draft the note"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3041,6 +3041,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	failedAt := "/api/runs/" + failedID
 	c.call(acme, "POST", "/api/runs/{id}/report", failedAt+"/report", `{"summary":"Anthropic has no model named m.","note":"Every time."}`, http.StatusCreated)
 	c.call(acme, "POST", "/api/runs/{id}/report", failedAt+"/report", `{"summary":"Again."}`, http.StatusOK)
+	c.call(acme, "POST", "/api/projects/{name}/action-items/{run}/close", "/api/projects/Launch/action-items/"+failedID+"/close", "", http.StatusNoContent)
 	c.call(acme, "POST", "/api/runs/{id}/retry", "/api/runs/"+id+"/retry", "", http.StatusBadRequest)
 	c.call(acme, "POST", "/api/runs/{id}/retry", failedAt+"/retry", "", http.StatusCreated)
 
@@ -3151,6 +3152,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/threads/{id}/reactions":                    {"id": tid},
 		"/api/projects/{name}/action-items":              {"name": "Field"},
 		"/api/projects/{name}/action-items/{run}/assign": {"name": "Field", "run": "contract-action"},
+		"/api/projects/{name}/action-items/{run}/close":  {"name": "Launch", "run": failedID},
 		"/api/threads/{id}/messages":                     {"id": tid}, "/api/threads/{id}/participants": {"id": tid},
 		"/api/threads/{id}/share":       {"id": tid},
 		"/api/threads/{id}/publication": {"id": draftID},
