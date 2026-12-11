@@ -161,6 +161,16 @@ export function ConversationPage({
     project && projectName !== undefined
       ? href({ page: "project", name: projectName === "~" ? "" : projectName })
       : undefined;
+  const projectPath = project && (
+    <span className="inline-flex max-w-full items-center gap-1.5 align-middle">
+      <PLACE_ICONS.projects size={14} aria-hidden className="shrink-0" />
+      {words.project}
+      <span aria-hidden className="opacity-60">
+        /
+      </span>
+      <span className="truncate">{project}</span>
+    </span>
+  );
   const openProject: FoldedControl | undefined = projectTo
     ? {
         id: "project",
@@ -189,12 +199,12 @@ export function ConversationPage({
                     href={projectTo}
                     onClick={(event) => follow(event)}
                     // 24px tall to press (WCAG 2.5.8); the margin takes the padding back, so the line keeps its height.
-                    className="-my-1.5 rounded-aui py-1.5 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
+                    className="-my-1.5 min-w-0 max-w-full rounded-aui py-1.5 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
                   >
-                    {project}
+                    {projectPath}
                   </a>
                 ) : (
-                  <span>{project}</span>
+                  projectPath
                 ))}
               {location}
             </span>
