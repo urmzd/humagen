@@ -1210,6 +1210,10 @@ export interface Note {
   /** What the person who wrote it is called, their name, else their handle, never a subject that holds an address. `by` is the subject. */
   by_name?: string;
   at: string;
+  /** On a proposal, the approved note it changes. Keeping it puts its text in that note's place, under that note's id. An approved note never carries it. */
+  replaces?: string;
+  /** On a proposal that replaces a note, keeping it removes that note and keeps nothing. Its text is the note's. */
+  forget?: boolean;
 }
 
 export interface SavedFileCopyInput {
@@ -1371,6 +1375,35 @@ export interface NoteInput {
   text: string;
   kind?: "fact" | "decision" | "preference" | "person" | "risk";
   expires_at?: string | null;
+}
+
+/** A question to a memory, or a change to it, in words. */
+export interface MemoryRequest {
+  text: string;
+}
+
+/** The memory agent's answer to a request, the notes it says it used,
+and the proposals filed for what the request asked to change. Nothing
+is changed until a person keeps a proposal.
+ */
+export interface MemoryAnswer {
+  answer: string;
+  used: Note[];
+  proposals: Note[];
+  /** The housekeeping run that answered. */
+  run: string;
+}
+
+/** How an agent's memory is kept. */
+export interface AgentMemorySettings {
+  /** Off, its notes are kept but not sent to its turns, and nothing is proposed for it after a turn. */
+  on: boolean;
+  /** The workspace's memory agent, which proposes notes after a turn; empty for none, or one the caller may not read. */
+  writer: string;
+}
+
+export interface AgentMemorySettingsInput {
+  on: boolean;
 }
 
 export interface NoteSelection {
@@ -3867,6 +3900,8 @@ export interface PersonalPreferences {
   use_personal_memory_in_projects: boolean;
   /** Offer published skills that match a message that names none, for the person to pick, and tell an agent that may load skills the same shortlist. Off by default. */
   suggest_skills?: boolean;
+  /** With remember on, let a turn that reached outside the workspace with tools (a tool server's, your own, source search) propose notes to your memory. Off by default. */
+  remember_from_tools?: boolean;
 }
 
 /** How the console brands itself for the caller's workspace. */

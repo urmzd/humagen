@@ -248,7 +248,11 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("GET /api/agents/{name}/memory", s.authed(auth.AgentsRead, agentNamed(s.seenAgent(s.listMemory))))
 	mux.HandleFunc("POST /api/agents/{name}/memory", s.authed(auth.AgentsWrite, agentNamed(s.seenAgent(s.addMemory))))
 	mux.HandleFunc("DELETE /api/agents/{name}/memory/{id}", s.authed(auth.AgentsWrite, agentNamed(s.seenAgent(s.removeMemory))))
+	mux.HandleFunc("DELETE /api/agents/{name}/memory", s.authed(auth.AgentsWrite, agentNamed(s.seenAgent(s.forgetAgentMemory))))
 	mux.HandleFunc("POST /api/agents/{name}/memory/approve", s.authed(auth.AgentsWrite, agentNamed(s.seenAgent(s.approveMemory))))
+	mux.HandleFunc("POST /api/agents/{name}/memory/ask", s.authed(auth.AgentsWrite, agentNamed(s.seenAgent(s.askAgentMemory))))
+	mux.HandleFunc("GET /api/agents/{name}/memory/settings", s.authed(auth.AgentsRead, agentNamed(s.seenAgent(s.getAgentMemorySettings))))
+	mux.HandleFunc("PUT /api/agents/{name}/memory/settings", s.authed(auth.AgentsWrite, agentNamed(s.seenAgent(s.putAgentMemorySettings))))
 	mux.HandleFunc("PUT /api/me/memory/{id}", s.authed(auth.RunsWrite, s.editPersonalMemory))
 	mux.HandleFunc("PUT /api/agents/{name}/memory/{id}", s.authed(auth.AgentsWrite, agentNamed(s.seenAgent(s.editAgentMemory))))
 	mux.HandleFunc("PUT /api/projects/{name}/memory/{id}", s.authed(auth.ProjectsWrite, s.editProjectMemory))
@@ -256,6 +260,8 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("GET /api/library/memory", s.authed("", s.listMemoryFolders))
 	mux.HandleFunc("POST /api/me/memory/approve", s.authed(auth.RunsWrite, s.approvePersonalMemory))
 	mux.HandleFunc("POST /api/me/memory", s.authed(auth.RunsWrite, s.addPersonalMemory))
+	mux.HandleFunc("DELETE /api/me/memory", s.authed(auth.RunsWrite, s.forgetAllPersonalMemory))
+	mux.HandleFunc("POST /api/me/memory/ask", s.authed(auth.RunsWrite, s.askPersonalMemory))
 	mux.HandleFunc("DELETE /api/me/memory/{id}", s.authed(auth.RunsWrite, s.forgetPersonalMemory))
 	mux.HandleFunc("POST /api/memory/promote", s.authed(auth.ProjectsWrite, s.promoteMemory))
 	mux.HandleFunc("GET /api/memory/pending", s.authed(auth.AgentsRead, s.pendingMemory))
@@ -1668,6 +1674,8 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		failCode(w, http.StatusBadRequest, codeFileNotText, err.Error())
 	case errors.Is(err, platform.ErrSandbox), errors.Is(err, artifacts.ErrInvalid):
 		fail(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, platform.ErrMemoryAsk):
+		fail(w, http.StatusConflict, detail(err, platform.ErrMemoryAsk))
 	case errors.Is(err, memory.ErrSensitive):
 		fail(w, http.StatusBadRequest, "that note carries personal data, such as an email address or a card number, so it was not stored")
 	case errors.Is(err, platform.ErrDraining):

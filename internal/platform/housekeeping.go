@@ -65,7 +65,7 @@ func jobOfHook(hook string) string {
 	switch hook {
 	case hookTitle:
 		return HousekeepingNaming
-	case hookMemory, hookConversation:
+	case hookMemory, hookConversation, hookMemoryAsk:
 		return HousekeepingMemory
 	case hookHistory:
 		return HousekeepingSummaries

@@ -29,6 +29,10 @@ type Personal struct {
 	Timezone                    string              `json:"timezone"`
 	Remember                    bool                `json:"remember"`
 	UsePersonalMemoryInProjects bool                `json:"use_personal_memory_in_projects"`
+	// RememberFromTools lets a turn that reached outside the workspace with
+	// tools (a tool server's, a person's own, source search) teach the
+	// person's memory, with Remember on. Off by default.
+	RememberFromTools bool `json:"remember_from_tools,omitempty"`
 	// SuggestSkills offers published skills that match a message that
 	// names none, for the person to pick, and tells an agent that may load
 	// skills the same shortlist. Off by default.
