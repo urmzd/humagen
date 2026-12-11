@@ -100,7 +100,8 @@ func (a *Agents) Wrap(next turn.Runtime) turn.Runtime {
 func exportableEvent(eventType string) bool {
 	switch eventType {
 	case event.TypeAction, event.TypeChildParked, event.TypeCompacted, event.TypeContextLoaded,
-		event.TypeToolDone, event.TypeUsageCall, event.TypeUsageChild, "saige.route.attempt", "saige.conversion":
+		event.TypeToolDone, event.TypeUsageCall, event.TypeUsageChild,
+		"saige.route.attempt", "saige.conversion", "humagen.route.attempt", "humagen.conversion":
 		return true
 	default:
 		return false

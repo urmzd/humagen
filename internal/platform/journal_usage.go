@@ -57,7 +57,7 @@ func usageReport(u sdktypes.UsagePart) event.Body {
 	}
 	if u.Child == "" {
 		return event.UsageCall{
-			AccountingID: u.AccountingID, SaigeAccountingID: u.CallID, Agent: u.Agent, Depth: u.Depth, Model: u.Model,
+			AccountingID: u.AccountingID, CallID: u.CallID, Agent: u.Agent, Depth: u.Depth, Model: u.Model,
 			Requests: u.Requests, PromptTokens: u.PromptTokens, CachedPromptTokens: u.CachedPromptTokens,
 			CacheWriteTokens: u.CacheWriteTokens, CompletionTokens: u.CompletionTokens, ServerToolUses: serverTools,
 			ResponseCacheHit: u.CacheHit, Cost: cost, ContextWindow: u.ContextWindow,
