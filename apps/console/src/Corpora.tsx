@@ -6,6 +6,7 @@ import { Drawer, DrawerFooter } from "@humagen/web";
 import {
   type FormEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useId,
@@ -505,6 +506,8 @@ export function KnowledgePage({
     { kind: "new" } | { kind: "edit"; name: string } | { kind: "file" } | null
   >(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const newCorpusButton = useRef<HTMLButtonElement>(null);
+  const fileSourcesButton = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(() => {
     api.corpora().then(
@@ -541,7 +544,12 @@ export function KnowledgePage({
   const unfiled = corpora ? unfiledSources(sources, list) : [];
   const editing = sheet?.kind === "edit" ? list.find((c) => c.name === sheet.name) : undefined;
   const newCorpus = canWrite ? (
-    <button type="button" className={primary} onClick={() => setSheet({ kind: "new" })}>
+    <button
+      ref={newCorpusButton}
+      type="button"
+      className={primary}
+      onClick={() => setSheet({ kind: "new" })}
+    >
       {words.newCorpus}
     </button>
   ) : null;
@@ -634,6 +642,7 @@ export function KnowledgePage({
     canWrite && unfiled.length > 0 ? (
       <button
         type="button"
+        ref={fileSourcesButton}
         onClick={() => setSheet({ kind: "file" })}
         className="flex min-h-11 w-full items-center justify-between gap-3 rounded-aui px-3 text-left text-aui-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
       >
@@ -645,6 +654,7 @@ export function KnowledgePage({
     <>
       <Drawer
         open={sheet?.kind === "new" || !!editing}
+        returnFocus={newCorpusButton}
         title={editing ? words.form.editTitle(titleOf(editing)) : words.form.newTitle}
         description={words.title}
         onClose={() => setSheet(null)}
@@ -669,6 +679,7 @@ export function KnowledgePage({
       </Drawer>
       <Drawer
         open={sheet?.kind === "file"}
+        returnFocus={fileSourcesButton}
         title={words.file.title}
         description={words.unfiled(unfiled.length)}
         onClose={() => setSheet(null)}
@@ -889,6 +900,7 @@ export function CorpusPage({
   const [corpus, setCorpus] = useState<Corpus | null | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const addSourceButton = useRef<HTMLButtonElement>(null);
   const [loginFor, setLoginFor] = useState<string | null>(null);
   const directory = useDirectory();
   const warehouses = (corpus?.members ?? [])
@@ -937,7 +949,7 @@ export function CorpusPage({
   const owner = corpus.mine && canWrite;
   const title = titleOf(corpus);
   const addSource = owner ? (
-    <button type="button" className={primary} onClick={() => setAdding(true)}>
+    <button ref={addSourceButton} type="button" className={primary} onClick={() => setAdding(true)}>
       {words.addSource}
     </button>
   ) : null;
@@ -1057,6 +1069,7 @@ export function CorpusPage({
       {owner && (
         <AddSource
           open={adding}
+          returnFocus={addSourceButton}
           corpus={corpus}
           sources={sources}
           onClose={() => {
@@ -1349,6 +1362,7 @@ const NEW_SOURCES: NewSource[] = [
  */
 function AddSource({
   open,
+  returnFocus,
   corpus,
   sources,
   onClose,
@@ -1356,6 +1370,7 @@ function AddSource({
   onSourcesChanged,
 }: {
   open: boolean;
+  returnFocus: RefObject<HTMLButtonElement | null>;
   corpus: Corpus;
   sources: Source[];
   onClose: () => void;
@@ -1428,6 +1443,7 @@ function AddSource({
   return (
     <Drawer
       open={open}
+      returnFocus={returnFocus}
       wide
       title={
         login
