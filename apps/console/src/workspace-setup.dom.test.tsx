@@ -7,7 +7,7 @@ import { BillingSettings } from "./Billing.tsx";
 import { stubFetch } from "./dom.ts";
 import { HomePage } from "./HomePage.tsx";
 import { knowReadiness } from "./readiness.ts";
-import { setupLeft, workspaceSettingsRoute } from "./settingsLinks.tsx";
+import { settingsRoute, setupLeft } from "./settingsLinks.tsx";
 import { corePackage } from "./store.fixtures.ts";
 import { WorkspaceSetup } from "./WorkspaceSetup.tsx";
 
@@ -199,13 +199,10 @@ test("Set up: a new workspace opens on its first step not done, one step a scree
   );
   // Opened, it read no more than it shows, and changed nothing.
   assert.ok(net.seen.every((r) => r.method === "GET"));
-  // A step is open, so Workspace settings opens here.
+  // A step is open, so the account menu's Settings opens here.
   assert.deepEqual(
-    workspaceSettingsRoute(() => true, ["admin"]),
-    {
-      page: "settings",
-      section: "setup",
-    },
+    settingsRoute(() => true),
+    { page: "settings", section: "setup" },
   );
   fireEvent.click(screen.getByRole("button", { name: words.next }));
   await waitFor(() => assert.equal(shown().dataset.setup, "agents"));
@@ -374,13 +371,10 @@ test("Set up: Skip and Finish lead to the app, and Set up stops opening by itsel
     fireEvent.click(await screen.findByRole("button", { name: press }));
     assert.deepEqual(went, [{ page: "new" }]);
     assert.ok(setupLeft());
-    // Workspace settings opens on its first section now; Settings still lists Set up.
+    // Settings opens on its first section now, and still lists Set up.
     assert.deepEqual(
-      workspaceSettingsRoute(() => true, ["admin"]),
-      {
-        page: "settings",
-        section: "workspace",
-      },
+      settingsRoute(() => true),
+      { page: "settings", section: "profile" },
     );
     cleanup();
     net.restore();

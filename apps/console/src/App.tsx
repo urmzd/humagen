@@ -1709,7 +1709,7 @@ function Console({
                       onOpen={(name) => openAgent(name)}
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
-                      // Which agent does each workspace job is set in one place, Workspace settings.
+                      // Which agent does each workspace job is set in one place, Settings > General.
                       onAssignments={() => go({ page: "settings", section: "workspace" })}
                     />
                   )}
@@ -1904,7 +1904,6 @@ function Console({
                       agents={agents}
                       canAdmin={can("agents:write")}
                       section={route.section}
-                      index={route.index}
                       onSection={openSettings}
                       onPrefs={setPrefs}
                       onWorkspace={setWorkspace}

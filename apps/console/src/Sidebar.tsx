@@ -24,7 +24,6 @@ import {
   SlidersIcon,
   Tooltip,
   TrashIcon,
-  UserIcon,
   XCircleIcon,
 } from "@humagen/renderweb";
 import { Separator } from "@humagen/renderweb/ui/separator";
@@ -70,7 +69,7 @@ import type { BulkSessionAction } from "./SessionBulkControls.tsx";
 import { type Alert, holdsAnAlertOnly, openAlert, orderAlerts } from "./sessionCenter.ts";
 import { useSessionSelection } from "./sessionSelection.ts";
 import { StopMark, useSessionStops } from "./sessionStops.tsx";
-import { Avatar, workspaceSettingsRoute } from "./settingsLinks.tsx";
+import { Avatar, settingsRoute } from "./settingsLinks.tsx";
 import { ariaKeys, keysOf, shortcut } from "./shortcuts.ts";
 import {
   applySidebarWidth,
@@ -1036,8 +1035,6 @@ export function Sidebar({
   const name = prefs?.display_name || who.name || who.email || who.subject;
   // The account row is the name alone; the menu adds roles for a signed-in person.
   const subtitle = dev ? "" : (who.roles ?? []).join(", ") || who.tenant;
-  // Settings open from the account row: yours, and the workspace's when you may see any of it.
-  const workspaceSettings = workspaceSettingsRoute(can, who.roles ?? []);
   // Recents is what people asked for. Scheduled and eval runs live on their own
   // pages, so a timer cannot push a person's work off the list.
   const [standing, setStanding] = useState<Standing>("");
@@ -1987,36 +1984,18 @@ export function Sidebar({
                     </span>
                   </div>
                   <Separator className="my-1" />
-                  {[
-                    {
-                      label: nav.yourSettings,
-                      icon: <UserIcon size={14} />,
-                      // Settings' own address: Profile beside the list, or on a phone the list.
-                      to: { page: "settings", section: "profile", index: true } as Route,
-                    },
-                    ...(workspaceSettings
-                      ? [
-                          {
-                            label: nav.workspaceSettings,
-                            icon: <SettingsIcon size={14} />,
-                            to: workspaceSettings,
-                          },
-                        ]
-                      : []),
-                  ].map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      onClick={() => {
-                        close();
-                        go(item.to);
-                      }}
-                      className="flex h-8 items-center gap-2 rounded-aui px-2.5 text-left text-aui-sm text-aui-fg transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
-                    >
-                      {item.icon}
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    </button>
-                  ))}
+                  {/* One Settings: yours and the workspace's, as two groups of one page. */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      go(settingsRoute(can));
+                    }}
+                    className="flex h-8 items-center gap-2 rounded-aui px-2.5 text-left text-aui-sm text-aui-fg transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
+                  >
+                    <SettingsIcon size={14} />
+                    <span className="min-w-0 flex-1 truncate">{nav.settings}</span>
+                  </button>
                   {!dev && (
                     <>
                       <Separator className="my-1" />

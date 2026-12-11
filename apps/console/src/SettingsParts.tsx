@@ -1,6 +1,121 @@
-import type { ReactNode } from "react";
+import { NativeSelect } from "@humagen/renderweb/ui/native-select";
+import { type MouseEvent, type ReactNode, useId } from "react";
 import { settingHint, settingName } from "./SettingsFormRow.tsx";
-import { boxedRow, boxedRows, Section } from "./ui.tsx";
+import { boxedRow, boxedRows, dropPointerFocus, Section } from "./ui.tsx";
+
+/** One entry of a settings list: its name, its address and, where the list draws them, its glyph and count. */
+export interface NavSection {
+  id: string;
+  label: string;
+  href: string;
+  glyph?: ReactNode;
+  count?: number;
+}
+
+/** A titled group of a settings list. `bare` draws no title, for a group that is its one section. */
+export interface NavGroup {
+  id: string;
+  title: string;
+  sections: NavSection[];
+  bare?: boolean;
+}
+
+/**
+ * The sections of a settings page, grouped: a list beside them on a wide
+ * screen, and one labelled picker above them on a phone. An agent's settings
+ * and Settings both use it, so the two lists read and work the same way.
+ */
+export function SectionNav({
+  label,
+  picker,
+  groups,
+  current,
+  onPick,
+  className = "",
+}: {
+  /** The list's accessible name. */
+  label: string;
+  /** The phone's picker's label. */
+  picker: string;
+  groups: NavGroup[];
+  /** The id of the section on screen. */
+  current?: string;
+  onPick: (section: NavSection) => void;
+  className?: string;
+}) {
+  const id = useId();
+  const all = groups.flatMap((g) => g.sections);
+  // A plain click opens the section in place; a modified one is left to the browser.
+  const follow = (section: NavSection) => (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    dropPointerFocus(e);
+    onPick(section);
+  };
+  return (
+    <>
+      <div className="flex flex-col gap-1 md:hidden">
+        <label htmlFor={id} className="text-aui-xs font-medium text-aui-muted">
+          {picker}
+        </label>
+        <NativeSelect
+          id={id}
+          value={current ?? ""}
+          onChange={(e) => {
+            const next = all.find((s) => s.id === e.target.value);
+            if (next) onPick(next);
+          }}
+        >
+          {groups.map((g) => (
+            <optgroup key={g.id} label={g.title}>
+              {g.sections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                  {s.count ? ` (${s.count})` : ""}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </NativeSelect>
+      </div>
+      <nav aria-label={label} className={`flex flex-col gap-4 max-md:hidden ${className}`}>
+        {groups.map((g) => (
+          <div key={g.id} className="flex flex-col gap-0.5">
+            {!g.bare && (
+              <h2 className="px-2.5 pb-1 text-aui-2xs font-medium uppercase tracking-wide text-aui-muted">
+                {g.title}
+              </h2>
+            )}
+            {g.sections.map((s) => (
+              <a
+                key={s.id}
+                href={s.href}
+                aria-current={current === s.id ? "page" : undefined}
+                data-section={s.id}
+                onClick={follow(s)}
+                className={`flex min-h-8 pointer-coarse:min-h-11 items-center justify-between gap-2 rounded-aui px-2.5 text-aui-sm transition-colors focus-visible:outline-2 focus-visible:outline-aui-accent ${
+                  current === s.id
+                    ? "bg-aui-hover font-medium text-aui-fg"
+                    : "text-aui-muted hover:bg-aui-hover hover:text-aui-fg"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  {s.glyph}
+                  <span className="truncate">{s.label}</span>
+                </span>
+                {!!s.count && (
+                  <span className="rounded-full bg-aui-hover px-1.5 text-aui-2xs tabular-nums text-aui-muted">
+                    {s.count}
+                  </span>
+                )}
+              </a>
+            ))}
+          </div>
+        ))}
+      </nav>
+    </>
+  );
+}
 
 /**
  * The parts every settings page is built from, so each reads the same way

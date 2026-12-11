@@ -1444,12 +1444,15 @@ export const defaultCopy = {
     files: "Materials",
     apps: "Apps",
     plugins: "Plugins",
+    /** Settings' group of what an admin sets for everyone. Its group of yours is `you`. */
     workspace: "Workspace",
+    /** The workspace's own section of Settings: default agents, hooks and conversation history. */
+    general: "General",
     limits: "Limits",
-    yourSettings: "Your settings",
-    workspaceSettings: "Workspace settings",
-    /** On a phone, the way back from a settings page to the list of them. */
+    /** The account menu's one entry, and the page it opens. */
     settings: "Settings",
+    /** On a phone, the label of the picker that lists Settings' sections. */
+    section: "Section",
     newSession: "New Session",
     newAgent: "New Agent",
     shortcuts: "Keyboard Shortcuts",

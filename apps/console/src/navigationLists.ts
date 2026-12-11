@@ -1,6 +1,5 @@
 import { defaultCopy } from "@humagen/components/copy";
 import { href, type Route, type SettingsSection, settingsSectionTitle } from "./route.ts";
-import { linked } from "./settingsLinks.tsx";
 import type { ShortcutId } from "./shortcuts.ts";
 import { hubTabs, sidebarPlaces } from "./workspace-navigation.ts";
 
@@ -18,7 +17,7 @@ export interface Place {
   route: Route;
 }
 
-/** The settings pages that are workspace pages, by the name `navigation` gives them. */
+/** The workspace's pages Settings lists, by the name `navigation` gives them. */
 const LINKED: Partial<Record<Route["page"], keyof typeof defaultCopy.navigation>> = {
   directory: "people",
   usage: "usage",
@@ -43,10 +42,22 @@ export interface SettingsGroup {
   items: Place[];
 }
 
+/** The workspace's pages Settings lists, each for whoever may read it. Schedules and Projects live in the sidebar. */
+const PAGES: { route: Route; permission: string }[] = [
+  { route: { page: "directory", tab: "people" }, permission: "people:read" },
+  { route: { page: "usage" }, permission: "runs:read" },
+  { route: { page: "monitor", tab: "health" }, permission: "alerts:read" },
+  { route: { page: "action-policy" }, permission: "agents:read" },
+  { route: { page: "audit" }, permission: "projects:govern" },
+  { route: { page: "agent-control" }, permission: "agents:write" },
+];
+
 /**
- * The settings list: your settings, then the workspace's. The workspace's
- * sections are for someone who can change them; its pages are for whoever
- * may read each. A group with nothing in it is left out.
+ * Settings' list, in two groups: You, what is the person's own, then
+ * Workspace, what an admin sets for everyone. Workspace's sections are for
+ * someone who can change them, and its pages for whoever may read each; a
+ * group with nothing in it is left out, so a person who may see none of the
+ * workspace's sees You alone.
  */
 export function settingsGroups(
   can: (permission: string) => boolean,
@@ -58,12 +69,19 @@ export function settingsGroups(
     label: settingsSectionTitle(id),
     route: { page: "settings", section: id },
   });
+  // Yours, in order. A section of your own (Memory, for one) is added here.
+  const yours: Place[] = [
+    section("profile"),
+    section("notifications"),
+    section("appearance"),
+    { id: "plugins", label: nav.plugins, route: { page: "connections" } },
+  ];
   const admin = roles.includes("admin") || can("agents:write") || can("projects:govern");
   const sections: SettingsSection[] = admin
     ? ["setup", "workspace", "providers", "images", "limits", "voice"]
     : [];
   if (admin && can("projects:govern")) sections.push("deletions");
-  const pages = linked.flatMap((item): Place[] => {
+  const pages = PAGES.flatMap((item): Place[] => {
     const id = LINKED[item.route.page];
     const label = id ? nav[id] : undefined;
     return id && typeof label === "string" && can(item.permission)
@@ -71,19 +89,10 @@ export function settingsGroups(
       : [];
   });
   const groups: SettingsGroup[] = [
-    {
-      id: "you",
-      title: nav.yourSettings,
-      items: [
-        section("profile"),
-        section("notifications"),
-        section("appearance"),
-        { id: "plugins", label: nav.plugins, route: { page: "connections" } },
-      ],
-    },
+    { id: "you", title: nav.you, items: yours },
     {
       id: "workspace",
-      title: nav.workspaceSettings,
+      title: nav.workspace,
       items: [
         ...sections.map(section),
         ...(can("clients:write")

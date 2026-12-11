@@ -31,7 +31,7 @@ export function knowReadiness(me: Pick<Me, "ready" | "permissions">): void {
           ? { page: "monitor", tab: "health" }
           : { page: "settings", section: "setup" },
   };
-  // A model provider that cannot answer opens Workspace settings on Set up again.
+  // A model provider that cannot answer opens Settings on Set up again.
   if (r && !r.ok && r.cause !== "sandbox_down") noteSetupOpen(true);
   for (const tell of watchers) tell();
 }

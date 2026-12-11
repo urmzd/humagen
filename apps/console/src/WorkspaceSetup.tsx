@@ -118,7 +118,7 @@ const providerTitle = (name: string) =>
   PROVIDERS.find((p) => p.kind === name)?.name ?? titled(name);
 
 /**
- * Workspace settings > Set up (RFC 0019): the first-run flow. One step per
+ * Settings > Workspace > Set up (RFC 0019): the first-run flow. One step per
  * screen, each worked out from the workspace as it is, in a numbered list
  * that shows where the person is. A step shows only where it applies: to
  * what the person may change, and People only while someone waits. Next
@@ -340,7 +340,7 @@ export function WorkspaceSetup({
     if (!reading && current && current.key !== chosen) setChosen(current.key);
   }, [reading, current, chosen]);
 
-  // Workspace settings opens here again only while a step is open.
+  // Settings opens here again only while a step is open.
   useEffect(() => {
     if (!reading) noteSetupOpen(open.length > 0);
   }, [reading, open.length]);
