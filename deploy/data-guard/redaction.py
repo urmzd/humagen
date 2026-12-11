@@ -139,6 +139,15 @@ def reference_aliases(texts, destination):
     return aliases
 
 
+# The detector reads each token in context. A rewrite changes the context of
+# the text next to it, so the next inspection can flag text that an earlier
+# inspection passed, often on the line next to a marker. The first rewrite
+# removes the flagged spans. Each later rewrite removes the flagged lines.
+# The inspection after the last rewrite only verifies: the guard releases a
+# candidate only when a complete inspection of it finds nothing.
+MAX_REWRITES = 3
+
+
 def review_chat(detector, policy, rules, destination, document):
     if not isinstance(document, str) or len(document.encode("utf-8")) > MAX_BYTES:
         raise ValueError("chat document limit")
@@ -147,7 +156,7 @@ def review_chat(detector, policy, rules, destination, document):
     audit = Counter()
     omitted = 0
     # Bound the work even if a new match appears next to a redaction marker.
-    for attempt in range(3):
+    for attempt in range(MAX_REWRITES + 1):
         root, texts, fragments = chat_document(destination, candidate, track_tools=True)
         values, counts, edits, private_key, unsafe_tools = inspect(detector, texts, fragments, cache)
         audit.update(counts)
@@ -160,7 +169,7 @@ def review_chat(detector, policy, rules, destination, document):
         aliases = reference_aliases(texts, destination) if attempt == 0 else {}
         if not counts and not aliases:
             return Review(True, candidate if attempt else None, audit, "redacted" if attempt else "allowed", attempt + 1, omitted)
-        if (not edits and not unsafe_tools and not aliases) or attempt == 2:
+        if (not edits and not unsafe_tools and not aliases) or attempt == MAX_REWRITES:
             break
         if unsafe_tools:
             root["tools"] = [tool for i, tool in enumerate(root["tools"]) if i not in unsafe_tools]
