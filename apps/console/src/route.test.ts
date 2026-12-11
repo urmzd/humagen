@@ -146,6 +146,9 @@ test("an unknown page stays visible as not found while legacy tabs fall back saf
   assert.deepEqual(at("/agents/lead/slack"), { page: "agent", name: "lead", tab: "slack" });
   assert.equal(href({ page: "agent", name: "lead", tab: "slack" }), "/agents/lead/slack");
   assert.equal(href({ page: "agent", name: "lead", tab: "look" }), "/agents/lead/look");
+  // Starters are a Behavior section with an address of their own.
+  assert.deepEqual(at("/agents/lead/starters"), { page: "agent", name: "lead", tab: "starters" });
+  assert.equal(href({ page: "agent", name: "lead", tab: "starters" }), "/agents/lead/starters");
   assert.deepEqual(at("/agents/lead/review"), { page: "agent", name: "lead", tab: "review" });
   assert.equal(href({ page: "agent", name: "lead", tab: "review" }), "/agents/lead/review");
   assert.deepEqual(at("/settings/bogus"), { page: "settings", section: "profile" });
@@ -479,14 +482,80 @@ test("Assignments is a place of its own, and the network opens at one agent's ha
   assert.equal(documentTitle(theirs), "Agent Network - Humagen");
 });
 
-test("settings opens on its list at its own address, and each section keeps its own", () => {
-  const list = { page: "settings", section: "profile", index: true } as const;
-  assert.equal(href(list), "/settings");
-  assert.deepEqual(at("/settings"), list);
-  assert.deepEqual(at("/settings/profile"), { page: "settings", section: "profile" });
-  // The list and a section are two screens on a phone.
-  assert.notEqual(screenOf(list), screenOf({ page: "settings", section: "profile" }));
-  assert.equal(documentTitle(list), "Settings - Humagen");
+test("Approvals is a page of its own, narrowed to one agent and to the answered by its address", () => {
+  // Waiting, the default, is left out of the address.
+  assert.deepEqual(at("/approvals"), { page: "approvals" });
+  assert.equal(href({ page: "approvals", state: "waiting" }), "/approvals");
+  // An agent's Approvals section links here, narrowed to that agent.
+  const theirs = { page: "approvals", agent: "helper", state: "answered" } as const;
+  assert.equal(href(theirs), "/approvals?agent=helper&state=answered");
+  assert.deepEqual(at(href(theirs)), theirs);
+  assert.deepEqual(at("/approvals?state=everything"), { page: "approvals" });
+  assert.deepEqual(at(`/approvals?agent=${"a".repeat(201)}`), { page: "approvals" });
+  assert.equal(documentTitle(theirs), "Approvals - Humagen");
+  // The agent's own section keeps its address: its rules.
+  assert.deepEqual(at("/agents/helper/queue"), { page: "agent", name: "helper", tab: "queue" });
+});
+
+test("Settings opens on Profile, and each section of You and Workspace keeps its own address", () => {
+  const profile = { page: "settings", section: "profile" } as const;
+  assert.deepEqual(at("/settings"), profile);
+  assert.equal(href(at("/settings")), "/settings/profile");
+  // You: what is the person's own.
+  for (const [url, route, title] of [
+    ["/settings/profile", profile, "Profile"],
+    ["/settings/notifications", { page: "settings", section: "notifications" }, "Notifications"],
+    ["/settings/appearance", { page: "settings", section: "appearance" }, "Appearance"],
+    ["/settings/plugins", { page: "connections" }, "Plugins"],
+    // Workspace: what an admin sets for everyone. General keeps the address the server's alerts link to.
+    ["/settings/setup", { page: "settings", section: "setup" }, "Set up"],
+    ["/settings/workspace", { page: "settings", section: "workspace" }, "General"],
+    ["/settings/providers", { page: "settings", section: "providers" }, "Model providers"],
+    ["/settings/images", { page: "settings", section: "images" }, "Environments"],
+    ["/settings/limits", { page: "settings", section: "limits" }, "Limits"],
+    ["/settings/voice", { page: "settings", section: "voice" }, "Voice"],
+    ["/settings/deletions", { page: "settings", section: "deletions" }, "Deletion queue"],
+    ["/settings/apps", { page: "connections", scope: "apps" }, "Apps"],
+    ["/settings/people", { page: "directory", tab: "people" }, "People"],
+    ["/settings/usage", { page: "usage", days: 14, display: "chart" }, "Usage"],
+    ["/settings/health", { page: "monitor", tab: "health" }, "Health"],
+    ["/settings/audit", { page: "audit" }, "Audit"],
+  ] as const) {
+    assert.deepEqual(at(url), route, url);
+    assert.equal(href(at(url)), url, url);
+    assert.equal(documentTitle(at(url)), `${title} - Humagen`, url);
+  }
+});
+
+test("every address of the old Your settings and Workspace settings opens its section in Settings", () => {
+  const redirects: [string, Route][] = [
+    // Your settings: its list, its old names and the You hub.
+    ["/settings", { page: "settings", section: "profile" }],
+    ["/settings/access", { page: "settings", section: "profile" }],
+    ["/settings/connections", { page: "connections" }],
+    ["/settings/connections/notion", { page: "connections", provider: "notion" }],
+    ["/you", { page: "settings", section: "profile" }],
+    ["/you/profile", { page: "settings", section: "profile" }],
+    ["/you/privacy", { page: "settings", section: "profile" }],
+    ["/you/notifications", { page: "settings", section: "notifications" }],
+    ["/you/connections", { page: "connections" }],
+    ["/you/connections/notion", { page: "connections", provider: "notion" }],
+    ["/?view=settings", { page: "settings", section: "profile" }],
+    ["/?view=access", { page: "settings", section: "profile" }],
+    ["/?view=connections", { page: "connections" }],
+    // Workspace settings: its old sections and the pages it listed.
+    ["/?view=limits", { page: "settings", section: "limits" }],
+    ["/settings/routing", { page: "settings", section: "providers" }],
+    ["/settings/read-audit", { page: "audit" }],
+    ["/operations/audit", { page: "audit" }],
+    ["/operations/usage", { page: "usage", days: 14, display: "chart" }],
+    ["/settings/bogus", { page: "settings", section: "profile" }],
+  ];
+  for (const [url, route] of redirects) {
+    assert.deepEqual(at(url), route, url);
+    // The address bar is rewritten to the section's own address.
+    assert.equal(href(at(url)), href(route), url);
+  }
 });
 
 test("Set up, Limits with a spend limit filled in, and People waiting have addresses of their own", () => {
@@ -494,6 +563,12 @@ test("Set up, Limits with a spend limit filled in, and People waiting have addre
   assert.equal(href(setup), "/settings/setup");
   assert.deepEqual(at("/settings/setup"), setup);
   assert.equal(documentTitle(setup), "Set up - Humagen");
+  // Each step of Set up has an address; an unknown one opens Set up on its first open step.
+  const step = { page: "settings", section: "setup", step: "integrations" } as const;
+  assert.equal(href(step), "/settings/setup/integrations");
+  assert.deepEqual(at("/settings/setup/integrations"), step);
+  assert.equal(screenOf(step), screenOf(setup), "a step changes in place");
+  assert.deepEqual(at("/settings/setup/nothing"), setup);
   const draft = { page: "settings", section: "limits", draft: "spend" } as const;
   assert.equal(href(draft), "/settings/limits?draft=spend");
   assert.deepEqual(at(href(draft)), draft);
@@ -541,7 +616,7 @@ test("the browser tab names a place as its navigation does", () => {
   assert.equal(documentTitle(at("/settings/plugins")), "Plugins - Humagen");
   assert.equal(documentTitle(at("/settings/notifications")), "Notifications - Humagen");
   assert.equal(documentTitle(at("/settings/images")), "Environments - Humagen");
-  assert.equal(documentTitle({ page: "files" }), "Files - Humagen");
+  assert.equal(documentTitle({ page: "files" }), "Materials - Humagen");
   assert.equal(documentTitle({ page: "automations" }), "Automations - Humagen");
 });
 
@@ -616,7 +691,6 @@ test("the workspace graph has its own address, apart from any corpus's name", ()
 
 test("Knowledge and each corpus have addresses, with tabs as paths, and old links still open", () => {
   const routes: Route[] = [
-    { page: "knowledge" },
     { page: "corpus", name: "hr-policies", tab: "sources" },
     { page: "corpus", name: "hr-policies", tab: "access" },
     { page: "corpus", name: "hr-policies", tab: "search" },
@@ -629,9 +703,9 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     { page: "context", source: "handbook", tab: "evals" },
   ];
   for (const route of routes) assert.deepEqual(at(href(route)), route, href(route));
-  // A reload of the Knowledge tab stays on Knowledge, never Connections.
-  assert.equal(href({ page: "knowledge" }), "/knowledge");
-  assert.equal(href({ page: "context" }), "/knowledge");
+  // Knowledge is a kind in Materials: its list opens there, filtered to it, never Connections.
+  assert.equal(href({ page: "knowledge" }), "/files?kind=knowledge");
+  assert.equal(href({ page: "context" }), "/files?kind=knowledge");
   assert.equal(
     href({ page: "corpus", name: "hr-policies", tab: "sources" }),
     "/knowledge/hr-policies",
@@ -664,10 +738,10 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     tab: "access",
   });
   const links: [string, Route][] = [
-    ["/knowledge", { page: "knowledge" }],
-    ["/context", { page: "knowledge" }],
-    ["/?view=knowledge", { page: "knowledge" }],
-    ["/?view=context", { page: "knowledge" }],
+    ["/knowledge", { page: "files", kind: "knowledge" }],
+    ["/context", { page: "files", kind: "knowledge" }],
+    ["/?view=knowledge", { page: "files", kind: "knowledge" }],
+    ["/?view=context", { page: "files", kind: "knowledge" }],
     ["/context/handbook", { page: "context", source: "handbook", tab: "documents" }],
     ["/context/handbook/variants", { page: "context", source: "handbook", tab: "variants" }],
     // Before corpora, `/knowledge/{source}/{tab}` was a source's tab. Search is now a
@@ -758,6 +832,10 @@ test("Automations has one address, and its old ones (Scheduled, its Background t
   assert.deepEqual(at("/scheduled"), { page: "automations" });
   assert.deepEqual(at("/scheduled/background"), { page: "automations" });
   assert.deepEqual(at("/scheduled/other"), { page: "automations" });
+  // Its Examples tab has an address of its own.
+  assert.equal(href({ page: "automations", view: "examples" }), "/automations/examples");
+  assert.deepEqual(at("/automations/examples"), { page: "automations", view: "examples" });
+  assert.deepEqual(at("/automations/other"), { page: "automations" });
 });
 
 test("old Access links resolve to the personal profile", () => {
@@ -766,15 +844,17 @@ test("old Access links resolve to the personal profile", () => {
 
 test("a saved file and a validation draft preserve the selected project, path, and version", () => {
   const file = "evidence/Release notes.md";
-  const saved: Route = { page: "files", tab: "project", project: "Release", file };
+  const saved: Route = { page: "files", where: "project", project: "Release", file };
   const verify: Route = { page: "new", verify: { file, version: 7, project: "Release" } };
   assert.deepEqual(at(href(saved)), saved);
+  // A link made before the filters names the Project Files tab.
+  assert.deepEqual(at(href({ page: "files", tab: "project", project: "Release", file })), saved);
   assert.deepEqual(at(href(verify)), verify);
   assert.deepEqual(at("/?verifyFile=notes.md&verifyVersion=-1"), { page: "new" });
 });
 
-test("existing artifact addresses open the exact deliverable inside Files", () => {
-  const canonical: Route = { page: "files", tab: "deliverables", artifact: "older-version" };
+test("existing artifact addresses open the exact deliverable inside Materials", () => {
+  const canonical: Route = { page: "files", by: "agents", artifact: "older-version" };
   for (const url of [
     "/artifacts/older-version",
     "/library/deliverables?artifact=older-version",
@@ -783,6 +863,35 @@ test("existing artifact addresses open the exact deliverable inside Files", () =
   ]) {
     assert.deepEqual(at(url), canonical);
   }
-  assert.equal(href(canonical), "/files?tab=deliverables&artifact=older-version");
-  assert.equal(screenOf(canonical), screenOf({ page: "files", tab: "mine" }));
+  assert.equal(href(canonical), "/files?by=agents&artifact=older-version");
+  assert.equal(screenOf(canonical), screenOf({ page: "files" }));
+});
+
+test("Materials filters are its address, and each old Files tab opens the filter it became", () => {
+  const routes: Route[] = [
+    { page: "files" },
+    { page: "files", q: "budget" },
+    { page: "files", where: "mine" },
+    { page: "files", where: "sent" },
+    { page: "files", where: "project" },
+    { page: "files", where: "project", project: "Sales" },
+    { page: "files", by: "me" },
+    { page: "files", by: "agent:writer", kind: "spreadsheet" },
+    { page: "files", kind: "knowledge" },
+    { page: "files", where: "mine", file: "notes/plan.md" },
+  ];
+  for (const route of routes) assert.deepEqual(at(href(route)), route, href(route));
+  const links: [string, Route][] = [
+    ["/files?tab=mine", { page: "files", where: "mine" }],
+    ["/files?tab=shared", { page: "files", where: "shared" }],
+    ["/files?tab=project&project=Globex", { page: "files", where: "project", project: "Globex" }],
+    ["/files?tab=deliverables", { page: "files", by: "agents" }],
+    // Connected Sources held no files: it opens where connections live.
+    ["/files?tab=sources", { page: "connections" }],
+    ["/files?where=nowhere", { page: "files" }],
+    // A project names where only under a project.
+    ["/files?where=mine&project=Globex", { page: "files", where: "mine" }],
+  ];
+  for (const [url, route] of links) assert.deepEqual(at(url), route, url);
+  assert.equal(href({ page: "files", tab: "sources" }), href({ page: "connections" }));
 });

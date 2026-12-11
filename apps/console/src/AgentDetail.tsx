@@ -1,14 +1,17 @@
 import { defaultCopy } from "@humagen/components";
 import { SettingsIcon } from "@humagen/renderweb";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { AgentEvaluationHealth } from "../../../packages/client/src/generated/types.ts";
+import { AgentAlertRules } from "./AgentAlertRules.tsx";
 import { BuilderButton } from "./AgentBuilder.tsx";
-import { AgentDefaultSkills } from "./AgentDefaultSkills.tsx";
 import { AgentHealth, AgentStats } from "./AgentHealth.tsx";
 import { AgentHomeTab } from "./AgentHomeTab.tsx";
-import { AgentLookEditor } from "./AgentLookEditor.tsx";
-import { LoadableSkills, ReviewSettings } from "./AgentReviewSettings.tsx";
+import { AgentIntegrations } from "./AgentIntegrations.tsx";
+import { AgentLookEditor, AgentStarters } from "./AgentLookEditor.tsx";
+import { AgentMemory } from "./AgentMemory.tsx";
+import { ReviewSettings } from "./AgentReviewSettings.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
-import { AgentSlackApp } from "./AgentSlackApp.tsx";
+import { AgentSkills, useAlwaysSkills } from "./AgentSkills.tsx";
 import {
   type AgentSpec,
   type Alert,
@@ -25,29 +28,37 @@ import {
   type Source,
   type SuiteView,
 } from "./api.ts";
+import { ApproversField } from "./approvers.tsx";
 import { agentShown } from "./branding.ts";
+import { follow, Tag } from "./cards.tsx";
 import { Evals } from "./Evals.tsx";
-import { ApprovalQueue, CallPolicyEditor, useReach } from "./Governance.tsx";
-import { chainProblem, chainWords, defaultModel, ModelChain, POLICY } from "./ModelChain.tsx";
-import { ASK_PERSON, approvable, withApproval, withAsking, withNames } from "./people.ts";
+import { CallPolicyEditor, useReach } from "./Governance.tsx";
+import { chainProblem, defaultModel, ModelChain, POLICY } from "./ModelChain.tsx";
+import { ASK_PERSON, approvable, withAsking } from "./people.ts";
 import { accessLabel, accessOf, homeName } from "./projects.ts";
-import type { AgentTab } from "./route.ts";
+import { type AgentTab, href } from "./route.ts";
+import { HistoryRow, SettingRow, SettingsGroup } from "./SettingsParts.tsx";
+import { TokenField } from "./TokenField.tsx";
 import {
   AgentMark,
   ago,
+  boxedRow,
+  boxedRows,
   button,
   Chip,
+  Count,
   card,
   field,
   Label,
   Menu,
+  MoreMenu,
   type Option,
   Page,
   PickMany,
   Problem,
   primary,
   Section,
-  Switch,
+  textAction,
   textLink,
 } from "./ui.tsx";
 
@@ -56,31 +67,6 @@ export type Tab = AgentTab;
 /** Approvals on calls to single agents: each holds the agent tool's calls to the agent it names. */
 const callApprovals = (spec: AgentSpec) =>
   (spec.approvals ?? []).filter((t) => t.startsWith("tag_"));
-
-/** People and roles, typed freely: the draft keeps what is typed, the spec keeps the names in it. */
-function NamesField({
-  names,
-  disabled,
-  onChange,
-}: {
-  names?: string[];
-  disabled: boolean;
-  onChange: (text: string) => void;
-}) {
-  const [text, setText] = useState((names ?? []).join("\n"));
-  return (
-    <textarea
-      className={`${field} min-h-16 font-aui-mono text-aui-sm`}
-      value={text}
-      disabled={disabled}
-      spellCheck={false}
-      onChange={(e) => {
-        setText(e.target.value);
-        onChange(e.target.value);
-      }}
-    />
-  );
-}
 
 /** Whether two specs hold the same fields and values, in whatever order their keys are written. */
 function sameSpec(a: AgentSpec, b: AgentSpec): boolean {
@@ -164,45 +150,6 @@ function Diff({ before, after }: { before: string; after: string }) {
   );
 }
 
-const presets: { label: string; rule: (agent: string) => AlertRule }[] = [
-  {
-    label: "A run fails",
-    rule: (a) => ({ name: `${a}-fails`, kind: "run_failed", agent: a, severity: "critical" }),
-  },
-  {
-    label: "Half its runs fail in 15 minutes",
-    rule: (a) => ({
-      name: `${a}-failure-rate`,
-      kind: "failure_rate",
-      agent: a,
-      severity: "critical",
-      threshold: 50,
-      window_seconds: 900,
-      min_runs: 5,
-    }),
-  },
-  {
-    label: "A run takes over a minute",
-    rule: (a) => ({
-      name: `${a}-slow`,
-      kind: "slow_run",
-      agent: a,
-      severity: "warning",
-      threshold: 60,
-    }),
-  },
-  {
-    label: "An eval passes under 80%",
-    rule: (a) => ({
-      name: `${a}-quality`,
-      kind: "eval_below",
-      agent: a,
-      severity: "warning",
-      threshold: 80,
-    }),
-  },
-];
-
 /**
  * Which models an agent runs on, in order, and when it moves to the next. Each
  * agent owns its chain. An agent saved while following an old workspace policy
@@ -212,13 +159,11 @@ function ModelTab({
   spec,
   editable,
   policies,
-  others,
   onChange,
 }: {
   spec: AgentSpec;
   editable: boolean;
   policies: ModelPolicy[];
-  others: Revision[];
   onChange: (patch: Partial<AgentSpec>) => void;
   onManage?: () => void;
 }) {
@@ -238,35 +183,10 @@ function ModelTab({
       fallback_on: rest.length > 0 && when.length > 0 ? when : undefined,
     });
   };
-  const copyable = others.filter((a) => a.spec.provider !== POLICY);
 
   return (
-    <div className="flex flex-col gap-6">
-      <Section
-        title="Models"
-        hint="Which models answer, in order, and which errors move a call to the next. A run keeps answering when one provider does not."
-        actions={
-          editable && copyable.length > 0 ? (
-            <Menu
-              label="Copy from an agent"
-              className="w-56"
-              value=""
-              options={[
-                { value: "", label: "Copy from an agent" },
-                ...copyable.map((a) => ({
-                  value: a.spec.name,
-                  label: a.spec.name,
-                  hint: chainWords([a.spec, ...(a.spec.fallbacks ?? [])], a.spec.fallback_on),
-                })),
-              ]}
-              onChange={(name) => {
-                const from = others.find((a) => a.spec.name === name)?.spec;
-                if (from) writeChain([from, ...(from.fallbacks ?? [])], from.fallback_on ?? []);
-              }}
-            />
-          ) : undefined
-        }
-      >
+    <div className="flex flex-col gap-8">
+      <Section title="Models" hint="Tried in order: when one cannot answer, the next one does.">
         {onPolicy && (
           <p className="text-aui-xs text-aui-muted">
             {followed
@@ -280,31 +200,33 @@ function ModelTab({
           editable={editable}
           onChange={writeChain}
         />
-        <Label
-          text="Reasoning effort"
-          hint="How hard the first model thinks. Sent only when that model takes it; a fallback answers at its default."
-        >
-          <select
-            className={`${field} sm:w-56`}
-            aria-label="Reasoning effort"
-            value={spec.effort ?? ""}
-            disabled={!editable}
-            onChange={(e) => onChange({ effort: e.target.value || undefined })}
-          >
-            <option value="">Model's default</option>
-            {[...new Set([...EFFORTS, ...(spec.effort ? [spec.effort] : [])])].map((e) => (
-              <option key={e} value={e}>
-                {e.charAt(0).toUpperCase() + e.slice(1)}
-              </option>
-            ))}
-          </select>
-        </Label>
       </Section>
-      <p className="text-aui-xs text-aui-muted">
-        Each call is billed at the price of the model that answered it. Temperature, token limits
-        and step limits are not settings yet: the agent spec this platform runs on has no fields for
-        them.
-      </p>
+      <Section title="Reasoning">
+        <div className={boxedRows}>
+          <div className={boxedRow}>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-aui-sm text-aui-fg">Effort</span>
+              <span className="text-aui-xs text-aui-muted">
+                How hard the primary model thinks. Fallbacks answer at their default.
+              </span>
+            </span>
+            <select
+              className={`${field} sm:w-56`}
+              aria-label="Reasoning effort"
+              value={spec.effort ?? ""}
+              disabled={!editable}
+              onChange={(e) => onChange({ effort: e.target.value || undefined })}
+            >
+              <option value="">Model's default</option>
+              {[...new Set([...EFFORTS, ...(spec.effort ? [spec.effort] : [])])].map((e) => (
+                <option key={e} value={e}>
+                  {e.charAt(0).toUpperCase() + e.slice(1)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </Section>
     </div>
   );
 }
@@ -330,7 +252,6 @@ export const BUILTIN_LOCKED =
 
 /** One agent: its prompt, its setup, how it is measured, and its history. */
 export function AgentDetail({
-  operations,
   onBuilderSession,
   revision,
   tab: wanted = "prompt",
@@ -361,16 +282,13 @@ export function AgentDetail({
   onOpenRun,
   onOpenSource,
   onOpenAlerts,
-  onOpenTask,
   onHomed,
   policies = [],
   onManagePolicies,
   seed,
-  viewer,
   onRetired,
   onOpenThread,
 }: {
-  operations?: ReactNode;
   onBuilderSession?: (id: string) => void;
   /** null creates a new agent. */
   revision: Revision | null;
@@ -418,7 +336,7 @@ export function AgentDetail({
   onOpenRun: (id: string) => void;
   onOpenSource?: (name: string) => void;
   onOpenAlerts?: () => void;
-  /** Open a task, from an approval waiting in it. */
+  /** Kept for callers: approvals waiting are answered on the Approvals page now. */
   onOpenTask?: (thread: string) => void;
   /** Who sees the agent changed. */
   onHomed?: () => void;
@@ -427,7 +345,7 @@ export function AgentDetail({
   onManagePolicies?: () => void;
   /** What to show before the revisions and memory are fetched, for the gallery and tests. */
   seed?: { history?: Revision[]; notes?: Note[] };
-  /** The signed-in person's subject, whom the approval queue offers a note only where a run takes one from them. */
+  /** Kept for callers: the Approvals page offers notes by the signed-in person now. */
   viewer?: string;
   /** The agent was retired from its settings. */
   onRetired?: () => void;
@@ -448,7 +366,8 @@ export function AgentDetail({
   const [own, setOwn] = useState<Tab>(wanted);
   const asked = onTab ? wanted : own;
   const tab: Tab =
-    revision || ["prompt", "model", "access", "context", "review"].includes(asked)
+    revision ||
+    ["prompt", "model", "access", "calls", "queue", "skills", "context", "review"].includes(asked)
       ? asked
       : "prompt";
   const setTab = (next: Tab) => (onTab ? onTab(next) : setOwn(next));
@@ -456,9 +375,9 @@ export function AgentDetail({
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<Revision[]>(seed?.history ?? []);
+  // Read by Overview's health block and shown among its figures.
+  const [health, setHealth] = useState<AgentEvaluationHealth | null>();
   const [notes, setNotes] = useState<Note[]>(seed?.notes ?? []);
-  const [note, setNote] = useState("");
-  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const set = (patch: Partial<AgentSpec>) => setSpec((s) => ({ ...s, ...patch }));
   const name = revision?.spec.name ?? "";
   // The server refuses a built-in's revision, so the editor does not offer one.
@@ -494,10 +413,12 @@ export function AgentDetail({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the agent changes or its tab is opened
   useEffect(loadNotes, [name, tab]);
 
-  const kept = notes.filter((n) => n.status === "approved");
   const proposed = notes.filter((n) => n.status === "pending");
 
   const dirty = useMemo(() => sameSpec(spec, saved) === false, [spec, saved]);
+  // Always skills are kept apart from the spec, for one revision; Save writes both.
+  const always = useAlwaysSkills(revision ? name : null, revision?.rev);
+  const pending = dirty || always.dirty;
   const myRules = rules.filter((r) => r.agent === name);
   const myOpen = alerts.filter((a) => a.agent === name && !a.acked_by).length;
   const mySuites = suites.filter((s) => s.target === "agent" && s.subject === name);
@@ -530,6 +451,10 @@ export function AgentDetail({
     };
   }, [name]);
   const heldCalls = callApprovals(spec);
+  // The tools approval can be required for, as the Approvals section lists them.
+  const approvalTools = approvable(spec).filter(
+    (t) => !t.startsWith("tag_") && t !== "person_tools" && t !== "mcp:person_tools:write",
+  );
 
   const save = async () => {
     setSaving(true);
@@ -539,9 +464,14 @@ export function AgentDetail({
       // own, from before, are kept as they are for one release.
       const draft = spec;
       const next = revision
-        ? await api.reviseAgent(draft, revision.rev)
+        ? dirty
+          ? await api.reviseAgent(draft, revision.rev)
+          : revision
         : await api.createAgent(draft);
-      onChanged(next.spec.name);
+      // Then the Always skills, for the revision just saved. A refusal shows in
+      // Skills and keeps what was picked.
+      if (always.dirty) await always.save(next.rev);
+      if (dirty || !revision) onChanged(next.spec.name);
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "The agent could not be saved.");
     } finally {
@@ -560,26 +490,19 @@ export function AgentDetail({
     }
   };
 
-  const addRule = (rule: AlertRule) => {
-    setProblem(null);
-    api
-      .createAlertRule(rule)
-      .then(onRulesChanged)
-      .catch((e) =>
-        setProblem(e instanceof ApiError ? e.message : "The rule could not be created."),
-      );
-  };
-
   // A new agent has only the sections its spec holds; a saved one has them all.
   const has = (t: SettingsTab) =>
     !!revision ||
     t === "prompt" ||
     t === "model" ||
     t === "access" ||
+    t === "calls" ||
+    t === "queue" ||
+    t === "skills" ||
     t === "context" ||
     t === "review";
   const counts: Partial<Record<SettingsTab, number>> = {
-    access: spawn.length,
+    calls: spawn.length,
     queue: waiting,
     context: reads.length,
     memory: proposed.length,
@@ -589,16 +512,61 @@ export function AgentDetail({
   };
   const atHome = !!revision && tab === "home";
   const shownName = revision ? agentShown(name) : spec.name || "New agent";
+  // How it is picked for a message that names no agent: part of who it is, on
+  // Profile, and with the instructions while a new agent has no Profile yet.
+  const pickedHow = (
+    <>
+      <SettingRow
+        wide
+        label="Description"
+        hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
+        control={
+          <textarea
+            aria-label="Description"
+            className={`${field} min-h-14`}
+            value={spec.description ?? ""}
+            disabled={!editable}
+            maxLength={400}
+            onChange={(e) => set({ description: e.target.value })}
+          />
+        }
+      />
+      <SettingRow
+        label="Only when tagged"
+        hint="On, it answers only a message that names it, and is never asked about one that names no agent."
+        control={
+          <input
+            type="checkbox"
+            className="humagen-switch"
+            aria-label="Only when tagged"
+            checked={spec.tagged_only === true}
+            disabled={!editable}
+            onChange={(e) => set({ tagged_only: e.target.checked || undefined })}
+          />
+        }
+      />
+    </>
+  );
 
   return (
     <Page
+      // Where the page sits, as a path: Agents / its name / the section open.
       back={
         atHome || !revision
-          ? { label: "All agents", onClick: onBack }
-          : { label: shownName, onClick: () => setTab("home") }
+          ? { label: defaultCopy.navigation.agents, onClick: onBack }
+          : [
+              { label: defaultCopy.navigation.agents, onClick: onBack },
+              { label: shownName, onClick: () => setTab("home") },
+            ]
       }
       icon={atHome ? undefined : <AgentMark name={spec.name || "?"} size={32} />}
-      title={atHome ? shownName : revision ? defaultCopy.agentSettings.settings : shownName}
+      title={
+        atHome
+          ? shownName
+          : revision
+            ? defaultCopy.agentSettings.sections[tab as SettingsTab]
+            : shownName
+      }
       meta={
         atHome ? (
           <>
@@ -629,30 +597,43 @@ export function AgentDetail({
             <button
               type="button"
               className={editable ? primary : button}
-              onClick={() => setTab("general")}
+              onClick={() => setTab("overview")}
             >
               <SettingsIcon aria-hidden className="size-4" />
               {defaultCopy.agentSettings.settings}
             </button>
           </>
-        ) : editable ? (
+        ) : editable || always.dirty ? (
           <>
-            {revision && onBuilderSession && (
+            {editable && revision && onBuilderSession && (
               <BuilderButton name={name} onOpen={onBuilderSession} />
             )}
-            {dirty && <span className="text-aui-xs text-aui-muted">Unsaved changes</span>}
-            {dirty && revision && (
-              <button type="button" className={button} onClick={() => setSpec(saved)}>
+            {pending && <span className="text-aui-xs text-aui-muted">Unsaved changes</span>}
+            {pending && revision && (
+              <button
+                type="button"
+                className={button}
+                onClick={() => {
+                  setSpec(saved);
+                  always.reset();
+                }}
+              >
                 Discard
               </button>
             )}
             <button
               type="button"
               className={primary}
-              disabled={!dirty || saving || policyProblem(spec, policies) !== null}
+              disabled={
+                !pending || saving || always.busy || policyProblem(spec, policies) !== null
+              }
               onClick={save}
             >
-              {revision ? `Save as Revision ${revision.rev + 1}` : "Create Agent"}
+              {!revision
+                ? "Create Agent"
+                : !dirty && always.dirty
+                  ? defaultCopy.agentSkills.save
+                  : `Save as Revision ${revision.rev + 1}`}
             </button>
           </>
         ) : undefined
@@ -665,7 +646,7 @@ export function AgentDetail({
           home={builtin ? undefined : home}
           stats={stats}
           canWrite={canWrite}
-          onLook={() => setTab("look")}
+          onLook={() => setTab("starters")}
           onOpenThread={onOpenThread}
         />
       ) : (
@@ -678,8 +659,26 @@ export function AgentDetail({
             counts={counts}
           />
           <div className="flex min-w-0 flex-col gap-6" data-section-body={tab}>
-            {(tab === "general" || tab === "context") && operations}
-            {revision && tab === "general" && (
+            {revision && tab === "overview" && (
+              // Analytics: the figures first, health among them, then each list in a block of its own.
+              <>
+                <AgentStats
+                  stats={stats}
+                  openAlerts={myOpen}
+                  suites={mySuites.length}
+                  health={health}
+                />
+                <AgentHealth
+                  name={name}
+                  headless
+                  onHealth={setHealth}
+                  suites={mySuites}
+                  canRun={canEval}
+                  onSuitesChanged={onSuitesChanged}
+                />
+              </>
+            )}
+            {revision && (tab === "general" || tab === "look") && (
               <AgentGeneral
                 revision={revision}
                 canWrite={editable || (canWrite && builtin)}
@@ -692,22 +691,31 @@ export function AgentDetail({
                     (r) => r.created_by === "file" || r.created_by === "startup",
                   )
                 }
-                onTab={setTab}
                 onRetired={() => onRetired?.()}
-              />
+              >
+                {/* Appearance is part of who it is (owner, 2026-12-10); its old address opens here. */}
+                <AgentLookEditor name={name} canWrite={canWrite} />
+                <Section title={defaultCopy.agentSettings.picked}>
+                  <div className={boxedRows}>{pickedHow}</div>
+                </Section>
+              </AgentGeneral>
             )}
-            {revision && tab === "look" && <AgentLookEditor name={name} canWrite={canWrite} />}
-            {revision && tab === "slack" && <AgentSlackApp name={name} canLink={canLinkSlack} />}
-            {revision && tab === "prompt" && (
-              <AgentHealth
+            {revision && tab === "starters" && <AgentStarters name={name} canWrite={canWrite} />}
+            {revision && (tab === "integrations" || tab === "slack" || tab === "review") && (
+              <AgentIntegrations
                 name={name}
-                suites={mySuites}
-                canRun={canEval}
-                onSuitesChanged={onSuitesChanged}
+                canLink={canLinkSlack}
+                open={tab === "slack" ? "slack" : tab === "review" ? "github" : null}
+                githubSet={!!spec.review}
+                github={
+                  <ReviewSettings
+                    spec={spec}
+                    saved={saved}
+                    editable={editable}
+                    onChange={setSpec}
+                  />
+                }
               />
-            )}
-            {revision && tab === "prompt" && (
-              <AgentStats stats={stats} openAlerts={myOpen} suites={mySuites.length} />
             )}
 
             {builtin && revision && (
@@ -756,25 +764,7 @@ export function AgentDetail({
                     />
                   </Label>
                 )}
-                <Label
-                  text="Description"
-                  hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
-                >
-                  <textarea
-                    className={`${field} min-h-14`}
-                    value={spec.description ?? ""}
-                    disabled={!editable}
-                    maxLength={400}
-                    onChange={(e) => set({ description: e.target.value })}
-                  />
-                </Label>
-                <Switch
-                  label="Only when tagged"
-                  hint="On, it answers only a message that names it, and is never asked about one that names no agent."
-                  checked={spec.tagged_only === true}
-                  disabled={!editable}
-                  onChange={(on) => set({ tagged_only: on || undefined })}
-                />
+                {!revision && <div className={boxedRows}>{pickedHow}</div>}
                 <div className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between">
                     <label
@@ -824,7 +814,6 @@ export function AgentDetail({
                 spec={spec}
                 editable={editable}
                 policies={policies}
-                others={agents.filter((a) => a.spec.name !== spec.name)}
                 onChange={(patch) => set(patch)}
                 onManage={onManagePolicies}
               />
@@ -832,197 +821,238 @@ export function AgentDetail({
 
             {tab === "access" && (
               <div className="flex flex-col gap-8">
-                <p className="text-aui-xs text-aui-muted">
-                  Agent calls and approval settings below are saved with{" "}
-                  {revision ? `Save as Revision ${revision.rev + 1}` : "Create Agent"}. Who sees it
-                  and Who may call it have their own save controls and take effect immediately.
-                </p>
                 {revision && (
-                  <WhoSeesIt
-                    name={name}
-                    home={home}
-                    personalProject={personalProject}
-                    tree={tree}
-                    builtin={builtin}
-                    canChange={canWrite && !builtin}
-                    canGovern={canGovern}
-                    onChanged={() => onHomed?.()}
-                  />
+                  <SettingsGroup title={defaultCopy.agentSettings.sections.access}>
+                    <WhoSeesIt
+                      name={name}
+                      home={home}
+                      personalProject={personalProject}
+                      tree={tree}
+                      builtin={builtin}
+                      canChange={canWrite && !builtin}
+                      canGovern={canGovern}
+                      onChanged={() => onHomed?.()}
+                    />
+                  </SettingsGroup>
                 )}
-                <Section
-                  title="Agents it may call"
-                  hint="The agents this one may hand work to. Only agents whose own policy takes its calls are offered. Depth, fan-out and budget limits still apply to every call."
-                >
-                  <PickMany
-                    label="Agents it may call"
-                    add="Add Agent"
-                    disabled={!editable}
-                    empty={
-                      callable.length === 0
-                        ? "No other agents exist yet."
-                        : "It calls no one. It does every task itself."
+                <SettingsGroup title="Connections">
+                  <SettingRow
+                    label="Use the requester's connections"
+                    hint={
+                      <>
+                        Only the tools the person asking has connected and approved. Their
+                        credentials are never shared.{" "}
+                        <a href="/connections" className={textLink}>
+                          Review Plugins
+                        </a>
+                      </>
                     }
-                    value={spawn}
-                    options={callable.map((a) => ({
-                      value: a.spec.name,
-                      label: a.spec.name,
-                      hint:
-                        reachOf.get(a.spec.name)?.approval === "required"
-                          ? `Each call waits for approval. ${a.spec.description ?? ""}`.trim()
-                          : a.spec.description || undefined,
-                      mark: <AgentMark name={a.spec.name} size={14} />,
-                    }))}
-                    onChange={(next) => set({ access: { ...spec.access, spawn: next } })}
-                  />
-                  {refusing.length > 0 && (
-                    <p className="text-aui-xs text-aui-muted">
-                      Not open to {name}: {refusing.map((a) => a.spec.name).join(", ")}. Their own
-                      call policy decides.
-                    </p>
-                  )}
-                </Section>
-
-                {revision && (
-                  <Section
-                    title="Who may call it"
-                    hint="This agent decides who may hand it work and when a call waits for a person. It applies from the moment it is saved, not with the next revision."
-                  >
-                    <CallPolicyEditor agent={name} agents={agents} canWrite={canWrite} />
-                  </Section>
-                )}
-
-                <Section
-                  title="Personal connections"
-                  hint="Use only the tools that the person starting the work has connected and approved. This does not share their credentials or give this agent access to another person's connections."
-                >
-                  <Switch
-                    label="Use the requester's approved connection tools"
-                    hint="Saved with this agent's next revision. Workspace policy and the person's current tool approval still apply to every call."
-                    checked={(spec.tools ?? []).some(
-                      (tool) => tool === "person_tools" || tool === "mcp:person_tools:write",
-                    )}
-                    disabled={!editable}
-                    onChange={(on) =>
-                      setSpec((current) => ({
-                        ...current,
-                        tools: [
-                          ...(current.tools ?? []).filter(
-                            (tool) => tool !== "person_tools" && tool !== "mcp:person_tools:write",
-                          ),
-                          ...(on ? ["person_tools"] : []),
-                        ],
-                        ...(!on
-                          ? {
-                              approvals: current.approvals?.filter(
+                    control={
+                      <input
+                        type="checkbox"
+                        className="humagen-switch"
+                        aria-label="Use the requester's connections"
+                        checked={(spec.tools ?? []).some(
+                          (tool) => tool === "person_tools" || tool === "mcp:person_tools:write",
+                        )}
+                        disabled={!editable}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setSpec((current) => ({
+                            ...current,
+                            tools: [
+                              ...(current.tools ?? []).filter(
                                 (tool) =>
                                   tool !== "person_tools" && tool !== "mcp:person_tools:write",
                               ),
-                            }
-                          : {}),
-                      }))
+                              ...(on ? ["person_tools"] : []),
+                            ],
+                            ...(!on
+                              ? {
+                                  approvals: current.approvals?.filter(
+                                    (tool) =>
+                                      tool !== "person_tools" && tool !== "mcp:person_tools:write",
+                                  ),
+                                }
+                              : {}),
+                          }));
+                        }}
+                      />
                     }
                   />
-                  <a href="/connections" className={textLink}>
-                    Review Plugins
-                  </a>
-                </Section>
-
-                <Section
-                  title="People in the loop"
-                  hint="A question or an approval reaches the inboxes of the people who may answer it. Runs started before you save keep the rules they started with."
-                >
-                  <div className={`${card} flex flex-col gap-3`}>
-                    <Switch
-                      label="May ask a person"
-                      hint="The agent can ask someone to choose or reply, and waits for the answer."
-                      checked={(spec.tools ?? []).includes(ASK_PERSON)}
-                      disabled={!editable}
-                      onChange={(on) => setSpec((s) => withAsking(s, on))}
-                    />
-                    {approvable(spec)
-                      .filter(
-                        (t) =>
-                          !t.startsWith("tag_") &&
-                          t !== "person_tools" &&
-                          t !== "mcp:person_tools:write",
-                      )
-                      .map((tool) => (
-                        <Switch
-                          key={tool}
-                          label={`Approve ${tool} first`}
-                          hint="Each use waits until a person approves it. Nobody answering in time denies it."
-                          checked={(spec.approvals ?? []).includes(tool)}
-                          disabled={!editable}
-                          onChange={(on) => setSpec((s) => withApproval(s, tool, on))}
-                        />
-                      ))}
-                    <Label
-                      text="Who may approve"
-                      hint="People and roles, one per line, such as role:operator. Empty means anyone but the person who asked."
-                    >
-                      <NamesField
-                        key={`approvers-${revision?.rev ?? 0}`}
-                        names={spec.approvers}
-                        disabled={!editable}
-                        onChange={(text) => setSpec((s) => withNames(s, "approvers", text))}
-                      />
-                    </Label>
-                    <Switch
-                      label="The person who asked may approve"
-                      hint="Off, an approval is always someone else's."
-                      checked={spec.self_approval === true}
-                      disabled={!editable}
-                      onChange={(on) => set({ self_approval: on || undefined })}
-                    />
-                    <Label
-                      text="Who may answer its questions"
-                      hint="People and roles, one per line. Empty means anyone in the workspace."
-                    >
-                      <NamesField
-                        key={`answerers-${revision?.rev ?? 0}`}
-                        names={spec.answerers}
-                        disabled={!editable}
-                        onChange={(text) => setSpec((s) => withNames(s, "answerers", text))}
-                      />
-                    </Label>
-                  </div>
-                </Section>
+                </SettingsGroup>
               </div>
             )}
 
-            {tab === "queue" && revision && (
-              <ApprovalQueue
-                agent={name}
-                viewer={viewer}
-                onOpenTask={onOpenTask}
-                onCount={setWaiting}
-              />
+            {tab === "calls" && (
+              <div className="flex flex-col gap-8">
+                <SettingsGroup
+                  title="Agents it hands work to"
+                  hint="Only agents that take its calls are offered."
+                  count={spawn.length}
+                >
+                  <SettingRow
+                    wide
+                    label="Agents"
+                    control={
+                      <TokenField
+                        label="Agents it hands work to"
+                        value={spawn}
+                        options={callable.map((a) => ({
+                          value: a.spec.name,
+                          label: agentShown(a.spec.name),
+                          hint:
+                            reachOf.get(a.spec.name)?.approval === "required"
+                              ? "Each call waits for approval"
+                              : a.spec.description || undefined,
+                          mark: <AgentMark name={a.spec.name} size={16} />,
+                        }))}
+                        placeholder="Add an agent"
+                        empty="It hands work to no one"
+                        disabled={!editable}
+                        onChange={(next) => set({ access: { ...spec.access, spawn: next } })}
+                      />
+                    }
+                  />
+                  {refusing.length > 0 && (
+                    <SettingRow
+                      muted
+                      label="Not open to it"
+                      hint={`${refusing.map((a) => agentShown(a.spec.name)).join(", ")}. Their own call policy decides.`}
+                    />
+                  )}
+                </SettingsGroup>
+                {revision && <CallPolicyEditor agent={name} agents={agents} canWrite={canWrite} />}
+              </div>
             )}
 
-            {tab === "context" && revision && (
-              <AgentDefaultSkills
-                agent={revision.spec.name}
-                home={home ?? ""}
-                agentRevision={revision.rev}
-                canWrite={canWrite}
-              />
+            {tab === "queue" && (
+              <div className="flex flex-col gap-8">
+                <SettingsGroup title="Asking people">
+                  <SettingRow
+                    label="It can ask a person"
+                    hint="It asks someone to choose or reply, and waits for the answer."
+                    control={
+                      <input
+                        type="checkbox"
+                        className="humagen-switch"
+                        aria-label="It can ask a person"
+                        checked={(spec.tools ?? []).includes(ASK_PERSON)}
+                        disabled={!editable}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setSpec((s) => withAsking(s, on));
+                        }}
+                      />
+                    }
+                  />
+                  <SettingRow
+                    wide
+                    label="Who answers its questions"
+                    control={
+                      <ApproversField
+                        label="Who answers its questions"
+                        value={spec.answerers}
+                        disabled={!editable}
+                        emptyRoles="Anyone in the workspace"
+                        onChange={(next) =>
+                          setSpec((s) => ({ ...s, answerers: next.length > 0 ? next : undefined }))
+                        }
+                      />
+                    }
+                  />
+                </SettingsGroup>
+                <SettingsGroup
+                  title="Approvals"
+                  hint="A use that needs approval waits for one. Nobody answering in time denies it."
+                  actions={
+                    // The calls waiting are answered on the Approvals page, narrowed to this agent.
+                    revision ? (
+                      <a
+                        className={textAction}
+                        href={href({ page: "approvals", agent: name })}
+                        onClick={(e) => follow(e)}
+                      >
+                        See Waiting Calls
+                        {waiting > 0 && <Count n={waiting} />}
+                      </a>
+                    ) : undefined
+                  }
+                >
+                  <SettingRow
+                    wide
+                    label="Tools that need approval"
+                    control={
+                      <TokenField
+                        label="Tools that need approval"
+                        value={(spec.approvals ?? []).filter((t) => approvalTools.includes(t))}
+                        options={approvalTools.map((t) => ({ value: t, label: t }))}
+                        placeholder="Add a tool"
+                        empty="No tool waits for approval"
+                        disabled={!editable}
+                        onChange={(next) =>
+                          setSpec((s) => ({
+                            ...s,
+                            approvals: [
+                              ...(s.approvals ?? []).filter((t) => !approvalTools.includes(t)),
+                              ...next,
+                            ],
+                          }))
+                        }
+                      />
+                    }
+                  />
+                  <SettingRow
+                    wide
+                    label="Who approves"
+                    control={
+                      <ApproversField
+                        label="Who approves"
+                        value={spec.approvers}
+                        disabled={!editable}
+                        emptyRoles="Anyone but the person who asked"
+                        onChange={(next) =>
+                          setSpec((s) => ({ ...s, approvers: next.length > 0 ? next : undefined }))
+                        }
+                      />
+                    }
+                  />
+                  <SettingRow
+                    label="The person who asked can approve"
+                    control={
+                      <input
+                        type="checkbox"
+                        className="humagen-switch"
+                        aria-label="The person who asked can approve"
+                        checked={spec.self_approval === true}
+                        disabled={!editable}
+                        onChange={(e) => set({ self_approval: e.target.checked || undefined })}
+                      />
+                    }
+                  />
+                </SettingsGroup>
+              </div>
             )}
-            {tab === "context" && (
-              <LoadableSkills
+
+            {tab === "skills" && (
+              <AgentSkills
                 spec={spec}
                 saved={saved}
                 home={builtin ? "" : (home ?? "")}
                 editable={editable}
+                canWrite={canWrite}
+                agentRevision={revision?.rev}
+                always={revision ? always : null}
                 onChange={setSpec}
               />
             )}
-            {tab === "review" && (
+            {!revision && tab === "review" && (
               <ReviewSettings spec={spec} saved={saved} editable={editable} onChange={setSpec} />
             )}
             {tab === "context" && (
               <Section
-                title="Context"
-                hint="The sources this agent reads from. A source is shared: attaching it here does not copy it."
+                title="Sources it reads"
+                hint="A source is shared: attaching it here does not copy it."
               >
                 <PickMany
                   label="Sources it reads"
@@ -1106,167 +1136,7 @@ export function AgentDetail({
             )}
 
             {tab === "memory" && revision && (
-              <section className="flex flex-col gap-3">
-                <p className="max-w-xl text-aui-sm text-aui-muted">
-                  What {name} carries from one conversation to the next. Every note is sent with
-                  each turn, so keep them few and lasting.
-                </p>
-                {canWrite && (
-                  <form
-                    className="flex gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setProblem(null);
-                      api
-                        .addMemory(name, note)
-                        .then(() => {
-                          setNote("");
-                          loadNotes();
-                        })
-                        .catch((err) =>
-                          setProblem(
-                            err instanceof ApiError ? err.message : "The note could not be saved.",
-                          ),
-                        );
-                    }}
-                  >
-                    <input
-                      aria-label="Something to remember"
-                      className={field}
-                      value={note}
-                      maxLength={300}
-                      required
-                      placeholder="A lasting fact, such as: Releases go out on Tuesdays."
-                      onChange={(e) => setNote(e.target.value)}
-                    />
-                    <button type="submit" className={primary}>
-                      Remember
-                    </button>
-                  </form>
-                )}
-                {proposed.length > 0 && (
-                  <div className={`${card} flex flex-col gap-2`}>
-                    <h3 className="text-aui-sm font-medium text-aui-fg">
-                      Proposed by the memory agent ({proposed.length})
-                    </h3>
-                    <p className="text-aui-xs text-aui-muted">
-                      Not in use yet. Tick what {name} should remember, then keep it. Discard the
-                      rest.
-                    </p>
-                    <ul>
-                      {proposed.map((n) => (
-                        <li key={n.id} className="border-aui-border border-t py-2 first:border-t-0">
-                          <label className="flex items-start gap-2.5 text-aui-sm text-aui-fg">
-                            <input
-                              type="checkbox"
-                              className="mt-1"
-                              disabled={!canWrite}
-                              checked={picked.has(n.id)}
-                              onChange={(e) =>
-                                setPicked((p) => {
-                                  const next = new Set(p);
-                                  if (e.target.checked) next.add(n.id);
-                                  else next.delete(n.id);
-                                  return next;
-                                })
-                              }
-                            />
-                            <span className="min-w-0">
-                              <span className="block">{n.text}</span>
-                              <span className="block text-aui-xs text-aui-muted">
-                                Proposed {ago(n.at)}
-                              </span>
-                            </span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                    {canWrite && (
-                      <div className="flex flex-wrap justify-end gap-2">
-                        <button
-                          type="button"
-                          className={button}
-                          onClick={() =>
-                            Promise.all(
-                              proposed
-                                .filter((n) => picked.size === 0 || picked.has(n.id))
-                                .map((n) => api.removeMemory(name, n.id)),
-                            )
-                              .then(() => {
-                                setPicked(new Set());
-                                loadNotes();
-                              })
-                              .catch(() => {})
-                          }
-                        >
-                          {picked.size > 0 ? `Discard ${picked.size} Selected` : "Discard All"}
-                        </button>
-                        <button
-                          type="button"
-                          className={primary}
-                          disabled={picked.size === 0}
-                          onClick={() =>
-                            api
-                              .approveMemory(name, [...picked])
-                              .then(() => {
-                                setPicked(new Set());
-                                loadNotes();
-                              })
-                              .catch((err) =>
-                                setProblem(
-                                  err instanceof ApiError
-                                    ? err.message
-                                    : "Those could not be kept.",
-                                ),
-                              )
-                          }
-                        >
-                          Keep {picked.size > 0 ? `${picked.size} Selected` : "Selected"}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {kept.length === 0 ? (
-                  <p className={`${card} text-aui-sm text-aui-muted`}>
-                    {name} remembers nothing yet. Write a note here, or choose a memory agent under
-                    Settings to have notes proposed after each turn.
-                  </p>
-                ) : (
-                  <ul className="humagen-glass overflow-hidden rounded-aui-lg">
-                    {kept.map((n) => (
-                      <li
-                        key={n.id}
-                        className="flex items-start justify-between gap-3 border-aui-border border-b px-4 py-2.5 last:border-b-0"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-aui-sm text-aui-fg">{n.text}</span>
-                          <span className="block text-aui-xs text-aui-muted">
-                            {n.source === "person"
-                              ? `Written by ${n.by_name || n.by}`
-                              : "Proposed by the memory agent and approved"}
-                            , {ago(n.at)}
-                          </span>
-                        </span>
-                        {canWrite && (
-                          <button
-                            type="button"
-                            className={button}
-                            onClick={() =>
-                              api
-                                .removeMemory(name, n.id)
-                                .then(loadNotes)
-                                .catch(() => {})
-                            }
-                          >
-                            Forget
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+              <AgentMemory name={name} notes={notes} canWrite={canWrite} onChanged={loadNotes} />
             )}
 
             {tab === "evals" && revision && (
@@ -1277,135 +1147,73 @@ export function AgentDetail({
                 canWrite={canEval}
                 onChanged={onSuitesChanged}
                 onOpenRun={onOpenRun}
-                header={(action) => <AgentHealth name={name} actions={action} />}
                 // Draft a Fix: for a person who may change agents, on one the builder may change.
                 onDraftFix={canWrite && !builderProtected ? onBuilderSession : undefined}
               />
             )}
 
             {tab === "alerts" && revision && (
-              <section className="flex flex-col gap-3">
-                <p className="max-w-xl text-aui-sm text-aui-muted">
-                  Rules that watch this agent. When one holds, an alert lands in the inbox and stays
-                  until someone acknowledges it.
-                </p>
-                {canAlert && (
-                  <div className={`${card} flex flex-col gap-2`}>
-                    <h3 className="text-aui-sm font-medium text-aui-fg">Alert me when</h3>
-                    <div className="flex flex-wrap gap-2">
-                      {presets.map((p) => {
-                        const rule = p.rule(name);
-                        const have = myRules.some((r) => r.name === rule.name);
-                        return (
-                          <button
-                            key={rule.name}
-                            type="button"
-                            className={button}
-                            disabled={have}
-                            onClick={() => addRule(rule)}
-                          >
-                            {have ? `On: ${p.label}` : p.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="text-aui-xs text-aui-muted">
-                      For other conditions, people to notify and cooldowns,{" "}
-                      {onOpenAlerts ? (
-                        <button
-                          type="button"
-                          className="underline hover:text-aui-fg"
-                          onClick={onOpenAlerts}
-                        >
-                          add a rule under Alerts
-                        </button>
-                      ) : (
-                        "add a rule under Alerts"
-                      )}
-                      .
-                    </p>
-                  </div>
-                )}
-                {myRules.length === 0 ? (
-                  <p className={`${card} text-aui-sm text-aui-muted`}>
-                    No rules watch this agent. Rules for any agent still apply.
-                  </p>
-                ) : (
-                  <ul className="humagen-glass overflow-hidden rounded-aui-lg">
-                    {myRules.map((r) => (
-                      <li
-                        key={r.name}
-                        className="flex items-center justify-between gap-3 border-aui-border border-b px-4 py-2.5 last:border-b-0"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-aui-sm text-aui-fg">{r.name}</span>
-                          <span className="block text-aui-xs text-aui-muted">
-                            {r.kind.replace("_", " ")}
-                            {r.threshold ? `, threshold ${r.threshold}` : ""}, {r.severity}
-                          </span>
-                        </span>
-                        {canAlert && (
-                          <button
-                            type="button"
-                            className={button}
-                            onClick={() =>
-                              api
-                                .deleteAlertRule(r.name)
-                                .then(onRulesChanged)
-                                .catch(() => {})
-                            }
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+              <AgentAlertRules
+                name={name}
+                rules={myRules}
+                canWrite={canAlert}
+                onChanged={onRulesChanged}
+                onOpenAlerts={onOpenAlerts}
+              />
             )}
 
             {tab === "revisions" && revision && (
-              <ol className="flex flex-col gap-2">
+              <SettingsGroup title="History" count={history.length}>
                 {history.map((h, i) => {
                   const older = history[i + 1];
+                  const changed = older ? changedParts(older.spec, h.spec) : [];
                   return (
-                    <li key={h.rev} className={`${card} flex flex-col gap-2`}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <span className="text-aui-sm font-medium text-aui-fg">
-                            Revision {h.rev}
-                          </span>
+                    <HistoryRow
+                      key={h.rev}
+                      current={h.rev === revision.rev}
+                      title={`Revision ${h.rev}`}
+                      tags={
+                        <>
                           {h.rev === revision.rev && <Chip>Current</Chip>}
-                          <span className="text-aui-xs text-aui-muted">
-                            {ago(h.created_at)} by {h.created_by_name || h.created_by}
-                          </span>
-                          <span className="text-aui-xs text-aui-muted">
-                            {h.spec.provider} / {h.spec.model}
-                          </span>
-                        </div>
-                        {editable && h.rev !== revision.rev && (
-                          <button type="button" className={button} onClick={() => restore(h)}>
-                            Restore as Revision {revision.rev + 1}
-                          </button>
-                        )}
-                      </div>
-                      {older ? (
-                        <details>
-                          <summary className="cursor-pointer text-aui-xs text-aui-muted">
-                            What changed from revision {older.rev}
-                          </summary>
-                          <div className="pt-2">
-                            <Diff before={older.spec.system_prompt} after={h.spec.system_prompt} />
-                          </div>
-                        </details>
-                      ) : (
-                        <p className="text-aui-xs text-aui-muted">The first revision.</p>
-                      )}
-                    </li>
+                          {older ? (
+                            changed.map((part) => <Tag key={part}>{part}</Tag>)
+                          ) : (
+                            <span className="text-aui-xs text-aui-muted">First revision</span>
+                          )}
+                        </>
+                      }
+                      meta={
+                        // Who and when, each a field of its own (DES-002).
+                        <span className="flex gap-3">
+                          <span>{h.created_by_name || h.created_by}</span>
+                          <span>{ago(h.created_at)}</span>
+                        </span>
+                      }
+                      menu={
+                        editable && h.rev !== revision.rev ? (
+                          <MoreMenu
+                            label={`More for revision ${h.rev}`}
+                            items={[
+                              {
+                                label: `Restore as Revision ${revision.rev + 1}`,
+                                onSelect: () => restore(h),
+                              },
+                            ]}
+                          />
+                        ) : undefined
+                      }
+                    >
+                      {older && older.spec.system_prompt !== h.spec.system_prompt ? (
+                        <Diff before={older.spec.system_prompt} after={h.spec.system_prompt} />
+                      ) : older ? (
+                        <p className="text-aui-xs text-aui-muted">
+                          The instructions did not change. {h.spec.provider} / {h.spec.model}
+                        </p>
+                      ) : undefined}
+                    </HistoryRow>
                   );
                 })}
-              </ol>
+              </SettingsGroup>
             )}
           </div>
         </div>
@@ -1475,22 +1283,53 @@ function WhoSeesIt({
       });
   };
   return (
-    <Section title={accessWords.title}>
-      <Problem message={problem} />
-      <div className="max-w-sm">
-        <Label text={accessWords.label}>
-          <Menu
-            label={accessWords.label}
-            value={value}
-            // Taking an agent out of a company project needs projects:govern.
-            disabled={
-              !canChange || (!canGovern && tree.find((p) => p.name === current)?.kind === "company")
-            }
-            options={options}
-            onChange={change}
-          />
-        </Label>
-      </div>
-    </Section>
+    <>
+      <SettingRow
+        label={accessWords.label}
+        hint={accessWords.hint}
+        control={
+          <span className="block w-60 max-w-full">
+            <Menu
+              label={accessWords.label}
+              value={value}
+              // Taking an agent out of a company project needs projects:govern.
+              disabled={
+                !canChange ||
+                (!canGovern && tree.find((p) => p.name === current)?.kind === "company")
+              }
+              options={options}
+              onChange={change}
+            />
+          </span>
+        }
+      />
+      {problem && (
+        <div className="px-4 pb-3">
+          <Problem message={problem} />
+        </div>
+      )}
+    </>
   );
+}
+
+/**
+ * What changed between two revisions, as the sections that hold it, so a
+ * history says what each revision did before anyone opens it.
+ */
+function changedParts(before: AgentSpec, after: AgentSpec): string[] {
+  const same = (keys: (keyof AgentSpec)[]) =>
+    keys.every((k) => JSON.stringify(before[k] ?? null) === JSON.stringify(after[k] ?? null));
+  const s = defaultCopy.agentSettings.sections;
+  const parts: [string, (keyof AgentSpec)[]][] = [
+    [s.prompt, ["system_prompt"]],
+    [s.model, ["provider", "model", "fallbacks", "fallback_on", "effort"]],
+    [defaultCopy.agentSettings.picked, ["description", "tagged_only"]],
+    [s.skills, ["skills"]],
+    [s.context, ["sources"]],
+    [s.access, ["access", "tools"]],
+    [s.queue, ["approvals", "approvers", "self_approval", "answerers"]],
+    [s.review, ["review"]],
+  ];
+  const out = parts.filter(([, keys]) => !same(keys)).map(([name]) => name);
+  return out.length > 0 ? out : ["No setting changed"];
 }

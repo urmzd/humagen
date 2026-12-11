@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AgentDetail } from "./AgentDetail.tsx";
 import type { AgentSpec, Revision } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 
 const review = defaultCopy.agentReview;
-const loadable = defaultCopy.agentLoadableSkills;
 
 // Fields the two controls never touch, which a save must send back as they were.
 const others = {
@@ -204,19 +203,6 @@ test("changing a review choice and changing it back leaves nothing unsaved", () 
   assert.equal(screen.queryByText("Unsaved changes"), null);
 });
 
-test("changing a loadable skill and changing it back leaves nothing unsaved", async () => {
-  open({ tab: "context", lead: { skills: { loadable: ["go-style"] } } });
-  const section = screen.getByRole("region", { name: loadable.title });
-  await within(section).findByText(/Go conventions/);
-  fireEvent.click(within(section).getByRole("button", { name: "Remove go-style" }));
-  assert.equal(saveButton().disabled, false);
-  fireEvent.click(
-    within(section).getByRole("button", { name: `${loadable.add}: ${loadable.title}` }),
-  );
-  fireEvent.click(await screen.findByRole("button", { name: /^go-style/ }));
-  assert.equal(saveButton().disabled, true);
-});
-
 test("changing block_on keeps an approve the spec writes out", async () => {
   const { saved } = open({ tab: "review", extra: { review: { approve: "never" } } });
   fireEvent.change(select(review.blockOn), { target: { value: "warning" } });
@@ -230,116 +216,4 @@ test("without the right to change the agent, its review settings are shown and c
   assert.equal(select(review.approve).value, "when_clean");
   assert.ok(select(review.approve).disabled);
   assert.ok(select(review.blockOn).disabled);
-});
-
-test("loadable skills start empty and offer the workspace's and the home project's library skills", async () => {
-  const { scopes } = open({ tab: "context" });
-  const section = screen.getByRole("region", { name: loadable.title });
-  assert.ok(within(section).getByText(loadable.empty));
-  assert.ok(within(section).getByText(loadable.hint));
-  fireEvent.click(
-    await within(section).findByRole("button", { name: `${loadable.add}: ${loadable.title}` }),
-  );
-  await screen.findByRole("button", { name: /^deploy-check/ });
-  assert.ok(screen.getByRole("button", { name: /^go-style/ }));
-  assert.ok(screen.getByRole("button", { name: /^secure-review/ }));
-  assert.ok(scopes.includes("workspace:"));
-  assert.ok(scopes.includes("project:platform"));
-});
-
-test("a picked loadable skill saves to skills.loadable and keeps every other field", async () => {
-  const { saved } = open({ tab: "context", extra: { review: { approve: "when_clean" } } });
-  const section = screen.getByRole("region", { name: loadable.title });
-  fireEvent.click(
-    await within(section).findByRole("button", { name: `${loadable.add}: ${loadable.title}` }),
-  );
-  fireEvent.click(await screen.findByRole("button", { name: /^secure-review/ }));
-  assert.ok(within(section).getByRole("list", { name: loadable.title }));
-  save();
-  await waitFor(() => assert.equal(saved.length, 1));
-  assert.deepEqual(saved[0]?.spec, {
-    ...revisionOf().spec,
-    review: { approve: "when_clean" },
-    skills: { loadable: ["secure-review"] },
-  });
-});
-
-test("removing the last loadable skill leaves skills out, and a name outside these libraries is kept", async () => {
-  const { saved } = open({
-    tab: "context",
-    extra: { skills: { loadable: ["go-style", "release-notes"] } },
-  });
-  const section = screen.getByRole("region", { name: loadable.title });
-  await within(section).findByText(loadable.elsewhere);
-  fireEvent.click(within(section).getByRole("button", { name: "Remove go-style" }));
-  save();
-  await waitFor(() => assert.equal(saved.length, 1));
-  assert.deepEqual(saved[0]?.spec.skills, { loadable: ["release-notes"] });
-  fireEvent.click(within(section).getByRole("button", { name: "Remove release-notes" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save as Revision 5" }));
-  await waitFor(() => assert.equal(saved.length, 2));
-  assert.deepEqual(saved[1]?.spec, revisionOf().spec);
-});
-
-test("without access to projects, saved loadable skills are shown and kept", async () => {
-  open({
-    tab: "context",
-    permissions: ["agents:read", "agents:write"],
-    extra: { skills: { loadable: ["go-style"] } },
-  });
-  const section = screen.getByRole("region", { name: loadable.title });
-  await within(section).findByText(loadable.unreadable);
-  assert.ok(within(section).getByText("go-style"));
-  assert.equal(within(section).queryByText("No longer exists."), null);
-});
-
-test("with any skill saved, the picker offers only removing it", async () => {
-  const { saved } = open({ tab: "context", extra: { skills: { loadable: ["*"] } } });
-  const section = screen.getByRole("region", { name: loadable.title });
-  await within(section).findByText(loadable.any);
-  await new Promise((r) => setTimeout(r, 50));
-  assert.equal(
-    within(section).queryByRole("button", { name: `${loadable.add}: ${loadable.title}` }),
-    null,
-  );
-  fireEvent.click(within(section).getByRole("button", { name: `Remove ${loadable.any}` }));
-  save();
-  await waitFor(() => assert.equal(saved.length, 1));
-  assert.deepEqual(saved[0]?.spec, revisionOf().spec);
-});
-
-test("choosing any published skill replaces the named skills", async () => {
-  const { saved } = open({ tab: "context", extra: { skills: { loadable: ["go-style"] } } });
-  const section = screen.getByRole("region", { name: loadable.title });
-  fireEvent.click(
-    await within(section).findByRole("button", { name: `${loadable.add}: ${loadable.title}` }),
-  );
-  fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${loadable.any}`) }));
-  save();
-  await waitFor(() => assert.equal(saved.length, 1));
-  assert.deepEqual(saved[0]?.spec.skills, { loadable: ["*"] });
-});
-
-test("only skills with a published revision are offered", async () => {
-  const { published_at: _, ...draft } = skill("draft-only", "Never published", {
-    kind: "workspace",
-  });
-  const { published_at: __, ...newer } = {
-    ...skill("go-style", "Go conventions", { kind: "workspace" }),
-    version: 2,
-  };
-  open({
-    tab: "context",
-    workspace: [draft, newer],
-    revisions: {
-      "skill-draft-only": [draft],
-      "skill-go-style": [newer, skill("go-style", "Go conventions", { kind: "workspace" })],
-    },
-  });
-  const section = screen.getByRole("region", { name: loadable.title });
-  fireEvent.click(
-    await within(section).findByRole("button", { name: `${loadable.add}: ${loadable.title}` }),
-  );
-  await screen.findByRole("button", { name: /^go-style/ });
-  assert.equal(screen.queryByRole("button", { name: /^draft-only/ }), null);
 });

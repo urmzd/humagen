@@ -54,7 +54,7 @@ test("workspace search requests indexed content and opens exact message, file an
   assert.equal(message.getAttribute("href"), "/messages/th-a?message=m-2");
   assert.equal(
     screen.getByRole("option", { name: /^evidence.docx/ }).getAttribute("href"),
-    "/files?tab=deliverables&artifact=art-a",
+    "/files?by=agents&artifact=art-a",
   );
   fireEvent.click(screen.getByRole("option", { name: /^Retained reference/ }));
   assert.deepEqual(opened, [{ page: "context", source: "reference", tab: "documents" }]);

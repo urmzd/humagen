@@ -15,18 +15,8 @@ import { RunItem } from "./RunItem.tsx";
 import { SessionGauge } from "./SessionGauge.tsx";
 import { Storage, StorageUsed, StoredList } from "./Storage.tsx";
 import { memoryStorage, sampleUse } from "./storage.fixtures.ts";
-import {
-  AgentMark,
-  counted,
-  LimitField,
-  type Period,
-  PolicyBadge,
-  Segmented,
-  Stroke,
-  type StrokeState,
-  setAgentHues,
-  UsageMeter,
-} from "./ui.tsx";
+import { counted, LimitField, type Period, PolicyBadge, UsageMeter } from "./UsageMeter.tsx";
+import { AgentMark, Segmented, Stroke, type StrokeState, setAgentHues } from "./ui.tsx";
 
 /**
  * Every state of the console's own primitives, drawn from props alone. Open

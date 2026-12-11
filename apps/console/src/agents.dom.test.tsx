@@ -125,11 +125,11 @@ function open(
   );
 }
 
-// An agent's settings are sections in a grouped list (DES-081); Access is Sharing and Calls.
+// An agent's settings are sections in a grouped list (DES-081); who can use it is Sharing.
 const tab = (name: string) =>
   fireEvent.click(
     screen.getByRole("link", {
-      name: new RegExp(`^${name === "Access" ? "Sharing and Calls" : name}`),
+      name: new RegExp(`^${name === "Access" ? "Sharing" : name}`),
     }),
   );
 
@@ -144,12 +144,14 @@ test("a built-in agent: the spec cannot be changed or saved, nor its access; its
   assert.equal(
     (
       screen.getByRole("checkbox", {
-        name: /^Use the requester's approved connection tools/,
+        name: "Use the requester's connections",
       }) as HTMLInputElement
     ).disabled,
     true,
   );
-  const access = screen.getByRole("button", { name: "Access: Workspace" }) as HTMLButtonElement;
+  const access = screen.getByRole("button", {
+    name: "Who can use it: Workspace",
+  }) as HTMLButtonElement;
   assert.ok(access.disabled, "the platform's own agents are the workspace's");
 
   tab("Model");
@@ -160,20 +162,20 @@ test("a built-in agent: the spec cannot be changed or saved, nor its access; its
 
   tab("Revisions");
   await screen.findByText("Revision 1");
-  assert.ok(!screen.queryByRole("button", { name: /Restore as Revision/ }));
+  assert.ok(!screen.queryByRole("button", { name: /^More for revision/ }));
+  assert.ok(!screen.queryByRole("menuitem", { name: /Restore as Revision/ }));
 
   tab("Memory");
-  await screen.findByText("Releases go out on Tuesdays.");
-  fireEvent.change(screen.getByLabelText("Something to remember"), {
-    target: { value: "Ship on Fridays." },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Remember" }));
+  await screen.findByDisplayValue("Releases go out on Tuesdays.");
+  const add = screen.getByRole("textbox", { name: "Add a note" });
+  fireEvent.change(add, { target: { value: "Ship on Fridays." } });
+  fireEvent.keyDown(add, { key: "Enter" });
   await waitFor(() =>
     assert.ok(
       net!.seen.some((r) => r.method === "POST" && r.path === "/api/agents/humagen-writer/memory"),
     ),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Forget" }));
+  fireEvent.click(screen.getByRole("button", { name: "Forget: Releases go out on Tuesdays." }));
   await waitFor(() =>
     assert.ok(
       net!.seen.some(
@@ -188,7 +190,7 @@ test("personal connection access stays off until the agent revision is explicitl
   open(false, () => {}, { ...writer, spec: { ...writer.spec, tools: ["file_read"] } });
   tab("Access");
   const grant = screen.getByRole("checkbox", {
-    name: /^Use the requester's approved connection tools/,
+    name: "Use the requester's connections",
   }) as HTMLInputElement;
   assert.equal(grant.checked, false);
   fireEvent.click(grant);
@@ -217,7 +219,7 @@ test("readers cannot grant personal connection access", () => {
   assert.equal(
     (
       screen.getByRole("checkbox", {
-        name: /^Use the requester's approved connection tools/,
+        name: "Use the requester's connections",
       }) as HTMLInputElement
     ).disabled,
     true,
@@ -239,15 +241,16 @@ test("the same agent, not built in: editing makes a save, and an older revision 
       .disabled,
   );
   tab("Revisions");
-  assert.ok(await screen.findByRole("button", { name: "Restore as Revision 3" }));
+  fireEvent.click(await screen.findByRole("button", { name: "More for revision 1" }));
+  assert.ok(await screen.findByRole("menuitem", { name: "Restore as Revision 3" }));
 });
 
 test("Access shows Workspace, Private or Members of its project, from the agent's home", () => {
   for (const [home, shown] of [
-    [undefined, "Access: Workspace"],
-    ["~", "Access: Workspace"],
-    ["personal-ada", "Access: Private"],
-    ["Field", "Access: Members of Field"],
+    [undefined, "Who can use it: Workspace"],
+    ["~", "Who can use it: Workspace"],
+    ["personal-ada", "Who can use it: Private"],
+    ["Field", "Who can use it: Members of Field"],
   ] as const) {
     open(false, () => {}, writer, true, home);
     tab("Access");
@@ -261,7 +264,7 @@ test("choosing Private sends the Personal project, Workspace sends ~, and no mov
   let homed = 0;
   open(false, () => homed++, writer, true, "Field");
   tab("Access");
-  fireEvent.click(screen.getByRole("button", { name: "Access: Members of Field" }));
+  fireEvent.click(screen.getByRole("button", { name: "Who can use it: Members of Field" }));
   // The settings' Section picker is a select of its own; only the access menu's options count.
   const offered = (await screen.findAllByRole("option"))
     .filter((o) => !o.closest("select"))
@@ -279,7 +282,7 @@ test("choosing Private sends the Personal project, Workspace sends ~, and no mov
   await waitFor(() => assert.deepEqual(homes(), [{ project: "personal-ada" }]));
   await waitFor(() => assert.equal(homed, 1));
   // The pick shows until the agent list is read again.
-  fireEvent.click(screen.getByRole("button", { name: "Access: Private" }));
+  fireEvent.click(screen.getByRole("button", { name: "Who can use it: Private" }));
   fireEvent.click(await screen.findByRole("option", { name: /^Workspace/ }));
   await waitFor(() => assert.deepEqual(homes(), [{ project: "personal-ada" }, { project: "~" }]));
   await waitFor(() => assert.equal(homed, 2));
@@ -288,7 +291,9 @@ test("choosing Private sends the Personal project, Workspace sends ~, and no mov
 test("a reader sees who sees the agent and cannot change it", () => {
   open(false, () => {}, writer, false, "personal-ada");
   tab("Access");
-  const access = screen.getByRole("button", { name: "Access: Private" }) as HTMLButtonElement;
+  const access = screen.getByRole("button", {
+    name: "Who can use it: Private",
+  }) as HTMLButtonElement;
   assert.ok(access.disabled);
 });
 
@@ -390,18 +395,24 @@ test("an agent's row counts its working and waiting sessions, each opening them,
       onNew={() => {}}
     />,
   );
-  const row = (await screen.findByRole("link", { name: /Humagen Writer/ })).closest("tr");
+  const row = (await screen.findByRole("link", { name: /Humagen Writer/ })).closest("article");
   await waitFor(() => assert.ok(net?.seen.some((r) => r.path.includes("agent-roster"))));
   assert.doesNotMatch(row?.textContent ?? "", /Needs review/);
   const links = [...(row?.querySelectorAll("a") ?? [])].map((a) => [
     a.textContent,
     a.getAttribute("href"),
   ]);
+  // The card opens the agent's home; each count, under its label, opens those sessions.
   assert.deepEqual(links, [
-    ["Humagen Writer", "/agents/humagen-writer/prompt"],
-    ["1 working", "/sessions?status=working&agent=humagen-writer"],
-    ["2 waiting", "/sessions?status=waiting&agent=humagen-writer"],
+    ["Humagen Writer", "/agents/humagen-writer"],
+    ["1", "/sessions?status=working&agent=humagen-writer"],
+    ["2", "/sessions?status=waiting&agent=humagen-writer"],
   ]);
+  const figure = (label: string) =>
+    [...(row?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === label)
+      ?.nextElementSibling?.textContent;
+  assert.equal(figure("Working"), "1");
+  assert.equal(figure("Waiting"), "2");
 });
 
 test("agent detail offers Context review for native skill audience review even with current revision", async () => {
@@ -492,7 +503,7 @@ test("a row opens its agent once from its link, and a modified click leaves it t
   const link = screen.getByRole("link", { name: "A" });
   link.focus();
   assert.equal(document.activeElement === link, true);
-  assert.equal(link.getAttribute("href"), "/agents/a/prompt");
+  assert.equal(link.getAttribute("href"), "/agents/a");
   fireEvent.click(link);
   assert.deepEqual(opened, ["a"]);
   fireEvent.click(link, { metaKey: true });

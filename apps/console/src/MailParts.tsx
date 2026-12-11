@@ -5,16 +5,8 @@ import type { PartRenderer } from "@humagen/web";
 import { useState } from "react";
 import { limitWord, type PlatformMessage, reached, type Source, scopeName } from "./mail.ts";
 import { bytes, contentUrl, inlineType, kindWord } from "./storage.ts";
-import {
-  ago,
-  button,
-  counted,
-  field,
-  LimitField,
-  type Period,
-  primary,
-  UsageMeter,
-} from "./ui.tsx";
+import { counted, LimitField, type Period, UsageMeter } from "./UsageMeter.tsx";
+import { ago, button, field, primary } from "./ui.tsx";
 
 /**
  * The parts the platform draws itself. Everything else in a message (text,

@@ -103,16 +103,16 @@ test("typing finds pages by their names: Usage and New Agent, as the gap registe
     }),
   );
   // A found place counts: the empty line is not said over it.
-  fireEvent.change(box, { target: { value: "assign" } });
+  fireEvent.change(box, { target: { value: "approv" } });
   assert.ok(
     within(screen.getByRole("group", { name: words.goTo })).getByRole("option", {
-      name: nav.assignments,
+      name: nav.approvals,
     }),
   );
   await waitFor(() => assert.equal(screen.queryByText(words.empty), null));
   // The arrow keys move from the field through the places too.
   fireEvent.keyDown(box, { key: "ArrowDown" });
-  assert.equal(document.activeElement?.textContent, nav.assignments);
+  assert.equal(document.activeElement?.textContent, nav.approvals);
 });
 
 test("Enter in search opens the first result, which is shown chosen while the person types", async () => {
@@ -224,26 +224,55 @@ test("Go To is built from the navigation a person has, once each, by the names t
   const places = goToPlaces(can, ["admin"]);
   const labels = places.map((p) => p.label);
   assert.equal(new Set(labels).size, labels.length, "each place once");
-  for (const label of [nav.sessions, nav.alerts, nav.assignments, nav.usage, nav.profile])
+  // Assignments is in Settings > General, so Go To lists the places around it.
+  for (const label of [
+    nav.sessions,
+    nav.alerts,
+    nav.approvals,
+    nav.skills,
+    nav.files,
+    nav.usage,
+    nav.profile,
+  ])
     assert.ok(labels.includes(label), label);
   // Each label is the browser tab's name for that page.
   for (const place of places) {
-    if (place.route.page === "library" || place.route.page === "knowledge") continue;
+    if (place.route.page === "knowledge") continue;
     assert.equal(documentTitle(place.route), `${place.label} - Humagen`, place.id);
   }
-  // A member who cannot change the workspace sees only their own settings.
+  // A member who cannot change the workspace sees only the groups holding a page they may read.
   const member = settingsGroups(allowed(["runs:read"]), ["member"]);
   assert.deepEqual(
     member.map((g) => g.title),
-    [nav.yourSettings, nav.workspaceSettings],
+    [nav.you, nav.records],
   );
   assert.deepEqual(
     member[1]?.items.map((i) => i.label),
     [nav.usage],
   );
+  // Someone who may see none of the workspace's sees You alone, with no empty heading.
   assert.deepEqual(
     settingsGroups(() => false).map((g) => g.title),
-    [nav.yourSettings],
+    [nav.you],
+  );
+  // You holds what is the person's own; the workspace's sections are split by what they set.
+  const everyone = settingsGroups(allowed(everything), ["admin"]);
+  assert.deepEqual(
+    everyone.map((g) => [g.title, g.items.map((i) => i.label)]),
+    [
+      [nav.you, [nav.profile, nav.notifications, nav.appearance, nav.plugins]],
+      [nav.workspace, [defaultCopy.workspaceSetup.title, nav.general, nav.people, nav.apps]],
+      [
+        nav.modelsAndTools,
+        [
+          defaultCopy.modelProviders.title,
+          defaultCopy.voiceSettings.title,
+          defaultCopy.images.title,
+        ],
+      ],
+      [nav.rulesAndLimits, [nav.limits, nav.policies, nav.controls]],
+      [nav.records, [nav.usage, nav.health, nav.audit, defaultCopy.deletions.title]],
+    ],
   );
 });
 
@@ -291,7 +320,7 @@ const admin: Me = {
   permissions: everything,
 };
 
-test("settings shows yours and the workspace's together, so each reaches the other", () => {
+test("Settings is one list in labelled groups, You and the workspace's, so each reaches the other", () => {
   net = stubFetch({});
   const went: string[] = [];
   render(
@@ -303,45 +332,81 @@ test("settings shows yours and the workspace's together, so each reaches the oth
     />,
   );
   const list = screen.getByRole("navigation", { name: "Settings sections" });
-  assert.ok(within(list).getByText(nav.yourSettings));
-  assert.ok(within(list).getByText(nav.workspaceSettings));
-  assert.equal(
-    within(list).getByRole("button", { name: nav.profile }).getAttribute("aria-current"),
-    "page",
+  assert.deepEqual(
+    within(list)
+      .getAllByRole("heading", { level: 2 })
+      .map((h) => h.textContent),
+    [nav.you, nav.workspace, nav.modelsAndTools, nav.rulesAndLimits, nav.records],
   );
-  fireEvent.click(within(list).getByRole("button", { name: nav.limits }));
+  const profile = within(list).getByRole("link", { name: nav.profile });
+  assert.equal(profile.getAttribute("aria-current"), "page");
+  assert.equal(profile.getAttribute("href"), "/settings/profile");
+  // Each section is a link to its own address.
+  assert.equal(
+    within(list).getByRole("link", { name: nav.general }).getAttribute("href"),
+    "/settings/workspace",
+  );
+  fireEvent.click(within(list).getByRole("link", { name: nav.limits }));
   fireEvent.click(within(list).getByRole("link", { name: nav.audit }));
   assert.deepEqual(went, ["limits", "audit"]);
 });
 
-test("on a phone settings opens as the grouped list, and a page opened from it leads back", () => {
+test("a person who may see none of the workspace's sees You alone, with no Workspace heading", () => {
   net = stubFetch({});
-  const { container, rerender } = render(
-    <SettingsNav me={admin} section="profile" index onSection={() => {}} onNavigate={() => {}} />,
+  render(
+    <SettingsNav
+      me={{ ...admin, principal: { ...admin.principal, roles: ["member"] }, permissions: [] }}
+      section="profile"
+      onSection={() => {}}
+      onNavigate={() => {}}
+    />,
   );
-  // The list is the page on a phone; beside a section it hides there.
-  const frame = () => container.firstElementChild as HTMLElement;
-  assert.ok(!frame().className.includes("max-md:hidden"));
-  rerender(<SettingsNav me={admin} section="profile" onSection={() => {}} onNavigate={() => {}} />);
-  assert.ok(frame().className.includes("max-md:hidden"));
-  cleanup();
+  const list = screen.getByRole("navigation", { name: "Settings sections" });
+  assert.deepEqual(
+    within(list)
+      .getAllByRole("heading", { level: 2 })
+      .map((h) => h.textContent),
+    [nav.you],
+  );
+  assert.equal(within(list).queryByText(nav.workspace), null);
+  const picker = screen.getByRole("combobox", { name: nav.section });
+  assert.deepEqual(
+    [...picker.querySelectorAll("optgroup")].map((g) => g.getAttribute("label")),
+    [nav.you],
+  );
+});
+
+test("on a phone Settings' list is one labelled picker, grouped as the list is, above every section", () => {
+  net = stubFetch({});
   const went: unknown[] = [];
   render(
     <SettingsFrame
       me={admin}
       active={nav.usage}
-      onSection={() => {}}
+      onSection={(s) => went.push(s)}
       onNavigate={(route) => went.push(route)}
     >
       <p>Usage</p>
     </SettingsFrame>,
   );
-  const back = within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", {
-    name: nav.settings,
-  });
-  assert.equal(back.getAttribute("href"), "/settings");
-  fireEvent.click(back);
-  assert.deepEqual(went, [{ page: "settings", section: "profile", index: true }]);
+  // The list hides on a phone and the picker shows there, as an agent's settings do.
+  const list = screen.getByRole("navigation", { name: "Settings sections" });
+  assert.ok(list.className.includes("max-md:hidden"));
+  const picker = screen.getByRole("combobox", { name: nav.section }) as HTMLSelectElement;
+  const box = screen.getByText(nav.section, { selector: "label" }).parentElement;
+  assert.ok(box?.className.split(" ").includes("md:hidden"));
+  assert.ok(box?.contains(picker));
+  assert.deepEqual(
+    [...picker.querySelectorAll("optgroup")].map((g) => g.getAttribute("label")),
+    [nav.you, nav.workspace, nav.modelsAndTools, nav.rulesAndLimits, nav.records],
+  );
+  // A linked page on screen is the picker's value.
+  assert.equal(picker.selectedOptions[0]?.textContent, nav.usage);
+  fireEvent.change(picker, { target: { value: "limits" } });
+  fireEvent.change(picker, { target: { value: "audit" } });
+  assert.deepEqual(went, ["limits", { page: "audit" }]);
+  // No way back to a list: the picker is on every section.
+  assert.equal(screen.queryByRole("navigation", { name: "Breadcrumb" }), null);
 });
 
 test("every place has its own glyph, and no two look alike", () => {
@@ -405,8 +470,51 @@ test("New, Search and the places stay above the scroll area, and Search shows th
     within(places)
       .getAllByRole("link")
       .map((a) => a.textContent),
-    [nav.newConversation, nav.sessions, nav.alerts, nav.projects, nav.automations, nav.files],
+    [
+      nav.newConversation,
+      nav.sessions,
+      nav.alerts,
+      nav.approvals,
+      nav.projects,
+      nav.skills,
+      nav.files,
+      nav.automations,
+    ],
   );
+});
+
+test("the account menu holds one Settings, which opens Settings", async () => {
+  net = stubFetch({
+    "GET /api/marks": () => ({ archived: [], read: {}, tips: [] }),
+    "GET /api/threads": () => ({ threads: [], next: null }),
+  });
+  const went: unknown[] = [];
+  render(
+    <Sidebar
+      open
+      onToggle={() => {}}
+      route={{ page: "new" }}
+      go={(route) => went.push(route)}
+      me={me}
+      prefs={{ ...unreadPrefs, display_name: "Ada", pinned: [] }}
+      can={(p) => me.permissions.includes(p)}
+      threads={[]}
+      pinned={[]}
+      onPin={async () => {}}
+      inboxCount={0}
+      live
+      onSearch={() => {}}
+      onSignOut={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^Ada\b/ }));
+  const menu = await screen.findByRole("dialog");
+  const items = within(menu)
+    .getAllByRole("button")
+    .map((b) => b.textContent);
+  assert.equal(items.filter((t) => /settings/i.test(t ?? "")).length, 1, "one Settings");
+  fireEvent.click(within(menu).getByRole("button", { name: nav.settings }));
+  assert.deepEqual(went, [{ page: "settings", section: "profile" }]);
 });
 
 test("a phone's bar offers Search and New Session without the drawer", () => {
