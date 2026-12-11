@@ -158,10 +158,10 @@ test("every agent is listed whatever its sessions are doing, and eval regression
       onNew={() => {}}
     />,
   );
-  // Each row's link names the agent as people see it.
+  // Each card's link names the agent as people see it.
   await screen.findByRole("link", { name: /Failed Agent/ });
   assert.ok(await screen.findByRole("link", { name: /Ready Agent/ }));
-  const row = screen.getByRole("link", { name: /Eval Agent/ }).closest("tr");
+  const row = screen.getByRole("link", { name: /Eval Agent/ }).closest("article");
   await waitFor(() => assert.match(row?.textContent ?? "", /review/i));
   assert.equal(screen.queryByRole("combobox", { name: "Operational state" }), null);
 });

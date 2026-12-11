@@ -103,16 +103,16 @@ test("typing finds pages by their names: Usage and New Agent, as the gap registe
     }),
   );
   // A found place counts: the empty line is not said over it.
-  fireEvent.change(box, { target: { value: "assign" } });
+  fireEvent.change(box, { target: { value: "approv" } });
   assert.ok(
     within(screen.getByRole("group", { name: words.goTo })).getByRole("option", {
-      name: nav.assignments,
+      name: nav.approvals,
     }),
   );
   await waitFor(() => assert.equal(screen.queryByText(words.empty), null));
   // The arrow keys move from the field through the places too.
   fireEvent.keyDown(box, { key: "ArrowDown" });
-  assert.equal(document.activeElement?.textContent, nav.assignments);
+  assert.equal(document.activeElement?.textContent, nav.approvals);
 });
 
 test("Enter in search opens the first result, which is shown chosen while the person types", async () => {
@@ -224,11 +224,20 @@ test("Go To is built from the navigation a person has, once each, by the names t
   const places = goToPlaces(can, ["admin"]);
   const labels = places.map((p) => p.label);
   assert.equal(new Set(labels).size, labels.length, "each place once");
-  for (const label of [nav.sessions, nav.alerts, nav.assignments, nav.usage, nav.profile])
+  // Assignments is a section of Workspace settings, so Go To lists the places around it.
+  for (const label of [
+    nav.sessions,
+    nav.alerts,
+    nav.approvals,
+    nav.skills,
+    nav.files,
+    nav.usage,
+    nav.profile,
+  ])
     assert.ok(labels.includes(label), label);
   // Each label is the browser tab's name for that page.
   for (const place of places) {
-    if (place.route.page === "library" || place.route.page === "knowledge") continue;
+    if (place.route.page === "knowledge") continue;
     assert.equal(documentTitle(place.route), `${place.label} - Humagen`, place.id);
   }
   // A member who cannot change the workspace sees only their own settings.

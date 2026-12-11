@@ -81,26 +81,29 @@ function sidebar(over: Partial<Parameters<typeof Sidebar>[0]> = {}) {
   );
 }
 
-test("the sidebar exposes seven canonical destinations, Projects and Automations among them, Settings and Connections in the account menu, with distinct icons and current-section state", () => {
+test("the sidebar exposes ten canonical destinations, Approvals, Skills, Materials and the Store among them, Settings and Connections in the account menu, with distinct icons and current-section state", () => {
   const out = sidebar();
   assert.match(out, /aria-label="Sections"/);
   const nav = out.slice(out.indexOf('aria-label="Sections"'), out.indexOf("</nav>"));
-  for (const route of [
+  const routes = [
     "/",
     "/sessions",
     "/alerts",
+    "/approvals",
     "/projects",
     "/agents",
-    "/automations",
+    "/library/skills",
     "/files",
-  ])
-    assert.ok(nav.includes(`href="${route}"`), route);
+    "/automations",
+    "/agent-store",
+  ];
+  for (const route of routes) assert.ok(nav.includes(`href="${route}"`), route);
   assert.ok(!nav.includes('href="/settings/profile"'), "Settings opens from the account row");
-  assert.equal([...nav.matchAll(/<a /g)].length, 7);
+  assert.equal([...nav.matchAll(/<a /g)].length, routes.length);
   assert.match(out, /href="\/" aria-current="page"/);
   const glyphs = [...nav.matchAll(/<a [^>]*>(<svg[\s\S]*?<\/svg>)/g)].map((match) => match[1]);
-  assert.equal(glyphs.length, 7);
-  assert.equal(new Set(glyphs).size, 7);
+  assert.equal(glyphs.length, routes.length);
+  assert.equal(new Set(glyphs).size, routes.length);
   assert.match(
     sidebar({ route: { page: "agent", name: "lead", tab: "model" } }),
     /href="\/agents" aria-current="page"/,

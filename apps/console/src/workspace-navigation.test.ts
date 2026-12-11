@@ -25,7 +25,7 @@ test("Settings pages have one navigation frame without a legacy Operations tab s
   assert.equal(settingsPageLabel({ page: "operations", section: "context" }), undefined);
 });
 
-test("Agents holds skills and knowledge in its tabs (memory is each agent's own), and deliverables are in Files", () => {
+test("Skills is a place of its own beside Agents, its address keeps its selection, and deliverables are in Materials", () => {
   const route: Route = {
     page: "library",
     section: "skills",
@@ -37,20 +37,28 @@ test("Agents holds skills and knowledge in its tabs (memory is each agent's own)
   };
   const url = new URL(href(route), "http://localhost");
   assert.deepEqual(parse(url.pathname, url.search), route);
-  assert.equal(workspaceHub(route), "agents");
+  // The sidebar lists Skills, Materials and the Store beside Agents, so no tab strip joins them.
+  assert.equal(workspaceHub(route), null);
   const tabs = hubTabs("agents", route, () => true);
   assert.deepEqual(
     tabs.map((tab) => tab.label),
-    ["Agents", "Assignments", "Skills", "Knowledge", "Store"],
+    [nav.agents],
   );
   assert.deepEqual(
-    tabs.filter((tab) => tab.active).map((tab) => tab.label),
-    ["Skills"],
+    tabs.filter((tab) => tab.active),
+    [],
   );
+  const skills = sidebarPlaces(() => true).find((place) => place.id === "skills");
+  assert.equal(skills?.label, nav.skills);
+  assert.equal(href(skills!.route), "/library/skills");
+  // A deliverable opens Materials made by agents, with that file chosen.
   const deliverable: Route = { page: "files", tab: "deliverables", artifact: "file-one" };
   assert.equal(workspaceHub(deliverable), null);
   const link = new URL(href(deliverable), "http://localhost");
-  assert.deepEqual(parse(link.pathname, link.search), deliverable);
+  const opened = parse(link.pathname, link.search);
+  assert.equal(href(opened), href(deliverable));
+  assert.equal(opened.page === "files" && opened.by, "agents");
+  assert.equal(opened.page === "files" && opened.artifact, "file-one");
 });
 
 test("consolidated tabs retain native permissions and alert rule discovery", () => {
@@ -60,13 +68,17 @@ test("consolidated tabs retain native permissions and alert rule discovery", () 
     ),
     ["Memory"],
   );
-  // Memory is on each agent's page, not a tab of the Agents hub; Assignments, which
-  // reads runs, is.
+  // Memory is on each agent's page, not a tab of the Agents hub, and Assignments is in
+  // Workspace settings: the hub's one tab is Agents, for whoever may read agents.
   assert.deepEqual(
-    hubTabs("agents", { page: "new" }, (permission) => permission === "runs:read").map(
+    hubTabs("agents", { page: "new" }, (permission) => permission === "runs:read"),
+    [],
+  );
+  assert.deepEqual(
+    hubTabs("agents", { page: "new" }, (permission) => permission === "agents:read").map(
       (tab) => tab.label,
     ),
-    [nav.assignments],
+    [nav.agents],
   );
   assert.deepEqual(
     hubTabs(
@@ -122,19 +134,24 @@ test("Knowledge is a kind in Materials, and a corpus and its sources sit under n
   });
 });
 
-test("Assignments is a tab of the Agents hub, current on its own page alone", () => {
+test("Assignments keeps its address and is no tab of the Agents hub", () => {
   for (const route of [
     { page: "assignments" },
     { page: "assignments", agent: "helper" },
   ] as Route[]) {
-    assert.equal(workspaceHub(route), "agents");
+    const link = new URL(href(route), "http://localhost");
+    assert.equal(href(parse(link.pathname, link.search)), href(route));
+    // The Agents page's Assignments button opens Workspace settings, where each job's agent is set.
+    assert.equal(workspaceHub(route), null);
     const tabs = hubTabs("agents", route, () => true);
     assert.deepEqual(
-      tabs.filter((tab) => tab.active).map((tab) => tab.label),
-      [nav.assignments],
+      tabs.map((tab) => tab.label),
+      [nav.agents],
     );
-    const tab = tabs.find((t) => t.label === nav.assignments);
-    assert.equal(href(tab!.route), "/assignments");
+    assert.deepEqual(
+      tabs.filter((tab) => tab.active),
+      [],
+    );
   }
   // The network is still under Agents, where an agent's page opens it.
   const network = hubTabs("agents", { page: "agent-network", agent: "helper" }, () => true);

@@ -77,9 +77,9 @@ const untested = (name: string): AgentEvaluationHealth => ({
   flagged: 0,
 });
 
-/** The row that opens an agent, by its handle. */
+/** The card that opens an agent's home, by its handle. */
 const rowOf = (name: string) =>
-  document.querySelector(`a[href="/agents/${name}/prompt"]`)?.closest("tr") ?? null;
+  document.querySelector(`a[href="/agents/${name}"]`)?.closest("article") ?? null;
 
 test("Agents tags each agent's job, and the workspace's own carries none", async () => {
   keepCrew({ jobs });
@@ -100,8 +100,11 @@ test("Agents tags each agent's job, and the workspace's own carries none", async
     />,
   );
   await waitFor(() => assert.ok(rowOf("field-notes")));
+  // A card's tags are outlined (Tag); its health is a Pill, which is not.
   const tags = (name: string) =>
-    [...(rowOf(name)?.querySelectorAll("a span.rounded-full") ?? [])].map((t) => t.textContent);
+    [...(rowOf(name)?.querySelectorAll("span.rounded-full.border") ?? [])].map(
+      (t) => t.textContent,
+    );
   assert.deepEqual(tags("humagen"), [table.jobs.coordinator]);
   assert.deepEqual(tags("approver"), [table.jobs.approval]);
   assert.deepEqual(tags("housekeeper"), [table.jobs.housekeeper]);
@@ -112,7 +115,7 @@ test("Agents tags each agent's job, and the workspace's own carries none", async
   assert.ok(screen.getByRole("link", { name: /^Humagen Writer/ }));
 });
 
-test("Agents shows a Health Pill on every row, the flagged count, the last day in one cell and the manager", async () => {
+test("Agents shows a Health Pill on every card, the flagged count and the last day as figures", async () => {
   keepCrew({ jobs });
   const writer = "humagen-writer";
   const day: Group = {
@@ -176,25 +179,29 @@ test("Agents shows a Health Pill on every row, the flagged count, the last day i
   );
   const health = defaultCopy.agentHealth.status;
   await waitFor(() => {
-    // Every row has its Pill once its health is read.
-    for (const a of agents) assert.equal(rowOf(a.spec.name)?.querySelector(".aui-skeleton"), null);
+    // Every card has its Pill once its health is read.
+    for (const a of agents) {
+      assert.ok(rowOf(a.spec.name), a.spec.name);
+      assert.equal(rowOf(a.spec.name)!.querySelector(".aui-skeleton"), null);
+    }
   });
   assert.match(rowOf(writer)?.textContent ?? "", new RegExp(`${health.needs_review} 50%`));
   assert.match(rowOf("approver")?.textContent ?? "", new RegExp(table.unknown));
   assert.match(rowOf("field-notes")?.textContent ?? "", new RegExp(health.untested));
   const flagged = within(rowOf(writer)!).getByRole("link", { name: table.flagged(2) });
   assert.equal(flagged.getAttribute("href"), `/agents/${writer}/evals`);
-  // The last day is one cell: its runs, the share that succeeded and spend.
-  assert.match(rowOf(writer)?.textContent ?? "", /3 runs67% succeeded\$0\.04/);
-  // With no run today, when it last ran; with none known, No runs. Never a dash.
+  // The last day is the card's figures: its runs, the share that succeeded and spend.
+  const words = defaultCopy.agentOperations;
+  const figure = (name: string, label: string) =>
+    [...(rowOf(name)?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === label)
+      ?.nextElementSibling?.textContent;
+  assert.equal(figure(writer, words.runs), "3");
+  assert.equal(figure(writer, words.success), "67%");
+  assert.equal(figure(writer, words.spend), "$0.04");
+  // With no run today, when it last ran; with none known, nothing more than its figures.
   assert.match(rowOf("field-notes")?.textContent ?? "", /Last ran 3 days ago/);
-  assert.match(rowOf("humagen")?.textContent ?? "", new RegExp(table.noRuns));
-  assert.doesNotMatch(document.querySelector("table")?.textContent ?? "", /–/);
-  // Who looks after it, else None.
-  await waitFor(() => assert.match(rowOf(writer)?.textContent ?? "", /Ada Lovelace/));
-  assert.match(rowOf("humagen")?.textContent ?? "", new RegExp(`${table.noManager}$`));
-  const headings = [...document.querySelectorAll("th")].map((th) => th.textContent);
-  assert.deepEqual(headings, [table.agent, table.health, table.day, table.manager]);
+  assert.equal(figure("humagen", words.runs), "0");
+  assert.doesNotMatch(rowOf("humagen")?.textContent ?? "", /Last ran/);
 });
 
 test("the schedule form offers no platform role and starts on the workspace default, else the entry agent", async () => {
