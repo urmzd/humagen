@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.279.0 -->
+## 0.279.0 (2026-12-11)
+
+### Features
+
+- share a skill with the workspace (RFC 0020, phase 1) (#822) ([90deeed](https://github.com/urmzd/humagen/commit/90deeeda6902b44436f22e93d9acc69af6f4c166))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.278.0...v0.279.0)
+
+
 <!-- sr:release 0.277.1 -->
 ## 0.277.1 (2026-12-11)
 
