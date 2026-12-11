@@ -68,7 +68,7 @@ class Detector:
     def classify(self, text):
         return Counter(match.category for match in self.inspect([text])[text])
 
-    def inspect(self, texts, *, max_texts=MAX_TEXTS, token_limit=MAX_TOKENS, cache=None):
+    def inspect(self, texts, *, max_texts=MAX_TEXTS, token_limit=MAX_TOKENS, cache=None, expired=None):
         if not isinstance(texts, list) or not 1 <= len(texts) <= max_texts:
             raise ValueError("batch limit")
         if any(not isinstance(text, str) or len(text.encode("utf-8")) > MAX_BYTES for text in texts):
@@ -92,6 +92,8 @@ class Detector:
         windows.sort(key=lambda view: len(view[1]), reverse=True)
         index = 0
         while index < len(windows):
+            if expired is not None and expired():
+                raise TimeoutError("detector time budget")
             width = len(windows[index][1])
             rows = min(INFERENCE_BATCH_ROWS, INFERENCE_BATCH_TOKENS // width)
             batch = windows[index:index + rows]

@@ -3,7 +3,6 @@ package platform
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -552,13 +551,24 @@ func clipRead(s string, n int) (string, bool) {
 // for each run, so nothing in the data can close the block early.
 const dataMarker = "github-data"
 
-// readNonce is a fresh id for one block of read data.
+// readNonce is a fresh id for one block of read data: 24 random lowercase
+// letters, about 112 bits. It has no digits, so no card, bank or ID number
+// pattern of the model data guard matches it. The guard never rewrites the
+// block's markers, so such a match would withhold the whole request.
 func readNonce() string {
-	b := make([]byte, 12)
-	if _, err := rand.Read(b); err != nil {
-		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	const letters = "abcdefghijklmnopqrstuvwxyz"
+	out := make([]byte, 0, 24)
+	buf := make([]byte, 32)
+	for len(out) < cap(out) {
+		_, _ = rand.Read(buf) // crypto/rand.Read never returns an error.
+		for _, c := range buf {
+			// Rejection sampling keeps every letter equally likely.
+			if c < 234 && len(out) < cap(out) {
+				out = append(out, letters[c%26])
+			}
+		}
 	}
-	return hex.EncodeToString(b)
+	return string(out)
 }
 
 // neutral keeps text from GitHub from passing for the block's own markup: a
