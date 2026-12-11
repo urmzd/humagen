@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.280.0 -->
+## 0.280.0 (2026-12-11)
+
+### Features
+
+- **client**: move the API client into the server and fix shared vocabulary (#828) ([cbbae87](https://github.com/urmzd/humagen/commit/cbbae8779483524c889407e6be7ab15b2e0351f4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.279.1...v0.280.0)
+
+
 <!-- sr:release 0.279.1 -->
 ## 0.279.1 (2026-12-11)
 
