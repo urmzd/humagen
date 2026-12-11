@@ -620,10 +620,12 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   Degraded, Lost on restart. `humagenctl start` on loopback takes
   `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GOOGLE_API_KEY` as references
   the workspace's model providers may name (`key_refs` on
-  `GET /api/model-providers`), declares the first one set when no file
+  `GET /api/model-providers`), declares each one set when no file
   declares a model, and seeds every first run with the one alert rule and
   no project; `humagenctl setup` says first whether Docker answers and which
-  key is set. Tested in `internal/platform` (`readiness_test.go`),
+  keys are set, and on a first run with `dev` sign-in adds a model
+  provider for each key set (`TestSetupAddsAProviderForEveryModelKeyOnAFirstRun`
+  in `start_test.go`). Tested in `internal/platform` (`readiness_test.go`),
   `internal/httpapi` (`readiness_test.go`, and the contract) and
   `internal/app` (`first_run_test.go`). The console says it on Home and
   lists what is left in Workspace settings > Set up (DES-154).

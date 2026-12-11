@@ -16,8 +16,14 @@ or a Kubernetes cluster). Both read `-f PATH` (repeatable; a directory reads its
 `HUMAGEN_HOME`, else the user config directory, and `humagenctl start` runs on defaults
 if there is none, with the platform's own agents and no example ones. `humagenctl setup`
 writes one by asking a few questions, after it says whether Docker answers and which
-model key the environment holds. `humagenctl setup -if-missing` asks nothing when
-the file exists and is valid, and fails when it exists but is not valid.
+model keys the environment holds. On a first run with `dev` sign-in, when there
+is no file yet, it adds a model provider for each of `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY` and `GOOGLE_API_KEY` that is set, named for its kind and reading
+its key from the variable when used, without asking. A later run keeps the
+file's providers as they are, and a first run with `tailscale` or `oidc`
+sign-in asks which providers to add. `humagenctl setup -if-missing` asks
+nothing when the file exists and is valid, and fails when it exists but is not
+valid.
 
 Every first run of `humagenctl start`, the questions asked or not (`-yes`, or no
 terminal), is seeded the same: one alert rule, `any-run-fails`, and no project.
@@ -25,7 +31,7 @@ terminal), is seeded the same: one alert rule, `any-run-fails`, and no project.
 seeded. On a loopback address, `humagenctl start` also reads `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY` and `GOOGLE_API_KEY` as references, never as values: the
 workspace's model providers may name each one set (`env:NAME`, listed in Model
-providers), and when no Platform document declares a model, the first one set
+providers), and when no Platform document declares a model, each one set
 is declared as a provider named for its kind (`anthropic`, `openai` or `google`),
 which the platform's own agents run on. `humagenctl serve` reads none of them.
 
