@@ -36,6 +36,20 @@ INFERENCE_BATCH_TOKENS = 2048
 INFERENCE_BATCH_ROWS = 32
 
 
+def cpu_threads(cpu_max="/sys/fs/cgroup/cpu.max", unlimited=2):
+    """One inference thread per whole CPU of the container's cgroup v2 limit.
+
+    The chart sets the limit from dataGuard.cpuRequest, so a larger request
+    gives the detector more threads. With no limit, or no cgroup v2 file, it
+    keeps two threads.
+    """
+    try:
+        quota, period = Path(cpu_max).read_text().split()
+        return max(1, int(quota) // int(period))
+    except (OSError, ValueError, ZeroDivisionError):
+        return unlimited
+
+
 class Match(NamedTuple):
     start: int
     end: int
@@ -58,7 +72,7 @@ class Detector:
         self.tokenizer = Tokenizer.from_file(str(root / "tokenizer.json"))
         self.tokenizer.no_truncation()
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 2
+        opts.intra_op_num_threads = cpu_threads()
         opts.inter_op_num_threads = 1
         opts.log_severity_level = 4
         self.model = ort.InferenceSession(
