@@ -1,4 +1,4 @@
-import type { Copy } from "@humagen/components";
+import { type Copy, failureLead } from "@humagen/components";
 import { ActionId, isRetryable, type Try, type Turn } from "@humagen/core";
 import {
   ActionContext,
@@ -36,6 +36,7 @@ export function StatusCallout({
   children,
   label,
   busy = false,
+  blockId,
 }: {
   tone: CalloutTone;
   /** What happened, in one plain line. */
@@ -49,6 +50,8 @@ export function StatusCallout({
   label?: string;
   /** Work is under way: the callout says so to a screen reader. */
   busy?: boolean;
+  /** Names its actions as a row of the turn, as `Actions` names one (`failure:<turn>`). */
+  blockId?: string;
 }) {
   const shown = (facts ?? []).filter(
     (f) => f !== null && f !== undefined && f !== false && f !== "",
@@ -80,7 +83,11 @@ export function StatusCallout({
       )}
       {children}
       {actions && (
-        <div data-callout-actions="" className="flex min-w-0 flex-wrap items-center gap-2 pt-1">
+        <div
+          data-callout-actions=""
+          data-aui-block-id={blockId}
+          className="flex min-w-0 flex-wrap items-center gap-2 pt-1"
+        >
           {actions}
         </div>
       )}
@@ -242,7 +249,7 @@ export function TurnCallout({ turn, copy }: { turn: Turn; copy: Copy }) {
   }
   const failure = turn.failure!;
   const retrying = !!host?.retrying;
-  const lead = retrying ? words.retryingNow : failure.message || copy.runFailure.because.unknown;
+  const lead = retrying ? words.retryingNow : failureLead(failure, copy);
   const builtIn =
     isRetryable(failure) && !failure.retryNotOffered ? (
       <button
@@ -275,6 +282,7 @@ export function TurnCallout({ turn, copy }: { turn: Turn; copy: Copy }) {
       lead={lead}
       facts={[tries.length > 0 ? words.tries(tries.length) : null, ...(host?.facts ?? [])]}
       actions={controls}
+      blockId={`failure:${turn.id}`}
     >
       <TriesDetails tries={tries.length > 0 ? tries : fallbackTries(turn)} copy={copy} />
     </StatusCallout>

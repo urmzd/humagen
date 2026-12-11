@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Run } from "../../../packages/client/src/generated/types.ts";
 import type { Revision, ThreadMessage, ThreadPage } from "./api.ts";
@@ -360,7 +361,7 @@ test("Review asks the agent about the newest copy, and Snooze waits in the menu"
   assert.equal((snoozed[0] as { state: string }).state, "snoozed");
 });
 
-test("a failed answer's own alert is its failure card's Mark Done, even with no Retry, and stays there once done", async () => {
+test("a failed answer's own alert is a fact in its callout, marked done from its menu, even with no Retry", async () => {
   const failed = {
     ...page,
     turns: [
@@ -404,39 +405,37 @@ test("a failed answer's own alert is its failure card's Mark Done, even with no 
     () => {},
     failed,
   );
-  const name = { name: "Alert: GitHub Reviewer Failed" };
-  const controls = await screen.findByRole("group", name);
-  // No line of its own: the failure card is the one place, and there is no Retry beside it.
+  // No line of its own: the alert is a fact in the failure's callout, and its menu marks it done.
+  const status = await screen.findByRole("link", { name: "Alert open" });
   assert.equal(document.querySelector("section[data-alert-line]"), null);
-  const row = controls.closest<HTMLElement>('[data-aui-block="failure"]');
-  assert.ok(row);
-  assert.equal(within(row).queryByRole("button", { name: "Retry" }), null);
-  assert.ok(controls.closest('[data-turn-id="r-1"]'));
-  // Fix with the agent waits in its menu.
-  fireEvent.click(within(controls).getByRole("button", { name: "More alert actions" }));
-  assert.ok(within(controls).getByRole("menuitem", { name: "Fix with GitHub Reviewer" }));
-  fireEvent.keyDown(within(controls).getByRole("menuitem", { name: "Fix with GitHub Reviewer" }), {
-    key: "Escape",
-  });
+  const callout = status.closest<HTMLElement>('[data-aui="status-callout"]');
+  assert.ok(callout?.closest('[data-turn-id="r-1"]'));
+  assert.equal(status.getAttribute("href"), "/alerts?alert=a-failed");
+  // Not retryable: no Retry, and no bare check mark beside the menu.
+  assert.equal(within(callout as HTMLElement).queryByRole("button", { name: "Retry" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Mark Done" }), null);
   assert.ok(screen.getByRole("button", { name: "Go to the open alert" }));
-  fireEvent.click(within(controls).getByRole("button", { name: "Mark Done" }));
+  const more = () =>
+    within(callout as HTMLElement).getByRole("button", { name: "More actions for this failure" });
+  fireEvent.click(more());
+  assert.deepEqual(
+    within(callout as HTMLElement)
+      .getAllByRole("menuitem")
+      .map((m) => m.textContent),
+    ["Report Issue", "Copy Details", "Open Run", "Mark Alert Done"],
+  );
+  fireEvent.click(
+    within(callout as HTMLElement).getByRole("menuitem", { name: "Mark Alert Done" }),
+  );
   await waitFor(() => assert.deepEqual(writes, [{ state: "resolved" }]));
-  // Done, the card keeps a muted Done with Reopen, and focus is on it.
-  await waitFor(() =>
-    assert.equal(screen.getByRole("group", name).getAttribute("data-alert-state"), "resolved"),
-  );
-  const done = screen.getByRole("group", name);
-  assert.equal(done, controls);
-  await waitFor(() => assert.equal(document.activeElement, done));
-  assert.ok(within(done).getByText("Done"));
-  assert.equal(within(done).queryByRole("button", { name: "Mark Done" }), null);
+  // Done, the callout says so where it said open, and its menu opens it again.
+  const done = await screen.findByRole("link", { name: "Alert done" });
+  assert.equal(done.getAttribute("data-alert-state"), "resolved");
   assert.equal(screen.queryByRole("button", { name: /open alert/ }), null);
-  fireEvent.click(within(done).getByRole("button", { name: "More alert actions" }));
-  fireEvent.click(within(done).getByRole("menuitem", { name: "Reopen" }));
+  fireEvent.click(more());
+  fireEvent.click(within(callout as HTMLElement).getByRole("menuitem", { name: "Reopen Alert" }));
   await waitFor(() => assert.deepEqual(writes, [{ state: "resolved" }, { state: "open" }]));
-  await waitFor(() =>
-    assert.equal(screen.getByRole("group", name).getAttribute("data-alert-state"), "open"),
-  );
+  await screen.findByRole("link", { name: "Alert open" });
 });
 
 test("an alert about a turn not loaded yet is listed as earlier, not placed among other turns", async () => {
@@ -489,4 +488,155 @@ test("on a phone the line's action waits in its menu, so the line stays one row"
   } finally {
     window.matchMedia = wide;
   }
+});
+
+test("Report Issue files the failure as a bug in the project's action items, with the details and a note", async () => {
+  const failed = {
+    ...page,
+    turns: [
+      page.turns[0],
+      {
+        kind: "run",
+        run: {
+          ...run("r-1", "github-reviewer", "2026-11-22T09:00:01Z"),
+          project: "Launch",
+          status: "failed",
+          answer: "",
+          error:
+            "durable: max attempts exhausted: provider anthropic (model claude-nope, status 404): not found",
+        },
+      },
+    ],
+  } as unknown as ThreadPage;
+  const reports: unknown[] = [];
+  room(
+    [],
+    {
+      "POST /api/runs/r-1/report": (body) => {
+        reports.push(body);
+        return {
+          id: "project-bug-1",
+          kind: "bug",
+          source_run: "r-1",
+          thread: SID,
+          title: "t",
+          text: "x",
+          can_start: false,
+        };
+      },
+    },
+    () => {},
+    failed,
+  );
+  const lead = "Anthropic has no model named claude-nope.";
+  await screen.findByText(lead);
+  fireEvent.click(screen.getByRole("button", { name: "More actions for this failure" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Report Issue" }));
+  const form = await screen.findByTestId("report-issue");
+  // The details are shown before they are sent, and they never leave the workspace.
+  assert.match(form.textContent ?? "", /Run: r-1/);
+  assert.equal(form.querySelector('a[href*="github.com"]'), null);
+  fireEvent.change(within(form).getByRole("textbox", { name: "Note" }), {
+    target: { value: "Every review fails like this." },
+  });
+  fireEvent.click(within(form).getByRole("button", { name: "Report Issue" }));
+  await waitFor(() => assert.equal(reports.length, 1));
+  const sent = reports[0] as { summary: string; note: string; details: string };
+  assert.equal(sent.summary, lead);
+  assert.equal(sent.note, "Every review fails like this.");
+  assert.match(sent.details, /Session: .*s_alerts/);
+  assert.match(sent.details, /Run: r-1/);
+  const open = await within(form).findByRole("link", { name: "Open Action Items" });
+  assert.match(open.getAttribute("href") ?? "", /#action-items$/);
+  assert.ok(form.textContent?.includes("Launch's action items"));
+});
+
+test("a failed answer asked again is one callout: it counts the earlier tries, and once it works it is one quiet line", async () => {
+  const failedRun = {
+    ...run("r-1", "github-reviewer", "2026-11-22T09:00:01Z"),
+    status: "failed",
+    answer: "",
+    error: "durable: max attempts exhausted: provider anthropic (model m, status 404): not found",
+  };
+  const retry = (status: string, answer = "") =>
+    ({
+      ...run("r-2", "github-reviewer", "2026-11-22T09:01:00Z"),
+      tag_id: "api-retry-3-ada-r-1",
+      status,
+      answer,
+      ...(status === "failed" ? { error: failedRun.error } : {}),
+    }) as unknown as Run;
+  for (const [status, answer, says] of [
+    ["failed", "", "Anthropic has no model named m."],
+    ["completed", "Looks fine.", defaultCopy.turnCallout.retried(1)],
+  ] as const) {
+    const shown = {
+      ...page,
+      turns: [
+        page.turns[0],
+        { kind: "run", run: failedRun },
+        { kind: "run", run: retry(status, answer) },
+      ],
+    } as unknown as ThreadPage;
+    room([], {}, () => {}, shown);
+    await screen.findByText(says, { exact: false });
+    // The failed run is drawn as the run that asks it again: one callout, never two.
+    assert.equal(document.querySelector('[data-turn-id="r-1"]'), null);
+    assert.ok(document.querySelector('[data-turn-id="r-2"]'));
+    assert.ok(document.querySelectorAll('[data-aui="status-callout"]').length <= 1);
+    if (status === "failed")
+      await waitFor(() =>
+        assert.ok(screen.getByText(defaultCopy.turnCallout.tries(2), { exact: false })),
+      );
+    else assert.ok(screen.getByText("Looks fine."));
+    cleanup();
+    net?.restore();
+    restoreEvents?.();
+  }
+});
+
+test("a retry's run names the run it asks again, and only the inbox's people may retry here", async () => {
+  const { retriedFrom, retryChains, retryRight } = await import("./FailureCard.tsx");
+  assert.equal(retriedFrom("api-retry-3-ada-r-1"), "r-1");
+  // A subject with dashes is read by its length, not by guessing.
+  assert.equal(retriedFrom("api-retry-8-ada-lynn-r-1"), "r-1");
+  assert.equal(retriedFrom("thread-s_x-m-1-helper"), "");
+  assert.equal(retriedFrom(undefined), "");
+  const failed = (id: string, tag = id) =>
+    ({
+      ...run(id, "helper", "2026-11-22T09:00:01Z"),
+      tag_id: tag,
+      status: "failed",
+    }) as unknown as Run;
+  const chain = retryChains([
+    failed("r-1"),
+    failed("r-2", "api-retry-3-ada-r-1"),
+    { ...failed("r-3", "api-retry-3-ada-r-2"), status: "completed" } as unknown as Run,
+    failed("r-9"),
+  ]);
+  assert.deepEqual([...chain.hidden].sort(), ["r-1", "r-2"]);
+  assert.deepEqual(
+    chain.earlier.get("r-3")?.map((r) => r.id),
+    ["r-1", "r-2"],
+  );
+  assert.equal(chain.earlier.has("r-9"), false);
+
+  const ana = { id: "ana", display: "Ana", user: "ana" };
+  const asked = { ...failed("r-1"), actor: ana } as unknown as Run;
+  assert.deepEqual(retryRight(asked, "ana", true), { allowed: true });
+  assert.deepEqual(retryRight(asked, "ben", true), {
+    allowed: false,
+    line: "Only Ana can retry this.",
+  });
+  const nobody = { ...failed("r-1"), actor: { id: "svc", bot: true } } as unknown as Run;
+  assert.deepEqual(retryRight(nobody, "ben", true), { allowed: true });
+  assert.deepEqual(retryRight(nobody, "ben", false), {
+    allowed: false,
+    line: defaultCopy.turnCallout.onlyRunners,
+  });
+  // Only a turn a person asked through the API, at the top of its tree, is asked again.
+  assert.deepEqual(retryRight({ ...asked, origin: "slack" } as Run, "ana", true), {
+    allowed: false,
+  });
+  assert.deepEqual(retryRight({ ...asked, parent: "r-0" } as Run, "ana", true), { allowed: false });
 });

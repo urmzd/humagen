@@ -4672,6 +4672,7 @@ export const defaultCopy = {
       copyDetails: "Copy Details",
       openRun: "Open Run",
       markDone: "Mark Alert Done",
+      reopen: "Reopen Alert",
     },
     /** Who may retry, said in place of Retry to anyone else. */
     onlyPerson: (name: string) => `Only ${name} can retry this.`,
@@ -6867,11 +6868,6 @@ export const defaultCopy = {
       replaced: "Replaced the current answer",
       stopped: (reason: string) => (reason ? `Stopped: ${reason}` : "Stopped"),
     },
-    /** A failed answer to the reader's own message: it is asked again for them from their inbox. */
-    retryFromInbox: "Retry it from your inbox, where it answers your message again.",
-    /** A failed turn that acted for nobody, such as a machine's from before threads: it is retried for nobody, by anyone who may start runs. */
-    retryNobodyFromInbox:
-      "This turn acted for nobody, so anyone who may start runs can retry it from the inbox.",
     answer: "Answer",
     answered: "Answered",
     /** An agent's answer, as a screen reader names it. */

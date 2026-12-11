@@ -1005,22 +1005,24 @@ test("a run waiting on a person, such as an expert's answer, is shown still", as
   }
 });
 
-test("a room offers Retry only to the person whose failed turn it was", async () => {
+test("a room offers Retry only to whom the inbox would, and says who may to anyone else", async () => {
   const restore = stubEventSource();
   try {
     const ana = { id: "ana", display: "Ana", user: "ana" };
     const failed = {
       ...page.turns[1]?.run,
+      origin: "api",
       status: "failed",
       answer: "",
       error: "provider: 529 overloaded",
       actor: ana,
     } as never;
-    const done = { ...page.turns[1]?.run, actor: ana } as never;
-    for (const [me, run, says] of [
-      ["ana", failed, defaultCopy.runFailure.because.unknown],
-      ["ben", failed, defaultCopy.retryOnlyTheirs],
-      ["ana", done, "It renews on May 3."],
+    const done = { ...page.turns[1]?.run, origin: "api", actor: ana } as never;
+    const said = "It stopped on an error: provider: 529 overloaded.";
+    for (const [me, run, says, retry] of [
+      ["ana", failed, said, true],
+      ["ben", failed, defaultCopy.turnCallout.onlyPerson("Ana"), false],
+      ["ana", done, "It renews on May 3.", false],
     ] as const) {
       const shown: ThreadPage = {
         ...page,
@@ -1035,6 +1037,7 @@ test("a room offers Retry only to the person whose failed turn it was", async ()
           default_resolved: null,
         }),
         "GET /api/runs/r1/events": () => ({ events: [] }),
+        "POST /api/runs/r1/retry": () => ({ ...(failed as object), id: "r2", status: "accepted" }),
       });
       render(
         <ThreadRoom
@@ -1052,13 +1055,17 @@ test("a room offers Retry only to the person whose failed turn it was", async ()
         />,
       );
       await screen.findByText(says);
-      assert.equal(
-        Boolean(screen.queryByRole("button", { name: "Retry" })),
-        me === "ana" && run === failed,
-        `Retry for ${me}`,
-      );
+      const button = screen.queryByRole("button", { name: "Retry" });
+      assert.equal(Boolean(button), retry, `Retry for ${me}`);
       assert.ok(!screen.queryByRole("button", { name: "Regenerate" }), `Regenerate for ${me}`);
-      assert.ok(!screen.queryByText(/can't be retried/));
+      if (button) {
+        // Retry asks the same turn again here, through the inbox's rule, and waits while it starts.
+        fireEvent.click(button);
+        await waitFor(() =>
+          assert.ok(net?.seen.some((r) => r.method === "POST" && r.path === "/api/runs/r1/retry")),
+        );
+        assert.ok(!net?.seen.some((r) => r.method === "POST" && r.path.endsWith("/messages")));
+      }
       cleanup();
       net.restore();
       net = undefined;
@@ -1068,12 +1075,13 @@ test("a room offers Retry only to the person whose failed turn it was", async ()
   }
 });
 
-test("a failed turn that acted for nobody says anyone who may start runs retries it from the inbox, not only its person", async () => {
+test("a failed turn that acted for nobody is retried here by anyone who may start runs, and nobody else", async () => {
   const restore = stubEventSource();
   try {
     // A turn from before threads, which a room still shows: a machine's, and the Slack app's own.
     const before = {
       ...page.turns[1]?.run,
+      origin: "api",
       message: undefined,
       prev: undefined,
       status: "failed",
@@ -1085,7 +1093,11 @@ test("a failed turn that acted for nobody says anyone who may start runs retries
       { id: "svc-slack", display: "Slack app", bot: true, user: "ana" },
       { id: "U0STRANGER", display: "Stranger" },
     ]) {
-      for (const me of ["ana", "ben"]) {
+      for (const [me, canRun] of [
+        ["ana", true],
+        ["ben", true],
+        ["ben", false],
+      ] as const) {
         const shown: ThreadPage = {
           ...page,
           turns: [{ kind: "run", run: { ...before, actor } as never }],
@@ -1110,17 +1122,20 @@ test("a failed turn that acted for nobody says anyone who may start runs retries
             projects={tree}
             root={null}
             workspaceName="Acme"
-            canRun
+            canRun={canRun}
             onOpenChannel={() => {}}
             onChanged={() => {}}
           />,
         );
-        await screen.findByText(words.retryNobodyFromInbox);
-        assert.ok(
-          !screen.queryByText(defaultCopy.retryOnlyTheirs),
-          `${me} is told only its person retries a turn of ${actor.id}`,
+        await screen.findByText("It stopped on an error: provider: 529 overloaded.");
+        assert.equal(
+          Boolean(screen.queryByRole("button", { name: "Retry" })),
+          canRun,
+          `Retry for ${me} on a turn of ${actor.id}`,
         );
-        assert.ok(!screen.queryByRole("button", { name: "Retry" }), `Retry for ${me}`);
+        assert.equal(Boolean(screen.queryByText(defaultCopy.turnCallout.onlyRunners)), !canRun);
+        // The line that sent people to the inbox is gone.
+        assert.ok(!document.body.textContent?.includes("from the inbox"));
         cleanup();
         net.restore();
         net = undefined;

@@ -36,7 +36,7 @@ import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useSt
 import { ActiveRuns } from "./ActiveRuns.tsx";
 import { type ApprovalMode, ApprovalToggle, approvalPane } from "./ApprovalToggle.tsx";
 import { AttachedDocument, messageAttachmentPath, opensAsDocument } from "./AttachedDocument.tsx";
-import { actedFor, citationOf, type Run, turnOf } from "./adapter.ts";
+import { actedFor, citationOf, type Run, tryOf, turnOf } from "./adapter.ts";
 import { besideItsTurn, placeAlerts, turnKey } from "./alertPlacement.ts";
 import { useAnswered, withAnswered } from "./answered.ts";
 import {
@@ -755,10 +755,15 @@ function AnswerView({
     // failure is one callout that grows, and a retry that works says how
     // many tries failed before it.
     if (!earlier.length) return asked;
-    const own = asked.tries ?? [];
+    // A failed run whose journal is not read yet is still a try.
+    const own = asked.tries?.length
+      ? asked.tries
+      : run.status === "failed"
+        ? [tryOf(1, run.updated_at, run.error)]
+        : [];
     const tries = [...earlierTries, ...own].map((t, i) => ({ ...t, attempt: i + 1 }));
     return { ...asked, tries, triesAllowed: undefined };
-  }, [drawn, ask, earlier.length, earlierTries]);
+  }, [drawn, ask, earlier.length, earlierTries, run]);
   // What fixes the failure, for a reader who may do it: beside Retry.
   const fix = useFailureFix(shown.failure, run.agent);
   const card = useFailureCard({
@@ -1812,7 +1817,7 @@ export function ThreadRoom({
                               earlier={chains.earlier.get(t.run.id)}
                               projectTitle={projectTitle(
                                 projects,
-                                th.project,
+                                t.run.project ?? th.project,
                                 workspaceName,
                                 personalProject,
                               )}

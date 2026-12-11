@@ -851,8 +851,9 @@ export function failureCause(error: string | undefined): FailureCause {
 
 /** The tool a refused call named, when the error says a tool's call was refused. */
 function refusedTool(text: string): string | undefined {
-  const m =
-    /(?:^|:\s+|\n\s*)tool "?([\w.:-]+)"?[^:\n]*:[^\n]*?\b(?:refused|denied|not allowed|forbidden)\b/i.exec(text);
+  // Named by the runtime as "tool <name>: …", and refused in words: a denial
+  // or a 403 is a permission the agent lacks (permission_denied), not this.
+  const m = /(?:^|:\s+|\n\s*)tool "?([\w.-]+)"?:[^\n]*?\b(?:refused|not allowed)\b/i.exec(text);
   return m?.[1];
 }
 
@@ -933,8 +934,10 @@ export function failureLine(error: string | undefined, cause = failureCause(erro
     }
     case "provider_timeout":
       return words.providerTimeout(provider);
-    case "refused_tool":
-      return words.refusedTool(spelled(refusedTool(text) ?? "") ?? refusedTool(text) ?? "");
+    case "refused_tool": {
+      const tool = refusedTool(text);
+      return words.refusedTool(tool ? title(tool) : "");
+    }
     case "missing_connection": {
       const service = /\b([A-Z][\w.-]*(?: [A-Z][\w.-]*)?) is not connected\b/.exec(text)?.[1];
       return words.missingConnection(service);

@@ -3,7 +3,15 @@ import { test } from "node:test";
 import type { UnknownEvent } from "@humagen/client/types";
 import { defaultCopy } from "@humagen/components/copy";
 import { type FailureCause, type FailureKind, isRetryable } from "@humagen/core";
-import { adapter, failureCause, failureOf, type RunEvent } from "./run.ts";
+import {
+  adapter,
+  failureCause,
+  failureLine,
+  failureOf,
+  type RunEvent,
+  RUN_TRIES,
+  tryOf,
+} from "./run.ts";
 
 function ev(type: string, data: unknown = {}, seq = 1): RunEvent {
   return {
@@ -535,7 +543,7 @@ test("each runtime error is read as its cause, the specific cause before the ret
     assert.equal(failureCause(error), cause, error);
     const failure = failureOf(error, "r");
     assert.equal(failure.cause, cause, error);
-    assert.equal(failure.message, defaultCopy.runFailure.because[cause], error);
+    assert.equal(failure.message, failureLine(error, cause), error);
   }
   assert.equal(failureCause(undefined), "unknown");
   assert.equal(failureOf(undefined, "r").detail, undefined);
@@ -699,4 +707,90 @@ test("a publish still open when the run fails is closed with it", () => {
   assert.ok(closed?.type === "attachment.upserted" && closed.attachment.type === "artifact");
   assert.equal(closed.attachment.phase, "failed");
   assert.equal(failed?.type, "turn.failed");
+});
+
+test("what failed is one plain line from the real error, and every try is said only behind it", () => {
+  const exhausted = (inner: string) =>
+    `durable: max attempts exhausted: runtime: run r1: agent "humagen" version 1.0.0: ${inner}`;
+  const lines: [string, FailureCause, string][] = [
+    [
+      exhausted(
+        "provider openai: data guard: request withheld by policy\nprovider anthropic: data guard: request withheld by policy",
+      ),
+      "data_guard",
+      "The data guard withheld the request to OpenAI and Anthropic.",
+    ],
+    [
+      exhausted(
+        'provider anthropic (model claude-nope, status 404): POST "https://api.anthropic.com/v1/messages": 404 Not Found {"type":"not_found_error","message":"model: claude-nope"}',
+      ),
+      "provider_error",
+      "Anthropic has no model named claude-nope.",
+    ],
+    [
+      exhausted("provider openai (model gpt, status 400): invalid request"),
+      "provider_error",
+      "OpenAI answered with an error (400).",
+    ],
+    [
+      exhausted("provider google (model g): context deadline exceeded"),
+      "provider_timeout",
+      "Google did not answer in time.",
+    ],
+    [exhausted("sandbox: task t1: instance exited 137"), "sandbox", defaultCopy.runFailure.because.sandbox],
+    [
+      exhausted("checkouts: the commit is larger than a tenant's share of the cache"),
+      "checkout",
+      defaultCopy.runFailure.because.checkout,
+    ],
+    [
+      exhausted("tool github.create_issue: the call was refused by its server"),
+      "refused_tool",
+      "The GitHub create issue tool refused its call.",
+    ],
+    [
+      exhausted("github_read_context failed: GitHub is not connected for the person this run acts for"),
+      "missing_connection",
+      "GitHub is not connected for the person it acts for.",
+    ],
+    [exhausted("strange: the queue said no"), "max_attempts", "It stopped on an error: strange: the queue said no."],
+    ["durable: max attempts exhausted", "max_attempts", "It failed on every try."],
+  ];
+  for (const [error, cause, line] of lines) {
+    assert.equal(failureCause(error), cause, error);
+    assert.equal(failureOf(error, "r").message, line, error);
+  }
+  // A key or a credential path never reaches the line or a try.
+  const leaky = exhausted("strange: token=sk-abcdefghijklmnop at op://Vault/item/key");
+  assert.doesNotMatch(failureOf(leaky, "r").message, /sk-abc|op:\/\/Vault/);
+  assert.doesNotMatch(tryOf(1, undefined, leaky).error, /sk-abc|op:\/\/Vault/);
+  // A try keeps the runtime's own words for the cause, without the engine's wrapper.
+  assert.equal(
+    tryOf(5, "2026-12-11T07:16:02Z", "durable: max attempts exhausted: runtime: x\nprovider anthropic: boom").error,
+    "provider anthropic: boom",
+  );
+});
+
+test("each failed try is said, and the turn fails only on the last", () => {
+  const to = adapter();
+  const failed = (attempt: number, terminal: boolean) =>
+    to({
+      type: "run.failed.v1",
+      run: "r1",
+      time: `2026-12-11T07:16:0${attempt}Z`,
+      data: { attempt, error: `provider anthropic: boom ${attempt}`, terminal },
+    } as RunEvent);
+  const first = failed(1, false);
+  assert.deepEqual(
+    first.map((e) => e.type),
+    ["try.failed"],
+  );
+  const last = failed(2, true);
+  assert.deepEqual(
+    last.map((e) => e.type),
+    ["try.failed", "turn.failed"],
+  );
+  const tried = last[0];
+  assert.ok(tried?.type === "try.failed" && tried.try.attempt === 2 && tried.try.error === "provider anthropic: boom 2");
+  assert.equal(RUN_TRIES, 5);
 });

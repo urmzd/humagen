@@ -1,5 +1,5 @@
-import { defaultCopy } from "@humagen/components";
-import { ActionId, type Try, type Turn } from "@humagen/core";
+import { defaultCopy, failureLead } from "@humagen/components";
+import { ActionId, isRetryable, type Try, type Turn } from "@humagen/core";
 import { ActionContext, RefreshIcon } from "@humagen/renderweb";
 import { calloutButton, type FailureHost, Modal, triesText } from "@humagen/web";
 import { type ReactNode, useContext, useEffect, useState } from "react";
@@ -115,7 +115,7 @@ export function failureDetails(run: Run, turn: Turn): string {
     `Session: ${sessionLink(run)}`,
     `Run: ${run.id}`,
     `Agent: ${run.agent}`,
-    `Error: ${turn.failure?.message ?? ""}`,
+    `Error: ${turn.failure ? failureLead(turn.failure) : ""}`,
   ];
   const tries = turn.tries ?? [];
   if (tries.length) lines.push("", triesText(tries, defaultCopy));
@@ -180,7 +180,9 @@ export function useFailureCard({
       key="alert"
       href={href({ page: "alerts", alert: lead.id })}
       onClick={(event) => follow(event)}
-      data-alert-status={open.length ? "open" : (lead.state ?? "resolved")}
+      // The header's way to the open alert lands here (jumpToOpenAlert).
+      data-alert-line=""
+      data-alert-state={open.length ? "open" : (lead.state ?? "resolved")}
       className="inline-flex items-center gap-1 rounded-aui-sm underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
     >
       <span
@@ -197,6 +199,8 @@ export function useFailureCard({
   const host = (turn: Turn): FailureHost | null => {
     if (turn.id !== run.id) return null;
     const failed = turn.status === "failed";
+    // A failure Retry cannot help (an admin must act first) offers no Retry, and says no one may.
+    const retryable = !!turn.failure && isRetryable(turn.failure);
     const isReported = !!run.report || !!reported;
     const menu: PageAction[] = [
       {
@@ -219,15 +223,21 @@ export function useFailureCard({
         disabled: attention.busy,
         onSelect: () => void attention.change(open, "resolved"),
       });
+    else if (lead && canWriteAlerts && attention)
+      menu.push({
+        label: words.menu.reopen,
+        disabled: attention.busy,
+        onSelect: () => void attention.change(alerts, "open"),
+      });
     const controls =
       failed && ownRetry ? (
         <>
-          {right.allowed ? (
+          {right.allowed && retryable ? (
             <button type="button" className={calloutButton} disabled={retrying} onClick={retry}>
               <RefreshIcon size={14} aria-hidden />
               {words.retry}
             </button>
-          ) : right.line ? (
+          ) : right.line && retryable ? (
             <span className="text-aui-muted text-aui-xs">{right.line}</span>
           ) : null}
           {fix}
@@ -305,7 +315,7 @@ function ReportIssue({
     setSending(true);
     setProblem("");
     call<ProjectActionItem>("POST", `/api/runs/${encodeURIComponent(run.id)}/report`, {
-      summary: (turn.failure?.message ?? "").slice(0, 300) || defaultCopy.status.failed,
+      summary: (turn.failure ? failureLead(turn.failure) : defaultCopy.status.failed).slice(0, 300),
       ...(note.trim() ? { note: note.trim() } : {}),
       details,
     })
