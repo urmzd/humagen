@@ -241,8 +241,16 @@ export function Agents({
     const job = jobs[name];
     return job && job !== "custom" ? table.jobs[job] : undefined;
   };
+  // The coordinator, who answers when nobody is tagged, leads; every other
+  // agent follows by the name people see (owner, 2026-12-10).
+  const leads = (name: string) => name === workspaceDefault || jobs[name] === "coordinator";
+  const ordered = [...agents].sort(
+    (a, b) =>
+      Number(leads(b.spec.name)) - Number(leads(a.spec.name)) ||
+      agentShown(a.spec.name).localeCompare(agentShown(b.spec.name)),
+  );
   const shown = q
-    ? agents.filter((a) =>
+    ? ordered.filter((a) =>
         [
           a.spec.name,
           agentShown(a.spec.name),
@@ -254,7 +262,7 @@ export function Agents({
           .toLowerCase()
           .includes(q),
       )
-    : agents;
+    : ordered;
   const tagsOf = (name: string): ReactNode[] => {
     const control = operational ? roster[name] : undefined;
     const access = accessOf(homes[name], personalProject, tree);
