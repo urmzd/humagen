@@ -151,7 +151,23 @@ test("an unknown page stays visible as not found while legacy tabs fall back saf
   assert.equal(href({ page: "agent", name: "lead", tab: "starters" }), "/agents/lead/starters");
   assert.deepEqual(at("/agents/lead/review"), { page: "agent", name: "lead", tab: "review" });
   assert.equal(href({ page: "agent", name: "lead", tab: "review" }), "/agents/lead/review");
+  // Overview, Calls, Integrations and Skills each have an address too.
+  for (const tab of ["overview", "calls", "integrations", "skills"] as const) {
+    assert.deepEqual(at(`/agents/lead/${tab}`), { page: "agent", name: "lead", tab });
+    assert.equal(href({ page: "agent", name: "lead", tab }), `/agents/lead/${tab}`);
+  }
   assert.deepEqual(at("/settings/bogus"), { page: "settings", section: "profile" });
+  // General's Assignments, which agent does each workspace job, has an address of its own.
+  assert.deepEqual(at("/settings/workspace/assignments"), {
+    page: "settings",
+    section: "workspace",
+    part: "assignments",
+  });
+  assert.equal(
+    href({ page: "settings", section: "workspace", part: "assignments" }),
+    "/settings/workspace/assignments",
+  );
+  assert.deepEqual(at("/settings/workspace/other"), { page: "settings", section: "workspace" });
 });
 
 test("the legacy read audit address opens the shared Audit page", () => {
@@ -497,14 +513,65 @@ test("Approvals is a page of its own, narrowed to one agent and to the answered 
   assert.deepEqual(at("/agents/helper/queue"), { page: "agent", name: "helper", tab: "queue" });
 });
 
-test("settings opens on its list at its own address, and each section keeps its own", () => {
-  const list = { page: "settings", section: "profile", index: true } as const;
-  assert.equal(href(list), "/settings");
-  assert.deepEqual(at("/settings"), list);
-  assert.deepEqual(at("/settings/profile"), { page: "settings", section: "profile" });
-  // The list and a section are two screens on a phone.
-  assert.notEqual(screenOf(list), screenOf({ page: "settings", section: "profile" }));
-  assert.equal(documentTitle(list), "Settings - Humagen");
+test("Settings opens on Profile, and each section of You and Workspace keeps its own address", () => {
+  const profile = { page: "settings", section: "profile" } as const;
+  assert.deepEqual(at("/settings"), profile);
+  assert.equal(href(at("/settings")), "/settings/profile");
+  // You: what is the person's own.
+  for (const [url, route, title] of [
+    ["/settings/profile", profile, "Profile"],
+    ["/settings/notifications", { page: "settings", section: "notifications" }, "Notifications"],
+    ["/settings/appearance", { page: "settings", section: "appearance" }, "Appearance"],
+    ["/settings/plugins", { page: "connections" }, "Plugins"],
+    // Workspace: what an admin sets for everyone. General keeps the address the server's alerts link to.
+    ["/settings/setup", { page: "settings", section: "setup" }, "Set up"],
+    ["/settings/workspace", { page: "settings", section: "workspace" }, "General"],
+    ["/settings/providers", { page: "settings", section: "providers" }, "Model providers"],
+    ["/settings/images", { page: "settings", section: "images" }, "Environments"],
+    ["/settings/limits", { page: "settings", section: "limits" }, "Limits"],
+    ["/settings/voice", { page: "settings", section: "voice" }, "Voice"],
+    ["/settings/deletions", { page: "settings", section: "deletions" }, "Deletion queue"],
+    ["/settings/apps", { page: "connections", scope: "apps" }, "Apps"],
+    ["/settings/people", { page: "directory", tab: "people" }, "People"],
+    ["/settings/usage", { page: "usage", days: 14, display: "chart" }, "Usage"],
+    ["/settings/health", { page: "monitor", tab: "health" }, "Health"],
+    ["/settings/audit", { page: "audit" }, "Audit"],
+  ] as const) {
+    assert.deepEqual(at(url), route, url);
+    assert.equal(href(at(url)), url, url);
+    assert.equal(documentTitle(at(url)), `${title} - Humagen`, url);
+  }
+});
+
+test("every address of the old Your settings and Workspace settings opens its section in Settings", () => {
+  const redirects: [string, Route][] = [
+    // Your settings: its list, its old names and the You hub.
+    ["/settings", { page: "settings", section: "profile" }],
+    ["/settings/access", { page: "settings", section: "profile" }],
+    ["/settings/connections", { page: "connections" }],
+    ["/settings/connections/notion", { page: "connections", provider: "notion" }],
+    ["/you", { page: "settings", section: "profile" }],
+    ["/you/profile", { page: "settings", section: "profile" }],
+    ["/you/privacy", { page: "settings", section: "profile" }],
+    ["/you/notifications", { page: "settings", section: "notifications" }],
+    ["/you/connections", { page: "connections" }],
+    ["/you/connections/notion", { page: "connections", provider: "notion" }],
+    ["/?view=settings", { page: "settings", section: "profile" }],
+    ["/?view=access", { page: "settings", section: "profile" }],
+    ["/?view=connections", { page: "connections" }],
+    // Workspace settings: its old sections and the pages it listed.
+    ["/?view=limits", { page: "settings", section: "limits" }],
+    ["/settings/routing", { page: "settings", section: "providers" }],
+    ["/settings/read-audit", { page: "audit" }],
+    ["/operations/audit", { page: "audit" }],
+    ["/operations/usage", { page: "usage", days: 14, display: "chart" }],
+    ["/settings/bogus", { page: "settings", section: "profile" }],
+  ];
+  for (const [url, route] of redirects) {
+    assert.deepEqual(at(url), route, url);
+    // The address bar is rewritten to the section's own address.
+    assert.equal(href(at(url)), href(route), url);
+  }
 });
 
 test("Set up, Limits with a spend limit filled in, and People waiting have addresses of their own", () => {
@@ -518,6 +585,10 @@ test("Set up, Limits with a spend limit filled in, and People waiting have addre
   assert.deepEqual(at("/settings/setup/integrations"), step);
   assert.equal(screenOf(step), screenOf(setup), "a step changes in place");
   assert.deepEqual(at("/settings/setup/nothing"), setup);
+  // Your name, asked first of someone with none of their own, has an address too.
+  const name = { page: "settings", section: "setup", step: "name" } as const;
+  assert.equal(href(name), "/settings/setup/name");
+  assert.deepEqual(at("/settings/setup/name"), name);
   const draft = { page: "settings", section: "limits", draft: "spend" } as const;
   assert.equal(href(draft), "/settings/limits?draft=spend");
   assert.deepEqual(at(href(draft)), draft);

@@ -298,6 +298,13 @@ export const pageLede = "max-w-[62ch] pt-1.5 text-aui-sm text-aui-muted";
  */
 export const tabStrip = "humagen-strip aui-scroll relative flex gap-1 overflow-x-auto";
 export const tabRule = "pointer-events-none absolute inset-x-0 bottom-0 border-aui-border border-b";
+/**
+ * A page's tabs and its actions on one row. The row draws the one rule under both, as the
+ * hub's tab row does, and hides the rule `Tabs` draws for itself, so the line does not
+ * stop where the actions begin. The row does not wrap: the tabs scroll instead, so the
+ * chosen tab's line always sits on the rule.
+ */
+const tabRowWithActions = "relative flex min-w-0 items-center [&_[data-tab-rule]]:hidden";
 export const tabItem =
   "inline-flex h-10 pointer-coarse:h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-transparent border-b-2 px-3 text-aui-sm text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent aria-selected:border-aui-accent aria-selected:text-aui-fg aria-[current=page]:border-aui-accent aria-[current=page]:text-aui-fg";
 /**
@@ -488,9 +495,10 @@ export function Page({
               className="aui-chrome humagen-sticky sticky top-0 z-10 -mx-1 px-1"
             >
               {bare && actions ? (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className={`${tabRowWithActions} gap-x-4`}>
+                  <span aria-hidden className={tabRule} />
                   <div className="min-w-0 flex-1">{tabs}</div>
-                  <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 shrink items-center justify-end gap-2">
                     {actions}
                   </div>
                 </div>
@@ -1239,7 +1247,7 @@ export function Tabs<T extends string>({
   // full width while the strip's ends fade, and the chosen tab's line sits on it.
   return (
     <div className="relative">
-      <span aria-hidden className={tabRule} />
+      <span aria-hidden data-tab-rule className={tabRule} />
       <div ref={strip} role="tablist" aria-label={label} className={tabStrip}>
         {tabs.map((t) => (
           <button

@@ -118,12 +118,13 @@ const providerTitle = (name: string) =>
   PROVIDERS.find((p) => p.kind === name)?.name ?? titled(name);
 
 /**
- * Workspace settings > Set up (RFC 0019): the first-run flow. One step per
+ * Settings > Workspace > Set up (RFC 0019): the first-run flow. One step per
  * screen, each worked out from the workspace as it is, in a numbered list
  * that shows where the person is. A step shows only where it applies: to
- * what the person may change, and People only while someone waits. Next
- * goes on, done or not; Skip, and Finish on the last step, lead to the app,
- * and Set up stops opening by itself (settingsLinks.tsx). Settings opens it
+ * what the person may change, Your name only to someone with no name of
+ * their own (`ask_name`), and People only while someone waits. Next goes
+ * on, done or not; Skip, and Finish on the last step, lead to the app, and
+ * Set up stops opening by itself (settingsLinks.tsx). Settings opens it
  * again.
  */
 export function WorkspaceSetup({
@@ -131,12 +132,15 @@ export function WorkspaceSetup({
   step,
   onNavigate,
   onAgentsChanged,
+  onPrefs,
 }: {
   me: Me;
   /** The step on screen, from the address. Without it, the first step not done. */
   step?: SetupStep;
   onNavigate?: (route: Route) => void;
   onAgentsChanged?: () => void;
+  /** Your name saved the person's preferences: the rest of the console shows the name. */
+  onPrefs?: (next: Preferences) => void;
 }) {
   const can = (p: string) => me.permissions.includes(p);
   // Bumped when a step changed the workspace: what it shows is read again.
@@ -161,7 +165,14 @@ export function WorkspaceSetup({
     api.policies,
     can("billing:read") && can("billing:write"),
   );
-  const [prefs] = useRead<Preferences>(api.preferences, me.principal.kind === "user");
+  const [prefs, setPrefs] = useRead<Preferences>(api.preferences, me.principal.kind === "user");
+  // Asked once, as the preferences are first read: a name saved here leaves
+  // the step listed, done, until Set up opens again.
+  const [asksName, setAsksName] = useState<boolean>();
+  useEffect(() => {
+    if (prefs !== undefined)
+      setAsksName((was) => was ?? (!!me.ask_name && !!prefs && !prefs.display_name));
+  }, [prefs, me.ask_name]);
   const [clients] = useRead(
     () => api.clients().then((r) => r.clients),
     can("clients:read") && can("clients:write"),
@@ -174,6 +185,26 @@ export function WorkspaceSetup({
   );
 
   const items: (SetupItem | null | undefined)[] = [
+    asksName === undefined
+      ? undefined
+      : asksName && prefs
+        ? {
+            key: "name" as const,
+            title: words.name.title,
+            hint: words.name.hint,
+            done: prefs.display_name !== "",
+            body: (
+              <YourName
+                prefs={prefs}
+                suggested={me.suggested_name}
+                onSaved={(saved) => {
+                  setPrefs(saved);
+                  onPrefs?.(saved);
+                }}
+              />
+            ),
+          }
+        : null,
     providers === undefined || ready === undefined
       ? undefined
       : providers &&
@@ -340,7 +371,7 @@ export function WorkspaceSetup({
     if (!reading && current && current.key !== chosen) setChosen(current.key);
   }, [reading, current, chosen]);
 
-  // Workspace settings opens here again only while a step is open.
+  // Settings opens here again only while a step is open.
   useEffect(() => {
     if (!reading) noteSetupOpen(open.length > 0);
   }, [reading, open.length]);
@@ -641,6 +672,64 @@ function InstallCore({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The person's display name, the one Profile sets: filled in with the name
+ * the server offers under development sign-in, else empty. Leaving it keeps
+ * the name from sign-in.
+ */
+function YourName({
+  prefs,
+  suggested,
+  onSaved,
+}: {
+  prefs: Preferences;
+  suggested?: string;
+  onSaved: (saved: Preferences) => void;
+}) {
+  const [name, setName] = useState(prefs.display_name || suggested || "");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const typed = name.trim();
+  return (
+    <form
+      className={box}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!typed || busy) return;
+        setBusy(true);
+        setProblem(null);
+        api
+          .savePreferences({ display_name: typed, theme: prefs.theme, accent: prefs.accent })
+          .then(onSaved)
+          .catch((e) => setProblem(e instanceof ApiError ? e.message : words.name.failed))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1 sm:max-w-sm">
+          <Label text={words.name.label}>
+            <input
+              className={field}
+              value={name}
+              maxLength={80}
+              autoComplete="name"
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Label>
+        </div>
+        <button
+          type="submit"
+          className={primary}
+          disabled={!typed || busy || typed === prefs.display_name}
+        >
+          {busy ? words.name.saving : words.name.save}
+        </button>
+      </div>
+      <Problem message={problem} />
+    </form>
   );
 }
 

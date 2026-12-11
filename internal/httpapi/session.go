@@ -38,7 +38,12 @@ type Authn struct {
 	// Dev, when set, is who every request is. It exists so the platform can
 	// be previewed before an identity provider is configured, and the server
 	// refuses to start with it on anything but a loopback address.
-	Dev           *auth.Principal
+	Dev *auth.Principal
+	// DevName is the name `git config user.name` gives where a server with
+	// Dev runs, read once at start. Set up offers it to the developer as the
+	// display name to keep (GET /api/me suggested_name). Empty when git
+	// has none, and unused without Dev.
+	DevName       string
 	proxy         *proxyAuth
 	primary       *primarySignIn
 	localMachines localMachines

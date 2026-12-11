@@ -1,19 +1,17 @@
 import { defaultCopy } from "@humagen/components";
 import { PencilIcon } from "@humagen/renderweb";
-import { NativeSelect } from "@humagen/renderweb/ui/native-select";
-import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { trimLook } from "./AgentLookEditor.tsx";
 import { agentLook, setAgentLooks, subscribeHues } from "./agentHues.ts";
 import { type AgentControl, type AgentLook, ApiError, api, type Revision } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { type AgentTab, href } from "./route.ts";
-import { SettingRow } from "./SettingsParts.tsx";
+import { type NavGroup, SectionNav, SettingRow } from "./SettingsParts.tsx";
 import {
   AgentMark,
   boxedRow,
   boxedRows,
   button,
-  dropPointerFocus,
   field,
   Problem,
   Section,
@@ -69,70 +67,27 @@ export function AgentSettingsNav({
   has: (tab: SettingsTab) => boolean;
   counts?: Partial<Record<SettingsTab, number>>;
 }) {
-  const id = useId();
-  const at = sectionOf(tab);
-  const groups = SETTINGS_GROUPS.map((g) => ({ ...g, tabs: g.tabs.filter(has) })).filter(
-    (g) => g.tabs.length > 0,
-  );
+  const groups: NavGroup[] = SETTINGS_GROUPS.map((g) => ({
+    id: g.id,
+    title: words.groups[g.id],
+    // A group that is its one section (Overview) needs no title over it.
+    bare: g.tabs.length === 1 && g.tabs[0] === g.id,
+    sections: g.tabs.filter(has).map((t) => ({
+      id: t,
+      label: words.sections[t],
+      href: href({ page: "agent", name, tab: t }),
+      count: counts[t],
+    })),
+  })).filter((g) => g.sections.length > 0);
   return (
-    <>
-      <div className="flex flex-col gap-1 md:hidden">
-        <label htmlFor={id} className="text-aui-xs font-medium text-aui-muted">
-          {words.section}
-        </label>
-        <NativeSelect id={id} value={at} onChange={(e) => onTab(e.target.value as SettingsTab)}>
-          {groups.map((g) => (
-            <optgroup key={g.id} label={words.groups[g.id]}>
-              {g.tabs.map((t) => (
-                <option key={t} value={t}>
-                  {words.sections[t]}
-                  {counts[t] ? ` (${counts[t]})` : ""}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </NativeSelect>
-      </div>
-      <nav
-        aria-label={words.nav}
-        className="sticky top-0 flex flex-col gap-4 self-start max-md:hidden"
-      >
-        {groups.map((g) => (
-          <div key={g.id} className="flex flex-col gap-0.5">
-            {!(g.tabs.length === 1 && g.tabs[0] === g.id) && (
-              <h2 className="px-2.5 pb-1 text-aui-2xs font-medium uppercase tracking-wide text-aui-muted">
-                {words.groups[g.id]}
-              </h2>
-            )}
-            {g.tabs.map((t) => (
-              <a
-                key={t}
-                href={href({ page: "agent", name, tab: t })}
-                aria-current={at === t ? "page" : undefined}
-                data-section={t}
-                onClick={(e) => {
-                  e.preventDefault();
-                  dropPointerFocus(e);
-                  onTab(t);
-                }}
-                className={`flex min-h-8 items-center justify-between gap-2 rounded-aui px-2.5 text-aui-sm transition-colors focus-visible:outline-2 focus-visible:outline-aui-accent ${
-                  at === t
-                    ? "bg-aui-hover font-medium text-aui-fg"
-                    : "text-aui-muted hover:bg-aui-hover hover:text-aui-fg"
-                }`}
-              >
-                {words.sections[t]}
-                {!!counts[t] && (
-                  <span className="rounded-full bg-aui-hover px-1.5 text-aui-2xs tabular-nums text-aui-muted">
-                    {counts[t]}
-                  </span>
-                )}
-              </a>
-            ))}
-          </div>
-        ))}
-      </nav>
-    </>
+    <SectionNav
+      label={words.nav}
+      picker={words.section}
+      groups={groups}
+      current={sectionOf(tab)}
+      onPick={(s) => onTab(s.id as SettingsTab)}
+      className="sticky top-0 self-start"
+    />
   );
 }
 

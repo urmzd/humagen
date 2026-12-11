@@ -117,6 +117,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 ];
 /** The steps of Set up, the first-run flow, in their order. A step shows only where it applies. */
 export type SetupStep =
+  | "name"
   | "provider"
   | "agents"
   | "spend"
@@ -124,6 +125,7 @@ export type SetupStep =
   | "integrations"
   | "people";
 export const SETUP_STEPS: SetupStep[] = [
+  "name",
   "provider",
   "agents",
   "spend",
@@ -413,9 +415,8 @@ export type Route =
   /** People; `view: "waiting"` is who signed in holding no role. */
   | { page: "directory"; tab: DirectoryTab; view?: "waiting" }
   /**
-   * A settings section. `index` is the list of every section, at `/settings`:
-   * on a phone it is the grouped list a section opens from; elsewhere the
-   * list is beside the section, so it shows the section. `draft: "spend"`
+   * A section of Settings, the one page of yours and the workspace's
+   * settings. `/settings` opens its first section, Profile. `draft: "spend"`
    * opens Limits with a spend limit filled in, saved only on Save. `step`
    * is the step of Set up on screen; without it Set up opens on the first
    * step not done.
@@ -423,9 +424,10 @@ export type Route =
   | {
       page: "settings";
       section: SettingsSection;
-      index?: boolean;
       draft?: "spend";
       step?: SetupStep;
+      /** A part of the section to open at: General's Assignments, which agent does each workspace job. */
+      part?: "assignments";
     };
 
 export type Page = Route["page"];
@@ -530,9 +532,11 @@ export function settingsSectionTitle(section: SettingsSection): string {
     case "profile":
     case "notifications":
     case "appearance":
-    case "workspace":
     case "limits":
       return nav[section];
+    // The workspace's own section, under the Workspace group, keeps its first address.
+    case "workspace":
+      return nav.general;
     case "providers":
       return defaultCopy.modelProviders.title;
     case "setup":
@@ -556,7 +560,8 @@ export function documentTitle(r: Route, unread = 0, product = "Humagen"): string
   // Skills is a sidebar place of its own, so its tab says Skills, not Library.
   else if (r.page === "library" && r.section === "skills") place = nav.skills;
   else if (r.page === "connections") place = r.scope === "apps" ? nav.apps : nav.plugins;
-  else if (r.page === "settings") place = r.index ? nav.settings : settingsSectionTitle(r.section);
+  else if (r.page === "settings")
+    place = r.part === "assignments" ? nav.assignments : settingsSectionTitle(r.section);
   else if (r.page === "agent" && r.name) place = r.name;
   else if (r.page === "project") place = r.name === "" ? "Workspace" : r.name;
   else if (r.page === "corpus") place = r.name;
@@ -836,10 +841,10 @@ export function href(r: Route): string {
             ? "/settings/people/waiting"
             : "/settings/people";
     case "settings": {
-      if (r.index) return "/settings";
       if (r.section === "connections") return "/settings/plugins";
       if (r.section === "limits" && r.draft) return `/settings/limits?draft=${r.draft}`;
       if (r.section === "setup" && r.step) return `/settings/setup/${r.step}`;
+      if (r.section === "workspace" && r.part) return `/settings/workspace/${r.part}`;
       return `/settings/${r.section}`;
     }
   }
@@ -1333,8 +1338,8 @@ function read(pathname: string, search: string): Route {
       if (a === "projects") return { page: "projects" };
       return { page: "directory", tab: "people" };
     case "settings":
-      // Every section, as one list: what a phone opens settings on.
-      if (!a) return { page: "settings", section: "profile", index: true };
+      // Settings opens on its first section; the list is beside it, or a picker above it on a phone.
+      if (!a) return { page: "settings", section: "profile" };
       if (a === "people")
         return { page: "directory", tab: "people", view: b === "waiting" ? "waiting" : undefined };
       if (a === "limits")
@@ -1344,9 +1349,11 @@ function read(pathname: string, search: string): Route {
           draft: oneOf(q.get("draft"), ["spend"] as const),
         };
       if (a === "setup") return { page: "settings", section: "setup", step: oneOf(b, SETUP_STEPS) };
-      // Plugins is a section of your settings, with a path of its own. It was Connections.
+      if (a === "workspace" && b === "assignments")
+        return { page: "settings", section: "workspace", part: "assignments" };
+      // Plugins is a section of Settings' You group, with a path of its own. It was Connections.
       if (a === "plugins" || a === "connections") return { page: "connections", provider: b };
-      // Apps are the workspace's installs, under Workspace settings.
+      // Apps are the workspace's installs, in Settings' Workspace group.
       if (a === "apps" && b === "github" && c && parts[4] === "repositories")
         return {
           page: "repositories",
@@ -1402,7 +1409,7 @@ export function screenOf(r: Route): string {
     case "action-policy":
       return `action-policy:${r.scope ?? ""}:${r.name ?? ""}`;
     case "settings":
-      return `settings:${r.index ? "" : r.section}`;
+      return `settings:${r.section}`;
     case "library":
     case "operations":
     case "you":
