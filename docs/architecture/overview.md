@@ -589,7 +589,7 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
 
 ## Status
 
-- Memory is asked in words (DES-163). `POST /api/agents/{name}/memory/ask`
+- Memory is asked in words (DES-169). `POST /api/agents/{name}/memory/ask`
   (`agents:write`) and `POST /api/me/memory/ask` (`runs:write`) send the
   notes and the request to the workspace's memory agent as a housekeeping
   run of the memory job with no tools, read where the notes are (the
