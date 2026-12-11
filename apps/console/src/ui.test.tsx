@@ -186,25 +186,27 @@ import { after, merge } from "./inbox.ts";
 import { memoryTransport, sampleMail, wireMail } from "./mail.fixtures.ts";
 import { fromServer, type PlatformMessage, reached, toRequest } from "./mail.ts";
 import {
+  counted,
+  LimitField,
+  PolicyBadge,
+  parseDollars,
+  UsageMeter,
+  usageOf,
+} from "./UsageMeter.tsx";
+import {
   AGENT_HUES,
   AgentMark,
   AgentTint,
   button,
-  counted,
   dollars,
   hueOf,
-  LimitField,
   Page,
   PageActions,
-  PolicyBadge,
-  parseDollars,
   primary,
   Section,
   Stroke,
   setAgentHues,
   strokeOf,
-  UsageMeter,
-  usageOf,
 } from "./ui.tsx";
 
 const M = 1_000_000;

@@ -8,6 +8,7 @@ import {
   type PolicyScope,
   type ScopeUsage,
 } from "./api.ts";
+import { LimitField, PolicyBadge, UsageMeter } from "./UsageMeter.tsx";
 import {
   ago,
   button,
@@ -16,15 +17,12 @@ import {
   FlashNote,
   field,
   Label,
-  LimitField,
   Menu,
-  PolicyBadge,
   Problem,
   pageLede,
   pageTitle,
   primary,
   SkeletonRows,
-  UsageMeter,
   useFlash,
 } from "./ui.tsx";
 import { money } from "./usage.ts";
