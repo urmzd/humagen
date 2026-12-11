@@ -107,18 +107,19 @@ func (p *Platform) keepJobRecord(tenant string, r HousekeepingRun) {
 		return
 	}
 	if r.At.UnixNano()%16 == 0 {
-		p.trimJobRecords(tenant, r.Job)
+		p.trimJobRecords(tenant, r.Job, r.At)
 	}
 }
 
-// trimJobRecords drops a job's records past the week, and the oldest past
-// maxJobRecords, a bounded page at a time.
-func (p *Platform) trimJobRecords(tenant, job string) {
+// trimJobRecords drops a job's records past the week before now, and the
+// oldest past maxJobRecords, a bounded page at a time. now is the newest
+// record's time, so a trim reads no clock.
+func (p *Platform) trimJobRecords(tenant, job string, now time.Time) {
 	page, _, err := p.jobRecords.List(tenant, state.Query{Prefix: "job/" + job + "/", Limit: maxJobRecords + MaxHousekeepingPage})
 	if err != nil {
 		return
 	}
-	cutoff := p.now().Add(-keepJobRecords)
+	cutoff := now.Add(-keepJobRecords)
 	b := p.jobRecords.Batch()
 	for i, it := range page {
 		if i >= maxJobRecords || it.Value.At.Before(cutoff) {

@@ -22420,12 +22420,14 @@ components:
         know (`UnknownEvent`). This list is the catalog this build registers.
       type: string
       enum:
+      - alert.opened.v1
       - control.compact.v1
       - control.stop.v1
       - cron.tick.v1
       - github.issue_comment.created.v1
       - github.issues.labeled.v1
       - github.issues.opened.v1
+      - github.pull_request.closed.v1
       - github.pull_request.labeled.v1
       - github.pull_request.opened.v1
       - github.pull_request.ready_for_review.v1
@@ -22459,6 +22461,8 @@ components:
       - run.stopped.v1
       - run.usage.child.v1
       - run.usage.v1
+      - session.started.v1
+      - session.summary_due.v1
       - slack.command.invoked.v1
       - slack.session.stopped.v1
     TextPayload:
@@ -23107,6 +23111,47 @@ components:
       allOf:
         - $ref: "#/components/schemas/EventRequest"
         - $ref: "#/components/schemas/GitHubRef"
+    GitHubPullClosedPayload:
+      description: The body of `github.pull_request.closed.v1`. `merge_commit_sha` is the commit a merge made.
+      allOf:
+        - $ref: "#/components/schemas/EventRequest"
+        - $ref: "#/components/schemas/GitHubRef"
+        - type: object
+          properties:
+            merged: {type: boolean}
+            merge_commit_sha: {type: string}
+    SessionStartedPayload:
+      description: The body of `session.started.v1`. Ids only.
+      type: object
+      required: [session]
+      properties:
+        session: {type: string}
+        project: {type: string}
+        agent: {type: string}
+        actor: {$ref: "#/components/schemas/Actor"}
+        parent: {type: string}
+    SessionSummaryDuePayload:
+      description: The body of `session.summary_due.v1`. Ids only.
+      type: object
+      required: [session, turn]
+      properties:
+        session: {type: string}
+        project: {type: string}
+        turn: {type: string}
+        through: {type: string}
+    AlertOpenedPayload:
+      description: The body of `alert.opened.v1`. Ids and the host's own words only.
+      type: object
+      required: [alert, kind, severity]
+      properties:
+        alert: {type: string}
+        kind: {type: string}
+        severity: {type: string}
+        rule: {type: string}
+        project: {type: string}
+        session: {type: string}
+        run: {type: string}
+        agent: {type: string}
     GitHubIssueCommentPayload:
       description: The body of a GitHub comment or review.
       allOf:
@@ -23255,12 +23300,14 @@ components:
         The API sends run events only (`run.*`); the other types are listed
         so the union is the whole catalog.
       oneOf:
+      - "$ref": "#/components/schemas/AlertOpenedEvent"
       - "$ref": "#/components/schemas/CompactRequestedEvent"
       - "$ref": "#/components/schemas/StopRequestedEvent"
       - "$ref": "#/components/schemas/CronTickEvent"
       - "$ref": "#/components/schemas/GitHubIssueCommentCreatedEvent"
       - "$ref": "#/components/schemas/GitHubIssueLabeledEvent"
       - "$ref": "#/components/schemas/GitHubIssueOpenedEvent"
+      - "$ref": "#/components/schemas/GitHubPullClosedEvent"
       - "$ref": "#/components/schemas/GitHubPullLabeledEvent"
       - "$ref": "#/components/schemas/GitHubPullOpenedEvent"
       - "$ref": "#/components/schemas/GitHubPullReadyForReviewEvent"
@@ -23294,17 +23341,21 @@ components:
       - "$ref": "#/components/schemas/RunStoppedEvent"
       - "$ref": "#/components/schemas/UsageChildEvent"
       - "$ref": "#/components/schemas/UsageCallEvent"
+      - "$ref": "#/components/schemas/SessionStartedEvent"
+      - "$ref": "#/components/schemas/SessionSummaryDueEvent"
       - "$ref": "#/components/schemas/SlackCommandInvokedEvent"
       - "$ref": "#/components/schemas/SlackSessionStoppedEvent"
       discriminator:
         propertyName: type
         mapping:
+          alert.opened.v1: "#/components/schemas/AlertOpenedEvent"
           control.compact.v1: "#/components/schemas/CompactRequestedEvent"
           control.stop.v1: "#/components/schemas/StopRequestedEvent"
           cron.tick.v1: "#/components/schemas/CronTickEvent"
           github.issue_comment.created.v1: "#/components/schemas/GitHubIssueCommentCreatedEvent"
           github.issues.labeled.v1: "#/components/schemas/GitHubIssueLabeledEvent"
           github.issues.opened.v1: "#/components/schemas/GitHubIssueOpenedEvent"
+          github.pull_request.closed.v1: "#/components/schemas/GitHubPullClosedEvent"
           github.pull_request.labeled.v1: "#/components/schemas/GitHubPullLabeledEvent"
           github.pull_request.opened.v1: "#/components/schemas/GitHubPullOpenedEvent"
           github.pull_request.ready_for_review.v1: "#/components/schemas/GitHubPullReadyForReviewEvent"
@@ -23338,6 +23389,8 @@ components:
           run.stopped.v1: "#/components/schemas/RunStoppedEvent"
           run.usage.child.v1: "#/components/schemas/UsageChildEvent"
           run.usage.v1: "#/components/schemas/UsageCallEvent"
+          session.started.v1: "#/components/schemas/SessionStartedEvent"
+          session.summary_due.v1: "#/components/schemas/SessionSummaryDueEvent"
           slack.command.invoked.v1: "#/components/schemas/SlackCommandInvokedEvent"
           slack.session.stopped.v1: "#/components/schemas/SlackSessionStoppedEvent"
     CompactRequestedEvent:
@@ -23394,6 +23447,42 @@ components:
           properties:
             type: {type: string, const: github.issues.opened.v1}
             data: {$ref: "#/components/schemas/GitHubIssuePayload"}
+    GitHubPullClosedEvent:
+      description: A pull request was closed, merged when `merged` is set.
+      allOf:
+        - $ref: "#/components/schemas/EventEnvelope"
+        - type: object
+          required: [type, data]
+          properties:
+            type: {type: string, const: github.pull_request.closed.v1}
+            data: {$ref: "#/components/schemas/GitHubPullClosedPayload"}
+    SessionStartedEvent:
+      description: A session was made. The platform's own event; the API does not send it.
+      allOf:
+        - $ref: "#/components/schemas/EventEnvelope"
+        - type: object
+          required: [type, data]
+          properties:
+            type: {type: string, const: session.started.v1}
+            data: {$ref: "#/components/schemas/SessionStartedPayload"}
+    SessionSummaryDueEvent:
+      description: A session's oldest turns were folded into an extract a summary should replace. The platform's own event; the API does not send it.
+      allOf:
+        - $ref: "#/components/schemas/EventEnvelope"
+        - type: object
+          required: [type, data]
+          properties:
+            type: {type: string, const: session.summary_due.v1}
+            data: {$ref: "#/components/schemas/SessionSummaryDuePayload"}
+    AlertOpenedEvent:
+      description: An alert opened. The platform's own event; the API does not send it.
+      allOf:
+        - $ref: "#/components/schemas/EventEnvelope"
+        - type: object
+          required: [type, data]
+          properties:
+            type: {type: string, const: alert.opened.v1}
+            data: {$ref: "#/components/schemas/AlertOpenedPayload"}
     GitHubPullLabeledEvent:
       description: A pull request was labeled.
       allOf:

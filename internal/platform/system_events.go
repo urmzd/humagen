@@ -264,7 +264,11 @@ func (p *Platform) onBus(tenant, key string) bool { return p.dispatchOf(tenant, 
 // and writes the older agent fields from them. stored is what the
 // workspace held before; an agent is checked against its event's contract
 // only when it changed, as automation rules are.
-func (p *Platform) normalEvents(ctx context.Context, tenant string, next *Settings, stored Settings) error {
+//
+// An agent that reached an event only through an older field (legacy) is
+// held to what that field held it to before: it is not checked against the
+// contract here, and its runs are checked as they start.
+func (p *Platform) normalEvents(ctx context.Context, tenant string, next *Settings, stored Settings, legacy map[string]bool) error {
 	before := stored.eventSettings()
 	out := make(map[string]EventSetting, len(next.Events))
 	for key, v := range next.Events {
@@ -299,7 +303,7 @@ func (p *Platform) normalEvents(ctx context.Context, tenant string, next *Settin
 				return fmt.Errorf("%w: %q", ErrNoBaseline, v.Agent)
 			}
 			v.Agent = rev.Spec.Name
-			if v.Agent != before[key].Agent && v.Agent != info.Default {
+			if v.Agent != before[key].Agent && v.Agent != info.Default && !legacy[key] {
 				if err := p.meetsContract(tenant, key, rev.Spec); err != nil {
 					return err
 				}

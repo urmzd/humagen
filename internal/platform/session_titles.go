@@ -536,8 +536,9 @@ func titleLimit(limit int) int {
 	return min(limit, threads.MaxTitle)
 }
 
-// titleWords is the most words a title of limit characters holds.
-func titleWords(limit int) int { return max(maxTitleWords, limit/8) }
+// titleWords is the most words a title holds: maxTitleWords, whatever its
+// length, so a longer limit keeps a title short and lets a long word in.
+func titleWords(int) int { return maxTitleWords }
 
 // cleanTitleTo is cleanTitle for a title of at most limit characters
 // (titleLimit).

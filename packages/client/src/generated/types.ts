@@ -5954,7 +5954,7 @@ discriminator: dotted segments and a version, such as
 or one type. The set is open: a reader passes over a type it does not
 know (`UnknownEvent`). This list is the catalog this build registers.
  */
-export type EventType = "control.compact.v1" | "control.stop.v1" | "cron.tick.v1" | "github.issue_comment.created.v1" | "github.issues.labeled.v1" | "github.issues.opened.v1" | "github.pull_request.labeled.v1" | "github.pull_request.opened.v1" | "github.pull_request.ready_for_review.v1" | "github.pull_request.review_requested.v1" | "github.pull_request.synchronize.v1" | "github.pull_request_review.submitted.v1" | "github.pull_request_review_comment.created.v1" | "jira.comment.created.v1" | "jira.issue.assigned.v1" | "jira.issue.created.v1" | "message.posted.v1" | "run.accepted.v1" | "run.action.taken.v1" | "run.child.parked.v1" | "run.completed.v1" | "run.context.compacted.v1" | "run.context.loaded.v1" | "run.delta.citation.v1" | "run.delta.text.v1" | "run.delta.thinking.v1" | "run.delta.tool.call.v1" | "run.delta.tool.done.v1" | "run.delta.tool.marker.v1" | "run.failed.v1" | "run.feedback.v1" | "run.message.delta.v1" | "run.message.v1" | "run.parked.v1" | "run.resumed.v1" | "run.started.v1" | "run.stopped.v1" | "run.usage.child.v1" | "run.usage.v1" | "slack.command.invoked.v1" | "slack.session.stopped.v1";
+export type EventType = "alert.opened.v1" | "control.compact.v1" | "control.stop.v1" | "cron.tick.v1" | "github.issue_comment.created.v1" | "github.issues.labeled.v1" | "github.issues.opened.v1" | "github.pull_request.closed.v1" | "github.pull_request.labeled.v1" | "github.pull_request.opened.v1" | "github.pull_request.ready_for_review.v1" | "github.pull_request.review_requested.v1" | "github.pull_request.synchronize.v1" | "github.pull_request_review.submitted.v1" | "github.pull_request_review_comment.created.v1" | "jira.comment.created.v1" | "jira.issue.assigned.v1" | "jira.issue.created.v1" | "message.posted.v1" | "run.accepted.v1" | "run.action.taken.v1" | "run.child.parked.v1" | "run.completed.v1" | "run.context.compacted.v1" | "run.context.loaded.v1" | "run.delta.citation.v1" | "run.delta.text.v1" | "run.delta.thinking.v1" | "run.delta.tool.call.v1" | "run.delta.tool.done.v1" | "run.delta.tool.marker.v1" | "run.failed.v1" | "run.feedback.v1" | "run.message.delta.v1" | "run.message.v1" | "run.parked.v1" | "run.resumed.v1" | "run.started.v1" | "run.stopped.v1" | "run.usage.child.v1" | "run.usage.v1" | "session.started.v1" | "session.summary_due.v1" | "slack.command.invoked.v1" | "slack.session.stopped.v1";
 
 /** One fragment of the agent's answer, in order. Concatenate fragments. */
 export interface TextPayload {
@@ -6435,6 +6435,38 @@ export interface GitHubRef {
 /** The body of a GitHub issue or pull request event that carries nothing of its own. */
 export type GitHubIssuePayload = EventRequest & GitHubRef;
 
+/** The body of `github.pull_request.closed.v1`. `merge_commit_sha` is the commit a merge made. */
+export type GitHubPullClosedPayload = EventRequest & GitHubRef & { merged?: boolean; merge_commit_sha?: string };
+
+/** The body of `session.started.v1`. Ids only. */
+export interface SessionStartedPayload {
+  session: string;
+  project?: string;
+  agent?: string;
+  actor?: Actor;
+  parent?: string;
+}
+
+/** The body of `session.summary_due.v1`. Ids only. */
+export interface SessionSummaryDuePayload {
+  session: string;
+  project?: string;
+  turn: string;
+  through?: string;
+}
+
+/** The body of `alert.opened.v1`. Ids and the host's own words only. */
+export interface AlertOpenedPayload {
+  alert: string;
+  kind: string;
+  severity: string;
+  rule?: string;
+  project?: string;
+  session?: string;
+  run?: string;
+  agent?: string;
+}
+
 /** The body of a GitHub comment or review. */
 export type GitHubIssueCommentPayload = EventRequest & GitHubRef & { comment_id?: number };
 
@@ -6519,7 +6551,7 @@ which variant it is. A type not in the mapping is an `UnknownEvent`.
 The API sends run events only (`run.*`); the other types are listed
 so the union is the whole catalog.
  */
-export type RunEvent = CompactRequestedEvent | StopRequestedEvent | CronTickEvent | GitHubIssueCommentCreatedEvent | GitHubIssueLabeledEvent | GitHubIssueOpenedEvent | GitHubPullLabeledEvent | GitHubPullOpenedEvent | GitHubPullReadyForReviewEvent | GitHubReviewRequestedEvent | GitHubPullSynchronizeEvent | GitHubReviewSubmittedEvent | GitHubReviewCommentCreatedEvent | JiraCommentCreatedEvent | JiraIssueAssignedEvent | JiraIssueCreatedEvent | MessagePostedEvent | RunAcceptedEvent | ActionTakenEvent | ChildParkedEvent | RunCompletedEvent | ContextCompactedEvent | ContextLoadedEvent | CitationEvent | TextDeltaEvent | ThinkingDeltaEvent | ToolCallEvent | ToolDoneEvent | ToolMarkerEvent | RunFailedEvent | RunFeedbackEvent | RunMessageDeltaEvent | RunMessageEvent | RunParkedEvent | RunResumedEvent | RunStartedEvent | RunStoppedEvent | UsageChildEvent | UsageCallEvent | SlackCommandInvokedEvent | SlackSessionStoppedEvent;
+export type RunEvent = AlertOpenedEvent | CompactRequestedEvent | StopRequestedEvent | CronTickEvent | GitHubIssueCommentCreatedEvent | GitHubIssueLabeledEvent | GitHubIssueOpenedEvent | GitHubPullClosedEvent | GitHubPullLabeledEvent | GitHubPullOpenedEvent | GitHubPullReadyForReviewEvent | GitHubReviewRequestedEvent | GitHubPullSynchronizeEvent | GitHubReviewSubmittedEvent | GitHubReviewCommentCreatedEvent | JiraCommentCreatedEvent | JiraIssueAssignedEvent | JiraIssueCreatedEvent | MessagePostedEvent | RunAcceptedEvent | ActionTakenEvent | ChildParkedEvent | RunCompletedEvent | ContextCompactedEvent | ContextLoadedEvent | CitationEvent | TextDeltaEvent | ThinkingDeltaEvent | ToolCallEvent | ToolDoneEvent | ToolMarkerEvent | RunFailedEvent | RunFeedbackEvent | RunMessageDeltaEvent | RunMessageEvent | RunParkedEvent | RunResumedEvent | RunStartedEvent | RunStoppedEvent | UsageChildEvent | UsageCallEvent | SessionStartedEvent | SessionSummaryDueEvent | SlackCommandInvokedEvent | SlackSessionStoppedEvent;
 
 /** A request that a run compact its context. The runtime's traffic, never sent on this API. */
 export type CompactRequestedEvent = EventEnvelope & { type: "control.compact.v1"; data: CompactRequestPayload };
@@ -6538,6 +6570,18 @@ export type GitHubIssueLabeledEvent = EventEnvelope & { type: "github.issues.lab
 
 /** A GitHub issue was opened. */
 export type GitHubIssueOpenedEvent = EventEnvelope & { type: "github.issues.opened.v1"; data: GitHubIssuePayload };
+
+/** A pull request was closed, merged when `merged` is set. */
+export type GitHubPullClosedEvent = EventEnvelope & { type: "github.pull_request.closed.v1"; data: GitHubPullClosedPayload };
+
+/** A session was made. The platform's own event; the API does not send it. */
+export type SessionStartedEvent = EventEnvelope & { type: "session.started.v1"; data: SessionStartedPayload };
+
+/** A session's oldest turns were folded into an extract a summary should replace. The platform's own event; the API does not send it. */
+export type SessionSummaryDueEvent = EventEnvelope & { type: "session.summary_due.v1"; data: SessionSummaryDuePayload };
+
+/** An alert opened. The platform's own event; the API does not send it. */
+export type AlertOpenedEvent = EventEnvelope & { type: "alert.opened.v1"; data: AlertOpenedPayload };
 
 /** A pull request was labeled. */
 export type GitHubPullLabeledEvent = EventEnvelope & { type: "github.pull_request.labeled.v1"; data: GitHubIssuePayload };

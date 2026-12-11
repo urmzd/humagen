@@ -344,11 +344,15 @@ func (p *Platform) setSettings(ctx context.Context, tenant string, next Settings
 	// write names are laid over them: a client that knows only the older
 	// fields, or names some events, keeps the rest as it sent them.
 	events := legacyEvents(stored, next)
+	legacy := map[string]bool{EventSessionStarted: true, EventTurnEnded: true, EventAlertOpened: true}
 	for k, v := range next.Events {
+		if v.Agent != events[k].Agent {
+			legacy[k] = false
+		}
 		events[k] = v
 	}
 	next.Events = events
-	if err := p.normalEvents(ctx, tenant, &next, stored); err != nil {
+	if err := p.normalEvents(ctx, tenant, &next, stored, legacy); err != nil {
 		return err
 	}
 	// Each agent is kept by its own name, whatever spelling named it, as a

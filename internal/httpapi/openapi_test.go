@@ -3347,6 +3347,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 // it is documented anyway. Keep it short: an entry is a code the server can
 // send that is hard to provoke in a test, never a guess.
 var unexercised = map[string]string{
+	"POST /api/housekeeping/events/{id}/retry 204":          "a dead event handled again; setting one aside takes a group's last try, covered by TestAnEventPastItsTriesIsDeadAndCommitted in internal/platform",
+	"POST /api/housekeeping/events/{id}/retry 409":          "a dead event whose handler fails again, the same Redeliver path, covered by the bus's GroupRecords in the SDK",
 	"POST /api/files/shares 409":                            "an opaque share ID collided during its atomic creation",
 	"DELETE /api/files/shares/{id} 409":                     "concurrent revocation lost the write after reading the grant",
 	"PUT /api/clients/{id}/repositories/{owner}/{repo} 429": "a client's settings past its 1000th repository, covered by TestSettingsAreBounded in pkg/reposettings",
