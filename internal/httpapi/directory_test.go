@@ -86,6 +86,29 @@ func TestAlertRecipientsKeepDirectoryHandlesAndUnresolvedPrivateSubjects(t *test
 	}
 }
 
+func TestRestoreHistoricalPrivateAnswerer(t *testing.T) {
+	f := newFixture(t)
+	token := f.machine(t, "acme", everything...)
+	const private = "legacy:missing@example.test"
+	initial := strings.TrimSuffix(helperSpec, "}") + `,"answerers":["` + private + `"]}`
+	first := want(t, f, token, "POST", "/api/agents", initial, http.StatusCreated)
+	old := first["spec"].(map[string]any)
+	if ref := old["answerers"].([]any)[0].(string); !strings.HasPrefix(ref, unavailableRecipient) || strings.Contains(ref, private) {
+		t.Fatalf("private answerer reference = %q", ref)
+	}
+	want(t, f, token, "PUT", "/api/agents/helper", `{"spec":`+helperSpec+`,"expected_rev":1}`, http.StatusOK)
+	body, err := json.Marshal(map[string]any{"spec": old, "expected_rev": 2, "restore_from_rev": 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, f, token, "PUT", "/api/agents/helper", string(body), http.StatusOK)
+	got, err := f.p.Catalog().Get(t.Context(), "acme", "helper", 0)
+	if err != nil || got.Rev != 3 || !slices.Equal(got.Spec.Answerers, []string{private}) {
+		t.Fatalf("restored revision %d with %v: %v", got.Rev, got.Spec.Answerers, err)
+	}
+	want(t, f, token, "PUT", "/api/agents/helper", string(body), http.StatusConflict)
+}
+
 // A subject can hold an address: a Tailscale login does, and so can the
 // subject a Slack people map names. The directory leaves such a subject out
 // and never searches subjects, so no address reaches a reader.

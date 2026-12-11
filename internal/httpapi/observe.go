@@ -586,6 +586,10 @@ func (s *Server) updateRule(w http.ResponseWriter, r *http.Request, who auth.Pri
 		fail(w, http.StatusBadRequest, "a rule's name cannot change; delete it and create another")
 		return
 	}
+	var expected *alerts.Rule
+	if hasSavedRecipient(rule.Notify) {
+		expected = &prior
+	}
 	if !s.ruleScopeExists(w, r, who, &rule) || !ruleNotify(prior).resolve(s, w, who.Tenant, rule.Notify) {
 		return
 	}
@@ -593,7 +597,7 @@ func (s *Server) updateRule(w http.ResponseWriter, r *http.Request, who auth.Pri
 	var stored alerts.Rule
 	err = s.filed(who.Tenant, rule.Project, func() error {
 		var err error
-		stored, err = s.P.Alerts.ReplaceRule(who.Tenant, rule)
+		stored, err = s.P.Alerts.ReplaceRuleAt(who.Tenant, rule, expected)
 		return err
 	})
 	if err != nil {

@@ -340,6 +340,9 @@ The console chooses directory people by `@handle`. Agent revisions, call
 policies and alert rules keep their sign-in subjects on the server and show
 handles to their editors. For an unavailable private subject the editor gets
 a reference that preserves that recipient when it saves the same record.
+Saving a reference checks its original record during the write. Restore
+reads references from the selected historical revision and checks the
+current revision before replacing it.
 `approvers` and `answerers` name principals by subject and this workspace's
 roles as `role:<name>`. The runtime asks Humagen for a person's roles
 (`runtime.WithRoles`): the roles they signed in with, or for a person a surface

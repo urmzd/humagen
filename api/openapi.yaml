@@ -3115,6 +3115,10 @@ paths:
               properties:
                 spec: {$ref: "#/components/schemas/AgentSpec"}
                 expected_rev: {type: integer}
+                restore_from_rev:
+                  type: integer
+                  minimum: 1
+                  description: When restoring a historical spec, resolve its saved recipient references against this visible revision of the same agent. expected_rev still checks the current revision.
       responses:
         "200":
           description: The new revision.

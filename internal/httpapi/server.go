@@ -708,8 +708,9 @@ func (s *Server) reviseAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 		return
 	}
 	var body struct {
-		Spec        wire.AgentSpec `json:"spec"`
-		ExpectedRev int            `json:"expected_rev"`
+		Spec           wire.AgentSpec `json:"spec"`
+		ExpectedRev    int            `json:"expected_rev"`
+		RestoreFromRev int            `json:"restore_from_rev"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -726,6 +727,26 @@ func (s *Server) reviseAgent(w http.ResponseWriter, r *http.Request, who auth.Pr
 	if err := s.P.CheckAgentModel(who.Tenant, body.Spec); err != nil {
 		s.problem(w, err)
 		return
+	}
+	// Restore resolves saved recipients against its selected, visible source.
+	// The destination still has to be at the revision the editor opened.
+	if body.RestoreFromRev < 0 || body.RestoreFromRev > existing.Rev {
+		fail(w, http.StatusBadRequest, "Choose an existing revision to restore.")
+		return
+	}
+	if body.ExpectedRev == 0 && (body.RestoreFromRev != 0 || hasSavedRecipient(body.Spec.Approvers) || hasSavedRecipient(body.Spec.Answerers)) {
+		body.ExpectedRev = existing.Rev
+	}
+	if body.RestoreFromRev != 0 && body.RestoreFromRev != existing.Rev {
+		if !who.Can(auth.AgentsRead) {
+			fail(w, http.StatusForbidden, "Reading the source revision requires agents:read.")
+			return
+		}
+		existing, err = s.P.Catalog().Get(r.Context(), who.Tenant, body.Spec.Name, body.RestoreFromRev)
+		if err != nil {
+			s.problem(w, err)
+			return
+		}
 	}
 	existing = s.P.Seer(who).Revision(existing)
 	approvers := ruleRecipients{existing.Spec.Approvers, int64(existing.Rev)}
@@ -1503,7 +1524,7 @@ func eventFilter(r *http.Request) (platform.EventFilter, bool) {
 // problem maps a domain error to a response. Anything unrecognized is logged
 // and reported without detail, so an internal error never leaks through.
 func (s *Server) problem(w http.ResponseWriter, err error) {
-	if errors.Is(err, prefs.ErrVersion) || errors.Is(err, personctx.ErrVersion) {
+	if errors.Is(err, prefs.ErrVersion) || errors.Is(err, personctx.ErrVersion) || errors.Is(err, alerts.ErrRuleChanged) || errors.Is(err, callpolicy.ErrChanged) {
 		fail(w, http.StatusConflict, err.Error())
 		return
 	}

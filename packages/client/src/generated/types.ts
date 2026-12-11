@@ -7889,6 +7889,7 @@ export interface ListAgentsResponse {
 export interface ReviseAgentBody {
   spec: AgentSpec;
   expected_rev: number;
+  restore_from_rev?: number;
 }
 
 export interface ResetAgentBody {

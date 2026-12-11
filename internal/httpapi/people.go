@@ -111,6 +111,10 @@ func (rr ruleRecipients) shown(names platform.Names) []string {
 	return shown
 }
 
+func hasSavedRecipient(entries []string) bool {
+	return slices.ContainsFunc(entries, func(e string) bool { return strings.HasPrefix(e, unavailableRecipient) })
+}
+
 func (rr ruleRecipients) resolve(s *Server, w http.ResponseWriter, tenant string, entries []string) bool {
 	for i, entry := range entries {
 		if ref, keep := strings.CutPrefix(entry, unavailableRecipient); keep {

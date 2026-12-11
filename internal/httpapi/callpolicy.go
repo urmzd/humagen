@@ -56,6 +56,10 @@ func (s *Server) putCallPolicy(w http.ResponseWriter, r *http.Request, who auth.
 		s.problem(w, err)
 		return
 	}
+	var expected *callpolicy.Policy
+	if hasSavedRecipient(body.Approvers) {
+		expected = &existing
+	}
 	prior := ruleRecipients{existing.Approvers, int64(existing.Version)}
 	if !prior.resolve(s, w, who.Tenant, body.Approvers) {
 		return
@@ -65,7 +69,7 @@ func (s *Server) putCallPolicy(w http.ResponseWriter, r *http.Request, who auth.
 	pol, err := s.P.SetCallPolicyBy(r.Context(), who, r.PathValue("name"), callpolicy.Policy{
 		Callers: body.Callers, Allow: body.Allow, Approval: body.Approval, Trusted: body.Trusted,
 		Approvers: body.Approvers, SelfApproval: body.SelfApproval, ExpiresSeconds: body.ExpiresSeconds,
-	})
+	}, expected)
 	if err != nil {
 		s.problem(w, err)
 		return
