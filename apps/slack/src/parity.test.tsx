@@ -306,7 +306,7 @@ test("a failed run is the same failure in both", () => {
   assert.deepEqual(turn.failure, {
     kind: "internal",
     cause: "unknown",
-    message: defaultCopy.runFailure.because.unknown,
+    message: defaultCopy.runFailure.line.stoppedOn("provider: 529 overloaded"),
     detail: "provider: 529 overloaded",
     reference: RUN,
   });

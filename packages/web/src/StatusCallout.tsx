@@ -141,7 +141,7 @@ export function TriesDetails({
       aria-expanded={open}
       aria-controls={id}
       onClick={() => setOpen(!open)}
-      className="w-fit rounded-aui-sm text-aui-muted text-aui-xs underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+      className="min-h-6 w-fit rounded-aui-sm text-aui-muted text-aui-xs underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
     >
       {quiet ? words.details : open ? words.hideDetails : words.showDetails}
     </button>

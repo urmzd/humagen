@@ -183,7 +183,7 @@ export function useFailureCard({
       // The header's way to the open alert lands here (jumpToOpenAlert).
       data-alert-line=""
       data-alert-state={open.length ? "open" : (lead.state ?? "resolved")}
-      className="inline-flex items-center gap-1 rounded-aui-sm underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+      className="inline-flex min-h-6 items-center gap-1 rounded-aui-sm underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
     >
       <span
         aria-hidden
