@@ -5375,7 +5375,8 @@ export const defaultCopy = {
     maxLength: "Maximum length (characters)",
     maxLengthHint: "From 20 to 200.",
     memoryReview: "Keep personal notes automatically",
-    memoryReviewHint: "Shared notes still need approval. Notes containing personal data are refused.",
+    memoryReviewHint:
+      "Shared notes still need approval. Notes containing personal data are refused.",
     automations: "Automations",
     automationsHint: "People add their own handlers to this event in Automations.",
     seeRuns: "See Runs",
