@@ -553,6 +553,8 @@ export function documentTitle(r: Route, unread = 0, product = "Humagen"): string
   let place = pageTitle(r.page);
   const nav = defaultCopy.navigation;
   if (r.page === "monitor" && r.tab === "health") place = nav.health;
+  // Skills is a sidebar place of its own, so its tab says Skills, not Library.
+  else if (r.page === "library" && r.section === "skills") place = nav.skills;
   else if (r.page === "connections") place = r.scope === "apps" ? nav.apps : nav.plugins;
   else if (r.page === "settings") place = r.index ? nav.settings : settingsSectionTitle(r.section);
   else if (r.page === "agent" && r.name) place = r.name;
@@ -782,7 +784,9 @@ export function href(r: Route): string {
       return "/knowledge-graph";
     case "context": {
       if (!r.source)
-        return r.corpus ? `/knowledge/${enc(r.corpus)}` : href({ page: "files", kind: "knowledge" });
+        return r.corpus
+          ? `/knowledge/${enc(r.corpus)}`
+          : href({ page: "files", kind: "knowledge" });
       const tab = !r.tab || r.tab === "documents" ? "" : `/${r.tab}`;
       // A source opened from a corpus sits under it; one opened elsewhere keeps its own address.
       return r.corpus
