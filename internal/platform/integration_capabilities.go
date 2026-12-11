@@ -63,6 +63,12 @@ func (p *Platform) ClientCapabilities(tenant, id string) (InstallationCapabiliti
 				Enabled: c.Capabilities != nil && c.AllowsAction(ToolGitHubDraft), Category: string(p.categoryOf(ToolGitHubDraft)),
 			})
 		}
+		if st.pusher != nil && len(out.Actions) < 32 {
+			out.Actions = append(out.Actions, InstallationAction{
+				ID: ToolGitHubPushPR, Description: "Push a tested fix to a pull request's own branch, for the person who asked when they can write to the repository",
+				Enabled: c.AllowsAction(ToolGitHubPushPR), Category: string(p.categoryOf(ToolGitHubPushPR)),
+			})
+		}
 	}
 	return out, nil
 }

@@ -822,6 +822,15 @@ checkout. The platform checks the linked requester and repository grant. The
 existing approval card binds the destination and the published manifest. The
 SDK creates the new branch, commits its contents and recovers retry receipts.
 
+A run asked on a GitHub pull request can push a tested fix to that pull
+request's own branch (`github_push_pr_branch`). The run's sandbox checks out
+the pull request's head. The push is one commit on top of that head, for the
+person whose comment started the turn while GitHub says they can write. It
+refuses a default or protected branch, a fork closed to maintainer edits and a
+moved head, and gives a patch instead. It is off until a connection sets
+`github.push_pull_requests`. Tested in `pkg/integrations/github` and
+`internal/platform`. [Push a fix to a pull request's branch](../reference/github.md#push-a-fix-to-a-pull-requests-branch)
+
 - With primary sign-in, the embedded Slack app can start a private Personal-project run from a verified linked Slack DM. Workers recheck the link before each attempt. [Slack authorization](../reference/slack.md#who-can-start-a-run)
 
 - Connection enrollment with Google primary sign-in requests the authentication time and verifies a fresh sign-in in the original browser session. [Connection authorization](../reference/connections.md#google-primary-sign-in)

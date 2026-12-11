@@ -22,6 +22,7 @@ create the default client, `default-github`:
 | `HUMAGEN_GITHUB_APP`, `HUMAGEN_GITHUB_INSTALLATION` | `identity.app_id`, `identity.installation`. Optional |
 | `HUMAGEN_GITHUB_BOTS` | `bots` |
 | `HUMAGEN_GITHUB_CHECKS`, `HUMAGEN_GITHUB_GUIDES`, `HUMAGEN_GITHUB_MUTATIONS` | `github.checks`, `github.guides`, `github.mutations` |
+| `HUMAGEN_GITHUB_PUSH_PULL_REQUESTS` | `github.push_pull_requests`: a pull request's session may push a fix to its branch ([Push a fix to a pull request's branch](#push-a-fix-to-a-pull-requests-branch)). Optional, off |
 | `HUMAGEN_GITHUB_READ_REPOSITORIES` | `github.read_repositories`. Optional: empty means the repositories the app is installed on (see [Repositories the app is installed on](#repositories-the-app-is-installed-on)) |
 | `HUMAGEN_GITHUB_LOGIN` | `github.login` |
 | `HUMAGEN_GITHUB_DEFAULT_AGENT` | `default_agent`: who answers `@humagen` when no agent is named, ahead of the entry agent, and who does automatic reviews. Optional |
@@ -722,7 +723,9 @@ run leases its instance
   `/project` is read only inside the instance. To change a repository, an
   agent copies what it needs into its working directory and proposes the
   change with `github_create_fix_pr` ([Separate fix pull
-  requests](#separate-fix-pull-requests)).
+  requests](#separate-fix-pull-requests)). A run asked on a pull request
+  pushes to that pull request's branch through the server instead ([Push a
+  fix to a pull request's branch](#push-a-fix-to-a-pull-requests-branch)).
 - **Cache.** A commit is downloaded once per workspace and kept in the
   server's directory under `checkouts/`. It is charged what it takes on
   disk: each file rounded up to a 4 KiB block, and 4 KiB more for each file
@@ -905,6 +908,61 @@ actual commit SHA and URL, and explicitly state that this action did not run
 tests. The GitHub token needs Contents write permission for commits and Metadata
 read permission to check the requester. Workflow-file changes may need additional
 GitHub permission.
+
+## Push a fix to a pull request's branch
+
+A person who can write to the repository asks on a pull request, for example
+`@humagen fix the failing check`. The agent edits and tests the change in its
+sandbox, then `github_push_pr_branch` pushes it to the pull request's own
+branch as one commit. Anyone else gets the change as a patch in the reply.
+
+```
+@humagen comment on a pull request
+  └─ run filed in the connection's project (its home)
+       ├─ the entry agent calls humagen-coder, or the agent named answers
+       ├─ sandbox lease: the pull request's head at /project/repos/<owner>/<name>, ref pull/<n>
+       ├─ the agent edits copies in its working directory and runs the tests
+       └─ github_push_pr_branch
+            ├─ every rule below holds?   no: not pushed, the reason and a patch for the reply
+            └─ one commit on top of the checked-out head (createCommitOnBranch, expectedHeadOid)
+```
+
+| Rule | Push only when |
+|------|----------------|
+| Who | The signed sender and the admitted asker have the same login. GitHub must confirm that the same user ID still holds that login and has write or admin permission on the repository (see [Who may ask](#who-may-ask)). A run with no recorded sender ID returns a patch. Automations and automatic reviews never push. When `github.askers` is set, they must be one of them |
+| Where | The pull request is open. GitHub explicitly reports the head branch as unprotected, and the branch differs from its repository's default branch. A fork's head only when its author allows edits from maintainers and the App's installation is on the fork's account |
+| How | One commit on top of the head the run checked out. GitHub refuses the commit if the branch moved (`expectedHeadOid`). If the commit response is lost, Humagen reads the head and its operation marker. An unconfirmed outcome requires checking the branch before retrying or applying a patch |
+| Switches | `github.push_pull_requests` is on, the `github_push_pr_branch` action is allowed (Events, links and actions), the connection routes to the agent, and the workspace's action policy allows the call (external messages and file writes). The connection signs in as a GitHub App |
+| Data | The run stays in the connection's project. The server reads the named files from the run's working directory and sends them to the repository they came from. The sandbox holds no credential |
+
+Turn it on:
+
+1. Give the GitHub App the repository permissions below, then accept them on the installation.
+2. Set `github.push_pull_requests` to `true` (`HUMAGEN_GITHUB_PUSH_PULL_REQUESTS=true` for the default client).
+3. Allow the `github_push_pr_branch` action on the connection, if its actions are listed.
+4. Route the connection to `humagen-coder`, or to the agent that pushes, and run an isolated sandbox (`sandbox.kind: docker`). An unisolated deployment checks nothing out, so it only gives patches.
+
+| GitHub App permission | Access | Used for |
+|-----------------------|--------|----------|
+| Contents | Read and write | The checkout, the branch's protection and the commit |
+| Pull requests | Read-only | The pull request's head, its fork and its state |
+| Metadata | Read-only | Who may write to the repository |
+| Workflows | Read and write | Only to change files under `.github/workflows/` |
+
+When the installation lacks one, the refusal names it and the repository, for
+example: The GitHub App needs the "Contents" repository permission set to
+"Read and write" on acme/site to push this fix.
+
+The commit's first line is the agent's message. Its body names who asked and
+the pull request, links the session when [GitHub posts may link to the
+console](spec.md#links-on-github), and ends with a `Humagen-Push:` line. That line is a
+hash of the call, so a retry after a lost answer finds its commit and pushes
+nothing twice. The commit is sent with a token minted for the head's
+repository alone, with `contents: write` and `metadata: read` (and
+`workflows: write` for a workflow file). Every push is audited as
+`client.action` with the repository, the pull request, the asker and the head.
+The bounds are those of [Requested fixes](#requested-fixes): up to 20 UTF-8
+text files and 500,000 bytes.
 
 ## Running and observing checks
 

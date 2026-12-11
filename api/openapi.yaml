@@ -22303,6 +22303,10 @@ components:
         fix_pull_requests:
           type: boolean
           default: false
+        push_pull_requests:
+          description: Lets a pull request's session push a tested fix to that pull request's own branch, for the person whose comment started the turn when they can write to the repository. The `github_push_pr_branch` action must be allowed too. Off by default.
+          type: boolean
+          default: false
     ClientInput:
       description: A client as a caller writes it. The tenant, who manages it and its version are the server's to say.
       type: object

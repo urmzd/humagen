@@ -146,6 +146,9 @@ func (p *Platform) registerRunTools() error {
 		{Name: toolSendA2A, Category: operations.ExternalMessages, Destructive: true, Approval: p.a2aApproval(), Offered: p.a2aOffered, Run: of(p.a2aTool)},
 		{Name: ToolGitHubMerge, Category: operations.ExternalMessages, Also: write, Destructive: true, Approval: p.githubMergeApproval(), Offered: p.githubMergeOffered, Run: of(p.githubMergeTool)},
 		{Name: ToolGitHubDraft, Category: operations.ExternalMessages, Also: write, Destructive: true, Approval: p.githubDraftApproval(), Offered: p.githubDraftOffered, Run: of(p.githubDraftTool)},
+		// A fix pushed to the pull request a run was asked on
+		// (github_push_tool.go).
+		{Name: ToolGitHubPushPR, Category: operations.ExternalMessages, Also: write, Destructive: true, Offered: p.githubPushOffered, Run: acting(p.githubPushTool)},
 		reads(SystemTool{Name: ToolGitHubDraftBase, Category: read, ActsForPerson: true, Offered: p.slackDraftOffered, Run: of(p.slackDraftBaseTool)}),
 		reads(SystemTool{Name: ToolGitHubPersonalPulls, Category: read, ActsForPerson: true, Offered: p.githubHistoryOffered, Run: of(p.githubPersonalPullsTool)}),
 		reads(SystemTool{Name: ToolGitHubRecentMerges, Category: read, ActsForPerson: true, Offered: p.githubHistoryOffered, Run: of(p.githubHistoryTool)}),

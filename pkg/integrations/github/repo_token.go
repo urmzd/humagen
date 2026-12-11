@@ -41,6 +41,15 @@ var RepoTokenPermissions = map[string]string{"contents": "read", "metadata": "re
 // own. A token GitHub answers with wider permissions, or for any other
 // repository, is refused, so a reader never holds more than it asked for.
 func (s *AppTokenSource) RepoToken(ctx context.Context, repo string) (string, error) {
+	return s.repoToken(ctx, "", repo, RepoTokenPermissions)
+}
+
+// repoToken mints an installation token for one repository with perms
+// alone. A token GitHub answers with any other permission, or for any other
+// repository, is refused. owner, when set, must own the repository GitHub
+// names in its answer: the installation's account names repositories by
+// name alone, so a name is checked against its owner too.
+func (s *AppTokenSource) repoToken(ctx context.Context, owner, repo string, perms map[string]string) (string, error) {
 	if repo == "" || strings.ContainsAny(repo, "/\r\n") {
 		return "", fmt.Errorf("github: a repository token needs a repository name")
 	}
@@ -52,7 +61,7 @@ func (s *AppTokenSource) RepoToken(ctx context.Context, repo string) (string, er
 	if err != nil {
 		return "", err
 	}
-	body, _ := json.Marshal(map[string]any{"repositories": []string{repo}, "permissions": RepoTokenPermissions})
+	body, _ := json.Marshal(map[string]any{"repositories": []string{repo}, "permissions": perms})
 	endpoint := fmt.Sprintf("%s/app/installations/%s/access_tokens", s.base, url.PathEscape(s.installationID))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -83,7 +92,8 @@ func (s *AppTokenSource) RepoToken(ctx context.Context, repo string) (string, er
 		ExpiresAt    time.Time         `json:"expires_at"`
 		Permissions  map[string]string `json:"permissions"`
 		Repositories []struct {
-			Name string `json:"name"`
+			Name     string `json:"name"`
+			FullName string `json:"full_name"`
 		} `json:"repositories"`
 		RepositorySelection string `json:"repository_selection"`
 	}
@@ -101,12 +111,15 @@ func (s *AppTokenSource) RepoToken(ctx context.Context, repo string) (string, er
 	// GitHub never widens what it was asked for; if it ever did, the token
 	// is not used.
 	for perm, level := range out.Permissions {
-		if RepoTokenPermissions[perm] != level {
+		if perms[perm] != level {
 			return "", fmt.Errorf("github: repository token carried permission %s:%s it was not asked for; it was not used", perm, level)
 		}
 	}
 	names := make([]string, 0, len(out.Repositories))
 	for _, r := range out.Repositories {
+		if owner != "" && !strings.EqualFold(r.FullName, owner+"/"+repo) {
+			return "", fmt.Errorf("%w: %s/%s", ErrNotCovered, owner, repo)
+		}
 		names = append(names, strings.ToLower(r.Name))
 	}
 	if out.RepositorySelection == "all" || len(names) != 1 || !slices.Contains(names, strings.ToLower(repo)) {
