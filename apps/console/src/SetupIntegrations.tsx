@@ -6,7 +6,7 @@ import { ApiError, api, type Client, type ClientCreateInput } from "./api.ts";
 import { Pill } from "./cards.tsx";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
 import { button, field, Label, Problem, primary } from "./ui.tsx";
-import { readWorkers } from "./workers.ts";
+import { preferredWorker, readWorkers } from "./workers.ts";
 
 const words = defaultCopy.workspaceSetup.integrations;
 
@@ -191,10 +191,13 @@ function useAgents(): string[] {
   return names;
 }
 
-/** The agent that answers a message naming none: the first one, until another is chosen. */
+/**
+ * The agent that answers a message naming none: the workspace's default or
+ * entry agent, until another is chosen.
+ */
 function AgentPick({ value, onChange }: { value: string; onChange: (name: string) => void }) {
   const names = useAgents();
-  const first = names[0];
+  const first = names.length ? preferredWorker(names) : "";
   useEffect(() => {
     if (!value && first) onChange(first);
   }, [value, first, onChange]);
