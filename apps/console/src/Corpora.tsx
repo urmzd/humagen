@@ -507,6 +507,7 @@ export function KnowledgePage({
   >(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const newCorpusButton = useRef<HTMLButtonElement>(null);
+  const newCorpusFromFiling = useRef(false);
   const fileSourcesButton = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(() => {
@@ -548,7 +549,10 @@ export function KnowledgePage({
       ref={newCorpusButton}
       type="button"
       className={primary}
-      onClick={() => setSheet({ kind: "new" })}
+      onClick={() => {
+        newCorpusFromFiling.current = false;
+        setSheet({ kind: "new" });
+      }}
     >
       {words.newCorpus}
     </button>
@@ -612,7 +616,10 @@ export function KnowledgePage({
                   ? [
                       {
                         label: words.edit,
-                        onSelect: () => setSheet({ kind: "edit", name: c.name }),
+                        onSelect: () => {
+                          newCorpusFromFiling.current = false;
+                          setSheet({ kind: "edit", name: c.name });
+                        },
                       },
                       {
                         label: words.delete,
@@ -654,7 +661,7 @@ export function KnowledgePage({
     <>
       <Drawer
         open={sheet?.kind === "new" || !!editing}
-        returnFocus={newCorpusButton}
+        returnFocus={() => (newCorpusFromFiling.current ? newCorpusButton.current : undefined)}
         title={editing ? words.form.editTitle(titleOf(editing)) : words.form.newTitle}
         description={words.title}
         onClose={() => setSheet(null)}
@@ -688,7 +695,10 @@ export function KnowledgePage({
           onCancel={() => setSheet(null)}
           unfiled={unfiled}
           corpora={mine}
-          onNew={() => setSheet({ kind: "new" })}
+          onNew={() => {
+            newCorpusFromFiling.current = true;
+            setSheet({ kind: "new" });
+          }}
           onDone={() => {
             setSheet(null);
             load();

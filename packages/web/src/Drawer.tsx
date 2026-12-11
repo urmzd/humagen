@@ -7,7 +7,14 @@ import {
   SheetPanel,
   SheetTitle,
 } from "@humagen/renderweb/ui/sheet";
-import { createContext, type ReactNode, type RefObject, useContext, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useLayoutEffect,
+  useRef,
+} from "react";
 
 /** Whether what is drawn sits in a drawer, so its actions know where to stand. */
 const InDrawer = createContext(false);
@@ -50,6 +57,16 @@ export function Drawer({
   const shown = useRef({ title, children });
   if (open) shown.current = { title, children };
   const body = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    // The portal mounts its fields after the drawer opens. Save focus
+    // before a React autoFocus field or the dialog takes it.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !body.current?.contains(active)) {
+      opener.current = active;
+    }
+  }, [open]);
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetPanel
@@ -71,7 +88,9 @@ export function Drawer({
           }
         }}
         onCloseAutoFocus={(event) => {
-          const target = typeof returnFocus === "function" ? returnFocus() : returnFocus?.current;
+          const preferred =
+            typeof returnFocus === "function" ? returnFocus() : returnFocus?.current;
+          const target = preferred?.isConnected ? preferred : opener.current;
           if (target?.isConnected) {
             event.preventDefault();
             target.focus();
