@@ -241,7 +241,7 @@ docker build --build-arg VERSION=0.9.0 --build-arg COMMIT=$(git rev-parse --shor
 Every release publishes the image at `ghcr.io/urmzd/humagen`, tagged
 `X.Y.Z`, `vX.Y.Z` and `latest` (see [CI and release](ci-and-release.md)).
 Build your own from the Dockerfile to change it. The image carries only
-`humagen`. An MCP server run over stdio needs its own
+`humagenctl`. An MCP server run over stdio needs its own
 runtime (node, python), so build an image on top of this one for it, or run
 the server over HTTP.
 

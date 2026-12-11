@@ -2070,7 +2070,7 @@ does the job, and that page's own control and permission act there.
 `enabled: false` turns every kind off, and `off` names the kinds that are not
 raised. Left out, the setting is the console's (`suggestions` in
 `PUT /api/settings`, kept when a write leaves it out). A kind that does not
-exist fails `humagen config check` and the start, and a settings write that
+exist fails `humagenctl config check` and the start, and a settings write that
 names one is 400. A pass resolves the open suggestions of a kind turned off.
 
 | Kind | Raised when | For | Opens | Done when |
@@ -2145,7 +2145,7 @@ only answers: it gets none of its agent's tools, calls or tool servers.
 `workspace.housekeeping: {daily_runs: 2000, daily_spend_micros: 5000000}` is
 the default: at most 2,000 runs and $5 a UTC day across naming, notes,
 summaries and approval decisions. A field left out takes its default, and
-zero starts or spends nothing. A value below zero fails `humagen config
+zero starts or spends nothing. A value below zero fails `humagenctl config
 check` and the start. Left out, the ceiling is the default again at the
 next start. A settings write from the console leaves it as it is, and
 `GET /api/settings` shows it as `housekeeping`.
