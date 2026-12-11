@@ -274,7 +274,7 @@
   --animate-aui-pop-out: aui-pop-out 110ms var(--aui-ease-leave) forwards;
   --animate-aui-pane: aui-pane-in 150ms var(--aui-ease-arrive) backwards;
   --animate-aui-pane-back: aui-pane-back 150ms var(--aui-ease-arrive) backwards;
-  /* A drawer slides in from the right and the page behind it dims (DES-163). */
+  /* A drawer slides in from the right and the page behind it dims (DES-164). */
   --animate-aui-drawer-in: aui-drawer-in 220ms var(--aui-ease-arrive);
   --animate-aui-drawer-out: aui-drawer-out 200ms var(--aui-ease-leave) forwards;
   --animate-aui-scrim-in: aui-scrim-in 220ms var(--aui-ease-arrive);

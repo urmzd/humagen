@@ -7,7 +7,7 @@ import { cn } from "../lib/utils.ts";
  * shadcn/ui Sheet on Radix Dialog: details slide in beside the page, not under it.
  * Radix keeps focus inside while it is open, closes it on Escape and gives
  * focus back on close. The console opens it only through `Drawer`
- * (`@humagen/web`), which lays out its header, body and footer (DES-163).
+ * (`@humagen/web`), which lays out its header, body and footer (DES-164).
  */
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;

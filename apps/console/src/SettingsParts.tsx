@@ -155,7 +155,7 @@ export function SettingsGroup({
 
 /**
  * One setting: its label and a hint at the left, its control at the right
- * (DES-165). `wide` puts the control under the label across the row, for a
+ * (DES-166). `wide` puts the control under the label across the row, for a
  * field that needs the width (a description, a list); `field` gives a select
  * or a short text field a column of its own at the right, under the label on
  * a phone. With `id`, the label names the control that has that id and the

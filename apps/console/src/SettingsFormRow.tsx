@@ -1,6 +1,6 @@
 /**
  * How every settings page names a setting. The row that uses them is
- * `SettingRow` in SettingsParts.tsx (DES-165); `SettingsFormRow`, the older
+ * `SettingRow` in SettingsParts.tsx (DES-166); `SettingsFormRow`, the older
  * row on bare hairlines, is gone, and `consolidation-guard.test.ts` keeps it
  * from coming back.
  */

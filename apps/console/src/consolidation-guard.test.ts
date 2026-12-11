@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-// One component per job (DES-163 to DES-167). The owner asked for components
+// One component per job (DES-164 to DES-168). The owner asked for components
 // "so we can use the same underlying principles consistency throughout" and
 // for "proper drawers with standard animations". Each test below reads the
 // console's source and fails when a retired way of doing one of those jobs
@@ -56,14 +56,14 @@ function onlyAllowed(
 
 /** What to use instead, said once per retired pattern. */
 const fix: Record<string, string> = {
-  "sheet imports": "Open a form or a picker in `Drawer` from @humagen/web (DES-163).",
+  "sheet imports": "Open a form or a picker in `Drawer` from @humagen/web (DES-164).",
   inspectors:
-    "A form opened from a page is a `Drawer`; `Inspector` is for a panel that docks beside a conversation (DES-163).",
+    "A form opened from a page is a `Drawer`; `Inspector` is for a panel that docks beside a conversation (DES-164).",
   "empty-state paragraphs":
-    "Draw it with `Empty` from ui.tsx, `inline` inside a section (DES-164).",
+    "Draw it with `Empty` from ui.tsx, `inline` inside a section (DES-165).",
   "raw selects":
-    "Use `NativeSelect` from @humagen/renderweb/ui/native-select for a form field, `Menu` for a toolbar choice (DES-166).",
-  "hand-built choice groups": "One of a few choices is `Segmented` from ui.tsx (DES-167).",
+    "Use `NativeSelect` from @humagen/renderweb/ui/native-select for a form field, `Menu` for a toolbar choice (DES-167).",
+  "hand-built choice groups": "One of a few choices is `Segmented` from ui.tsx (DES-168).",
 };
 
 // Files another change owns while this one lands; each moves in a follow-up.
@@ -122,7 +122,7 @@ test("settings rows are SettingRow", () => {
   for (const { file, text } of sources)
     assert.ok(
       !/<SettingsFormRow\b|function SettingsFormRow\b/.test(text),
-      `${file} draws SettingsFormRow, which is retired. Use SettingRow in a SettingsGroup (DES-165).`,
+      `${file} draws SettingsFormRow, which is retired. Use SettingRow in a SettingsGroup (DES-166).`,
     );
 });
 
