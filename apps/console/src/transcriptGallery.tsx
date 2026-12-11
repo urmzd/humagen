@@ -6,6 +6,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AgentsTrial } from "./AgentsTrial.tsx";
 import events from "./agentsTrial.jsonl?raw";
+import deploy from "./deployTrace.json?raw";
+import { traceEvents } from "./responseSource.ts";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { setEntryAgent } from "./branding.ts";
@@ -25,6 +27,7 @@ import { AgentTint, setAgentHues } from "./ui.tsx";
 setAgentHues({
   humagen: 12,
   "github-reviewer": 48,
+  ops: 202,
   scout: 32,
   forge: 290,
   scribe: 180,
@@ -114,6 +117,8 @@ function turnOf(state: ResponseState, base: Turn): Turn {
 }
 
 const recorded = {
+  // Captured from tracedDeploy in internal/platform/message_trace_test.go with the offline provider.
+  trace: { ask: "Why did the deploy fail last night?", events: traceEvents(JSON.parse(deploy)) },
   agents: {
     ask: "Review the remaining pull requests and fix the conflicts before merging.",
     events: events
@@ -139,31 +144,35 @@ const shown = recordedState
 function Transcript() {
   const turn = shown.turn();
   const trial =
-    sceneName === "agents" && params.get("panel") !== "before" ? recordedState : undefined;
+    (sceneName === "agents" || sceneName === "trace") && params.get("panel") !== "before"
+      ? recordedState
+      : undefined;
   return (
     <main className="h-full overflow-y-auto bg-aui-bg">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
         <div className="self-end">
           <UserMessage text={shown.ask} />
         </div>
-        <WebSurface>
-          <AgentTint name={turn.agent.name}>
-            <RetryCallContext.Provider value={{ ask: async () => {} }}>
-              <CallThreadContext.Provider
-                value={recordedState ? callThreadsOf(recordedState) : null}
-              >
-                <AgentMessage
-                  turn={
-                    trial ? { ...turn, tasks: turn.tasks.filter((task) => !task.subagent) } : turn
-                  }
-                  disclaimer={false}
-                  activity={false}
-                />
-              </CallThreadContext.Provider>
-            </RetryCallContext.Provider>
-          </AgentTint>
-        </WebSurface>
-        {trial && <AgentsTrial state={trial} />}
+        <div>
+          <WebSurface>
+            <AgentTint name={turn.agent.name}>
+              <RetryCallContext.Provider value={{ ask: async () => {} }}>
+                <CallThreadContext.Provider
+                  value={recordedState ? callThreadsOf(recordedState) : null}
+                >
+                  <AgentMessage
+                    turn={
+                      trial ? { ...turn, tasks: turn.tasks.filter((task) => !task.subagent) } : turn
+                    }
+                    disclaimer={false}
+                    activity={false}
+                  />
+                </CallThreadContext.Provider>
+              </RetryCallContext.Provider>
+            </AgentTint>
+          </WebSurface>
+          {trial && <AgentsTrial state={trial} />}
+        </div>
       </div>
     </main>
   );
