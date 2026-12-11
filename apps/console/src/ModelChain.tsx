@@ -10,6 +10,7 @@ import {
 } from "@humagen/renderweb";
 import { useEffect, useRef, useState } from "react";
 import { api, type ModelRef } from "./api.ts";
+import { useConfiguredProviders } from "./configuredProviders.ts";
 import {
   type ConfiguredProvider,
   catalogFor,
@@ -22,6 +23,7 @@ import {
 } from "./models.ts";
 import { boxedRow, boxedRows, button, field, Menu, type Option, Section } from "./ui.tsx";
 
+export { forgetConfiguredProviders, useConfiguredProviders } from "./configuredProviders.ts";
 export {
   chainProblem,
   chainWords,
@@ -42,36 +44,6 @@ export function ProviderMark({ provider, size = 16 }: { provider: string; size?:
   if (provider === "openai") return <ServerIcon size={size} className={cls} />;
   if (provider === "ollama") return <OllamaIcon size={size} className={cls} />;
   return <SparkleIcon size={size} className={cls} />;
-}
-
-let configuredRead: Promise<ConfiguredProvider[]> | null = null;
-
-/**
- * The providers agents may run on, read once per page load: the ones the deployment declares
- * and the ones an administrator set up. Null while loading.
- */
-export function useConfiguredProviders(): ConfiguredProvider[] | null {
-  const [list, setList] = useState<ConfiguredProvider[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    configuredRead ??= api
-      .modelProviders()
-      .then((all) => all.filter((p) => p.declared).map((p) => ({ name: p.name, kind: p.kind })))
-      .catch(() => {
-        configuredRead = null;
-        return [];
-      });
-    configuredRead.then((c) => live && setList(c));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return list;
-}
-
-/** Forget the providers read, so the next picker reads them again (after one is set up). */
-export function forgetConfiguredProviders() {
-  configuredRead = null;
 }
 
 /**

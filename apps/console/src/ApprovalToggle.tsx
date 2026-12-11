@@ -10,7 +10,7 @@ import {
 } from "react";
 import { ApiError, api, coworking, type Revision, type Thread } from "./api.ts";
 import { floatNote } from "./Composer.tsx";
-import { useConfiguredProviders } from "./ModelChain.tsx";
+import { useConfiguredProviders } from "./configuredProviders.ts";
 import { POLICY } from "./models.ts";
 import { type PaneMenuRow, PaneRadioRow } from "./PaneMenu.tsx";
 import { Popover } from "./ui.tsx";
