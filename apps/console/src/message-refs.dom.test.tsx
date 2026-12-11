@@ -12,7 +12,7 @@ import { publishesOf } from "./callFiles.ts";
 import { turnOfCall } from "./callTurn.ts";
 import { stubFetch } from "./dom.ts";
 import { type FocusLoader, MessageFocus } from "./MessageFocus.tsx";
-import { AnswerRefs, callThreadsOf, SessionReferences } from "./MessageRefs.tsx";
+import { AnswerRefs, callThreadsOf, inlineCallsOf, SessionReferences } from "./MessageRefs.tsx";
 import { AgentCallLane, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import {
   type ResponseSource,
@@ -1131,4 +1131,27 @@ test("a turn reads as a conversation: the agent's asks are its words, each agent
     speakers[0]?.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING,
     "the name comes before its words",
   );
+});
+
+test("compact calls open the native message and never fold an outstanding decision", async () => {
+  const state = foldAll(responseStreams.parallelAgents);
+  const tool = allTools(state).find((t) => t.kind === "agent");
+  assert.ok(tool);
+  const task = { id: tool.id, subagent: { runId: tool.runId } } as Parameters<
+    ReturnType<typeof inlineCallsOf>
+  >[0];
+  const renderCall = inlineCallsOf(state);
+  const net = stubFetch({});
+  restore = net.restore;
+  const { container } = render(<WebSurface>{renderCall(task)}</WebSurface>);
+  const trigger = container.querySelector("[data-call-detail]");
+  assert.ok(trigger);
+  assert.equal(screen.queryByTestId("activity-lane"), null);
+  fireEvent.click(trigger);
+  await screen.findByTestId("activity-lane");
+  tool.attention = { status: "error", path: [tool.id] };
+  assert.equal(renderCall(task), null);
+  tool.attention = undefined;
+  tool.hidden = true;
+  assert.equal(renderCall(task), null);
 });

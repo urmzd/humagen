@@ -1,7 +1,11 @@
+import { approvalTitle, defaultCopy } from "@humagen/components";
+import { ChevronRightIcon } from "@humagen/renderweb";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agentShown } from "./branding.ts";
 import { AgentTag, ItemCard, PriorityPill, StatusPill, Tag } from "./cards.tsx";
+import { needsYou } from "./conversationList.ts";
 import { type ProjectRef, readableProject } from "./projects.ts";
+import { inApp } from "./refChips.tsx";
 import { href, type Route } from "./route.ts";
 import {
   type AgentSessionSummary,
@@ -13,7 +17,7 @@ import {
   sessionCenter,
   sessionSource,
 } from "./sessionCenter.ts";
-import { ago } from "./ui.tsx";
+import { AgentMark, ago } from "./ui.tsx";
 
 const failure = (error: unknown) =>
   error instanceof Error ? error.message : "This could not be loaded. Try again.";
@@ -108,12 +112,7 @@ export function SessionRow({
     </li>
   );
 }
-/**
- * Home is the greeting and the chat bar, with nothing listed under it:
- * projects, artifacts and sessions are each one entry of the menu. This draws
- * nothing. It reads only whether the person has started anything yet, which
- * decides the starters above the bar.
- */
+/** Use the same reader-specific waiting rows and session links as Sessions. */
 export function HomeStarted({
   tick,
   onHasSessions,
@@ -121,9 +120,18 @@ export function HomeStarted({
   tick: unknown;
   onHasSessions: (has: boolean) => void;
 }) {
+  const [waiting, setWaiting] = useState<AgentSessionSummary[]>([]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick asks for a fresh read
   useEffect(() => {
     let live = true;
+    sessionCenter.sessions({ roots: "true", mine: "true", status: "waiting", limit: "30" }).then(
+      (page) => {
+        if (live) setWaiting(page.sessions.filter((s) => needsYou(s.conversation)).slice(0, 3));
+      },
+      () => {
+        if (live) setWaiting([]);
+      },
+    );
     sessionCenter.sessions({ roots: "true", mine: "true", limit: "1" }).then(
       (r) => {
         if (live) onHasSessions(r.sessions.length > 0);
@@ -134,5 +142,43 @@ export function HomeStarted({
       live = false;
     };
   }, [tick, onHasSessions]);
-  return null;
+  if (!waiting.length) return null;
+  return (
+    <section
+      aria-label={defaultCopy.supervision.needsYou}
+      className="mx-4 mb-3 flex flex-col gap-1"
+    >
+      <a
+        className="flex min-h-8 items-center gap-1 text-aui-muted text-aui-xs hover:text-aui-fg"
+        href={href({ page: "sessions", status: "needs" })}
+        onClick={inApp}
+      >
+        {defaultCopy.supervision.needsYou}
+        <ChevronRightIcon size={13} />
+      </a>
+      {waiting.map(({ id, agent, conversation: t, title }) => (
+        <a
+          key={id}
+          href={href({ page: "conversation", id })}
+          onClick={inApp}
+          className="flex min-h-10 items-center gap-3 rounded-aui px-2 text-aui-sm hover:bg-aui-hover pointer-coarse:min-h-11"
+        >
+          <span title={agentShown(agent)}>
+            <AgentMark name={agent} size={20} state="waiting" />
+          </span>
+          <span className="min-w-0 flex-1 line-clamp-2">
+            {(t.waiting_kind === "approval" && t.waiting_for
+              ? approvalTitle({
+                  tool: t.waiting_for,
+                  summary: "Approve " + t.waiting_for.replaceAll("_", " "),
+                })
+              : t.waiting_for) ||
+              title ||
+              agentShown(agent)}
+          </span>
+          <ChevronRightIcon size={14} className="shrink-0 text-aui-muted" />
+        </a>
+      ))}
+    </section>
+  );
 }

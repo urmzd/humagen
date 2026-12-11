@@ -1,11 +1,12 @@
 import { defaultCopy } from "@humagen/components";
 import { allTools, type ResponseState, type Task } from "@humagen/core";
-import { CallThreadContext } from "@humagen/web";
+import { CallThreadContext, InlineCallContext } from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Run } from "./adapter.ts";
 import { agentShown } from "./branding.ts";
 import {
   AgentCallLane,
+  CallDetail,
   LaneInMessage,
   LaneSession,
   responseChips,
@@ -56,8 +57,30 @@ function useRunResponse(run: Run, seen: boolean, loader?: TraceLoader) {
 export function callIn(state: ResponseState, task: Task) {
   const run = task.subagent?.runId;
   return allTools(state).find(
-    (t) => t.kind === "agent" && ((run !== undefined && t.runId === run) || t.id === task.id),
+    (t) =>
+      t.kind === "agent" &&
+      !t.hidden &&
+      ((run !== undefined && t.runId === run) || t.id === task.id),
   );
+}
+
+/** Leave pending decisions, failures and handoffs in the full conversation. */
+export function inlineCallsOf(state: ResponseState, messageId?: string) {
+  return (task: Task) => {
+    const tool = callIn(state, task);
+    if (
+      !tool ||
+      tool.attention ||
+      tool.input.background ||
+      (tool.status !== "running" && tool.status !== "done")
+    )
+      return null;
+    return (
+      <LaneInMessage.Provider value={true}>
+        <CallDetail tool={tool} messageId={messageId} />
+      </LaneInMessage.Provider>
+    );
+  };
 }
 
 /** A response's calls as threads, for a message to draw where each call happened. */
@@ -102,7 +125,9 @@ export function CallThreads({
   return (
     <LaneSession.Provider value={run.thread}>
       <CallThreadContext.Provider value={calls ? thread : null}>
-        {children}
+        <InlineCallContext.Provider value={calls ? inlineCallsOf(state, run.message) : null}>
+          {children}
+        </InlineCallContext.Provider>
       </CallThreadContext.Provider>
     </LaneSession.Provider>
   );

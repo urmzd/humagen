@@ -1,18 +1,22 @@
 import { foldAll, type ResponseState, type Task, type Turn } from "@humagen/core";
 import { responseStreams } from "@humagen/core/fixtures/responses";
 import { WebSurface } from "@humagen/renderweb";
-import { AgentMessage, CallThreadContext, RetryCallContext, UserMessage } from "@humagen/web";
+import {
+  AgentMessage,
+  CallThreadContext,
+  InlineCallContext,
+  RetryCallContext,
+  UserMessage,
+} from "@humagen/web";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { AgentsTrial } from "./AgentsTrial.tsx";
 import events from "./agentsTrial.jsonl?raw";
 import deploy from "./deployTrace.json?raw";
 import { traceEvents } from "./responseSource.ts";
-import { WorkspaceTrial } from "./WorkspaceTrial.tsx";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { setEntryAgent } from "./branding.ts";
-import { callIn, callThreadsOf } from "./MessageRefs.tsx";
+import { callThreadsOf, inlineCallsOf } from "./MessageRefs.tsx";
 import { type TranscriptScene, transcriptScenes } from "./transcript.fixtures.ts";
 import { AgentTint, setAgentHues } from "./ui.tsx";
 
@@ -42,8 +46,7 @@ setEntryAgent("humagen", "Humagen");
 const params = new URLSearchParams(window.location.search);
 const theme = params.get("theme") === "light" ? "light" : "dark";
 document.documentElement.dataset.theme = theme;
-const workspace = params.get("scene") === "workspace";
-const sceneName = workspace ? "agents" : (params.get("scene") ?? "failed");
+const sceneName = params.get("scene") ?? "failed";
 const scene = sceneName as TranscriptScene;
 
 /**
@@ -145,10 +148,6 @@ const shown = recordedState
 
 function Transcript() {
   const turn = shown.turn();
-  const trial =
-    (sceneName === "agents" || sceneName === "trace") && params.get("panel") !== "before"
-      ? recordedState
-      : undefined;
   return (
     <main className="h-full overflow-y-auto bg-aui-bg">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
@@ -162,19 +161,11 @@ function Transcript() {
                 <CallThreadContext.Provider
                   value={recordedState ? callThreadsOf(recordedState) : null}
                 >
-                  <AgentMessage
-                    turn={turn}
-                    inlineCall={
-                      trial
-                        ? (task) => {
-                            const call = callIn(trial, task);
-                            return call && !call.hidden ? <AgentsTrial row={call} /> : null;
-                          }
-                        : undefined
-                    }
-                    disclaimer={false}
-                    activity={false}
-                  />
+                  <InlineCallContext.Provider
+                    value={recordedState ? inlineCallsOf(recordedState) : null}
+                  >
+                    <AgentMessage turn={turn} disclaimer={false} activity={false} />
+                  </InlineCallContext.Provider>
                 </CallThreadContext.Provider>
               </RetryCallContext.Provider>
             </AgentTint>
@@ -189,12 +180,6 @@ const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <StrictMode>
-      {workspace ? (
-        <WorkspaceTrial>
-          <Transcript />
-        </WorkspaceTrial>
-      ) : (
-        <Transcript />
-      )}
+      <Transcript />
     </StrictMode>,
   );

@@ -1004,6 +1004,12 @@ O4VE keeps a checked-in copy for its static build.
 
 ### DES-024: Agent calls read as messages
 
+The console now keeps ordinary calls inside the coordinator turn. Select
+the agent to read its message in the shared drawer. Pending decisions,
+failed calls and delegations retain the full conversation controls.
+See `MessageRefs.tsx`, `ResponseActivity.tsx` and `message-refs.dom.test.tsx`.
+The original requirements for the expanded message follow.
+
 - A call from one agent to another (subagent, handoff or delegation, all
   through `pkg/call`) is drawn as a message: the caller's mark, an arrow, the
   callee's mark and the text the callee was given. The callee's answer follows
@@ -3535,6 +3541,11 @@ test` (`approval-toggle.dom.test.tsx`, `ui.test.tsx`). Not run:
 `pnpm validate:slack`, which needs the Slack bench, and a screen check.
 
 ### Focused Home composer and approval for one reply
+
+Home links to up to three waiting sessions that name the reader as a
+decision maker. The default sidebar groups the loaded sessions by who
+needs to act, then by running and recent work. See `SessionCenter.tsx`
+and `session-center.dom.test.tsx` for the reader check and selection order.
 
 - On desktop, the greeting sits in the space above the prompt. New places the
   prompt at the lower edge of the first view. Project, available environment

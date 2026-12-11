@@ -349,6 +349,8 @@ export function callTitle(task: Task): string {
  * leaves the call as one line.
  */
 export const CallThreadContext = createContext<((task: Task) => ReactNode) | null>(null);
+/** A compact call stays under the current speaker. Returning null preserves the full thread. */
+export const InlineCallContext = createContext<((task: Task) => ReactNode) | null>(null);
 
 /**
  * The name people see for an agent, from the name it is known by: a host
@@ -699,7 +701,6 @@ function Less({ children }: { children: ReactNode }) {
  */
 export function AgentMessage({
   turn,
-  inlineCall,
   copy = defaultCopy,
   itemActions,
   feedbackPrompt = true,
@@ -718,8 +719,6 @@ export function AgentMessage({
   decisionProblem,
   hasExternalDecision = false,
 }: {
-  /** Render a call inside the current speaker’s turn without changing speakers. */
-  inlineCall?: (task: Task) => ReactNode;
   turn: Turn;
   /**
    * Each running item's own Stop, at the top of its row: a call to another
@@ -836,6 +835,7 @@ export function AgentMessage({
       if (kind === "pull" || !kinds.has(label)) kinds.set(label, kind);
     return kinds;
   }, [sessionKinds, turn.text]);
+  const inlineCall = useContext(InlineCallContext);
   const callThread = useContext(CallThreadContext);
   const doing = useTurnActivity(turn);
   const activity = sayActivity ? doing : null;
