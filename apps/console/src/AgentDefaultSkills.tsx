@@ -2,12 +2,11 @@ import { defaultCopy } from "@humagen/components";
 import { useEffect, useState } from "react";
 import type {
   AgentSkillRef,
-  AgentSkillDefaults as Bindings,
   LibraryScope,
   LibrarySkill,
 } from "../../../packages/client/src/generated/types.ts";
 import { api } from "./api.ts";
-import { button, field, Label, Problem, primary, textLink } from "./ui.tsx";
+import { button, field, Label, Problem, textLink } from "./ui.tsx";
 
 // The picker only reads the library. Both an unsaved setup and an existing
 // agent editor submit its exact references through their own durable APIs.
@@ -225,110 +224,8 @@ export function PublishedSkillPicker({
   );
 }
 
-export function AgentDefaultSkills({
-  agent,
-  home = "",
-  agentRevision,
-  canWrite = false,
-}: {
-  agent: string;
-  home?: string;
-  agentRevision: number;
-  canWrite?: boolean;
-}) {
-  const copy = defaultCopy.agentSkillDefaults;
-  const [saved, setSaved] = useState<Bindings | null>(null);
-  const [selected, setSelected] = useState<AgentSkillRef[]>([]);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [refresh, setRefresh] = useState(0);
-  const failed = (e: unknown) => setProblem(e instanceof Error ? e.message : copy.failed);
-  useEffect(() => {
-    let live = true;
-    setSaved(null);
-    setProblem(null);
-    setNotice("");
-    api
-      .agentSkillDefaults(agent)
-      .then((bindings) => {
-        if (live) {
-          setSaved(bindings);
-          setSelected(bindings.skills);
-        }
-      })
-      .catch((e) => {
-        if (live) failed(e);
-      });
-    return () => {
-      live = false;
-    };
-  }, [agent, refresh]);
-  const save = async () => {
-    if (!saved) return;
-    setBusy(true);
-    setNotice("");
-    setProblem(null);
-    try {
-      const next = await api.setAgentSkillDefaults(agent, {
-        agent_revision: agentRevision,
-        version: saved.version,
-        skills: selected,
-      });
-      setSaved(next);
-      setSelected(next.skills);
-      setNotice(copy.saved);
-    } catch (e) {
-      failed(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <section
-      aria-label={copy.title}
-      className="grid min-w-0 gap-3 rounded-aui border border-aui-border p-4 text-aui-sm"
-    >
-      <h3 className="font-medium">{copy.title}</h3>
-      <p className="text-aui-sm text-aui-muted">{copy.help}</p>
-      {problem && <Problem message={problem} />}
-      {notice && <output>{notice}</output>}
-      {!saved ? (
-        <output>{copy.loading}</output>
-      ) : (
-        <>
-          {saved.agent_revision !== agentRevision && <output>{copy.stale}</output>}
-          {!canWrite && <p>{copy.readOnly}</p>}
-          <PublishedSkillPicker
-            home={home}
-            refs={selected}
-            disabled={!canWrite || busy}
-            onChange={(refs) => {
-              setSelected(refs);
-              setNotice("");
-            }}
-          />
-          <div className="flex flex-wrap gap-3">
-            {canWrite && (
-              <button type="button" className={primary} disabled={busy} onClick={() => void save()}>
-                {copy.save}
-              </button>
-            )}
-            <button
-              type="button"
-              className={button}
-              disabled={busy}
-              onClick={() => setRefresh((v) => v + 1)}
-            >
-              {copy.reload}
-            </button>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-function skillHref(row: LibrarySkill | undefined, id: string, version: number) {
+/** Where the library shows one revision of a skill. */
+export function skillHref(row: LibrarySkill | undefined, id: string, version: number) {
   const query = new URLSearchParams({
     scope: row?.scope.kind ?? "workspace",
     skill: id,

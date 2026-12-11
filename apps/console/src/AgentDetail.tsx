@@ -4,14 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import type { AgentEvaluationHealth } from "../../../packages/client/src/generated/types.ts";
 import { AgentAlertRules } from "./AgentAlertRules.tsx";
 import { BuilderButton } from "./AgentBuilder.tsx";
-import { AgentDefaultSkills } from "./AgentDefaultSkills.tsx";
 import { AgentHealth, AgentStats } from "./AgentHealth.tsx";
 import { AgentHomeTab } from "./AgentHomeTab.tsx";
 import { AgentIntegrations } from "./AgentIntegrations.tsx";
 import { AgentLookEditor } from "./AgentLookEditor.tsx";
 import { AgentMemory } from "./AgentMemory.tsx";
-import { LoadableSkills, ReviewSettings } from "./AgentReviewSettings.tsx";
+import { ReviewSettings } from "./AgentReviewSettings.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
+import { AgentSkills, useAlwaysSkills } from "./AgentSkills.tsx";
 import {
   type AgentSpec,
   type Alert,
@@ -417,6 +417,9 @@ export function AgentDetail({
   const proposed = notes.filter((n) => n.status === "pending");
 
   const dirty = useMemo(() => sameSpec(spec, saved) === false, [spec, saved]);
+  // Always skills are kept apart from the spec, for one revision; Save writes both.
+  const always = useAlwaysSkills(revision ? name : null, revision?.rev);
+  const pending = dirty || always.dirty;
   const myRules = rules.filter((r) => r.agent === name);
   const myOpen = alerts.filter((a) => a.agent === name && !a.acked_by).length;
   const mySuites = suites.filter((s) => s.target === "agent" && s.subject === name);
@@ -462,9 +465,14 @@ export function AgentDetail({
       // own, from before, are kept as they are for one release.
       const draft = spec;
       const next = revision
-        ? await api.reviseAgent(draft, revision.rev)
+        ? dirty
+          ? await api.reviseAgent(draft, revision.rev)
+          : revision
         : await api.createAgent(draft);
-      onChanged(next.spec.name);
+      // Then the Always skills, for the revision just saved. A refusal shows in
+      // Skills and keeps what was picked.
+      if (always.dirty) await always.save(next.rev);
+      if (dirty || !revision) onChanged(next.spec.name);
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "The agent could not be saved.");
     } finally {
@@ -590,24 +598,37 @@ export function AgentDetail({
               {defaultCopy.agentSettings.settings}
             </button>
           </>
-        ) : editable ? (
+        ) : editable || always.dirty ? (
           <>
-            {revision && onBuilderSession && (
+            {editable && revision && onBuilderSession && (
               <BuilderButton name={name} onOpen={onBuilderSession} />
             )}
-            {dirty && <span className="text-aui-xs text-aui-muted">Unsaved changes</span>}
-            {dirty && revision && (
-              <button type="button" className={button} onClick={() => setSpec(saved)}>
+            {pending && <span className="text-aui-xs text-aui-muted">Unsaved changes</span>}
+            {pending && revision && (
+              <button
+                type="button"
+                className={button}
+                onClick={() => {
+                  setSpec(saved);
+                  always.reset();
+                }}
+              >
                 Discard
               </button>
             )}
             <button
               type="button"
               className={primary}
-              disabled={!dirty || saving || policyProblem(spec, policies) !== null}
+              disabled={
+                !pending || saving || always.busy || policyProblem(spec, policies) !== null
+              }
               onClick={save}
             >
-              {revision ? `Save as Revision ${revision.rev + 1}` : "Create Agent"}
+              {!revision
+                ? "Create Agent"
+                : !dirty && always.dirty
+                  ? defaultCopy.agentSkills.save
+                  : `Save as Revision ${revision.rev + 1}`}
             </button>
           </>
         ) : undefined
@@ -1001,16 +1022,8 @@ export function AgentDetail({
               />
             )}
 
-            {tab === "skills" && revision && (
-              <AgentDefaultSkills
-                agent={revision.spec.name}
-                home={home ?? ""}
-                agentRevision={revision.rev}
-                canWrite={canWrite}
-              />
-            )}
             {tab === "skills" && (
-              <LoadableSkills
+              <AgentSkills
                 spec={spec}
                 saved={saved}
                 home={builtin ? "" : (home ?? "")}
@@ -1028,6 +1041,9 @@ export function AgentDetail({
               >
                 <PickMany
                   label="Sources it reads"
+                canWrite={canWrite}
+                agentRevision={revision?.rev}
+                always={revision ? always : null}
                   add="Attach Source"
                   disabled={!editable}
                   empty={sources.length === 0 ? "No sources exist yet." : "It reads no sources."}

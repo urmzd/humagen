@@ -167,6 +167,7 @@ export function PickMany({
   disabled,
   empty,
   onChange,
+  aside,
 }: {
   label: string;
   /** The add button's words. */
@@ -177,6 +178,8 @@ export function PickMany({
   /** What to say when nothing is picked. */
   empty?: string;
   onChange: (next: string[]) => void;
+  /** What a picked row shows before its ×, such as a choice it has; it wraps under the name when narrow. */
+  aside?: (value: string) => ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const byValue = new Map(options.map((o) => [o.value, o]));
@@ -196,10 +199,10 @@ export function PickMany({
             return (
               <li
                 key={v}
-                className="flex items-center gap-3 border-aui-border border-t py-2 first:border-t-0"
+                className={`flex items-center gap-3 border-aui-border border-t py-2 first:border-t-0 ${aside ? "flex-wrap gap-y-1.5" : ""}`}
               >
                 {o?.mark}
-                <span className="min-w-0 flex-1">
+                <span className={`min-w-0 flex-1 ${aside ? "basis-48" : ""}`}>
                   <span className="block truncate text-aui-sm text-aui-fg">{o?.label ?? v}</span>
                   {o?.hint && (
                     <span className="block truncate text-aui-xs text-aui-muted">{o.hint}</span>
@@ -208,6 +211,7 @@ export function PickMany({
                     <span className="block text-aui-xs text-aui-muted">No longer exists.</span>
                   )}
                 </span>
+                {aside && <span className="flex items-center gap-2">{aside(v)}</span>}
                 {!disabled && (
                   // A quiet × beside each one: a list of picks is not a column of buttons.
                   <button
@@ -1110,7 +1114,8 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string; icon?: ReactNode }[];
+  /** A choice that cannot be made says why in its title. */
+  options: { id: T; label: string; icon?: ReactNode; disabled?: boolean; title?: string }[];
   onChange: (next: T) => void;
 }) {
   const strip = useStrip<HTMLDivElement>(value);
@@ -1130,8 +1135,10 @@ export function Segmented<T extends string>({
             key={o.id}
             type="button"
             aria-pressed={value === o.id}
+            disabled={o.disabled}
+            title={o.title}
             onClick={() => onChange(o.id)}
-            className="inline-flex h-[30px] pointer-coarse:h-11 pointer-coarse:min-w-11 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-aui-sm px-2.5 text-aui-xs text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-hover aria-pressed:text-aui-fg motion-reduce:transition-none"
+            className="inline-flex h-[30px] pointer-coarse:h-11 pointer-coarse:min-w-11 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-aui-sm px-2.5 text-aui-xs text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-hover aria-pressed:text-aui-fg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-aui-muted motion-reduce:transition-none"
           >
             {o.icon}
             {o.label}
