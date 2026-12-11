@@ -423,6 +423,7 @@ var copyKeyList = []string{
 	"agentSkills.hint",
 	"agentSkills.keep",
 	"agentSkills.needed",
+	"agentSkills.offByPolicy",
 	"agentSkills.owners.personal",
 	"agentSkills.owners.project",
 	"agentSkills.owners.workspace",

@@ -2904,6 +2904,10 @@ export const defaultCopy = {
     full: "At most 4 skills are Always.",
     personalOnly: "A Personal skill can only be Always.",
     covered: "Any published skill already covers it.",
+    offByPolicy:
+      "When needed is off. The action policy does not let this agent call other agents, and When needed skills run as sub-agents.",
+    offByAlways: (name: string) =>
+      `When needed is off while ${name} is Always. Its tool limit leaves out use_skill, which runs When needed skills.`,
     saveFirst: "Create the agent first.",
     stale: "The agent changed after its Always skills were kept. They stop until you keep them.",
     keep: "Keep Always Skills",

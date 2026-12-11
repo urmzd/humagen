@@ -18,6 +18,7 @@ import (
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
+	runsettings "github.com/urmzd/humagen/pkg/settings"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -151,6 +152,79 @@ func TestALoadedSkillRunsAsSkillRunnerWithThatSkillAlone(t *testing.T) {
 	result := strings.Join(c.requests("lead")[1:], "\n")
 	if !strings.Contains(result, `skill-runner#secure-review`) || !strings.Contains(result, "Token logged") || strings.Contains(result, "someone-else") {
 		t.Fatalf("the load answered %s", result)
+	}
+}
+
+// A When needed skill is the grant: an agent whose spec lists one is
+// offered use_skill though its tools do not name it, and its load runs; an
+// agent that lists none is not offered it. A denial still wins: an action
+// policy that forbids calling agents refuses the load, and a tool ceiling
+// that leaves use_skill out takes the tool away.
+func TestAWhenNeededSkillGrantsUseSkill(t *testing.T) {
+	c := &cast{
+		says: map[string][][]saigetypes.Delta{
+			"lead":  {loadingSkill("load-1", "secure-review"), say("Done.")},
+			"plain": {say("Done.")},
+		},
+		shape: map[string]func(*wire.AgentSpec){
+			"lead": func(s *wire.AgentSpec) { s.Skills = &wire.Skills{Loadable: []string{"secure-review"}} },
+		},
+	}
+	p := loading(t, c, nil, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	publishSkill(t, p, admin.Subject, library.Scope{Kind: "workspace"}, "secure-review", "FOLLOW THE SECURE REVIEW CHECKLIST", nil)
+	if rev, err := p.Catalog().Get(t.Context(), tenant, "lead", 0); err != nil || slices.Contains(rev.Spec.Tools, platform.ToolUseSkill) {
+		t.Fatalf("the fixture's agent names use_skill itself: %v, %v", rev.Spec.Tools, err)
+	}
+	ask := func(id, agent string) runs.Run {
+		t.Helper()
+		first, err := p.Converse(t.Context(), tenant, platform.Turn{ID: id, Agent: agent, Text: "Review the login change."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return await(t, p, first.ID, runs.Completed)
+	}
+
+	lead := ask("needed", "lead")
+	if offered := c.offered("lead"); !slices.Contains(offered, platform.ToolUseSkill) {
+		t.Fatalf("an agent with a When needed skill was offered %v", offered)
+	}
+	if got := len(skillRunners(t, p, lead.ID)); got != 1 {
+		t.Fatalf("the load started %d skill-runner runs, want 1", got)
+	}
+	if result := strings.Join(c.requests("lead"), "\n"); !strings.Contains(result, "skill-runner#secure-review") {
+		t.Fatalf("the load answered %s", result)
+	}
+	ask("none", "plain")
+	if offered := c.offered("plain"); slices.Contains(offered, platform.ToolUseSkill) {
+		t.Fatalf("an agent with no When needed skill was offered %v", offered)
+	}
+
+	// The owner forbids the agent to call agents: the load is refused.
+	policy, err := p.SetActionPolicy(admin, operations.Scope{Kind: "agent", Name: "lead"}, map[operations.Category]operations.Level{operations.CallAgents: operations.Never}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied := ask("needed-denied", "lead")
+	if got := len(skillRunners(t, p, denied.ID)); got != 0 {
+		t.Fatalf("a load the action policy forbids started %d skill-runner runs", got)
+	}
+	if sent := c.requests("lead"); !strings.Contains(sent[len(sent)-1], operations.ErrDenied.Error()) {
+		t.Fatalf("a forbidden load answered %s", sent[len(sent)-1])
+	}
+	if _, err := p.SetActionPolicy(admin, operations.Scope{Kind: "agent", Name: "lead"}, map[operations.Category]operations.Level{}, policy.Version); err != nil {
+		t.Fatal(err)
+	}
+
+	// The workspace's tool ceiling leaves use_skill out: it is not offered.
+	if err := p.SetRunSettings(tenant, runsettings.Layer{Ceilings: runsettings.Ceilings{Tools: []string{platform.ToolFileRead}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	ceiled := ask("needed-ceiled", "lead")
+	if offered := c.offered("lead"); slices.Contains(offered, platform.ToolUseSkill) {
+		t.Fatalf("under a ceiling without use_skill the agent was offered %v", offered)
+	}
+	if got := len(skillRunners(t, p, ceiled.ID)); got != 0 {
+		t.Fatalf("under a ceiling without use_skill the agent started %d skill-runner runs", got)
 	}
 }
 
