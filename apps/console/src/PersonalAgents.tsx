@@ -1,7 +1,8 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useState } from "react";
 import { type AgentControl, api, type ProjectView, type Revision } from "./api.ts";
-import { AgentMark, card, field, Problem, SkeletonRows } from "./ui.tsx";
+import { AgentMark, card, Empty, Problem, SkeletonRows } from "./ui.tsx";
 
 export function PersonalAgents() {
   const copy = defaultCopy.personalAgents;
@@ -91,7 +92,7 @@ export function PersonalAgents() {
       {agents === null ? (
         <SkeletonRows count={3} />
       ) : agents.length === 0 ? (
-        <p className="text-aui-muted">{copy.empty}</p>
+        <Empty inline title={copy.empty} />
       ) : (
         <ul className="space-y-4">
           {agents.map((row) => (
@@ -116,10 +117,11 @@ export function PersonalAgents() {
               </div>
               <details>
                 <summary className="min-h-11 cursor-pointer">{copy.add}</summary>
+                {/* biome-ignore lint/a11y/noLabelWithoutControl: NativeSelect renders the select. */}
                 <label className="block">
                   {copy.project}
-                  <select
-                    className={`${field} mt-2 max-w-full`}
+                  <NativeSelect
+                    className="mt-2 max-w-full"
                     disabled={!canWrite || busy || review === row.spec.name}
                     aria-label={copy.project}
                     value={destination[row.spec.name] ?? ""}
@@ -127,13 +129,13 @@ export function PersonalAgents() {
                       setDestination({ ...destination, [row.spec.name]: event.target.value })
                     }
                   >
-                    <option value="">{access.private}</option>
+                    <NativeSelectOption value="">{access.private}</NativeSelectOption>
                     {projects.map((project) => (
-                      <option key={project.name} value={project.name}>
+                      <NativeSelectOption key={project.name} value={project.name}>
                         {access.membersOf(project.title || project.name)}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 {review === row.spec.name ? (
                   <div className="mt-4 space-y-3">

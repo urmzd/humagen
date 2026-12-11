@@ -316,7 +316,7 @@ export function Agents({
       {agents.length === 0 ? (
         <Empty title={table.empty} />
       ) : shown.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">{table.noMatch(query.trim())}</p>
+        <Empty inline title={table.noMatch(query.trim())} />
       ) : (
         <ul className={itemGrid} aria-label={defaultCopy.navigation.agents}>
           {shown.map((a) => {

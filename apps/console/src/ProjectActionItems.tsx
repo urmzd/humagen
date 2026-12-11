@@ -16,7 +16,7 @@ import { api, call, projectPath } from "./api.ts";
 import { availableOf } from "./availability.ts";
 import { agentShown } from "./branding.ts";
 import { href } from "./route.ts";
-import { AgentMark, Problem, SkeletonRows } from "./ui.tsx";
+import { AgentMark, Empty, Problem, SkeletonRows } from "./ui.tsx";
 
 const words = defaultCopy.projects.actionItems;
 
@@ -278,9 +278,7 @@ export function ProjectActionItems({
         </div>
       )}
       {!page && !problem && <SkeletonRows count={2} />}
-      {page && page.items.length === 0 && (
-        <p className="text-aui-sm text-aui-muted">{words.empty}</p>
-      )}
+      {page && page.items.length === 0 && <Empty inline title={words.empty} />}
       {open.length > 0 && renderItems(open)}
       {completed.length > 0 && (
         <details className="text-aui-sm text-aui-muted">

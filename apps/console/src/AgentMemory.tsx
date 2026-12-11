@@ -2,7 +2,7 @@ import { CheckIcon, XIcon } from "@humagen/renderweb";
 import { type ReactNode, useRef, useState } from "react";
 import { ApiError, api, type Note } from "./api.ts";
 import { ago, daysAgo } from "./format.ts";
-import { boxedRows, Problem, SearchField, Section, Segmented } from "./ui.tsx";
+import { boxedRows, Empty, Problem, SearchField, Section, Segmented } from "./ui.tsx";
 
 type Kind = NonNullable<Note["kind"]>;
 
@@ -165,7 +165,7 @@ export function AgentMemory({
             );
           })}
           {q && shown.length === 0 && proposed.length === 0 && (
-            <p className="text-aui-sm text-aui-muted">No note matches “{query.trim()}”.</p>
+            <Empty inline title={`No note matches “${query.trim()}”.`} />
           )}
         </div>
       ) : (
@@ -219,11 +219,7 @@ function Journal({
     else days.push({ day, rows: [n] });
   }
   if (days.length === 0)
-    return (
-      <p className="text-aui-sm text-aui-muted">
-        {query ? `No note matches “${query}”.` : "Nothing written yet."}
-      </p>
-    );
+    return <Empty inline title={query ? `No note matches “${query}”.` : "Nothing written yet."} />;
   return (
     <div className="flex flex-col gap-6">
       {days.map(({ day, rows }) => (

@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useState } from "react";
 import { api, type Person } from "./api.ts";
 import { field, Label } from "./ui.tsx";
@@ -45,20 +46,23 @@ export function OperationPersonField({
   return (
     <div className="flex flex-col gap-2">
       <Label text={label}>
-        <select
-          className={field}
+        <NativeSelect
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
         >
-          <option value="">{words.unassigned}</option>
-          {value && !current && <option value={value}>{displayName || words.recordedOwner}</option>}
+          <NativeSelectOption value="">{words.unassigned}</NativeSelectOption>
+          {value && !current && (
+            <NativeSelectOption value={value}>
+              {displayName || words.recordedOwner}
+            </NativeSelectOption>
+          )}
           {people.map((person) => (
-            <option key={person.handle} value={person.subject ?? `@${person.handle}`}>
+            <NativeSelectOption key={person.handle} value={person.subject ?? `@${person.handle}`}>
               {person.name || person.handle} (@{person.handle})
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </Label>
       <Label text={words.findPerson(label)}>
         <input

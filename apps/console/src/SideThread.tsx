@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { Inspector } from "@humagen/web";
 import { type FormEvent, useEffect, useState } from "react";
 import { api, call, coworking, type Thread } from "./api.ts";
@@ -72,18 +73,17 @@ export function SideThreadSheet({
       <form onSubmit={submit} className="flex min-w-0 flex-col gap-5" data-side-thread-form>
         <p className="text-aui-sm text-aui-muted">{words.hint}</p>
         <Label text={words.agent}>
-          <select
-            className={field}
+          <NativeSelect
             value={agent}
             disabled={agents === null}
             onChange={(event) => setAgent(event.target.value)}
           >
             {(agents ?? [own]).map((name) => (
-              <option key={name} value={name}>
+              <NativeSelectOption key={name} value={name}>
                 {name}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </Label>
         <Label text={words.message}>
           <textarea

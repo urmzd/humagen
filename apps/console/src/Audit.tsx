@@ -12,7 +12,7 @@ import { api, type ReadAuditRecord } from "./api.ts";
 import { auditCSV, auditLimit, changesBeside } from "./audit.ts";
 import { ReadAudit } from "./ReadAudit.tsx";
 import { href } from "./route.ts";
-import { Count, MoreMenu, Page, Problem, Section, SkeletonRows } from "./ui.tsx";
+import { Count, Empty, MoreMenu, Page, Problem, Section, SkeletonRows } from "./ui.tsx";
 
 /**
  * Workspace changes and authorized break-glass reads on one Audit page.
@@ -235,9 +235,12 @@ export function Audit({
         ) : !changes ? (
           <SkeletonRows count={3} />
         ) : changes.length === 0 ? (
-          <p className="text-aui-muted">
-            {crowded ? (projects ? copy.hiddenByProjectReads : copy.hiddenByReads) : copy.empty}
-          </p>
+          <Empty
+            inline
+            title={
+              crowded ? (projects ? copy.hiddenByProjectReads : copy.hiddenByReads) : copy.empty
+            }
+          />
         ) : (
           <ol className="-mx-4 divide-y divide-[var(--humagen-rule)] border-[var(--humagen-rule)] border-t">
             {changes.map((row) => (

@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   type ActionPolicy,
@@ -147,17 +148,18 @@ export function Integrations({
         <section className="mb-6 flex min-w-0 flex-col gap-4 rounded-aui border border-aui-border p-4">
           <p className="text-aui-sm text-aui-muted">{words.connectHint}</p>
           <Label text={words.connectionType}>
-            <select
+            <NativeSelect
               aria-label={words.connectionType}
-              className={field}
               value={newKind}
               onChange={(e) => setNewKind(e.target.value)}
             >
               {canKnowledgeWrite && only !== "client" && (
-                <option value="source">{words.externalSource}</option>
+                <NativeSelectOption value="source">{words.externalSource}</NativeSelectOption>
               )}
-              {canWrite && only !== "source" && <option value="client">{words.messaging}</option>}
-            </select>
+              {canWrite && only !== "source" && (
+                <NativeSelectOption value="client">{words.messaging}</NativeSelectOption>
+              )}
+            </NativeSelect>
           </Label>
           {newKind === "source" && canKnowledgeWrite ? (
             <ConnectSource
@@ -230,7 +232,7 @@ export function Integrations({
               ))}
             </ul>
             {!loading && shownClients.length + shownSources.length === 0 && (
-              <p className="text-aui-sm text-aui-muted">{words.empty}</p>
+              <Empty inline title={words.empty} />
             )}
           </nav>
           <section className="flex min-w-0 flex-col gap-5">
@@ -494,37 +496,41 @@ export function ConnectSource({
         />
       </Label>
       <Label text={words.provider}>
-        <select
+        <NativeSelect
           aria-label={words.provider}
-          className={field}
           value={provider}
           onChange={(e) => {
             setProvider(e.target.value);
             if (e.target.value === "gcs" || e.target.value === "s3") setMode("indexed");
           }}
         >
-          <option value="gcs">Google Cloud Storage</option>
-          <option value="s3">Amazon S3</option>
-          <option value="drive">{defaultCopy.sourceLifecycle.providers.drive}</option>
-          <option value="onedrive">{defaultCopy.sourceLifecycle.providers.onedrive}</option>
-          <option value="notion">{defaultCopy.sourceLifecycle.providers.notion}</option>
-        </select>
+          <NativeSelectOption value="gcs">Google Cloud Storage</NativeSelectOption>
+          <NativeSelectOption value="s3">Amazon S3</NativeSelectOption>
+          <NativeSelectOption value="drive">
+            {defaultCopy.sourceLifecycle.providers.drive}
+          </NativeSelectOption>
+          <NativeSelectOption value="onedrive">
+            {defaultCopy.sourceLifecycle.providers.onedrive}
+          </NativeSelectOption>
+          <NativeSelectOption value="notion">
+            {defaultCopy.sourceLifecycle.providers.notion}
+          </NativeSelectOption>
+        </NativeSelect>
       </Label>
       <Label text={words.mode}>
-        <select
+        <NativeSelect
           aria-label={words.mode}
-          className={field}
           value={mode}
           onChange={(e) => setMode(e.target.value as typeof mode)}
         >
           {Object.entries(defaultCopy.sourceLifecycle.modes)
             .filter(([value]) => (provider !== "gcs" && provider !== "s3") || value === "indexed")
             .map(([value, label]) => (
-              <option key={value} value={value}>
+              <NativeSelectOption key={value} value={value}>
                 {label}
-              </option>
+              </NativeSelectOption>
             ))}
-        </select>
+        </NativeSelect>
       </Label>
       <p className="text-aui-xs leading-5 text-aui-muted sm:col-span-2">
         {defaultCopy.sourceCatalog.refreshHint}
@@ -532,15 +538,18 @@ export function ConnectSource({
       {mode !== "live" && (
         <>
           <Label text={defaultCopy.sourceCatalog.cadence}>
-            <select
+            <NativeSelect
               aria-label={defaultCopy.sourceCatalog.cadence}
-              className={field}
               value={scheduled ? "scheduled" : "manual"}
               onChange={(event) => setScheduled(event.target.value === "scheduled")}
             >
-              <option value="manual">{defaultCopy.sourceCatalog.onDemand}</option>
-              <option value="scheduled">{defaultCopy.sourceCatalog.scheduled}</option>
-            </select>
+              <NativeSelectOption value="manual">
+                {defaultCopy.sourceCatalog.onDemand}
+              </NativeSelectOption>
+              <NativeSelectOption value="scheduled">
+                {defaultCopy.sourceCatalog.scheduled}
+              </NativeSelectOption>
+            </NativeSelect>
           </Label>
           {scheduled && (
             <Label text={defaultCopy.sourceCatalog.everyMinutes}>
@@ -579,21 +588,20 @@ export function ConnectSource({
         />
       </Label>
       <Label text={words.project} hint={words.scopeHint}>
-        <select
+        <NativeSelect
           aria-label={words.project}
-          className={field}
           value={project}
           onChange={(e) => setProject(e.target.value)}
         >
-          <option value="~">Workspace</option>
+          <NativeSelectOption value="~">Workspace</NativeSelectOption>
           {projects
             .filter((p) => p.name !== "")
             .map((p) => (
-              <option key={p.name} value={p.name}>
+              <NativeSelectOption key={p.name} value={p.name}>
                 {p.title || p.name}
-              </option>
+              </NativeSelectOption>
             ))}
-        </select>
+        </NativeSelect>
       </Label>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={primary} disabled={busy}>
@@ -646,9 +654,7 @@ function ClientResources({
       {client.surface === "slack" ? (
         <>
           {!bindings && !problem && <output>{words.loading}</output>}
-          {bindings?.length === 0 && (
-            <p className="text-aui-sm text-aui-muted">{words.noBindings}</p>
-          )}
+          {bindings?.length === 0 && <Empty inline title={words.noBindings} />}
           <ul className="divide-y divide-aui-border">
             {bindings?.map((b) => (
               <li key={b.slack_channel} className="flex flex-wrap items-center gap-3 py-3">
@@ -732,7 +738,7 @@ function ClientEvents({ client }: { client: Client }) {
       <p className="text-aui-xs text-aui-muted">{words.workspaceEvents}</p>
       <Problem message={problem} />
       {!entries && !problem && <output>{words.loading}</output>}
-      {entries?.length === 0 && <p className="text-aui-sm text-aui-muted">{words.emptyEvents}</p>}
+      {entries?.length === 0 && <Empty inline title={words.emptyEvents} />}
       <ul className="divide-y divide-aui-border">
         {entries?.map((entry) => (
           <li key={entry.seq} className="break-words py-3 text-aui-sm">
@@ -749,9 +755,7 @@ function SourceEvents({ source }: { source: Source }) {
   return (
     <section className="flex flex-col gap-3">
       <h3 className="text-aui-sm font-semibold">{words.attempts}</h3>
-      {!source.lifecycle?.attempts.length && (
-        <p className="text-aui-sm text-aui-muted">{words.noAttempts}</p>
-      )}
+      {!source.lifecycle?.attempts.length && <Empty inline title={words.noAttempts} />}
       <ol className="divide-y divide-aui-border">
         {[...(source.lifecycle?.attempts ?? [])].reverse().map((attempt) => (
           <li className="py-3 text-aui-sm" key={attempt.id}>
@@ -805,9 +809,7 @@ function IntegrationActions() {
           ))}
         </dl>
       )}
-      {policy && Object.keys(policy.rules).length === 0 && (
-        <p className="text-aui-sm text-aui-muted">{words.noPolicy}</p>
-      )}
+      {policy && Object.keys(policy.rules).length === 0 && <Empty inline title={words.noPolicy} />}
       <a
         href="/operations/policies"
         className="inline-flex min-h-11 items-center text-aui-sm underline"
@@ -982,7 +984,7 @@ function SourceRules({
       <Problem message={problem} />
       {!rules && !problem && <output>{words.loading}</output>}
       {rules?.filter((rule) => rule.provider === provider).length === 0 && (
-        <p className="text-aui-sm text-aui-muted">{words.noRules}</p>
+        <Empty inline title={words.noRules} />
       )}
       <ul className="divide-y divide-aui-border">
         {rules
@@ -1087,20 +1089,19 @@ function SourceRules({
             />
           </Label>
           <Label text={words.ruleMode}>
-            <select
+            <NativeSelect
               aria-label={words.ruleMode}
-              className={field}
               value={editing.mode}
               onChange={(e) =>
                 setEditing({ ...editing, mode: e.target.value as SourceLinkRule["mode"] })
               }
             >
               {Object.entries(modes).map(([value, label]) => (
-                <option key={value} value={value}>
+                <NativeSelectOption key={value} value={value}>
                   {label}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </Label>
           <div className="flex items-end gap-2">
             <button
@@ -1143,7 +1144,7 @@ function SourceRules({
           {words.preview}
         </button>
       </form>
-      {matches?.length === 0 && <p className="text-aui-sm text-aui-muted">{words.noMatches}</p>}
+      {matches?.length === 0 && <Empty inline title={words.noMatches} />}
       <ul>
         {matches?.map((match) => (
           <li
@@ -1170,26 +1171,23 @@ function SourceRules({
         {words.refreshSuggestions}
       </button>
       <Label text={words.linkHistory}>
-        <select
+        <NativeSelect
           aria-label={words.linkHistory}
-          className={field}
           value={suggestionState}
           onChange={(event) =>
             setSuggestionState(event.target.value as SourceLinkSuggestion["state"])
           }
         >
           {Object.entries(words.linkStates).map(([value, label]) => (
-            <option key={value} value={value}>
+            <NativeSelectOption key={value} value={value}>
               {label}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </Label>
       <Problem message={suggestionProblem} />
       {!suggestions && !suggestionProblem && <output>{words.loading}</output>}
-      {suggestions?.length === 0 && (
-        <p className="text-aui-sm text-aui-muted">{words.noSuggestions}</p>
-      )}
+      {suggestions?.length === 0 && <Empty inline title={words.noSuggestions} />}
       <ul className="divide-y divide-aui-border">
         {suggestions?.map((item) => (
           <li key={item.id} className="flex min-w-0 flex-col gap-3 py-4">
@@ -1297,19 +1295,18 @@ function BridgeDirectionControl({
       <Problem message={problem} />
       <p className="text-aui-xs text-aui-muted">{words.bridgeSemantics}</p>
       <Label text={words.direction} hint={words.directionHint}>
-        <select
+        <NativeSelect
           aria-label={`${words.direction}: ${binding.slack_channel}`}
-          className={field}
           value={direction}
           disabled={!canWrite || busy}
           onChange={(event) => setDirection(event.target.value as BridgeDirection)}
         >
           {Object.entries(words.directions).map(([value, label]) => (
-            <option key={value} value={value}>
+            <NativeSelectOption key={value} value={value}>
               {label}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       </Label>
       {canWrite && (
         <button
@@ -1436,9 +1433,7 @@ function ClientCapabilitiesPanel({
               ))
             ) : (
               <>
-                {record.actions.length === 0 && (
-                  <p className="text-aui-sm text-aui-muted">{words.noRegisteredActions}</p>
-                )}
+                {record.actions.length === 0 && <Empty inline title={words.noRegisteredActions} />}
                 {record.actions.map((action) => (
                   <label
                     key={action.id}

@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
   ApiError,
@@ -14,6 +15,7 @@ import {
   button,
   card,
   dollars,
+  Empty,
   FlashNote,
   field,
   Label,
@@ -333,14 +335,13 @@ export function Limits({
           </div>
           <div className="grid grid-cols-1 gap-3 @lg:grid-cols-3">
             <Label text={approval.whenReached}>
-              <select
-                className={field}
+              <NativeSelect
                 value={action}
                 onChange={(e) => setAction(e.target.value as Policy["action"])}
               >
-                <option value="block">{approval.block}</option>
-                <option value="approve">{approval.approve}</option>
-              </select>
+                <NativeSelectOption value="block">{approval.block}</NativeSelectOption>
+                <NativeSelectOption value="approve">{approval.approve}</NativeSelectOption>
+              </NativeSelect>
             </Label>
             {action === "approve" && (
               <>
@@ -408,7 +409,7 @@ export function Limits({
           </div>
         </form>
       ) : (
-        !policy && <p className="text-aui-sm text-aui-muted">No limits set.</p>
+        !policy && <Empty inline title="No limits set." />
       )}
     </div>
   );
@@ -523,9 +524,7 @@ export function BillingSettings({
               )}
             </div>
             {shown.length === 0 ? (
-              <p className="text-aui-sm text-aui-muted">
-                None. Everything shares the workspace limits.
-              </p>
+              <Empty inline title="None. Everything shares the workspace limits." />
             ) : (
               <ul className="flex flex-col">
                 {shown.map((s) => (
@@ -550,7 +549,7 @@ export function BillingSettings({
           <section className={`${card} flex flex-col gap-2`}>
             <h2 className="text-aui-sm font-medium text-aui-fg">Changes</h2>
             {changes.length === 0 ? (
-              <p className="text-aui-sm text-aui-muted">No changes yet.</p>
+              <Empty inline title="No changes yet." />
             ) : (
               <ul>
                 {changes.slice(0, 30).map((c) => (

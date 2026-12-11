@@ -3,7 +3,7 @@ import { Markdown } from "@humagen/primitives";
 import { WebSurface } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { Textarea } from "@humagen/renderweb/ui/textarea";
-import { Inspector } from "@humagen/web";
+import { Drawer, DrawerFooter } from "@humagen/web";
 import { type ReactNode, useEffect, useState } from "react";
 import type {
   LibrarySkillUses,
@@ -203,39 +203,37 @@ export function ProposeSheet({
     }
   };
   return (
-    <Inspector
-      open={open}
-      title={copy.propose}
-      onClose={onClose}
-      footer={
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            disabled={!check || check.blocked || !!check.open || busy || sent}
-            onClick={() => void send()}
-          >
-            {copy.send}
-          </Button>
-          {sent && <output className="text-sm">{copy.sent}</output>}
-          {!sent && check?.open && (
-            <output className="text-sm text-muted-foreground">{copy.waiting}</output>
-          )}
-        </div>
-      }
-    >
-      {open && (
-        <div className="space-y-6">
-          <Problem message={problem} />
-          {!check && !problem ? (
-            <SkeletonRows count={3} />
-          ) : check ? (
-            <>
-              <Evidence evidence={check.evidence} />
-              <Findings findings={check.findings} />
-            </>
-          ) : null}
-        </div>
-      )}
-    </Inspector>
+    <Drawer open={open} title={copy.propose} onClose={onClose}>
+      <div className="flex flex-col gap-6">
+        {open && (
+          <div className="space-y-6">
+            <Problem message={problem} />
+            {!check && !problem ? (
+              <SkeletonRows count={3} />
+            ) : check ? (
+              <>
+                <Evidence evidence={check.evidence} />
+                <Findings findings={check.findings} />
+              </>
+            ) : null}
+          </div>
+        )}
+        <DrawerFooter>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              disabled={!check || check.blocked || !!check.open || busy || sent}
+              onClick={() => void send()}
+            >
+              {copy.send}
+            </Button>
+            {sent && <output className="text-sm">{copy.sent}</output>}
+            {!sent && check?.open && (
+              <output className="text-sm text-muted-foreground">{copy.waiting}</output>
+            )}
+          </div>
+        </DrawerFooter>
+      </div>
+    </Drawer>
   );
 }
 
@@ -299,84 +297,86 @@ export function ReviewSheet({
   };
   const reasonOK = reason.trim().length > 0 && reason.trim().length <= 300;
   return (
-    <Inspector
+    <Drawer
       open={!!id}
       wide
       title={
         proposal ? copy.proposalTitle(proposal.project_title, proposal.source.name) : copy.proposals
       }
       onClose={onClose}
-      footer={
-        open && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              disabled={busy || words.some((word) => !allowed.includes(word))}
-              onClick={() => void decide(true)}
-            >
-              {copy.approve}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy || !reasonOK}
-              onClick={() => void decide(false)}
-            >
-              {copy.decline}
-            </Button>
-          </div>
-        )
-      }
     >
-      {id && (
-        <div className="space-y-6">
-          <Problem message={problem} />
-          {!proposal && !problem && <SkeletonRows count={4} />}
-          {proposal && (
-            <>
-              <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                {copy.proposedBy(proposal.by_name, ago(proposal.at))}
-                {proposal.state !== "open" && (
-                  <Pill tone={proposal.state === "approved" ? "ok" : "neutral"}>
-                    {copy.proposalStates[proposal.state] ?? proposal.state}
-                  </Pill>
+      <div className="flex flex-col gap-6">
+        {id && (
+          <div className="space-y-6">
+            <Problem message={problem} />
+            {!proposal && !problem && <SkeletonRows count={4} />}
+            {proposal && (
+              <>
+                <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  {copy.proposedBy(proposal.by_name, ago(proposal.at))}
+                  {proposal.state !== "open" && (
+                    <Pill tone={proposal.state === "approved" ? "ok" : "neutral"}>
+                      {copy.proposalStates[proposal.state] ?? proposal.state}
+                    </Pill>
+                  )}
+                </p>
+                {proposal.reason && <p className="text-sm">{proposal.reason}</p>}
+                <Evidence evidence={proposal.evidence} />
+                <Findings
+                  findings={proposal.findings}
+                  allowed={allowed}
+                  onAllow={
+                    open
+                      ? (word, on) =>
+                          setAllowed((current) =>
+                            on ? [...current, word] : current.filter((w) => w !== word),
+                          )
+                      : undefined
+                  }
+                />
+                {proposal.skill && (
+                  <Section title={proposal.skill.name}>
+                    <p className="text-sm">{proposal.skill.description}</p>
+                    <WebSurface>
+                      <Markdown text={proposal.skill.instructions ?? ""} />
+                    </WebSurface>
+                  </Section>
                 )}
-              </p>
-              {proposal.reason && <p className="text-sm">{proposal.reason}</p>}
-              <Evidence evidence={proposal.evidence} />
-              <Findings
-                findings={proposal.findings}
-                allowed={allowed}
-                onAllow={
-                  open
-                    ? (word, on) =>
-                        setAllowed((current) =>
-                          on ? [...current, word] : current.filter((w) => w !== word),
-                        )
-                    : undefined
-                }
-              />
-              {proposal.skill && (
-                <Section title={proposal.skill.name}>
-                  <p className="text-sm">{proposal.skill.description}</p>
-                  <WebSurface>
-                    <Markdown text={proposal.skill.instructions ?? ""} />
-                  </WebSurface>
-                </Section>
-              )}
-              {open && (
-                <label className="flex flex-col gap-2 text-sm">
-                  {copy.declineReason}
-                  <Textarea
-                    maxLength={300}
-                    value={reason}
-                    onChange={(event) => setReason(event.target.value)}
-                  />
-                </label>
-              )}
-            </>
-          )}
-        </div>
-      )}
-    </Inspector>
+                {open && (
+                  <label className="flex flex-col gap-2 text-sm">
+                    {copy.declineReason}
+                    <Textarea
+                      maxLength={300}
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                    />
+                  </label>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {open && (
+          <DrawerFooter>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                disabled={busy || words.some((word) => !allowed.includes(word))}
+                onClick={() => void decide(true)}
+              >
+                {copy.approve}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy || !reasonOK}
+                onClick={() => void decide(false)}
+              >
+                {copy.decline}
+              </Button>
+            </div>
+          </DrawerFooter>
+        )}
+      </div>
+    </Drawer>
   );
 }
 

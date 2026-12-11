@@ -1,8 +1,9 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useState } from "react";
 import type { AgentSetupPlan } from "../../../packages/client/src/generated/types.ts";
 import { type ActionPolicy, api } from "./api.ts";
-import { button, field, Label, Problem } from "./ui.tsx";
+import { button, Label, Problem } from "./ui.tsx";
 
 const words = defaultCopy.operations;
 const categories = [
@@ -100,8 +101,7 @@ export function SetupPolicies({
           return (
             <div key={category} className="flex flex-col gap-1">
               <Label text={defaultCopy.agentSetup.categories[category]}>
-                <select
-                  className={field}
+                <NativeSelect
                   value={selected}
                   disabled={disabled || !policies || inherited === "never"}
                   onChange={(event) => {
@@ -111,13 +111,17 @@ export function SetupPolicies({
                     onChange(next);
                   }}
                 >
-                  <option value="">{defaultCopy.agentSetup.inherit}</option>
+                  <NativeSelectOption value="">{defaultCopy.agentSetup.inherit}</NativeSelectOption>
                   {(["allow", "ask", "never"] as const).map((level) => (
-                    <option key={level} value={level} disabled={rank(level) < rank(inherited)}>
+                    <NativeSelectOption
+                      key={level}
+                      value={level}
+                      disabled={rank(level) < rank(inherited)}
+                    >
                       {words[level]}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </Label>
               {effective && (
                 <p className="text-aui-xs text-aui-muted">

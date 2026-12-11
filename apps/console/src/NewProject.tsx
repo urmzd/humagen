@@ -1,4 +1,6 @@
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
+import { DrawerFooter } from "@humagen/web";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import {
   ApiError,
@@ -223,18 +225,13 @@ export function NewProjectForm({
       </Label>
       {offered.length > 0 && !template && (
         <Label text={words.form.kind}>
-          <select
-            className={field}
-            value={kind}
-            disabled={saving}
-            onChange={(e) => setKind(e.target.value)}
-          >
+          <NativeSelect value={kind} disabled={saving} onChange={(e) => setKind(e.target.value)}>
             {offered.map((k) => (
-              <option key={k} value={k}>
+              <NativeSelectOption key={k} value={k}>
                 {kindWord(k, kinds)}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </Label>
       )}
       <RadioCards
@@ -246,7 +243,7 @@ export function NewProjectForm({
         onChange={setAccess}
       />
       <Problem message={problem} />
-      <div className="flex flex-wrap justify-end gap-2">
+      <DrawerFooter>
         <button type="button" className={button} disabled={saving} onClick={onCancel}>
           {cancelLabel}
         </button>
@@ -258,7 +255,7 @@ export function NewProjectForm({
         >
           {saving ? words.creating : words.createProject}
         </button>
-      </div>
+      </DrawerFooter>
     </>
   );
 

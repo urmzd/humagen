@@ -16,6 +16,7 @@ import { href } from "./route.ts";
 import {
   ago,
   button,
+  Empty,
   field,
   Page,
   Problem,
@@ -93,7 +94,7 @@ export function DirectoryPage({
       }
     >
       {!readable ? (
-        <p className="text-aui-sm text-aui-muted">{words.empty.people}</p>
+        <Empty inline title={words.empty.people} />
       ) : view === "waiting" && tabbed ? (
         <Waiting waiting={waiting} />
       ) : (
@@ -116,7 +117,7 @@ function Waiting({
   const w = words.waiting;
   if (waiting === undefined) return <SkeletonRows count={3} />;
   if (waiting === "failed") return <Problem message={w.failed} />;
-  if (waiting.people.length === 0) return <p className="text-aui-sm text-aui-muted">{w.empty}</p>;
+  if (waiting.people.length === 0) return <Empty inline title={w.empty} />;
   const grants = waiting.grants.filter((g) => g.groups.length > 0);
   return (
     <section className="flex flex-col gap-4" aria-label={words.views.waiting}>
@@ -223,9 +224,7 @@ function People({
       {people === null ? (
         <SkeletonRows count={5} />
       ) : people.length === 0 ? (
-        <p className="text-aui-sm text-aui-muted">
-          {q.trim() ? words.noMatch : words.empty.people}
-        </p>
+        <Empty inline title={q.trim() ? words.noMatch : words.empty.people} />
       ) : (
         <>
           <ul className={rows}>

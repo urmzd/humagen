@@ -5,6 +5,7 @@ export * from "./ArtifactPreview";
 export * from "./ChangeReview";
 export * from "./CodeEditor";
 export * from "./code-diff";
+export * from "./Drawer";
 export * from "./entryAgent";
 export * from "./FileBrowser";
 export * from "./HumagenMark";

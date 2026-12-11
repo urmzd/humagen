@@ -1,11 +1,12 @@
 import { importDrift, importFacts } from "@humagen/adapter/imported";
 import { defaultCopy } from "@humagen/components";
+import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { Inspector } from "@humagen/web";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { api, coworking, type Thread } from "./api.ts";
 import { Reference } from "./cards.tsx";
 import { href } from "./route.ts";
-import { AgentMark, button, field, Label, Problem, primary } from "./ui.tsx";
+import { AgentMark, button, Empty, field, Label, Problem, primary } from "./ui.tsx";
 
 const words = defaultCopy.forking;
 const sided = defaultCopy.sideThread;
@@ -127,34 +128,34 @@ export function ForkConversation({
               </label>
             ))
           )}
-          {agents.length === 0 && <p className="text-aui-xs text-aui-muted">{words.empty}</p>}
+          {agents.length === 0 && <Empty inline title={words.empty} />}
         </fieldset>
         {agents.length > 1 && (
           <Label text={words.mode}>
-            <select
+            <NativeSelect
               aria-label={words.mode}
-              className={field}
               value={mode}
               onChange={(event) => setMode(event.target.value as "join" | "all")}
             >
-              <option value="join">{words.join}</option>
-              <option value="all" disabled={agents.length > 3}>
+              <NativeSelectOption value="join">{words.join}</NativeSelectOption>
+              <NativeSelectOption value="all" disabled={agents.length > 3}>
                 {words.all}
-              </option>
-            </select>
+              </NativeSelectOption>
+            </NativeSelect>
           </Label>
         )}
         <Label text={words.sources}>
-          <select
+          <NativeSelect
             aria-label={words.sources}
-            className={field}
             value={sourceMode}
             onChange={(event) => setSourceMode(event.target.value)}
           >
-            <option value="inherit">{words.inherit}</option>
-            <option value="none">{words.none}</option>
-            {knownSources.length > 0 && <option value="selected">{words.selected}</option>}
-          </select>
+            <NativeSelectOption value="inherit">{words.inherit}</NativeSelectOption>
+            <NativeSelectOption value="none">{words.none}</NativeSelectOption>
+            {knownSources.length > 0 && (
+              <NativeSelectOption value="selected">{words.selected}</NativeSelectOption>
+            )}
+          </NativeSelect>
         </Label>
         {sourceMode === "selected" && (
           <fieldset className="flex flex-col gap-2">
