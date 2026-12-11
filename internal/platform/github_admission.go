@@ -2,6 +2,7 @@ package platform
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
@@ -34,6 +35,7 @@ const (
 const (
 	metaGitHubAdmitted   = "_humagen.github_admitted"
 	metaGitHubAdmittedBy = "_humagen.github_admitted_by"
+	metaGitHubAdmittedID = "_humagen.github_admitted_id"
 	metaGitHubAdmittedIn = "_humagen.github_admitted_in"
 )
 
@@ -42,12 +44,13 @@ const (
 // reason.
 type githubAdmission struct {
 	kind, by, repo string
+	userID         int64
 }
 
 // stampOn writes the reason on a tag, over whatever the tag said. Only a
 // GitHub client's run carries one.
 func (a githubAdmission) stampOn(tag *event.Envelope, surface clients.Surface) {
-	for _, key := range []string{metaGitHubAdmitted, metaGitHubAdmittedBy, metaGitHubAdmittedIn} {
+	for _, key := range []string{metaGitHubAdmitted, metaGitHubAdmittedBy, metaGitHubAdmittedID, metaGitHubAdmittedIn} {
 		wire.DeleteMeta(tag, key)
 	}
 	if surface != clients.GitHub || a.kind == "" {
@@ -56,6 +59,9 @@ func (a githubAdmission) stampOn(tag *event.Envelope, surface clients.Surface) {
 	wire.SetMeta(tag, metaGitHubAdmitted, a.kind)
 	if a.by != "" {
 		wire.SetMeta(tag, metaGitHubAdmittedBy, a.by)
+	}
+	if a.kind == admittedAsker && a.userID > 0 {
+		wire.SetMeta(tag, metaGitHubAdmittedID, strconv.FormatInt(a.userID, 10))
 	}
 	if a.repo != "" {
 		wire.SetMeta(tag, metaGitHubAdmittedIn, a.repo)

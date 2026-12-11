@@ -62,6 +62,8 @@ type PullPush struct {
 	// Asker is the GitHub login whose comment started the turn. They must
 	// be able to write to the base repository when the push is made.
 	Asker string
+	// AskerID is the signed GitHub account identity captured at admission.
+	AskerID int64
 	// Expected is the head the turn checked out. The commit goes on top of
 	// it, or nowhere.
 	Expected string
@@ -106,6 +108,9 @@ const (
 
 // ErrPushRefused is what every PushRefusal is.
 var ErrPushRefused = errors.New("github: the push was refused")
+
+// ErrPushUnconfirmed means the mutation was sent and its outcome is unknown.
+var ErrPushUnconfirmed = errors.New("github: the push outcome is unknown")
 
 // PushRefusal is a push a rule refused, and why, in words for the person
 // who asked.
@@ -375,11 +380,14 @@ func (a *HTTPAPI) PushPullHead(ctx context.Context, ref Ref, push PullPush) (Pus
 	if missing := missingPermissions(need, installation.Permissions); len(missing) > 0 {
 		return PushResult{}, permissionRefusal(base, missing)
 	}
-	writer, err := a.CanWrite(ctx, ref, push.Asker)
+	if push.AskerID <= 0 {
+		return PushResult{}, &PushRefusal{Rule: PushWriteAccess, Reason: "The run has no verified GitHub user ID for the asker."}
+	}
+	login, permission, err := a.linkedPermission(ctx, ref, push.AskerID)
 	if err != nil {
 		return PushResult{}, fmt.Errorf("github: @%s's access to %s could not be checked: %w", push.Asker, base, err)
 	}
-	if !writer {
+	if !strings.EqualFold(login, push.Asker) || (permission != "write" && permission != "admin") {
 		return PushResult{}, &PushRefusal{Rule: PushWriteAccess, Reason: fmt.Sprintf("@%s cannot write to %s, so the fix was not pushed.", push.Asker, base)}
 	}
 	head, err := a.PullHead(ctx, ref)
@@ -431,7 +439,19 @@ func (a *HTTPAPI) PushPullHead(ctx context.Context, ref Ref, push PullPush) (Pus
 	if current != push.Expected {
 		return PushResult{}, headMoved(push.Expected, current)
 	}
-	return a.commitOnHead(ctx, pusher, token, head, push)
+	result, err := a.commitOnHead(ctx, pusher, token, head, push)
+	if errors.Is(err, ErrPushUnconfirmed) {
+		// The response may have been lost after GitHub created the commit.
+		// Re-read the branch and its marker without repeating the mutation.
+		_, sha, readErr := a.branchState(ctx, pusher, token, head)
+		if readErr == nil && sha != push.Expected {
+			head.SHA = sha
+			if recovered, ok := a.recoverPush(ctx, pusher, token, head, push); ok {
+				return recovered, nil
+			}
+		}
+	}
+	return result, err
 }
 
 // pushTokenPermissions are the permissions a push's own token is minted
@@ -499,7 +519,7 @@ func (a *HTTPAPI) recoverPush(ctx context.Context, client *http.Client, token st
 func (a *HTTPAPI) branchState(ctx context.Context, client *http.Client, token string, head PullHead) (bool, string, error) {
 	var branch struct {
 		Name      string `json:"name"`
-		Protected bool   `json:"protected"`
+		Protected *bool  `json:"protected"`
 		Commit    struct {
 			SHA string `json:"sha"`
 		} `json:"commit"`
@@ -509,10 +529,10 @@ func (a *HTTPAPI) branchState(ctx context.Context, client *http.Client, token st
 	if err := a.pushRequest(ctx, client, token, http.MethodGet, endpoint, nil, &branch); err != nil {
 		return false, "", err
 	}
-	if branch.Name != head.Branch || !transport.ValidSHA(branch.Commit.SHA) {
+	if branch.Protected == nil || branch.Name != head.Branch || !transport.ValidSHA(branch.Commit.SHA) {
 		return false, "", fmt.Errorf("github: the pull request's branch could not be read")
 	}
-	return branch.Protected, strings.ToLower(branch.Commit.SHA), nil
+	return *branch.Protected, strings.ToLower(branch.Commit.SHA), nil
 }
 
 // graphqlEndpoint is GitHub's GraphQL API beside the REST API at a.base:
@@ -566,7 +586,11 @@ func (a *HTTPAPI) commitOnHead(ctx context.Context, client *http.Client, token s
 	workflows := slices.ContainsFunc(push.Changes.Files, func(f FileEdit) bool { return strings.HasPrefix(f.Path, workflowDir) })
 	contents := Permission{"contents", "write"}
 	if err := a.pushRequest(ctx, client, token, http.MethodPost, a.graphqlEndpoint(), request, &answer); err != nil {
-		return PushResult{}, forbidden(err, head.Repository, contents)
+		var status *pushStatus
+		if errors.As(err, &status) && status.status >= 400 && status.status < 500 && status.status != http.StatusRequestTimeout {
+			return PushResult{}, forbidden(err, head.Repository, contents)
+		}
+		return PushResult{}, fmt.Errorf("%w: %v", ErrPushUnconfirmed, err)
 	}
 	if len(answer.Errors) > 0 {
 		e := answer.Errors[0]
@@ -582,10 +606,10 @@ func (a *HTTPAPI) commitOnHead(ctx context.Context, client *http.Client, token s
 		case e.Type == "FORBIDDEN" || strings.Contains(lower, "not accessible by integration"):
 			return PushResult{}, permissionRefusal(head.Repository, []Permission{contents})
 		}
-		return PushResult{}, fmt.Errorf("github: GitHub refused the commit: %s", message)
+		return PushResult{}, fmt.Errorf("%w: GitHub returned %s", ErrPushUnconfirmed, message)
 	}
 	if answer.Data.Result == nil || !transport.ValidSHA(answer.Data.Result.Commit.OID) || answer.Data.Result.Commit.URL == "" {
-		return PushResult{}, fmt.Errorf("github: GitHub confirmed no commit")
+		return PushResult{}, fmt.Errorf("%w: GitHub returned no commit receipt", ErrPushUnconfirmed)
 	}
 	return PushResult{SHA: strings.ToLower(answer.Data.Result.Commit.OID), URL: answer.Data.Result.Commit.URL, Repository: head.Repository, Branch: head.Branch}, nil
 }

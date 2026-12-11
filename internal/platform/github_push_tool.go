@@ -80,7 +80,8 @@ type pullSession struct {
 	reader    repoReader
 	ref       github.Ref
 	// asker is the GitHub login whose comment started the turn.
-	asker string
+	asker   string
+	askerID int64
 }
 
 func (s pullSession) repo() string { return s.ref.Owner + "/" + s.ref.Repo }
@@ -144,7 +145,8 @@ func (p *Platform) pullSessionOf(tenant, runID, agent string) (pullSession, erro
 		return pullSession{}, pushDenied("this run is not filed in the GitHub connection's project")
 	}
 	owner, name, _ := strings.Cut(repo, "/")
-	return pullSession{run: run, root: root, client: c, api: st.pusher, reader: st.repos, ref: github.Ref{Owner: owner, Repo: name, Number: number}, asker: asker}, nil
+	askerID, _ := strconv.ParseInt(meta[metaGitHubAdmittedID], 10, 64)
+	return pullSession{askerID: askerID, run: run, root: root, client: c, api: st.pusher, reader: st.repos, ref: github.Ref{Owner: owner, Repo: name, Number: number}, asker: asker}, nil
 }
 
 // githubPushOffered offers the push to a turn that may push. Any other is
@@ -213,8 +215,11 @@ func (p *Platform) githubPushTool(req runtime.Request, action func(event.Action)
 		if err != nil {
 			return "", err
 		}
+		if s.askerID <= 0 {
+			return "", fmt.Errorf("%w: the run has no verified GitHub user ID for the asker.\n\n%s", operations.ErrDenied, p.patchForReply(ctx, req, patch))
+		}
 		info, _ := saigetypes.ToolCallInfoFromContext(ctx)
-		push := github.PullPush{Asker: s.asker, Expected: head.Commit, Changes: changes, Body: p.pushBody(s), Operation: req.RunID + "/" + info.ID}
+		push := github.PullPush{Asker: s.asker, AskerID: s.askerID, Expected: head.Commit, Changes: changes, Body: p.pushBody(s), Operation: req.RunID + "/" + info.ID}
 
 		project, person := p.operationPlace(req)
 		actor := person
@@ -233,6 +238,9 @@ func (p *Platform) githubPushTool(req runtime.Request, action func(event.Action)
 			p.LogAuditCompletionFailure(done)
 		}
 		if err != nil {
+			if errors.Is(err, github.ErrPushUnconfirmed) {
+				return "", fmt.Errorf("%w. Check the pull request's commit history before retrying or applying a patch", err)
+			}
 			reason := "GitHub did not take the commit (" + err.Error() + ")"
 			var refused *github.PushRefusal
 			if errors.As(err, &refused) {

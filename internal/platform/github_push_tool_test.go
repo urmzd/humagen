@@ -177,7 +177,7 @@ func TestAWritersTestedFixIsPushedToThePullRequestsBranch(t *testing.T) {
 		t.Fatalf("pushed %d times", len(pushes))
 	}
 	push := pushes[0]
-	if push.Asker != "ana" || push.Expected != pullHeadSHA || push.Changes.Message != "fix: make the check pass" ||
+	if push.Asker != "ana" || push.AskerID != 583231 || push.Expected != pullHeadSHA || push.Changes.Message != "fix: make the check pass" ||
 		len(push.Changes.Files) != 1 || push.Changes.Files[0] != (github.FileEdit{Path: "ci/check.sh", Content: passingScript}) {
 		t.Fatalf("pushed %+v", push)
 	}
@@ -238,5 +238,15 @@ func TestARunThatMayNotPushIsNotOfferedThePush(t *testing.T) {
 	req.RunID = "run-from-nowhere"
 	if _, err := useIn(t, t.Context(), console.p, req, platform.ToolGitHubPushPR, map[string]any{"message": "fix", "paths": []any{"ci/check.sh"}}); !errors.Is(err, operations.ErrDenied) {
 		t.Fatalf("a run no pull request asked for = %v", err)
+	}
+}
+
+func TestAnUnconfirmedPushDoesNotOfferThePatch(t *testing.T) {
+	s := stagePush(t, nil)
+	s.app.answer = github.ErrPushUnconfirmed
+	_, req := s.asked(t, "push-unconfirmed", "ana")
+	_, err := s.fix(t, req)
+	if !errors.Is(err, github.ErrPushUnconfirmed) || strings.Contains(err.Error(), "not pushed") || strings.Contains(err.Error(), "--- a/") {
+		t.Fatalf("unconfirmed push: %v", err)
 	}
 }

@@ -209,6 +209,11 @@ func (s *surface) pump(ctx context.Context, st *seat, publish connector.Publish)
 		var admit githubAdmission
 		if login := strings.TrimSpace(wire.Meta(e)[wire.MetaGitHubAsker]); st.client.Surface == clients.GitHub && login != "" {
 			admit = githubAdmission{kind: admittedAsker, by: login}
+			// A signed event supplies the sender's ID. It identifies the
+			// admitted author only when those logins match.
+			if strings.EqualFold(wire.Meta(e)[metaGitHubSender], login) {
+				admit.userID, _ = strconv.ParseInt(wire.Meta(e)[wire.MetaGitHubSenderID], 10, 64)
+			}
 		}
 		for _, t := range s.stamp(ctx, st, e, admit) {
 			if err := publish(ctx, t); err != nil {

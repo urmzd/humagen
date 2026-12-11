@@ -929,9 +929,9 @@ branch as one commit. Anyone else gets the change as a patch in the reply.
 
 | Rule | Push only when |
 |------|----------------|
-| Who | The person whose comment started the turn: the login the connection admitted (see [Who may ask](#who-may-ask)). Automations and automatic reviews never push. GitHub must say now that this person has write or admin permission on the repository. When `github.askers` is set, they must be one of them |
-| Where | The pull request is open. The head branch is not its repository's default branch and is not protected. A fork's head only when its author allows edits from maintainers and the App's installation is on the fork's account |
-| How | One commit on top of the head the run checked out. GitHub refuses the commit if the branch moved (`expectedHeadOid`). Nothing moves a ref any other way, so there is no force push |
+| Who | The signed sender and the admitted asker have the same login. GitHub must confirm that the same user ID still holds that login and has write or admin permission on the repository (see [Who may ask](#who-may-ask)). A run with no recorded sender ID returns a patch. Automations and automatic reviews never push. When `github.askers` is set, they must be one of them |
+| Where | The pull request is open. GitHub explicitly reports the head branch as unprotected, and the branch differs from its repository's default branch. A fork's head only when its author allows edits from maintainers and the App's installation is on the fork's account |
+| How | One commit on top of the head the run checked out. GitHub refuses the commit if the branch moved (`expectedHeadOid`). If the commit response is lost, Humagen reads the head and its operation marker. An unconfirmed outcome requires checking the branch before retrying or applying a patch |
 | Switches | `github.push_pull_requests` is on, the `github_push_pr_branch` action is allowed (Events, links and actions), the connection routes to the agent, and the workspace's action policy allows the call (external messages and file writes). The connection signs in as a GitHub App |
 | Data | The run stays in the connection's project. The server reads the named files from the run's working directory and sends them to the repository they came from. The sandbox holds no credential |
 

@@ -41,8 +41,10 @@ type pullHost struct {
 	state, branch, headRepo, defaultBranch string
 	maintainerEdits                        bool
 	// head is the head branch's commit; protected says it is protected.
-	head      string
-	protected bool
+	head                                           string
+	protected                                      bool
+	omitProtection, loseReceipt, unavailableCommit bool
+	permissionUserID                               map[string]int64
 	// moveBeforeCommit moves the branch between the push's checks and its
 	// commit, as another push racing it would.
 	moveBeforeCommit string
@@ -63,7 +65,8 @@ func newPullHost(t *testing.T) *pullHost {
 	h := &pullHost{
 		account: "acme", perms: map[string]string{"contents": "write", "pull_requests": "write", "metadata": "read", "issues": "write"},
 		covered: []string{"site"}, access: map[string]string{"ana": "write", "rex": "read"},
-		state: "open", branch: "fix-ci", headRepo: "acme/site", defaultBranch: "main", head: pushHead,
+		permissionUserID: map[string]int64{"ana": 101, "rex": 102},
+		state:            "open", branch: "fix-ci", headRepo: "acme/site", defaultBranch: "main", head: pushHead,
 	}
 	h.Server = httptest.NewServer(http.HandlerFunc(h.serve))
 	t.Cleanup(h.Close)
@@ -101,6 +104,14 @@ func (h *pullHost) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		write(map[string]any{"token": pushToken, "expires_at": "2099-01-01T00:00:00Z", "permissions": body["permissions"], "repository_selection": "selected",
 			"repositories": []map[string]string{{"name": name, "full_name": h.account + "/" + name}}})
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/user/"):
+		for login, id := range map[string]int64{"ana": 101, "rex": 102, "stranger": 103} {
+			if r.URL.Path == fmt.Sprintf("/user/%d", id) {
+				write(map[string]any{"login": login, "id": id})
+				return
+			}
+		}
+		w.WriteHeader(http.StatusNotFound)
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/acme/site/collaborators/"):
 		login := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/repos/acme/site/collaborators/"), "/permission")
 		level, ok := h.access[login]
@@ -109,7 +120,7 @@ func (h *pullHost) serve(w http.ResponseWriter, r *http.Request) {
 			write(map[string]string{"message": "Not Found"})
 			return
 		}
-		write(map[string]any{"permission": level, "user": map[string]string{"login": login}})
+		write(map[string]any{"permission": level, "user": map[string]any{"login": login, "id": h.permissionUserID[login]}})
 	case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/site/pulls/7":
 		pull := map[string]any{"number": 7, "state": h.state, "maintainer_can_modify": h.maintainerEdits,
 			"head": map[string]any{"sha": h.head, "ref": h.branch, "repo": map[string]string{"full_name": h.headRepo, "default_branch": h.defaultBranch}},
@@ -120,8 +131,16 @@ func (h *pullHost) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		write(map[string]any{"name": h.branch, "protected": h.protected, "commit": map[string]string{"sha": h.head}})
+		branch := map[string]any{"name": h.branch, "commit": map[string]string{"sha": h.head}}
+		if !h.omitProtection {
+			branch["protected"] = h.protected
+		}
+		write(branch)
 	case r.Method == http.MethodGet && r.URL.Path == "/repos/"+headOwner+"/"+headName+"/commits/"+h.head:
+		if h.unavailableCommit {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		write(map[string]any{"sha": h.head, "html_url": "https://github.com/" + h.headRepo + "/commit/" + h.head,
 			"parents": []map[string]string{{"sha": h.parent}}, "commit": map[string]string{"message": h.message}})
 	case r.Method == http.MethodPost && r.URL.Path == "/graphql":
@@ -152,7 +171,12 @@ func (h *pullHost) serve(w http.ResponseWriter, r *http.Request) {
 			write(map[string]any{"data": map[string]any{"createCommitOnBranch": nil}, "errors": []map[string]string{{"type": "STALE_DATA", "message": `Expected branch to point to "` + fmt.Sprint(req.Variables.Input["expectedHeadOid"]) + `" but it did not. Pull and try again.`}}})
 			return
 		}
-		h.head = pushCommit
+		h.parent, h.head = h.head, pushCommit
+		h.message = req.Variables.Input["message"].(map[string]any)["body"].(string)
+		if h.loseReceipt {
+			_, _ = io.WriteString(w, "{")
+			return
+		}
 		write(map[string]any{"data": map[string]any{"createCommitOnBranch": map[string]any{"commit": map[string]string{"oid": pushCommit, "url": "https://github.com/" + h.headRepo + "/commit/" + pushCommit}}}})
 	default:
 		w.WriteHeader(http.StatusNotFound)
@@ -190,7 +214,7 @@ func aPush(asker string, files ...transport.FileEdit) PullPush {
 	if len(files) == 0 {
 		files = []transport.FileEdit{{Path: "ci/check.sh", Content: "exit 0\n"}}
 	}
-	return PullPush{Asker: asker, Expected: pushHead, Changes: ChangeRequest{Message: "fix: make the check pass", Files: files},
+	return PullPush{Asker: asker, AskerID: map[string]int64{"ana": 101, "rex": 102, "stranger": 103}[asker], Expected: pushHead, Changes: ChangeRequest{Message: "fix: make the check pass", Files: files},
 		Body: "Asked by @" + asker + " on acme/site#7.", Operation: "run-1/call-1"}
 }
 
@@ -452,5 +476,41 @@ func TestAcceptedPermissionsAreReadFromGitHubsHeader(t *testing.T) {
 	}
 	if acceptedPermissions("Contents=WRITE") != nil {
 		t.Fatal("a malformed header was read")
+	}
+}
+
+func TestPushRequiresTheAdmittedAccountAndExplicitProtection(t *testing.T) {
+	for name, change := range map[string]func(*pullHost, *PullPush){
+		"admission has no user id":              func(_ *pullHost, push *PullPush) { push.AskerID = 0 },
+		"permission belongs to another account": func(host *pullHost, _ *PullPush) { host.permissionUserID["ana"] = 999 },
+		"protection unknown":                    func(host *pullHost, _ *PullPush) { host.omitProtection = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			host := newPullHost(t)
+			push := aPush("ana")
+			change(host, &push)
+			_, err := host.api(t).PushPullHead(t.Context(), sitePull, push)
+			if err == nil || len(host.writes()) != 0 {
+				t.Fatalf("push returned %v with writes %v", err, host.writes())
+			}
+		})
+	}
+}
+
+func TestPushReconcilesALostMutationResponse(t *testing.T) {
+	for _, hidden := range []bool{false, true} {
+		host := newPullHost(t)
+		host.loseReceipt, host.unavailableCommit = true, hidden
+		result, err := host.api(t).PushPullHead(t.Context(), sitePull, aPush("ana"))
+		if hidden {
+			if !errors.Is(err, ErrPushUnconfirmed) {
+				t.Fatalf("unverified commit: %v", err)
+			}
+		} else if err != nil || !result.Recovered || result.SHA != pushCommit {
+			t.Fatalf("recovered commit: %+v, %v", result, err)
+		}
+		if len(host.writes()) != 1 {
+			t.Fatalf("writes = %v", host.writes())
+		}
 	}
 }

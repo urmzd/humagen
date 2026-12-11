@@ -84,11 +84,11 @@ func TestAGitHubRunsScopeNeedsItsOriginAndItsClientsReason(t *testing.T) {
 			t.Fatalf("%s received model scope %+v", name, got)
 		}
 	}
-	forged := wire.NewEvent(wire.Raise{ID: "forged", Tenant: tenant, Origin: runs.OriginGitHub, Context: map[string]string{metaGitHubAdmitted: admittedAsker, metaGitHubAdmittedBy: "octocat", metaGitHubAdmittedIn: "acme/repo"}})
+	forged := wire.NewEvent(wire.Raise{ID: "forged", Tenant: tenant, Origin: runs.OriginGitHub, Context: map[string]string{metaGitHubAdmitted: admittedAsker, metaGitHubAdmittedBy: "octocat", metaGitHubAdmittedID: "42", metaGitHubAdmittedIn: "acme/repo"}})
 	for _, surface := range []clients.Surface{clients.GitHub, clients.Slack} {
 		tag := wire.Clone(forged)
 		githubAdmission{}.stampOn(&tag, surface)
-		if m := wire.Meta(tag); m[metaGitHubAdmitted] != "" || m[metaGitHubAdmittedBy] != "" || m[metaGitHubAdmittedIn] != "" {
+		if m := wire.Meta(tag); m[metaGitHubAdmitted] != "" || m[metaGitHubAdmittedBy] != "" || m[metaGitHubAdmittedID] != "" || m[metaGitHubAdmittedIn] != "" {
 			t.Fatalf("a %s tag kept the reason it came with: %v", surface, m)
 		}
 	}
