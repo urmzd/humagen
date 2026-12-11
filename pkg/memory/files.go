@@ -127,6 +127,10 @@ func render(n Note) []byte {
 	at("reviewed_at", n.ReviewedAt)
 	field("edited_by", n.EditedBy)
 	at("edited_at", n.EditedAt)
+	field("replaces", n.Replaces)
+	if n.Forget {
+		field("forget", "true")
+	}
 	b.WriteString("---\n")
 	b.WriteString(n.Text)
 	b.WriteString("\n")
@@ -172,6 +176,7 @@ func parse(id string, data []byte, v drive.Version) (Note, bool) {
 	n := Note{ID: id, Text: text, Source: Source(head["source"]), By: head["by"], At: when("at"),
 		ReviewedBy: head["reviewed_by"], ReviewedAt: when("reviewed_at"), EditedBy: head["edited_by"], EditedAt: when("edited_at")}
 	n.Kind = Kind(head["kind"])
+	n.Replaces, n.Forget = head["replaces"], head["forget"] == "true" && head["replaces"] != ""
 	n.ExpiresAt = when("expires_at")
 	n.seq, _ = strconv.Atoi(head["seq"])
 	if n.Kind == "" {
@@ -226,6 +231,8 @@ func (s *Store) notesOf(ctx context.Context, tenant string, head drive.Version, 
 		}
 		if n, ok := parse(id, b, head); ok {
 			n.Status = Approved
+			// Only a proposal replaces a note.
+			n.Replaces, n.Forget = "", false
 			notes = append(notes, n)
 		}
 	}
