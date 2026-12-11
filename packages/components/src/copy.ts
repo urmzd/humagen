@@ -2670,6 +2670,7 @@ export const defaultCopy = {
       access: "Sharing",
       calls: "Calls",
       queue: "Approvals",
+      integrations: "Integrations",
       slack: "Slack",
       evals: "Evals",
       alerts: "Alert Rules",

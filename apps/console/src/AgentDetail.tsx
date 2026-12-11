@@ -7,11 +7,11 @@ import { BuilderButton } from "./AgentBuilder.tsx";
 import { AgentDefaultSkills } from "./AgentDefaultSkills.tsx";
 import { AgentHealth, AgentStats } from "./AgentHealth.tsx";
 import { AgentHomeTab } from "./AgentHomeTab.tsx";
+import { AgentIntegrations } from "./AgentIntegrations.tsx";
 import { AgentLookEditor } from "./AgentLookEditor.tsx";
 import { AgentMemory } from "./AgentMemory.tsx";
 import { LoadableSkills, ReviewSettings } from "./AgentReviewSettings.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
-import { AgentSlackApp } from "./AgentSlackApp.tsx";
 import {
   type AgentSpec,
   type Alert,
@@ -673,7 +673,22 @@ export function AgentDetail({
               </AgentGeneral>
             )}
             {revision && tab === "look" && <AgentLookEditor name={name} canWrite={canWrite} />}
-            {revision && tab === "slack" && <AgentSlackApp name={name} canLink={canLinkSlack} />}
+            {revision && (tab === "integrations" || tab === "slack" || tab === "review") && (
+              <AgentIntegrations
+                name={name}
+                canLink={canLinkSlack}
+                open={tab === "slack" ? "slack" : tab === "review" ? "github" : null}
+                githubSet={!!spec.review}
+                github={
+                  <ReviewSettings
+                    spec={spec}
+                    saved={saved}
+                    editable={editable}
+                    onChange={setSpec}
+                  />
+                }
+              />
+            )}
 
             {builtin && revision && (
               <p data-testid="agent-locked" className={`${card} text-aui-sm text-aui-muted`}>
@@ -1003,7 +1018,7 @@ export function AgentDetail({
                 onChange={setSpec}
               />
             )}
-            {tab === "review" && (
+            {!revision && tab === "review" && (
               <ReviewSettings spec={spec} saved={saved} editable={editable} onChange={setSpec} />
             )}
             {tab === "context" && (

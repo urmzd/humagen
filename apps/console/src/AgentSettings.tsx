@@ -36,13 +36,15 @@ export const SETTINGS_GROUPS: readonly { id: SettingsGroup; tabs: readonly Setti
   { id: "behavior", tabs: ["prompt", "model", "memory"] },
   { id: "capabilities", tabs: ["skills", "context"] },
   { id: "access", tabs: ["access", "calls", "queue"] },
-  { id: "integrations", tabs: ["slack", "review"] },
+  { id: "integrations", tabs: ["integrations"] },
   { id: "quality", tabs: ["evals", "alerts", "revisions"] },
 ];
 
 /** The group a section is in. */
 export const groupOf = (tab: SettingsTab): SettingsGroup =>
-  SETTINGS_GROUPS.find((g) => g.tabs.includes(tab))?.id ?? "identity";
+  tab === "slack" || tab === "review"
+    ? "integrations"
+    : (SETTINGS_GROUPS.find((g) => g.tabs.includes(tab))?.id ?? "identity");
 
 /**
  * The settings' sections, grouped: a list beside them on a wide screen, and
@@ -317,7 +319,7 @@ export function AgentGeneral({
 
       {canWrite ? (
         <Section title={words.status}>
-          <div aria-label={words.stop} className={boxedRows}>
+          <fieldset aria-label={words.stop} className={`${boxedRows} m-0 min-w-0 p-0`}>
             <div className={boxedRow}>
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="font-medium text-aui-sm text-aui-fg">
@@ -380,7 +382,7 @@ export function AgentGeneral({
                   </button>
                 ))}
             </div>
-          </div>
+          </fieldset>
         </Section>
       ) : (
         <p className="text-aui-xs text-aui-muted">{words.readOnly}</p>
