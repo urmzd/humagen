@@ -965,13 +965,6 @@ export function AgentDetail({
                 <SettingsGroup
                   title="Approvals"
                   hint="A use that needs approval waits for one. Nobody answering in time denies it."
-                >
-                  <SettingRow
-                    wide
-                    label="Tools that need approval"
-                    control={
-                      <TokenField
-                        label="Tools that need approval"
                   actions={
                     // The calls waiting are answered on the Approvals page, narrowed to this agent.
                     revision ? (
@@ -985,6 +978,13 @@ export function AgentDetail({
                       </a>
                     ) : undefined
                   }
+                >
+                  <SettingRow
+                    wide
+                    label="Tools that need approval"
+                    control={
+                      <TokenField
+                        label="Tools that need approval"
                         value={(spec.approvals ?? []).filter((t) => approvalTools.includes(t))}
                         options={approvalTools.map((t) => ({ value: t, label: t }))}
                         placeholder="Add a tool"
@@ -1040,6 +1040,9 @@ export function AgentDetail({
                 saved={saved}
                 home={builtin ? "" : (home ?? "")}
                 editable={editable}
+                canWrite={canWrite}
+                agentRevision={revision?.rev}
+                always={revision ? always : null}
                 onChange={setSpec}
               />
             )}
@@ -1053,9 +1056,6 @@ export function AgentDetail({
               >
                 <PickMany
                   label="Sources it reads"
-                canWrite={canWrite}
-                agentRevision={revision?.rev}
-                always={revision ? always : null}
                   add="Attach Source"
                   disabled={!editable}
                   empty={sources.length === 0 ? "No sources exist yet." : "It reads no sources."}
