@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -237,7 +238,7 @@ func (p *Platform) githubPushTool(req runtime.Request, action func(event.Action)
 			if errors.As(err, &refused) {
 				reason = refused.Reason
 			}
-			return "", fmt.Errorf("%w: not pushed: %s\n\n%s", operations.ErrDenied, reason, patchForReply(patch))
+			return "", fmt.Errorf("%w: not pushed: %s\n\n%s", operations.ErrDenied, reason, p.patchForReply(ctx, req, patch))
 		}
 		if action != nil {
 			_ = action(event.Action{Name: ToolGitHubPushPR, Summary: fmt.Sprintf("Pushed commit %s to %s on %s", short(result.SHA), result.Branch, result.Repository)})
@@ -266,11 +267,39 @@ func (p *Platform) pushBody(s pullSession) string {
 }
 
 // patchForReply is what a refusal tells the agent to give the person.
-func patchForReply(patch string) string {
-	if len(patch) > maxPushPatch {
-		return fmt.Sprintf("The patch is %d bytes, more than fits here. Publish it with publish_artifact and give its link in your reply.", len(patch))
+func (p *Platform) patchForReply(ctx context.Context, req runtime.Request, patch string) string {
+	if len(patch) <= maxPushPatch {
+		return "Give the person this patch in your reply, in a diff code block:\n\n" + patch
 	}
-	return "Give the person this patch in your reply, in a diff code block:\n\n" + patch
+	_, area, err := p.pushArea(ctx, req)
+	if err != nil {
+		return fmt.Sprintf("The patch could not be saved: %v", err)
+	}
+	defer func() { _ = area.close() }()
+	return savePushPatch(ctx, area, patch)
+}
+
+// savePushPatch saves the exact diff for publish_artifact. Large diffs may
+// need several files to fit the working directory's per-file limit.
+func savePushPatch(ctx context.Context, area fileArea, patch string) string {
+	name := "pr-fix-" + rand.Text()
+	var paths []string
+	for len(patch) > 0 {
+		size := min(MaxFileBytes, len(patch))
+		file := name + ".patch"
+		if size < len(patch) || len(paths) > 0 {
+			file = fmt.Sprintf("%s.patch.%03d", name, len(paths)+1)
+		}
+		if _, err := writeSandbox(ctx, area, file, patch[:size]); err != nil {
+			return fmt.Sprintf("The complete patch could not be saved: %v", err)
+		}
+		paths = append(paths, file)
+		patch = patch[size:]
+	}
+	if len(paths) == 1 {
+		return "Publish the saved patch with publish_artifact and give its link in your reply: " + paths[0]
+	}
+	return "Publish each saved patch part with publish_artifact. Give the links in this order and ask the person to concatenate the files in order before applying: " + strings.Join(paths, ", ")
 }
 
 // pullChanges reads the files a push names from the run's working
@@ -293,19 +322,9 @@ func (p *Platform) pullChanges(ctx context.Context, req runtime.Request, s pullS
 	if len(paths)+len(deleted) == 0 {
 		return github.ChangeRequest{}, "", fmt.Errorf("%w: name the repository paths you changed (paths) or delete (deleted)", ErrSandbox)
 	}
-	claim, ok := isolation.RunFrom(ctx)
-	if !ok || !claim.Isolated() {
-		return github.ChangeRequest{}, "", fmt.Errorf("%w: a push reads the run's isolated sandbox, and this deployment runs tools on its own host. Give the person the change as a unified diff in your reply", ErrUnisolated)
-	}
-	inst, files, unlock, err := p.workingInstance(ctx, req, claim)
+	inst, area, err := p.pushArea(ctx, req)
 	if err != nil {
-		return github.ChangeRequest{}, "", fmt.Errorf("%w: the run's sandbox could not start: %w", ErrSandbox, err)
-	}
-	var area fileArea = workArea{ws: inst.Files()}
-	if files != nil {
-		area = checkpointWorkingArea{files: files, inst: inst, unlock: unlock, now: p.now}
-	} else {
-		defer unlock()
+		return github.ChangeRequest{}, "", err
 	}
 	defer func() { _ = area.close() }()
 
@@ -352,6 +371,24 @@ func (p *Platform) pullChanges(ctx context.Context, req runtime.Request, s pullS
 		return github.ChangeRequest{}, "", err
 	}
 	return changes, patch.String(), nil
+}
+
+// pushArea opens the current isolated working directory. Closing it
+// releases the working-files checkpoint lock.
+func (p *Platform) pushArea(ctx context.Context, req runtime.Request) (isolation.Instance, fileArea, error) {
+	claim, ok := isolation.RunFrom(ctx)
+	if !ok || !claim.Isolated() {
+		return nil, nil, fmt.Errorf("%w: a push reads the run's isolated sandbox, and this deployment runs tools on its own host. Give the person the change as a unified diff in your reply", ErrUnisolated)
+	}
+	inst, files, unlock, err := p.workingInstance(ctx, req, claim)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: the run's sandbox could not start: %w", ErrSandbox, err)
+	}
+	if files != nil {
+		return inst, checkpointWorkingArea{files: files, inst: inst, unlock: unlock, now: p.now}, nil
+	}
+	unlock()
+	return inst, workArea{ws: inst.Files()}, nil
 }
 
 // pushPaths reads a push's list of repository paths: an array of strings,
@@ -434,6 +471,13 @@ func patchLines(s string) []string {
 // apply take: one hunk from the first line that differs to the last, with
 // patchContext lines around it. Empty for no change.
 func filePatch(name, before, after string, created, deleted bool) string {
+	if before == "" && after == "" && (created || deleted) {
+		mode := "new file mode"
+		if deleted {
+			mode = "deleted file mode"
+		}
+		return fmt.Sprintf("diff --git %s %s\n%s 100644\n", strconv.Quote("a/"+name), strconv.Quote("b/"+name), mode)
+	}
 	a, b := patchLines(before), patchLines(after)
 	pre := 0
 	for pre < len(a) && pre < len(b) && a[pre] == b[pre] {

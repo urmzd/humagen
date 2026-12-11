@@ -1,6 +1,13 @@
 package platform
 
-import "testing"
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // The patch a refused push gives is a unified diff patch -p1 and git apply
 // take: one hunk with three lines of context, /dev/null for a new or a
@@ -62,5 +69,52 @@ func TestAPushsPathsAreCleanRepositoryPaths(t *testing.T) {
 	}
 	if _, err := pushPaths(many, "paths"); err == nil {
 		t.Fatal("21 paths were taken")
+	}
+}
+
+// Git needs a mode header to represent the creation or removal of an empty
+// file. A reader can apply both directions, including paths with spaces.
+func TestPatchFallbackAppliesEmptyFileChanges(t *testing.T) {
+	dir := t.TempDir()
+	name := "empty marker"
+	for _, create := range []bool{true, false} {
+		cmd := exec.CommandContext(t.Context(), "git", "apply", "-")
+		cmd.Dir = dir
+		cmd.Stdin = strings.NewReader(filePatch(name, "", "", create, !create))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("apply empty file change: %s: %v", out, err)
+		}
+		_, err := os.Stat(filepath.Join(dir, name))
+		if (create && err != nil) || (!create && !os.IsNotExist(err)) {
+			t.Fatalf("file after create=%t: %v", create, err)
+		}
+	}
+}
+
+func TestLargeFallbackCanBeReadBackForPublication(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	area := rootArea{root}
+	for _, size := range []int{maxPushPatch + 1, MaxFileBytes + 1} {
+		patch := strings.Repeat("x", size)
+		message := savePushPatch(t.Context(), area, patch)
+		_, paths, ok := strings.Cut(message, ": ")
+		if !ok {
+			t.Fatalf("missing paths: %s", message)
+		}
+		var got bytes.Buffer
+		for _, path := range strings.Split(paths, ", ") {
+			data, _, err := readSandbox(t.Context(), area, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got.Write(data)
+		}
+		if got.String() != patch {
+			t.Fatalf("reassembled %d bytes, want %d", got.Len(), size)
+		}
 	}
 }
