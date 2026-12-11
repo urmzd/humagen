@@ -226,37 +226,40 @@ func (p *Platform) awaitMemoryAsk(ctx context.Context, who auth.Principal, run r
 	}
 }
 
-// askNotes is the notes a request is sent: the approved and unexpired, each
-// with its id and kind, the newest that fit memoryAskNotes, and the open
-// proposals after them, so a change already proposed is not proposed again.
+// askNotes keeps open proposals at the end so the agent sees changes already
+// proposed. Older approved notes are the first to give way when space runs out.
 func askNotes(notes []memory.Note, at time.Time) string {
 	var kept, open []string
 	for _, n := range notes {
-		line := fmt.Sprintf("- [%s] (%s) %s", n.ID, n.Kind, n.Text)
 		switch {
 		case n.Status == memory.Pending:
 			open = append(open, "- (proposed, not kept yet) "+n.Text)
-		case n.ExpiresAt.IsZero() || n.ExpiresAt.After(at):
-			kept = append(kept, line)
+		case n.Status == memory.Approved && (n.ExpiresAt.IsZero() || n.ExpiresAt.After(at)):
+			kept = append(kept, fmt.Sprintf("- [%s] (%s) %s", n.ID, n.Kind, n.Text))
 		}
 	}
-	used, first := 0, len(kept)
-	for i := len(kept) - 1; i >= 0; i-- {
-		n := utf8.RuneCountInString(kept[i])
-		if used+n > memoryAskNotes {
-			break
-		}
-		used += n
-		first = i
-	}
-	lines := slices.Concat(kept[first:], open)
+	lines := append(kept, open...)
 	if len(lines) == 0 {
 		return "(none yet)"
 	}
-	if first > 0 {
-		lines = append([]string{fmt.Sprintf("(%d older notes not shown)", first)}, lines...)
+	size := len(lines) - 1 // one newline between each pair of notes
+	for _, line := range lines {
+		size += utf8.RuneCountInString(line)
 	}
-	return strings.Join(lines, "\n")
+	if size <= memoryAskNotes {
+		return strings.Join(lines, "\n")
+	}
+	for omitted := 1; ; omitted++ {
+		size -= utf8.RuneCountInString(lines[0]) + 1
+		lines = lines[1:]
+		notice := fmt.Sprintf("(%d older notes not shown)", omitted)
+		if len(lines) == 0 {
+			return notice
+		}
+		if len(notice)+1+size <= memoryAskNotes {
+			return notice + "\n" + strings.Join(lines, "\n")
+		}
+	}
 }
 
 // memoryReply is what the memory agent answers a request with.
