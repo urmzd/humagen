@@ -1,5 +1,17 @@
 # Changelog
 
+<!-- sr:release 0.283.0 -->
+## 0.283.0 (2026-12-11)
+
+### Features
+
+- **setup**: keep humagen.yaml in ~/.config/humagen on every system (#836) ([1825c9a](https://github.com/urmzd/humagen/commit/1825c9a78f173410c8cfe9cac9de6433e588fff1))
+- **console**: one callout for a failed turn; Report Issue files a bug action item (#832) ([0fb2a5d](https://github.com/urmzd/humagen/commit/0fb2a5de430ab0fa2ea72b910cf4ad9adfa8dc8c))
+- **console**: memory you can ask, personal and agent memory settings, calm motion (#824) ([91c5613](https://github.com/urmzd/humagen/commit/91c5613669a2e1a37b5144aabbc028c6175b19f8))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.282.0...v0.283.0)
+
+
 <!-- sr:release 0.280.0 -->
 ## 0.280.0 (2026-12-11)
 
