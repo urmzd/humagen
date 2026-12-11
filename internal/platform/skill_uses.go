@@ -136,7 +136,8 @@ type SkillUses struct {
 // skillUsesFor is a skill's uses as who is shown them.
 func (p *Platform) skillUsesFor(who auth.Principal, u library.Usage) SkillUses {
 	out := SkillUses{Runs: u.Runs, People: u.People, MorePeople: u.MorePeople, Projects: len(u.Projects), MoreProjects: u.MoreProjects, Named: []SkillProjectUse{}, LastUsedAt: u.Last}
-	seer, tree, workspace := p.Seer(who), p.Projects.Tree(who.Tenant), p.Settings(who.Tenant).WorkspaceName
+	// Names are read in the reader's own right, never with projects:govern.
+	seer, tree, workspace := p.Seer(who).Ordinary(), p.Projects.Tree(who.Tenant), p.Settings(who.Tenant).WorkspaceName
 	for _, pu := range u.Projects {
 		pr, ok := tree.Get(pu.Project)
 		if !ok || !seer.Project(pu.Project) {

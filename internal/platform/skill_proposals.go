@@ -237,7 +237,9 @@ func (p *Platform) evidenceFor(who auth.Principal, ev library.Evidence) SkillEvi
 	if err != nil {
 		found = nil
 	}
-	seer := p.Seer(who)
+	// Read in the reader's own right: a reviewer's projects:govern is
+	// break-glass, recorded when used, and a proposal is no reason to.
+	seer := p.Seer(who).Ordinary()
 	for _, id := range ev.Runs {
 		r, ok := found[id]
 		if !ok || !seer.Run(r) {
