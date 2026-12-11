@@ -1692,7 +1692,7 @@ export function SearchField({
 }) {
   return (
     <div
-      className={`flex ${filterHeight} items-center gap-2 rounded-aui border border-input bg-aui-bg px-2.5 text-aui-muted transition-colors focus-within:border-aui-accent focus-within:text-aui-fg ${className}`}
+      className={`flex ${filterHeight} items-center gap-2 rounded-aui border border-input bg-aui-bg px-2.5 text-aui-muted transition-colors focus-within:border-aui-muted focus-within:text-aui-fg ${className}`}
     >
       <SearchIcon />
       <input

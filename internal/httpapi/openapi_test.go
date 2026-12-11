@@ -1108,6 +1108,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	exerciseBackgroundContract(t, c)
 	exerciseBigQueryContract(t, c)
 	exerciseImagesContract(t, c)
+	exerciseMemoryAskContract(t, c)
 	exerciseReadinessContract(t, c)
 	sessionContract := exerciseSessionContract(t, c)
 	exerciseBrowserContract(t, c, sessionContract["token"])
@@ -3193,6 +3194,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/projects/{name}":                          `{"version":1}`, "/api/projects/{name}/memory": `{"text":"x"}`, "/api/projects/{name}/memory/approve": `{"ids":[]}`,
 		"/api/inbox/{id}/deliveries/{client}": `{"channel":"C0123ABC","ts":"1700000000.000100"}`, "/api/inbox/{id}/dismiss": ``, "/api/inbox/{id}/unhide": ``,
 		"/api/inbox/marks": `{"ids":["m-1"],"mark":"read"}`, "/api/inbox/read-all": `{"view":"inbox"}`,
+		"/api/agents/{name}/memory/settings": `{"on":true}`, "/api/agents/{name}/memory/ask": `{"text":"x"}`,
 		"/api/projects/{name}/agents": `{"version":1}`, "/api/agents/{name}/home": `{"project":""}`, "/api/agents/{name}/look": `{"look":{}}`, "/api/agents/{name}/slack-app": `{"token":{"value":"xoxb-x"}}`, "/api/agents/{name}/mark": "\x89PNG\r\n\x1a\n",
 		"/api/runs/{id}/calls":                       `{"key":"k9","agent":"helper","text":"hi","mode":"delegate"}`,
 		"/api/runs/{id}/questions/{question}/answer": `{"action":"choose","choice":"red"}`,

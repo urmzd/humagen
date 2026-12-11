@@ -379,7 +379,10 @@ export function WorkspaceSetup({
   const current =
     steps.find((s) => s.key === chosen) ?? (reading ? undefined : (open[0] ?? steps[0]));
   useEffect(() => {
-    if (!reading && current && current.key !== chosen) setChosen(current.key);
+    if (!reading && current && current.key !== chosen) {
+      // Initial reads can finish just as Next is pressed. Keep a newer navigation.
+      setChosen((latest) => (latest === chosen ? current.key : latest));
+    }
   }, [reading, current, chosen]);
 
   // Settings opens here again only while a step is open.

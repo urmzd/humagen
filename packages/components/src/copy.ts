@@ -3353,6 +3353,70 @@ export const defaultCopy = {
     discard: "Discard",
     more: "Load More",
   },
+  /**
+   * An agent's memory and a person's own, kept the same way: the notes as one
+   * document, a bar to ask it or ask it to change, and its settings rows.
+   */
+  memoryKeeping: {
+    ask: {
+      label: "Ask or update memory",
+      placeholder: "Ask or update this memory",
+      thinking: "Reading memory",
+      used: (n: number) => `From ${n} ${n === 1 ? "note" : "notes"}`,
+      proposed: (n: number) =>
+        `${n} ${n === 1 ? "change waits" : "changes wait"} for you under Proposed.`,
+      dismiss: "Dismiss Answer",
+      noAgent: "Choose a memory agent in Settings, under General, to ask memory.",
+      failed: "The memory could not be asked. Try again.",
+    },
+    proposal: {
+      change: "Change",
+      forget: "Forget",
+      was: "Was",
+    },
+    agent: {
+      title: "Settings",
+      on: "Memory",
+      onHint: (agent: string) =>
+        `On, ${agent} is sent these notes in each conversation, and new ones are proposed after a turn.`,
+      offHint: "Off, the notes are kept but not sent, and nothing new is proposed.",
+      writer: "Written by",
+      writerHint: "Proposes notes after each turn. Each one waits for a person to keep it.",
+      noWriter: "No agent",
+      changeWriter: "Change",
+      deleteAll: "Delete all memory",
+      deleteHint: "Deletes every note and proposal, with their history.",
+    },
+    personal: {
+      remember: "Remember things about you",
+      rememberHint:
+        "Humagen proposes notes from your private conversations. Each one waits for you to keep it.",
+      summary: "What Humagen remembers",
+      summaryHint: (n: number, updated: string) =>
+        n === 0 ? "Nothing yet." : `${n} ${n === 1 ? "note" : "notes"}, updated ${updated}`,
+      manage: "Manage",
+      tools: "Learn from conversations that used tools",
+      toolsHint:
+        "Allow notes from conversations where an agent used connected tools or your accounts.",
+      projects: "Use in project conversations",
+      projectsHint: "Agents are sent your memory when they answer you in a project.",
+      deleteAll: "Delete all memory",
+      deleteHint: "Deletes every note Humagen keeps about you, with its history.",
+      title: "Your memory",
+      updated: (ago: string) => `Updated ${ago}`,
+      empty: "Nothing remembered yet.",
+      saveFailed: "Your memory settings could not be saved.",
+    },
+    confirm: {
+      title: "Delete all memory?",
+      body: "Every note and proposal is deleted, with its history. This cannot be undone.",
+      delete: "Delete All",
+      cancel: "Cancel",
+      failed: "The memory could not be deleted.",
+    },
+    close: "Close",
+    deleted: "Memory deleted.",
+  },
   memoryLibrary: {
     chains: "Memory Chains",
     searchChains: "Find a Chain",

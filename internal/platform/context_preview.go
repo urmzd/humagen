@@ -58,14 +58,16 @@ func (p *Platform) turnLayers(tenant string, tree *projects.Tree, chain []projec
 	// turn is filed in, then what it keeps across the workspace, the two
 	// within one memory.MaxPrompt.
 	left := memory.MaxPrompt
-	if own := chain[0]; !own.IsRoot() {
+	// An agent whose memory is turned off is sent none of its own notes.
+	off := p.agentMemoryOff(tenant, agent)
+	if own := chain[0]; !own.IsRoot() && !off {
 		heading := fmt.Sprintf("What you remember from earlier conversations in %s:", titleOf(own, workspace))
 		if l, ok := p.noteLayerWithin(tenant, "agent_project_notes", own.Name, memory.AgentOwnerIn(own.Name, agent), heading, left); ok {
 			out = append(out, l)
 			left -= l.Used
 		}
 	}
-	if l, ok := p.noteLayerWithin(tenant, "agent_notes", agent, agent, "What you remember from earlier conversations:", left); ok {
+	if l, ok := p.noteLayerWithin(tenant, "agent_notes", agent, agent, "What you remember from earlier conversations:", left); ok && !off {
 		out = append(out, l)
 	}
 	if thread != "" {

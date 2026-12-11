@@ -619,6 +619,20 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   `pkg/client`, and against the real routes in
   `internal/httpapi/client_contract_test.go`, which also fails when a
   session type's JSON and the client's mirror of it differ.
+- Memory is asked in words (DES-169). `POST /api/agents/{name}/memory/ask`
+  (`agents:write`) and `POST /api/me/memory/ask` (`runs:write`) send the
+  notes and the request to the workspace's memory agent as a housekeeping
+  run of the memory job with no tools, read where the notes are (the
+  agent's project, or the person's personal project), and wait up to two
+  minutes. The answer names the notes it used; what it asks to change is
+  filed by `memory.Store.Propose` as proposals for a person to keep: an
+  edit takes the note's place under its id, a forget removes it. An
+  agent's memory can be turned off (`/memory/settings`): its notes are
+  kept, not sent or mounted, and nothing is proposed for it. Delete All is
+  `DELETE` on either memory. A person's `remember_from_tools`, off by
+  default, lets a turn that used outside tools teach their memory. Tested
+  in `pkg/memory`, `internal/platform`, `internal/httpapi` and the
+  console's `memory-ask.dom.test.tsx`.
 - Workspace maintenance raises suggestions: Low alerts of kind `suggestion`,
   with no session, for the people who can act (RFC 0019, slice 1). Its one
   kind, `agent.flagged`, counts an agent's rated-down answers and the
