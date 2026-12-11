@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { SettingsIcon } from "@humagen/renderweb";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvaluationHealth } from "../../../packages/client/src/generated/types.ts";
 import { AgentAlertRules } from "./AgentAlertRules.tsx";
 import { BuilderButton } from "./AgentBuilder.tsx";
@@ -288,7 +288,13 @@ export function AgentDetail({
   seed,
   onRetired,
   onOpenThread,
+  operations,
 }: {
+  /**
+   * How the agent is running, at the top of its Overview: its state, its
+   * last run, its handoffs and, for a Draft, Resume Setup (AgentOperations).
+   */
+  operations?: ReactNode;
   onBuilderSession?: (id: string) => void;
   /** null creates a new agent. */
   revision: Revision | null;
@@ -686,8 +692,10 @@ export function AgentDetail({
           />
           <div className="flex min-w-0 flex-col gap-6" data-section-body={tab}>
             {revision && tab === "overview" && (
-              // Analytics: the figures first, health among them, then each list in a block of its own.
+              // How it is running, then the analytics: the figures first, health
+              // among them, then each list in a block of its own.
               <>
+                {operations}
                 <AgentStats
                   stats={stats}
                   openAlerts={myOpen}

@@ -664,6 +664,7 @@ var copyKeyList = []string{
 	"automations.views.examples",
 	"automations.views.label",
 	"automations.views.list",
+	"automations.workItems",
 	"background.couldNotStop",
 	"background.kind.goal",
 	"background.kind.task",

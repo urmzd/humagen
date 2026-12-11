@@ -69,7 +69,7 @@ export function AgentOperations({
       {needsReview && (
         <p role="status" className="text-aui-sm text-aui-warn">
           {words.skillsReview}{" "}
-          <a className="underline" href={href({ page: "agent", name, tab: "context" })}>
+          <a className="underline" href={href({ page: "agent", name, tab: "skills" })}>
             {words.reviewSkills}
           </a>
         </p>
