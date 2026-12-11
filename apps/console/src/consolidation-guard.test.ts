@@ -72,7 +72,6 @@ const followUp = "owned by the agents-card-grid work; moves in a follow-up";
 test("every sheet is a Drawer", () => {
   onlyAllowed("sheet imports", count(/from "@humagen\/renderweb\/ui\/sheet"/), {
     "Corpora.tsx": { n: 1, why: `New Corpus and the corpus sheets, ${followUp}` },
-    "WorkspaceSetup.tsx": { n: 1, why: `the setup row's sheet, ${followUp}` },
   });
   // A right-hand panel drawn by hand, or a native dialog, instead of Drawer or Modal.
   for (const { file, text } of sources) {
@@ -145,12 +144,8 @@ test("a form's choice from a list is NativeSelect", () => {
   onlyAllowed("raw selects", count(/<select\b/), {
     "AgentDefaultSkills.tsx": { n: 1, why: followUp },
     "Assignments.tsx": { n: 4, why: followUp },
-    "FilesPage.tsx": { n: 2, why: followUp },
+    "FilesPage.tsx": { n: 1, why: followUp },
     "Governance.tsx": { n: 1, why: followUp },
-    "AgentAlertRules.tsx": {
-      n: 1,
-      why: "inline in a sentence; NativeSelect's full-width wrapper would break the line",
-    },
     "GitHubTab.tsx": { n: 1, why: "inline after its label text, for the same reason" },
   });
 });
@@ -160,7 +155,6 @@ test("one of a few choices is Segmented", () => {
   const group =
     /\.map\(\(?(\w+)\)?\s*=>\s*\(?\s*<(?:button|Button)\b[^>]*?aria-pressed=\{\s*[\w.]+\s*===\s*\1\s*\}/s;
   onlyAllowed("hand-built choice groups", count(group), {
-    "Governance.tsx": { n: 1, why: `the approval queue's Waiting and Answered, ${followUp}` },
     "AgentLookEditor.tsx": { n: 1, why: `a grid of characters to pick by picture, ${followUp}` },
     "Deliverables.tsx": {
       n: 1,
@@ -184,5 +178,4 @@ const EMPTY_ALLOWED: Record<string, { n: number; why: string }> = {
   "RunUsage.tsx": { n: 1, why: "a run whose usage is not reported yet, a status" },
   "Assignments.tsx": { n: 1, why: followUp },
   "Corpora.tsx": { n: 5, why: followUp },
-  "StoreCatalog.tsx": { n: 1, why: followUp },
 };

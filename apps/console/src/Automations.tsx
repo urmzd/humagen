@@ -136,7 +136,11 @@ export function Automations({
       choices={presets.map((p) => ({ label: exampleName(p), onSelect: () => start(p.schedule) }))}
     />
   );
-  const noMatch = <p className="py-6 text-aui-sm text-aui-muted">{words.noMatch}</p>;
+  const noMatch = (
+    <div className="py-6">
+      <Empty inline title={words.noMatch} />
+    </div>
+  );
   return (
     <Page
       title={words.title}
