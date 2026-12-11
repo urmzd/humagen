@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"slices"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -21,7 +21,7 @@ import (
 // a private conversation with that one person, so the registry declares that
 // the tool acts for a person. A live result cannot be copied into a channel
 // with a broader audience.
-func (p *Platform) sourceSearchTool(req runtime.Request) saigetypes.Tool {
+func (p *Platform) sourceSearchTool(req runtime.Request) sdktypes.Tool {
 	allowed := p.sourceNamesForTools(req)
 	// Automatic grounding may be withheld by Ask/Never. The durable revision
 	// and admission pin retain explicit source grants for the policy-wrapped tool.
@@ -41,8 +41,8 @@ func (p *Platform) sourceSearchTool(req runtime.Request) saigetypes.Tool {
 			}
 		}
 	}
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolSourceSearch, Description: "Search a declared indexed, live or hybrid source with your current reader's own access. Available only in that reader's private conversation. Cite the URI and report whether each result is indexed or live.", Parameters: schema([]string{"source", "query"}, map[string]string{"source": "One source declared by this turn", "query": "The search query, at most 1000 characters"})},
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolSourceSearch, Description: "Search a declared indexed, live or hybrid source with your current reader's own access. Available only in that reader's private conversation. Cite the URI and report whether each result is indexed or live.", Parameters: schema([]string{"source", "query"}, map[string]string{"source": "One source declared by this turn", "query": "The search query, at most 1000 characters"})},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
 			name, query := arg(args, "source"), arg(args, "query")
 			if len(query) > 1000 || !slices.Contains(allowed, name) {

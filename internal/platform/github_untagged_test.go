@@ -16,7 +16,7 @@ import (
 	"github.com/urmzd/humagen/internal/webhooktest"
 	"github.com/urmzd/humagen/internal/wire"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
 	"github.com/urmzd/humagen-sdk/orchestration/connector"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
@@ -101,7 +101,7 @@ func githubRoom(t *testing.T, b platform.Backends, mutate func(*platform.ClientI
 func githubRoomWith(t *testing.T, b platform.Backends, mutate func(*platform.ClientInput), configure func(*platform.Config)) (*platform.Platform, *raiser, *logs) {
 	t.Helper()
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here.")}}}
 	cfg := f.config()
 	cfg.Backends = b
 	if configure != nil {
@@ -250,7 +250,7 @@ func TestAnUntaggedGitHubCommentNobodyMayAnswerStartsNothing(t *testing.T) {
 // issue, and one that mentions neither the app nor an agent starts nothing.
 func TestASignedCommentToTheAppIsAnsweredByTheClientsDefault(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here.")}}}
 	p := stage(t, c, f.config())
 	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}})
 	create(t, p, tenant, platform.ClientInput{

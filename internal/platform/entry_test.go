@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -60,7 +60,7 @@ func TestTheEntryAgentOwnsAConsoleSessionThatNamesNobody(t *testing.T) {
 
 func TestTheCoordinatorRecordsAnOptionalNextAction(t *testing.T) {
 	next := "Verify the rollout in the test environment."
-	c := entryCast([][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{
 		agenttest.ToolCallResponse("recommend", platform.ToolOutcome, map[string]any{
 			"kind": "recommendation", "summary": "The build passed.", "next_action": next,
 		}),
@@ -154,8 +154,8 @@ func TestTheEntryAgentIsNamedForTheWorkspace(t *testing.T) {
 }
 
 // entryCast is a cast whose entry agent keeps one script across its runs.
-func entryCast(entry [][]saigetypes.Delta, others map[string][][]saigetypes.Delta) *cast {
-	says := map[string][][]saigetypes.Delta{platform.BuiltinEntry: entry}
+func entryCast(entry [][]sdktypes.Delta, others map[string][][]sdktypes.Delta) *cast {
+	says := map[string][][]sdktypes.Delta{platform.BuiltinEntry: entry}
 	maps.Copy(says, others)
 	return &cast{says: says, continues: true, shape: map[string]func(*wire.AgentSpec){
 		"ops":     func(s *wire.AgentSpec) { s.SystemPrompt = "You run deployments and explain why a deploy failed." },
@@ -232,17 +232,17 @@ func answers(t *testing.T, p *platform.Platform, session string, n int) []runs.R
 	}
 }
 
-func agentCall(id, agent, title, brief string) []saigetypes.Delta {
+func agentCall(id, agent, title, brief string) []sdktypes.Delta {
 	return agenttest.ToolCallResponse(id, platform.ToolAgent, map[string]any{"agent": agent, "title": title, "brief": brief})
 }
 
 func TestTheEntryAgentAnswersInOneRunAndCallsASpecialistWithTheAgentTool(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{
 		agentCall("ask-ops", "ops", "Explain the deploy failure", "Why did last night's deploy fail?"),
 		say("ops found a missing migration."),
 		agentCall("ask-ops-again", "ops", "Check the fix", "Verify the follow-up deployment."),
 		say("ops confirmed the fix."),
-	}, map[string][][]saigetypes.Delta{"ops": {say("A migration was missing."), say("The migration is now deployed.")}})
+	}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing."), say("The migration is now deployed.")}})
 	p := stageEntry(t, c)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Why did the deploy fail last night?"})
 	if err != nil {
@@ -302,7 +302,7 @@ func TestTheEntryAgentAnswersInOneRunAndCallsASpecialistWithTheAgentTool(t *test
 // The entry agent makes every call with the agent tool: it is told so, and
 // the runtime's session tools are not offered to it.
 func TestTheEntryAgentIsOfferedTheAgentToolAndNoSessionTools(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{say("Hello.")}, nil)
+	c := entryCast([][]sdktypes.Delta{say("Hello.")}, nil)
 	p := stageEntry(t, c)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Hello there"})
 	if err != nil {
@@ -331,7 +331,7 @@ func TestTheEntryAgentIsOfferedTheAgentToolAndNoSessionTools(t *testing.T) {
 // itself, there: it is the response's root, the entry agent does not run,
 // and no child session is opened.
 func TestTheOneAgentAMessageMentionsIsTheRootOfItsAnswer(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{say("Hello, I am the entry agent.")}, map[string][][]saigetypes.Delta{"ops": {say("A migration was missing.")}})
+	c := entryCast([][]sdktypes.Delta{say("Hello, I am the entry agent.")}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}})
 	p := stageEntry(t, c)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Hello there"})
 	if err != nil {
@@ -400,7 +400,7 @@ func lastPersonMessage(t *testing.T, p *platform.Platform, session string) strin
 // own heading, then what it adds.
 func TestSeveralMentionedAgentsAreCalledByThePlatformBeforeTheEntryAgentAnswers(t *testing.T) {
 	want := "## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost **three** dollars.\n\nBoth point at the migration."
-	c := entryCast([][]saigetypes.Delta{say(want)}, map[string][][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{say(want)}, map[string][][]sdktypes.Delta{
 		"ops":     {say("A migration was missing.")},
 		"analyst": {say("It cost **three** dollars.")},
 	})
@@ -478,7 +478,7 @@ func TestSeveralMentionedAgentsAreCalledByThePlatformBeforeTheEntryAgentAnswers(
 // A mentioned agent that cannot be asked never runs: the entry agent is told
 // it did not answer and why, and the others still answer.
 func TestAMentionedAgentThatCannotBeAskedIsToldToTheEntryAgent(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{say("## @ops\n\n@ops did not answer.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{say("## @ops\n\n@ops did not answer.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
 		"ops":     {say("This is never said.")},
 		"analyst": {say("It cost three dollars.")},
 	})
@@ -508,7 +508,7 @@ func TestAMentionedAgentThatCannotBeAskedIsToldToTheEntryAgent(t *testing.T) {
 // In a place that is not the console, a message through the messages API is
 // answered the same way: the one agent it mentions is the root.
 func TestAMentionSentThroughTheMessagesAPIAnswersInThePlacesRoot(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{say("Hello.")}, map[string][][]saigetypes.Delta{"ops": {say("A migration was missing.")}})
+	c := entryCast([][]sdktypes.Delta{say("Hello.")}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}})
 	p := stageEntry(t, c)
 	ref := &platform.ExternalRef{Type: platform.RefURL, URL: "https://example.com/acme/shop/deploys"}
 	out, err := p.SendMessages(t.Context(), admin, sayIn("@ops why did the deploy fail last night?", ref))
@@ -542,7 +542,7 @@ func unreachableEntry(t *testing.T, c *cast) *platform.Platform {
 // in its place, and activity says why. A weak match is never handed the
 // message.
 func TestWhenTheEntryAgentCannotRunAStrongSearchMatchIsTheRoot(t *testing.T) {
-	c := entryCast(nil, map[string][][]saigetypes.Delta{"ops": {say("A migration was missing.")}})
+	c := entryCast(nil, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}})
 	p := unreachableEntry(t, c)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Why did the deploy fail last night?"})
 	if err != nil {
@@ -578,7 +578,7 @@ func TestWhenTheEntryAgentCannotRunAStrongSearchMatchIsTheRoot(t *testing.T) {
 // Several agents mentioned where the entry agent cannot run: each answers
 // for itself, in the session.
 func TestSeveralMentionedAgentsAnswerThemselvesWhenTheEntryAgentCannotRun(t *testing.T) {
-	c := entryCast(nil, map[string][][]saigetypes.Delta{"ops": {say("A migration was missing.")}, "analyst": {say("It cost three dollars.")}})
+	c := entryCast(nil, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}, "analyst": {say("It cost three dollars.")}})
 	p := unreachableEntry(t, c)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @analyst why did the deploy fail and what did it cost?"})
 	if err != nil {
@@ -601,7 +601,7 @@ func TestSeveralMentionedAgentsAnswerThemselvesWhenTheEntryAgentCannotRun(t *tes
 // Stopping the root while a mentioned agent still works stops that agent's
 // run with it, before the entry agent's model is ever called.
 func TestStoppingTheRootStopsTheMentionedAgentsItWaitsOn(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{say("unreachable")}, map[string][][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{say("unreachable")}, map[string][][]sdktypes.Delta{
 		"ops":     {},
 		"analyst": {say("It cost three dollars.")},
 	})
@@ -637,7 +637,7 @@ func TestAMentionedAgentWhoseCallsAreHeldWaitsForApproval(t *testing.T) {
 			name = "approved"
 		}
 		t.Run(name, func(t *testing.T) {
-			c := entryCast([][]saigetypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]saigetypes.Delta{
+			c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
 				"ops":     {say("A migration was missing.")},
 				"analyst": {say("It cost three dollars.")},
 			})
@@ -716,7 +716,7 @@ func TestAMentionedAgentWhoseCallsAreHeldWaitsForApproval(t *testing.T) {
 // reaches the answer. One that lives where everyone reads is asked.
 func TestAMentionedAgentSomeReadersMayNotReadIsNotAskedThere(t *testing.T) {
 	stageHome := func(t *testing.T, in platform.ProjectInput) (*cast, *platform.Platform, platform.SessionView) {
-		c := entryCast([][]saigetypes.Delta{say("Hello."), say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]saigetypes.Delta{
+		c := entryCast([][]sdktypes.Delta{say("Hello."), say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
 			"ops":     {say("A migration was missing."), say("It is fixed.")},
 			"analyst": {say("It cost three dollars.")},
 		})

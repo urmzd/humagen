@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 )
 
@@ -15,14 +15,14 @@ import (
 func TestRecordOutcomeDeclaresDecisionsAsAnArrayOfStrings(t *testing.T) {
 	def := registryPlatform(t).fileTool(ToolOutcome, runtime.Request{}, nil).Definition()
 	got := def.Parameters.Properties["decisions"]
-	if got.Type != saigetypes.SchemaArray || got.Items == nil || got.Items.Type != saigetypes.SchemaString {
+	if got.Type != sdktypes.SchemaArray || got.Items == nil || got.Items.Type != sdktypes.SchemaString {
 		t.Fatalf("decisions is declared as %+v, want an array of strings", got)
 	}
 	if !strings.Contains(def.Description, "decisions is an array of strings") || strings.Contains(def.Description+got.Description, "JSON array") {
 		t.Errorf("the description and the schema disagree: %q, %q", def.Description, got.Description)
 	}
 	args := map[string]any{"kind": "update", "summary": "Done.", "decisions": []any{"Keep the Tuesday launch"}}
-	if err := saigetypes.ValidateToolArgs(def.Parameters, args); err != nil {
+	if err := sdktypes.ValidateToolArgs(def.Parameters, args); err != nil {
 		t.Errorf("an array of decisions is refused: %v", err)
 	}
 }
@@ -66,7 +66,7 @@ func TestOutcomeDecisionsReadsAnArrayOrAStringHoldingOne(t *testing.T) {
 func TestRecordOutcomeTakesNextActions(t *testing.T) {
 	def := registryPlatform(t).fileTool(ToolOutcome, runtime.Request{}, nil).Definition()
 	got := def.Parameters.Properties["next_actions"]
-	if got.Type != saigetypes.SchemaArray || got.Items == nil || got.Items.Type != saigetypes.SchemaString || !strings.Contains(got.Description, "action items") {
+	if got.Type != sdktypes.SchemaArray || got.Items == nil || got.Items.Type != sdktypes.SchemaString || !strings.Contains(got.Description, "action items") {
 		t.Fatalf("next_actions is declared as %+v", got)
 	}
 	if lines, err := outcomeLines([]any{"Send it.", "Book it."}, 8, "next_actions"); err != nil || !slices.Equal(lines, []string{"Send it.", "Book it."}) {

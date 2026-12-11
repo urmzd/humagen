@@ -183,6 +183,12 @@ type Server struct {
 	// outside this machine and its tailnet sign in to, always links, and
 	// never links nothing (GitHubLinksPublished).
 	GitHubLinks string `json:"github_links,omitempty"`
+	// HostWorkdirs is whether a session may name a directory on this host
+	// for its agents to work in, as the humagen CLI's local server does
+	// (docs/reference/sessions.md). Only a server on a loopback addr may.
+	// Left out, true on a loopback addr and false on any other; true on
+	// any other is refused at start.
+	HostWorkdirs *bool `json:"host_workdirs,omitempty"`
 }
 
 // The values of server.github_links.

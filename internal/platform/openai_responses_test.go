@@ -15,7 +15,7 @@ import (
 	"github.com/openai/openai-go/v3/option"
 	"github.com/urmzd/humagen-sdk/agent/provider/catalog"
 	"github.com/urmzd/humagen-sdk/agent/provider/openai"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/pkg/credref"
@@ -83,17 +83,17 @@ func (t toFake) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // askWithAToolErr sends one message offering one tool and returns the error
 // the call ended with.
-func askWithAToolErr(t *testing.T, p saigetypes.Provider) error {
+func askWithAToolErr(t *testing.T, p sdktypes.Provider) error {
 	t.Helper()
-	out, err := p.Stream(t.Context(), saigetypes.Request{
-		Messages: saigetypes.ForModel([]saigetypes.Message{saigetypes.UserMsg(saigetypes.TextPart{Text: "hi"})}),
-		Tools:    []saigetypes.ToolDef{{Name: "write", Parameters: saigetypes.ParameterSchema{Type: "object"}}},
+	out, err := p.Stream(t.Context(), sdktypes.Request{
+		Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.TextPart{Text: "hi"})}),
+		Tools:    []sdktypes.ToolDef{{Name: "write", Parameters: sdktypes.ParameterSchema{Type: "object"}}},
 	})
 	if err != nil {
 		return err
 	}
 	for d := range out {
-		if e, ok := d.(saigetypes.ErrorDelta); ok {
+		if e, ok := d.(sdktypes.ErrorDelta); ok {
 			err = e.Error
 		}
 	}
@@ -106,10 +106,10 @@ func askWithAToolErr(t *testing.T, p saigetypes.Provider) error {
 // failure is counted. Chat Completions would refuse its tools before sending
 // anything. A model Chat Completions serves with tools stays there.
 func TestAResponsesOnlyOpenAIModelIsServedByTheResponsesAPI(t *testing.T) {
-	if got := catalog.MustLookup("openai", "gpt-6.2-sol").ChatCompletionsTools; got != saigetypes.ChatToolsResponsesOnly {
+	if got := catalog.MustLookup("openai", "gpt-6.2-sol").ChatCompletionsTools; got != sdktypes.ChatToolsResponsesOnly {
 		t.Fatalf("the catalog gives gpt-6.2-sol the tool rule %q; this test needs a Responses-only model", got)
 	}
-	if got := catalog.MustLookup("openai", "gpt-5.1").ChatCompletionsTools; got == saigetypes.ChatToolsResponsesOnly {
+	if got := catalog.MustLookup("openai", "gpt-5.1").ChatCompletionsTools; got == sdktypes.ChatToolsResponsesOnly {
 		t.Fatalf("the catalog gives gpt-5.1 the tool rule %q; this test needs a Chat Completions model", got)
 	}
 	t.Setenv("OPENAI_ORG_ID", "org-from-env")
@@ -129,7 +129,7 @@ func TestAResponsesOnlyOpenAIModelIsServedByTheResponsesAPI(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := askWithAToolErr(t, p); errors.Is(err, saigetypes.ErrInvalidModelConfig) {
+			if err := askWithAToolErr(t, p); errors.Is(err, sdktypes.ErrInvalidModelConfig) {
 				t.Fatalf("refused before sending: %v", err)
 			}
 			got := f.only(t)
@@ -175,7 +175,7 @@ func TestAWorkloadIdentityResponsesModelSendsTheExchangedToken(t *testing.T) {
 	if _, ok := p.(*openai.ResponsesAdapter); !ok {
 		t.Fatalf("built %T, want the Responses adapter", p)
 	}
-	if err := askWithAToolErr(t, p); errors.Is(err, saigetypes.ErrInvalidModelConfig) {
+	if err := askWithAToolErr(t, p); errors.Is(err, sdktypes.ErrInvalidModelConfig) {
 		t.Fatalf("refused before sending: %v", err)
 	}
 	got := f.only(t)
@@ -204,7 +204,7 @@ func TestEveryBuiltinChainModelTakesARequestWithTools(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := askWithAToolErr(t, p); errors.Is(err, saigetypes.ErrInvalidModelConfig) {
+			if err := askWithAToolErr(t, p); errors.Is(err, sdktypes.ErrInvalidModelConfig) {
 				t.Fatalf("refused a request with tools before sending it: %v", err)
 			}
 			select {

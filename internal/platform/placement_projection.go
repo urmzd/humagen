@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -98,7 +98,7 @@ func (p *Platform) ShownAPI(who auth.Principal, e event.Envelope) (APIEvent, boo
 
 // ShownAPIHistory projects one run's retained events in journal order. A
 // top-level assistant text delta can use the existing public text event
-// shape. In dual histories Saige emits the legacy text one sequence before
+// shape. In dual histories the Humagen SDK emits the legacy text one sequence before
 // its typed twin, so keep that original public event and its cursor.
 // spliceLive bounds replay by the legacy observer's visible position or a
 // proven message-only attempt. The client uses the highest replayed sequence
@@ -158,22 +158,22 @@ func extendTextReplay(e event.Envelope, through uint64) uint64 {
 		return through
 	}
 	b, ok := e.Data.(event.Message)
-	if !ok || len(b.Parent) != 0 || !b.Internal() || b.Role != string(saigetypes.RoleSystem) {
+	if !ok || len(b.Parent) != 0 || !b.Internal() || b.Role != string(sdktypes.RoleSystem) {
 		return through
 	}
-	m, err := saigejournal.DecodeMessage(b)
+	m, err := sdkjournal.DecodeMessage(b)
 	if err != nil {
 		return through
 	}
-	for _, v := range saigetypes.PartsOf(m) {
-		part, ok := v.(saigetypes.StatusPart)
+	for _, v := range sdktypes.PartsOf(m) {
+		part, ok := v.(sdktypes.StatusPart)
 		if !ok || part.Run != "" || part.Agent != "" || part.Attempt < 0 || uint64(part.Attempt) != offset/runtime.DefaultStride {
 			continue
 		}
-		if offset == 0 && part.Phase == saigetypes.RunAccepted {
+		if offset == 0 && part.Phase == sdktypes.RunAccepted {
 			return max(through, e.Seq)
 		}
-		if offset > 0 && (part.Phase == saigetypes.RunStarted || part.Phase == saigetypes.RunResumed) {
+		if offset > 0 && (part.Phase == sdktypes.RunStarted || part.Phase == sdktypes.RunResumed) {
 			return e.Seq + runtime.DefaultStride - 1
 		}
 	}
@@ -182,11 +182,11 @@ func extendTextReplay(e event.Envelope, through uint64) uint64 {
 
 func assistantTextDelta(e event.Envelope) string {
 	b, ok := e.Data.(event.MessageDelta)
-	if !ok || len(b.Parent) != 0 || b.Kind != saigetypes.WirePartDelta || b.V < 1 || b.V > saigetypes.WireVersion {
+	if !ok || len(b.Parent) != 0 || b.Kind != sdktypes.WirePartDelta || b.V < 1 || b.V > sdktypes.WireVersion {
 		return ""
 	}
-	d, _, err := saigejournal.DecodeDelta(b)
-	if part, ok := d.(saigetypes.PartDelta); err == nil && ok && part.Validate() == nil {
+	d, _, err := sdkjournal.DecodeDelta(b)
+	if part, ok := d.(sdktypes.PartDelta); err == nil && ok && part.Validate() == nil {
 		return part.Text
 	}
 	return ""
@@ -196,7 +196,7 @@ func legacyTextTwin(prior, current event.Envelope, text string) bool {
 	b, ok := prior.Data.(event.Text)
 	return ok && prior.Type == event.TypeText && len(b.Parent) == 0 &&
 		prior.Tenant == current.Tenant && prior.Run == current.Run &&
-		current.Seq > 1 && prior.Seq == current.Seq-1 && saigejournal.Clip(b.Text) == text
+		current.Seq > 1 && prior.Seq == current.Seq-1 && sdkjournal.Clip(b.Text) == text
 }
 
 // movedContext is what a moved conversation's run hides: its old project,

@@ -366,20 +366,20 @@ Not yet: project history is filtered after its page is cut, so a page can
 come back shorter than asked; and a turn queued before a member was removed
 is not rechecked before it runs.
 
-### Who takes part, and saige's membership
+### Who takes part, and the Humagen SDK's membership
 
 **Decision: Humagen keeps its own participant list and channel members, and
-does not compose `saige/orchestration/membership`.** AGENTS.md says to compose what
-saige owns; saige does not own this concern. The two answer different
+does not compose `humagen-sdk/orchestration/membership`.** AGENTS.md says to compose what
+the Humagen SDK owns; the Humagen SDK does not own this concern. The two answer different
 questions:
 
-| | `saige/orchestration/membership` | Humagen's participants and channel members |
+| | `humagen-sdk/orchestration/membership` | Humagen's participants and channel members |
 |---|---|---|
 | Question | which agents wake for events on a bus channel | who reads a conversation or channel, and who has taken part |
 | Who | agents only, by event token (`event.ValidToken`) | people (subjects), `role:<name>`, and agents |
 | Rule | a `Rule` over event types, addressed or ambient | the read rule in `platform.Seer` (project role, channel members, private participation) |
 | Record | `(tenant, channel prefix, agent) → rule, joined` | `threads.Thread.Participants` (owner, added by, when) and `projects.Channel.Members`, written with the thread or channel record |
-| Reader | saige's dispatcher, which was not carried into saige | every read path, through one seer |
+| Reader | The Humagen SDK's dispatcher, which was not carried into the Humagen SDK | every read path, through one seer |
 
 Three reasons not to wire it:
 
@@ -395,12 +395,12 @@ Three reasons not to wire it:
    read and a write disagree, which fails open.
 3. **Nothing would read it.** Humagen decides who answers in
    `threads.Decide`, the entry agent and `pkg/join`, with its call and
-   availability policies. saige's dispatcher, the one reader of
-   `Members`, is not in saige, and Humagen's cron connector passes no
+   availability policies. The Humagen SDK's dispatcher, the one reader of
+   `Members`, is not in the Humagen SDK, and Humagen's cron connector passes no
    membership store (`Members` is nil). Wiring a store nothing reads adds a
    second source of truth and no behavior.
 
-Revisit when saige ships a dispatcher and Humagen moves agent wake-up to bus
+Revisit when the Humagen SDK ships a dispatcher and Humagen moves agent wake-up to bus
 subscriptions, for example agents that listen to a channel ambiently. Then
 the agents in a conversation could join through `orchestration/membership`, while
 people, roles and read confinement stay in Humagen's records.
@@ -534,7 +534,7 @@ description, an optional argument hint, and instructions of at most 8,000
 characters. Its name and description are ones a SKILL.md takes (lower case
 words joined by single dashes, starting with a letter, at most 64; a
 description of at most 1,024), so a skill declared here can be written out as
-a skill package, and the tests hold the two to saige's parser.
+a skill package, and the tests hold the two to the Humagen SDK's parser.
 
 - **A project declares skills**, at most 32, in the Platform document
   (`workspace.skills`, `projects[].skills`, the file's when set, even as
@@ -1007,7 +1007,9 @@ refused (409 "a person goes by @dana"), and a colliding handle at first
 sign-in gets a suffix. `auto` and `sme` are reserved: no agent or person is
 named either. No email is asked for
 or shown: a subject that holds an address (a Tailscale login) is kept as the
-key it is, left out of the directory, and subjects are never searched.
+key it is, left out of the directory except for a reader with `agents:write`
+or `alerts:write`, who names people by subject in rules, and subjects are
+never searched.
 
 ### Changes to existing stores
 
@@ -1718,7 +1720,7 @@ mirror. `{name}` is `~` for the root (a name cannot start with `~`).
 | `POST /api/projects/{name}/move` | `projects:write` | `{version, parent}` → ProjectView. 400 cycle, depth, kind, openness; 403 the limit rule; 409 a default, a homed agent or a schedule below it that would lose its agent |
 | `PUT /api/projects/{name}` | `projects:write` | gains `kind`, `archived`; on the root, `kinds` |
 | `PUT`, `DELETE /api/projects/{name}/limits` | `projects:write` | owner of a strict ancestor; writes a project-scope policy with `Authority: owner`; looser than the effective chain is 400 naming the binding scope; an admin policy is 409 |
-| `GET /api/people` | `people:read` | `?q=&limit=` (<= 50)`&before=` → `{people: [{subject?, name?, handle, roles, picture, seen_at?, projects?, projects_more?}], next}`; a subject that holds an address is left out, and so is anyone known only by one. `projects` is the person's own projects the reader may see (none without `projects:read`), at most 20 |
+| `GET /api/people` | `people:read` | `?q=&limit=` (<= 50)`&before=` → `{people: [{subject?, name?, handle, roles, picture, seen_at?, projects?, projects_more?}], next}`; a subject that holds an address is left out, and so is anyone known only by one, except for a reader with `agents:write` or `alerts:write`, who names people by subject in approvers, answerers and an alert rule's notify and so is given every subject. `projects` is the person's own projects the reader may see (none without `projects:read`), at most 20 |
 
 ### Phase 3
 

@@ -20,7 +20,7 @@ import {
   modelName,
   providerName,
 } from "./models.ts";
-import { button, field, Menu, type Option } from "./ui.tsx";
+import { boxedRow, boxedRows, button, field, Menu, type Option, Section } from "./ui.tsx";
 
 export {
   chainProblem,
@@ -204,7 +204,7 @@ export function ModelChain({
       : [];
 
   return (
-    <div className="@container flex min-w-0 flex-col gap-4">
+    <div className="@container flex min-w-0 flex-col gap-8">
       {needs.length > 0 && (
         <p className="text-aui-sm text-aui-muted">
           Runs once an administrator enables {needs.join(", ").replace(/, ([^,]*)$/, " or $1")} in
@@ -315,75 +315,77 @@ export function ModelChain({
             </li>
           );
         })}
+        {editable && models.length - 1 < MAX_FALLBACKS && (
+          <li className="flex px-2 py-2">
+            <button
+              type="button"
+              className={`${button} border-transparent text-aui-muted hover:text-aui-fg`}
+              onClick={() => write([...models, next()])}
+            >
+              <PlusIcon size={14} />
+              Add Fallback
+            </button>
+          </li>
+        )}
       </ol>
-      {editable && models.length - 1 < MAX_FALLBACKS && (
-        <button
-          type="button"
-          className={`${button} self-start`}
-          onClick={() => write([...models, next()])}
-        >
-          <PlusIcon size={14} />
-          Add Fallback
-        </button>
-      )}
 
       {models.length > 1 && (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="pb-1 text-aui-sm font-medium text-aui-fg">
-            Move to the next model on
-          </legend>
-          <label className="flex items-start gap-2.5 text-aui-sm text-aui-fg">
-            <input
-              type="radio"
-              className="mt-1"
-              disabled={!editable}
-              checked={anyError}
-              onChange={() => onChange(models, [])}
-            />
-            <span>
-              Any recoverable error
-              <span className="block text-aui-xs text-aui-muted">
-                Everything but a bad request, a cancelled run or a spent budget.
+        <Section title="Switch to the next model">
+          <fieldset className={boxedRows}>
+            <legend className="sr-only">Switch to the next model on</legend>
+            <label className={`${boxedRow} cursor-pointer justify-start text-aui-sm text-aui-fg`}>
+              <input
+                type="radio"
+                disabled={!editable}
+                checked={anyError}
+                onChange={() => onChange(models, [])}
+              />
+              <span className="flex min-w-0 flex-1 flex-col">
+                On any recoverable error
+                <span className="text-aui-xs text-aui-muted">
+                  Everything but a bad request, a cancelled run or a spent budget.
+                </span>
               </span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2.5 text-aui-sm text-aui-fg">
-            <input
-              type="radio"
-              className="mt-1"
-              disabled={!editable}
-              checked={!anyError}
-              onChange={() => onChange(models, ["unavailable", "rate_limit"])}
-            />
-            <span>
-              Only these errors
-              <span className="block text-aui-xs text-aui-muted">
-                Anything else fails the call on the model it reached.
-              </span>
-            </span>
-          </label>
-          {!anyError && (
-            <ul className="grid grid-cols-1 gap-x-6 gap-y-1.5 pl-6 sm:grid-cols-2">
-              {conditions.map((c) => (
-                <li key={c.value}>
-                  <label className="flex items-start gap-2 text-aui-sm text-aui-fg">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      disabled={!editable}
-                      checked={fallbackOn.includes(c.value)}
-                      onChange={(e) => toggle(c.value, e.target.checked)}
-                    />
-                    <span>
-                      {c.label}
-                      <span className="block text-aui-xs text-aui-muted">{c.hint}</span>
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-        </fieldset>
+            </label>
+            <div className={`${boxedRow} flex-col items-stretch`}>
+              <label className="flex cursor-pointer items-center gap-4 text-aui-sm text-aui-fg">
+                <input
+                  type="radio"
+                  disabled={!editable}
+                  checked={!anyError}
+                  onChange={() => onChange(models, ["unavailable", "rate_limit"])}
+                />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  Only on these errors
+                  <span className="text-aui-xs text-aui-muted">
+                    Anything else fails the call on the model it reached.
+                  </span>
+                </span>
+              </label>
+              {!anyError && (
+                <ul className="grid grid-cols-1 gap-x-6 gap-y-1.5 pl-8 sm:grid-cols-2">
+                  {conditions.map((c) => (
+                    <li key={c.value}>
+                      <label className="flex items-start gap-2 text-aui-sm text-aui-fg">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          disabled={!editable}
+                          checked={fallbackOn.includes(c.value)}
+                          onChange={(e) => toggle(c.value, e.target.checked)}
+                        />
+                        <span>
+                          {c.label}
+                          <span className="block text-aui-xs text-aui-muted">{c.hint}</span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </fieldset>
+        </Section>
       )}
       {problem && (
         <p role="alert" className="text-aui-xs text-aui-bad">

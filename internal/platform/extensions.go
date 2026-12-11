@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -165,7 +165,7 @@ func (e Extensions) catalog(base runtime.Catalog) runtime.Catalog {
 				chain = append(chain, t)
 			}
 		}
-		return native.ToolsFunc(func(name string) (saigetypes.Tool, error) {
+		return native.ToolsFunc(func(name string) (sdktypes.Tool, error) {
 			for _, t := range chain {
 				tool, err := t.Lookup(name)
 				if err == nil {

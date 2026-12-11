@@ -12,7 +12,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/durable"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -418,7 +418,7 @@ func (e callExecutor) Turn(ctx context.Context, def turn.Pinned, in turn.Input, 
 		// twice more for what the turn already asked twice, so the run
 		// fails now. The decision is the outermost on the error, and so
 		// stands over one the error crossed a sandbox with.
-		if e.calledFailed != nil && errors.Is(err, saigetypes.ErrToolErrorLimit) {
+		if e.calledFailed != nil && errors.Is(err, sdktypes.ErrToolErrorLimit) {
 			if calls, only := failed.onlyAgentCalls(); only && e.calledFailed(ctx, req, calls) {
 				err = turn.WithRepeats(err, true)
 			}

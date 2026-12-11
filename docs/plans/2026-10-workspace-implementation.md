@@ -8,7 +8,7 @@ Implement the real console and its backing system, preserving one runtime path a
 
 ## Technical context
 
-Go module composition of orchestration, saige, sandbox and anchor; React/TypeScript workspace and shared web/Slack presentation. Existing state.Store-backed memory/Postgres stores, OpenAPI contract and generated TypeScript client remain authoritative. Preserve the framework, Page layout, AgentMark identity, native credential references and existing budget accounting.
+Go module composition of orchestration, the Humagen SDK, sandbox and anchor; React/TypeScript workspace and shared web/Slack presentation. Existing state.Store-backed memory/Postgres stores, OpenAPI contract and generated TypeScript client remain authoritative. Preserve the framework, Page layout, AgentMark identity, native credential references and existing budget accounting.
 
 ## Constitution check
 

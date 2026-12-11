@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/wire"
@@ -112,7 +112,7 @@ type ModelKinds struct {
 	Probe func(kind string, b spec.ModelBlock, key KeyFunc) Probe
 	// BuildNative builds a provider as Build does, sending tools as native
 	// tools (native_tools.go). With it nil no workspace provider runs one.
-	BuildNative func(kind, name string, b spec.ModelBlock, key KeyFunc, tools []saigetypes.ServerTool) native.ProviderFunc
+	BuildNative func(kind, name string, b spec.ModelBlock, key KeyFunc, tools []sdktypes.ServerTool) native.ProviderFunc
 }
 
 // validProviderName is how a provider is named: as a policy is.
@@ -207,7 +207,7 @@ func (p *Platform) resolveProvider(ref string) (native.ProviderFunc, bool) {
 func (p *Platform) nativeOptions() []native.Option {
 	opts := stepLimitOptions()
 	if p.cfg.ConfiguredModelsOnly {
-		deny := func(native.Spec) (saigetypes.Provider, error) {
+		deny := func(native.Spec) (sdktypes.Provider, error) {
 			return nil, errors.New("model: declare a provider before running it")
 		}
 		opts = append(opts, native.WithProvider(native.ProviderOpenAI, deny), native.WithProvider(native.ProviderAnthropic, deny))

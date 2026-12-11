@@ -222,14 +222,15 @@ type serveDefaults struct {
 	// envModels, start's, reads the model key variables
 	// (platform.ModelKeyEnv) on a server that listens on loopback: each one
 	// set becomes a secret reference the workspace's model providers may
-	// name, and when no file declares a model the first one set is
-	// declared (envModel). Only names are kept, never a key.
+	// name, and when no file declares a model each one set is declared
+	// (envModel). Only names are kept, never a key.
 	envModels bool
 }
 
 func serve(o Options, args []string, d serveDefaults) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:8080", "listen address")
+	hostWorkdirs := fs.Bool("host-workdirs", true, "let a session name a directory on this host for its agents to work in, as a local server does for the humagen CLI (docs/reference/sessions.md). Only a server on a loopback -addr may: true there unless set false, and false on any other address")
 	webhookAddr := fs.String("webhook-addr", "", "optional separate listener exposing only signed connector webhooks")
 	metricsAddr := fs.String("metrics-addr", "", "optional separate listener serving this process's metrics at /metrics in the Prometheus text format, with no sign-in (docs/reference/metrics.md). Give it an address only a scraper reaches. Empty serves none")
 	roleFlag := fs.String("role", string(platform.RoleAll), `which parts of the platform this process runs: "all", the API and the turns; "api", the API, executing no turns; or "worker", the turns on the run queue, serving nothing. api and worker share the queue, so they need -state=postgres`)
@@ -341,6 +342,10 @@ func serve(o Options, args []string, d serveDefaults) error {
 	if err := fs.Parse(append(file.args, args...)); err != nil {
 		return err
 	}
+	workdirs, err := hostWorkdirsOf(*addr, *hostWorkdirs, given(fs, "host-workdirs"))
+	if err != nil {
+		return err
+	}
 	if *authMode == "tailscale" && !*localTailscale {
 		return errors.New("-auth=tailscale requires -development-tailscale-sign-in for local development; configure IAP or OIDC for deployment sign-in")
 	}
@@ -433,9 +438,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	if err != nil {
 		return err
 	}
-	// On this machine alone, start takes a model key from its environment:
-	// the workspace may name each one set, and with no model declared the
-	// first one set is declared, so its agents answer.
+	// On this machine alone, start takes model keys from its environment:
+	// the workspace may name each one set, and with no model declared each
+	// one set is declared, so its agents answer.
 	var keyed []string
 	if d.envModels && loopback(*addr) {
 		keyed = modelKeysSet(getenv)
@@ -447,10 +452,18 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	models := file.cfg
 	if len(keyed) > 0 && !declaresModels(file.cfg) {
-		m := envModel(keyed[0])
-		models = withModel(file.cfg, *tenant, m)
+		declared := make([]spec.Model, 0, len(keyed))
+		for _, v := range keyed {
+			declared = append(declared, envModel(v))
+		}
+		models = withModels(file.cfg, *tenant, declared)
 		if d.notes != nil {
-			fmt.Fprintf(d.notes, "humagen: agents answer on %s, its key read from $%s when used\n", m.Name, keyed[0])
+			// The keys are read in the built-in chain's order, so agents
+			// answer on the first and fall back to the rest.
+			fmt.Fprintf(d.notes, "humagen: agents answer on %s, its key read from $%s when used\n", declared[0].Name, keyed[0])
+			for i, m := range declared[1:] {
+				fmt.Fprintf(d.notes, "humagen: %s is declared too, its key read from $%s when used\n", m.Name, keyed[i+1])
+			}
 		}
 	}
 	people, err := personRefs(*personRefsFlag)
@@ -621,6 +634,8 @@ func serve(o Options, args []string, d serveDefaults) error {
 		Sandbox:              sbx,
 		IsolatedWorkingFiles: file.cfg.System.Spec.Execution.IsolatedWorkingFiles,
 		SandboxContained:     sandboxing.contained(),
+		HostWorkdirs:         workdirs,
+		SandboxOnHost:        sandboxing.onHost(),
 		SandboxImages:        sandboxing.images(),
 		Concurrency:          *concurrency,
 		Role:                 role,
@@ -714,6 +729,11 @@ func serve(o Options, args []string, d serveDefaults) error {
 	// name and a person whose handle would be it gets a suffix.
 	if primarySignIn && authn != nil {
 		authn.UsePrimarySignIn(p.People)
+	}
+	// A browser's sign-in is kept where every server process reads it, so
+	// a deploy, a restart or another replica does not sign anyone out.
+	if authn != nil {
+		authn.KeepSignInsIn(p.SharedState())
 	}
 	seeGranted(p, *tenant, ac.claimed(), pol, log)
 	extensions, err := fileRunners(ctx, o, file.cfg)
@@ -942,6 +962,23 @@ func commandLineFlag(args []string, name string) (string, bool) {
 		return "", true
 	}
 	return "", false
+}
+
+// hostWorkdirsOf is whether sessions may name a directory on this host for
+// their agents to work in: on a loopback address, unless -host-workdirs
+// says false; on any other address never, and asking for it there is an
+// error, so a server others reach cannot be pointed at its own files.
+func hostWorkdirsOf(addr string, asked, given bool) (bool, error) {
+	if !loopback(addr) {
+		if given && asked {
+			return false, fmt.Errorf("-host-workdirs needs a loopback -addr such as 127.0.0.1:8080; %s is reached from other machines, so its sessions do not run agents in a directory of this host", addr)
+		}
+		return false, nil
+	}
+	if given {
+		return asked, nil
+	}
+	return true, nil
 }
 
 // loopback reports whether addr can only be reached from this machine.

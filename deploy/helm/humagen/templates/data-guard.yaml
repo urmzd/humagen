@@ -1,6 +1,10 @@
 {{- if (default dict .Values.dataGuard).enabled }}
 {{- $name := include "humagen.dataGuardName" . }}
 {{- $g := .Values.dataGuard }}
+{{- /* The CPU limit is 2, or the request when it is larger. The detector runs one thread per whole CPU of the limit. */}}
+{{- $cpu := toString (default "500m" $g.cpuRequest) }}
+{{- $cores := ternary (divf (trimSuffix "m" $cpu) 1000) (float64 $cpu) (hasSuffix "m" $cpu) }}
+{{- $cpuLimit := ternary $cpu "2" (gt $cores 2.0) }}
 {{- if not (regexMatch "^[^[:space:]@]+@sha256:[0-9a-f]{64}$" (default "" $g.image)) }}{{ fail "dataGuard.image must pin the tested image by SHA-256 digest" }}{{ end }}
 {{- if and $g.clientTLSSecret (eq $g.clientTLSSecret $g.serverTLSSecret) }}{{ fail "data guard requires distinct client and server TLS Secrets" }}{{ end }}
 {{- if not $g.destinations }}{{ fail "dataGuard.destinations must list allowed model destinations" }}{{ end }}
@@ -45,8 +49,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           resources:
-            requests: {cpu: {{ default "500m" $g.cpuRequest | quote }}, memory: 2Gi}
-            limits: {cpu: "2", memory: 4Gi}
+            requests: {cpu: {{ $cpu | quote }}, memory: 2Gi}
+            limits: {cpu: {{ $cpuLimit | quote }}, memory: 4Gi}
           readinessProbe:
             exec:
               command: ["python", "-c", "import os; os.kill(int(open('/tmp/guard-ready.pid').read()), 0)"]

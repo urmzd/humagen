@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -39,7 +39,7 @@ func configured(t *testing.T, cfg Config) (*Platform, *[]built) {
 	}
 	cfg.SecretRefs = map[string][]string{"acme": {"HUMAGEN_TEAM_KEY"}}
 	cfg.ModelKinds = ModelKinds{Build: func(kind, name string, b spec.ModelBlock, key KeyFunc) native.ProviderFunc {
-		return func(native.Spec) (saigetypes.Provider, error) {
+		return func(native.Spec) (sdktypes.Provider, error) {
 			k, err := key(context.Background())
 			if err != nil {
 				return nil, err
@@ -231,7 +231,7 @@ func TestDeleteModelProviderRefusesOneInUse(t *testing.T) {
 
 func TestTurningOffModelProviderKeepsTheKey(t *testing.T) {
 	p, seen := configured(t, Config{
-		Ext: Extensions{Providers: map[string]native.ProviderFunc{"declared": func(native.Spec) (saigetypes.Provider, error) {
+		Ext: Extensions{Providers: map[string]native.ProviderFunc{"declared": func(native.Spec) (sdktypes.Provider, error) {
 			return nil, nil
 		}}},
 	})

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/session"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -246,7 +246,7 @@ func TestASurfaceRunsApprovalIsAddressedOnlyToItsApprovers(t *testing.T) {
 	cfg := f.config()
 	cfg.Policy = operators(t, "ada")
 	p := stage(t, &cast{continues: true,
-		says:  map[string][][]saigetypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
+		says:  map[string][][]sdktypes.Delta{"deployer": {writing("plan.md", "ship"), say("Written.")}},
 		tools: map[string][]string{"deployer": {platform.ToolFileWrite}},
 		shape: map[string]func(*wire.AgentSpec){"deployer": func(s *wire.AgentSpec) { s.Approvals = []string{platform.ToolFileWrite} }},
 	}, cfg)

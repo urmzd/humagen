@@ -8,7 +8,7 @@ and the wiring is `internal/platform/egress_guard.go`.
 ## The defect it contains
 
 A run owns one message on its surface: a GitHub comment, a reaction, a check,
-a Slack message. saige's connector commits each event of the run to that
+a Slack message. The Humagen SDK's connector commits each event of the run to that
 message's delivery state, marks it pending, and writes it. When the write
 fails the message stays pending, and the connector's `Flush` writes every
 pending message again. The platform calls `Flush` for every client once a
@@ -88,6 +88,47 @@ object contributes nothing, and anything shaped like a credential is cut out
 of the message. The response body handed back to the connector is rebuilt
 from those fields, so the connector's own errors carry them and nothing more.
 
+## Feedback polls and status reactions
+
+The platform reads the reactions on each delivered GitHub answer, one answer
+per client every 15 seconds, for feedback (`pollSurfaceFeedback`). The read
+runs under a guard attempt, so the platform learns GitHub's status:
+
+- A failed read waits out a backoff on the answer's own poll row: 30 seconds,
+  doubling up to 15 minutes. The cursor moves on, so one answer never holds
+  the client's other answers.
+- Three reads in a row that GitHub answers 404 or 410 for the answer's own
+  reactions mean the answer, or the issue it was on, was deleted. The poll
+  row is removed, one `info` line says so, and nothing reads it again, on any
+  replica or after a restart. A 404 for anything else the poll reads, such as
+  a file that a later commit renamed, is a failed read like any other.
+
+A message whose delivery state cannot be updated for a reason no provider
+call explains (a store that failed, a state that does not decode) is held
+alone by the guard: 2 seconds, doubling up to 5 minutes. The wrapped store
+leaves it off the pending list until then, so the client's other messages
+are flushed on every tick.
+
+A run's status reactions (eyes, rocket, confused, -1) are its own. GitHub
+keeps one reaction per account, content and subject, so all runs of one App
+on one comment share the App's reactions. `pkg/integrations/github` records
+which delivery owns each of them, by the id GitHub returned to that
+delivery's own create call (`github_reactions` in the state store, or in
+memory with no store). Inside a status delivery it lists only the reactions
+the delivery owns, and removes one from GitHub only when no other delivery
+owns it. A delivery that takes a reaction while another removes it gets it
+back, created again.
+
+An eyes of the App that no delivery owns is stale, because no run ends on
+eyes. A lost answer to a create, a process that stopped between a create and
+its record, and runs that were working at a deploy leave one. The next
+delivery on the subject takes it: it keeps it while it works and removes it
+when it ends. The App's reactions are told apart by the App's user id (from
+a reaction it owns, or `GET /users/{login}`) and its login, never by content
+alone. A final status that no delivery owns is left alone, because it may be
+the only record of how an earlier run ended. Reactions of people, other Apps,
+other runs and other clients are never taken for a delivery's own.
+
 ## Limits
 
 - The guard is per client and per process. Each replica learns of a rate
@@ -107,9 +148,9 @@ from those fields, so the connector's own errors carry them and nothing more.
 ## What the runtime should do
 
 The guard exists because the connector's delivery engine
-(`saige/orchestration/connectors/internal/sink`) has one policy for every error:
+(`humagen-sdk/orchestration/connectors/internal/sink`) has one policy for every error:
 stay pending, retry on the next event and the next flush. These are the
-changes that belong there, in saige. Each one retires a part of the guard.
+changes that belong there, in the Humagen SDK. Each one retires a part of the guard.
 
 1. Let a surface say what an error means. `Surface.Create` and `Update` return
    a plain error; the engine should accept a typed one (permanent, retry
@@ -129,6 +170,16 @@ changes that belong there, in saige. Each one retires a part of the guard.
    than a host-set age is stopped, as egress already drops events older than
    its maximum age.
 6. Do not copy a provider's response body into an error. Keep named fields.
+7. Let a caller read a failed call's status. `PollFeedback` returns the
+   `httpjson.Error` of a read, which no package outside the connectors can
+   inspect. Export the status (or a sentinel such as `ErrGone` for 404 and
+   410), and have `PollFeedback` treat a deleted answer as finished itself.
+8. Key status reactions by delivery. `reactionSurface.set` matches the App's
+   reactions by login alone and removes any of its lifecycle contents, so one
+   run's end removes another run's reaction on the same comment. Keep the
+   reaction ids a delivery created in its own state, match the App's user id
+   as well as its login, and remove a reaction only when no other delivery
+   on the subject wants it.
 
 `TestTheRuntimeConnectorAloneRetriesARefusedWriteOnEveryFlush` in
 `pkg/integrations/github` pins the engine's present behavior and fails when it

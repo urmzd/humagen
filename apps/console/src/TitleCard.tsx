@@ -15,7 +15,7 @@ const cardName =
 /*
  * The title card: every page in place of the console (no role, signed out,
  * a sign-in that did not finish, the platform not reachable), one layout:
- * the mark, the name and one line on the centre line, what to do at the foot.
+ * the mark, the name and one line on the centre line, what to do under them.
  * The mark stands still where the first paint's landed (boot.ts); after Sign
  * Out and on Splash it plays the friendly intro (TitleIntro.tsx). A logo of
  * the workspace's own is drawn still; one that cannot be (`markless`) leaves
@@ -28,7 +28,7 @@ export function TitleCard({
   children,
 }: {
   branding: Branding;
-  line: string;
+  line?: string;
   markless?: boolean;
   children: ReactNode;
 }) {
@@ -53,7 +53,7 @@ export function CardFrame({
   children,
 }: {
   branding: Branding;
-  line: string;
+  line?: string;
   mark: ReactNode;
   reveal?: string;
   children: ReactNode;
@@ -103,14 +103,18 @@ export function CardFrame({
             </span>
           )}
         </div>
-        <p
-          className={`${moving ? "splash-soon" : ""} mt-4 min-h-12 max-w-md text-aui-base leading-6 text-balance text-aui-muted`}
-        >
-          {line}
-        </p>
+        {line && (
+          <p
+            className={`${moving ? "splash-soon" : ""} mt-4 min-h-12 max-w-md text-aui-base leading-6 text-balance text-aui-muted`}
+          >
+            {line}
+          </p>
+        )}
       </div>
-      {/* There from the first frame, below the cubes. */}
-      <div className="absolute inset-x-6 bottom-8 flex flex-wrap items-center justify-center gap-3 text-aui-sm text-aui-muted">
+      {/* Above the moving card. */}
+      <div
+        className={`splash-way relative z-10 mt-6 flex h-9 items-center justify-center gap-3 text-aui-muted ${line ? "" : "mb-16"}`}
+      >
         {children}
       </div>
     </main>
@@ -141,7 +145,6 @@ export function SignedOut({
   const words = defaultCopy.splash;
   // A late read must not replace the focused link on the still card.
   const [intro] = useState(TitleIntro.loaded);
-  const said = line ?? words.signedOut;
   const way = (
     <a className={primary} href={signIn}>
       {words.signIn}
@@ -149,12 +152,12 @@ export function SignedOut({
   );
   if (!intro || line !== undefined || markless || branding.logo)
     return (
-      <TitleCard branding={branding} line={said} markless={markless}>
+      <TitleCard branding={branding} line={line} markless={markless}>
         {way}
       </TitleCard>
     );
   return (
-    <TitleIntro branding={branding} line={said}>
+    <TitleIntro branding={branding} line={line}>
       {way}
     </TitleIntro>
   );

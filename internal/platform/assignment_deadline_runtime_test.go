@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -17,7 +17,7 @@ func TestReviewingAnActiveDeadlineKeepsTheSameNativeRun(t *testing.T) {
 		var clock atomic.Int64
 		clock.Store(base.UnixNano())
 		now := func() time.Time { return time.Unix(0, clock.Load()).UTC() }
-		c := &cast{says: map[string][][]saigetypes.Delta{"worker": {say("Recorded result.")}}, gates: map[string]chan struct{}{"worker": make(chan struct{})}}
+		c := &cast{says: map[string][][]sdktypes.Delta{"worker": {say("Recorded result.")}}, gates: map[string]chan struct{}{"worker": make(chan struct{})}}
 		p := stage(t, c, platform.Config{Backends: b, Now: now})
 		assignment, err := p.SetAssignment(t.Context(), admin, operations.Assignment{ID: "deadline-review", Agent: "worker", Owner: admin.Subject, Goal: "Review", DoneWhen: "Report", DueAt: base.Add(time.Minute), State: operations.Requested}, 0)
 		if err != nil {

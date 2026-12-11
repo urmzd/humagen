@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 )
@@ -94,7 +94,7 @@ func TestFileReadSaysItReadsTheConversationsFiles(t *testing.T) {
 	t.Cleanup(func() { _ = p.Close() })
 	describe := func(tools ...string) string {
 		req := runtime.Request{Tenant: "t", Definition: native.Revision{Spec: native.Spec{Name: "reviewer", Tools: tools}}}
-		return p.fileTool(ToolFileRead, req, nil).(*saigetypes.ToolFunc).Def.Description
+		return p.fileTool(ToolFileRead, req, nil).(*sdktypes.ToolFunc).Def.Description
 	}
 	without := describe(ToolFileRead)
 	if !strings.Contains(without, "not a repository") || strings.Contains(without, "github_read_file") {

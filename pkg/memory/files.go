@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	saigememory "github.com/urmzd/humagen-sdk/agent/memory"
+	sdkmemory "github.com/urmzd/humagen-sdk/agent/memory"
 
 	"github.com/urmzd/humagen/pkg/drive"
 	"github.com/urmzd/humagen/pkg/state"
@@ -189,7 +189,7 @@ func parse(id string, data []byte, v drive.Version) (Note, bool) {
 	return n, true
 }
 
-// Screen is saige's memory policy over a file in a tree that is not a
+// Screen is the Humagen SDK's memory policy over a file in a tree that is not a
 // person's own: a note's text, or any other file's content. It is the
 // drive's screen.
 func Screen(_ drive.Tree, path string, data []byte) error {
@@ -197,8 +197,8 @@ func Screen(_ drive.Tree, path string, data []byte) error {
 	if _, ok := noteID(path); ok {
 		_, text = split(text)
 	}
-	if _, err := (saigememory.Policy{}).CheckContent(context.Background(), saigememory.Scope{}, text); err != nil {
-		if errors.Is(err, saigememory.ErrSensitive) {
+	if _, err := (sdkmemory.Policy{}).CheckContent(context.Background(), sdkmemory.Scope{}, text); err != nil {
+		if errors.Is(err, sdkmemory.ErrSensitive) {
 			return fmt.Errorf("%w: %v", ErrSensitive, err)
 		}
 		return err

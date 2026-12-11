@@ -540,6 +540,8 @@ affinity: {}
 
 # The CPU privacy detector runs offline in a separate pod. The release image
 # includes the model. Set modelClaim for a read-only external model instead.
+# The CPU limit is 2, or cpuRequest when it is larger. The detector runs one
+# thread per whole CPU of the limit, so a larger request inspects faster.
 dataGuard:
   enabled: false
   cpuRequest: 500m

@@ -7,7 +7,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 )
 
-// IsJournalMessage reports whether a run event carries a Saige message or delta.
+// IsJournalMessage reports whether a run event carries an SDK message or delta.
 func IsJournalMessage(t string) bool {
 	return t == event.TypeMessage || t == event.TypeMessageDelta
 }

@@ -14,7 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/toolprovider"
@@ -194,7 +194,7 @@ func newPersonWorld(t *testing.T, opts ...mcptools.GrantsOption) *personWorld {
 
 func as(a event.Actor) context.Context { return event.WithActor(context.Background(), a) }
 
-func member(t *testing.T, tools []saigetypes.Tool, name string) saigetypes.Tool {
+func member(t *testing.T, tools []sdktypes.Tool, name string) sdktypes.Tool {
 	t.Helper()
 	for _, tool := range tools {
 		if tool.Definition().Name == name {
@@ -207,7 +207,7 @@ func member(t *testing.T, tools []saigetypes.Tool, name string) saigetypes.Tool 
 
 // echo calls echo_auth through tools and returns what the server received
 // with the call.
-func (w *personWorld) echo(t *testing.T, tools []saigetypes.Tool) (header, result string) {
+func (w *personWorld) echo(t *testing.T, tools []sdktypes.Tool) (header, result string) {
 	t.Helper()
 	out, err := member(t, tools, "fake__echo_auth").Execute(context.Background(), nil)
 	if err != nil {

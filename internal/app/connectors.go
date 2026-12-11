@@ -55,6 +55,11 @@ const (
 	EnvGitHubAutoReviewRepositories = "HUMAGEN_GITHUB_AUTO_REVIEW_REPOSITORIES"
 	EnvGitHubGuides                 = "HUMAGEN_GITHUB_GUIDES"
 	EnvGitHubMutations              = "HUMAGEN_GITHUB_MUTATIONS"
+	// EnvGitHubPushPullRequests (true) lets a pull request's session push a
+	// tested fix to that pull request's own branch, for the person whose
+	// comment started the turn when they may write to the repository
+	// (github.push_pull_requests). Unset, it is off.
+	EnvGitHubPushPullRequests = "HUMAGEN_GITHUB_PUSH_PULL_REQUESTS"
 	// EnvGitHubLogin is the app's own login. A comment that mentions it and
 	// names no agent is answered by the client's default (EnvGitHubDefault),
 	// else by the default chain of the client's home.
@@ -334,6 +339,9 @@ func githubClient(env func(string) string) (*platform.ClientInput, error) {
 		return nil, err
 	}
 	if opts.Mutations, err = boolEnv(env, EnvGitHubMutations); err != nil {
+		return nil, err
+	}
+	if opts.PushPullRequests, err = boolEnv(env, EnvGitHubPushPullRequests); err != nil {
 		return nil, err
 	}
 	if opts.Guides, err = boolEnv(env, EnvGitHubGuides); err != nil {

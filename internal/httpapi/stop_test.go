@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -18,13 +18,13 @@ import (
 // it is cancelled.
 type holding struct{}
 
-func (holding) Stream(ctx context.Context, _ saigetypes.Request) (<-chan saigetypes.Delta, error) {
-	out := make(chan saigetypes.Delta)
+func (holding) Stream(ctx context.Context, _ sdktypes.Request) (<-chan sdktypes.Delta, error) {
+	out := make(chan sdktypes.Delta)
 	go func() {
 		defer close(out)
-		for _, d := range []saigetypes.Delta{
-			saigetypes.PartStart{Index: 0, Kind: saigetypes.KindText},
-			saigetypes.PartDelta{Index: 0, Text: "So far"},
+		for _, d := range []sdktypes.Delta{
+			sdktypes.PartStart{Index: 0, Kind: sdktypes.KindText},
+			sdktypes.PartDelta{Index: 0, Text: "So far"},
 		} {
 			select {
 			case out <- d:
@@ -43,7 +43,7 @@ func (holding) Stream(ctx context.Context, _ saigetypes.Request) (<-chan saigety
 // second stop is a 200 that changes nothing.
 func TestStoppingARunIsAcceptedThenConfirmed(t *testing.T) {
 	f := newFixtureWith(t, platform.Config{AgentOptions: []native.Option{
-		native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return holding{}, nil }),
+		native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return holding{}, nil }),
 	}})
 	all := []string{"humagen:agents:write", "humagen:runs:read", "humagen:runs:write"}
 	acme, globex := f.machine(t, "acme", all...), f.machine(t, "globex", all...)
@@ -114,7 +114,7 @@ func TestStoppingARunIsAcceptedThenConfirmed(t *testing.T) {
 func TestAStopTheRuntimeCannotCarryIsA503(t *testing.T) {
 	f := newFixtureWith(t, platform.Config{
 		AgentOptions: []native.Option{
-			native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return holding{}, nil }),
+			native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return holding{}, nil }),
 		},
 		Stops: func(context.Context, runtime.StopRequest) error { return runtime.ErrStopUnavailable },
 	})

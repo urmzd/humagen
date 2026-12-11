@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen/internal/platform"
@@ -16,7 +16,7 @@ import (
 
 func TestRepositoryCommandReachesTheNativeTurnFromAnExplicitRequest(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Done.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}}}
 	p := stage(t, c, f.config())
 	create(t, p, tenant, platform.ClientInput{
 		Client: clients.Client{

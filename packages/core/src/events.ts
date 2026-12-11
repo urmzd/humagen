@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 /**
- * Stream events an agent runtime emits. Any producer (saige, opentag, an HTTP
+ * Stream events an agent runtime emits. Any producer (the Humagen SDK, opentag, an HTTP
  * SSE feed) maps onto these; `reduce` folds them into a Turn.
  */
 export type TurnEvent =

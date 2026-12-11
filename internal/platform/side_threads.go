@@ -20,7 +20,7 @@ import (
 // (Seer.sessionAncestorsVisible). It is its starter's alone: the record is
 // private, no other person ever takes part (threads.Thread.sideHeld), and the
 // session it came from shows nothing of it. Its usage is not counted under
-// the session either: its saige session opens at a place of its own. What
+// the session either: its SDK session opens at a place of its own. What
 // the person wants the others to know they post back (BringBackResult).
 
 // SideInput opens a side thread: the agent to talk to, the session's own
@@ -86,7 +86,7 @@ func (p *Platform) OpenSideThread(ctx context.Context, who auth.Principal, id st
 	if len(history) == 0 {
 		return SessionView{}, fmt.Errorf("%w: the conversation holds nothing to start a side thread from yet", threads.ErrInvalid)
 	}
-	// The saige session opens at a place of its own, not under the session
+	// The SDK session opens at a place of its own, not under the session
 	// it came from, so the session's usage never counts the side thread's.
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {

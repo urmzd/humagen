@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -16,9 +16,9 @@ import (
 
 func TestChannelSourceAttachmentChangesActualGroundingAndSurvivesRestart(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b platform.Backends, again func() platform.Backends) {
-		model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("first"), say("second"), say("third")}}
+		model := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("first"), say("second"), say("third")}}
 		config := func(backends platform.Backends) platform.Config {
-			return platform.Config{Backends: backends, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return model, nil })}}
+			return platform.Config{Backends: backends, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return model, nil })}}
 		}
 
 		p, stop := runningWith(t, config(b))
@@ -71,8 +71,8 @@ func TestChannelSourceAttachmentChangesActualGroundingAndSurvivesRestart(t *test
 
 func TestNativePostMessageRetrievesFromOriginalAskWithRepeatedContext(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b platform.Backends, _ func() platform.Backends) {
-		model := &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say("Packaging is scheduled.")}}
-		p, stop := runningWith(t, platform.Config{Backends: b, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (saigetypes.Provider, error) { return model, nil })}})
+		model := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{say("Packaging is scheduled.")}}
+		p, stop := runningWith(t, platform.Config{Backends: b, AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(native.Spec) (sdktypes.Provider, error) { return model, nil })}})
 		defer stop()
 		if _, err := p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: "source-worker", Provider: "offline", Model: "offline", SystemPrompt: "Answer the person."}, "ada"); err != nil {
 			t.Fatal(err)

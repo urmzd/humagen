@@ -188,6 +188,7 @@ type pkg/clients.GitHubAutomation struct
 
 type pkg/clients.GitHubOptions struct
 	pkg/clients.GitHubOptions.FixPullRequests bool
+	pkg/clients.GitHubOptions.PushPullRequests bool
 	pkg/clients.GitHubOptions.ActionRepositories []string
 	pkg/clients.GitHubOptions.Automations []pkg/clients.GitHubAutomation
 	pkg/clients.GitHubOptions.People map[string]string

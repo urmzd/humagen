@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/spec"
 	"github.com/urmzd/humagen/pkg/toolprovider"
@@ -94,13 +94,13 @@ func TestDesktopLive(t *testing.T) {
 	if len(set.All()) != len(accepted) {
 		t.Fatalf("desktop tool inventory drifted: %+v", set.Diff())
 	}
-	call := func(name string, args map[string]any) saigetypes.ToolResult {
+	call := func(name string, args map[string]any) sdktypes.ToolResult {
 		t.Helper()
 		tool, err := set.Lookup("desktop__" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rich, ok := tool.(saigetypes.RichTool)
+		rich, ok := tool.(sdktypes.RichTool)
 		if !ok {
 			t.Fatal("desktop tool does not preserve rich content")
 		}
@@ -118,7 +118,7 @@ func TestDesktopLive(t *testing.T) {
 		}
 	}
 	window, pid, receipt := desktopFixture(t, ctx)
-	observe := func() saigetypes.ToolResult {
+	observe := func() sdktypes.ToolResult {
 		return call("see", map[string]any{"app_target": fmt.Sprintf("PID:%d", pid), "window_id": window, "fresh": true})
 	}
 	result := observe()
@@ -142,10 +142,10 @@ func TestDesktopLive(t *testing.T) {
 		t.Fatal("the changed native heading is missing from the final observation")
 	}
 	for _, part := range result.Parts {
-		if part.Kind() != saigetypes.KindImage {
+		if part.Kind() != sdktypes.KindImage {
 			continue
 		}
-		source, ok := saigetypes.SourceOf(part)
+		source, ok := sdktypes.SourceOf(part)
 		if !ok {
 			t.Fatal("native capture has no bytes")
 		}
@@ -174,7 +174,7 @@ func TestDesktopLive(t *testing.T) {
 	t.Fatal("native observation returned no image")
 }
 
-func desktopText(result saigetypes.ToolResult) string {
+func desktopText(result sdktypes.ToolResult) string {
 	return result.Text()
 }
 

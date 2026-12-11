@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
@@ -82,7 +82,7 @@ type calledRun struct {
 }
 
 func tell(ctx context.Context, report func(event.Action) error, tool string, child runs.Run, summary string) {
-	info, _ := saigetypes.ToolCallInfoFromContext(ctx)
+	info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 	data, _ := json.Marshal(calledRun{Run: child.ID, Agent: child.Agent, Lifecycle: child.Lifecycle, ToolCallID: info.ID})
 	// Saying which run was started is a courtesy to whoever is watching. The
 	// call stands whether or not it is heard.
@@ -488,7 +488,7 @@ func (p *Platform) calledFailedForGood(ctx context.Context, req runtime.Request,
 // failures might have passed.
 //
 // Two kinds of failure are terminal. One is a failure a retry would only
-// repeat (saige's failure.Repeats): the output limit, the context window,
+// repeat (the Humagen SDK's failure.Repeats): the output limit, the context window,
 // the step limit. The other is an error marked not to be retried, which for
 // a called run is an answer that fails its contract (callExecutor.Turn). A
 // model could write a passing answer another time, so that one is not sure

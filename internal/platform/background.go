@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/session"
@@ -139,12 +139,12 @@ func (p *Platform) backgroundCaller(req runtime.Request) (auth.Principal, runs.R
 }
 
 // notifyTool tells the person the run acts for something now.
-func (p *Platform) notifyTool(req runtime.Request) saigetypes.Tool {
+func (p *Platform) notifyTool(req runtime.Request) sdktypes.Tool {
 	params := schema([]string{"subject"}, map[string]string{
 		"subject": fmt.Sprintf("One line: what happened, at most %d characters", MaxNotifySubject),
 		"text":    fmt.Sprintf("Details, at most %d characters", MaxNotifyText),
 	})
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name:        ToolNotify,
 		Volatile:    true,
 		Description: "Notify the person you work for now: it lands in their inbox and reaches them wherever their notification settings say (console, email), and in Slack when they asked from there: keep subject to one line that reads well on its own. Use it when they asked to be told when something finishes or happens. Not for progress updates.",
@@ -280,14 +280,14 @@ func (p *Platform) startBackground(req runtime.Request, sp background.Spec) (str
 }
 
 // watchStartTool starts a watch.
-func (p *Platform) watchStartTool(req runtime.Request) saigetypes.Tool {
+func (p *Platform) watchStartTool(req runtime.Request) sdktypes.Tool {
 	params := schema([]string{"condition"}, map[string]string{
 		"condition": "What to watch for, as the person would say it: \"the release workflow on main passes\"",
 		"how":       "How to check it with your tools, so a later check needs no guessing: which tool, which repository, which URL",
 		"every":     fmt.Sprintf("How often to check: %s to %s, such as 15m or 1h. Defaults to %s", background.MinEvery, background.MaxEvery, background.DefaultEvery),
 		"for":       fmt.Sprintf("How long to keep watching: up to 7d, such as 6h or 2d. Defaults to %s", background.DefaultWatch),
 	})
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name:        ToolWatchStart,
 		Volatile:    true,
 		Description: "Watch for something in the background and notify the person when it happens, when they ask \"tell me when ...\". You check it again every interval, in a session of its own, until it holds or the time runs out. Say in your answer what you are watching and for how long.",
@@ -306,7 +306,7 @@ func (p *Platform) watchStartTool(req runtime.Request) saigetypes.Tool {
 }
 
 // goalStartTool sets a goal on the run's conversation.
-func (p *Platform) goalStartTool(req runtime.Request) saigetypes.Tool {
+func (p *Platform) goalStartTool(req runtime.Request) sdktypes.Tool {
 	params := schema([]string{"goal"}, map[string]string{
 		"goal":      "What to achieve, as the person would say it: \"every test in ./pkg passes\"",
 		"done_when": "How to tell it is achieved, so each turn can check: a command that passes, a page that shows something",
@@ -314,7 +314,7 @@ func (p *Platform) goalStartTool(req runtime.Request) saigetypes.Tool {
 		"for":       fmt.Sprintf("How long to keep going: up to %s, such as 2h. Defaults to %s", background.MaxGoalFor, background.DefaultGoal),
 	})
 	params = integers(params, "turns")
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name:     ToolGoalStart,
 		Volatile: true,
 		Description: "Set a goal on this conversation and keep working toward it turn after turn, without the person asking again, when they want something finished rather than one step taken. " +
@@ -336,11 +336,11 @@ func (p *Platform) goalStartTool(req runtime.Request) saigetypes.Tool {
 }
 
 // taskStartTool starts one run in a session of its own.
-func (p *Platform) taskStartTool(req runtime.Request) saigetypes.Tool {
+func (p *Platform) taskStartTool(req runtime.Request) sdktypes.Tool {
 	params := schema([]string{"ask"}, map[string]string{
 		"ask": "The work to do, complete enough to do without this conversation: what to run or search, where, and what to report",
 	})
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name:        ToolTaskStart,
 		Volatile:    true,
 		Description: "Run work in the background, in a session of its own, so this conversation stays free: a long command, a wide search, a slow build. The person is notified with its answer when it finishes and can open its session at any time.",
@@ -351,8 +351,8 @@ func (p *Platform) taskStartTool(req runtime.Request) saigetypes.Tool {
 }
 
 // backgroundListTool lists the person's background work.
-func (p *Platform) backgroundListTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+func (p *Platform) backgroundListTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name:        ToolBackgroundList,
 		Volatile:    true,
 		Description: "List the background work you keep for the person you work for: watches, goals and tasks, what each is for, whether it is working now, and how ones that ended came out.",
@@ -371,8 +371,8 @@ func (p *Platform) backgroundListTool(req runtime.Request) saigetypes.Tool {
 }
 
 // backgroundStopTool stops one of the person's background tasks.
-func (p *Platform) backgroundStopTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+func (p *Platform) backgroundStopTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name:        ToolBackgroundStop,
 		Volatile:    true,
 		Description: "Stop one of the person's watches, goals or tasks, when they no longer want it.",

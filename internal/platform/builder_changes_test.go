@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn"
@@ -39,7 +39,7 @@ func TestBuilderScorecardRequiresExplicitRegressionOverrideAndRejectsStaleCard(t
 	suite := evals.Suite{Name: "evidence", Target: evals.Agent, Subject: "writer", Cases: []evals.Case{{ID: "1", Input: "question", Checks: []evals.Check{{Kind: evals.Contains, Value: "evidence"}}}}}
 	raw, _ := json.Marshal(suite)
 	write := p.builderWriteEvalTool(req)
-	if _, needed := declaredApproval(req, p.toolDeclaration(ToolWriteEval), saigetypes.ToolCallPart{}); !needed {
+	if _, needed := declaredApproval(req, p.toolDeclaration(ToolWriteEval), sdktypes.ToolCallPart{}); !needed {
 		t.Fatal("suite save lost approval")
 	}
 	if _, err = write.Execute(t.Context(), map[string]any{"suite": string(raw)}); err != nil {
@@ -59,7 +59,7 @@ func TestBuilderScorecardRequiresExplicitRegressionOverrideAndRejectsStaleCard(t
 		t.Fatalf("missing measured regression: %+v", card)
 	}
 	apply := p.builderApplyChangeTool(req)
-	if _, needed := declaredApproval(req, p.toolDeclaration(ToolApplyChange), saigetypes.ToolCallPart{}); !needed {
+	if _, needed := declaredApproval(req, p.toolDeclaration(ToolApplyChange), sdktypes.ToolCallPart{}); !needed {
 		t.Fatal("apply lost approval")
 	}
 	args := map[string]any{"name": "writer", "change": card.Change.ID}

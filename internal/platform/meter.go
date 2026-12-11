@@ -21,7 +21,7 @@ import (
 // What runs spend, and what happens when they spend too much.
 //
 // The runtime reports every model call on the run's stream as usage.call, the
-// moment saige reports it, with a key no other call shares. The platform's
+// moment the Humagen SDK reports it, with a key no other call shares. The platform's
 // observer sees every event, so it sees these: each one is counted in the
 // usage ledger under the run's place (its root's project and client, its own
 // agent, the workspace), once by its key, and then the run and its scopes are
@@ -40,7 +40,7 @@ import (
 // ledger, which adds only calls whose events were missed, and the run's
 // spend is settled with whatever called it.
 //
-// Money is held against a limit only when it is in US dollars. A call saige
+// Money is held against a limit only when it is in US dollars. A call the Humagen SDK
 // could not price, and money in any other currency, is never counted as zero
 // spend: it is counted apart (unpriced calls, other costs), every scope with
 // a spend limit it falls under gets one alert saying its spend is a lower

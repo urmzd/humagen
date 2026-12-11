@@ -132,5 +132,7 @@ func (p *Platform) deliverToConnection(ctx context.Context, run runs.Run, where 
 	if env, err = p.reviewPublication(ctx, env); err != nil {
 		return err
 	}
-	return st.peer.Deliver(ctx, addr, env)
+	// Through the seat, as every delivery goes: its egress guard names the
+	// delivery each provider call is for, which its status reaction needs.
+	return st.deliver(ctx, addr, env)
 }

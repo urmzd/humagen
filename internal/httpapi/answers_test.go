@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -19,12 +19,12 @@ import (
 // is done once it has their results.
 type twoWriter struct{}
 
-func (twoWriter) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (twoWriter) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	reply := agenttest.TextResponse("Done.")
 	if !strings.Contains(fmt.Sprintf("%+v", req.Messages.All()), "ToolResultPart") {
 		renumber := agenttest.Reindexer()
 		reply = nil
-		for _, call := range [][]saigetypes.Delta{
+		for _, call := range [][]sdktypes.Delta{
 			agenttest.ToolCallResponse("call-a", platform.ToolFileWrite, map[string]any{"path": "a.md", "content": "a"}),
 			agenttest.ToolCallResponse("call-b", platform.ToolFileWrite, map[string]any{"path": "b.md", "content": "b"}),
 		} {
@@ -33,7 +33,7 @@ func (twoWriter) Stream(ctx context.Context, req saigetypes.Request) (<-chan sai
 			}
 		}
 	}
-	return (&agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{reply}}).Stream(ctx, req)
+	return (&agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{reply}}).Stream(ctx, req)
 }
 
 // postAnswers posts a batch of answers and returns each question's status.
@@ -58,7 +58,7 @@ func postAnswers(t *testing.T, f *fixture, tok, run, body string, code int) map[
 // each.
 func TestABatchOfAnswersIsCheckedPerQuestion(t *testing.T) {
 	f := newFixtureWith(t, platform.Config{
-		AgentOptions: []native.Option{native.WithProvider(native.ProviderOpenAI, func(native.Spec) (saigetypes.Provider, error) { return twoWriter{}, nil })},
+		AgentOptions: []native.Option{native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) { return twoWriter{}, nil })},
 	})
 	ana := f.person(t, "acme", "ana", "Ana", "humagen-operators")
 	olu := f.person(t, "acme", "olu", "Olu", "humagen-operators")

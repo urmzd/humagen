@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/wire"
@@ -295,7 +295,7 @@ func postsIn(th threads.Thread, deliver, to string) string {
 }
 
 // scheduleParams are what create_schedule and update_schedule take.
-func scheduleParams(required []string) saigetypes.ParameterSchema {
+func scheduleParams(required []string) sdktypes.ParameterSchema {
 	return schema(required, map[string]string{
 		"name":        "The schedule's name: short, lowercase, with dashes, such as plaud-new-recordings. It cannot change later",
 		"cron":        "When it runs: a cron expression of five fields (minute hour day month weekday), read in the schedule's time zone, such as */15 * * * * for every 15 minutes or 0 9 * * 1-5 for weekdays at 09:00",
@@ -310,8 +310,8 @@ func scheduleParams(required []string) saigetypes.ParameterSchema {
 }
 
 // createScheduleTool proposes a schedule for the person the run acts for.
-func (p *Platform) createScheduleTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+func (p *Platform) createScheduleTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name: ToolCreateSchedule,
 		Description: "Set up recurring work for the person you work for: an agent runs on a cron and posts what it finds. " +
 			"The person approves every schedule before it exists, on a card that says what it checks, how often, which agent and where it posts. " +
@@ -335,8 +335,8 @@ func (p *Platform) createScheduleTool(req runtime.Request) saigetypes.Tool {
 }
 
 // updateScheduleTool changes a schedule of the conversation's project.
-func (p *Platform) updateScheduleTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+func (p *Platform) updateScheduleTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name: ToolUpdateSchedule,
 		Description: "Change a schedule of this conversation's project: when it runs, what it checks, its agent, or where it posts. Give every field as it should now be, not only what changes. " +
 			"The person approves the change first. Then tell them when it runs next, exactly as say gives it, in the schedule's time zone.",
@@ -364,12 +364,12 @@ func (p *Platform) updateScheduleTool(req runtime.Request) saigetypes.Tool {
 
 // pauseScheduleTool pauses or resumes a schedule of the conversation's
 // project.
-func (p *Platform) pauseScheduleTool(req runtime.Request, pause bool) saigetypes.Tool {
+func (p *Platform) pauseScheduleTool(req runtime.Request, pause bool) sdktypes.Tool {
 	name, op, does := ToolResumeSchedule, ToolResumeSchedule, "Resume a paused schedule of this conversation's project. Then tell the person when it runs next, exactly as say gives it, in the schedule's time zone."
 	if pause {
 		name, op, does = ToolPauseSchedule, ToolPauseSchedule, "Pause a schedule of this conversation's project: it does not run until resumed."
 	}
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name:        name,
 		Description: does + " The person approves it first.",
 		Parameters:  schema([]string{"name"}, map[string]string{"name": "The schedule's name"}),
@@ -392,8 +392,8 @@ func (p *Platform) pauseScheduleTool(req runtime.Request, pause bool) saigetypes
 
 // runScheduleTool runs a schedule of the conversation's project once, now,
 // as the person's own press of Run Now would.
-func (p *Platform) runScheduleTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{Def: saigetypes.ToolDef{
+func (p *Platform) runScheduleTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name: ToolRunSchedule,
 		Description: "Run a schedule of this conversation's project once now, so the person can see it work before its next run. " +
 			"The person approves it first. Its answer goes where the schedule posts, only when something fires.",

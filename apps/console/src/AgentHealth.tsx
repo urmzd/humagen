@@ -247,8 +247,14 @@ export function AgentHealth({
   suites,
   canRun = false,
   onSuitesChanged,
+  headless = false,
+  onHealth,
 }: {
   name: string;
+  /** Leave out the status row: Overview shows the status among its figures. */
+  headless?: boolean;
+  /** Told the health each time it is read, or null when it cannot be. */
+  onHealth?: (health: AgentEvaluationHealth | null) => void;
   actions?: ReactNode;
   suites?: SuiteView[];
   canRun?: boolean;
@@ -279,6 +285,7 @@ export function AgentHealth({
         ([health, changes]) => {
           if (!live) return;
           setHealth(health);
+          onHealth?.(health);
           setChanges(changes ?? []);
           setReadAt(new Date().toISOString());
         },
@@ -286,6 +293,7 @@ export function AgentHealth({
           if (!live) return;
           // A failed read leaves no figures on screen that it could not confirm.
           setHealth(undefined);
+          onHealth?.(null);
           setChanges([]);
           setReadAt(undefined);
           setProblem(error instanceof Error ? error.message : words.failed);
@@ -303,7 +311,8 @@ export function AgentHealth({
   const failures = (health?.results ?? []).filter((result) => !result.passed).slice(0, 3);
   return (
     <section aria-label={words.label} aria-busy={loading} className="flex min-w-0 flex-col gap-3">
-      <div className="flex min-h-9 items-center gap-3">
+      {headless && problem && <Problem message={problem} />}
+      <div className={`flex min-h-9 items-center gap-3 ${headless ? "hidden" : ""}`}>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           {problem ? (
             <>
@@ -433,15 +442,35 @@ export function AgentStats({
   stats,
   openAlerts,
   suites,
+  health,
 }: {
   stats?: { runs: number; completed: number; failed: number; p50_ms?: number };
   openAlerts: number;
   suites: number;
+  /** Its health, first among the figures; undefined while read, null when it cannot be. */
+  health?: AgentEvaluationHealth | null;
 }) {
   const w = defaultCopy.agentStats;
   const runs = stats?.runs ?? 0;
   const ended = stats ? stats.completed + stats.failed : 0;
-  const tiles: { label: string; value: string; tip: string }[] = [
+  const tiles: { label: string; value: string; tip: string; note?: string }[] = [
+    ...(health === undefined
+      ? []
+      : [
+          {
+            label: defaultCopy.agentOperations.table.health,
+            // The pass rate is the figure; the status is the line under it.
+            value: health && health.samples > 0 ? `${Math.round(health.pass_rate)}%` : w.none,
+            note: health
+              ? healthLabel(healthStatus(health))
+              : defaultCopy.agentOperations.table.unknown,
+            tip: !health
+              ? defaultCopy.agentOperations.table.unknown
+              : health.samples > 0
+                ? words.summary(health.passed, health.samples, Math.round(health.pass_rate))
+                : healthLabel(healthStatus(health)),
+          },
+        ]),
     { label: w.runs, value: String(runs), tip: runs ? w.label : w.noRuns },
     {
       label: w.success,
@@ -457,7 +486,10 @@ export function AgentStats({
     { label: w.suites, value: String(suites), tip: w.suitesOf },
   ];
   return (
-    <dl aria-label={w.label} className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+    <dl
+      aria-label={w.label}
+      className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${tiles.length > 5 ? "xl:grid-cols-6" : "lg:grid-cols-5"}`}
+    >
       {tiles.map((t) => (
         <div key={t.label} className={`${card} flex min-w-0 flex-col gap-1 py-3`}>
           <dt className="text-aui-xs text-aui-muted">{t.label}</dt>
@@ -466,7 +498,7 @@ export function AgentStats({
               <span
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: the figure's meaning is on focus as on hover
                 tabIndex={0}
-                className="rounded-aui-sm text-aui-lg font-semibold text-aui-fg tabular-nums focus-visible:outline-2 focus-visible:outline-aui-accent"
+                className="humagen-display rounded-aui-sm text-[1.5rem] leading-8 font-semibold text-aui-fg tabular-nums focus-visible:outline-2 focus-visible:outline-aui-accent"
               >
                 {t.value === w.none ? (
                   <>
@@ -479,6 +511,7 @@ export function AgentStats({
               </span>
             </Tooltip>
           </dd>
+          {t.note && <dd className="text-aui-2xs text-aui-muted">{t.note}</dd>}
         </div>
       ))}
     </dl>

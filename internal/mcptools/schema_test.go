@@ -9,7 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 )
@@ -18,7 +18,7 @@ func noop(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return textResult("ok"), nil
 }
 
-// recursiveSchema is a schema saige cannot represent: a tree whose node
+// recursiveSchema is a schema the Humagen SDK cannot represent: a tree whose node
 // refers to itself has no finite inline form.
 var recursiveSchema = map[string]any{
 	"type": "object",
@@ -113,7 +113,7 @@ func TestAnUnsupportedUnionIsRefusedNotDropped(t *testing.T) {
 			snap := accept(t, store, s, 0, map[string]toolprovider.Class{"union": toolprovider.ClassRead})
 			ts, err := s.Toolset(ctx, snap, toolprovider.GrantRead)
 			if err == nil {
-				var p saigetypes.PropertyDef
+				var p sdktypes.PropertyDef
 				if tool, lerr := ts.Lookup("fake__union"); lerr == nil {
 					p = tool.Definition().Parameters.Properties["v"]
 				}

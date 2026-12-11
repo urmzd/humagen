@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	turnrt "github.com/urmzd/humagen-sdk/orchestration/turn"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -80,14 +80,14 @@ type scopeObservingModel struct {
 	observed chan egressscope.Scope
 }
 
-func (m *scopeObservingModel) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (m *scopeObservingModel) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	m.observed <- m.scope(ctx)
 	return m.ScriptedProvider.Stream(ctx, req)
 }
 
 func TestTurnGuardScopeComesFromStoredPlacement(t *testing.T) {
-	model := &scopeObservingModel{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{agenttest.TextResponse("ok")}}, observed: make(chan egressscope.Scope, 1)}
-	p := startWith(t, platform.Config{AgentOptions: []native.Option{native.WithProvider("openai", func(native.Spec) (saigetypes.Provider, error) { return model, nil })}})
+	model := &scopeObservingModel{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("ok")}}, observed: make(chan egressscope.Scope, 1)}
+	p := startWith(t, platform.Config{AgentOptions: []native.Option{native.WithProvider("openai", func(native.Spec) (sdktypes.Provider, error) { return model, nil })}})
 	model.scope = p.ModelEgressScope
 	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "ada"}, platform.ProjectInput{Name: "Launch"}); err != nil {
 		t.Fatal(err)

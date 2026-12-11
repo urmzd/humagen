@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/pkg/auth"
@@ -359,9 +359,9 @@ func (p *Platform) catalogConnectorsFor(req runtime.Request) ([]string, error) {
 
 // catalogSearchTool is catalog_search for one turn. Like every tool, an
 // agent has it only when its revision names it.
-func (p *Platform) catalogSearchTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolCatalogSearch,
+func (p *Platform) catalogSearchTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolCatalogSearch,
 			Description: "Find tables and other objects in the workspace's connected systems, such as BigQuery, by what they hold. Returns each match's path, description and columns. It lists structure only, never data: query the object through its connector or tool to read it.",
 			Parameters: integers(schema([]string{"query"}, map[string]string{
 				"query": "What you are looking for, such as churn by region, at most 1000 characters",
@@ -396,9 +396,9 @@ func (p *Platform) catalogSearchTool(req runtime.Request) saigetypes.Tool {
 
 // catalogQueryTool is catalog_query for one turn. It runs with the
 // credential of the person the run acts for, which the registry declares.
-func (p *Platform) catalogQueryTool(req runtime.Request) saigetypes.Tool {
-	return &saigetypes.ToolFunc{
-		Def: saigetypes.ToolDef{Name: ToolCatalogQuery,
+func (p *Platform) catalogQueryTool(req runtime.Request) sdktypes.Tool {
+	return &sdktypes.ToolFunc{
+		Def: sdktypes.ToolDef{Name: ToolCatalogQuery,
 			Description: "Run one read-only SQL SELECT in place on a connector you own, such as BigQuery, with its credential. Available only in your own private conversation. The query is checked first and refused if it would read more than the connector allows; select only the columns you need and filter early. Find tables with catalog_search.",
 			Parameters: schema([]string{"connector", "sql"}, map[string]string{
 				"connector": "The connector's name, as catalog_search reports it",

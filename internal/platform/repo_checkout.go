@@ -229,20 +229,28 @@ func (r *runRepos) Load(ctx context.Context, inst isolation.Instance) error {
 	if err != nil {
 		return nil
 	}
-	wants := r.p.sessionRepos(r.tenant, run.Thread)
-	if len(wants) == 0 {
-		return nil
-	}
 	ctx, cancel := context.WithTimeout(ctx, RunCheckoutTimeout)
 	defer cancel()
+	var placed int64
+	var out []runs.RepoCheckout
+	// A run asked on a pull request it may push to has the pull request's
+	// head first, in place of the session's choice of the same repository
+	// (github_push_tool.go).
+	pulled, ok := r.p.pullCheckout(ctx, run, inst, &placed)
+	wants := r.p.sessionRepos(r.tenant, run.Thread)
+	if ok {
+		out = append(out, pulled)
+		wants = slices.DeleteFunc(wants, func(w SessionRepo) bool { return strings.EqualFold(w.Repo, pulled.Repo) })
+	}
+	if len(out) == 0 && len(wants) == 0 {
+		return nil
+	}
 	pinned := map[string]string{}
 	for _, c := range run.Repos {
 		if c.Commit != "" {
 			pinned[strings.ToLower(c.Repo)] = c.Commit
 		}
 	}
-	var placed int64
-	out := make([]runs.RepoCheckout, 0, len(wants))
 	for _, w := range wants {
 		c := r.p.checkoutRepo(ctx, r.tenant, w, pinned[strings.ToLower(w.Repo)], inst, &placed)
 		if c.Status != runs.RepoCheckedOut {
@@ -270,6 +278,14 @@ func (*runRepos) Save(context.Context, isolation.Instance) error { return nil }
 // hold.
 func (p *Platform) checkoutRepo(ctx context.Context, tenant string, w SessionRepo, commit string, inst isolation.Instance, placed *int64) runs.RepoCheckout {
 	owner, name, _ := strings.Cut(w.Repo, "/")
+	reader, refused := p.repoReaderFor(ctx, tenant, owner, name)
+	return p.placeRepo(ctx, tenant, w, commit, inst, placed, reader, refused)
+}
+
+// placeRepo checks w out into inst through reader, at commit when one is
+// known. A nil reader is refused for the reason refused gives.
+func (p *Platform) placeRepo(ctx context.Context, tenant string, w SessionRepo, commit string, inst isolation.Instance, placed *int64, reader repoReader, refused string) runs.RepoCheckout {
+	owner, name, _ := strings.Cut(w.Repo, "/")
 	dir := path.Join(RepoCheckoutDir, owner, name)
 	rec := runs.RepoCheckout{Repo: w.Repo, Ref: w.Ref, Commit: commit}
 	failed := func(status, reason string) runs.RepoCheckout {
@@ -282,7 +298,6 @@ func (p *Platform) checkoutRepo(ctx context.Context, tenant string, w SessionRep
 		p.log.Warn("platform: a session's repository was not checked out", "repo", w.Repo, "stage", stage, "error", err)
 		return failed(runs.RepoFailed, stage+": "+checkoutReason(err))
 	}
-	reader, refused := p.repoReaderFor(ctx, tenant, owner, name)
 	if reader == nil {
 		return failed(runs.RepoRefused, refused)
 	}

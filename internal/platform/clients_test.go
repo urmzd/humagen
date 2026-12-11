@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/signature"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -197,7 +197,7 @@ func slackTurn(tenantName, agentName string) runtime.Request {
 // agent through its own token, and each run records the client that raised it.
 func TestTwoSlackClientsInOneTenantRouteToDifferentAgents(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here.")}}}
 	p := stage(t, c, f.config())
 	create(t, p, tenant, slackClient("docs-app", "A0DOCS", team, "docs"))
 	create(t, p, tenant, slackClient("ops-app", "A0OPS", team, "ops"))
@@ -226,7 +226,7 @@ func TestTwoSlackClientsInOneTenantRouteToDifferentAgents(t *testing.T) {
 // others, however the request names them.
 func TestAClientRoutesOnlyToTheAgentsItIsAllowed(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here.")}, "secret": {say("No.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"docs": {say("Docs here.")}, "ops": {say("Ops here.")}, "secret": {say("No.")}}}
 	p := stage(t, c, f.config())
 	in := slackClient("docs-app", "A0DOCS", team, "docs")
 	in.Agents = []string{"ops"}
@@ -268,7 +268,7 @@ func TestAClientRoutesOnlyToTheAgentsItIsAllowed(t *testing.T) {
 func TestTenantsWithSlackClientsCannotReachEachOther(t *testing.T) {
 	f := &fakes{}
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("Acme answer.")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("Acme answer.")}},
 		gates: map[string]chan struct{}{"lead": make(chan struct{})},
 	}
 	p := stage(t, c, f.config())
@@ -379,7 +379,7 @@ func TestTenantsWithSlackClientsCannotReachEachOther(t *testing.T) {
 // be for. Knowing one client's secret is worth nothing against another.
 func TestARequestSignedByOneClientClaimingAnotherIsRefused(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Hello.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Hello.")}}}
 	p := stage(t, c, f.config())
 	agent(t, p, "globex", "helper")
 	create(t, p, tenant, slackClient("acme-app", "A0ACME", team, "lead"))
@@ -418,7 +418,7 @@ func TestARequestSignedByOneClientClaimingAnotherIsRefused(t *testing.T) {
 // comes back when it is enabled again.
 func TestADisabledClientIsNotFound(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Back.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Back.")}}}
 	p := stage(t, c, f.config())
 	in := slackClient("acme-app", "A0ACME", team, "lead")
 	create(t, p, tenant, in)
@@ -466,7 +466,7 @@ func TestADisabledClientIsNotFound(t *testing.T) {
 // default, lowered or raised by the tenant's policy, and counted per surface.
 func TestTheNumberOfClientsIsCapped(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": nil}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": nil}}, f.config())
 	if _, err := p.Policies.Put(tenant, policy.Policy{
 		Scope: policy.Scope{Kind: policy.Tenant}, Period: policy.Day, Action: policy.Block,
 		MaxClients: 3, MaxClientsPerSurface: 2,
@@ -509,7 +509,7 @@ func TestTheNumberOfClientsIsCapped(t *testing.T) {
 // Two racers for the last place: one gets it.
 func TestTheLastClientPlaceIsTakenOnce(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": nil}}, f.config())
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": nil}}, f.config())
 	if _, err := p.Policies.Put(tenant, policy.Policy{
 		Scope: policy.Scope{Kind: policy.Tenant}, Period: policy.Day, Action: policy.Block, MaxClients: 4, MaxClientsPerSurface: 4,
 	}, "ada", time.Now()); err != nil {
@@ -542,7 +542,7 @@ func TestTheLastClientPlaceIsTakenOnce(t *testing.T) {
 func TestAClientsRunLimitCountsOnlyItsOwnRuns(t *testing.T) {
 	f := &fakes{}
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("One."), say("Two."), say("Three.")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("One."), say("Two."), say("Three.")}},
 		gates: map[string]chan struct{}{"lead": make(chan struct{})},
 	}
 	p := stage(t, c, f.config())
@@ -612,7 +612,7 @@ func TestAClientsRunLimitCountsOnlyItsOwnRuns(t *testing.T) {
 // that one's token.
 func TestTwoGitHubClientsAreToldApartByTheAccountTheyServe(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"reviewer": {say("Reviewed.")}, "triage": {say("Triaged.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"reviewer": {say("Reviewed.")}, "triage": {say("Triaged.")}}}
 	p := stage(t, c, f.config())
 	gh := func(id, owner, installation, agentName string) platform.ClientInput {
 		return platform.ClientInput{
@@ -672,7 +672,7 @@ func TestTwoGitHubClientsAreToldApartByTheAccountTheyServe(t *testing.T) {
 func TestASlackStopReachesOnlyTheRunsOfItsOwnClient(t *testing.T) {
 	f := &fakes{}
 	c := &cast{
-		says:  map[string][][]saigetypes.Delta{"lead": {say("Late.")}, "ops": {say("Also late.")}},
+		says:  map[string][][]sdktypes.Delta{"lead": {say("Late.")}, "ops": {say("Also late.")}},
 		gates: map[string]chan struct{}{"lead": make(chan struct{}), "ops": make(chan struct{})},
 	}
 	p := stage(t, c, f.config())
@@ -745,7 +745,7 @@ func byRef(in platform.ClientInput, token, signing string) platform.ClientInput 
 // record names the variable, and a webhook signed with its value verifies.
 func TestAnAllowlistedSecretReferenceWorksForItsTenant(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"lead": {say("By reference.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("By reference.")}}}
 	p := stage(t, c, refConfig(f))
 	saved := create(t, p, tenant, byRef(slackClient("docs", "A0DOCS", team, "lead"), "env:HUMAGEN_SLACK_TOKEN_DOCS", "env:HUMAGEN_SLACK_SECRET_DOCS"))
 	if saved.Credentials.Token != (clients.SecretRef{Set: true, Ref: "env:HUMAGEN_SLACK_TOKEN_DOCS"}) {
@@ -762,7 +762,7 @@ func TestAnAllowlistedSecretReferenceWorksForItsTenant(t *testing.T) {
 // value verifies, and the run answers through the token.
 func TestASecretReferenceIsReadWithoutItsTrailingNewline(t *testing.T) {
 	f := &fakes{}
-	c := &cast{says: map[string][][]saigetypes.Delta{"lead": {say("By reference.")}}}
+	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("By reference.")}}}
 	cfg := refConfig(f)
 	cfg.Env = func(name string) (string, bool) { v, ok := testEnv[name]; return " " + v + "\r\n", ok }
 	p := stage(t, c, cfg)
@@ -778,7 +778,7 @@ func TestASecretReferenceIsReadWithoutItsTrailingNewline(t *testing.T) {
 // another tenant's default client, and with no entry at all, none.
 func TestATenantCannotReferenceASecretItWasNotGiven(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": nil}}, refConfig(f))
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": nil}}, refConfig(f))
 	agent(t, p, "globex", "helper")
 	// acme holds both: its default client's variables and its own.
 	create(t, p, tenant, byRef(slackClient("default-slack", "", team, "lead"), "env:HUMAGEN_SLACK_TOKEN", "env:HUMAGEN_SLACK_SIGNING_SECRET"))
@@ -835,7 +835,7 @@ func TestATenantCannotReferenceASecretItWasNotGiven(t *testing.T) {
 // learn which variables exist, which are set, or which another tenant holds.
 func TestARefusedSecretReferenceLooksTheSameWhateverTheReason(t *testing.T) {
 	f := &fakes{}
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": nil}}, refConfig(f))
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": nil}}, refConfig(f))
 	agent(t, p, "globex", "helper")
 	agent(t, p, "initech", "helper")
 	said := map[string]bool{}
@@ -891,7 +891,7 @@ func TestAStoredReferenceOutsideTheAllowlistFailsClosed(t *testing.T) {
 	}
 	cfg := refConfig(f)
 	cfg.Clients = store
-	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": nil}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": nil}}, cfg)
 	agent(t, p, "globex", "helper")
 	// Something has to be ingesting for a refusal to mean anything.
 	create(t, p, tenant, byRef(slackClient("docs", "A0DOCS", "T03THIRD", "lead"), "env:HUMAGEN_SLACK_TOKEN_DOCS", "env:HUMAGEN_SLACK_SECRET_DOCS"))

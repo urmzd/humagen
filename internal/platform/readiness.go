@@ -304,8 +304,8 @@ func (p *Platform) PeopleWaiting(tenant string) ([]people.Waiting, error) {
 	return p.People.Waiting(tenant, p.now())
 }
 
-// ModelKeyEnv are the environment variables humagenctl start reads a model
-// provider's key from, in the order it takes the first one set.
+// ModelKeyEnv are the environment variables humagenctl start reads model
+// providers' keys from, in the order it declares them.
 var ModelKeyEnv = []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"}
 
 // ModelKeyRefs are the references to ModelKeyEnv a workspace's model

@@ -119,7 +119,7 @@ const USD = "USD"
 
 // OfCall is what one model call the runtime reported used, in the ledger's
 // terms: dollars in Micros, any other currency in Other, and no price at all
-// in Unpriced. A call saige answered from its response cache cost nothing and
+// in Unpriced. A call the Humagen SDK answered from its response cache cost nothing and
 // is not unpriced.
 func OfCall(c event.UsageCall) Spend {
 	s := Spend{ModelCalls: 1, Tokens: int64(c.PromptTokens + c.CompletionTokens)}

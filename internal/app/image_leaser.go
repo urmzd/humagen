@@ -37,7 +37,7 @@ func newImageLeaser(d isolate.Driver, cfg poolleaser.Config) (*imageLeaser, erro
 	if maximum <= 0 {
 		maximum = isolate.DefaultPoolMax
 	}
-	// Saige fills a warm slot by default. A pool of one has no space for
+	// The Humagen SDK fills a warm slot by default. A pool of one has no space for
 	// an extra instance. Close it before returning its only lease so it
 	// cannot refill when the run releases the instance.
 	cfg.Pool = isolate.PoolConfig{Max: 1, OnError: cfg.Pool.OnError}

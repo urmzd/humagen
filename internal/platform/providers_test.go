@@ -18,7 +18,7 @@ import (
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
 	"github.com/urmzd/humagen-sdk/agent/provider/anthropic"
 	"github.com/urmzd/humagen-sdk/agent/provider/workload/workloadtest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -50,7 +50,7 @@ func TestModelProviderPreservesConfigurationErrors(t *testing.T) {
 	b := spec.ModelBlock{Key: &spec.Ref{Ref: "env:K"}, MaxOutputTokens: &limit}
 	build := modelProvider("google", "google", b, keys)
 	p, err := build(native.Spec{Name: "agent", Model: "gemini-embedding-001"})
-	if p != nil || !errors.Is(err, native.ErrInvalid) || !errors.Is(err, saigetypes.ErrInvalidModelConfig) {
+	if p != nil || !errors.Is(err, native.ErrInvalid) || !errors.Is(err, sdktypes.ErrInvalidModelConfig) {
 		t.Fatalf("provider = %v, error = %v, want a classified model configuration error", p, err)
 	}
 
@@ -106,7 +106,7 @@ func TestAnAnthropicRequestCarriesTheModelsOutputLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := p.Stream(t.Context(), saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{saigetypes.UserMsg(saigetypes.TextPart{Text: "hi"})})})
+	out, err := p.Stream(t.Context(), sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.TextPart{Text: "hi"})})})
 	if err == nil {
 		for range out {
 		}
@@ -141,11 +141,11 @@ func toolsSent(t *testing.T) (*httptest.Server, chan any) {
 	return srv, seen
 }
 
-func askWithATool(t *testing.T, p saigetypes.Provider) {
+func askWithATool(t *testing.T, p sdktypes.Provider) {
 	t.Helper()
-	out, err := p.Stream(t.Context(), saigetypes.Request{
-		Messages: saigetypes.ForModel([]saigetypes.Message{saigetypes.UserMsg(saigetypes.TextPart{Text: "hi"})}),
-		Tools:    []saigetypes.ToolDef{{Name: "write", Parameters: saigetypes.ParameterSchema{Type: "object"}}},
+	out, err := p.Stream(t.Context(), sdktypes.Request{
+		Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.TextPart{Text: "hi"})}),
+		Tools:    []sdktypes.ToolDef{{Name: "write", Parameters: sdktypes.ParameterSchema{Type: "object"}}},
 	})
 	if err == nil {
 		for range out {
@@ -228,9 +228,9 @@ func bodiesSent(t *testing.T) (*httptest.Server, chan map[string]any) {
 }
 
 // ask sends one message and reads the answer to its end.
-func ask(t *testing.T, p saigetypes.Provider) {
+func ask(t *testing.T, p sdktypes.Provider) {
 	t.Helper()
-	out, err := p.Stream(t.Context(), saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{saigetypes.UserMsg(saigetypes.TextPart{Text: "hi"})})})
+	out, err := p.Stream(t.Context(), sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.TextPart{Text: "hi"})})})
 	if err == nil {
 		for range out {
 		}
@@ -376,7 +376,7 @@ func TestAModelBlocksOutputCapIsSentToEveryKind(t *testing.T) {
 // TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported).
 func TestANativeWebSearchReachesEachProvidersRequest(t *testing.T) {
 	keys := credref.Resolver{LookupEnv: func(string) (string, bool) { return "k", true }}
-	tools := []saigetypes.ServerTool{saigetypes.WebSearchTool(5)}
+	tools := []sdktypes.ServerTool{sdktypes.WebSearchTool(5)}
 	for _, c := range []struct{ kind, model string }{
 		{"anthropic", "claude-sonnet-5-5"},
 		{"google", "gemini-3-flash-preview"},
@@ -493,7 +493,7 @@ func TestAWorkloadIdentityModelSendsTheExchangedToken(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := p.Stream(t.Context(), saigetypes.Request{Messages: saigetypes.ForModel([]saigetypes.Message{saigetypes.UserMsg(saigetypes.TextPart{Text: "hi"})})})
+		out, err := p.Stream(t.Context(), sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.TextPart{Text: "hi"})})})
 		if err == nil {
 			for range out {
 			}

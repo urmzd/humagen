@@ -710,6 +710,18 @@ their subject when they have none and it holds no address. Empty
 when neither.
  */
   handle?: string;
+  /** The caller is a person with no name of their own, and Set up asks
+them for one: they signed in under development sign-in, whose name
+every request shares, or their sign-in gave no name, and they have
+no display name in their preferences. Absent otherwise, as under a
+sign-in that gave a name.
+ */
+  ask_name?: boolean;
+  /** Under development sign-in, while `ask_name`, the name `git config
+user.name` gives where the server runs, read once at start, for
+the caller to keep as their display name. Absent otherwise.
+ */
+  suggested_name?: string;
   ready?: AgentReadiness;
 }
 
@@ -925,8 +937,10 @@ with no approvals or approvers of its own keeps them.
  */
   approvals?: string[];
   /** When set, the only people who may answer an approval: principals by
-subject, or this workspace's roles as `role:<name>`. Empty lets
-anyone in the workspace approve, except the person who asked.
+subject or directory `@handle`, or this workspace's roles as `role:<name>`.
+Reads use handles for directory people. An unavailable private
+recipient has an opaque reference that an edit can send back to
+keep the stored recipient. Empty lets anyone in the workspace approve, except the person who asked.
  */
   approvers?: string[];
   /** Lets the person whose request raised a call approve it. Off by default. */
@@ -1076,7 +1090,7 @@ export interface ModelNativeTools {
   provider: string;
   model: string;
   kind?: string;
-  /** The server tool kinds saige's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet. */
+  /** The server tool kinds the Humagen SDK's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet. */
   available: string[];
   allowed: NativeToolName[];
   runs: NativeToolName[];
@@ -1164,6 +1178,104 @@ export interface LibraryProvenance {
   scope: LibraryScope;
   name: string;
   version: number;
+  /** The approved proposal that brought a project's revision into the workspace, when one did. */
+  proposal?: string;
+}
+
+/** A skill's uses in the last 13 weeks, by every revision. A run counts
+once, when it is admitted with the skill: named with `/name`, an
+agent's default, or loaded with `use_skill`. Tests, evals, the
+platform's own runs, runs in a private conversation or a restricted
+channel, and runs that carry a person's own notes, skills or
+credential are not counted. Counts hold every project; `named` names
+only the projects the reader may read.
+ */
+export interface LibrarySkillUses {
+  runs: number;
+  /** People the runs acted for. The record keeps 200. */
+  people: number;
+  /** More people used it than the record keeps. */
+  more_people: boolean;
+  projects: number;
+  /** More projects used it than the record names. */
+  more_projects: boolean;
+  named: SkillProjectUse[];
+  last_used_at?: string;
+}
+
+export interface SkillProjectUse {
+  /** The project's name, `~` for the workspace. */
+  project: string;
+  title: string;
+  /** Its runs since the record first named it. */
+  runs: number;
+}
+
+/** One thing the content check found. `personal` is personal data or a
+secret, labelled as the detector names it (`EMAIL`, `PHONE`,
+`SECRET`, ...); it never repeats what it found. `term` is a word
+that names the skill's project, with what it names as `label`
+(`project`, `customer`, `channel`, `member`, `repository`).
+ */
+export interface SkillFinding {
+  kind: "personal" | "term";
+  label: string;
+  word?: string;
+  /** A package path such as `SKILL.md`, or a field: `name`, `description`, `argument_hint`, `inputs`, `outputs`, `instructions`. */
+  file: string;
+  line: number;
+}
+
+export interface SkillSession {
+  run: string;
+  thread?: string;
+}
+
+/** What a reviewer weighs a proposal by, as it stood when it was proposed. Sessions the reader may not read are counted in `hidden_sessions`. */
+export interface SkillEvidence {
+  /** A test of the proposed revision passed. */
+  tested: boolean;
+  uses: LibrarySkillUses;
+  /** Ratings up of the last 50 runs that used it. */
+  up: number;
+  down: number;
+  /** The run the skill came from, first when it has one, then the last runs that used it. */
+  sessions: SkillSession[];
+  hidden_sessions: number;
+}
+
+export interface SkillProposalCheck {
+  evidence: SkillEvidence;
+  findings: SkillFinding[];
+  /** A finding of personal data or a secret keeps it from being sent. */
+  blocked: boolean;
+  /** The proposal of this skill waiting for review, when there is one. */
+  open?: string;
+}
+
+export interface SkillProposal {
+  id: string;
+  source: LibraryProvenance;
+  /** The id of the project skill proposed. */
+  source_id: string;
+  project_title: string;
+  by: string;
+  by_name: string;
+  at: string;
+  state: "open" | "approved" | "declined";
+  /** Why it was declined. */
+  reason?: string;
+  decided_by?: string;
+  decided_at?: string;
+  /** The project terms the reviewer allowed, folded. */
+  allowed: string[];
+  draft?: AgentSkillRef;
+  evidence: SkillEvidence;
+  /** The project terms found when it was proposed. */
+  findings: SkillFinding[];
+  /** The proposal is open and the reader may approve or decline it. */
+  may_review: boolean;
+  skill?: LibrarySkillDefinition;
 }
 
 export type LibrarySkill = LibrarySkillDefinition & { id: string; scope: LibraryScope; version: number; by: string; at: string; published_at?: string; published_by?: string; tests: string[]; test_results?: { run: string; verdict: "passed" | "failed" | "unknown"; reason?: string; warnings?: string[] }[]; from?: LibraryProvenance; repository_source?: string; via?: "import"; package_hash?: string; origin_run?: string };
@@ -3684,8 +3796,9 @@ export interface VoiceTranscript {
 that holds one, as a Tailscale login does, is left out.
  */
 export interface Person {
-  /** Who they are to the identity provider, which member entries and
-grants name. Absent when it holds an email address.
+  /** Who they are to the identity provider, which member entries,
+grants and rules name. Absent when it holds an email address.
+Rules may name a person by @handle when written.
  */
   subject?: string;
   /** The name they chose for themselves, or signed in with. Absent until one is known. */
@@ -3701,7 +3814,8 @@ grants name. Absent when it holds an email address.
   /** Their own projects, in tree order: each project where an entry
 naming their subject, or a role they held when last seen, makes
 them a member or an owner, there or as an owner above. One reached
-only through everyone is not theirs. Only projects the reader may
+only through everyone is not theirs, and a personal project is
+never listed: everyone has one. Only projects the reader may
 see are named, and none without `projects:read`. At most 20;
 absent when there are none.
  */
@@ -3796,9 +3910,14 @@ people may change agents; for `role:admin`.
 `project.weekly_update`: a project had 5 sessions from 2 people in
 14 days and has no schedule; for its owners, else `role:admin`. Its
 `action` is `/projects/<name>?sheet=scheduled`, the project's page
-with its Scheduled sheet open.
+with its Scheduled sheet open. `skill.proposed`: an owner of a
+project proposed one of its skills to the workspace; for the owners
+of the root project who may write the workspace library, else
+`role:admin`. Its `action` is
+`/library/skills?scope=workspace&proposal=<id>`, and it is done once
+the proposal is approved or declined.
  */
-export type SuggestionKind = "agent.flagged" | "agent.unused" | "agent.no_manager" | "project.weekly_update";
+export type SuggestionKind = "agent.flagged" | "agent.unused" | "agent.no_manager" | "project.weekly_update" | "skill.proposed";
 
 /** What the workspace's housekeeping started and spent: today (UTC)
 against its daily ceiling, and each job over the last 7 days, today
@@ -4166,8 +4285,8 @@ export interface CallPolicyInput {
   approval: "never" | "always" | "unlisted";
   /** Callers whose calls skip approval when `approval` is `unlisted`. */
   trusted?: string[];
-  /** Who may approve a held call: subjects, and this workspace's roles
-as `role:<name>`, at most 32. Empty means `role:manager` and
+  /** Who may approve a held call: subjects, directory `@handles`, returned
+private-recipient references, and roles as `role:<name>`, at most 32. Empty means `role:manager` and
 `role:admin`, so a held call is never open to the whole workspace.
  */
   approvers?: string[];
@@ -4184,6 +4303,7 @@ export interface CallPolicy {
   allow: string[];
   approval: "never" | "always" | "unlisted";
   trusted: string[];
+  /** Roles, directory handles, legacy non-email subjects and opaque references for unavailable private recipients. */
   approvers: string[];
   self_approval: boolean;
   expires_seconds: number;
@@ -4737,8 +4857,8 @@ last alert is open.
   cooldown_seconds?: number;
   /** A paused rule is not evaluated. Absent or false means the rule is enabled. */
   paused?: boolean;
-  /** Who the inbox message about an alert is for: people by subject, as
-agent approvers are written, and roles as `role:<name>`. A reader
+  /** Who the inbox message about an alert is for. People follow the same
+read and write conventions as agent approvers. Roles use `role:<name>`. A reader
 sees the message if their subject is listed or they hold a role
 listed. Empty or absent means everyone who may read alerts. Either
 way only people with `alerts:read` see it, and `GET /api/alerts`
@@ -5509,7 +5629,7 @@ export interface SpendMeasure {
   used: number;
   limit: number;
   projected?: number;
-  /** True. The runtime prices model calls from saige's catalog. */
+  /** True. The runtime prices model calls from the Humagen SDK's catalog. */
   metered: boolean;
   /** Calls in the period with no price. Their spend is unknown, not zero. */
   unpriced_calls: number;
@@ -5771,6 +5891,8 @@ settings (`/api/clients/{id}/repositories`) override it there.
   login?: string;
   action_repositories?: string[];
   fix_pull_requests?: boolean;
+  /** Lets a pull request's session push a tested fix to that pull request's own branch, for the person whose comment started the turn when they can write to the repository. The `github_push_pr_branch` action must be allowed too. Off by default. */
+  push_pull_requests?: boolean;
 }
 
 /** A client as a caller writes it. The tenant, who manages it and its version are the server's to say. */
@@ -5973,7 +6095,7 @@ export interface StartedPayload {
   attempt?: number;
 }
 
-/** One conversation message or internal run record in Saige's message format. */
+/** One conversation message or internal run record in the Humagen SDK's message format. */
 export interface RunMessagePayload {
   role: "user" | "assistant" | "system";
   /** External when omitted. */
@@ -5982,7 +6104,7 @@ export interface RunMessagePayload {
   parent?: string[];
 }
 
-/** One fragment of a streamed run message in Saige's delta format. */
+/** One fragment of a streamed run message in the Humagen SDK's delta format. */
 export interface RunMessageDeltaPayload {
   v: number;
   kind: string;
@@ -6122,7 +6244,7 @@ export interface StoppedPayload {
 }
 
 /** An amount of money in integer millionths of a currency. One US dollar
-is 1,000,000 with currency `USD`. Prices come from saige's catalog
+is 1,000,000 with currency `USD`. Prices come from the Humagen SDK's catalog
 only, and are never converted between currencies.
  */
 export interface Cost {
@@ -6139,7 +6261,7 @@ zero; calls priced in another currency are in `other_costs`.
  */
 export interface Usage {
   model_calls?: number;
-  /** Billable provider requests. A call answered from saige's response cache made none. */
+  /** Billable provider requests. A call answered from the Humagen SDK's response cache made none. */
   requests?: number;
   /** All input, cached and written to cache included. */
   prompt_tokens?: number;
@@ -6157,7 +6279,7 @@ export interface Usage {
 /** How full the run's context was at its latest model call. */
 export interface ContextUsage {
   model?: string;
-  /** The model's input token limit from saige's catalog. Absent when the catalog declares none. */
+  /** The model's input token limit from the Humagen SDK's catalog. Absent when the catalog declares none. */
   window?: number;
   /** The prompt that call sent, in tokens. */
   tokens?: number;
@@ -6592,6 +6714,8 @@ export interface SessionIdentity {
   image?: string;
   /** Repositories ("owner/name") the session works on. */
   repos?: string[];
+  /** A local session's directory on the server's host, as an absolute path with its links resolved, that its runs work in (docs/reference/sessions.md). */
+  workdir?: string;
   /** A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from. */
   side?: boolean;
 }
@@ -6925,6 +7049,8 @@ export interface SessionInput {
   project?: string;
   /** The readable session alert that anchors this fix conversation. */
   source_alert?: string;
+  /** A directory on the server's host for the session's agents to work in, as an absolute path: the file tools read and write it and the shell starts in it. Only a local server takes one: it listens on a loopback address and server.host_workdirs allows it, with a sandbox that runs tools on its host. Refused (400) on any other server, and for a relative path, one that is not a directory, the root directory and the home directory itself. Kept with links resolved; a child session left without one works in its parent's. */
+  workdir?: string;
   surface?: SurfaceRef;
   act_as?: ActAs;
   /** The kind of chat surface: slack, the default and only one taken today. */
@@ -7134,6 +7260,8 @@ export interface AgentSessionSummary {
   title: string;
   status: "working" | "waiting" | "done" | "failed" | "stopped";
   updated_at: string;
+  /** The directory on the server's host the session's agents work in, when it was started with one. */
+  workdir?: string;
 }
 
 export interface SessionAuthor {
@@ -7188,6 +7316,8 @@ export interface AgentSession {
   voice?: VoiceUsage;
   conversation: ThreadSummary;
   thread: Thread;
+  /** The directory on the server's host the session's agents work in, when it was started with one (docs/reference/sessions.md). */
+  workdir?: string;
   id: string;
   agent: string;
   parent: string;
@@ -7813,6 +7943,7 @@ export interface DraftLibrarySkillBody {
 
 export interface GetLibrarySkillResponse {
   revisions: LibrarySkill[];
+  usage: LibrarySkillUses;
 }
 
 export interface TestLibrarySkillBody {
@@ -7824,6 +7955,23 @@ export interface TestLibrarySkillBody {
 export interface PromoteLibrarySkillBody {
   scope: LibraryScope;
   version: number;
+}
+
+export interface ProposeLibrarySkillBody {
+  preview?: boolean;
+}
+
+export interface ListSkillProposalsResponse {
+  proposals: SkillProposal[];
+  may_review: boolean;
+}
+
+export interface ApproveSkillProposalBody {
+  allow?: string[];
+}
+
+export interface DeclineSkillProposalBody {
+  reason: string;
 }
 
 export interface ListAuditResponse {
@@ -7906,6 +8054,7 @@ export interface ListAgentsResponse {
 export interface ReviseAgentBody {
   spec: AgentSpec;
   expected_rev: number;
+  restore_from_rev?: number;
 }
 
 export interface ResetAgentBody {

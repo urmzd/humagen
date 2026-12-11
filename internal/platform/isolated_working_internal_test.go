@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation/isolationtest"
@@ -138,7 +138,7 @@ type workingLeaseModel struct {
 	seen int
 }
 
-func (p *workingLeaseModel) Stream(ctx context.Context, req saigetypes.Request) (<-chan saigetypes.Delta, error) {
+func (p *workingLeaseModel) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	p.mu.Lock()
 	p.seen++
 	second := p.seen == 2
@@ -187,7 +187,7 @@ func TestRemoteWorkingCheckpointSurvivesConfirmedDeathUnderGVisor(t *testing.T) 
 		t.Fatalf("close gVisor sandbox probe: %v", err)
 	}
 	leaser := &trackedWorkingLeaser{Leaser: pool}
-	model := &workingLeaseModel{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{
+	model := &workingLeaseModel{ScriptedProvider: &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 		agenttest.ToolCallResponse("write", ToolShell, map[string]any{"command": `printf '#!/bin/sh\nprintf checkpoint' > note.sh && chmod +x note.sh`}),
 		agenttest.ToolCallResponse("read", ToolShell, map[string]any{"command": `./note.sh > verified.txt`}),
 		agenttest.TextResponse("Recovered."),
@@ -210,7 +210,7 @@ func TestRemoteWorkingCheckpointSurvivesConfirmedDeathUnderGVisor(t *testing.T) 
 	shared := state.NewMemory()
 	p, err := New(Config{Workspace: t.TempDir(), Backends: Backends{State: shared, Shared: shared}, Blobs: blob.NewMemory(), IsolatedWorkingFiles: true,
 		Sandbox:      isolation.Sandbox{Leaser: leaser, Name: "docker/runsc"},
-		AgentOptions: []native.Option{native.WithProvider("files-test", func(native.Spec) (saigetypes.Provider, error) { return model, nil })},
+		AgentOptions: []native.Option{native.WithProvider("files-test", func(native.Spec) (sdktypes.Provider, error) { return model, nil })},
 	})
 	if err != nil {
 		t.Fatal(err)

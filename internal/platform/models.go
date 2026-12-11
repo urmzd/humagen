@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/catalog"
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -328,12 +328,12 @@ func (p *Platform) providerKind(tenant, name string) string {
 // takes reasoning effort effort, as the model catalog the runners build
 // with says.
 func (p *Platform) takesEffort(tenant, provider, model, effort string) bool {
-	caps, ok := catalog.Lookup(saigetypes.ProviderName(p.providerKind(tenant, provider)), model)
-	return ok && caps.Supports(saigetypes.CapReasoningEffort) && slices.Contains(caps.ReasoningEfforts, effort)
+	caps, ok := catalog.Lookup(sdktypes.ProviderName(p.providerKind(tenant, provider)), model)
+	return ok && caps.Supports(sdktypes.CapReasoningEffort) && slices.Contains(caps.ReasoningEfforts, effort)
 }
 
 // withEffort puts what the platform keeps with the pinned revision, since
-// saige's definitions carry none of it, on the request's copy of its spec:
+// the Humagen SDK's definitions carry none of it, on the request's copy of its spec:
 // its reasoning effort (wire.AgentSpec.Effort), which resolveModel decides
 // whether to send, its step limit (MaxSteps, and failsAtStepLimit), and the
 // schema its answer is asked for under (outputSchema). A revision that

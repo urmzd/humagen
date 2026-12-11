@@ -312,12 +312,12 @@ no permission, grants nothing.
   are full, only notes the memory agent wrote make room.
 - **A proposed memory is not a memory.** What the memory agent writes is held
   as pending and is not sent to any agent until a person approves it, unless
-  the workspace turned approval off. This is saige's default for memory writes.
+  the workspace turned approval off. This is the Humagen SDK's default for memory writes.
   What it writes for the workspace or a company project waits for someone
   holding `projects:govern` even then: the turn that taught it needed only
   `runs:write`, and turning approval off needs only `agents:write`.
 - **Memory refuses personal data.** Every note, from a person or an agent,
-  passes saige's memory policy, which rejects text its detector finds personal
+  passes the Humagen SDK's memory policy, which rejects text its detector finds personal
   data in.
 - **A person's briefing and notes go only where they alone read.** A
   person's briefing, and the personal notes they let into a project, go with
@@ -326,7 +326,7 @@ no permission, grants nothing.
   project with no conversation. A shared conversation, a session someone
   else was brought into, a schedule's session and a run of a shared project
   get none of them. They are sent for that turn only, ahead of its request
-  (saige's `event.Request.Ephemeral`), and a session's transcript never
+  (the Humagen SDK's `event.Request.Ephemeral`), and a session's transcript never
   keeps them, so no later turn is sent them, whoever asks it. A session
   whose agent's transcript holds them from before, from a turn sent them
   while its person was alone, is answered from the room once anyone else
@@ -835,7 +835,7 @@ beside it.
   rather than written over it. A run whose memory cannot be installed gets
   no instance (`TestAnIsolatedRunsMemoryIsInstalledOnLeaseAndKeptOnRelease`).
 - **Project memory is screened.** Every file written or proposed to a tree
-  that is not a person's own passes saige's memory policy, a note's text and
+  that is not a person's own passes the Humagen SDK's memory policy, a note's text and
   any other file's whole content, and is refused when it carries personal
   data. A note's header (who wrote it, when) is not screened, since a
   reviewer's subject may be an address.
@@ -972,11 +972,16 @@ that kind.
 - Limits are checked under a lock in one process. With `-state=postgres` the
   usage ledger is kept, and a second server on the same database is refused
   at start, so two servers cannot both admit a run at the limit. In memory, a
-  restart forgets what was used. Spend is priced from saige's catalog: a model
+  restart forgets what was used. Spend is priced from the Humagen SDK's catalog: a model
   it has no price for is counted apart and never as dollars, so a spend limit
   does not bound it (a token limit does).
-- Sessions are in memory, so a restart signs everyone out. Schedules are kept
-  with `-state=postgres`.
+- A browser's session, and a sign-in in flight, are kept in the shared state
+  store: with `-state=postgres` they outlive a restart and every replica
+  reads them; in memory, a restart signs everyone out. The store keeps a
+  hash of each cookie, never the cookie, and the ID token's claims, never
+  the token, so each request gets the roles the policy grants now. A session
+  ends 8 hours after its last use and 24 hours after its sign-in. Schedules are
+  kept with `-state=postgres`.
 - With `-state=postgres`, client secret values written through the API, and
   people's tool credentials stored as values, are kept in the database as
   written. Guard it as you would the secrets, or use references, which keep

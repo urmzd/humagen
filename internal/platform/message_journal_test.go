@@ -11,7 +11,7 @@ import (
 	"github.com/urmzd/humagen/pkg/runs"
 )
 
-func TestPlatformKeepsSaigeMessagesForJournalReaders(t *testing.T) {
+func TestPlatformKeepsSDKMessagesForJournalReaders(t *testing.T) {
 	p := start(t, call.Limits{})
 	run, err := p.Invoke(t.Context(), tag("typed-answer", "helper"))
 	if err != nil {

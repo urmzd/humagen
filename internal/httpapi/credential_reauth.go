@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"net/url"
 	"time"
@@ -33,13 +34,17 @@ const googleAuthTimeClaim = `{"id_token":{"auth_time":{"essential":true}}}`
 // credentialConsent authorizes exactly one downstream callback in its
 // original session. The state and destination came from the provider manager.
 type credentialConsent struct {
-	state   string
-	expires time.Time
+	State   string    `json:"state"`
+	Expires time.Time `json:"expires"`
 }
 
+// credentialChallenge is a credential's fresh sign-in in flight. Session is
+// the key of the session it was started from (keyOf), never its cookie.
 type credentialChallenge struct {
-	sessionID, provider, destination string
-	consent                          credentialConsent
+	Session     string            `json:"session"`
+	Provider    string            `json:"provider"`
+	Destination string            `json:"destination"`
+	Consent     credentialConsent `json:"consent"`
 }
 
 func (a *Authn) credentialLoginURL(w http.ResponseWriter, r *http.Request, out connectionauth.Authorization) (string, error) {
@@ -51,16 +56,20 @@ func (a *Authn) credentialLoginURL(w http.ResponseWriter, r *http.Request, out c
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Query().Get("state") == "" || out.Provider == "" || !a.clock().Before(out.ExpiresAt) {
 		return "", connectionauth.ErrInvalid
 	}
-	challenge := &credentialChallenge{sessionID: c.Value, provider: out.Provider, destination: out.URL,
-		consent: credentialConsent{state: u.Query().Get("state"), expires: out.ExpiresAt}}
-	return a.loginURL(w, login{credential: challenge}), nil
+	session, ok := keyOf(c.Value)
+	if !ok {
+		return "", auth.ErrForbidden
+	}
+	challenge := &credentialChallenge{Session: session, Provider: out.Provider, Destination: out.URL,
+		Consent: credentialConsent{State: u.Query().Get("state"), Expires: out.ExpiresAt}}
+	return a.loginURL(w, login{Credential: challenge})
 }
 
 func (a *Authn) finishCredentialChallenge(w http.ResponseWriter, r *http.Request, who auth.Principal, challenge *credentialChallenge) {
 	// Authenticate the freshly verified identity against the original session
 	// before resolving a person: switching accounts cannot create a binding.
 	c, err := r.Cookie(a.cookieName("humagen_session"))
-	if err != nil || c.Value != challenge.sessionID {
+	if session, ok := keyOf(valueOf(c, err)); !ok || subtle.ConstantTimeCompare([]byte(session), []byte(challenge.Session)) != 1 {
 		http.Error(w, "The original sign-in session is required.", http.StatusForbidden)
 		return
 	}
@@ -73,43 +82,27 @@ func (a *Authn) finishCredentialChallenge(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Sign-in is unavailable.", http.StatusForbidden)
 		return
 	}
-	a.mu.Lock()
-	session, live := a.sessions[c.Value]
-	now := a.clock()
-	if !live || !now.Before(session.expires) || !now.Before(challenge.consent.expires) {
-		a.mu.Unlock()
+	if err := a.signIns().grant(c.Value, challenge.Provider, challenge.Consent, a.clock()); err != nil {
 		http.Error(w, "Credential consent expired.", http.StatusForbidden)
 		return
 	}
-	if session.credentials == nil {
-		session.credentials = make(map[string]credentialConsent)
-	}
-	for provider, grant := range session.credentials {
-		if !now.Before(grant.expires) {
-			delete(session.credentials, provider)
-		}
-	}
-	session.credentials[challenge.provider] = challenge.consent
-	a.sessions[c.Value] = session
-	a.mu.Unlock()
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	http.Redirect(w, r, challenge.destination, http.StatusFound)
+	http.Redirect(w, r, challenge.Destination, http.StatusFound)
 }
 
 func (a *Authn) spendCredentialConsent(r *http.Request, provider, state string) bool {
 	c, err := r.Cookie(a.cookieName("humagen_session"))
-	if err != nil || state == "" {
+	if err != nil {
 		return false
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	session := a.sessions[c.Value]
-	grant, ok := session.credentials[provider]
-	now := a.clock()
-	if !ok || grant.state != state || !now.Before(session.expires) || !now.Before(grant.expires) {
-		return false
+	return a.signIns().spend(c.Value, provider, state, a.clock())
+}
+
+// valueOf is a cookie's value, or "" when the request has none.
+func valueOf(c *http.Cookie, err error) string {
+	if err != nil {
+		return ""
 	}
-	delete(session.credentials, provider)
-	return true
+	return c.Value
 }

@@ -35,6 +35,7 @@ package threads
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -220,6 +221,12 @@ type SessionIdentity struct {
 	// deployment's own) and the repositories it works on.
 	Image string   `json:"image,omitempty"`
 	Repos []string `json:"repos,omitempty"`
+	// Workdir is a local session's directory on the person's machine: an
+	// absolute path on the server's host, with its links resolved, that
+	// the session's runs work in (docs/reference/sessions.md). Only a
+	// local server takes one. Empty is the conversation's own working
+	// directory.
+	Workdir string `json:"workdir,omitempty"`
 	// Side marks a private side thread: one person's conversation with one
 	// agent, opened from a session they read (Parent) and seeded with what
 	// it held then. It is its starter's alone for as long as it exists: it
@@ -250,9 +257,10 @@ func (t Thread) sideHeld() error {
 
 // Bounds on a session's chosen image and repositories.
 const (
-	MaxSessionRepos = 10
-	MaxSessionImage = 64
-	MaxSessionRepo  = 200
+	MaxSessionRepos   = 10
+	MaxSessionImage   = 64
+	MaxSessionRepo    = 200
+	MaxSessionWorkdir = 4096
 )
 
 // IDPrefix starts the id of every thread the store names ("th-" and 16
@@ -278,6 +286,9 @@ func Adopted(t Thread) bool {
 func (s SessionIdentity) Check() error {
 	if len(s.Image) > MaxSessionImage || len(s.Repos) > MaxSessionRepos {
 		return fmt.Errorf("%w: session environment or repos too long", ErrInvalid)
+	}
+	if len(s.Workdir) > MaxSessionWorkdir || s.Workdir != "" && !filepath.IsAbs(s.Workdir) {
+		return fmt.Errorf("%w: a session's workdir is an absolute path of at most %d bytes", ErrInvalid, MaxSessionWorkdir)
 	}
 	for _, r := range s.Repos {
 		if r == "" || len(r) > MaxSessionRepo {
@@ -899,7 +910,7 @@ func (m Message) validate() error {
 // same reports whether two identities are equal.
 func (s *SessionIdentity) same(o SessionIdentity) bool {
 	return s.Agent == o.Agent && s.Parent == o.Parent && s.Label == o.Label && s.SourceAlert == o.SourceAlert &&
-		s.Image == o.Image && slices.Equal(s.Repos, o.Repos) && s.Side == o.Side
+		s.Image == o.Image && slices.Equal(s.Repos, o.Repos) && s.Workdir == o.Workdir && s.Side == o.Side
 }
 
 // Listener is the person an addressed thread listens to, and their mention

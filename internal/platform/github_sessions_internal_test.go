@@ -13,7 +13,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/connector"
 	github "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
-	saigejournal "github.com/urmzd/humagen-sdk/orchestration/journal"
+	sdkjournal "github.com/urmzd/humagen-sdk/orchestration/journal"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	presentation "github.com/urmzd/humagen/internal/presentation/github"
@@ -171,11 +171,11 @@ func TestRepositoryGuidanceStaysWithItsGitHubRun(t *testing.T) {
 		t.Fatalf("a run without guidance returned %+v", got)
 	}
 	guidance := event.ContextLoaded{Repository: "github.com/acme/repo", Ref: strings.Repeat("a", 40)}
-	record, ok, err := saigejournal.Record(guidance)
+	record, ok, err := sdkjournal.Record(guidance)
 	if err != nil || !ok {
 		t.Fatalf("encode guidance record: %v, %v", ok, err)
 	}
-	body, err := saigejournal.EncodeMessage(record, nil)
+	body, err := sdkjournal.EncodeMessage(record, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

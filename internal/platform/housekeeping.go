@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
 	"github.com/urmzd/humagen/internal/wire"
@@ -387,17 +387,17 @@ func (p *Platform) meterHousekeepingRun(run runs.Run) error {
 // and its ancestors, and the agent it was made for, priced on the
 // provider's rate card as a turn prices its calls. A call with no price is
 // counted as unpriced. It answers what the call spent.
-func (p *Platform) meterModelCall(tenant, project, agent, kind string, prov saigetypes.Provider, u saigetypes.UsageDelta) usage.Spend {
+func (p *Platform) meterModelCall(tenant, project, agent, kind string, prov sdktypes.Provider, u sdktypes.UsageDelta) usage.Spend {
 	call := event.UsageCall{
 		PromptTokens: u.PromptTokens, CachedPromptTokens: u.CachedPromptTokens, CacheWriteTokens: u.CacheWriteTokens,
 		CompletionTokens: u.CompletionTokens, ResponseCacheHit: u.CacheHit,
 	}
-	billed := saigetypes.UsageFromDelta(u)
-	caps, _ := saigetypes.ProviderCapabilities(prov)
+	billed := sdktypes.UsageFromDelta(u)
+	caps, _ := sdktypes.ProviderCapabilities(prov)
 	if pr := caps.Pricing; !u.CacheHit && billed.Total() > 0 && !pr.IsZero() && !pr.Unpriced(billed) {
 		currency := pr.Currency
 		if currency == "" {
-			currency = saigetypes.DefaultCurrency
+			currency = sdktypes.DefaultCurrency
 		}
 		call.Cost = &event.Cost{Micros: int64(pr.Cost(billed)), Currency: currency, AsOf: pr.AsOf}
 	}

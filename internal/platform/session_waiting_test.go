@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -36,7 +36,7 @@ func listedAs(t *testing.T, p *platform.Platform, who auth.Principal, id string)
 // the inbox, not from the agent's hint.
 func TestAListingSaysAQuestionWaitsOnWhoMayAnswerItNotOnWhomTheAgentNamed(t *testing.T) {
 	p := stage(t, &cast{continues: true,
-		says: map[string][][]saigetypes.Delta{
+		says: map[string][][]sdktypes.Delta{
 			"picker": {asked(map[string]any{"question": "Which region should I deploy to?", "asked_of": "olu"}), say("Done.")},
 		},
 		tools: map[string][]string{"picker": {"ask_person"}},
@@ -76,10 +76,10 @@ func TestAListingSaysAQuestionWaitsOnWhoMayAnswerItNotOnWhomTheAgentNamed(t *tes
 // called agent's and not the session's own turn. opal is not, though she is
 // listed as an approver: she asked for the work, and answering refuses her.
 func TestACalledAgentsApprovalWaitsOnItsApproverAndNeverOnTheRequester(t *testing.T) {
-	c := entryCast([][]saigetypes.Delta{
+	c := entryCast([][]sdktypes.Delta{
 		agentCall("ask-ops", "ops", "Write the plan", "Write the deploy plan."),
 		say("ops wrote it."),
-	}, map[string][][]saigetypes.Delta{"ops": {writing("plan.md", "ship"), say("Written.")}})
+	}, map[string][][]sdktypes.Delta{"ops": {writing("plan.md", "ship"), say("Written.")}})
 	c.tools = map[string][]string{"ops": {platform.ToolFileWrite}}
 	brief := c.shape["ops"]
 	c.shape["ops"] = func(s *wire.AgentSpec) {

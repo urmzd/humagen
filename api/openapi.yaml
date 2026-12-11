@@ -1707,17 +1707,18 @@ paths:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: At most 32 immutable revisions
+          description: At most 32 immutable revisions, and the skill's uses
           content:
             application/json:
               schema:
                 type: object
-                required: [revisions]
+                required: [revisions, usage]
                 properties:
                   revisions:
                     type: array
                     maxItems: 32
                     items: {$ref: '#/components/schemas/LibrarySkill'}
+                  usage: {$ref: '#/components/schemas/LibrarySkillUses'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -1818,6 +1819,173 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LibrarySkill'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/library/skills/{id}/versions/{version}/propose:
+    post:
+      operationId: proposeLibrarySkill
+      tags: [projects]
+      summary: Propose a published project skill to the workspace
+      description: |
+        An owner of the skill's project offers one published revision to
+        the workspace (RFC 0020). The revision passes a content check: its
+        name, description, argument hint, inputs, outputs, instructions and
+        every text file of its package are read for personal data and
+        secrets, with the detector every memory note passes, and for the
+        words that name its project (its name and title, an account's
+        customer and external id, its channels but `general` and those a
+        project template gives, its members' names and handles, and the
+        repositories its link rules file in it), as exact, case-folded whole
+        words. Personal data or a secret refuses it with 409, saying where.
+        A project term is kept on the proposal: approving it waits until a
+        reviewer allows the word. With `preview` the answer is what would
+        be sent, the evidence and the findings, and nothing is written. A
+        revision of a workspace or personal skill is 400, an unpublished one
+        409, a caller who does not own the project 403. A skill with an open
+        proposal is 409. A project holds at most 3 open proposals and a
+        workspace 50 (429).
+      x-permission: projects:write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                preview: {type: boolean, description: Answer the check and the evidence without proposing.}
+      responses:
+        '200':
+          description: What proposing it would send (preview)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposalCheck'}
+        '201':
+          description: The open proposal
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposal'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooMany'}
+  /api/library/proposals:
+    get:
+      operationId: listSkillProposals
+      tags: [projects]
+      summary: List the skill proposals the caller may read
+      description: A person who may write the workspace library (an owner of the root project) reads every proposal; anyone else their own. The open ones come first, the oldest first, then the decided ones, the newest first. A decided proposal is kept 90 days. At most 50.
+      x-permission: projects:read
+      responses:
+        '200':
+          description: Proposals
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [proposals, may_review]
+                properties:
+                  proposals:
+                    type: array
+                    maxItems: 50
+                    items: {$ref: '#/components/schemas/SkillProposal'}
+                  may_review: {type: boolean, description: Whether the caller may approve and decline proposals.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/library/proposals/{id}:
+    get:
+      operationId: getSkillProposal
+      tags: [projects]
+      summary: Read one skill proposal, with the proposed revision's text
+      x-permission: projects:read
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, maxLength: 64}}
+      responses:
+        '200':
+          description: The proposal, with `skill`
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposal'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/library/proposals/{id}/approve:
+    post:
+      operationId: approveSkillProposal
+      tags: [projects]
+      summary: Approve a skill proposal into a workspace draft
+      description: |
+        A person who may write the workspace library approves an open
+        proposal. The revision is checked again, with its project's terms as
+        they are now: personal data is 409, and so is a project term the
+        body does not `allow`. Each allowed word that was found is audited
+        as `skill.proposal.allow`. Approving writes a workspace draft of the
+        exact revision, its next revision when the workspace has the name,
+        with `from` naming the project revision and the proposal; the run it
+        came from does not cross. It never publishes: test and publish the
+        draft with the skill's own routes. Anyone else who may read it is
+        403; a proposal decided already is 409.
+      x-permission: projects:write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, maxLength: 64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                allow:
+                  description: Project terms the reviewer allows for this proposal, compared case-folded.
+                  type: array
+                  maxItems: 32
+                  items: {type: string, maxLength: 200}
+      responses:
+        '200':
+          description: The approved proposal, with `draft`
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposal'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/library/proposals/{id}/decline:
+    post:
+      operationId: declineSkillProposal
+      tags: [projects]
+      summary: Decline a skill proposal
+      description: A person who may write the workspace library declines an open proposal with a reason of 1 to 300 characters. The proposer gets one inbox message with it. A declined proposal takes no revision of the workspace skill, and is kept 90 days. Anyone else who may read it is 403; a proposal decided already is 409.
+      x-permission: projects:write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, maxLength: 64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 300}
+      responses:
+        '200':
+          description: The declined proposal
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposal'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -1955,6 +2123,7 @@ paths:
           headers:
             Humagen-Server: {description: Always 1. Clients use it to tell a Humagen server from another process on the port., schema: {type: string, enum: ["1"]}}
             Humagen-Storage: {description: Where this server keeps its state. Memory loses it on stop., schema: {type: string, enum: [memory, postgres]}}
+            Humagen-Host-Workdirs: {description: Present with value 1 when host workdirs are enabled and the sandbox can reach them., schema: {type: string, enum: ["1"]}}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Readiness"}
@@ -1963,6 +2132,7 @@ paths:
           headers:
             Humagen-Server: {description: Always 1. Clients use it to tell a Humagen server from another process on the port., schema: {type: string, enum: ["1"]}}
             Humagen-Storage: {description: Where this server keeps its state. Memory loses it on stop., schema: {type: string, enum: [memory, postgres]}}
+            Humagen-Host-Workdirs: {description: Present with value 1 when host workdirs are enabled and the sandbox can reach them., schema: {type: string, enum: ["1"]}}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Readiness"}
@@ -2079,15 +2249,20 @@ paths:
       parameters:
         - name: return_to
           in: query
-          description: A local path to land on after sign-in. Anything else becomes `/`, as does a path with a control character, a backslash, or an encoded slash or backslash that would start it with two.
+          description: A local path to land on after sign-in. Anything else becomes `/`, as does a path longer than 2048 bytes, a path with a control character, a backslash, or an encoded slash or backslash that would start it with two.
           schema: {type: string}
       responses:
         "302":
           description: Redirect to the identity provider.
         "303":
-          description: Under Tailscale or IAP sign-in, a browser the proxy did not vouch for, to `/?signin=tailnet` or `/?signin=iap`.
+          description: Under Tailscale or IAP sign-in, a browser the proxy did not vouch for, to `/?signin=tailnet` or `/?signin=iap`. When the sign-in cannot be recorded, a browser on a server that serves the console, to `/?signin=unavailable`.
         "401":
           description: Under Tailscale or IAP sign-in, a caller the proxy did not vouch for.
+          content:
+            text/plain:
+              schema: {type: string}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
           content:
             text/plain:
               schema: {type: string}
@@ -2099,12 +2274,15 @@ paths:
       description: |
         The identity provider redirects here. On success it sets the
         `humagen_session` cookie (`__Host-humagen_session` over https),
-        HttpOnly, SameSite=Lax, valid for 8 hours, and redirects to the
-        `return_to` path. When the sign-in does not finish, a browser
+        HttpOnly, SameSite=Lax, and redirects to the `return_to` path. The
+        session is kept where every server process reads it. It ends 8
+        hours after its last use and 24 hours after the sign-in, and the
+        cookie lasts 24 hours. When the sign-in does not finish, a browser
         (a GET that accepts text/html) on a server that serves the console
-        goes to `/?signin=` and the reason: `elsewhere`,
-        `expired`, `refused` or `unverified`, which the console shows on its
-        sign-in card. Anything else gets the reason in plain text, not JSON.
+        goes to `/?signin=` and the reason: `elsewhere`, `expired`,
+        `refused`, `unverified` or `unavailable`, which the console shows on
+        its sign-in card. Anything else gets the reason in plain text, not
+        JSON.
       x-permission: public
       security: []
       parameters:
@@ -2126,17 +2304,30 @@ paths:
           content:
             text/plain:
               schema: {type: string}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            text/plain:
+              schema: {type: string}
   /auth/logout:
     post:
       operationId: logout
       tags: [auth]
       summary: End the browser session
-      description: Forgets the session and clears the cookie. Succeeds without a session too.
+      description: |
+        Clears the cookie and forgets the session. Succeeds without a
+        session too. The cookie is cleared even when the session cannot be
+        forgotten; that answer is 503, and the session ends at its time.
       x-permission: public
       security: []
       responses:
         "204":
           description: Signed out.
+        "503":
+          description: This browser is signed out, but the session could not be removed.
+          content:
+            text/plain:
+              schema: {type: string}
 
   /api/me:
     get:
@@ -2955,7 +3146,7 @@ paths:
       summary: Report the native tools of one model behind one provider
       description: |
         A native tool runs inside the provider's own model call. `available`
-        is what saige's model catalog lists for the model where the provider's
+        is what the Humagen SDK's model catalog lists for the model where the provider's
         adapter can send it, and may name tools Humagen does not run yet.
         `allowed` is what the provider allows. `runs` is what a turn on this
         model alone uses for an agent granted the tool of the same name; a
@@ -3115,6 +3306,10 @@ paths:
               properties:
                 spec: {$ref: "#/components/schemas/AgentSpec"}
                 expected_rev: {type: integer}
+                restore_from_rev:
+                  type: integer
+                  minimum: 1
+                  description: When restoring a historical spec, resolve its saved recipient references against this visible revision of the same agent. expected_rev still checks the current revision.
       responses:
         "200":
           description: The new revision.
@@ -9921,7 +10116,7 @@ paths:
                     Replaces the kinds of suggestion kept from the caller's
                     Alerts, at most 16, each a kind the workspace has
                     (`agent.flagged`, `agent.unused`, `agent.no_manager`,
-                    `project.weekly_update`; 400 otherwise). A kind left out
+                    `project.weekly_update`, `skill.proposed`; 400 otherwise). A kind left out
                     is turned on: only dismissals after it count toward muting
                     it again. Absent leaves them as they are.
                   type: array
@@ -14652,6 +14847,20 @@ components:
             their subject when they have none and it holds no address. Empty
             when neither.
           type: string
+        ask_name:
+          description: |
+            The caller is a person with no name of their own, and Set up asks
+            them for one: they signed in under development sign-in, whose name
+            every request shares, or their sign-in gave no name, and they have
+            no display name in their preferences. Absent otherwise, as under a
+            sign-in that gave a name.
+          type: boolean
+        suggested_name:
+          description: |
+            Under development sign-in, while `ask_name`, the name `git config
+            user.name` gives where the server runs, read once at start, for
+            the caller to keep as their display name. Absent otherwise.
+          type: string
         ready: {$ref: "#/components/schemas/AgentReadiness"}
     AgentReadiness:
       description: |
@@ -14976,8 +15185,10 @@ components:
         approvers:
           description: |
             When set, the only people who may answer an approval: principals by
-            subject, or this workspace's roles as `role:<name>`. Empty lets
-            anyone in the workspace approve, except the person who asked.
+            subject or directory `@handle`, or this workspace's roles as `role:<name>`.
+            Reads use handles for directory people. An unavailable private
+            recipient has an opaque reference that an edit can send back to
+            keep the stored recipient. Empty lets anyone in the workspace approve, except the person who asked.
           type: array
           items: {type: string}
         self_approval:
@@ -15183,7 +15394,7 @@ components:
         model: {type: string}
         kind: {type: string}
         available:
-          description: The server tool kinds saige's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet.
+          description: The server tool kinds the Humagen SDK's catalog lists for the model where the adapter can send them. It may name tools Humagen does not run yet.
           type: array
           items: {type: string}
         allowed:
@@ -15298,6 +15509,121 @@ components:
         scope: {$ref: '#/components/schemas/LibraryScope'}
         name: {type: string}
         version: {type: integer, minimum: 1}
+        proposal:
+          description: The approved proposal that brought a project's revision into the workspace, when one did.
+          type: string
+    LibrarySkillUses:
+      description: |
+        A skill's uses in the last 13 weeks, by every revision. A run counts
+        once, when it is admitted with the skill: named with `/name`, an
+        agent's default, or loaded with `use_skill`. Tests, evals, the
+        platform's own runs, runs in a private conversation or a restricted
+        channel, and runs that carry a person's own notes, skills or
+        credential are not counted. Counts hold every project; `named` names
+        only the projects the reader may read.
+      type: object
+      additionalProperties: false
+      required: [runs, people, more_people, projects, more_projects, named]
+      properties:
+        runs: {type: integer, minimum: 0}
+        people: {type: integer, minimum: 0, maximum: 200, description: People the runs acted for. The record keeps 200.}
+        more_people: {type: boolean, description: More people used it than the record keeps.}
+        projects: {type: integer, minimum: 0, maximum: 20}
+        more_projects: {type: boolean, description: More projects used it than the record names.}
+        named:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/SkillProjectUse'}
+        last_used_at: {type: string, format: date-time}
+    SkillProjectUse:
+      type: object
+      additionalProperties: false
+      required: [project, title, runs]
+      properties:
+        project: {type: string, description: "The project's name, `~` for the workspace."}
+        title: {type: string}
+        runs: {type: integer, minimum: 1, description: Its runs since the record first named it.}
+    SkillFinding:
+      description: |
+        One thing the content check found. `personal` is personal data or a
+        secret, labelled as the detector names it (`EMAIL`, `PHONE`,
+        `SECRET`, ...); it never repeats what it found. `term` is a word
+        that names the skill's project, with what it names as `label`
+        (`project`, `customer`, `channel`, `member`, `repository`).
+      type: object
+      additionalProperties: false
+      required: [kind, label, file, line]
+      properties:
+        kind: {type: string, enum: [personal, term]}
+        label: {type: string}
+        word: {type: string, maxLength: 200}
+        file: {type: string, description: "A package path such as `SKILL.md`, or a field: `name`, `description`, `argument_hint`, `inputs`, `outputs`, `instructions`."}
+        line: {type: integer, minimum: 1}
+    SkillSession:
+      type: object
+      additionalProperties: false
+      required: [run]
+      properties:
+        run: {type: string}
+        thread: {type: string}
+    SkillEvidence:
+      description: What a reviewer weighs a proposal by, as it stood when it was proposed. Sessions the reader may not read are counted in `hidden_sessions`.
+      type: object
+      additionalProperties: false
+      required: [tested, uses, up, down, sessions, hidden_sessions]
+      properties:
+        tested: {type: boolean, description: A test of the proposed revision passed.}
+        uses: {$ref: '#/components/schemas/LibrarySkillUses'}
+        up: {type: integer, minimum: 0, description: Ratings up of the last 50 runs that used it.}
+        down: {type: integer, minimum: 0}
+        sessions:
+          description: The run the skill came from, first when it has one, then the last runs that used it.
+          type: array
+          maxItems: 51
+          items: {$ref: '#/components/schemas/SkillSession'}
+        hidden_sessions: {type: integer, minimum: 0}
+    SkillProposalCheck:
+      type: object
+      additionalProperties: false
+      required: [evidence, findings, blocked]
+      properties:
+        evidence: {$ref: '#/components/schemas/SkillEvidence'}
+        findings:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/SkillFinding'}
+        blocked: {type: boolean, description: A finding of personal data or a secret keeps it from being sent.}
+        open: {type: string, description: "The proposal of this skill waiting for review, when there is one."}
+    SkillProposal:
+      type: object
+      additionalProperties: false
+      required: [id, source, source_id, project_title, by, by_name, at, state, allowed, evidence, findings, may_review]
+      properties:
+        id: {type: string}
+        source: {$ref: '#/components/schemas/LibraryProvenance'}
+        source_id: {type: string, description: The id of the project skill proposed.}
+        project_title: {type: string}
+        by: {type: string}
+        by_name: {type: string}
+        at: {type: string, format: date-time}
+        state: {type: string, enum: [open, approved, declined]}
+        reason: {type: string, maxLength: 300, description: Why it was declined.}
+        decided_by: {type: string}
+        decided_at: {type: string, format: date-time}
+        allowed:
+          description: The project terms the reviewer allowed, folded.
+          type: array
+          maxItems: 32
+          items: {type: string}
+        draft: {$ref: '#/components/schemas/AgentSkillRef'}
+        evidence: {$ref: '#/components/schemas/SkillEvidence'}
+        findings:
+          description: The project terms found when it was proposed.
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/SkillFinding'}
+        may_review: {type: boolean, description: The proposal is open and the reader may approve or decline it.}
+        skill: {$ref: '#/components/schemas/LibrarySkillDefinition'}
     LibrarySkill:
       allOf:
         - {$ref: '#/components/schemas/LibrarySkillDefinition'}
@@ -19207,8 +19533,9 @@ components:
       properties:
         subject:
           description: |
-            Who they are to the identity provider, which member entries and
-            grants name. Absent when it holds an email address.
+            Who they are to the identity provider, which member entries,
+            grants and rules name. Absent when it holds an email address.
+            Rules may name a person by @handle when written.
           type: string
         name:
           description: The name they chose for themselves, or signed in with. Absent until one is known.
@@ -19233,7 +19560,8 @@ components:
             Their own projects, in tree order: each project where an entry
             naming their subject, or a role they held when last seen, makes
             them a member or an owner, there or as an owner above. One reached
-            only through everyone is not theirs. Only projects the reader may
+            only through everyone is not theirs, and a personal project is
+            never listed: everyone has one. Only projects the reader may
             see are named, and none without `projects:read`. At most 20;
             absent when there are none.
           type: array
@@ -19386,9 +19714,14 @@ components:
         `project.weekly_update`: a project had 5 sessions from 2 people in
         14 days and has no schedule; for its owners, else `role:admin`. Its
         `action` is `/projects/<name>?sheet=scheduled`, the project's page
-        with its Scheduled sheet open.
+        with its Scheduled sheet open. `skill.proposed`: an owner of a
+        project proposed one of its skills to the workspace; for the owners
+        of the root project who may write the workspace library, else
+        `role:admin`. Its `action` is
+        `/library/skills?scope=workspace&proposal=<id>`, and it is done once
+        the proposal is approved or declined.
       type: string
-      enum: [agent.flagged, agent.unused, agent.no_manager, project.weekly_update]
+      enum: [agent.flagged, agent.unused, agent.no_manager, project.weekly_update, skill.proposed]
     HousekeepingUsage:
       description: |
         What the workspace's housekeeping started and spent: today (UTC)
@@ -19882,8 +20215,8 @@ components:
           items: {type: string}
         approvers:
           description: |
-            Who may approve a held call: subjects, and this workspace's roles
-            as `role:<name>`, at most 32. Empty means `role:manager` and
+            Who may approve a held call: subjects, directory `@handles`, returned
+            private-recipient references, and roles as `role:<name>`, at most 32. Empty means `role:manager` and
             `role:admin`, so a held call is never open to the whole workspace.
           type: array
           maxItems: 32
@@ -19911,6 +20244,7 @@ components:
           type: array
           items: {type: string}
         approvers:
+          description: Roles, directory handles, legacy non-email subjects and opaque references for unavailable private recipients.
           type: array
           items: {type: string}
         self_approval: {type: boolean}
@@ -20645,8 +20979,8 @@ components:
           type: boolean
         notify:
           description: |
-            Who the inbox message about an alert is for: people by subject, as
-            agent approvers are written, and roles as `role:<name>`. A reader
+            Who the inbox message about an alert is for. People follow the same
+            read and write conventions as agent approvers. Roles use `role:<name>`. A reader
             sees the message if their subject is listed or they hold a role
             listed. Empty or absent means everyone who may read alerts. Either
             way only people with `alerts:read` see it, and `GET /api/alerts`
@@ -21711,7 +22045,7 @@ components:
         limit: {type: integer, format: int64}
         projected: {type: integer, format: int64}
         metered:
-          description: True. The runtime prices model calls from saige's catalog.
+          description: True. The runtime prices model calls from the Humagen SDK's catalog.
           type: boolean
         unpriced_calls:
           description: Calls in the period with no price. Their spend is unknown, not zero.
@@ -22079,6 +22413,10 @@ components:
         fix_pull_requests:
           type: boolean
           default: false
+        push_pull_requests:
+          description: Lets a pull request's session push a tested fix to that pull request's own branch, for the person whose comment started the turn when they can write to the repository. The `github_push_pr_branch` action must be allowed too. Off by default.
+          type: boolean
+          default: false
     ClientInput:
       description: A client as a caller writes it. The tenant, who manages it and its version are the server's to say.
       type: object
@@ -22403,7 +22741,7 @@ components:
       properties:
         attempt: {type: integer}
     RunMessagePayload:
-      description: One conversation message or internal run record in Saige's message format.
+      description: One conversation message or internal run record in the Humagen SDK's message format.
       type: object
       required: [role, parts]
       properties:
@@ -22421,7 +22759,7 @@ components:
           type: array
           items: {type: string}
     RunMessageDeltaPayload:
-      description: One fragment of a streamed run message in Saige's delta format.
+      description: One fragment of a streamed run message in the Humagen SDK's delta format.
       type: object
       required: [v, kind]
       properties:
@@ -22613,7 +22951,7 @@ components:
     Cost:
       description: |
         An amount of money in integer millionths of a currency. One US dollar
-        is 1,000,000 with currency `USD`. Prices come from saige's catalog
+        is 1,000,000 with currency `USD`. Prices come from the Humagen SDK's catalog
         only, and are never converted between currencies.
       type: object
       required: [micros, currency]
@@ -22634,7 +22972,7 @@ components:
       properties:
         model_calls: {type: integer}
         requests:
-          description: Billable provider requests. A call answered from saige's response cache made none.
+          description: Billable provider requests. A call answered from the Humagen SDK's response cache made none.
           type: integer
         prompt_tokens:
           description: All input, cached and written to cache included.
@@ -22659,7 +22997,7 @@ components:
       properties:
         model: {type: string}
         window:
-          description: The model's input token limit from saige's catalog. Absent when the catalog declares none.
+          description: The model's input token limit from the Humagen SDK's catalog. Absent when the catalog declares none.
           type: integer
         tokens:
           description: The prompt that call sent, in tokens.
@@ -23581,6 +23919,10 @@ components:
           maxItems: 10
           items: {type: string, maxLength: 200}
           description: Repositories ("owner/name") the session works on.
+        workdir:
+          type: string
+          maxLength: 4096
+          description: A local session's directory on the server's host, as an absolute path with its links resolved, that its runs work in (docs/reference/sessions.md).
         side:
           type: boolean
           description: "A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from."
@@ -23986,6 +24328,10 @@ components:
         source_alert:
           type: string
           description: The readable session alert that anchors this fix conversation.
+        workdir:
+          type: string
+          maxLength: 4096
+          description: "A directory on the server's host for the session's agents to work in, as an absolute path: the file tools read and write it and the shell starts in it. Only a local server takes one: it listens on a loopback address and server.host_workdirs allows it, with a sandbox that runs tools on its host. Refused (400) on any other server, and for a relative path, one that is not a directory, the root directory and the home directory itself. Kept with links resolved; a child session left without one works in its parent's."
         surface:
           $ref: "#/components/schemas/SurfaceRef"
           description: "A chat surface's thread. Only that client's machine sends it, with act_as; the thread's root session (keyed by slack://<team>/<channel>/<ts>, owned by the entry agent) is found or started, filed where the Slack channel is bound. project, parent, agent, label, fresh and source_alert are refused with it."
@@ -24271,6 +24617,9 @@ components:
         updated_at:
           type: "string"
           format: "date-time"
+        workdir:
+          type: "string"
+          description: The directory on the server's host the session's agents work in, when it was started with one.
     SessionAuthor:
       type: "object"
       additionalProperties: false
@@ -24405,6 +24754,9 @@ components:
         voice: {$ref: "#/components/schemas/VoiceUsage"}
         conversation: {$ref: "#/components/schemas/ThreadSummary"}
         thread: {$ref: "#/components/schemas/Thread"}
+        workdir:
+          type: "string"
+          description: The directory on the server's host the session's agents work in, when it was started with one (docs/reference/sessions.md).
         id:
           type: "string"
         agent:

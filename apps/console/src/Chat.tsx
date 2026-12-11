@@ -1039,13 +1039,6 @@ export function Chat({
                               },
                             ]
                           : []),
-                        {
-                          pane: "skills",
-                          label: defaultCopy.chat.picker.skills,
-                          value: defaultCopy.chat.picker.skills,
-                          icon: <kbd className="font-mono">/</kbd>,
-                          desktopOnly: true,
-                        },
                       ]
                     : undefined,
                 menu: (close, attach, leave, text, pane, attachSaved) => (

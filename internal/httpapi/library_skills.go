@@ -126,7 +126,13 @@ func (s *Server) getLibrarySkill(w http.ResponseWriter, r *http.Request, who aut
 			return
 		}
 	}
-	ok(w, 200, map[string]any{"revisions": views})
+	// Its uses in 13 weeks, by every revision (RFC 0020).
+	usage, err := s.P.SkillUsage(who, row.ID)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, 200, map[string]any{"revisions": views, "usage": usage})
 }
 func (s *Server) skillRevision(w http.ResponseWriter, r *http.Request, who auth.Principal) (library.Revision, bool) {
 	latest, err := s.P.LibrarySkill(who, r.PathValue("id"))
@@ -214,4 +220,86 @@ func (s *Server) promoteLibrarySkill(w http.ResponseWriter, r *http.Request, who
 		return
 	}
 	ok(w, 201, s.skillView(who, saved))
+}
+
+// proposeLibrarySkill offers a published project revision to the workspace,
+// as an owner of its project (RFC 0020). With preview it answers what would
+// be sent, the evidence and the content check's findings, and writes
+// nothing.
+func (s *Server) proposeLibrarySkill(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	row, found := s.skillRevision(w, r, who)
+	if !found {
+		return
+	}
+	var body struct {
+		Preview bool `json:"preview"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if body.Preview {
+		check, err := s.P.CheckProposal(r.Context(), who, row.ID, row.Version)
+		if err != nil {
+			s.problem(w, err)
+			return
+		}
+		ok(w, 200, check)
+		return
+	}
+	proposal, err := s.P.ProposeSkill(r.Context(), who, row.ID, row.Version)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, 201, proposal)
+}
+
+// listSkillProposals lists the proposals the caller may read: every one for
+// a person who may write the workspace library, their own for anyone else.
+func (s *Server) listSkillProposals(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	list, mayReview, err := s.P.SkillProposals(who)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, 200, map[string]any{"proposals": list, "may_review": mayReview})
+}
+
+func (s *Server) getSkillProposal(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	proposal, err := s.P.SkillProposal(who, r.PathValue("id"))
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, 200, proposal)
+}
+
+func (s *Server) approveSkillProposal(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var body struct {
+		Allow []string `json:"allow"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	proposal, err := s.P.ApproveProposal(r.Context(), who, r.PathValue("id"), body.Allow)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, 200, proposal)
+}
+
+func (s *Server) declineSkillProposal(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	proposal, err := s.P.DeclineProposal(who, r.PathValue("id"), body.Reason)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, 200, proposal)
 }
