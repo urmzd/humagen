@@ -15472,7 +15472,7 @@ components:
           maxItems: 50
           items: {$ref: '#/components/schemas/SkillFinding'}
         blocked: {type: boolean, description: A finding of personal data or a secret keeps it from being sent.}
-        open: {type: string, description: The proposal of this skill waiting for review, when there is one.}
+        open: {type: string, description: "The proposal of this skill waiting for review, when there is one."}
     SkillProposal:
       type: object
       additionalProperties: false

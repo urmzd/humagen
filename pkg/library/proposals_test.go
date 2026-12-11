@@ -136,14 +136,15 @@ func TestPrivateRunsAreNotCounted(t *testing.T) {
 func published(t *testing.T, s *Store, tenant string, scope Scope, name string) Revision {
 	t.Helper()
 	d := Definition{Skill: projects.Skill{Name: name, Description: "Plan a launch", Instructions: "List the steps"}, Tools: []string{}}
-	r, err := s.Draft(tenant, "ada", scope, d, 0, nil, useAt)
+	_, err := s.Draft(tenant, "ada", scope, d, 0, nil, useAt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Tested(tenant, scope, name, 1, "test-"+name); err != nil {
 		t.Fatal(err)
 	}
-	if r, err = s.Publish(tenant, "ada", scope, name, 1, useAt); err != nil {
+	r, err := s.Publish(tenant, "ada", scope, name, 1, useAt)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return r
