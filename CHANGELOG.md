@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.279.1 -->
+## 0.279.1 (2026-12-11)
+
+### Bug Fixes
+
+- **guard**: run one detector thread per CPU of the guard's limit (#834) ([b5a445e](https://github.com/urmzd/humagen/commit/b5a445ea79c82b32f8500d04bb7b3e9bde88d7b1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.279.0...v0.279.1)
+
+
 <!-- sr:release 0.279.0 -->
 ## 0.279.0 (2026-12-11)
 
