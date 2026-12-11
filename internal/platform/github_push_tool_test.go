@@ -1,7 +1,6 @@
 package platform_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -75,10 +74,18 @@ func stagePush(t *testing.T, mutate func(*clients.Client)) *pushStage {
 	host := newCodeHost(t)
 	host.add("acme/site", "fix-ci", pullHeadSHA, map[string]string{"ci/check.sh": failingScript, "README.md": "# site\n"})
 	app := &pushingApp{appInstallation: &appInstallation{installation: &installation{Fake: f.githubFor("token-gh"), repos: []string{"acme/site"}}, host: host, app: true}}
+	// A comment on a pull request is pinned to its head when it arrives.
+	pr := github.Context{}
+	pr.Subject.Number, pr.Subject.Title, pr.Subject.State = 7, "Fix CI", "open"
+	pr.Subject.Head.SHA, pr.Subject.Head.Ref = pullHeadSHA, "fix-ci"
+	pr.Subject.User.Login, pr.Subject.User.ID = "ana", 583231
+	if err := f.githubFor("token-gh").SeedContext(github.Ref{Owner: "acme", Repo: "site", Number: 7}, pr); err != nil {
+		t.Fatal(err)
+	}
 	cfg := f.config()
 	cfg.GitHubAPI = func(string) github.API { return app }
 	cfg.Sandbox = isolation.Sandbox{Leaser: &isolationtest.Leaser{Dir: t.TempDir()}, Name: "test"}
-	cfg.Log = slog.New(slog.NewTextHandler(&lockedWriter{w: &bytes.Buffer{}}, nil))
+	cfg.Log = slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
 	p := stage(t, &cast{says: map[string][][]saigetypes.Delta{"lead": {say("Done.")}}}, cfg)
 	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "ada"}, platform.ProjectInput{Name: "site"}); err != nil {
 		t.Fatal(err)
@@ -124,8 +131,11 @@ func (s *pushStage) fix(t *testing.T, req runtime.Request) (string, error) {
 	if !strings.Contains(out, "exit 1") || !strings.Contains(out, `"ref": "pull/7"`) || !strings.Contains(out, pullHeadSHA) {
 		t.Fatalf("the pull request's head is not checked out: %q", out)
 	}
-	if _, err := useIn(t, ctx, s.p, req, platform.ToolFileWrite, map[string]any{"path": "pr/ci/check.sh", "content": passingScript}); err != nil {
-		t.Fatal(err)
+	// The script is fixed; the README is copied unchanged.
+	for name, content := range map[string]string{"pr/ci/check.sh": passingScript, "pr/README.md": "# site\n"} {
+		if _, err := useIn(t, ctx, s.p, req, platform.ToolFileWrite, map[string]any{"path": name, "content": content}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return useIn(t, ctx, s.p, req, platform.ToolGitHubPushPR, map[string]any{"message": "fix: make the check pass", "dir": "pr", "paths": []any{"ci/check.sh", "README.md"}})
 }
@@ -139,6 +149,18 @@ func TestAWritersTestedFixIsPushedToThePullRequestsBranch(t *testing.T) {
 	run, req := s.asked(t, "push-1", "ana")
 	if run.Project != "site" {
 		t.Fatalf("the run is filed in %q", run.Project)
+	}
+	// The connection's actions list the push, so an admin can turn it off.
+	inventory, err := s.p.ClientCapabilities(tenant, "gh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := false
+	for _, a := range inventory.Actions {
+		listed = listed || a.ID == platform.ToolGitHubPushPR && a.Enabled
+	}
+	if !listed {
+		t.Fatalf("the connection's actions do not list the push: %+v", inventory.Actions)
 	}
 	before := time.Now().Add(-time.Minute)
 	out, err := s.fix(t, req)
