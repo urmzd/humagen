@@ -3851,8 +3851,6 @@ export const defaultCopy = {
      */
     soon: "You’re signed in. A workspace admin needs to grant you access.",
     signOut: "Sign Out",
-    /** The line under the name when there is no session, with Sign In at the foot. */
-    signedOut: "You’re not signed in.",
     signIn: "Sign In",
     /** In place of the console when the server cannot be reached, with a way to try again. */
     unreachable: "The platform is not reachable. Check your connection, then try again.",

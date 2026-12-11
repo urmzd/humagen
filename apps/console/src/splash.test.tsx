@@ -85,10 +85,15 @@ test("a person with no role or signed out meets the friendly intro; the unreacha
   );
 });
 
-test("the way out or in is at the foot from the first frame, not after the act", () => {
+test("the way out or in is under the line from the first frame, outside what the act moves", () => {
   for (const html of [splash(), signedOut()]) {
-    assert.doesNotMatch(styles(html).join("\n"), /splash-foot/);
-    assert.doesNotMatch(classesOf(html, "bottom-8"), /splash-foot/);
+    // Not inside the card the intro settles, and given no animation of its own.
+    const card = html.slice(html.indexOf('class="splash-card'), html.indexOf("splash-way"));
+    assert.doesNotMatch(card, /<a |<button /, "what to do moves with the act");
+    assert.doesNotMatch(styles(html).join("\n"), /splash-way/);
+    assert.doesNotMatch(classesOf(html, "splash-way"), /absolute|bottom-/);
+    // Above the moving card, whose unseen name and line pass over it during the act.
+    assert.match(classesOf(html, "splash-way"), /\brelative\b.*\bz-10\b/);
   }
   assert.match(text(signedOut()), /Sign In/);
 });
@@ -213,11 +218,13 @@ test("a logo that cannot be drawn leaves its place empty, never Humagen's mark",
   }
 });
 
-test("signed out, the card says so and the way back in is there from the start", () => {
+test("signed out, the card is the name and the way back in, with no line to read", () => {
   const html = signedOut({ signIn: "/auth/login?return_to=%2F" });
   assert.match(html, /<h1[^>]*>Humagen<\/h1>/);
-  assert.ok(text(html).includes(defaultCopy.splash.signedOut));
+  assert.doesNotMatch(html, /<p /, "the card says what Sign In already says");
   assert.match(html, /<a [^>]*href="\/auth\/login\?return_to=%2F"[^>]*>Sign In<\/a>/);
+  // The line's room is kept under Sign In, so the mark stands where it does on every card.
+  assert.match(html, /<div aria-hidden="true" class="h-16 shrink-0"><\/div><\/main>/);
 });
 
 test("a sign-in that did not finish says why on the same card", () => {
@@ -227,7 +234,7 @@ test("a sign-in that did not finish says why on the same card", () => {
   assert.equal(signInProblemLine("toString"), defaultCopy.splash.problems.unknown);
   const html = signedOut({ line });
   assert.ok(text(html).includes(line));
-  assert.ok(!text(html).includes(defaultCopy.splash.signedOut));
+  assert.doesNotMatch(html, /class="h-16 shrink-0"/, "a card with a line keeps its room twice");
 });
 
 test("every title card stands on one centre line, at one size and one spacing", () => {
@@ -241,14 +248,12 @@ test("every title card stands on one centre line, at one size and one spacing", 
       .match(/<p class="([^"]*)"/)?.[1]
       ?.replace(/\bsplash-soon\b/, "")
       .trim(),
-    foot: classesOf(html, "bottom-8")
-      .replace(/\bsplash-foot\b/, "")
-      .trim(),
+    way: classesOf(html, "splash-way").trim(),
   });
   const want = shape(splash());
-  assert.ok(want.page && want.mark && want.name && want.line && want.foot, JSON.stringify(want));
+  assert.ok(want.page && want.mark && want.name && want.line && want.way, JSON.stringify(want));
   for (const [name, html] of Object.entries({
-    signedOut: signedOut(),
+    signedOut: signedOut({ line: signInProblemLine("expired") }),
     unreachable: unreachable(),
   })) {
     assert.deepEqual(shape(html), want, `${name} is laid out unlike the splash`);

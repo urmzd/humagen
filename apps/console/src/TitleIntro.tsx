@@ -49,7 +49,7 @@ export function IntroCard({
   children,
 }: {
   branding: Branding;
-  line: string;
+  line?: string;
   children: ReactNode;
 }) {
   return (
