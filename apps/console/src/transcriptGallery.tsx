@@ -4,6 +4,8 @@ import { WebSurface } from "@humagen/renderweb";
 import { AgentMessage, CallThreadContext, RetryCallContext, UserMessage } from "@humagen/web";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { AgentsTrial } from "./AgentsTrial.tsx";
+import events from "./agentsTrial.jsonl?raw";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { setEntryAgent } from "./branding.ts";
@@ -20,7 +22,16 @@ import { AgentTint, setAgentHues } from "./ui.tsx";
  * platform and is not part of the built console; the screen captures of
  * this change are taken from it.
  */
-setAgentHues({ humagen: 12, "github-reviewer": 48 });
+setAgentHues({
+  humagen: 12,
+  "github-reviewer": 48,
+  scout: 32,
+  forge: 290,
+  scribe: 180,
+  pulse: 345,
+  quill: 85,
+  atlas: 235,
+});
 // The default agent, as the workspace's branding names it.
 setEntryAgent("humagen", "Humagen");
 
@@ -65,7 +76,11 @@ function turnOf(state: ResponseState, base: Turn): Turn {
         title: b.agent ?? b.name,
         tool: "call_agent",
         status,
-        input: JSON.stringify({ agent: b.agent, title: b.title }),
+        input: JSON.stringify({
+          agent: b.agent,
+          title: b.title,
+          brief: sceneName === "agents" ? b.title : undefined,
+        }),
         output: b.result?.text,
         durationMs: b.elapsedMs,
         startedAt: new Date(started + wave * 600_000).toISOString(),
@@ -99,6 +114,13 @@ function turnOf(state: ResponseState, base: Turn): Turn {
 }
 
 const recorded = {
+  agents: {
+    ask: "Review the remaining pull requests and fix the conflicts before merging.",
+    events: events
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+  },
   parallel: {
     ask: "Plan the launch: research why teams self-host, and draft the note.",
     events: responseStreams.parallelAgents,
@@ -142,6 +164,12 @@ const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <StrictMode>
-      <Transcript />
+      {sceneName === "agents" && recordedState && params.get("panel") !== "before" ? (
+        <AgentsTrial state={recordedState}>
+          <Transcript />
+        </AgentsTrial>
+      ) : (
+        <Transcript />
+      )}
     </StrictMode>,
   );

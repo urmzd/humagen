@@ -1,0 +1,33 @@
+{"type": "message_start", "t_ms": 0, "message": {"id": "msg_parallel", "role": "assistant", "content": [], "humagen": {"request_id": "m_2", "root_run": "r_entry", "agent": "humagen", "ref": "github://urmzd/humagen/pull/243", "trace_url": "/messages/msg_parallel"}}}
+{"type": "content_block_start", "t_ms": 1, "index": 0, "content_block": {"type": "text", "text": "I split the review across six agents. The conflicts are resolved. Three checks are still running."}}
+{"type": "content_block_stop", "index": 0}
+{"type": "content_block_start", "t_ms": 100, "index": 1, "content_block": {"type": "server_tool_use", "id": "call_scout", "name": "agent", "kind": "agent", "title": "Check the dependency order", "input": {"agent": "scout", "title": "Check the dependency order", "brief": "Check the dependency order"}}}
+{"type": "content_block_stop", "index": 1}
+{"type": "humagen.tool_status", "t_ms": 101, "tool_use_id": "call_scout", "path": ["call_scout"], "status": "running", "elapsed_ms": 39000}
+{"type": "humagen.nested", "t_ms": 102, "parent_tool_use_id": "call_scout", "agent_run_id": "scout", "depth": 1, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": "Merge the SDK changes first. The console and server both depend on them."}}}
+{"type": "content_block_start", "t_ms": 103, "index": 2, "content_block": {"type": "server_tool_result", "tool_use_id": "call_scout", "is_error": false, "content": [{"type": "text", "text": "Merge the SDK changes first. The console and server both depend on them."}]}}
+{"type": "humagen.tool_status", "t_ms": 104, "tool_use_id": "call_scout", "path": ["call_scout"], "status": "done", "elapsed_ms": 39000}
+{"type": "content_block_start", "t_ms": 200, "index": 3, "content_block": {"type": "server_tool_use", "id": "call_forge", "name": "agent", "kind": "agent", "title": "Resolve server conflicts", "input": {"agent": "forge", "title": "Resolve server conflicts", "brief": "Resolve server conflicts"}}}
+{"type": "content_block_stop", "index": 3}
+{"type": "humagen.tool_status", "t_ms": 201, "tool_use_id": "call_forge", "path": ["call_forge"], "status": "running", "elapsed_ms": 78000}
+{"type": "humagen.nested", "t_ms": 202, "parent_tool_use_id": "call_forge", "agent_run_id": "forge", "depth": 1, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": "Resolved the import conflict. The focused race test passed."}}}
+{"type": "content_block_start", "t_ms": 203, "index": 4, "content_block": {"type": "server_tool_result", "tool_use_id": "call_forge", "is_error": false, "content": [{"type": "text", "text": "Resolved the import conflict. The focused race test passed."}]}}
+{"type": "humagen.tool_status", "t_ms": 204, "tool_use_id": "call_forge", "path": ["call_forge"], "status": "done", "elapsed_ms": 78000}
+{"type": "content_block_start", "t_ms": 300, "index": 5, "content_block": {"type": "server_tool_use", "id": "call_scribe", "name": "agent", "kind": "agent", "title": "Compare the two proposals", "input": {"agent": "scribe", "title": "Compare the two proposals", "brief": "Compare the two proposals"}}}
+{"type": "content_block_stop", "index": 5}
+{"type": "humagen.tool_status", "t_ms": 301, "tool_use_id": "call_scribe", "path": ["call_scribe"], "status": "running", "elapsed_ms": 52000}
+{"type": "humagen.nested", "t_ms": 302, "parent_tool_use_id": "call_scribe", "agent_run_id": "scribe", "depth": 1, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": "The newer proposal includes the original RFC and the implementation notes."}}}
+{"type": "content_block_start", "t_ms": 303, "index": 6, "content_block": {"type": "server_tool_result", "tool_use_id": "call_scribe", "is_error": false, "content": [{"type": "text", "text": "The newer proposal includes the original RFC and the implementation notes."}]}}
+{"type": "humagen.tool_status", "t_ms": 304, "tool_use_id": "call_scribe", "path": ["call_scribe"], "status": "done", "elapsed_ms": 52000}
+{"type": "content_block_start", "t_ms": 400, "index": 7, "content_block": {"type": "server_tool_use", "id": "call_pulse", "name": "agent", "kind": "agent", "title": "Run the SDK tests", "input": {"agent": "pulse", "title": "Run the SDK tests", "brief": "Run the SDK tests"}}}
+{"type": "content_block_stop", "index": 7}
+{"type": "humagen.tool_status", "t_ms": 401, "tool_use_id": "call_pulse", "path": ["call_pulse"], "status": "running", "elapsed_ms": 135000}
+{"type": "humagen.nested", "t_ms": 402, "parent_tool_use_id": "call_pulse", "agent_run_id": "pulse", "depth": 1, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": "The unit tests passed. I\u2019m running the race detector across the remaining packages."}}}
+{"type": "content_block_start", "t_ms": 500, "index": 8, "content_block": {"type": "server_tool_use", "id": "call_quill", "name": "agent", "kind": "agent", "title": "Review console changes", "input": {"agent": "quill", "title": "Review console changes", "brief": "Review console changes"}}}
+{"type": "content_block_stop", "index": 8}
+{"type": "humagen.tool_status", "t_ms": 501, "tool_use_id": "call_quill", "path": ["call_quill"], "status": "running", "elapsed_ms": 76000}
+{"type": "humagen.nested", "t_ms": 502, "parent_tool_use_id": "call_quill", "agent_run_id": "quill", "depth": 1, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": "I\u2019m checking how the session list handles a stopped run."}}}
+{"type": "content_block_start", "t_ms": 600, "index": 9, "content_block": {"type": "server_tool_use", "id": "call_atlas", "name": "agent", "kind": "agent", "title": "Verify the platform build", "input": {"agent": "atlas", "title": "Verify the platform build", "brief": "Verify the platform build"}}}
+{"type": "content_block_stop", "index": 9}
+{"type": "humagen.tool_status", "t_ms": 601, "tool_use_id": "call_atlas", "path": ["call_atlas"], "status": "running", "elapsed_ms": 63000}
+{"type": "humagen.nested", "t_ms": 602, "parent_tool_use_id": "call_atlas", "agent_run_id": "atlas", "depth": 1, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": "I\u2019m building the server against both SDK changes."}}}
