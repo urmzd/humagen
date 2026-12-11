@@ -611,6 +611,39 @@ button.humagen-tick:focus-visible {
 }
 
 /*
+ * A row of a list that leaves: it fades while its height closes, so the rows
+ * under it move up rather than jump. Set data-leaving="true" for as long as
+ * the change takes; the row is gone when the list is read again. A row that
+ * arrives takes humagen-enter. Memory's notes and proposals use it.
+ */
+.humagen-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--humagen-dur) var(--humagen-ease-in),
+    opacity var(--humagen-dur-fast) var(--humagen-ease-in);
+}
+.humagen-row > * {
+  min-height: 0;
+}
+.humagen-row[data-leaving="true"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.humagen-row[data-leaving="true"] > * {
+  overflow: hidden;
+}
+
+/*
+ * A disclosure's body, as it opens: it rises in, as anything that arrives
+ * does. Closing is at once: what a person put away is out of the way.
+ */
+details[open] > :not(summary) {
+  animation: humagen-enter var(--humagen-dur) var(--humagen-ease-out) backwards;
+}
+
+/*
  * The sidebar. Its width eases open, and what only an open sidebar shows
  * fades in a beat behind it, so labels are not seen squeezed into a narrow
  * rail. On a phone it is a drawer from the left over a fading backdrop.
@@ -660,8 +693,12 @@ button.humagen-tick:focus-visible {
   .humagen-enter,
   .humagen-pop,
   .humagen-drawer,
-  .humagen-note {
+  .humagen-note,
+  details[open] > :not(summary) {
     animation: humagen-fade var(--humagen-dur-fast) linear backwards;
+  }
+  .humagen-row {
+    transition: opacity var(--humagen-dur-fast) linear;
   }
   .humagen-pop[data-leaving="true"],
   .humagen-drawer[data-leaving="true"],

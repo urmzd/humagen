@@ -89,7 +89,8 @@ func (s *Store) Propose(tenant, owner string, changes []Change, by string, at ti
 			if !c.ok {
 				continue
 			}
-			note := Note{ID: "m_" + rand.Text(), Source: Consolidated, Status: Pending, By: by, At: at, seq: next}
+			// The person asked for it: it is theirs, worded for them.
+			note := Note{ID: "m_" + rand.Text(), Source: Person, Status: Pending, By: by, At: at, seq: next}
 			switch c.Op {
 			case OpAdd:
 				if held(c.Text) {

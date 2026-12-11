@@ -100,11 +100,13 @@ export type SettingsSection =
   | "limits"
   | "voice"
   | "connections"
-  | "deletions";
+  | "deletions"
+  | "memory";
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   "notifications",
   "profile",
   "appearance",
+  "memory",
   "setup",
   "workspace",
   "providers",
@@ -529,6 +531,7 @@ export function settingsSectionTitle(section: SettingsSection): string {
     case "notifications":
     case "appearance":
     case "limits":
+    case "memory":
       return nav[section];
     // The workspace's own section, under the Workspace group, keeps its first address.
     case "workspace":

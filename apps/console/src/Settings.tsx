@@ -16,6 +16,7 @@ import { BillingSettings } from "./Billing.tsx";
 import { ClientSettings } from "./Clients.tsx";
 import { DeletionQueue } from "./DeletionQueue.tsx";
 import { ImageSettings } from "./ImageSettings.tsx";
+import { PersonalMemorySettings } from "./MemorySettings.tsx";
 import { ModelProviderSettings } from "./ModelProviders.tsx";
 import { settingsGroups } from "./navigationLists.ts";
 import { PersonalPreferences } from "./PersonalPreferences.tsx";
@@ -339,6 +340,15 @@ export function Settings({
                 )}
               </section>
             </>
+          )}
+
+          {section === "memory" && (
+            <PersonalMemorySettings
+              prefs={prefs}
+              read={read}
+              memoryAgent={workspace?.memory_agent ?? ""}
+              onPrefs={onPrefs}
+            />
           )}
 
           {section === "appearance" && (

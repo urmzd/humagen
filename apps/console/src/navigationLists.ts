@@ -74,6 +74,7 @@ export function settingsGroups(
     section("profile"),
     section("notifications"),
     section("appearance"),
+    section("memory"),
     { id: "plugins", label: nav.plugins, route: { page: "connections" } },
   ];
   const admin = roles.includes("admin") || can("agents:write") || can("projects:govern");
