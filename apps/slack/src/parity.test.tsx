@@ -165,7 +165,9 @@ function turnContent(turn: Turn): string[] {
     ...turn.citations.map((c) => c.title),
     ...(turn.attachments ?? []).map((a) => ("title" in a ? (a.title ?? "") : "")),
     ...turn.notices.flatMap((n) => [n.title ?? "", n.body]),
-    turn.failure?.message ?? "",
+    turn.failure?.cause
+      ? defaultCopy.runFailure.because[turn.failure.cause]
+      : (turn.failure?.message ?? ""),
     turn.status === "stopped" ? defaultCopy.stopped : "",
     turn.stop ? defaultCopy.stopPhase[turn.stop] : "",
     defaultCopy.disclaimer(turn.agent.name),
