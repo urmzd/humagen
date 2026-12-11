@@ -28,11 +28,12 @@ function Elapsed({ ms, live }: { ms: number; live: boolean }) {
 }
 
 // The gallery uses one recorded response. No session data leaves the browser.
-export function AgentsTrial({ row }: { row: ResponseTool }) {
+export function AgentsTrial({ row, cost }: { row: ResponseTool; cost?: string }) {
   const [open, setOpen] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   const id = useId();
   const name = row.agent ?? "";
+  const failed = row.status === "error";
   const live = row.status === "running";
   function close() {
     drawer.current?.close();
@@ -51,9 +52,10 @@ export function AgentsTrial({ row }: { row: ResponseTool }) {
           }}
           className="-ml-2 flex max-w-full min-h-9 items-center whitespace-nowrap gap-2 rounded-lg px-2 text-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg pointer-coarse:min-h-11"
         >
-          <AgentMark name={name} size={22} state={live ? "calling" : "done"} />
+          <AgentMark name={name} size={22} state={failed ? "error" : live ? "calling" : "done"} />
           <span className="ml-2 font-medium text-aui-fg">{agentShown(name)}</span>
           <span className="min-w-0 truncate">{row.title}</span>
+          {failed && <span>Failed</span>}
           {live ? <span className="text-aui-xs">Working</span> : null}
           <Elapsed ms={row.elapsedMs ?? 0} live={live} />
           <span aria-hidden="true">›</span>
@@ -91,13 +93,22 @@ export function AgentsTrial({ row }: { row: ResponseTool }) {
           </button>
         </header>
         <div className="flex w-full items-start gap-4 px-5 py-5 text-left">
-          <AgentMark name={name} size={30} state={live ? "calling" : "done"} />
+          <AgentMark name={name} size={30} state={failed ? "error" : live ? "calling" : "done"} />
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline justify-between gap-2 text-sm font-medium">
               {agentShown(name)}
               <Elapsed ms={row.elapsedMs ?? 0} live={live} />
             </span>
             <span className="mt-0.5 block text-[13px] text-aui-muted">{row.title}</span>
+            <span className="block mt-4 text-sm text-aui-muted">
+              Cost · {cost ?? "Unavailable"}
+            </span>
+            {typeof row.input.brief === "string" && row.input.brief !== row.title && (
+              <span className="block mt-4 text-sm">
+                <strong className="block font-medium">Input</strong>
+                {row.input.brief}
+              </span>
+            )}
             {row.content.map((step) =>
               step.type === "tool" && !step.hidden && step.kind !== "agent" ? (
                 <span
@@ -121,8 +132,12 @@ export function AgentsTrial({ row }: { row: ResponseTool }) {
               ) : null,
             )}
             <span className="mt-1 block text-sm leading-5">
+              <strong className="block mt-4 font-medium">
+                {failed ? "Failure" : live ? "Progress" : "Output"}
+              </strong>
               {row.content.map((part) => (part.type === "text" ? part.text : "")).join("") ||
-                row.result?.text}
+                row.result?.text ||
+                "No output yet"}
             </span>
           </span>
         </div>

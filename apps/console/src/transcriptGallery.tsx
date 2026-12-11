@@ -8,6 +8,7 @@ import { AgentsTrial } from "./AgentsTrial.tsx";
 import events from "./agentsTrial.jsonl?raw";
 import deploy from "./deployTrace.json?raw";
 import { traceEvents } from "./responseSource.ts";
+import { WorkspaceTrial } from "./WorkspaceTrial.tsx";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { setEntryAgent } from "./branding.ts";
@@ -41,7 +42,8 @@ setEntryAgent("humagen", "Humagen");
 const params = new URLSearchParams(window.location.search);
 const theme = params.get("theme") === "light" ? "light" : "dark";
 document.documentElement.dataset.theme = theme;
-const sceneName = params.get("scene") ?? "failed";
+const workspace = params.get("scene") === "workspace";
+const sceneName = workspace ? "agents" : (params.get("scene") ?? "failed");
 const scene = sceneName as TranscriptScene;
 
 /**
@@ -187,6 +189,12 @@ const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <StrictMode>
-      <Transcript />
+      {workspace ? (
+        <WorkspaceTrial>
+          <Transcript />
+        </WorkspaceTrial>
+      ) : (
+        <Transcript />
+      )}
     </StrictMode>,
   );
