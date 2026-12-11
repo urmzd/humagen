@@ -2675,6 +2675,9 @@ export const defaultCopy = {
     },
     /** Who answers a message that names no agent, and how it is picked: on Profile. */
     picked: "How it is picked",
+    /** Profile's sections: its name, how it is picked, and whether it answers. */
+    nameSection: "Name",
+    status: "Status",
     home: "Home",
     settings: "Settings",
     rename: "Rename",

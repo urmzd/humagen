@@ -7,7 +7,17 @@ import { agentLook, setAgentLooks, subscribeHues } from "./agentHues.ts";
 import { type AgentControl, type AgentLook, ApiError, api, type Revision } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { type AgentTab, href } from "./route.ts";
-import { AgentMark, button, dropPointerFocus, field, Problem, textAction } from "./ui.tsx";
+import {
+  AgentMark,
+  boxedRow,
+  boxedRows,
+  button,
+  dropPointerFocus,
+  field,
+  Problem,
+  Section,
+  textAction,
+} from "./ui.tsx";
 
 const words = defaultCopy.agentSettings;
 
@@ -239,133 +249,138 @@ export function AgentGeneral({
   };
 
   return (
-    <div className="flex flex-col gap-4" data-testid="agent-general">
-      <section className="flex flex-col items-center gap-3 rounded-aui-lg border border-aui-border bg-aui-hover/60 px-6 py-8 text-center">
-        {/* The agent is this page's subject: the product's own mark hops at rest. */}
-        <AgentMark name={name} size={88} hop />
-        {renaming ? (
-          <form
-            className="flex w-full max-w-sm flex-wrap items-center justify-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              rename();
-            }}
-          >
-            <input
-              aria-label={words.renameLabel}
-              className={`${field} min-w-0 flex-1`}
-              value={draft}
-              maxLength={40}
-              placeholder={name}
-              // biome-ignore lint/a11y/noAutofocus: the field opens because the person asked to rename
-              autoFocus
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setRenaming(false)}
-            />
-            <button type="submit" className={button} disabled={busy}>
-              {words.save}
-            </button>
-            <button type="button" className={button} onClick={() => setRenaming(false)}>
-              {words.cancel}
-            </button>
-          </form>
-        ) : (
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span
-              className="truncate font-semibold text-aui-lg text-aui-fg"
-              data-testid="general-name"
-            >
-              {shown}
-            </span>
-            {canWrite && (
-              <button
-                type="button"
-                aria-label={words.rename}
-                title={words.rename}
-                className="inline-flex size-8 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-                onClick={() => {
-                  setDraft(look?.display_name ?? "");
-                  setRenaming(true);
-                }}
-              >
-                <PencilIcon aria-hidden className="size-4" />
-              </button>
-            )}
+    <div className="flex flex-col gap-8" data-testid="agent-general">
+      <Section title={words.nameSection}>
+        <div className={boxedRows}>
+          <div className={`${boxedRow} justify-start`}>
+            {/* The agent is this page's subject: the product's own mark hops at rest. */}
+            <AgentMark name={name} size={40} hop />
+            <div className="flex min-w-0 flex-1 flex-col">
+              {renaming ? (
+                <form
+                  className="flex w-full max-w-sm flex-wrap items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    rename();
+                  }}
+                >
+                  <input
+                    aria-label={words.renameLabel}
+                    className={`${field} min-w-0 flex-1`}
+                    value={draft}
+                    maxLength={40}
+                    placeholder={name}
+                    // biome-ignore lint/a11y/noAutofocus: the field opens because the person asked to rename
+                    autoFocus
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => e.key === "Escape" && setRenaming(false)}
+                  />
+                  <button type="submit" className={button} disabled={busy}>
+                    {words.save}
+                  </button>
+                  <button type="button" className={button} onClick={() => setRenaming(false)}>
+                    {words.cancel}
+                  </button>
+                </form>
+              ) : (
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className="truncate font-medium text-aui-base text-aui-fg"
+                    data-testid="general-name"
+                  >
+                    {shown}
+                  </span>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      aria-label={words.rename}
+                      title={words.rename}
+                      className="inline-flex size-8 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+                      onClick={() => {
+                        setDraft(look?.display_name ?? "");
+                        setRenaming(true);
+                      }}
+                    >
+                      <PencilIcon aria-hidden className="size-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+              <span className="text-aui-xs text-aui-muted">@{name}</span>
+            </div>
           </div>
-        )}
-        <span className="text-aui-xs text-aui-muted">@{name}</span>
-      </section>
+        </div>
+      </Section>
 
       {children}
 
       {canWrite ? (
-        <section
-          aria-label={words.stop}
-          className="flex flex-col divide-y divide-aui-border rounded-aui border border-aui-border"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium text-aui-sm text-aui-fg">
+        <Section title={words.status}>
+          <div aria-label={words.stop} className={boxedRows}>
+            <div className={boxedRow}>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="font-medium text-aui-sm text-aui-fg">
+                  {paused ? words.resume : words.pause}
+                </span>
+                <span className="text-aui-xs text-aui-muted">
+                  {paused ? words.resumeWhat(shown) : words.pauseWhat(shown)}
+                </span>
+              </div>
+              <button
+                type="button"
+                className={button}
+                disabled={busy || !control}
+                onClick={() => setPaused(!paused)}
+              >
                 {paused ? words.resume : words.pause}
-              </span>
-              <span className="text-aui-xs text-aui-muted">
-                {paused ? words.resumeWhat(shown) : words.pauseWhat(shown)}
-              </span>
+              </button>
             </div>
-            <button
-              type="button"
-              className={button}
-              disabled={busy || !control}
-              onClick={() => setPaused(!paused)}
-            >
-              {paused ? words.resume : words.pause}
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium text-aui-sm text-aui-fg">
-                {confirming ? words.retireConfirm(shown) : words.retire}
-              </span>
-              <span className="text-aui-xs text-aui-muted">
-                {builtin
-                  ? words.kept
-                  : confirming
-                    ? words.retireConfirmWhat
-                    : words.retireWhat(shown)}
-              </span>
-            </div>
-            {!builtin &&
-              (confirming ? (
-                <div className="flex flex-wrap gap-2">
+            <div className={boxedRow}>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="font-medium text-aui-sm text-aui-fg">
+                  {confirming ? words.retireConfirm(shown) : words.retire}
+                </span>
+                <span className="text-aui-xs text-aui-muted">
+                  {builtin
+                    ? words.kept
+                    : confirming
+                      ? words.retireConfirmWhat
+                      : words.retireWhat(shown)}
+                </span>
+              </div>
+              {!builtin &&
+                (confirming ? (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      ref={keepIt}
+                      type="button"
+                      className={button}
+                      onClick={() => setConfirming(false)}
+                    >
+                      {words.keep}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={retire}
+                      className={`${button} border-aui-bad/50 text-aui-bad hover:bg-aui-bad/10`}
+                    >
+                      {words.retire}
+                    </button>
+                  </div>
+                ) : (
                   <button
-                    ref={keepIt}
+                    ref={retireIt}
                     type="button"
-                    className={button}
-                    onClick={() => setConfirming(false)}
-                  >
-                    {words.keep}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={retire}
-                    className={`${button} border-aui-bad/50 text-aui-bad hover:bg-aui-bad/10`}
+                    className={`${button} text-aui-bad`}
+                    onClick={() => setConfirming(true)}
                   >
                     {words.retire}
                   </button>
-                </div>
-              ) : (
-                <button
-                  ref={retireIt}
-                  type="button"
-                  className={`${button} text-aui-bad`}
-                  onClick={() => setConfirming(true)}
-                >
-                  {words.retire}
-                </button>
-              ))}
+                ))}
+            </div>
           </div>
-        </section>
+        </Section>
       ) : (
         <p className="text-aui-xs text-aui-muted">{words.readOnly}</p>
       )}

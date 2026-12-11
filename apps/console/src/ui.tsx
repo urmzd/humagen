@@ -678,6 +678,13 @@ export function RowButton({
 
 export const card = "humagen-glass rounded-aui-lg p-4";
 
+/** A settings group's body: its rows in one box, on hairlines. Put it under a `Section` title. */
+export const boxedRows =
+  "flex flex-col divide-y divide-aui-border rounded-aui border border-aui-border";
+
+/** One row in `boxedRows`: what it is at the left, its control at the right. */
+export const boxedRow = "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3";
+
 /** A list of rows on hairlines, with no box around it. */
 export const rows = "divide-y divide-[var(--humagen-rule)] border-[var(--humagen-rule)] border-y";
 

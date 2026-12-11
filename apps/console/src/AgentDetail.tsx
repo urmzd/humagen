@@ -28,13 +28,15 @@ import {
 import { agentShown } from "./branding.ts";
 import { Evals } from "./Evals.tsx";
 import { ApprovalQueue, CallPolicyEditor, useReach } from "./Governance.tsx";
-import { chainProblem, chainWords, defaultModel, ModelChain, POLICY } from "./ModelChain.tsx";
+import { chainProblem, defaultModel, ModelChain, POLICY } from "./ModelChain.tsx";
 import { ASK_PERSON, approvable, withApproval, withAsking, withNames } from "./people.ts";
 import { accessLabel, accessOf, homeName } from "./projects.ts";
 import type { AgentTab } from "./route.ts";
 import {
   AgentMark,
   ago,
+  boxedRow,
+  boxedRows,
   button,
   Chip,
   card,
@@ -212,13 +214,11 @@ function ModelTab({
   spec,
   editable,
   policies,
-  others,
   onChange,
 }: {
   spec: AgentSpec;
   editable: boolean;
   policies: ModelPolicy[];
-  others: Revision[];
   onChange: (patch: Partial<AgentSpec>) => void;
   onManage?: () => void;
 }) {
@@ -238,35 +238,10 @@ function ModelTab({
       fallback_on: rest.length > 0 && when.length > 0 ? when : undefined,
     });
   };
-  const copyable = others.filter((a) => a.spec.provider !== POLICY);
 
   return (
-    <div className="flex flex-col gap-6">
-      <Section
-        title="Models"
-        hint="Which models answer, in order, and which errors move a call to the next. A run keeps answering when one provider does not."
-        actions={
-          editable && copyable.length > 0 ? (
-            <Menu
-              label="Copy from an agent"
-              className="w-56"
-              value=""
-              options={[
-                { value: "", label: "Copy from an agent" },
-                ...copyable.map((a) => ({
-                  value: a.spec.name,
-                  label: a.spec.name,
-                  hint: chainWords([a.spec, ...(a.spec.fallbacks ?? [])], a.spec.fallback_on),
-                })),
-              ]}
-              onChange={(name) => {
-                const from = others.find((a) => a.spec.name === name)?.spec;
-                if (from) writeChain([from, ...(from.fallbacks ?? [])], from.fallback_on ?? []);
-              }}
-            />
-          ) : undefined
-        }
-      >
+    <div className="flex flex-col gap-8">
+      <Section title="Models" hint="Tried in order: when one cannot answer, the next one does.">
         {onPolicy && (
           <p className="text-aui-xs text-aui-muted">
             {followed
@@ -280,31 +255,33 @@ function ModelTab({
           editable={editable}
           onChange={writeChain}
         />
-        <Label
-          text="Reasoning effort"
-          hint="How hard the first model thinks. Sent only when that model takes it; a fallback answers at its default."
-        >
-          <select
-            className={`${field} sm:w-56`}
-            aria-label="Reasoning effort"
-            value={spec.effort ?? ""}
-            disabled={!editable}
-            onChange={(e) => onChange({ effort: e.target.value || undefined })}
-          >
-            <option value="">Model's default</option>
-            {[...new Set([...EFFORTS, ...(spec.effort ? [spec.effort] : [])])].map((e) => (
-              <option key={e} value={e}>
-                {e.charAt(0).toUpperCase() + e.slice(1)}
-              </option>
-            ))}
-          </select>
-        </Label>
       </Section>
-      <p className="text-aui-xs text-aui-muted">
-        Each call is billed at the price of the model that answered it. Temperature, token limits
-        and step limits are not settings yet: the agent spec this platform runs on has no fields for
-        them.
-      </p>
+      <Section title="Reasoning">
+        <div className={boxedRows}>
+          <div className={boxedRow}>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-aui-sm text-aui-fg">Effort</span>
+              <span className="text-aui-xs text-aui-muted">
+                How hard the primary model thinks. Fallbacks answer at their default.
+              </span>
+            </span>
+            <select
+              className={`${field} sm:w-56`}
+              aria-label="Reasoning effort"
+              value={spec.effort ?? ""}
+              disabled={!editable}
+              onChange={(e) => onChange({ effort: e.target.value || undefined })}
+            >
+              <option value="">Model's default</option>
+              {[...new Set([...EFFORTS, ...(spec.effort ? [spec.effort] : [])])].map((e) => (
+                <option key={e} value={e}>
+                  {e.charAt(0).toUpperCase() + e.slice(1)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </Section>
     </div>
   );
 }
@@ -596,25 +573,29 @@ export function AgentDetail({
   // Profile, and with the instructions while a new agent has no Profile yet.
   const pickedHow = (
     <>
-      <Label
-        text="Description"
-        hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
-      >
-        <textarea
-          className={`${field} min-h-14`}
-          value={spec.description ?? ""}
+      <div className={`${boxedRow} flex-col items-stretch`}>
+        <Label
+          text="Description"
+          hint="One or two lines on what this agent is for. It reads this first when deciding whether to take a message that names no agent, the way a skill's description is read."
+        >
+          <textarea
+            className={`${field} min-h-14`}
+            value={spec.description ?? ""}
+            disabled={!editable}
+            maxLength={400}
+            onChange={(e) => set({ description: e.target.value })}
+          />
+        </Label>
+      </div>
+      <div className={`${boxedRow} [&>*]:w-full`}>
+        <Switch
+          label="Only when tagged"
+          hint="On, it answers only a message that names it, and is never asked about one that names no agent."
+          checked={spec.tagged_only === true}
           disabled={!editable}
-          maxLength={400}
-          onChange={(e) => set({ description: e.target.value })}
+          onChange={(on) => set({ tagged_only: on || undefined })}
         />
-      </Label>
-      <Switch
-        label="Only when tagged"
-        hint="On, it answers only a message that names it, and is never asked about one that names no agent."
-        checked={spec.tagged_only === true}
-        disabled={!editable}
-        onChange={(on) => set({ tagged_only: on || undefined })}
-      />
+      </div>
     </>
   );
 
@@ -743,15 +724,9 @@ export function AgentDetail({
                 }
                 onRetired={() => onRetired?.()}
               >
-                <section
-                  aria-label={defaultCopy.agentSettings.picked}
-                  className="flex flex-col gap-3"
-                >
-                  <h2 className="font-medium text-aui-sm text-aui-fg">
-                    {defaultCopy.agentSettings.picked}
-                  </h2>
-                  {pickedHow}
-                </section>
+                <Section title={defaultCopy.agentSettings.picked}>
+                  <div className={boxedRows}>{pickedHow}</div>
+                </Section>
               </AgentGeneral>
             )}
             {revision && tab === "look" && <AgentLookEditor name={name} canWrite={canWrite} />}
@@ -803,7 +778,7 @@ export function AgentDetail({
                     />
                   </Label>
                 )}
-                {!revision && pickedHow}
+                {!revision && <div className={boxedRows}>{pickedHow}</div>}
                 <div className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between">
                     <label
@@ -853,7 +828,6 @@ export function AgentDetail({
                 spec={spec}
                 editable={editable}
                 policies={policies}
-                others={agents.filter((a) => a.spec.name !== spec.name)}
                 onChange={(patch) => set(patch)}
                 onManage={onManagePolicies}
               />
