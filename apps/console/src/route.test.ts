@@ -758,6 +758,10 @@ test("Automations has one address, and its old ones (Scheduled, its Background t
   assert.deepEqual(at("/scheduled"), { page: "automations" });
   assert.deepEqual(at("/scheduled/background"), { page: "automations" });
   assert.deepEqual(at("/scheduled/other"), { page: "automations" });
+  // Its Examples tab has an address of its own.
+  assert.equal(href({ page: "automations", view: "examples" }), "/automations/examples");
+  assert.deepEqual(at("/automations/examples"), { page: "automations", view: "examples" });
+  assert.deepEqual(at("/automations/other"), { page: "automations" });
 });
 
 test("old Access links resolve to the personal profile", () => {

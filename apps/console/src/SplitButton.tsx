@@ -34,6 +34,7 @@ export function SplitButton({
   busy,
   icon,
   name,
+  size = "sm",
 }: {
   label: string;
   /** The button's full name where its label alone is not enough, such as "Install Review". */
@@ -48,13 +49,15 @@ export function SplitButton({
   /** Said in place of the label while the action runs. */
   busy?: string;
   icon?: ReactNode;
+  /** `default` beside a page's search, which is that height; `sm` in a row. */
+  size?: "sm" | "default";
 }) {
   const variant = primary ? "default" : "outline";
   const safe = choices.filter((c) => !c.destructive);
   const risky = choices.filter((c) => c.destructive);
   const main = (
     <Button
-      size="sm"
+      size={size}
       variant={variant}
       aria-label={busy ? undefined : name}
       disabled={disabled || !!busy}
@@ -71,7 +74,7 @@ export function SplitButton({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
-            size="sm"
+            size={size}
             variant={variant}
             aria-label={menuLabel}
             disabled={!!busy}

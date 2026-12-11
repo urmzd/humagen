@@ -341,8 +341,8 @@ export type Route =
   /** One of a project's channels, with its shared threads. */
   | { page: "channel"; project: string; channel: string }
   | { page: "schedules"; name?: string }
-  /** Automations: work an agent starts without being asked, each on a schedule. */
-  | { page: "automations" }
+  /** Automations: work an agent starts without being asked, each on a schedule. `examples` is the tab of examples to start from. */
+  | { page: "automations"; view?: "examples" }
   | { page: "monitor"; tab: MonitorTab }
   /** The inbox, at a message, at the message an alert raised, or narrowed to one kind. */
   | { page: "inbox"; message?: string; alert?: string; kind?: string; view?: NotificationView }
@@ -696,7 +696,7 @@ export function href(r: Route): string {
     case "channel":
       return href({ page: "sessions", project: r.project });
     case "automations":
-      return "/automations";
+      return r.view ? "/automations/examples" : "/automations";
     case "schedules":
       return r.name ? `/schedules/${enc(r.name)}` : "/schedules";
     case "monitor":
@@ -1146,8 +1146,9 @@ function read(pathname: string, search: string): Route {
     // Automations was called Scheduled for a while, and had a Background tab:
     // both old addresses open the list. A schedule without a name is the list.
     case "scheduled":
-    case "automations":
       return { page: "automations" };
+    case "automations":
+      return a === "examples" ? { page: "automations", view: "examples" } : { page: "automations" };
     case "schedules":
       return a ? { page: "schedules", name: a } : { page: "automations" };
     case "monitor":

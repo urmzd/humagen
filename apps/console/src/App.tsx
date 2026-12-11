@@ -1506,6 +1506,8 @@ function Console({
                   {(route.page === "automations" || route.page === "schedules") && (
                     <Automations
                       selected={route.page === "schedules" ? route.name : undefined}
+                      view={route.page === "automations" ? route.view : undefined}
+                      onView={(view) => go({ page: "automations", view })}
                       agents={agents}
                       projects={projects ?? []}
                       can={can}

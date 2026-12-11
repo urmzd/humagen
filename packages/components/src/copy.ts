@@ -5179,15 +5179,17 @@ export const defaultCopy = {
     lede: "Work an agent starts without being asked. Each one runs on a schedule, each run is a session, and its answer goes where you choose.",
     newSchedule: "New Automation",
     empty: "No automations yet",
-    /**
-     * The empty state's one action (RFC 0019): the form, filled with the
-     * reader's Weekly Brief as the server words it, made only on Create.
-     */
-    startBrief: "Start a Weekly Brief",
-    /** With none yet: the examples the server offers, each a card to start from. */
-    examples: "Start from an example",
+    /** The empty state's one action: the Examples tab. */
+    browseExamples: "Browse Examples",
+    /** The page's two tabs: the automations there are, and the examples the server offers. */
+    views: { label: "Automation views", list: "Automations", examples: "Examples" },
+    /** The New Automation arrow's name: its menu starts the form from an example. */
+    startFrom: "Start from an example",
     example: { weekly_brief: "Weekly brief", weekly_update: "Weekly update" },
-    useExample: "Use This",
+    /** Every example the server offers is made already. */
+    noExamples: "No examples to start from",
+    search: { list: "Search automations", examples: "Search examples" },
+    noMatch: "Nothing matches that search.",
     active: "Active",
     paused: "Paused",
   },
