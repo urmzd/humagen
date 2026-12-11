@@ -14,7 +14,7 @@ where the System document's `deploy` slot says (here, a Docker Compose project,
 or a Kubernetes cluster). Both read `-f PATH` (repeatable; a directory reads its
 `*.yaml`, `*.yml` and `*.json`). With no `-f` they read `humagen.yaml` from
 `HUMAGEN_HOME`, else `~/.config/humagen` (`$XDG_CONFIG_HOME/humagen` when that
-is set), the directory the humagen CLI also keeps its files in. A file that is
+is an absolute path), the directory the humagen CLI also keeps its files in. A file that is
 only in the older location, `~/Library/Application Support/humagen` on macOS,
 is still read and written there. `humagenctl start` runs on defaults
 if there is none, with the platform's own agents and no example ones. `humagenctl setup`
