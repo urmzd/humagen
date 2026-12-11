@@ -411,14 +411,23 @@ func TestTheFlushLoopDoesNotSpinOnAFailingDelivery(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- p.flushConnections(ctx) }()
 	calls := 0
+	logged := func() int { return len(logs.lines("connector flush", "unsupported state format 9")) }
 	wait := func(within time.Duration) bool {
 		select {
 		case <-peer.calls:
 			calls++
-			return true
 		case <-time.After(within):
 			return false
 		}
+		// The loop sets the backoff before it logs the failure. The clock
+		// moves only after that, so the backoff is measured from the call.
+		for deadline := time.Now().Add(5 * time.Second); logged() < calls; {
+			if time.Now().After(deadline) {
+				t.Fatalf("failed flush %d was not logged", calls)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		return true
 	}
 	if !wait(3 * time.Second) {
 		t.Fatal("the loop never flushed")
