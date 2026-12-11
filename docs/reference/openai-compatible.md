@@ -41,25 +41,32 @@ Humagen sends each model call as `POST {base_url}/chat/completions`.
 | `stream: true` and `stream_options: {include_usage: true}` | On a streamed call. The answer comes back as server-sent events |
 | `tools` | When the agent has tools. Each tool is a `function` with a JSON Schema for its parameters |
 | `tool_choice` | When the call names a choice: `none`, `required` or one function |
-| `response_format` of type `json_schema` | When the call asks for structured output |
 | `max_completion_tokens` | When the model block sets `max_output_tokens` |
 | `image_url` content parts | When a message carries an image |
 
 Humagen sends only fields that the OpenAI API defines. Set a server's own
 options, such as its context window, on the server.
 
-Humagen uses the Responses API (`POST {base_url}/responses`) for one case
-only: a model that its catalog lists as calling tools only through that API.
-A model on your own server is not in that list, so it stays on Chat
-Completions.
+A model on your own server is not in Humagen's model catalog. That has two
+results:
+
+- Humagen does not send `response_format` to it. A call that asks for
+  structured output gets the answer through a tool named `final_answer`.
+- Humagen does not use the Responses API (`POST {base_url}/responses`) for
+  it. That API serves only catalog models that call tools only through it.
+
+Health and the console's **Check** button send `GET {base_url}/models`. A
+status under 400 counts as up. A 401 or 403 means the server refused the key.
 
 ## What the server must support
 
 1. Stream Chat Completions as server-sent events.
-2. Stream tool calls as `tool_calls` deltas, each with its `index`, `id`, `function.name` and `function.arguments`. Every built-in agent has tools.
-3. Accept `max_completion_tokens` when you set `max_output_tokens`.
-4. Accept `response_format` of type `json_schema` for structured output.
-5. Send a `usage` object in a chunk of the stream. Without it, Humagen counts no tokens for the call.
+2. Stream each tool call in `tool_calls` deltas. Send its `id` and `function.name` once, in its first delta. Send the same `index` and the next piece of `function.arguments` in each later delta. Every built-in agent has tools.
+3. Stream each tool call whole before the next one starts, and send no `content` while a call is open. Humagen closes a call when a new call's `id` or any text arrives.
+4. End each choice with a `finish_reason` before the stream closes. Humagen fails a stream without one as incomplete, even when all its text arrived.
+5. Accept `max_completion_tokens` when you set `max_output_tokens`.
+6. Send a `usage` object in a chunk of the stream. Without it, Humagen counts no tokens for the call.
+7. Answer `GET {base_url}/models` with a status under 400, so that Health shows the server as up.
 
 ## Embeddings
 
