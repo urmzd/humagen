@@ -560,6 +560,7 @@ export function KnowledgePage({
   return (
     <Page
       title={words.title}
+      // New Corpus is always at the top right, the place every page's main action sits.
       actions={
         list.length > 0 ? (
           <>
@@ -578,18 +579,17 @@ export function KnowledgePage({
             </a>
             {newCorpus}
           </>
-        ) : undefined
+        ) : (
+          newCorpus
+        )
       }
     >
       <Problem message={problem} />
       {corpora === null ? (
         <SkeletonRows count={3} height="7rem" />
       ) : list.length === 0 ? (
-        // A quiet card in the page's own column: what a corpus is, and the one thing to do next.
-        <div className="humagen-glass flex flex-col items-start gap-1 rounded-aui-lg px-5 pb-6">
-          <Empty title={words.empty}>{words.emptyHint}</Empty>
-          {newCorpus}
-        </div>
+        // What a corpus is; New Corpus waits at the top right.
+        <Empty title={words.empty}>{words.emptyHint}</Empty>
       ) : (
         <ul aria-label={words.title} className={itemGrid}>
           {list.map((c) => {

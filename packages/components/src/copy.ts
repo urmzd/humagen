@@ -5167,6 +5167,10 @@ export const defaultCopy = {
      * reader's Weekly Brief as the server words it, made only on Create.
      */
     startBrief: "Start a Weekly Brief",
+    /** With none yet: the examples the server offers, each a card to start from. */
+    examples: "Start from an example",
+    example: { weekly_brief: "Weekly brief", weekly_update: "Weekly update" },
+    useExample: "Use This",
     active: "Active",
     paused: "Paused",
   },

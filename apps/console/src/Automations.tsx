@@ -8,7 +8,7 @@ import type { ProjectRef } from "./projects.ts";
 import { href } from "./route.ts";
 import { ScheduleForm, Schedules } from "./Schedules.tsx";
 import { type SchedulePreset, scheduleList } from "./schedulePresets.ts";
-import { ago, button, Empty, Page, Problem, primary, SkeletonRows } from "./ui.tsx";
+import { ago, button, Empty, Page, Problem, primary, Section, SkeletonRows } from "./ui.tsx";
 
 const words = defaultCopy.automations;
 const sends = defaultCopy.schedules;
@@ -53,7 +53,6 @@ export function Automations({
   // The form while it is open, blank or filled with a preset.
   const [making, setMaking] = useState<{ initial?: Schedule } | null>(null);
   const canSchedule = can("schedules:write");
-  const brief = presets.find((p) => p.kind === "weekly_brief");
   return (
     <Page
       title={words.title}
@@ -91,19 +90,41 @@ export function Automations({
       ) : loading ? (
         <SkeletonRows count={3} />
       ) : schedules.length === 0 ? (
-        !making && (
-          <Empty title={words.empty}>
-            {canSchedule && brief && (
-              <button
-                type="button"
-                className={`${button} mt-2 text-aui-fg`}
-                onClick={() => setMaking({ initial: brief.schedule })}
-              >
-                {words.startBrief}
-              </button>
-            )}
-          </Empty>
-        )
+        !making &&
+        (canSchedule && presets.length > 0 ? (
+          // Nothing yet: what the server offers, each a card to start from.
+          <Section title={words.examples}>
+            <ul className={itemGrid} aria-label={words.examples}>
+              {presets.map((p) => (
+                <li key={p.kind} className="min-w-0">
+                  <ItemCard
+                    title={words.example[p.kind]}
+                    description={p.schedule.text}
+                    facts={
+                      <>
+                        <Tag icon={<CalendarIcon size={12} />}>
+                          {inWords(p.schedule.expression, p.schedule.timezone)}
+                        </Tag>
+                        <AgentTag name={p.schedule.agent} />
+                      </>
+                    }
+                    actions={
+                      <button
+                        type="button"
+                        className={button}
+                        onClick={() => setMaking({ initial: p.schedule })}
+                      >
+                        {words.useExample}
+                      </button>
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : (
+          <Empty title={words.empty} />
+        ))
       ) : (
         <ul className={itemGrid} aria-label={words.title}>
           {schedules.map((s) => (
