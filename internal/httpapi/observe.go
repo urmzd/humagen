@@ -336,6 +336,7 @@ type ruleView struct {
 }
 
 func viewRule(names platform.Names, r alerts.Rule) ruleView {
+	r.Notify = ruleHandles(names, r.Notify)
 	return ruleView{Rule: r, CreatedByName: names.Of(r.CreatedBy)}
 }
 
@@ -616,7 +617,7 @@ func (s *Server) ruleScopeExists(w http.ResponseWriter, r *http.Request, who aut
 		s.problem(w, err)
 		return false
 	}
-	return true
+	return s.resolveRuleHandles(w, who.Tenant, rule.Notify)
 }
 
 func (s *Server) deleteRule(w http.ResponseWriter, r *http.Request, who auth.Principal) {

@@ -138,8 +138,7 @@ export function Assignments({
     act(() => api.saveAssignment({ ...inputOf(a), state: next }));
   return (
     <Page
-      // Its tab's name in the Agents hub, so the tab strip heads it.
-      title={defaultCopy.navigation.assignments}
+      title={defaultCopy.automations.workItems}
       lede={words.assignmentsHint}
       actions={
         canWrite ? (

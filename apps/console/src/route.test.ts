@@ -494,7 +494,7 @@ test("Assignments is a place of its own, and the network opens at one agent's ha
   assert.equal(href(theirs), "/agent-network?agent=humagen-writer");
   assert.deepEqual(at(href(theirs)), theirs);
   assert.deepEqual(at(`/agent-network?agent=${"a".repeat(201)}`), { page: "agent-network" });
-  assert.equal(documentTitle({ page: "assignments" }), "Assignments - Humagen");
+  assert.equal(documentTitle({ page: "assignments" }), "Work Items - Humagen");
   assert.equal(documentTitle(theirs), "Agent Network - Humagen");
 });
 
