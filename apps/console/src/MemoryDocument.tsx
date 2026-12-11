@@ -375,7 +375,7 @@ function ProposalLine({
     <Row arriving={arriving} leaving={leaving}>
       <div className="flex items-start gap-2 px-3 py-2">
         <Bullet />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-aui-sm text-aui-fg">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere text-aui-sm text-aui-fg">
           <span>
             {what && <span className="mr-2 font-medium">{what}</span>}
             <span className={note.forget ? "text-aui-muted line-through" : ""}>{note.text}</span>
@@ -445,15 +445,19 @@ function NoteLine({
         <Bullet />
         <span className="flex min-w-0 flex-1 items-center gap-3">
           {editable ? (
-            <input
+            <textarea
+              rows={1}
               aria-label="Note"
-              className="w-full min-w-0 rounded-aui-sm bg-transparent px-1 py-0.5 text-aui-sm text-aui-fg outline-none focus-visible:bg-aui-bg focus-visible:outline-2 focus-visible:outline-aui-accent"
+              className="w-full min-w-0 resize-none field-sizing-content rounded-aui-sm bg-transparent px-1 py-0.5 text-aui-sm text-aui-fg outline-none focus-visible:bg-aui-bg focus-visible:outline-2 focus-visible:outline-aui-accent"
               value={text}
               maxLength={300}
               onChange={(e) => setText(e.target.value)}
               onBlur={commit}
               onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
                 if (e.key === "Escape") {
                   cancelled.current = true;
                   setText(note.text);
@@ -462,7 +466,7 @@ function NoteLine({
               }}
             />
           ) : (
-            <span className="px-1 py-0.5 text-aui-sm text-aui-fg">{note.text}</span>
+            <span className="wrap-anywhere px-1 py-0.5 text-aui-sm text-aui-fg">{note.text}</span>
           )}
           {/* Who wrote it and when, at the line's end on hover or focus: the list reads as one document. */}
           <span className="shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none max-sm:hidden">

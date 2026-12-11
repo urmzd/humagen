@@ -154,13 +154,8 @@ function chain(seen: Map<string, string>, file: string): string {
  * address, which a weekly update suggestion opens, a schedule's zone, and
  * the reader's saved zone handed to Automations and the project page. The
  * presets (schedulePresets.ts) and the schedule form are read on demand.
- * Raised by 3 kB for memory you can ask: the ask, settings and Delete All
- * routes and the signal that stops a request (api.ts), the shared rules for
- * a row that leaves and a disclosure that opens (styles.css), and the
- * Composer's attach and label. The memory document, its bar and its
- * settings are read on demand.
  */
-const HOME_SOURCE_BUDGET = 924_000;
+const HOME_SOURCE_BUDGET = 921_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

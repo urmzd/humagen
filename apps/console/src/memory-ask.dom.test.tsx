@@ -203,10 +203,20 @@ test("personal memory settings save each switch and Manage opens the memory with
         memoryAgent="housekeeper"
         onPrefs={() => undefined}
       />,
+      { reactStrictMode: true },
     );
     await screen.findByText(words.personal.summaryHint(1, "").split(",")[0] as string, {
       exact: false,
     });
+    const remove = screen.getByRole("button", { name: words.confirm.delete });
+    assert.ok(document.activeElement !== remove);
+    fireEvent.click(remove);
+    const cancel = screen.getByRole("button", { name: words.confirm.cancel });
+    assert.ok(document.activeElement === cancel);
+    fireEvent.click(cancel);
+    assert.ok(
+      document.activeElement === screen.getByRole("button", { name: words.confirm.delete }),
+    );
     fireEvent.click(screen.getByRole("switch", { name: words.personal.tools }));
     await waitFor(() => assert.equal(saved.length, 1));
     const sent = saved[0] as { personal: { remember_from_tools: boolean; remember: boolean } };

@@ -19,7 +19,7 @@ const note = (id: string, text: string, extra: Partial<Note> = {}): Note =>
 const refuse = (status: number, error: string) => () =>
   new Response(JSON.stringify({ error }), { status });
 const settle = () => new Promise((r) => setTimeout(r, 50));
-const line = () => (screen.getAllByLabelText("Note")[0] as HTMLInputElement).value;
+const line = () => (screen.getAllByLabelText("Note")[0] as HTMLTextAreaElement).value;
 
 /** The page as it is used: a change reads the notes again. */
 function Host({ start, reads }: { start: Note[]; reads?: { n: number } }) {
@@ -42,7 +42,7 @@ test("an edit saves when the line is left, and Escape puts the line back and sav
     "PUT /api/agents/lead/memory/n1": (b) => note("n1", (b as { text: string }).text),
   });
   render(<Host start={[note("n1", "Ships on Fridays")]} />);
-  const box = screen.getByDisplayValue("Ships on Fridays") as HTMLInputElement;
+  const box = screen.getByDisplayValue("Ships on Fridays") as HTMLTextAreaElement;
   box.focus();
   fireEvent.change(box, { target: { value: "Ships on Mondays" } });
   fireEvent.keyDown(box, { key: "Escape" });
@@ -50,7 +50,7 @@ test("an edit saves when the line is left, and Escape puts the line back and sav
   assert.equal(net.seen.filter((s) => s.method === "PUT").length, 0);
   assert.equal(line(), "Ships on Fridays");
   // Changed and left with Enter, it is saved.
-  const again = screen.getByDisplayValue("Ships on Fridays") as HTMLInputElement;
+  const again = screen.getByDisplayValue("Ships on Fridays") as HTMLTextAreaElement;
   again.focus();
   fireEvent.change(again, { target: { value: "Ships on Mondays" } });
   fireEvent.keyDown(again, { key: "Enter" });
@@ -66,7 +66,7 @@ test("a refused edit says why, and the line goes back to what is kept", async ()
   const reads = { n: 0 };
   net = stubFetch({ "PUT /api/agents/lead/memory/n1": refuse(409, "version conflict") });
   render(<Host start={[note("n1", "Ships on Fridays")]} reads={reads} />);
-  const box = screen.getByDisplayValue("Ships on Fridays") as HTMLInputElement;
+  const box = screen.getByDisplayValue("Ships on Fridays") as HTMLTextAreaElement;
   box.focus();
   fireEvent.change(box, { target: { value: "Ships on Mondays" } });
   fireEvent.keyDown(box, { key: "Enter" });

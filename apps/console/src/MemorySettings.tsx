@@ -40,13 +40,11 @@ function DeleteAllRow({
   const flash = useFlash();
   const cancel = useRef<HTMLButtonElement>(null);
   const ask = useRef<HTMLButtonElement>(null);
-  const first = useRef(true);
+  const previous = useRef(confirming);
   // Focus follows the step, so a keyboard is never left on a button that went away.
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (previous.current === confirming) return;
+    previous.current = confirming;
     (confirming ? cancel : ask).current?.focus();
   }, [confirming]);
   return (
@@ -385,7 +383,7 @@ export function MemoryModal({
   const personal = words.personal;
   const updated = updatedAt(notes);
   return (
-    <Modal open={open} title={personal.title} onClose={onClose}>
+    <Modal fullScreenOnPhone open={open} title={personal.title} onClose={onClose}>
       <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-aui-border border-b py-2 pr-3 pl-5">
         {/* The dialog is named by its own hidden heading; this one is what is seen. */}
         <p aria-hidden className="flex min-w-0 flex-wrap items-baseline gap-x-3">
@@ -410,7 +408,7 @@ export function MemoryModal({
         )}
       </div>
       {open && canAsk && (
-        <div className="shrink-0 border-aui-border border-t px-4 pt-3 pb-4">
+        <div className="shrink-0 border-aui-border border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <MemoryAsk
             ask={(text, signal) => api.askPersonalMemory(text, signal)}
             onAnswered={onChanged}
