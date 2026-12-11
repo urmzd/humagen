@@ -291,7 +291,7 @@ func TestTheStoreHoldsNoCookieAndNoTokenClaims(t *testing.T) {
 }
 
 func TestASweepTakesDeadRecordsByTheirKeys(t *testing.T) {
-	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	start := time.Date(2026, 12, 1, 9, 0, 0, 900_000_000, time.UTC)
 	now := start
 	s := twoServers(t, &now)
 	// Only this test's own sweeps run, so what they leave is all there is.
@@ -327,6 +327,10 @@ func TestASweepTakesDeadRecordsByTheirKeys(t *testing.T) {
 		t.Fatalf("sessions = %d, want the 3 still within their longest life", n)
 	}
 
+	s.first.signIns().sweep(start.Add(sessionMost - 800*time.Millisecond))
+	if n := count(sessionsNamespace); n != 3 {
+		t.Fatalf("sessions just before expiry = %d, want all 3", n)
+	}
 	s.first.signIns().sweep(start.Add(sessionMost + time.Minute))
 	if n := count(sessionsNamespace); n != 0 {
 		t.Fatalf("sessions = %d past their longest life, want none", n)

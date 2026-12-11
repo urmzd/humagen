@@ -266,7 +266,9 @@ func (s *signIns) sweep(now time.Time) {
 		var ops []state.Op
 		for _, r := range page {
 			at, err := strconv.ParseInt(r.Key[:min(12, len(r.Key))], 10, 64)
-			if err == nil && now.Before(time.Unix(at, 0).Add(most)) {
+			// Keys omit the fractional second. Keep the row until even the
+			// latest start in that second has expired.
+			if err == nil && now.Before(time.Unix(at+1, 0).Add(most)) {
 				break // the keys run oldest first: the rest are younger.
 			}
 			ops = append(ops, state.DeleteAt(signInTenant, r.Key, r.Version))
