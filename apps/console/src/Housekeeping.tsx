@@ -93,7 +93,7 @@ export function Housekeeping({
                 ),
               hide: "sm",
             },
-            { name: words.columns.runs, cell: (r) => r.runs, hide: "md" },
+            { name: words.columns.runs, cell: (r) => r.runs },
             ...(rows.some((r) => r.spend_micros)
               ? [
                   {

@@ -229,7 +229,11 @@ func (s Settings) Event(key string) EventSetting {
 	if !info.Switch {
 		v.Off = false
 	}
-	if v.Dispatch == "" {
+	switch {
+	case !info.Bus:
+		// An event with no group of its own has no dispatch.
+		v.Dispatch = ""
+	case v.Dispatch == "":
 		v.Dispatch = DefaultDispatch
 	}
 	if key == EventSessionStarted && v.MaxLength == 0 {

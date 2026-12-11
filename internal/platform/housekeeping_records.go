@@ -98,6 +98,7 @@ func (p *Platform) keepJobRecord(tenant string, r HousekeepingRun) {
 	if r.At.IsZero() {
 		r.At = p.now()
 	}
+	r.At = r.At.UTC()
 	if r.ID == "" {
 		r.ID = strconv.FormatInt(r.At.UnixNano(), 36)
 	}

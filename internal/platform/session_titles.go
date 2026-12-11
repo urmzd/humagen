@@ -250,13 +250,14 @@ func (p *Platform) titleAgentAfter(ctx context.Context, run runs.Run) error {
 	return p.startHook(ctx, run, v.Agent, hookTitle, run.Thread, fmt.Sprintf(titlePrompt, clip(run.Text, 2000)))
 }
 
-// renameEvery is how many more messages a session holds before a title a
-// model gave it is asked about again.
-const renameEvery = 6
+// renameEvery is how many more messages that ask for something a session
+// holds before a title a model gave it is asked about again. Answers are not
+// counted.
+const renameEvery = 3
 
 // topicInput is what a session named by a model is named again from as its
 // topic moves: the latest message that asks for something, which every
-// reader of the session reads, once every renameEvery messages. A title a
+// reader of the session reads, once every renameEvery messages that ask. A title a
 // person gave is never renamed, and neither is one with the setting off.
 func (p *Platform) topicInput(run runs.Run) (TitleInput, threads.Thread, bool) {
 	v := p.Settings(run.Tenant).Event(EventSessionStarted)

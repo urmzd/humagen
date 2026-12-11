@@ -36,6 +36,12 @@ function weekOf(e: EventItem): string {
   return words.week(e.runs, e.spend_micros ? dollars(e.spend_micros) : undefined);
 }
 
+/** The same, in a table's cell under its "Last 7 days" heading. */
+function weekShort(e: EventItem): string {
+  if (!e.housekeeping) return "";
+  return e.spend_micros ? `${e.runs} · ${dollars(e.spend_micros)}` : String(e.runs);
+}
+
 /**
  * Settings › Workspace › Events (RFC 0021): each system event with the agent
  * that acts on it, what it produces, its last 7 days and whether it is on.
@@ -135,7 +141,7 @@ export function EventSettings({
               hide: "sm",
             },
             { name: words.columns.produces, cell: (e) => e.produces, hide: "lg" },
-            { name: words.columns.week, cell: (e) => weekOf(e), hide: "md" },
+            { name: words.columns.week, cell: (e) => weekShort(e), hide: "lg" },
             {
               name: words.columns.state,
               cell: (e) =>
@@ -262,9 +268,7 @@ function EventDetail({
                 </SelectTrigger>
                 <SelectContent align="start">
                   <SelectItem value={DEFAULT}>
-                    {item.default
-                      ? words.defaultChoice(agentShown(item.default))
-                      : words.defaultChoice(item.default_note ?? words.automatic)}
+                    {words.defaultChoice(item.default ? agentShown(item.default) : words.automatic)}
                   </SelectItem>
                   {item.agents
                     .filter((name) => name !== item.default)
