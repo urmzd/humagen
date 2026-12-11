@@ -31,6 +31,7 @@ import type {
   AnswerQuestionsBody,
   AnswerQuestionsResponse,
   AnswerToolUseBody,
+  ApproveSkillProposalBody,
   Approved,
   ArchiveThreadBody,
   Artifact,
@@ -83,6 +84,7 @@ import type {
   CreateRunRequest,
   CreateSessionAlertBody,
   DecideSourceLinkSuggestionBody,
+  DeclineSkillProposalBody,
   DiscoverWorkspaceResponse,
   DismissStepBody,
   DismissTipBody,
@@ -177,6 +179,7 @@ import type {
   ListRunFeedbackResponse,
   ListSchedulesResponse,
   ListSessionsResponse,
+  ListSkillProposalsResponse,
   ListSkillsResponse,
   ListSourceLinkSuggestionsResponse,
   ListStorePackagesResponse,
@@ -247,6 +250,7 @@ import type {
   PromoteArtifactMemoryBody,
   PromoteLibrarySkillBody,
   PromoteMemoryBody,
+  ProposeLibrarySkillBody,
   PublishThreadSummaryBody,
   PutClientCapabilitiesBodyPart2,
   PutMessageReactionBody,
@@ -294,6 +298,8 @@ import type {
   SetWhoAnswersBody,
   Settings,
   SideThreadInput,
+  SkillProposal,
+  SkillProposalCheck,
   SkillUsage,
   SnoozeInboxMessageBody,
   SnowflakeSetupInput,
@@ -1938,6 +1944,130 @@ agent must be one the client may route to.
     path = path.replace("{id}", encodeURIComponent(String(id)));
     path = path.replace("{version}", encodeURIComponent(String(version)));
     return this.rawRequest<LibrarySkill>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** An owner of the skill's project offers one published revision to
+the workspace (RFC 0020). The revision passes a content check: its
+name, description, argument hint, inputs, outputs, instructions and
+every text file of its package are read for personal data and
+secrets, with the detector every memory note passes, and for the
+words that name its project (its name and title, an account's
+customer and external id, its channels but `general` and those a
+project template gives, its members' names and handles, and the
+repositories its link rules file in it), as exact, case-folded whole
+words. Personal data or a secret refuses it with 409, saying where.
+A project term is kept on the proposal: approving it waits until a
+reviewer allows the word. With `preview` the answer is what would
+be sent, the evidence and the findings, and nothing is written. A
+revision of a workspace or personal skill is 400, an unpublished one
+409, a caller who does not own the project 403. A skill with an open
+proposal is 409. A project holds at most 3 open proposals and a
+workspace 50 (429).
+ */
+  async proposeLibrarySkill(id: string, version: number, body: ProposeLibrarySkillBody, options?: RequestOptions): Promise<SkillProposalCheck> {
+    let path = "/api/library/skills/{id}/versions/{version}/propose";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{version}", encodeURIComponent(String(version)));
+    return this.request<SkillProposalCheck>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async proposeLibrarySkillRaw(id: string, version: number, body: ProposeLibrarySkillBody, options?: RequestOptions): Promise<ApiResponse<SkillProposalCheck>> {
+    let path = "/api/library/skills/{id}/versions/{version}/propose";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{version}", encodeURIComponent(String(version)));
+    return this.rawRequest<SkillProposalCheck>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** A person who may write the workspace library (an owner of the root project) reads every proposal; anyone else their own. The open ones come first, the oldest first, then the decided ones, the newest first. A decided proposal is kept 90 days. At most 50. */
+  async listSkillProposals(options?: RequestOptions): Promise<ListSkillProposalsResponse> {
+    const path = "/api/library/proposals";
+    return this.request<ListSkillProposalsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listSkillProposalsRaw(options?: RequestOptions): Promise<ApiResponse<ListSkillProposalsResponse>> {
+    const path = "/api/library/proposals";
+    return this.rawRequest<ListSkillProposalsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Read one skill proposal, with the proposed revision's text */
+  async getSkillProposal(id: string, options?: RequestOptions): Promise<SkillProposal> {
+    let path = "/api/library/proposals/{id}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<SkillProposal>("GET", path, {
+      ...options,
+    });
+  }
+
+  async getSkillProposalRaw(id: string, options?: RequestOptions): Promise<ApiResponse<SkillProposal>> {
+    let path = "/api/library/proposals/{id}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<SkillProposal>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** A person who may write the workspace library approves an open
+proposal. The revision is checked again, with its project's terms as
+they are now: personal data is 409, and so is a project term the
+body does not `allow`. Each allowed word that was found is audited
+as `skill.proposal.allow`. Approving writes a workspace draft of the
+exact revision, its next revision when the workspace has the name,
+with `from` naming the project revision and the proposal; the run it
+came from does not cross. It never publishes: test and publish the
+draft with the skill's own routes. Anyone else who may read it is
+403; a proposal decided already is 409.
+ */
+  async approveSkillProposal(id: string, body: ApproveSkillProposalBody, options?: RequestOptions): Promise<SkillProposal> {
+    let path = "/api/library/proposals/{id}/approve";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<SkillProposal>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async approveSkillProposalRaw(id: string, body: ApproveSkillProposalBody, options?: RequestOptions): Promise<ApiResponse<SkillProposal>> {
+    let path = "/api/library/proposals/{id}/approve";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<SkillProposal>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** A person who may write the workspace library declines an open proposal with a reason of 1 to 300 characters. The proposer gets one inbox message with it. A declined proposal takes no revision of the workspace skill, and is kept 90 days. Anyone else who may read it is 403; a proposal decided already is 409. */
+  async declineSkillProposal(id: string, body: DeclineSkillProposalBody, options?: RequestOptions): Promise<SkillProposal> {
+    let path = "/api/library/proposals/{id}/decline";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<SkillProposal>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async declineSkillProposalRaw(id: string, body: DeclineSkillProposalBody, options?: RequestOptions): Promise<ApiResponse<SkillProposal>> {
+    let path = "/api/library/proposals/{id}/decline";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<SkillProposal>("POST", path, {
       body,
       contentType: "application/json",
       ...options,

@@ -1164,6 +1164,104 @@ export interface LibraryProvenance {
   scope: LibraryScope;
   name: string;
   version: number;
+  /** The approved proposal that brought a project's revision into the workspace, when one did. */
+  proposal?: string;
+}
+
+/** A skill's uses in the last 13 weeks, by every revision. A run counts
+once, when it is admitted with the skill: named with `/name`, an
+agent's default, or loaded with `use_skill`. Tests, evals, the
+platform's own runs, runs in a private conversation or a restricted
+channel, and runs that carry a person's own notes, skills or
+credential are not counted. Counts hold every project; `named` names
+only the projects the reader may read.
+ */
+export interface LibrarySkillUses {
+  runs: number;
+  /** People the runs acted for. The record keeps 200. */
+  people: number;
+  /** More people used it than the record keeps. */
+  more_people: boolean;
+  projects: number;
+  /** More projects used it than the record names. */
+  more_projects: boolean;
+  named: SkillProjectUse[];
+  last_used_at?: string;
+}
+
+export interface SkillProjectUse {
+  /** The project's name, `~` for the workspace. */
+  project: string;
+  title: string;
+  /** Its runs since the record first named it. */
+  runs: number;
+}
+
+/** One thing the content check found. `personal` is personal data or a
+secret, labelled as the detector names it (`EMAIL`, `PHONE`,
+`SECRET`, ...); it never repeats what it found. `term` is a word
+that names the skill's project, with what it names as `label`
+(`project`, `customer`, `channel`, `member`, `repository`).
+ */
+export interface SkillFinding {
+  kind: "personal" | "term";
+  label: string;
+  word?: string;
+  /** A package path such as `SKILL.md`, or a field: `name`, `description`, `argument_hint`, `inputs`, `outputs`, `instructions`. */
+  file: string;
+  line: number;
+}
+
+export interface SkillSession {
+  run: string;
+  thread?: string;
+}
+
+/** What a reviewer weighs a proposal by, as it stood when it was proposed. Sessions the reader may not read are counted in `hidden_sessions`. */
+export interface SkillEvidence {
+  /** A test of the proposed revision passed. */
+  tested: boolean;
+  uses: LibrarySkillUses;
+  /** Ratings up of the last 50 runs that used it. */
+  up: number;
+  down: number;
+  /** The run the skill came from, first when it has one, then the last runs that used it. */
+  sessions: SkillSession[];
+  hidden_sessions: number;
+}
+
+export interface SkillProposalCheck {
+  evidence: SkillEvidence;
+  findings: SkillFinding[];
+  /** A finding of personal data or a secret keeps it from being sent. */
+  blocked: boolean;
+  /** The proposal of this skill waiting for review */
+  open?: string;
+}
+
+export interface SkillProposal {
+  id: string;
+  source: LibraryProvenance;
+  /** The id of the project skill proposed. */
+  source_id: string;
+  project_title: string;
+  by: string;
+  by_name: string;
+  at: string;
+  state: "open" | "approved" | "declined";
+  /** Why it was declined. */
+  reason?: string;
+  decided_by?: string;
+  decided_at?: string;
+  /** The project terms the reviewer allowed, folded. */
+  allowed: string[];
+  draft?: AgentSkillRef;
+  evidence: SkillEvidence;
+  /** The project terms found when it was proposed. */
+  findings: SkillFinding[];
+  /** The proposal is open and the reader may approve or decline it. */
+  may_review: boolean;
+  skill?: LibrarySkillDefinition;
 }
 
 export type LibrarySkill = LibrarySkillDefinition & { id: string; scope: LibraryScope; version: number; by: string; at: string; published_at?: string; published_by?: string; tests: string[]; test_results?: { run: string; verdict: "passed" | "failed" | "unknown"; reason?: string; warnings?: string[] }[]; from?: LibraryProvenance; repository_source?: string; via?: "import"; package_hash?: string; origin_run?: string };
@@ -3762,9 +3860,14 @@ people may change agents; for `role:admin`.
 `project.weekly_update`: a project had 5 sessions from 2 people in
 14 days and has no schedule; for its owners, else `role:admin`. Its
 `action` is `/projects/<name>?sheet=scheduled`, the project's page
-with its Scheduled sheet open.
+with its Scheduled sheet open. `skill.proposed`: an owner of a
+project proposed one of its skills to the workspace; for the owners
+of the root project who may write the workspace library, else
+`role:admin`. Its `action` is
+`/library/skills?scope=workspace&proposal=<id>`, and it is done once
+the proposal is approved or declined.
  */
-export type SuggestionKind = "agent.flagged" | "agent.unused" | "agent.no_manager" | "project.weekly_update";
+export type SuggestionKind = "agent.flagged" | "agent.unused" | "agent.no_manager" | "project.weekly_update" | "skill.proposed";
 
 /** What the workspace's housekeeping started and spent: today (UTC)
 against its daily ceiling, and each job over the last 7 days, today
@@ -7779,6 +7882,7 @@ export interface DraftLibrarySkillBody {
 
 export interface GetLibrarySkillResponse {
   revisions: LibrarySkill[];
+  usage: LibrarySkillUses;
 }
 
 export interface TestLibrarySkillBody {
@@ -7790,6 +7894,23 @@ export interface TestLibrarySkillBody {
 export interface PromoteLibrarySkillBody {
   scope: LibraryScope;
   version: number;
+}
+
+export interface ProposeLibrarySkillBody {
+  preview?: boolean;
+}
+
+export interface ListSkillProposalsResponse {
+  proposals: SkillProposal[];
+  may_review: boolean;
+}
+
+export interface ApproveSkillProposalBody {
+  allow?: string[];
+}
+
+export interface DeclineSkillProposalBody {
+  reason: string;
 }
 
 export interface ListAuditResponse {
