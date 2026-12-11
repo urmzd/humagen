@@ -215,8 +215,19 @@ export type AlwaysSkills = {
   problem: string | null;
   busy: boolean;
   reset: () => void;
-  /** Save them for the agent's revision `rev`; false when the server refused. */
-  save: (rev: number) => Promise<boolean>;
+  /**
+   * Save them for the agent's revision `rev`: null when saved, else why the
+   * server refused. A refusal keeps what was picked and reads what is saved
+   * again, so the next try sends its current version. `quiet` leaves the
+   * reason for the caller to say.
+   */
+  save: (rev: number, quiet?: boolean) => Promise<string | null>;
+  /**
+   * After the agent was put back as revision `rev`, keep the skills that were
+   * kept for revision `before` again, for `rev`, so its turns go on. What was
+   * picked stays.
+   */
+  rekeep: (before: number, rev: number) => Promise<void>;
 };
 
 /** The Always skills of a saved agent (none for a new one). */
@@ -252,8 +263,19 @@ export function useAlwaysSkills(agent: string | null, agentRevision?: number): A
     saved.skills.length > 0 &&
     agentRevision !== undefined &&
     saved.agent_revision < agentRevision;
-  const save = async (rev: number) => {
-    if (!agent || !saved) return false;
+  // What is saved, read again; what was picked stays.
+  const reread = async () => {
+    if (!agent) return null;
+    try {
+      const fresh = await api.agentSkillDefaults(agent);
+      setSaved(fresh);
+      return fresh;
+    } catch {
+      return null;
+    }
+  };
+  const save = async (rev: number, quiet = false) => {
+    if (!agent || !saved) return copy.saveFailed;
     setBusy(true);
     setProblem(null);
     try {
@@ -264,19 +286,39 @@ export function useAlwaysSkills(agent: string | null, agentRevision?: number): A
       });
       setSaved(next);
       setRefs(next.skills);
-      return true;
+      return null;
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : copy.saveFailed);
-      return false;
+      const why = e instanceof Error ? e.message : copy.saveFailed;
+      if (!quiet) setProblem(why);
+      // A version that moved on, or a list another person changed, is read
+      // again, so trying again can succeed.
+      await reread();
+      return why;
     } finally {
       setBusy(false);
+    }
+  };
+  const rekeep = async (before: number, rev: number) => {
+    if (!agent) return;
+    const fresh = await reread();
+    if (!fresh || fresh.skills.length === 0 || fresh.agent_revision !== before) return;
+    try {
+      setSaved(
+        await api.setAgentSkillDefaults(agent, {
+          agent_revision: rev,
+          version: fresh.version,
+          skills: fresh.skills,
+        }),
+      );
+    } catch {
+      // Skills says they were kept for an earlier revision, and offers Keep.
     }
   };
   const reset = () => {
     if (saved) setRefs(saved.skills);
     setProblem(null);
   };
-  return { saved, refs, setRefs, dirty, stale, problem, busy, reset, save };
+  return { saved, refs, setRefs, dirty, stale, problem, busy, reset, save, rekeep };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { CheckIcon, XIcon } from "@humagen/renderweb";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ApiError, api, type Note } from "./api.ts";
 import { ago, daysAgo } from "./format.ts";
 import { boxedRows, Empty, Problem, SearchField, Section, Segmented } from "./ui.tsx";
@@ -50,19 +50,33 @@ export function AgentMemory({
 
   const failed = (what: string) => (e: unknown) =>
     setProblem(e instanceof ApiError ? e.message : what);
+  /** Whether the server kept it: a refused edit or add says why, and is not shown as kept. */
+  const settled = (done: Promise<unknown>, what: string) =>
+    done.then(
+      () => {
+        onChanged();
+        return true;
+      },
+      (e: unknown) => {
+        failed(what)(e);
+        // What is kept may have changed since it was read: read it again.
+        onChanged();
+        return false;
+      },
+    );
   const save = (n: Note, text: string) => {
     setProblem("");
-    api
-      .editMemory(name, n.id, { text, kind: n.kind })
-      .then(onChanged)
-      .catch(failed("The note could not be saved."));
+    return settled(
+      api.editMemory(name, n.id, { text, kind: n.kind }),
+      "The note could not be saved.",
+    );
   };
   const add = (kind: Kind | "other", text: string) => {
     setProblem("");
-    api
-      .addMemory(name, text, kind === "other" ? {} : { kind })
-      .then(onChanged)
-      .catch(failed("The note could not be saved."));
+    return settled(
+      api.addMemory(name, text, kind === "other" ? {} : { kind }),
+      "The note could not be saved.",
+    );
   };
   const remove = (n: Note) => {
     setProblem("");
@@ -179,7 +193,7 @@ function dayOf(iso: string, now: Date): string {
   });
 }
 
-/** The same notes by the day they were written, newest first, each with its kind. */
+/** The same notes by the day they were written or last changed, newest first, each with its kind. */
 function Journal({
   notes,
   query,
@@ -190,14 +204,16 @@ function Journal({
   notes: Note[];
   query: string;
   editable: boolean;
-  onSave: (n: Note, text: string) => void;
+  onSave: (n: Note, text: string) => Promise<boolean>;
   onRemove: (n: Note) => void;
 }) {
   const now = new Date();
-  const sorted = [...notes].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  // Sorted by the time it is filed under, so each day is one group.
+  const when = (n: Note) => n.edited_at ?? n.at;
+  const sorted = [...notes].sort((a, b) => Date.parse(when(b)) - Date.parse(when(a)));
   const days: { day: string; rows: Note[] }[] = [];
   for (const n of sorted) {
-    const day = dayOf(n.edited_at ?? n.at, now);
+    const day = dayOf(when(n), now);
     const last = days[days.length - 1];
     if (last?.day === day) last.rows.push(n);
     else days.push({ day, rows: [n] });
@@ -239,14 +255,23 @@ function NoteLine({
   editable: boolean;
   /** Its kind, where the list does not already say it. */
   tag?: string;
-  onSave: (text: string) => void;
+  /** Save the new text; false when the server refused it. */
+  onSave: (text: string) => Promise<boolean>;
   onRemove: () => void;
 }) {
   const [text, setText] = useState(note.text);
+  // Escape puts the text back, and the blur that follows saves nothing.
+  const cancelled = useRef(false);
   const commit = () => {
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
     const next = text.trim();
     if (!next) setText(note.text);
-    else if (next !== note.text) onSave(next);
+    else if (next !== note.text)
+      // A refused edit goes back to what is kept, so the line never shows what was not saved.
+      void onSave(next).then((ok) => !ok && setText(note.text));
   };
   return (
     <li className="group flex items-start gap-2 rounded-aui py-0.5 pl-1 hover:bg-aui-hover/50">
@@ -263,6 +288,7 @@ function NoteLine({
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
               if (e.key === "Escape") {
+                cancelled.current = true;
                 setText(note.text);
                 e.currentTarget.blur();
               }
@@ -288,8 +314,9 @@ function NoteLine({
 }
 
 /** The last line under a heading: type a new note there and press Enter. */
-function AddLine({ label, onAdd }: { label: string; onAdd: (text: string) => void }) {
+function AddLine({ label, onAdd }: { label: string; onAdd: (text: string) => Promise<boolean> }) {
   const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
     <li className="flex items-start gap-2 py-0.5 pl-1">
       <Bullet faint />
@@ -301,9 +328,14 @@ function AddLine({ label, onAdd }: { label: string; onAdd: (text: string) => voi
         maxLength={300}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && text.trim()) {
-            onAdd(text.trim());
-            setText("");
+          if (e.key === "Enter" && text.trim() && !busy) {
+            // Cleared once it is kept: a refused note stays to be tried again.
+            const sent = text.trim();
+            setBusy(true);
+            void onAdd(sent).then((ok) => {
+              setBusy(false);
+              if (ok) setText((now) => (now.trim() === sent ? "" : now));
+            });
           }
           if (e.key === "Escape") setText("");
         }}

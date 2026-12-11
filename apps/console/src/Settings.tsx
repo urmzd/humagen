@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { ChevronRightIcon, MonitorIcon, MoonIcon, SunIcon } from "@humagen/renderweb";
 import { Input } from "@humagen/renderweb/ui/input";
 import { Switch as SettingSwitch } from "@humagen/renderweb/ui/switch";
-import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { doing } from "./access.ts";
 import {
   ApiError,
@@ -61,10 +61,13 @@ export function Settings({
   onNavigate,
   limitDraft,
   setupStep,
+  part,
   onAgentsChanged,
 }: {
   /** Limits opens with a spend limit filled in, saved only on Save (Set up's Set a Spend Limit). */
   limitDraft?: "spend";
+  /** The part of the section to open at: General's Assignments. */
+  part?: "assignments";
   /** The step of Set up on screen, from its address. */
   setupStep?: SetupStep;
   /** Set up installed agents: the agent list is read again. */
@@ -87,6 +90,14 @@ export function Settings({
 }) {
   const setSection = onSection;
   const [problem, setProblem] = useState<string | null>(null);
+  // Opened at General's Assignments, the page starts there, with focus on its heading.
+  const atAssignments = section === "workspace" && part === "assignments" && !!workspace;
+  useEffect(() => {
+    if (!atAssignments) return;
+    const heading = document.getElementById("agent-assignments");
+    heading?.scrollIntoView?.({ block: "start" });
+    heading?.focus({ preventScroll: true });
+  }, [atAssignments]);
   // What the person typed, or null to show the saved name. A copy taken once
   // would be the empty default on a page opened before the saved name is read.
   const [draft, setDraft] = useState<string | null>(null);

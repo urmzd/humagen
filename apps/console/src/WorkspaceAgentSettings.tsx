@@ -275,7 +275,8 @@ export function WorkspaceAgentSettings({
   };
   return (
     <section aria-labelledby="agent-assignments" className="min-w-0">
-      <h2 id="agent-assignments" className="font-medium text-aui-base">
+      {/* Focused when Settings opens here (`/settings/workspace/assignments`). */}
+      <h2 id="agent-assignments" tabIndex={-1} className="font-medium text-aui-base outline-none">
         {words.assignments}
       </h2>
       <h3 className={groupTitle}>{words.defaults}</h3>

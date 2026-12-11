@@ -385,6 +385,46 @@ export function StoredList({
 }
 
 /**
+ * One tile per kind of file an agent writes natively, each starting a
+ * conversation that asks for one, so what is asked for is what can be made.
+ * Deliverables and Materials both offer them to someone who may start one.
+ */
+export function MakeNew({ onStart }: { onStart: (ask: string) => void }) {
+  return (
+    <section aria-labelledby="artifacts-new" className="flex min-w-0 flex-col gap-2">
+      <h2 id="artifacts-new" className="font-medium text-aui-muted text-aui-xs">
+        {words.makeNew}
+      </h2>
+      {/* One tile per file an agent writes natively, so what is asked for is what can be made. */}
+      <ul className="grid min-w-0 grid-cols-2 gap-3 @2xl:grid-cols-4">
+        {words.starters.map((starter, i) => {
+          const Icon = starterIcons[i] ?? FileIcon;
+          return (
+            <li key={starter.label} className="min-w-0">
+              <button
+                type="button"
+                onClick={() => onStart(starter.ask)}
+                className="humagen-glass flex min-h-16 w-full min-w-0 items-center gap-3 rounded-aui-lg px-4 py-3 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-aui border border-aui-border text-aui-muted">
+                  <Icon size={18} />
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate font-medium text-aui-fg text-aui-sm">
+                    {starter.label}
+                  </span>
+                  <span className="truncate text-aui-muted text-aui-xs">{starter.format}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/**
  * The storage center: every file agents have published, newest first, with
  * how much is stored against the limit. The filters and the search are the
  * platform's, so they reach every file and not only the ones loaded.
@@ -490,38 +530,7 @@ export function Storage({
       {over && <Problem message={OVER_LIMIT} />}
       <Problem message={problem} />
 
-      {onStart && !selected && (
-        <section aria-labelledby="artifacts-new" className="flex min-w-0 flex-col gap-2">
-          <h2 id="artifacts-new" className="font-medium text-aui-muted text-aui-xs">
-            {words.makeNew}
-          </h2>
-          {/* One tile per file an agent writes natively, so what is asked for is what can be made. */}
-          <ul className="grid min-w-0 grid-cols-2 gap-3 @2xl:grid-cols-4">
-            {words.starters.map((starter, i) => {
-              const Icon = starterIcons[i] ?? FileIcon;
-              return (
-                <li key={starter.label} className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => onStart(starter.ask)}
-                    className="humagen-glass flex min-h-16 w-full min-w-0 items-center gap-3 rounded-aui-lg px-4 py-3 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
-                  >
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-aui border border-aui-border text-aui-muted">
-                      <Icon size={18} />
-                    </span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate font-medium text-aui-fg text-aui-sm">
-                        {starter.label}
-                      </span>
-                      <span className="truncate text-aui-muted text-aui-xs">{starter.format}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      {onStart && !selected && <MakeNew onStart={onStart} />}
 
       <div className="flex flex-wrap items-center gap-2">
         <SearchField

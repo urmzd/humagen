@@ -1,9 +1,8 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type AlertKind, type AlertRule, ApiError, alertRuleEdit, api } from "./api.ts";
-import { ROLES } from "./approvers.tsx";
+import { ApproversField } from "./approvers.tsx";
 import { Pill } from "./cards.tsx";
 import { SettingsGroup } from "./SettingsParts.tsx";
-import { TokenField } from "./TokenField.tsx";
 import {
   boxedRow,
   button,
@@ -235,19 +234,33 @@ export function AgentAlertRules({
   onOpenAlerts?: () => void;
 }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
-  /** The item being made: New Rule's at the top, or a duplicate under its original. */
-  const [extra, setExtra] = useState<{ key: string; after?: string; start: Draft } | null>(null);
+  /**
+   * The item being made: New Rule's at the top, or a duplicate under its
+   * original, which keeps what the form does not show (its project, its
+   * description).
+   */
+  const [extra, setExtra] = useState<{
+    key: string;
+    after?: string;
+    start: Draft;
+    kept?: Kept;
+  } | null>(null);
   /** What this page saved, shown until the rules read again say the same or newer; null is deleted. */
   const [saved, setSaved] = useState<Record<string, AlertRule | null>>({});
   /** The item a rule was made in, so it stays the same item, with its focus, once it exists. */
   const [born, setBorn] = useState<Record<string, string>>({});
   const made = useRef(0);
 
+  // Every rule a read has held. One that a later read no longer holds was
+  // deleted elsewhere, so what this page saved of it is not shown; one this
+  // page made that no read holds yet is.
+  const read = useRef(new Set<string>());
+  for (const r of rules) read.current.add(r.name);
   const byName = new Map(rules.map((r) => [r.name, r]));
   for (const [n, r] of Object.entries(saved)) {
-    const read = byName.get(n);
+    const now = byName.get(n);
     if (r === null) byName.delete(n);
-    else if (!read || stamp(r) >= stamp(read)) byName.set(n, r);
+    else if (now ? stamp(r) >= stamp(now) : !read.current.has(n)) byName.set(n, r);
   }
   const list = [...byName.values()];
   const taken = new Set(list.map((r) => r.name));
@@ -270,10 +283,10 @@ export function AgentAlertRules({
     setOpenKey(null);
     setExtra(null);
   };
-  const begin = (start: Draft, after?: string) => {
+  const begin = (start: Draft, after?: string, kept?: Kept) => {
     made.current += 1;
     const key = `new-${made.current}`;
-    setExtra({ key, after, start });
+    setExtra({ key, after, start, kept });
     setOpenKey(key);
   };
   const newRule = () => {
@@ -300,9 +313,10 @@ export function AgentAlertRules({
   };
   const draftItem = () => {
     if (!extra) return;
-    const { key, start } = extra;
+    const { key, start, kept } = extra;
     item(key, {
       start,
+      kept,
       nameOf: (d) => nameOf(d),
       onOpen: () => open(key),
       onClose: close,
@@ -355,7 +369,11 @@ export function AgentAlertRules({
           keep(key, r, false);
           if (done) close();
         },
-        onDuplicate: () => begin(draftOf(rule, true), rule.name),
+        onDuplicate: () =>
+          begin(draftOf(rule, true), rule.name, {
+            project: rule.project,
+            description: rule.description,
+          }),
         onDeleted: () => {
           setSaved((s) => ({ ...s, [rule.name]: null }));
           if (openKey === key) close();
@@ -392,9 +410,14 @@ export function AgentAlertRules({
   );
 }
 
+/** What a rule not made yet keeps that its form does not show: a duplicate's project and description. */
+type Kept = Partial<Pick<AlertRule, "project" | "description">>;
+
 interface ItemProps {
   /** The rule as saved. Absent for one not made yet: a suggestion, or a new one. */
   rule?: AlertRule;
+  /** For a rule not made yet, what it keeps that the form does not show. */
+  kept?: Kept;
   /** What the item shows while closed, and what its form starts from. */
   start: Draft;
   agent: string;
@@ -433,6 +456,7 @@ const dot = (tone: "bad" | "warn") => (
  */
 function RuleItem({
   rule,
+  kept,
   start,
   agent,
   open,
@@ -484,7 +508,9 @@ function RuleItem({
     setTurning(next);
     const done = rule
       ? api.setAlertRulePaused(rule, !next)
-      : api.createAlertRule(ruleOf({ ...start, on: true }, { name: nameOf(start), agent }));
+      : api.createAlertRule(
+          ruleOf({ ...start, on: true }, { ...kept, name: nameOf(start), agent }),
+        );
     done
       .then((r) => onSaved(r, false))
       .catch((e) => setProblem(say(e, "The rule could not be changed.")))
@@ -498,7 +524,7 @@ function RuleItem({
     setProblem("");
     setSaving(true);
     try {
-      const body = ruleOf(draft, rule ?? { name: nameOf(draft), agent });
+      const body = ruleOf(draft, rule ?? { ...kept, name: nameOf(draft), agent });
       // A rule's switch acts as it is pressed, so saving keeps what it says now.
       if (rule) {
         if (rule.paused) body.paused = true;
@@ -708,13 +734,10 @@ function RuleItem({
                 />
               </Field>
               <Field label="Notify" wide>
-                <TokenField
+                <ApproversField
                   label="Notify"
                   value={draft.notify}
-                  options={ROLES.map((r) => ({ ...r, group: "Roles" }))}
-                  people
-                  placeholder="Add a role or a person"
-                  empty="Everyone who can see alerts"
+                  emptyRoles="Everyone who can see alerts"
                   disabled={saving}
                   onChange={(notify) => set({ notify })}
                 />

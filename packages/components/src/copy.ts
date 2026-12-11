@@ -5356,6 +5356,8 @@ export const defaultCopy = {
     noMatch: "Nothing matches that search.",
     active: "Active",
     paused: "Paused",
+    /** The toolbar's menu row to the durable work items (/assignments): an owner, a goal, a definition of done. */
+    workItems: "Work Items",
   },
   /** Work a session's agents keep at for it: shown in that session's Details, nowhere else. */
   background: {
