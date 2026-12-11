@@ -1707,17 +1707,18 @@ paths:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         '200':
-          description: At most 32 immutable revisions
+          description: At most 32 immutable revisions, and the skill's uses
           content:
             application/json:
               schema:
                 type: object
-                required: [revisions]
+                required: [revisions, usage]
                 properties:
                   revisions:
                     type: array
                     maxItems: 32
                     items: {$ref: '#/components/schemas/LibrarySkill'}
+                  usage: {$ref: '#/components/schemas/LibrarySkillUses'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -1818,6 +1819,173 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LibrarySkill'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/library/skills/{id}/versions/{version}/propose:
+    post:
+      operationId: proposeLibrarySkill
+      tags: [projects]
+      summary: Propose a published project skill to the workspace
+      description: |
+        An owner of the skill's project offers one published revision to
+        the workspace (RFC 0020). The revision passes a content check: its
+        name, description, argument hint, inputs, outputs, instructions and
+        every text file of its package are read for personal data and
+        secrets, with the detector every memory note passes, and for the
+        words that name its project (its name and title, an account's
+        customer and external id, its channels but `general` and those a
+        project template gives, its members' names and handles, and the
+        repositories its link rules file in it), as exact, case-folded whole
+        words. Personal data or a secret refuses it with 409, saying where.
+        A project term is kept on the proposal: approving it waits until a
+        reviewer allows the word. With `preview` the answer is what would
+        be sent, the evidence and the findings, and nothing is written. A
+        revision of a workspace or personal skill is 400, an unpublished one
+        409, a caller who does not own the project 403. A skill with an open
+        proposal is 409. A project holds at most 3 open proposals and a
+        workspace 50 (429).
+      x-permission: projects:write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                preview: {type: boolean, description: Answer the check and the evidence without proposing.}
+      responses:
+        '200':
+          description: What proposing it would send (preview)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposalCheck'}
+        '201':
+          description: The open proposal
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposal'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooMany'}
+  /api/library/proposals:
+    get:
+      operationId: listSkillProposals
+      tags: [projects]
+      summary: List the skill proposals the caller may read
+      description: A person who may write the workspace library (an owner of the root project) reads every proposal; anyone else their own. The open ones come first, the oldest first, then the decided ones, the newest first. A decided proposal is kept 90 days. At most 50.
+      x-permission: projects:read
+      responses:
+        '200':
+          description: Proposals
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [proposals, may_review]
+                properties:
+                  proposals:
+                    type: array
+                    maxItems: 50
+                    items: {$ref: '#/components/schemas/SkillProposal'}
+                  may_review: {type: boolean, description: Whether the caller may approve and decline proposals.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/library/proposals/{id}:
+    get:
+      operationId: getSkillProposal
+      tags: [projects]
+      summary: Read one skill proposal, with the proposed revision's text
+      x-permission: projects:read
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, maxLength: 64}}
+      responses:
+        '200':
+          description: The proposal, with `skill`
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposal'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/library/proposals/{id}/approve:
+    post:
+      operationId: approveSkillProposal
+      tags: [projects]
+      summary: Approve a skill proposal into a workspace draft
+      description: |
+        A person who may write the workspace library approves an open
+        proposal. The revision is checked again, with its project's terms as
+        they are now: personal data is 409, and so is a project term the
+        body does not `allow`. Each allowed word that was found is audited
+        as `skill.proposal.allow`. Approving writes a workspace draft of the
+        exact revision, its next revision when the workspace has the name,
+        with `from` naming the project revision and the proposal; the run it
+        came from does not cross. It never publishes: test and publish the
+        draft with the skill's own routes. Anyone else who may read it is
+        403; a proposal decided already is 409.
+      x-permission: projects:write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, maxLength: 64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                allow:
+                  description: Project terms the reviewer allows for this proposal, compared case-folded.
+                  type: array
+                  maxItems: 32
+                  items: {type: string, maxLength: 200}
+      responses:
+        '200':
+          description: The approved proposal, with `draft`
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposal'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/library/proposals/{id}/decline:
+    post:
+      operationId: declineSkillProposal
+      tags: [projects]
+      summary: Decline a skill proposal
+      description: A person who may write the workspace library declines an open proposal with a reason of 1 to 300 characters. The proposer gets one inbox message with it. A declined proposal takes no revision of the workspace skill, and is kept 90 days. Anyone else who may read it is 403; a proposal decided already is 409.
+      x-permission: projects:write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, maxLength: 64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 300}
+      responses:
+        '200':
+          description: The declined proposal
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SkillProposal'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -9843,7 +10011,7 @@ paths:
                     Replaces the kinds of suggestion kept from the caller's
                     Alerts, at most 16, each a kind the workspace has
                     (`agent.flagged`, `agent.unused`, `agent.no_manager`,
-                    `project.weekly_update`; 400 otherwise). A kind left out
+                    `project.weekly_update`, `skill.proposed`; 400 otherwise). A kind left out
                     is turned on: only dismissals after it count toward muting
                     it again. Absent leaves them as they are.
                   type: array
@@ -15220,6 +15388,121 @@ components:
         scope: {$ref: '#/components/schemas/LibraryScope'}
         name: {type: string}
         version: {type: integer, minimum: 1}
+        proposal:
+          description: The approved proposal that brought a project's revision into the workspace, when one did.
+          type: string
+    LibrarySkillUses:
+      description: |
+        A skill's uses in the last 13 weeks, by every revision. A run counts
+        once, when it is admitted with the skill: named with `/name`, an
+        agent's default, or loaded with `use_skill`. Tests, evals, the
+        platform's own runs, runs in a private conversation or a restricted
+        channel, and runs that carry a person's own notes, skills or
+        credential are not counted. Counts hold every project; `named` names
+        only the projects the reader may read.
+      type: object
+      additionalProperties: false
+      required: [runs, people, more_people, projects, more_projects, named]
+      properties:
+        runs: {type: integer, minimum: 0}
+        people: {type: integer, minimum: 0, maximum: 200, description: People the runs acted for. The record keeps 200.}
+        more_people: {type: boolean, description: More people used it than the record keeps.}
+        projects: {type: integer, minimum: 0, maximum: 20}
+        more_projects: {type: boolean, description: More projects used it than the record names.}
+        named:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/SkillProjectUse'}
+        last_used_at: {type: string, format: date-time}
+    SkillProjectUse:
+      type: object
+      additionalProperties: false
+      required: [project, title, runs]
+      properties:
+        project: {type: string, description: "The project's name, `~` for the workspace."}
+        title: {type: string}
+        runs: {type: integer, minimum: 1, description: Its runs since the record first named it.}
+    SkillFinding:
+      description: |
+        One thing the content check found. `personal` is personal data or a
+        secret, labelled as the detector names it (`EMAIL`, `PHONE`,
+        `SECRET`, ...); it never repeats what it found. `term` is a word
+        that names the skill's project, with what it names as `label`
+        (`project`, `customer`, `channel`, `member`, `repository`).
+      type: object
+      additionalProperties: false
+      required: [kind, label, file, line]
+      properties:
+        kind: {type: string, enum: [personal, term]}
+        label: {type: string}
+        word: {type: string, maxLength: 200}
+        file: {type: string, description: "A package path such as `SKILL.md`, or a field: `name`, `description`, `argument_hint`, `inputs`, `outputs`, `instructions`."}
+        line: {type: integer, minimum: 1}
+    SkillSession:
+      type: object
+      additionalProperties: false
+      required: [run]
+      properties:
+        run: {type: string}
+        thread: {type: string}
+    SkillEvidence:
+      description: What a reviewer weighs a proposal by, as it stood when it was proposed. Sessions the reader may not read are counted in `hidden_sessions`.
+      type: object
+      additionalProperties: false
+      required: [tested, uses, up, down, sessions, hidden_sessions]
+      properties:
+        tested: {type: boolean, description: A test of the proposed revision passed.}
+        uses: {$ref: '#/components/schemas/LibrarySkillUses'}
+        up: {type: integer, minimum: 0, description: Ratings up of the last 50 runs that used it.}
+        down: {type: integer, minimum: 0}
+        sessions:
+          description: The run the skill came from, first when it has one, then the last runs that used it.
+          type: array
+          maxItems: 51
+          items: {$ref: '#/components/schemas/SkillSession'}
+        hidden_sessions: {type: integer, minimum: 0}
+    SkillProposalCheck:
+      type: object
+      additionalProperties: false
+      required: [evidence, findings, blocked]
+      properties:
+        evidence: {$ref: '#/components/schemas/SkillEvidence'}
+        findings:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/SkillFinding'}
+        blocked: {type: boolean, description: A finding of personal data or a secret keeps it from being sent.}
+        open: {type: string, description: "The proposal of this skill waiting for review, when there is one."}
+    SkillProposal:
+      type: object
+      additionalProperties: false
+      required: [id, source, source_id, project_title, by, by_name, at, state, allowed, evidence, findings, may_review]
+      properties:
+        id: {type: string}
+        source: {$ref: '#/components/schemas/LibraryProvenance'}
+        source_id: {type: string, description: The id of the project skill proposed.}
+        project_title: {type: string}
+        by: {type: string}
+        by_name: {type: string}
+        at: {type: string, format: date-time}
+        state: {type: string, enum: [open, approved, declined]}
+        reason: {type: string, maxLength: 300, description: Why it was declined.}
+        decided_by: {type: string}
+        decided_at: {type: string, format: date-time}
+        allowed:
+          description: The project terms the reviewer allowed, folded.
+          type: array
+          maxItems: 32
+          items: {type: string}
+        draft: {$ref: '#/components/schemas/AgentSkillRef'}
+        evidence: {$ref: '#/components/schemas/SkillEvidence'}
+        findings:
+          description: The project terms found when it was proposed.
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/SkillFinding'}
+        may_review: {type: boolean, description: The proposal is open and the reader may approve or decline it.}
+        skill: {$ref: '#/components/schemas/LibrarySkillDefinition'}
     LibrarySkill:
       allOf:
         - {$ref: '#/components/schemas/LibrarySkillDefinition'}
@@ -19276,9 +19559,14 @@ components:
         `project.weekly_update`: a project had 5 sessions from 2 people in
         14 days and has no schedule; for its owners, else `role:admin`. Its
         `action` is `/projects/<name>?sheet=scheduled`, the project's page
-        with its Scheduled sheet open.
+        with its Scheduled sheet open. `skill.proposed`: an owner of a
+        project proposed one of its skills to the workspace; for the owners
+        of the root project who may write the workspace library, else
+        `role:admin`. Its `action` is
+        `/library/skills?scope=workspace&proposal=<id>`, and it is done once
+        the proposal is approved or declined.
       type: string
-      enum: [agent.flagged, agent.unused, agent.no_manager, project.weekly_update]
+      enum: [agent.flagged, agent.unused, agent.no_manager, project.weekly_update, skill.proposed]
     HousekeepingUsage:
       description: |
         What the workspace's housekeeping started and spent: today (UTC)

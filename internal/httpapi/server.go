@@ -285,6 +285,11 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("POST /api/library/skills/{id}/versions/{version}/test", s.authed(auth.RunsWrite, s.testLibrarySkill))
 	mux.HandleFunc("POST /api/library/skills/{id}/versions/{version}/publish", s.authed(auth.ProjectsWrite, s.publishLibrarySkill))
 	mux.HandleFunc("POST /api/library/skills/{id}/versions/{version}/promote", s.authed(auth.ProjectsWrite, s.promoteLibrarySkill))
+	mux.HandleFunc("POST /api/library/skills/{id}/versions/{version}/propose", s.authed(auth.ProjectsWrite, s.proposeLibrarySkill))
+	mux.HandleFunc("GET /api/library/proposals", s.authed(auth.ProjectsRead, s.listSkillProposals))
+	mux.HandleFunc("GET /api/library/proposals/{id}", s.authed(auth.ProjectsRead, s.getSkillProposal))
+	mux.HandleFunc("POST /api/library/proposals/{id}/approve", s.authed(auth.ProjectsWrite, s.approveSkillProposal))
+	mux.HandleFunc("POST /api/library/proposals/{id}/decline", s.authed(auth.ProjectsWrite, s.declineSkillProposal))
 	mux.HandleFunc("GET /api/audit", s.authed(auth.ProjectsGovern, s.listAudit))
 	mux.HandleFunc("GET /api/read-audit", s.authed(auth.ProjectsGovern, s.listReadAudit))
 	mux.HandleFunc("GET /api/settings", s.authed(auth.AgentsRead, s.getSettings))
@@ -1513,6 +1518,8 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		fail(w, http.StatusConflict, detail(err, platform.ErrImages))
 	case errors.Is(err, library.ErrNotFound):
 		notFound(w)
+	case errors.Is(err, library.ErrLimit):
+		fail(w, http.StatusTooManyRequests, detail(err, library.ErrLimit))
 	case errors.Is(err, library.ErrInvalid):
 		fail(w, http.StatusBadRequest, detail(err, library.ErrInvalid))
 	case errors.Is(err, library.ErrConflict):

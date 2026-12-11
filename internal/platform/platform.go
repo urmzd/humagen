@@ -1195,6 +1195,9 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 		}
 	}
 	p.recordContextUse(tag, project)
+	// What it was admitted with counts toward each shared skill's uses
+	// (skill_uses.go).
+	p.recordSkillUses(tag, edge, project, acc.RunID)
 	// Who asked, by every name they go by now: a mapping removed later does
 	// not let them approve their own calls.
 	p.Runs.PinRequesters(tag.Tenant, acc.RunID, p.resolveRequester(tag.Tenant, tag, client))
