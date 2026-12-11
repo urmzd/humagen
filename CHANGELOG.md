@@ -1,5 +1,22 @@
 # Changelog
 
+<!-- sr:release 0.282.0 -->
+## 0.282.0 (2026-12-11)
+
+### Features
+
+- **console**: one component per job, starting with one Drawer (#818) ([0080f37](https://github.com/urmzd/humagen/commit/0080f37df7fac5b53de4188c8d9f3e8f54dfbce5))
+- **web**: draw a tool result that is a graph inside its call (#815) ([f05d781](https://github.com/urmzd/humagen/commit/f05d781735163994615308d87268d09e93408ed5))
+- **github**: push a tested fix to a pull request's own branch (#831) ([e169196](https://github.com/urmzd/humagen/commit/e1691962f0841302b560416f2839b5f86d07fb89))
+
+### Bug Fixes
+
+- **platform**: a When needed skill grants use_skill (#821) ([ce9d024](https://github.com/urmzd/humagen/commit/ce9d02444ef73679409d4b2e6c7972d32fa24078))
+- **auth**: browser sessions survive deploys and replicas; Sign In under the name (#827) ([fc80f41](https://github.com/urmzd/humagen/commit/fc80f41cb7c317a3df370467d90340c4a895e1fd))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.281.0...v0.282.0)
+
+
 <!-- sr:release 0.280.0 -->
 ## 0.280.0 (2026-12-11)
 
