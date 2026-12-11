@@ -112,7 +112,7 @@ func TestARefusedSlackEventLeavesNothingAboutItsChannel(t *testing.T) {
 		if senderTeam != "" {
 			wire.SetMeta(&tag, wire.MetaSlackSenderTeam, senderTeam)
 		}
-		return s.stamp(t.Context(), st, tag)
+		return s.stamp(t.Context(), st, tag, githubAdmission{})
 	}
 	noted := func() int {
 		rows, err := p.SourceSuggestions.List("t", "", "", 10, nil)

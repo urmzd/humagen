@@ -421,6 +421,7 @@ func withoutMarks(a connector.Action) connector.Action {
 // that answers, so such an event posts none.
 func (c *Connector) prepare(ctx context.Context, tag *event.Envelope) error {
 	applyAsked(ctx, tag)
+	applyAsker(ctx, tag)
 	source, err := address.Parse(tag.Channel)
 	if err != nil || len(source.Path) < 2 {
 		return fmt.Errorf("github: event has no pull request or issue channel")

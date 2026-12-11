@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.277.1 -->
+## 0.277.1 (2026-12-11)
+
+### Bug Fixes
+
+- **guard**: scope GitHub runs and session titles for model egress (#816) ([18534d8](https://github.com/urmzd/humagen/commit/18534d8c29415de0aff834721d7e5f4c7e4b819f))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.277.0...v0.277.1)
+
+
 <!-- sr:release 0.277.0 -->
 ## 0.277.0 (2026-12-10)
 

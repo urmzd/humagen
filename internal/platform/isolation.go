@@ -429,10 +429,17 @@ func (t *tail) String() string {
 }
 
 // ModelEgressScope looks up committed placement for each model attempt.
-// A request without a recorded run has no project authorization.
+// A request without a recorded run has no project authorization, except a
+// call the platform makes for a session itself (withSessionModelScope).
 func (p *Platform) ModelEgressScope(ctx context.Context) egressscope.Scope {
+	if p == nil {
+		return egressscope.Scope{}
+	}
+	if s, ok := ctx.Value(sessionModelKey{}).(sessionModel); ok {
+		return p.sessionModelScope(ctx, s.tenant, s.thread)
+	}
 	claim, ok := isolation.RunFrom(ctx)
-	if !ok || p == nil {
+	if !ok {
 		return egressscope.Scope{}
 	}
 	req := claim.Request()
@@ -450,7 +457,7 @@ func (p *Platform) ModelEgressScope(ctx context.Context) egressscope.Scope {
 			}
 		}
 		// A delegated run can process its root's data without acquiring its credentials.
-		if p.People.RequireActive(ctx, tenant, personOf(owner.Actor)) != nil {
+		if !p.modelOwnerActive(ctx, owner) {
 			return egressscope.Scope{}
 		}
 	}
@@ -463,6 +470,49 @@ func (p *Platform) ModelEgressScope(ctx context.Context) egressscope.Scope {
 		}
 	}
 	return egressscope.Scope{Tenant: tenant, Project: r.Project}
+}
+
+// modelOwnerActive reports whether the root of a run tree may still send
+// model input under primary sign-in. A run that acts for a person needs that
+// person to be active now. A GitHub login acts for nobody there
+// (githubPerson), so a run a GitHub client raised for nobody is that
+// client's work, while the reason the client took it still holds
+// (githubClientOwns). Any other run that acts for nobody, a bot claiming a
+// person included, has no owner to check and sends nothing.
+func (p *Platform) modelOwnerActive(ctx context.Context, owner runs.Run) bool {
+	if owner.Actor.User == "" && owner.Origin == runs.OriginGitHub {
+		return p.githubClientOwns(owner)
+	}
+	return p.People.RequireActive(ctx, owner.Tenant, personOf(owner.Actor)) == nil
+}
+
+// sessionModel is a session a model call outside any run is made for.
+type sessionModel struct{ tenant, thread string }
+
+type sessionModelKey struct{}
+
+// withSessionModelScope marks ctx as a call the platform makes for a
+// session itself, such as naming it. Its input is the session's own, so
+// the guard is asked under the session's placement (sessionModelScope).
+func withSessionModelScope(ctx context.Context, tenant, thread string) context.Context {
+	return context.WithValue(ctx, sessionModelKey{}, sessionModel{tenant: tenant, thread: thread})
+}
+
+// sessionModelScope is a session's placement, read on each attempt: its
+// tenant and project, while it has a project and, under primary sign-in,
+// while the person who started it is active. Anything else is no scope.
+func (p *Platform) sessionModelScope(ctx context.Context, tenant, thread string) egressscope.Scope {
+	if tenant == "" || thread == "" {
+		return egressscope.Scope{}
+	}
+	th, err := p.Threads.Get(tenant, thread)
+	if err != nil || th.Project == "" {
+		return egressscope.Scope{}
+	}
+	if p.cfg.RequirePrimaryPerson && (th.CreatedBy == "" || p.People == nil || p.People.RequireActive(ctx, tenant, th.CreatedBy) != nil) {
+		return egressscope.Scope{}
+	}
+	return egressscope.Scope{Tenant: tenant, Project: th.Project}
 }
 
 func (p *Platform) modelQueryContext(ctx context.Context) context.Context {

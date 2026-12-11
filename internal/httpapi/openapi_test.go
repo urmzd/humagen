@@ -3313,11 +3313,16 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "DELETE", "/api/schedules/{name}", "/api/schedules/nightly", "", http.StatusNoContent)
 	c.call(acme, "DELETE", "/api/schedules/{name}", "/api/schedules/nightly", "", http.StatusNotFound)
 	// A project is deleted once nothing points at it: its limit goes first,
-	// and a delete never drops a limit itself.
-	if inUse := c.call(acme, "DELETE", "/api/projects/{name}", "/api/projects/Launch", "", http.StatusConflict); !strings.Contains(inUse.str("error"), "its limits") {
+	// and a delete never drops a limit itself. The app connection files its
+	// conversations in Launch, so it moves its home out first.
+	if inUse := c.call(acme, "DELETE", "/api/projects/{name}", "/api/projects/Launch", "", http.StatusConflict); !strings.Contains(inUse.str("error"), "its limits") || !strings.Contains(inUse.str("error"), "the connection app") {
 		t.Errorf("the refusal does not name what points at the project: %s", inUse.raw)
 	}
 	c.call(acme, "DELETE", "/api/policies", "/api/policies?kind=project&name=Launch", "", http.StatusNoContent)
+	if inUse := c.call(acme, "DELETE", "/api/projects/{name}", "/api/projects/Launch", "", http.StatusConflict); !strings.Contains(inUse.str("error"), "the connection app, which files its conversations there (change its home first)") {
+		t.Errorf("the refusal does not name the connection homed in the project: %s", inUse.raw)
+	}
+	c.call(acme, "PUT", "/api/clients/{id}", "/api/clients/app", strings.Replace(homed, `"home":{"project":"Launch"},`, "", 1), http.StatusOK)
 	c.call(acme, "DELETE", "/api/projects/{name}", "/api/projects/Launch", "", http.StatusNoContent)
 	c.call(acme, "DELETE", "/api/projects/{name}", "/api/projects/Launch", "", http.StatusNotFound)
 	// Its conversations are read, not continued.

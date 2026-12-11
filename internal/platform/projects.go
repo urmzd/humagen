@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/memory"
 	"github.com/urmzd/humagen/pkg/policy"
 	"github.com/urmzd/humagen/pkg/projects"
@@ -173,14 +174,26 @@ func (p *Platform) UpdateProject(_ context.Context, tenant, name string, w proje
 }
 
 // DeleteProject removes a project and what it alone holds: its shared memory.
-// It is refused, naming them, while sub-projects, schedules, alert rules or
-// limits point at it, so nothing is left naming a project that is gone, and it
-// never drops a limit. Its conversations keep its name, and are adopted only if
-// someone holding projects:govern creates it again.
-func (p *Platform) DeleteProject(_ context.Context, tenant, name string, w projects.Writer) error {
+// It is refused, naming them, while sub-projects, schedules, alert rules,
+// connections homed there or limits point at it, so nothing is left naming a
+// project that is gone, and it never drops a limit. Its conversations keep
+// its name, and are adopted only if someone holding projects:govern creates
+// it again.
+func (p *Platform) DeleteProject(ctx context.Context, tenant, name string, w projects.Writer) error {
+	return p.deleteProject(ctx, tenant, name, w, true)
+}
+
+// DeleteProjectAs is DeleteProject for who: a refusal names the
+// connections homed in the project only to someone who may read them
+// (clients:read).
+func (p *Platform) DeleteProjectAs(ctx context.Context, who auth.Principal, name string) error {
+	return p.deleteProject(ctx, who.Tenant, name, WriterOf(who), who.Can(auth.ClientsRead))
+}
+
+func (p *Platform) deleteProject(_ context.Context, tenant, name string, w projects.Writer, seesConnections bool) error {
 	name = projects.NameOf(name)
 	if err := p.Projects.Delete(tenant, name, w, p.now(), func(pr projects.Project) []string {
-		return p.projectUsers(tenant, pr.Name)
+		return p.projectUsers(tenant, pr.Name, seesConnections)
 	}); err != nil {
 		return err
 	}
@@ -225,8 +238,9 @@ func (p *Platform) forgetAgentNotesIn(tenant, name string) error {
 }
 
 // projectUsers is what outside the tree still points at a project: schedules
-// filed in it, alert rules watching it, and its limits.
-func (p *Platform) projectUsers(tenant, name string) []string {
+// filed in it, alert rules watching it, connections homed in it, and its
+// limits.
+func (p *Platform) projectUsers(tenant, name string, seesConnections bool) []string {
 	var out []string
 	// Schedules that cannot be read are named, so a delete is refused
 	// rather than allowed blind.
@@ -248,6 +262,32 @@ func (p *Platform) projectUsers(tenant, name string) []string {
 		if r.Project == name {
 			out = append(out, "the alert rule "+r.Name)
 		}
+	}
+	// A client files what it starts in its home, the environment's own
+	// clients included: deleting it would leave the client filing nowhere,
+	// and the environment's GitHub client could not start again.
+	// Which connection it is is said only to someone who may read
+	// connections.
+	cs, err := p.Clients.List(tenant)
+	if err != nil {
+		out = append(out, "the connections, which could not be read")
+	}
+	homed := false
+	for _, c := range cs {
+		if c.Home == nil || c.HomeOf().Project != name {
+			continue
+		}
+		switch {
+		case !seesConnections:
+			homed = true
+		case c.Managed == clients.ManagedEnv && c.Surface == clients.GitHub:
+			out = append(out, "the connection "+c.ID+", which files its conversations there (set HUMAGEN_GITHUB_HOME to another project and restart the server)")
+		default:
+			out = append(out, "the connection "+c.ID+", which files its conversations there (change its home first)")
+		}
+	}
+	if homed {
+		out = append(out, "a connection, which files its conversations there")
 	}
 	pols, err := p.Policies.List(tenant)
 	if err != nil {
