@@ -80,6 +80,7 @@ spec:
     role: all               # all | api | worker: which parts this process runs (Process roles)
     replicas: 1             # how many server processes the deployment runs; more than 1 is refused on the memory bus (Process roles)
     github_links: auto      # auto | always | never: whether GitHub posts link to the console (Links on GitHub)
+    host_workdirs: true     # sessions may name a directory of this host for agents to work in; loopback addr only (sessions.md)
 
   telemetry:                # omit each collector to keep its traces off
     server:
@@ -872,6 +873,22 @@ who may read the session ([GitHub](github.md#the-answer-comment)). A
 sign-in kind a program built on the
 `humagen` package adds also posts no link under `auto`. Slack is a private
 workspace, so its messages keep their link whatever this says.
+
+### Local workdirs
+
+`server.host_workdirs` (or `-host-workdirs`) says whether a session may name
+a directory on the server's host for its agents to work in, as the humagen
+CLI does for the directory it runs in ([Local workdir](sessions.md#local-workdir)).
+
+| Value | Workdirs |
+|-------|----------|
+| Left out | taken on a loopback `server.addr`, such as `127.0.0.1:8080`, and refused on any other |
+| `true` | taken; on an address that is not loopback the server refuses to start |
+| `false` | refused |
+
+A workdir also needs a sandbox that runs tools on this host: `-sandbox=local`
+or `-sandbox=unisolated`. The `docker` sandbox does not mount a directory of
+the host yet, so a server on it refuses a workdir.
 
 ```bash
 humagenctl serve -f humagen.yaml -github-links never

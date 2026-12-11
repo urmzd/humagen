@@ -49,6 +49,7 @@
 | [Events](api/events.md) | API | The event envelope, every run event type, and observing a run with AG-UI |
 | [Conversations](api/conversations.md) | API | Agent sessions, and messages posted while an agent works |
 | [TypeScript client](api/client.md) | API | `@humagen/client`: streaming a run, and what the hand-written layer adds |
+| [Sessions](reference/sessions.md) | Reference | Where a session's agents work: repositories in the sandbox and a local session's workdir |
 | [The Humagen spec](reference/spec.md) | Reference | The System and Platform configuration documents |
 | [API contract](reference/api.md) | Reference | For contributors: how `api/openapi.yaml` stays true to the server, the rendered reference, and the commands |
 | [Authorization](reference/authorization.md) | Reference | The policy language: grammar, roles and grants |

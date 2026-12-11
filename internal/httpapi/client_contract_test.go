@@ -17,6 +17,7 @@ import (
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
+	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -423,25 +424,42 @@ func TestTheClientDrivesARealSession(t *testing.T) {
 	if err != nil || first.Kind != "session" || first.View == nil || first.View.ID != view.ID || first.ID == "" {
 		t.Fatalf("the stream starts with %+v, %v", first, err)
 	}
-	runs := 0
-	parked := nextEvent(t, stream, "the run to park on its question", func(e client.SessionEvent) bool {
-		if e.Kind == "run" {
-			var ev struct {
-				Type string `json:"type"`
-				Run  string `json:"run"`
+	// settle reads the session until ok holds of it: the run index the
+	// session is read from can lag the run's events by a moment.
+	settle := func(what string, ok func(*client.SessionView) bool) client.SessionView {
+		t.Helper()
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			v, err := c.Session(ctx, view.ID, client.SessionRead{})
+			if err == nil && ok(&v) {
+				return v
 			}
-			if err := json.Unmarshal(e.Run, &ev); err != nil || ev.Type == "" || ev.Run == "" {
-				t.Fatalf("a run event is %s", e.Run)
-			}
-			runs++
 		}
-		run, _ := parkedRun(e.View)
+		t.Fatalf("the session never showed %s", what)
+		return client.SessionView{}
+	}
+	// runEvent is e's run event, when e is one.
+	runEvent := func(e client.SessionEvent) (typ, run string) {
+		if e.Kind != "run" {
+			return "", ""
+		}
+		var ev struct {
+			Type string `json:"type"`
+			Run  string `json:"run"`
+		}
+		if err := json.Unmarshal(e.Run, &ev); err != nil || ev.Type == "" || ev.Run == "" {
+			t.Fatalf("a run event is %s", e.Run)
+		}
+		return ev.Type, ev.Run
+	}
+	nextEvent(t, stream, "the run to park on its question", func(e client.SessionEvent) bool {
+		typ, _ := runEvent(e)
+		return typ == event.TypeParked
+	})
+	parked := settle("the run parked on its question", func(v *client.SessionView) bool {
+		run, _ := parkedRun(v)
 		return run != nil
 	})
-	if runs == 0 {
-		t.Fatal("no run event came before the run parked")
-	}
-	run, ask := parkedRun(parked.View)
+	run, ask := parkedRun(&parked)
 	q := run.Waits()[0]
 	if ask.Question != q.ID || !ask.Yours || q.Prompt != "Which colour?" || !slices.Equal(q.Options, []string{"red", "blue"}) {
 		t.Fatalf("the question is %+v, asked as %+v", q, ask)
@@ -462,15 +480,13 @@ func TestTheClientDrivesARealSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := nextEvent(t, stream, "the run to complete", func(e client.SessionEvent) bool {
-		if e.View == nil {
-			return false
-		}
-		for _, m := range e.View.Messages {
-			if m.Run != nil && m.Run.ID == run.ID && m.Run.Status == "completed" {
-				return true
-			}
-		}
-		return false
+		typ, id := runEvent(e)
+		return typ == event.TypeCompleted && id == run.ID
+	})
+	settle("the run completed", func(v *client.SessionView) bool {
+		return slices.ContainsFunc(v.Messages, func(m client.SessionMessage) bool {
+			return m.Run != nil && m.Run.ID == run.ID && m.Run.Status == "completed"
+		})
 	})
 	if err := stream.Close(); err != nil {
 		t.Fatal(err)
@@ -515,5 +531,11 @@ func TestTheClientDrivesARealSession(t *testing.T) {
 	var refused *client.StatusError
 	if _, err := c.Session(ctx, "s_missing", client.SessionRead{}); !errors.As(err, &refused) || refused.Code != http.StatusNotFound {
 		t.Fatalf("a missing session = %v", err)
+	}
+	// This server is not a local one, so it runs no agents in a directory
+	// of its host.
+	_, err = c.CreateSession(ctx, client.SessionInput{Agent: "asker", Text: "Work here", Workdir: t.TempDir()})
+	if !errors.As(err, &refused) || refused.Code != http.StatusBadRequest || !strings.Contains(err.Error(), "this server does not run agents in your directory; it is not a local server") {
+		t.Fatalf("a workdir on a server that is not local = %v", err)
 	}
 }

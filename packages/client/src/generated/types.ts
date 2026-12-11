@@ -6558,6 +6558,8 @@ export interface SessionIdentity {
   image?: string;
   /** Repositories ("owner/name") the session works on. */
   repos?: string[];
+  /** A local session's directory on the server's host, as an absolute path with its links resolved, that its runs work in (docs/reference/sessions.md). */
+  workdir?: string;
   /** A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from. */
   side?: boolean;
 }
@@ -6891,6 +6893,8 @@ export interface SessionInput {
   project?: string;
   /** The readable session alert that anchors this fix conversation. */
   source_alert?: string;
+  /** A directory on the server's host for the session's agents to work in, as an absolute path: the file tools read and write it and the shell starts in it. Only a local server takes one: it listens on a loopback address and server.host_workdirs allows it, with a sandbox that runs tools on its host. Refused (400) on any other server, and for a relative path, one that is not a directory, the root directory and the home directory itself. Kept with links resolved; a child session left without one works in its parent's. */
+  workdir?: string;
   surface?: SurfaceRef;
   act_as?: ActAs;
   /** The kind of chat surface: slack, the default and only one taken today. */
@@ -7100,6 +7104,8 @@ export interface AgentSessionSummary {
   title: string;
   status: "working" | "waiting" | "done" | "failed" | "stopped";
   updated_at: string;
+  /** The directory on the server's host the session's agents work in, when it was started with one. */
+  workdir?: string;
 }
 
 export interface SessionAuthor {
@@ -7154,6 +7160,8 @@ export interface AgentSession {
   voice?: VoiceUsage;
   conversation: ThreadSummary;
   thread: Thread;
+  /** The directory on the server's host the session's agents work in, when it was started with one (docs/reference/sessions.md). */
+  workdir?: string;
   id: string;
   agent: string;
   parent: string;

@@ -194,6 +194,9 @@ type SessionSummary struct {
 	Title     string    `json:"title"`
 	Status    string    `json:"status"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Workdir is the directory on the server's host the session's agents
+	// work in, when it was started with one.
+	Workdir string `json:"workdir,omitempty"`
 }
 
 // ThreadSummary is what a session's runs and record say of it.
@@ -343,6 +346,7 @@ type SessionIdentity struct {
 	SourceAlert string   `json:"source_alert,omitempty"`
 	Image       string   `json:"image,omitempty"`
 	Repos       []string `json:"repos,omitempty"`
+	Workdir     string   `json:"workdir,omitempty"`
 	Side        bool     `json:"side,omitempty"`
 }
 
@@ -673,6 +677,11 @@ type SessionInput struct {
 	// ForceAsk asks a person to approve every gated tool call of the first
 	// message's runs.
 	ForceAsk bool `json:"force_ask,omitempty"`
+	// Workdir is a directory on the server's host for the session's agents
+	// to work in, as an absolute path: the CLI sends the directory it runs
+	// in. Only a local server takes one (StatusError 400 otherwise). A
+	// child session left without one works in its parent's.
+	Workdir string `json:"workdir,omitempty"`
 }
 
 // MessageInput posts a message in a session (POST /api/sessions/{id}/messages).

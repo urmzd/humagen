@@ -15,6 +15,7 @@ use it with that meaning only. Some older code names still differ. The
 | **Run** | One agent execution. An agent's message in a session is a run. A call from one agent to another with the `agent` tool is a run too, nested under the run that made it: a child run. | `runs.Run`, `/api/runs` |
 | **Child session** | The work of a subagent under a session, kept as a session of its own whose parent is that session. `parent` on `POST /api/sessions` starts one, and so does a message with `fresh`. A session lists its child sessions as `children`. A child run is not a child session. | `SessionView.children`, `SessionSummary.parent` |
 | **Handoff** | A change of the agent that answers a session's untagged messages from now on. A handoff changes nothing else: the session, its history and the agent it was started for stay. The `handoff` mode of an agent call is a different thing: a call that ends its caller. | `POST /api/sessions/{id}/handoff`, `threads.Handoff` |
+| **Workdir** | A local session's directory on the person's machine: the directory its agents work in, on a local server only ([Local workdir](../reference/sessions.md#local-workdir)). | `SessionInput.workdir`, `SessionIdentity.Workdir` |
 | **Handoff contract** | Work that one agent assigns to another, with a goal, a done-when condition and a due date ([Agent operations](agent-operations.md)). A handoff contract is not a handoff. | `operations.Handoff` |
 
 ## Waiting on people

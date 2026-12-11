@@ -71,6 +71,7 @@ nav = [
   { "Reference" = [
     { "Configuration" = "reference/spec.md" },
     { "Commands" = "reference/cli.md" },
+    { "Sessions" = "reference/sessions.md" },
     { "Permissions" = "reference/authorization.md" },
     { "Connections" = "reference/connections.md" },
     { "Clients" = "reference/clients.md" },

@@ -589,6 +589,18 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
 
 ## Status
 
+- A local session works in a directory on the person's machine
+  (`workdir` on `POST /api/sessions`, `internal/platform/workdir.go`,
+  [Local workdir](../reference/sessions.md#local-workdir)). Only a server on
+  a loopback address with `server.host_workdirs` takes one, and only with
+  the local or unisolated sandbox. The path is resolved and refused when it
+  is relative, missing, a file, the root or the home directory itself. It is
+  kept with the session; child sessions and resumed runs use it. The file
+  tools read and write it and the shell starts in it. Tested in
+  `internal/platform/workdir_test.go` (refusals, a resumed run, the local
+  sandbox's shell), `internal/app` (the flag) and the client contract test.
+  Not built: the docker sandbox, which needs a bind mount on the Humagen
+  SDK's `isolate.Spec`.
 - The server's API client is `pkg/client`, moved here from the SDK's
   `platformclient`, since the client of this API is this repository's
   concern. It keeps readiness, local start and stop of `humagenctl`,

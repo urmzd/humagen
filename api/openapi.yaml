@@ -23471,6 +23471,10 @@ components:
           maxItems: 10
           items: {type: string, maxLength: 200}
           description: Repositories ("owner/name") the session works on.
+        workdir:
+          type: string
+          maxLength: 4096
+          description: A local session's directory on the server's host, as an absolute path with its links resolved, that its runs work in (docs/reference/sessions.md).
         side:
           type: boolean
           description: "A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from."
@@ -23876,6 +23880,10 @@ components:
         source_alert:
           type: string
           description: The readable session alert that anchors this fix conversation.
+        workdir:
+          type: string
+          maxLength: 4096
+          description: "A directory on the server's host for the session's agents to work in, as an absolute path: the file tools read and write it and the shell starts in it. Only a local server takes one: it listens on a loopback address and server.host_workdirs allows it, with a sandbox that runs tools on its host. Refused (400) on any other server, and for a relative path, one that is not a directory, the root directory and the home directory itself. Kept with links resolved; a child session left without one works in its parent's."
         surface:
           $ref: "#/components/schemas/SurfaceRef"
           description: "A chat surface's thread. Only that client's machine sends it, with act_as; the thread's root session (keyed by slack://<team>/<channel>/<ts>, owned by the entry agent) is found or started, filed where the Slack channel is bound. project, parent, agent, label, fresh and source_alert are refused with it."
@@ -24161,6 +24169,9 @@ components:
         updated_at:
           type: "string"
           format: "date-time"
+        workdir:
+          type: "string"
+          description: The directory on the server's host the session's agents work in, when it was started with one.
     SessionAuthor:
       type: "object"
       additionalProperties: false
@@ -24295,6 +24306,9 @@ components:
         voice: {$ref: "#/components/schemas/VoiceUsage"}
         conversation: {$ref: "#/components/schemas/ThreadSummary"}
         thread: {$ref: "#/components/schemas/Thread"}
+        workdir:
+          type: "string"
+          description: The directory on the server's host the session's agents work in, when it was started with one (docs/reference/sessions.md).
         id:
           type: "string"
         agent:

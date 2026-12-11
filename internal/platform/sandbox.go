@@ -156,6 +156,14 @@ func writeSandbox(ctx context.Context, area fileArea, name, content string) (san
 	if len(content) > MaxFileBytes {
 		return sandboxFile{}, fmt.Errorf("%w: a file is at most %d bytes, and this is %d", ErrSandbox, MaxFileBytes, len(content))
 	}
+	if _, own := area.(workdirArea); own {
+		// The person's own directory: what a conversation holds does not
+		// bound it.
+		if err := area.write(ctx, clean, content); err != nil {
+			return sandboxFile{}, err
+		}
+		return sandboxFile{Path: clean, Size: int64(len(content))}, nil
+	}
 	files, total, err := listSandbox(ctx, area)
 	if err != nil {
 		return sandboxFile{}, fmt.Errorf("platform: sandbox: %w", err)
@@ -873,7 +881,8 @@ func (p *Platform) fileTool(name string, req runtime.Request, action func(event.
 	// In an isolated run the working directory is the run's instance's,
 	// loaded from the conversation's when the instance was leased and
 	// written back when it is released (runFiles). Unisolated, it is the
-	// conversation's directory on this host, as it always was.
+	// conversation's directory on this host, as it always was. A session
+	// with a workdir works in that directory instead (workdir.go).
 	where := func(ctx context.Context) (thread, project string, area fileArea, err error) {
 		if req.RunID == "" {
 			return "", "", nil, fmt.Errorf("%w: files are not available to a turn another agent delegated", ErrSandbox)
@@ -885,6 +894,14 @@ func (p *Platform) fileTool(name string, req runtime.Request, action func(event.
 		thread = run.Thread
 		if thread == "" {
 			thread = run.ID
+		}
+		dir, err := p.runWorkdir(req.Tenant, req.RunID)
+		if err != nil {
+			return "", "", nil, err
+		}
+		if dir != "" {
+			area, err := p.openWorkdir(dir)
+			return thread, run.Project, area, err
 		}
 		if claim, ok := isolation.RunFrom(ctx); ok && claim.Isolated() {
 			inst, files, unlock, err := p.workingInstance(ctx, req, claim)
