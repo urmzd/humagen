@@ -178,6 +178,7 @@ export function Settings({
               step={setupStep}
               onNavigate={onNavigate}
               onAgentsChanged={onAgentsChanged}
+              onPrefs={onPrefs}
             />
           )}
 

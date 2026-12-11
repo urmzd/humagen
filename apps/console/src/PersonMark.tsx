@@ -1,6 +1,30 @@
-// A person's mark, shared by a room's messages and the conversation header.
-/** A person's initial, in a circle: who posted, without a picture to fetch. */
-export function PersonMark({ name, size = 28 }: { name: string; size?: number }) {
+// A person's mark, shared by a room's messages, the conversation header and People.
+/**
+ * A person's own photo when they uploaded one, else their initial in a
+ * circle: who posted, never an empty circle and never an agent's mark.
+ */
+export function PersonMark({
+  name,
+  picture,
+  size = 28,
+}: {
+  name: string;
+  /** Where their own photo is served, as the directory gives it. */
+  picture?: string | null;
+  size?: number;
+}) {
+  if (picture) {
+    return (
+      <img
+        src={picture}
+        alt=""
+        width={size}
+        height={size}
+        className="shrink-0 rounded-full object-cover"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   return (
     <span
       aria-hidden

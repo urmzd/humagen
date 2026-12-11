@@ -93,7 +93,6 @@ import {
 } from "./pages.ts";
 import { usePreferences } from "./preferences.ts";
 import { knowReadiness } from "./readiness.ts";
-import { setupLeft } from "./settingsLinks.tsx";
 import {
   type AgentTab,
   documentTitle,
@@ -108,6 +107,7 @@ import {
 import { reflects } from "./runsRead.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
 import { DrawerButton, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
+import { setupLeft } from "./settingsLinks.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { globalShortcut } from "./shortcuts.ts";
 import { DRAWER_BELOW, SIDEBAR_KEY, sidebarStartsOpen } from "./sidebarState.ts";
@@ -127,8 +127,8 @@ import {
   setAgentHues,
 } from "./ui.tsx";
 import { defaultUsageView } from "./usage.ts";
-import { useWaitingApprovals } from "./waitingApprovals.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
+import { useWaitingApprovals } from "./waitingApprovals.ts";
 import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
@@ -1834,6 +1834,9 @@ function Console({
                       can={can}
                       view={route.view}
                       onView={(view) => go({ page: "directory", tab: "people", view })}
+                      me={me}
+                      prefs={prefsRead === "read" ? prefs : null}
+                      onPrefs={setPrefs}
                     />
                   )}
                   {route.page === "files" &&

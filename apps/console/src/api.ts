@@ -172,6 +172,10 @@ export interface Me {
   first_admin?: boolean;
   /** How threads and participants name the caller: their handle, or a subject holding no address. */
   handle?: string;
+  /** The caller has no name of their own, and Set up asks for one. */
+  ask_name?: boolean;
+  /** Under development sign-in, the server's `git config user.name`, offered while `ask_name`. */
+  suggested_name?: string;
   /** Whether the workspace's agents can answer now, and if not the first thing in the way. */
   ready?: AgentReadiness;
 }

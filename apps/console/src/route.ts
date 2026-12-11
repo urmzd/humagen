@@ -117,6 +117,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 ];
 /** The steps of Set up, the first-run flow, in their order. A step shows only where it applies. */
 export type SetupStep =
+  | "name"
   | "provider"
   | "agents"
   | "spend"
@@ -124,6 +125,7 @@ export type SetupStep =
   | "integrations"
   | "people";
 export const SETUP_STEPS: SetupStep[] = [
+  "name",
   "provider",
   "agents",
   "spend",
