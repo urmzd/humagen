@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -190,5 +191,55 @@ func TestBrokerWithoutGroupsKeepsLegacyHooks(t *testing.T) {
 	}
 	if p.onBusAt("acme", EventCallHeld, time.Now()) || p.dispatchOf("acme", EventCallHeld) != DispatchHook {
 		t.Fatal("legacy hook skipped on a broker without groups")
+	}
+}
+
+// Losing the underlying run read must not treat a system or evaluation alert
+// as a person’s alert. A successful lookup with no run remains valid.
+type triageReadFault struct {
+	*state.Memory
+	fail atomic.Bool
+}
+
+func (s *triageReadFault) LookupMany(ctx context.Context, ns, tenant string, keys []string) ([]state.Record, error) {
+	if ns == "runs.v2" && s.fail.Load() {
+		return nil, statetest.ErrInjected
+	}
+	return s.Memory.LookupMany(ctx, ns, tenant, keys)
+}
+
+func TestAlertRunReadFailureLeavesTriagePending(t *testing.T) {
+	st := &triageReadFault{Memory: state.NewMemory()}
+	p, err := New(Config{Workspace: t.TempDir(), Backends: Backends{Shared: st}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	cfg := p.Settings("acme")
+	cfg.Events = map[string]EventSetting{EventAlertOpened: {Dispatch: DispatchBus, Off: true}}
+	if err := p.SetSettings(t.Context(), "acme", cfg); err != nil {
+		t.Fatal(err)
+	}
+	p.Alerts.OnRaise(nil)
+	a, _, err := p.Alerts.Raise("acme", "run-read", alerts.Alert{Kind: alerts.RunFailed, Severity: alerts.Warning, RunID: "prior-run", Title: "Stopped", At: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := bus.Delivery{Event: event.Envelope{Tenant: "acme", Data: event.AlertOpened{Alert: a.ID}}}
+	st.fail.Store(true)
+	if err := p.onAlertOpened(t.Context(), d); !errors.Is(err, statetest.ErrInjected) {
+		t.Fatalf("delivery with unreadable run = %v", err)
+	}
+	got, err := p.Alerts.Alert("acme", a.ID)
+	if err != nil || got.Triage != nil {
+		t.Fatalf("triage while provenance unreadable = %+v (%v)", got.Triage, err)
+	}
+	st.fail.Store(false)
+	if err := p.onAlertOpened(t.Context(), d); err != nil {
+		t.Fatal(err)
+	}
+	got, err = p.Alerts.Alert("acme", a.ID)
+	if err != nil || got.Triage == nil || got.Triage.Source != alerts.TriageRules {
+		t.Fatalf("triage after lookup succeeds = %+v (%v)", got.Triage, err)
 	}
 }

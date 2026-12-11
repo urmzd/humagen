@@ -200,7 +200,10 @@ func (p *Platform) triageBatch(tenant string, batch []alerts.Alert) error {
 	if err != nil {
 		return err
 	}
-	places := p.placesOf(tenant, all, batch)
+	places, err := p.placesOf(tenant, all, batch)
+	if err != nil {
+		return err
+	}
 	cfg, err := p.settings.get(tenant)
 	if err != nil {
 		return err
@@ -307,7 +310,7 @@ func (p *Platform) noteTriage(tenant, id, note string) error {
 // them, each read once.
 type alertPlaces map[string]*runs.Run
 
-func (p *Platform) placesOf(tenant string, all, batch []alerts.Alert) alertPlaces {
+func (p *Platform) placesOf(tenant string, all, batch []alerts.Alert) (alertPlaces, error) {
 	out := alertPlaces{}
 	var ids []string
 	for _, list := range [][]alerts.Alert{batch, all} {
@@ -321,17 +324,16 @@ func (p *Platform) placesOf(tenant string, all, batch []alerts.Alert) alertPlace
 		}
 	}
 	if len(ids) == 0 {
-		return out
+		return out, nil
 	}
 	found, err := p.Runs.Many(tenant, ids)
 	if err != nil {
-		p.log.Warn("platform: the runs behind alerts could not be read", "tenant", tenant, "error", err)
-		return out
+		return nil, fmt.Errorf("read runs behind alerts: %w", err)
 	}
 	for id, r := range found {
 		out[id] = &r
 	}
-	return out
+	return out, nil
 }
 
 func (ps alertPlaces) run(id string) *runs.Run {
@@ -578,7 +580,10 @@ func (p *Platform) fileTriage(run runs.Run) error {
 		return err
 	}
 	// The agent names only alerts it was shown, and only once each.
-	places := p.placesOf(run.Tenant, all, []alerts.Alert{a})
+	places, err := p.placesOf(run.Tenant, all, []alerts.Alert{a})
+	if err != nil {
+		return err
+	}
 	var related []alerts.TriageRef
 	for _, c := range triageCandidates(alerts.Triage{Related: alerts.Related(a, all)}, all) {
 		if places.same(a, c) && slices.Contains(answer.Related, c.ID) && len(related) < alerts.MaxRelated {
