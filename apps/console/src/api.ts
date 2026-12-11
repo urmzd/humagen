@@ -1480,6 +1480,13 @@ export const api = {
     ),
   addMemory: (agent: string, text: string, details: Partial<NoteInput> = {}) =>
     call<Note>("POST", `/api/agents/${encodeURIComponent(agent)}/memory`, { ...details, text }),
+  /** Correct a note in place; it keeps who wrote it and where it came from. */
+  editMemory: (agent: string, id: string, input: NoteInput) =>
+    call<Note>(
+      "PUT",
+      `/api/agents/${encodeURIComponent(agent)}/memory/${encodeURIComponent(id)}`,
+      input,
+    ),
   approveMemory: (agent: string, ids: string[]) =>
     call<{ approved: number }>("POST", `/api/agents/${encodeURIComponent(agent)}/memory/approve`, {
       ids,

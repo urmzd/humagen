@@ -2654,6 +2654,7 @@ export const defaultCopy = {
       behavior: "Behavior",
       capabilities: "Capabilities",
       access: "Access",
+      integrations: "Integrations",
       quality: "Quality",
     },
     sections: {
@@ -2663,7 +2664,7 @@ export const defaultCopy = {
       prompt: "Instructions",
       model: "Model",
       memory: "Memory",
-      review: "Pull Request Reviews",
+      review: "GitHub",
       skills: "Skills",
       context: "Knowledge",
       access: "Sharing and Calls",

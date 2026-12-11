@@ -50,7 +50,6 @@ import {
   AgentCreate,
   AgentDetail,
   AgentNetwork,
-  AgentOperations,
   AgentStore,
   Agents,
   AlertsPage,
@@ -1747,17 +1746,6 @@ function Console({
                       )
                     ) : (
                       <AgentDetail
-                        operations={
-                          route.name ? (
-                            <AgentOperations
-                              revision={editing?.rev ?? 0}
-                              onRun={openRun}
-                              name={route.name}
-                              canReadRuns={can("runs:read")}
-                              canWrite={can("agents:write")}
-                            />
-                          ) : undefined
-                        }
                         key={route.name ?? "new"}
                         revision={editing}
                         tab={route.tab}

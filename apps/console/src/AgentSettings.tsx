@@ -33,9 +33,10 @@ export type SettingsTab = Exclude<AgentTab, "home">;
 export const SETTINGS_GROUPS: readonly { id: SettingsGroup; tabs: readonly SettingsTab[] }[] = [
   { id: "overview", tabs: ["overview"] },
   { id: "identity", tabs: ["general", "look"] },
-  { id: "behavior", tabs: ["prompt", "model", "memory", "review"] },
+  { id: "behavior", tabs: ["prompt", "model", "memory"] },
   { id: "capabilities", tabs: ["skills", "context"] },
-  { id: "access", tabs: ["access", "queue", "slack"] },
+  { id: "access", tabs: ["access", "queue"] },
+  { id: "integrations", tabs: ["slack", "review"] },
   { id: "quality", tabs: ["evals", "alerts", "revisions"] },
 ];
 

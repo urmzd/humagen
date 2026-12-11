@@ -1,11 +1,13 @@
 import { defaultCopy } from "@humagen/components";
 import { SettingsIcon } from "@humagen/renderweb";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { AgentEvaluationHealth } from "../../../packages/client/src/generated/types.ts";
 import { BuilderButton } from "./AgentBuilder.tsx";
 import { AgentDefaultSkills } from "./AgentDefaultSkills.tsx";
 import { AgentHealth, AgentStats } from "./AgentHealth.tsx";
 import { AgentHomeTab } from "./AgentHomeTab.tsx";
 import { AgentLookEditor } from "./AgentLookEditor.tsx";
+import { AgentMemory } from "./AgentMemory.tsx";
 import { LoadableSkills, ReviewSettings } from "./AgentReviewSettings.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
 import { AgentSlackApp } from "./AgentSlackApp.tsx";
@@ -307,7 +309,6 @@ export const BUILTIN_LOCKED =
 
 /** One agent: its prompt, its setup, how it is measured, and its history. */
 export function AgentDetail({
-  operations,
   onBuilderSession,
   revision,
   tab: wanted = "prompt",
@@ -347,7 +348,6 @@ export function AgentDetail({
   onRetired,
   onOpenThread,
 }: {
-  operations?: ReactNode;
   onBuilderSession?: (id: string) => void;
   /** null creates a new agent. */
   revision: Revision | null;
@@ -434,9 +434,9 @@ export function AgentDetail({
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<Revision[]>(seed?.history ?? []);
+  // Read by Overview's health block and shown among its figures.
+  const [health, setHealth] = useState<AgentEvaluationHealth | null>();
   const [notes, setNotes] = useState<Note[]>(seed?.notes ?? []);
-  const [note, setNote] = useState("");
-  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const set = (patch: Partial<AgentSpec>) => setSpec((s) => ({ ...s, ...patch }));
   const name = revision?.spec.name ?? "";
   // The server refuses a built-in's revision, so the editor does not offer one.
@@ -472,7 +472,6 @@ export function AgentDetail({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the agent changes or its tab is opened
   useEffect(loadNotes, [name, tab]);
 
-  const kept = notes.filter((n) => n.status === "approved");
   const proposed = notes.filter((n) => n.status === "pending");
 
   const dirty = useMemo(() => sameSpec(spec, saved) === false, [spec, saved]);
@@ -698,11 +697,18 @@ export function AgentDetail({
           />
           <div className="flex min-w-0 flex-col gap-6" data-section-body={tab}>
             {revision && tab === "overview" && (
+              // Analytics: the figures first, health among them, then each list in a block of its own.
               <>
-                <AgentStats stats={stats} openAlerts={myOpen} suites={mySuites.length} />
-                {operations}
+                <AgentStats
+                  stats={stats}
+                  openAlerts={myOpen}
+                  suites={mySuites.length}
+                  health={health}
+                />
                 <AgentHealth
                   name={name}
+                  headless
+                  onHealth={setHealth}
                   suites={mySuites}
                   canRun={canEval}
                   onSuitesChanged={onSuitesChanged}
@@ -1112,167 +1118,7 @@ export function AgentDetail({
             )}
 
             {tab === "memory" && revision && (
-              <section className="flex flex-col gap-3">
-                <p className="max-w-xl text-aui-sm text-aui-muted">
-                  What {name} carries from one conversation to the next. Every note is sent with
-                  each turn, so keep them few and lasting.
-                </p>
-                {canWrite && (
-                  <form
-                    className="flex gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setProblem(null);
-                      api
-                        .addMemory(name, note)
-                        .then(() => {
-                          setNote("");
-                          loadNotes();
-                        })
-                        .catch((err) =>
-                          setProblem(
-                            err instanceof ApiError ? err.message : "The note could not be saved.",
-                          ),
-                        );
-                    }}
-                  >
-                    <input
-                      aria-label="Something to remember"
-                      className={field}
-                      value={note}
-                      maxLength={300}
-                      required
-                      placeholder="A lasting fact, such as: Releases go out on Tuesdays."
-                      onChange={(e) => setNote(e.target.value)}
-                    />
-                    <button type="submit" className={primary}>
-                      Remember
-                    </button>
-                  </form>
-                )}
-                {proposed.length > 0 && (
-                  <div className={`${card} flex flex-col gap-2`}>
-                    <h3 className="text-aui-sm font-medium text-aui-fg">
-                      Proposed by the memory agent ({proposed.length})
-                    </h3>
-                    <p className="text-aui-xs text-aui-muted">
-                      Not in use yet. Tick what {name} should remember, then keep it. Discard the
-                      rest.
-                    </p>
-                    <ul>
-                      {proposed.map((n) => (
-                        <li key={n.id} className="border-aui-border border-t py-2 first:border-t-0">
-                          <label className="flex items-start gap-2.5 text-aui-sm text-aui-fg">
-                            <input
-                              type="checkbox"
-                              className="mt-1"
-                              disabled={!canWrite}
-                              checked={picked.has(n.id)}
-                              onChange={(e) =>
-                                setPicked((p) => {
-                                  const next = new Set(p);
-                                  if (e.target.checked) next.add(n.id);
-                                  else next.delete(n.id);
-                                  return next;
-                                })
-                              }
-                            />
-                            <span className="min-w-0">
-                              <span className="block">{n.text}</span>
-                              <span className="block text-aui-xs text-aui-muted">
-                                Proposed {ago(n.at)}
-                              </span>
-                            </span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                    {canWrite && (
-                      <div className="flex flex-wrap justify-end gap-2">
-                        <button
-                          type="button"
-                          className={button}
-                          onClick={() =>
-                            Promise.all(
-                              proposed
-                                .filter((n) => picked.size === 0 || picked.has(n.id))
-                                .map((n) => api.removeMemory(name, n.id)),
-                            )
-                              .then(() => {
-                                setPicked(new Set());
-                                loadNotes();
-                              })
-                              .catch(() => {})
-                          }
-                        >
-                          {picked.size > 0 ? `Discard ${picked.size} Selected` : "Discard All"}
-                        </button>
-                        <button
-                          type="button"
-                          className={primary}
-                          disabled={picked.size === 0}
-                          onClick={() =>
-                            api
-                              .approveMemory(name, [...picked])
-                              .then(() => {
-                                setPicked(new Set());
-                                loadNotes();
-                              })
-                              .catch((err) =>
-                                setProblem(
-                                  err instanceof ApiError
-                                    ? err.message
-                                    : "Those could not be kept.",
-                                ),
-                              )
-                          }
-                        >
-                          Keep {picked.size > 0 ? `${picked.size} Selected` : "Selected"}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {kept.length === 0 ? (
-                  <p className={`${card} text-aui-sm text-aui-muted`}>
-                    {name} remembers nothing yet. Write a note here, or choose a memory agent under
-                    Settings to have notes proposed after each turn.
-                  </p>
-                ) : (
-                  <ul className="humagen-glass overflow-hidden rounded-aui-lg">
-                    {kept.map((n) => (
-                      <li
-                        key={n.id}
-                        className="flex items-start justify-between gap-3 border-aui-border border-b px-4 py-2.5 last:border-b-0"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-aui-sm text-aui-fg">{n.text}</span>
-                          <span className="block text-aui-xs text-aui-muted">
-                            {n.source === "person"
-                              ? `Written by ${n.by_name || n.by}`
-                              : "Proposed by the memory agent and approved"}
-                            , {ago(n.at)}
-                          </span>
-                        </span>
-                        {canWrite && (
-                          <button
-                            type="button"
-                            className={button}
-                            onClick={() =>
-                              api
-                                .removeMemory(name, n.id)
-                                .then(loadNotes)
-                                .catch(() => {})
-                            }
-                          >
-                            Forget
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+              <AgentMemory name={name} notes={notes} canWrite={canWrite} onChanged={loadNotes} />
             )}
 
             {tab === "evals" && revision && (
