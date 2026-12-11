@@ -1111,7 +1111,7 @@ A turn uses the native tool only when all of these hold:
 1. The agent is granted the tool (`tools: [web_search]`). An agent without the grant gets no search of either kind.
 2. Every model the turn may call, its own and each fallback, runs on a block that lists the tool.
 3. saige's model catalog says each model supports the tool and lists USD prices for the model and its search fee. The provider's adapter can send the tool.
-4. Nothing would hold a call for a person. A native search runs inside the model call, so it cannot wait. The turn keeps Humagen's tool when the agent asks approval for `web_search`, when the operations policy asks before reads or forbids them, and when the run carries, or could gain, a person's private context: grounding sources, a tool that reads with a person's account, a tool group, `use_skill`, a corpus tool, or calls to other agents, including those started by mentions.
+4. Nothing would hold a call for a person. A native search runs inside the model call, so it cannot wait. The turn keeps Humagen's tool when the agent asks approval for `web_search`, when the operations policy asks before reads or forbids them, and when the run carries, or could gain, a person's private context: grounding sources, a tool that reads with a person's account, a tool group, a corpus tool, or calls to other agents, including those started by mentions. `use_skill` does not take the native search away: in a turn whose models search natively, it loads only the skills of the project chain, never a person's own.
 
 Otherwise the turn keeps Humagen's own `web_search`, which searches from
 the server. A native search leaves no tool call and no source in the

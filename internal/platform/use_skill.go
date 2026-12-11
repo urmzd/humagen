@@ -163,8 +163,14 @@ func skillRunnerSpec(chain []wire.ModelRef) wire.AgentSpec {
 // nobody called, while that person alone reads its conversation
 // (aloneWith). A called run acts for nobody (pkg/call), and so does a bot's
 // or a schedule's. A run whose record or conversation cannot be read is
-// nobody's.
+// nobody's. So is a turn whose models run a tool of their own (nativeTurn):
+// a native search runs inside the model call, where nothing can hold it once
+// a person's own skill made the run private, so that turn keeps its native
+// tools and loads only the skills of its project chain.
 func (p *Platform) loadingPerson(req runtime.Request) string {
+	if nativeTurn(req) {
+		return ""
+	}
 	run, err := p.runRecordOf(req.Tenant, req.RunID)
 	if err != nil || run.Parent != "" {
 		return ""

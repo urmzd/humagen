@@ -10,6 +10,8 @@ import (
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
 	saigetypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
+	"github.com/urmzd/humagen-sdk/orchestration/runtime"
+	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
@@ -283,6 +285,31 @@ func TestOnlyALoadableSkillThePersonMayReadLoads(t *testing.T) {
 	// The tool lists only the skills the agent may load, with what each is for.
 	if said := c.description("any", platform.ToolUseSkill); !strings.Contains(said, "go-style: Checks go-style") || strings.Contains(said, "bob-notes") || strings.Contains(said, "elsewhere") {
 		t.Fatalf("the tool listed: %s", said)
+	}
+}
+
+// A turn whose models run web search themselves keeps it, so it loads no
+// person's own skill: a native search runs inside the model call, where
+// nothing could hold it once her skill made the run private. The same turn
+// on Humagen's own search loads her skill, and the chain's skills load in
+// both.
+func TestANativeSearchTurnLoadsNoPersonsOwnSkill(t *testing.T) {
+	c := &cast{says: map[string][][]saigetypes.Delta{"mine": {say("Hello.")}}}
+	p := loading(t, c, map[string][]string{"mine": {wire.AnySkill}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	publishSkill(t, p, admin.Subject, library.Scope{Kind: "workspace"}, "go-style", "GO STYLE", nil)
+	publishSkill(t, p, admin.Subject, library.Scope{Kind: "personal", Subject: admin.Subject}, "ada-notes", "ADA'S OWN NOTES", nil)
+	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Agent: "mine", Text: "Review it."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := await(t, p, sessionRun(t, v).ID, runs.Completed)
+	req := runtime.Request{Tenant: tenant, RunID: run.ID, Definition: native.Revision{Spec: native.Spec{Name: "mine", Provider: "offline", Model: "offline"}}}
+	if got := p.LoadableSkillNames(req); !slices.Contains(got, "go-style") || !slices.Contains(got, "ada-notes") {
+		t.Fatalf("on Humagen's own search the turn may load %v, want go-style and ada-notes", got)
+	}
+	req.Definition.Spec.Provider = platform.NativeProvider("offline")
+	if got := p.LoadableSkillNames(req); !slices.Contains(got, "go-style") || slices.Contains(got, "ada-notes") {
+		t.Fatalf("a native search turn may load %v, want go-style and not ada-notes", got)
 	}
 }
 

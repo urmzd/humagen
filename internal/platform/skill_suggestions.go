@@ -152,7 +152,9 @@ func (p *Platform) withSkillHints(req runtime.Request) runtime.Request {
 		return req
 	}
 	project, _ := p.operationPlace(req)
-	found := p.skillMatches(req.Tenant, project, person, req.Meta[runs.MetaAsk], p.loadablePinned(req))
+	// Drawn from what the turn may load once its models are named as they
+	// will run (withNativeTools): a native turn loads no person's own skill.
+	found := p.skillMatches(req.Tenant, project, person, req.Meta[runs.MetaAsk], p.loadablePinned(p.withNativeTools(req)))
 	if len(found) == 0 {
 		return req
 	}

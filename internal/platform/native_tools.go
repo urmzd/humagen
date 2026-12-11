@@ -187,8 +187,22 @@ func (p *Platform) withNativeTools(req runtime.Request) runtime.Request {
 
 // privateReaders are the tools, beyond those that act with a person's own
 // account and tool groups, that may bring a person's private context into a
-// run (MarkPrivateContext).
-var privateReaders = []string{ToolUseSkill, ToolCorpusSearch, ToolCorpusQuery, ToolCorpusGraph}
+// run (MarkPrivateContext). use_skill is not one: in a turn whose models run
+// a tool of their own it loads no person's own skill (loadingPerson), so the
+// skills it may load never take a turn's native tools away.
+var privateReaders = []string{ToolCorpusSearch, ToolCorpusQuery, ToolCorpusGraph}
+
+// nativeTurn reports whether a turn's models run a tool of their own: its
+// provider, or a fallback's, is a nativeRef (withNativeTools).
+func nativeTurn(req runtime.Request) bool {
+	if _, _, ok := parseNativeRef(req.Definition.Spec.Provider); ok {
+		return true
+	}
+	return slices.ContainsFunc(req.Definition.Spec.Fallbacks, func(m native.ModelRef) bool {
+		_, _, ok := parseNativeRef(m.Provider)
+		return ok
+	})
+}
 
 // nativeSafe reports whether a turn may give its search to the provider. A
 // native tool runs inside the model call, so nothing here can hold one call

@@ -73,8 +73,10 @@ func (b nativeBuild) offered1() []string {
 // allows none is the default, and a chain whose fallback cannot search
 // natively keeps Humagen's tool for every model: each keeps web_search. So
 // does a turn whose search a person must approve, or that could read with a
-// person's own account, load a skill, or call another agent, since a
-// native search cannot wait for anyone.
+// person's own account or call another agent, since a native search cannot
+// wait for anyone. Loading skills changes nothing: an agent with use_skill,
+// or with a When needed skill that grants it, keeps the native search, and
+// in that turn loads no person's own skill (loadingPerson).
 // An agent not granted web_search gets neither (default deny).
 func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *testing.T) {
 	webSearch := []saigetypes.ServerTool{saigetypes.WebSearchTool(5)}
@@ -88,6 +90,7 @@ func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *
 		fallback  *wire.ModelRef
 		approvals []string
 		spawn     []string
+		loadable  []string
 		native    []saigetypes.ServerTool
 		offered   []string
 		notOffers []string
@@ -106,8 +109,12 @@ func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *
 			approvals: []string{platform.ToolWebSearch}, offered: both},
 		{name: "a tool that reads as the person keeps the function", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
 			grant: append(slices.Clone(both), platform.ToolSourceSearch), offered: both},
-		{name: "skill loading keeps the function", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
-			grant: append(slices.Clone(both), platform.ToolUseSkill), offered: both},
+		{name: "skill loading keeps the native search", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
+			grant:  append(slices.Clone(both), platform.ToolUseSkill),
+			native: webSearch, offered: []string{platform.ToolWebFetch, platform.ToolUseSkill}, notOffers: []string{platform.ToolWebSearch}},
+		{name: "a When needed skill keeps the native search", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
+			grant: both, loadable: []string{wire.AnySkill},
+			native: webSearch, offered: []string{platform.ToolWebFetch, platform.ToolUseSkill}, notOffers: []string{platform.ToolWebSearch}},
 		{name: "agent calls keep the function", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch},
 			grant: both, spawn: []string{"native-helper"}, offered: both},
 		{name: "not granted gets neither", kind: platform.KindAnthropic, model: "claude-sonnet-5-5", allow: []string{spec.NativeWebSearch}, grant: []string{platform.ToolWebFetch},
@@ -133,6 +140,9 @@ func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *
 				agent.Access.Spawn = c.spawn
 			}
 			agent.Approvals = c.approvals
+			if c.loadable != nil {
+				agent.Skills = &wire.Skills{Loadable: c.loadable}
+			}
 			if c.fallback != nil {
 				agent.Fallbacks = []wire.ModelRef{*c.fallback}
 			}
