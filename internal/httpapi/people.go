@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -21,8 +22,7 @@ import (
 // people:read. A person is listed by the name they go by, their handle, the
 // picture they uploaded themselves and the roles they held when last seen.
 // No email address is shown: a subject that holds one is left out, and
-// subjects are not searched. No picture is fetched from anywhere else, so
-// reading the directory sends nobody else a request.
+// subjects are not searched. No picture is fetched from anywhere else.
 func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/people", s.authed(auth.PeopleRead, s.listPeople))
 	mux.HandleFunc("GET /api/people/{handle}/photo", s.authed(auth.PeopleRead, s.personPhoto))
@@ -61,7 +61,9 @@ const MaxPersonProjects = 20
 // projectsOf is a person's own projects (projects.Tree.Named: a member or an
 // owner through an entry naming their subject or a role they held when last
 // seen, never through everyone) that the reader may see. The workspace is no
-// project, and a reader without projects:read is shown none.
+// project, and a reader without projects:read is shown none. A personal
+// project is left out: everyone has one and only its owner reads it, so it
+// says nothing about the person to whoever reads the directory.
 func projectsOf(who auth.Principal, seer *platform.Seer, tree *projects.Tree, p people.Person) ([]personProject, int) {
 	out, more := []personProject{}, 0
 	if !who.Can(auth.ProjectsRead) {
@@ -72,14 +74,75 @@ func projectsOf(who auth.Principal, seer *platform.Seer, tree *projects.Tree, p 
 		if name == projects.Root || !seer.Project(name) {
 			continue
 		}
+		pr, _ := tree.Get(name)
+		if pr.PersonalOwner != "" {
+			continue
+		}
 		if len(out) == MaxPersonProjects {
 			more++
 			continue
 		}
-		pr, _ := tree.Get(name)
 		out = append(out, personProject{Name: name, Title: pr.Title, Role: tree.Resolve(name, r).Role})
 	}
 	return out, more
+}
+
+// A saved recipient without a usable directory handle is represented by
+// its position in this particular version of the parent record. A write
+// can preserve it only in the same field of the record being edited.
+const unavailableRecipient = "@unavailable:"
+
+type ruleRecipients struct {
+	stored  []string
+	version int64
+}
+
+func (rr ruleRecipients) shown(names platform.Names) []string {
+	shown := slices.Clone(rr.stored)
+	for i, entry := range shown {
+		switch {
+		case strings.HasPrefix(entry, projects.RolePrefix):
+		case names.Handle(entry) != "":
+			shown[i] = "@" + names.Handle(entry)
+		case strings.Contains(entry, "@"):
+			shown[i] = fmt.Sprintf("%s%d:%d", unavailableRecipient, rr.version, i)
+		}
+	}
+	return shown
+}
+
+func hasSavedRecipient(entries []string) bool {
+	return slices.ContainsFunc(entries, func(e string) bool { return strings.HasPrefix(e, unavailableRecipient) })
+}
+
+func (rr ruleRecipients) resolve(s *Server, w http.ResponseWriter, tenant string, entries []string) bool {
+	for i, entry := range entries {
+		if ref, keep := strings.CutPrefix(entry, unavailableRecipient); keep {
+			stamp, pos, _ := strings.Cut(ref, ":")
+			index, err := strconv.Atoi(pos)
+			if stamp != strconv.FormatInt(rr.version, 10) || err != nil || index < 0 || index >= len(rr.stored) || !strings.Contains(rr.stored[index], "@") {
+				fail(w, http.StatusConflict, "The recipients changed. Reload the list.")
+				return false
+			}
+			entries[i] = rr.stored[index]
+			continue
+		}
+		handle, picked := strings.CutPrefix(entry, "@")
+		if !picked {
+			continue
+		}
+		person, err := s.P.People.ByHandle(tenant, handle)
+		if errors.Is(err, people.ErrNotFound) {
+			fail(w, http.StatusBadRequest, "Choose a person from the workspace directory.")
+			return false
+		}
+		if err != nil {
+			s.problem(w, err)
+			return false
+		}
+		entries[i] = person.Subject
+	}
+	return true
 }
 
 func (s *Server) personOf(tenant string, p people.Person) personView {

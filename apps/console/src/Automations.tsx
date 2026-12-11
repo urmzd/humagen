@@ -1,17 +1,59 @@
 import { defaultCopy } from "@humagen/components";
-import { CalendarIcon, GitHubIcon, SlackIcon } from "@humagen/renderweb";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  CalendarIcon,
+  ClockIcon,
+  GitHubIcon,
+  ListChecksIcon,
+  MegaphoneIcon,
+  ScrollTextIcon,
+  SlackIcon,
+  ZapIcon,
+} from "@humagen/renderweb";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Revision, Schedule, ScheduleView } from "./api.ts";
-import { AgentTag, ItemCard, itemGrid, Pill, Tag } from "./cards.tsx";
+import { AgentTag, follow, ItemCard, itemGrid, Pill, Tag } from "./cards.tsx";
 import { inWords } from "./cron.ts";
 import type { ProjectRef } from "./projects.ts";
 import { href } from "./route.ts";
 import { ScheduleForm, Schedules } from "./Schedules.tsx";
+import { SplitButton } from "./SplitButton.tsx";
 import { type SchedulePreset, scheduleList } from "./schedulePresets.ts";
-import { ago, button, Empty, Page, Problem, primary, SkeletonRows } from "./ui.tsx";
+import {
+  ago,
+  button,
+  Empty,
+  MoreMenu,
+  Page,
+  PageChrome,
+  Problem,
+  SearchField,
+  SkeletonRows,
+  Tabs,
+} from "./ui.tsx";
 
 const words = defaultCopy.automations;
 const sends = defaultCopy.schedules;
+
+/** Which tab of Automations is open: the automations there are, or the examples. */
+export type AutomationView = "examples" | undefined;
+
+/** An example's mark: what it makes, in the console's own glyphs. */
+const exampleIcons: Record<SchedulePreset["kind"], typeof ZapIcon> = {
+  weekly_brief: ScrollTextIcon,
+  weekly_update: MegaphoneIcon,
+};
+
+/** Examples sit two to a row, one on a phone. */
+const exampleGrid = "grid min-w-0 grid-cols-1 gap-3 @xl:grid-cols-2";
+
+const exampleName = (p: SchedulePreset) =>
+  words.example[p.kind] ?? p.schedule.description ?? p.schedule.name;
+
+/** What an example does: the first paragraph of its request, as the server words it. */
+const exampleLine = (p: SchedulePreset) => p.schedule.text.split(/\n\s*\n/)[0]?.trim() ?? "";
+
+const has = (query: string, ...fields: (string | undefined)[]) =>
+  fields.some((f) => f?.toLowerCase().includes(query));
 
 /**
  * Automations: work an agent starts without being asked, and where each
@@ -21,9 +63,11 @@ const sends = defaultCopy.schedules;
  * (watches, goals and tasks) belongs to the session that carries it and is
  * listed in that session's Details, not here.
  *
- * With none yet, the page is its title and one action: Start a Weekly Brief,
- * which opens the form filled with the reader's brief as the server words it
- * (RFC 0019). Nothing is made until Create Schedule.
+ * Two tabs for a person who may make one: the automations there are, and the
+ * examples the server offers (RFC 0019), each a card that opens the form
+ * filled with it. Nothing is made until Create Schedule. Search and New
+ * Automation sit at the right of the tabs; New Automation's arrow starts from
+ * an example too. With none yet, the list is one line and Browse Examples.
  */
 export function Automations({
   schedules,
@@ -34,8 +78,11 @@ export function Automations({
   agents,
   projects,
   can,
+  view,
+  onView,
   onChanged,
   onSchedule,
+  onWorkItems,
 }: {
   schedules: ScheduleView[];
   /** What the reader may make with one press: their Weekly Brief, until it is made. */
@@ -47,27 +94,99 @@ export function Automations({
   agents: Revision[];
   projects: ProjectRef[];
   can: (permission: string) => boolean;
+  /** The open tab. Examples is only for a person who may make one. */
+  view?: AutomationView;
+  onView?: (view: AutomationView) => void;
   onChanged: () => void;
   onSchedule: (name: string) => void;
+  /** Open the durable work items (/assignments), for a reader who may read them. */
+  onWorkItems?: () => void;
 }) {
-  // The form while it is open, blank or filled with a preset.
-  const [making, setMaking] = useState<{ initial?: Schedule } | null>(null);
+  // The form while it is open, blank or filled with an example. The key draws it afresh for each.
+  const [making, setMaking] = useState<{ key: number; initial?: Schedule } | null>(null);
+  const opened = useRef(0);
+  const [query, setQuery] = useState("");
   const canSchedule = can("schedules:write");
-  const brief = presets.find((p) => p.kind === "weekly_brief");
+  // On a phone the tabs fill the shell's bar, so the toolbar is the first row under them.
+  const { bar } = useContext(PageChrome);
+  const phone = !!bar && canSchedule;
+  const examples = canSchedule && view === "examples";
+  const start = (initial?: Schedule) => setMaking({ key: ++opened.current, initial });
+  const q = query.trim().toLowerCase();
+  const shownSchedules = q
+    ? schedules.filter((s) => has(q, s.name, s.description, s.agent, s.text))
+    : schedules;
+  const shownExamples = q
+    ? presets.filter((p) => has(q, exampleName(p), p.schedule.text, p.schedule.agent))
+    : presets;
+  // The toolbar stays put across both tabs and while the form is open: search
+  // is there once there is anything to search, and New starts the form afresh.
+  const searchable =
+    !readError && !loading && (schedules.length > 0 || (canSchedule && presets.length > 0));
+  const search = searchable && (
+    <SearchField
+      label={examples ? words.search.examples : words.search.list}
+      value={query}
+      onChange={setQuery}
+      className={phone ? "min-w-0 flex-1" : "w-full sm:w-56"}
+    />
+  );
+  const create = canSchedule && (
+    <SplitButton
+      primary
+      size="default"
+      label={words.newSchedule}
+      onClick={() => start()}
+      menuLabel={words.startFrom}
+      choices={presets.map((p) => ({ label: exampleName(p), onSelect: () => start(p.schedule) }))}
+    />
+  );
+  // Durable work with an owner and a goal is started elsewhere; its list is one row away.
+  const more = onWorkItems && (
+    <MoreMenu
+      items={[
+        { label: words.workItems, icon: <ListChecksIcon size={14} />, onSelect: onWorkItems },
+      ]}
+    />
+  );
+  const noMatch = <p className="py-6 text-aui-sm text-aui-muted">{words.noMatch}</p>;
   return (
     <Page
       title={words.title}
+      tabs={
+        canSchedule ? (
+          <Tabs<"list" | "examples">
+            label={words.views.label}
+            value={examples ? "examples" : "list"}
+            tabs={[
+              { id: "list", label: words.views.list },
+              { id: "examples", label: words.views.examples },
+            ]}
+            onChange={(next) => onView?.(next === "examples" ? "examples" : undefined)}
+          />
+        ) : undefined
+      }
       actions={
-        !making &&
-        canSchedule && (
-          <button className={primary} type="button" onClick={() => setMaking({})}>
-            {words.newSchedule}
-          </button>
+        !phone &&
+        (search || create || more) && (
+          <>
+            {search}
+            {create}
+            {more}
+          </>
         )
       }
     >
+      {phone && (search || create || more) && (
+        <div className="flex min-w-0 items-center gap-2">
+          {search}
+          {create}
+          {more}
+        </div>
+      )}
       {making && (
         <ScheduleForm
+          key={making.key}
           agents={agents}
           projects={projects}
           initial={making.initial}
@@ -76,6 +195,8 @@ export function Automations({
           onSaved={() => {
             setMaking(null);
             onChanged();
+            // The new automation is on the list, so that is where the person lands.
+            if (examples) onView?.(undefined);
           }}
         />
       )}
@@ -90,23 +211,65 @@ export function Automations({
         />
       ) : loading ? (
         <SkeletonRows count={3} />
+      ) : examples ? (
+        !making &&
+        (presets.length === 0 ? (
+          <Empty title={words.noExamples} />
+        ) : shownExamples.length === 0 ? (
+          noMatch
+        ) : (
+          <ul className={exampleGrid} aria-label={words.views.examples}>
+            {shownExamples.map((p) => {
+              const Icon = exampleIcons[p.kind] ?? ZapIcon;
+              return (
+                <li key={p.kind} className="min-w-0">
+                  {/* The whole card opens the form filled with this example. */}
+                  <ItemCard
+                    title={exampleName(p)}
+                    onOpen={() => start(p.schedule)}
+                    mark={
+                      <span
+                        aria-hidden
+                        className="flex size-6 items-center justify-center rounded-aui bg-aui-fg/10 text-aui-muted"
+                      >
+                        <Icon size={14} />
+                      </span>
+                    }
+                    description={exampleLine(p)}
+                    descriptionLines={2}
+                    figures={
+                      <p className="flex min-w-0 items-center gap-1.5 text-aui-2xs text-aui-muted">
+                        <ClockIcon size={12} aria-hidden />
+                        <span className="truncate">
+                          {inWords(p.schedule.expression, p.schedule.timezone)}
+                        </span>
+                      </p>
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        ))
       ) : schedules.length === 0 ? (
         !making && (
           <Empty title={words.empty}>
-            {canSchedule && brief && (
-              <button
-                type="button"
+            {canSchedule && presets.length > 0 && (
+              <a
+                href={href({ page: "automations", view: "examples" })}
+                onClick={(event) => follow(event, onView && (() => onView("examples")))}
                 className={`${button} mt-2 text-aui-fg`}
-                onClick={() => setMaking({ initial: brief.schedule })}
               >
-                {words.startBrief}
-              </button>
+                {words.browseExamples}
+              </a>
             )}
           </Empty>
         )
+      ) : shownSchedules.length === 0 ? (
+        noMatch
       ) : (
         <ul className={itemGrid} aria-label={words.title}>
-          {schedules.map((s) => (
+          {shownSchedules.map((s) => (
             <li key={s.name} className="min-w-0">
               <ItemCard
                 title={s.name}
@@ -157,6 +320,8 @@ function schedulesChanged() {
 /** The list and detail share current schedules while the user moves between them. */
 export function AutomationPage({
   selected,
+  view,
+  onView,
   agents,
   projects,
   can,
@@ -165,8 +330,14 @@ export function AutomationPage({
   onSchedule,
   onOpenRun,
   onOpenAgent,
+  onWorkItems,
 }: {
+  /** Open the durable work items, for a reader who may read them. */
+  onWorkItems?: () => void;
   selected?: string;
+  /** The list's open tab. */
+  view?: AutomationView;
+  onView?: (view: AutomationView) => void;
   agents: Revision[];
   projects: ProjectRef[];
   can: (permission: string) => boolean;
@@ -239,6 +410,14 @@ export function AutomationPage({
       onOpenAgent={onOpenAgent}
     />
   ) : (
-    <Automations {...props} presets={presets} can={can} onSchedule={onSchedule} />
+    <Automations
+      {...props}
+      presets={presets}
+      can={can}
+      view={view}
+      onView={onView}
+      onSchedule={onSchedule}
+      onWorkItems={onWorkItems}
+    />
   );
 }

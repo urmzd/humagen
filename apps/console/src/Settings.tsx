@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { ChevronRightIcon, MonitorIcon, MoonIcon, SunIcon } from "@humagen/renderweb";
 import { Input } from "@humagen/renderweb/ui/input";
 import { Switch as SettingSwitch } from "@humagen/renderweb/ui/switch";
-import { type FormEvent, Fragment, type MouseEvent, type ReactNode, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { doing } from "./access.ts";
 import {
   ApiError,
@@ -21,13 +21,13 @@ import { settingsGroups } from "./navigationLists.ts";
 import { PersonalPreferences } from "./PersonalPreferences.tsx";
 import { placeIcon } from "./placeIcons.tsx";
 import type { PrefsRead } from "./preferences.ts";
-import { href, type Route, type SettingsSection } from "./route.ts";
+import { href, type Route, type SettingsSection, type SetupStep } from "./route.ts";
 import { SettingsFormRow, settingHint, settingName } from "./SettingsFormRow.tsx";
-import { Avatar, workspaceSettingsRoute } from "./settingsLinks.tsx";
+import { type NavGroup, SectionNav } from "./SettingsParts.tsx";
+import { Avatar, settingsRoute } from "./settingsLinks.tsx";
 import {
   button,
   card,
-  dropPointerFocus,
   field,
   Problem,
   pageLede,
@@ -43,15 +43,7 @@ import { WorkspaceSetup } from "./WorkspaceSetup.tsx";
 export type Section = SettingsSection;
 
 // Kept here for their callers; the sidebar reads them from settingsLinks.tsx.
-export { Avatar, workspaceSettingsRoute };
-
-/** A plain link's click: in place on a plain click, left to the browser on a modified one. */
-const follow = (go: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
-  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  dropPointerFocus(e);
-  go();
-};
+export { Avatar, settingsRoute };
 
 export function Settings({
   me,
@@ -66,12 +58,17 @@ export function Settings({
   onPrefs,
   onWorkspace,
   onNavigate,
-  index = false,
   limitDraft,
+  setupStep,
+  part,
   onAgentsChanged,
 }: {
   /** Limits opens with a spend limit filled in, saved only on Save (Set up's Set a Spend Limit). */
   limitDraft?: "spend";
+  /** The part of the section to open at: General's Assignments. */
+  part?: "assignments";
+  /** The step of Set up on screen, from its address. */
+  setupStep?: SetupStep;
   /** Set up installed agents: the agent list is read again. */
   onAgentsChanged?: () => void;
   me: Me;
@@ -89,11 +86,17 @@ export function Settings({
   onPrefs: (next: Preferences) => void;
   onWorkspace: (next: Workspace) => void;
   onNavigate?: (route: Route) => void;
-  /** Opened on the list of sections (`/settings`), which is all a phone shows then. */
-  index?: boolean;
 }) {
   const setSection = onSection;
   const [problem, setProblem] = useState<string | null>(null);
+  // Opened at General's Assignments, the page starts there, with focus on its heading.
+  const atAssignments = section === "workspace" && part === "assignments" && !!workspace;
+  useEffect(() => {
+    if (!atAssignments) return;
+    const heading = document.getElementById("agent-assignments");
+    heading?.scrollIntoView?.({ block: "start" });
+    heading?.focus({ preventScroll: true });
+  }, [atAssignments]);
   // What the person typed, or null to show the saved name. A copy taken once
   // would be the empty default on a page opened before the saved name is read.
   const [draft, setDraft] = useState<string | null>(null);
@@ -149,15 +152,13 @@ export function Settings({
       <SettingsNav
         me={me}
         section={section}
-        index={index}
         onSection={(next) => {
           setSection(next);
           setProblem(null);
         }}
         onNavigate={onNavigate}
       />
-      <div className={`aui-scroll min-h-0 flex-1 overflow-y-auto ${index ? "max-md:hidden" : ""}`}>
-        <SettingsBack onNavigate={onNavigate} />
+      <div className="aui-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 pt-8 pb-12 max-md:pt-4 md:px-10">
           <Problem message={problem} />
           {section === "notifications" && (
@@ -182,7 +183,15 @@ export function Settings({
               </>
             ))}
 
-          {section === "setup" && <WorkspaceSetup me={me} onAgentsChanged={onAgentsChanged} />}
+          {section === "setup" && (
+            <WorkspaceSetup
+              me={me}
+              step={setupStep}
+              onNavigate={onNavigate}
+              onAgentsChanged={onAgentsChanged}
+              onPrefs={onPrefs}
+            />
+          )}
 
           {section === "providers" && (
             <ModelProviderSettings canEdit={me.permissions.includes("clients:write")} />
@@ -371,7 +380,7 @@ export function Settings({
           {section === "workspace" && (
             <>
               <header className="pb-2">
-                <h1 className={pageTitle}>{defaultCopy.navigation.workspace}</h1>
+                <h1 className={pageTitle}>{defaultCopy.navigation.general}</h1>
                 {/* Not a description of the page: why every control on it is off. */}
                 {!canAdmin && <p className={pageLede}>Only an admin can change these.</p>}
               </header>
@@ -450,16 +459,15 @@ export function Settings({
 }
 
 /**
- * The settings list: your settings, then the workspace's, both always, so
- * either reaches the other (navigationLists.ts). Beside the page on a wide
- * screen; on a phone it is the grouped list settings opens on (`index`),
- * and a page opened from it has a way back to it (`SettingsBack`).
+ * Settings' list, in two groups: You, then Workspace, shown only to someone
+ * who may see one of its sections (navigationLists.ts). It is the agent
+ * settings' list (`SectionNav`): beside the page on a wide screen, and one
+ * labelled picker above it on a phone.
  */
 export function SettingsNav({
   me,
   section,
   active,
-  index = false,
   onSection,
   onNavigate,
 }: {
@@ -467,84 +475,45 @@ export function SettingsNav({
   section?: Section;
   /** The label of a linked page on screen, which then shows as current. */
   active?: string;
-  /** Settings opened on its list: on a phone the list is the page. */
-  index?: boolean;
   onSection: (next: Section) => void;
   onNavigate?: (route: Route) => void;
 }) {
-  const groups = settingsGroups((p) => me.permissions.includes(p), me.principal.roles ?? []);
-  const sectionLink =
-    "flex min-h-9 pointer-coarse:min-h-11 w-full items-center gap-2.5 rounded-aui px-2.5 text-left text-aui-sm text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-[current=page]:bg-aui-hover aria-[current=page]:text-aui-fg";
+  const listed = settingsGroups((p) => me.permissions.includes(p), me.principal.roles ?? []);
+  const groups: NavGroup[] = listed.map((g) => ({
+    id: g.id,
+    title: g.title,
+    sections: g.items.map((item) => {
+      const Glyph = placeIcon(item.id);
+      return {
+        id: item.id,
+        label: item.label,
+        href: href(item.route),
+        glyph: Glyph && <Glyph size={16} />,
+      };
+    }),
+  }));
+  const items = listed.flatMap((g) => g.items);
+  const current = active
+    ? items.find((item) => item.label === active)?.id
+    : items.find((item) => item.route.page === "settings" && item.route.section === section)?.id;
   return (
-    <div
-      className={`aui-scroll shrink-0 overflow-y-auto md:w-52 md:border-aui-border md:border-r ${index ? "max-md:flex-1" : "max-md:hidden"}`}
-    >
-      <nav aria-label="Settings sections" className="flex flex-col gap-0.5 px-4 py-4 md:p-3">
-        {groups.map((g) => (
-          <Fragment key={g.id}>
-            <p className="px-2.5 pt-4 pb-1 text-aui-xs font-medium text-aui-muted first:pt-0">
-              {g.title}
-            </p>
-            {g.items.map((item) => {
-              const Glyph = placeIcon(item.id);
-              const glyph = Glyph && <Glyph size={16} />;
-              if (item.route.page === "settings") {
-                const id = item.route.section;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={!active && section === id ? "page" : undefined}
-                    onClick={(e) => {
-                      dropPointerFocus(e);
-                      onSection(id);
-                    }}
-                    className={sectionLink}
-                  >
-                    {glyph}
-                    {item.label}
-                  </button>
-                );
-              }
-              return (
-                onNavigate && (
-                  <a
-                    key={item.id}
-                    href={href(item.route)}
-                    onClick={follow(() => onNavigate(item.route))}
-                    aria-current={active === item.label ? "page" : undefined}
-                    className={sectionLink}
-                  >
-                    {glyph}
-                    {item.label}
-                  </a>
-                )
-              );
-            })}
-          </Fragment>
-        ))}
-      </nav>
+    <div className="aui-scroll shrink-0 overflow-y-auto px-5 pt-4 md:w-52 md:border-aui-border md:border-r md:p-3">
+      <SectionNav
+        label="Settings sections"
+        picker={defaultCopy.navigation.section}
+        groups={groups}
+        current={current}
+        onPick={(picked) => {
+          const route = items.find((item) => item.id === picked.id)?.route;
+          if (route?.page === "settings") onSection(route.section);
+          else if (route) onNavigate?.(route);
+        }}
+      />
     </div>
   );
 }
 
-/** On a phone, above a settings page: the way back to the list of them. */
-function SettingsBack({ onNavigate }: { onNavigate?: (route: Route) => void }) {
-  const list: Route = { page: "settings", section: "profile", index: true };
-  return (
-    <nav aria-label="Breadcrumb" className="shrink-0 px-5 pt-4 md:hidden">
-      <a
-        href={href(list)}
-        onClick={onNavigate ? follow(() => onNavigate(list)) : undefined}
-        className="inline-flex min-h-11 items-center rounded-aui text-aui-muted text-aui-sm underline-offset-4 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
-      >
-        {defaultCopy.navigation.settings}
-      </a>
-    </nav>
-  );
-}
-
-/** A workspace page shown inside settings, beside the settings sections. */
+/** A workspace page shown inside Settings, beside its list. */
 export function SettingsFrame({
   me,
   active,
@@ -561,10 +530,7 @@ export function SettingsFrame({
   return (
     <div className="humagen-fade flex min-h-0 flex-1 flex-col md:flex-row">
       <SettingsNav me={me} active={active} onSection={onSection} onNavigate={onNavigate} />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <SettingsBack onNavigate={onNavigate} />
-        {children}
-      </div>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
     </div>
   );
 }

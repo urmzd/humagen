@@ -3,7 +3,8 @@ import type { Run } from "./adapter.ts";
 import { api } from "./api.ts";
 import { LimitsPanel } from "./Limits.tsx";
 import { amount, binding, type Limit, type Limits, scopeWords, share } from "./limits.ts";
-import { button, dollars, type Period, Popover, Switch, type UsageState, usageOf } from "./ui.tsx";
+import { type Period, type UsageState, usageOf } from "./UsageMeter.tsx";
+import { button, dollars, Popover, Switch } from "./ui.tsx";
 import { contextFill } from "./usage.ts";
 
 /** How much of something is used. A limit of 0 means nothing caps it. */

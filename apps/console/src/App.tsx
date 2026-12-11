@@ -54,6 +54,7 @@ import {
   AgentStore,
   Agents,
   AlertsPage,
+  Approvals,
   Assignments,
   Audit,
   Automations,
@@ -87,7 +88,6 @@ import {
   ShortcutHelp,
   SkillsLibrary,
   Splash,
-  Storage,
   Usage,
   WorkspaceGraph,
   YourConnections,
@@ -108,6 +108,7 @@ import {
 import { reflects } from "./runsRead.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
 import { DrawerButton, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
+import { setupLeft } from "./settingsLinks.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { globalShortcut } from "./shortcuts.ts";
 import { DRAWER_BELOW, SIDEBAR_KEY, sidebarStartsOpen } from "./sidebarState.ts";
@@ -128,7 +129,13 @@ import {
 } from "./ui.tsx";
 import { defaultUsageView } from "./usage.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
-import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
+import { useWaitingApprovals } from "./waitingApprovals.ts";
+import {
+  hubTabs,
+  settingsPageLabel,
+  workspaceAdmin,
+  workspaceHub,
+} from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
 // Every agent mark draws the look its agent chose.
@@ -372,6 +379,8 @@ function Console({
   const attention = useSessionAttention(can("alerts:read"), thread);
   const badge = attention.count;
   const [inboxTick, setInboxTick] = useState(0);
+  // Read again whenever the inbox changes, as the Approvals page is.
+  const approvalsWaiting = useWaitingApprovals(can("runs:read"), inboxTick);
   useBrandingStyle(branding.style);
   const product = branding.title;
   useEffect(() => {
@@ -491,12 +500,13 @@ function Console({
 
   // While no model provider answers, nothing can: someone who may set one up
   // lands on Set up, as `ready` on GET /api/me says. Once per load; a person
-  // who cannot set one up is not moved, and later navigation is their own.
+  // who cannot set one up, or who left Set up with Skip or Finish, is not
+  // moved, and later navigation is their own.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on arrival only, not on every route
   useEffect(() => {
     const ready = me.ready;
     const provider = ready && !ready.ok && ready.cause !== "sandbox_down";
-    if (provider && can("clients:write") && route.page !== "settings")
+    if (provider && can("clients:write") && route.page !== "settings" && !setupLeft())
       go({ page: "settings", section: "setup" }, { replace: true });
   }, [can]);
 
@@ -859,6 +869,7 @@ function Console({
           onPin={pin}
           onPinProject={pinProject}
           inboxCount={badge}
+          approvalCount={approvalsWaiting}
           live={live}
           onSearch={() => {
             setSearchOpen(true);
@@ -1111,7 +1122,32 @@ function Console({
                         onConversation={openThread}
                       />
                     ) : (
-                      <Page title={defaultCopy.navigation.assignments}>
+                      <Page title={defaultCopy.automations.workItems}>
+                        <Problem message={defaultCopy.noPermission} />
+                      </Page>
+                    ))}
+                  {route.page === "approvals" &&
+                    (can("runs:read") ? (
+                      <Approvals
+                        agents={agents.map((agent) => agent.spec.name)}
+                        agent={route.agent}
+                        state={route.state ?? "waiting"}
+                        viewer={me.principal.subject}
+                        signal={inboxTick}
+                        onFilter={({ agent, state }) =>
+                          go(
+                            {
+                              page: "approvals",
+                              agent,
+                              state: state === "answered" ? state : undefined,
+                            },
+                            { replace: true },
+                          )
+                        }
+                        onOpenTask={openThread}
+                      />
+                    ) : (
+                      <Page title={defaultCopy.navigation.approvals}>
                         <Problem message={defaultCopy.noPermission} />
                       </Page>
                     ))}
@@ -1508,6 +1544,8 @@ function Console({
                   {(route.page === "automations" || route.page === "schedules") && (
                     <Automations
                       selected={route.page === "schedules" ? route.name : undefined}
+                      view={route.page === "automations" ? route.view : undefined}
+                      onView={(view) => go({ page: "automations", view })}
                       agents={agents}
                       projects={projects ?? []}
                       can={can}
@@ -1518,6 +1556,8 @@ function Console({
                       }
                       onOpenRun={openRun}
                       onOpenAgent={openAgent}
+                      // The durable work items were a tab of the Agents hub; this is their way in now.
+                      onWorkItems={can("runs:read") ? () => go({ page: "assignments" }) : undefined}
                     />
                   )}
                   {route.page === "monitor" && route.tab === "health" && (
@@ -1678,6 +1718,14 @@ function Console({
                       onOpen={(name) => openAgent(name)}
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
+                      // Which agent does each workspace job is set in one place, General's
+                      // Assignments, offered to whoever Settings lists General for.
+                      onAssignments={
+                        workspaceAdmin(can, me.principal.roles ?? [])
+                          ? () =>
+                              go({ page: "settings", section: "workspace", part: "assignments" })
+                          : undefined
+                      }
                     />
                   )}
                   {(route.page === "agent-create" ||
@@ -1812,50 +1860,38 @@ function Console({
                       can={can}
                       view={route.view}
                       onView={(view) => go({ page: "directory", tab: "people", view })}
+                      me={me}
+                      prefs={prefsRead === "read" ? prefs : null}
+                      onPrefs={setPrefs}
                     />
                   )}
-                  {route.page === "files" && (can("runs:read") || can("artifacts:read")) && (
-                    <FilesPage
-                      route={route}
-                      projects={projects ?? []}
-                      viewer={me.principal.subject}
-                      canShare={can("runs:write")}
-                      canBrowse={can("runs:read")}
-                      onNavigate={(next) => go(next)}
-                      deliverables={
-                        can("artifacts:read") ? (
-                          <Storage
-                            signal={tick}
-                            agents={agents.map((a) => a.spec.name)}
-                            projects={projects ?? []}
-                            workspaceName={workspaceName}
-                            canDelete={can("artifacts:write")}
-                            onStart={
-                              can("runs:write") ? (ask) => go({ page: "new", ask }) : undefined
-                            }
-                            onOpenRun={openRun}
-                            onOpenThread={openThread}
-                            selectedId={route.artifact ?? null}
-                            onOpenArtifact={(file) =>
-                              go({
-                                page: "conversation",
-                                id: file.thread,
-                                panel: "deliverables",
-                                artifact: file.id,
-                              })
-                            }
-                            onSelect={(artifact) =>
-                              go({
-                                page: "files",
-                                tab: "deliverables",
-                                artifact: artifact ?? undefined,
-                              })
-                            }
-                          />
-                        ) : undefined
-                      }
-                    />
-                  )}
+                  {route.page === "files" &&
+                    (can("runs:read") || can("artifacts:read") || can("knowledge:read")) && (
+                      <FilesPage
+                        route={route}
+                        projects={projects ?? []}
+                        viewer={me.principal.subject}
+                        personalProject={me.personal_project}
+                        can={can}
+                        agents={agents.map((a) => a.spec.name)}
+                        sources={sources}
+                        workspaceName={workspaceName}
+                        signal={tick}
+                        onNavigate={(next, opts) => go(next, opts)}
+                        onOpenCorpus={(name) => go({ page: "corpus", name, tab: "sources" })}
+                        onOpenRun={openRun}
+                        onOpenThread={openThread}
+                        onOpenArtifact={(file) =>
+                          go({
+                            page: "conversation",
+                            id: file.thread,
+                            panel: "deliverables",
+                            artifact: file.id,
+                          })
+                        }
+                        onStart={can("runs:write") ? (ask) => go({ page: "new", ask }) : undefined}
+                      />
+                    )}
                   {(route.page === "connections" ||
                     (route.page === "customize" &&
                       ["connections", "tools"].includes(route.section))) && (
@@ -1898,12 +1934,13 @@ function Console({
                       agents={agents}
                       canAdmin={can("agents:write")}
                       section={route.section}
-                      index={route.index}
                       onSection={openSettings}
                       onPrefs={setPrefs}
                       onWorkspace={setWorkspace}
                       projects={projectNames}
                       limitDraft={route.draft}
+                      setupStep={route.step}
+                      part={route.part}
                       onAgentsChanged={loadAgents}
                     />
                   )}

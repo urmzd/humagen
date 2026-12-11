@@ -33,7 +33,7 @@ function WorkspaceTabRow({ items, current, onGo, actionsRef }: Omit<WorkspaceTab
   const ref = useStrip<HTMLDivElement>(current);
   return (
     <div className="relative flex min-w-0 items-center gap-x-2 md:gap-x-4">
-      <span aria-hidden className={tabRule} />
+      <span aria-hidden data-tab-rule className={tabRule} />
       <div ref={ref} className={`${tabStrip} min-w-0 flex-1`}>
         {items.map((item) => (
           <a

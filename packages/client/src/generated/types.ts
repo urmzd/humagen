@@ -710,6 +710,18 @@ their subject when they have none and it holds no address. Empty
 when neither.
  */
   handle?: string;
+  /** The caller is a person with no name of their own, and Set up asks
+them for one: they signed in under development sign-in, whose name
+every request shares, or their sign-in gave no name, and they have
+no display name in their preferences. Absent otherwise, as under a
+sign-in that gave a name.
+ */
+  ask_name?: boolean;
+  /** Under development sign-in, while `ask_name`, the name `git config
+user.name` gives where the server runs, read once at start, for
+the caller to keep as their display name. Absent otherwise.
+ */
+  suggested_name?: string;
   ready?: AgentReadiness;
 }
 
@@ -925,8 +937,10 @@ with no approvals or approvers of its own keeps them.
  */
   approvals?: string[];
   /** When set, the only people who may answer an approval: principals by
-subject, or this workspace's roles as `role:<name>`. Empty lets
-anyone in the workspace approve, except the person who asked.
+subject or directory `@handle`, or this workspace's roles as `role:<name>`.
+Reads use handles for directory people. An unavailable private
+recipient has an opaque reference that an edit can send back to
+keep the stored recipient. Empty lets anyone in the workspace approve, except the person who asked.
  */
   approvers?: string[];
   /** Lets the person whose request raised a call approve it. Off by default. */
@@ -3748,8 +3762,9 @@ export interface VoiceTranscript {
 that holds one, as a Tailscale login does, is left out.
  */
 export interface Person {
-  /** Who they are to the identity provider, which member entries and
-grants name. Absent when it holds an email address.
+  /** Who they are to the identity provider, which member entries,
+grants and rules name. Absent when it holds an email address.
+Rules may name a person by @handle when written.
  */
   subject?: string;
   /** The name they chose for themselves, or signed in with. Absent until one is known. */
@@ -3765,7 +3780,8 @@ grants name. Absent when it holds an email address.
   /** Their own projects, in tree order: each project where an entry
 naming their subject, or a role they held when last seen, makes
 them a member or an owner, there or as an owner above. One reached
-only through everyone is not theirs. Only projects the reader may
+only through everyone is not theirs, and a personal project is
+never listed: everyone has one. Only projects the reader may
 see are named, and none without `projects:read`. At most 20;
 absent when there are none.
  */
@@ -4235,8 +4251,8 @@ export interface CallPolicyInput {
   approval: "never" | "always" | "unlisted";
   /** Callers whose calls skip approval when `approval` is `unlisted`. */
   trusted?: string[];
-  /** Who may approve a held call: subjects, and this workspace's roles
-as `role:<name>`, at most 32. Empty means `role:manager` and
+  /** Who may approve a held call: subjects, directory `@handles`, returned
+private-recipient references, and roles as `role:<name>`, at most 32. Empty means `role:manager` and
 `role:admin`, so a held call is never open to the whole workspace.
  */
   approvers?: string[];
@@ -4253,6 +4269,7 @@ export interface CallPolicy {
   allow: string[];
   approval: "never" | "always" | "unlisted";
   trusted: string[];
+  /** Roles, directory handles, legacy non-email subjects and opaque references for unavailable private recipients. */
   approvers: string[];
   self_approval: boolean;
   expires_seconds: number;
@@ -4806,8 +4823,8 @@ last alert is open.
   cooldown_seconds?: number;
   /** A paused rule is not evaluated. Absent or false means the rule is enabled. */
   paused?: boolean;
-  /** Who the inbox message about an alert is for: people by subject, as
-agent approvers are written, and roles as `role:<name>`. A reader
+  /** Who the inbox message about an alert is for. People follow the same
+read and write conventions as agent approvers. Roles use `role:<name>`. A reader
 sees the message if their subject is listed or they hold a role
 listed. Empty or absent means everyone who may read alerts. Either
 way only people with `alerts:read` see it, and `GET /api/alerts`
@@ -8001,6 +8018,7 @@ export interface ListAgentsResponse {
 export interface ReviseAgentBody {
   spec: AgentSpec;
   expected_rev: number;
+  restore_from_rev?: number;
 }
 
 export interface ResetAgentBody {

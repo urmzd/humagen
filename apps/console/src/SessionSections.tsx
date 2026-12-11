@@ -41,7 +41,8 @@ import { sessionMemory } from "./sessionMemory.ts";
 import { type SessionOptions, useSessionOptions } from "./sessionOptions.ts";
 import type { SessionSummary } from "./sessionSummary.ts";
 import type { Reference as Ref } from "./trace.ts";
-import { menuRow, SkeletonRows, UsageMeter } from "./ui.tsx";
+import { UsageMeter } from "./UsageMeter.tsx";
+import { menuRow, SkeletonRows } from "./ui.tsx";
 import { costWords, count } from "./usage.ts";
 import { type ConversationSandboxes, workspaceFiles } from "./workspace-files.ts";
 

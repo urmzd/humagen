@@ -3285,6 +3285,10 @@ paths:
               properties:
                 spec: {$ref: "#/components/schemas/AgentSpec"}
                 expected_rev: {type: integer}
+                restore_from_rev:
+                  type: integer
+                  minimum: 1
+                  description: When restoring a historical spec, resolve its saved recipient references against this visible revision of the same agent. expected_rev still checks the current revision.
       responses:
         "200":
           description: The new revision.
@@ -14744,6 +14748,20 @@ components:
             their subject when they have none and it holds no address. Empty
             when neither.
           type: string
+        ask_name:
+          description: |
+            The caller is a person with no name of their own, and Set up asks
+            them for one: they signed in under development sign-in, whose name
+            every request shares, or their sign-in gave no name, and they have
+            no display name in their preferences. Absent otherwise, as under a
+            sign-in that gave a name.
+          type: boolean
+        suggested_name:
+          description: |
+            Under development sign-in, while `ask_name`, the name `git config
+            user.name` gives where the server runs, read once at start, for
+            the caller to keep as their display name. Absent otherwise.
+          type: string
         ready: {$ref: "#/components/schemas/AgentReadiness"}
     AgentReadiness:
       description: |
@@ -15068,8 +15086,10 @@ components:
         approvers:
           description: |
             When set, the only people who may answer an approval: principals by
-            subject, or this workspace's roles as `role:<name>`. Empty lets
-            anyone in the workspace approve, except the person who asked.
+            subject or directory `@handle`, or this workspace's roles as `role:<name>`.
+            Reads use handles for directory people. An unavailable private
+            recipient has an opaque reference that an edit can send back to
+            keep the stored recipient. Empty lets anyone in the workspace approve, except the person who asked.
           type: array
           items: {type: string}
         self_approval:
@@ -19382,8 +19402,9 @@ components:
       properties:
         subject:
           description: |
-            Who they are to the identity provider, which member entries and
-            grants name. Absent when it holds an email address.
+            Who they are to the identity provider, which member entries,
+            grants and rules name. Absent when it holds an email address.
+            Rules may name a person by @handle when written.
           type: string
         name:
           description: The name they chose for themselves, or signed in with. Absent until one is known.
@@ -19408,7 +19429,8 @@ components:
             Their own projects, in tree order: each project where an entry
             naming their subject, or a role they held when last seen, makes
             them a member or an owner, there or as an owner above. One reached
-            only through everyone is not theirs. Only projects the reader may
+            only through everyone is not theirs, and a personal project is
+            never listed: everyone has one. Only projects the reader may
             see are named, and none without `projects:read`. At most 20;
             absent when there are none.
           type: array
@@ -20062,8 +20084,8 @@ components:
           items: {type: string}
         approvers:
           description: |
-            Who may approve a held call: subjects, and this workspace's roles
-            as `role:<name>`, at most 32. Empty means `role:manager` and
+            Who may approve a held call: subjects, directory `@handles`, returned
+            private-recipient references, and roles as `role:<name>`, at most 32. Empty means `role:manager` and
             `role:admin`, so a held call is never open to the whole workspace.
           type: array
           maxItems: 32
@@ -20091,6 +20113,7 @@ components:
           type: array
           items: {type: string}
         approvers:
+          description: Roles, directory handles, legacy non-email subjects and opaque references for unavailable private recipients.
           type: array
           items: {type: string}
         self_approval: {type: boolean}
@@ -20825,8 +20848,8 @@ components:
           type: boolean
         notify:
           description: |
-            Who the inbox message about an alert is for: people by subject, as
-            agent approvers are written, and roles as `role:<name>`. A reader
+            Who the inbox message about an alert is for. People follow the same
+            read and write conventions as agent approvers. Roles use `role:<name>`. A reader
             sees the message if their subject is listed or they hold a role
             listed. Empty or absent means everyone who may read alerts. Either
             way only people with `alerts:read` see it, and `GET /api/alerts`

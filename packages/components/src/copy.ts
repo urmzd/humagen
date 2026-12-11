@@ -639,6 +639,7 @@ export const defaultCopy = {
     runs: "Runs (24h)",
     success: "Success",
     median: "Median",
+    spend: "Spend (24h)",
     working: "Working",
     waiting: "Waiting",
     draft: "Draft",
@@ -700,12 +701,15 @@ export const defaultCopy = {
   },
   agentStore: {
     title: "Store",
-    /** What the Store is, under its title. */
-    lede: "Ready-made teams of agents. Installing a package adds its agents to your workspace, where you can change them like your own. Removing retires them; their history stays.",
-    configure: "Configure",
-    view: "View Agents",
-    moreFor: (title: string) => `More for ${title}`,
-    connect: (what: string) => `Connect ${what}`,
+    search: "Search the Store",
+    searchAmong: (n: number) => `Find among ${n} ${n === 1 ? "item" : "items"}`,
+    /** What an item is: one agent, or a team of agents installed together. */
+    kindFilter: "Kind",
+    kinds: { all: "All", agent: "Agents", team: "Teams" },
+    kindTag: (agents: number) => (agents === 1 ? "Agent" : `Team of ${agents} agents`),
+    noMatch: (query: string) =>
+      query ? `Nothing in the Store matches “${query}”` : "Nothing in the Store of this kind",
+    showAll: "Show All",
     /** A system by its name alone, in "Connect GitHub". */
     surface: (surface: string) =>
       ({ github: "GitHub", slack: "Slack" })[surface] ??
@@ -717,7 +721,7 @@ export const defaultCopy = {
     remove: "Remove",
     removing: "Removing…",
     failed: "The store could not be read. Reload to try again.",
-    empty: "This server ships no agents of its own, so the store is empty.",
+    empty: "Nothing in the Store yet",
     version: (version: string) => `Version ${version.replace(/^sha256:/, "").slice(0, 7)}`,
     missing: (names: string[]) => `Missing: ${names.join(", ")}. Install again to restore.`,
     taken: (names: string[]) =>
@@ -867,7 +871,14 @@ export const defaultCopy = {
     platformAgents: {
       title: "Platform agents",
       workspace: "Workspace-created agents",
-      assignments: "Agent assignments",
+      /** The one place that says which agent does each workspace job (Workspace settings). */
+      assignments: "Assignments",
+      /** Agents the workspace turns to by default, each for one job. */
+      defaults: "Default agents",
+      /** Jobs that run on their own after something happens. */
+      hooks: "Hooks",
+      coordinatorHint: "Answers a message that names no agent.",
+      approvalHint: "Decides approvals in sessions set to Auto.",
       modelSettings: (agent: string) => `Model settings for ${agent}`,
       unconfigured: "Not configured",
       coordinator: "Coordinator",
@@ -902,10 +913,10 @@ export const defaultCopy = {
         /** Every session is named on small models when no agent is chosen. */
         none: "Automatic",
       },
-      memory: { label: "Memory", hint: "Proposes notes after a turn.", none: "No agent" },
+      memory: { label: "Memory", hint: "Proposes notes after each turn.", none: "No agent" },
       triage: {
         label: "Alert triage",
-        hint: "Suggests a cause and next step for new alerts.",
+        hint: "Suggests a cause and next step when an alert opens.",
         none: "Use rules",
       },
       memoryReview: {
@@ -1228,6 +1239,13 @@ export const defaultCopy = {
       ndcg: "nDCG",
     },
     noSources: "No sources yet",
+    /** Who reads a corpus, as its card's tag. */
+    reach: {
+      onlyYou: "Only you",
+      everyone: "Everyone",
+      shared: "Shared",
+      sharedWithYou: "Shared with you",
+    },
     addSource: "Add Source",
     holds: { files: "Files", references: "References", records: "Records" },
     status: {
@@ -1386,6 +1404,8 @@ export const defaultCopy = {
     /** The sidebar's destination for files agents made, and that page's title. */
     artifacts: "Artifacts",
     skills: "Skills",
+    knowledge: "Knowledge",
+    store: "Store",
     memory: "Memory",
     needsYou: "Needs You",
     agents: "Agents",
@@ -1413,16 +1433,32 @@ export const defaultCopy = {
      */
     sessions: "Sessions",
     alerts: "Alerts",
+    /** Held calls waiting for a person, across agents (Approvals.tsx). */
+    approvals: "Approvals",
     automations: "Automations",
-    files: "Files",
+    /**
+     * The one place for uploaded files, what agents deliver and knowledge
+     * corpora (FilesPage.tsx). Change its name here: the sidebar, its title,
+     * search and the browser tab follow.
+     */
+    files: "Materials",
     apps: "Apps",
     plugins: "Plugins",
+    /**
+     * Settings' groups of what an admin sets for everyone, after `you`:
+     * Workspace, then models and tools, rules and limits, and records.
+     */
     workspace: "Workspace",
+    modelsAndTools: "Models and tools",
+    rulesAndLimits: "Rules and limits",
+    records: "Records",
+    /** The workspace's own section of Settings: default agents, hooks and conversation history. */
+    general: "General",
     limits: "Limits",
-    yourSettings: "Your settings",
-    workspaceSettings: "Workspace settings",
-    /** On a phone, the way back from a settings page to the list of them. */
+    /** The account menu's one entry, and the page it opens. */
     settings: "Settings",
+    /** On a phone, the label of the picker that lists Settings' sections. */
+    section: "Section",
     newSession: "New Session",
     newAgent: "New Agent",
     shortcuts: "Keyboard Shortcuts",
@@ -2549,11 +2585,21 @@ export const defaultCopy = {
     greetingHint:
       "A sentence or two in its voice, shown where people meet it, such as the Slack app's Home.",
     starters: "Starters",
-    starterTitle: (n: number) => `Starter ${n} title`,
-    starterPrompt: (n: number) => `Starter ${n} message`,
-    starterTitlePlaceholder: "Summarize the latest reports",
-    starterPromptPlaceholder: "The message it sends",
+    startersHint: (max: number) =>
+      `Messages people send it in one click, on its home and in Slack. Up to ${max}.`,
+    starter: (n: number) => `Starter ${n}`,
+    starterPlaceholder: "The message it sends, such as: Summarize the latest reports.",
+    noStarters: "No starters yet.",
+    addStarter: "Add Starter",
+    moveUp: (n: number) => `Move starter ${n} up`,
+    moveDown: (n: number) => `Move starter ${n} down`,
+    removeStarter: (n: number) => `Remove starter ${n}`,
+    saveStarters: "Save Starters",
+    startersSaved: "Starters saved",
+    startersFailed: "The starters could not be saved.",
     character: "Character",
+    characterHint: "The bot people see beside its name.",
+    colorHint: "Its mark and its Slack picture use this color.",
     /** Each mascot an agent may be drawn as. */
     characters: {
       detective: "Detective",
@@ -2588,8 +2634,7 @@ export const defaultCopy = {
     colorTakenNow: "Another agent took that color. Pick another.",
     failed: "The appearance could not be saved.",
     atCreate: "How it looks",
-    notKeptAtCreate:
-      "The agent was made, but its appearance was not kept. Set it on its Appearance tab.",
+    notKeptAtCreate: "The agent was made, but its appearance was not kept. Set it on its Profile.",
   },
   agentHome: {
     tab: "Home",
@@ -2601,7 +2646,7 @@ export const defaultCopy = {
     putToWork: (name: string) => `Put ${name} to work`,
     noGreeting: "Nobody has written what this agent says about itself yet.",
     noStarters: "It offers no starters yet.",
-    noStartersOwner: "It offers no starters yet. Add them on its Appearance tab.",
+    noStartersOwner: "It offers no starters yet. Add them in its settings, under Starters.",
     addStarters: "Add Starters",
     paused: (name: string) => `${name} is paused and answers nobody until it is resumed.`,
     startFailed: "The session could not be started. Try again.",
@@ -2635,7 +2680,7 @@ export const defaultCopy = {
     taken: "An agent or a person already has that name. Try another.",
     retired: "An agent with that name was retired, and its name stays taken. Try another.",
     lookNotKept: (name: string) =>
-      `${name} was made, but its look, greeting and starters were not saved. Try again, or open it and set them in Appearance.`,
+      `${name} was made, but its look, greeting and starters were not saved. Try again, or open its settings and set them there.`,
     retryLook: "Save Appearance Again",
     openWithoutLook: "Open Without Appearance",
     templatesFailed: "The templates could not be read.",
@@ -2645,22 +2690,47 @@ export const defaultCopy = {
   agentSettings: {
     nav: "Agent settings",
     section: "Section",
-    groups: { general: "General", access: "Access", tools: "Tools", behavior: "Behavior" },
+    groups: {
+      overview: "Overview",
+      identity: "Identity",
+      behavior: "Behavior",
+      capabilities: "Capabilities",
+      access: "Access",
+      quality: "Quality",
+    },
     sections: {
-      general: "General",
-      look: "Appearance",
+      overview: "Overview",
+      general: "Profile",
+      /** The old Appearance address, which opens Profile. */
+      look: "Profile",
       prompt: "Instructions",
-      access: "Sharing and Calls",
-      slack: "Slack",
-      queue: "Approvals",
-      context: "Skills and Knowledge",
+      starters: "Starters",
       model: "Model",
-      review: "Reviews",
       memory: "Memory",
+      review: "GitHub",
+      skills: "Skills",
+      context: "Knowledge",
+      access: "Sharing",
+      calls: "Calls",
+      queue: "Approvals",
+      integrations: "Integrations",
+      slack: "Slack",
       evals: "Evals",
-      alerts: "Rules",
+      alerts: "Alert Rules",
       revisions: "Revisions",
     },
+    /** Who answers a message that names no agent, and how it is picked: on Profile. */
+    picked: "How it is picked",
+    /** Change an agent by describing the change to the builder, the entry agent, in a session. */
+    editWith: (builder: string) => `Edit with ${builder}`,
+    opening: (builder: string) => `Opening ${builder}…`,
+    editTitle: (name: string) => `Edit ${name}`,
+    editLede: (builder: string) =>
+      `Describe the change to ${builder} in a session. Review the proposed prompt, tools, connections and eval results before you approve it.`,
+    editFailed: (builder: string) => `The session with ${builder} could not be opened.`,
+    /** Profile's sections: its name, how it is picked, and whether it answers. */
+    nameSection: "Name",
+    status: "Status",
     home: "Home",
     settings: "Settings",
     rename: "Rename",
@@ -2827,16 +2897,29 @@ export const defaultCopy = {
     blockOnHint: "Findings at or above this level request changes.",
     severities: { error: "Error", warning: "Warning", info: "Info" },
   },
-  agentLoadableSkills: {
-    title: "Loadable skills",
-    hint: "Library skills the agent can run as sub-agents when a task needs one. Saved with the next revision.",
+  agentSkills: {
+    title: "Skills",
+    hint: "Always puts a skill in every turn, at most 4. When needed runs it as a sub-agent when a task calls for it.",
     add: "Add Skill",
-    empty: "It loads no skills.",
+    empty: "It uses no skills.",
+    use: (name: string) => `How it uses ${name}`,
+    always: "Always",
+    needed: "When needed",
+    owners: { workspace: "Workspace", project: "Project", personal: "Personal" },
     any: "Any published skill",
-    anyHint: "Replaces the named skills: it may load any published skill of its run's project.",
-    elsewhere: "Not in this agent's library. A run loads it from its project's library.",
+    anyHint: "When needed, it may run any Workspace or Project skill where it runs.",
+    repository: "From the repository's settings.",
+    elsewhere: "Not in a library it can read here. A run looks for it in its own project.",
+    full: "At most 4 skills are Always.",
+    personalOnly: "A Personal skill can only be Always.",
+    covered: "Any published skill already covers it.",
+    saveFirst: "Create the agent first.",
+    stale: "The agent changed after its Always skills were kept. They stop until you keep them.",
+    keep: "Keep Always Skills",
     unreadable: "Reading the skill library requires access to projects. Saved skills are kept.",
     failed: "The skill library could not be read.",
+    saveFailed: "The Always skills could not be saved.",
+    save: "Save Skills",
   },
   agentSkillDefaults: {
     inspect: (name: string, version: number) => `Open ${name}, Version ${version}, in a new tab`,
@@ -3166,6 +3249,49 @@ export const defaultCopy = {
     connectGitHub: "GitHub repositories",
     connectKnowledge: "Knowledge sources",
     connectApps: "Connected apps",
+    /** An empty My Files or Project Files tree. */
+    empty: "No files yet",
+  },
+  /**
+   * The page that holds files, deliverables and knowledge in one list
+   * (FilesPage.tsx). Its name is `navigation.files`; nothing here repeats it.
+   */
+  materials: {
+    search: "Search",
+    searchHint: "Search by name",
+    where: "Where",
+    everywhere: "Everywhere",
+    mine: "Mine",
+    sharedWithMe: "Shared with me",
+    sharedByMe: "Shared by me",
+    anyProject: "Any project",
+    madeBy: "Made by",
+    anyone: "Made by anyone",
+    me: "Made by me",
+    anyAgent: "Made by agents",
+    agent: (name: string) => `@${name}`,
+    kind: "Kind",
+    anyKind: "Any kind",
+    knowledge: "Knowledge",
+    files: "Files",
+    deliverables: "Deliverables",
+    /** Nothing at all yet, before any search or filter. */
+    empty: "Nothing here yet",
+    /** A search or a filter hides everything there is. */
+    noMatch: "Nothing matches",
+    clear: "Clear Filters",
+    from: (who: string) => `From @${who}`,
+    to: (who: string) => `To @${who}`,
+    columns: { name: "Name", where: "Where", kind: "Kind", size: "Size" },
+    showMore: "Show More",
+    moreProjects: (n: number) =>
+      `Files of ${n} more ${n === 1 ? "project show" : "projects show"} when you choose one under Where.`,
+    uploaded: (name: string) => `${name} uploaded.`,
+    exists: "A file with that name already exists.",
+    filesFailed: "Some files could not be loaded.",
+    deliverablesFailed: "Deliverables could not be loaded.",
+    revoke: "Revoke Access",
+    revokeAsk: (file: string, who: string) => `Stop sharing ${file} with @${who}?`,
   },
   memoryFiles: {
     views: "Memory views",
@@ -4759,56 +4885,117 @@ export const defaultCopy = {
    */
   workspaceSetup: {
     title: "Set up",
-    /** How many rows are done: "2 of 6 set up". */
-    progress: (done: number, total: number) => `${done} of ${total} set up`,
+    /** Where the person is in the flow: "Step 2 of 5". */
+    progress: (at: number, total: number) => `Step ${at} of ${total}`,
+    /** The list of steps above the one on screen. */
+    steps: "Steps",
     done: "Done",
     notDone: "Not set up",
-    /** A row the person chose to leave, kept in their own tips. */
+    next: "Next",
+    /** Leaves Set up for the app. Settings opens it again. */
     skip: "Skip",
-    skipped: "Skipped",
-    more: (row: string) => `More for ${row}`,
+    finish: "Finish",
+    nothing: "Nothing to set up",
+    change: "Change",
     provider: {
       title: "Model provider",
+      hint: "Agents answer with its models.",
       answers: (name: string) => `${name} answers`,
-      unreadable: "Key unreadable",
-      notSet: "Not set",
-      setUp: "Set Up",
-      change: "Change",
+      unreadable: "Its key cannot be read. Set it up again.",
+      choose: "Choose a provider",
+      getKey: "Get a key",
+      getKeyHint: (name: string) => `Make one in your ${name} account.`,
+      openKeys: (name: string) => `Open ${name}`,
+      paste: "Give the key",
+      pasteHint: "Kept in the secret store, never shown again.",
+      key: "Key",
+      /** A key the server's configuration names, such as ANTHROPIC_API_KEY. */
+      fromServer: (variable: string) => `Use ${variable} from the server`,
+      pasteKey: "Paste a key",
+      save: (name: string) => `Set Up ${name}`,
+      saving: "Saving…",
+      failed: "The provider could not be saved. Try again.",
     },
     core: {
       title: "Writer and analyst",
+      hint: "Two agents anyone here can ask, from Humagen's Core package.",
       installed: "Installed",
-      notInstalled: "Not installed",
       install: "Install Core",
       installing: "Installing…",
-      /** What each of Core's agents is granted, in the confirm. */
+      /** What each of Core's agents is granted. */
       tools: (tools: string[]) => (tools.length ? tools.join(", ") : "No tools"),
-      cancel: "Cancel",
       failed: "Core could not be installed. Try again.",
     },
     spend: {
       title: "Spend limit",
+      hint: "Runs ask for approval once the workspace reaches it.",
       notSet: "Not set",
       set: (amount: string, period: string) => `${amount} a ${period}`,
-      action: "Set a Spend Limit",
+      amount: (period: string) => `US dollars a ${period}`,
+      save: "Save Limit",
+      saving: "Saving…",
+      failed: "The limit could not be saved. Try again.",
     },
     notifications: {
       title: "Notifications",
+      hint: "How alerts and questions reach you.",
       off: "Off",
       /** The priorities that reach the person, and how: "Urgent: Immediately, Normal: Digest". */
       on: (parts: string[]) => parts.join(", "),
       action: "Open Notifications",
     },
-    apps: {
-      title: "Slack or GitHub",
-      notConnected: "Not connected",
-      connected: (names: string[]) => `${names.join(" and ")} connected`,
-      action: "Connect",
+    integrations: {
+      title: "Integrations",
+      hint: "Where people ask agents outside the console. Choose one to set it up.",
+      connected: "Connected",
+      categories: { chat: "Chat", code: "Code" },
+      slack: "Slack",
+      slackHint: "People ask agents in channels and direct messages.",
+      github: "GitHub",
+      githubHint: "Agents review pull requests and answer in issues.",
+      install: (name: string) => `Install ${name}`,
+      installHint: (name: string) => `${name} asks you to approve it, then brings you back.`,
+      slackCreate: "Create the app in Slack",
+      slackCreateHint: "Make it from the manifest that humagen slack manifest prints.",
+      slackOpen: "Open Slack",
+      slackInstall: "Install it to your workspace",
+      slackInstallHint: "Then copy its bot token and signing secret.",
+      githubCreate: "Create a GitHub App",
+      githubCreateHint: "Give it a webhook secret, then make a private key.",
+      githubOpen: "Open GitHub",
+      githubInstall: "Install it on your account",
+      githubInstallHint: "The installation ID is the number at the end of its address.",
+      details: "Paste its details",
+      detailsHint: "Kept in the secret store, never shown again.",
+      team: "Slack team ID",
+      token: "Bot token",
+      signing: "Signing secret",
+      account: "Account or organization",
+      appId: "App ID",
+      installation: "Installation ID",
+      privateKey: "Private key",
+      webhookSecret: "Webhook secret",
+      answers: "Choose who answers",
+      answersHint: "The agent that answers a message that names none.",
+      agent: "Agent",
+      login: "Its bot login",
+      loginPlaceholder: "your-app[bot]",
+      connect: "Connect",
+      connecting: "Connecting…",
+      failed: "It could not be connected. Check the details and try again.",
+    },
+    name: {
+      title: "Your name",
+      hint: "How people here see you.",
+      label: "Name",
+      save: "Save Name",
+      saving: "Saving…",
+      failed: "Your name could not be saved. Try again.",
     },
     people: {
       title: "People",
-      waiting: (n: number) => `${n} waiting`,
-      none: "Nobody waiting",
+      hint: "They signed in and wait for a role.",
+      waiting: (n: number) => (n === 1 ? "1 person waiting" : `${n} people waiting`),
       action: "Open People",
     },
   },
@@ -5133,8 +5320,10 @@ export const defaultCopy = {
   },
   /** Who sees an agent, on its Access tab and in the agent list. */
   agentAccess: {
-    title: "Who sees it",
-    label: "Access",
+    title: "Who can use it",
+    label: "Who can use it",
+    /** Under the choice: seeing an agent is what lets a person ask it. */
+    hint: "Who sees it, mentions it and starts sessions with it. Takes effect at once.",
     private: "Private",
     privateHint: "Only you see it. It answers only where you alone read.",
     workspace: "Workspace",
@@ -5157,9 +5346,23 @@ export const defaultCopy = {
     noMatch: "Nothing matches that search.",
     /** A person's handle, which is how they are tagged. */
     handle: (handle: string) => `@${handle}`,
-    /** The projects a person's row names, and how many more there are. */
-    personProjects: (names: string[], more: number) =>
-      `${names.join(", ")}${more ? ` and ${more} more` : ""}`,
+    /** How many more of a person's projects there are than their row names. */
+    moreProjects: (more: number) => `+${more}`,
+    /** Marks the reader's own row. */
+    you: "You",
+    /** A person's roles at the right of their row: "Admin". */
+    role: (roles: string[]) =>
+      roles.length
+        ? roles.map((r) => r.charAt(0).toUpperCase() + r.slice(1)).join(", ")
+        : "No role",
+    /** Under the list: why no role can be changed here. */
+    rolesSet: "The server's configuration sets each role.",
+    /** The reader's own name, changed in place on their row. */
+    editName: "Edit Your Name",
+    yourName: "Your name",
+    saveName: "Save",
+    cancelName: "Cancel",
+    nameFailed: "Your name could not be saved. Try again.",
     more: "Show More",
     failed: "The directory could not be read.",
     /** A project's row: what it holds besides its tasks. */
@@ -5170,8 +5373,6 @@ export const defaultCopy = {
       ]
         .filter(Boolean)
         .join(", "),
-    /** People are tagged by handle; agents by name. */
-    roles: (roles: string[]) => (roles.length ? roles.join(", ") : "No role"),
     /** People's tabs: everyone with a role, and who signed in holding none (RFC 0019). */
     views: { label: "People views", people: "People", waiting: "Waiting" },
     waiting: {
@@ -5209,13 +5410,21 @@ export const defaultCopy = {
     lede: "Work an agent starts without being asked. Each one runs on a schedule, each run is a session, and its answer goes where you choose.",
     newSchedule: "New Automation",
     empty: "No automations yet",
-    /**
-     * The empty state's one action (RFC 0019): the form, filled with the
-     * reader's Weekly Brief as the server words it, made only on Create.
-     */
-    startBrief: "Start a Weekly Brief",
+    /** The empty state's one action: the Examples tab. */
+    browseExamples: "Browse Examples",
+    /** The page's two tabs: the automations there are, and the examples the server offers. */
+    views: { label: "Automation views", list: "Automations", examples: "Examples" },
+    /** The New Automation arrow's name: its menu starts the form from an example. */
+    startFrom: "Start from an example",
+    example: { weekly_brief: "Weekly brief", weekly_update: "Weekly update" },
+    /** Every example the server offers is made already. */
+    noExamples: "No examples to start from",
+    search: { list: "Search automations", examples: "Search examples" },
+    noMatch: "Nothing matches that search.",
     active: "Active",
     paused: "Paused",
+    /** The toolbar's menu row to the durable work items (/assignments): an owner, a goal, a definition of done. */
+    workItems: "Work Items",
   },
   /** Work a session's agents keep at for it: shown in that session's Details, nowhere else. */
   background: {

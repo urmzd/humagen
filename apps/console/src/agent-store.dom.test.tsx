@@ -104,10 +104,20 @@ const review = (): StorePackage => ({
   missing: ["code-reviewer", "qa-reviewer"],
 });
 
-test("the catalog lists each package by what it does, and Install adds its agents", async () => {
+const code = (): StorePackage => ({
+  name: "humagen/code",
+  title: "Code",
+  description: "An isolated coding agent that edits files and runs tests.",
+  version: "sha256:c0de00000000",
+  installed: false,
+  agents: [agent("humagen-coder", { connectors: ["github"] })],
+  missing: ["humagen-coder"],
+});
+
+test("the catalog shows each package as a card with its kind, and + adds its agents", async () => {
   let changed = 0;
   net = stubFetch({
-    "GET /api/store/packages": () => ({ packages: [core(), review()] }),
+    "GET /api/store/packages": () => ({ packages: [core(), review(), code()] }),
     "POST /api/store/packages/humagen%2Fcore/install": () => ({
       package: installedCore(),
       added: ["humagen-writer", "humagen-analyst"],
@@ -118,16 +128,108 @@ test("the catalog lists each package by what it does, and Install adds its agent
   // The card is the link to the package's page.
   assert.equal(card.getAttribute("href"), "/agent-store/humagen/core");
   assert.ok(screen.getByText("A writer and an analyst."));
-  // A row names the agents it adds, by their shown names.
-  assert.ok(screen.getByText("Humagen Writer, Humagen Analyst"));
+  // Its kind: one agent, or a team of agents installed together.
+  assert.equal(screen.getAllByText(words.kindTag(2)).length, 2);
+  assert.ok(screen.getByText(words.kindTag(1)));
+  assert.equal(words.kindTag(1), "Agent");
+  assert.equal(words.kindTag(5), "Team of 5 agents");
   // What a package needs is on its card; what each agent is granted is not.
-  assert.ok(screen.getByText(words.connector("github")));
+  assert.equal(screen.getAllByText(words.connector("github")).length, 2);
   assert.equal(container.querySelector("[data-agent]"), null);
   assert.equal(screen.queryByText(words.installed), null);
   fireEvent.click(screen.getByRole("button", { name: `${words.install} Core` }));
   assert.ok(await screen.findByText(words.installed));
   assert.equal(changed, 1);
+  // Once installed, its one control is - to remove it.
   assert.equal(screen.queryByRole("button", { name: `${words.install} Core` }), null);
+  assert.ok(screen.getByRole("button", { name: `${words.remove} Core` }));
+});
+
+test("search narrows the cards, and a search that matches nothing offers Show All", async () => {
+  net = stubFetch({
+    "GET /api/store/packages": () => ({ packages: [core(), review(), code()] }),
+  });
+  render(<Store />);
+  await screen.findByRole("link", { name: "Core" });
+  const search = screen.getByRole("searchbox", { name: words.search }) as HTMLInputElement;
+  assert.equal(search.placeholder, words.searchAmong(3));
+  // A package is found by what it does and by its agents' names.
+  fireEvent.change(search, { target: { value: "pull request" } });
+  assert.ok(screen.getByRole("link", { name: "Review" }));
+  assert.equal(screen.queryByRole("link", { name: "Core" }), null);
+  fireEvent.change(search, { target: { value: "humagen-coder" } });
+  assert.deepEqual(
+    screen.getAllByRole("listitem").map((li) => li.querySelector("a")?.textContent),
+    ["Code"],
+  );
+  // Nothing matching is not an empty Store: it says so and offers the way back.
+  fireEvent.change(search, { target: { value: "spreadsheet" } });
+  assert.ok(screen.getByText(words.noMatch("spreadsheet")));
+  assert.equal(screen.queryByText(words.empty), null);
+  assert.equal(screen.queryByRole("list", { name: words.title }), null);
+  fireEvent.click(screen.getByRole("button", { name: words.showAll }));
+  assert.equal(search.value, "");
+  assert.equal(screen.getAllByRole("listitem").length, 3);
+});
+
+test("the kind filter names Agents and Teams, and each narrows the cards", async () => {
+  net = stubFetch({
+    "GET /api/store/packages": () => ({ packages: [core(), review(), code()] }),
+  });
+  render(<Store />);
+  await screen.findByRole("link", { name: "Core" });
+  const all = screen.getByRole("button", { name: words.kinds.all });
+  assert.equal(all.getAttribute("aria-pressed"), "true");
+  fireEvent.click(screen.getByRole("button", { name: words.kinds.agent }));
+  assert.ok(screen.getByRole("link", { name: "Code" }));
+  assert.equal(screen.queryByRole("link", { name: "Core" }), null);
+  fireEvent.click(screen.getByRole("button", { name: words.kinds.team }));
+  assert.ok(screen.getByRole("link", { name: "Core" }));
+  assert.ok(screen.getByRole("link", { name: "Review" }));
+  assert.equal(screen.queryByRole("link", { name: "Code" }), null);
+  // A search and a kind together can match nothing; Show All clears both.
+  fireEvent.change(screen.getByRole("searchbox", { name: words.search }), {
+    target: { value: "isolated" },
+  });
+  assert.ok(screen.getByText(words.noMatch("isolated")));
+  fireEvent.click(screen.getByRole("button", { name: words.showAll }));
+  assert.equal(all.getAttribute("aria-pressed"), "true");
+  assert.equal(screen.getAllByRole("listitem").length, 3);
+});
+
+test("a Store of one kind has no kind filter, and an empty Store no search", async () => {
+  net = stubFetch({ "GET /api/store/packages": () => ({ packages: [core(), review()] }) });
+  render(<Store />);
+  await screen.findByRole("link", { name: "Core" });
+  assert.ok(screen.getByRole("searchbox", { name: words.search }));
+  assert.equal(screen.queryByRole("group", { name: words.kindFilter }), null);
+  cleanup();
+  net.restore();
+  net = stubFetch({ "GET /api/store/packages": () => ({ packages: [] }) });
+  render(<Store />);
+  assert.ok(await screen.findByText(words.empty));
+  assert.equal(screen.queryByRole("searchbox"), null);
+  assert.equal(screen.queryByRole("button", { name: words.showAll }), null);
+});
+
+test("an installed card's - asks first, then removes the package", async () => {
+  let changed = 0;
+  net = stubFetch({
+    "GET /api/store/packages": () => ({ packages: [installedCore()] }),
+    "DELETE /api/store/packages/humagen%2Fcore": () => ({
+      package: core(),
+      retired: ["humagen-writer", "humagen-analyst"],
+      customized: [],
+    }),
+  });
+  render(<Store onChanged={() => changed++} />);
+  assert.ok(await screen.findByText(words.installed));
+  fireEvent.click(screen.getByRole("button", { name: `${words.remove} Core` }));
+  assert.ok(screen.getByText(words.removeQuestion("Core", [])));
+  fireEvent.click(screen.getByRole("button", { name: words.remove }));
+  await waitFor(() => assert.equal(changed, 1));
+  assert.ok(await screen.findByRole("button", { name: `${words.install} Core` }));
+  assert.equal(screen.queryByText(words.installed), null);
 });
 
 test("opening a card shows the package's page, and Store leads back", async () => {
@@ -286,7 +388,8 @@ test("a partly removed package offers Restore Missing, and a taken name blocks I
 });
 
 test("someone who only reads agents sees the store and no Install or Remove", async () => {
-  net = stubFetch({ "GET /api/store/packages": () => ({ packages: [core(), installedCore()] }) });
+  const kept = { ...installedCore(), name: "humagen/core-kept" };
+  net = stubFetch({ "GET /api/store/packages": () => ({ packages: [core(), kept] }) });
   render(<Store canWrite={false} />);
   const cards = await screen.findAllByRole("link", { name: "Core" });
   assert.equal(screen.queryByRole("button", { name: `${words.install} Core` }), null);

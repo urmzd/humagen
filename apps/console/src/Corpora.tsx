@@ -68,6 +68,7 @@ import {
 } from "./freshness.ts";
 import { GraphNodeCards, graphHealthParts } from "./GraphNodes.tsx";
 import { ConnectSource } from "./Integrations.tsx";
+import { reachOf } from "./materials.ts";
 import { type CorpusTab, href } from "./route.ts";
 import { addTextFiles } from "./sourceUpload.ts";
 import {
@@ -87,7 +88,6 @@ import {
   rows,
   SkeletonRows,
   Switch,
-  Tabs,
 } from "./ui.tsx";
 
 const words = defaultCopy.corpora;
@@ -497,18 +497,42 @@ function SideSheet({
   );
 }
 
+/** What Knowledge lays out, so the Materials page places it among its groups (FilesPage.tsx). */
+export interface KnowledgeParts {
+  /** New Corpus, for the header's right; null for someone who may not make one. */
+  newCorpus: ReactNode;
+  /** The workspace graph's link, once there is a corpus to draw. */
+  graph: ReactNode;
+  /** Every corpus the reader may read; null while they load. */
+  corpora: Corpus[] | null;
+  /** The corpora `keep` lets through, as cards in `cards`. */
+  shown: Corpus[];
+  problem: string | null;
+  cards: ReactNode;
+  /** The row that files sources no corpus holds, when there are any. */
+  unfiled: ReactNode;
+  /** The New Corpus, Edit and file sheets. */
+  sheets: ReactNode;
+}
+
 /**
- * Agents › Knowledge: one card per corpus the reader may read, a New Corpus
- * action, and the sources no corpus holds yet.
+ * Knowledge: one card per corpus the reader may read, a New Corpus action,
+ * and the sources no corpus holds yet. With `frame`, the caller lays the
+ * parts out in a page of its own.
  */
 export function KnowledgePage({
   sources,
   canWrite,
   onOpen,
+  keep,
+  frame,
 }: {
   sources: Source[];
   canWrite: boolean;
   onOpen: (corpus: string) => void;
+  /** The corpora to show, for a search or a filter; every one when absent. */
+  keep?: (corpus: Corpus) => boolean;
+  frame?: (parts: KnowledgeParts) => ReactNode;
 }) {
   const [corpora, setCorpora] = useState<Corpus[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -557,113 +581,103 @@ export function KnowledgePage({
     </button>
   ) : null;
 
-  return (
-    <Page
-      title={words.title}
-      actions={
-        list.length > 0 ? (
-          <>
-            <a
-              href={href({ page: "knowledge-graph" })}
-              className={button}
-              onClick={(event) => {
-                // A plain click moves the address and tells the router, as Back would.
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-                event.preventDefault();
-                window.history.pushState(null, "", event.currentTarget.getAttribute("href"));
-                window.dispatchEvent(new PopStateEvent("popstate"));
-              }}
-            >
-              {words.graph.openWorkspace}
-            </a>
-            {newCorpus}
-          </>
-        ) : undefined
-      }
-    >
-      <Problem message={problem} />
-      {corpora === null ? (
-        <SkeletonRows count={3} height="7rem" />
-      ) : list.length === 0 ? (
-        // A quiet card in the page's own column: what a corpus is, and the one thing to do next.
-        <div className="humagen-glass flex flex-col items-start gap-1 rounded-aui-lg px-5 pb-6">
-          <Empty title={words.empty}>{words.emptyHint}</Empty>
-          {newCorpus}
-        </div>
-      ) : (
-        <ul aria-label={words.title} className={itemGrid}>
-          {list.map((c) => {
-            const owner = c.mine && canWrite;
-            const title = titleOf(c);
-            // The worst state among its sources, said beside what they bring.
-            const fresh = corpusFreshness(c, sources);
-            return (
-              <li key={c.name} aria-label={title}>
-                <ItemCard
-                  title={title}
-                  href={href({ page: "corpus", name: c.name, tab: "sources" })}
-                  onOpen={() => onOpen(c.name)}
-                  // A corpus made before labels has none: it reads as internal, the default.
-                  status={<Pill>{words.labels[c.label || "internal"]}</Pill>}
-                  description={c.description || undefined}
-                  facts={
-                    providerItems(c).length > 0 || fresh ? (
-                      <>
-                        {providerItems(c).map(({ provider, items }) => (
-                          <Reference
-                            key={provider}
-                            {...sourceMark(provider)}
-                            label={providerLabel(provider)}
-                            count={items}
-                          />
-                        ))}
-                        {fresh && (
-                          <Pill tone={freshnessTone[fresh]}>{words.freshness.rollup[fresh]}</Pill>
-                        )}
-                      </>
-                    ) : undefined
-                  }
-                  menu={
-                    owner
-                      ? [
-                          {
-                            label: words.edit,
-                            onSelect: () => setSheet({ kind: "edit", name: c.name }),
-                          },
-                          {
-                            label: words.delete,
-                            destructive: true,
-                            onSelect: () => setDeleting(c.name),
-                          },
-                        ]
-                      : undefined
-                  }
-                  actions={
-                    deleting === c.name ? (
-                      <Confirm
-                        question={words.deleteAsk(title)}
-                        action={words.deleteAction}
-                        onKeep={() => setDeleting(null)}
-                        onConfirm={() => void remove(c)}
-                      />
-                    ) : undefined
-                  }
-                />
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {canWrite && unfiled.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setSheet({ kind: "file" })}
-          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-aui px-3 text-left text-aui-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-        >
-          {words.unfiled(unfiled.length)}
-          <ChevronRightIcon size={16} />
-        </button>
-      )}
+  const shown = keep ? list.filter(keep) : list;
+  const graph =
+    list.length > 0 ? (
+      <a
+        href={href({ page: "knowledge-graph" })}
+        className={button}
+        onClick={(event) => {
+          // A plain click moves the address and tells the router, as Back would.
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+          event.preventDefault();
+          window.history.pushState(null, "", event.currentTarget.getAttribute("href"));
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        }}
+      >
+        {words.graph.openWorkspace}
+      </a>
+    ) : null;
+  const cards = (
+    <ul aria-label={words.title} className={itemGrid}>
+      {shown.map((c) => {
+        const owner = c.mine && canWrite;
+        const title = titleOf(c);
+        // The worst state among its sources, said beside what they bring.
+        const fresh = corpusFreshness(c, sources);
+        const providers = providerItems(c);
+        return (
+          <li key={c.name} aria-label={title}>
+            <ItemCard
+              mark={<DatabaseIcon size={16} className="text-aui-muted" />}
+              title={title}
+              href={href({ page: "corpus", name: c.name, tab: "sources" })}
+              onOpen={() => onOpen(c.name)}
+              // A corpus made before labels has none: it reads as internal, the default.
+              status={<Pill>{words.labels[c.label || "internal"]}</Pill>}
+              description={c.description || undefined}
+              // Who reads it, then what it holds: every card has both, so cards line up.
+              facts={
+                <>
+                  <Tag>{words.reach[reachOf(c)]}</Tag>
+                  {providers.length === 0 && <Tag>{words.noSources}</Tag>}
+                  {providers.map(({ provider, items }) => (
+                    <Reference
+                      key={provider}
+                      {...sourceMark(provider)}
+                      label={providerLabel(provider)}
+                      count={items}
+                    />
+                  ))}
+                  {fresh && (
+                    <Pill tone={freshnessTone[fresh]}>{words.freshness.rollup[fresh]}</Pill>
+                  )}
+                </>
+              }
+              menu={
+                owner
+                  ? [
+                      {
+                        label: words.edit,
+                        onSelect: () => setSheet({ kind: "edit", name: c.name }),
+                      },
+                      {
+                        label: words.delete,
+                        destructive: true,
+                        onSelect: () => setDeleting(c.name),
+                      },
+                    ]
+                  : undefined
+              }
+              actions={
+                deleting === c.name ? (
+                  <Confirm
+                    question={words.deleteAsk(title)}
+                    action={words.deleteAction}
+                    onKeep={() => setDeleting(null)}
+                    onConfirm={() => void remove(c)}
+                  />
+                ) : undefined
+              }
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+  const unfiledRow =
+    canWrite && unfiled.length > 0 ? (
+      <button
+        type="button"
+        onClick={() => setSheet({ kind: "file" })}
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-aui px-3 text-left text-aui-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+      >
+        {words.unfiled(unfiled.length)}
+        <ChevronRightIcon size={16} />
+      </button>
+    ) : null;
+  const sheets = (
+    <>
       <SideSheet
         open={sheet?.kind === "new" || !!editing}
         title={editing ? words.form.editTitle(titleOf(editing)) : words.form.newTitle}
@@ -704,6 +718,46 @@ export function KnowledgePage({
           }}
         />
       </SideSheet>
+    </>
+  );
+
+  if (frame)
+    return frame({
+      newCorpus,
+      graph,
+      corpora,
+      shown,
+      problem,
+      cards,
+      unfiled: unfiledRow,
+      sheets,
+    });
+  return (
+    <Page
+      title={words.title}
+      // New Corpus is always at the top right, the place every page's main action sits.
+      actions={
+        graph ? (
+          <>
+            {graph}
+            {newCorpus}
+          </>
+        ) : (
+          newCorpus
+        )
+      }
+    >
+      <Problem message={problem} />
+      {corpora === null ? (
+        <SkeletonRows count={3} height="7rem" />
+      ) : list.length === 0 ? (
+        // What a corpus is; New Corpus waits at the top right.
+        <Empty title={words.empty}>{words.emptyHint}</Empty>
+      ) : (
+        cards
+      )}
+      {unfiledRow}
+      {sheets}
     </Page>
   );
 }

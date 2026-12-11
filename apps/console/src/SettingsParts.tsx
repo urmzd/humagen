@@ -1,0 +1,250 @@
+import { NativeSelect } from "@humagen/renderweb/ui/native-select";
+import { type MouseEvent, type ReactNode, useId } from "react";
+import { settingHint, settingName } from "./SettingsFormRow.tsx";
+import { boxedRow, boxedRows, dropPointerFocus, Section } from "./ui.tsx";
+
+/** One entry of a settings list: its name, its address and, where the list draws them, its glyph and count. */
+export interface NavSection {
+  id: string;
+  label: string;
+  href: string;
+  glyph?: ReactNode;
+  count?: number;
+}
+
+/** A titled group of a settings list. `bare` draws no title, for a group that is its one section. */
+export interface NavGroup {
+  id: string;
+  title: string;
+  sections: NavSection[];
+  bare?: boolean;
+}
+
+/**
+ * The sections of a settings page, grouped: a list beside them on a wide
+ * screen, and one labelled picker above them on a phone. An agent's settings
+ * and Settings both use it, so the two lists read and work the same way.
+ */
+export function SectionNav({
+  label,
+  picker,
+  groups,
+  current,
+  onPick,
+  className = "",
+}: {
+  /** The list's accessible name. */
+  label: string;
+  /** The phone's picker's label. */
+  picker: string;
+  groups: NavGroup[];
+  /** The id of the section on screen. */
+  current?: string;
+  onPick: (section: NavSection) => void;
+  className?: string;
+}) {
+  const id = useId();
+  const all = groups.flatMap((g) => g.sections);
+  const listed = all.some((s) => s.id === current);
+  // A plain click opens the section in place; a modified one is left to the browser.
+  const follow = (section: NavSection) => (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    dropPointerFocus(e);
+    onPick(section);
+  };
+  return (
+    <>
+      <div className="flex flex-col gap-1 md:hidden">
+        <label htmlFor={id} className="text-aui-xs font-medium text-aui-muted">
+          {picker}
+        </label>
+        <NativeSelect
+          id={id}
+          value={listed ? current : ""}
+          onChange={(e) => {
+            const next = all.find((s) => s.id === e.target.value);
+            if (next) onPick(next);
+          }}
+        >
+          {/* A section on screen that the list does not offer names none, rather than the first. */}
+          {!listed && <option value="" disabled hidden />}
+          {groups.map((g) => (
+            <optgroup key={g.id} label={g.title}>
+              {g.sections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                  {s.count ? ` (${s.count})` : ""}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </NativeSelect>
+      </div>
+      <nav aria-label={label} className={`flex flex-col gap-4 max-md:hidden ${className}`}>
+        {groups.map((g) => (
+          <div key={g.id} className="flex flex-col gap-0.5">
+            {!g.bare && (
+              <h2 className="px-2.5 pb-1 text-aui-2xs font-medium uppercase tracking-wide text-aui-muted">
+                {g.title}
+              </h2>
+            )}
+            {g.sections.map((s) => (
+              <a
+                key={s.id}
+                href={s.href}
+                aria-current={current === s.id ? "page" : undefined}
+                data-section={s.id}
+                onClick={follow(s)}
+                className={`flex min-h-8 pointer-coarse:min-h-11 items-center justify-between gap-2 rounded-aui px-2.5 text-aui-sm transition-colors focus-visible:outline-2 focus-visible:outline-aui-accent ${
+                  current === s.id
+                    ? "bg-aui-hover font-medium text-aui-fg"
+                    : "text-aui-muted hover:bg-aui-hover hover:text-aui-fg"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  {s.glyph}
+                  <span className="truncate">{s.label}</span>
+                </span>
+                {!!s.count && (
+                  <span className="rounded-full bg-aui-hover px-1.5 text-aui-2xs tabular-nums text-aui-muted">
+                    {s.count}
+                  </span>
+                )}
+              </a>
+            ))}
+          </div>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+/**
+ * The parts every settings page is built from, so each reads the same way
+ * (owner, 2026-12-10), in the type `SettingsFormRow` names settings with: a
+ * group is a title, an optional one-line hint and its
+ * rows in one box; a row is what it is at the left and its control at the
+ * right, or a field across the box when the field needs the width.
+ */
+
+/** A titled group of settings: its rows in one box, under the title. */
+export function SettingsGroup({
+  title,
+  hint,
+  count,
+  actions,
+  list = false,
+  children,
+}: {
+  title: ReactNode;
+  hint?: ReactNode;
+  count?: number;
+  actions?: ReactNode;
+  /** Its rows are list items (`li`): the box is the list. */
+  list?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Section title={title} hint={hint} count={count} actions={actions}>
+      {list ? (
+        <ul className={boxedRows}>{children}</ul>
+      ) : (
+        <div className={boxedRows}>{children}</div>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * One setting: its label and a hint at the left, its control at the right.
+ * `wide` puts the control under the label across the row, for a field that
+ * needs the width (a description, a list).
+ */
+export function SettingRow({
+  label,
+  hint,
+  control,
+  wide = false,
+  muted = false,
+}: {
+  label: ReactNode;
+  hint?: ReactNode;
+  control?: ReactNode;
+  wide?: boolean;
+  /** Its label in the quieter color, for a setting that is off. */
+  muted?: boolean;
+}) {
+  return (
+    <div className={`${boxedRow} ${wide ? "flex-col items-stretch" : ""}`}>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className={muted ? `${settingName} text-aui-muted` : settingName}>{label}</span>
+        {hint && <span className={settingHint}>{hint}</span>}
+      </span>
+      {control && (
+        <span className={wide ? "min-w-0" : "flex max-w-full shrink-0 items-center gap-2"}>
+          {control}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One entry of a history, as a row: a mark on the timeline, its title and
+ * tags, who and when at the right, its ⋯, and what it holds folded under it.
+ */
+export function HistoryRow({
+  title,
+  tags,
+  meta,
+  menu,
+  current = false,
+  children,
+}: {
+  title: ReactNode;
+  tags?: ReactNode;
+  meta?: ReactNode;
+  menu?: ReactNode;
+  /** The entry in use now: a filled mark. */
+  current?: boolean;
+  /** What opens under it, such as a diff. */
+  children?: ReactNode;
+}) {
+  const head = (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+      <span
+        aria-hidden
+        className={`size-2 shrink-0 rounded-full ${current ? "bg-aui-fg" : "border border-aui-muted"}`}
+      />
+      <span className="text-aui-sm font-medium text-aui-fg">{title}</span>
+      {tags}
+    </span>
+  );
+  return (
+    <div className="flex flex-col px-4 py-3">
+      <div className="flex min-w-0 items-center gap-3">
+        {children ? (
+          <details className="group min-w-0 flex-1">
+            <summary className="flex cursor-pointer list-none items-center gap-3 rounded-aui focus-visible:outline-2 focus-visible:outline-aui-accent [&::-webkit-details-marker]:hidden">
+              {head}
+              {meta && (
+                <span className="shrink-0 text-aui-xs text-aui-muted tabular-nums">{meta}</span>
+              )}
+            </summary>
+            <div className="pt-3 pl-5">{children}</div>
+          </details>
+        ) : (
+          <>
+            {head}
+            {meta && (
+              <span className="shrink-0 text-aui-xs text-aui-muted tabular-nums">{meta}</span>
+            )}
+          </>
+        )}
+        {/* The menu's place is kept on every row, so who and when line up down the history. */}
+        <span className="flex w-8 shrink-0 justify-end self-start">{menu}</span>
+      </div>
+    </div>
+  );
+}

@@ -172,6 +172,10 @@ export interface Me {
   first_admin?: boolean;
   /** How threads and participants name the caller: their handle, or a subject holding no address. */
   handle?: string;
+  /** The caller has no name of their own, and Set up asks for one. */
+  ask_name?: boolean;
+  /** Under development sign-in, the server's `git config user.name`, offered while `ask_name`. */
+  suggested_name?: string;
   /** Whether the workspace's agents can answer now, and if not the first thing in the way. */
   ready?: AgentReadiness;
 }
@@ -1422,10 +1426,11 @@ export const api = {
   /** Retires an agent: it leaves the workspace; its sessions and revisions stay readable. */
   retireAgent: (name: string, rev?: number) =>
     call<void>("DELETE", `/api/agents/${encodeURIComponent(name)}${rev ? `?rev=${rev}` : ""}`),
-  reviseAgent: (spec: AgentSpec, expectedRev: number) =>
+  reviseAgent: (spec: AgentSpec, expectedRev: number, restoreFromRev?: number) =>
     call<Revision>("PUT", `/api/agents/${encodeURIComponent(spec.name)}`, {
       spec,
       expected_rev: expectedRev,
+      restore_from_rev: restoreFromRev,
     }),
   runs: () => call<{ runs: Run[] }>("GET", "/api/runs").then((r) => r.runs),
   run: (id: string) => call<Run>("GET", `/api/runs/${encodeURIComponent(id)}`),
@@ -1480,6 +1485,13 @@ export const api = {
     ),
   addMemory: (agent: string, text: string, details: Partial<NoteInput> = {}) =>
     call<Note>("POST", `/api/agents/${encodeURIComponent(agent)}/memory`, { ...details, text }),
+  /** Correct a note in place; it keeps who wrote it and where it came from. */
+  editMemory: (agent: string, id: string, input: NoteInput) =>
+    call<Note>(
+      "PUT",
+      `/api/agents/${encodeURIComponent(agent)}/memory/${encodeURIComponent(id)}`,
+      input,
+    ),
   approveMemory: (agent: string, ids: string[]) =>
     call<{ approved: number }>("POST", `/api/agents/${encodeURIComponent(agent)}/memory/approve`, {
       ids,
@@ -2195,9 +2207,23 @@ export interface QueuedApproval {
   id: string;
   subject: string;
   state: string;
-  source: { run?: string; agent?: string; target?: string; thread?: string; project?: string };
+  /** When it was raised. */
+  at?: string;
+  source: {
+    run?: string;
+    agent?: string;
+    target?: string;
+    thread?: string;
+    /** The conversation's title, for a reader who may see it. */
+    thread_title?: string;
+    project?: string;
+  };
   parts: {
     id: string;
+    /** What the reader may do with it: approve and deny, or nothing. */
+    actions?: string[] | null;
+    /** How it was settled, once it was. */
+    outcome?: { action: string; by?: string; by_name?: string; at?: string; note?: string };
     question?: {
       run: string;
       id: string;
