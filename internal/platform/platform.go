@@ -1130,36 +1130,32 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 		acc, err = p.rt.AcceptOwnVersion(ctx, tag, agent, wire.Meta(tag)[metaEvalRevision])
 	} else if th, thErr := p.Threads.Get(tag.Tenant, wire.Meta(tag)[runs.MetaThread]); thErr == nil && th.Session != nil {
 		rec, lookupErr := p.Sessions.Get(ctx, tag.Tenant, th.ID)
-		if lookupErr != nil {
+		key, isTranscript, github := githubRunConversation(tag, &th, &rec, agent, project)
+		switch {
+		case lookupErr != nil:
 			err = lookupErr
-		} else if rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || wire.Meta(tag)[wire.MetaHandedOff] == "true" || wire.Origin(tag) == runs.OriginGitHub && !strings.HasPrefix(rec.Key.Label, githubHomePrefix) {
+		case github && !isTranscript:
+			// A GitHub run that is not the session's transcript keeps a
+			// conversation of its own there, keyed for its project.
+			acc, err = p.acceptGitHubConversation(ctx, tag, agent, key)
+		case !github && (rec.Key.Agent != strings.ToLower(strings.TrimSpace(agent)) || wire.Meta(tag)[wire.MetaHandedOff] == "true"):
 			// Another agent answering in the session's conversation (the one a
 			// message mentions, or the entry agent for several), or any agent
 			// once the session was handed off: the session's transcript stays
 			// its first agent's, and this run keeps one of its own, sent the
-			// conversation in its place. In a GitHub session labelled for a
-			// project, that one is labelled for the project too, and a GitHub
-			// run never continues a transcript under no project's label.
-			if own, labelled, ownErr := p.githubOwnSession(ctx, tag, th, agent, project); ownErr != nil {
-				err = ownErr
-			} else if labelled {
-				acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, own)
-			} else {
-				acc, err = p.rt.AcceptOwn(ctx, tag, agent)
-			}
-		} else {
+			// conversation in its place.
+			acc, err = p.rt.AcceptOwn(ctx, tag, agent)
+		default:
 			meta := wire.Meta(tag)
 			meta[wire.MetaSession] = rec.ID
 			wire.SetContext(&tag, meta)
 			acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, rec)
 			transcript = th.ID
 		}
-	} else if own, labelled, ownErr := p.githubConversation(ctx, tag, agent, project); ownErr != nil {
-		// A GitHub run filed in no session keeps its project's conversation
-		// of its place.
-		err = ownErr
-	} else if labelled {
-		acc, err = p.rt.AcceptOwnSession(ctx, tag, agent, own)
+	} else if key, _, github := githubRunConversation(tag, nil, nil, agent, project); github {
+		// A GitHub run filed in no session keeps its place's conversation
+		// in its project.
+		acc, err = p.acceptGitHubConversation(ctx, tag, agent, key)
 	} else {
 		acc, err = p.rt.AcceptOwn(ctx, tag, agent)
 	}

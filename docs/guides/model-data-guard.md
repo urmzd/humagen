@@ -125,8 +125,11 @@ Every conversation a GitHub run keeps is keyed by its project, so what an agent 
 - An issue or pull request keeps one session in each project. The next mention continues it.
 - Another agent answering in that session keeps its own conversation, also per project.
 - A run that cannot be filed in its session (for example, because the home channel is archived) keeps its project's conversation of the issue or pull request.
+- A person's turn in the console to an agent other than the session's owner is a conversation of its own. A GitHub run does not continue it.
+- A message through the API that names the issue or pull request goes to its session in the GitHub client's current home, for someone who reads it.
 
-A session opened before this keying, including one in the workspace root from before the client had a home, stays where it is with what it holds. It is never continued. After an upgrade, the next mention on each issue or pull request starts its project's conversation with no earlier history. Later mentions in the same project continue it.
+A session opened before this keying, including one in the workspace root from before the client had a home, stays where it is with what it holds. No GitHub run continues it. The API posts to it only while no keyed session has been opened for that issue or pull request.
+After an upgrade, the next mention on each issue or pull request starts its project's conversation with no earlier history. Later mentions in the same project continue it.
 
 Session titles use the session's project, while the person who started the session is active.
 

@@ -258,6 +258,14 @@ func (p *Platform) backfillGitHubPlace(ctx context.Context, tenant string, apply
 			}
 			return nil
 		}
+		if th.Session.Label != "" {
+			// Its session is keyed by its project now, as a mention opens
+			// it; past runs are not filed in one.
+			for _, b := range past {
+				rep.add(BackfillRunLeft, b.run.ID, th.ID, "its issue or pull request's session "+th.ID+" is keyed by its project")
+			}
+			return nil
+		}
 		if th.Archive != nil && th.Archive.Deleted != nil {
 			// Its record is kept as a marker and nothing is filed in it.
 			for _, b := range past {
@@ -300,10 +308,11 @@ func (p *Platform) backfillGitHubPlace(ctx context.Context, tenant string, apply
 			actor := wire.ActorOf(tag)
 			actor.User = first.person
 			wire.SetActor(&tag, actor)
-			if th, err = p.openGitHubSession(ctx, tag, project, first.place, first.sf, owner, first.person, ""); errors.Is(err, errGitHubSessionElsewhere) {
-				// Opened by another client since the place was read.
+			if th, err = p.openPastGitHubSession(ctx, tag, project, first.place, first.sf, owner, first.person); errors.Is(err, errGitHubSessionSince) {
+				// A mention, or another client, opened the place's session
+				// since it was read: the past runs stay as they are.
 				for _, b := range past {
-					rep.add(BackfillRunLeft, b.run.ID, id, "another client on this repository holds the session of "+first.place+" for "+owner)
+					rep.add(BackfillRunLeft, b.run.ID, id, "the session of "+first.place+" was opened since it was read")
 				}
 				return nil
 			} else if err != nil {
