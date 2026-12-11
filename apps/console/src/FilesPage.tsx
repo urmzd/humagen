@@ -25,7 +25,7 @@ import {
 import { OperationPersonField } from "./OperationPersonField.tsx";
 import { readableProject } from "./projects.ts";
 import { type FilesWhere, href, type Route } from "./route.ts";
-import { StorageMore, StorageUsed, StoredDetail, StoredList } from "./Storage.tsx";
+import { MakeNew, StorageMore, StorageUsed, StoredDetail, StoredList } from "./Storage.tsx";
 import { savedFiles, sharedFileURL } from "./savedFiles.ts";
 import {
   bytes,
@@ -92,6 +92,7 @@ export function FilesPage({
   onOpenRun,
   onOpenThread,
   onOpenArtifact,
+  onStart,
   via = transport,
 }: {
   route: FilesRoute;
@@ -111,6 +112,8 @@ export function FilesPage({
   onOpenRun: (id: string) => void;
   onOpenThread: (id: string) => void;
   onOpenArtifact?: (file: Stored) => void;
+  /** Start a conversation that asks for a new file, for the Make new tiles; left out for someone who may not. */
+  onStart?: (ask: string) => void;
   via?: StorageTransport;
 }) {
   const [unsaved, setUnsaved] = useState(false);
@@ -150,6 +153,7 @@ export function FilesPage({
       onOpenRun={onOpenRun}
       onOpenThread={onOpenThread}
       onOpenArtifact={onOpenArtifact}
+      onStart={onStart}
       via={via}
     />
   );
@@ -377,6 +381,7 @@ function MaterialsList({
   onOpenRun,
   onOpenThread,
   onOpenArtifact,
+  onStart,
   via,
 }: {
   route: FilesRoute;
@@ -394,12 +399,19 @@ function MaterialsList({
   onOpenRun: (id: string) => void;
   onOpenThread: (id: string) => void;
   onOpenArtifact?: (file: Stored) => void;
+  onStart?: (ask: string) => void;
   via: StorageTransport;
 }) {
   const browse = can("runs:read");
   const readsDeliverables = can("artifacts:read");
   const canShare = can("runs:write");
   const isNarrowed = narrowed(filter);
+  // Knowledge alone narrows nothing out of knowledge: the old Knowledge and
+  // Context entries open it, and its sources in no corpus are knowledge too.
+  const narrowedInKnowledge = narrowed({
+    ...filter,
+    kind: filter.kind === "knowledge" ? "" : filter.kind,
+  });
   const [problem, setProblem] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [limit, setLimit] = useState(FILE_ROWS);
@@ -509,8 +521,8 @@ function MaterialsList({
   };
 
   const knowledgeShown = !!knowledge && knowledge.shown.length > 0;
-  // Sources in no corpus are offered while nothing narrows the list.
-  const unfiled = !isNarrowed ? knowledge?.unfiled : null;
+  // Sources in no corpus are offered while nothing but Knowledge narrows the list.
+  const unfiled = !narrowedInKnowledge ? knowledge?.unfiled : null;
   const deliverablesShown = showsDeliverables && store.files.length > 0;
   const loading =
     (!!knowledge && knowledge.corpora === null) ||
@@ -671,6 +683,9 @@ function MaterialsList({
       <Problem message={showsDeliverables && store.failed ? words.deliverablesFailed : null} />
       {showsDeliverables && store.use && overLimit(store.use) && <Problem message={OVER_LIMIT} />}
 
+      {/* A file an agent can make, one press away, where deliverables are listed. */}
+      {onStart && showsDeliverables && !selected && <MakeNew onStart={onStart} />}
+
       {artifact && (
         <StoredDetail
           file={artifact}
@@ -780,7 +795,7 @@ function MaterialsList({
       ) : (
         !anything &&
         !failed &&
-        (isNarrowed ? (
+        (narrowedInKnowledge ? (
           // Something exists, and the search or a filter hides it: one way back.
           <Empty title={words.noMatch}>
             <button

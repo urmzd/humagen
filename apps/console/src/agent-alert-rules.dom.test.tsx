@@ -244,6 +244,79 @@ test("Duplicate opens a copy under its original; Delete asks first", async () =>
   assert.ok(net.seen.some((s) => s.method === "DELETE"));
 });
 
+test("a duplicate keeps its original's project and description, which its form does not show", async () => {
+  const posted: unknown[] = [];
+  net = stubFetch({
+    "POST /api/alert-rules": (body) => {
+      posted.push(body);
+      return { ...(body as object), created_at: "2026-12-01T00:00:00Z" };
+    },
+  });
+  draw(true, [
+    {
+      name: "lead-slow",
+      kind: "slow_run",
+      agent: "lead",
+      project: "billing",
+      description: "Billing runs only",
+      severity: "warning",
+      threshold: 60,
+    },
+  ]);
+  const slow = "A run takes longer than 1 minute";
+  fireEvent.click(within(itemOf(slow)).getByRole("button", { name: "More" }));
+  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Duplicate" }));
+  fireEvent.click(
+    within(screen.getByRole("form", { name: "New rule" })).getByRole("button", { name: "Save" }),
+  );
+  await waitFor(() => assert.equal(posted.length, 1));
+  assert.deepEqual(posted[0], {
+    name: "lead-slow-run-warning",
+    kind: "slow_run",
+    agent: "lead",
+    project: "billing",
+    description: "Billing runs only",
+    severity: "warning",
+    threshold: 60,
+  });
+});
+
+test("a rule this page changed, then deleted elsewhere, leaves the list when the rules are read again", async () => {
+  const rule: AlertRule = {
+    name: "lead-fails",
+    kind: "run_failed",
+    agent: "lead",
+    severity: "critical",
+    paused: true,
+    created_at: "2026-11-01T00:00:00Z",
+  };
+  net = stubFetch({
+    "PUT /api/alert-rules/lead-fails": (body) => ({
+      ...(body as object),
+      name: "lead-fails",
+      created_at: "2026-11-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+    }),
+    "POST /api/alert-rules": (body) => ({
+      ...(body as object),
+      created_at: "2026-12-01T00:00:00Z",
+    }),
+  });
+  const view = render(<AgentAlertRules name="lead" rules={[rule]} canWrite onChanged={() => {}} />);
+  fireEvent.click(switchOf(FAILS));
+  await waitFor(() => assert.equal(switchOf(FAILS).checked, true));
+  // A rule this page makes shows before any read holds it.
+  fireEvent.click(switchOf(SLOW));
+  await waitFor(() => assert.ok(within(itemOf(SLOW)).getByRole("button", { name: "More" })));
+  // Another admin deleted lead-fails; the read that says so is not the one that holds lead-slow yet.
+  view.rerender(<AgentAlertRules name="lead" rules={[]} canWrite onChanged={() => {}} />);
+  assert.equal(
+    items().some((li) => li.dataset.rule === "lead-fails"),
+    false,
+  );
+  assert.ok(items().some((li) => li.dataset.rule === "lead-slow"));
+});
+
 test("a save that fails keeps the item open with the reason; a wrong number is caught first", async () => {
   net = stubFetch({
     "PUT /api/alert-rules/lead-failure-rate-warning": () =>

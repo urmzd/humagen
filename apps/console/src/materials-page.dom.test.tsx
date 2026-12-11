@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { Corpus } from "./api.ts";
+import type { Corpus, Source } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import { FilesPage } from "./FilesPage.tsx";
 import type { Route } from "./route.ts";
@@ -94,7 +94,11 @@ function serve({
   });
 }
 
-function page(route: FilesRoute = { page: "files" }, went: FilesRoute[] = []) {
+function page(
+  route: FilesRoute = { page: "files" },
+  went: FilesRoute[] = [],
+  more: { sources?: Source[]; onStart?: (ask: string) => void } = {},
+) {
   return render(
     <FilesPage
       route={route}
@@ -106,9 +110,19 @@ function page(route: FilesRoute = { page: "files" }, went: FilesRoute[] = []) {
       onOpenCorpus={() => {}}
       onOpenRun={() => {}}
       onOpenThread={() => {}}
+      {...more}
     />,
   );
 }
+
+const wiki: Source = {
+  name: "wiki",
+  documents: 3,
+  passages: 9,
+  excluded: 0,
+  variants: [],
+  updated_at: "2026-12-01T09:00:00Z",
+};
 
 test("one page holds knowledge, files and deliverables, each item tagged with where it lives", async () => {
   serve();
@@ -211,4 +225,48 @@ test("typing replaces the address and keeps the other filters", async () => {
     q: "budget",
     kind: "spreadsheet",
   });
+});
+
+test("Knowledge, which the old Knowledge and Context entries open, still lists the sources in no corpus", async () => {
+  serve({ corpora: [corpus({})] });
+  page({ page: "files", kind: "knowledge" }, [], { sources: [wiki] });
+  await screen.findByRole("listitem", { name: "Team handbook" });
+  assert.ok(await screen.findByText(defaultCopy.corpora.unfiled(1)));
+  cleanup();
+  net?.restore();
+  // A search still narrows them out.
+  serve({ corpora: [corpus({})] });
+  page({ page: "files", kind: "knowledge", q: "handbook" }, [], { sources: [wiki] });
+  await screen.findByRole("listitem", { name: "Team handbook" });
+  assert.equal(screen.queryByText(defaultCopy.corpora.unfiled(1)), null);
+});
+
+test("Knowledge with none yet says nothing is here, not that nothing matches", async () => {
+  serve({ corpora: [], files: [], artifacts: [] });
+  page({ page: "files", kind: "knowledge" });
+  await screen.findByText(words.empty);
+  assert.equal(screen.queryByText(words.noMatch), null);
+});
+
+test("someone who may start a conversation is offered a tile for each file an agent makes", async () => {
+  serve();
+  const asked: string[] = [];
+  page({ page: "files" }, [], { onStart: (ask) => asked.push(ask) });
+  const tiles = await screen.findByRole("region", { name: defaultCopy.artifactsPage.makeNew });
+  const first = defaultCopy.artifactsPage.starters[0]!;
+  fireEvent.click(within(tiles).getByRole("button", { name: new RegExp(`^${first.label}`) }));
+  assert.deepEqual(asked, [first.ask]);
+  cleanup();
+  net?.restore();
+  // Narrowed to knowledge, where no deliverable is listed, and for someone who may not start one: none.
+  serve();
+  page({ page: "files", kind: "knowledge" }, [], { onStart: () => {} });
+  await screen.findByRole("listitem", { name: "Team handbook" });
+  assert.equal(screen.queryByRole("region", { name: defaultCopy.artifactsPage.makeNew }), null);
+  cleanup();
+  net?.restore();
+  serve();
+  page();
+  await screen.findByRole("listitem", { name: "Team handbook" });
+  assert.equal(screen.queryByRole("region", { name: defaultCopy.artifactsPage.makeNew }), null);
 });

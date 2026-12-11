@@ -178,7 +178,11 @@ export function HuePicker({
   );
 }
 
-/** Read an agent's look once, for an editor of part of it. */
+/**
+ * Read an agent's look once, for an editor of part of it. What is read is
+ * kept for every mark too, so a save starts from it and not from a look read
+ * with the agent list, before another person changed it.
+ */
 function useLookView(name: string, seed: AgentLookView | undefined) {
   const [view, setView] = useState<AgentLookView | null>(seed ?? null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -187,7 +191,11 @@ function useLookView(name: string, seed: AgentLookView | undefined) {
     let live = true;
     api
       .agentLook(name)
-      .then((v) => live && setView(v))
+      .then((v) => {
+        if (!live) return;
+        setAgentLooks(Object.keys(v.look).length ? { [name]: v.look } : {}, [name]);
+        setView(v);
+      })
       .catch((e) => live && setFailed(e instanceof ApiError ? e.message : words.failed));
     return () => {
       live = false;
@@ -197,9 +205,9 @@ function useLookView(name: string, seed: AgentLookView | undefined) {
 }
 
 /**
- * The look a save starts from: the one kept for every mark, which each part's
- * save updates, so saving one part (the name, the appearance, the starters)
- * keeps what another part saved since this page was read.
+ * The look a save starts from: the one kept for every mark, which the
+ * editor's own read and each part's save update, so saving one part (the
+ * name, the appearance, the starters) keeps what another part saved since.
  */
 const latest = (name: string, view: AgentLookView): AgentLook =>
   (agentLook(name) as AgentLook | undefined) ?? view.look;
