@@ -77,8 +77,8 @@ func getJSON(t *testing.T, addr, path string) map[string]any {
 	}
 }
 
-// start reads a model key from its environment as a reference and declares
-// the first one set, so a new workspace answers: never a value, only where
+// start reads model keys from its environment as references and declares
+// every one set, so a new workspace answers: never a value, only where
 // it is. With none set, it says so before anyone sends a message.
 func TestStartTakesAModelKeyFromItsEnvironment(t *testing.T) {
 	for _, name := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"} {
@@ -111,8 +111,8 @@ func TestStartTakesAModelKeyFromItsEnvironment(t *testing.T) {
 				declared = append(declared, m["name"].(string))
 			}
 		}
-		if !slices.Equal(declared, []string{"openai"}) {
-			t.Fatalf("declared = %v, want the first one set", declared)
+		if !slices.Equal(declared, []string{"openai", "google"}) {
+			t.Fatalf("declared = %v, want every key set", declared)
 		}
 		refs, _ := json.Marshal(providers["key_refs"])
 		if string(refs) != `["env:OPENAI_API_KEY","env:GOOGLE_API_KEY"]` {
@@ -127,9 +127,9 @@ func TestAModelTheSpecDeclaresIsKept(t *testing.T) {
 	if !declaresModels(cfg) || declaresModels(spec.Config{}) {
 		t.Fatal("declaresModels")
 	}
-	added := withModel(spec.Config{Platforms: []spec.Platform{{Metadata: spec.Metadata{Name: "default"}}}}, "default", envModel("GOOGLE_API_KEY"))
+	added := withModels(spec.Config{Platforms: []spec.Platform{{Metadata: spec.Metadata{Name: "default"}}}}, "default", []spec.Model{envModel("GOOGLE_API_KEY")})
 	if !declaresModels(added) || len(added.Platforms) != 2 || added.Platforms[1].Spec.Models[0].Name != "google" {
-		t.Fatalf("withModel = %+v", added.Platforms)
+		t.Fatalf("withModels = %+v", added.Platforms)
 	}
 	b, err := spec.Block[spec.ModelBlock](added.Platforms[1].Spec.Models[0].Slot)
 	if err != nil || b.Key.Ref != "env:GOOGLE_API_KEY" || added.Platforms[1].Spec.Models[0].Kind != "google" {

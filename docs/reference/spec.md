@@ -29,7 +29,7 @@ terminal), is seeded the same: one alert rule, `any-run-fails`, and no project.
 seeded. On a loopback address, `humagenctl start` also reads `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY` and `GOOGLE_API_KEY` as references, never as values: the
 workspace's model providers may name each one set (`env:NAME`, listed in Model
-providers), and when no Platform document declares a model, the first one set
+providers), and when no Platform document declares a model, each one set
 is declared as a provider named for its kind (`anthropic`, `openai` or `google`),
 which the platform's own agents run on. `humagenctl serve` reads none of them.
 

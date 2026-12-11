@@ -222,8 +222,8 @@ type serveDefaults struct {
 	// envModels, start's, reads the model key variables
 	// (platform.ModelKeyEnv) on a server that listens on loopback: each one
 	// set becomes a secret reference the workspace's model providers may
-	// name, and when no file declares a model the first one set is
-	// declared (envModel). Only names are kept, never a key.
+	// name, and when no file declares a model each one set is declared
+	// (envModel). Only names are kept, never a key.
 	envModels bool
 }
 
@@ -433,9 +433,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	if err != nil {
 		return err
 	}
-	// On this machine alone, start takes a model key from its environment:
-	// the workspace may name each one set, and with no model declared the
-	// first one set is declared, so its agents answer.
+	// On this machine alone, start takes model keys from its environment:
+	// the workspace may name each one set, and with no model declared each
+	// one set is declared, so its agents answer.
 	var keyed []string
 	if d.envModels && loopback(*addr) {
 		keyed = modelKeysSet(getenv)
@@ -447,10 +447,15 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	models := file.cfg
 	if len(keyed) > 0 && !declaresModels(file.cfg) {
-		m := envModel(keyed[0])
-		models = withModel(file.cfg, *tenant, m)
+		declared := make([]spec.Model, 0, len(keyed))
+		for _, v := range keyed {
+			declared = append(declared, envModel(v))
+		}
+		models = withModels(file.cfg, *tenant, declared)
 		if d.notes != nil {
-			fmt.Fprintf(d.notes, "humagen: agents answer on %s, its key read from $%s when used\n", m.Name, keyed[0])
+			for i, m := range declared {
+				fmt.Fprintf(d.notes, "humagen: agents answer on %s, its key read from $%s when used\n", m.Name, keyed[i])
+			}
 		}
 	}
 	people, err := personRefs(*personRefsFlag)
