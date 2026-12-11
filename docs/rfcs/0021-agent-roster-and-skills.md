@@ -104,7 +104,7 @@ The practices disagree in places. Each conflict gets one resolution.
 | --- | --- | --- |
 | Screenshots in the pull request, or results as text with images kept local | Follow the repository's instructions (RFC 0014). Humagen's own `AGENTS.md` gains the rule: results as text, images stay local. With no rule, link the screenshots. | The product reviews many repositories. The rule belongs to each one. |
 | Draft on the first push, or stacked pull requests opened ready | Draft on the first push. The author marks it ready when the gate should start. | The newer rule. `humagen-coder` already opens drafts only. |
-| Merge authority: a command that merges, the gate, or a standing approval to merge green work | The gate first. A merge needs a met gate at the current head and the person's approval of that merge. No standing approval. | `approval_mode.go:88` already sends every merge to a person. |
+| Merge authority: a command that merges, the gate, or a standing approval to merge green work | Every merge needs the person's approval. The approval card shows the gate at the current head. A repository with `review.gate: required` also requires a met gate. | `approval_mode.go:88` already sends every merge to a person. |
 | Writing standard: full Simplified Technical English, the plain dialect, or a report format with no lists | One standard: `plain-language`, the dialect without the word list. Reports may use lists and tables. Full STE does not ship. | One name for one thing. The dialect fits answers and documents. |
 | Most merged pull requests show no review | Make the gate visible and countable. The verdict line names the head and the validator. `review.missing` reports a merge without one. | A gate nobody can see is a gate nobody keeps. |
 | A retired tool still named in written rules | `reference.missing` reports a skill or instruction file that names an agent, skill, tool or path that no longer exists. | Stale rules mislead every run that reads them. |
@@ -694,8 +694,8 @@ Retries, dead events and lag apply to every consumer group and every run. So the
 1. Publish the event through the outbox. Nothing reads it yet.
 2. Add the group in shadow mode. It reads each event and records the run id it would start. It starts nothing, and the hook still runs.
 3. Compare for a week: each run the hook started has a matching shadow record, and no shadow record lacks a run.
-4. Flip the job's switch, `dispatch: bus` in its event's settings, in one release. The hook reads the switch and returns. The group starts the runs.
-5. Remove the hook's path one release later.
+4. Flip the job's switch, `dispatch: bus` in its event's settings, in one release. The hook and the consumer use one dispatch decision per event, keyed by tenant, job and event identity. The first path records the decision durably and both paths reuse it. A switch affects events that have no decision yet, including when switching back. Keep the decision while either path can still act on the event or replay it.
+5. In a later release, remove the hook's path after the bus-dispatch release has completed and events assigned to the hook have drained.
 
 Both paths name the run `sys-<hook>-<key>` with the same key. If both try during the flip, the ledger accepts the run once, because acceptance is idempotent (`internal/runschema/outbox.go`: "a retried Accept writes each once").
 
@@ -703,6 +703,7 @@ Both paths name the run `sys-<hook>-<key>` with the same key. If both try during
 | --- | --- |
 | `TestAJobRunsOnceWhileBothPathsAreOn` | For each job, the hook and the group fire on one event, at once and again after a lease is lost. Exactly one run has the id, with one usage entry. |
 | `TestAShadowGroupStartsNothing` | Shadow mode only records. |
+| Dispatch switch regression | The shadow consumer records an event, then settings switch to bus before the hook sees it. The hook still runs the job once. A rollback likewise preserves bus ownership of events already assigned to the bus. |
 | `TestARedeliveredEventStartsNothingNew` | At-least-once delivery runs a job once. |
 | `TestAStateWriteAndItsEventCommitTogether` | A write that rolls back publishes nothing. |
 | `TestAnEventPastItsTriesIsDeadAndCommitted`, `TestDeadEventsRaiseOneAlertADay` | The failure policy. |
@@ -748,7 +749,7 @@ The skills on `humagen`, `check_writing`, the researcher, the gate, the move of 
 5. On Home, send: "Turn these notes into an update I can paste in Slack", with notes attached. `humagen` calls the writer. Check the reply against the suite's rules.
 6. Stop. Run `make start` with the OpenAI preset and `OPENAI_API_KEY`. Repeat steps 3 to 5.
 
-The phase passes when two things hold on both providers. The pass rate with the skill is at least the rate without it. The pull request names every finding that remains. If the rate does not rise, revise the skill before merging.
+On both providers, the skill must improve the pass rate or preserve a baseline of 100 percent. If either provider falls short, revise the skill and run the comparison again. The pull request names every finding that remains.
 
 Capture the writer's Evals page before and after, at 1280x800 and 390x844, in light and dark. Write the results as text in the draft pull request, and keep the screenshots in the local library. Merge only after an adversarial review that a second agent validates, and green CI.
 
