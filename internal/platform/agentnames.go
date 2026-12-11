@@ -340,6 +340,16 @@ func (s *Seer) Settings(st Settings) Settings {
 	if st.TriageAgent != "" && !s.Agent(st.TriageAgent) {
 		st.TriageAgent = ""
 	}
+	if len(st.Events) > 0 {
+		events := make(map[string]EventSetting, len(st.Events))
+		for k, v := range st.Events {
+			if v.Agent != "" && !s.Agent(v.Agent) {
+				v.Agent = ""
+			}
+			events[k] = v
+		}
+		st.Events = events
+	}
 	return st
 }
 
@@ -370,6 +380,22 @@ func (p *Platform) SetSettingsBy(ctx context.Context, who auth.Principal, next S
 	}
 	if next.TriageAgent == "" && !seer.Agent(stored.TriageAgent) {
 		next.TriageAgent = stored.TriageAgent
+	}
+	// An event's agent is held to the same: one the writer may not read is
+	// refused, and one they are not shown is kept when they name none.
+	if next.Events != nil {
+		events := make(map[string]EventSetting, len(next.Events))
+		for k, v := range next.Events {
+			if v.Agent != "" {
+				if _, err := p.Catalog().Get(ctx, who.Tenant, v.Agent, 0); err != nil || !seer.Agent(v.Agent) {
+					return fmt.Errorf("%w: %q", ErrNoBaseline, v.Agent)
+				}
+			} else if held := stored.Events[k].Agent; held != "" && !seer.Agent(held) {
+				v.Agent = held
+			}
+			events[k] = v
+		}
+		next.Events = events
 	}
 	// A writer who cannot see an assigned agent cannot change its requirements.
 	if next.AutomationRules != nil {

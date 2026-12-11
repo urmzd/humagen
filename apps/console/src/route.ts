@@ -94,6 +94,7 @@ export type SettingsSection =
   | "appearance"
   | "setup"
   | "workspace"
+  | "events"
   | "providers"
   | "models"
   | "images"
@@ -107,6 +108,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "appearance",
   "setup",
   "workspace",
+  "events",
   "providers",
   "models",
   "images",
@@ -370,7 +372,12 @@ export type Route =
   | { page: "channel"; project: string; channel: string }
   | { page: "schedules"; name?: string }
   /** Automations: work an agent starts without being asked, each on a schedule. `examples` is the tab of examples to start from. */
-  | { page: "automations"; view?: "examples" }
+  /**
+   * Automations: the list, its examples, or Housekeeping, the default
+   * handlers' runs; `job` opens one handler's runs
+   * (`/automations/housekeeping/<job>`).
+   */
+  | { page: "automations"; view?: "examples" | "housekeeping"; job?: string }
   | { page: "monitor"; tab: MonitorTab }
   /** The inbox, at a message, at the message an alert raised, or narrowed to one kind. */
   | { page: "inbox"; message?: string; alert?: string; kind?: string; view?: NotificationView }
@@ -424,6 +431,8 @@ export type Route =
       section: SettingsSection;
       draft?: "spend";
       step?: SetupStep;
+      /** Events: the system event open, by its key (`/settings/events/<key>`). */
+      event?: string;
     };
 
 export type Page = Route["page"];
@@ -533,6 +542,8 @@ export function settingsSectionTitle(section: SettingsSection): string {
     // The workspace's own section, under the Workspace group, keeps its first address.
     case "workspace":
       return nav.general;
+    case "events":
+      return defaultCopy.systemEvents.title;
     case "providers":
       return defaultCopy.modelProviders.title;
     case "setup":
@@ -753,6 +764,8 @@ export function href(r: Route): string {
     case "channel":
       return href({ page: "sessions", project: r.project });
     case "automations":
+      if (r.view === "housekeeping")
+        return r.job ? `/automations/housekeeping/${enc(r.job)}` : "/automations/housekeeping";
       return r.view ? "/automations/examples" : "/automations";
     case "schedules":
       return r.name ? `/schedules/${enc(r.name)}` : "/schedules";
@@ -839,6 +852,7 @@ export function href(r: Route): string {
       if (r.section === "connections") return "/settings/plugins";
       if (r.section === "limits" && r.draft) return `/settings/limits?draft=${r.draft}`;
       if (r.section === "setup" && r.step) return `/settings/setup/${r.step}`;
+      if (r.section === "events" && r.event) return `/settings/events/${enc(r.event)}`;
       return `/settings/${r.section}`;
     }
   }
@@ -1222,6 +1236,10 @@ function read(pathname: string, search: string): Route {
     case "scheduled":
       return { page: "automations" };
     case "automations":
+      if (a === "housekeeping")
+        return b
+          ? { page: "automations", view: "housekeeping", job: dec(b) }
+          : { page: "automations", view: "housekeeping" };
       return a === "examples" ? { page: "automations", view: "examples" } : { page: "automations" };
     case "schedules":
       return a ? { page: "schedules", name: a } : { page: "automations" };
@@ -1343,6 +1361,10 @@ function read(pathname: string, search: string): Route {
           draft: oneOf(q.get("draft"), ["spend"] as const),
         };
       if (a === "setup") return { page: "settings", section: "setup", step: oneOf(b, SETUP_STEPS) };
+      if (a === "events")
+        return b
+          ? { page: "settings", section: "events", event: dec(b) }
+          : { page: "settings", section: "events" };
       // Plugins is a section of Settings' You group, with a path of its own. It was Connections.
       if (a === "plugins" || a === "connections") return { page: "connections", provider: b };
       // Apps are the workspace's installs, in Settings' Workspace group.

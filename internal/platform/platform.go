@@ -350,6 +350,10 @@ type Config struct {
 	// model of the session agent's provider (session_titles.go). A nil
 	// Titler for a session leaves its placeholder title.
 	Titler func(tenant, agent string) Titler
+	// EventGroupOptions are added to every system event group's handler
+	// (system_event_groups.go). A test shortens the backoff with them; a
+	// server leaves them out.
+	EventGroupOptions []bus.HandleOption
 	// Ext is what a program built on humagen adds: model providers, tool
 	// sources and MCP tool providers. The zero value adds nothing.
 	Ext Extensions
@@ -653,9 +657,6 @@ type Platform struct {
 	// announces, when the state and the bus share one database; nil
 	// publishes right after the write.
 	outbox bus.TxPublisher
-	// groupOptions are added to every system event group's handler: a test
-	// shortens its backoff.
-	groupOptions []bus.HandleOption
 	// titling counts the session titles being generated (nameSession).
 	titling sync.WaitGroup
 	// triaging counts the triage agents being asked about alerts

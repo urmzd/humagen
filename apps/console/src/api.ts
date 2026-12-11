@@ -21,9 +21,13 @@ import type {
   DriveVersion,
   EvalCandidate,
   EvalCandidatePage,
+  EventItem,
+  EventSetting,
   Note as GeneratedNote,
   GitHubAutomation,
   Health as HealthReport,
+  HousekeepingEvent,
+  HousekeepingRun,
   KnowledgeLifecycle,
   KnowledgeSourceConfig,
   LibraryScope,
@@ -91,6 +95,10 @@ export type {
   Branding,
   ContextLayer,
   DefaultResolved,
+  EventItem,
+  EventSetting,
+  HousekeepingEvent,
+  HousekeepingRun,
   Person,
   PersonContext,
   PersonContextInput,
@@ -622,6 +630,8 @@ export interface Settings {
   /** Set once by the server when an admin first saves settings. */
   setup_at?: string;
   setup_by?: string;
+  /** The workspace's choice for each system event, by key (Settings › Events). */
+  events?: Record<string, EventSetting>;
 }
 
 /** A proposed memory, for an agent or for a project. */
@@ -1391,6 +1401,8 @@ export const api = {
       protected?: string[];
       /** Each agent's job (agentJobs.ts). */
       jobs?: Record<string, AgentJob>;
+      /** The system events each agent acts on, by agent (RFC 0021). */
+      acts_on?: Record<string, string[]>;
     }>("GET", "/api/agents"),
   /** How an agent looks, its color, the colors others hold, and every choice. */
   agentLook: (name: string) =>
@@ -1468,6 +1480,20 @@ export const api = {
       `/api/join?${new URLSearchParams(project ? { q, project } : { q })}`,
     ).then((r) => r.decisions),
   settings: () => call<Settings>("GET", "/api/settings"),
+  /** Every system event, the workspace's choice for it and its picker's agents (RFC 0021). */
+  settingsEvents: () => call<{ events: EventItem[] }>("GET", "/api/settings/events"),
+  /** Each default handler's row in Automations › Housekeeping. */
+  housekeepingEvents: () =>
+    call<{ events: HousekeepingEvent[] }>("GET", "/api/housekeeping/events"),
+  /** One page of a housekeeping job's runs, newest first. */
+  housekeepingRuns: (job: string, before?: string) =>
+    call<{ runs: HousekeepingRun[]; next: string }>(
+      "GET",
+      `/api/housekeeping/runs?job=${encodeURIComponent(job)}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
+    ),
+  /** Send a dead event to its handler again. */
+  retryDeadEvent: (id: string) =>
+    call<void>("POST", `/api/housekeeping/events/${encodeURIComponent(id)}/retry`),
   saveSettings: (s: Omit<Settings, "router">) => call<Settings>("PUT", "/api/settings", s),
   history: (name: string) =>
     call<{ revisions: Revision[] }>("GET", `/api/agents/${encodeURIComponent(name)}/history`).then(

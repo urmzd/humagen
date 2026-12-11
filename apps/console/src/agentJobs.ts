@@ -6,9 +6,15 @@ export type { AgentJob };
  * Each agent's job, as GET /api/agents marks it, and the workspace's default
  * agent (RFC 0019). App keeps them, and every picker reads them (workers.ts).
  */
-export const crew: { jobs: Readonly<Record<string, AgentJob>>; fallback: string } = {
+export const crew: {
+  jobs: Readonly<Record<string, AgentJob>>;
+  fallback: string;
+  /** The system events each agent acts on, by agent (RFC 0021). */
+  actsOn: Readonly<Record<string, readonly string[]>>;
+} = {
   jobs: {},
   fallback: "",
+  actsOn: {},
 };
 export const crewListeners = new Set<() => void>();
 

@@ -498,7 +498,9 @@ export function Page({
                 <div className={`${tabRowWithActions} gap-x-4`}>
                   <span aria-hidden className={tabRule} />
                   <div className="min-w-0 flex-1">{tabs}</div>
-                  <div className="flex min-w-0 shrink items-center justify-end gap-2">{actions}</div>
+                  <div className="flex min-w-0 shrink items-center justify-end gap-2">
+                    {actions}
+                  </div>
                 </div>
               ) : (
                 tabs

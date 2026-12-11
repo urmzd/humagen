@@ -3736,6 +3736,143 @@ key. A settings write keeps them as they are; they change through
   eval_limits?: EvaluationLimits;
   prompts?: PromptLayers;
   router: RouterSettings;
+  /** The workspace's choices for each system event, by key
+(`EventItem.key`): its agent, whether it is on, how its job is
+dispatched and its own settings. `title_agent`, `memory_agent`
+and `triage_agent` read into it and are written from it. A write
+lays the events it names over the stored ones, as the older
+fields change them; an agent that does not meet the event's
+contract is 400.
+ */
+  events?: Record<string, EventSetting>;
+}
+
+/** A workspace's choice for one system event. */
+export interface EventSetting {
+  /** The agent that handles it. Empty is the event's default handler. */
+  agent?: string;
+  /** Turns the event's agent off, where that is safe (`EventItem.switch`). */
+  off?: boolean;
+  /** How its job starts while it moves to the bus: `hook`, the code
+path it ran on before; `shadow`, the default, where its consumer
+group records the run it would start and starts nothing; `bus`,
+where the group starts it and the hook returns.
+ */
+  dispatch?: "hook" | "shadow" | "bus";
+  /** Session Naming only. Names a session again as its topic moves; never over a title a person gave. On when left out. */
+  rename?: boolean;
+  /** Session Naming only. The longest title, in characters. 60 when left out; from 20 to 200. */
+  max_length?: number;
+}
+
+/** What a handler of an event must be, and what its runs get. */
+export interface EventContract {
+  tools: "own" | "read" | "none";
+  model: "any" | "small" | "structured" | "none";
+  output: string;
+  reads: string;
+}
+
+/** One system event, as Settings › Workspace › Events shows it. */
+export interface EventItem {
+  key: "message.unaddressed" | "call.held" | "session.started" | "turn.ended" | "summary.due" | "alert.opened" | "skill.loaded" | "schedule.fired" | "pull_request.merged" | "maintenance" | "evals.scheduled";
+  name: string;
+  job: string;
+  /** The catalog type it arrives as. */
+  type: string;
+  produces: string;
+  /** True for an event that takes Automations beside its default handler. */
+  many: boolean;
+  /** The default handler's agent, empty when the platform handles it with no agent of its own. */
+  default?: string;
+  default_note?: string;
+  /** True when an admin may choose its agent. */
+  pick: boolean;
+  /** True when it may be turned off safely. */
+  switch: boolean;
+  /** The housekeeping job its runs count under. */
+  housekeeping?: string;
+  /** True when its job has a consumer group, so `dispatch` may be set. */
+  bus: boolean;
+  contract: EventContract;
+  setting: EventSetting;
+  /** The agents that meet its contract, which its picker lists. */
+  agents: string[];
+  runs: number;
+  spend_micros?: number;
+}
+
+/** One job a default handler did. */
+export interface HousekeepingRun {
+  id: string;
+  job: "naming" | "memory" | "summaries" | "approval" | "triage";
+  event: string;
+  at: string;
+  /** The run that did it, empty for work that is no run. */
+  run?: string;
+  agent?: string;
+  /** The model, when no agent did it; `rules` for an alert the rules labelled. */
+  model?: string;
+  /** What it produced, on one line. */
+  produced?: string;
+  outcome: "done" | "failed" | "stopped" | "skipped";
+  /** Only to a caller with `billing:read`. */
+  spend_micros?: number;
+  session?: string;
+  project?: string;
+  alert?: string;
+  /** The notes' owner, for memory. */
+  for?: string;
+}
+
+/** An event a consumer group tried as often as it may and set aside. */
+export interface DeadEvent {
+  /** Names it for `POST /api/housekeeping/events/{id}/retry`. */
+  id: string;
+  type: string;
+  error: string;
+  tries: number;
+  at: string;
+}
+
+/** The switch-over's comparison over 7 days: the runs the hook started
+and the runs the group would have. A job is ready to flip when
+`extra` and `missing` are both empty.
+ */
+export interface ShadowReport {
+  recorded: number;
+  matched: number;
+  extra: string[];
+  missing: string[];
+}
+
+/** How a system event's consumer group stands in the workspace. */
+export interface EventGroupStatus {
+  group: string;
+  dispatch: "hook" | "shadow" | "bus";
+  /** Events it has not handled yet. */
+  pending: number;
+  /** When the oldest of them was published. */
+  oldest?: string;
+  /** True when it is more than 5 minutes behind. */
+  behind: boolean;
+  dead: DeadEvent[];
+  dead_count: number;
+  shadow?: ShadowReport;
+}
+
+/** One default handler's row in Automations › Housekeeping. */
+export interface HousekeepingEvent {
+  key: string;
+  name: string;
+  job: string;
+  housekeeping: "naming" | "memory" | "summaries" | "approval" | "triage";
+  agent?: string;
+  off?: boolean;
+  runs: number;
+  spend_micros?: number;
+  last?: HousekeepingRun;
+  group?: EventGroupStatus;
 }
 
 /** Whether workspace maintenance raises suggestions, and which kinds it
@@ -7861,6 +7998,7 @@ export interface SetModelProviderEnabledBody {
 export interface ListAgentsResponse {
   agents: Revision[];
   builtin: string[];
+  acts_on?: Record<string, string[]>;
   jobs: Record<string, AgentJob>;
   protected: string[];
   hues: Record<string, number>;
@@ -8052,6 +8190,19 @@ export interface SetWhoAnswersBody {
 export interface SetApprovalModeBody {
   mode: "ask" | "auto" | "decide";
   act_as?: ActAs;
+}
+
+export interface ListSettingsEventsResponse {
+  events: EventItem[];
+}
+
+export interface ListHousekeepingEventsResponse {
+  events: HousekeepingEvent[];
+}
+
+export interface ListHousekeepingRunsResponse {
+  runs: HousekeepingRun[];
+  next: string;
 }
 
 export interface ListSchedulesResponse {

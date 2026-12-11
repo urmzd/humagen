@@ -47,7 +47,7 @@ import (
 //
 // A group reads its events beside the observer, which folds run events into
 // the run index. A handler that reads a run the index has not folded up to
-// the event yet (runs.Run.Folded) asks for the event again.
+// the event yet (runs.Index.GetFolded) asks for the event again.
 //
 // The platform's records announce themselves through the outbox: a session's
 // first write publishes session.started.v1, and the write that raises an
@@ -118,7 +118,7 @@ func (p *Platform) runSystemGroup(ctx context.Context, tenant string, g systemGr
 			level = "dead"
 		}
 		p.log.Warn("platform: a system event could not be handled", "tenant", tenant, "group", f.Group, "event", f.Event.ID, "type", f.Event.Type, "try", f.Try, "outcome", level, "error", f.Err)
-	})}, p.groupOptions...)
+	})}, p.cfg.EventGroupOptions...)
 	for {
 		err := bus.Handle(ctx, p.broker, g.name, p.groupSubscription(g, tenant), g.handle, opts...)
 		if ctx.Err() != nil {
@@ -147,22 +147,20 @@ func (p *Platform) onCallHeld(ctx context.Context, d bus.Delivery) error {
 	if err != nil || len(body.Questions) == 0 {
 		return nil
 	}
-	run, err := p.Runs.Get(e.Tenant, e.Run)
+	run, folded, err := p.Runs.GetFolded(e.Tenant, e.Run, e.Seq)
 	if err != nil {
 		if errors.Is(err, runs.ErrNotFound) {
 			return errNotFolded
 		}
 		return err
 	}
-	if !run.Folded(e.Seq) {
+	if !folded {
 		return errNotFolded
 	}
 	for _, q := range body.Questions {
-		// A question answered since, or a run that went on, is not asked.
-		if _, waits := run.WaitsOn(q.ID); !waits || run.Status != runs.Parked {
-			continue
-		}
 		if mode == DispatchShadow {
+			// The shadow decides as the hook did when the run parked:
+			// the hook may have answered it by now.
 			m, ok := p.Inbox.ByKey(run.Tenant, questionKey(run.ID, q.ID))
 			if !ok {
 				// The observer raises it on its own path; wait for it.
@@ -173,6 +171,10 @@ func (p *Platform) onCallHeld(ctx context.Context, d bus.Delivery) error {
 			}); err != nil {
 				return err
 			}
+			continue
+		}
+		// A question answered since, or a run that went on, is not asked.
+		if _, waits := run.WaitsOn(q.ID); !waits || run.Status != runs.Parked {
 			continue
 		}
 		m, err := p.raiseQuestion(ctx, run, q, "")
@@ -230,14 +232,14 @@ func (p *Platform) onAlertOpened(ctx context.Context, d bus.Delivery) error {
 // it, and false for one no housekeeping follows: not a person's root turn,
 // a background or evaluation run, or one that did not complete.
 func (p *Platform) turnOf(e event.Envelope) (runs.Run, bool, error) {
-	run, err := p.Runs.Get(e.Tenant, e.Run)
+	run, folded, err := p.Runs.GetFolded(e.Tenant, e.Run, e.Seq)
 	if err != nil {
 		if errors.Is(err, runs.ErrNotFound) {
 			return runs.Run{}, false, errNotFolded
 		}
 		return runs.Run{}, false, err
 	}
-	if !run.Folded(e.Seq) {
+	if !folded {
 		return runs.Run{}, false, errNotFolded
 	}
 	ok := run.Origin == runs.OriginAPI && run.Parent == "" && run.Status == runs.Completed &&

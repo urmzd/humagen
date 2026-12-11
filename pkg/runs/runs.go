@@ -1183,6 +1183,18 @@ func (x *Index) Get(tenant, runID string) (Run, error) {
 	return citationSnapshot(r), nil
 }
 
+// GetFolded returns a run as Get does, and whether the index has folded its
+// lifecycle events up to seq: a consumer that reads the bus beside the
+// observer waits until it has, before it reads the run as that event left
+// it.
+func (x *Index) GetFolded(tenant, runID string, seq uint64) (Run, bool, error) {
+	r, _, err := x.get(tenant, runID)
+	if err != nil {
+		return Run{}, false, err
+	}
+	return citationSnapshot(r), r.lastSeq >= seq, nil
+}
+
 // Many reads several runs at once, by id: their numbers in one statement
 // for every state.MaxList not already known, then the runs in one more. A
 // run the tenant has none of is left out.
@@ -1712,8 +1724,3 @@ func (x *Index) finishAssistance(r *Run) {
 		r.Assistance = "none"
 	}
 }
-
-// Folded reports whether the index has folded the run's lifecycle events up
-// to seq: a consumer that reads the bus beside the observer waits until it
-// has, before it reads the run as that event left it.
-func (r Run) Folded(seq uint64) bool { return r.lastSeq >= seq }

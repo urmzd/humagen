@@ -17,7 +17,7 @@ import { follow, ItemCard, itemGrid, Pill, Tag } from "./cards.tsx";
 import { ago, dollars, took } from "./format.ts";
 import { accessLabel, accessOf } from "./projects.ts";
 import { href, type Route } from "./route.ts";
-import { AgentMark, AgentTint, button, Empty, Page, Problem, primary, SearchField } from "./ui.tsx";
+import { AgentMark, AgentTint, Empty, Page, Problem, primary, SearchField } from "./ui.tsx";
 import { useAgentJobs } from "./workers.ts";
 
 const words = defaultCopy.agentOperations;
@@ -150,14 +150,11 @@ export function Agents({
   onNew,
   onBuild,
   onBuilderSession,
-  onAssignments,
   operational = false,
 }: {
   /** Describe an agent to the built-in builder instead of writing it by hand, when the workspace has it. */
   onBuild?: () => void;
   onBuilderSession?: (id: string) => void;
-  /** Open the assignments, for someone who may read them. */
-  onAssignments?: () => void;
   /** Reads each agent's controls and health: the health on each card and its figures. */
   operational?: boolean;
   agents: Revision[];
@@ -290,7 +287,7 @@ export function Agents({
     <Page
       title={defaultCopy.navigation.agents}
       actions={
-        agents.length > 0 || create || onAssignments ? (
+        agents.length > 0 || create ? (
           // Finding an agent and making one sit together, at the right of the title.
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             {agents.length > 0 && (
@@ -301,11 +298,6 @@ export function Agents({
                 value={query}
                 onChange={setQuery}
               />
-            )}
-            {onAssignments && (
-              <button type="button" className={button} onClick={onAssignments}>
-                {defaultCopy.navigation.assignments}
-              </button>
             )}
             {create}
           </div>

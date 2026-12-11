@@ -340,11 +340,14 @@ func (p *Platform) setSettings(ctx context.Context, tenant string, next Settings
 	if len(next.WorkspaceName) > 80 || strings.ContainsAny(next.WorkspaceName, "\r\n\t<>") {
 		return fmt.Errorf("%w: a workspace name is plain text on one line, at most 80 characters", ErrSettings)
 	}
-	// A client that knows only the older agent fields changes the stored
-	// events through them.
-	if next.Events == nil {
-		next.Events = legacyEvents(stored, next)
+	// The older agent fields change the stored events, and the events a
+	// write names are laid over them: a client that knows only the older
+	// fields, or names some events, keeps the rest as it sent them.
+	events := legacyEvents(stored, next)
+	for k, v := range next.Events {
+		events[k] = v
 	}
+	next.Events = events
 	if err := p.normalEvents(ctx, tenant, &next, stored); err != nil {
 		return err
 	}

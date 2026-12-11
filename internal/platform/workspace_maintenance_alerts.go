@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urmzd/humagen-sdk/orchestration/bus"
+
 	"github.com/urmzd/humagen/pkg/alerts"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -31,7 +33,10 @@ import (
 //     as the day ends or once the day is no longer at the ceiling;
 //   - automatic review paused on a pull request in the last week;
 //   - automatic review is on while the agent that reviews is a Store agent
-//     the workspace has not installed.
+//     the workspace has not installed;
+//   - a system event's group set events aside (dead events): one alert a
+//     day while any is held;
+//   - a system event's group is more than 5 minutes behind.
 //
 // All but the first are for role:admin. There is no cap. One a person
 // resolves while its cause stays returns after workspaceQuiet. Each key is
@@ -44,6 +49,12 @@ const (
 	causeHousekeepingHeld    = "housekeeping.held"
 	causeReviewPaused        = "review.paused"
 	causeReviewMissing       = "review.missing"
+	// causeEventsDead is a system event's group holding dead events: one
+	// alert a day while any is held (system_event_groups.go).
+	causeEventsDead = "events.dead"
+	// causeEventsBehind is a system event's group more than maxGroupLag
+	// behind.
+	causeEventsBehind = "events.behind"
 )
 
 const (
@@ -64,7 +75,7 @@ const (
 
 // workspaceCauses are the causes, in the order a pass reads them.
 func workspaceCauses() []string {
-	return []string{causeScheduleFailing, causeHousekeepingFailing, causeHousekeepingHeld, causeReviewPaused, causeReviewMissing}
+	return []string{causeScheduleFailing, causeHousekeepingFailing, causeHousekeepingHeld, causeReviewPaused, causeReviewMissing, causeEventsDead, causeEventsBehind}
 }
 
 func workspaceAlertKey(cause, target string) string { return "workspace/" + cause + "/" + target }
@@ -178,8 +189,81 @@ func (p *Platform) workspaceCause(ctx context.Context, tenant, cause string) (ma
 		return p.pausedReviews(tenant)
 	case causeReviewMissing:
 		return p.missingReviewers(ctx, tenant)
+	case causeEventsDead:
+		return p.deadEventAlerts(ctx, tenant)
+	case causeEventsBehind:
+		return p.laggingGroupAlerts(ctx, tenant)
 	}
 	return nil, nil
+}
+
+// deadEventAlerts tells admins once a day that system events were given up
+// on: one alert for the day, whatever groups hold them, resolved once none
+// is held.
+func (p *Platform) deadEventAlerts(ctx context.Context, tenant string) (map[string]alerts.Alert, error) {
+	out := map[string]alerts.Alert{}
+	graves, ok := p.broker.(bus.Groups)
+	if !ok {
+		return out, nil
+	}
+	dead := 0
+	for _, g := range p.systemGroups() {
+		lag, err := graves.Lag(ctx, g.name, p.groupSubscription(g, tenant))
+		if err != nil {
+			return nil, err
+		}
+		dead += lag.Dead
+	}
+	if dead == 0 {
+		return out, nil
+	}
+	admins, ok := p.admins(tenant)
+	if !ok {
+		return out, nil
+	}
+	day := p.now().UTC().Format(time.DateOnly)
+	out[workspaceAlertKey(causeEventsDead, day)] = p.workspaceAlert(admins, p.cfg.EntryAgent, "",
+		"System events could not be handled",
+		fmt.Sprintf("%d events failed every try and were set aside. Open Housekeeping to send them again.", dead),
+		"/automations/housekeeping", "No event is set aside.")
+	return out, nil
+}
+
+// laggingGroupAlerts tells admins of a system event's group more than
+// maxGroupLag behind: one alert for each group, resolved once it catches
+// up. Its events wait meanwhile, and none may wait past the bus's
+// retention.
+func (p *Platform) laggingGroupAlerts(ctx context.Context, tenant string) (map[string]alerts.Alert, error) {
+	out := map[string]alerts.Alert{}
+	graves, ok := p.broker.(bus.Groups)
+	if !ok {
+		return out, nil
+	}
+	var admins []string
+	for _, g := range p.systemGroups() {
+		if p.dispatchOf(tenant, g.event) == DispatchHook {
+			continue
+		}
+		lag, err := graves.Lag(ctx, g.name, p.groupSubscription(g, tenant))
+		if err != nil {
+			return nil, err
+		}
+		if lag.Oldest.IsZero() || p.now().Sub(lag.Oldest) <= maxGroupLag {
+			continue
+		}
+		if admins == nil {
+			var ok bool
+			if admins, ok = p.admins(tenant); !ok {
+				return out, nil
+			}
+		}
+		info, _ := systemEvent(g.event)
+		out[workspaceAlertKey(causeEventsBehind, g.name)] = p.workspaceAlert(admins, p.cfg.EntryAgent, "",
+			info.Job+" is behind",
+			fmt.Sprintf("%d events have waited more than %d minutes.", lag.Pending, int(maxGroupLag/time.Minute)),
+			"/automations/housekeeping", "It catches up.")
+	}
+	return out, nil
 }
 
 // workspaceAlert is a workspace alert as a cause wants it, for who.
@@ -265,12 +349,17 @@ func (p *Platform) failingHousekeeping(tenant string) (map[string]alerts.Alert, 
 	}
 	s, now := p.Settings(tenant), p.now()
 	for job, at := range failing {
+		// A job whose event is off is assigned to nobody, and its
+		// failures are no one's to fix.
 		assigned := true
 		switch job {
-		case HousekeepingMemory, HousekeepingSummaries:
-			assigned = s.MemoryAgent != ""
+		case HousekeepingMemory:
+			assigned = !s.Event(EventTurnEnded).Off
+		case HousekeepingSummaries:
+			assigned = !s.Event(EventSummaryDue).Off
 		case HousekeepingTriage:
-			assigned = s.TriageAgent != ""
+			v := s.Event(EventAlertOpened)
+			assigned = !v.Off && v.Agent != ""
 		}
 		if !assigned || now.Sub(at) > failingLife {
 			continue
@@ -278,7 +367,7 @@ func (p *Platform) failingHousekeeping(tenant string) (map[string]alerts.Alert, 
 		out[workspaceAlertKey(causeHousekeepingFailing, job)] = p.workspaceAlert(admins, p.cfg.EntryAgent, "",
 			failingTitles[job],
 			fmt.Sprintf("Its last %d runs failed.", failuresInARow),
-			"/settings/workspace", "It answers again.")
+			"/settings/events/"+eventOfJob(job), "It answers again.")
 	}
 	return out, nil
 }

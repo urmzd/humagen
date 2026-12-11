@@ -4,7 +4,7 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { AlertsPage } from "./AlertsPage.tsx";
-import { AutomationPage } from "./Automations.tsx";
+import { AutomationPage, type AutomationView } from "./Automations.tsx";
 import { type AgentJob, keepCrew } from "./agentJobs.ts";
 import type { Revision, ScheduleView } from "./api.ts";
 import { stubFetch } from "./dom.ts";
@@ -90,7 +90,7 @@ function automations(permissions: string[], presets: SchedulePreset[], schedules
   });
   // App keeps the open tab in the address; here it is kept in state.
   function Shell() {
-    const [view, setView] = useState<"examples" | undefined>();
+    const [view, setView] = useState<AutomationView>();
     return (
       <AutomationPage
         view={view}

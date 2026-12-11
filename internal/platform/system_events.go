@@ -232,7 +232,7 @@ func (s Settings) Event(key string) EventSetting {
 	if v.Dispatch == "" {
 		v.Dispatch = DefaultDispatch
 	}
-	if v.MaxLength == 0 {
+	if key == EventSessionStarted && v.MaxLength == 0 {
 		v.MaxLength = DefaultTitleLength
 	}
 	return v
@@ -261,12 +261,6 @@ func (p *Platform) onBus(tenant, key string) bool { return p.dispatchOf(tenant, 
 // workspace held before; an agent is checked against its event's contract
 // only when it changed, as automation rules are.
 func (p *Platform) normalEvents(ctx context.Context, tenant string, next *Settings, stored Settings) error {
-	if len(next.Events) == 0 {
-		next.Events = stored.Events
-		if len(next.Events) == 0 {
-			return nil
-		}
-	}
 	before := stored.eventSettings()
 	out := make(map[string]EventSetting, len(next.Events))
 	for key, v := range next.Events {

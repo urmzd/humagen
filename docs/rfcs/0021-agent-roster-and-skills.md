@@ -552,7 +552,7 @@ What the code records today:
 | Weekly check-in | Not built | Decision 5 | A system run, like the other hooks |
 
 - Every system run starts through `startHook`, with the id `sys-<hook>-<turn>` and the hook in its meta (`hooks.go:519-560`, `hookMeta` at `:608`).
-- The run index already keeps system threads (`pkg/runs/store.go:657-659`). A list by job needs one more index key, by hook and day. It also needs one route: `GET /api/housekeeping/runs?job=&before=`, with `runs:read` and the bounds above.
+- Built differently from a run index key: each job keeps a housekeeping record on `pkg/state` (`housekeeping_records`, `internal/platform/housekeeping_records.go`), written as a system run ends and by work that is no run (the small model's naming, the rules' label). So a naming call and a run list the same way. A record is kept 7 days, at most 1,000 a job. The route is `GET /api/housekeeping/runs?job=&before=`, with `runs:read` and the bounds above.
 - The meter's day tallies give counts and cost (`meterHousekeepingRun`, `housekeeping.go:369`). The last run is the list's newest row.
 
 ### 8. The skills
@@ -613,9 +613,10 @@ Every change to a route or a JSON field updates `api/openapi.yaml`, then `make c
 | `Settings.events`: for each event, its agent, switch, options and dispatch. `title_agent`, `memory_agent` and `triage_agent` read into it. | `converse.go`, `GET` and `PUT /api/settings` | `agents:read`, `agents:write`, as today (`internal/httpapi/server.go:290-291`) | 5 |
 | Event contracts replace platform roles | `platform_roles.go` goes. `automation_rules.go` grows. | None | 5 |
 | The naming record | `session_titles.go`, on `pkg/state` | None | 5 |
+| Each event with its effective setting and the agents that meet its contract, for the Events page | `GET /api/settings/events` | `agents:read` | 5 |
 | Housekeeping runs | `GET /api/housekeeping/runs?job=&before=` | `runs:read` | 5 |
 | Dead events and lag | `GET /api/housekeeping/events` | `runs:read` | 5 |
-| Send a dead event again | `POST /api/housekeeping/events/{id}/retry` | `agents:write` | 5 |
+| Send a dead event again | `POST /api/housekeeping/events/{id}/retry`, the id `<group>~<position>` | `agents:write` | 5 |
 | Pages `/settings/events` and `/automations/housekeeping` | `apps/console/src/route.ts`, with tests | None | 5 |
 
 #### System events on the bus
@@ -656,7 +657,7 @@ How each job runs today:
 | --- | --- | --- |
 | `run.completed.v1`, `run.parked.v1` | The runtime, as today | The run's change in the ledger |
 | `session.started.v1` | `pkg/threads`, when it makes a session | The thread's first write, through `state.WriteTx` |
-| `session.summary_due.v1` | `history_summary.go`, when it keeps an extract | The history record's write |
+| `session.summary_due.v1` | Not yet. The extract is kept while a turn's request is built (`askSummarized`), before its run exists, so the event would name no turn. Summaries ride with the turn-end jobs on `run.completed.v1`, with the hook's run id. | |
 | `alert.opened.v1` | `alerts.Engine.Raise`, when it opens an alert | The alert's write |
 | `github.pull_request.closed.v1` | The GitHub connector | None. An ingress event is deduplicated by its id (SDK `bus.go:27-33`). |
 | The platform's timers | The cron connector, as `cron.tick.v1` | None. A tick is its own change. |
@@ -665,7 +666,7 @@ The memory backend has no transaction to join (SDK `bus.go:152-153`). There, a s
 
 **2. One consumer group for each handler.**
 
-- An exactly-one event has one group, named for the event, for example `event:call-held`. Its handler starts the event's default agent.
+- An exactly-one event has one group, named for the event: `event:call-held`, `event:alert-opened`, `event:turn-ended` and `event:session-naming`. Its handler starts the event's agent. The naming group reads `session.started.v1` and `run.completed.v1`, because naming after a short first message and a rename as the topic moves both follow a turn's end.
 - A many-agent event has one group for its default handler, and one for each Automation, for example `automation:<id>`.
 - A handler starts a run whose id comes from the event: `sys-<hook>-<key>`, as `startHook` names runs today (`hooks.go:553-558`). A run that exists is joined, not started again. So a redelivered event starts nothing new.
 - A naming by the small model is not a run. Its record (decision 7) is keyed by session and message, so it is idempotent too.
@@ -675,7 +676,7 @@ The memory backend has no transaction to join (SDK `bus.go:152-153`). There, a s
 
 - **A held call.** The `run.parked.v1` that parks a run is already on the bus. The observer still raises the question. The approval group reads the same event and keeps only approval questions in Auto sessions (`autoApprovable`, `approval_mode.go:78`). Then it starts the approval run. The goroutine at `questions.go:692` goes.
 - **An alert.** `Raise` publishes `alert.opened.v1`. The triage group reads it, labels the alert with the rules, then asks the triage agent when one is set. The in-memory queue goes. Its rate limits stay, for each tenant (`alert_triage.go:40-44`).
-- **Notices.** A notice group reads `alert.opened.v1` and writes the inbox transport, idempotent by alert id. The repair worker stays as a backstop.
+- **Notices.** A notice group reads `alert.opened.v1` and writes the inbox transport, idempotent by alert id. The repair worker stays as a backstop. Not built in the first slice: the repair worker still carries notices.
 - Suggestions are still never labelled (`alert_triage.go:139-143`).
 
 **4. Failure policy.**
@@ -685,7 +686,7 @@ The memory backend has no transaction to join (SDK `bus.go:152-153`). There, a s
 | A handler's run fails | Durable retries it with backoff, at most 5 attempts by default (SDK `durable/client.go:32-34`, `durable/README.md:26`). A run out of attempts is a failed system run. It shows in Automations › Housekeeping, and RFC 0019's workspace alert "A housekeeping job keeps failing" tells admins. | SDK `durable`, as it is. Humagen shows it. |
 | A group cannot start the run, or cannot read the event | The member tries the same position again with backoff: 1 second, doubling, at most 5 minutes. After 5 tries it marks the event dead for that group, commits past it, and goes on. | SDK `bus`, new: a dead set for each group and tenant, with the event, its position, the last error and the tries |
 | A dead event | It shows under its handler in Automations › Housekeeping. Dead events raise one workspace alert a day to admins. An admin may send one again. | Humagen, new |
-| Lag | For each group and tenant: the newest position less the committed cursor, and the age of the oldest event not committed. An exactly-one group more than 5 minutes behind raises a workspace alert. No group may fall 24 hours behind, the retention window. | SDK `bus`, new: a read-only lag call. Humagen shows it and raises the alert. |
+| Lag | For each group and tenant: the events after the committed cursor that the group's subscription accepts, and the age of the oldest of them. The newest position less the cursor would count every other type, so a group that reads one type would always look behind. A group more than 5 minutes behind raises a workspace alert. No group may fall 24 hours behind, the retention window. | SDK `bus`, new: a read-only lag call (`bus.Groups.Lag`). Humagen shows it and raises the alert. |
 
 Retries, dead events and lag apply to every consumer group and every run. So they belong in the SDK ("Compose, don't reimplement", `AGENTS.md`). The SDK change lands upstream first. Humagen names the groups, writes the handlers, shows dead events and lag, and raises the alerts.
 
@@ -694,7 +695,7 @@ Retries, dead events and lag apply to every consumer group and every run. So the
 1. Publish the event through the outbox. Nothing reads it yet.
 2. Add the group in shadow mode. It reads each event and records the run id it would start. It starts nothing, and the hook still runs.
 3. Compare for a week: each run the hook started has a matching shadow record, and no shadow record lacks a run.
-4. Flip the job's switch, `dispatch: bus` in its event's settings, in one release. The hook reads the switch and returns. The group starts the runs.
+4. Flip the job's switch, `dispatch: bus` in its event's settings, in one release. The hook reads the switch and returns. The group starts the runs. A job's dispatch is `hook`, `shadow` or `bus`; `shadow` is the default from the release that adds the groups. `GET /api/housekeeping/events` reports the comparison of step 3 for each group in shadow (`ShadowReport`).
 5. Remove the hook's path one release later.
 
 Both paths name the run `sys-<hook>-<key>` with the same key. If both try during the flip, the ledger accepts the run once, because acceptance is idempotent (`internal/runschema/outbox.go`: "a retried Accept writes each once").

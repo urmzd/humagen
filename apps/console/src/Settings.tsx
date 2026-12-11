@@ -15,6 +15,7 @@ import {
 import { BillingSettings } from "./Billing.tsx";
 import { ClientSettings } from "./Clients.tsx";
 import { DeletionQueue } from "./DeletionQueue.tsx";
+import { EventSettings } from "./EventSettings.tsx";
 import { ImageSettings } from "./ImageSettings.tsx";
 import { ModelProviderSettings } from "./ModelProviders.tsx";
 import { settingsGroups } from "./navigationLists.ts";
@@ -37,7 +38,6 @@ import {
   SkeletonRows,
 } from "./ui.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
-import { WorkspaceAgentSettings } from "./WorkspaceAgentSettings.tsx";
 import { WorkspaceSetup } from "./WorkspaceSetup.tsx";
 
 export type Section = SettingsSection;
@@ -60,8 +60,11 @@ export function Settings({
   onNavigate,
   limitDraft,
   setupStep,
+  openEvent,
   onAgentsChanged,
 }: {
+  /** Events: the system event open, by its key. */
+  openEvent?: string;
   /** Limits opens with a spend limit filled in, saved only on Save (Set up's Set a Spend Limit). */
   limitDraft?: "spend";
   /** The step of Set up on screen, from its address. */
@@ -373,55 +376,55 @@ export function Settings({
                 {!canAdmin && <p className={pageLede}>Only an admin can change these.</p>}
               </header>
               {!workspace ? null : (
-                <>
-                  <WorkspaceAgentSettings
-                    agents={agents}
-                    value={workspace}
-                    canEdit={canAdmin}
-                    canReadUsage={me.permissions.includes("billing:read")}
-                    onSave={saveWorkspace}
-                    onNavigate={onNavigate}
-                  />
-                  <div className="border-t border-aui-border">
-                    <SettingsFormRow
+                <div className="border-t border-aui-border">
+                  <SettingsFormRow
+                    id="workspace-history"
+                    label="Carry the conversation forward"
+                    description="Include recent messages when starting the next turn."
+                    compact
+                  >
+                    <SettingSwitch
                       id="workspace-history"
-                      label="Carry the conversation forward"
-                      description="Include recent messages when starting the next turn."
-                      compact
-                    >
-                      <SettingSwitch
-                        id="workspace-history"
-                        aria-describedby="workspace-history-hint"
-                        checked={workspace.history === "recent"}
-                        disabled={!canAdmin}
-                        onCheckedChange={(on) => saveWorkspace({ history: on ? "recent" : "none" })}
-                      />
-                    </SettingsFormRow>
-                    <SettingsFormRow
+                      aria-describedby="workspace-history-hint"
+                      checked={workspace.history === "recent"}
+                      disabled={!canAdmin}
+                      onCheckedChange={(on) => saveWorkspace({ history: on ? "recent" : "none" })}
+                    />
+                  </SettingsFormRow>
+                  <SettingsFormRow
+                    id="workspace-history-limit"
+                    label="Keep at most (characters)"
+                    description="Older messages stay on record and are left out of the next turn."
+                  >
+                    <Input
                       id="workspace-history-limit"
-                      label="Keep at most (characters)"
-                      description="Older messages stay on record and are left out of the next turn."
-                    >
-                      <Input
-                        id="workspace-history-limit"
-                        aria-describedby="workspace-history-limit-hint"
-                        type="number"
-                        min={1000}
-                        max={200000}
-                        step={1000}
-                        disabled={!canAdmin || workspace.history !== "recent"}
-                        defaultValue={workspace.history_limit}
-                        key={workspace.history_limit}
-                        onBlur={(e) => {
-                          const n = Number(e.target.value);
-                          if (n !== workspace.history_limit) saveWorkspace({ history_limit: n });
-                        }}
-                      />
-                    </SettingsFormRow>
-                  </div>
-                </>
+                      aria-describedby="workspace-history-limit-hint"
+                      type="number"
+                      min={1000}
+                      max={200000}
+                      step={1000}
+                      disabled={!canAdmin || workspace.history !== "recent"}
+                      defaultValue={workspace.history_limit}
+                      key={workspace.history_limit}
+                      onBlur={(e) => {
+                        const n = Number(e.target.value);
+                        if (n !== workspace.history_limit) saveWorkspace({ history_limit: n });
+                      }}
+                    />
+                  </SettingsFormRow>
+                </div>
               )}
             </>
+          )}
+
+          {section === "events" && (
+            <EventSettings
+              open={openEvent}
+              canEdit={canAdmin}
+              workspace={workspace}
+              onWorkspace={onWorkspace}
+              onNavigate={onNavigate}
+            />
           )}
 
           {section === "images" && (

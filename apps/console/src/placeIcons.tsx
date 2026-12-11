@@ -13,6 +13,7 @@ import {
   HistoryIcon,
   InboxIcon,
   ListChecksIcon,
+  MegaphoneIcon,
   MicIcon,
   NetworkIcon,
   PaletteIcon,
@@ -62,6 +63,8 @@ export const PLACE_ICONS = {
   plugins: PlugIcon,
   setup: WrenchIcon,
   workspace: ServerIcon,
+  // What the platform announces, and the agents that act on it (RFC 0021).
+  events: MegaphoneIcon,
   providers: BrainIcon,
   images: CloudIcon,
   limits: GaugeIcon,

@@ -93,7 +93,6 @@ import {
 } from "./pages.ts";
 import { usePreferences } from "./preferences.ts";
 import { knowReadiness } from "./readiness.ts";
-import { setupLeft } from "./settingsLinks.tsx";
 import {
   type AgentTab,
   documentTitle,
@@ -108,6 +107,7 @@ import {
 import { reflects } from "./runsRead.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
 import { DrawerButton, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
+import { setupLeft } from "./settingsLinks.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { globalShortcut } from "./shortcuts.ts";
 import { DRAWER_BELOW, SIDEBAR_KEY, sidebarStartsOpen } from "./sidebarState.ts";
@@ -127,8 +127,8 @@ import {
   setAgentHues,
 } from "./ui.tsx";
 import { defaultUsageView } from "./usage.ts";
-import { useWaitingApprovals } from "./waitingApprovals.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
+import { useWaitingApprovals } from "./waitingApprovals.ts";
 import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
@@ -520,7 +520,7 @@ function Console({
         setAgentRead("ready");
         setBuiltin(r.builtin ?? []);
         setBuilderProtected(r.protected);
-        keepCrew({ jobs: r.jobs ?? {} });
+        keepCrew({ jobs: r.jobs ?? {}, actsOn: r.acts_on ?? {} });
         setHomes(r.homes ?? {});
         setEnabledIn(r.enabled_in ?? {});
       })
@@ -1538,6 +1538,8 @@ function Console({
                     <Automations
                       selected={route.page === "schedules" ? route.name : undefined}
                       view={route.page === "automations" ? route.view : undefined}
+                      job={route.page === "automations" ? route.job : undefined}
+                      onNavigate={go}
                       onView={(view) => go({ page: "automations", view })}
                       agents={agents}
                       projects={projects ?? []}
@@ -1710,7 +1712,6 @@ function Console({
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
                       // Which agent does each workspace job is set in one place, Settings > General.
-                      onAssignments={() => go({ page: "settings", section: "workspace" })}
                     />
                   )}
                   {(route.page === "agent-create" ||
@@ -1910,6 +1911,7 @@ function Console({
                       projects={projectNames}
                       limitDraft={route.draft}
                       setupStep={route.step}
+                      openEvent={route.event}
                       onAgentsChanged={loadAgents}
                     />
                   )}
