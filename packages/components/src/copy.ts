@@ -3863,6 +3863,7 @@ export const defaultCopy = {
       unverified: "This sign-in could not be verified. Sign in again.",
       tailnet: "Open this page from your own device on the tailnet.",
       iap: "Open this page at its own address, where Google signs you in.",
+      unavailable: "Sign-in is unavailable right now. Try again in a moment.",
       unknown: "This sign-in did not finish. Sign in again.",
     },
   },

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,15 +156,21 @@ func (v *Verifier) IDToken(ctx context.Context, raw, nonce string) (Principal, e
 }
 
 // Kept is what a browser session keeps of a person a sign-in verified: their
-// subject and the ID token's claims, which is all a policy's grants match.
-// Any server process gives the person their roles again from it (Recall),
-// under the policy in force then, so a session outlives the process that
-// made it. Only SignIn makes one; a server stores it and never reads one
-// from a request.
+// subject and the ID token's claims, which is all a policy's grants match,
+// without the claims that only make the token a token (tokenOnly). Any
+// server process gives the person their roles again from it (Recall), under
+// that process's policy, so a session outlives the process that made it.
+// Only SignIn makes one; a server stores it and never reads one from a
+// request.
 type Kept struct {
 	Subject string         `json:"subject"`
 	Claims  map[string]any `json:"claims"`
 }
+
+// tokenOnly are the claims that say how a token was issued, not who it
+// names. A session does not keep them. The issuer and audience are kept:
+// Recall checks them.
+var tokenOnly = []string{"nonce", "at_hash", "c_hash", "iat", "exp", "nbf", "auth_time", "jti"}
 
 // SignIn verifies a sign-in's ID token as IDToken does, and returns as well
 // what a browser session keeps of the person.
@@ -176,16 +183,37 @@ func (v *Verifier) SignIn(ctx context.Context, raw, nonce string) (Principal, Ke
 	if err != nil {
 		return Principal{}, Kept{}, err
 	}
-	return p, Kept{Subject: subject, Claims: claims}, nil
+	kept := make(map[string]any, len(claims))
+	for k, c := range claims {
+		if !slices.Contains(tokenOnly, k) {
+			kept[k] = c
+		}
+	}
+	return p, Kept{Subject: subject, Claims: kept}, nil
 }
 
-// Recall is the person a session kept, with the roles the policy gives them
-// now.
+// Recall is the person a session kept, with the roles this process's policy
+// gives them. A session whose sign-in another issuer or another client made,
+// as after the deployment changed either, signs nobody in.
 func (v *Verifier) Recall(k Kept) (Principal, error) {
-	if k.Subject == "" {
+	if k.Subject == "" || !v.issued(str(k.Claims["iss"])) || !slices.Contains(audiences(k.Claims["aud"]), v.cfg.ClientID) {
 		return Principal{}, ErrUnauthenticated
 	}
 	return v.person(k.Subject, k.Claims)
+}
+
+// issued reports whether iss names this verifier's issuer. Google writes its
+// own without the scheme at times, which go-oidc accepts, and so does this.
+func (v *Verifier) issued(iss string) bool {
+	return iss == v.cfg.Issuer || (v.cfg.Issuer == "https://accounts.google.com" && iss == "accounts.google.com")
+}
+
+// audiences reads a token's "aud", which is one string or a list of them.
+func audiences(aud any) []string {
+	if s, ok := aud.(string); ok {
+		return []string{s}
+	}
+	return strs(aud)
 }
 
 // FreshIDToken also requires the issuer to attest a new authentication for

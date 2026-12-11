@@ -1,11 +1,14 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/urmzd/humagen/pkg/auth"
@@ -19,7 +22,8 @@ import (
 //
 // A record is kept under its start time and a hash of its secret, never the
 // secret: whoever reads the store holds no cookie. The time leads the key so
-// the oldest records are the first a sweep reads.
+// the oldest records are the first a sweep reads, and a sweep tells a dead
+// record by its key alone.
 
 const (
 	// sessionIdle ends a session nobody used for this long.
@@ -31,8 +35,12 @@ const (
 	// request writes it again, so a busy session is written at most once in
 	// this time and not on every request.
 	sessionRenew = 5 * time.Minute
-	// sweepPage is how many of the oldest records a new one sweeps.
+	// sweepPage is how many of the oldest records one sweep reads.
 	sweepPage = 100
+	// sweepEvery is how often a process sweeps, at most.
+	sweepEvery = time.Minute
+	// sweepTime bounds one sweep, which runs apart from any request.
+	sweepTime = 10 * time.Second
 	// signInTenant holds every sign-in: a browser names its session by an
 	// opaque cookie, before anyone knows its tenant.
 	signInTenant = ""
@@ -51,16 +59,25 @@ func (k keptSession) live(now time.Time) bool {
 	return now.Before(k.Seen.Add(sessionIdle)) && now.Before(k.Started.Add(sessionMost))
 }
 
+const (
+	sessionsNamespace = "browser_sessions"
+	loginsNamespace   = "browser_logins"
+)
+
 // signIns keeps browser sessions and the sign-ins in flight that make them.
 type signIns struct {
+	st       state.Store
 	sessions *state.Table[keptSession]
 	logins   *state.Table[login]
+	// swept is when this process last started a sweep, in Unix seconds.
+	swept atomic.Int64
 }
 
 func newSignIns(st state.Store) *signIns {
 	return &signIns{
-		sessions: state.NewTable[keptSession](st, "browser_sessions"),
-		logins:   state.NewTable[login](st, "browser_logins"),
+		st:       st,
+		sessions: state.NewTable[keptSession](st, sessionsNamespace),
+		logins:   state.NewTable[login](st, loginsNamespace),
 	}
 }
 
@@ -94,7 +111,7 @@ func (s *signIns) start(who auth.Kept, now time.Time) (string, error) {
 	if err := b.Commit(); err != nil {
 		return "", err
 	}
-	sweep(s.sessions, func(k keptSession) bool { return !k.live(now) })
+	s.maybeSweep(now)
 	return id, nil
 }
 
@@ -106,6 +123,7 @@ func (s *signIns) session(id string, now time.Time) (keptSession, error) {
 	if !ok {
 		return keptSession{}, errNoSession
 	}
+	s.maybeSweep(now)
 	it, err := s.sessions.Lookup(signInTenant, key)
 	if errors.Is(err, state.ErrNotFound) {
 		return keptSession{}, errNoSession
@@ -193,8 +211,7 @@ func (s *signIns) begin(l login) (string, error) {
 	if err := b.Commit(); err != nil {
 		return "", err
 	}
-	now := l.Started
-	sweep(s.logins, func(l login) bool { return !now.Before(l.Expires) })
+	s.maybeSweep(l.Started)
 	return st, nil
 }
 
@@ -222,20 +239,40 @@ func (s *signIns) finish(st string) (login, bool, error) {
 	return it.Value, true, nil
 }
 
-// sweep removes the dead records among a table's oldest. It is best effort:
-// a sweep that fails leaves them for the next.
-func sweep[T any](t *state.Table[T], dead func(T) bool) {
-	page, _, err := t.List(signInTenant, state.Query{Limit: sweepPage})
-	if err != nil {
+// maybeSweep starts a sweep apart from the request, at most once a
+// sweepEvery in this process, so whatever the store holds no request waits
+// on it.
+func (s *signIns) maybeSweep(now time.Time) {
+	last := s.swept.Load()
+	if now.Unix()-last < int64(sweepEvery/time.Second) || !s.swept.CompareAndSwap(last, now.Unix()) {
 		return
 	}
-	b := t.Batch()
-	for _, it := range page {
-		if dead(it.Value) {
-			b.DeleteAt(signInTenant, it.Key, it.Version)
+	go s.sweep(now)
+}
+
+// sweep removes, among each namespace's oldest records, those past their
+// longest life, telling them by their keys alone: a record nobody can read
+// still goes. A session that died idle sooner goes when its cookie comes
+// back, or at its longest life. It is best effort: what one sweep leaves
+// the next takes.
+func (s *signIns) sweep(now time.Time) {
+	ctx, cancel := context.WithTimeout(context.Background(), sweepTime)
+	defer cancel()
+	for ns, most := range map[string]time.Duration{sessionsNamespace: sessionMost, loginsNamespace: loginTTL} {
+		page, _, err := s.st.List(ctx, ns, signInTenant, state.Query{Limit: sweepPage})
+		if err != nil {
+			continue
 		}
-	}
-	if b.Len() > 0 {
-		_ = b.Commit()
+		var ops []state.Op
+		for _, r := range page {
+			at, err := strconv.ParseInt(r.Key[:min(12, len(r.Key))], 10, 64)
+			if err == nil && now.Before(time.Unix(at, 0).Add(most)) {
+				break // the keys run oldest first: the rest are younger.
+			}
+			ops = append(ops, state.DeleteAt(signInTenant, r.Key, r.Version))
+		}
+		if len(ops) > 0 {
+			_ = s.st.Write(ctx, ns, ops...)
+		}
 	}
 }

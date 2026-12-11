@@ -182,8 +182,9 @@ func TestIAPSessionAloneCannotEnrollCredential(t *testing.T) {
 
 func TestExpiredCredentialConsentCannotComplete(t *testing.T) {
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
-	a, _, _ := twoServers(t, &now)
-	cookie, err := a.signIns().start(ada, now)
+	s := twoServers(t, &now)
+	a := s.first
+	cookie, err := a.signIns().start(s.ada, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,8 +201,9 @@ func TestExpiredCredentialConsentCannotComplete(t *testing.T) {
 
 func TestACredentialConsentIsSpentOnce(t *testing.T) {
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
-	a, other, _ := twoServers(t, &now)
-	cookie, err := a.signIns().start(ada, now)
+	s := twoServers(t, &now)
+	a, other := s.first, s.second
+	cookie, err := a.signIns().start(s.ada, now)
 	if err != nil {
 		t.Fatal(err)
 	}

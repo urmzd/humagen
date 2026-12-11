@@ -22,7 +22,12 @@ import (
 	"github.com/urmzd/humagen/pkg/state"
 )
 
-const loginTTL = 10 * time.Minute
+const (
+	loginTTL = 10 * time.Minute
+	// maxReturn bounds the page a sign-in comes back to, which a sign-in in
+	// flight keeps: anyone may start one, and a longer one goes to "/".
+	maxReturn = 2 << 10
+)
 
 // Authn authenticates requests using OIDC, Tailscale Serve, Identity-Aware
 // Proxy or development auth.
@@ -259,7 +264,7 @@ func (a *Authn) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	to, err := a.loginURL(w, login{ReturnTo: safeReturn(r.URL.Query().Get("return_to"))})
 	if err != nil {
-		http.Error(w, "sign-in is unavailable, try again", http.StatusServiceUnavailable)
+		a.signInProblem(w, r, "unavailable", "sign-in is unavailable, try again", http.StatusServiceUnavailable)
 		return
 	}
 	http.Redirect(w, r, to, http.StatusFound)
@@ -302,7 +307,7 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	l, ok, err := a.signIns().finish(state)
 	if err != nil {
-		http.Error(w, "sign-in is unavailable, try again", http.StatusServiceUnavailable)
+		a.signInProblem(w, r, "unavailable", "sign-in is unavailable, try again", http.StatusServiceUnavailable)
 		return
 	}
 	if !ok || a.clock().After(l.Expires) {
@@ -338,7 +343,7 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := a.signIns().start(kept, a.clock())
 	if err != nil {
-		http.Error(w, "sign-in could not be recorded", http.StatusServiceUnavailable)
+		a.signInProblem(w, r, "unavailable", "sign-in could not be recorded", http.StatusServiceUnavailable)
 		return
 	}
 	a.setCookie(w, "humagen_session", id, sessionMost)
@@ -364,15 +369,17 @@ func (a *Authn) exchange(ctx context.Context, code string, l login) (auth.Princi
 	return a.Verifier.SignIn(ctx, raw, l.Nonce)
 }
 
-// handleLogout ends the session.
+// handleLogout ends the session. The browser forgets its cookie whatever
+// the store answers; a session the store could not remove is refused with
+// 503, and ends at its time.
 func (a *Authn) handleLogout(w http.ResponseWriter, r *http.Request) {
+	a.setCookie(w, "humagen_session", "", 0)
 	if c, err := r.Cookie(a.cookieName("humagen_session")); err == nil {
 		if err := a.signIns().end(c.Value); err != nil {
-			http.Error(w, "sign-out could not be recorded, try again", http.StatusServiceUnavailable)
+			http.Error(w, "the session could not be removed; this browser is signed out", http.StatusServiceUnavailable)
 			return
 		}
 	}
-	a.setCookie(w, "humagen_session", "", 0)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -394,7 +401,7 @@ func (a *Authn) signInProblem(w http.ResponseWriter, r *http.Request, code, text
 
 // safeReturn keeps a post-sign-in redirect on this site. Anything that is not a
 // plain local path becomes "/", so sign-in cannot be used to bounce a person to
-// another origin.
+// another origin, and so does a path longer than maxReturn.
 //
 // It checks what the browser will read, not only what was asked: a browser
 // drops tabs and newlines from an address and reads a backslash as a slash,
@@ -403,7 +410,7 @@ func (a *Authn) signInProblem(w http.ResponseWriter, r *http.Request, code, text
 // it must not start with two slashes once an encoded slash or backslash in it
 // is decoded. The value returned is the one that was checked, unchanged.
 func safeReturn(p string) string {
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") ||
+	if len(p) > maxReturn || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") ||
 		strings.ContainsFunc(p, func(c rune) bool { return c < 0x20 || c == 0x7f || c == '\\' }) {
 		return "/"
 	}

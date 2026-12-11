@@ -8,11 +8,11 @@ import { button } from "./ui.tsx";
  * What a person sees in place of the console when they are signed in and no
  * rule grants them a role: a title card (TitleCard.tsx). The mark, the
  * product's name and one line stand on the page's centre line, and the way
- * out is at its foot.
+ * out is right under them.
  *
  * Humagen's own mark arrives first, once, as a film title does: the friendly
- * intro (TitleIntro.tsx). Then the name and the line; the way out is at the
- * foot from the first frame. A workspace with a logo of its own shows that
+ * intro (TitleIntro.tsx). Then the name and the line; the way out is under
+ * them, still, from the first frame. A workspace with a logo of its own shows that
  * logo, still. So does anyone who asked for less motion.
  */
 

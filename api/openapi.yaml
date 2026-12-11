@@ -2079,15 +2079,20 @@ paths:
       parameters:
         - name: return_to
           in: query
-          description: A local path to land on after sign-in. Anything else becomes `/`, as does a path with a control character, a backslash, or an encoded slash or backslash that would start it with two.
+          description: A local path to land on after sign-in. Anything else becomes `/`, as does a path longer than 2048 bytes, a path with a control character, a backslash, or an encoded slash or backslash that would start it with two.
           schema: {type: string}
       responses:
         "302":
           description: Redirect to the identity provider.
         "303":
-          description: Under Tailscale or IAP sign-in, a browser the proxy did not vouch for, to `/?signin=tailnet` or `/?signin=iap`.
+          description: Under Tailscale or IAP sign-in, a browser the proxy did not vouch for, to `/?signin=tailnet` or `/?signin=iap`. When the sign-in cannot be recorded, a browser on a server that serves the console, to `/?signin=unavailable`.
         "401":
           description: Under Tailscale or IAP sign-in, a caller the proxy did not vouch for.
+          content:
+            text/plain:
+              schema: {type: string}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
           content:
             text/plain:
               schema: {type: string}
@@ -2099,12 +2104,15 @@ paths:
       description: |
         The identity provider redirects here. On success it sets the
         `humagen_session` cookie (`__Host-humagen_session` over https),
-        HttpOnly, SameSite=Lax, valid for 8 hours, and redirects to the
-        `return_to` path. When the sign-in does not finish, a browser
+        HttpOnly, SameSite=Lax, and redirects to the `return_to` path. The
+        session is kept where every server process reads it. It ends 8
+        hours after its last use and 7 days after the sign-in, and the
+        cookie lasts the 7 days. When the sign-in does not finish, a browser
         (a GET that accepts text/html) on a server that serves the console
-        goes to `/?signin=` and the reason: `elsewhere`,
-        `expired`, `refused` or `unverified`, which the console shows on its
-        sign-in card. Anything else gets the reason in plain text, not JSON.
+        goes to `/?signin=` and the reason: `elsewhere`, `expired`,
+        `refused`, `unverified` or `unavailable`, which the console shows on
+        its sign-in card. Anything else gets the reason in plain text, not
+        JSON.
       x-permission: public
       security: []
       parameters:
@@ -2126,17 +2134,30 @@ paths:
           content:
             text/plain:
               schema: {type: string}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            text/plain:
+              schema: {type: string}
   /auth/logout:
     post:
       operationId: logout
       tags: [auth]
       summary: End the browser session
-      description: Forgets the session and clears the cookie. Succeeds without a session too.
+      description: |
+        Clears the cookie and forgets the session. Succeeds without a
+        session too. The cookie is cleared even when the session cannot be
+        forgotten; that answer is 503, and the session ends at its time.
       x-permission: public
       security: []
       responses:
         "204":
           description: Signed out.
+        "503":
+          description: This browser is signed out, but the session could not be removed.
+          content:
+            text/plain:
+              schema: {type: string}
 
   /api/me:
     get:
