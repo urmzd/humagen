@@ -387,7 +387,9 @@ func TestTheApprovalGroupResumesAHeldCallAfterAPostgresRestart(t *testing.T) {
 			if spec.Name == platform.BuiltinApprover {
 				answer = allowed
 			}
-			return &agenttest.ScriptedProvider{Responses: [][]saigetypes.Delta{say(answer)}}, nil
+			return &agenttest.FunctionModel{Fn: func(context.Context, []saigetypes.Message, []saigetypes.ToolDef, agenttest.Request) (agenttest.Response, error) {
+				return agenttest.Response{Text: answer}, nil
+			}}, nil
 		})},
 	}
 	p, _ := runningWith(t, cfg)
