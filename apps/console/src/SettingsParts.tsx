@@ -16,17 +16,24 @@ export function SettingsGroup({
   hint,
   count,
   actions,
+  list = false,
   children,
 }: {
   title: ReactNode;
   hint?: ReactNode;
   count?: number;
   actions?: ReactNode;
+  /** Its rows are list items (`li`): the box is the list. */
+  list?: boolean;
   children: ReactNode;
 }) {
   return (
     <Section title={title} hint={hint} count={count} actions={actions}>
-      <div className={boxedRows}>{children}</div>
+      {list ? (
+        <ul className={boxedRows}>{children}</ul>
+      ) : (
+        <div className={boxedRows}>{children}</div>
+      )}
     </Section>
   );
 }

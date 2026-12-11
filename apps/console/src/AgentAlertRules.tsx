@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { type AlertRule, ApiError, alertRuleEdit, api } from "./api.ts";
-import { boxedRow, boxedRows, button, Problem, Section } from "./ui.tsx";
+import { SettingsGroup } from "./SettingsParts.tsx";
+import { boxedRow, button, Problem } from "./ui.tsx";
 
 type Severity = AlertRule["severity"];
 
@@ -138,66 +139,55 @@ export function AgentAlertRules({
   return (
     <div className="flex flex-col gap-8">
       <Problem message={problem} />
-      <Section
+      <SettingsGroup
         title="Alert me when"
         hint="An alert lands in the inbox and stays until someone acknowledges it."
+        actions={
+          onOpenAlerts && canWrite ? (
+            <button type="button" className={button} onClick={onOpenAlerts}>
+              New Rule
+            </button>
+          ) : undefined
+        }
+        list
       >
-        <ul className={boxedRows}>
-          {CONDITIONS.map((c) => (
-            <ConditionRow
-              key={c.id}
-              condition={c}
-              rule={rules.find((r) => r.name === `${name}-${c.id}`)}
-              agent={name}
-              canWrite={canWrite}
-              onSetOn={(rule, on, next) => setOn(c, rule, on, next)}
-              onUpdate={update}
-            />
+        {CONDITIONS.map((c) => (
+          <ConditionRow
+            key={c.id}
+            condition={c}
+            rule={rules.find((r) => r.name === `${name}-${c.id}`)}
+            agent={name}
+            canWrite={canWrite}
+            onSetOn={(rule, on, next) => setOn(c, rule, on, next)}
+            onUpdate={update}
+          />
+        ))}
+      </SettingsGroup>
+      {others.length > 0 && (
+        <SettingsGroup title="Other rules" count={others.length} list>
+          {others.map((r) => (
+            <li key={r.name} className={boxedRow}>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-aui-sm text-aui-fg">{r.description || r.name}</span>
+                <span className="text-aui-xs text-aui-muted">{r.kind.replaceAll("_", " ")}</span>
+              </span>
+              <SeverityText severity={r.severity} />
+              <input
+                type="checkbox"
+                className="humagen-switch"
+                aria-label={`${r.name} on`}
+                checked={!r.paused}
+                disabled={!canWrite}
+                onChange={(e) =>
+                  api
+                    .setAlertRulePaused(r, !e.target.checked)
+                    .then(onChanged)
+                    .catch(failed("The rule could not be changed."))
+                }
+              />
+            </li>
           ))}
-        </ul>
-      </Section>
-      {(others.length > 0 || onOpenAlerts) && (
-        <Section
-          title="Other rules"
-          actions={
-            onOpenAlerts && canWrite ? (
-              <button type="button" className={button} onClick={onOpenAlerts}>
-                New Rule
-              </button>
-            ) : undefined
-          }
-        >
-          {others.length > 0 && (
-            <ul className={boxedRows}>
-              {others.map((r) => (
-                <li key={r.name} className={boxedRow}>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-aui-sm text-aui-fg">
-                      {r.description || r.name}
-                    </span>
-                    <span className="text-aui-xs text-aui-muted">
-                      {r.kind.replaceAll("_", " ")}
-                    </span>
-                  </span>
-                  <SeverityText severity={r.severity} />
-                  <input
-                    type="checkbox"
-                    className="humagen-switch"
-                    aria-label={`${r.name} on`}
-                    checked={!r.paused}
-                    disabled={!canWrite}
-                    onChange={(e) =>
-                      api
-                        .setAlertRulePaused(r, !e.target.checked)
-                        .then(onChanged)
-                        .catch(failed("The rule could not be changed."))
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
+        </SettingsGroup>
       )}
     </div>
   );
