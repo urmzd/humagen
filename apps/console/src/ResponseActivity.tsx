@@ -30,7 +30,7 @@ import {
   MaximizeIcon,
   Shimmer,
 } from "@humagen/renderweb";
-import { AgentMessage, Inspector, ResultGraph } from "@humagen/web";
+import { AgentMessage, Drawer, InlineCallContext, Inspector, ResultGraph } from "@humagen/web";
 import {
   createContext,
   type FormEvent,
@@ -840,6 +840,61 @@ function Lane({
         </div>
       </details>
     </section>
+  );
+}
+
+/** Show the same live message, including feedback, files and stop controls, on demand. */
+export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?: string }) {
+  const [open, setOpen] = useState(false);
+  const focus = useContext(Focus);
+  const agent = tool.agent ?? tool.name;
+  const running = tool.status === "running";
+  const brief = typeof tool.input.brief === "string" ? tool.input.brief : undefined;
+  const title = tool.title || brief;
+  const message = <AgentCallLane tool={tool} messageId={messageId} />;
+  if (marks(tool, focus) || pathTo(tool.content, focus).length) return message;
+  return (
+    <div className="ml-2 flex min-w-0 items-center gap-2 border-l border-aui-border pl-2">
+      <button
+        type="button"
+        data-call-detail={tool.id}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+        className="flex min-h-9 min-w-0 items-center gap-2 rounded-aui px-2 text-aui-sm text-aui-muted hover:bg-aui-hover pointer-coarse:min-h-11"
+      >
+        <AgentMark name={agent} size={20} state={running ? "calling" : "done"} />
+        <span className="ml-1.5 max-w-[42%] shrink-0 truncate font-medium text-aui-fg">
+          {agentShown(agent)}
+        </span>
+        {title && <span className="truncate">{title}</span>}
+        <span className={`shrink-0 text-aui-xs tabular-nums ${running ? "max-sm:sr-only" : ""}`}>
+          {running || tool.elapsedMs === undefined
+            ? words.status[tool.status]
+            : took(tool.elapsedMs)}
+        </span>
+        <ChevronRightIcon size={14} className="shrink-0" />
+      </button>
+      {running && tool.runId && <LaneStop run={tool.runId} agent={agent} />}
+      <Drawer title={agentShown(agent)} open={open} onClose={() => setOpen(false)}>
+        <div className="flex min-w-0 flex-col gap-4">
+          {title && <p className="text-aui-sm font-medium">{title}</p>}
+          {brief && brief !== title && (
+            <p className="whitespace-pre-wrap text-aui-sm text-aui-muted">{brief}</p>
+          )}
+          <InlineCallContext.Provider value={null}>{message}</InlineCallContext.Provider>
+          {tool.runId && (
+            <a
+              className="text-aui-sm underline"
+              href={href({ page: "message", id: tool.runId })}
+              onClick={inApp}
+            >
+              {words.focus(agent)}
+            </a>
+          )}
+        </div>
+      </Drawer>
+    </div>
   );
 }
 

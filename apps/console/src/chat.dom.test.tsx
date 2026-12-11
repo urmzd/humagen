@@ -1477,6 +1477,10 @@ test("legacy: a review answer where nobody may ask the agent shows each follow-u
     </WebSurface>,
   );
   const card = screen.getByRole("region", { name: defaultCopy.reviewReport.title });
+  const details = screen.getByRole("button", { name: /^\d+ findings?$/ });
+  assert.equal(details.getAttribute("aria-expanded"), "false");
+  fireEvent.click(details);
+  assert.equal(details.getAttribute("aria-expanded"), "true");
   assert.ok(!within(card).queryByRole("button", { name: defaultCopy.reviewReport.followUp }));
   assert.ok(
     within(card).getByText(
@@ -1507,6 +1511,10 @@ test("a review's pinned evidence opens the cited lines in place, read through th
       </WebSurface>
     </SourceContext.Provider>,
   );
+  const details = screen.getByRole("button", { name: /^\d+ findings?$/ });
+  assert.equal(details.getAttribute("aria-expanded"), "false");
+  fireEvent.click(details);
+  assert.equal(details.getAttribute("aria-expanded"), "true");
   const words = defaultCopy.reviewReport.source;
   const chip = screen.getByRole("button", { name: `${words.show} internal/app/slack.go:298-304` });
   assert.equal(chip.getAttribute("aria-expanded"), "false");
@@ -1669,6 +1677,10 @@ test("a submit_review call is drawn as the review card, keyed by its tool name",
         .map((li) => li.textContent),
       ["1 error", "1 warning", "1 info"],
     );
+    const details = screen.getByRole("button", { name: /^\d+ findings?$/ });
+    assert.equal(details.getAttribute("aria-expanded"), "false");
+    fireEvent.click(details);
+    assert.equal(details.getAttribute("aria-expanded"), "true");
     assert.ok(within(card).getByRole("region", { name: "Errors" }));
     assert.ok(within(card).getByText(/a second replica can take the lease/));
     assert.ok(within(card).getByText(/Make the gap a spec field/));

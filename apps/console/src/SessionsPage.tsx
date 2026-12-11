@@ -9,7 +9,7 @@ import { useMarks } from "./marks.ts";
 import { type ProjectRef, readableProject } from "./projects.ts";
 import { href, type Route, SESSION_PLACES, type SessionPlaceFilter } from "./route.ts";
 import { type BulkSessionAction, SessionBulkControls } from "./SessionBulkControls.tsx";
-import { AlertMark } from "./SessionCenter.tsx";
+import { AlertMark } from "./SessionRow.tsx";
 import {
   type AgentSessionSummary,
   type Alert,
