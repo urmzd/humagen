@@ -1,5 +1,19 @@
 # Changelog
 
+<!-- sr:release 0.285.0 -->
+## 0.285.0 (2026-12-11)
+
+### Features
+
+- system events on the bus, Settings › Events and Automations › Housekeeping (RFC 0021) (#829) ([fe7149b](https://github.com/urmzd/humagen/commit/fe7149b04ae3a79cd6f94b97ce737a5ee0067879))
+
+### Bug Fixes
+
+- **setup**: fall back only when the shared configuration is missing (#838) ([72fb876](https://github.com/urmzd/humagen/commit/72fb8766a543a27460b35ba326bf81e1eff82e7e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.284.0...v0.285.0)
+
+
 <!-- sr:release 0.284.0 -->
 ## 0.284.0 (2026-12-11)
 
