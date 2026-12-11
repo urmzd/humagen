@@ -42,7 +42,6 @@ import { forgetEarly } from "./early.ts";
 import { coordinatorSuggestions } from "./HomePage.tsx";
 import type { Source as About } from "./mail.ts";
 import { SharedMarks, useMarks } from "./marks.ts";
-import { settingsGroups } from "./navigationLists.ts";
 import { useNotifications } from "./notificationDelivery.ts";
 import {
   ActionPolicies,
@@ -131,7 +130,12 @@ import {
 import { defaultUsageView } from "./usage.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
 import { useWaitingApprovals } from "./waitingApprovals.ts";
-import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
+import {
+  hubTabs,
+  settingsPageLabel,
+  workspaceAdmin,
+  workspaceHub,
+} from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
 // Every agent mark draws the look its agent chose.
@@ -1716,11 +1720,7 @@ function Console({
                       // Which agent does each workspace job is set in one place, General's
                       // Assignments, offered to whoever Settings lists General for.
                       onAssignments={
-                        settingsGroups(can, me.principal.roles ?? []).some((g) =>
-                          g.items.some(
-                            (i) => i.route.page === "settings" && i.route.section === "workspace",
-                          ),
-                        )
+                        workspaceAdmin(can, me.principal.roles ?? [])
                           ? () =>
                               go({ page: "settings", section: "workspace", part: "assignments" })
                           : undefined
