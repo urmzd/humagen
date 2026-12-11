@@ -113,12 +113,6 @@ function modelOptions(models: ModelRef[], configured: ConfiguredProvider[]): Opt
   return out.filter((o, i) => out.findIndex((x) => x.value === o.value) === i);
 }
 
-/**
- * An ordered list of models and when a call moves down it. The first answers;
- * when it fails with one of the chosen errors, the next is tried. A bad request
- * or a cancelled run never moves on: no other model could fix it. Rows reorder
- * by dragging their handle, or with the arrow keys while the handle has focus.
- */
 /** What each model takes of reasoning effort, read once per page load. */
 const effortsRead = new Map<string, Promise<string[]>>();
 
@@ -133,7 +127,12 @@ function useModelEfforts(provider: string, model: string): string[] | undefined 
     if (!read) {
       read = api.modelEfforts(provider, model).then(
         (r) => r.efforts,
-        () => [],
+        () => {
+          // A read that failed is not a model that takes none: the next row
+          // to show this model asks again.
+          effortsRead.delete(k);
+          return [];
+        },
       );
       effortsRead.set(k, read);
     }
@@ -187,6 +186,12 @@ function EffortPick({
   );
 }
 
+/**
+ * An ordered list of models and when a call moves down it. The first answers;
+ * when it fails with one of the chosen errors, the next is tried. A bad request
+ * or a cancelled run never moves on: no other model could fix it. Rows reorder
+ * by dragging their handle, or with the arrow keys while the handle has focus.
+ */
 export function ModelChain({
   models,
   fallbackOn,
