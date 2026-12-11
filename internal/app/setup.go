@@ -72,7 +72,7 @@ func runSetup(r *bufio.Reader, out io.Writer, path string) error {
 	sys, plat := &cfg.System, &cfg.Platforms[0]
 	q := asker{r: r, out: out}
 	fmt.Fprintln(out, "Setting up Humagen. Press Enter to take the default in brackets. Nothing here asks for a key; you name where each one is kept.")
-	setupChecks(out, os.Getenv, setupDocker)
+	setupChecks(out, setupEnv, setupDocker)
 
 	if sys.Spec.Stores.Kind != "postgres" {
 		fmt.Fprintln(out, "Memory storage loses runs and settings when the server stops. Configure Postgres to keep them across restarts.")
@@ -108,6 +108,18 @@ func runSetup(r *bufio.Reader, out io.Writer, path string) error {
 	}
 	if len(have) > 0 {
 		fmt.Fprintf(out, "Model providers already declared: %d\n", len(have))
+	}
+	// Each model key the environment holds becomes a provider without a
+	// question, as its preset would make it, unless the file already has a
+	// provider of that name or one that reads that variable.
+	for _, variable := range modelKeysSet(setupEnv) {
+		m := envModel(variable)
+		if have[m.Name] || readsKey(plat.Spec.Models, "env:"+variable) {
+			continue
+		}
+		plat.Spec.Models = append(plat.Spec.Models, m)
+		have[m.Name] = true
+		fmt.Fprintf(out, "Added model provider %s, its key read from $%s when used.\n", m.Name, variable)
 	}
 	for q.yes("Add a model provider?", len(plat.Spec.Models) == 0) {
 		for i, p := range modelPresets {
@@ -222,6 +234,10 @@ func runSetup(r *bufio.Reader, out io.Writer, path string) error {
 // A test may replace it.
 var setupDocker = dockerDaemon("", "")
 
+// setupEnv reads the environment setup looks for model keys in. A test may
+// replace it.
+var setupEnv = os.Getenv
+
 // setupChecks say, before the first question, what humagenctl start finds on
 // this machine: whether Docker answers, since agents' tools run in its
 // sandbox, and which model key the environment holds (platform.ModelKeyEnv).
@@ -235,10 +251,20 @@ func setupChecks(out io.Writer, getenv func(string) string, docker func(context.
 		fmt.Fprintln(out, "  Docker: answers. Agents' tools run in its sandbox.")
 	}
 	if found := modelKeysSet(getenv); len(found) > 0 {
-		fmt.Fprintf(out, "  Model key: $%s is set. Pick its provider below, and Humagen reads the key from it when used.\n", found[0])
+		fmt.Fprintf(out, "  Model keys set: $%s. Setup adds a provider for each, and Humagen reads the key from it when used.\n", strings.Join(found, ", $"))
 	} else {
 		fmt.Fprintf(out, "  Model key: none of $%s is set. Export one before humagenctl start, or say below where yours is kept.\n", strings.Join(platform.ModelKeyEnv, ", $"))
 	}
+}
+
+// readsKey reports whether any of models reads its key from ref.
+func readsKey(models []spec.Model, ref string) bool {
+	for _, m := range models {
+		if b, err := spec.Block[spec.ModelBlock](m.Slot); err == nil && b.Key.Set() && b.Key.Ref == ref {
+			return true
+		}
+	}
+	return false
 }
 
 // openSpec reads the spec at path for a command that asks and writes it back,

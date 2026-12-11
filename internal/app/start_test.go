@@ -303,6 +303,78 @@ func TestSetupWithNoAnswersWritesAWorkingSpec(t *testing.T) {
 	}
 }
 
+// Setup adds a provider for every model key it finds, asks nothing for
+// them, and on a later run leaves a provider of the same name, or one that
+// already reads that variable, as it is.
+func TestSetupAddsAProviderForEveryModelKeySet(t *testing.T) {
+	keys := map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test", "OPENAI_API_KEY": "sk-openai-test", "GOOGLE_API_KEY": " "}
+	setupEnv = func(name string) string { return keys[name] }
+	t.Cleanup(func() { setupEnv = func(string) string { return "" } })
+
+	path := filepath.Join(t.TempDir(), "humagen.yaml")
+	var out bytes.Buffer
+	// Every answer is the default: no question about a model is asked
+	// with "yes" as its default once the keys made providers.
+	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, path); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	cfg, err := spec.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type got struct{ name, kind, ref string }
+	var models []got
+	for _, m := range cfg.Platforms[0].Spec.Models {
+		b, _ := spec.Block[spec.ModelBlock](m.Slot)
+		ref := ""
+		if b.Key.Set() {
+			ref = b.Key.Ref
+		}
+		models = append(models, got{m.Name, m.Kind, ref})
+	}
+	want := []got{{"anthropic", "anthropic", "env:ANTHROPIC_API_KEY"}, {"openai", "openai", "env:OPENAI_API_KEY"}}
+	if !reflect.DeepEqual(models, want) {
+		t.Fatalf("models = %+v, want %+v\n%s", models, want, out.String())
+	}
+	for _, line := range []string{"Added model provider anthropic, its key read from $ANTHROPIC_API_KEY", "Added model provider openai, its key read from $OPENAI_API_KEY", "Add a model provider? [y/N]"} {
+		if !strings.Contains(out.String(), line) {
+			t.Errorf("setup did not say %q:\n%s", line, out.String())
+		}
+	}
+	if b, _ := os.ReadFile(path); bytes.Contains(b, []byte("sk-")) {
+		t.Fatal("a key was written")
+	}
+
+	// A file that already names a provider anthropic, and one that reads
+	// $OPENAI_API_KEY under another name, gains only google.
+	keys["GOOGLE_API_KEY"] = "g-test"
+	doc := "api_version: humagen/v1\nkind: Platform\nmetadata: {name: default}\nspec:\n  models:\n" +
+		"  - {name: anthropic, kind: anthropic, anthropic: {key: {ref: \"keychain:anthropic\"}}}\n" +
+		"  - {name: gpt, kind: openai, openai: {key: {ref: \"env:OPENAI_API_KEY\"}}}\n"
+	kept := filepath.Join(t.TempDir(), "humagen.yaml")
+	if err := os.WriteFile(kept, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := runSetup(bufio.NewReader(strings.NewReader("")), &out, kept); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	again, err := spec.Load(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, m := range again.Platforms[0].Spec.Models {
+		names = append(names, m.Name)
+	}
+	if !slices.Equal(names, []string{"anthropic", "gpt", "google"}) {
+		t.Fatalf("models after a second setup = %v\n%s", names, out.String())
+	}
+	if b, _ := spec.Block[spec.ModelBlock](again.Platforms[0].Spec.Models[0].Slot); b.Key.Ref != "keychain:anthropic" {
+		t.Errorf("setup replaced the file's anthropic key: %+v", b.Key)
+	}
+}
+
 func TestSetupNeverTakesAKeyForAReference(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "humagen.yaml")
 	in := "\ndev\ny\n2\n\nsk-live-abc\n\nn\nn\nn\n"

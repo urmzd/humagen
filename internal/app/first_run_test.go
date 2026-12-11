@@ -214,7 +214,7 @@ func TestSetupChecksDockerAndTheKeyFirst(t *testing.T) {
 	}
 	var out bytes.Buffer
 	setupChecks(&out, env("GOOGLE_API_KEY", "OPENAI_API_KEY"), func(context.Context) error { return nil })
-	if s := out.String(); !strings.Contains(s, "Docker: answers") || !strings.Contains(s, "$OPENAI_API_KEY is set") {
+	if s := out.String(); !strings.Contains(s, "Docker: answers") || !strings.Contains(s, "Model keys set: $OPENAI_API_KEY, $GOOGLE_API_KEY.") {
 		t.Fatalf("all well:\n%s", s)
 	}
 	out.Reset()

@@ -25,6 +25,9 @@ func TestMain(m *testing.M) {
 			panic(err)
 		}
 	}
+	// Setup adds a provider for each model key it finds, so a test sees
+	// none unless it gives setup an environment of its own.
+	setupEnv = func(string) string { return "" }
 	code := m.Run()
 	os.RemoveAll(home)
 	os.Exit(code)

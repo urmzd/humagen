@@ -623,7 +623,8 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   `GET /api/model-providers`), declares the first one set when no file
   declares a model, and seeds every first run with the one alert rule and
   no project; `humagenctl setup` says first whether Docker answers and which
-  key is set. Tested in `internal/platform` (`readiness_test.go`),
+  keys are set, and adds a model provider for each key set that the file
+  does not already declare (`TestSetupAddsAProviderForEveryModelKeySet`). Tested in `internal/platform` (`readiness_test.go`),
   `internal/httpapi` (`readiness_test.go`, and the contract) and
   `internal/app` (`first_run_test.go`). The console says it on Home and
   lists what is left in Workspace settings > Set up (DES-154).
