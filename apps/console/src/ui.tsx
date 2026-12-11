@@ -34,7 +34,7 @@ import {
 } from "react";
 import type { Run } from "./adapter.ts";
 import { skillRefs } from "./commands.ts";
-import { ago, dollars, elapsed, took } from "./format.ts";
+import { dollars } from "./format.ts";
 import { moreOf, nudgeInto, revealAt } from "./layout.ts";
 import { href } from "./route.ts";
 
@@ -755,93 +755,6 @@ export function Stat({ label, value, note }: { label: string; value: string; not
         {value}
       </span>
       {note && <span className="text-aui-2xs text-aui-muted">{note}</span>}
-    </div>
-  );
-}
-
-/** The longest run in a set, as the scale a tape is drawn against. */
-export function longest(runs: Run[]): number {
-  return runs.reduce((max, r) => Math.max(max, elapsed(r)), 0);
-}
-
-/** What a tape says, for anyone who cannot see it. */
-function tally(runs: Run[]): string {
-  if (runs.length === 0) return "No runs yet";
-  const count = (s: Run["status"]) => runs.filter((r) => r.status === s).length;
-  const parts = [`${runs.length} ${runs.length === 1 ? "run" : "runs"}`];
-  for (const [status, word] of [
-    ["failed", "failed"],
-    ["running", "running"],
-    ["parked", "waiting"],
-  ] as const) {
-    if (count(status) > 0) parts.push(`${count(status)} ${word}`);
-  }
-  return parts.join(", ");
-}
-
-/**
- * The run tape: the most recent runs, oldest on the left, one tick each. A
- * tick's height is how long the run took, on a log scale so a slow run stands
- * out without flattening the rest. Pass `onOpen` to make each tick open its run.
- */
-export function Tape({
-  runs,
-  slots = 40,
-  scale,
-  tall,
-  onOpen,
-  className = "",
-}: {
-  /** Any order. The newest `slots` are drawn. */
-  runs: Run[];
-  slots?: number;
-  /** The duration, in ms, that fills the tape. Share one across tapes to compare them. */
-  scale?: number;
-  tall?: boolean;
-  onOpen?: (id: string) => void;
-  className?: string;
-}) {
-  const shown = [...runs].sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(-slots);
-  const top = Math.log1p(Math.max(scale ?? longest(shown), 1));
-  const blanks = Array.from({ length: Math.max(slots - shown.length, 0) }, (_, i) => i);
-  const style = tall ? ({ "--humagen-tape-h": "2.75rem" } as React.CSSProperties) : undefined;
-  return (
-    <div
-      role={onOpen ? "group" : "img"}
-      aria-label={`Recent runs. ${tally(shown)}.`}
-      className={`humagen-tape ${className}`}
-      style={style}
-    >
-      {blanks.map((i) => (
-        <span key={i} aria-hidden className="humagen-tick" data-status="none" />
-      ))}
-      {shown.map((r) => {
-        const t = {
-          "--t": Math.min(Math.log1p(elapsed(r)) / top, 1).toFixed(3),
-        } as React.CSSProperties;
-        const label = `${r.agent}, ${statusWord[r.status].toLowerCase()}, ${took(elapsed(r))}, ${ago(r.created_at)}`;
-        return onOpen ? (
-          <button
-            key={r.id}
-            type="button"
-            className="humagen-tick"
-            data-status={r.status}
-            style={t}
-            title={label}
-            aria-label={`Open run: ${label}`}
-            onClick={() => onOpen(r.id)}
-          />
-        ) : (
-          <span
-            key={r.id}
-            aria-hidden
-            className="humagen-tick"
-            data-status={r.status}
-            style={t}
-            title={label}
-          />
-        );
-      })}
     </div>
   );
 }

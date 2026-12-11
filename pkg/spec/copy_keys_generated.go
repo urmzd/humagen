@@ -3371,6 +3371,7 @@ var copyKeyList = []string{
 	"skillsLibrary.back",
 	"skillsLibrary.binaryFile",
 	"skillsLibrary.bindingNeedsReview",
+	"skillsLibrary.cancel",
 	"skillsLibrary.changes",
 	"skillsLibrary.clean",
 	"skillsLibrary.contents",
