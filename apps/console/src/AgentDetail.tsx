@@ -624,9 +624,7 @@ export function AgentDetail({
             <button
               type="button"
               className={primary}
-              disabled={
-                !pending || saving || always.busy || policyProblem(spec, policies) !== null
-              }
+              disabled={!pending || saving || always.busy || policyProblem(spec, policies) !== null}
               onClick={save}
             >
               {!revision

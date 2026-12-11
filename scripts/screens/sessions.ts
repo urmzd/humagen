@@ -306,22 +306,35 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           const form = await page.getByRole("form", { name: "Message" }).boundingBox();
           const stage = await page.locator(".humagen-home-stage").boundingBox();
           assert.ok(greeting && form && stage);
-          assert.ok(stage.y + stage.height - form.y - form.height < 96, "The prompt is docked");
+          // From a tablet up, the mark, the greeting and the prompt are one group a
+          // little above the middle; a phone keeps the prompt at the lower edge.
+          const gap = form.y - greeting.y - greeting.height;
+          assert.ok(gap > 40, "The greeting has room above the prompt");
+          assert.ok(gap < 96, "The prompt sits with the greeting");
           assert.ok(
-            form.y - greeting.y - greeting.height > 40,
-            "The greeting has room above the dock",
+            (greeting.y + form.y + form.height) / 2 < stage.y + stage.height / 2,
+            "The greeting and the prompt sit above the middle",
           );
           assert.ok(Math.abs(greeting.x + greeting.width / 2 - form.x - form.width / 2) <= 1);
-          await page
-            .getByRole("button", { name: defaultCopy.chat.picker.skills, exact: true })
-            .waitFor();
           await project.click();
           const pane = page.getByRole("dialog", { name: defaultCopy.chat.menu });
           await pane.waitFor();
           const paneBounds = await pane.boundingBox();
           const scopeBounds = await project.boundingBox();
+          const height = page.viewportSize()?.height ?? 0;
+          assert.ok(paneBounds && scopeBounds);
+          // The + menu opens on the side of the prompt with more room (ComposerPaneMenu),
+          // clear of the scope it opened from and inside the window.
+          const opensUp = scopeBounds.y - 8 > height - form.y - form.height - 8;
           assert.ok(
-            paneBounds && scopeBounds && paneBounds.y + paneBounds.height <= scopeBounds.y + 1,
+            opensUp
+              ? paneBounds.y + paneBounds.height <= scopeBounds.y + 1
+              : paneBounds.y >= form.y + form.height - 1,
+            `The project menu opens ${opensUp ? "above the scope" : "below the prompt"}`,
+          );
+          assert.ok(
+            paneBounds.y >= 0 && paneBounds.y + paneBounds.height <= height + 1,
+            "The project menu stays inside the window",
           );
           await project.click();
           await pane.waitFor({ state: "hidden" });
@@ -377,24 +390,11 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await page.reload();
         await field.fill("Review this draft");
         const picker = page.getByRole("dialog", { name: defaultCopy.chat.menu });
-        const skills = defaultCopy.chat.picker.skills;
-        if ((page.viewportSize()?.width ?? 0) >= 768) {
-          const trigger = page.getByRole("button", { name: skills, exact: true });
-          await trigger.click();
-          await picker
-            .getByRole("searchbox", { name: defaultCopy.chat.picker.findSkill })
-            .waitFor();
-          const [menuBounds, triggerBounds] = await Promise.all([
-            picker.boundingBox(),
-            trigger.boundingBox(),
-          ]);
-          assert.ok(
-            menuBounds && triggerBounds && menuBounds.x + menuBounds.width >= triggerBounds.x,
-          );
-        } else {
-          await page.getByRole("button", { name: defaultCopy.chat.plus, exact: true }).click();
-          await picker.getByRole("button", { name: skills, exact: true }).click();
-        }
+        // Skills are a row of + at every width: no separate control sits above the prompt.
+        await page.getByRole("button", { name: defaultCopy.chat.plus, exact: true }).click();
+        await picker
+          .getByRole("button", { name: defaultCopy.chat.picker.skills, exact: true })
+          .click();
         const search = picker.getByRole("searchbox", { name: defaultCopy.chat.picker.findSkill });
         await search.fill("change");
         await search.press("Enter");
@@ -468,10 +468,13 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           "New",
           "Sessions",
           "Alerts",
+          "Approvals",
           "Projects",
           "Agents",
+          "Skills",
+          "Materials",
           "Automations",
-          "Files",
+          "Store",
         ])
           await sections.getByRole("link", { name: new RegExp(`^${name}(?:[ ,]|$)`) }).waitFor();
       },
@@ -888,13 +891,18 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       name: "artifacts",
       path: "/files?tab=deliverables",
       act: async (page) => {
-        await page.getByRole("tab", { name: "Deliverables", exact: true }).waitFor();
-        await page.getByRole("searchbox", { name: "Search deliverables", exact: true }).waitFor();
+        // Deliverables are what agents made in Materials: the old tab opens that filter.
+        const words = defaultCopy.materials;
+        await page.getByRole("searchbox", { name: words.search, exact: true }).waitFor();
+        await page
+          .getByRole("combobox", { name: words.madeBy, exact: true })
+          .getByText(words.anyAgent, { exact: true })
+          .waitFor();
         // The empty state is its title as text, not a heading. Nothing seeds an
-        // artifact here: there is no model to seed one with.
+        // artifact here: there is no model to seed one with, so the filter hides all.
         await page
           .getByRole("list", { name: "Deliverables", exact: true })
-          .or(page.getByText("No deliverables yet", { exact: true }))
+          .or(page.getByText(words.noMatch, { exact: true }))
           .waitFor();
       },
     },
