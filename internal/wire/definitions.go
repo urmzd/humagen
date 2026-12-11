@@ -141,9 +141,19 @@ func RevisionOf(rec definition.Record, rev int) (Revision, error) {
 	}
 	if d.Model != nil {
 		spec.Provider, spec.Model, _ = strings.Cut(d.Model.Use, "/")
-		for _, f := range d.Model.Fallback {
+		var efforts []string
+		if list := d.Metadata["humagen_fallback_efforts"]; list != "" {
+			if err := json.Unmarshal([]byte(list), &efforts); err != nil {
+				return Revision{}, fmt.Errorf("%w: %s@%s: invalid humagen_fallback_efforts: %v", ErrInvalidAgent, rec.Name, rec.Version, err)
+			}
+		}
+		for i, f := range d.Model.Fallback {
 			provider, model, _ := strings.Cut(f, "/")
-			spec.Fallbacks = append(spec.Fallbacks, ModelRef{Provider: provider, Model: model})
+			ref := ModelRef{Provider: provider, Model: model}
+			if i < len(efforts) {
+				ref.Effort = efforts[i]
+			}
+			spec.Fallbacks = append(spec.Fallbacks, ref)
 		}
 	}
 	if d.Tools != nil {

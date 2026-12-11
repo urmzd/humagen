@@ -204,6 +204,7 @@ import type {
   MessageReaction,
   MessageTrace,
   MessagesInput,
+  ModelEfforts,
   ModelNativeTools,
   ModelProvider,
   Note,
@@ -2893,6 +2894,34 @@ turn whose fallback cannot run one keeps Humagen's own tool.
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<ModelNativeTools>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** What saige's model catalog lists for the model, so an agent's editor
+offers each model in its chain only the efforts it takes. An effort a
+model does not take runs it at its default.
+ */
+  async getModelEfforts(name: string, model: string, options?: RequestOptions): Promise<ModelEfforts> {
+    let path = "/api/model-providers/{name}/efforts";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (model !== undefined && model !== null) _q.set("model", String(model));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<ModelEfforts>("GET", path, {
+      ...options,
+    });
+  }
+
+  async getModelEffortsRaw(name: string, model: string, options?: RequestOptions): Promise<ApiResponse<ModelEfforts>> {
+    let path = "/api/model-providers/{name}/efforts";
+    path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (model !== undefined && model !== null) _q.set("model", String(model));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<ModelEfforts>("GET", path, {
       ...options,
     });
   }

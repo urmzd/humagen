@@ -188,14 +188,14 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 			spec.Fallbacks[i].Provider = p.readProvider(req.Tenant, spec.Fallbacks[i].Provider, has)
 		}
 	}
-	primary := native.ModelRef{Provider: spec.Provider, Model: spec.Model}
 	if spec.Provider == PolicyProvider {
 		m, ok := policyIn(p.Settings(req.Tenant).ModelPolicies, spec.Model)
 		if !ok {
 			return req, fmt.Errorf("%w: agent %q runs on the model policy %q, which the workspace no longer has", ErrModelPolicy, spec.Name, spec.Model)
 		}
 		resolved := m.spec(spec.Name)
-		spec.Provider, spec.Model, spec.FallbackOn = resolved.Provider, resolved.Model, resolved.FallbackOn
+		// A shared chain names no effort: its models run at their defaults.
+		spec.Provider, spec.Model, spec.FallbackOn, spec.Effort = resolved.Provider, resolved.Model, resolved.FallbackOn, ""
 		spec.Fallbacks = make([]native.ModelRef, 0, len(resolved.Fallbacks))
 		for _, f := range resolved.Fallbacks {
 			spec.Fallbacks = append(spec.Fallbacks, native.ModelRef{Provider: f.Provider, Model: f.Model})
@@ -210,7 +210,7 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 	// view of them.
 	stored, readErr := p.settings.get(req.Tenant)
 	providers := stored.withDefaults().ModelProviders
-	chain := append([]native.ModelRef{{Provider: spec.Provider, Model: spec.Model}}, spec.Fallbacks...)
+	chain := append([]native.ModelRef{{Provider: spec.Provider, Model: spec.Model, Effort: spec.Effort}}, spec.Fallbacks...)
 	kept := slices.DeleteFunc(slices.Clone(chain), func(m native.ModelRef) bool {
 		return !p.enabledIn(providers, m.Provider)
 	})
@@ -233,17 +233,25 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 		return req, turn.WithRepeats(fmt.Errorf("%w: @%s needs a model provider its models name (%s); an administrator enables one in Settings, under Model providers", ErrModelProvider, spec.Name, strings.Join(named, ", ")), true)
 	}
 	if p.cfg.ConfiguredModelsOnly || len(kept) != len(chain) {
-		spec.Provider, spec.Model = kept[0].Provider, kept[0].Model
+		// The first model kept answers first, at the effort chosen for it.
+		spec.Provider, spec.Model, spec.Effort = kept[0].Provider, kept[0].Model, kept[0].Effort
 		spec.Fallbacks = kept[1:]
 		if len(spec.Fallbacks) == 0 {
 			spec.Fallbacks, spec.FallbackOn = nil, nil
 		}
 	}
-	// The agent's effort is for its own primary: a run moved to another
-	// model, or on one that takes no such effort, runs at the model's
-	// default rather than fail before its first call.
-	if spec.Effort != "" && (spec.Provider != primary.Provider || spec.Model != primary.Model || !p.takesEffort(req.Tenant, spec.Provider, spec.Model, spec.Effort)) {
+	// Each model runs at the effort chosen for it. One the model does not
+	// take runs it at its default rather than fail before its first call.
+	if spec.Effort != "" && !p.takesEffort(req.Tenant, spec.Provider, spec.Model, spec.Effort) {
 		spec.Effort = ""
+	}
+	if len(spec.Fallbacks) > 0 {
+		spec.Fallbacks = slices.Clone(spec.Fallbacks)
+		for i, fb := range spec.Fallbacks {
+			if fb.Effort != "" && !p.takesEffort(req.Tenant, fb.Provider, fb.Model, fb.Effort) {
+				spec.Fallbacks[i].Effort = ""
+			}
+		}
 	}
 	spec.Provider = p.runName(req.Tenant, spec.Provider)
 	if len(spec.Fallbacks) > 0 {
@@ -343,6 +351,15 @@ func (p *Platform) withEffort(req runtime.Request) runtime.Request {
 	rev, err := p.Catalog().Get(context.Background(), req.Tenant, req.Definition.Name, wire.RevOf(req.Definition.Version))
 	if err == nil {
 		req.Definition.Spec.Effort = rev.Spec.Effort
+		// Each fallback's, which saige's definition has no field for, by
+		// its place in the chain the definition was built from.
+		if fbs := req.Definition.Spec.Fallbacks; len(fbs) == len(rev.Spec.Fallbacks) {
+			fbs = slices.Clone(fbs)
+			for i := range fbs {
+				fbs[i].Effort = rev.Spec.Fallbacks[i].Effort
+			}
+			req.Definition.Spec.Fallbacks = fbs
+		}
 		req.Definition.Spec.MaxSteps = rev.Spec.MaxSteps
 		req.Definition.Spec.FailAtStepLimit = failsAtStepLimit(rev.Spec)
 		if schema := outputSchema(rev); schema != nil {
@@ -408,4 +425,32 @@ func (p *Platform) readChain(tenant string, spec wire.AgentSpec) wire.AgentSpec 
 		}
 	}
 	return spec
+}
+
+// ModelEfforts is what one model behind one provider takes of reasoning
+// effort, as the model catalog the runners build with lists it. A model
+// that takes none has an empty list, and runs at its default.
+type ModelEfforts struct {
+	Provider string   `json:"provider"`
+	Model    string   `json:"model"`
+	Efforts  []string `json:"efforts"`
+}
+
+// ModelEfforts reports the efforts model behind the provider an agent names
+// in tenant's workspace takes. A provider the workspace has not got is not
+// found.
+func (p *Platform) ModelEfforts(tenant, provider, model string) (ModelEfforts, error) {
+	if !p.hasProvider(tenant, provider) || provider == PolicyProvider {
+		return ModelEfforts{}, wire.ErrNotFound
+	}
+	model = strings.TrimSpace(model)
+	if model == "" || len(model) > 200 {
+		return ModelEfforts{}, fmt.Errorf("%w: a model is 1 to 200 characters", ErrModelProvider)
+	}
+	out := ModelEfforts{Provider: provider, Model: model, Efforts: []string{}}
+	caps, ok := catalog.Lookup(saigetypes.ProviderName(p.providerKind(tenant, provider)), model)
+	if ok && caps.Supports(saigetypes.CapReasoningEffort) {
+		out.Efforts = append(out.Efforts, caps.ReasoningEfforts...)
+	}
+	return out, nil
 }

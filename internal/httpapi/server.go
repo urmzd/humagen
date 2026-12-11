@@ -204,6 +204,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("DELETE /api/model-providers/{name}", s.authed(auth.ClientsWrite, s.deleteModelProvider))
 	mux.HandleFunc("POST /api/model-providers/{name}/check", s.authed(auth.ClientsWrite, s.checkModelProvider))
 	mux.HandleFunc("GET /api/model-providers/{name}/native-tools", s.authed(auth.AgentsRead, s.modelNativeTools))
+	mux.HandleFunc("GET /api/model-providers/{name}/efforts", s.authed(auth.AgentsRead, s.modelEfforts))
 
 	mux.HandleFunc("GET /api/agents/{name}/health", s.authed(auth.AgentsRead, s.seenAgent(s.agentHealth)))
 	mux.HandleFunc("GET /api/agents/{name}/changes", s.authed(auth.AgentsRead, s.seenAgent(s.agentChanges)))
@@ -1889,6 +1890,16 @@ func (s *Server) deleteModelProvider(w http.ResponseWriter, r *http.Request, who
 // has, allows and would run.
 func (s *Server) modelNativeTools(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	out, err := s.P.ModelNativeTools(who.Tenant, r.PathValue("name"), r.URL.Query().Get("model"))
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, out)
+}
+
+// modelEfforts reports the reasoning efforts one model behind one provider takes.
+func (s *Server) modelEfforts(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	out, err := s.P.ModelEfforts(who.Tenant, r.PathValue("name"), r.URL.Query().Get("model"))
 	if err != nil {
 		s.problem(w, err)
 		return
