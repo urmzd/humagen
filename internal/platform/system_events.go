@@ -205,14 +205,10 @@ func (s Settings) eventSettings() map[string]EventSetting {
 		out[k] = v
 	}
 	fill := func(key, agent string, offWhenNone bool) {
-		v, chosen := out[key]
-		if v.Agent == "" {
-			v.Agent = agent
+		// An explicit empty agent selects the event's default.
+		if _, chosen := out[key]; !chosen {
+			out[key] = EventSetting{Agent: agent, Off: offWhenNone && agent == ""}
 		}
-		if offWhenNone && v.Agent == "" && !chosen {
-			v.Off = true
-		}
-		out[key] = v
 	}
 	fill(EventSessionStarted, s.TitleAgent, false)
 	fill(EventTurnEnded, s.MemoryAgent, true)

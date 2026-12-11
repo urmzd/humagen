@@ -425,3 +425,21 @@ func TestSessionAlertNoticeGroupProjectsOnce(t *testing.T) {
 		t.Fatalf("notice after redelivery: %+v", again)
 	}
 }
+
+func TestSummaryHandlerInheritsMemoryOnlyUntilChosen(t *testing.T) {
+	cfg := platform.Settings{MemoryAgent: "scribe"}
+	if v := cfg.Event(platform.EventSummaryDue); v.Agent != "scribe" || v.Off {
+		t.Fatalf("legacy summaries should inherit memory, got %+v", v)
+	}
+	cfg.Events = map[string]platform.EventSetting{platform.EventSummaryDue: {}}
+	if v := cfg.Event(platform.EventSummaryDue); v.Agent != platform.BuiltinHousekeeper || v.Off {
+		t.Fatalf("explicit default should use the built-in handler, got %+v", v)
+	}
+	if v := cfg.Event(platform.EventTurnEnded); v.Agent != "scribe" {
+		t.Fatalf("summary selection changed memory to %+v", v)
+	}
+	cfg.Events[platform.EventSummaryDue] = platform.EventSetting{Agent: "summarizer"}
+	if v := cfg.Event(platform.EventSummaryDue); v.Agent != "summarizer" {
+		t.Fatalf("explicit summary handler lost, got %+v", v)
+	}
+}

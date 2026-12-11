@@ -3366,7 +3366,7 @@ export const defaultCopy = {
       proposed: (n: number) =>
         `${n} ${n === 1 ? "change waits" : "changes wait"} for you under Proposed.`,
       dismiss: "Dismiss Answer",
-      noAgent: "Choose a memory agent in Settings, under General, to ask memory.",
+      noAgent: "Choose a memory agent in Settings → Events → A turn ends.",
       failed: "The memory could not be asked. Try again.",
     },
     proposal: {

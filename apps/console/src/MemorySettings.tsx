@@ -112,7 +112,7 @@ function DeleteAllRow({
 
 /**
  * An agent's memory settings: whether it remembers, which agent writes its
- * notes (the workspace's memory agent, chosen in Settings > General), and
+ * notes (the workspace's memory agent, chosen in Settings > Events > A turn ends), and
  * Delete All. `onWriter` is told the writer once it is read, "" for none.
  */
 export function AgentMemorySettings({
