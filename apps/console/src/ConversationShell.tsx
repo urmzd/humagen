@@ -116,13 +116,13 @@ export function ConversationPage({
   titleControl?: ReactNode;
   title: string;
   /**
-   * The project the session is filed in, named under the title. Empty for a
+   * The project the session is filed in, named before the title. Empty for a
    * person's own Personal project: every session is in it unless it was filed
    * elsewhere, so naming it says nothing.
    */
   project: string;
   /**
-   * The project's own name, its address. With it, the project under the
+   * The project's own name, its address. With it, the project before the
    * title is a link to it, and on a phone the session's menu opens it.
    */
   projectName?: string;
@@ -156,19 +156,28 @@ export function ConversationPage({
     // The menu focuses its own trigger before running this action.
     onSelect: () => openPeople(document.activeElement),
   };
-  // The project it is filed in, as a place to go: a phone hides the line under the title.
+  // The project it is filed in, as a place to go: the phone menu also offers this link.
   const projectTo =
     project && projectName !== undefined
       ? href({ page: "project", name: projectName === "~" ? "" : projectName })
       : undefined;
   const projectPath = project && (
-    <span className="inline-flex max-w-full items-center gap-1.5 align-middle">
-      <PLACE_ICONS.projects size={14} aria-hidden className="shrink-0" />
-      {words.project}
-      <span aria-hidden className="opacity-60">
+    <span className="inline-flex min-w-0 max-w-[42%] shrink-0 items-center gap-2 text-aui-base font-medium text-aui-muted">
+      {projectTo ? (
+        <a
+          href={projectTo}
+          title={project}
+          onClick={(event) => follow(event)}
+          className="min-w-0 truncate rounded-aui leading-6 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
+        >
+          {project}
+        </a>
+      ) : (
+        <span className="truncate">{project}</span>
+      )}
+      <span aria-hidden className="font-normal opacity-60">
         /
       </span>
-      <span className="truncate">{project}</span>
     </span>
   );
   const openProject: FoldedControl | undefined = projectTo
@@ -190,26 +199,8 @@ export function ConversationPage({
       <Page
         layout="conversation"
         title={titleControl ?? title}
-        meta={
-          project || location ? (
-            <span className="inline-flex flex-wrap items-center gap-x-3">
-              {project &&
-                (projectTo ? (
-                  <a
-                    href={projectTo}
-                    onClick={(event) => follow(event)}
-                    // 24px tall to press (WCAG 2.5.8); the margin takes the padding back, so the line keeps its height.
-                    className="-my-1.5 min-w-0 max-w-full rounded-aui py-1.5 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
-                  >
-                    {projectPath}
-                  </a>
-                ) : (
-                  projectPath
-                ))}
-              {location}
-            </span>
-          ) : undefined
-        }
+        start={projectPath}
+        meta={location}
         actions={
           <PhoneFolded.Provider
             value={

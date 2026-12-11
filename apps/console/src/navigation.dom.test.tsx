@@ -559,8 +559,10 @@ test("a session's project is a link back to it, and on a phone its menu opens it
       <p>Thread</p>
     </ConversationPage>,
   );
-  const link = screen.getByRole("link", { name: "Project Spring launch" });
-  assert.equal(link.textContent, "Project/Spring launch");
+  const link = screen.getByRole("link", { name: "Spring launch" });
+  const heading = screen.getByRole("heading", { name: "Draft the launch plan" });
+  assert.equal(heading.parentElement?.textContent, "Spring launch/Draft the launch plan");
+  assert.ok(heading.parentElement?.contains(link));
   assert.equal(link.getAttribute("href"), "/projects/launch");
   const folded = within(screen.getByRole("list", { name: "Folded" }));
   assert.ok(folded.getByText(defaultCopy.conversation.openProject));
@@ -578,7 +580,7 @@ test("a session's project is a link back to it, and on a phone its menu opens it
       <p>Thread</p>
     </ConversationPage>,
   );
-  assert.equal(screen.queryByRole("link", { name: "Project Spring launch" }), null);
+  assert.equal(screen.queryByRole("link", { name: "Spring launch" }), null);
   assert.equal(screen.queryByText(defaultCopy.conversation.openProject), null);
   cleanup();
 });
