@@ -494,7 +494,10 @@ jobs:
 
       # sr created the release as a draft. make_latest=legacy picks the
       # latest release by date and version, so publishing an older release
-      # late, from a rerun, does not take Latest from a newer one.
+      # late, from a rerun, does not take Latest from a newer one. When this
+      # job fails, use "Re-run failed jobs": "Re-run all jobs" finds the
+      # release already made, reports released=false and skips this job,
+      # which leaves the draft unpublished.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
