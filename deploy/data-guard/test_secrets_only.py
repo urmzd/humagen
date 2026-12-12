@@ -63,6 +63,13 @@ class SecretsOnlyTests(unittest.TestCase):
         self.assertGreater(secrets(text("tls.key: " + pem)), 0)
         self.assertGreater(secrets(text("tls.key: " + pem.replace("+", "-").replace("/", "_").rstrip("="))), 0)
 
+    def test_base64_inside_base64_is_found(self):
+        # A Kubernetes Secret's .dockerconfigjson: base64 JSON whose "auth" is base64 again.
+        auth = base64.b64encode(("urmzd:" + GITHUB).encode()).decode()
+        config = json.dumps({"auths": {"ghcr.io": {"auth": auth}}})
+        secret = base64.b64encode(config.encode()).decode()
+        self.assertGreater(secrets(text(".dockerconfigjson: " + secret)), 0)
+
     def test_reasoning_tokens_pass_and_are_not_read_as_text(self):
         thinking = {"role": "assistant", "content": [
             {"type": "thinking", "thinking": "Read the diff.", "signature": SIGNATURE},
@@ -70,7 +77,8 @@ class SecretsOnlyTests(unittest.TestCase):
         ]}
         counts, texts = inspect_secrets(anthropic({"type": "text", "text": "Review it."}, history=[thinking]))
         self.assertEqual(counts, {})
-        self.assertNotIn(SIGNATURE, texts)
+        # Neither on its own nor inside the raw request does a token reach the name check.
+        self.assertFalse(any(SIGNATURE in t for t in texts))
         for bad in ("not a token", GITHUB):
             with self.subTest(token=bad[:8]), self.assertRaises(ValueError):
                 inspect_secrets(anthropic({"type": "text", "text": "x"}, history=[

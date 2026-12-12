@@ -30,6 +30,9 @@ MAX_DEPTH = 32
 TOKEN_FIELDS = {("thinking", "signature"), ("redacted_thinking", "data"), ("reasoning", "encrypted_content")}
 # A run long enough to hide a key once base64 decoded.
 BASE64_RUN = re.compile(r"[A-Za-z0-9+/]{40,}={0,2}|[A-Za-z0-9_-]{40,}={0,2}")
+# How many times base64 is decoded inside base64: a Kubernetes Secret's
+# .dockerconfigjson holds base64 JSON whose "auth" is base64 again.
+BASE64_DEPTH = 3
 
 
 def reject():
@@ -77,15 +80,20 @@ def strings(value, depth=0):
             yield from strings(inner, depth + 1)
 
 
-def decoded_runs(text):
-    """What each long base64 or base64url run in text decodes to, as text."""
+def decoded_runs(text, depth=0):
+    """What each long base64 or base64url run in text decodes to, as text,
+    and what base64 inside that decodes to, up to BASE64_DEPTH levels."""
+    if depth >= BASE64_DEPTH:
+        return
     for match in BASE64_RUN.finditer(text):
         run = match.group().rstrip("=")
         try:
             raw = base64.b64decode(run.replace("-", "+").replace("_", "/") + "=" * (-len(run) % 4))
         except (binascii.Error, ValueError):
             continue
-        yield raw.decode("latin-1")
+        decoded = raw.decode("latin-1")
+        yield decoded
+        yield from decoded_runs(decoded, depth + 1)
 
 
 def inspect_secrets(document):
@@ -97,7 +105,9 @@ def inspect_secrets(document):
         root = load(document)
     except json.JSONDecodeError:
         reject()
-    texts, scanned = [document], [document]
+    # Names and terms are checked on the decoded strings, which hold all of
+    # the request's text; the raw request would also expose provider tokens.
+    texts, scanned = [], [document]
     for text in strings(root):
         scanned.append(text)
         if isinstance(text, Token):
