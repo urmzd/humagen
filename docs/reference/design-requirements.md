@@ -824,6 +824,8 @@ through DES-018 remains pending. Current evidence is recorded below.
 
 ### DES-018: Motion, visibility and named project metadata
 
+Tabs and segmented controls keep labels still as the selection moves. Arrow keys, Home and End move between enabled choices. Reduced motion removes the slide. Empty lists distinguish a first visit from a filter with no matches. Search offers permitted destinations before the first query. The public demo supports direct links, step navigation and an enlarged view that closes with Escape.
+
 Native drawers and the search modal enter and exit with short Tailwind transitions.
 Outgoing content is inert and hidden from assistive technology immediately; its
 visual shell survives only long enough to finish leaving. Reopening cancels

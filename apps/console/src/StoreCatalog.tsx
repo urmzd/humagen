@@ -6,7 +6,7 @@ import type { StoreAgent, StorePackage } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { follow, ItemCard, itemGrid, Pill, Reference, Tag } from "./cards.tsx";
 import { href } from "./route.ts";
-import { AgentMark, button, Confirm, primary, SearchField, Segmented } from "./ui.tsx";
+import { AgentMark, button, Confirm, Empty, primary, SearchField, Segmented } from "./ui.tsx";
 
 /**
  * The Store as a shop of cards and a package's own page, drawn from props
@@ -269,9 +269,9 @@ export function StoreCatalog({
 }) {
   if (packages.length === 0)
     return (
-      <div className="flex flex-col gap-1 py-10">
-        <p className="humagen-display font-medium text-aui-fg text-aui-lg">{words.empty}</p>
-      </div>
+      <Empty title={words.empty}>
+        Agent packages available to this workspace will appear here.
+      </Empty>
     );
   const kinds = new Set(packages.map(kindOf));
   const narrowed = kind !== "all" && kinds.size > 1 && kinds.has(kind) ? kind : undefined;

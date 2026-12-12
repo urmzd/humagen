@@ -159,7 +159,6 @@ test("one of a few choices is Segmented", () => {
       why: "an artifact's Preview, Versions and Sources are tabs; a follow-up moves them to Tabs",
     },
     "Evals.tsx": { n: 1, why: "six schedule presets that wrap so every one is in view on a phone" },
-    "QuickSwitcher.tsx": { n: 1, why: "the search's kind filters, which wrap under the field" },
   });
 });
 

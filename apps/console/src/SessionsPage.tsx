@@ -27,10 +27,12 @@ import { sessionSourceLink } from "./sourceLink.ts";
 import { referenceOf } from "./trace.ts";
 import {
   ago,
+  button,
   Empty,
   LoadMore,
   Page,
   Problem,
+  primary,
   SearchField,
   Segmented,
   SkeletonRows,
@@ -165,6 +167,15 @@ export function SessionsPage({
   canWrite?: boolean;
   onPin?: (id: string, pin: boolean) => Promise<void>;
 }) {
+  const filtered = !!(
+    route.status ||
+    route.project ||
+    route.q ||
+    route.agent ||
+    route.item ||
+    route.place
+  );
+  const [retry, setRetry] = useState(0);
   const [sessions, setSessions] = useState<AgentSessionSummary[]>();
   const [next, setNext] = useState("");
   const [problem, setProblem] = useState<string>();
@@ -208,7 +219,7 @@ export function SessionsPage({
     return () => {
       live = false;
     };
-  }, [key, tick]);
+  }, [key, tick, retry]);
   const more = async () => {
     setBusy(true);
     try {
@@ -425,8 +436,40 @@ export function SessionsPage({
             onOpen: () => go({ page: "conversation", id: s.id }),
           })}
         />
+      ) : problem ? (
+        <div>
+          <button type="button" className={button} onClick={() => setRetry((i) => i + 1)}>
+            Try Again
+          </button>
+        </div>
+      ) : filtered ? (
+        <Empty
+          title="No sessions match these filters."
+          action={
+            <button
+              type="button"
+              className={button}
+              onClick={() => go({ page: "sessions" }, { replace: true })}
+            >
+              Clear Filters
+            </button>
+          }
+        />
       ) : (
-        <Empty inline title="No sessions match these filters." />
+        <Empty
+          title="No sessions yet"
+          action={
+            canWrite ? (
+              <button type="button" className={primary} onClick={() => go({ page: "new" })}>
+                {defaultCopy.navigation.newSession}
+              </button>
+            ) : undefined
+          }
+        >
+          {canWrite
+            ? "Start a session to give an agent a task and follow its progress here."
+            : "Sessions you can view will appear here."}
+        </Empty>
       )}
       {next && <LoadMore busy={busy} onMore={() => void more()} />}
     </Page>

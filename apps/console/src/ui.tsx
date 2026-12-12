@@ -343,7 +343,7 @@ export const pageLede = "max-w-[62ch] pt-1.5 text-aui-sm text-aui-muted";
  * (WorkspaceTabs): the strip sits at the top of the page's column on a rule
  * as wide as the column, and the open tab is underlined in the accent.
  */
-export const tabStrip = "humagen-strip aui-scroll relative flex gap-1 overflow-x-auto";
+export const tabStrip = "humagen-strip humagen-tabs aui-scroll relative flex gap-1 overflow-x-auto";
 export const tabRule = "pointer-events-none absolute inset-x-0 bottom-0 border-aui-border border-b";
 /**
  * A page's tabs and its actions on one row. The row draws the one rule under both, as the
@@ -1073,6 +1073,31 @@ export function Switch({
   );
 }
 
+/** Move and activate only within this choice group, skipping disabled items. */
+function moveChoice(event: React.KeyboardEvent<HTMLButtonElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const row = event.currentTarget.parentElement;
+  if (!row) return;
+  const items = [...row.querySelectorAll<HTMLButtonElement>(":scope > button:not(:disabled)")];
+  const at = items.indexOf(event.currentTarget);
+  const next =
+    event.key === "ArrowRight"
+      ? (at + 1) % items.length
+      : event.key === "ArrowLeft"
+        ? (at + items.length - 1) % items.length
+        : event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : -1;
+  if (next < 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const target = items[next];
+  target?.focus({ preventScroll: true });
+  if (target !== event.currentTarget) target?.click();
+}
+
 /** One of a few choices, shown together. */
 export function Segmented<T extends string>({
   label,
@@ -1091,18 +1116,19 @@ export function Segmented<T extends string>({
   // fit the column; its choices then scroll inside the box, each on one line.
   return (
     <fieldset
-      className={`inline-flex ${filterHeight} pointer-coarse:h-auto min-w-0 max-w-full rounded-aui border border-input p-0.5`}
+      className={`inline-flex ${filterHeight} pointer-coarse:h-auto min-w-0 max-w-full w-fit rounded-aui border border-input p-0.5`}
     >
       <legend className="sr-only">{label}</legend>
       <div
         ref={strip}
-        className="humagen-strip flex min-w-0 overflow-x-auto [scrollbar-width:none]"
+        className="humagen-strip humagen-segments flex min-w-0 overflow-x-auto [scrollbar-width:none]"
       >
         {options.map((o) => (
           <button
             key={o.id}
             type="button"
             aria-pressed={value === o.id}
+            onKeyDown={moveChoice}
             disabled={o.disabled}
             title={o.title}
             onClick={() => onChange(o.id)}
@@ -1180,9 +1206,15 @@ function fit(strip: HTMLElement) {
     const r = item.getBoundingClientRect();
     // Where the item sits in the strip's content, which starts inside its border.
     const start = r.left - box.left - strip.clientLeft + strip.scrollLeft;
+    // Keep the indicator in content coordinates so it travels with the scroll.
+    if (r.width && strip.matches(".humagen-segments, .humagen-tabs")) {
+      strip.style.setProperty("--choice-left", `${start}px`);
+      strip.style.setProperty("--choice-width", `${r.width}px`);
+      strip.dataset.indicator = "";
+    }
     const at = revealAt({ start, end: start + r.width }, viewOf(strip));
     if (at !== strip.scrollLeft) strip.scrollLeft = at;
-  }
+  } else delete strip.dataset.indicator;
   mark(strip);
 }
 
@@ -1217,6 +1249,7 @@ export function Tabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={value === t.id}
+            onKeyDown={moveChoice}
             onClick={(e) => {
               dropPointerFocus(e);
               onChange(t.id);
@@ -1709,7 +1742,7 @@ export function SearchField({
 }) {
   return (
     <div
-      className={`flex ${filterHeight} items-center gap-2 rounded-aui border border-input bg-aui-bg px-2.5 text-aui-muted transition-colors focus-within:border-aui-muted focus-within:text-aui-fg ${className}`}
+      className={`flex ${filterHeight} pointer-coarse:h-11 items-center gap-2 rounded-aui border border-input bg-aui-bg px-2.5 text-aui-muted transition-colors focus-within:border-aui-muted focus-within:text-aui-fg ${className}`}
     >
       <SearchIcon />
       <input
@@ -1731,8 +1764,11 @@ export function SearchField({
         <button
           type="button"
           aria-label="Clear search"
-          onClick={() => onChange("")}
-          className="-mr-1.5 inline-flex size-6 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-aui-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+          onClick={(event) => {
+            event.currentTarget.parentElement?.querySelector("input")?.focus();
+            onChange("");
+          }}
+          className="-mr-1.5 inline-flex size-7 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-full text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
         >
           <XIcon size={12} />
         </button>
