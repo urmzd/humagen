@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.287.0 -->
+## 0.287.0 (2026-12-12)
+
+### Features
+
+- **agents**: the entry agent searches and reads the web itself (#844) ([9163dd6](https://github.com/urmzd/humagen/commit/9163dd66c8541f431a5ee3068c5662c515b0f8d5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.286.1...v0.287.0)
+
+
 <!-- sr:release 0.286.1 -->
 ## 0.286.1 (2026-12-12)
 
