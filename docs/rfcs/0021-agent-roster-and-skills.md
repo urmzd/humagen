@@ -43,7 +43,7 @@ Checked in code on `origin/main` (v0.277.1) on 2026-12-10.
 | Code package | `builtin.go:303-311` | `humagen-coder` edits and tests code, and opens draft pull requests with approval. |
 | System package | `builtin.go:284-301` | `approver` decides held tool calls in Auto sessions. `housekeeper` does chores an admin assigns. |
 | `lead` | `examples/dev/humagen.yaml:26`, `deploy/flux/app/values.yaml:45`, `deploy/helm/humagen/ci/full-values.yaml:45-53` | An example agent only. No Go code defines it. RFC 0012 uses "the lead" as a word for the entry agent. The project meta line labels its answering agent "Lead" (`packages/components/src/copy.ts:5483`). |
-| Researcher | `internal/platform/agent_templates.go:95` | A console template, not an agent. The entry prompt sends latest-release questions to "a specialist with web access" (`entry.go:41`). |
+| Researcher | `internal/platform/agent_templates.go:95` | A console template, not an agent. Since 2026-12-11 the entry agent holds `web_search` and `web_fetch` and answers a quick web question itself. Its prompt sends research that needs many pages to a researcher when the workspace has one. |
 | Built-in skills | `internal/platform/builtin_skills/` | Five: `skill-creator`, `agent-creator`, `recover-context`, `verify-work`, `write-handoff`. People invoke them from the `/` menu. No agent binds them. |
 | Always skills | `pkg/library/defaults.go` | At most 4 exact published revisions for each agent. No built-in has any. |
 | When needed skills | `skills.loadable` (`internal/wire/agentspec.go:234`), `internal/platform/use_skill.go` | Loaded with `use_skill`. Each runs as a `skill-runner` child with read-only review tools and answers as findings. Draft #821 grants `use_skill` to any agent with a When needed skill. |
@@ -162,7 +162,7 @@ Model classes: **main** is `BuiltinChain` (`claude-sonnet-5-5`, then `gpt-6.2-so
 
 | Agent | Job | Who calls it, or what it acts on | Model | Tools | Kind |
 | --- | --- | --- | --- | --- | --- |
-| `humagen` | The one coordinator: answers, calls specialists, builds agents with approval | Acts on "a message names no agent". A schedule. | Main, medium | Builder tools, run and alert reads, context, outcome, conversation search, GitHub merge and draft with the person's approval, `person_tools` | Built in, `humagen/entry` |
+| `humagen` | The one coordinator: answers, calls specialists, builds agents with approval | Acts on "a message names no agent". A schedule. | Main, medium | Builder tools, run and alert reads, context, outcome, conversation search, `web_search` and `web_fetch`, GitHub merge and draft with the person's approval, `person_tools` | Built in, `humagen/entry` |
 | `humagen-writer` | Writes text people can read, checks it, and publishes it | `humagen`, or a tag | Main, medium | File tools, web tools, and `check_writing` from phase 2 | Built in, Core |
 | `humagen-researcher` (was `humagen-analyst`) | Finds out what is true, in the workspace and on the web, and says how it knows | `humagen`, or a tag | Main, high, 40 steps | Web tools, run and alert reads, `project_changes`, file tools, the agent tool for its own threads | Built in, Core |
 | `humagen-coder` | Edits and tests code in a sandbox, and opens draft pull requests with approval | `humagen`, or a tag | Main, high | Shell, file tools, draft pull request, workflow status | Built in, Code |
@@ -262,7 +262,7 @@ flowchart LR
 
 **Skills:** `research-method` (Always, new) holds the steps above. `plain-language` (Always) holds how it writes. No When needed skill, because `skill-runner` has no web tools.
 
-**Moves:** the Researcher template's rules (`agent_templates.go:101`) and the entry prompt's latest-release paragraph (`entry.go:41`) move into `research-method`. The entry prompt keeps one line: send a latest-release question to a specialist with web access. The analyst's rules for workspace numbers and project recaps stay in the researcher's prompt, because they describe its own tools.
+**Moves:** the Researcher template's rules (`agent_templates.go:101`) and the entry prompt's web paragraph (`entry.go`) move into `research-method`. The entry agent keeps its web tools for quick lookups, a decision the owner made on 2026-12-11. Its prompt keeps two lines: cite each claim with the address read, and send research that needs many pages to the researcher. The analyst's rules for workspace numbers and project recaps stay in the researcher's prompt, because they describe its own tools.
 
 | Budget | Value | Today |
 | --- | --- | --- |
@@ -561,7 +561,7 @@ What the code records today:
 | --- | --- | --- | --- | --- | --- |
 | `plain-language` | `humagen-writer`, then `humagen`, `humagen-researcher` and the Review agents | Always | The plain-language contract: answer first, short sentences, show the shape, no em dashes | New. Replaces `reviewerVoice` in phase 7. | 1 |
 | `track-asks` | `humagen` | Always | List every ask first. End with a state for each. | New | 2 |
-| `research-method` | `humagen-researcher` | Always | Plan, fan out, cite, separate found from inferred, stop | New. Takes the Researcher template's rules and `entry.go:41`. | 3 |
+| `research-method` | `humagen-researcher` | Always | Plan, fan out, cite, separate found from inferred, stop | New. Takes the Researcher template's rules and the entry prompt's web paragraph (`entry.go`). The entry agent keeps a short citation rule for its own lookups. | 3 |
 | `review-gate` | `code-reviewer` | Always | The adversarial review and its checks, verdict at the head, blockers apart from follow-ups | New. Takes rules from `codeReviewerPrompt`. | 4 |
 | `validate-findings` | `code-reviewer`, run by `skill-runner` | When needed | A second agent confirms or refutes each finding | New | 4 |
 | `visual-review` | `code-reviewer`, run by `skill-runner` | When needed | Look at the real thing. Before and after. Say what you did not see. | New | 4 |
