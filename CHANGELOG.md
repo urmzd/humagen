@@ -1,5 +1,19 @@
 # Changelog
 
+<!-- sr:release 0.290.0 -->
+## 0.290.0 (2026-12-12)
+
+### Features
+
+- **guard**: a project may inspect secrets only (#846) ([b23d388](https://github.com/urmzd/humagen/commit/b23d388ccbf857b2384fd372927425d365f7903d))
+
+### Misc
+
+- **console**: wait for Connect to enable before the Slack setup clicks it (#848) ([530fcea](https://github.com/urmzd/humagen/commit/530fcea0eaf35976201b38d4b26d08f99b62f579))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.289.0...v0.290.0)
+
+
 <!-- sr:release 0.288.0 -->
 ## 0.288.0 (2026-12-12)
 
