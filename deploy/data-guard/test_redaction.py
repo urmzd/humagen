@@ -1,3 +1,4 @@
+import base64
 from collections import Counter
 import json
 import re
@@ -229,6 +230,51 @@ class ReviewTests(unittest.TestCase):
 
     def released_text(self, review):
         return json.loads(review.replacement)["messages"][0]["content"][0]["text"]
+
+    # An opaque token in the form the providers issue: base64 of binary bytes.
+    SIGNATURE = base64.b64encode(bytes(range(256)) * 2).decode()
+
+    def thinking_turn(self, thinking):
+        """A later turn: the model's thinking and tool call, then the tool's result."""
+        return review_request(history=(
+            {"role": "assistant", "content": [
+                {"type": "thinking", "thinking": thinking, "signature": self.SIGNATURE},
+                {"type": "redacted_thinking", "data": self.SIGNATURE},
+                {"type": "tool_use", "id": "toolu_x", "name": "submit_review",
+                 "input": {"verdict": "comment", "summary": "Rounds wind speeds."}},
+            ]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_x", "content": "Submitted."}]},
+        ))
+
+    def test_clean_thinking_goes_back_unchanged_while_the_rest_is_redacted(self):
+        root = self.thinking_turn("The patch rounds wind speeds. Read the diff before the verdict.")
+        review = self.review(root, Rules((r"Mira Chen", "private_person")))
+        self.assertTrue(review.allowed, review)
+        self.assertNotIn("Mira Chen", review.replacement)
+        # The signature covers the thinking, so both blocks go back exactly as the model wrote them.
+        self.assertEqual(json.loads(review.replacement)["messages"][1]["content"][:2], root["messages"][1]["content"][:2])
+
+    def test_a_finding_in_thinking_stops_delivery(self):
+        review = self.review(self.thinking_turn("Mira Chen reported it. Name her in the summary."),
+                             Rules((r"Mira Chen", "private_person")))
+        self.assertEqual((review.allowed, review.replacement, review.outcome), (False, None, "thinking"))
+
+    def test_openai_reasoning_follows_the_same_rule(self):
+        def turn(summary):
+            return {"store": False, "include": ["reasoning.encrypted_content"], "input": [
+                {"role": "user", "content": [{"type": "input_text", "text": review_text()}]},
+                {"type": "reasoning", "summary": [{"type": "summary_text", "text": summary}], "encrypted_content": self.SIGNATURE},
+                {"type": "function_call", "call_id": "call_x", "name": "submit_review",
+                 "arguments": json.dumps({"verdict": "comment", "summary": "Rounds wind speeds."})},
+                {"type": "function_call_output", "call_id": "call_x", "output": "Submitted."},
+            ]}
+        detector = Rules((r"Mira Chen", "private_person"))
+        clean = turn("Read the diff before the verdict.")
+        review = self.review(clean, detector, destination=RESPONSES_DEST)
+        self.assertTrue(review.allowed, review)
+        self.assertEqual(json.loads(review.replacement)["input"][1], clean["input"][1])
+        flagged = self.review(turn("Mira Chen reported it."), detector, destination=RESPONSES_DEST)
+        self.assertEqual((flagged.allowed, flagged.replacement, flagged.outcome), (False, None, "thinking"))
 
     def test_the_fence_and_preamble_are_structural_and_kept(self):
         # As the pinned model labels a review request: the product name, the

@@ -6,7 +6,7 @@ import time
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from chat import CallReference, JSONNumber, MAX_CHAT_TEXTS, TextField, ToolField, chat_document
+from chat import CallReference, FixedText, JSONNumber, MAX_CHAT_TEXTS, TextField, ToolField, chat_document
 from detector import MAX_BYTES, MAX_CHAT_TOKENS, pattern_matches
 from identifiers import protected, spans
 
@@ -149,6 +149,11 @@ def inspect(detector, texts, fragments, cache, renamed=(), expired=None):
                 # Never rename a tool or change its parameter contract.
                 if inside:
                     unsafe_tools.add(part.tool)
+            elif isinstance(part, FixedText):
+                # The provider's signature covers its reasoning, so no rewrite
+                # may remove a finding from it.
+                if inside:
+                    blocked.add("thinking")
             elif isinstance(part, TextField):
                 overlaps = [(max(match.start, offset) - offset, min(match.end, end) - offset)
                             for match in kept if match.start < end and match.end > offset]
@@ -309,7 +314,7 @@ def review_chat(detector, policy, rules, destination, document, clock=time.monot
             return Review(False, None, audit, outcome, attempt + 1, omitted, structural)
         # A finding that no rewrite can remove stops delivery now.
         if blocked:
-            outcome = "fence" if "fence" in blocked else "remaining_structure"
+            outcome = next((kind for kind in ("fence", "thinking") if kind in blocked), "remaining_structure")
             return Review(False, None, audit, outcome, attempt + 1, omitted, structural)
         if clock() >= deadline:
             return Review(False, None, audit, "time_limit", attempt + 1, omitted, structural)
