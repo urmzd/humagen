@@ -1,5 +1,26 @@
 # Changelog
 
+<!-- sr:release 0.288.0 -->
+## 0.288.0 (2026-12-12)
+
+### Features
+
+- **console**: unify composer controls and session approvals (#845) ([fc5d7af](https://github.com/urmzd/humagen/commit/fc5d7afb89bbac112e457ed04656cbf4c2783e0c))
+- **console**: match the circular composer controls and animate the plus into Close ([2ef3b66](https://github.com/urmzd/humagen/commit/2ef3b66d73dbbb2ec595ec5ae27cc7d1ecafb48c))
+- **console**: default new sessions to Auto and respect the Manual profile preference ([9d2d593](https://github.com/urmzd/humagen/commit/9d2d5936bc9a7c4ec927800b168cd9e76daa0e05))
+- **console**: separate one-message approval from conversation settings ([af962f4](https://github.com/urmzd/humagen/commit/af962f4d16562b682bd8bdddda840f5b6ec5bab6))
+- **console**: rename Materials to Library and use a bookshelf icon ([e647f08](https://github.com/urmzd/humagen/commit/e647f083cda6799a50dd4f1be4e36aa90faadf70))
+- **console**: share the agent picker and stabilize composer interactions ([566825a](https://github.com/urmzd/humagen/commit/566825a56b445860808234723e298e90109739de))
+
+### Bug Fixes
+
+- **console**: declare the menu entrance offset in the stylesheet ([6df7f25](https://github.com/urmzd/humagen/commit/6df7f255b4c22915dd070afba3731811404c2a99))
+- **console**: soften composer menu opening and separate pointer and keyboard focus ([6100aee](https://github.com/urmzd/humagen/commit/6100aee6e1b8287366bed5c11b4e96903219edae))
+- **console**: keep Manual and Auto at session scope and remove the next-message override ([4bdb246](https://github.com/urmzd/humagen/commit/4bdb2460fdf6552be231b158d21ccab55d4b63d1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.287.0...v0.288.0)
+
+
 <!-- sr:release 0.287.0 -->
 ## 0.287.0 (2026-12-12)
 
