@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.286.0 -->
+## 0.286.0 (2026-12-12)
+
+### Features
+
+- **agents**: an effort for each model in an agent's chain (#819) ([d071792](https://github.com/urmzd/humagen/commit/d071792c508a1867eeaa32d0f45a00083333ff0c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.285.0...v0.286.0)
+
+
 <!-- sr:release 0.285.0 -->
 ## 0.285.0 (2026-12-11)
 
