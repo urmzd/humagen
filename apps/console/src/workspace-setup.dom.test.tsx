@@ -376,11 +376,13 @@ test("Set up: integrations are listed by category, and Slack's numbered form ope
   fill(words.integrations.team, "T0123ABC");
   fill(words.integrations.token, "xoxb-1");
   fill(words.integrations.signing, "s3cret");
-  await waitFor(() =>
-    assert.equal(
-      (within(form).getByLabelText(words.integrations.agent) as HTMLSelectElement).value,
-      "humagen",
-    ),
+  // The select shows its first option before the form takes it as the agent,
+  // and a click on Connect while it is still disabled does nothing. Wait for
+  // Connect, not for the select.
+  await waitFor(() => assert.equal((connect as HTMLButtonElement).disabled, false));
+  assert.equal(
+    (within(form).getByLabelText(words.integrations.agent) as HTMLSelectElement).value,
+    "humagen",
   );
   fireEvent.click(connect);
   await waitFor(() => assert.ok(screen.getByText(words.integrations.connected)));
