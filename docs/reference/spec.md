@@ -446,8 +446,8 @@ here yet.
 ### Web search and fetch
 
 An agent whose `tools` name `web_search` or `web_fetch` reads the public web.
-Neither needs an account, a key or a setting. The built-in writer and analyst
-have both.
+Neither needs an account, a key or a setting. The entry agent and the
+built-in writer and analyst have both.
 
 | Tool | What it does | Bounds |
 |------|--------------|--------|

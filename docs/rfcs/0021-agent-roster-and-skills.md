@@ -43,7 +43,7 @@ Checked in code on `origin/main` (v0.277.1) on 2026-12-10.
 | Code package | `builtin.go:303-311` | `humagen-coder` edits and tests code, and opens draft pull requests with approval. |
 | System package | `builtin.go:284-301` | `approver` decides held tool calls in Auto sessions. `housekeeper` does chores an admin assigns. |
 | `lead` | `examples/dev/humagen.yaml:26`, `deploy/flux/app/values.yaml:45`, `deploy/helm/humagen/ci/full-values.yaml:45-53` | An example agent only. No Go code defines it. RFC 0012 uses "the lead" as a word for the entry agent. The project meta line labels its answering agent "Lead" (`packages/components/src/copy.ts:5483`). |
-| Researcher | `internal/platform/agent_templates.go:95` | A console template, not an agent. The entry prompt sends latest-release questions to "a specialist with web access" (`entry.go:41`). |
+| Researcher | `internal/platform/agent_templates.go:95` | A console template, not an agent. Since 2026-12-11 the entry agent holds `web_search` and `web_fetch` and answers a quick web question itself. Its prompt sends research that needs many pages to a researcher when the workspace has one. |
 | Built-in skills | `internal/platform/builtin_skills/` | Five: `skill-creator`, `agent-creator`, `recover-context`, `verify-work`, `write-handoff`. People invoke them from the `/` menu. No agent binds them. |
 | Always skills | `pkg/library/defaults.go` | At most 4 exact published revisions for each agent. No built-in has any. |
 | When needed skills | `skills.loadable` (`internal/wire/agentspec.go:234`), `internal/platform/use_skill.go` | Loaded with `use_skill`. Each runs as a `skill-runner` child with read-only review tools and answers as findings. Draft #821 grants `use_skill` to any agent with a When needed skill. |
@@ -262,7 +262,7 @@ flowchart LR
 
 **Skills:** `research-method` (Always, new) holds the steps above. `plain-language` (Always) holds how it writes. No When needed skill, because `skill-runner` has no web tools.
 
-**Moves:** the Researcher template's rules (`agent_templates.go:101`) and the entry prompt's latest-release paragraph (`entry.go:41`) move into `research-method`. The entry prompt keeps one line: send a latest-release question to a specialist with web access. The analyst's rules for workspace numbers and project recaps stay in the researcher's prompt, because they describe its own tools.
+**Moves:** the Researcher template's rules (`agent_templates.go:101`) and the entry prompt's web paragraph (`entry.go`) move into `research-method`. The entry agent keeps its web tools for quick lookups, a decision the owner made on 2026-12-11, and its prompt keeps one line: send research that needs many pages to the researcher. The analyst's rules for workspace numbers and project recaps stay in the researcher's prompt, because they describe its own tools.
 
 | Budget | Value | Today |
 | --- | --- | --- |
