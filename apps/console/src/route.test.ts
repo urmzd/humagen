@@ -656,7 +656,7 @@ test("the browser tab names a place as its navigation does", () => {
   assert.equal(documentTitle(at("/settings/plugins")), "Plugins - Humagen");
   assert.equal(documentTitle(at("/settings/notifications")), "Notifications - Humagen");
   assert.equal(documentTitle(at("/settings/images")), "Environments - Humagen");
-  assert.equal(documentTitle({ page: "files" }), "Materials - Humagen");
+  assert.equal(documentTitle({ page: "files" }), "Library - Humagen");
   assert.equal(documentTitle({ page: "automations" }), "Automations - Humagen");
 });
 
@@ -743,7 +743,7 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     { page: "context", source: "handbook", tab: "evals" },
   ];
   for (const route of routes) assert.deepEqual(at(href(route)), route, href(route));
-  // Knowledge is a kind in Materials: its list opens there, filtered to it, never Connections.
+  // Knowledge is a kind in Library: its list opens there, filtered to it, never Connections.
   assert.equal(href({ page: "knowledge" }), "/files?kind=knowledge");
   assert.equal(href({ page: "context" }), "/files?kind=knowledge");
   assert.equal(
@@ -917,7 +917,7 @@ test("a saved file and a validation draft preserve the selected project, path, a
   assert.deepEqual(at("/?verifyFile=notes.md&verifyVersion=-1"), { page: "new" });
 });
 
-test("existing artifact addresses open the exact deliverable inside Materials", () => {
+test("existing artifact addresses open the exact deliverable inside Library", () => {
   const canonical: Route = { page: "files", by: "agents", artifact: "older-version" };
   for (const url of [
     "/artifacts/older-version",
@@ -931,7 +931,7 @@ test("existing artifact addresses open the exact deliverable inside Materials", 
   assert.equal(screenOf(canonical), screenOf({ page: "files" }));
 });
 
-test("Materials filters are its address, and each old Files tab opens the filter it became", () => {
+test("Library filters are its address, and each old Files tab opens the filter it became", () => {
   const routes: Route[] = [
     { page: "files" },
     { page: "files", q: "budget" },

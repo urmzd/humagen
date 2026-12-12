@@ -671,6 +671,17 @@ notification, native-file, source and fork-lock changes.
 
 ### DES-014: Hierarchical composer context
 
+Home and existing conversations share the agent picker in `ComposerChoices.tsx`.
+The draft owns the mentions. Enter toggles the first search match without sending.
+Done returns to the draft. Escape clears a query, backs out one pane, then closes.
+The host supplies its eligible agents and discovery permissions.
+A fixed agent prompt and a memory question keep their own scope.
+
+The composer opens once. Only nested navigation slides sideways.
+Filtering keeps the search field in place within the available viewport.
+Reduced motion removes panel travel. Home grows upward as files and lines arrive.
+See `composer-menu.dom.test.tsx`, `session-setup.dom.test.tsx` and `room.dom.test.tsx` for interaction checks.
+
 The plus menu has consistent root actions for files, Agents, Projects and
 Skills. Each category opens a named pane with Back and predictable keyboard
 focus. Agent search and discovery stay in Agents. Project choices include
@@ -3562,12 +3573,18 @@ and `session-center.dom.test.tsx` for the reader check and selection order.
   the alert jump is in More Views.
 - The repository picker explains on-demand downloads where runs are sandboxed.
   Picking a repository sets the session's inputs for later runs.
-- The phone's + sheet has an Approval mode row with the current setting. The
+- Keep one visual focus at a time. When the + menu opens, soften the
+  composer border and the + button. Pointer input focuses the dialog.
+  Keyboard input highlights the first action. Keep file actions together.
+  Match the circular + and Send targets. Keep + transparent at rest.
+  Rotate the glyph 45 degrees into a close icon as the menu opens.
+  Open from the button over 160 ms on desktop. Respect reduced motion.
+- The + menu opens one Approvals pane on desktop and phone. The
   compact AI notice and its configured terms link live at the bottom of the sheet.
-- **Require approval** under **Next reply** travels with the draft when sent or
-  queued. The server applies its existing human-approval guard to the runs
-  started by that message. It preserves workspace policy and the saved Manual
-  or Auto setting.
+- New web sessions start in **Auto** unless the person prefers **Manual** in Profile.
+  The composer choice applies to that session from its first message. Auto delegates eligible
+  requests to the approval agent. The tool or agent determines who can
+  approve each call. The composer cannot change the reviewers.
 - Home can show up to three recent recommendations recorded by the coordinator
   in replies to the current reader. The preview expands to show the rationale.
   Draft a reply opens the original session with editable text.
@@ -3775,8 +3792,8 @@ Keep the recorded release handoff as the product view. Introduce a second, runna
 
 | View | Decision |
 | --- | --- |
-| Files | Superseded 2026-12-10 by Materials, below. Older artifact links select the same published version. |
-| Materials | One sidebar entry, named by `navigation.files` ("Materials"), replaces Knowledge and Files at `/files` (`FilesPage.tsx`, `materials.ts`). A search and three filters, Where (Mine, Shared with me, Shared by me, a project), Made by (me, agents, one agent) and Kind (Knowledge or a kind of file), replace the five tabs; each old tab and `/knowledge` open the filter they became. Knowledge, Files and Deliverables are groups, and each item carries a tag for where it lives or who reads it. New Corpus is the header's main action, after Upload File. Connected Sources held no files and opens Connections. Nothing yet ("Nothing here yet") and nothing matching ("Nothing matches", with Clear Filters) read differently. Default personal and organization corpora need server work and are not built. |
+| Files | Consolidated on 2026-12-10 under the destination now called Library. Older artifact links select the same published version. |
+| Library | One sidebar entry, named by `navigation.files` ("Library"), replaces Knowledge and Files at `/files` (`FilesPage.tsx`, `materials.ts`). A search and three filters, Where (Mine, Shared with me, Shared by me, a project), Made by (me, agents, one agent) and Kind (Knowledge or a kind of file), replace the five tabs; each old tab and `/knowledge` open the filter they became. Knowledge, Files and Deliverables are groups, and each item carries a tag for where it lives or who reads it. New Corpus is the header's main action, after Upload File. Connected Sources held no files and opens Connections. Nothing yet ("Nothing here yet") and nothing matching ("Nothing matches", with Clear Filters) read differently. Default personal and organization corpora need server work and are not built. |
 | Composer | Put Choose Saved File in the existing plus menu. Show the attachment before sending. |
 | Workspace | Use Save to My Files on a selected scratchpad, working file or artifact. Browse Saved Files meets the click and touch target sizes checked by `session-details-files`. |
 | Verification | Open a new draft with the selected version. The person sends it when ready. |

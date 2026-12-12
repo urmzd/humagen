@@ -2784,6 +2784,7 @@ export const coworking = {
     repos?: string[];
     /** The text is "!" and a command to run in the new session's sandbox, in place of a message to its agent. */
     command?: boolean;
+    approval_mode?: "ask" | "auto";
     force_ask?: boolean;
   }): Promise<ThreadPosted & { page?: ThreadPage }> =>
     t.visibility === "shared"
@@ -2796,6 +2797,7 @@ export const coworking = {
           ...(t.image && t.image !== "default" ? { image: t.image } : {}),
           ...(t.repos?.length ? { repos: t.repos } : {}),
           ...(t.command ? { command: true } : {}),
+          approval_mode: t.approval_mode,
           ...(t.force_ask ? { force_ask: true } : {}),
         }).then((session) => ({ ...sessionPosted(session), page: sessionPage(session) })),
   /**

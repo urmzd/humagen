@@ -29,14 +29,15 @@ import (
 // SessionInput selects one agent's continuing conversation. Parent is a session
 // ID; external places are accepted only by trusted connector ingress.
 type SessionInput struct {
-	Uploads     []Upload `json:"uploads,omitempty"`
-	Text        string   `json:"text"`
-	Agent       string   `json:"agent,omitempty"`
-	Parent      string   `json:"parent,omitempty"`
-	Label       string   `json:"label,omitempty"`
-	Fresh       bool     `json:"fresh,omitempty"`
-	Project     string   `json:"project,omitempty"`
-	SourceAlert string   `json:"source_alert,omitempty"`
+	ApprovalMode string   `json:"approval_mode,omitempty"`
+	Uploads      []Upload `json:"uploads,omitempty"`
+	Text         string   `json:"text"`
+	Agent        string   `json:"agent,omitempty"`
+	Parent       string   `json:"parent,omitempty"`
+	Label        string   `json:"label,omitempty"`
+	Fresh        bool     `json:"fresh,omitempty"`
+	Project      string   `json:"project,omitempty"`
+	SourceAlert  string   `json:"source_alert,omitempty"`
 	// Image and Repos are the image the session's tools run in and the
 	// repositories it works on, chosen from SessionOptions.
 	Image string   `json:"image,omitempty"`
@@ -226,6 +227,9 @@ func (p *Platform) sessionAgent(ctx context.Context, who auth.Principal, project
 	return explicit, picked, nil
 }
 func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in SessionInput) (SessionView, error) {
+	if in.ApprovalMode != "" && (!slices.Contains(threads.ApprovalModes, in.ApprovalMode) || who.Kind != auth.User || in.Parent != "" || in.ActAs != nil || in.Surface != nil) {
+		return SessionView{}, fmt.Errorf("%w: approval mode requires a new user session", threads.ErrInvalid)
+	}
 	if err := p.checkSessionChoice(ctx, who, in); err != nil {
 		return SessionView{}, err
 	}
@@ -373,6 +377,14 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 	}
 	if existing.Session == nil || existing.Session.SourceAlert != in.SourceAlert {
 		return SessionView{}, fmt.Errorf("%w: this session belongs to another source alert", threads.ErrInvalid)
+	}
+	// Persist delegation before the first run can request approval. Never
+	// change an existing session when a label resolves to a prior one.
+	if created && in.ApprovalMode == threads.ApprovalAuto {
+		existing, err = p.SetApprovalMode(who, rec.ID, in.ApprovalMode)
+		if err != nil {
+			return SessionView{}, err
+		}
 	}
 	if _, err := p.PostMessage(ctx, who, rec.ID, MessageInput{Text: in.Text, Spoken: in.spoken, Uploads: in.Uploads, Command: in.Command, ForceAsk: in.ForceAsk}); err != nil {
 		return SessionView{}, err

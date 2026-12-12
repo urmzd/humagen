@@ -282,8 +282,6 @@ function RoomComposer({
   sessionAgents,
   commands,
   liveVoiceEnabled,
-  forceAsk,
-  onForceAsk,
 }: {
   /**
    * Whether a "!" message may run its command here: null when it may, else
@@ -299,8 +297,6 @@ function RoomComposer({
   onBackgroundChanged?: () => void;
   /** The row under the box. */
   footer?: ReactNode;
-  forceAsk?: boolean;
-  onForceAsk?: (force: boolean) => void;
   sessionAgents?: string[];
   /** Text controls in the bar, before Send: the conversation's approval mode. */
   /** The conversation it posts in, whose first message, posted where it started, may have said something. */
@@ -425,9 +421,6 @@ function RoomComposer({
           thread && liveVoiceEnabled ? (fallback) => setTalking({ fallback }) : undefined
         }
         footer={footer}
-        forceAsk={forceAsk}
-        onForceAsk={onForceAsk}
-        acceptsCommands={commands !== undefined}
         note={commands !== undefined && commandHint(draft, commands)}
         hold={(text, files) => commandHold(text, files, commands)}
         stopAll={
@@ -1342,7 +1335,6 @@ export function ThreadRoom({
   const duplex = useLiveVoice();
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const talkLive = duplex === true && voiceEnabled;
-  const [forceAsk, setForceAsk] = useState(false);
   const composerSettings = [
     approvalPane(
       <ApprovalToggle
@@ -1351,8 +1343,6 @@ export function ThreadRoom({
         me={handle || me}
         onApprovalSaved={approvalSaved}
         savingMode={approvalSaving}
-        forceAsk={forceAsk}
-        onForceAsk={setForceAsk}
         onSavingMode={setApprovalSaving}
       />,
     ),
@@ -1669,8 +1659,6 @@ export function ThreadRoom({
                             )}
                             thread={id}
                             liveVoiceEnabled={talkLive}
-                            forceAsk={forceAsk}
-                            onForceAsk={setForceAsk}
                             footer={
                               <ComposerFooter
                                 start={footerStart}

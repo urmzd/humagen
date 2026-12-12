@@ -1441,7 +1441,7 @@ export const defaultCopy = {
      * corpora (FilesPage.tsx). Change its name here: the sidebar, its title,
      * search and the browser tab follow.
      */
-    files: "Materials",
+    files: "Library",
     apps: "Apps",
     plugins: "Plugins",
     /**
@@ -3182,6 +3182,9 @@ export const defaultCopy = {
       "Let Humagen learn useful preferences from private conversations. Review or forget them in Memory.",
     personalMemory: "Allow My Personal Memory in Project Turns",
     personalMemoryHint: "Let agents use your personal memory when responding to you in a project.",
+    manualApprovals: "Use Manual for new sessions",
+    manualApprovalsHint:
+      "New sessions start in Auto by default. You can change the mode in each session.",
     suggestSkills: "Suggest Skills as I Type",
     suggestSkillsHint:
       "Offer up to three skills that match what you write. Nothing is used until you pick one.",
@@ -4583,23 +4586,17 @@ export const defaultCopy = {
     /** The menu's heading, and the control's name for assistive technology. */
     label: "Approval mode",
     /** The question over the menu's rows. */
-    question: "Who approves actions?",
-    thisMessage: "Next reply",
-    sessionDefault: "Session default",
-    requireApproval: "Require approval",
-    overrideHint:
-      "A person reviews permitted tool actions for this reply. Workspace rules still apply.",
-    overrideActive: "Approval required for next reply",
-    clearOverride: "Use session approval settings",
+    question: "For this session",
+    title: "Approvals",
     /** The two modes, each with the one line its menu row says. The API calls Manual "ask". */
     ask: "Manual",
-    askHint: "You review each approval request.",
+    askHint: "The agent or tool sends approval requests to you or its designated reviewers.",
     auto: "Auto",
-    autoHint: "The approval agent reviews requests and asks you when unsure.",
+    autoHint: "The approval agent handles eligible requests and escalates when unsure.",
     autoFor: (name: string) => `Auto, chosen by ${name}`,
     /** Under the menu's rows, when someone else set the session's mode. */
     chosenBy: (name: string) => `Chosen by ${name}.`,
-    waiting: "Auto needs a configured approval agent. Until then, you review each request.",
+    waiting: "No approval agent is available. Requests still go to the designated reviewers.",
     failed: "Could not change the approval mode. Try again.",
     /** In the menu of an approval waiting in a Slack thread: sets the conversation, not the call. */
     letAgentDecide: "Set this thread to Auto",
@@ -5353,6 +5350,7 @@ export const defaultCopy = {
     channel: "Channel",
     picker: {
       back: "Back",
+      done: "Done",
       selected: (count: number) => `${count} selected`,
       channelsIn: (project: string) => `Channels in ${project}`,
       channelsLoading: "Loading channels",

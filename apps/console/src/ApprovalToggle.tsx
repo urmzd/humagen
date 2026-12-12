@@ -2,7 +2,6 @@ import { defaultCopy } from "@humagen/components";
 import { CheckIcon, FastForwardIcon, HandIcon } from "@humagen/renderweb";
 import {
   type ComponentProps,
-  cloneElement,
   type KeyboardEvent,
   type ReactElement,
   useEffect,
@@ -12,7 +11,7 @@ import { ApiError, api, coworking, type Revision, type Thread } from "./api.ts";
 import { floatNote } from "./Composer.tsx";
 import { useConfiguredProviders } from "./configuredProviders.ts";
 import { POLICY } from "./models.ts";
-import { type PaneMenuRow, PaneRadioRow } from "./PaneMenu.tsx";
+import type { PaneMenuRow } from "./PaneMenu.tsx";
 import { Popover } from "./ui.tsx";
 
 /** Keep the mode name large enough to tap at either label length. */
@@ -29,15 +28,14 @@ export function approvalPane(
   body: ReactElement<ComponentProps<typeof ApprovalToggle>>,
 ): PaneMenuRow {
   const words = defaultCopy.approvals;
-  const { pending, thread, savingMode, forceAsk } = body.props;
+  const { pending, thread, savingMode } = body.props;
   const mode = savingMode ?? (thread ? (thread.approval ? "auto" : "ask") : pending);
   return {
     id: "approval",
-    label: words.label,
+    label: words.title,
     icon: <HandIcon size={16} className="shrink-0 text-aui-muted" />,
-    value: forceAsk ? words.requireApproval : mode === "auto" ? words.auto : words.ask,
-    inline: cloneElement(body, { inline: true }),
-    pane: { title: words.label, body },
+    value: mode === "auto" ? words.auto : words.ask,
+    pane: { title: words.title, done: defaultCopy.chat.picker.done, body },
   };
 }
 
@@ -87,14 +85,10 @@ export function ApprovalToggle({
   onApprovalSaved,
   savingMode,
   onSavingMode,
-  forceAsk,
-  onForceAsk,
   disabled = false,
   inPane = false,
-  inline = false,
 }: {
   inPane?: boolean;
-  inline?: boolean;
   /** The initial mode is still loading. */
   disabled?: boolean;
   thread?: Pick<Thread, "id" | "approval">;
@@ -105,8 +99,6 @@ export function ApprovalToggle({
   onApprovalSaved?: (approval: Thread["approval"]) => void;
   savingMode?: ApprovalMode;
   onSavingMode?: (mode: ApprovalMode | undefined) => void;
-  forceAsk?: boolean;
-  onForceAsk?: (force: boolean) => void;
 }) {
   const words = defaultCopy.approvals;
   const ready = useApproverReady();
@@ -171,46 +163,6 @@ export function ApprovalToggle({
   };
 
   const modeName = mode === "ask" ? words.ask : words.auto;
-  const nextReply = onForceAsk && (
-    <div className="mt-1 border-aui-border border-t pt-1">
-      <PaneRadioRow
-        label={words.thisMessage}
-        value={forceAsk ? "require" : "default"}
-        options={[
-          { value: "default", label: words.sessionDefault },
-          { value: "require", label: words.requireApproval },
-        ]}
-        onChange={(value) => onForceAsk(value === "require")}
-      />
-      <p className="px-2.5 pb-2 text-aui-xs text-aui-muted">{words.overrideHint}</p>
-    </div>
-  );
-  if (inline)
-    return (
-      <div data-approval-mode={disabled ? "loading" : mode}>
-        <PaneRadioRow
-          label={words.label}
-          icon={<HandIcon size={16} className="text-aui-muted" />}
-          value={mode}
-          options={options.map((o) => ({
-            value: o.mode,
-            label: o.name,
-            hint: o.mode === "auto" && ready === false ? words.waiting : o.hint,
-          }))}
-          onChange={choose}
-          busy={disabled || savingMode !== undefined}
-        />
-        {(problem || someoneElse) && (
-          <p
-            role={problem ? "alert" : undefined}
-            className={`px-2.5 pb-1 text-aui-xs ${problem ? "text-aui-bad" : "text-aui-muted"}`}
-          >
-            {problem || words.chosenBy(someoneElse)}
-          </p>
-        )}
-        {nextReply}
-      </div>
-    );
   if (disabled)
     return (
       <span className="inline-flex min-w-0 items-center gap-1" data-approval-mode="loading">
@@ -250,7 +202,7 @@ export function ApprovalToggle({
             data-pane-item={inPane ? "choice" : undefined}
             data-approval-option={o.mode}
             onClick={() => {
-              if (savingMode) return;
+              if (savingMode || (o.mode === mode && inPane)) return;
               close?.();
               choose(o.mode);
             }}
@@ -287,10 +239,7 @@ export function ApprovalToggle({
       data-approval-mode={mode}
     >
       {inPane ? (
-        <>
-          {menu()}
-          {nextReply}
-        </>
+        menu()
       ) : (
         <Popover
           align="right"

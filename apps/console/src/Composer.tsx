@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { FileIcon, HandIcon, XIcon } from "@humagen/renderweb";
+import { FileIcon, XIcon } from "@humagen/renderweb";
 import { Modal, type QueueControls, QueuedMessages, QueueStrip } from "@humagen/web";
 import {
   createContext,
@@ -11,7 +11,6 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { bangCommand } from "./BangCommand.tsx";
 import { productName, termsUrl } from "./branding.ts";
 import {
   type Command,
@@ -39,7 +38,14 @@ import {
   withMention,
   withoutMention,
 } from "./tags.ts";
-import { AgentMark, button, composerIconControl, Presence, primary } from "./ui.tsx";
+import {
+  AgentMark,
+  button,
+  composerIconControl,
+  composerTouchFeedback,
+  Presence,
+  primary,
+} from "./ui.tsx";
 import {
   canRecord,
   MAX_RECORDING_MS,
@@ -155,9 +161,6 @@ export function Composer({
   onCancelHeld,
   stopAll,
   footer,
-  forceAsk = false,
-  onForceAsk,
-  acceptsCommands,
   note,
   hold,
 }: {
@@ -177,10 +180,6 @@ export function Composer({
   stopAll?: { busy: boolean; pending: boolean; onStop: () => void };
   /** A quiet row under the box: who answers, the approval mode, usage. */
   footer?: ReactNode;
-  forceAsk?: boolean;
-  onForceAsk?: (force: boolean) => void;
-  /** "!" can run a command directly without starting an agent reply. */
-  acceptsCommands?: boolean;
   /**
    * The message in the box is sent and waits to go: it stays on screen,
    * read-only and dimmed, until it goes. Escape gives it back to edit.
@@ -284,7 +283,17 @@ export function Composer({
   const [menuEpoch, setMenuEpoch] = useState(0);
   const [menuPane, setMenuPane] = useState<string>();
   const menuOrigin = useRef<HTMLButtonElement>(null);
-  const showMenu = (pane?: string, origin?: HTMLButtonElement) => {
+  const [pointerOpen, setPointerOpen] = useState(false);
+  const showMenu = ({
+    pane,
+    origin,
+    pointer = false,
+  }: {
+    pane?: string;
+    origin?: HTMLButtonElement;
+    pointer?: boolean;
+  } = {}) => {
+    setPointerOpen(pointer);
     menuOrigin.current = origin ?? null;
     setMenuPane(pane);
     if (!menu) setMenuEpoch((epoch) => epoch + 1);
@@ -410,7 +419,7 @@ export function Composer({
     change(value.slice(0, typing.start) + value.slice(end).trimStart());
     caretAfter.current = typing.start;
     setTyping(null);
-    if (command.shortcut.pane) showMenu(command.shortcut.pane);
+    if (command.shortcut.pane) showMenu({ pane: command.shortcut.pane });
     else picker.current?.click();
   };
 
@@ -484,6 +493,28 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
     el.style.overflowY = el.scrollHeight > MAX_HEIGHT ? "auto" : "hidden";
   }, [value]);
+
+  // A centered stack would move the controls down by half the added height.
+  // Balance that space below Home so files and extra lines grow upward.
+  useLayoutEffect(() => {
+    const box = form.current;
+    const stage = box?.closest<HTMLElement>(".humagen-home-stage");
+    if (!box || !stage || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const field = input.current;
+      if (!field) return;
+      const growth =
+        box.clientHeight -
+        2 * parseFloat(getComputedStyle(box).paddingTop) -
+        parseFloat(getComputedStyle(field).minHeight);
+      stage.style.setProperty("--draft-growth", `${Math.max(0, growth)}px`);
+    });
+    observer.observe(box);
+    return () => {
+      observer.disconnect();
+      stage.style.removeProperty("--draft-growth");
+    };
+  }, []);
 
   // The tokens' backdrop sits exactly under the text box, with its box and
   // its type, so each token lies under its words.
@@ -564,11 +595,8 @@ export function Composer({
           : value,
         files,
       ) || "Please inspect the attached files.";
-    const target =
+    const pick =
       sessionPick && mentionsIn(text, [sessionPick.agent]).length ? sessionPick : undefined;
-    const requireApproval = forceAsk && (!acceptsCommands || bangCommand(text) === null);
-    const pick = requireApproval ? { ...target, force_ask: true } : target;
-    if (requireApproval) onForceAsk?.(false);
     // The commands this message names lead the / menu next time.
     if (tags)
       rememberCommands(
@@ -818,7 +846,9 @@ export function Composer({
               aria-expanded={menu && menuPane === pane}
               className={`${desktopOnly ? "hidden md:inline-flex" : "inline-flex"} min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-aui-border px-3 text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent md:min-h-8 pointer-coarse:min-h-11`}
               onClick={(event) =>
-                menu && menuPane === pane ? closeMenu() : showMenu(pane, event.currentTarget)
+                menu && menuPane === pane
+                  ? closeMenu()
+                  : showMenu({ pane, origin: event.currentTarget })
               }
             >
               <span aria-hidden className="shrink-0">
@@ -827,23 +857,6 @@ export function Composer({
               <span className="truncate">{value}</span>
             </button>
           ))}
-        </div>
-      )}
-      {forceAsk && (
-        <div className="flex items-center gap-1.5 px-1 text-aui-xs text-aui-muted">
-          <HandIcon size={15} aria-hidden />
-          <output>{defaultCopy.approvals.overrideActive}</output>
-          <button
-            type="button"
-            aria-label={defaultCopy.approvals.clearOverride}
-            className={tool}
-            onClick={() => {
-              onForceAsk?.(false);
-              input.current?.focus();
-            }}
-          >
-            <XIcon size={14} />
-          </button>
         </div>
       )}
       <form
@@ -963,6 +976,7 @@ export function Composer({
               <div
                 key={menuEpoch}
                 data-plus-panel
+                data-pointer-open={pointerOpen || undefined}
                 inert={leaving}
                 aria-hidden={leaving || undefined}
                 data-leaving={leaving}
@@ -1034,7 +1048,10 @@ export function Composer({
           </div>
         )}
         {files.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5 px-2 pt-1" aria-label="Attached files">
+          <ul
+            className="humagen-attachments flex flex-wrap gap-1.5 px-2 pt-1"
+            aria-label="Attached files"
+          >
             {files.map((f) => (
               <li
                 key={f.id}
@@ -1135,12 +1152,17 @@ export function Composer({
             <button
               type="button"
               data-plus-button
+              {...composerTouchFeedback}
               className={`${tool} humagen-composer-plus`}
               aria-label={defaultCopy.chat.plus}
               aria-haspopup="dialog"
               aria-expanded={menu}
-              title={`${defaultCopy.chat.plus} (${defaultCopy.chat.plusShortcut(/Mac|iPhone|iPad/.test(navigator.platform))})`}
-              onClick={() => (menu ? closeMenu() : showMenu())}
+              title={
+                menu
+                  ? defaultCopy.chat.closeContext
+                  : `${defaultCopy.chat.plus} (${defaultCopy.chat.plusShortcut(mac)})`
+              }
+              onClick={(event) => (menu ? closeMenu() : showMenu({ pointer: event.detail > 0 }))}
             >
               <Glyph d={PLUS} />
             </button>

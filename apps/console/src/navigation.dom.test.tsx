@@ -427,6 +427,7 @@ test("every place has its own glyph, and no two look alike", () => {
   assert.equal(names.filter((n) => n === "ZapIcon").length, 1);
   assert.equal(PLACE_ICONS.automations.displayName, "ZapIcon");
   assert.notEqual(PLACE_ICONS.automations, PLACE_ICONS.skills);
+  assert.equal(PLACE_ICONS.files.displayName, "LibraryIcon");
   assert.notEqual(PLACE_ICONS.files, PLACE_ICONS.projects);
   // Every place a person goes to has one.
   for (const place of goToPlaces(allowed(everything), ["admin"]))

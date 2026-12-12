@@ -415,6 +415,9 @@ function Console({
   // Until the saved preferences are read, defaults only draw the page: a save
   // sends every field, so nothing is saved over values not read yet.
   const { prefs, prefsRead, setPrefs, pin, pinProject } = usePreferences();
+  // Never delegate on a guess while the user's preference is unknown.
+  const defaultApproval =
+    prefsRead === "read" && !prefs.personal?.manual_approvals ? "auto" : "ask";
   useBrowserZone(prefs, me.principal.kind === "user" ? prefsRead : "reading", setPrefs);
   useBrowserNotifications(notificationDelivery.rows, notificationDelivery.loading, product, (row) =>
     go({ page: "alerts", tab: "updates", message: row.items[0]?.inbox }),
@@ -1417,6 +1420,7 @@ function Console({
                       canCreateProject={can("projects:write")}
                       greeting={defaultCopy.home.askLabel}
                       personalProject={me.personal_project}
+                      defaultApproval={defaultApproval}
                       suggestSkills={prefs.personal?.suggest_skills === true}
                       findHelp={can("projects:read") ? api.findHelp : undefined}
                       home={<HomeStarted onHasSessions={setHasSessions} tick={tick} />}
@@ -1485,6 +1489,7 @@ function Console({
                           canRun={can("runs:write")}
                           canCreateProject={can("projects:write")}
                           personalProject={me.personal_project}
+                          defaultApproval={defaultApproval}
                           suggestSkills={prefs.personal?.suggest_skills === true}
                           findHelp={can("projects:read") ? api.findHelp : undefined}
                           greeting=""

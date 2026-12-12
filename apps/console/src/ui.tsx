@@ -23,6 +23,7 @@ import {
   createContext,
   Fragment,
   type ReactNode,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
   useContext,
   useEffect,
@@ -45,6 +46,20 @@ export const filterHeight = "h-9";
 export const button = buttonVariants({ variant: "outline" });
 
 export const primary = buttonVariants();
+
+// Some touch browsers defer :active until the tap ends. Touch pointers
+// implicitly capture the target, including when a scroll cancels the tap.
+function endPress(event: ReactPointerEvent<HTMLButtonElement>) {
+  delete event.currentTarget.dataset.touchPress;
+}
+export const composerTouchFeedback = {
+  onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === "touch") event.currentTarget.dataset.touchPress = "";
+  },
+  onPointerUp: endPress,
+  onPointerCancel: endPress,
+  onLostPointerCapture: endPress,
+};
 
 /** The composer and its footer use the same icon button geometry. */
 export const composerIconControl =

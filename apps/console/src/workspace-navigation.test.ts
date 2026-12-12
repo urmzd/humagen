@@ -25,7 +25,7 @@ test("Settings pages have one navigation frame without a legacy Operations tab s
   assert.equal(settingsPageLabel({ page: "operations", section: "context" }), undefined);
 });
 
-test("Skills is a place of its own beside Agents, its address keeps its selection, and deliverables are in Materials", () => {
+test("Skills is a place of its own beside Agents, its address keeps its selection, and deliverables are in Library", () => {
   const route: Route = {
     page: "library",
     section: "skills",
@@ -37,7 +37,7 @@ test("Skills is a place of its own beside Agents, its address keeps its selectio
   };
   const url = new URL(href(route), "http://localhost");
   assert.deepEqual(parse(url.pathname, url.search), route);
-  // The sidebar lists Skills, Materials and the Store beside Agents, so no tab strip joins them.
+  // The sidebar lists Skills, Library and the Store beside Agents, so no tab strip joins them.
   assert.equal(workspaceHub(route), null);
   const tabs = hubTabs("agents", route, () => true);
   assert.deepEqual(
@@ -51,7 +51,7 @@ test("Skills is a place of its own beside Agents, its address keeps its selectio
   const skills = sidebarPlaces(() => true).find((place) => place.id === "skills");
   assert.equal(skills?.label, nav.skills);
   assert.equal(href(skills!.route), "/library/skills");
-  // A deliverable opens Materials made by agents, with that file chosen.
+  // A deliverable opens the Library filtered to work made by agents, with that file chosen.
   const deliverable: Route = { page: "files", tab: "deliverables", artifact: "file-one" };
   assert.equal(workspaceHub(deliverable), null);
   const link = new URL(href(deliverable), "http://localhost");
@@ -120,7 +120,7 @@ test("Notifications is one page with one title: no tab strip above it", () => {
   }
 });
 
-test("Knowledge is a kind in Materials, and a corpus and its sources sit under no hub", () => {
+test("Knowledge is a kind in Library, and a corpus and its sources sit under no hub", () => {
   for (const route of [
     { page: "corpus", name: "hr-policies", tab: "access" },
     { page: "context", corpus: "hr-policies", source: "handbook" },
@@ -202,7 +202,7 @@ test("a place the reader may not open is not offered", () => {
     sidebarPlaces((p) => p === "artifacts:read").map((place) => href(place.route)),
     ["/files"],
   );
-  // Knowledge alone opens Materials too, where corpora are a kind.
+  // Knowledge alone opens Library too, where corpora are a kind.
   assert.deepEqual(
     sidebarPlaces((p) => p === "knowledge:read").map((place) => href(place.route)),
     ["/files"],
