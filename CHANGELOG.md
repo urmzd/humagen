@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.289.0 -->
+## 0.289.0 (2026-12-12)
+
+### Features
+
+- **web**: guide the demo and improve workspace interactions (#847) ([c86231e](https://github.com/urmzd/humagen/commit/c86231e20683752dafa36564ce612bb5e2436917))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.288.0...v0.289.0)
+
+
 <!-- sr:release 0.288.0 -->
 ## 0.288.0 (2026-12-12)
 
