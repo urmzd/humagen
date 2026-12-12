@@ -162,7 +162,7 @@ Model classes: **main** is `BuiltinChain` (`claude-sonnet-5-5`, then `gpt-6.2-so
 
 | Agent | Job | Who calls it, or what it acts on | Model | Tools | Kind |
 | --- | --- | --- | --- | --- | --- |
-| `humagen` | The one coordinator: answers, calls specialists, builds agents with approval | Acts on "a message names no agent". A schedule. | Main, medium | Builder tools, run and alert reads, context, outcome, conversation search, GitHub merge and draft with the person's approval, `person_tools` | Built in, `humagen/entry` |
+| `humagen` | The one coordinator: answers, calls specialists, builds agents with approval | Acts on "a message names no agent". A schedule. | Main, medium | Builder tools, run and alert reads, context, outcome, conversation search, `web_search` and `web_fetch`, GitHub merge and draft with the person's approval, `person_tools` | Built in, `humagen/entry` |
 | `humagen-writer` | Writes text people can read, checks it, and publishes it | `humagen`, or a tag | Main, medium | File tools, web tools, and `check_writing` from phase 2 | Built in, Core |
 | `humagen-researcher` (was `humagen-analyst`) | Finds out what is true, in the workspace and on the web, and says how it knows | `humagen`, or a tag | Main, high, 40 steps | Web tools, run and alert reads, `project_changes`, file tools, the agent tool for its own threads | Built in, Core |
 | `humagen-coder` | Edits and tests code in a sandbox, and opens draft pull requests with approval | `humagen`, or a tag | Main, high | Shell, file tools, draft pull request, workflow status | Built in, Code |
@@ -262,7 +262,7 @@ flowchart LR
 
 **Skills:** `research-method` (Always, new) holds the steps above. `plain-language` (Always) holds how it writes. No When needed skill, because `skill-runner` has no web tools.
 
-**Moves:** the Researcher template's rules (`agent_templates.go:101`) and the entry prompt's web paragraph (`entry.go`) move into `research-method`. The entry agent keeps its web tools for quick lookups, a decision the owner made on 2026-12-11, and its prompt keeps one line: send research that needs many pages to the researcher. The analyst's rules for workspace numbers and project recaps stay in the researcher's prompt, because they describe its own tools.
+**Moves:** the Researcher template's rules (`agent_templates.go:101`) and the entry prompt's web paragraph (`entry.go`) move into `research-method`. The entry agent keeps its web tools for quick lookups, a decision the owner made on 2026-12-11. Its prompt keeps two lines: cite each claim with the address read, and send research that needs many pages to the researcher. The analyst's rules for workspace numbers and project recaps stay in the researcher's prompt, because they describe its own tools.
 
 | Budget | Value | Today |
 | --- | --- | --- |
@@ -561,7 +561,7 @@ What the code records today:
 | --- | --- | --- | --- | --- | --- |
 | `plain-language` | `humagen-writer`, then `humagen`, `humagen-researcher` and the Review agents | Always | The plain-language contract: answer first, short sentences, show the shape, no em dashes | New. Replaces `reviewerVoice` in phase 7. | 1 |
 | `track-asks` | `humagen` | Always | List every ask first. End with a state for each. | New | 2 |
-| `research-method` | `humagen-researcher` | Always | Plan, fan out, cite, separate found from inferred, stop | New. Takes the Researcher template's rules and `entry.go:41`. | 3 |
+| `research-method` | `humagen-researcher` | Always | Plan, fan out, cite, separate found from inferred, stop | New. Takes the Researcher template's rules and the entry prompt's web paragraph (`entry.go`). The entry agent keeps a short citation rule for its own lookups. | 3 |
 | `review-gate` | `code-reviewer` | Always | The adversarial review and its checks, verdict at the head, blockers apart from follow-ups | New. Takes rules from `codeReviewerPrompt`. | 4 |
 | `validate-findings` | `code-reviewer`, run by `skill-runner` | When needed | A second agent confirms or refutes each finding | New | 4 |
 | `visual-review` | `code-reviewer`, run by `skill-runner` | When needed | Look at the real thing. Before and after. Say what you did not see. | New | 4 |

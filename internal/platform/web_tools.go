@@ -3,6 +3,8 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"sync"
 
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
@@ -59,17 +61,42 @@ func (p *Platform) webSearchTool(runtime.Request) sdktypes.Tool {
 	}
 }
 
+// guardedWebText is how many bytes of a page's text web_fetch returns when
+// chat goes through the model data guard (ProtectedChat). The guard refuses
+// a model request over 64 KiB, and an agent's instructions and tool
+// definitions already take part of that, so a whole page (webtools.MaxText)
+// would fail the turn's next request.
+const guardedWebText = 12_000
+
+// webTextLimit is how many bytes of a page's text web_fetch returns.
+func (p *Platform) webTextLimit() int {
+	if p.cfg.ProtectedChat != nil {
+		return guardedWebText
+	}
+	return webtools.MaxText
+}
+
+// clipPage returns page with at most limit bytes of text, cut on a whole
+// character, and marks it truncated when it was cut.
+func clipPage(page webtools.Page, limit int) webtools.Page {
+	if len(page.Text) > limit {
+		page.Text, page.Truncated = strings.ToValidUTF8(page.Text[:limit], ""), true
+	}
+	return page
+}
+
 func (p *Platform) webFetchTool(runtime.Request) sdktypes.Tool {
+	limit := p.webTextLimit()
 	return &sdktypes.ToolFunc{
 		Def: sdktypes.ToolDef{Name: ToolWebFetch,
-			Description: "Read one public web page as text: an http or https address. For current versions, open the publisher's release index first. Returns the page's title and what a reader sees, without scripts or styling, up to 40000 characters (truncated says there was more). Addresses inside a private network are refused, and so is content that is not text, such as a PDF or an image.",
+			Description: fmt.Sprintf("Read one public web page as text: an http or https address. For current versions, open the publisher's release index first. Returns the page's title and what a reader sees, without scripts or styling, up to %d characters (truncated says there was more). Addresses inside a private network are refused, and so is content that is not text, such as a PDF or an image.", limit),
 			Parameters:  schema([]string{"url"}, map[string]string{"url": "The address to read, starting with http:// or https://"})},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
 			page, err := p.web().Fetch(ctx, arg(args, "url"))
 			if err != nil {
 				return "", err
 			}
-			b, _ := json.Marshal(map[string]any{"page": page, "reference_only": webReference})
+			b, _ := json.Marshal(map[string]any{"page": clipPage(page, limit), "reference_only": webReference})
 			return string(b), nil
 		},
 	}

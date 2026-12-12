@@ -33,6 +33,46 @@ import (
 // network), and saving an agent, whose instructions others read.
 var leavesAlways = []string{ToolWebSearch, ToolWebFetch, ToolShell, ToolSaveAgent}
 
+// privateFor is whom a call of this tool is held for, as privateTree says,
+// with one more case: a tool that always leaves the platform (leavesAlways:
+// the public web, the shell, saving an agent) is also held for the person
+// whose own notes or skill this run was given (ContextFlags, MarkPrivate in
+// admission), since a page or a command it read could ask it to send them
+// on. Other tools that leave the run, such as an agent call, keep what
+// privateTree says: what they send stays in the workspace, and privateRun
+// keeps such a run out of memory, evals and routing.
+func (t *operationTool) privateFor() (person string, private bool) {
+	if person, private := t.p.privateTree(t.req.Tenant, t.req.RunID); private {
+		return person, true
+	}
+	if !slices.Contains(leavesAlways, t.toolName()) || t.p.ContextFlags == nil || !t.p.ContextFlags.Has(t.req.Tenant, t.req.RunID) {
+		return "", false
+	}
+	run, err := t.p.Runs.Get(t.req.Tenant, t.req.RunID)
+	if err != nil {
+		return nobody, true
+	}
+	if run.Parent != "" {
+		if run, err = t.p.Runs.Get(t.req.Tenant, run.Root); err != nil {
+			return nobody, true
+		}
+	}
+	if person = personOf(run.Actor); person == "" {
+		return nobody, true
+	}
+	return person, true
+}
+
+// toolName is the tool's current name: its declaration's, else its
+// definition's, with an old name read as the new one.
+func (t *operationTool) toolName() string {
+	name := t.decl.Name
+	if name == "" {
+		name = t.Definition().Name
+	}
+	return legacy.ToolName(name)
+}
+
 // staysInTheRun are the tools outside reads and file writes that keep what
 // they are given inside the run, or give it only to the person: they read,
 // record the run's own outcome, or tell or ask the person.
@@ -67,11 +107,7 @@ func (t *operationTool) leavesTheRun() bool {
 	if t.decl.Group != "" {
 		return true
 	}
-	name := t.decl.Name
-	if name == "" {
-		name = t.Definition().Name
-	}
-	name = legacy.ToolName(name)
+	name := t.toolName()
 	switch {
 	case slices.Contains(leavesAlways, name):
 		return true
