@@ -116,9 +116,10 @@ class ProviderToken(str):
     thinking signature, redacted thinking, or OpenAI encrypted reasoning.
 
     It goes back unchanged. The detector does not read it, because it is
-    ciphertext only the provider can read. It must decode to bytes that are
-    not text, so plain text cannot pass as a token, and the pattern checks
-    still run on it (redaction.inspect).
+    ciphertext only the provider can read. It must read as encoded bytes and
+    decode to bytes that are not UTF-8 text, and the pattern checks still run
+    on it (redaction.inspect). Text that was compressed or re-encoded before
+    base64 cannot be told apart from ciphertext.
     """
 
 
@@ -152,7 +153,9 @@ def fixed_text(parent, key):
 
 def provider_token(parent, key, fragments):
     value = parent.get(key)
-    if type(value) is not str or not PROVIDER_TOKEN.fullmatch(value) or not ciphertext(value):
+    # Ciphertext switches between letter cases and digits as encoded bytes
+    # do; words written in the base64 alphabet do not.
+    if type(value) is not str or not PROVIDER_TOKEN.fullmatch(value) or not ciphertext(value) or not scrambled(value):
         reject()
     parent[key] = ProviderToken(value)
     fragments.tokens.append(parent[key])
