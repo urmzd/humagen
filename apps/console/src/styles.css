@@ -831,8 +831,10 @@ details[open] > :not(summary) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .humagen-composer-pop {
+    --menu-shift: 4px;
     animation: humagen-composer-in 160ms var(--aui-ease-arrive) backwards;
   }
+  .humagen-composer-pop.origin-top-left { --menu-shift: -4px; }
   .humagen-composer-sheet {
     animation: humagen-sheet-in var(--aui-dur-row) var(--aui-ease-arrive) backwards;
   }

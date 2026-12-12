@@ -502,7 +502,7 @@ export function ComposerPaneMenu({
               bottom: place.up && place.offset ? `calc(100% + ${place.offset}px)` : undefined,
             }
       }
-      className={`aui-scroll flex w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border border-aui-border bg-aui-surface p-1.5 shadow-lg ${place.phone ? "humagen-composer-sheet" : `absolute left-0 z-(--aui-z-popover) max-w-[20rem] rounded-aui humagen-composer-pop ${place.up ? "bottom-full mb-1 origin-bottom-left [--menu-shift:4px]" : "top-full mt-1 origin-top-left [--menu-shift:-4px]"}`}`}
+      className={`aui-scroll flex w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border border-aui-border bg-aui-surface p-1.5 shadow-lg ${place.phone ? "humagen-composer-sheet" : `absolute left-0 z-(--aui-z-popover) max-w-[20rem] rounded-aui humagen-composer-pop ${place.up ? "bottom-full mb-1 origin-bottom-left" : "top-full mt-1 origin-top-left"}`}`}
     >
       {place.phone && <AiNotice compact />}
     </PaneMenu>
