@@ -1151,10 +1151,8 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           );
         }
         await menu.locator('[data-pane-row="approval"]').click();
-        await menu.getByRole("button", { name: words.requireApproval }).click();
-        await menu.getByRole("button", { name: words.undo }).waitFor();
-        await menu.getByRole("button", { name: defaultCopy.chat.picker.done }).click();
-        await page.getByText(words.overrideActive, { exact: true }).waitFor();
+        await menu.getByRole("menu", { name: words.label }).waitFor();
+        assert.equal(await menu.getByRole("menuitemradio").count(), 2);
       },
     },
     {

@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { FileIcon, HandIcon, XIcon } from "@humagen/renderweb";
+import { FileIcon, XIcon } from "@humagen/renderweb";
 import { Modal, type QueueControls, QueuedMessages, QueueStrip } from "@humagen/web";
 import {
   createContext,
@@ -11,7 +11,6 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { bangCommand } from "./BangCommand.tsx";
 import { productName, termsUrl } from "./branding.ts";
 import {
   type Command,
@@ -155,9 +154,6 @@ export function Composer({
   onCancelHeld,
   stopAll,
   footer,
-  forceAsk = false,
-  onForceAsk,
-  acceptsCommands,
   note,
   hold,
 }: {
@@ -177,10 +173,6 @@ export function Composer({
   stopAll?: { busy: boolean; pending: boolean; onStop: () => void };
   /** A quiet row under the box: who answers, the approval mode, usage. */
   footer?: ReactNode;
-  forceAsk?: boolean;
-  onForceAsk?: (force: boolean) => void;
-  /** "!" can run a command directly without starting an agent reply. */
-  acceptsCommands?: boolean;
   /**
    * The message in the box is sent and waits to go: it stays on screen,
    * read-only and dimmed, until it goes. Escape gives it back to edit.
@@ -490,8 +482,7 @@ export function Composer({
   useLayoutEffect(() => {
     const box = form.current;
     const stage = box?.closest<HTMLElement>(".humagen-home-stage");
-    const container = box?.parentElement;
-    if (!box || !container || !stage || typeof ResizeObserver === "undefined") return;
+    if (!box || !stage || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       const field = input.current;
       if (!field) return;
@@ -499,13 +490,9 @@ export function Composer({
         box.clientHeight -
         2 * parseFloat(getComputedStyle(box).paddingTop) -
         parseFloat(getComputedStyle(field).minHeight);
-      const override = container.querySelector<HTMLElement>("[data-approval-override]");
-      const extra = override
-        ? override.offsetHeight + parseFloat(getComputedStyle(container).rowGap)
-        : 0;
-      stage.style.setProperty("--draft-growth", `${Math.max(0, growth + extra)}px`);
+      stage.style.setProperty("--draft-growth", `${Math.max(0, growth)}px`);
     });
-    observer.observe(container);
+    observer.observe(box);
     return () => {
       observer.disconnect();
       stage.style.removeProperty("--draft-growth");
@@ -591,11 +578,8 @@ export function Composer({
           : value,
         files,
       ) || "Please inspect the attached files.";
-    const target =
+    const pick =
       sessionPick && mentionsIn(text, [sessionPick.agent]).length ? sessionPick : undefined;
-    const requireApproval = forceAsk && (!acceptsCommands || bangCommand(text) === null);
-    const pick = requireApproval ? { ...target, force_ask: true } : target;
-    if (requireApproval) onForceAsk?.(false);
     // The commands this message names lead the / menu next time.
     if (tags)
       rememberCommands(
@@ -854,26 +838,6 @@ export function Composer({
               <span className="truncate">{value}</span>
             </button>
           ))}
-        </div>
-      )}
-      {forceAsk && (
-        <div
-          data-approval-override
-          className="flex items-center gap-1.5 px-1 text-aui-xs text-aui-muted"
-        >
-          <HandIcon size={15} aria-hidden />
-          <output>{defaultCopy.approvals.overrideActive}</output>
-          <button
-            type="button"
-            aria-label={defaultCopy.approvals.clearOverride}
-            className={tool}
-            onClick={() => {
-              onForceAsk?.(false);
-              input.current?.focus();
-            }}
-          >
-            <XIcon size={14} />
-          </button>
         </div>
       )}
       <form

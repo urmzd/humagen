@@ -545,7 +545,6 @@ export function Chat({
   // A message not sent goes back to the person: in the box on Home, where
   // the first message opens the conversation and nothing may queue behind
   // it, and held in the queue in a conversation, to send again.
-  const [forceAsk, setForceAsk] = useState(false);
   const seedOf = (m: QueuedMessage): ComposerSeed => ({
     text: m.text,
     files: m.uploads?.map((f, i) => ({
@@ -562,7 +561,6 @@ export function Chat({
     if (!threadId) {
       queue.clear();
       setSeed(seedOf(m));
-      if (m.pick?.force_ask) setForceAsk(true);
     }
   };
   // The chat bar is drawn before the agents are read, so a message sent
@@ -578,7 +576,6 @@ export function Chat({
   };
   // A held message let go unsent: its words are already in the box, now editable.
   const unhold = () => {
-    if (held.current?.pick?.force_ask) setForceAsk(true);
     hold(null);
     queue.reject();
     queue.clear();
@@ -844,8 +841,6 @@ export function Chat({
               thread={thread}
               me={handle || me}
               pending={pendingApproval}
-              forceAsk={forceAsk}
-              onForceAsk={setForceAsk}
               onPending={setPendingApproval}
               savingMode={savingMode}
               onSavingMode={(mode) =>
@@ -962,9 +957,6 @@ export function Chat({
         }
         hold={(text, files) => commandHold(text, files, commandsRefused)}
         hasMessages={!!threadId && path.length > 0}
-        forceAsk={forceAsk}
-        onForceAsk={setForceAsk}
-        acceptsCommands={commandsRefused !== undefined}
         footer={onLanding ? undefined : <ComposerFooter />}
         // An agent the project picked does not offer is not kept for it.
         onAvailable={

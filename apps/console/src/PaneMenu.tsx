@@ -281,9 +281,7 @@ export function PaneMenu({
       back();
       return;
     }
-    const field = panel.current?.querySelector<HTMLInputElement>(
-      'input:not([type="radio"]):not([type="checkbox"])',
-    );
+    const field = panel.current?.querySelector<HTMLInputElement>('input:not([type="radio"])');
     if (pane?.ownKeys) {
       if (pressed === "ArrowDown" && target === backButton.current) {
         event.preventDefault();

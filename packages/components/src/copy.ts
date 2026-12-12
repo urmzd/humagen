@@ -4583,18 +4583,8 @@ export const defaultCopy = {
     /** The menu's heading, and the control's name for assistive technology. */
     label: "Approval mode",
     /** The question over the menu's rows. */
-    question: "Who approves actions?",
+    question: "For this session",
     title: "Approvals",
-    conversation: "This conversation",
-    automatic: "Use approval agent",
-    thisMessage: "Next message only",
-    requireApproval: "Require human approval",
-    undo: "Undo approval requirement",
-    overrideHint: "Ask before every tool action, even those that normally run automatically.",
-    overrideEnabled: "Every tool action needs human approval until this message finishes.",
-    overrideSummary: "Next message only",
-    overrideActive: "Human approval for every tool action on the next message",
-    clearOverride: "Use conversation approvals",
     /** The two modes, each with the one line its menu row says. The API calls Manual "ask". */
     ask: "Manual",
     askHint: "The agent or tool sends approval requests to you or its designated reviewers.",

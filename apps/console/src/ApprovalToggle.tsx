@@ -5,7 +5,6 @@ import {
   type KeyboardEvent,
   type ReactElement,
   useEffect,
-  useId,
   useState,
 } from "react";
 import { ApiError, api, coworking, type Revision, type Thread } from "./api.ts";
@@ -13,7 +12,7 @@ import { floatNote } from "./Composer.tsx";
 import { useConfiguredProviders } from "./configuredProviders.ts";
 import { POLICY } from "./models.ts";
 import type { PaneMenuRow } from "./PaneMenu.tsx";
-import { button, Popover } from "./ui.tsx";
+import { Popover } from "./ui.tsx";
 
 /** Keep the mode name large enough to tap at either label length. */
 const pill =
@@ -29,13 +28,13 @@ export function approvalPane(
   body: ReactElement<ComponentProps<typeof ApprovalToggle>>,
 ): PaneMenuRow {
   const words = defaultCopy.approvals;
-  const { pending, thread, savingMode, forceAsk } = body.props;
+  const { pending, thread, savingMode } = body.props;
   const mode = savingMode ?? (thread ? (thread.approval ? "auto" : "ask") : pending);
   return {
     id: "approval",
     label: words.title,
     icon: <HandIcon size={16} className="shrink-0 text-aui-muted" />,
-    value: forceAsk ? words.overrideSummary : mode === "auto" ? words.auto : words.ask,
+    value: mode === "auto" ? words.auto : words.ask,
     pane: { title: words.title, done: defaultCopy.chat.picker.done, body },
   };
 }
@@ -86,8 +85,6 @@ export function ApprovalToggle({
   onApprovalSaved,
   savingMode,
   onSavingMode,
-  forceAsk,
-  onForceAsk,
   disabled = false,
   inPane = false,
 }: {
@@ -102,12 +99,9 @@ export function ApprovalToggle({
   onApprovalSaved?: (approval: Thread["approval"]) => void;
   savingMode?: ApprovalMode;
   onSavingMode?: (mode: ApprovalMode | undefined) => void;
-  forceAsk?: boolean;
-  onForceAsk?: (force: boolean) => void;
 }) {
   const words = defaultCopy.approvals;
   const ready = useApproverReady();
-  const once = useId();
   const [localApproval, setApproval] = useState(thread?.approval);
   const [problem, setProblem] = useState("");
   useEffect(() => setApproval(thread?.approval), [thread?.approval]);
@@ -208,7 +202,7 @@ export function ApprovalToggle({
             data-pane-item={inPane ? "choice" : undefined}
             data-approval-option={o.mode}
             onClick={() => {
-              if (savingMode) return;
+              if (savingMode || (o.mode === mode && inPane)) return;
               close?.();
               choose(o.mode);
             }}
@@ -245,38 +239,7 @@ export function ApprovalToggle({
       data-approval-mode={mode}
     >
       {inPane ? (
-        <div className="divide-y divide-aui-border px-2.5">
-          <ApprovalSwitch
-            scope={words.conversation}
-            label={words.automatic}
-            hint={mode === "ask" ? words.askHint : ready === false ? words.waiting : words.autoHint}
-            checked={mode === "auto"}
-            busy={savingMode !== undefined}
-            onChange={(enabled) => choose(enabled ? "auto" : "ask")}
-          />
-          {someoneElse && (
-            <p className="py-1 text-aui-xs text-aui-muted">{words.chosenBy(someoneElse)}</p>
-          )}
-          {onForceAsk && (
-            <div className="flex flex-col items-start gap-2 py-3">
-              <span id={once} className="text-aui-xs text-aui-muted">
-                {words.thisMessage}
-              </span>
-              <button
-                type="button"
-                data-pane-item="action"
-                className={`${button} w-full pointer-coarse:min-h-11`}
-                aria-describedby={`${once} ${once}-hint`}
-                onClick={() => onForceAsk(!forceAsk)}
-              >
-                {forceAsk ? words.undo : words.requireApproval}
-              </button>
-              <span id={`${once}-hint`} aria-live="polite" className="text-aui-xs text-aui-muted">
-                {forceAsk ? words.overrideEnabled : words.overrideHint}
-              </span>
-            </div>
-          )}
-        </div>
+        menu()
       ) : (
         <Popover
           align="right"
@@ -294,51 +257,5 @@ export function ApprovalToggle({
         </span>
       )}
     </div>
-  );
-}
-
-/** Approval controls decide when to ask. The server decides who can answer. */
-function ApprovalSwitch({
-  scope,
-  label,
-  hint,
-  checked,
-  busy,
-  onChange,
-}: {
-  scope: string;
-  label: string;
-  hint: string;
-  checked: boolean;
-  busy?: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  const description = useId();
-  return (
-    <label className="flex cursor-pointer flex-col gap-1 py-3">
-      <span id={`${description}-scope`} className="text-aui-xs text-aui-muted">
-        {scope}
-      </span>
-      <span className="flex items-center justify-between gap-3 text-aui-sm font-medium text-aui-fg">
-        {label}
-        <input
-          type="checkbox"
-          role="switch"
-          aria-checked={checked}
-          aria-label={label}
-          aria-describedby={`${description}-scope ${description}`}
-          aria-disabled={busy || undefined}
-          data-pane-item="choice"
-          className="humagen-switch aria-disabled:opacity-60"
-          checked={checked}
-          onChange={(event) => {
-            if (!busy) onChange(event.target.checked);
-          }}
-        />
-      </span>
-      <span id={description} className="text-aui-xs text-aui-muted">
-        {hint}
-      </span>
-    </label>
   );
 }

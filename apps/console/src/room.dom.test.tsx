@@ -325,8 +325,8 @@ test("a conversation's floating composer keeps usage in the footer and approval 
   fireEvent.click(screen.getByRole("button", { name: defaultCopy.chat.plus }));
   fireEvent.click(await screen.findByRole("button", { name: /^Approvals Manual/ }));
   assert.equal(
-    screen.getByRole<HTMLInputElement>("switch", { name: "Use approval agent" }).checked,
-    false,
+    screen.getByRole("menuitemradio", { name: /^Manual/ }).getAttribute("aria-checked"),
+    "true",
   );
   const ring = within(footer).getByRole("button", { name: /Open usage$/ });
   assert.ok(!left.contains(ring), "the ring is on the right");
@@ -353,7 +353,7 @@ test("reopening the plus menu keeps pending and saved approval modes", async () 
   const openApproval = async () => {
     fireEvent.click(plus);
     fireEvent.click(await screen.findByRole("button", { name: /^Approvals (Manual|Auto)/ }));
-    return screen.findByRole<HTMLInputElement>("switch", { name: defaultCopy.approvals.automatic });
+    return screen.findByRole("menuitemradio", { name: /^Auto/ });
   };
 
   let auto = await openApproval();
@@ -365,14 +365,14 @@ test("reopening the plus menu keeps pending and saved approval modes", async () 
     within(screen.getByRole("form", { name: "Message" })).getByRole("textbox"),
   );
   auto = await openApproval();
-  assert.equal(auto.checked, true);
+  assert.equal(auto.getAttribute("aria-checked"), "true");
   assert.equal(auto.getAttribute("aria-disabled"), "true");
   fireEvent.click(auto);
   assert.deepEqual(requested, ["auto"]);
   releaseAuto();
   await waitFor(() => assert.equal(auto.getAttribute("aria-disabled"), null));
-  fireEvent.click(auto);
-  await waitFor(() => assert.equal(auto.checked, false));
+  fireEvent.click(screen.getByRole("menuitemradio", { name: /^Manual/ }));
+  await waitFor(() => assert.equal(auto.getAttribute("aria-checked"), "false"));
   assert.deepEqual(requested, ["auto", "ask"]);
 });
 

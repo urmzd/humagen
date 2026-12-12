@@ -3575,13 +3575,9 @@ and `session-center.dom.test.tsx` for the reader check and selection order.
   Picking a repository sets the session's inputs for later runs.
 - The + menu opens one Approvals pane on desktop and phone. The
   compact AI notice and its configured terms link live at the bottom of the sheet.
-- **Use approval agent** delegates eligible requests for the conversation.
-  The tool or agent determines eligible reviewers. Some actions require the
-  requester or account owner. The composer cannot change that audience.
-- **Require human approval** under **Next message only** travels with the draft when sent or
-  queued. The server applies its existing human-approval guard to the runs
-  started by that message. It preserves workspace policy and the saved Manual
-  or Auto setting.
+- **Manual** and **Auto** apply to the session. Auto delegates eligible
+  requests to the approval agent. The tool or agent determines who can
+  approve each call. The composer cannot change the reviewers.
 - Home can show up to three recent recommendations recorded by the coordinator
   in replies to the current reader. The preview expands to show the rationale.
   Draft a reply opens the original session with editable text.
