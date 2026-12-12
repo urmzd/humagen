@@ -82,6 +82,14 @@ Mixed-category requests stop when the matching categories share no endpoint.
 The audit records project matches under `project_term` to keep category names and terms private.
 Existing version 1 policies continue to use their `restricted` list for all project terms.
 
+A version 2 project may set `"inspect"`: `"model"` (the default) or `"secrets"`.
+With `"secrets"`, the project's chat requests skip the privacy model, parsing and redaction.
+The guard runs only the secret patterns (credential formats and private key headers) over the raw request and every string in it, decoded, including JSON held in a string.
+A match refuses the whole request. The project's tenant names and terms still apply, and so does the 64 KiB document limit.
+The audit line for such a request carries `"inspect": "secrets"` in place of a review.
+Embedding requests for the project still use the model.
+Use it only where the model costs more than it protects, such as reviews of public code: names, emails and card numbers are no longer caught there.
+
 Include every project endpoint in the deployment allow-list. Restrict Secret access to people authorized to maintain the dictionary.
 Apply the matching guard and workload versions together. An older version cannot authorize a new client's request.
 
@@ -127,6 +135,8 @@ Add a `github` entry under the tenant's `projects` in `policy.json`, and put eac
   "categories": {}
 }
 ```
+
+A GitHub review sends large requests full of public logins, hashes and links, which the model mislabels and can take longer to inspect than the workload waits. To inspect only secrets there, add `"inspect": "secrets"` to the `github` entry.
 
 A GitHub run keeps that scope only while all of these are true for the client:
 
