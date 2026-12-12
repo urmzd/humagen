@@ -16,6 +16,7 @@ import {
 } from "react";
 import { AiNotice } from "./Composer.tsx";
 import { DRAWER_BELOW } from "./sidebarState.ts";
+import { composerTouchFeedback } from "./ui.tsx";
 
 /*
  * One menu of rows, any of which may open a pane in the menu's place. The
@@ -407,7 +408,8 @@ export function PaneMenu({
                   <h2 className="min-w-0 text-aui-sm font-medium">{phoneHeading}</h2>
                   <button
                     type="button"
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
+                    {...composerTouchFeedback}
+                    className="humagen-composer-close inline-flex size-11 shrink-0 items-center justify-center text-aui-muted transition-colors motion-reduce:transition-none"
                     aria-label={defaultCopy.chat.closeContext}
                     onClick={onClose}
                   >

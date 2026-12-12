@@ -3576,6 +3576,8 @@ and `session-center.dom.test.tsx` for the reader check and selection order.
 - Keep one visual focus at a time. When the + menu opens, soften the
   composer border and the + button. Pointer input focuses the dialog.
   Keyboard input highlights the first action. Keep file actions together.
+  Match the circular + and Send targets. Keep + transparent at rest.
+  Rotate the glyph 45 degrees into a close icon as the menu opens.
   Open from the button over 160 ms on desktop. Respect reduced motion.
 - The + menu opens one Approvals pane on desktop and phone. The
   compact AI notice and its configured terms link live at the bottom of the sheet.

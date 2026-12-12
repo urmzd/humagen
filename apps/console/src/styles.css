@@ -793,9 +793,28 @@ details[open] > :not(summary) {
   }
 }
 .humagen-composer-menu [data-layer="menu"] { --pane-height: 0px; }
-.humagen-composer:has([data-plus-button][aria-expanded="true"]) {
+.humagen-composer:has([data-plus-button]:is([aria-expanded="true"], :focus-visible)) {
   border-color: color-mix(in oklab, var(--aui-fg) 18%, transparent);
 }
+/* The hit target stays fixed while the plus turns into the close icon. */
+.humagen-composer-plus,
+.humagen-composer-close,
+.humagen-composer-submit {
+  border-radius: 50%;
+}
+:is(.humagen-composer-plus, .humagen-composer-close):focus-visible {
+  outline: 2px solid var(--aui-muted);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  :is(.humagen-composer-plus, .humagen-composer-close):hover {
+    background-color: color-mix(in oklab, var(--aui-fg) 7%, transparent);
+  }
+}
+.humagen-composer-plus[aria-expanded="true"] > svg {
+  transform: rotate(45deg);
+}
+:is(.humagen-composer-plus, .humagen-composer-close):is(:active, [data-touch-press]),
 .humagen-composer-plus[aria-expanded="true"] {
   background-color: color-mix(in oklab, var(--aui-fg) 10%, transparent);
   color: var(--aui-fg);
@@ -830,6 +849,12 @@ details[open] > :not(summary) {
   min-height: 2.75rem;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .humagen-composer-plus > svg {
+    transition: transform var(--aui-dur-press) var(--aui-ease-leave);
+  }
+  .humagen-composer-plus[aria-expanded="true"] > svg {
+    transition: transform 160ms var(--aui-ease-arrive);
+  }
   .humagen-composer-pop {
     --menu-shift: 4px;
     animation: humagen-composer-in 160ms var(--aui-ease-arrive) backwards;
@@ -1195,7 +1220,6 @@ body {
 .humagen-composer-bar { flex-wrap: wrap; }
 .humagen-composer-input { min-width: 0; }
 .humagen-composer-submit {
-  border-radius: 50%;
   background: var(--aui-fg);
   color: var(--aui-bg);
 }

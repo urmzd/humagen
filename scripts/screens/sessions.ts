@@ -1116,6 +1116,12 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           }),
         });
         const geometry = await controls.evaluateAll(measure);
+        for (const selector of ["[data-plus-button]", ".humagen-composer-submit"]) {
+          const radius = await page
+            .locator(selector)
+            .evaluate((el) => getComputedStyle(el).borderRadius);
+          assert.equal(radius, "50%", "The + and Send controls are circular");
+        }
         assert.ok(geometry.buttons.length >= 3, "Compose and usage controls are visible");
         for (const { width, height, icon } of geometry.buttons) {
           assert.equal(width, geometry.target, "Composer controls share a target width");

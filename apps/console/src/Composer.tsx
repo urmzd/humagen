@@ -38,7 +38,14 @@ import {
   withMention,
   withoutMention,
 } from "./tags.ts";
-import { AgentMark, button, composerIconControl, Presence, primary } from "./ui.tsx";
+import {
+  AgentMark,
+  button,
+  composerIconControl,
+  composerTouchFeedback,
+  Presence,
+  primary,
+} from "./ui.tsx";
 import {
   canRecord,
   MAX_RECORDING_MS,
@@ -1145,11 +1152,16 @@ export function Composer({
             <button
               type="button"
               data-plus-button
+              {...composerTouchFeedback}
               className={`${tool} humagen-composer-plus`}
               aria-label={defaultCopy.chat.plus}
               aria-haspopup="dialog"
               aria-expanded={menu}
-              title={`${defaultCopy.chat.plus} (${defaultCopy.chat.plusShortcut(/Mac|iPhone|iPad/.test(navigator.platform))})`}
+              title={
+                menu
+                  ? defaultCopy.chat.closeContext
+                  : `${defaultCopy.chat.plus} (${defaultCopy.chat.plusShortcut(mac)})`
+              }
               onClick={(event) => (menu ? closeMenu() : showMenu({ pointer: event.detail > 0 }))}
             >
               <Glyph d={PLUS} />
