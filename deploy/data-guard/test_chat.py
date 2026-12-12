@@ -141,7 +141,7 @@ class ToolHistoryTests(unittest.TestCase):
                 ("Mira Chen, 078-05-1120, mira@example.invalid. " * 70).encode()).decode()))),
             ("/v1/messages", assistant(dict(thinking, signature=base64.b64encode(bytes(range(128, 152))).decode()))),
             # Words in the base64 alphabet decode to random bytes, but do not read as encoded bytes.
-            ("/v1/messages", assistant(dict(thinking, signature="MiraChenSSN078051120livesAt12ElmStreetSpringfieldProjectAtlas"))),
+            ("/v1/messages", assistant(dict(thinking, signature="MiraChenSSN078051120livesAt12ElmStreetSpringfieldProjectAtlasA"))),
             ("/v1/messages", assistant({"type": "redacted_thinking", "data": "mirachen_atlas_launch_date_is_the_first_of_march_next_year"})),
             ("/v1/messages", {"messages": [{"role": "user", "content": [thinking]}]}),
             ("/v1/responses", {"store": False, "input": [
