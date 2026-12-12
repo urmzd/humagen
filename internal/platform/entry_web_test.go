@@ -82,9 +82,16 @@ func TestAWebCallWaitsForThePersonAfterTheirOwnNotes(t *testing.T) {
 	if !needed || !slices.Equal(q.Approvers, []string{"ana"}) {
 		t.Fatalf("after ana's own notes a web call is held = %v for %v, want held for ana", needed, q.Approvers)
 	}
-	publish := &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: "publish_probe"}, Fn: func(context.Context, map[string]any) (string, error) { return "", nil }}
-	if _, needed := held("publish_probe", publish, operations.PublishArtifacts); needed {
+	probe := func(name string) sdktypes.Tool {
+		return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{Name: name}, Fn: func(context.Context, map[string]any) (string, error) { return "", nil }}
+	}
+	if _, needed := held("publish_probe", probe("publish_probe"), operations.PublishArtifacts); needed {
 		t.Fatal("a tool that stays in the workspace is held for the notes mark alone")
+	}
+	// The shell's network is the egress allowlist's to bound: holding it on
+	// the mark would ask for every command of a coding turn.
+	if _, needed := held(ToolShell, probe(ToolShell), operations.WriteFiles); needed {
+		t.Fatal("the shell is held for the notes mark alone")
 	}
 }
 
@@ -97,8 +104,8 @@ func TestWebFetchReturnsLessWhenChatIsGuarded(t *testing.T) {
 	if open.webTextLimit() != webtools.MaxText || guarded.webTextLimit() != guardedWebText {
 		t.Fatalf("limits: open %d, guarded %d", open.webTextLimit(), guarded.webTextLimit())
 	}
-	if d := guarded.webFetchTool(runtime.Request{}).Definition().Description; !strings.Contains(d, "up to 12000 characters") {
-		t.Fatalf("the guarded tool does not say its limit: %s", d)
+	if d := guarded.webFetchTool(runtime.Request{}).Definition().Description; !strings.Contains(d, "up to about 8000 characters, and about 20000 in all") {
+		t.Fatalf("the guarded tool does not say its limits: %s", d)
 	}
 	long := webtools.Page{Text: strings.Repeat("é", guardedWebText)}
 	clipped := clipPage(long, guardedWebText)
@@ -107,5 +114,28 @@ func TestWebFetchReturnsLessWhenChatIsGuarded(t *testing.T) {
 	}
 	if short := clipPage(webtools.Page{Text: "short"}, guardedWebText); short.Truncated || short.Text != "short" {
 		t.Fatalf("a short page changed: %+v", short)
+	}
+}
+
+// A guarded turn's pages fit the room left in its requests, counted as they
+// appear there: a page of newlines and quotes, which encoding grows, is cut
+// further, and once the room is gone a read says so instead of failing the
+// next request.
+func TestAGuardedPageFitsTheRoomLeftInTheTurn(t *testing.T) {
+	code := webtools.Page{URL: "https://example.com/x", Text: strings.Repeat("if a < b && \"q\" {\n", 600)}
+	code = clipPage(code, guardedWebText)
+	result, cost, ok := fitPage(code, guardedWebBudget)
+	if !ok || cost > guardedWebBudget || cost != requestBytes(result) {
+		t.Fatalf("a code page: ok %v, cost %d of %d", ok, cost, guardedWebBudget)
+	}
+	if strings.Contains(result, `\u0026`) || strings.Contains(result, `\u003c`) {
+		t.Fatal("& and < are escaped, which takes six bytes each")
+	}
+	small, smallCost, ok := fitPage(code, 4_000)
+	if !ok || smallCost > 4_000 || !strings.Contains(small, `"truncated":true`) {
+		t.Fatalf("a page cut to the room left: ok %v, cost %d", ok, smallCost)
+	}
+	if _, _, ok := fitPage(code, minWebPage-1); ok {
+		t.Fatal("a page was returned with no room left")
 	}
 }

@@ -453,7 +453,7 @@ the public web leaves both out of `run.ceilings.tools`.
 | Tool | What it does | Bounds |
 |------|--------------|--------|
 | `web_search` | Searches the web and returns titles, addresses and snippets | 10 results, a query of at most 400 characters, 3 tries in 20 seconds |
-| `web_fetch` | Reads one `http` or `https` address as text: HTML as a reader sees it, plain text and JSON as they are | 2 MiB read, 40,000 characters returned (12,000 where chat goes through the [model data guard](../guides/model-data-guard.md), whose 64 KiB request limit a whole page would pass), 5 redirects, 20 seconds. Content that is not text, such as a PDF or an image, is refused |
+| `web_fetch` | Reads one `http` or `https` address as text: HTML as a reader sees it, plain text and JSON as they are | 2 MiB read, 40,000 characters returned. Where chat goes through the [model data guard](../guides/model-data-guard.md), whose 64 KiB request limit a whole page would pass: 8,000 per page and about 20,000 for all the pages of one turn, counted as they appear in the request, 5 redirects, 20 seconds. Content that is not text, such as a PDF or an image, is refused |
 
 Both go out from the server, not from the run's sandbox, which has no
 network, so the [egress](#egress) allowlist does not apply to them. They
