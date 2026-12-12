@@ -288,7 +288,7 @@ export function SettingsMenu({
 
   if (skills) {
     const selected = skillsIn(skills.draft, skills.items?.map(({ name }) => name) ?? []);
-    rows.splice(1, 0, {
+    rows.splice(onAttachSaved ? 2 : 1, 0, {
       id: "skills",
       label: c.picker.skills,
       icon: <BookmarkIcon size={16} className="shrink-0 text-aui-muted" />,

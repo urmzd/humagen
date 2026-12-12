@@ -268,6 +268,29 @@ test("Home's chat bar starts a private conversation in the picked project and op
   assert.ok(!net?.seen.some((s) => s.path.startsWith("/api/runs")), "no run is asked for");
 });
 
+test("pointer opens the plus menu neutrally and the first arrow reaches Attach Files", async () => {
+  openChat(workspace("lead"));
+  fireEvent.click(screen.getByRole("button", { name: defaultCopy.chat.plus }), { detail: 1 });
+  const menu = await screen.findByRole("dialog", { name: defaultCopy.chat.menu });
+  assert.equal(document.activeElement, menu);
+  fireEvent.keyDown(menu, { key: "ArrowDown" });
+  assert.equal(document.activeElement, menu.querySelector('[data-pane-row="attach"]'));
+  fireEvent.keyDown(menu, { key: "Escape" });
+  assert.equal(document.activeElement, box());
+});
+
+test("keyboard opens the plus menu on the first file action", async () => {
+  openChat(workspace("lead"));
+  fireEvent.keyDown(box(), { key: "/", ctrlKey: true });
+  const menu = await screen.findByRole("dialog", { name: defaultCopy.chat.menu });
+  assert.equal(document.activeElement, menu.querySelector('[data-pane-row="attach"]'));
+  const ids = Array.from(
+    menu.querySelectorAll<HTMLElement>("[data-pane-row]"),
+    (row) => row.dataset.paneRow,
+  );
+  assert.deepEqual(ids.slice(0, 4), ["attach", "saved-file", "skills", "agents"]);
+});
+
 test("Home starts in Auto and submits the mode with the first message", async () => {
   forgetApprover();
   forgetConfiguredProviders();

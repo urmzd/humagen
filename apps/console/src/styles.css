@@ -793,9 +793,31 @@ details[open] > :not(summary) {
   }
 }
 .humagen-composer-menu [data-layer="menu"] { --pane-height: 0px; }
+.humagen-composer:has([data-plus-button][aria-expanded="true"]) {
+  border-color: color-mix(in oklab, var(--aui-fg) 18%, transparent);
+}
 .humagen-composer-plus[aria-expanded="true"] {
-  background-color: var(--aui-fg);
-  color: var(--aui-bg);
+  background-color: color-mix(in oklab, var(--aui-fg) 10%, transparent);
+  color: var(--aui-fg);
+}
+.humagen-composer-menu [data-layer="menu"]:focus {
+  outline: none;
+}
+.humagen-composer-menu [data-pane-row]:focus-visible {
+  outline: 2px solid var(--aui-muted);
+  outline-offset: -2px;
+}
+/* Separate files, skills and agents, then session settings. */
+.humagen-composer-menu [data-pane=""] > :is([data-pane-row="attach"], [data-pane-row="saved-file"]) + :is([data-pane-row="skills"], [data-pane-row="agents"]),
+.humagen-composer-menu [data-pane=""] > [data-pane-row="agents"] + [data-pane-row] {
+  position: relative;
+  margin-top: 9px;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -5px 0.625rem auto;
+    border-top: 1px solid var(--aui-border);
+  }
 }
 .humagen-composer-menu [data-pane="agents"] {
   display: flex;
@@ -808,6 +830,9 @@ details[open] > :not(summary) {
   min-height: 2.75rem;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .humagen-composer-pop {
+    animation: humagen-composer-in 160ms var(--aui-ease-arrive) backwards;
+  }
   .humagen-composer-sheet {
     animation: humagen-sheet-in var(--aui-dur-row) var(--aui-ease-arrive) backwards;
   }
@@ -826,6 +851,9 @@ details[open] > :not(summary) {
   .humagen-attachments > li {
     animation: humagen-fade var(--aui-dur-press) var(--aui-ease-arrive) backwards;
   }
+}
+@keyframes humagen-composer-in {
+  from { opacity: 0; transform: translateY(var(--menu-shift)) scale(0.98); }
 }
 @keyframes humagen-sheet-in {
   from { opacity: 0; transform: translateY(12px); }

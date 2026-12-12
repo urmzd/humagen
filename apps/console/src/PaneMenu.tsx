@@ -247,6 +247,8 @@ export function PaneMenu({
             (item) => item.dataset.paneRow === from,
           );
     if (row) (row.querySelector<HTMLElement>("input:checked:not(:disabled)") ?? row).focus();
+    // A pointer opens the dialog without suggesting a first choice.
+    else if (!key && menu.closest("[data-pointer-open]")) menu.focus();
     else if (key === "") (menu.querySelector<HTMLElement>(ITEM) ?? menu).focus();
     else (menu.querySelector<HTMLElement>("input") ?? backButton.current)?.focus();
   }, [key]);
@@ -357,7 +359,7 @@ export function PaneMenu({
         ref={setPanel}
         role="dialog"
         aria-label={label}
-        tabIndex={sheet ? -1 : undefined}
+        tabIndex={sheet || composer ? -1 : undefined}
         onKeyDown={onKeyDown}
         className={sheet ? `${SHEET} ${className}` : className}
       >
@@ -500,7 +502,7 @@ export function ComposerPaneMenu({
               bottom: place.up && place.offset ? `calc(100% + ${place.offset}px)` : undefined,
             }
       }
-      className={`aui-scroll flex w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border border-aui-border bg-aui-surface p-1.5 shadow-lg ${place.phone ? "humagen-composer-sheet" : `absolute left-0 z-(--aui-z-popover) max-w-[20rem] rounded-aui motion-safe:animate-aui-pop ${place.up ? "bottom-full mb-1 origin-bottom-left" : "top-full mt-1 origin-top-left"}`}`}
+      className={`aui-scroll flex w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border border-aui-border bg-aui-surface p-1.5 shadow-lg ${place.phone ? "humagen-composer-sheet" : `absolute left-0 z-(--aui-z-popover) max-w-[20rem] rounded-aui humagen-composer-pop ${place.up ? "bottom-full mb-1 origin-bottom-left [--menu-shift:4px]" : "top-full mt-1 origin-top-left [--menu-shift:-4px]"}`}`}
     >
       {place.phone && <AiNotice compact />}
     </PaneMenu>

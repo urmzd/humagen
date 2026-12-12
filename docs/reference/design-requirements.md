@@ -3573,6 +3573,10 @@ and `session-center.dom.test.tsx` for the reader check and selection order.
   the alert jump is in More Views.
 - The repository picker explains on-demand downloads where runs are sandboxed.
   Picking a repository sets the session's inputs for later runs.
+- Keep one visual focus at a time. When the + menu opens, soften the
+  composer border and the + button. Pointer input focuses the dialog.
+  Keyboard input highlights the first action. Keep file actions together.
+  Open from the button over 160 ms on desktop. Respect reduced motion.
 - The + menu opens one Approvals pane on desktop and phone. The
   compact AI notice and its configured terms link live at the bottom of the sheet.
 - New web sessions start in **Auto** unless the person prefers **Manual** in Profile.
