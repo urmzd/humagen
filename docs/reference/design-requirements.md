@@ -3575,7 +3575,8 @@ and `session-center.dom.test.tsx` for the reader check and selection order.
   Picking a repository sets the session's inputs for later runs.
 - The + menu opens one Approvals pane on desktop and phone. The
   compact AI notice and its configured terms link live at the bottom of the sheet.
-- **Manual** and **Auto** apply to the session. Auto delegates eligible
+- New web sessions start in **Auto** unless the person prefers **Manual** in Profile.
+  The composer choice applies to that session from its first message. Auto delegates eligible
   requests to the approval agent. The tool or agent determines who can
   approve each call. The composer cannot change the reviewers.
 - Home can show up to three recent recommendations recorded by the coordinator

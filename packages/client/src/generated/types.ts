@@ -2689,6 +2689,8 @@ export interface ThreadPage {
 channel, visibility and default are left out.
  */
 export interface ThreadInput {
+  /** Initial approval mode for a new conversation started by a person. Omit to retain the server default. Ignored when continuing an existing conversation. */
+  approval_mode?: "ask" | "auto";
   /** Require human approval for permitted tool actions in runs started by this message. Does not change the session approval mode. */
   force_ask?: boolean;
   /** Inline uploaded files, sniffed and stored under the caller's tenant; at most 25 MiB decoded bytes in total. */
@@ -4198,6 +4200,8 @@ export interface PersonalPreferences {
   timezone: string;
   remember: boolean;
   use_personal_memory_in_projects: boolean;
+  /** Prefer Manual for new web sessions. Existing sessions keep their approval mode. */
+  manual_approvals?: boolean;
   /** Offer published skills that match a message that names none, for the person to pick, and tell an agent that may load skills the same shortlist. Off by default. */
   suggest_skills?: boolean;
   /** With remember on, let a turn that reached outside the workspace with tools (a tool server's, your own, source search) propose notes to your memory. Off by default. */
@@ -7263,6 +7267,8 @@ export interface RootMessagePage {
 }
 
 export interface SessionInput {
+  /** Initial approval mode for a new conversation started by a person. Omit to retain the server default. Ignored when continuing an existing conversation. */
+  approval_mode?: "ask" | "auto";
   /** Require human approval for permitted tool actions in runs started by this message. Does not change the session approval mode. */
   force_ask?: boolean;
   /** Inline uploaded files, sniffed and stored under the caller's tenant; at most 25 MiB decoded bytes in total. */

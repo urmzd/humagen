@@ -2506,6 +2506,8 @@ var copyKeyList = []string{
 	"personalPreferences.grantedScopes",
 	"personalPreferences.immediate",
 	"personalPreferences.lastAgentUse",
+	"personalPreferences.manualApprovals",
+	"personalPreferences.manualApprovalsHint",
 	"personalPreferences.memory",
 	"personalPreferences.memorySettings",
 	"personalPreferences.neverUsed",

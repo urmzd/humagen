@@ -248,9 +248,11 @@ export function Chat({
   findHelp,
   personalProject,
   starters: ownStarters,
+  defaultApproval = "auto",
   suggestSkills = false,
   branding,
 }: {
+  defaultApproval?: ApprovalMode;
   /** The person turned skill suggestions on: the bar offers skills that may fit a draft. */
   suggestSkills?: boolean;
   /** The workspace's suggestions on an empty conversation. Null or left out is the console's own. */
@@ -649,15 +651,13 @@ export function Chat({
           channel: selection.channel,
           text: m.text,
           uploads: m.uploads,
+          approval_mode: pendingApproval,
           visibility: startChannel ? "shared" : "private",
           ...(startChannel ? {} : setup),
           ...(command ? { command } : m.pick?.force_ask ? { force_ask: true } : {}),
         })
         .then((p) => {
           if (p.page) keepStarted(p.page);
-          // Run, chosen before the session started, is applied to it now.
-          if (pendingApproval !== "ask")
-            void coworking.setApprovalMode(p.thread.id, pendingApproval).catch(() => undefined);
           // The bar and its footer move down into the conversation as one piece.
           rememberDock(bar.current?.querySelector(".humagen-composer-container") ?? null);
           onThread(p.thread.id);
@@ -805,7 +805,8 @@ export function Chat({
   // A session from Home is filed in the person's Personal project, and one
   // from a project's page in that project: the composer picks no project.
   // Its approval mode is held until the session starts.
-  const [pendingApproval, setPendingApproval] = useState<ApprovalMode>("ask");
+  const [approvalChoice, setPendingApproval] = useState<ApprovalMode>();
+  const pendingApproval = approvalChoice ?? defaultApproval;
   const [approvalSaving, setApprovalSaving] = useState<{ thread: string; mode: ApprovalMode }>();
   // So are its image and repositories, sent with its first message: the
   // image beside the plus, the repositories as context from the plus menu.

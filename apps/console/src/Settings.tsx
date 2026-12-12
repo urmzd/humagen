@@ -278,6 +278,22 @@ export function Settings({
               {read && prefs.personal && (
                 <section className={boxedRows}>
                   <SettingRow
+                    id="manual-approvals"
+                    label={defaultCopy.personalPreferences.manualApprovals}
+                    hint={defaultCopy.personalPreferences.manualApprovalsHint}
+                    control={
+                      <SettingSwitch
+                        id="manual-approvals"
+                        aria-describedby="manual-approvals-hint"
+                        checked={prefs.personal.manual_approvals ?? false}
+                        onCheckedChange={(on) =>
+                          prefs.personal &&
+                          savePrefs({ personal: { ...prefs.personal, manual_approvals: on } })
+                        }
+                      />
+                    }
+                  />
+                  <SettingRow
                     id="suggest-skills"
                     label={defaultCopy.personalPreferences.suggestSkills}
                     hint={defaultCopy.personalPreferences.suggestSkillsHint}

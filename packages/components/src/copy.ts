@@ -3182,6 +3182,9 @@ export const defaultCopy = {
       "Let Humagen learn useful preferences from private conversations. Review or forget them in Memory.",
     personalMemory: "Allow My Personal Memory in Project Turns",
     personalMemoryHint: "Let agents use your personal memory when responding to you in a project.",
+    manualApprovals: "Use Manual for new sessions",
+    manualApprovalsHint:
+      "New sessions start in Auto by default. You can change the mode in each session.",
     suggestSkills: "Suggest Skills as I Type",
     suggestSkillsHint:
       "Offer up to three skills that match what you write. Nothing is used until you pick one.",

@@ -18041,6 +18041,10 @@ components:
       additionalProperties: false
       required: [text]
       properties:
+        approval_mode:
+          type: string
+          enum: [ask, auto]
+          description: Initial approval mode for a new conversation started by a person. Omit to retain the server default. Ignored when continuing an existing conversation.
         force_ask:
           type: boolean
           description: Require human approval for permitted tool actions in runs started by this message. Does not change the session approval mode.
@@ -20394,6 +20398,7 @@ components:
         timezone: {type: string}
         remember: {type: boolean}
         use_personal_memory_in_projects: {type: boolean}
+        manual_approvals: {type: boolean, default: false, description: "Prefer Manual for new web sessions. Existing sessions keep their approval mode."}
         suggest_skills: {type: boolean, default: false, description: "Offer published skills that match a message that names none, for the person to pick, and tell an agent that may load skills the same shortlist. Off by default."}
         remember_from_tools: {type: boolean, default: false, description: "With remember on, let a turn that reached outside the workspace with tools (a tool server's, your own, source search) propose notes to your memory. Off by default."}
     Branding:
@@ -24938,6 +24943,10 @@ components:
       required:
       - text
       properties:
+        approval_mode:
+          type: string
+          enum: [ask, auto]
+          description: Initial approval mode for a new conversation started by a person. Omit to retain the server default. Ignored when continuing an existing conversation.
         force_ask:
           type: boolean
           description: Require human approval for permitted tool actions in runs started by this message. Does not change the session approval mode.

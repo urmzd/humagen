@@ -488,6 +488,32 @@ test("the profile turns skill suggestions on, saving the rest of the person's se
   assert.equal(sent?.display_name, "Ada");
 });
 
+test("the profile saves Manual as the new session default, saving the rest of the person's settings as they were", async () => {
+  let sent: Preferences | undefined;
+  net = stubFetch({
+    "PUT /api/preferences": (body) => {
+      sent = body as Preferences;
+      return body;
+    },
+  });
+  const personal = {
+    briefing: "Lead with the answer",
+    notifications: {},
+    quiet_start: "",
+    quiet_end: "",
+    timezone: "UTC",
+    remember: true,
+    use_personal_memory_in_projects: false,
+  };
+  render(page({ ...saved, personal }, "read"));
+  const toggle = screen.getByRole("switch", { name: "Use Manual for new sessions" });
+  assert.equal(toggle.getAttribute("aria-checked"), "false");
+  fireEvent.click(toggle);
+  await waitFor(() => assert.ok(sent));
+  assert.deepEqual(sent?.personal, { ...personal, manual_approvals: true });
+  assert.equal(sent?.display_name, "Ada");
+});
+
 test("Profile contains access and permissions without an administration page", () => {
   net = stubFetch({});
   render(page(saved, "read"));

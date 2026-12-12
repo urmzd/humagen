@@ -263,11 +263,12 @@ test("Home's chat bar starts a private conversation in the picked project and op
   assert.deepEqual(started?.body, {
     project: "Globex",
     text: "What changed this week?",
+    approval_mode: "auto",
   });
   assert.ok(!net?.seen.some((s) => s.path.startsWith("/api/runs")), "no run is asked for");
 });
 
-test("Home holds settings and approval mode in its composer and applies Auto once the session starts", async () => {
+test("Home starts in Auto and submits the mode with the first message", async () => {
   forgetApprover();
   forgetConfiguredProviders();
   const { opened } = openChat(
@@ -280,10 +281,6 @@ test("Home holds settings and approval mode in its composer and applies Auto onc
       "GET /api/model-providers": () => ({
         providers: [{ name: "anthropic", kind: "anthropic", declared: true }],
       }),
-      "PUT /api/threads/th-00000000000000ab/approval": (body) => ({
-        id: "th-00000000000000ab",
-        approval: { mode: (body as { mode: string }).mode, by: "ada", at },
-      }),
     },
   );
   const bar = screen.getByRole("form", { name: "Message" });
@@ -294,7 +291,6 @@ test("Home holds settings and approval mode in its composer and applies Auto onc
   const auto = within(plusMenu).getByRole("menuitemradio", {
     name: /^Auto/,
   });
-  fireEvent.click(auto);
   assert.equal(auto.getAttribute("aria-checked"), "true");
   fireEvent.click(within(plusMenu).getByRole("button", { name: "Done" }));
   assert.ok(!net?.seen.some((s) => s.method === "PUT"), "nothing is saved before the session");
@@ -305,15 +301,20 @@ test("Home holds settings and approval mode in its composer and applies Auto onc
     assert.deepEqual(
       net?.seen.filter((s) => s.method !== "GET").map((s) => [`${s.method} ${s.path}`, s.body]),
       [
-        ["POST /api/sessions", { project: "Personal", text: "Plan the launch" }],
-        ["PUT /api/threads/th-00000000000000ab/approval", { mode: "auto" }],
+        [
+          "POST /api/sessions",
+          { project: "Personal", text: "Plan the launch", approval_mode: "auto" },
+        ],
       ],
     ),
   );
 });
 
-test("Home offers only session approval modes", async () => {
-  openChat(workspace("lead"), { personalProject: "Personal" });
+test("Manual preference starts a session in Manual without a message override", async () => {
+  const { opened } = openChat(workspace("lead"), {
+    personalProject: "Personal",
+    defaultApproval: "ask",
+  });
   const menu = await settings();
   fireEvent.click(within(menu).getByRole("button", { name: /^Approvals/ }));
   assert.equal(within(menu).getAllByRole("menuitemradio").length, 2);
@@ -324,6 +325,15 @@ test("Home offers only session approval modes", async () => {
     "true",
   );
   assert.equal(within(menu).queryByText(/Next message only/), null);
+  fireEvent.click(within(menu).getByRole("button", { name: "Done" }));
+  fireEvent.change(box(), { target: { value: "Check this" } });
+  fireEvent.keyDown(box(), { key: "Enter" });
+  await waitFor(() => assert.equal(opened.length, 1));
+  assert.deepEqual(net?.seen.find((s) => s.method === "POST")?.body, {
+    project: "Personal",
+    text: "Check this",
+    approval_mode: "ask",
+  });
 });
 
 const chat = defaultCopy.chat;
@@ -418,6 +428,7 @@ test("the settings menu picks mentions, and a session from Home is filed in the 
   assert.deepEqual(net?.seen.find((s) => s.method === "POST")?.body, {
     project: "Personal",
     text: "@helper @lead Plan the renewal",
+    approval_mode: "auto",
   });
 });
 
@@ -1190,6 +1201,7 @@ test("a late personal-home address never becomes visible while project titles lo
       net?.seen.find((s) => s.method === "POST" && s.path === "/api/sessions")?.body,
       {
         project: personal,
+        approval_mode: "auto",
         text: "Keep this internal",
       },
     ),
@@ -1336,6 +1348,7 @@ test("a starter suggestion keeps the project the session starts in and waits for
   await waitFor(() => assert.deepEqual(opened, ["th-00000000000000ab"]));
   assert.deepEqual(net?.seen.find((request) => request.method === "POST")?.body, {
     project: "Globex",
+    approval_mode: "auto",
     text: "@humagen-writer Write a one-page report on",
   });
 });
@@ -1588,7 +1601,11 @@ test("composer only, as a project's page draws it: no greeting, its own words, a
   fireEvent.keyDown(box(), { key: "Enter" });
   await waitFor(() => assert.deepEqual(opened, ["th-00000000000000ab"]));
   const started = net?.seen.find((s) => s.method === "POST");
-  assert.deepEqual(started?.body, { project: "Globex", text: "Draft the renewal note" });
+  assert.deepEqual(started?.body, {
+    project: "Globex",
+    text: "Draft the renewal note",
+    approval_mode: "auto",
+  });
 });
 
 test("the project picked in the settings menu files the first message there, and the composer keeps its plus control during the transition", async () => {
