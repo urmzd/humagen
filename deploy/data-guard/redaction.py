@@ -6,7 +6,7 @@ import time
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from chat import CallReference, JSONNumber, MAX_CHAT_TEXTS, TextField, ToolField, chat_document
+from chat import CallReference, FixedText, JSONNumber, MAX_CHAT_TEXTS, TextField, ToolField, chat_document
 from detector import MAX_BYTES, MAX_CHAT_TOKENS, pattern_matches
 from identifiers import protected, spans
 
@@ -149,6 +149,11 @@ def inspect(detector, texts, fragments, cache, renamed=(), expired=None):
                 # Never rename a tool or change its parameter contract.
                 if inside:
                     unsafe_tools.add(part.tool)
+            elif isinstance(part, FixedText):
+                # The provider's signature covers its reasoning, so no rewrite
+                # may remove a finding from it.
+                if inside:
+                    blocked.add("thinking")
             elif isinstance(part, TextField):
                 overlaps = [(max(match.start, offset) - offset, min(match.end, end) - offset)
                             for match in kept if match.start < end and match.end > offset]
@@ -171,6 +176,15 @@ def inspect(detector, texts, fragments, cache, renamed=(), expired=None):
                 # so a finding in the value on its own comes back on every pass.
                 # A finding only in a joined view can go once its context changes.
                 blocked.add("structure")
+    # A provider token is ciphertext the detector cannot read, but a card,
+    # ID or secret pattern in it is still a finding, and no rewrite may
+    # change it. The bank number pattern matches about one random token in
+    # ten, so it is not applied to tokens.
+    for token in fragments.tokens:
+        found = [match for match in pattern_matches(token) if match.category != "bank_number"]
+        if found:
+            counts.update(match.category for match in found)
+            blocked.add("thinking")
     # Preserve tenant and project checks across message fragments too.
     policy_values = texts + (["".join(fragments), " ".join(fragments)] if len(fragments) > 1 else [])
     return policy_values, counts, edits, private_key, unsafe_tools, blocked, structural
@@ -309,7 +323,7 @@ def review_chat(detector, policy, rules, destination, document, clock=time.monot
             return Review(False, None, audit, outcome, attempt + 1, omitted, structural)
         # A finding that no rewrite can remove stops delivery now.
         if blocked:
-            outcome = "fence" if "fence" in blocked else "remaining_structure"
+            outcome = next((kind for kind in ("fence", "thinking") if kind in blocked), "remaining_structure")
             return Review(False, None, audit, outcome, attempt + 1, omitted, structural)
         if clock() >= deadline:
             return Review(False, None, audit, "time_limit", attempt + 1, omitted, structural)

@@ -1,4 +1,6 @@
 """Read the text-bearing subset of each chat API. Unknown wire formats stop here."""
+import base64
+import binascii
 import json
 import re
 from urllib.parse import urlsplit
@@ -100,12 +102,73 @@ class ToolField(str):
         return text
 
 
+class FixedText(str):
+    """A model's own reasoning, sent back to the provider that wrote it.
+
+    The detector inspects it, but no rewrite may change it: the provider's
+    signature covers the text, and a changed text is refused. A finding in
+    it stops delivery.
+    """
+
+
+class ProviderToken(str):
+    """An opaque token the provider issued with its reasoning: an Anthropic
+    thinking signature, redacted thinking, or OpenAI encrypted reasoning.
+
+    It goes back unchanged. The detector does not read it, because it is
+    ciphertext only the provider can read. It must read as encoded bytes and
+    decode to bytes that are not UTF-8 text, and the pattern checks still run
+    on it (redaction.inspect). Text that was compressed or re-encoded before
+    base64 cannot be told apart from ciphertext.
+    """
+
+
+# A provider token is base64 or base64url, and never longer than the guard's
+# chat document limit.
+PROVIDER_TOKEN = re.compile(r"[A-Za-z0-9+/=_-]{1,65536}")
+# The least a token decodes to. Real ones are hundreds of bytes or more.
+MIN_TOKEN_BYTES = 32
+
+
+def ciphertext(value):
+    """Whether value decodes as base64 or base64url to bytes that are not text."""
+    try:
+        raw = base64.b64decode(value.replace("-", "+").replace("_", "/") + "=" * (-len(value) % 4), validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    if len(raw) < MIN_TOKEN_BYTES:
+        return False
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
+
+
+def fixed_text(parent, key):
+    if type(parent.get(key)) is not str:
+        reject()
+    parent[key] = FixedText(parent[key])
+
+
+def provider_token(parent, key, fragments):
+    value = parent.get(key)
+    # Ciphertext switches between letter cases and digits as encoded bytes
+    # do; words written in the base64 alphabet do not.
+    if type(value) is not str or not PROVIDER_TOKEN.fullmatch(value) or not ciphertext(value) or not scrambled(value):
+        reject()
+    parent[key] = ProviderToken(value)
+    fragments.tokens.append(parent[key])
+
+
 class TextFragments(list):
     def __init__(self):
         super().__init__()
         self.groups = []
         # Each call reference seen so far, with the tool it called.
         self.calls = {}
+        # Each provider token, which only the pattern checks read.
+        self.tokens = []
 
     def complete(self, start):
         if len(self) > start + 1:
@@ -208,6 +271,17 @@ def messages(value, fragments, *, chat=False, responses=False):
                     reject()
                 mark_text(msg, "output", fragments, fragments.calls.get(msg["call_id"]))
                 continue
+            if msg.get("type") == "reasoning":
+                # A reasoning item the API produced, replayed as the Humagen
+                # SDK replays it: its summary and its encrypted content.
+                fields(msg, {"type", "summary", "encrypted_content"})
+                provider_token(msg, "encrypted_content", fragments)
+                for part in array(msg.get("summary")):
+                    fields(part, {"type", "text"})
+                    if part.get("type") != "summary_text":
+                        reject()
+                    fixed_text(part, "text")
+                continue
         allowed = {"role", "type", "content", "tool_call_id", "name"}
         fields(msg, allowed | {"tool_calls"} if chat else allowed)
         if msg.get("role") not in ("system", "developer", "user", "assistant", "tool") or msg.get("type", "message") != "message":
@@ -259,6 +333,15 @@ def anthropic_content(msg, fragments):
                 reject()
             blocks(part, "content", fragments, fragments.calls.get(part["tool_use_id"]))
             cache_policy(part)
+        elif isinstance(part, dict) and role == "assistant" and part.get("type") == "thinking":
+            # The model's thinking, which the API requires back unchanged on
+            # the turn after a tool call.
+            fields(part, {"type", "thinking", "signature"})
+            fixed_text(part, "thinking")
+            provider_token(part, "signature", fragments)
+        elif isinstance(part, dict) and role == "assistant" and part.get("type") == "redacted_thinking":
+            fields(part, {"type", "data"})
+            provider_token(part, "data", fragments)
         else:
             text_block(part, fragments)
     fragments.complete(start)
@@ -425,6 +508,8 @@ def chat_document(destination, document, *, track_tools=False):
             for item in value:
                 collect(item, depth + 1, tool)
         elif isinstance(value, str):
+            if isinstance(value, ProviderToken):
+                return
             if encoded(value):
                 reject()
             texts.append(ToolField(value, tool) if tool is not None and not isinstance(value, TextField) else value)
