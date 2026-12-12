@@ -671,6 +671,17 @@ notification, native-file, source and fork-lock changes.
 
 ### DES-014: Hierarchical composer context
 
+Home and existing conversations share the agent picker in `ComposerChoices.tsx`.
+The draft owns the mentions. Enter toggles the first search match without sending.
+Done returns to the draft. Escape clears a query, backs out one pane, then closes.
+The host supplies its eligible agents and discovery permissions.
+A fixed agent prompt and a memory question keep their own scope.
+
+The composer opens once. Only nested navigation slides sideways.
+Filtering keeps the search field in place within the available viewport.
+Reduced motion removes panel travel. Home grows upward as files and lines arrive.
+See `composer-menu.dom.test.tsx`, `session-setup.dom.test.tsx` and `room.dom.test.tsx` for interaction checks.
+
 The plus menu has consistent root actions for files, Agents, Projects and
 Skills. Each category opens a named pane with Back and predictable keyboard
 focus. Agent search and discovery stay in Agents. Project choices include

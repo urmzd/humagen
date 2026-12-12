@@ -485,6 +485,28 @@ export function Composer({
     el.style.overflowY = el.scrollHeight > MAX_HEIGHT ? "auto" : "hidden";
   }, [value]);
 
+  // A centered stack would move the controls down by half the added height.
+  // Balance that space below Home so files and extra lines grow upward.
+  useLayoutEffect(() => {
+    const box = form.current;
+    const stage = box?.closest<HTMLElement>(".humagen-home-stage");
+    if (!box || !stage || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const field = input.current;
+      if (!field) return;
+      const growth =
+        box.clientHeight -
+        2 * parseFloat(getComputedStyle(box).paddingTop) -
+        parseFloat(getComputedStyle(field).minHeight);
+      stage.style.setProperty("--draft-growth", `${Math.max(0, growth)}px`);
+    });
+    observer.observe(box);
+    return () => {
+      observer.disconnect();
+      stage.style.removeProperty("--draft-growth");
+    };
+  }, []);
+
   // The tokens' backdrop sits exactly under the text box, with its box and
   // its type, so each token lies under its words.
   // biome-ignore lint/correctness/useExhaustiveDependencies: placed after each change of the text
@@ -1034,7 +1056,10 @@ export function Composer({
           </div>
         )}
         {files.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5 px-2 pt-1" aria-label="Attached files">
+          <ul
+            className="humagen-attachments flex flex-wrap gap-1.5 px-2 pt-1"
+            aria-label="Attached files"
+          >
             {files.map((f) => (
               <li
                 key={f.id}

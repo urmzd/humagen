@@ -5353,6 +5353,7 @@ export const defaultCopy = {
     channel: "Channel",
     picker: {
       back: "Back",
+      done: "Done",
       selected: (count: number) => `${count} selected`,
       channelsIn: (project: string) => `Channels in ${project}`,
       channelsLoading: "Loading channels",

@@ -194,7 +194,7 @@ body {
 /* Home's first screen: on a phone the greeting sits in the middle and the composer at the lower edge. */
 .humagen-home-layout { height: 100%; }
 .humagen-home-layout > * { flex-shrink: 0; }
-.humagen-home-stage { display: flex; min-height: 100%; flex-direction: column; }
+.humagen-home-stage { --draft-growth: 0px; display: flex; min-height: 100%; flex-direction: column; }
 .humagen-home-greeting { margin-block: auto; padding-top: 1rem; }
 .humagen-home .humagen-composer {
   border-radius: 1.75rem;
@@ -208,7 +208,7 @@ body {
 }
 @media (min-width: 48rem) {
   /* The mark, the heading and the composer are one group, a little above the middle. */
-  .humagen-home-stage { justify-content: center; padding-bottom: 12dvh; }
+  .humagen-home-stage { justify-content: center; padding-bottom: calc(12dvh + var(--draft-growth)); }
   .humagen-home-greeting { margin-block: 0; padding-top: 0; }
   .humagen-home-prompt { padding-bottom: clamp(0.75rem, 3dvh, 2rem); }
   .humagen-home [data-composer-context] { border-color: transparent; }
@@ -782,13 +782,59 @@ details[open] > :not(summary) {
     overflow: hidden;
   }
 }
-.humagen-composer-menu[data-leaving="true"] [data-plus-menu] {
-  pointer-events: none;
-  animation: aui-pop-out 110ms var(--aui-ease-leave) forwards;
+/* A menu can cover just part of the centered heading. Keep its space so
+   opening and closing the menu never repositions the composer. */
+@media (min-width: 48rem) {
+  .humagen-home-stage:has([data-plus-button][aria-expanded="true"]) .humagen-home-greeting > :is(span, h1) {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .humagen-home-greeting > :is(span, h1) { transition: opacity var(--aui-dur-press); }
+  }
+}
+.humagen-composer-menu [data-layer="menu"] { --pane-height: 0px; }
+.humagen-composer-plus[aria-expanded="true"] {
+  background-color: var(--aui-fg);
+  color: var(--aui-bg);
+}
+.humagen-composer-menu [data-pane="agents"] {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+.humagen-composer-menu [data-pane="agents"] > [data-setup-picker] { flex: 1; }
+.humagen-composer-menu [data-pane="agents"] [data-setup-choice] {
+  padding-block: 0.25rem;
+  min-height: 2.75rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .humagen-composer-sheet {
+    animation: humagen-sheet-in var(--aui-dur-row) var(--aui-ease-arrive) backwards;
+  }
+  [data-composer-scrim] {
+    animation: humagen-fade var(--aui-dur-row) var(--aui-ease-arrive) backwards;
+  }
+  .humagen-composer-menu[data-leaving="true"] [data-composer-scrim] {
+    animation: humagen-fade-out var(--aui-dur-press) var(--aui-ease-leave) both;
+  }
+  .humagen-composer-menu[data-leaving="true"] [data-layer="menu"] {
+    animation: aui-pop-out var(--aui-dur-press) var(--aui-ease-leave) forwards;
+  }
+  .humagen-composer-menu[data-leaving="true"] .humagen-composer-sheet {
+    animation-name: humagen-sheet-out;
+  }
+  .humagen-attachments > li {
+    animation: humagen-fade var(--aui-dur-press) var(--aui-ease-arrive) backwards;
+  }
+}
+@keyframes humagen-sheet-in {
+  from { opacity: 0; transform: translateY(12px); }
+}
+@keyframes humagen-sheet-out {
+  to { opacity: 0; transform: translateY(12px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .humagen-inspector-dock { transition: none; }
-  .humagen-composer-menu[data-leaving="true"] [data-plus-menu] { animation: none; }
 }
 .humagen-slide-frame { container-type: inline-size; width: 100%; }
 .humagen-native-slide { position: relative; display: flex; flex-direction: column; gap: 2cqw; aspect-ratio: 16 / 9; overflow: auto; border: 1px solid var(--aui-border); border-radius: 8px; background: var(--aui-surface); padding: 5cqw; color: var(--aui-fg); }
@@ -933,7 +979,9 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
     position: fixed;
     z-index: var(--aui-z-sheet);
     inset: auto 0 var(--humagen-keyboard, 0px);
-    max-height: calc(var(--humagen-app-height) - var(--humagen-keyboard, 0px) - env(safe-area-inset-top) - 1rem);
+    --sheet-limit: calc(var(--humagen-app-height) - var(--humagen-keyboard, 0px) - env(safe-area-inset-top) - 1rem);
+    max-height: var(--sheet-limit);
+    min-height: min(var(--pane-height), var(--sheet-limit));
     border-radius: 1rem 1rem 0 0;
     padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));

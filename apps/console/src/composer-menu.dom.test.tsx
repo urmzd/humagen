@@ -208,3 +208,33 @@ test("a project's agents and skills read before show at once when its bar is dra
   await waitFor(() => assert.equal(again.result.current.defaultAgent, "writer"));
   again.unmount();
 });
+
+test("conversation agent search toggles mentions without closing until Done", () => {
+  net = stubFetch({});
+  const picked: string[] = [];
+  let closes = 0;
+  render(
+    <PlusMenu
+      agents={[
+        { name: "atlas", description: "Plan work" },
+        { name: "scout", description: "Plan research" },
+      ]}
+      onMention={(name) => picked.push(name)}
+      onAttach={() => {}}
+      onClose={() => closes++}
+    />,
+  );
+  const menu = screen.getByRole("dialog");
+  assert.equal(menu.firstElementChild?.getAttribute("data-direction"), null);
+  fireEvent.click(within(menu).getByRole("button", { name: /^Agents/ }));
+  const search = within(menu).getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "plan" } });
+  fireEvent.keyDown(search, { key: "Enter" });
+  assert.deepEqual(picked, ["atlas"]);
+  fireEvent.change(search, { target: { value: "unavailable" } });
+  fireEvent.keyDown(search, { key: "Enter" });
+  assert.deepEqual(picked, ["atlas"]);
+  assert.equal(closes, 0);
+  fireEvent.click(within(menu).getByRole("button", { name: "Done" }));
+  assert.equal(closes, 1);
+});
