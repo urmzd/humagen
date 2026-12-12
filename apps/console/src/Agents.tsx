@@ -17,7 +17,7 @@ import { follow, ItemCard, itemGrid, Pill, Tag } from "./cards.tsx";
 import { ago, dollars, took } from "./format.ts";
 import { accessLabel, accessOf } from "./projects.ts";
 import { href, type Route } from "./route.ts";
-import { AgentMark, AgentTint, Empty, Page, Problem, primary, SearchField } from "./ui.tsx";
+import { AgentMark, AgentTint, button, Empty, Page, Problem, primary, SearchField } from "./ui.tsx";
 import { useAgentJobs } from "./workers.ts";
 
 const words = defaultCopy.agentOperations;
@@ -308,7 +308,14 @@ export function Agents({
       {agents.length === 0 ? (
         <Empty title={table.empty} />
       ) : shown.length === 0 ? (
-        <Empty inline title={table.noMatch(query.trim())} />
+        <Empty
+          title={table.noMatch(query.trim())}
+          action={
+            <button type="button" className={button} onClick={() => setQuery("")}>
+              Show All Agents
+            </button>
+          }
+        />
       ) : (
         <ul className={itemGrid} aria-label={defaultCopy.navigation.agents}>
           {shown.map((a) => {

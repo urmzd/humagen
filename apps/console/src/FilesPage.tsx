@@ -808,7 +808,9 @@ function MaterialsList({
           </Empty>
         ) : (
           // Nothing yet: Upload File and New Corpus wait at the top right.
-          <Empty title={words.empty} />
+          <Empty title={words.empty}>
+            Files, knowledge and deliverables from your projects appear here.
+          </Empty>
         ))
       )}
       {knowledge?.sheets}

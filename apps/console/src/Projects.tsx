@@ -238,12 +238,22 @@ export function ProjectsPage({
           ))}
         </output>
       ) : empty ? (
-        <div className="flex flex-col items-start gap-4 py-10">
-          <p className="humagen-display text-aui-lg font-medium text-aui-fg">{words.empty}</p>
-          {create}
-        </div>
+        <Empty title={words.empty} action={create}>
+          Projects group sessions, files and instructions for a team.
+        </Empty>
       ) : cards.length === 0 ? (
-        <output className="block text-aui-sm text-aui-muted">{words.noMatch}</output>
+        <Empty
+          title={words.noMatch}
+          action={
+            <button
+              type="button"
+              className={button}
+              onClick={() => set({ q: "", kind: undefined })}
+            >
+              Clear Filters
+            </button>
+          }
+        />
       ) : (
         <DataTable
           label={words.title}

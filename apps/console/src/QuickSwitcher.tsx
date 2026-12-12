@@ -24,7 +24,8 @@ import { PLACE_ICONS, placeIcon } from "./placeIcons.tsx";
 import { type ProjectRef, readableProject } from "./projects.ts";
 import { href, type Route } from "./route.ts";
 import { ariaKeys, keysOf, shortcut } from "./shortcuts.ts";
-import { AgentMark, Problem } from "./ui.tsx";
+import { AgentMark, Problem, Segmented } from "./ui.tsx";
+import { sidebarPlaces } from "./workspace-navigation.ts";
 
 const words = defaultCopy.projectSwitcher;
 const kinds = ["", "conversation", "message", "project", "agent", "file", "source"] as const;
@@ -160,13 +161,18 @@ export function QuickSwitcher({
   }, [query, kind]);
   const typed = query.trim();
   // Places and actions are not records: a kind narrows the search to records alone.
-  const places = !kind && typed ? goToPlaces(can, roles).filter((p) => found(typed, p.label)) : [];
+  const browse = !kind && !typed && !loading && !problem && !items.length;
+  const places = browse
+    ? sidebarPlaces(can)
+    : !kind && typed
+      ? goToPlaces(can, roles).filter((p) => found(typed, p.label))
+      : [];
   const actions = kind
     ? []
     : searchActions(can, { shortcuts: !!onShortcuts }).filter(
         (a) => !typed || found(typed, a.label),
       );
-  const nearby = places.length + (typed ? actions.length : 0);
+  const nearby = places.length + actions.length;
   // The result Enter opens from the field: the first one shown, in the order shown.
   const first =
     !typed || !typing
@@ -261,6 +267,33 @@ export function QuickSwitcher({
       </button>
     );
   };
+  const destinations = places.length > 0 && (
+    <OptionGroup
+      id="workspace-search-go-to"
+      label={browse ? words.recent : words.goTo}
+      className="pb-3"
+    >
+      {places.map((place) => {
+        const Mark = placeIcon(place.id);
+        return (
+          <a
+            key={place.id}
+            href={href(place.route)}
+            className={shortRow}
+            onClick={go(place.route)}
+            {...option(`place:${place.id}`)}
+          >
+            {Mark && (
+              <span className={markBox}>
+                <Mark size={16} />
+              </span>
+            )}
+            <span className="min-w-0 flex-1 truncate font-medium">{place.label}</span>
+          </a>
+        );
+      })}
+    </OptionGroup>
+  );
   return (
     <Modal open={open} title={words.title} onClose={onClose}>
       <div className="flex min-h-18 items-center gap-3 border-aui-border border-b px-5 py-4">
@@ -291,25 +324,19 @@ export function QuickSwitcher({
           type="button"
           aria-label={words.close}
           onClick={onClose}
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
+          className="inline-flex size-9 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-full text-aui-muted hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-muted"
         >
           <XIcon size={18} />
         </button>
       </div>
-      <fieldset className="flex shrink-0 flex-wrap gap-1 border-aui-border border-b px-4 py-3">
-        <legend className="sr-only">{words.kinds}</legend>
-        {kinds.map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={kind === value}
-            className="inline-flex min-h-8 items-center rounded-aui px-2.5 text-aui-xs text-aui-muted hover:bg-aui-hover aria-pressed:bg-aui-hover aria-pressed:font-medium aria-pressed:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-            onClick={() => setKind(value)}
-          >
-            {kindLabel(value)}
-          </button>
-        ))}
-      </fieldset>
+      <div className="flex min-w-0 shrink-0 border-aui-border border-b px-4 py-3">
+        <Segmented
+          label={words.kinds}
+          value={kind}
+          options={kinds.map((id) => ({ id, label: kindLabel(id) }))}
+          onChange={setKind}
+        />
+      </div>
       {/* The arrow keys move between the options inside, as they did between the results alone. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys are its links' and buttons', caught as they bubble */}
       {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above */}
@@ -320,29 +347,7 @@ export function QuickSwitcher({
         aria-busy={loading}
       >
         <div id={resultsId} role="listbox" aria-label={words.results}>
-          {places.length > 0 && (
-            <OptionGroup id="workspace-search-go-to" label={words.goTo} className="pb-3">
-              {places.map((place) => {
-                const Mark = placeIcon(place.id);
-                return (
-                  <a
-                    key={place.id}
-                    href={href(place.route)}
-                    className={shortRow}
-                    onClick={go(place.route)}
-                    {...option(`place:${place.id}`)}
-                  >
-                    {Mark && (
-                      <span className={markBox}>
-                        <Mark size={16} />
-                      </span>
-                    )}
-                    <span className="min-w-0 flex-1 truncate font-medium">{place.label}</span>
-                  </a>
-                );
-              })}
-            </OptionGroup>
-          )}
+          {!browse && destinations}
           {actions.length > 0 && (
             <OptionGroup id="workspace-search-actions" label={words.actions} className="pb-3">
               {actions.map((action) => (
@@ -350,62 +355,70 @@ export function QuickSwitcher({
               ))}
             </OptionGroup>
           )}
-          <OptionGroup id="workspace-search-records" label={typed ? words.results : words.recent}>
-            {items.map((item) => {
-              const route = destination(item);
-              const Icon =
-                item.kind === "project"
-                  ? ProjectIcon
-                  : item.kind === "source"
-                    ? LayersIcon
-                    : item.kind === "file"
-                      ? FileIcon
-                      : MessageIcon;
-              return (
-                <a
-                  key={`${item.kind}:${item.id}`}
-                  href={href(route)}
-                  className="group flex min-h-16 min-w-0 items-start gap-3 rounded-aui px-3 py-3 hover:bg-aui-hover data-preselected:bg-aui-hover focus-visible:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent"
-                  onClick={go(route)}
-                  {...option(`item:${item.kind}:${item.id}`)}
-                >
-                  <span className={`mt-0.5 ${markBox}`}>
-                    {item.kind === "agent" ? (
-                      <AgentMark name={item.id} size={18} />
-                    ) : (
-                      <Icon size={16} />
-                    )}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-aui-sm font-medium">
-                      {item.kind === "project"
-                        ? readableProject(
-                            item.id,
-                            [...projects, { name: item.id, title: item.title }],
-                            workspaceName,
-                            personalProject,
-                          )
-                        : item.title}
+          {browse && destinations}
+          {!browse && (
+            <OptionGroup id="workspace-search-records" label={typed ? words.results : words.recent}>
+              {items.map((item) => {
+                const route = destination(item);
+                const Icon =
+                  item.kind === "project"
+                    ? ProjectIcon
+                    : item.kind === "source"
+                      ? LayersIcon
+                      : item.kind === "file"
+                        ? FileIcon
+                        : MessageIcon;
+                return (
+                  <a
+                    key={`${item.kind}:${item.id}`}
+                    href={href(route)}
+                    className="group flex min-h-16 min-w-0 items-start gap-3 rounded-aui px-3 py-3 hover:bg-aui-hover data-preselected:bg-aui-hover focus-visible:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent"
+                    onClick={go(route)}
+                    {...option(`item:${item.kind}:${item.id}`)}
+                  >
+                    <span className={`mt-0.5 ${markBox}`}>
+                      {item.kind === "agent" ? (
+                        <AgentMark name={item.id} size={18} />
+                      ) : (
+                        <Icon size={16} />
+                      )}
                     </span>
-                    <span className="mt-0.5 flex flex-wrap gap-x-2 text-aui-xs text-aui-muted">
-                      <span>{kindLabel(item.kind)}</span>
-                      {item.project !== undefined && (
-                        <span className="min-w-0 truncate">
-                          {readableProject(item.project, projects, workspaceName, personalProject)}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-aui-sm font-medium">
+                        {item.kind === "project"
+                          ? readableProject(
+                              item.id,
+                              [...projects, { name: item.id, title: item.title }],
+                              workspaceName,
+                              personalProject,
+                            )
+                          : item.title}
+                      </span>
+                      <span className="mt-0.5 flex flex-wrap gap-x-2 text-aui-xs text-aui-muted">
+                        <span>{kindLabel(item.kind)}</span>
+                        {item.project !== undefined && (
+                          <span className="min-w-0 truncate">
+                            {readableProject(
+                              item.project,
+                              projects,
+                              workspaceName,
+                              personalProject,
+                            )}
+                          </span>
+                        )}
+                        {item.source && <span className="min-w-0 truncate">{item.source}</span>}
+                      </span>
+                      {item.snippet && (
+                        <span className="mt-1 block line-clamp-2 break-words text-aui-xs text-aui-muted">
+                          {item.snippet}
                         </span>
                       )}
-                      {item.source && <span className="min-w-0 truncate">{item.source}</span>}
                     </span>
-                    {item.snippet && (
-                      <span className="mt-1 block line-clamp-2 break-words text-aui-xs text-aui-muted">
-                        {item.snippet}
-                      </span>
-                    )}
-                  </span>
-                </a>
-              );
-            })}
-          </OptionGroup>
+                  </a>
+                );
+              })}
+            </OptionGroup>
+          )}
         </div>
         <Problem message={problem} />
         <p
@@ -420,7 +433,9 @@ export function QuickSwitcher({
           {loading
             ? words.loading
             : !items.length && !problem && !nearby
-              ? words.empty
+              ? typed
+                ? words.empty
+                : words.hint
               : !problem
                 ? words.resultCount(items.length + nearby)
                 : ""}

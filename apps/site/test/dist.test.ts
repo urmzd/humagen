@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deployment, pages, site } from "../src/content/site.ts";
+import { deployment, journey, pages, site } from "../src/content/site.ts";
 import { terms, termsDate } from "../src/content/terms.ts";
 
 const dist = new URL("../dist", import.meta.url).pathname;
@@ -115,4 +115,20 @@ test("the terms page shows the whole of its text, its links and the day it chang
       shows(l.label);
     }
   }
+});
+
+test("the demo and terms link to each section on their own page", () => {
+  const home = readFileSync(join(dist, "index.html"), "utf8");
+  const legal = readFileSync(join(dist, "terms/index.html"), "utf8");
+  for (const [page, sections] of [
+    [home, journey.chapters],
+    [legal, terms.sections],
+  ] as const) {
+    for (const { id } of sections) {
+      assert.ok(page.includes(`href="#${id}"`), id);
+      assert.ok(page.includes(`id="${id}"`), id);
+    }
+  }
+  assert.equal(home.match(/class="tour-zoom"/g)?.length, journey.chapters.length);
+  assert.ok(home.includes('<dialog class="tour-viewer"'));
 });

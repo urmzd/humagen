@@ -728,3 +728,19 @@ test("a session with nothing going has no Stop in its title menu", async () => {
   await screen.findAllByRole("menuitem");
   assert.equal(screen.queryByRole("menuitem", { name: /^Stop/ }), null);
 });
+
+test("empty sessions offer a first task or clear the active filters", async () => {
+  net = stubFetch({ "GET /api/sessions": () => ({ sessions: [], next: "" }) });
+  const went: unknown[] = [];
+  const go = (route: unknown) => went.push(route);
+  const { rerender } = render(
+    <SessionsPage route={{ page: "sessions" }} go={go} tick={0} canWrite />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /new session/i }));
+  assert.deepEqual(went.at(-1), { page: "new" });
+  rerender(
+    <SessionsPage route={{ page: "sessions", status: "failed" }} go={go} tick={0} canWrite />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Clear Filters" }));
+  assert.deepEqual(went.at(-1), { page: "sessions" });
+});

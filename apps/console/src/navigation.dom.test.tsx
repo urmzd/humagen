@@ -75,7 +75,8 @@ test("search offers what the person may do, each action with its keys, before an
   assert.equal(shown, 1);
   // Places wait for a word: the list stays short until one is typed.
   assert.equal(screen.queryByRole("group", { name: words.goTo }), null);
-  await screen.findByText(words.empty);
+  await screen.findByRole("option", { name: nav.sessions });
+  assert.equal(screen.queryByText(words.empty), null);
 });
 
 test("typing finds pages by their names: Usage and New Agent, as the gap register asked", async () => {

@@ -211,7 +211,7 @@ export function ItemCard({
   // first line centered in that height. The space under it is a clear border, not
   // padding: a clamped third line would show through padding.
   const titleClass =
-    "line-clamp-2 min-h-6 min-w-0 flex-1 text-left font-medium text-aui-sm text-aui-fg leading-6 outline-none after:absolute after:inset-0 after:rounded-aui-lg focus-visible:after:outline-2 focus-visible:after:outline-aui-accent pointer-coarse:border-transparent pointer-coarse:border-b-[10px] pointer-coarse:pt-2.5";
+    "line-clamp-2 min-h-6 min-w-0 flex-1 text-left font-medium text-aui-sm text-aui-fg leading-6 outline-none after:absolute after:inset-0 after:rounded-aui-lg linked-card-title pointer-coarse:border-transparent pointer-coarse:border-b-[10px] pointer-coarse:pt-2.5";
   const linked = !!href || !!onOpen;
   // That first line is then a 44px band, and every slot beside the title centers in it.
   const band = linked ? "pointer-coarse:flex pointer-coarse:h-11 pointer-coarse:items-center" : "";
@@ -220,6 +220,7 @@ export function ItemCard({
       // The hover fill is important: humagen-glass sets its panel outside Tailwind's layers, which would win.
       className={`humagen-glass relative isolate flex h-full min-w-0 flex-col gap-3 rounded-aui-lg p-4 ${linked ? "hover:!bg-aui-hover" : ""} ${current ? "outline-2 outline-aui-accent -outline-offset-1" : ""}`}
       data-current={current ? "true" : undefined}
+      data-linked-card={linked || undefined}
     >
       {media && <div className="-mx-4 -mt-4 overflow-hidden rounded-t-aui-lg">{media}</div>}
       <header className="flex min-w-0 items-start gap-3">
