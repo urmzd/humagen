@@ -70,6 +70,52 @@ class SecretsOnlyTests(unittest.TestCase):
         secret = base64.b64encode(config.encode()).decode()
         self.assertGreater(secrets(text(".dockerconfigjson: " + secret)), 0)
 
+    def test_a_headerless_base64_private_key_is_found(self):
+        # DER with no PEM header, as a .env file or a Java string holds a key.
+        body = bytes(range(256)) * 4
+        keys = {
+            "PKCS #8 RSA": b"\x30\x82\x04\xbd\x02\x01\x00\x30\x0d\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01\x05\x00\x04\x82\x04\xa7",
+            "PKCS #1 RSA": b"\x30\x82\x04\xa4\x02\x01\x00\x02\x82\x01\x01\x00",
+            "SEC 1 EC": b"\x30\x77\x02\x01\x01\x04\x20",
+        }
+        for name, prefix in keys.items():
+            with self.subTest(key=name):
+                self.assertGreater(secrets(text("EC_KEY=" + base64.b64encode(prefix + body).decode())), 0)
+        # A certificate and a public key are public.
+        public = {
+            "certificate": b"\x30\x82\x03\x00\x30\x82\x02\xe8\xa0\x03\x02\x01\x02",
+            "public key": b"\x30\x59\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01",
+        }
+        for name, prefix in public.items():
+            with self.subTest(public=name):
+                self.assertEqual(secrets(text("ca=" + base64.b64encode(prefix + body).decode())), 0)
+
+    def test_a_shifted_base64_run_is_still_decoded(self):
+        pem = base64.b64encode((KEY + "\nb3BlbnNzaC1rZXktdjEAAAAA\n").encode()).decode()
+        for name, line in (("a diff line", "+" + pem), ("a glued letter", "key=x" + pem), ("two glued letters", "xy" + pem)):
+            with self.subTest(case=name):
+                self.assertGreater(secrets(text(line)), 0)
+
+    def test_media_is_refused(self):
+        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(64)).decode()
+        image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png}}
+        for name, document in (
+            ("an image block", anthropic(image)),
+            ("an image in a tool result", anthropic({"type": "tool_result", "tool_use_id": "t", "content": [image]})),
+            ("a PDF block", anthropic({"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": "JVBERi0x"}})),
+            ("a PNG in text", text("logo: " + png)),
+        ):
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                inspect_secrets(document)
+        # A JSON document a tool returned is data: GitHub lists files with "type": "file".
+        listing = json.dumps([{"name": "README.md", "type": "file"}, {"name": "src", "type": "dir"}])
+        self.assertEqual(inspect_secrets(anthropic({"type": "tool_result", "tool_use_id": "t", "content": listing}))[0], {})
+
+    def test_numbers_reach_the_policy_as_written(self):
+        _, texts = inspect_secrets(anthropic({"type": "tool_result", "tool_use_id": "t", "content": '{"number": 4711, "rate": 1e3}'}))
+        self.assertIn("4711", texts)
+        self.assertIn("1e3", texts)
+
     def test_reasoning_tokens_pass_and_are_not_read_as_text(self):
         thinking = {"role": "assistant", "content": [
             {"type": "thinking", "thinking": "Read the diff.", "signature": SIGNATURE},

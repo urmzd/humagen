@@ -33,6 +33,11 @@ BASE64_RUN = re.compile(r"[A-Za-z0-9+/]{40,}={0,2}|[A-Za-z0-9_-]{40,}={0,2}")
 # How many times base64 is decoded inside base64: a Kubernetes Secret's
 # .dockerconfigjson holds base64 JSON whose "auth" is base64 again.
 BASE64_DEPTH = 3
+# Provider content blocks that carry media, which cannot be read for secrets.
+MEDIA_TYPES = {"image", "document", "input_image", "input_file", "input_audio", "image_url", "file"}
+MEDIA_KEYS = {"inline_data", "inlineData", "file_data", "fileData"}
+# The first bytes of media formats, found by decoding a base64 run.
+MEDIA_MAGIC = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"%PDF-")
 
 
 def reject():
@@ -43,20 +48,30 @@ class Token(str):
     """A provider token: checked for secret patterns, never decoded as text."""
 
 
+def loads(text):
+    # Numbers stay as their text, so a name or term written as one is checked.
+    return json.loads(text, object_pairs_hook=unique, parse_int=str, parse_float=str)
+
+
 def load(text):
     try:
-        return json.loads(text, object_pairs_hook=unique)
+        return loads(text)
     except RecursionError:
         reject()
 
 
-def strings(value, depth=0):
+def strings(value, depth=0, nested=False):
     """Every string in a JSON value: object keys, values, and the strings of
-    a JSON document held in a string. Fails closed on depth and duplicates."""
+    a JSON document held in a string. Fails closed on depth and duplicates,
+    and on a media block of the provider request itself (not of a JSON
+    document a tool returned, where "type": "file" is ordinary data)."""
     if depth > MAX_DEPTH:
         reject()
     if isinstance(value, dict):
         kind = value.get("type") if isinstance(value.get("type"), str) else None
+        if not nested and (kind in MEDIA_TYPES or MEDIA_KEYS & value.keys()
+                           or (isinstance(value.get("source"), dict) and value["source"].get("type") == "base64")):
+            reject()
         for key, item in value.items():
             yield key
             if (kind, key) in TOKEN_FIELDS:
@@ -64,36 +79,58 @@ def strings(value, depth=0):
                     reject()
                 yield Token(item)
                 continue
-            yield from strings(item, depth + 1)
+            yield from strings(item, depth + 1, nested)
     elif isinstance(value, list):
         for item in value:
-            yield from strings(item, depth + 1)
+            yield from strings(item, depth + 1, nested)
     elif isinstance(value, str):
         yield value
         if value.lstrip().startswith(("{", "[")):
             try:
-                inner = json.loads(value, object_pairs_hook=unique)
+                inner = loads(value)
             except json.JSONDecodeError:
                 return  # Text that only starts like JSON stays text.
             except RecursionError:
                 reject()
-            yield from strings(inner, depth + 1)
+            yield from strings(inner, depth + 1, True)
 
 
 def decoded_runs(text, depth=0):
-    """What each long base64 or base64url run in text decodes to, as text,
-    and what base64 inside that decodes to, up to BASE64_DEPTH levels."""
+    """The bytes each long base64 or base64url run in text decodes to, and
+    the bytes base64 inside those decodes to, up to BASE64_DEPTH levels. In
+    the request's own text a run is also decoded from its next three
+    characters, so a diff's "+" or a letter glued in front cannot shift it."""
     if depth >= BASE64_DEPTH:
         return
     for match in BASE64_RUN.finditer(text):
-        run = match.group().rstrip("=")
-        try:
-            raw = base64.b64decode(run.replace("-", "+").replace("_", "/") + "=" * (-len(run) % 4))
-        except (binascii.Error, ValueError):
-            continue
-        decoded = raw.decode("latin-1")
-        yield decoded
-        yield from decoded_runs(decoded, depth + 1)
+        whole = match.group().rstrip("=")
+        for start in range(4 if depth == 0 else 1):
+            run = whole[start:]
+            if len(run) % 4 == 1:
+                continue
+            try:
+                raw = base64.b64decode(run.replace("-", "+").replace("_", "/") + "=" * (-len(run) % 4))
+            except (binascii.Error, ValueError):
+                continue
+            yield raw
+            yield from decoded_runs(raw.decode("latin-1"), depth + 1)
+
+
+def der_private_key(raw):
+    """Whether bytes start as an ASN.1 private key with no PEM header: a
+    SEQUENCE whose first element is INTEGER 0 or 1, then a SEQUENCE (PKCS #8),
+    an INTEGER (PKCS #1 RSA) or an OCTET STRING (SEC 1 EC). A certificate or a
+    public key starts its SEQUENCE with another SEQUENCE, so neither matches."""
+    if len(raw) < 16 or raw[0] != 0x30:
+        return False
+    if raw[1] & 0x80:
+        size = raw[1] & 0x7F
+        if not 0 < size <= 3:
+            return False
+        i = 2 + size
+    else:
+        i = 2
+    return raw[i:i + 3] in (b"\x02\x01\x00", b"\x02\x01\x01") and len(raw) > i + 3 and raw[i + 3] in (0x30, 0x02, 0x04)
 
 
 def inspect_secrets(document):
@@ -108,6 +145,7 @@ def inspect_secrets(document):
     # Names and terms are checked on the decoded strings, which hold all of
     # the request's text; the raw request would also expose provider tokens.
     texts, scanned = [], [document]
+    counts = Counter()
     for text in strings(root):
         scanned.append(text)
         if isinstance(text, Token):
@@ -115,8 +153,12 @@ def inspect_secrets(document):
         if DATA_URL.search(text):
             reject()  # Media cannot be read for secrets.
         texts.append(text)
-        scanned.extend(decoded_runs(text))
-    counts = Counter()
+        for raw in decoded_runs(text):
+            if raw.startswith(MEDIA_MAGIC):
+                reject()
+            if der_private_key(raw):
+                counts["secret"] += 1
+            scanned.append(raw.decode("latin-1"))
     for text in scanned:
         found = sum(1 for _ in PATTERNS["secret"].finditer(text))
         if found:
