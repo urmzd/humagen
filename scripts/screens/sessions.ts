@@ -1149,14 +1149,11 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
               .isVisible(),
             false,
           );
-          await menu.getByRole("button", { name: /Approval mode/ }).click();
         }
-        const reply = menu.getByRole("radiogroup", { name: words.thisMessage });
-        await reply.getByText(words.requireApproval, { exact: true }).click();
-        assert.equal(
-          await reply.getByRole("radio", { name: words.requireApproval }).isChecked(),
-          true,
-        );
+        await menu.locator('[data-pane-row="approval"]').click();
+        await menu.getByRole("button", { name: words.requireApproval }).click();
+        await menu.getByRole("button", { name: words.undo }).waitFor();
+        await menu.getByRole("button", { name: defaultCopy.chat.picker.done }).click();
         await page.getByText(words.overrideActive, { exact: true }).waitFor();
       },
     },

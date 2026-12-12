@@ -290,11 +290,13 @@ test("Home holds settings and approval mode in its composer and applies Auto onc
   assert.deepEqual(within(bar).queryAllByRole("button", { name: /project/i }), []);
   assert.ok(within(bar).getByRole("button", { name: defaultCopy.chat.plus }));
   const plusMenu = await settings();
-  const approval = within(plusMenu).getByRole("radiogroup", { name: "Approval mode" });
-  const auto = within(approval).getByRole<HTMLInputElement>("radio", { name: "Auto" });
+  fireEvent.click(within(plusMenu).getByRole("button", { name: /^Approvals/ }));
+  const auto = within(plusMenu).getByRole<HTMLInputElement>("switch", {
+    name: "Use approval agent",
+  });
   fireEvent.click(auto);
   assert.equal(auto.checked, true);
-  fireEvent.keyDown(auto, { key: "Escape" });
+  fireEvent.click(within(plusMenu).getByRole("button", { name: "Done" }));
   assert.ok(!net?.seen.some((s) => s.method === "PUT"), "nothing is saved before the session");
   fireEvent.change(box(), { target: { value: "Plan the launch" } });
   fireEvent.keyDown(box(), { key: "Enter" });
@@ -313,14 +315,21 @@ test("Home holds settings and approval mode in its composer and applies Auto onc
 test("Home sends a one-message approval override with the request, without changing the default", async () => {
   const { opened } = openChat(workspace("lead"), { personalProject: "Personal" });
   const menu = await settings();
-  const approval = within(menu).getByRole("radiogroup", { name: "Next reply" });
-  const requireApproval = within(approval).getByRole<HTMLInputElement>("radio", {
-    name: "Require approval",
-  });
-  fireEvent.click(requireApproval);
-  assert.equal(requireApproval.checked, true);
-  fireEvent.keyDown(requireApproval, { key: "Escape" });
-  assert.ok(screen.getByText("Approval required for next reply"));
+  fireEvent.click(within(menu).getByRole("button", { name: /^Approvals/ }));
+  const approvals = defaultCopy.approvals;
+  assert.equal(within(menu).getAllByRole("switch").length, 1);
+  const requireApproval = () =>
+    within(menu).getByRole("button", { name: approvals.requireApproval });
+  fireEvent.click(requireApproval());
+  fireEvent.click(within(menu).getByRole("button", { name: approvals.undo }));
+  assert.equal(screen.queryByText(approvals.overrideActive), null);
+  fireEvent.click(requireApproval());
+  assert.equal(
+    within(menu).getByRole<HTMLInputElement>("switch", { name: "Use approval agent" }).checked,
+    false,
+  );
+  fireEvent.click(within(menu).getByRole("button", { name: "Done" }));
+  assert.ok(screen.getByText(defaultCopy.approvals.overrideActive));
   fireEvent.change(box(), { target: { value: "Review the plan" } });
   fireEvent.keyDown(box(), { key: "Enter" });
   await waitFor(() => assert.deepEqual(opened, ["th-00000000000000ab"]));
@@ -328,7 +337,7 @@ test("Home sends a one-message approval override with the request, without chang
     net?.seen.filter((s) => s.method !== "GET").map((s) => [s.method, s.path, s.body]),
     [["POST", "/api/sessions", { project: "Personal", text: "Review the plan", force_ask: true }]],
   );
-  assert.equal(screen.queryByText("Approval required for next reply"), null);
+  assert.equal(screen.queryByText(defaultCopy.approvals.overrideActive), null);
 });
 
 const chat = defaultCopy.chat;

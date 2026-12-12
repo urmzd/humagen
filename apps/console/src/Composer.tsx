@@ -490,7 +490,8 @@ export function Composer({
   useLayoutEffect(() => {
     const box = form.current;
     const stage = box?.closest<HTMLElement>(".humagen-home-stage");
-    if (!box || !stage || typeof ResizeObserver === "undefined") return;
+    const container = box?.parentElement;
+    if (!box || !container || !stage || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       const field = input.current;
       if (!field) return;
@@ -498,9 +499,13 @@ export function Composer({
         box.clientHeight -
         2 * parseFloat(getComputedStyle(box).paddingTop) -
         parseFloat(getComputedStyle(field).minHeight);
-      stage.style.setProperty("--draft-growth", `${Math.max(0, growth)}px`);
+      const override = container.querySelector<HTMLElement>("[data-approval-override]");
+      const extra = override
+        ? override.offsetHeight + parseFloat(getComputedStyle(container).rowGap)
+        : 0;
+      stage.style.setProperty("--draft-growth", `${Math.max(0, growth + extra)}px`);
     });
-    observer.observe(box);
+    observer.observe(container);
     return () => {
       observer.disconnect();
       stage.style.removeProperty("--draft-growth");
@@ -852,7 +857,10 @@ export function Composer({
         </div>
       )}
       {forceAsk && (
-        <div className="flex items-center gap-1.5 px-1 text-aui-xs text-aui-muted">
+        <div
+          data-approval-override
+          className="flex items-center gap-1.5 px-1 text-aui-xs text-aui-muted"
+        >
           <HandIcon size={15} aria-hidden />
           <output>{defaultCopy.approvals.overrideActive}</output>
           <button

@@ -3573,9 +3573,12 @@ and `session-center.dom.test.tsx` for the reader check and selection order.
   the alert jump is in More Views.
 - The repository picker explains on-demand downloads where runs are sandboxed.
   Picking a repository sets the session's inputs for later runs.
-- The phone's + sheet has an Approval mode row with the current setting. The
+- The + menu opens one Approvals pane on desktop and phone. The
   compact AI notice and its configured terms link live at the bottom of the sheet.
-- **Require approval** under **Next reply** travels with the draft when sent or
+- **Use approval agent** delegates eligible requests for the conversation.
+  The tool or agent determines eligible reviewers. Some actions require the
+  requester or account owner. The composer cannot change that audience.
+- **Require human approval** under **Next message only** travels with the draft when sent or
   queued. The server applies its existing human-approval guard to the runs
   started by that message. It preserves workspace policy and the saved Manual
   or Auto setting.
