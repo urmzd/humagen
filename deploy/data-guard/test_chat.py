@@ -133,6 +133,13 @@ class ToolHistoryTests(unittest.TestCase):
             ("/v1/messages", assistant(dict(thinking, thinking=5))),
             ("/v1/messages", assistant({"type": "thinking", "thinking": "Call the tool."})),
             ("/v1/messages", assistant({"type": "redacted_thinking", "data": "not a token"})),
+            # Plain text is not a token, even in the base64 alphabet or encoded as base64.
+            ("/v1/messages", assistant(dict(thinking, signature="078-05-1120"))),
+            ("/v1/messages", assistant(dict(thinking, signature="4111111111111111"))),
+            ("/v1/messages", assistant({"type": "redacted_thinking", "data": "mirachen_atlas"})),
+            ("/v1/messages", assistant(dict(thinking, signature=base64.b64encode(
+                ("Mira Chen, 078-05-1120, mira@example.invalid. " * 70).encode()).decode()))),
+            ("/v1/messages", assistant(dict(thinking, signature=base64.b64encode(bytes(range(128, 152))).decode()))),
             ("/v1/messages", {"messages": [{"role": "user", "content": [thinking]}]}),
             ("/v1/responses", {"store": False, "input": [
                 {"type": "reasoning", "summary": [{"type": "reasoning_text", "text": "x"}], "encrypted_content": self.SIGNATURE}]}),

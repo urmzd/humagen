@@ -1,4 +1,6 @@
 """Read the text-bearing subset of each chat API. Unknown wire formats stop here."""
+import base64
+import binascii
 import json
 import re
 from urllib.parse import urlsplit
@@ -113,14 +115,33 @@ class ProviderToken(str):
     """An opaque token the provider issued with its reasoning: an Anthropic
     thinking signature, redacted thinking, or OpenAI encrypted reasoning.
 
-    It goes back unchanged to the API that issued it. It is not inspected
-    as text: the provider encrypted it and only the provider can read it.
+    It goes back unchanged. The detector does not read it, because it is
+    ciphertext only the provider can read. It must decode to bytes that are
+    not text, so plain text cannot pass as a token, and the pattern checks
+    still run on it (redaction.inspect).
     """
 
 
 # A provider token is base64 or base64url, and never longer than the guard's
 # chat document limit.
 PROVIDER_TOKEN = re.compile(r"[A-Za-z0-9+/=_-]{1,65536}")
+# The least a token decodes to. Real ones are hundreds of bytes or more.
+MIN_TOKEN_BYTES = 32
+
+
+def ciphertext(value):
+    """Whether value decodes as base64 or base64url to bytes that are not text."""
+    try:
+        raw = base64.b64decode(value.replace("-", "+").replace("_", "/") + "=" * (-len(value) % 4), validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    if len(raw) < MIN_TOKEN_BYTES:
+        return False
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
 
 
 def fixed_text(parent, key):
@@ -129,11 +150,12 @@ def fixed_text(parent, key):
     parent[key] = FixedText(parent[key])
 
 
-def provider_token(parent, key):
+def provider_token(parent, key, fragments):
     value = parent.get(key)
-    if type(value) is not str or not PROVIDER_TOKEN.fullmatch(value):
+    if type(value) is not str or not PROVIDER_TOKEN.fullmatch(value) or not ciphertext(value):
         reject()
     parent[key] = ProviderToken(value)
+    fragments.tokens.append(parent[key])
 
 
 class TextFragments(list):
@@ -142,6 +164,8 @@ class TextFragments(list):
         self.groups = []
         # Each call reference seen so far, with the tool it called.
         self.calls = {}
+        # Each provider token, which only the pattern checks read.
+        self.tokens = []
 
     def complete(self, start):
         if len(self) > start + 1:
@@ -248,7 +272,7 @@ def messages(value, fragments, *, chat=False, responses=False):
                 # A reasoning item the API produced, replayed as the Humagen
                 # SDK replays it: its summary and its encrypted content.
                 fields(msg, {"type", "summary", "encrypted_content"})
-                provider_token(msg, "encrypted_content")
+                provider_token(msg, "encrypted_content", fragments)
                 for part in array(msg.get("summary")):
                     fields(part, {"type", "text"})
                     if part.get("type") != "summary_text":
@@ -311,10 +335,10 @@ def anthropic_content(msg, fragments):
             # the turn after a tool call.
             fields(part, {"type", "thinking", "signature"})
             fixed_text(part, "thinking")
-            provider_token(part, "signature")
+            provider_token(part, "signature", fragments)
         elif isinstance(part, dict) and role == "assistant" and part.get("type") == "redacted_thinking":
             fields(part, {"type", "data"})
-            provider_token(part, "data")
+            provider_token(part, "data", fragments)
         else:
             text_block(part, fragments)
     fragments.complete(start)

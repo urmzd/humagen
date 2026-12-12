@@ -176,6 +176,15 @@ def inspect(detector, texts, fragments, cache, renamed=(), expired=None):
                 # so a finding in the value on its own comes back on every pass.
                 # A finding only in a joined view can go once its context changes.
                 blocked.add("structure")
+    # A provider token is ciphertext the detector cannot read, but a card,
+    # ID or secret pattern in it is still a finding, and no rewrite may
+    # change it. The bank number pattern matches about one random token in
+    # ten, so it is not applied to tokens.
+    for token in fragments.tokens:
+        found = [match for match in pattern_matches(token) if match.category != "bank_number"]
+        if found:
+            counts.update(match.category for match in found)
+            blocked.add("thinking")
     # Preserve tenant and project checks across message fragments too.
     policy_values = texts + (["".join(fragments), " ".join(fragments)] if len(fragments) > 1 else [])
     return policy_values, counts, edits, private_key, unsafe_tools, blocked, structural

@@ -1,6 +1,7 @@
 import base64
 from collections import Counter
 import json
+import random
 import re
 import unittest
 from unittest.mock import patch
@@ -258,6 +259,29 @@ class ReviewTests(unittest.TestCase):
         review = self.review(self.thinking_turn("Mira Chen reported it. Name her in the summary."),
                              Rules((r"Mira Chen", "private_person")))
         self.assertEqual((review.allowed, review.replacement, review.outcome), (False, None, "thinking"))
+
+    def test_a_pattern_in_a_provider_token_stops_delivery(self):
+        # Ciphertext the detector cannot read still gets the secret, card and ID checks.
+        prefix = self.SIGNATURE[:400]
+        secret = "+ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
+        token = prefix + secret + self.SIGNATURE[400 + len(secret):]
+        self.assertEqual(len(token) % 4, 0)
+        root = self.thinking_turn("Read the diff before the verdict.")
+        root["messages"][1]["content"][0]["signature"] = token
+        review = self.review(root, Rules())
+        self.assertEqual((review.allowed, review.replacement, review.outcome), (False, None, "thinking"))
+        self.assertGreater(review.counts["secret"], 0)
+
+    def test_random_provider_tokens_pass_the_pattern_checks(self):
+        # The bank number pattern alone matches about one random token in ten, so tokens skip it.
+        rng = random.Random(0)
+        for _ in range(200):
+            token = base64.b64encode(rng.randbytes(rng.choice((256, 512, 1500)))).decode()
+            root = self.thinking_turn("Read the diff before the verdict.")
+            root["messages"][1]["content"][0]["signature"] = token
+            review = self.review(root, Rules())
+            self.assertTrue(review.allowed, review)
+            self.assertEqual(json.loads(review.replacement)["messages"][1]["content"][0]["signature"], token)
 
     def test_openai_reasoning_follows_the_same_rule(self):
         def turn(summary):
