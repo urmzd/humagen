@@ -1441,7 +1441,7 @@ export const defaultCopy = {
      * corpora (FilesPage.tsx). Change its name here: the sidebar, its title,
      * search and the browser tab follow.
      */
-    files: "Materials",
+    files: "Library",
     apps: "Apps",
     plugins: "Plugins",
     /**

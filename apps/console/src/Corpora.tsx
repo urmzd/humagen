@@ -463,7 +463,7 @@ function LabelField({
   );
 }
 
-/** What Knowledge lays out, so the Materials page places it among its groups (FilesPage.tsx). */
+/** What Knowledge lays out, so the Library page places it among its groups (FilesPage.tsx). */
 export interface KnowledgeParts {
   /** New Corpus, for the header's right; null for someone who may not make one. */
   newCorpus: ReactNode;

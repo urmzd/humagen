@@ -387,7 +387,7 @@ export function StoredList({
 /**
  * One tile per kind of file an agent writes natively, each starting a
  * conversation that asks for one, so what is asked for is what can be made.
- * Deliverables and Materials both offer them to someone who may start one.
+ * Deliverables and Library both offer them to someone who may start one.
  */
 export function MakeNew({ onStart }: { onStart: (ask: string) => void }) {
   return (

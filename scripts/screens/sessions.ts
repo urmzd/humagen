@@ -472,7 +472,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           "Projects",
           "Agents",
           "Skills",
-          "Materials",
+          "Library",
           "Automations",
           "Store",
         ])
@@ -891,7 +891,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       name: "artifacts",
       path: "/files?tab=deliverables",
       act: async (page) => {
-        // Deliverables are what agents made in Materials: the old tab opens that filter.
+        // Deliverables are what agents made in Library: the old tab opens that filter.
         const words = defaultCopy.materials;
         await page.getByRole("searchbox", { name: words.search, exact: true }).waitFor();
         await page
