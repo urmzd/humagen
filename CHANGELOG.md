@@ -1,5 +1,19 @@
 # Changelog
 
+<!-- sr:release 0.286.1 -->
+## 0.286.1 (2026-12-12)
+
+### Bug Fixes
+
+- **guard**: accept the model's thinking on later turns (#843) ([a87e46e](https://github.com/urmzd/humagen/commit/a87e46ed806e4dd568b9c833305bd580a46ee44f))
+
+### Misc
+
+- **release**: keep a release a draft until its binaries are attached (#840) ([ee799a0](https://github.com/urmzd/humagen/commit/ee799a0881a25b640c413a495da109a8f85ac0a1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.286.0...v0.286.1)
+
+
 <!-- sr:release 0.286.0 -->
 ## 0.286.0 (2026-12-12)
 
