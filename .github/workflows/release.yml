@@ -105,10 +105,14 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
 
+      # A draft until the binaries job has attached the archives and
+      # publishes it, so the latest release always has them: install.sh and
+      # humagen update read it.
       - uses: urmzd/sr@v9
         id: sr
         with:
           github-token: ${{ steps.app-token.outputs.token }}
+          draft: true
 
   # The Slack app's bundle from the release tag, for npm. Built here, apart
   # from the npm job, so no dependency's code runs where the npm OIDC token
@@ -425,8 +429,9 @@ jobs:
           cache-to: type=gha,mode=max
 
   # Binaries for Linux and macOS that carry the web console and the Slack app,
-  # attached to the GitHub release with SHA256SUMS. install.sh downloads them; the names hold
-  # no version, so releases/latest/download/<name> always resolves.
+  # attached to the GitHub release with SHA256SUMS, which this job then
+  # publishes. install.sh downloads them; the names hold no version, so
+  # releases/latest/download/<name> always resolves.
   binaries:
     name: Binaries
     needs: release
@@ -486,6 +491,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/* --clobber -R "${{ github.repository }}"
+
+      # sr created the release as a draft. make_latest=legacy picks the
+      # latest release by date and version, so publishing an older release
+      # late, from a rerun, does not take Latest from a newer one. When this
+      # job fails, use "Re-run failed jobs": "Re-run all jobs" finds the
+      # release already made, reports released=false and skips this job,
+      # which leaves the draft unpublished.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api=$(gh release view "$TAG" -R "${{ github.repository }}" --json apiUrl -q .apiUrl)
+          gh api -X PATCH "$api" -F draft=false -f make_latest=legacy -q '"published \(.tag_name), draft=\(.draft)"'
 
   # The Helm chart as an OCI artifact at oci://ghcr.io/urmzd/charts/humagen,
   # versioned with the release, its appVersion the image the image job just
