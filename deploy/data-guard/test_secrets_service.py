@@ -1,4 +1,5 @@
 """Check that the service routes a secrets-only project around the privacy model."""
+import base64
 import contextlib
 import io
 import json
@@ -39,7 +40,7 @@ class SecretsOnlyServiceTests(unittest.TestCase):
         root = Path(self.tmp.name)
         policy = root / "policy.json"
         policy.write_text(json.dumps({"version": 2, "tenants": {"default": {
-            "names": {"moonbeam": []}, "workspace": [],
+            "names": {"moonbeam": [], "mira chen": []}, "workspace": [],
             "projects": {
                 "github": {"public": [DEST], "categories": {}, "inspect": "secrets"},
                 "personal": {"public": [DEST], "categories": {}},
@@ -54,8 +55,9 @@ class SecretsOnlyServiceTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def post(self, project, text, path="/v3/chat", thinking=True):
-        # A short fake signature: the model path rejects it, the secrets-only path never reads shapes.
-        history = [{"role": "assistant", "content": [{"type": "thinking", "thinking": "Read it.", "signature": "EqQBCkgIARABGAIiQL"}]}]
+        # A thinking block with a token in the form the providers issue.
+        signature = base64.b64encode(bytes(range(256)) * 2).decode()
+        history = [{"role": "assistant", "content": [{"type": "thinking", "thinking": "Read it.", "signature": signature}]}]
         document = json.dumps({"model": "claude-sonnet-5-5", "max_tokens": 10, "messages": [
             *(history if thinking else []), {"role": "user", "content": text},
         ]})
@@ -71,18 +73,30 @@ class SecretsOnlyServiceTests(unittest.TestCase):
     def test_a_secrets_only_project_is_allowed_without_the_model(self):
         for path, decision in (("/v3/chat", "chat-allow-v3"), ("/v2/chat", "chat-allow-v2")):
             with self.subTest(path=path):
-                code, header, audit = self.post("github", "Review urmzd/humagen#815 by Mira Chen.", path)
+                code, header, audit = self.post("github", "Review urmzd/humagen#815 by robertzhu-fireworks.", path)
                 self.assertEqual((code, header), ("204 No Content", decision))
                 self.assertEqual(json.loads(audit), {"destination": DEST, "counts": {}, "inspect": "secrets"})
         self.assertEqual(StubDetector.calls, 0)
 
     def test_a_secret_or_a_tenant_name_refuses_the_request(self):
-        for text, count in (("token " + GITHUB_TOKEN, "secret"), ("ask Moonbeam", "tenant_name")):
+        # A name split by a JSON escape is matched on the decoded text.
+        for text, count in (("token " + GITHUB_TOKEN, "secret"), ("ask Moonbeam", "tenant_name"),
+                            ("thanks Mira\nChen", "tenant_name")):
             with self.subTest(count=count):
                 code, header, audit = self.post("github", text)
                 self.assertEqual((code, header), ("403 Forbidden", None))
                 self.assertGreater(json.loads(audit)["counts"][count], 0)
         self.assertEqual(StubDetector.calls, 0)
+
+    def test_embedding_requests_still_use_the_model(self):
+        body = json.dumps({"destination": DEST, "scope": {"tenant": "default", "project": "github"}, "texts": ["Review it."]}).encode()
+        env = {"REQUEST_METHOD": "POST", "PATH_INFO": "/v2/check", "QUERY_STRING": "", "CONTENT_TYPE": "application/json",
+               "CONTENT_LENGTH": str(len(body)), "wsgi.input": io.BytesIO(body)}
+        status = {}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.app(env, lambda code, headers: status.update(code=code))
+        self.assertEqual(status["code"], "503 Service Unavailable")
+        self.assertGreater(StubDetector.calls, 0)
 
     def test_other_projects_still_use_the_model(self):
         code, _, _ = self.post("personal", "Review it.", thinking=False)

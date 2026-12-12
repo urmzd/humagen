@@ -84,8 +84,9 @@ Existing version 1 policies continue to use their `restricted` list for all proj
 
 A version 2 project may set `"inspect"`: `"model"` (the default) or `"secrets"`.
 With `"secrets"`, the project's chat requests skip the privacy model, parsing and redaction.
-The guard runs only the secret patterns (credential formats and private key headers) over the raw request and every string in it, decoded, including JSON held in a string.
-A match refuses the whole request. The project's tenant names and terms still apply, and so does the 64 KiB document limit.
+The guard runs only the secret patterns (credential formats and private key headers) over the raw request, every string in it, decoded, including JSON held in a string, and what each long base64 run decodes to, so a base64 private key in a Kubernetes Secret is found.
+A match refuses the whole request. The project's tenant names and terms still apply, on the decoded text, and so does the 64 KiB document limit.
+Anything the guard cannot read completely is refused: invalid JSON, nesting deeper than 32 levels, duplicate object keys, and media. A reasoning token (a thinking signature, redacted thinking or encrypted reasoning) must pass the same ciphertext check as on the model path.
 The audit line for such a request carries `"inspect": "secrets"` in place of a review.
 Embedding requests for the project still use the model.
 Use it only where the model costs more than it protects, such as reviews of public code: names, emails and card numbers are no longer caught there.

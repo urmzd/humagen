@@ -8,7 +8,7 @@ from chat import MAX_CHAT_TEXTS, chat_texts, unique
 from policy import PolicyFile
 from detector import Detector, MAX_BYTES, MAX_CHAT_TOKENS
 from redaction import review_chat
-from secrets_only import secret_counts
+from secrets_only import inspect_secrets
 
 
 def create_app():
@@ -55,9 +55,10 @@ def create_app():
                 return finish("403 Forbidden")
             if chat and rules.inspect == "secrets":
                 # The project's policy skips the model: only the secret
-                # patterns, its tenant names and its terms decide.
-                counts = secret_counts(req["document"])
-                allowed = policy.decide(rules, dest, [req["document"]], counts)
+                # patterns, its tenant names and its terms decide, on the raw
+                # request and every string decoded from it.
+                counts, texts = inspect_secrets(req["document"])
+                allowed = policy.decide(rules, dest, texts, counts)
                 replacement = None
                 audit = {"inspect": "secrets"}
             elif path == "/v3/chat":
