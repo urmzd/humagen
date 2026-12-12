@@ -82,6 +82,17 @@ Mixed-category requests stop when the matching categories share no endpoint.
 The audit records project matches under `project_term` to keep category names and terms private.
 Existing version 1 policies continue to use their `restricted` list for all project terms.
 
+A version 2 project may set `"inspect"`: `"model"` (the default) or `"secrets"`.
+With `"secrets"`, the project's chat requests skip the privacy model, parsing and redaction.
+The guard runs only the secret patterns (credential formats and private key headers) over the raw request, every string in it, decoded, including JSON held in a string, and what each long base64 run decodes to, so a base64 private key in a Kubernetes Secret is found.
+A match refuses the whole request. The project's tenant names and terms still apply, on the decoded text, and so does the 64 KiB document limit.
+Base64 is decoded up to three levels deep, also from a run's next three characters so a diff's `+` cannot shift it, and a headerless DER private key (PKCS #1, PKCS #8 or SEC 1) found that way counts as a secret. A certificate or a public key does not.
+Anything the guard cannot read completely is refused: invalid JSON, nesting deeper than 32 levels, duplicate object keys, and media (image, document, audio and file blocks, data URLs, and base64 that decodes to an image or a PDF). A reasoning token (a thinking signature, redacted thinking or encrypted reasoning) must pass the same ciphertext check as on the model path.
+Known gaps in this mode: base64 split across fields, text encoded as UTF-16 or compressed before base64, a key right after a literal `\n` in text that is not JSON, and credential formats the secret patterns do not name.
+The audit line for such a request carries `"inspect": "secrets"` in place of a review.
+Embedding requests for the project still use the model.
+Use it only where the model costs more than it protects, such as reviews of public code: names, emails and card numbers are no longer caught there.
+
 Include every project endpoint in the deployment allow-list. Restrict Secret access to people authorized to maintain the dictionary.
 Apply the matching guard and workload versions together. An older version cannot authorize a new client's request.
 
@@ -127,6 +138,8 @@ Add a `github` entry under the tenant's `projects` in `policy.json`, and put eac
   "categories": {}
 }
 ```
+
+A GitHub review sends large requests full of public logins, hashes and links, which the model mislabels and can take longer to inspect than the workload waits. To inspect only secrets there, add `"inspect": "secrets"` to the `github` entry.
 
 A GitHub run keeps that scope only while all of these are true for the client:
 
