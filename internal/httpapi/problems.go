@@ -220,7 +220,7 @@ var problemKinds = []problemKind{
 	{"repo_settings_invalid", 400, "The repository settings are not valid. `detail` says why."},
 	{"repo_settings_limit", 429, "The repository settings are at a limit. `detail` names it."},
 	{"request_cancelled", 499, "The caller went away before the answer. Nothing went wrong on the server."},
-	{"request_too_large", 413, "The request body is larger than 1 MiB."},
+	{"request_too_large", 413, "The request body is larger than the route accepts: 1 MiB for most routes, more for uploads. `detail` says which limit."},
 	{"room_limit", 429, "The deployment's own limits refused the run: a conversation's rate, or a person's runs in flight. The body is a `Refusal`."},
 	{"runs_waiting_limit", 403, "Too many runs are waiting on other runs."},
 	{"same_account_required", 403, "Add a credential with the account that is signed in."},

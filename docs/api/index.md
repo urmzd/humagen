@@ -131,7 +131,7 @@ A failure with no kind of its own has the code of its status:
 | `403` | `forbidden` | A rule refuses the action |
 | `404` | `not_found` | No such object, or one the caller may not see |
 | `409` | `conflict` | The request conflicts with the current state |
-| `413` | `request_too_large` | The body is larger than 1 MiB |
+| `413` | `request_too_large` | The body is larger than the route accepts |
 | `429` | `too_many_requests` | A cap on how many, or how fast, was reached |
 | `500` | `internal_error` | A failure on the server. It is logged |
 | `503` | `unavailable` | The server cannot do it now. Try again |
@@ -167,7 +167,7 @@ parameters of each route.
 
 ## Limits
 
-- A request body is at most 1 MiB.
+- A request body is at most 1 MiB, except on routes that take uploads, which say their own limit.
 - A person posts at most 30 thread messages a minute, and a project takes at
   most 120. A post over that answers `429`.
 - A conversation starts at most 600 runs a minute, and a person has at most 25
