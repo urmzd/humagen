@@ -44,10 +44,13 @@ func slackManifest(name string, c slackCopy) SlackManifest { return slackmanifes
 // deployment's. Flags win. With -redirect-url, the manifest also asks for
 // what linking a Slack account needs: that URL as a redirect URL, and the
 // user scopes Sign in with Slack asks for. It is a flag so a deployment's CI
-// can build the manifest without a spec.
+// can build the manifest without a spec. With -require-redirect-url, an empty
+// or invalid -redirect-url is an error and nothing is printed: the deploy/slack
+// hook and make slack-push pass it, so a push to a live app that links Slack
+// accounts fails closed instead of dropping the redirect URL and user scopes.
 func slackCmd(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] != "manifest" {
-		return errors.New("usage: humagenctl slack manifest [-f PATH] [-workspace NAME] [-name NAME] [-redirect-url URL] [-webhook BASE_URL]")
+		return errors.New("usage: humagenctl slack manifest [-f PATH] [-workspace NAME] [-name NAME] [-redirect-url URL] [-require-redirect-url]")
 	}
 	fs := flag.NewFlagSet("slack manifest", flag.ContinueOnError)
 	var paths files
@@ -55,22 +58,12 @@ func slackCmd(args []string, out io.Writer) error {
 	workspace := fs.String("workspace", "", "with -f, which Platform document. Empty means the first with Slack")
 	name := fs.String("name", "", `the app's name in Slack. Empty means the spec's, else "Humagen"`)
 	redirect := fs.String("redirect-url", "", "where Sign in with Slack returns to link an account: the deployment's https://HOST/connections/callback. Empty leaves linking out")
-	webhook := fs.String("webhook", "", "print the webhook connector's manifest instead, for the deployment at this https base URL, such as https://HOST")
+	require := fs.Bool("require-redirect-url", false, "refuse an empty -redirect-url: the manifest is for a live app that links Slack accounts")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
-	if *webhook != "" {
-		// Slack posts events to BASE/connectors/slack and commands to
-		// BASE/connectors/slack/commands, so the base is an https origin.
-		if u, err := url.Parse(*webhook); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || strings.ContainsAny(*webhook, "?#") {
-			return fmt.Errorf("-webhook %q: want an https origin with no path, query or fragment, such as https://HOST", *webhook)
-		}
-		b, err := json.MarshalIndent(slackmanifest.Webhook(strings.TrimRight(*webhook, "/")), "", "  ")
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(out, string(b))
-		return err
+	if *require && *redirect == "" {
+		return errors.New("-require-redirect-url: -redirect-url is empty; set SLACK_REDIRECT_URL to the deployment's https://HOST/connections/callback, or the push drops account linking")
 	}
 	if *redirect != "" {
 		// Slack matches a redirect URL by prefix, so it is a plain https

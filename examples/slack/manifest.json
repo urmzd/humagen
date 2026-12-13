@@ -1,8 +1,5 @@
 {
-  "_metadata": {
-    "major_version": 2,
-    "minor_version": 1
-  },
+  "_metadata": { "major_version": 2, "minor_version": 1 },
   "display_information": {
     "name": "Humagen",
     "description": "Tag an agent from Slack and get its answer in the thread."
@@ -25,15 +22,9 @@
       "bot": [
         "app_mentions:read",
         "assistant:write",
-        "channels:history",
         "chat:write",
         "code_channels:manage",
-        "files:read",
-        "files:write",
-        "groups:history",
         "im:history",
-        "mpim:history",
-        "reactions:read",
         "reactions:write"
       ]
     }
@@ -41,16 +32,7 @@
   "settings": {
     "event_subscriptions": {
       "request_url": "https://YOUR_HOST/connectors/slack",
-      "bot_events": [
-        "agent_session_stopped",
-        "app_mention",
-        "message.channels",
-        "message.groups",
-        "message.im",
-        "message.mpim",
-        "reaction_added",
-        "reaction_removed"
-      ]
+      "bot_events": ["agent_session_stopped", "app_mention", "message.im"]
     },
     "socket_mode_enabled": false,
     "org_deploy_enabled": false,

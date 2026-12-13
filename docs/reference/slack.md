@@ -692,9 +692,8 @@ slash commands. Responses use one message per run, edited as events arrive.
 
 [`examples/slack/manifest.json`](https://github.com/urmzd/humagen/blob/main/examples/slack/manifest.json) declares
 the app: an agent view, a bot user, code channels, and the scopes and events the
-connector uses. `humagenctl slack manifest -webhook https://HOST` writes it for
-your public address, and a test keeps the example equal to that output with
-`YOUR_HOST`. Create the app from the manifest at <https://api.slack.com/apps>.
+connector uses. Replace `YOUR_HOST` with the public address of `humagenctl serve`,
+then create the app from the manifest at <https://api.slack.com/apps>.
 
 | Manifest entry | Why the connector needs it |
 |----------------|----------------------------|
@@ -702,9 +701,7 @@ your public address, and a test keeps the example equal to that output with
 | `im:history`, `message.im` | A direct message raises a run. |
 | `channels:history`, `groups:history`, `mpim:history`, `message.channels`, `message.groups`, `message.mpim` | The replies in a thread that began with a mention, which the app listens to. |
 | `chat:write` | Post and edit the run's message; report session status. |
-| `reactions:write` | Status reactions and the `slack_add_reaction` action. |
-| `reactions:read`, `reaction_added`, `reaction_removed` | Reaction feedback on an answer, and the stop reaction. |
-| `files:read`, `files:write` | Read the files attached to the asking message, and upload files such as a spoken answer. |
+| `reactions:write` | The `slack_add_reaction` action. |
 | `agent_view`, `assistant:write` | Declares the app an agent, which sessions require. |
 | `agent_session_stopped` | Shows Slack's stop button on a working session and delivers the press. |
 | `code_channels`, `code_channels:manage` | Register and receive slash commands. |
@@ -728,7 +725,7 @@ most of it:
 | Features: Assistant | `features.agent_view` | Set |
 | Shortcuts | `features.shortcuts` | Set: **Ask about this** |
 | Slash commands | `features.slash_commands` | None. People mention the app |
-| Redirect URL, user scopes `openid` and `profile` | `oauth_config.redirect_urls`, `oauth_config.scopes.user` | Set only with `-redirect-url`, for [linking a Slack account](connections.md#turning-it-on) |
+| Redirect URL, user scopes `openid` and `profile` | `oauth_config.redirect_urls`, `oauth_config.scopes.user` | Set only with `-redirect-url`, for [linking a Slack account](connections.md#turning-it-on). `make slack-push` and the `deploy/slack` hook pass `-require-redirect-url`, so a push without a valid `SLACK_REDIRECT_URL` stops |
 | Picture at the top, categories, languages, support and developer links, pricing | The app's [Slack Marketplace listing](https://docs.slack.dev/slack-marketplace/is-your-slack-app-ready-for-the-slack-marketplace) | None |
 
 The manifest's `app_directory` group holds the listing's categories,

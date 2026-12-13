@@ -580,38 +580,6 @@ func TestTheSlackManifestIsWhatHumagenGenerates(t *testing.T) {
 	}
 }
 
-// The webhook connector's example manifest is generated too, so its scopes
-// and events match the calls the connector makes and the events it reads.
-func TestTheWebhookSlackManifestIsWhatHumagenGenerates(t *testing.T) {
-	var got bytes.Buffer
-	if err := slackCmd([]string{"manifest", "-webhook", "https://YOUR_HOST"}, &got); err != nil {
-		t.Fatal(err)
-	}
-	want, err := os.ReadFile(filepath.Join("..", "..", "examples", "slack", "manifest.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var a, b any
-	_ = json.Unmarshal(got.Bytes(), &a)
-	_ = json.Unmarshal(want, &b)
-	if !reflect.DeepEqual(a, b) {
-		t.Errorf("examples/slack/manifest.json is out of date: run `make slack-manifest`\n%s", got.String())
-	}
-	for _, need := range []string{"reactions:read", "reaction_added", "message.channels", "files:read", "https://YOUR_HOST/connectors/slack/commands"} {
-		if !strings.Contains(got.String(), need) {
-			t.Errorf("the webhook manifest lacks %s", need)
-		}
-	}
-}
-
-func TestTheWebhookSlackManifestTakesOnlyAnHTTPSOrigin(t *testing.T) {
-	for _, bad := range []string{"http://h.example", "https://h.example/path", "https://h.example?x=1", "h.example"} {
-		if err := slackCmd([]string{"manifest", "-webhook", bad}, io.Discard); err == nil {
-			t.Errorf("-webhook %q: want an error", bad)
-		}
-	}
-}
-
 func TestTheSlackManifestTakesItsNameFromTheSpec(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "humagen.yaml")
 	if err := os.WriteFile(path, []byte(`api_version: humagen/v1
@@ -758,6 +726,86 @@ func TestTheSlackManifestAsksForAccountLinkingOnlyWithARedirectURL(t *testing.T)
 		if err := slackCmd([]string{"manifest", "--redirect-url", bad}, io.Discard); err == nil {
 			t.Errorf("--redirect-url %q was taken", bad)
 		}
+	}
+}
+
+// A manifest built for a push must keep account linking: with
+// -require-redirect-url, a missing or invalid redirect URL prints nothing and
+// fails, and a valid one keeps the redirect URL and the openid and profile
+// user scopes the live app has.
+func TestTheSlackManifestForAPushFailsClosedWithoutAValidRedirectURL(t *testing.T) {
+	for _, bad := range []string{
+		"", "platform.example.com/connections/callback", "http://x/cb", "https://", "https://x", "https://x/",
+		"https://user:pw@x/cb", "https://x/cb?next=y", "https://x/cb#y",
+	} {
+		var out bytes.Buffer
+		err := slackCmd([]string{"manifest", "-require-redirect-url", "-redirect-url", bad}, &out)
+		if err == nil {
+			t.Errorf("-require-redirect-url took -redirect-url %q", bad)
+		}
+		if out.Len() != 0 {
+			t.Errorf("-redirect-url %q: a refused manifest was printed:\n%s", bad, out.String())
+		}
+	}
+	if err := slackCmd([]string{"manifest", "-require-redirect-url"}, io.Discard); err == nil || !strings.Contains(err.Error(), "SLACK_REDIRECT_URL") {
+		t.Errorf("without -redirect-url: got %v, want an error naming SLACK_REDIRECT_URL", err)
+	}
+	const callback = "https://platform.example.com/connections/callback"
+	var out bytes.Buffer
+	if err := slackCmd([]string{"manifest", "-require-redirect-url", "-redirect-url", callback}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var m SlackManifest
+	if err := json.Unmarshal(out.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(m.OAuth.RedirectURLs, []string{callback}) || !slices.Equal(m.OAuth.Scopes.User, []string{"openid", "profile"}) || m.OAuth.PKCE {
+		t.Errorf("a push manifest lost account linking or turned PKCE on:\n%s", out.String())
+	}
+}
+
+// Every path that sends the manifest to Slack builds it with
+// -require-redirect-url and SLACK_REDIRECT_URL: the Slack CLI hook, which
+// validate and install call, and make slack-push before any Slack call.
+// make slack-diff builds what a push would send.
+func TestEverySlackPushPathRequiresTheRedirectURL(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "deploy", "slack", ".slack", "hooks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hooks struct {
+		Hooks map[string]string `json:"hooks"`
+	}
+	if err := json.Unmarshal(raw, &hooks); err != nil {
+		t.Fatal(err)
+	}
+	if hook := hooks.Hooks["get-manifest"]; !strings.Contains(hook, `slack manifest -require-redirect-url -redirect-url "$SLACK_REDIRECT_URL"`) {
+		t.Errorf("the get-manifest hook does not require the redirect URL: %s", hook)
+	}
+	mk, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const check = `go run ./cmd/humagenctl slack manifest -require-redirect-url -redirect-url "$$SLACK_REDIRECT_URL"`
+	recipe := func(target string) string {
+		_, rest, ok := strings.Cut(string(mk), "\n"+target+":\n")
+		if !ok {
+			t.Fatalf("Makefile has no %s target", target)
+		}
+		body, _, _ := strings.Cut(rest, "\n\n")
+		return body
+	}
+	push := recipe("slack-push")
+	at, slack := strings.Index(push, check), strings.Index(push, "slack manifest validate")
+	if at < 0 || slack < 0 || at > slack {
+		t.Errorf("slack-push does not check the redirect URL before calling Slack:\n%s", push)
+	}
+	diff := recipe("slack-diff")
+	if at, remote := strings.Index(diff, check), strings.Index(diff, "slack manifest info"); at < 0 || remote < 0 || at > remote {
+		t.Errorf("slack-diff does not build the push manifest before reading the live app:\n%s", diff)
+	}
+	if strings.Contains(push+diff+hooks.Hooks["get-manifest"], "SLACK_REDIRECT_URL:+") {
+		t.Error("a push path makes the redirect URL optional again")
 	}
 }
 

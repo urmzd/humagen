@@ -200,16 +200,17 @@ oag-install:
 # deploy/slack is the Slack CLI project that pushes it; see deploy/slack/README.md.
 slack-manifest:
 	go run ./cmd/humagenctl slack manifest > apps/slack/manifest.json
-	go run ./cmd/humagenctl slack manifest -webhook https://YOUR_HOST > examples/slack/manifest.json
 
 slack-diff:
 	@test -n "$$SLACK_APP_ID" || { echo "set SLACK_APP_ID"; exit 1; }
+	@go run ./cmd/humagenctl slack manifest -require-redirect-url -redirect-url "$$SLACK_REDIRECT_URL" > /tmp/slack-local-raw.json
 	@cd deploy/slack && slack manifest info --app "$$SLACK_APP_ID" --source remote | python3 -c 'import json,sys; t=sys.stdin.read(); m=json.loads(t[t.index("{"):t.rindex("}")+1]); m["oauth_config"]["scopes"]["bot"].sort(); m["settings"]["event_subscriptions"]["bot_events"].sort(); json.dump(m, sys.stdout, indent=2, sort_keys=True)' > /tmp/slack-remote.json
-	@go run ./cmd/humagenctl slack manifest $${SLACK_REDIRECT_URL:+-redirect-url "$$SLACK_REDIRECT_URL"} | python3 -c 'import json,sys; t=sys.stdin.read(); m=json.loads(t[t.index("{"):t.rindex("}")+1]); m["oauth_config"]["scopes"]["bot"].sort(); m["settings"]["event_subscriptions"]["bot_events"].sort(); json.dump(m, sys.stdout, indent=2, sort_keys=True)' > /tmp/slack-local.json
+	@python3 -c 'import json,sys; t=sys.stdin.read(); m=json.loads(t[t.index("{"):t.rindex("}")+1]); m["oauth_config"]["scopes"]["bot"].sort(); m["settings"]["event_subscriptions"]["bot_events"].sort(); json.dump(m, sys.stdout, indent=2, sort_keys=True)' < /tmp/slack-local-raw.json > /tmp/slack-local.json
 	@diff -u /tmp/slack-remote.json /tmp/slack-local.json && echo "the live app matches the generated manifest"
 
 slack-push:
 	@test -n "$$SLACK_APP_ID" && test -n "$$SLACK_TEAM_ID" || { echo "set SLACK_APP_ID and SLACK_TEAM_ID"; exit 1; }
+	@go run ./cmd/humagenctl slack manifest -require-redirect-url -redirect-url "$$SLACK_REDIRECT_URL" > /dev/null
 	cd deploy/slack && slack manifest validate --app "$$SLACK_APP_ID" && slack install --app "$$SLACK_APP_ID" --team "$$SLACK_TEAM_ID"
 
 # The template distribution (examples/distribution), checked and built the way
