@@ -364,7 +364,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		failCode(w, http.StatusForbidden, "cross_origin_refused", "cross-origin request refused")
 	}))
-	public = s.Metrics.HTTP(s.Log, headers(csrf.Handler(muxProblems(mux)), s.P.VoiceEgressBlocked()))
+	public = s.Metrics.HTTP(s.Log, headers(csrf.Handler(muxProblems(mux.ServeMux)), s.P.VoiceEgressBlocked()))
 	if s.Authn != nil {
 		machine = s.Authn.machineServer(mux.ServeMux, public)
 	}
