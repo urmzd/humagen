@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NativeNotification } from "../../../packages/client/src/generated/types.ts";
 import { api } from "./api.ts";
+import { browserNotifications } from "./browserReach.ts";
+import { SLOTLESS_POLL_MS } from "./stream.ts";
 
 /*
  * The hook lives apart from the Notifications page so the console, which
@@ -15,6 +17,15 @@ import { api } from "./api.ts";
 export const NOTIFICATIONS_FALLBACK_MS = 60_000;
 
 /**
+ * How often a hidden tab reads when the person turned browser notifications
+ * on, since showing a delivery while the tab is in the background is what
+ * they are for. A hidden tab's stream is closed after a short grace
+ * (stream.ts), so this is the pace stream.ts gives a tab with no stream.
+ * A hidden tab with them off makes no timed reads.
+ */
+export const NOTIFICATIONS_HIDDEN_MS = SLOTLESS_POLL_MS;
+
+/**
  * What the console's one event stream says about deliveries, as counts that
  * go up. The hook opens no stream of its own (App.tsx holds the workspace's).
  */
@@ -27,9 +38,10 @@ export interface NotificationSignals {
 
 /**
  * One reader's delivery projection, shared by navigation and its page. It is
- * read when the reader arrives, when `signals` says it may have changed, when
- * the tab is shown again, and every NOTIFICATIONS_FALLBACK_MS after the last
- * read while the tab is on view. A hidden tab makes no timed reads.
+ * read when the reader arrives, when `signals` says it may have changed
+ * (hidden or not), when the tab is shown again, and on a timer after the last
+ * read: NOTIFICATIONS_FALLBACK_MS while the tab is on view, and while it is
+ * hidden NOTIFICATIONS_HIDDEN_MS with browser notifications on, else never.
  */
 export function useNotifications(
   enabled: boolean,
@@ -61,6 +73,17 @@ export function useNotifications(
     setDismissFailed(false);
     setBusy(undefined);
     if (!enabled) return;
+    // The next timed read, counted from now, for the tab as it is now.
+    const schedule = () => {
+      clearTimeout(timer);
+      const wait =
+        document.visibilityState !== "hidden"
+          ? NOTIFICATIONS_FALLBACK_MS
+          : browserNotifications() === "on"
+            ? NOTIFICATIONS_HIDDEN_MS
+            : undefined;
+      timer = wait === undefined ? undefined : setTimeout(() => read(false), wait);
+    };
     const refresh = async () => {
       active = true;
       again = false;
@@ -84,8 +107,7 @@ export function useNotifications(
         if (epoch.current === reader) {
           setLoading(false);
           if (again) void refresh();
-          else if (document.visibilityState !== "hidden")
-            timer = setTimeout(() => read(false), NOTIFICATIONS_FALLBACK_MS);
+          else schedule();
         }
       }
     };
@@ -94,11 +116,10 @@ export function useNotifications(
       if (active) again ||= change;
       else void refresh();
     };
-    // Hidden, the timer stops; shown again, the tab reads at once and the timer starts over.
+    // Shown again, the tab reads at once; hidden, its timer follows the hidden pace.
     const shown = () => {
       if (document.visibilityState !== "hidden") return read(false);
-      clearTimeout(timer);
-      timer = undefined;
+      schedule();
     };
     ask.current = read;
     document.addEventListener("visibilitychange", shown);

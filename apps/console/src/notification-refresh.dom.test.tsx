@@ -3,13 +3,20 @@ import { afterEach, test } from "node:test";
 import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import type { NativeNotification } from "../../../packages/client/src/generated/types.ts";
 import { App } from "./App.tsx";
+import { useBrowserNotifications } from "./browserReach.ts";
 import { stubFetch } from "./dom.ts";
-import { NOTIFICATIONS_FALLBACK_MS, useNotifications } from "./notificationDelivery.ts";
+import {
+  NOTIFICATIONS_FALLBACK_MS,
+  NOTIFICATIONS_HIDDEN_MS,
+  useNotifications,
+} from "./notificationDelivery.ts";
 
 // Deliveries are read when they may have changed: on arrival, when the
-// workspace's stream says the inbox changed or it connected again, when the
-// tab is shown again, and a minute after the last read while the tab is on
-// view. The read is slow on the server, so nothing reads it every 5 seconds.
+// workspace's stream says the inbox changed or it connected again (hidden or
+// not), when the tab is shown again, and a minute after the last read while
+// the tab is on view. A hidden tab reads on a timer only when browser
+// notifications are on. The read is slow on the server, so nothing reads it
+// every 5 seconds.
 
 const delivered: NativeNotification = {
   id: "ntf-one",
@@ -107,6 +114,27 @@ function tabVisibility() {
   };
 }
 
+/** Turns browser notifications on, as a person who allowed them has. Returns what was shown. */
+function browserNotificationsOn(): { title: string; body?: string; tag?: string }[] {
+  const g = globalThis as { Notification?: unknown };
+  const real = g.Notification;
+  const shown: { title: string; body?: string; tag?: string }[] = [];
+  g.Notification = class {
+    static permission = "granted";
+    onclick: (() => void) | null = null;
+    constructor(title: string, options: { body?: string; tag?: string } = {}) {
+      shown.push({ title, ...options });
+    }
+    close() {}
+  };
+  localStorage.setItem("humagen:browser-notifications", "on");
+  undo.push(() => {
+    g.Notification = real;
+    localStorage.removeItem("humagen:browser-notifications");
+  });
+  return shown;
+}
+
 type Source = {
   url: string;
   onopen: (() => void) | null;
@@ -165,24 +193,78 @@ test("deliveries are not read every 5 seconds, but a minute after the last read"
   assert.equal(sources.length, 0, "the hook opens no event stream of its own");
 });
 
-test("a hidden tab makes no timed reads, and reads once when it is shown again", async () => {
+test("a hidden tab makes no timed reads, still reads on an inbox change, and reads once when shown", async () => {
   const clock = longTimers();
   const tab = tabVisibility();
   net = stubFetch({ "GET /api/me/notifications": () => ({ notifications: [] }) });
-  const { result } = renderHook(() => useNotifications(true, "ada"));
+  const { result, rerender } = renderHook(
+    ({ inbox }) => useNotifications(true, "ada", { inbox, resumed: 0 }),
+    { initialProps: { inbox: 0 } },
+  );
   await waitFor(() => assert.equal(result.current.loading, false));
   assert.equal(clock.pending(), 1);
   await tab.set("hidden");
   assert.equal(clock.pending(), 0, "hiding the tab stops the timer");
   await clock.advance(NOTIFICATIONS_FALLBACK_MS * 5);
   assert.equal(reads(), 1);
-  await tab.set("visible");
+  // The stream's word is heard whether the tab is on view or not.
+  rerender({ inbox: 1 });
   await waitFor(() => assert.equal(reads(), 2));
+  await act(async () => {});
+  assert.equal(clock.pending(), 0, "a read while hidden starts no timer");
+  await tab.set("visible");
+  await waitFor(() => assert.equal(reads(), 3));
   await waitFor(() => assert.equal(clock.pending(), 1));
   await clock.advance(NOTIFICATIONS_FALLBACK_MS - 1);
-  assert.equal(reads(), 2, "the timer starts over from the read made on showing");
+  assert.equal(reads(), 3, "the timer starts over from the read made on showing");
   await clock.advance(1);
+  await waitFor(() => assert.equal(reads(), 4));
+});
+
+test("with browser notifications on, a hidden tab shows a delivery an inbox change brings", async () => {
+  const shown = browserNotificationsOn();
+  const tab = tabVisibility();
+  let read = 0;
+  net = stubFetch({
+    "GET /api/me/notifications": () => ({ notifications: ++read === 1 ? [] : [delivered] }),
+  });
+  const { result, rerender } = renderHook(
+    ({ inbox }) => {
+      const delivery = useNotifications(true, "ada", { inbox, resumed: 0 });
+      useBrowserNotifications(delivery.rows, delivery.loading, "Humagen", () => {});
+      return delivery;
+    },
+    { initialProps: { inbox: 0 } },
+  );
+  await waitFor(() => assert.equal(result.current.loading, false));
+  await tab.set("hidden");
+  rerender({ inbox: 1 });
+  await waitFor(() => assert.equal(result.current.rows.length, 1));
+  assert.equal(reads(), 2, "one read for the one change");
+  assert.deepEqual(shown, [{ title: "Humagen", body: "Review the release", tag: "ntf-one" }]);
+});
+
+test("with browser notifications on, a hidden tab reads every 10 seconds; shown, every minute", async () => {
+  browserNotificationsOn();
+  const clock = longTimers();
+  const tab = tabVisibility();
+  net = stubFetch({ "GET /api/me/notifications": () => ({ notifications: [] }) });
+  const { result } = renderHook(() => useNotifications(true, "ada"));
+  await waitFor(() => assert.equal(result.current.loading, false));
+  await tab.set("hidden");
+  assert.equal(NOTIFICATIONS_HIDDEN_MS, 10_000);
+  await clock.advance(NOTIFICATIONS_HIDDEN_MS - 1);
+  assert.equal(reads(), 1);
+  await clock.advance(1);
+  await waitFor(() => assert.equal(reads(), 2));
+  await waitFor(() => assert.equal(clock.pending(), 1));
+  await clock.advance(NOTIFICATIONS_HIDDEN_MS);
   await waitFor(() => assert.equal(reads(), 3));
+  await tab.set("visible");
+  await waitFor(() => assert.equal(reads(), 4));
+  await waitFor(() => assert.equal(clock.pending(), 1));
+  await clock.advance(NOTIFICATIONS_FALLBACK_MS - 1);
+  assert.equal(reads(), 4, "on view, the tab keeps the minute fallback");
 });
 
 test("an inbox change heard during a read reads once more after it; a reconnect does not", async () => {
