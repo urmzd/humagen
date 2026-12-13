@@ -42,7 +42,7 @@ import { forgetEarly } from "./early.ts";
 import { coordinatorSuggestions } from "./HomePage.tsx";
 import type { Source as About } from "./mail.ts";
 import { SharedMarks, useMarks } from "./marks.ts";
-import { useNotifications } from "./notificationDelivery.ts";
+import { type NotificationSignals, useNotifications } from "./notificationDelivery.ts";
 import {
   ActionPolicies,
   AgentBuilderStart,
@@ -341,9 +341,15 @@ function Console({
   // Deliveries are read on every page, so what reaches a person reaches them
   // wherever they are, and in the browser's own notifications when they chose those.
   const canNotify = can("runs:read") && me.principal.kind === "user";
+  // They are read again when the workspace's stream (below) says they may have changed.
+  const [deliverySignals, setDeliverySignals] = useState<NotificationSignals>({
+    inbox: 0,
+    resumed: 0,
+  });
   const notificationDelivery = useNotifications(
     canNotify,
     JSON.stringify([me.principal.tenant, me.principal.subject]),
+    deliverySignals,
   );
   const [searchOpen, setSearchOpen] = useState(false);
   // The keyboard shortcuts list. It and search are never open together.
@@ -698,12 +704,16 @@ function Console({
           // replay says what changed since. A later one missed what was sent
           // while it was away, so everything is read again, the agents too.
           if (resumed || (read.held === null && read.flying === 0)) loadRuns();
-          if (resumed) loadAgents();
+          if (resumed) {
+            loadAgents();
+            setDeliverySignals((s) => ({ ...s, resumed: s.resumed + 1 }));
+          }
         },
         onState: setLive,
         onInbox: () => {
           loadInbox();
           loadProjects();
+          setDeliverySignals((s) => ({ ...s, inbox: s.inbox + 1 }));
         },
         // A person's message starts no run, so the stream says so by name.
         onThread: soon,
