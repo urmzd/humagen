@@ -4982,12 +4982,11 @@ paths:
         router asked; anyone else gets what search found, with nothing
         asked. Agents the caller may not read are left out.
       x-permission: agents:read
-      parameters:
-        - {name: q, in: query, required: true, description: The message., schema: {type: string}}
-        - name: project
-          in: query
-          description: Where the message is posted. Empty or `~` is the workspace itself.
-          schema: {type: string, maxLength: 63}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RoutingPreviewInput"}
       responses:
         "200":
           description: Each agent's answer.
@@ -5000,9 +4999,11 @@ paths:
                   decisions:
                     type: array
                     items: {$ref: "#/components/schemas/JoinDecision"}
+        "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/TooLarge"}
         "500": {$ref: "#/components/responses/ServerError"}
 
   /api/v1/runs:
@@ -24823,6 +24824,14 @@ components:
         latest_at: {type: string, format: date-time}
         children_count: {type: integer, minimum: 0}
         audience: {$ref: "#/components/schemas/MessageAudience"}
+    RoutingPreviewInput:
+      description: The message a routing preview asks about, in the body so its words stay out of URLs and logs. The legacy route read them from its query.
+      type: object
+      additionalProperties: false
+      required: [q]
+      properties:
+        q: {type: string, maxLength: 16384, description: The message.}
+        project: {type: string, maxLength: 63, description: Where the message is posted. Empty or `~` is the workspace itself.}
     AgentSessionPage:
       description: A page of sessions (`GET /api/v1/sessions`).
       type: object

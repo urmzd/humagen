@@ -1729,7 +1729,7 @@ mirror. `{name}` is `~` for the root (a name cannot start with `~`).
 | `GET`, `PUT /api/v1/projects/{name}/agents` | `projects:read` / `projects:write` | `{version, enable (<= 64), allow?, default?}`; GET adds `available {all, names (<= 64)}`, `homes`, `default_resolved {agent, from}` |
 | `PUT /api/v1/agents/{name}/home` | `agents:write` | `{project}` ("" is none); 409 in use |
 | `GET /api/v1/agents/{name}` | `agents:read` | gains `home` |
-| `POST /api/v1/routing-previews` | `agents:read` | `?q=&project=`, each agent's answer without starting anything; replaces `GET /api/v1/pick` |
+| `POST /api/v1/routing-previews` | `agents:read` | body `{q, project}`, each agent's answer without starting anything; replaces `GET /api/v1/pick` |
 | `POST /api/v1/runs` | `runs:write` | `agent` omitted uses the default chain; none is 409; `*` (or `auto`) asks the best few agents search finds through the workspace's router, and none taking it is 409; not available is 403 |
 | `PUT /api/v1/settings` | `agents:write` | `baseline` removed (400) |
 

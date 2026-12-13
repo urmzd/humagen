@@ -275,6 +275,7 @@ import type {
   Revision,
   RootMessagePage,
   RouterSettings,
+  RoutingPreviewInput,
   Run,
   RunFeedback,
   RunList,
@@ -4670,26 +4671,20 @@ Asking spends, so only a caller who also holds `runs:write` has the
 router asked; anyone else gets what search found, with nothing
 asked. Agents the caller may not read are left out.
  */
-  async previewJoin(q: string, project?: string, options?: RequestOptions): Promise<PreviewJoinResponse> {
-    let path = "/api/v1/routing-previews";
-    const _q = new URLSearchParams();
-    if (q !== undefined && q !== null) _q.set("q", String(q));
-    if (project !== undefined && project !== null) _q.set("project", String(project));
-    const _qs = _q.toString();
-    if (_qs) path += `?${_qs}`;
+  async previewJoin(body: RoutingPreviewInput, options?: RequestOptions): Promise<PreviewJoinResponse> {
+    const path = "/api/v1/routing-previews";
     return this.request<PreviewJoinResponse>("POST", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }
 
-  async previewJoinRaw(q: string, project?: string, options?: RequestOptions): Promise<ApiResponse<PreviewJoinResponse>> {
-    let path = "/api/v1/routing-previews";
-    const _q = new URLSearchParams();
-    if (q !== undefined && q !== null) _q.set("q", String(q));
-    if (project !== undefined && project !== null) _q.set("project", String(project));
-    const _qs = _q.toString();
-    if (_qs) path += `?${_qs}`;
+  async previewJoinRaw(body: RoutingPreviewInput, options?: RequestOptions): Promise<ApiResponse<PreviewJoinResponse>> {
+    const path = "/api/v1/routing-previews";
     return this.rawRequest<PreviewJoinResponse>("POST", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }

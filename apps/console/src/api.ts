@@ -1531,7 +1531,8 @@ export const api = {
   join: (q: string, project = "") =>
     call<{ decisions: JoinDecision[] }>(
       "POST",
-      `/api/v1/routing-previews?${new URLSearchParams(project ? { q, project } : { q })}`,
+      "/api/v1/routing-previews",
+      project ? { q, project } : { q },
     ).then((r) => r.decisions),
   settings: () => call<Settings>("GET", "/api/v1/settings"),
   saveSettings: (s: Omit<Settings, "router">) => call<Settings>("PUT", "/api/v1/settings", s),

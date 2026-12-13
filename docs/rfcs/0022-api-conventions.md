@@ -246,12 +246,12 @@ The spec and the server match exactly, normalized or not: 460 operations on 360 
 Where v1 merges routes, each legacy route answers exactly as it did. The four merged `sessions` routes take a `view` until the consolidation picks one shape: no `view` is the session answer, `view=thread` the thread route's, and `view=message` the root message list's. A legacy thread or message route is the successor's handler in its own view. The two hues routes each keep their own permission on the legacy path (`routes.Legacy`); `GET /api/v1/agent-hues` takes either. Every legacy answer carries:
 
 ```http
-Deprecation: @1797033600
-Sunset: Thu, 10 Jun 2027 00:00:00 GMT
+Deprecation: @1797120000
+Sunset: Fri, 11 Jun 2027 00:00:00 GMT
 Link: </api/v1/sessions/s_abc?view=thread>; rel="successor-version", <https://docs.withhumagen.com/api/#versions-and-deprecation>; rel="deprecation"
 ```
 
-`Deprecation` is 2026-12-12, the day the versioning PR was written. `Sunset` is 180 days later, sent from the start so a client sees it on its first legacy call. RFC 9745 §4 needs Sunset to be no earlier than Deprecation, which this keeps. A Sunset date is a hint: it moves later if the counter below says a caller still needs the alias. Each legacy request is counted in `humagen_http_legacy_requests_total` by route and successor, and logged at INFO at most once a minute per route, with how many calls the line stands for.
+`Deprecation` is 2026-12-13, the day the versioning PR ships; the constants in `routes.go` move with the merge if it slips. `Sunset` is 180 days later, sent from the start so a client sees it on its first legacy call. RFC 9745 §4 needs Sunset to be no earlier than Deprecation, which this keeps. A Sunset date is a hint: it moves later if the counter below says a caller still needs the alias. Each legacy request is counted in `humagen_http_legacy_requests_total` by route and successor, and logged at INFO at most once a minute per route, with how many calls the line stands for.
 
 **How long the alias lives.** At least 180 days after the deprecation. The Slack app and `humagenctl` ship on their own schedule, and `@humagen/client` users need a release to move. The alias goes only when a counter of legacy calls by route (`humagen_http_legacy_requests_total`) shows no caller other than the console for 30 days. After that, a legacy route answers 410 with a problem body that names its successor for 30 more days, then it is removed.
 

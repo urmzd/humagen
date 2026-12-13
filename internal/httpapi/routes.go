@@ -26,11 +26,13 @@ import (
 // carries Deprecation (RFC 9745), Sunset (RFC 8594) and a successor-version
 // Link. The contract, api/openapi.yaml, lists v1 and the stable routes only.
 
+// legacyDeprecated and legacySunset are the dates every legacy answer
+// carries: the day the legacy routes were deprecated, the day /api/v1
+// ships, and the earliest day they may stop answering, 180 days later.
+// Update both together if the merge slips past legacyDeprecated.
 var (
-	// legacyDeprecated is the day the legacy routes were deprecated.
-	legacyDeprecated = time.Date(2026, time.December, 12, 0, 0, 0, 0, time.UTC)
-	// legacySunset is when they may stop answering: 180 days later.
-	legacySunset = legacyDeprecated.AddDate(0, 0, 180)
+	legacyDeprecated = time.Date(2026, time.December, 13, 0, 0, 0, 0, time.UTC)
+	legacySunset     = legacyDeprecated.AddDate(0, 0, 180)
 )
 
 // legacyDocs explains the move to /api/v1 (the "deprecation" link relation).
@@ -130,6 +132,19 @@ func (m *routes) HandleFunc(pattern string, h http.HandlerFunc) {
 		m.Handle(l.pattern, m.s.deprecated(l, h))
 		m.registered[l.pattern] = true
 	}
+}
+
+// allowed lists the methods a route serves r's path by, the catch-all
+// apart: what a 405 names in Allow.
+func (m *routes) allowed(r *http.Request) []string {
+	var out []string
+	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		probe := &http.Request{Method: method, URL: r.URL, Host: r.Host, Header: http.Header{}}
+		if _, pattern := m.Handler(probe); pattern != "" && pattern != "/api/" {
+			out = append(out, method)
+		}
+	}
+	return out
 }
 
 // Legacy registers a legacy route that keeps a handler of its own

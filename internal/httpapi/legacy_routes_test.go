@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -62,22 +63,65 @@ func TestEveryLegacyRouteSaysItIsDeprecated(t *testing.T) {
 		if res.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s without a credential = %d, want 401 from its successor's handler", l.pattern, res.StatusCode)
 		}
-		if got := res.Header.Get("Deprecation"); got != "@1797033600" {
-			t.Errorf("%s: Deprecation = %q, want @1797033600 (2026-12-12)", l.pattern, got)
+		if got := res.Header.Get("Deprecation"); got != "@1797120000" {
+			t.Errorf("%s: Deprecation = %q, want @1797120000 (2026-12-13)", l.pattern, got)
 		}
-		if got := res.Header.Get("Sunset"); got != "Thu, 10 Jun 2027 00:00:00 GMT" {
+		if got := res.Header.Get("Sunset"); got != "Fri, 11 Jun 2027 00:00:00 GMT" {
 			t.Errorf("%s: Sunset = %q, want 180 days after the deprecation", l.pattern, got)
 		}
 		if got := res.Header.Values("Link"); !slices.Contains(got, wantLink(l)) {
 			t.Errorf("%s: Link = %q, want %q", l.pattern, got, wantLink(l))
 		}
 	}
-	for _, r := range append([]string{"GET /api/v1/agents", "GET /api/v1/sessions", "POST /api/v1/routing-previews"}, stableRoutes...) {
+	var plain []string
+	for key := range loadSpec(t).ops {
+		plain = append(plain, key)
+	}
+	slices.Sort(plain)
+	// No v1 or stable route answers as deprecated (retired expert routing
+	// does, from its handler, which a caller with no credential never
+	// reaches).
+	for _, r := range plain {
+		if strings.HasPrefix(r, "GET /auth/") || strings.HasPrefix(r, "GET /go/") || strings.HasSuffix(r, "/stream") || strings.HasSuffix(r, " /api/v1/events") {
+			continue
+		}
 		method, _, _ := strings.Cut(r, " ")
 		res, _ := f.do(t, nil, method, fillPattern(r), "", "{}", "Accept", "application/json")
 		if res.Header.Get("Deprecation") != "" || res.Header.Get("Sunset") != "" || len(res.Header.Values("Link")) != 0 {
 			t.Errorf("%s answered as deprecated: %v", r, res.Header)
 		}
+	}
+}
+
+// A method v1 changed answers 405 on v1, with Allow naming the new one,
+// not 404: the path is a route, only the method is not. The legacy route
+// still takes the old method.
+func TestAMethodV1ChangedAnswers405WithAllow(t *testing.T) {
+	f := newFixture(t)
+	changed := 0
+	for _, l := range legacyRoutes {
+		old, _, _ := strings.Cut(l.pattern, " ")
+		method, _, _ := strings.Cut(l.successor, " ")
+		if old == method {
+			continue
+		}
+		changed++
+		res, out := f.do(t, nil, old, fillPattern(l.successor), "", "{}")
+		if res.StatusCode != http.StatusMethodNotAllowed || out["code"] != "method_not_allowed" {
+			t.Errorf("%s %s = %d %v, want 405 method_not_allowed", old, fillPattern(l.successor), res.StatusCode, out)
+		}
+		if allow := res.Header.Get("Allow"); !strings.Contains(allow, method) {
+			t.Errorf("%s %s: Allow = %q, want it to name %s", old, fillPattern(l.successor), allow, method)
+		}
+		if res, _ := f.do(t, nil, old, fillPattern(l.pattern), "", "{}"); res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s still takes %s and answered %d without a credential, want 401", l.pattern, old, res.StatusCode)
+		}
+	}
+	if changed != 8 {
+		t.Errorf("%d routes changed method, want the 8 of RFC 0022", changed)
+	}
+	if res, out := f.do(t, nil, "GET", "/api/v1/no-such-thing", "", ""); res.StatusCode != http.StatusNotFound || out["code"] != "no_such_route" {
+		t.Errorf("an unknown path = %d %v, want 404 no_such_route", res.StatusCode, out)
 	}
 }
 
@@ -125,6 +169,7 @@ func TestALegacyRouteAnswersAsItsSuccessor(t *testing.T) {
 		tok                  string
 		legacy, successor    string // "METHOD path"
 		body                 string
+		successorBody        string // what the successor takes, when not body
 		sameWhenWrittenTwice bool
 	}{
 		{name: "prefix only", tok: tok, legacy: "GET /api/agents", successor: "GET /api/v1/agents"},
@@ -137,7 +182,7 @@ func TestALegacyRouteAnswersAsItsSuccessor(t *testing.T) {
 		{name: "renamed singleton", tok: tok, legacy: "GET /api/agent-controls", successor: "GET /api/v1/agent-control"},
 		{name: "renamed verb", tok: tok, legacy: "GET /api/find-help?q=billing", successor: "GET /api/v1/help-suggestions?q=billing"},
 		{name: "renamed into its project", tok: tok, legacy: "GET /api/project-forks/Open", successor: "GET /api/v1/projects/Open/fork"},
-		{name: "method GET to POST", tok: tok, legacy: "GET /api/join?q=hello", successor: "POST /api/v1/routing-previews?q=hello"},
+		{name: "method GET to POST, the query to a body", tok: tok, legacy: "GET /api/join?q=hello", successor: "POST /api/v1/routing-previews", successorBody: `{"q":"hello"}`},
 		{name: "method PUT to PATCH", tok: tok, legacy: "PUT /api/preferences", successor: "PATCH /api/v1/preferences", body: `{"display_name":"Ana"}`, sameWhenWrittenTwice: true},
 		{name: "thread route under sessions", tok: ana, legacy: "GET /api/threads/" + thread + "/usage", successor: "GET /api/v1/sessions/" + thread + "/usage"},
 		{name: "thread memory is memory-use", tok: ana, legacy: "GET /api/threads/" + thread + "/memory", successor: "GET /api/v1/sessions/" + thread + "/memory-use"},
@@ -160,7 +205,11 @@ func TestALegacyRouteAnswersAsItsSuccessor(t *testing.T) {
 				// The first write changed what both answer; the second of each is compared.
 				ls, lb, _ = f.answerOf(t, lm, lp, c.tok, c.body)
 			}
-			ss, sb, sh := f.answerOf(t, sm, sp, c.tok, c.body)
+			body := c.body
+			if c.successorBody != "" {
+				body = c.successorBody
+			}
+			ss, sb, sh := f.answerOf(t, sm, sp, c.tok, body)
 			if sh.Get("Deprecation") != "" {
 				t.Errorf("%s carries Deprecation", c.successor)
 			}
@@ -168,6 +217,24 @@ func TestALegacyRouteAnswersAsItsSuccessor(t *testing.T) {
 				t.Errorf("%s = %d %s\n%s = %d %s", c.legacy, ls, lb, c.successor, ss, sb)
 			}
 		})
+	}
+
+	// The one deprecated v1 route, retired expert routing, sends all three
+	// headers, on v1 and on its alias, with one deprecation link each.
+	for _, path := range []string{"/api/v1/projects/Open/experts", "/api/projects/Open/experts"} {
+		_, read := f.do(t, nil, "GET", path, tok, "")
+		res, out := f.do(t, nil, "PUT", path, tok, fmt.Sprintf(`{"version":%v,"experts":[]}`, read["version"]))
+		links := strings.Join(res.Header.Values("Link"), ", ")
+		if res.StatusCode != http.StatusOK || res.Header.Get("Deprecation") != "@1792972800" || res.Header.Get("Sunset") != "Fri, 11 Jun 2027 00:00:00 GMT" ||
+			strings.Count(links, `rel="deprecation"`) != 1 {
+			t.Errorf("PUT %s = %d %v, Deprecation %q, Sunset %q, Link %q", path, res.StatusCode, out, res.Header.Get("Deprecation"), res.Header.Get("Sunset"), links)
+		}
+	}
+
+	// The legacy skill import still refuses a body that names the skill, as
+	// a field it does not know; v1 reads the name from the body.
+	if res, out := f.do(t, nil, "POST", "/api/clients/x1/repositories/o/r/context/skills/s/import", tok, `{"name":"other"}`); res.StatusCode != http.StatusBadRequest || out["code"] != "invalid_json" {
+		t.Errorf("a legacy skill import naming the skill in its body = %d %v, want 400 invalid_json as before", res.StatusCode, out)
 	}
 
 	// Each legacy hues route keeps the permission it checked: v1 takes either.

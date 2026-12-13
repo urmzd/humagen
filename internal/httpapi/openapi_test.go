@@ -828,8 +828,8 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 		"GitHubRepository": {typ: platform.GitHubRepository{}}, "GitHubRepositories": {typ: platform.GitHubRepositories{}},
 		"GitHubRepositoryDefaults": {typ: platform.GitHubRepositoryDefaults{}}, "GitHubRepositoryInput": {typ: githubRepoBody{}, written: true},
 		"GitHubRepositoryContextPreview": {typ: platform.GitHubRepositoryContextPreview{}}, "GitHubRepositoryContextPreviewFile": {typ: platform.GitHubRepositoryContextPreviewFile{}},
-		"RepositorySkillImport": {typ: repositorySkillImport{}, written: true},
-		"Provenance":            {typ: event.Provenance{}}, "Question": {typ: event.Question{}}, "Answer": {typ: struct {
+		"RepositorySkillImport": {typ: repositorySkillImport{}, written: true}, "RoutingPreviewInput": {typ: routingPreview{}, written: true},
+		"Provenance": {typ: event.Provenance{}}, "Question": {typ: event.Question{}}, "Answer": {typ: struct {
 			event.Answer
 			// What a route hands out beside the subject (shownEvent).
 			ByName string `json:"by_name,omitempty"`
@@ -1578,9 +1578,12 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "GET", "/api/v1/agents/{name}/memory", "/api/v1/agents/helper/memory", "", http.StatusOK)
 	c.call(acme, "POST", "/api/v1/agents/{name}/memory/approve", "/api/v1/agents/helper/memory/approve", `{"ids":[]}`, http.StatusOK)
 	c.call(acme, "DELETE", "/api/v1/agents/{name}/memory/{id}", "/api/v1/agents/helper/memory/"+note.str("id"), "", http.StatusNoContent)
-	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=help+me", "", http.StatusOK)
-	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=help+me&project=~", "", http.StatusOK)
-	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=help+me&project=Ghost", "", http.StatusNotFound)
+	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews", `{"q":"help me"}`, http.StatusOK)
+	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews", `{"q":"help me","project":"~"}`, http.StatusOK)
+	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews", `{"q":"`+strings.Repeat("x", maxRoutingPreview+1)+`"}`, http.StatusBadRequest)
+	// The legacy GET still reads the query.
+	c.call(acme, "GET", "/api/join", "/api/join?q=help+me", "", http.StatusOK)
+	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews", `{"q":"help me","project":"Ghost"}`, http.StatusNotFound)
 	// A tag names an agent or a person, so an agent cannot take a reserved
 	// name or a person's handle.
 	c.call(acme, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"auto","model":"offline","provider":"offline","system_prompt":"x"}`, http.StatusConflict)
@@ -2074,7 +2077,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if landed := c.call(initech, "POST", "/api/v1/runs", "/api/v1/runs", `{"text":"hi"}`, http.StatusAccepted); landed.str("agent") != platform.BuiltinEntry {
 		t.Fatalf("an untagged message landed on %q, want the entry agent", landed.str("agent"))
 	}
-	c.call(initech, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=anything", "", http.StatusOK)
+	c.call(initech, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews", `{"q":"anything"}`, http.StatusOK)
 
 	// Schedules.
 	c.call(acme, "POST", "/api/v1/schedules", "/api/v1/schedules", `{"name":"nightly","expression":"0 3 * * *","agent":"helper","text":"Report.","project":"Launch","deliver":"inbox"}`, http.StatusCreated)
@@ -3095,7 +3098,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "DELETE", "/api/v1/policies", "/api/v1/policies?kind=nonsense", "", http.StatusNotFound)
 	c.call(acme, "GET", "/api/v1/journal", "/api/v1/journal?window=forever", "", http.StatusBadRequest)
 	c.call(acme, "GET", "/api/v1/knowledge/search", "/api/v1/knowledge/search?q=refunds&source=ghost", "", http.StatusNotFound)
-	c.call(globex, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=anything", "", http.StatusOK)
+	c.call(globex, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews", `{"q":"anything"}`, http.StatusOK)
 	c.call(acme, "POST", "/api/v1/alert-rules", "/api/v1/alert-rules", `{"name":"lost","kind":"run_failed","agent":"ghost","severity":"critical"}`, http.StatusNotFound)
 	c.call(acme, "POST", "/api/v1/evals", "/api/v1/evals", `{"name":"smoke","target":"agent","subject":"helper","cases":[{"id":"a","input":"hi","checks":[{"kind":"contains","value":"x"}]}]}`, http.StatusConflict)
 	c.call(globex, "PUT", "/api/v1/policies", "/api/v1/policies", `{"scope":{"kind":"tenant"},"period":"day","max_clients":1}`, http.StatusOK)

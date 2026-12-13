@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -192,10 +193,17 @@ func (s *Server) getExperts(w http.ResponseWriter, r *http.Request, who auth.Pri
 }
 
 func (s *Server) putExperts(w http.ResponseWriter, r *http.Request, who auth.Principal) {
-	// Retired on 2026-10-26 (RFC 9745 wants the date). Warning stays for
-	// clients that read it until the route goes.
-	w.Header().Set("Deprecation", "@1792972800")
-	w.Header().Set("Warning", `299 Humagen "Expert routing is retired; use Find Help"`)
+	// Retired on 2026-10-26. A deprecated route says so with all three of
+	// RFC 0022's headers, on v1 as on its legacy alias, which already links
+	// the deprecation. Warning stays for clients that read it until the
+	// route goes.
+	h := w.Header()
+	h.Set("Deprecation", "@1792972800")
+	h.Set("Sunset", legacySunset.Format(http.TimeFormat))
+	if !slices.ContainsFunc(h.Values("Link"), func(v string) bool { return strings.Contains(v, `rel="deprecation"`) }) {
+		h.Add("Link", "<"+legacyDocs+`>; rel="deprecation"`)
+	}
+	h.Set("Warning", `299 Humagen "Expert routing is retired; use Find Help"`)
 	var in platform.Experts
 	if !decode(w, r, &in) {
 		return

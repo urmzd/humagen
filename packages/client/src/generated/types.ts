@@ -7275,6 +7275,14 @@ export interface RootMessage {
   audience?: MessageAudience;
 }
 
+/** The message a routing preview asks about, in the body so its words stay out of URLs and logs. The legacy route read them from its query. */
+export interface RoutingPreviewInput {
+  /** The message. */
+  q: string;
+  /** Where the message is posted. Empty or `~` is the workspace itself. */
+  project?: string;
+}
+
 /** A page of sessions (`GET /api/v1/sessions`). */
 export interface AgentSessionPage {
   sessions: AgentSessionSummary[];

@@ -193,7 +193,7 @@ func TestSettingsNamingTheBaselineSayWhereItWent(t *testing.T) {
 	f := newFixture(t)
 	tok := f.machine(t, "acme", everything...)
 	out := want(t, f, tok, "PUT", "/api/settings", `{"baseline":"lead","history":"recent","history_limit":12000}`, http.StatusBadRequest)
-	if msg, _ := out["error"].(string); !strings.Contains(msg, "workspace default") || !strings.Contains(msg, "/api/projects/~/agents") {
+	if msg, _ := out["error"].(string); !strings.Contains(msg, "workspace default") || !strings.Contains(msg, "/api/v1/projects/~/agents") {
 		t.Fatalf("the refusal = %v", out)
 	}
 }

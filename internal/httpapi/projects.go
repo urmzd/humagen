@@ -481,7 +481,7 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request, who auth.
 		fail(w, http.StatusBadRequest, "a project's name is fixed when it is created")
 		return
 	case body.Parent != nil:
-		fail(w, http.StatusBadRequest, "a project changes parent by moving: POST /api/projects/{name}/move")
+		fail(w, http.StatusBadRequest, "a project changes parent by moving: POST /api/v1/projects/{name}/move")
 		return
 	}
 	if _, _, found := s.visible(w, who, r.PathValue("name"), projects.Owner); !found {

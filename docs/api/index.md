@@ -49,12 +49,12 @@ as a deprecated alias of its successor. The contract does not list the
 aliases. Each answer from one carries three headers:
 
 ```http
-Deprecation: @1797033600
-Sunset: Thu, 10 Jun 2027 00:00:00 GMT
+Deprecation: @1797120000
+Sunset: Fri, 11 Jun 2027 00:00:00 GMT
 Link: </api/v1/sessions/s_abc?view=thread>; rel="successor-version", <https://docs.withhumagen.com/api/#versions-and-deprecation>; rel="deprecation"
 ```
 
-1. `Deprecation` is the day the alias was deprecated, 2026-12-12
+1. `Deprecation` is the day the alias was deprecated, 2026-12-13
    ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)).
 2. `Sunset` is the earliest day it may stop answering, 180 days later
    ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594)).

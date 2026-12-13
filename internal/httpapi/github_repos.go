@@ -91,8 +91,10 @@ func (s *Server) importGitHubRepositorySkill(w http.ResponseWriter, r *http.Requ
 	}
 	name := in.Name
 	if inPath := r.PathValue("name"); inPath != "" {
+		// The legacy route names the skill in its path, and refuses a body
+		// that names one as it always did: a field it does not know.
 		if in.Name != "" {
-			fail(w, http.StatusBadRequest, "the path names the skill, so the body names none")
+			failCode(w, http.StatusBadRequest, codeInvalidJSON, "request body is not the expected JSON")
 			return
 		}
 		name = inPath

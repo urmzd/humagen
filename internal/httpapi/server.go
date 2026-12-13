@@ -348,7 +348,15 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	s.clientRoutes(mux)
 	s.githubRepoRoutes(mux)
 	s.brandingRoutes(mux)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		// A path a route serves by another method answers 405 with Allow, as
+		// the mux answers outside /api, where this catch-all does not reach
+		// (muxProblems). A method v1 changed is one such.
+		if allow := mux.allowed(r); len(allow) > 0 {
+			w.Header().Set("Allow", strings.Join(allow, ", "))
+			fail(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
 		failCode(w, http.StatusNotFound, codeNoSuchRoute, "no such route")
 	})
 	mux.check()
@@ -1180,13 +1188,35 @@ func (s *Server) listThreads(w http.ResponseWriter, r *http.Request, who auth.Pr
 	ok(w, http.StatusOK, map[string]any{"threads": s.P.ShowSummaries(who.Tenant, page), "next": cursor})
 }
 
+// routingPreview is the message a routing preview asks about, and where it
+// would be posted.
+type routingPreview struct {
+	Q       string `json:"q"`
+	Project string `json:"project,omitempty"`
+}
+
+// maxRoutingPreview bounds the message a routing preview reads on v1.
+const maxRoutingPreview = 16 << 10
+
 // previewJoin asks each agent available in a project, "~" or nothing for
 // the workspace, whether it would take a message, without starting
 // anything. Agents the caller may not read are left out.
 func (s *Server) previewJoin(w http.ResponseWriter, r *http.Request, who auth.Principal) {
-	q := r.URL.Query()
+	in := routingPreview{Q: r.URL.Query().Get("q"), Project: r.URL.Query().Get("project")}
+	// v1 takes the message in its body, so its words stay out of URLs and
+	// logs; the legacy GET /api/join reads the query.
+	if r.Method != http.MethodGet {
+		in = routingPreview{}
+		if !decode(w, r, &in) {
+			return
+		}
+		if len(in.Q) > maxRoutingPreview {
+			fail(w, http.StatusBadRequest, fmt.Sprintf("q is at most %d bytes", maxRoutingPreview))
+			return
+		}
+	}
 	seer := s.P.Seer(who)
-	if !seer.Project(projects.NameOf(q.Get("project"))) {
+	if !seer.Project(projects.NameOf(in.Project)) {
 		notFound(w)
 		return
 	}
@@ -1196,7 +1226,7 @@ func (s *Server) previewJoin(w http.ResponseWriter, r *http.Request, who auth.Pr
 	if who.Can(auth.RunsWrite) {
 		route = s.P.Route
 	}
-	ds, err := route(r.Context(), who.Tenant, q.Get("project"), q.Get("q"))
+	ds, err := route(r.Context(), who.Tenant, in.Project, in.Q)
 	if err != nil {
 		s.problem(w, err)
 		return
@@ -1225,7 +1255,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request, who auth.Pr
 		return
 	}
 	if body.Baseline != nil {
-		fail(w, http.StatusBadRequest, "baseline is now the workspace default: set it with PUT /api/projects/~/agents")
+		fail(w, http.StatusBadRequest, "baseline is now the workspace default: set it with PUT /api/v1/projects/~/agents")
 		return
 	}
 	// The router in a settings write is ignored: it changes through
