@@ -147,7 +147,8 @@ async function memoryReady(page: Page, session: string): Promise<void> {
       });
       assert.equal(r.status(), 201, await r.text());
     }
-  await page.route(new RegExp(`${path}$`), async (route) => {
+  // The console reads the notes at their v1 path.
+  await page.route(new RegExp(`/api/v1/sessions/${id}/memory$`), async (route) => {
     const response = await route.fetch();
     const body = await response.json();
     body.notes.push({
