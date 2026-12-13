@@ -76,20 +76,20 @@ func exerciseMessagesContract(t *testing.T, c *contract, token, other string) {
 	if settled := c.call(token, "POST", answer, at, `{"tool_use_id":"`+use+`","answer":{"action":"choose","choice":"red"}}`, http.StatusOK); obj(obj(sliceOf(settled.field("parts"))[0])["outcome"])["action"] != "choose" {
 		t.Fatalf("the answered question = %s", settled.raw)
 	}
-	roots := c.call(token, "GET", "/api/v1/sessions", "/api/v1/messages?view=message&roots=true&limit=1", "", http.StatusOK)
+	roots := c.call(token, "GET", "/api/v1/sessions", "/api/v1/sessions?view=message&roots=true&limit=1", "", http.StatusOK)
 	if list := sliceOf(roots.field("messages")); len(list) != 1 || roots.str("next") == "" {
 		t.Fatalf("a page of one root = %s", roots.raw)
 	}
-	more := c.call(token, "GET", "/api/v1/sessions", "/api/v1/messages?view=message&roots=true&after="+roots.str("next"), "", http.StatusOK)
+	more := c.call(token, "GET", "/api/v1/sessions", "/api/v1/sessions?view=message&roots=true&after="+roots.str("next"), "", http.StatusOK)
 	for _, m := range sliceOf(more.field("messages")) {
 		if obj(m)["id"] == roots.str("next") {
 			t.Fatalf("the next page repeats the root before it: %s", more.raw)
 		}
 	}
 	c.call(token, "GET", "/api/v1/sessions", "/api/v1/messages"+"?view=message", "", http.StatusBadRequest)
-	c.call(token, "GET", "/api/v1/sessions", "/api/v1/messages?view=message&roots=true&limit=0", "", http.StatusBadRequest)
-	c.call(token, "GET", "/api/v1/sessions", "/api/v1/messages?view=message&roots=true&after=s_missing", "", http.StatusBadRequest)
-	if mine := c.call(other, "GET", "/api/v1/sessions", "/api/v1/messages?view=message&roots=true", "", http.StatusOK); strings.Contains(string(mine.raw), root) {
+	c.call(token, "GET", "/api/v1/sessions", "/api/v1/sessions?view=message&roots=true&limit=0", "", http.StatusBadRequest)
+	c.call(token, "GET", "/api/v1/sessions", "/api/v1/sessions?view=message&roots=true&after=s_missing", "", http.StatusBadRequest)
+	if mine := c.call(other, "GET", "/api/v1/sessions", "/api/v1/sessions?view=message&roots=true", "", http.StatusOK); strings.Contains(string(mine.raw), root) {
 		t.Fatalf("someone outside the root lists it: %s", mine.raw)
 	}
 	if res, _ := f.do(t, nil, "GET", "/api/messages/"+id+"/stream", token, "", "Last-Event-ID", "broken"); res.StatusCode != http.StatusBadRequest {

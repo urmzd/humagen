@@ -237,7 +237,7 @@ func TestAnAnnouncementsSlackThreadIsReadAsTheSpecSays(t *testing.T) {
 	if th["announcement"] != news || th["project"] != "Vault" || obj(started.field("message"))["by"] != "ana" {
 		t.Fatalf("the reply started %s", started.raw)
 	}
-	path := "/api/threads/" + th["id"].(string)
+	path := "/api/v1/sessions/" + th["id"].(string)
 	page := c.call(ana, "GET", "/api/v1/sessions/{id}", path+"?view=thread", "", http.StatusOK)
 	turns := sliceOf(page.field("turns"))
 	if len(turns) < 2 || obj(turns[0])["kind"] != "announcement" || obj(turns[1])["kind"] != "message" {

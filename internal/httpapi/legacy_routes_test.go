@@ -104,8 +104,8 @@ func (f *fixture) answerOf(t *testing.T, method, path, tok, body string) (int, s
 func TestALegacyRouteAnswersAsItsSuccessor(t *testing.T) {
 	f := newFixture(t)
 	tok := f.machine(t, "acme", everything...)
-	projectsOnly := f.machine(t, "acme", "projects:read")
-	runsOnly := f.machine(t, "acme", "runs:read")
+	projectsOnly := f.machine(t, "acme", "humagen:projects:read")
+	runsOnly := f.machine(t, "acme", "humagen:runs:read")
 	ana := f.person(t, "acme", "ana", "Ana", "humagen-operators")
 
 	if res, _ := f.do(t, nil, "POST", "/api/v1/agents", tok, helperSpec); res.StatusCode != http.StatusCreated {
@@ -128,11 +128,11 @@ func TestALegacyRouteAnswersAsItsSuccessor(t *testing.T) {
 		sameWhenWrittenTwice bool
 	}{
 		{name: "prefix only", tok: tok, legacy: "GET /api/agents", successor: "GET /api/v1/agents"},
-		{name: "prefix only, an item", tok: tok, legacy: "GET /api/agents/helper", successor: "GET /api/v1/agents/helper"},
+		{name: "prefix only, an item", tok: tok, legacy: "GET /api/agents/helper/history", successor: "GET /api/v1/agents/helper/history"},
 		{name: "prefix only, inbox", tok: tok, legacy: "GET /api/inbox", successor: "GET /api/v1/inbox"},
 		{name: "prefix only, runs", tok: tok, legacy: "GET /api/runs", successor: "GET /api/v1/runs"},
 		{name: "prefix only, knowledge", tok: tok, legacy: "GET /api/knowledge", successor: "GET /api/v1/knowledge"},
-		{name: "prefix only, a missing item", tok: tok, legacy: "GET /api/agents/nobody", successor: "GET /api/v1/agents/nobody"},
+		{name: "prefix only, a missing item", tok: tok, legacy: "GET /api/agents/nobody/history", successor: "GET /api/v1/agents/nobody/history"},
 		{name: "renamed under me", tok: tok, legacy: "GET /api/access/explain", successor: "GET /api/v1/me/access"},
 		{name: "renamed singleton", tok: tok, legacy: "GET /api/agent-controls", successor: "GET /api/v1/agent-control"},
 		{name: "renamed verb", tok: tok, legacy: "GET /api/find-help?q=billing", successor: "GET /api/v1/help-suggestions?q=billing"},

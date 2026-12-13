@@ -127,7 +127,7 @@ func (m *routes) HandleFunc(pattern string, h http.HandlerFunc) {
 		if l.as == ownHandler {
 			continue
 		}
-		m.ServeMux.Handle(l.pattern, m.s.deprecated(l, h))
+		m.Handle(l.pattern, m.s.deprecated(l, h))
 		m.registered[l.pattern] = true
 	}
 }
@@ -139,7 +139,7 @@ func (m *routes) Legacy(pattern string, h http.HandlerFunc) {
 	if !found || l.as != ownHandler {
 		panic("httpapi: " + pattern + " is not a legacy route with a handler of its own")
 	}
-	m.ServeMux.Handle(pattern, m.s.deprecated(l, h))
+	m.Handle(pattern, m.s.deprecated(l, h))
 	m.registered[pattern] = true
 }
 

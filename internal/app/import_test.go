@@ -151,7 +151,7 @@ func (s *importServer) start(t *testing.T) *httptest.Server {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		who := r.Header.Get("Authorization")
-		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
+		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/"), "/")
 		// The import routes write as the ordinary ones do, with the
 		// session's structure, which the ordinary ones refuse.
 		importing := len(parts) >= 3 && parts[0] == "knowledge" && parts[2] == "imports"

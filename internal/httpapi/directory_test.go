@@ -234,7 +234,7 @@ func TestAPersonsPhotoIsTheirOwn(t *testing.T) {
 	_, out := f.do(t, c, "GET", "/api/people", "", "")
 	ada := out["people"].([]any)[0].(map[string]any)
 	pic, _ := ada["picture"].(string)
-	if !strings.HasPrefix(pic, "/api/people/ada/photo?v=") {
+	if !strings.HasPrefix(pic, "/api/v1/people/ada/photo?v=") {
 		t.Fatalf("Ada's picture = %q", pic)
 	}
 	res, err = c.Get(f.srv.URL + pic)

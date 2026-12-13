@@ -26,7 +26,7 @@ func exerciseWorkspaceFileContract(t *testing.T, c *contract, actor, other strin
 	t.Helper()
 	thread := c.call(actor, "POST", "/api/v1/sessions", "/api/v1/sessions"+"?view=thread", `{"text":"Workspace files","visibility":"private","post_only":true}`, http.StatusCreated)
 	id := obj(thread.field("thread"))["id"].(string)
-	base := "/api/threads/" + id + "/files"
+	base := "/api/v1/sessions/" + id + "/files"
 	list := "/api/threads/{id}/files"
 	content := "/api/threads/{id}/files/content"
 	publish := "/api/threads/{id}/files/publish"
@@ -128,7 +128,7 @@ func exerciseWorkspaceFileHistory(t *testing.T, spec *apiSpec, seen map[string]b
 	other := f.person(t, "other", "outsider", "Outsider", "humagen-admins")
 	thread := c.call(actor, "POST", "/api/v1/sessions", "/api/v1/sessions"+"?view=thread", `{"text":"Versioned files","visibility":"private","post_only":true}`, http.StatusCreated)
 	id := obj(thread.field("thread"))["id"].(string)
-	base := "/api/threads/" + id + "/files"
+	base := "/api/v1/sessions/" + id + "/files"
 	const content = "/api/threads/{id}/files/content"
 	const history = "/api/threads/{id}/files/history"
 	const restore = "/api/threads/{id}/files/restore"
@@ -262,7 +262,7 @@ func exerciseWorkspaceRefusedCopy(t *testing.T, spec *apiSpec, seen map[string]b
 	if err := f.p.Runs.RecordSandboxActivity("acme", runID, activity.Key, false, nil, []string{name}); err != nil {
 		t.Fatal(err)
 	}
-	base := "/api/threads/" + id
+	base := "/api/v1/sessions/" + id
 	const sandboxes = "/api/threads/{id}/sandboxes"
 	const conflictCopy = "/api/threads/{id}/files/conflict"
 	response := c.call(owner, "GET", sandboxes, base+"/sandboxes", "", http.StatusOK)
