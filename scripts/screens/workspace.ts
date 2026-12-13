@@ -193,7 +193,7 @@ export function workspaceScreens(call: Call): Screen[] {
           await page.getByRole("menuitem", { name: item }).first().focus();
           const saved = page.waitForResponse(
             (response) =>
-              response.request().method() === "PUT" &&
+              response.request().method() === "PATCH" &&
               new URL(response.url()).pathname === "/api/v1/preferences",
           );
           await page.keyboard.press("Enter");

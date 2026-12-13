@@ -27,10 +27,10 @@ func exerciseWorkspaceFileContract(t *testing.T, c *contract, actor, other strin
 	thread := c.call(actor, "POST", "/api/v1/sessions", "/api/v1/sessions"+"?view=thread", `{"text":"Workspace files","visibility":"private","post_only":true}`, http.StatusCreated)
 	id := obj(thread.field("thread"))["id"].(string)
 	base := "/api/v1/sessions/" + id + "/files"
-	list := "/api/threads/{id}/files"
-	content := "/api/threads/{id}/files/content"
-	publish := "/api/threads/{id}/files/publish"
-	raw := "/api/threads/{id}/files/raw"
+	list := "/api/v1/sessions/{id}/files"
+	content := "/api/v1/sessions/{id}/files/content"
+	publish := "/api/v1/sessions/{id}/files/publish"
+	raw := "/api/v1/sessions/{id}/files/raw"
 	c.call(actor, "GET", list, base, "", http.StatusOK)
 	sandboxes := c.call(actor, "GET", "/api/v1/sessions/{id}/sandboxes", "/api/v1/sessions/"+id+"/sandboxes", "", http.StatusOK)
 	if _, ok := sandboxes.field("session").(map[string]any); !ok {
@@ -129,9 +129,9 @@ func exerciseWorkspaceFileHistory(t *testing.T, spec *apiSpec, seen map[string]b
 	thread := c.call(actor, "POST", "/api/v1/sessions", "/api/v1/sessions"+"?view=thread", `{"text":"Versioned files","visibility":"private","post_only":true}`, http.StatusCreated)
 	id := obj(thread.field("thread"))["id"].(string)
 	base := "/api/v1/sessions/" + id + "/files"
-	const content = "/api/threads/{id}/files/content"
-	const history = "/api/threads/{id}/files/history"
-	const restore = "/api/threads/{id}/files/restore"
+	const content = "/api/v1/sessions/{id}/files/content"
+	const history = "/api/v1/sessions/{id}/files/history"
+	const restore = "/api/v1/sessions/{id}/files/restore"
 	first := c.call(actor, "PUT", content, base+"/content", `{"path":"note.md","content":"first","revision":""}`, http.StatusOK)
 	second := c.call(actor, "PUT", content, base+"/content", fmt.Sprintf(`{"path":"note.md","content":"second","revision":%q}`, first.str("revision")), http.StatusOK)
 	c.call(actor, "DELETE", content, base+"/content?path=note.md&revision="+second.str("revision"), "", http.StatusNoContent)
@@ -263,8 +263,8 @@ func exerciseWorkspaceRefusedCopy(t *testing.T, spec *apiSpec, seen map[string]b
 		t.Fatal(err)
 	}
 	base := "/api/v1/sessions/" + id
-	const sandboxes = "/api/threads/{id}/sandboxes"
-	const conflictCopy = "/api/threads/{id}/files/conflict"
+	const sandboxes = "/api/v1/sessions/{id}/sandboxes"
+	const conflictCopy = "/api/v1/sessions/{id}/files/conflict"
 	response := c.call(owner, "GET", sandboxes, base+"/sandboxes", "", http.StatusOK)
 	runRows := sliceOf(response.field("runs"))
 	if len(runRows) != 1 {

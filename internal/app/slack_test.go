@@ -610,7 +610,7 @@ func TestTheSlackAppTheServerStartsActsForThePeopleTheFileMaps(t *testing.T) {
 		"a direct message": `{"text":"hello","act_as":{"client":"` + client + `","user":"U0123ANA"},"surface":{"client":"` + client + `","channel":"D0123ANA","ts":"1700000000.000100","message":"1700000000.000100","app_user":"U0APP"}}`,
 		"a mention":        `{"text":"<@U0APP> hello","act_as":{"client":"` + client + `","user":"U0123ANA"},"surface":{"client":"` + client + `","channel":"C0123ROOM","ts":"1700000000.000200","message":"1700000000.000200","app_user":"U0APP"}}`,
 	} {
-		status, posted := call("POST", "/api/v1/sessions", body)
+		status, posted := call("POST", "/api/v1/sessions?view=thread", body)
 		started, _ := posted["runs"].([]any)
 		if status != 201 || len(started) != 1 {
 			t.Fatalf("%s from a mapped person: %d %v", where, status, posted)
@@ -620,7 +620,7 @@ func TestTheSlackAppTheServerStartsActsForThePeopleTheFileMaps(t *testing.T) {
 			t.Fatalf("%s is answered by %v, posted by %v", where, run["agent"], message["by"])
 		}
 	}
-	if status, out := call("POST", "/api/v1/sessions", `{"text":"hello","act_as":{"client":"`+client+`","user":"U0123EVE"},"surface":{"client":"`+client+`","channel":"D0123EVE","ts":"1700000000.000300","message":"1700000000.000300","app_user":"U0APP"}}`); status != 403 {
+	if status, out := call("POST", "/api/v1/sessions?view=thread", `{"text":"hello","act_as":{"client":"`+client+`","user":"U0123EVE"},"surface":{"client":"`+client+`","channel":"D0123EVE","ts":"1700000000.000300","message":"1700000000.000300","app_user":"U0APP"}}`); status != 403 {
 		t.Fatalf("a message posted for an unmapped person: %d %v", status, out)
 	}
 }

@@ -1010,10 +1010,20 @@ func (c *contract) attempt(tok, method, template, path, body string, want int, s
 	if !known {
 		c.t.Fatalf("%s %s is not an operation in the spec", method, template)
 	}
+	// A path of a legacy route the template's operation succeeds is served
+	// by the same handler, through its alias, with the legacy route's method.
+	sent := method
 	if !matches(template, path) {
-		c.t.Fatalf("%s is not an instance of %s", path, template)
+		i := slices.IndexFunc(legacyBySuccessor[method+" "+template], func(l legacyRoute) bool {
+			_, legacy, _ := strings.Cut(l.pattern, " ")
+			return matches(legacy, path)
+		})
+		if i < 0 {
+			c.t.Fatalf("%s is not an instance of %s", path, template)
+		}
+		sent, _, _ = strings.Cut(legacyBySuccessor[method+" "+template][i].pattern, " ")
 	}
-	req, err := http.NewRequest(method, c.f.srv.URL+path, strings.NewReader(body))
+	req, err := http.NewRequest(sent, c.f.srv.URL+path, strings.NewReader(body))
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -1568,9 +1578,9 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "GET", "/api/v1/agents/{name}/memory", "/api/v1/agents/helper/memory", "", http.StatusOK)
 	c.call(acme, "POST", "/api/v1/agents/{name}/memory/approve", "/api/v1/agents/helper/memory/approve", `{"ids":[]}`, http.StatusOK)
 	c.call(acme, "DELETE", "/api/v1/agents/{name}/memory/{id}", "/api/v1/agents/helper/memory/"+note.str("id"), "", http.StatusNoContent)
-	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/join?q=help+me", "", http.StatusOK)
-	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/join?q=help+me&project=~", "", http.StatusOK)
-	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/join?q=help+me&project=Ghost", "", http.StatusNotFound)
+	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=help+me", "", http.StatusOK)
+	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=help+me&project=~", "", http.StatusOK)
+	c.call(acme, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=help+me&project=Ghost", "", http.StatusNotFound)
 	// A tag names an agent or a person, so an agent cannot take a reserved
 	// name or a person's handle.
 	c.call(acme, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"auto","model":"offline","provider":"offline","system_prompt":"x"}`, http.StatusConflict)
@@ -2064,7 +2074,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if landed := c.call(initech, "POST", "/api/v1/runs", "/api/v1/runs", `{"text":"hi"}`, http.StatusAccepted); landed.str("agent") != platform.BuiltinEntry {
 		t.Fatalf("an untagged message landed on %q, want the entry agent", landed.str("agent"))
 	}
-	c.call(initech, "POST", "/api/v1/routing-previews", "/api/v1/join?q=anything", "", http.StatusOK)
+	c.call(initech, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=anything", "", http.StatusOK)
 
 	// Schedules.
 	c.call(acme, "POST", "/api/v1/schedules", "/api/v1/schedules", `{"name":"nightly","expression":"0 3 * * *","agent":"helper","text":"Report.","project":"Launch","deliver":"inbox"}`, http.StatusCreated)
@@ -2700,8 +2710,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if copiedProject.str("state") != "ready" {
 		t.Fatalf("project fork did not publish: %s", copiedProject.raw)
 	}
-	c.call(ana, "GET", "/api/v1/projects/{name}/fork", "/api/v1/project-forks/Forked"+"/fork", "", http.StatusOK)
-	c.call(auditAdmin, "GET", "/api/v1/projects/{name}/fork", "/api/v1/project-forks/Forked"+"/fork", "", http.StatusNotFound)
+	c.call(ana, "GET", "/api/v1/projects/{name}/fork", "/api/v1/projects/Forked/fork", "", http.StatusOK)
+	c.call(auditAdmin, "GET", "/api/v1/projects/{name}/fork", "/api/v1/projects/Forked/fork", "", http.StatusNotFound)
 	c.call(ana, "POST", "/api/v1/projects/{name}/fork", "/api/v1/projects/Field/fork", `{"name":"Launch"}`, http.StatusConflict)
 	c.call(ana, "POST", "/api/v1/projects/{name}/fork", "/api/v1/projects/Field/fork", `{"name":""}`, http.StatusBadRequest)
 	forkPath := "/api/threads/" + obj(draft.field("thread"))["id"].(string) + "/fork"
@@ -3085,7 +3095,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "DELETE", "/api/v1/policies", "/api/v1/policies?kind=nonsense", "", http.StatusNotFound)
 	c.call(acme, "GET", "/api/v1/journal", "/api/v1/journal?window=forever", "", http.StatusBadRequest)
 	c.call(acme, "GET", "/api/v1/knowledge/search", "/api/v1/knowledge/search?q=refunds&source=ghost", "", http.StatusNotFound)
-	c.call(globex, "POST", "/api/v1/routing-previews", "/api/v1/join?q=anything", "", http.StatusOK)
+	c.call(globex, "POST", "/api/v1/routing-previews", "/api/v1/routing-previews?q=anything", "", http.StatusOK)
 	c.call(acme, "POST", "/api/v1/alert-rules", "/api/v1/alert-rules", `{"name":"lost","kind":"run_failed","agent":"ghost","severity":"critical"}`, http.StatusNotFound)
 	c.call(acme, "POST", "/api/v1/evals", "/api/v1/evals", `{"name":"smoke","target":"agent","subject":"helper","cases":[{"id":"a","input":"hi","checks":[{"kind":"contains","value":"x"}]}]}`, http.StatusConflict)
 	c.call(globex, "PUT", "/api/v1/policies", "/api/v1/policies", `{"scope":{"kind":"tenant"},"period":"day","max_clients":1}`, http.StatusOK)
@@ -3367,7 +3377,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/library/proposals/{id}/approve":  `{}`, "/api/library/proposals/{id}/decline": `{"reason":"No"}`,
 		"/api/library/skills/{id}/versions/{version}/propose": `{}`,
 	}
-	for _, op := range c.spec.ops {
+	for _, op := range legacyOps(c.spec) {
 		params := pathParams(op.path)
 		if !strings.HasPrefix(op.path, "/api/") || len(params) == 0 {
 			continue
@@ -3382,21 +3392,21 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		}
 		if _, documents := op.schemas["404"]; documents {
 			foreign := globex
-			if strings.HasPrefix(op.path, "/api/v1/connections/") || op.path == "/api/v1/clients/{id}/check" || op.path == "/api/v1/catalog/connectors/{name}/reconnect" {
+			if strings.HasPrefix(op.path, "/api/connections/") || op.path == "/api/clients/{id}/check" || op.path == "/api/catalog/connectors/{name}/reconnect" {
 				foreign = foreignPerson
 			}
 			body := valid[op.path]
-			if op.path == "/api/v1/model-providers/{name}" && op.method == http.MethodPatch {
+			if op.path == "/api/model-providers/{name}" && op.method == http.MethodPatch {
 				body = `{"enabled":false}`
 			}
 			c.call(foreign, op.method, op.path, path, body, http.StatusNotFound)
 		}
 		if refusesUnknownFields(op) {
 			caller := acme
-			if strings.HasPrefix(op.path, "/api/v1/sessions/") || strings.HasPrefix(op.path, "/api/v1/messages/") || op.path == "/api/v1/alerts/{id}" || op.path == "/api/v1/alerts/{id}/triage" {
+			if strings.HasPrefix(op.path, "/api/sessions/") || strings.HasPrefix(op.path, "/api/messages/") || op.path == "/api/alerts/{id}" || op.path == "/api/alerts/{id}/triage" {
 				caller = sessionContract["token"]
 			}
-			if strings.HasPrefix(op.path, "/api/v1/me/memory") || strings.HasPrefix(op.path, "/api/v1/agent-setups/") || strings.HasSuffix(op.path, "/skill-draft") || strings.HasSuffix(op.path, "/decision-memory") {
+			if strings.HasPrefix(op.path, "/api/me/memory") || strings.HasPrefix(op.path, "/api/agent-setups/") || strings.HasSuffix(op.path, "/skill-draft") || strings.HasSuffix(op.path, "/decision-memory") {
 				caller = auditAdmin
 			}
 			c.call(caller, op.method, op.path, path, `{"unknown_field":1}`, http.StatusBadRequest)

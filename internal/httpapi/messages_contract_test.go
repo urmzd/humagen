@@ -86,7 +86,7 @@ func exerciseMessagesContract(t *testing.T, c *contract, token, other string) {
 			t.Fatalf("the next page repeats the root before it: %s", more.raw)
 		}
 	}
-	c.call(token, "GET", "/api/v1/sessions", "/api/v1/messages"+"?view=message", "", http.StatusBadRequest)
+	c.call(token, "GET", "/api/v1/sessions", "/api/v1/sessions?view=message", "", http.StatusBadRequest)
 	c.call(token, "GET", "/api/v1/sessions", "/api/v1/sessions?view=message&roots=true&limit=0", "", http.StatusBadRequest)
 	c.call(token, "GET", "/api/v1/sessions", "/api/v1/sessions?view=message&roots=true&after=s_missing", "", http.StatusBadRequest)
 	if mine := c.call(other, "GET", "/api/v1/sessions", "/api/v1/sessions?view=message&roots=true", "", http.StatusOK); strings.Contains(string(mine.raw), root) {
@@ -95,7 +95,7 @@ func exerciseMessagesContract(t *testing.T, c *contract, token, other string) {
 	if res, _ := f.do(t, nil, "GET", "/api/messages/"+id+"/stream", token, "", "Last-Event-ID", "broken"); res.StatusCode != http.StatusBadRequest {
 		t.Fatalf("a bad stream cursor = %d", res.StatusCode)
 	}
-	c.seen["GET /api/messages/{id}/stream 400"] = true
+	c.seen["GET /api/v1/messages/{id}/stream 400"] = true
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", f.srv.URL+"/api/messages/"+id+"/stream", nil)
@@ -112,7 +112,7 @@ func exerciseMessagesContract(t *testing.T, c *contract, token, other string) {
 	scan.Buffer(make([]byte, 4096), 2<<20)
 	for scan.Scan() {
 		if strings.HasPrefix(scan.Text(), "data: ") {
-			c.seen["GET /api/messages/{id}/stream 200"] = true
+			c.seen["GET /api/v1/messages/{id}/stream 200"] = true
 			break
 		}
 	}
