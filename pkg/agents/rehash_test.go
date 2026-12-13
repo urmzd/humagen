@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -182,6 +183,121 @@ func TestPolicyHashMatchesTheSDK(t *testing.T) {
 	}
 }
 
+// Hashes production holds for the zero policy: github-reviewer's versions
+// before and after humagen-sdk #230. They catch a change to the policy's
+// encoding, which the checks above cannot, since they encode it the same way.
+func TestPolicyHashGolden(t *testing.T) {
+	const (
+		legacyZero  = "sha256:f6d333cfbf9bee0b82a276d68cdd1d226b4ddc89ac332500e01cfe54bc721160"
+		currentZero = "sha256:1b36033d43f750e7416400823a52254c2b51d0b5cda3ea39d086801093cd558d"
+	)
+	if got := policyHash(legacyPolicyDomain, definition.Policy{}); got != legacyZero {
+		t.Errorf("legacy hash of the zero policy = %s, want %s", got, legacyZero)
+	}
+	if got := (definition.Policy{}).Hash(); got != currentZero {
+		t.Errorf("current hash of the zero policy = %s, want %s", got, currentZero)
+	}
+}
+
+// oldRecords are records as the SDK stored them before humagen-sdk #230
+// (built at 356a86c^), byte for byte.
+func oldRecords(t *testing.T) []json.RawMessage {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/legacy_records.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recs []json.RawMessage
+	if err := json.Unmarshal(raw, &recs); err != nil {
+		t.Fatal(err)
+	}
+	return recs
+}
+
+// The legacy hash of every policy the old SDK stored, the zero policy, a
+// small one and one that needs normalizing, is the hash it stored.
+func TestPolicyHashMatchesTheOldSDK(t *testing.T) {
+	for i, raw := range oldRecords(t) {
+		var rec definition.Record
+		if err := json.Unmarshal(raw, &rec); err != nil {
+			t.Fatal(err)
+		}
+		if got := policyHash(legacyPolicyDomain, rec.Policy); got != rec.PolicyHash {
+			t.Errorf("record %d: legacy hash = %s, the old SDK stored %s", i, got, rec.PolicyHash)
+		}
+	}
+}
+
+// Versions the old SDK wrote, and the heads convert builds from them, are
+// rewritten when the store opens: their pins hold, and every member but the
+// hash keeps the bytes the old SDK wrote.
+func TestRehashRewritesOldSDKRecords(t *testing.T) {
+	ctx := context.Background()
+	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
+		st := open(t)
+		old := map[string]map[string]json.RawMessage{}
+		for _, raw := range oldRecords(t)[:2] {
+			var rec definition.Record
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &rec); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(raw, &fields); err != nil {
+				t.Fatal(err)
+			}
+			key := versionKey(rec.Name, rec.Version)
+			old[key] = fields
+			if err := st.Write(ctx, VersionsNamespace, state.Create(rec.Tenant, key, raw)); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		log, buf := capture()
+		s, err := Open(st, WithLogger(log))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(buf.String(), "versions_rewritten=2 heads_rewritten=2 versions_already_current=0 heads_already_current=0 versions_unexplained=0 heads_unexplained=0") {
+			t.Fatalf("log = %q, want 2 versions and 2 heads rewritten", buf.String())
+		}
+		resolver := definition.NewResolver(s, definition.Checks{})
+		for key, fields := range old {
+			name, version, _ := strings.Cut(key, "@")
+			pin, err := resolver.ResolveAt(ctx, "default", name, version)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := resolver.Verify(ctx, "default", pin); err != nil {
+				t.Errorf("verify %s: %v", key, err)
+			}
+			now, err := st.Lookup(ctx, VersionsNamespace, "default", key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]json.RawMessage
+			if err := json.Unmarshal(now.Value, &got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(fields) {
+				t.Errorf("%s has %d members, the old SDK wrote %d", key, len(got), len(fields))
+			}
+			for member, was := range fields {
+				if member == "policy_hash" {
+					continue
+				}
+				if !bytes.Equal(got[member], was) {
+					t.Errorf("%s %s = %s, the old SDK wrote %s", key, member, got[member], was)
+				}
+			}
+			var hash string
+			if err := json.Unmarshal(got["policy_hash"], &hash); err != nil || hash != pin.PolicyHash {
+				t.Errorf("%s policy_hash = %s, want %s", key, got["policy_hash"], pin.PolicyHash)
+			}
+		}
+		allCurrent(t, st)
+	})
+}
+
 // A version stored with the legacy hash fails its pin check, and passes it
 // once the store has been opened again. Nothing but the hash changes.
 func TestRehashMakesOldPinsHold(t *testing.T) {
@@ -211,8 +327,8 @@ func TestRehashMakesOldPinsHold(t *testing.T) {
 
 		log, buf := capture()
 		s = reopen(t, st, log)
-		if !strings.Contains(buf.String(), "rewritten=5 current=0 unexplained=0") {
-			t.Fatalf("log = %q, want 5 rewritten", buf.String())
+		if !strings.Contains(buf.String(), "versions_rewritten=3 heads_rewritten=2 versions_already_current=0 heads_already_current=0 versions_unexplained=0 heads_unexplained=0") {
+			t.Fatalf("log = %q, want 3 versions and 2 heads rewritten", buf.String())
 		}
 		resolver = definition.NewResolver(s, definition.Checks{})
 		if _, err := resolver.Verify(ctx, "acme", pin); err != nil {
@@ -256,7 +372,7 @@ func TestRehashMovesHeads(t *testing.T) {
 
 		log, buf := capture()
 		s = reopen(t, st, log)
-		if !strings.Contains(buf.String(), "rewritten=2 current=3 unexplained=0") {
+		if !strings.Contains(buf.String(), "versions_rewritten=0 heads_rewritten=2 versions_already_current=3 heads_already_current=0 versions_unexplained=0 heads_unexplained=0") {
 			t.Fatalf("log = %q, want the two heads rewritten", buf.String())
 		}
 		for name, want := range map[string]definition.Record{"docs-bot": put["docs-bot@2.0.0"], "reviewer": put["reviewer@1.0.0"]} {
@@ -290,14 +406,14 @@ func TestRehashIsIdempotent(t *testing.T) {
 		seed(t, s)
 		restamp(t, st, legacy)
 
-		if n, err := s.rehashAll(); err != nil || n != (rehashCounts{rewritten: 5}) {
+		if n, err := s.rehashAll(); err != nil || n != (rehashCounts{versions: tally{rewritten: 3}, heads: tally{rewritten: 2}}) {
 			t.Fatalf("first pass = %+v, %v", n, err)
 		}
 		before, err := st.Load(context.Background(), VersionsNamespace)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n, err := s.rehashAll(); err != nil || n != (rehashCounts{current: 5}) {
+		if n, err := s.rehashAll(); err != nil || n != (rehashCounts{versions: tally{current: 3}, heads: tally{current: 2}}) {
 			t.Fatalf("second pass = %+v, %v", n, err)
 		}
 		after, err := st.Load(context.Background(), VersionsNamespace)
@@ -347,7 +463,7 @@ func TestRehashLeavesUnexplainedHashes(t *testing.T) {
 		log, buf := capture()
 		s = reopen(t, st, log)
 		out := buf.String()
-		if !strings.Contains(out, "rewritten=4 current=0 unexplained=1") {
+		if !strings.Contains(out, "versions_rewritten=2 heads_rewritten=2 versions_already_current=0 heads_already_current=0 versions_unexplained=1 heads_unexplained=0") {
 			t.Fatalf("log = %q, want one unexplained", out)
 		}
 		if !strings.Contains(out, "level=WARN") || !strings.Contains(out, "agent=docs-bot@1.0.0") {
@@ -399,11 +515,14 @@ func TestRehashTwoProcesses(t *testing.T) {
 				t.Fatal(errs)
 			}
 			// Each agent is 10 versions and one head; only the newest is stale.
-			if got := counts[0].rewritten + counts[1].rewritten; got != 11 {
-				t.Fatalf("passes = %+v; rewritten %d times, want 11", counts, got)
+			versions := counts[0].versions.rewritten + counts[1].versions.rewritten
+			heads := counts[0].heads.rewritten + counts[1].heads.rewritten
+			if versions != 10 || heads != 1 {
+				t.Fatalf("passes = %+v; rewrote %d versions and %d heads, want 10 and 1", counts, versions, heads)
 			}
 			for _, n := range counts {
-				if n.unexplained != 0 || n.rewritten+n.current != 11*(i+1) {
+				if n.versions.unexplained+n.heads.unexplained != 0 ||
+					n.versions.rewritten+n.versions.current != 10*(i+1) || n.heads.rewritten+n.heads.current != i+1 {
 					t.Fatalf("passes = %+v", counts)
 				}
 			}

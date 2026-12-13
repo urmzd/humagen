@@ -51,8 +51,16 @@ const (
 	unexplained
 )
 
-// rehashCounts is how many records one pass found in each outcome.
-type rehashCounts struct{ rewritten, current, unexplained int }
+// tally is how many records of one kind one pass found in each outcome.
+type tally struct{ rewritten, current, unexplained int }
+
+// rehashCounts is what one pass found, versions and heads apart.
+type rehashCounts struct{ versions, heads tally }
+
+func (n rehashCounts) total() int {
+	return n.versions.rewritten + n.versions.current + n.versions.unexplained +
+		n.heads.rewritten + n.heads.current + n.heads.unexplained
+}
 
 // rehash gives every stored version, and every head's latest version, the
 // policy hash definition.PolicyDomain gives its policy, the first time any
@@ -73,10 +81,12 @@ func (s *Store) rehash() error {
 	if err != nil {
 		return err
 	}
-	if n.rewritten+n.current+n.unexplained > 0 {
+	if n.total() > 0 {
 		s.log.Info("agents: policy hashes moved to the current domain",
 			"domain", definition.PolicyDomain, "legacy_domain", legacyPolicyDomain,
-			"rewritten", n.rewritten, "current", n.current, "unexplained", n.unexplained)
+			"versions_rewritten", n.versions.rewritten, "heads_rewritten", n.heads.rewritten,
+			"versions_already_current", n.versions.current, "heads_already_current", n.heads.current,
+			"versions_unexplained", n.versions.unexplained, "heads_unexplained", n.heads.unexplained)
 	}
 	o, err := op("", rehashed, head{}, state.Missing)
 	if err != nil {
@@ -106,13 +116,17 @@ func (s *Store) rehashAll() (rehashCounts, error) {
 		if err != nil {
 			return n, fmt.Errorf("%q/%q: %w", r.Tenant, r.Key, err)
 		}
+		t := &n.versions
+		if strings.HasPrefix(r.Key, headPrefix) {
+			t = &n.heads
+		}
 		switch got {
 		case current:
-			n.current++
+			t.current++
 		case rewritten:
-			n.rewritten++
+			t.rewritten++
 		case unexplained:
-			n.unexplained++
+			t.unexplained++
 			s.log.Warn("agents: a stored policy hash is neither the current nor the legacy hash of its policy; left as it is",
 				"tenant", r.Tenant, "key", r.Key, "agent", rec.Name+"@"+rec.Version,
 				"stored", rec.PolicyHash, "want", rec.Policy.Hash())
