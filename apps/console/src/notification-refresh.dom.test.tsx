@@ -150,7 +150,7 @@ function browserNotificationsOn(): { title: string; body?: string; tag?: string 
  * Web Locks shared by the tabs of one test, as one origin's are: a request
  * waits until the lock is free, or until it is withdrawn.
  */
-function sharedLocks(): void {
+function sharedLocks(): { held: () => boolean } {
   let held = false;
   const queue: { grant: () => void; signal: AbortSignal }[] = [];
   const next = () => {
@@ -189,6 +189,7 @@ function sharedLocks(): void {
     if (own) Object.defineProperty(navigator, "locks", own);
     else delete (navigator as { locks?: unknown }).locks;
   });
+  return { held: () => held };
 }
 
 /** Lets a read that has answered run what follows it. */
@@ -393,6 +394,50 @@ test("of several hidden tabs with browser notifications on, one makes the timed 
   await settle();
   await clock.advance(NOTIFICATIONS_HIDDEN_MS);
   await waitFor(() => assert.equal(reads(), 5));
+});
+
+test("a reconnect soon after a failed read reads again", async () => {
+  const news = notificationNews();
+  let read = 0;
+  net = stubFetch({
+    "GET /api/me/notifications": () =>
+      ++read === 1 ? new Response(null, { status: 503 }) : { notifications: [delivered] },
+  });
+  const { result } = renderHook(() => useNotifications(true, "ada", news));
+  await waitFor(() => assert.equal(result.current.failed, true));
+  await settle();
+  // Well within 2 s of the failed read: it brought nothing, so it covers nothing.
+  await act(async () => news.tell("resumed"));
+  await waitFor(() => assert.equal(reads(), 2));
+  await waitFor(() => assert.equal(result.current.failed, false));
+  assert.equal(result.current.rows.length, 1);
+});
+
+test("turned off in another tab, browser notifications stop the hidden reads and free the lock", async () => {
+  browserNotificationsOn();
+  const locks = sharedLocks();
+  const clock = longTimers();
+  const tab = tabVisibility();
+  net = stubFetch({ "GET /api/me/notifications": () => ({ notifications: [] }) });
+  const first = renderHook(() => useNotifications(true, "ada"));
+  const second = renderHook(() => useNotifications(true, "ada"));
+  await waitFor(() => assert.equal(first.result.current.loading, false));
+  await waitFor(() => assert.equal(second.result.current.loading, false));
+  await tab.set("hidden");
+  await clock.advance(HIDDEN_GRACE_MS);
+  await waitFor(() => assert.equal(reads(), 3));
+  await settle();
+  assert.equal(locks.held(), true);
+  localStorage.removeItem("humagen:browser-notifications");
+  await clock.advance(NOTIFICATIONS_HIDDEN_MS * 3);
+  await settle();
+  assert.equal(reads(), 3, "no timed read once they are off");
+  assert.equal(
+    locks.held(),
+    false,
+    "the lock is let go, and the tab waiting for it lets it go too",
+  );
+  assert.equal(clock.pending(), 0);
 });
 
 test("an inbox change heard during a read reads once more after it; a reconnect does not", async () => {

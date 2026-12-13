@@ -112,7 +112,8 @@ export function useNotifications(
     waiting.current = undefined;
     let active = false;
     let again = false;
-    let started = Number.NEGATIVE_INFINITY;
+    // When the last read that answered began: what it brought covers a reconnect soon after.
+    let covered = Number.NEGATIVE_INFINITY;
     let failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // While hidden: since when, and whether this tab makes the timed reads.
@@ -137,8 +138,10 @@ export function useNotifications(
         wait = failures
           ? Math.min(NOTIFICATIONS_FALLBACK_MS, NOTIFICATIONS_RETRY_MS * 2 ** (failures - 1))
           : NOTIFICATIONS_FALLBACK_MS;
-      else if (leader)
+      else if (leader && browserNotifications() === "on")
         wait = Math.max(NOTIFICATIONS_HIDDEN_MS, (hiddenAt ?? 0) + HIDDEN_GRACE_MS - Date.now());
+      // Browser notifications turned off, in another tab: the hidden reads stop and the lock is let go.
+      else if (leader) follow();
       timer = wait === undefined ? undefined : setTimeout(() => read("timer"), wait);
     };
     // Hidden with browser notifications on, the tab waits its turn to make the timed reads.
@@ -176,7 +179,7 @@ export function useNotifications(
     const refresh = async () => {
       active = true;
       again = false;
-      started = Date.now();
+      const began = Date.now();
       clearTimeout(timer);
       timer = undefined;
       const request = ++serial.current;
@@ -184,6 +187,7 @@ export function useNotifications(
         const delivered = await api.notifications();
         if (live() && request === serial.current) {
           failures = 0;
+          covered = began;
           setRows(delivered);
           setFailed(false);
           setDismissFailed(false);
@@ -209,7 +213,14 @@ export function useNotifications(
         again ||= why === "change";
         return;
       }
-      if (why === "resumed" && Date.now() - started < NOTIFICATIONS_RESUME_COVERED_MS) return;
+      if (why === "resumed" && Date.now() - covered < NOTIFICATIONS_RESUME_COVERED_MS) return;
+      // A timer set while browser notifications were on does not read once they are off.
+      if (
+        why === "timer" &&
+        document.visibilityState === "hidden" &&
+        browserNotifications() !== "on"
+      )
+        return schedule();
       void refresh();
     };
     // Shown again, the tab reads at once; hidden, its timer follows the hidden pace.
