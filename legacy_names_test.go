@@ -37,13 +37,21 @@ var legacyAllowed = []legacyAllowance{
 	{path: "pkg/agents/rehash_test.go", why: "computes the fiber/policy/v1 hashes those records carry"},
 	{path: "pkg/agents/testdata/legacy_records.json", why: "agent definitions the old SDK stored, byte for byte, with apiVersion saige/v1"},
 	{path: "internal/wire/legacy_names_test.go", why: "proves a stored saige/v1 agent definition still loads"},
-	{path: "pkg/journal/legacy_names_test.go", why: "proves a stored journal row with fiber names still loads"},
+	{path: "pkg/journal/legacy_names_test.go", why: "proves a stored run.failed row whose error names fiber still reads"},
+	{path: "internal/runschema/legacy_names_test.go", why: "proves a ledger run recorded under fiber activity names still reads"},
 	{path: "legacy_names_test.go", why: "this guard names what it guards"},
-	{path: "docs/guides/upgrading.md", why: "upgrade steps off the old SDK import path and the fiber_* tables"},
+	{path: "docs/guides/upgrading.md", why: "upgrade steps off the old SDK import path, the fiber_* tables and the humagen/saige trace scope"},
+	{path: "docs/reference/spec.md", token: "saige/v1", why: "the apiVersion stored definitions carry, which Humagen still writes for one release"},
 	{path: "docs/rfcs/0006-replicas-and-durable-bus.md", why: "historical record of where orchestration moved"},
 	{path: "deploy/data-guard/testdata/review_request.json", why: "a recorded review request, kept byte for byte as the detector's regression input"},
 	{path: "api/openapi.yaml", token: "saige_accounting_id", why: "the SDK's UsageCall wire field; the contract mirrors what the server sends until the SDK renames it"},
 	{path: "packages/client/src/generated/types.ts", token: "saige_accounting_id", why: "generated from api/openapi.yaml"},
+}
+
+// legacyUnchecked are files the guard skips, with why.
+var legacyUnchecked = map[string]string{
+	"go.sum":         "checksums, where the letters can occur by chance",
+	"pnpm-lock.yaml": "integrity hashes, where the letters can occur by chance",
 }
 
 // The legacy names stay out of live code, docs and fixtures, in file paths
@@ -57,7 +65,7 @@ func TestLegacyNamesStayRetired(t *testing.T) {
 	}
 	used := make([]bool, len(legacyAllowed))
 	for _, path := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
-		if path == "" {
+		if _, skip := legacyUnchecked[path]; path == "" || skip {
 			continue
 		}
 		info, err := os.Lstat(path)

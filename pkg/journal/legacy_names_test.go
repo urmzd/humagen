@@ -7,34 +7,58 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 )
 
-// The journal holds rows written before the Humagen rename: types such as
-// fiber.turn.agent.v2, agents such as fiber-github-reviewer-v3, and errors
-// that name the old Go packages. They are never rewritten. Such a row still
-// reads, by run, by query and as a trace, with its type and data as stored.
-func TestAJournalRowFromBeforeTheRenameStillLoads(t *testing.T) {
-	data := `{"error":"github.com/urmzd/fiber/pkg/runtime: turn failed"}`
-	raw := []byte(`{"id":"e1","source":"github:acme","type":"fiber.turn.agent.v2","channel":"github://urmzd/humagen","time":"2026-11-01T00:00:00Z","hops":0,"tenant":"acme","run":"r1","seq":1,"agent":"fiber-github-reviewer-v3","version":"3.0.0","data":` + data + `}`)
-	var e event.Envelope
-	if err := json.Unmarshal(raw, &e); err != nil {
-		t.Fatal(err)
-	}
+// A run that failed before the Humagen rename left journal rows whose error
+// names the old runtime: its durable activity, fiber.turn.agent.v2, and its
+// Go package path. The rows are never rewritten. They still read by run, by
+// query and as a trace, and the failure renders as it did: the error's last
+// line as the entry's detail, the whole error on the run's span.
+func TestAFailureFromBeforeTheRenameStillReads(t *testing.T) {
+	const cause = "durable: fiber.turn.agent.v2 r-legacy-1: github.com/urmzd/fiber/runtime: model unavailable"
+	const failure = "orchestration/runtime: run r-legacy-1\n" + cause
 	j := New(0)
-	byTime, byRun := keys(e, raw)
-	if err := j.append("acme", byTime, byRun, stored{Event: raw, Origin: "github"}); err != nil {
-		t.Fatal(err)
+	for _, raw := range []string{
+		`{"id":"e1","source":"github:acme","type":"run.started.v1","channel":"github://urmzd/humagen","time":"2026-11-01T00:00:00Z","hops":0,"tenant":"acme","run":"r-legacy-1","seq":1,"agent":"reviewer","version":"3.0.0","data":{"attempt":1}}`,
+		`{"id":"e2","source":"github:acme","type":"run.failed.v1","channel":"github://urmzd/humagen","time":"2026-11-01T00:00:05Z","hops":0,"tenant":"acme","run":"r-legacy-1","seq":2,"agent":"reviewer","version":"3.0.0","data":{"attempt":1,"error":` + quote(t, failure) + `,"terminal":true}}`,
+	} {
+		var e event.Envelope
+		if err := json.Unmarshal([]byte(raw), &e); err != nil {
+			t.Fatal(err)
+		}
+		byTime, byRun := keys(e, []byte(raw))
+		if err := j.append("acme", byTime, byRun, stored{Event: []byte(raw), Origin: "github"}); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	got := events(t, j, "acme", "r1")
-	if len(got) != 1 || got[0].Type != "fiber.turn.agent.v2" || got[0].Agent != "fiber-github-reviewer-v3" {
+	got := events(t, j, "acme", "r-legacy-1")
+	if len(got) != 2 {
 		t.Fatalf("events = %+v", got)
 	}
-	if u, ok := got[0].Data.(event.Unknown); !ok || string(u.Raw) != data {
-		t.Fatalf("data = %#v, want the stored bytes", got[0].Data)
+	if f, ok := got[1].Data.(event.Failed); !ok || f.Error != failure || !f.Terminal {
+		t.Fatalf("the failure reads as %#v", got[1].Data)
 	}
 
-	entries := query(t, j, Query{Tenant: "acme", Type: "fiber.turn"})
-	if len(entries) != 1 || entries[0].Type != "fiber.turn.agent.v2" || entries[0].Origin != "github" || entries[0].Rev != 3 {
+	entries := query(t, j, Query{Tenant: "acme", Type: event.TypeFailed})
+	if len(entries) != 1 || entries[0].Detail != cause || entries[0].Origin != "github" || entries[0].Rev != 3 {
 		t.Fatalf("query = %+v", entries)
 	}
-	traced(t, j, "acme", "r1")
+
+	var run *Span
+	for _, s := range traced(t, j, "acme", "r-legacy-1") {
+		if s.Kind == SpanRun {
+			run = &s
+		}
+	}
+	if run == nil || run.Error != failure || run.End.IsZero() {
+		t.Fatalf("run span = %+v", run)
+	}
+}
+
+func quote(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
