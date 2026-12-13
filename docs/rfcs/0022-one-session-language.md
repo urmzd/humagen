@@ -42,7 +42,7 @@ Checked in code on `origin/main` (v0.290.0) on 2026-12-12. `saige:` is the Humag
 | AG-UI | `internal/httpapi/agui.go:100` | Run status as `CUSTOM` events, then the final answer text only (`docs/api/events.md:62-69`) |
 | Session read | `GET /api/sessions/{id}/stream` in `api/openapi.yaml` | Snapshots and run events, resumed by event id. No `tail`, `detail` or depth parameter |
 | Slack app delivery | `packages/renderslack`, `apps/slack/src/present.tsx` | Streams `markdown_text` and `task_update` chunks. Closes the stream at 9 minutes (`present.tsx:78`). Splits long turns into "(1/N)" follow-ups (`present.tsx:913-919`) |
-| Renderer contract | `packages/primitives/src/contract.ts:480` | `SurfaceKind = "web" \| "slack"`. Components branch on the surface name, for example `packages/components/src/components.tsx:316`, `:1214`, `:1431` |
+| Renderer contract | `packages/primitives/src/contract.ts:480` | `SurfaceKind` is `"web"` or `"slack"`. Components branch on the surface name, for example `packages/components/src/components.tsx:316`, `:1214`, `:1431` |
 
 ### What goes wrong
 
