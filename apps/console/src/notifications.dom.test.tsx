@@ -17,6 +17,7 @@ import { stubFetch } from "./dom.ts";
 import { MailboxView } from "./InboxPage.tsx";
 import type { PlatformMessage, Transport } from "./mail.ts";
 import { NotificationsPage, useNotifications } from "./Notifications.tsx";
+import { notificationNews } from "./notificationDelivery.ts";
 import { PersonalPreferences } from "./PersonalPreferences.tsx";
 import { href, type Route, useRoute } from "./route.ts";
 import { Sidebar } from "./Sidebar.tsx";
@@ -256,13 +257,11 @@ test("a stale refresh response cannot restore a dismissed notification", async (
           }),
     "POST /api/me/notifications/ntf-one/ack": () => ({}),
   });
-  const { result, rerender } = renderHook(
-    ({ inbox }) => useNotifications(true, "ada", { inbox, resumed: 0 }),
-    { initialProps: { inbox: 0 } },
-  );
+  const news = notificationNews();
+  const { result } = renderHook(() => useNotifications(true, "ada", news));
   await waitFor(() => assert.equal(result.current.rows.length, 1));
   // The inbox changed, so the deliveries are read again.
-  rerender({ inbox: 1 });
+  await act(async () => news.tell("inbox"));
   await waitFor(() => assert.equal(read, 2));
   await act(async () => result.current.dismiss(delivered.id));
   assert.deepEqual(result.current.rows, []);

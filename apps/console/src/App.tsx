@@ -42,7 +42,7 @@ import { forgetEarly } from "./early.ts";
 import { coordinatorSuggestions } from "./HomePage.tsx";
 import type { Source as About } from "./mail.ts";
 import { SharedMarks, useMarks } from "./marks.ts";
-import { type NotificationSignals, useNotifications } from "./notificationDelivery.ts";
+import { notificationNews, useNotifications } from "./notificationDelivery.ts";
 import {
   ActionPolicies,
   AgentBuilderStart,
@@ -341,15 +341,13 @@ function Console({
   // Deliveries are read on every page, so what reaches a person reaches them
   // wherever they are, and in the browser's own notifications when they chose those.
   const canNotify = can("runs:read") && me.principal.kind === "user";
-  // They are read again when the workspace's stream (below) says they may have changed.
-  const [deliverySignals, setDeliverySignals] = useState<NotificationSignals>({
-    inbox: 0,
-    resumed: 0,
-  });
+  // They are read again when the workspace's stream (below) says they may have
+  // changed. It tells them outside React state, so an event renders nothing here.
+  const [deliveryNews] = useState(notificationNews);
   const notificationDelivery = useNotifications(
     canNotify,
     JSON.stringify([me.principal.tenant, me.principal.subject]),
-    deliverySignals,
+    deliveryNews,
   );
   const [searchOpen, setSearchOpen] = useState(false);
   // The keyboard shortcuts list. It and search are never open together.
@@ -706,14 +704,14 @@ function Console({
           if (resumed || (read.held === null && read.flying === 0)) loadRuns();
           if (resumed) {
             loadAgents();
-            setDeliverySignals((s) => ({ ...s, resumed: s.resumed + 1 }));
+            deliveryNews.tell("resumed");
           }
         },
         onState: setLive,
         onInbox: () => {
           loadInbox();
           loadProjects();
-          setDeliverySignals((s) => ({ ...s, inbox: s.inbox + 1 }));
+          deliveryNews.tell("inbox");
         },
         // A person's message starts no run, so the stream says so by name.
         onThread: soon,
@@ -728,7 +726,7 @@ function Console({
       read.again = () => {};
       close();
     };
-  }, [can, loadRuns, loadAgents, loadInbox, loadProjects]);
+  }, [can, loadRuns, loadAgents, loadInbox, loadProjects, deliveryNews]);
 
   // An eval in flight reports progress on its own record, not on the bus.
   const evalRunning = suites.some((s) => s.runs[0]?.status === "running");
