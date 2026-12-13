@@ -165,7 +165,7 @@ Each renderer declares a capability profile: streaming, entities, plan, interact
 
 | Feature | Manifest entries | Phase |
 | --- | --- | --- |
-| Pushing the generated manifest keeps account linking | `SLACK_REDIRECT_URL` into `-redirect-url` | 1 ([#852](https://github.com/urmzd/humagen/pull/852)) |
+| A push keeps account linking, and stops without a valid HTTPS redirect URL | `-require-redirect-url -redirect-url "$SLACK_REDIRECT_URL"` in the `deploy/slack` hook, `make slack-push` and `make slack-diff` | 1 ([#852](https://github.com/urmzd/humagen/pull/852)) |
 | The final answer as a Work Object, with the side panel | `features.rich_previews` (`is_active`, `entity_types: ["slack#/entities/task"]`), event `entity_details_requested` | 4 |
 | Session links unfurl as Work Objects | `links:read`, `links:write`, `features.unfurl_domains` (the public host), event `link_shared` | 4 |
 | Activity-feed questions and results | Message `metadata`. Sending needs no new scope | 4 |
@@ -186,7 +186,7 @@ A reaction shows status or records a rating. It never approves, denies, stops a 
 
 ## Phasing
 
-1. **Manifests** (#852): pushing keeps account linking. The webhook manifest changes move to the webhook track (see the review comment on #852).
+1. **Account linking on push** (#852): a push stops before it reaches Slack unless `SLACK_REDIRECT_URL` is a valid HTTPS redirect URL. The webhook example stays as it is on main. The webhook manifest proposal stays on its earlier commit in #852 (`fbbbfa1d8`), unmerged, for the webhook track.
 2. **Delivery by destination**: shipped in #855.
 3. **The session read**: the server fold and the decision 2 parameters, built by the API track after #856.
 4. **Slack**: the Work Object and its side panel, Activity metadata, and their manifest entries.
