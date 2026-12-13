@@ -147,7 +147,7 @@ details, sent as `application/problem+json`:
 
 ```json
 {
-  "type": "https://withhumagen.com/problems/invalid_json",
+  "type": "https://docs.withhumagen.com/api/problems/#invalid_json",
   "title": "Bad Request",
   "status": 400,
   "detail": "request body is not the expected JSON",
@@ -159,8 +159,8 @@ details, sent as `application/problem+json`:
 - `code` says which failure it is. Act on it, not on the words.
 - A code always comes with the same status, and it does not change.
 - `detail` is the words to show a person. They can change.
-- `type` is the code after `https://withhumagen.com/problems/`. You do not
-  need to fetch it.
+- `type` is the code's entry on the [problem types](problems.md) page, which
+  says what each code means.
 - `error` is the same as `detail`. It stays for older clients. New code
   reads `detail`.
 
@@ -178,7 +178,8 @@ A failure with no kind of its own has the code of its status:
 | `500` | `internal_error` | A failure on the server. It is logged |
 | `503` | `unavailable` | The server cannot do it now. Try again |
 
-Other codes name the kind. Some you may act on:
+Other codes name the kind. Some you may act on are below. The
+[problem types](problems.md) page lists them all.
 
 | Code | Status | Means |
 |------|--------|-------|

@@ -4,7 +4,7 @@ import { problemCode, problemDetail } from "./problem.ts";
 
 test("an error body is read by its detail and code", () => {
   const body = {
-    type: "https://withhumagen.com/problems/version_conflict",
+    type: "https://docs.withhumagen.com/api/problems/#version_conflict",
     title: "Conflict",
     status: 409,
     detail: "the corpus was changed by someone else; reload and try again",

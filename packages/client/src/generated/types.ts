@@ -636,7 +636,7 @@ export interface AgentNetwork {
 status, and does not change once published.
  */
 export interface Problem {
-  /** A URI that names the kind of failure. It is the code after `https://withhumagen.com/problems/`. Nothing needs to fetch it. */
+  /** A URI that names the kind of failure. It is the entry for the code on the problem types page, `https://docs.withhumagen.com/api/problems/#` and the code, which says what the code means. */
   type: string;
   /** The status's own words, such as `Not Found`. */
   title: string;

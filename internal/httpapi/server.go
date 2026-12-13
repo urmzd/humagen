@@ -364,7 +364,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		failCode(w, http.StatusForbidden, "cross_origin_refused", "cross-origin request refused")
 	}))
-	public = s.Metrics.HTTP(s.Log, headers(csrf.Handler(mux), s.P.VoiceEgressBlocked()))
+	public = s.Metrics.HTTP(s.Log, headers(csrf.Handler(muxProblems(mux)), s.P.VoiceEgressBlocked()))
 	if s.Authn != nil {
 		machine = s.Authn.machineServer(mux.ServeMux, public)
 	}
@@ -1783,6 +1783,8 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		errors.Is(err, prefs.ErrInvalid), errors.Is(err, marks.ErrInvalid), errors.Is(err, memory.ErrInvalid), errors.Is(err, policy.ErrInvalid), errors.Is(err, personctx.ErrInvalid),
 		errors.Is(err, inbox.ErrInvalid), errors.Is(err, platform.ErrAction):
 		fail(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, platform.ErrWorkspaceBusy):
+		failCode(w, http.StatusConflict, "workspace_busy", err.Error())
 	case errors.Is(err, platform.ErrWorkspaceConflict):
 		failCode(w, http.StatusConflict, "workspace_conflict", err.Error())
 	case errors.Is(err, platform.ErrUnisolated):
@@ -1902,7 +1904,8 @@ func spa(dir string, brand *branding.Set) http.Handler {
 	files := http.FileServer(http.Dir(dir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			w.Header().Set("Allow", "GET, HEAD")
+			fail(w, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
 		clean := filepath.Clean("/" + r.URL.Path)

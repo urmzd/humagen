@@ -3,11 +3,18 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/types"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -241,6 +248,7 @@ func TestProblemAnswersEveryKnownError(t *testing.T) {
 		{memory.ErrInvalid, 400, "invalid_request"},
 		{platform.ErrAction, 400, "invalid_request"},
 		{platform.ErrWorkspaceConflict, 409, "workspace_conflict"},
+		{fmt.Errorf("%w: a command is already running in this conversation", platform.ErrWorkspaceBusy), 409, "workspace_busy"},
 		{platform.ErrUnisolated, 409, "sandbox_not_isolated"},
 		{platform.ErrImageGone, 409, "image_gone"},
 		{platform.ErrSandboxUnavailable, 503, "sandbox_unavailable"},
@@ -287,8 +295,8 @@ func TestFailAnswersTheCodeOfItsStatus(t *testing.T) {
 	for status, code := range statusCodes {
 		isProblem(t, code, answer(t, func(w http.ResponseWriter) { fail(w, status, "words for a person") }), status, code)
 	}
-	// A status with no code of its own is named by its words.
-	isProblem(t, "418", answer(t, func(w http.ResponseWriter) { fail(w, http.StatusTeapot, "short and stout") }), http.StatusTeapot, "i'm_a_teapot")
+	// A status with no code of its own is named by its number.
+	isProblem(t, "418", answer(t, func(w http.ResponseWriter) { fail(w, http.StatusTeapot, "short and stout") }), http.StatusTeapot, "http_418")
 	isProblem(t, "failCode", answer(t, func(w http.ResponseWriter) { failCode(w, 409, codeThreadBeforeSessions, "post it as a conversation") }), 409, codeThreadBeforeSessions)
 }
 
@@ -337,5 +345,206 @@ func TestSignInRoutesAnswerProblemsOrText(t *testing.T) {
 	body, _ := io.ReadAll(rec.Body)
 	if rec.Code != 400 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain") || strings.TrimSpace(string(body)) != "sign-in expired, start again" {
 		t.Errorf("a browser got %d %q %q", rec.Code, rec.Header().Get("Content-Type"), body)
+	}
+}
+
+var updateProblems = flag.Bool("update-problems", false, "write docs/api/problems.md again from problemKinds")
+
+// problemsPage is the problem types page, which every type URI points into.
+const problemsPage = "../../docs/api/problems.md"
+
+// problemsMarkdown is the problem types page as problemKinds writes it.
+func problemsMarkdown() string {
+	var b strings.Builder
+	b.WriteString(`# Problem types
+
+<!-- Written from problemKinds in internal/httpapi/problems.go by
+go test ./internal/httpapi -run TestProblemCodesAreDocumented -update-problems.
+Do not edit it by hand. -->
+
+Every API error is [problem details](index.md#errors). Its ` + "`type`" + ` is
+this page with the code as the anchor, for example
+` + "`" + problemType + "not_found`" + `. Act on ` + "`code`" + `: a code always comes
+with the same status, and it does not change.
+
+| Code | Status | Means |
+|------|--------|-------|
+`)
+	for _, k := range problemKinds {
+		fmt.Fprintf(&b, "| <a id=\"%s\"></a>`%s` | `%d` | %s |\n", k.code, k.code, k.status, k.means)
+	}
+	return b.String()
+}
+
+// TestProblemCodesAreDocumented reads, with types, every place this package
+// answers a problem, and fails on a code that is not in problemKinds or comes
+// with another status there, on a kind that nothing answers, and on a
+// problem types page that problemKinds would not write.
+func TestProblemCodesAreDocumented(t *testing.T) {
+	kinds := map[string]problemKind{}
+	pattern := regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
+	for i, k := range problemKinds {
+		if !pattern.MatchString(k.code) || k.status < 400 || k.status > 599 || k.means == "" {
+			t.Errorf("problem kind %+v is not a snake_case code, an error status and its meaning", k)
+		}
+		if i > 0 && problemKinds[i-1].code >= k.code {
+			t.Errorf("problemKinds is not in order of code at %s", k.code)
+		}
+		kinds[k.code] = k
+	}
+
+	fset, files, info, pkg := checkedPackage(t)
+	answered := map[string]bool{}
+	answers := func(where ast.Node, code string, status int) {
+		t.Helper()
+		answered[code] = true
+		k, listed := kinds[code]
+		switch {
+		case !listed:
+			t.Errorf("%s: code %s is not in problemKinds", fset.Position(where.Pos()), code)
+		case status != 0 && k.status != status:
+			t.Errorf("%s: code %s answers %d, problemKinds says %d", fset.Position(where.Pos()), code, status, k.status)
+		}
+	}
+	text := func(e ast.Expr) (string, bool) {
+		if v := info.Types[e].Value; v != nil && v.Kind() == constant.String {
+			return constant.StringVal(v), true
+		}
+		return "", false
+	}
+	number := func(e ast.Expr) int {
+		if v := info.Types[e].Value; v != nil && v.Kind() == constant.Int {
+			n, _ := constant.Int64Val(v)
+			return int(n)
+		}
+		return 0
+	}
+	// These pass on a code or a status they were given, or choose among
+	// constants; what they choose from is checked below and by the table.
+	forwards := []string{"fail", "failCode", "writeProblem", "pageProblem", "signInProblem", "denied", "proxyLogin"}
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			fn, isFunc := decl.(*ast.FuncDecl)
+			if !isFunc || fn.Body == nil {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if set, isSet := n.(*ast.AssignStmt); isSet {
+					// A sign-in proxy's reason is the code of its 401.
+					for i, lhs := range set.Lhs {
+						if sel, isSel := lhs.(*ast.SelectorExpr); isSel && sel.Sel.Name == "reason" && i < len(set.Rhs) {
+							if reason, ok := text(set.Rhs[i]); ok {
+								answers(set, "sign_in_"+reason, http.StatusUnauthorized)
+							}
+						}
+					}
+				}
+				call, isCall := n.(*ast.CallExpr)
+				if !isCall {
+					return true
+				}
+				var name *ast.Ident
+				switch fun := call.Fun.(type) {
+				case *ast.Ident:
+					name = fun
+				case *ast.SelectorExpr:
+					name = fun.Sel
+				}
+				if name == nil {
+					return true
+				}
+				called, isOurs := info.Uses[name].(*types.Func)
+				if !isOurs || called.Pkg() != pkg {
+					return true
+				}
+				var code string
+				var known bool
+				status := 0
+				switch called.Name() {
+				case "fail":
+					status = number(call.Args[1])
+					code, known = statusCodes[status]
+				case "failCode", "writeProblem":
+					status = number(call.Args[1])
+					code, known = text(call.Args[2])
+				case "pageProblem":
+					status = number(call.Args[2])
+					code, known = text(call.Args[3])
+				case "signInProblem":
+					status = number(call.Args[4])
+					code, known = text(call.Args[2])
+					code = "sign_in_" + code
+				default:
+					return true
+				}
+				switch {
+				case known && status != 0:
+					answers(call, code, status)
+				case !slices.Contains(forwards, fn.Name.Name):
+					t.Errorf("%s: %s is called with a code or status that is not a constant", fset.Position(call.Pos()), called.Name())
+				}
+				return true
+			})
+		}
+	}
+	// The codes this package names as constants, such as a refusal's.
+	for _, name := range pkg.Scope().Names() {
+		if c, isConst := pkg.Scope().Lookup(name).(*types.Const); isConst && strings.HasPrefix(name, "code") && c.Val().Kind() == constant.String {
+			answered[constant.StringVal(c.Val())] = true
+			if _, listed := kinds[constant.StringVal(c.Val())]; !listed {
+				t.Errorf("constant %s = %s is not in problemKinds", name, c.Val())
+			}
+		}
+	}
+	for _, k := range problemKinds {
+		if !answered[k.code] {
+			t.Errorf("problemKinds lists %s, which nothing answers", k.code)
+		}
+	}
+
+	want := problemsMarkdown()
+	if *updateProblems {
+		if err := os.WriteFile(problemsPage, []byte(want), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(problemsPage)
+	if err != nil || string(got) != want {
+		t.Errorf("%s is not what problemKinds writes; run go test ./internal/httpapi -run TestProblemCodesAreDocumented -update-problems", problemsPage)
+	}
+}
+
+func TestMuxRefusalsAreProblems(t *testing.T) {
+	f := newFixture(t)
+	for _, tt := range []struct {
+		method, path string
+		status       int
+		code, allow  string
+	}{
+		{"POST", "/healthz", 405, "method_not_allowed", "GET, HEAD"},
+		{"GET", "/auth/logout", 405, "method_not_allowed", "POST"},
+		{"GET", "/no-such-page", 404, "not_found", ""},
+	} {
+		req, _ := http.NewRequest(tt.method, f.srv.URL+tt.path, nil)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&body)
+		_ = res.Body.Close()
+		isProblem(t, tt.method+" "+tt.path, answered{status: res.StatusCode, media: res.Header.Get("Content-Type"), body: body}, tt.status, tt.code)
+		if res.Header.Get("Allow") != tt.allow {
+			t.Errorf("%s %s: Allow = %q, want %q", tt.method, tt.path, res.Header.Get("Allow"), tt.allow)
+		}
+	}
+	// The console's files take only GET and HEAD.
+	rec := httptest.NewRecorder()
+	spa(t.TempDir(), nil).ServeHTTP(rec, httptest.NewRequest("POST", "/", nil))
+	var body map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	isProblem(t, "console POST", answered{status: rec.Code, media: rec.Header().Get("Content-Type"), body: body}, 405, "method_not_allowed")
+	if rec.Header().Get("Allow") != "GET, HEAD" {
+		t.Errorf("console POST: Allow = %q", rec.Header().Get("Allow"))
 	}
 }

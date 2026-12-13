@@ -14868,7 +14868,7 @@ components:
       required: [type, title, status, detail, code, error]
       properties:
         type:
-          description: A URI that names the kind of failure. It is the code after `https://withhumagen.com/problems/`. Nothing needs to fetch it.
+          description: A URI that names the kind of failure. It is the entry for the code on the problem types page, `https://docs.withhumagen.com/api/problems/#` and the code, which says what the code means.
           type: string
           format: uri
         title:
