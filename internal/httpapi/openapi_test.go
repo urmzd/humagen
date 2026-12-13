@@ -102,6 +102,9 @@ type specOp struct {
 	// schemas is the compiled body schema per documented status code. A
 	// code with no JSON body maps to nil.
 	schemas map[string]*jsonschema.Schema
+	// media is the JSON media type each code with a schema is answered as:
+	// application/json, or application/problem+json for an error.
+	media map[string]string
 }
 
 func (o specOp) key() string { return o.method + " " + o.path }
@@ -159,14 +162,20 @@ func loadSpec(t *testing.T) *apiSpec {
 			if raw == nil {
 				continue
 			}
-			op := specOp{method: strings.ToUpper(m), path: path, raw: raw, schemas: map[string]*jsonschema.Schema{}}
+			op := specOp{method: strings.ToUpper(m), path: path, raw: raw, schemas: map[string]*jsonschema.Schema{}, media: map[string]string{}}
 			for code, res := range obj(raw["responses"]) {
 				op.schemas[code] = nil
 				if ref, isRef := obj(res)["$ref"].(string); isRef {
 					res = obj(obj(obj(s.doc["components"])["responses"])[strings.TrimPrefix(ref, "#/components/responses/")])
 				}
-				schema, has := obj(obj(obj(res)["content"])["application/json"])["schema"]
-				if !has {
+				var schema any
+				for _, media := range []string{"application/json", problemMediaType} {
+					if found, has := obj(obj(obj(res)["content"])[media])["schema"]; has {
+						schema, op.media[code] = found, media
+						break
+					}
+				}
+				if schema == nil {
 					continue
 				}
 				at := "s" + strconv.Itoa(len(hoisted))
@@ -943,8 +952,8 @@ func (c *contract) attempt(tok, method, template, path, body string, want int, s
 		}
 		return out, true
 	}
-	if ct := res.Header.Get("Content-Type"); ct != "application/json" {
-		c.t.Errorf("%s %s: content type is %q, the spec says application/json", method, path, ct)
+	if ct, media := res.Header.Get("Content-Type"), op.media[strconv.Itoa(res.StatusCode)]; ct != media {
+		c.t.Errorf("%s %s: content type is %q, the spec says %s", method, path, ct, media)
 	}
 	out.body, err = jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 	if err != nil {

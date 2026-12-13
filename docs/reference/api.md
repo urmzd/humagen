@@ -77,3 +77,21 @@ pinned beside the version, because oag publishes no checksums of its own.
 
 CI installs oag the same way, regenerates the client and fails if the result
 differs from what is committed.
+
+## Lint rules
+
+`api/redocly.yaml` adds rules to Redocly's `recommended` set:
+
+| Rule | Checks |
+|------|--------|
+| `operation-operationId` | Every operation has an operationId (an error, not a warning) |
+| `rule/operation-tag` | Every operation has a tag |
+| `rule/path-kebab-case` | Path segments are lowercase kebab-case, except path parameters |
+| `rule/no-verb-under-api` | The segment under `/api/` is a noun, not a verb |
+| `rule/path-depth` | A warning for a path deeper than 7 segments |
+| `rule/problem-json-body` | Every 4xx and 5xx response has a body |
+| `rule/problem-json-media` | That body is `application/problem+json`, never `application/json` |
+| `rule/problem-json-schema` | A problem body is `Problem`, or `Refusal`, which builds on it |
+
+A place where the API breaks a rule on purpose goes in
+`api/.redocly.lint-ignore.yaml`, with a comment that says why.

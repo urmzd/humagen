@@ -100,28 +100,61 @@ started.
 
 ## Errors
 
-An error is a JSON object with the status saying what kind:
+An error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem
+details, sent as `application/problem+json`:
 
 ```json
-{"error": "request body is not the expected JSON"}
+{
+  "type": "https://withhumagen.com/problems/invalid_json",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "request body is not the expected JSON",
+  "code": "invalid_json",
+  "error": "request body is not the expected JSON"
+}
 ```
 
-Some errors add a `code`, such as `file_not_text`. Another workspace's object
-answers `404`, never `403`.
+- `code` says which failure it is. Act on it, not on the words.
+- A code always comes with the same status, and it does not change.
+- `detail` is the words to show a person. They can change.
+- `type` is the code after `https://withhumagen.com/problems/`. You do not
+  need to fetch it.
+- `error` is the same as `detail`. It stays for older clients. New code
+  reads `detail`.
 
-| Status | Means |
-|--------|-------|
-| `400` | The body is not the expected JSON, or carries a field the route does not know |
-| `401` | No credential, or one that is not valid |
-| `403` | The caller lacks the route's permission |
-| `404` | No such object, or one the caller may not see |
-| `409` | The request conflicts with the current state |
-| `413` | The body is larger than 1 MiB |
-| `402`, `429` | A limit refused a run. The body is a `Refusal`: the `limit`, what `remaining`, the `policy` and when it `resets_at` |
+A failure with no kind of its own has the code of its status:
+
+| Status | Code | Means |
+|--------|------|-------|
+| `400` | `invalid_request` | The request is not valid. `detail` says why |
+| `401` | `unauthorized` | No credential, or one that is not valid |
+| `403` | `forbidden` | A rule refuses the action |
+| `404` | `not_found` | No such object, or one the caller may not see |
+| `409` | `conflict` | The request conflicts with the current state |
+| `413` | `request_too_large` | The body is larger than 1 MiB |
+| `429` | `too_many_requests` | A cap on how many, or how fast, was reached |
+| `500` | `internal_error` | A failure on the server. It is logged |
+| `503` | `unavailable` | The server cannot do it now. Try again |
+
+Other codes name the kind. Some you may act on:
+
+| Code | Status | Means |
+|------|--------|-------|
+| `invalid_json` | `400` | The body is not JSON, or it has a field the route does not know |
+| `permission_required` | `403` | The caller lacks the route's permission. `detail` names it |
+| `version_conflict` | `409` | It changed since you read it. Read it again and retry |
+| `already_exists` | `409` | An object with that name exists |
+| `policy_limit`, `room_limit` | `429` | A limit refused a run |
+| `spend_limit` | `402` | A money limit refused a run |
+| `no_such_route` | `404` | No route serves that path |
+
+Another workspace's object answers `404`, never `403`. A run that a limit
+refused is a `Refusal`. It adds the `limit`, what is `remaining`, the
+`policy` and when it `resets_at`.
 
 A browser that sends a state-changing request from another origin gets a
-plain-text `403` before the request reaches a handler. Bearer callers are not
-browsers and are not affected.
+`403` with code `cross_origin_refused`. The request does not reach a
+handler. Bearer callers are not browsers and are not affected.
 
 ## Lists and paging
 
