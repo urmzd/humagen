@@ -203,7 +203,12 @@ The app works around each of these and says where in its README.
 
 ### Steps, command output and run details
 
-What a turn's work looks like in Slack depends on how the turn was written.
+The Slack app streams answers in direct messages. In shared threads it shows
+status and Stop, asks questions immediately, and waits for the final answer
+before posting any answer text. Tool progress stays out of shared replies.
+Bound channels retain their separate delivery restrictions.
+
+In a direct message, the presentation depends on how Slack accepts the answer.
 
 | | While the turn is going | Once it has ended |
 |---|---|---|
@@ -725,7 +730,7 @@ most of it:
 | Features: Assistant | `features.agent_view` | Set |
 | Shortcuts | `features.shortcuts` | Set: **Ask about this** |
 | Slash commands | `features.slash_commands` | None. People mention the app |
-| Redirect URL, user scopes `openid` and `profile` | `oauth_config.redirect_urls`, `oauth_config.scopes.user` | Set only with `-redirect-url`, for [linking a Slack account](connections.md#turning-it-on) |
+| Redirect URL, user scopes `openid` and `profile` | `oauth_config.redirect_urls`, `oauth_config.scopes.user` | Set only with `-redirect-url`, for [linking a Slack account](connections.md#turning-it-on). `make slack-push` and the `deploy/slack` hook pass `-require-redirect-url`, so a push without a valid `SLACK_REDIRECT_URL` stops |
 | Picture at the top, categories, languages, support and developer links, pricing | The app's [Slack Marketplace listing](https://docs.slack.dev/slack-marketplace/is-your-slack-app-ready-for-the-slack-marketplace) | None |
 
 The manifest's `app_directory` group holds the listing's categories,
