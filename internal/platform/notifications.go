@@ -41,6 +41,7 @@ func (p *Platform) notificationsFor(who auth.Principal, deliveries *notification
 	// reads tell it the threads and runs of what they read before it is
 	// asked (inbox.Query.About), so it reads each of them once, together, in
 	// place of several reads a message each time a message is checked.
+	// It holds for the whole poll (about 90 ms), the trade InboxPage makes.
 	seer := p.Seer(who).Snapshot()
 	reader := p.inboxReader(tree, who)
 	// The reader places a message by the snapshot, as the poll's pages do
