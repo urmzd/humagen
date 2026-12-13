@@ -101,7 +101,7 @@ with the same status, and it does not change.
 | <a id="repo_settings_invalid"></a>`repo_settings_invalid` | `400` | The repository settings are not valid. `detail` says why. |
 | <a id="repo_settings_limit"></a>`repo_settings_limit` | `429` | The repository settings are at a limit. `detail` names it. |
 | <a id="request_cancelled"></a>`request_cancelled` | `499` | The caller went away before the answer. Nothing went wrong on the server. |
-| <a id="request_too_large"></a>`request_too_large` | `413` | The request body is larger than 1 MiB. |
+| <a id="request_too_large"></a>`request_too_large` | `413` | The request body is larger than the route accepts: 1 MiB for most routes, more for uploads. `detail` says which limit. |
 | <a id="room_limit"></a>`room_limit` | `429` | The deployment's own limits refused the run: a conversation's rate, or a person's runs in flight. The body is a `Refusal`. |
 | <a id="runs_waiting_limit"></a>`runs_waiting_limit` | `403` | Too many runs are waiting on other runs. |
 | <a id="same_account_required"></a>`same_account_required` | `403` | Add a credential with the account that is signed in. |

@@ -401,10 +401,6 @@ func registeredRoutes(t *testing.T) []route {
 	return out
 }
 
-// exportImporter imports packages from the compiler's export data, which
-// `go list -export` builds or finds in the build cache. It is the standard
-// library's own importer pointed at the module's dependencies, so reading the
-// route table with types needs no dependency beyond the go command.
 // checkedPackage parses this package's source, without its tests, and
 // type-checks it, so a test can read constants and calls as the compiler does.
 func checkedPackage(t *testing.T) (*gotoken.FileSet, []*ast.File, *types.Info, *types.Package) {
@@ -429,6 +425,10 @@ func checkedPackage(t *testing.T) (*gotoken.FileSet, []*ast.File, *types.Info, *
 	return fset, files, info, pkg
 }
 
+// exportImporter imports packages from the compiler's export data, which
+// `go list -export` builds or finds in the build cache. It is the standard
+// library's own importer pointed at the module's dependencies, so reading the
+// route table with types needs no dependency beyond the go command.
 func exportImporter(t *testing.T, fset *gotoken.FileSet) types.Importer {
 	t.Helper()
 	cmd := exec.Command("go", "list", "-export", "-deps", "-f", "{{.ImportPath}}={{.Export}}", ".")
