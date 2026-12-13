@@ -1204,8 +1204,9 @@ const maxRoutingPreview = 16 << 10
 func (s *Server) previewJoin(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	in := routingPreview{Q: r.URL.Query().Get("q"), Project: r.URL.Query().Get("project")}
 	// v1 takes the message in its body, so its words stay out of URLs and
-	// logs; the legacy GET /api/join reads the query.
-	if r.Method != http.MethodGet {
+	// logs; the legacy GET /api/join, and the HEAD the mux serves with it,
+	// read the query.
+	if r.Method == http.MethodPost {
 		in = routingPreview{}
 		if !decode(w, r, &in) {
 			return

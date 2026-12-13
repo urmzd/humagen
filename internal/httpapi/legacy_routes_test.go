@@ -125,6 +125,31 @@ func TestAMethodV1ChangedAnswers405WithAllow(t *testing.T) {
 	}
 }
 
+// The legacy GET /api/join answers HEAD as the mux serves it, from the
+// query, as it did before v1: the same status and headers as GET, and no
+// body. Only v1's POST reads a body.
+func TestTheLegacyJoinAnswersHEADFromItsQuery(t *testing.T) {
+	f := newFixture(t)
+	tok := f.machine(t, "acme", everything...)
+	get, _ := f.do(t, nil, "GET", "/api/join?q=hello", tok, "")
+	req, err := http.NewRequest("HEAD", f.srv.URL+"/api/join?q=hello", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	head, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = head.Body.Close() }()
+	raw, _ := io.ReadAll(head.Body)
+	if get.StatusCode != http.StatusOK || head.StatusCode != get.StatusCode || len(raw) != 0 ||
+		head.Header.Get("Content-Type") != get.Header.Get("Content-Type") || head.Header.Get("Deprecation") == "" {
+		t.Errorf("HEAD /api/join = %d %q %q (Deprecation %q), GET = %d %q", head.StatusCode, head.Header.Get("Content-Type"), raw,
+			head.Header.Get("Deprecation"), get.StatusCode, get.Header.Get("Content-Type"))
+	}
+}
+
 // answerOf is a response's status and body.
 func (f *fixture) answerOf(t *testing.T, method, path, tok, body string) (int, string, http.Header) {
 	t.Helper()
