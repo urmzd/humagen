@@ -3530,111 +3530,110 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 // it is documented anyway. Keep it short: an entry is a code the server can
 // send that is hard to provoke in a test, never a guess.
 var unexercised = map[string]string{
-	"POST /api/library/skills/{id}/versions/{version}/propose 429": "a project holds at most 3 open proposals and a workspace 50; TestProposalsAreCappedPerProject in pkg/library fills the cap",
-	"POST /api/files/shares 409":                                   "an opaque share ID collided during its atomic creation",
-	"DELETE /api/files/shares/{id} 409":                            "concurrent revocation lost the write after reading the grant",
-	"PUT /api/clients/{id}/repositories/{owner}/{repo} 429":        "a client's settings past its 1000th repository, covered by TestSettingsAreBounded in pkg/reposettings",
-	"POST /api/agents/{name}/slack-app 404":                        "an agent that does not exist, the same seenAgent and catalog read the GET covers",
-	"PUT /api/agents/{name}/home 409":                              "a home is refused only while the agent's default skills would not fit it; the guard is in platform.homeUsers",
-	"POST /api/sessions/{id}/messages 503":                         "a sandbox that cannot start an instance for a command, the same postCommand path POST /api/sessions answers 503 from (exerciseBangCommandContract)",
-	"POST /api/threads/{id}/messages 503":                          "a sandbox that cannot start an instance for a command, the same postCommand path POST /api/sessions answers 503 from (exerciseBangCommandContract)",
-	"POST /api/sessions 409":                                       "governed admission to a deleted project uses the same path tested by POST /api/runs deleted-project response",
-	"POST /api/sessions 200":                                       "a chat surface's reply landing in its existing root, covered by TestAChatServiceFindsOrStartsASlackThreadsRootSession",
-	"POST /api/messages/{id} 409":                                  "a full or moved conversation, the same PostMessage path POST /api/sessions/{id}/messages takes",
-	"POST /api/messages/{id}/feedback 409":                         "rating an unfinished run, the same putFeedback path the legacy feedback route exercises",
-	"POST /api/messages 409":                                       "a place nobody answers (no entry agent, no client default, no mention), covered by TestAPlaceNobodyAnswersIsRefusedSayingWhy",
-	"POST /api/sessions/{id}/messages 409":                         "deleted-project admission uses the same PostMessage path tested by thread/run responses",
-	"POST /api/sessions/{id}/people 409":                           "concurrent participant changes fail thread version CAS covered by participant race tests",
-	"POST /api/sessions/{id}/handoff 403":                          "someone in the session who did not start it, covered by TestASessionIsHandedToAnotherAgent",
-	"POST /api/sessions/{id}/handoff 409":                          "a handoff at a stale version fails the thread's CAS, covered by TestASessionIsHandedOffOnlyByHandOffAndTheTranscriptSaysSo",
-	"PUT /api/threads/{id}/who-answers 403":                        "someone who may not post in the conversation, covered by TestWhoAnswersASessionsUntaggedMessages",
-	"POST /api/sessions/{id}/alerts 409":                           "random alert identity collision fails CreateSession CAS; callers cannot supply the ID",
-	"POST /api/alerts/{id}/review 400":                             "a review session whose key another source alert holds, the same StartSession check POST /api/sessions makes",
-	"POST /api/alerts/{id}/review 409":                             "deleted-project admission, the same StartSession path POST /api/sessions takes",
-	"PUT /api/sessions/{id}/messages/{mid}/feedback 409":           "same putFeedback handler unfinished-run409 is exercised via legacy feedback route",
+	"POST /api/v1/library/skills/{id}/versions/{version}/propose 429": "a project holds at most 3 open proposals and a workspace 50; TestProposalsAreCappedPerProject in pkg/library fills the cap",
+	"POST /api/v1/files/shares 409":                                   "an opaque share ID collided during its atomic creation",
+	"DELETE /api/v1/files/shares/{id} 409":                            "concurrent revocation lost the write after reading the grant",
+	"PUT /api/v1/clients/{id}/repositories/{owner}/{repo} 429":        "a client's settings past its 1000th repository, covered by TestSettingsAreBounded in pkg/reposettings",
+	"POST /api/v1/agents/{name}/slack-app 404":                        "an agent that does not exist, the same seenAgent and catalog read the GET covers",
+	"PUT /api/v1/agents/{name}/home 409":                              "a home is refused only while the agent's default skills would not fit it; the guard is in platform.homeUsers",
+	"POST /api/v1/sessions/{id}/messages 503":                         "a sandbox that cannot start an instance for a command, the same postCommand path POST /api/sessions answers 503 from (exerciseBangCommandContract)",
+	"POST /api/v1/sessions 409":                                       "governed admission to a deleted project uses the same path tested by POST /api/runs deleted-project response",
+	"POST /api/v1/sessions 200":                                       "a chat surface's reply landing in its existing root, covered by TestAChatServiceFindsOrStartsASlackThreadsRootSession",
+	"POST /api/v1/messages/{id}/children 409":                         "a full or moved conversation, the same PostMessage path POST /api/sessions/{id}/messages takes",
+	"POST /api/v1/messages/{id}/feedback 409":                         "rating an unfinished run, the same putFeedback path the legacy feedback route exercises",
+	"POST /api/v1/messages 409":                                       "a place nobody answers (no entry agent, no client default, no mention), covered by TestAPlaceNobodyAnswersIsRefusedSayingWhy",
+	"POST /api/v1/sessions/{id}/messages 409":                         "deleted-project admission uses the same PostMessage path tested by thread/run responses",
+	"POST /api/v1/sessions/{id}/participants 409":                     "concurrent participant changes fail thread version CAS covered by participant race tests",
+	"POST /api/v1/sessions/{id}/handoff 403":                          "someone in the session who did not start it, covered by TestASessionIsHandedToAnotherAgent",
+	"POST /api/v1/sessions/{id}/handoff 409":                          "a handoff at a stale version fails the thread's CAS, covered by TestASessionIsHandedOffOnlyByHandOffAndTheTranscriptSaysSo",
+	"PUT /api/v1/sessions/{id}/who-answers 403":                       "someone who may not post in the conversation, covered by TestWhoAnswersASessionsUntaggedMessages",
+	"POST /api/v1/sessions/{id}/alerts 409":                           "random alert identity collision fails CreateSession CAS; callers cannot supply the ID",
+	"POST /api/v1/alerts/{id}/review 400":                             "a review session whose key another source alert holds, the same StartSession check POST /api/sessions makes",
+	"POST /api/v1/alerts/{id}/review 409":                             "deleted-project admission, the same StartSession path POST /api/sessions takes",
+	"PUT /api/v1/sessions/{id}/messages/{mid}/feedback 409":           "same putFeedback handler unfinished-run409 is exercised via legacy feedback route",
 
 	// Voice mode's refusals, each covered by its own test in voice_session_test.go.
-	"POST /api/sessions/{id}/voice/transcriptions 402": "a spend limit reached, covered by TestVoiceModeStopsAtTheSpendLimit",
-	"POST /api/sessions/{id}/voice/speech 402":         "a spend limit reached, covered by TestVoiceModeStopsAtTheSpendLimit",
-	"POST /api/sessions/{id}/voice/transcriptions 413": "a recording over the body cap, the same MaxBytesReader TestTheConsoleTranscribesARecording covers",
-	"POST /api/sessions/{id}/voice/transcriptions 422": "no words heard, covered by TestVoiceModeHearsAndSpeaksInASession",
-	"POST /api/sessions/{id}/voice/transcriptions 503": "a provider that fails, covered by TestVoiceModeHearsAndSpeaksInASession",
-	"POST /api/sessions/{id}/voice/speech 503":         "a provider that fails, covered by TestVoiceModeHearsAndSpeaksInASession",
-	"POST /api/runs/{id}/speech 402":                   "a spend limit reached, the same check TestVoiceModeStopsAtTheSpendLimit covers",
-	"POST /api/runs/{id}/speech 422":                   "an answer with no words, covered by TestAFinishedAnswerIsOneClip",
-	"POST /api/runs/{id}/speech 503":                   "a provider that fails, covered by TestAFinishedAnswerIsOneClip",
+	"POST /api/v1/sessions/{id}/voice/transcriptions 402": "a spend limit reached, covered by TestVoiceModeStopsAtTheSpendLimit",
+	"POST /api/v1/sessions/{id}/voice/speech 402":         "a spend limit reached, covered by TestVoiceModeStopsAtTheSpendLimit",
+	"POST /api/v1/sessions/{id}/voice/transcriptions 413": "a recording over the body cap, the same MaxBytesReader TestTheConsoleTranscribesARecording covers",
+	"POST /api/v1/sessions/{id}/voice/transcriptions 422": "no words heard, covered by TestVoiceModeHearsAndSpeaksInASession",
+	"POST /api/v1/sessions/{id}/voice/transcriptions 503": "a provider that fails, covered by TestVoiceModeHearsAndSpeaksInASession",
+	"POST /api/v1/sessions/{id}/voice/speech 503":         "a provider that fails, covered by TestVoiceModeHearsAndSpeaksInASession",
+	"POST /api/v1/runs/{id}/speech 402":                   "a spend limit reached, the same check TestVoiceModeStopsAtTheSpendLimit covers",
+	"POST /api/v1/runs/{id}/speech 422":                   "an answer with no words, covered by TestAFinishedAnswerIsOneClip",
+	"POST /api/v1/runs/{id}/speech 503":                   "a provider that fails, covered by TestAFinishedAnswerIsOneClip",
 
 	// Live voice, a WebSocket the contract's plain requests cannot open; voice_live_test.go covers each.
-	"GET /api/sessions/{id}/voice/live 101": "the upgrade, covered by TestLiveVoiceHearsPostsAndSpeaksTheAnswer",
-	"GET /api/sessions/{id}/voice/live 204": "asked without an upgrade when it would open, covered by TestLiveVoiceHearsPostsAndSpeaksTheAnswer",
-	"GET /api/sessions/{id}/voice/live 409": "no realtime provider, covered by TestLiveVoiceIsRefusedWhereItMayNotOpen",
-	"GET /api/sessions/{id}/voice/live 429": "the workspace's live conversations at their bound, covered by TestLiveVoiceIsRefusedWhereItMayNotOpen",
-	"GET /api/sessions/{id}/voice/live 402": "a spend limit reached, the same speechAllowed check TestVoiceModeStopsAtTheSpendLimit covers",
-	"GET /api/sessions/{id}/voice/live 503": "a provider that refuses the connection, covered by TestLiveVoiceSaysAProviderDidNotAnswer",
+	"GET /api/v1/sessions/{id}/voice/live 101": "the upgrade, covered by TestLiveVoiceHearsPostsAndSpeaksTheAnswer",
+	"GET /api/v1/sessions/{id}/voice/live 204": "asked without an upgrade when it would open, covered by TestLiveVoiceHearsPostsAndSpeaksTheAnswer",
+	"GET /api/v1/sessions/{id}/voice/live 409": "no realtime provider, covered by TestLiveVoiceIsRefusedWhereItMayNotOpen",
+	"GET /api/v1/sessions/{id}/voice/live 429": "the workspace's live conversations at their bound, covered by TestLiveVoiceIsRefusedWhereItMayNotOpen",
+	"GET /api/v1/sessions/{id}/voice/live 402": "a spend limit reached, the same speechAllowed check TestVoiceModeStopsAtTheSpendLimit covers",
+	"GET /api/v1/sessions/{id}/voice/live 503": "a provider that refuses the connection, covered by TestLiveVoiceSaysAProviderDidNotAnswer",
 
-	"POST /api/voice/transcriptions 404":            "a deployment with speech left out, covered by TestWithoutSpeechTheConsoleHasNoVoiceNotes",
-	"POST /api/catalog/connectors/{name}/crawl 409": "a crawl asked for while another of the same connector runs; the guard is in platform.crawl",
-	"POST /api/corpora/{name}/ontology/infer 409":   "the corpus changed between its owner check and the write; the store's version check, covered in pkg/corpora",
-	"POST /api/corpora/{name}/ontology/accept 409":  "the corpus changed between its owner check and the write; the store's version check, covered in pkg/corpora",
-	"POST /api/corpora/{name}/ontology/discard 409": "the corpus changed between its owner check and the write; the store's version check, covered in pkg/corpora",
-	"PUT /api/graph/nodes/{id}/owner 429":           "MaxDecisions owner decisions per workspace, a bound in pkg/graph",
-	"POST /api/corpora 429":                         "MaxCorpora per workspace, covered by TestTwoProcessesAgreeOnCorpora in pkg/corpora",
+	"POST /api/v1/voice/transcriptions 404":            "a deployment with speech left out, covered by TestWithoutSpeechTheConsoleHasNoVoiceNotes",
+	"POST /api/v1/catalog/connectors/{name}/crawl 409": "a crawl asked for while another of the same connector runs; the guard is in platform.crawl",
+	"POST /api/v1/corpora/{name}/ontology/infer 409":   "the corpus changed between its owner check and the write; the store's version check, covered in pkg/corpora",
+	"POST /api/v1/corpora/{name}/ontology/accept 409":  "the corpus changed between its owner check and the write; the store's version check, covered in pkg/corpora",
+	"POST /api/v1/corpora/{name}/ontology/discard 409": "the corpus changed between its owner check and the write; the store's version check, covered in pkg/corpora",
+	"POST /api/v1/graph/nodes/{id}/owner 429":          "MaxDecisions owner decisions per workspace, a bound in pkg/graph",
+	"POST /api/v1/corpora 429":                         "MaxCorpora per workspace, covered by TestTwoProcessesAgreeOnCorpora in pkg/corpora",
 	// The atomic source configuration race is covered by TestPromotionGuardAndProvenanceSurviveRestart.
-	"POST /api/artifacts/{id}/promote-knowledge 409":         "source audience changed concurrently",
-	"POST /api/projects/{name}/fork 429":                     "bounded private operation-plan capacity, covered by projectforks store tests",
-	"POST /api/threads/{id}/fork 429":                        "bounded workspace or project thread cap, covered by thread store tests",
-	"POST /api/knowledge/{name}/documents/{id}/continue 429": "bounded workspace or project thread cap, the same Threads.Create the fork route reaches",
-	"POST /api/threads/{id}/bring-back 429":                  "bounded per-person posting rate and thread message cap, covered by platform and thread store tests",
-	"POST /api/source-link-rules 409":                        "opaque random ID collision is rejected by store CAS; platform never accepts a caller ID",
-	"PUT /api/source-link-rules/{id} 409":                    "authorization snapshot CAS or immutable disabled fork copy; exercised in source-link store tests",
-	"DELETE /api/source-link-rules/{id} 409":                 "concurrent rule change is rejected by store snapshot test",
+	"POST /api/v1/artifacts/{id}/promote-knowledge 409":         "source audience changed concurrently",
+	"POST /api/v1/projects/{name}/fork 429":                     "bounded private operation-plan capacity, covered by projectforks store tests",
+	"POST /api/v1/sessions/{id}/forks 429":                      "bounded workspace or project thread cap, covered by thread store tests",
+	"POST /api/v1/knowledge/{name}/documents/{id}/continue 429": "bounded workspace or project thread cap, the same Threads.Create the fork route reaches",
+	"POST /api/v1/sessions/{id}/bring-back 429":                 "bounded per-person posting rate and thread message cap, covered by platform and thread store tests",
+	"POST /api/v1/source-link-rules 409":                        "opaque random ID collision is rejected by store CAS; platform never accepts a caller ID",
+	"PUT /api/v1/source-link-rules/{id} 409":                    "authorization snapshot CAS or immutable disabled fork copy; exercised in source-link store tests",
+	"DELETE /api/v1/source-link-rules/{id} 409":                 "concurrent rule change is rejected by store snapshot test",
 
-	"PUT /api/knowledge/{name}/attachment 429": "bounded relation store refuses new attachments at10000 records; cap exercised in source-link suggestion store tests",
+	"PUT /api/v1/knowledge/{name}/attachment 429": "bounded relation store refuses new attachments at10000 records; cap exercised in source-link suggestion store tests",
 
-	"POST /api/knowledge/{name}/documents 409": "source scope can change between authorization and insertion; atomic rejection is exercised by pkg/knowledge promotion and scope tests",
-	"POST /api/knowledge/{name}/imports 409":   "source scope can change between authorization and insertion, as for an ordinary add; the store's guard is the one AddForScope uses",
+	"POST /api/v1/knowledge/{name}/documents 409": "source scope can change between authorization and insertion; atomic rejection is exercised by pkg/knowledge promotion and scope tests",
+	"POST /api/v1/knowledge/{name}/imports 409":   "source scope can change between authorization and insertion, as for an ordinary add; the store's guard is the one AddForScope uses",
 	// A workspace holds at most 1,000 call policies, one per agent. Making
 	// that many agents here would only test a counter, which
 	// pkg/callpolicy's tests do.
-	"PUT /api/agents/{name}/call-policy 429": "call policy cap",
+	"PUT /api/v1/agents/{name}/call-policy 429": "call policy cap",
 	// The runtime here always has a bus to subscribe to and a ledger to
 	// record in, so it can always carry a stop. TestAStopTheRuntimeCannotCarryIsA503
 	// answers 503 from a server whose runtime cannot.
-	"POST /api/runs/{id}/stop 503": "stop unavailable",
+	"POST /api/v1/runs/{id}/stop 503": "stop unavailable",
 	// A client the server's configuration owns cannot be changed through the
 	// API. Making one needs HUMAGEN_SLACK_* in the environment, which
 	// pkg/clients and internal/platform test.
-	"PUT /api/clients/{id} 409":    "managed client",
-	"DELETE /api/clients/{id} 409": "managed client",
+	"PUT /api/v1/clients/{id} 409":    "managed client",
+	"DELETE /api/v1/clients/{id} 409": "managed client",
 	// Busy: a second start while the first eval is still running. Its timing
 	// depends on the offline provider's speed, so a test would be flaky.
-	"POST /api/evals/{name}/run 409": "suite already running",
+	"POST /api/v1/evals/{name}/run 409": "suite already running",
 	// retry needs a failed turn a person asked, and the offline provider
 	// never fails, so no test can raise one here.
-	"POST /api/inbox/{id}/parts/{part}/resolve 429": "retry refused by a limit",
-	"POST /api/inbox/{id}/parts/{part}/resolve 402": "retry refused by a limit",
-	"POST /api/inbox/{id}/parts/{part}/resolve 409": "retry of a turn whose project was deleted",
+	"POST /api/v1/inbox/{id}/parts/{part}/resolve 429": "retry refused by a limit",
+	"POST /api/v1/inbox/{id}/parts/{part}/resolve 402": "retry refused by a limit",
+	"POST /api/v1/inbox/{id}/parts/{part}/resolve 409": "retry of a turn whose project was deleted",
 	// A workspace remembers at most 1,000 deleted names. Filling that with
 	// names that all still hold conversations takes 2,000 calls and a
 	// conversation each, and would only test a counter, which pkg/projects'
 	// tests do.
-	"DELETE /api/projects/{name} 429": "tombstone cap",
+	"DELETE /api/v1/projects/{name} 429": "tombstone cap",
 	// A workspace holds at most 10,000 threads. Changing a conversation
 	// from before threads writes its record, which that cap can refuse;
 	// filling it here would only test a counter, which pkg/threads' tests do.
-	"PUT /api/threads/{id} 429":              "thread cap",
-	"PUT /api/threads/{id}/participants 429": "thread cap",
+	"PATCH /api/v1/sessions/{id} 429":              "thread cap",
+	"PATCH /api/v1/sessions/{id}/participants 429": "thread cap",
 	// Sharing into another project counts the thread there, against the
 	// 2,000 a project holds; pkg/threads' tests fill nothing so large.
-	"POST /api/threads/{id}/share 429": "thread cap",
+	"POST /api/v1/sessions/{id}/share 429": "thread cap",
 	// A spend refusal is the same answer through every route that starts a
 	// run. createRun's 402 is exercised; a schedule's run now goes through
 	// the same admission.
-	"POST /api/schedules/{name}/run 402": "spend refusal, exercised through createRun",
+	"POST /api/v1/schedules/{name}/run 402": "spend refusal, exercised through createRun",
 	// A person holds one credential per provider and at most 64, and a
 	// workspace lists at most 64 providers that take one. pkg/credentials
 	// tests the cap.
-	"PUT /api/me/credentials/{provider} 429": "credential cap",
+	"PUT /api/v1/me/credentials/{provider} 429": "credential cap",
 }
 
 // The event stream is server-sent events. Each message's data is validated
