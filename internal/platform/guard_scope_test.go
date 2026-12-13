@@ -65,6 +65,10 @@ func guardedStage(t *testing.T, f *fakes) (*platform.Platform, *guardtest.Models
 		if err := <-done; err != nil {
 			t.Errorf("platform stopped with %v", err)
 		}
+		// A session title is asked for in the background and sends through
+		// http.DefaultTransport. Wait for it here, before guardtest.Start's
+		// earlier cleanup puts that transport back.
+		p.WaitTitles()
 	})
 	if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 		t.Fatal(err)
