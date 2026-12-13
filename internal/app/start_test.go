@@ -735,13 +735,15 @@ func TestTheSlackManifestAsksForAccountLinkingOnlyWithARedirectURL(t *testing.T)
 // user scopes the live app has.
 func TestTheSlackManifestForAPushFailsClosedWithoutAValidRedirectURL(t *testing.T) {
 	for _, bad := range []string{
-		"", "platform.example.com/connections/callback", "http://x/cb", "https://", "https://x", "https://x/",
+		"", "https://:443/cb", "platform.example.com/connections/callback", "http://x/cb", "https://", "https://x", "https://x/",
 		"https://user:pw@x/cb", "https://x/cb?next=y", "https://x/cb#y",
 	} {
 		var out bytes.Buffer
 		err := slackCmd([]string{"manifest", "-require-redirect-url", "-redirect-url", bad}, &out)
 		if err == nil {
 			t.Errorf("-require-redirect-url took -redirect-url %q", bad)
+		} else if strings.Contains(err.Error(), "user:pw") || strings.Contains(err.Error(), "next=y") {
+			t.Error("error echoed a rejected URL that could contain credentials")
 		}
 		if out.Len() != 0 {
 			t.Errorf("-redirect-url %q: a refused manifest was printed:\n%s", bad, out.String())

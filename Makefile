@@ -203,10 +203,13 @@ slack-manifest:
 
 slack-diff:
 	@test -n "$$SLACK_APP_ID" || { echo "set SLACK_APP_ID"; exit 1; }
-	@go run ./cmd/humagenctl slack manifest -require-redirect-url -redirect-url "$$SLACK_REDIRECT_URL" > /tmp/slack-local-raw.json
-	@cd deploy/slack && slack manifest info --app "$$SLACK_APP_ID" --source remote | python3 -c 'import json,sys; t=sys.stdin.read(); m=json.loads(t[t.index("{"):t.rindex("}")+1]); m["oauth_config"]["scopes"]["bot"].sort(); m["settings"]["event_subscriptions"]["bot_events"].sort(); json.dump(m, sys.stdout, indent=2, sort_keys=True)' > /tmp/slack-remote.json
-	@python3 -c 'import json,sys; t=sys.stdin.read(); m=json.loads(t[t.index("{"):t.rindex("}")+1]); m["oauth_config"]["scopes"]["bot"].sort(); m["settings"]["event_subscriptions"]["bot_events"].sort(); json.dump(m, sys.stdout, indent=2, sort_keys=True)' < /tmp/slack-local-raw.json > /tmp/slack-local.json
-	@diff -u /tmp/slack-remote.json /tmp/slack-local.json && echo "the live app matches the generated manifest"
+	@set -eu; dir=$$(mktemp -d); trap 'rm -f "$$dir/local" "$$dir/remote" "$$dir/local.json" "$$dir/remote.json"; rmdir "$$dir"' EXIT; \
+	go run ./cmd/humagenctl slack manifest -require-redirect-url -redirect-url "$$SLACK_REDIRECT_URL" > "$$dir/local"; \
+	(cd deploy/slack && slack manifest info --app "$$SLACK_APP_ID" --source remote) > "$$dir/remote"; \
+	for side in local remote; do \
+		python3 -c 'import json,sys; t=sys.stdin.read(); m=json.loads(t[t.index("{"):t.rindex("}")+1]); m["oauth_config"]["scopes"]["bot"].sort(); m["settings"]["event_subscriptions"]["bot_events"].sort(); json.dump(m, sys.stdout, indent=2, sort_keys=True)' < "$$dir/$$side" > "$$dir/$$side.json"; \
+	done; \
+	diff -u "$$dir/remote.json" "$$dir/local.json" && echo "the live app matches the generated manifest"
 
 slack-push:
 	@test -n "$$SLACK_APP_ID" && test -n "$$SLACK_TEAM_ID" || { echo "set SLACK_APP_ID and SLACK_TEAM_ID"; exit 1; }
