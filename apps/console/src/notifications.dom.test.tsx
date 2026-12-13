@@ -119,7 +119,7 @@ function Navigation({
 }
 
 test("Notifications is one active navigation destination in the sidebar and icon rail", () => {
-  net = stubFetch({ "GET /api/threads": () => ({ threads: [], next: null }) });
+  net = stubFetch({ "GET /api/v1/sessions?view=thread": () => ({ threads: [], next: null }) });
   const { rerender } = render(<Navigation />);
   let link = screen.getByRole("link", { name: "Alerts" });
   assert.equal(link.getAttribute("href"), "/alerts");
@@ -136,7 +136,7 @@ test("Notifications is one active navigation destination in the sidebar and icon
 });
 
 test("Notifications hides without run access and gives machines the same feed", () => {
-  net = stubFetch({ "GET /api/threads": () => ({ threads: [], next: null }) });
+  net = stubFetch({ "GET /api/v1/sessions?view=thread": () => ({ threads: [], next: null }) });
   const { rerender } = render(<Navigation allowed={false} />);
   assert.equal(!!screen.queryByRole("link", { name: /Alerts/ }), false);
   rerender(<Navigation human={false} />);
@@ -144,7 +144,7 @@ test("Notifications hides without run access and gives machines the same feed", 
 });
 
 test("the Notifications badge counts unread work without switching destinations", () => {
-  net = stubFetch({ "GET /api/threads": () => ({ threads: [], next: null }) });
+  net = stubFetch({ "GET /api/v1/sessions?view=thread": () => ({ threads: [], next: null }) });
   const visited: Route[] = [];
   const onGo = (route: Route) => visited.push(route);
   const { rerender } = render(<Navigation inboxCount={3} route={{ page: "inbox" }} onGo={onGo} />);
@@ -209,7 +209,7 @@ test("searching updates filters the list without closing its selected reader", (
 });
 
 test("a disabled notification reader makes no requests and removes a previously visible delivery", async () => {
-  net = stubFetch({ "GET /api/me/notifications": () => ({ notifications: [delivered] }) });
+  net = stubFetch({ "GET /api/v1/me/notifications": () => ({ notifications: [delivered] }) });
   const { result, rerender } = renderHook(({ enabled }) => useNotifications(enabled, "ada"), {
     initialProps: { enabled: false },
   });
@@ -223,14 +223,14 @@ test("a disabled notification reader makes no requests and removes a previously 
   assert.equal(
     net.seen.length,
     1,
-    "the host already knows identity, so delivery does not reread /api/me",
+    "the host already knows identity, so delivery does not reread /api/v1/me",
   );
 });
 
 test("changing reader ignores an earlier reader's late notification response", async () => {
   const answers: ((value: { notifications: NativeNotification[] }) => void)[] = [];
   net = stubFetch({
-    "GET /api/me/notifications": () => new Promise((resolve) => answers.push(resolve)),
+    "GET /api/v1/me/notifications": () => new Promise((resolve) => answers.push(resolve)),
   });
   const { result, rerender } = renderHook(({ subject }) => useNotifications(true, subject), {
     initialProps: { subject: "ada" },
@@ -263,13 +263,13 @@ test("a stale polling response cannot restore a dismissed notification", async (
   let read = 0;
   let answer: (value: { notifications: NativeNotification[] }) => void = () => {};
   net = stubFetch({
-    "GET /api/me/notifications": () =>
+    "GET /api/v1/me/notifications": () =>
       ++read === 1
         ? { notifications: [delivered] }
         : new Promise((resolve) => {
             answer = resolve;
           }),
-    "POST /api/me/notifications/ntf-one/ack": () => ({}),
+    "POST /api/v1/me/notifications/ntf-one/ack": () => ({}),
   });
   const { result } = renderHook(() => useNotifications(true, "ada"));
   await waitFor(() => assert.equal(result.current.rows.length, 1));
@@ -286,7 +286,7 @@ test("a stale polling response cannot restore a dismissed notification", async (
 });
 
 test("one Notifications feed opens original work and keeps preferences separate", async () => {
-  net = stubFetch({ "GET /api/me/notifications": () => ({ notifications: [delivered] }) });
+  net = stubFetch({ "GET /api/v1/me/notifications": () => ({ notifications: [delivered] }) });
   const visited: Route[] = [];
   render(<Notifications openId={null} onGo={(route) => visited.push(route)} />);
   await screen.findByRole("heading", { name: defaultCopy.notifications.title });
@@ -320,8 +320,8 @@ test("one Notifications feed opens original work and keeps preferences separate"
 
 test("dismissing a delivery acknowledges only its projection and preserves original work", async () => {
   net = stubFetch({
-    "GET /api/me/notifications": () => ({ notifications: [delivered] }),
-    "POST /api/me/notifications/ntf-one/ack": () => ({}),
+    "GET /api/v1/me/notifications": () => ({ notifications: [delivered] }),
+    "POST /api/v1/me/notifications/ntf-one/ack": () => ({}),
   });
   render(<Notifications />);
   fireEvent.click(await screen.findByRole("button", { name: defaultCopy.notifications.dismiss }));
@@ -337,15 +337,15 @@ test("dismissing a delivery acknowledges only its projection and preserves origi
   );
   assert.deepEqual(
     net.seen.filter((request) => request.method === "POST").map((request) => request.path),
-    ["/api/me/notifications/ntf-one/ack"],
+    ["/api/v1/me/notifications/ntf-one/ack"],
   );
 });
 
 test("a refused delivery dismissal keeps the notification available to try again", async () => {
   let refuse = true;
   net = stubFetch({
-    "GET /api/me/notifications": () => ({ notifications: [delivered] }),
-    "POST /api/me/notifications/ntf-one/ack": () =>
+    "GET /api/v1/me/notifications": () => ({ notifications: [delivered] }),
+    "POST /api/v1/me/notifications/ntf-one/ack": () =>
       refuse ? new Response(null, { status: 503 }) : {},
   });
   render(<Notifications />);
@@ -367,7 +367,7 @@ test("a refused delivery dismissal keeps the notification available to try again
 test("a failed delivery read leaves the unified feed available and offers retry", async () => {
   let refuse = true;
   net = stubFetch({
-    "GET /api/me/notifications": () =>
+    "GET /api/v1/me/notifications": () =>
       refuse ? new Response(null, { status: 503 }) : { notifications: [] },
   });
   render(<Notifications />);
@@ -378,7 +378,7 @@ test("a failed delivery read leaves the unified feed available and offers retry"
   await waitFor(() =>
     assert.equal(!!screen.queryByText(defaultCopy.notifications.deliveryFailed), false),
   );
-  assert.equal(net.seen.filter((request) => request.path === "/api/me/notifications").length, 2);
+  assert.equal(net.seen.filter((request) => request.path === "/api/v1/me/notifications").length, 2);
 });
 
 test("the views replace the status filter, the Inbox is the default, and the type filter keeps the selection", async () => {
@@ -417,8 +417,8 @@ test("the views replace the status filter, the Inbox is the default, and the typ
 
 test("notification preferences do not mount a second delivery feed", async () => {
   net = stubFetch({
-    "GET /api/me": () => me,
-    "GET /api/preferences": () => ({
+    "GET /api/v1/me": () => me,
+    "GET /api/v1/preferences": () => ({
       display_name: "Ada",
       theme: "system",
       accent: "purple",
@@ -436,12 +436,12 @@ test("notification preferences do not mount a second delivery feed", async () =>
         use_personal_memory_in_projects: false,
       },
     }),
-    "GET /api/me/notifications": () => ({ notifications: [delivered] }),
+    "GET /api/v1/me/notifications": () => ({ notifications: [delivered] }),
   });
   render(<PersonalPreferences section="notifications" />);
   await screen.findByText(defaultCopy.personalPreferences.priorityHint);
   assert.equal(
-    net.seen.some((request) => request.path === "/api/me/notifications"),
+    net.seen.some((request) => request.path === "/api/v1/me/notifications"),
     false,
   );
   assert.equal(!!screen.queryByText("Review the release"), false);
@@ -538,7 +538,7 @@ test("notification detail offers the source as a primary next step", async () =>
 });
 
 test("the account button is named by the name it shows, then what it opens", () => {
-  net = stubFetch({ "GET /api/threads": () => ({ threads: [], next: null }) });
+  net = stubFetch({ "GET /api/v1/sessions?view=thread": () => ({ threads: [], next: null }) });
   const { rerender } = render(<Navigation />);
   let account = screen.getByRole("button", { name: /^ada\b.*preferences$/ });
   assert.equal(account.hasAttribute("aria-label"), false, "the visible words are the name");

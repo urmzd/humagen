@@ -1,0 +1,201 @@
+package httpapi
+
+import (
+	"bytes"
+	"io"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fillPattern is a path with each wildcard of the pattern it was made from set to
+// a value: "x1", or the path's rest for a {name...}.
+func fillPattern(pattern string) string {
+	_, path, _ := strings.Cut(pattern, " ")
+	segs := strings.Split(path, "/")
+	for i, seg := range segs {
+		if strings.HasPrefix(seg, "{") {
+			segs[i] = "x1"
+		}
+	}
+	return strings.Join(segs, "/")
+}
+
+// legacyOps is the contract as it was before /api/v1: each operation under
+// every legacy route it succeeds, by that route's method and path, and each
+// stable route as it is. A sweep whose fixtures are named by the old paths
+// reaches every handler through its legacy route, as it did before.
+func legacyOps(s *apiSpec) map[string]specOp {
+	out := map[string]specOp{}
+	for key, op := range s.ops {
+		aliases := legacyBySuccessor[key]
+		if len(aliases) == 0 {
+			out[key] = op
+			continue
+		}
+		for _, l := range aliases {
+			old := op
+			old.method, old.path, _ = strings.Cut(l.pattern, " ")
+			out[l.pattern] = old
+		}
+	}
+	return out
+}
+
+// Every legacy route answers, signed in or not, with Deprecation, Sunset and
+// a Link to its successor, the successor's wildcards filled from its own
+// (RFC 0022, rule 28). v1 and the stable routes carry none of them.
+func TestEveryLegacyRouteSaysItIsDeprecated(t *testing.T) {
+	f := newFixture(t)
+	wantLink := func(l legacyRoute) string {
+		successor := fillPattern(l.successor)
+		if view, _ := l.as.view(); view != "" {
+			successor += "?view=" + view
+		}
+		return "<" + successor + `>; rel="successor-version", <` + legacyDocs + `>; rel="deprecation"`
+	}
+	for _, l := range legacyRoutes {
+		method, _, _ := strings.Cut(l.pattern, " ")
+		res, _ := f.do(t, nil, method, fillPattern(l.pattern), "", "{}", "Accept", "application/json")
+		if res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s without a credential = %d, want 401 from its successor's handler", l.pattern, res.StatusCode)
+		}
+		if got := res.Header.Get("Deprecation"); got != "@1797033600" {
+			t.Errorf("%s: Deprecation = %q, want @1797033600 (2026-12-12)", l.pattern, got)
+		}
+		if got := res.Header.Get("Sunset"); got != "Thu, 10 Jun 2027 00:00:00 GMT" {
+			t.Errorf("%s: Sunset = %q, want 180 days after the deprecation", l.pattern, got)
+		}
+		if got := res.Header.Values("Link"); !slices.Contains(got, wantLink(l)) {
+			t.Errorf("%s: Link = %q, want %q", l.pattern, got, wantLink(l))
+		}
+	}
+	for _, r := range append([]string{"GET /api/v1/agents", "GET /api/v1/sessions", "POST /api/v1/routing-previews"}, stableRoutes...) {
+		method, _, _ := strings.Cut(r, " ")
+		res, _ := f.do(t, nil, method, fillPattern(r), "", "{}", "Accept", "application/json")
+		if res.Header.Get("Deprecation") != "" || res.Header.Get("Sunset") != "" || len(res.Header.Values("Link")) != 0 {
+			t.Errorf("%s answered as deprecated: %v", r, res.Header)
+		}
+	}
+}
+
+// answerOf is a response's status and body.
+func (f *fixture) answerOf(t *testing.T, method, path, tok, body string) (int, string, http.Header) {
+	t.Helper()
+	req, err := http.NewRequest(method, f.srv.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	raw, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(bytes.TrimSpace(raw)), res.Header
+}
+
+// A legacy route answers with the status and the body its successor does,
+// for a sample of each family: one that only gained /v1, each kind of
+// rename, each method change and each merged route.
+func TestALegacyRouteAnswersAsItsSuccessor(t *testing.T) {
+	f := newFixture(t)
+	tok := f.machine(t, "acme", everything...)
+	projectsOnly := f.machine(t, "acme", "projects:read")
+	runsOnly := f.machine(t, "acme", "runs:read")
+	ana := f.person(t, "acme", "ana", "Ana", "humagen-operators")
+
+	if res, _ := f.do(t, nil, "POST", "/api/v1/agents", tok, helperSpec); res.StatusCode != http.StatusCreated {
+		t.Fatalf("create helper = %d", res.StatusCode)
+	}
+	if res, _ := f.do(t, nil, "POST", "/api/v1/projects", tok, `{"name":"Open","kind":"team"}`); res.StatusCode != http.StatusCreated {
+		t.Fatalf("create project = %d", res.StatusCode)
+	}
+	_, started := f.do(t, nil, "POST", "/api/v1/sessions?view=thread", ana, `{"project":"Open","visibility":"shared","text":"hello"}`)
+	thread, _ := obj(started["thread"])["id"].(string)
+	if thread == "" {
+		t.Fatalf("no thread was started: %v", started)
+	}
+
+	for _, c := range []struct {
+		name                 string
+		tok                  string
+		legacy, successor    string // "METHOD path"
+		body                 string
+		sameWhenWrittenTwice bool
+	}{
+		{name: "prefix only", tok: tok, legacy: "GET /api/agents", successor: "GET /api/v1/agents"},
+		{name: "prefix only, an item", tok: tok, legacy: "GET /api/agents/helper", successor: "GET /api/v1/agents/helper"},
+		{name: "prefix only, inbox", tok: tok, legacy: "GET /api/inbox", successor: "GET /api/v1/inbox"},
+		{name: "prefix only, runs", tok: tok, legacy: "GET /api/runs", successor: "GET /api/v1/runs"},
+		{name: "prefix only, knowledge", tok: tok, legacy: "GET /api/knowledge", successor: "GET /api/v1/knowledge"},
+		{name: "prefix only, a missing item", tok: tok, legacy: "GET /api/agents/nobody", successor: "GET /api/v1/agents/nobody"},
+		{name: "renamed under me", tok: tok, legacy: "GET /api/access/explain", successor: "GET /api/v1/me/access"},
+		{name: "renamed singleton", tok: tok, legacy: "GET /api/agent-controls", successor: "GET /api/v1/agent-control"},
+		{name: "renamed verb", tok: tok, legacy: "GET /api/find-help?q=billing", successor: "GET /api/v1/help-suggestions?q=billing"},
+		{name: "renamed into its project", tok: tok, legacy: "GET /api/project-forks/Open", successor: "GET /api/v1/projects/Open/fork"},
+		{name: "method GET to POST", tok: tok, legacy: "GET /api/join?q=hello", successor: "POST /api/v1/routing-previews?q=hello"},
+		{name: "method PUT to PATCH", tok: tok, legacy: "PUT /api/preferences", successor: "PATCH /api/v1/preferences", body: `{"display_name":"Ana"}`, sameWhenWrittenTwice: true},
+		{name: "thread route under sessions", tok: ana, legacy: "GET /api/threads/" + thread + "/usage", successor: "GET /api/v1/sessions/" + thread + "/usage"},
+		{name: "thread memory is memory-use", tok: ana, legacy: "GET /api/threads/" + thread + "/memory", successor: "GET /api/v1/sessions/" + thread + "/memory-use"},
+		{name: "merged: the thread list", tok: ana, legacy: "GET /api/threads?project=Open", successor: "GET /api/v1/sessions?view=thread&project=Open"},
+		{name: "merged: the session list", tok: ana, legacy: "GET /api/sessions", successor: "GET /api/v1/sessions"},
+		{name: "merged: the root messages", tok: ana, legacy: "GET /api/messages?roots=true", successor: "GET /api/v1/sessions?view=message&roots=true"},
+		{name: "merged: a thread", tok: ana, legacy: "GET /api/threads/" + thread, successor: "GET /api/v1/sessions/" + thread + "?view=thread"},
+		{name: "merged: a session", tok: ana, legacy: "GET /api/sessions/" + thread, successor: "GET /api/v1/sessions/" + thread},
+		{name: "merged: the hues, runs:read", tok: runsOnly, legacy: "GET /api/agent-hues?names=helper", successor: "GET /api/v1/agent-hues?names=helper"},
+		{name: "merged: the hues, projects:read", tok: projectsOnly, legacy: "GET /api/project-agent-hues?names=helper", successor: "GET /api/v1/agent-hues?names=helper"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lm, lp, _ := strings.Cut(c.legacy, " ")
+			sm, sp, _ := strings.Cut(c.successor, " ")
+			ls, lb, lh := f.answerOf(t, lm, lp, c.tok, c.body)
+			if lh.Get("Deprecation") == "" {
+				t.Errorf("%s carries no Deprecation", c.legacy)
+			}
+			if c.sameWhenWrittenTwice {
+				// The first write changed what both answer; the second of each is compared.
+				ls, lb, _ = f.answerOf(t, lm, lp, c.tok, c.body)
+			}
+			ss, sb, sh := f.answerOf(t, sm, sp, c.tok, c.body)
+			if sh.Get("Deprecation") != "" {
+				t.Errorf("%s carries Deprecation", c.successor)
+			}
+			if ls != ss || lb != sb {
+				t.Errorf("%s = %d %s\n%s = %d %s", c.legacy, ls, lb, c.successor, ss, sb)
+			}
+		})
+	}
+
+	// Each legacy hues route keeps the permission it checked: v1 takes either.
+	if s, _, _ := f.answerOf(t, "GET", "/api/agent-hues?names=helper", projectsOnly, ""); s != http.StatusForbidden {
+		t.Errorf("GET /api/agent-hues with projects:read alone = %d, want 403 as before", s)
+	}
+	if s, _, _ := f.answerOf(t, "GET", "/api/project-agent-hues?names=helper", runsOnly, ""); s != http.StatusForbidden {
+		t.Errorf("GET /api/project-agent-hues with runs:read alone = %d, want 403 as before", s)
+	}
+}
+
+// Legacy calls are counted by route, and logged at most once a minute per
+// route, so production shows who still makes them.
+func TestLegacyCallsAreLoggedOnceAMinutePerRoute(t *testing.T) {
+	var logged bytes.Buffer
+	u := &legacyUse{}
+	l := legacyByPattern["GET /api/agents"]
+	r, _ := http.NewRequest("GET", "/api/agents", nil)
+	for range 3 {
+		u.saw(slog.New(slog.NewTextHandler(&logged, nil)), nil, r, l)
+	}
+	if n := strings.Count(logged.String(), "httpapi: legacy route"); n != 1 {
+		t.Fatalf("logged %d lines for 3 calls in a minute, want 1:\n%s", n, logged.String())
+	}
+	if !strings.Contains(logged.String(), "route=\"GET /api/agents\"") || !strings.Contains(logged.String(), "successor=\"GET /api/v1/agents\"") {
+		t.Errorf("the line does not name the route and its successor: %s", logged.String())
+	}
+	if got := u.routes["GET /api/agents"].calls; got != 2 {
+		t.Errorf("%d calls wait for the next line, want 2", got)
+	}
+}

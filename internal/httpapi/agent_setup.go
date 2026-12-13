@@ -8,13 +8,13 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 )
 
-func (s *Server) agentSetupRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/agent-setups", s.authed(auth.AgentsWrite, s.createAgentSetup))
-	mux.HandleFunc("PUT /api/agent-setups/{name}", s.authed(auth.AgentsWrite, s.amendAgentSetup))
-	mux.HandleFunc("GET /api/agent-setups/{name}", s.authed(auth.AgentsWrite, s.getAgentSetup))
-	mux.HandleFunc("POST /api/agent-setups/{name}/resume", s.authed(auth.AgentsWrite, s.resumeAgentSetup))
-	mux.HandleFunc("POST /api/agent-setups/{name}/test", s.authed(auth.AgentsWrite, s.testAgentSetup))
-	mux.HandleFunc("POST /api/agent-setups/{name}/activate", s.authed(auth.AgentsWrite, s.activateAgentSetup))
+func (s *Server) agentSetupRoutes(mux *routes) {
+	mux.HandleFunc("POST /api/v1/agent-setups", s.authed(auth.AgentsWrite, s.createAgentSetup))
+	mux.HandleFunc("PUT /api/v1/agent-setups/{name}", s.authed(auth.AgentsWrite, s.amendAgentSetup))
+	mux.HandleFunc("GET /api/v1/agent-setups/{name}", s.authed(auth.AgentsWrite, s.getAgentSetup))
+	mux.HandleFunc("POST /api/v1/agent-setups/{name}/resume", s.authed(auth.AgentsWrite, s.resumeAgentSetup))
+	mux.HandleFunc("POST /api/v1/agent-setups/{name}/test", s.authed(auth.AgentsWrite, s.testAgentSetup))
+	mux.HandleFunc("POST /api/v1/agent-setups/{name}/activate", s.authed(auth.AgentsWrite, s.activateAgentSetup))
 }
 func (s *Server) getAgentSetup(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	record, err := s.P.AgentSetupView(who, r.PathValue("name"))
