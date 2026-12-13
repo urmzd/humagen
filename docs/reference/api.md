@@ -69,6 +69,7 @@ sidebar, and `x-tagGroups` groups the tags. A new tag needs both.
 | Build, typecheck and test the client | `make client-check` |
 | Lint the spec with Redocly | `make spec-lint` |
 | Check the spec against the server | `go test ./internal/httpapi` |
+| Write the problem types page after adding a code to `problemKinds` | `go test ./internal/httpapi -run TestProblemCodesAreDocumented -update-problems` |
 
 `make client` needs oag at the version pinned in the `Makefile`.
 `make oag-install` downloads that release for this machine into
@@ -89,7 +90,7 @@ differs from what is committed.
 | `rule/path-kebab-case` | Path segments are lowercase kebab-case, except path parameters |
 | `rule/no-verb-under-api` | The segment under `/api/` is a noun, not a verb |
 | `rule/path-depth` | A warning for a path deeper than 7 segments |
-| `rule/problem-json-body` | Every 4xx and 5xx response has a body |
+| `rule/problem-json-body` | Every 4xx, 5xx, `4XX`, `5XX` and `default` response has a body |
 | `rule/problem-json-media` | That body is `application/problem+json`, never `application/json` |
 | `rule/problem-json-schema` | A problem body is `Problem`, or `Refusal`, which builds on it |
 

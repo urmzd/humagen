@@ -277,22 +277,7 @@ type route struct{ method, path, permission string }
 // route cannot slip past the contract by being written differently.
 func registeredRoutes(t *testing.T) []route {
 	t.Helper()
-	fset := gotoken.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0) //nolint:staticcheck // one directory of syntax is all this needs
-	if err != nil {
-		t.Fatal(err)
-	}
-	var files []*ast.File
-	for _, pkg := range pkgs {
-		for _, f := range pkg.Files {
-			files = append(files, f)
-		}
-	}
-	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
-	conf := types.Config{Importer: exportImporter(t, fset)}
-	if _, err := conf.Check("github.com/urmzd/humagen/internal/httpapi", fset, files, info); err != nil {
-		t.Fatalf("type-checking the package: %v", err)
-	}
+	fset, files, info, _ := checkedPackage(t)
 
 	isFunc := func(obj types.Object, names ...string) bool {
 		fn, ok := obj.(*types.Func)
@@ -388,6 +373,30 @@ func registeredRoutes(t *testing.T) []route {
 // `go list -export` builds or finds in the build cache. It is the standard
 // library's own importer pointed at the module's dependencies, so reading the
 // route table with types needs no dependency beyond the go command.
+// checkedPackage parses this package's source, without its tests, and
+// type-checks it, so a test can read constants and calls as the compiler does.
+func checkedPackage(t *testing.T) (*gotoken.FileSet, []*ast.File, *types.Info, *types.Package) {
+	t.Helper()
+	fset := gotoken.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0) //nolint:staticcheck // one directory of syntax is all this needs
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []*ast.File
+	for _, pkg := range pkgs {
+		for _, f := range pkg.Files {
+			files = append(files, f)
+		}
+	}
+	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
+	conf := types.Config{Importer: exportImporter(t, fset)}
+	pkg, err := conf.Check("github.com/urmzd/humagen/internal/httpapi", fset, files, info)
+	if err != nil {
+		t.Fatalf("type-checking the package: %v", err)
+	}
+	return fset, files, info, pkg
+}
+
 func exportImporter(t *testing.T, fset *gotoken.FileSet) types.Importer {
 	t.Helper()
 	cmd := exec.Command("go", "list", "-export", "-deps", "-f", "{{.ImportPath}}={{.Export}}", ".")

@@ -176,7 +176,7 @@ test("workspace file path queries remain separate from the request URL", async (
 
 test("a failure carries its status and the API's problem details", async () => {
   const problem = {
-    type: "https://withhumagen.com/problems/not_found",
+    type: "https://docs.withhumagen.com/api/problems/#not_found",
     title: "Not Found",
     status: 404,
     detail: "not found",
@@ -208,7 +208,7 @@ test("a failure from a server older than problem details is read by its error", 
 
 test("a limit's refusal is typed, and is not retried", async () => {
   const refusal = {
-    type: "https://withhumagen.com/problems/policy_limit",
+    type: "https://docs.withhumagen.com/api/problems/#policy_limit",
     title: "Too Many Requests",
     status: 429,
     detail: "the project has used its 1 runs for the day",
