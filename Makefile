@@ -200,11 +200,12 @@ oag-install:
 # deploy/slack is the Slack CLI project that pushes it; see deploy/slack/README.md.
 slack-manifest:
 	go run ./cmd/humagenctl slack manifest > apps/slack/manifest.json
+	go run ./cmd/humagenctl slack manifest -webhook https://YOUR_HOST > examples/slack/manifest.json
 
 slack-diff:
 	@test -n "$$SLACK_APP_ID" || { echo "set SLACK_APP_ID"; exit 1; }
 	@cd deploy/slack && slack manifest info --app "$$SLACK_APP_ID" --source remote | python3 -c 'import json,sys; t=sys.stdin.read(); m=json.loads(t[t.index("{"):t.rindex("}")+1]); m["oauth_config"]["scopes"]["bot"].sort(); m["settings"]["event_subscriptions"]["bot_events"].sort(); json.dump(m, sys.stdout, indent=2, sort_keys=True)' > /tmp/slack-remote.json
-	@go run ./cmd/humagenctl slack manifest | python3 -c 'import json,sys; t=sys.stdin.read(); m=json.loads(t[t.index("{"):t.rindex("}")+1]); m["oauth_config"]["scopes"]["bot"].sort(); m["settings"]["event_subscriptions"]["bot_events"].sort(); json.dump(m, sys.stdout, indent=2, sort_keys=True)' > /tmp/slack-local.json
+	@go run ./cmd/humagenctl slack manifest $${SLACK_REDIRECT_URL:+-redirect-url "$$SLACK_REDIRECT_URL"} | python3 -c 'import json,sys; t=sys.stdin.read(); m=json.loads(t[t.index("{"):t.rindex("}")+1]); m["oauth_config"]["scopes"]["bot"].sort(); m["settings"]["event_subscriptions"]["bot_events"].sort(); json.dump(m, sys.stdout, indent=2, sort_keys=True)' > /tmp/slack-local.json
 	@diff -u /tmp/slack-remote.json /tmp/slack-local.json && echo "the live app matches the generated manifest"
 
 slack-push:

@@ -25,3 +25,9 @@ slack app link --app "$SLACK_APP_ID" --team "$SLACK_TEAM_ID" --environment local
 
 `SLACK_APP_ID` and `SLACK_TEAM_ID` come from your environment, for example from your secret
 store in `.envrc.local`. They are never committed.
+
+Set `SLACK_REDIRECT_URL` to the deployment's `https://HOST/connections/callback` when the app
+links Slack accounts (production: `https://platform.withhumagen.com/connections/callback`).
+`make slack-diff` and the `get-manifest` hook then build the manifest with `-redirect-url`. Without
+it, a push drops the redirect URL and the `openid` and `profile` user scopes, and account linking
+stops working.

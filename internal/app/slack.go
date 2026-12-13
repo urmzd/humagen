@@ -47,7 +47,7 @@ func slackManifest(name string, c slackCopy) SlackManifest { return slackmanifes
 // can build the manifest without a spec.
 func slackCmd(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] != "manifest" {
-		return errors.New("usage: humagenctl slack manifest [-f PATH] [-workspace NAME] [-name NAME] [-redirect-url URL]")
+		return errors.New("usage: humagenctl slack manifest [-f PATH] [-workspace NAME] [-name NAME] [-redirect-url URL] [-webhook BASE_URL]")
 	}
 	fs := flag.NewFlagSet("slack manifest", flag.ContinueOnError)
 	var paths files
@@ -55,7 +55,21 @@ func slackCmd(args []string, out io.Writer) error {
 	workspace := fs.String("workspace", "", "with -f, which Platform document. Empty means the first with Slack")
 	name := fs.String("name", "", `the app's name in Slack. Empty means the spec's, else "Humagen"`)
 	redirect := fs.String("redirect-url", "", "where Sign in with Slack returns to link an account: the deployment's https://HOST/connections/callback. Empty leaves linking out")
+	webhook := fs.String("webhook", "", "print the webhook connector's manifest instead, for the deployment at this https base URL, such as https://HOST")
 	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *webhook != "" {
+		// Slack posts events to BASE/connectors/slack and commands to
+		// BASE/connectors/slack/commands, so the base is an https origin.
+		if u, err := url.Parse(*webhook); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || strings.ContainsAny(*webhook, "?#") {
+			return fmt.Errorf("-webhook %q: want an https origin with no path, query or fragment, such as https://HOST", *webhook)
+		}
+		b, err := json.MarshalIndent(slackmanifest.Webhook(strings.TrimRight(*webhook, "/")), "", "  ")
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(out, string(b))
 		return err
 	}
 	if *redirect != "" {

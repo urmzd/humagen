@@ -580,6 +580,38 @@ func TestTheSlackManifestIsWhatHumagenGenerates(t *testing.T) {
 	}
 }
 
+// The webhook connector's example manifest is generated too, so its scopes
+// and events match the calls the connector makes and the events it reads.
+func TestTheWebhookSlackManifestIsWhatHumagenGenerates(t *testing.T) {
+	var got bytes.Buffer
+	if err := slackCmd([]string{"manifest", "-webhook", "https://YOUR_HOST"}, &got); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join("..", "..", "examples", "slack", "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a, b any
+	_ = json.Unmarshal(got.Bytes(), &a)
+	_ = json.Unmarshal(want, &b)
+	if !reflect.DeepEqual(a, b) {
+		t.Errorf("examples/slack/manifest.json is out of date: run `make slack-manifest`\n%s", got.String())
+	}
+	for _, need := range []string{"reactions:read", "reaction_added", "message.channels", "files:read", "https://YOUR_HOST/connectors/slack/commands"} {
+		if !strings.Contains(got.String(), need) {
+			t.Errorf("the webhook manifest lacks %s", need)
+		}
+	}
+}
+
+func TestTheWebhookSlackManifestTakesOnlyAnHTTPSOrigin(t *testing.T) {
+	for _, bad := range []string{"http://h.example", "https://h.example/path", "https://h.example?x=1", "h.example"} {
+		if err := slackCmd([]string{"manifest", "-webhook", bad}, io.Discard); err == nil {
+			t.Errorf("-webhook %q: want an error", bad)
+		}
+	}
+}
+
 func TestTheSlackManifestTakesItsNameFromTheSpec(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "humagen.yaml")
 	if err := os.WriteFile(path, []byte(`api_version: humagen/v1
