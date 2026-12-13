@@ -82,6 +82,17 @@ Mixed-category requests stop when the matching categories share no endpoint.
 The audit records project matches under `project_term` to keep category names and terms private.
 Existing version 1 policies continue to use their `restricted` list for all project terms.
 
+A version 2 project may set `"inspect"`: `"model"` (the default) or `"secrets"`.
+With `"secrets"`, the project's chat requests skip the privacy model, parsing and redaction.
+The guard runs only the secret patterns (credential formats and private key headers) over the raw request, every string in it, decoded, including JSON held in a string, and what each long base64 run decodes to, so a base64 private key in a Kubernetes Secret is found.
+A match refuses the whole request. The project's tenant names and terms still apply, on the decoded text, and so does the 64 KiB document limit.
+Base64 is decoded up to three levels deep, also from a run's next three characters so a diff's `+` cannot shift it, and a headerless DER private key (PKCS #1, PKCS #8 or SEC 1) found that way counts as a secret. A certificate or a public key does not.
+Anything the guard cannot read completely is refused: invalid JSON, nesting deeper than 32 levels, duplicate object keys, and media (image, document, audio and file blocks, data URLs, and base64 that decodes to an image or a PDF). A reasoning token (a thinking signature, redacted thinking or encrypted reasoning) must pass the same ciphertext check as on the model path.
+Known gaps in this mode: base64 split across fields, text encoded as UTF-16 or compressed before base64, a key right after a literal `\n` in text that is not JSON, and credential formats the secret patterns do not name.
+The audit line for such a request carries `"inspect": "secrets"` in place of a review.
+Embedding requests for the project still use the model.
+Use it only where the model costs more than it protects, such as reviews of public code: names, emails and card numbers are no longer caught there.
+
 Include every project endpoint in the deployment allow-list. Restrict Secret access to people authorized to maintain the dictionary.
 Apply the matching guard and workload versions together. An older version cannot authorize a new client's request.
 
@@ -89,7 +100,9 @@ Add each permitted chat endpoint to `dataGuard.destinations`. Use the final HTTP
 
 Anthropic and OpenAI workload identity exchanges send only the declared identity and its freshly obtained assertion to the provider's fixed token endpoint. The exchange cannot carry model data. Every model request still requires a guard decision on its complete payload.
 
-The supported text formats are Chat Completions, Responses with storage disabled, Anthropic Messages, and Google streaming generation. The guard rejects unknown formats, media blocks, encoded payloads, hosted tools, and requests above its limits. A long run of letters, digits and `/` counts as encoded unless it reads as a file or URL path. Text that starts with `[` or `{` but is not JSON is inspected as text. It accepts typed Anthropic adaptive thinking settings and checks long text requests in overlapping token windows. It inspects the complete input, including text split across fields. The exact identifiers `claude-sonnet-4-6` and `claude-sonnet-5-5` have an exception in the top-level Anthropic model field. The detector checks those same strings if they occur in user content.
+The supported text formats are Chat Completions, Responses with storage disabled, Anthropic Messages, and Google streaming generation. The guard rejects unknown formats, media blocks, encoded payloads, hosted tools, and requests above its limits. A long run of letters, digits and `/` counts as encoded unless it reads as a file or URL path. Text that starts with `[` or `{` but is not JSON is inspected as text. It accepts typed Anthropic adaptive thinking settings and checks long text requests in overlapping token windows. A later turn carries the model's own reasoning back: Anthropic thinking and redacted thinking blocks, and Responses reasoning items. The guard inspects the reasoning text but never rewrites it, because the provider's signature covers it. A finding in it stops delivery. The signature, redacted thinking and encrypted reasoning go back unchanged. The detector does not read them, because only the provider can. Each must read as encoded bytes and decode as base64 to at least 32 bytes that are not UTF-8 text, and the card, ID and secret pattern checks still apply to it. This rejects a token that is only words. Text appended to a real token, or compressed or re-encoded before base64, cannot be told apart from ciphertext. It inspects the complete input, including text split across fields. The exact identifiers `claude-sonnet-4-6` and `claude-sonnet-5-5` have an exception in the top-level Anthropic model field. The detector checks those same strings if they occur in user content.
+
+The guard refuses a chat request over 64 KiB. With the guard on, `web_fetch` returns at most 8,000 characters of a page, and the pages of one turn add at most about 20,000 bytes to its requests, counted as they appear there. After that a read answers that the turn has no room for another page. The web tools themselves go out from the server, not through the guard: a query or an address an agent writes is not checked. Leave `web_search` and `web_fetch` out of `run.ceilings.tools` where that matters.
 
 Chat redaction replaces detected spans in decoded text and tool data with `…` inside the guard. If a finding persists in prose, the guard can remove the affected line. A tool definition with a flagged protocol field can be omitted without changing the tool's name or calling convention. The guard rewrites a request at most twice. Each pass inspects the exact copy again from the start, and the guard releases a copy only when that inspection finds nothing. The original request must still meet tenant and project destination rules.
 
@@ -106,7 +119,7 @@ A code review carries identifiers that the detector reads as private data. A det
 
 The pattern checks for card, bank and ID numbers, secret formats and private keys apply everywhere, these identifiers included. Everything else, such as names, emails, phones and addresses in a description, a comment, a path or code, is inspected and redacted as before.
 
-The guard never rewrites the fence or the sentence before it. A copy whose fence lines differ from the original is refused. A finding that no rewrite can remove, such as one in a JSON number, an object key or the fence, stops delivery after the first pass. The guard estimates the next inspection's cost from the one that just finished. When only one further inspection fits within its 80-second budget, it removes flagged lines in the first rewrite to give verification time. It refuses if even one further inspection is predicted to exceed that budget. Each inference batch checks the deadline before starting, and a completed inspection that ran out of time also withholds the document. The workload waits 90 seconds. The guard checks the exact replacement JSON before the SDK forwards it. The audit records the destination, category counts and, for chat redaction, the outcome (`redacted`, `remaining_text`, `remaining_structure`, `fence` or `time_limit`), number of passes and number of omitted tools. Embedding requests still withhold the full batch on a finding.
+The guard never rewrites the fence or the sentence before it. A copy whose fence lines differ from the original is refused. A finding that no rewrite can remove, such as one in a JSON number, an object key or the fence, stops delivery after the first pass. The guard estimates the next inspection's cost from the one that just finished. When only one further inspection fits within its 80-second budget, it removes flagged lines in the first rewrite to give verification time. It refuses if even one further inspection is predicted to exceed that budget. Each inference batch checks the deadline before starting, and a completed inspection that ran out of time also withholds the document. The workload waits 90 seconds. The guard checks the exact replacement JSON before the SDK forwards it. The audit records the destination, category counts and, for chat redaction, the outcome (`redacted`, `remaining_text`, `remaining_structure`, `fence`, `thinking` or `time_limit`), number of passes and number of omitted tools. Embedding requests still withhold the full batch on a finding.
 
 IAP, OIDC, and Okta require a chat guard. Without a configured guard, these deployments can start, but external chat factories refuse to build. The protected registry accepts model descriptions and constructs the SDK providers. It rejects custom provider factories, routers and turn runtimes.
 
@@ -125,6 +138,8 @@ Add a `github` entry under the tenant's `projects` in `policy.json`, and put eac
   "categories": {}
 }
 ```
+
+A GitHub review sends large requests full of public logins, hashes and links, which the model mislabels and can take longer to inspect than the workload waits. To inspect only secrets there, add `"inspect": "secrets"` to the `github` entry.
 
 A GitHub run keeps that scope only while all of these are true for the client:
 

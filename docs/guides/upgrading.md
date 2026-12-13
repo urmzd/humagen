@@ -1,5 +1,20 @@
 # Upgrading
 
+## Local model servers use the OpenAI-compatible settings
+
+Existing configurations keep their `base_url`. For new configurations,
+`humagenctl setup` suggests `http://127.0.0.1:8000/v1`. Enter your own
+server's API root if it listens elsewhere. See
+[OpenAI-compatible servers](../reference/openai-compatible.md) for the
+requests it needs to accept.
+
+Two exports have been removed. In Go, replace the local server URL
+constant in `pkg/dense` with your configured API root in
+`dense.HTTPConfig.BaseURL`. Use `"http://localhost:11434/v1"` to keep
+the previous constant's value. Leaving the field empty sends embedding
+requests to OpenAI. In a web client, replace the local provider's brand
+icon with `ServerIcon` from `@humagen/renderweb`.
+
 ## Release archives hold humagenctl alone
 
 From this release each archive (`humagen_<os>_<arch>.tar.gz`) holds

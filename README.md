@@ -53,7 +53,7 @@ The example uses fixture findings and needs no credentials. [Read the full repor
 ## Features
 
 - **Agents that work together**: tag an `@agent`, or let every available agent decide whether to join. Agents call each other as subagents, handoffs or delegations, and wait for a person when they need an approval or an answer.
-- **Any model, per agent**: Anthropic, OpenAI, Google Gemini directly or through Vertex AI, or any OpenAI-compatible server such as Ollama. Each agent names its own model and its fallbacks.
+- **Any model, per agent**: Anthropic, OpenAI, Google Gemini directly or through Vertex AI, or any [OpenAI-compatible server](docs/reference/openai-compatible.md). Each agent names its own model and its fallbacks.
 - **Where people already work**: the web console, a Slack app in channels and threads, and GitHub comments, all showing the same events.
 - **Works with your AI tools**: manage the workspace from Claude Code or any MCP client, load agent skills for deployment, and exchange tasks with other agents over A2A.
 - **Rules you set**: tenant permissions, per-project limits, action policies and admission checks. Nothing is allowed until it is granted, and spend is counted per run.
@@ -97,7 +97,7 @@ humagenctl start
 ```
 
 1. Answer the first-start questions in the terminal (name, sign-in, model providers, MCP tools, Slack). They write `humagen.yaml` to `~/.config/humagen`.
-2. Open <http://127.0.0.1:8080>. In **Settings → Model providers**, enable Anthropic, OpenAI, Google, Vertex AI or an OpenAI-compatible server such as Ollama.
+2. Open <http://127.0.0.1:8080>. In **Settings → Model providers**, enable Anthropic, OpenAI, Google, Vertex AI or an OpenAI-compatible server.
 3. Start a session and send `@humagen What can you help me do in this workspace?`
 
 `humagenctl start` runs everything in one process: loopback sign-in, in-memory state, an example project and the console. A new workspace has the entry agent, `humagen`, and the approval agent. Install the writer, the analyst and the code reviewers from the Store on the Agents page. Set `HUMAGEN_POSTGRES_URL` to keep work across restarts.

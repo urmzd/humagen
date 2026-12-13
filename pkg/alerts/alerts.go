@@ -295,6 +295,8 @@ type Engine struct {
 	kept *state.Table[stored]
 	// onRaise is told of every alert once it is kept (OnRaise).
 	onRaise atomic.Pointer[func(tenant string, a Alert)]
+	// announce joins the write that raises alerts (Announce).
+	announce atomic.Pointer[func(tenant string, raised []Alert) state.Join]
 }
 
 // namespace is where rules and alerts are kept. The tenant is the shard key;
@@ -777,7 +779,19 @@ func (w *raising) commit() error {
 	} else {
 		w.b.PutAt(w.tenant, rulesKey, w.t, w.version)
 	}
+	if fn := w.e.announce.Load(); fn != nil && *fn != nil {
+		return w.b.CommitJoined((*fn)(w.tenant, slices.Clone(w.raised)))
+	}
 	return w.b.Commit()
+}
+
+// Announce names a function whose Join is made with every write that
+// raises alerts: the event that announces them, published through the
+// outbox in the write's transaction, so an alert is never kept without its
+// event, nor its event published without the alert. A retry that raises
+// nothing new joins nothing.
+func (e *Engine) Announce(fn func(tenant string, raised []Alert) state.Join) {
+	e.announce.Store(&fn)
 }
 
 // Recent sums a tenant's runs in a scope that started since a time. An empty

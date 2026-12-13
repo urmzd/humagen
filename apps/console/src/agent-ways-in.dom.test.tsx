@@ -70,21 +70,13 @@ test("a Draft agent's Overview offers Resume Setup, and every agent's offers its
   assert.equal(handoffs.getAttribute("href"), "/agent-network?agent=lead");
 });
 
-test("Agents offers Assignments only to whoever Settings lists General for, and it opens General's Assignments", async () => {
-  open("/agents", ["agents:read", "runs:read"]);
-  await screen.findByRole("heading", { name: "Agents" });
-  await new Promise((r) => setTimeout(r, 50));
-  assert.equal(screen.queryByRole("button", { name: "Assignments" }), null);
-  cleanup();
-  net?.restore();
-  open("/agents", ["agents:read", "agents:write", "runs:read"], ["admin"]);
-  fireEvent.click(await screen.findByRole("button", { name: "Assignments" }));
-  await waitFor(() => assert.equal(window.location.pathname, "/settings/workspace/assignments"));
-});
-
 test("Automations' menu opens the work items for a reader of runs, and offers no menu to anyone else", async () => {
   open("/automations", ["schedules:read", "runs:read"]);
-  fireEvent.click(await screen.findByRole("button", { name: "More" }));
+  // A reader of runs has tabs (Housekeeping), and a page headed by its tabs
+  // draws its actions in the tab row as well as in its hidden header.
+  const [more] = await screen.findAllByRole("button", { name: "More" });
+  assert.ok(more);
+  fireEvent.click(more);
   fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Work Items" }));
   await waitFor(() => assert.equal(window.location.pathname, "/assignments"));
   await screen.findByRole("heading", { name: "Work Items" });

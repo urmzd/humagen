@@ -502,8 +502,7 @@ func skillFindings(skill, answer string) SkillFindings {
 }
 
 // pinLoadedSkill pins, at a child's admission, the skill the host's own
-// use_skill call loaded for it, and refuses a skill-runner run nothing
-// loaded: it runs a skill another agent loads, and nothing else. A loaded
+// use_skill call loaded for it. An ordinary call carries no loaded skill. A loaded
 // marker from anywhere else is not believed. The skill replaces any other
 // the child would have been told to use, and narrows its tools as the skill
 // declares, within what its caller had.
@@ -511,9 +510,6 @@ func (p *Platform) pinLoadedSkill(ctx context.Context, tag event.Envelope, edge 
 	wire.DeleteMeta(&tag, metaLoadedSkill)
 	l, ok := loadingOf(ctx)
 	if !ok || l.tag != tag.ID || edge.Parent == "" {
-		if wire.NormalizeName(tag.Agent) == BuiltinSkillRunner {
-			return tag, fmt.Errorf("%w: %s runs only a skill another agent loads with %s", ErrForbidden, BuiltinSkillRunner, ToolUseSkill)
-		}
 		return tag, nil
 	}
 	if wire.NormalizeName(tag.Agent) != BuiltinSkillRunner {

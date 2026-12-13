@@ -121,8 +121,8 @@ func (p *Platform) sessionSoFar(run runs.Run) []approve.Turn {
 // startApproval asks the approval agent about q, which run parked on and m
 // holds, in a run of its own. With no approval agent in the workspace the
 // question stays for a person.
-func (p *Platform) startApproval(ctx context.Context, run runs.Run, q event.Question, m inbox.Message, spec wire.AgentSpec, by auth.Principal) {
-	p.askApprover(ctx, run, aboutOf(q), m, approve.Describe(p.approvalCall(run, q, spec)), by)
+func (p *Platform) startApproval(ctx context.Context, run runs.Run, q event.Question, m inbox.Message, spec wire.AgentSpec, by auth.Principal) error {
+	return p.askApprover(ctx, run, aboutOf(q), m, approve.Describe(p.approvalCall(run, q, spec)), by)
 }
 
 // judgedAbout is what an approval run decides: one question run asked, a
@@ -132,6 +132,8 @@ type judgedAbout struct {
 	Question, Tool, Kind string
 	// Mode is the session's approval mode it was decided in.
 	Mode string
+	// Agent decided it, empty for the approval agent as it ships.
+	Agent string
 }
 
 func aboutOf(q event.Question) judgedAbout {
@@ -142,24 +144,34 @@ func aboutOf(q event.Question) judgedAbout {
 	return a
 }
 
-// askApprover starts the approval agent's run about one question, put to
-// it as prompt.
-func (p *Platform) askApprover(ctx context.Context, run runs.Run, about judgedAbout, m inbox.Message, prompt string, by auth.Principal) {
+// askApprover starts the run of the agent that holds "a call is held"
+// (EventCallHeld, approver unless an admin chose another) about one
+// question, put to it as prompt. An error is one a later try may not meet:
+// the bus's group asks again, and the hook's path leaves the question for a
+// person.
+func (p *Platform) askApprover(ctx context.Context, run runs.Run, about judgedAbout, m inbox.Message, prompt string, by auth.Principal) error {
 	if err := p.EnsureBuiltins(ctx, run.Tenant); err != nil {
 		p.log.Warn("platform: the approval agent could not be made ready; a person decides", "tenant", run.Tenant, "run", run.ID, "error", err)
-		return
+		return err
 	}
-	if _, err := p.Catalog().Get(ctx, run.Tenant, BuiltinApprover, 0); err != nil {
-		p.auditJudgement(by, run, about, "", approve.Decision{Verdict: approve.Ask, Reason: "This workspace has no approval agent, so a person decides."})
-		return
+	agent := p.eventAgent(run.Tenant, EventCallHeld)
+	about.Agent = agent
+	rev, err := p.Catalog().Get(ctx, run.Tenant, agent, 0)
+	if err != nil || p.meetsContract(run.Tenant, EventCallHeld, rev.Spec) != nil {
+		if shadowing(ctx) == nil {
+			p.auditJudgement(by, run, about, "", approve.Decision{Verdict: approve.Ask, Reason: "This workspace has no approval agent that answers in the approval schema, so a person decides."})
+		}
+		return nil
 	}
 	// One run per question: a run that parks twice is asked about twice.
 	turn := run
 	turn.ID = run.ID + "-" + about.Question
 	extra := map[string]string{metaApprovalRun: run.ID, metaApprovalQuestion: about.Question, metaApprovalTool: about.Tool, metaApprovalKind: about.Kind}
-	if err := p.startHook(ctx, turn, BuiltinApprover, hookApproval, m.ID, prompt, extra); err != nil {
+	if err := p.startHook(ctx, turn, agent, hookApproval, m.ID, prompt, extra); err != nil {
 		p.log.Warn("platform: the approval agent could not be asked; a person decides", "tenant", run.Tenant, "run", run.ID, "question", about.Question, "error", err)
+		return err
 	}
+	return nil
 }
 
 // fileApproval answers the question an approval run decided, once that run
@@ -184,7 +196,7 @@ func (p *Platform) fileApproval(ctx context.Context, decided runs.Run) error {
 	if kind := meta[metaApprovalKind]; kind == event.QuestionChoice || kind == event.QuestionReply {
 		return p.fileAnswer(ctx, decided, parked, m, judgedAbout{Question: question, Kind: kind, Mode: threads.ApprovalAuto}, by)
 	}
-	about := judgedAbout{Question: question, Tool: tool, Kind: event.QuestionApproval, Mode: th.Approval.ModeOf()}
+	about := judgedAbout{Question: question, Tool: tool, Kind: event.QuestionApproval, Mode: th.Approval.ModeOf(), Agent: decided.Agent}
 	var d approve.Decision
 	switch {
 	case decided.Status != runs.Completed:
@@ -246,7 +258,7 @@ func (p *Platform) judge(tenant string, m inbox.Message, question, decidedBy str
 // "field." and its name, and an answer to a question under "answer".
 func (p *Platform) auditJudgement(by auth.Principal, run runs.Run, about judgedAbout, decidedBy string, d approve.Decision) {
 	mode := cmp.Or(about.Mode, threads.ApprovalAuto)
-	after := map[string]string{"question": about.Question, "mode": mode, "verdict": string(d.Verdict), "reason": d.Reason, "agent": BuiltinApprover}
+	after := map[string]string{"question": about.Question, "mode": mode, "verdict": string(d.Verdict), "reason": d.Reason, "agent": cmp.Or(about.Agent, BuiltinApprover)}
 	if about.Tool != "" {
 		after["tool"] = about.Tool
 	}

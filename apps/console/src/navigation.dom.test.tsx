@@ -75,7 +75,8 @@ test("search offers what the person may do, each action with its keys, before an
   assert.equal(shown, 1);
   // Places wait for a word: the list stays short until one is typed.
   assert.equal(screen.queryByRole("group", { name: words.goTo }), null);
-  await screen.findByText(words.empty);
+  await screen.findByRole("option", { name: nav.sessions });
+  assert.equal(screen.queryByText(words.empty), null);
 });
 
 test("typing finds pages by their names: Usage and New Agent, as the gap register asked", async () => {
@@ -224,7 +225,7 @@ test("Go To is built from the navigation a person has, once each, by the names t
   const places = goToPlaces(can, ["admin"]);
   const labels = places.map((p) => p.label);
   assert.equal(new Set(labels).size, labels.length, "each place once");
-  // Assignments is in Settings > General, so Go To lists the places around it.
+  // The events and their agents are in Settings > Events, so Go To lists the places around it.
   for (const label of [
     nav.sessions,
     nav.alerts,
@@ -261,7 +262,16 @@ test("Go To is built from the navigation a person has, once each, by the names t
     everyone.map((g) => [g.title, g.items.map((i) => i.label)]),
     [
       [nav.you, [nav.profile, nav.notifications, nav.appearance, nav.memory, nav.plugins]],
-      [nav.workspace, [defaultCopy.workspaceSetup.title, nav.general, nav.people, nav.apps]],
+      [
+        nav.workspace,
+        [
+          defaultCopy.workspaceSetup.title,
+          nav.general,
+          defaultCopy.systemEvents.title,
+          nav.people,
+          nav.apps,
+        ],
+      ],
       [
         nav.modelsAndTools,
         [
@@ -418,6 +428,7 @@ test("every place has its own glyph, and no two look alike", () => {
   assert.equal(names.filter((n) => n === "ZapIcon").length, 1);
   assert.equal(PLACE_ICONS.automations.displayName, "ZapIcon");
   assert.notEqual(PLACE_ICONS.automations, PLACE_ICONS.skills);
+  assert.equal(PLACE_ICONS.files.displayName, "LibraryIcon");
   assert.notEqual(PLACE_ICONS.files, PLACE_ICONS.projects);
   // Every place a person goes to has one.
   for (const place of goToPlaces(allowed(everything), ["admin"]))

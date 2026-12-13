@@ -263,11 +263,35 @@ test("Home's chat bar starts a private conversation in the picked project and op
   assert.deepEqual(started?.body, {
     project: "Globex",
     text: "What changed this week?",
+    approval_mode: "auto",
   });
   assert.ok(!net?.seen.some((s) => s.path.startsWith("/api/runs")), "no run is asked for");
 });
 
-test("Home holds settings and approval mode in its composer and applies Auto once the session starts", async () => {
+test("pointer opens the plus menu neutrally and the first arrow reaches Attach Files", async () => {
+  openChat(workspace("lead"));
+  fireEvent.click(screen.getByRole("button", { name: defaultCopy.chat.plus }), { detail: 1 });
+  const menu = await screen.findByRole("dialog", { name: defaultCopy.chat.menu });
+  assert.equal(document.activeElement, menu);
+  fireEvent.keyDown(menu, { key: "ArrowDown" });
+  assert.equal(document.activeElement, menu.querySelector('[data-pane-row="attach"]'));
+  fireEvent.keyDown(menu, { key: "Escape" });
+  assert.equal(document.activeElement, box());
+});
+
+test("keyboard opens the plus menu on the first file action", async () => {
+  openChat(workspace("lead"));
+  fireEvent.keyDown(box(), { key: "/", ctrlKey: true });
+  const menu = await screen.findByRole("dialog", { name: defaultCopy.chat.menu });
+  assert.equal(document.activeElement, menu.querySelector('[data-pane-row="attach"]'));
+  const ids = Array.from(
+    menu.querySelectorAll<HTMLElement>("[data-pane-row]"),
+    (row) => row.dataset.paneRow,
+  );
+  assert.deepEqual(ids.slice(0, 4), ["attach", "saved-file", "skills", "agents"]);
+});
+
+test("Home starts in Auto and submits the mode with the first message", async () => {
   forgetApprover();
   forgetConfiguredProviders();
   const { opened } = openChat(
@@ -280,21 +304,18 @@ test("Home holds settings and approval mode in its composer and applies Auto onc
       "GET /api/model-providers": () => ({
         providers: [{ name: "anthropic", kind: "anthropic", declared: true }],
       }),
-      "PUT /api/threads/th-00000000000000ab/approval": (body) => ({
-        id: "th-00000000000000ab",
-        approval: { mode: (body as { mode: string }).mode, by: "ada", at },
-      }),
     },
   );
   const bar = screen.getByRole("form", { name: "Message" });
   assert.deepEqual(within(bar).queryAllByRole("button", { name: /project/i }), []);
   assert.ok(within(bar).getByRole("button", { name: defaultCopy.chat.plus }));
   const plusMenu = await settings();
-  const approval = within(plusMenu).getByRole("radiogroup", { name: "Approval mode" });
-  const auto = within(approval).getByRole<HTMLInputElement>("radio", { name: "Auto" });
-  fireEvent.click(auto);
-  assert.equal(auto.checked, true);
-  fireEvent.keyDown(auto, { key: "Escape" });
+  fireEvent.click(within(plusMenu).getByRole("button", { name: /^Approvals/ }));
+  const auto = within(plusMenu).getByRole("menuitemradio", {
+    name: /^Auto/,
+  });
+  assert.equal(auto.getAttribute("aria-checked"), "true");
+  fireEvent.click(within(plusMenu).getByRole("button", { name: "Done" }));
   assert.ok(!net?.seen.some((s) => s.method === "PUT"), "nothing is saved before the session");
   fireEvent.change(box(), { target: { value: "Plan the launch" } });
   fireEvent.keyDown(box(), { key: "Enter" });
@@ -303,32 +324,39 @@ test("Home holds settings and approval mode in its composer and applies Auto onc
     assert.deepEqual(
       net?.seen.filter((s) => s.method !== "GET").map((s) => [`${s.method} ${s.path}`, s.body]),
       [
-        ["POST /api/sessions", { project: "Personal", text: "Plan the launch" }],
-        ["PUT /api/threads/th-00000000000000ab/approval", { mode: "auto" }],
+        [
+          "POST /api/sessions",
+          { project: "Personal", text: "Plan the launch", approval_mode: "auto" },
+        ],
       ],
     ),
   );
 });
 
-test("Home sends a one-message approval override with the request, without changing the default", async () => {
-  const { opened } = openChat(workspace("lead"), { personalProject: "Personal" });
-  const menu = await settings();
-  const approval = within(menu).getByRole("radiogroup", { name: "Next reply" });
-  const requireApproval = within(approval).getByRole<HTMLInputElement>("radio", {
-    name: "Require approval",
+test("Manual preference starts a session in Manual without a message override", async () => {
+  const { opened } = openChat(workspace("lead"), {
+    personalProject: "Personal",
+    defaultApproval: "ask",
   });
-  fireEvent.click(requireApproval);
-  assert.equal(requireApproval.checked, true);
-  fireEvent.keyDown(requireApproval, { key: "Escape" });
-  assert.ok(screen.getByText("Approval required for next reply"));
-  fireEvent.change(box(), { target: { value: "Review the plan" } });
-  fireEvent.keyDown(box(), { key: "Enter" });
-  await waitFor(() => assert.deepEqual(opened, ["th-00000000000000ab"]));
-  assert.deepEqual(
-    net?.seen.filter((s) => s.method !== "GET").map((s) => [s.method, s.path, s.body]),
-    [["POST", "/api/sessions", { project: "Personal", text: "Review the plan", force_ask: true }]],
+  const menu = await settings();
+  fireEvent.click(within(menu).getByRole("button", { name: /^Approvals/ }));
+  assert.equal(within(menu).getAllByRole("menuitemradio").length, 2);
+  assert.equal(
+    within(menu)
+      .getByRole("menuitemradio", { name: /^Manual/ })
+      .getAttribute("aria-checked"),
+    "true",
   );
-  assert.equal(screen.queryByText("Approval required for next reply"), null);
+  assert.equal(within(menu).queryByText(/Next message only/), null);
+  fireEvent.click(within(menu).getByRole("button", { name: "Done" }));
+  fireEvent.change(box(), { target: { value: "Check this" } });
+  fireEvent.keyDown(box(), { key: "Enter" });
+  await waitFor(() => assert.equal(opened.length, 1));
+  assert.deepEqual(net?.seen.find((s) => s.method === "POST")?.body, {
+    project: "Personal",
+    text: "Check this",
+    approval_mode: "ask",
+  });
 });
 
 const chat = defaultCopy.chat;
@@ -423,6 +451,7 @@ test("the settings menu picks mentions, and a session from Home is filed in the 
   assert.deepEqual(net?.seen.find((s) => s.method === "POST")?.body, {
     project: "Personal",
     text: "@helper @lead Plan the renewal",
+    approval_mode: "auto",
   });
 });
 
@@ -1195,6 +1224,7 @@ test("a late personal-home address never becomes visible while project titles lo
       net?.seen.find((s) => s.method === "POST" && s.path === "/api/sessions")?.body,
       {
         project: personal,
+        approval_mode: "auto",
         text: "Keep this internal",
       },
     ),
@@ -1341,6 +1371,7 @@ test("a starter suggestion keeps the project the session starts in and waits for
   await waitFor(() => assert.deepEqual(opened, ["th-00000000000000ab"]));
   assert.deepEqual(net?.seen.find((request) => request.method === "POST")?.body, {
     project: "Globex",
+    approval_mode: "auto",
     text: "@humagen-writer Write a one-page report on",
   });
 });
@@ -1593,7 +1624,11 @@ test("composer only, as a project's page draws it: no greeting, its own words, a
   fireEvent.keyDown(box(), { key: "Enter" });
   await waitFor(() => assert.deepEqual(opened, ["th-00000000000000ab"]));
   const started = net?.seen.find((s) => s.method === "POST");
-  assert.deepEqual(started?.body, { project: "Globex", text: "Draft the renewal note" });
+  assert.deepEqual(started?.body, {
+    project: "Globex",
+    text: "Draft the renewal note",
+    approval_mode: "auto",
+  });
 });
 
 test("the project picked in the settings menu files the first message there, and the composer keeps its plus control during the transition", async () => {

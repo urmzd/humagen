@@ -650,6 +650,12 @@ func (h hidden) unplaced(path, param string) bool {
 		// tenant's image is refused by TestAnImageIsRefusedWhenItIsNotAllowedOrNotTheTenants.
 		return true
 	}
+	if strings.HasPrefix(path, "/api/housekeeping/") {
+		// A dead event is the workspace's own, named by its group and its
+		// position in the caller's tenant, which comes from the principal:
+		// it is in no project, and another workspace's is never reached.
+		return true
+	}
 	if strings.HasPrefix(path, "/api/store/") {
 		// A store package is the platform's, the same in every workspace:
 		// naming one names nothing the hidden workspace holds.
@@ -967,7 +973,7 @@ func sweepGets(t *testing.T, f *fixture, owner, outsider string, inside bool) {
 func sweepGetsOf(t *testing.T, f *fixture, outsider string, h hidden) {
 	t.Helper()
 	s := loadSpec(t)
-	defaults := map[string]string{"run": "missing", "channel": "C01PUBLIC", "project": "~", "permission": "runs:read", "q": "hello", "agent": h.agent, "names": "missing", "scope": "project", "file": "notes/missing.md", "path": h.workspaceFile, "revision": h.workspaceRevision, "repo": "acme/missing", "number": "1", "roots": "true", "model": "missing"}
+	defaults := map[string]string{"run": "missing", "channel": "C01PUBLIC", "project": "~", "permission": "runs:read", "q": "hello", "agent": h.agent, "names": "missing", "scope": "project", "file": "notes/missing.md", "path": h.workspaceFile, "revision": h.workspaceRevision, "repo": "acme/missing", "number": "1", "roots": "true", "model": "missing", "job": "naming"}
 	defaults["conflict"] = strings.Repeat("0", 64) + ".0"
 
 	var keys []string

@@ -156,7 +156,7 @@ spec:
       kind: vertex
       vertex: {project: my-gcp-project, location: us-central1}   # model gemini-embedding-001 and 768 dimensions by default
       # kind: openai
-      # openai: {base_url: "http://127.0.0.1:11434/v1", model: nomic-embed-text, dimensions: 768, key: {ref: env:EMBEDDINGS_KEY}}
+      # openai: {base_url: "http://127.0.0.1:8000/v1", model: YOUR_EMBEDDING_MODEL, dimensions: 768, key: {ref: env:EMBEDDINGS_KEY}}
       # kind: hashing
       # hashing: {dimensions: 256}   # no model: matches words and word stems, not meaning
 
@@ -446,13 +446,14 @@ here yet.
 ### Web search and fetch
 
 An agent whose `tools` name `web_search` or `web_fetch` reads the public web.
-Neither needs an account, a key or a setting. The built-in writer and analyst
-have both.
+Neither needs an account, a key or a setting. The entry agent and the
+built-in writer and analyst have both. A workspace that keeps its runs off
+the public web leaves both out of `run.ceilings.tools`.
 
 | Tool | What it does | Bounds |
 |------|--------------|--------|
 | `web_search` | Searches the web and returns titles, addresses and snippets | 10 results, a query of at most 400 characters, 3 tries in 20 seconds |
-| `web_fetch` | Reads one `http` or `https` address as text: HTML as a reader sees it, plain text and JSON as they are | 2 MiB read, 40,000 characters returned, 5 redirects, 20 seconds. Content that is not text, such as a PDF or an image, is refused |
+| `web_fetch` | Reads one `http` or `https` address as text: HTML as a reader sees it, plain text and JSON as they are | 2 MiB read, 40,000 characters returned. Where chat goes through the [model data guard](../guides/model-data-guard.md), whose 64 KiB request limit a whole page would pass: 8,000 per page and about 20,000 for all the pages of one turn, counted as they appear in the request, 5 redirects, 20 seconds. Content that is not text, such as a PDF or an image, is refused |
 
 Both go out from the server, not from the run's sandbox, which has no
 network, so the [egress](#egress) allowlist does not apply to them. They
@@ -490,7 +491,7 @@ share no word with the query and still puts an exact identifier first.
 |------|-------|-------------|
 | `none` | none | Lexical only, the default |
 | `hashing` | `dimensions` (256 when left out) | None: deterministic, no network. Matches word stems, not meaning |
-| `openai` | `base_url`, `model`, `dimensions` (required), `key` | `key`, a reference, for any OpenAI-compatible `/embeddings` endpoint |
+| `openai` | `base_url`, `model`, `dimensions` (required), `key` | `key`, a reference, for any OpenAI-compatible `/embeddings` endpoint ([what it must serve](openai-compatible.md#embeddings)) |
 | `vertex` | `project` (required), `location`, `model`, `dimensions` | Application Default Credentials: the VM's service account on GCE, `gcloud` credentials locally |
 
 IAP, OIDC, and Okta deployments require a data guard when they configure an embedder.
@@ -981,7 +982,7 @@ spec:
       kind: google          # Gemini; vertex: {project: P, location: us-central1} for Vertex AI
       google: {key: {ref: env:GOOGLE_API_KEY}}
     - name: local
-      kind: openai          # any OpenAI-compatible server, such as Ollama (http://127.0.0.1:11434/v1) or vLLM
+      kind: openai          # any server that speaks the OpenAI API: see OpenAI-compatible servers
       openai: {base_url: "http://127.0.0.1:8000/v1"}
     - name: groq
       kind: groq            # openai on Groq: base_url https://api.groq.com/openai/v1 and key {ref: env:GROQ_API_KEY} by default

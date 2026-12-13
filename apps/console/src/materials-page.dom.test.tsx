@@ -7,7 +7,7 @@ import { stubFetch } from "./dom.ts";
 import { FilesPage } from "./FilesPage.tsx";
 import type { Route } from "./route.ts";
 
-// Materials: files, deliverables and knowledge in one place, found by a
+// Library: files, deliverables and knowledge in one place, found by a
 // search and three filters, each item tagged with where it lives.
 
 const words = defaultCopy.materials;

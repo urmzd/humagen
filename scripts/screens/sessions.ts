@@ -472,7 +472,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           "Projects",
           "Agents",
           "Skills",
-          "Materials",
+          "Library",
           "Automations",
           "Store",
         ])
@@ -891,7 +891,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       name: "artifacts",
       path: "/files?tab=deliverables",
       act: async (page) => {
-        // Deliverables are what agents made in Materials: the old tab opens that filter.
+        // Deliverables are what agents made in Library: the old tab opens that filter.
         const words = defaultCopy.materials;
         await page.getByRole("searchbox", { name: words.search, exact: true }).waitFor();
         await page
@@ -1116,6 +1116,12 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           }),
         });
         const geometry = await controls.evaluateAll(measure);
+        for (const selector of ["[data-plus-button]", ".humagen-composer-submit"]) {
+          const radius = await page
+            .locator(selector)
+            .evaluate((el) => getComputedStyle(el).borderRadius);
+          assert.equal(radius, "50%", "The + and Send controls are circular");
+        }
         assert.ok(geometry.buttons.length >= 3, "Compose and usage controls are visible");
         for (const { width, height, icon } of geometry.buttons) {
           assert.equal(width, geometry.target, "Composer controls share a target width");
@@ -1149,15 +1155,10 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
               .isVisible(),
             false,
           );
-          await menu.getByRole("button", { name: /Approval mode/ }).click();
         }
-        const reply = menu.getByRole("radiogroup", { name: words.thisMessage });
-        await reply.getByText(words.requireApproval, { exact: true }).click();
-        assert.equal(
-          await reply.getByRole("radio", { name: words.requireApproval }).isChecked(),
-          true,
-        );
-        await page.getByText(words.overrideActive, { exact: true }).waitFor();
+        await menu.locator('[data-pane-row="approval"]').click();
+        await menu.getByRole("menu", { name: words.label }).waitFor();
+        assert.equal(await menu.getByRole("menuitemradio").count(), 2);
       },
     },
     {

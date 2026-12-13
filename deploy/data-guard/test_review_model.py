@@ -3,7 +3,9 @@
 Needs HUMAGEN_TEST_GUARD_MODEL, the directory with the pinned model files.
 The data guard workflow sets it for this suite.
 """
+import base64
 from collections import Counter
+import copy
 import json
 import os
 from pathlib import Path
@@ -116,6 +118,23 @@ class PinnedReviewTests(unittest.TestCase):
             return next(part["input"] for message in root["messages"] if isinstance(message["content"], list)
                         for part in message["content"] if part.get("name") == "github_read_context")
         return next(json.loads(item["arguments"]) for item in root["input"] if item.get("name") == "github_read_context")
+
+    def test_later_review_request_keeps_the_models_thinking(self):
+        # The turn after a tool call carries the model's thinking, which the
+        # API requires back unchanged. Production run rfd83bd6 on #815 was
+        # refused here: the guard could not read a thinking block.
+        fixture = json.loads((TESTDATA / "review_later_815.json").read_text())
+        document = copy.deepcopy(fixture["documents"][ANTHROPIC])
+        thinking = {"type": "thinking", "thinking": "Read the pull request's context and its CI status before the verdict.",
+                    "signature": base64.b64encode(bytes(range(256)) * 2).decode()}
+        assistant = next(m for m in document["messages"] if m["role"] == "assistant" and isinstance(m["content"], list))
+        assistant["content"].insert(0, thinking)
+        document = compact(document)
+        review = self.review(ANTHROPIC, document)
+        released = self.assert_released_clean(ANTHROPIC, document, review)
+        kept = [part for m in json.loads(released)["messages"] if m["role"] == "assistant" and isinstance(m["content"], list)
+                for part in m["content"] if part.get("type") == "thinking"]
+        self.assertEqual(kept, [thinking])
 
     def test_private_data_in_a_review_is_removed(self):
         for destination in (ANTHROPIC, RESPONSES):

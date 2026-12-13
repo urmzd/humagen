@@ -1,4 +1,4 @@
-import type { Task, Turn } from "@humagen/core";
+import { allTools, foldAll, type ResponseEvent, type Task, type Turn } from "@humagen/core";
 
 /**
  * Turns a conversation transcript draws, written as the adapter folds them
@@ -9,6 +9,15 @@ import type { Task, Turn } from "@humagen/core";
  * The transcript gallery (`transcript-gallery.html`) and its DOM tests read
  * them; nothing here calls the platform.
  */
+
+/** Recorded calls have local tool IDs for their drawers, but no live runs. */
+export function galleryResponse(events: Iterable<ResponseEvent>) {
+  const state = foldAll(events);
+  // Keep run IDs until nested events have been folded. Only this replay drops
+  // them, so its calls cannot fetch files or feedback, rate a run, or stop one.
+  for (const tool of allTools(state)) tool.runId = undefined;
+  return state;
+}
 
 const agent = { name: "humagen" };
 const json = (v: unknown) => JSON.stringify(v, null, 2);

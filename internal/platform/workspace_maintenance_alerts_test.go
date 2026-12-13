@@ -91,7 +91,7 @@ func TestAHousekeepingJobThatKeepsFailingIsToldToAdmins(t *testing.T) {
 	key := workspaceAlertKey(causeHousekeepingFailing, HousekeepingMemory)
 	m.pass()
 	a, open := m.openWith(key)
-	if !open || !slices.Equal(a.Who, []string{"role:admin"}) || a.Title != "Memory notes keep failing" || a.Action != "/settings/workspace" || a.Priority != alerts.Normal {
+	if !open || !slices.Equal(a.Who, []string{"role:admin"}) || a.Title != "Memory notes keep failing" || a.Action != "/settings/events/turn.ended" || a.Priority != alerts.Normal {
 		t.Fatalf("the housekeeping alert = %+v (open %v)", a, open)
 	}
 	// It sits in the admins' alert session, where it counts in the badge.

@@ -110,7 +110,7 @@ func TestATurnRunsOnTheWorkspacesOwnProviderAndKey(t *testing.T) {
 	if _, err := p.SetModelProvider(ctx, admin("acme"), "team", ModelProviderInput{Kind: KindAnthropic, Key: "sk-team"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.SetModelProvider(ctx, admin("acme"), "local", ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://127.0.0.1:11434/v1", KeyRef: "env:HUMAGEN_TEAM_KEY"}); err != nil {
+	if _, err := p.SetModelProvider(ctx, admin("acme"), "local", ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", KeyRef: "env:HUMAGEN_TEAM_KEY"}); err != nil {
 		t.Fatal(err)
 	}
 	req := runtime.Request{Tenant: "acme", Definition: native.Revision{Spec: native.Spec{
@@ -139,7 +139,7 @@ func TestATurnRunsOnTheWorkspacesOwnProviderAndKey(t *testing.T) {
 	}
 	want := []built{
 		{kind: KindAnthropic, name: "team", key: "sk-team"},
-		{kind: KindOpenAI, name: "local", block: spec.ModelBlock{BaseURL: "http://127.0.0.1:11434/v1"}, key: "from-env"},
+		{kind: KindOpenAI, name: "local", block: spec.ModelBlock{BaseURL: "http://127.0.0.1:8000/v1"}, key: "from-env"},
 	}
 	if len(*seen) != 2 || (*seen)[0].key != want[0].key || (*seen)[1].key != want[1].key || (*seen)[1].block.BaseURL != want[1].block.BaseURL {
 		t.Fatalf("built = %+v", *seen)

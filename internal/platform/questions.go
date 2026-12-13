@@ -683,13 +683,14 @@ func (p *Platform) observeQuestion(ctx context.Context, e event.Envelope) {
 			// A batch of tool calls that each wait parks the run once, on
 			// every question: each is raised as its own message, and
 			// answered on its own.
+			onBus := p.onBusAt(run.Tenant, EventCallHeld, e.Time)
 			for _, q := range body.Questions {
 				// What could not be kept is logged where it was tried.
-				if m, err := p.raiseQuestion(ctx, run, q, ""); err == nil {
+				if m, err := p.raiseQuestion(ctx, run, q, ""); err == nil && !onBus {
 					// A conversation that approves for a person answers
 					// here, off the event loop, since an answer wakes the
-					// run.
-					go p.autoApprove(ctx, run, q, m)
+					// run. On the bus, the approval group answers it.
+					go func() { _ = p.autoApprove(ctx, run, q, m) }()
 				}
 			}
 		}

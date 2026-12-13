@@ -16,6 +16,7 @@ import {
 } from "react";
 import { AiNotice } from "./Composer.tsx";
 import { DRAWER_BELOW } from "./sidebarState.ts";
+import { composerTouchFeedback } from "./ui.tsx";
 
 /*
  * One menu of rows, any of which may open a pane in the menu's place. The
@@ -37,6 +38,8 @@ import { DRAWER_BELOW } from "./sidebarState.ts";
 /** What a row opens in the menu's place, under Back and its title. */
 export interface PaneMenuPane {
   title?: string;
+  /** Finish multi-selection without sending the draft. */
+  done?: string;
   body?: ReactNode;
   /** Rows under the body, after a rule. */
   rows?: PaneMenuRow[];
@@ -136,6 +139,7 @@ export function PaneMenu({
   onKey,
   sheet = false,
   phoneHeading,
+  composer = false,
   initialPane,
   anchor,
   className = "",
@@ -159,6 +163,7 @@ export function PaneMenu({
   sheet?: boolean;
   /** The root heading and close action in a phone composer sheet. */
   phoneHeading?: string;
+  composer?: boolean;
   initialPane?: string;
   /** The control that opens a sheet: a press on it is not a press outside. */
   anchor?: RefObject<HTMLElement | null>;
@@ -170,9 +175,9 @@ export function PaneMenu({
   "role" | "aria-label" | "tabIndex" | "onKeyDown" | "children"
 >) {
   const [path, setPath] = useState<string[]>(() => (initialPane ? [initialPane] : []));
-  // A sheet arrives whole; a menu on the bar slides its first rows in.
+  // The composer animates its outer panel once. Only navigation slides the rows.
   const [direction, setDirection] = useState<"forward" | "back" | undefined>(
-    sheet || phoneHeading ? undefined : "forward",
+    composer || sheet || phoneHeading ? undefined : "forward",
   );
   const panel = useRef<HTMLDivElement | null>(null);
   const backButton = useRef<HTMLButtonElement>(null);
@@ -199,7 +204,23 @@ export function PaneMenu({
   }
   const key = at.join("/");
 
+  // Hold the opening height through filtering and multi-select. The CSS cap
+  // still follows the viewport when the keyboard appears.
+  useLayoutEffect(() => {
+    const menu = panel.current;
+    if (!composer || !menu) return;
+    if (!key) {
+      menu.style.removeProperty("--pane-height");
+      return;
+    }
+    menu.style.setProperty("--pane-height", `${menu.offsetHeight}px`);
+  }, [composer, key]);
+
   const open = (id: string) => {
+    if (composer && panel.current) {
+      const menu = panel.current;
+      menu.style.setProperty("--pane-height", `${menu.offsetHeight}px`);
+    }
     setDirection("forward");
     returnTo.current = undefined;
     setPath([...at, id]);
@@ -207,7 +228,7 @@ export function PaneMenu({
   const back = () => {
     // A menu on the bar leaves the way it steps back, so its rows slide back as it closes.
     if (at.length === 0) {
-      if (!sheet && !phoneHeading) setDirection("back");
+      if (!composer && !sheet && !phoneHeading) setDirection("back");
       return onClose();
     }
     setDirection("back");
@@ -227,6 +248,8 @@ export function PaneMenu({
             (item) => item.dataset.paneRow === from,
           );
     if (row) (row.querySelector<HTMLElement>("input:checked:not(:disabled)") ?? row).focus();
+    // A pointer opens the dialog without suggesting a first choice.
+    else if (!key && menu.closest("[data-pointer-open]")) menu.focus();
     else if (key === "") (menu.querySelector<HTMLElement>(ITEM) ?? menu).focus();
     else (menu.querySelector<HTMLElement>("input") ?? backButton.current)?.focus();
   }, [key]);
@@ -328,6 +351,7 @@ export function PaneMenu({
       {(sheet || phoneHeading) && (
         <div
           aria-hidden
+          data-composer-scrim={composer || undefined}
           className={`fixed inset-0 z-(--aui-z-sheet) bg-black/30 ${sheet ? "sm:hidden" : "md:hidden"}`}
         />
       )}
@@ -336,11 +360,16 @@ export function PaneMenu({
         ref={setPanel}
         role="dialog"
         aria-label={label}
-        tabIndex={sheet ? -1 : undefined}
+        tabIndex={sheet || composer ? -1 : undefined}
         onKeyDown={onKeyDown}
         className={sheet ? `${SHEET} ${className}` : className}
       >
-        <div key={key} data-direction={direction} className={direction ? PANE : "min-w-0"}>
+        <div
+          key={key}
+          data-direction={direction}
+          data-pane={key}
+          className={direction ? PANE : "min-w-0"}
+        >
           {pane ? (
             <>
               <div className="mb-1 flex min-w-0 items-center gap-2 border-b border-aui-border pb-1">
@@ -357,6 +386,15 @@ export function PaneMenu({
                 {pane.title && (
                   <h2 className="min-w-0 truncate text-aui-sm font-medium">{pane.title}</h2>
                 )}
+                {pane.done && (
+                  <button
+                    type="button"
+                    className="ml-auto min-h-11 rounded-aui px-3 text-aui-xs font-medium text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
+                    onClick={onClose}
+                  >
+                    {pane.done}
+                  </button>
+                )}
               </div>
               {pane.body}
               {pane.rows && pane.rows.length > 0 && (
@@ -370,7 +408,8 @@ export function PaneMenu({
                   <h2 className="min-w-0 text-aui-sm font-medium">{phoneHeading}</h2>
                   <button
                     type="button"
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
+                    {...composerTouchFeedback}
+                    className="humagen-composer-close inline-flex size-11 shrink-0 items-center justify-center text-aui-muted transition-colors motion-reduce:transition-none"
                     aria-label={defaultCopy.chat.closeContext}
                     onClick={onClose}
                   >
@@ -440,6 +479,7 @@ export function ComposerPaneMenu({
   return (
     <PaneMenu
       {...props}
+      composer
       ref={panel}
       label={defaultCopy.chat.menu}
       onClose={onClose}
@@ -459,11 +499,12 @@ export function ComposerPaneMenu({
           ? undefined
           : {
               maxHeight: place.max,
+              minHeight: `min(var(--pane-height), ${place.max}px)`,
               left: place.left || undefined,
               bottom: place.up && place.offset ? `calc(100% + ${place.offset}px)` : undefined,
             }
       }
-      className={`aui-scroll flex w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border border-aui-border bg-aui-surface p-1.5 shadow-lg ${place.phone ? "humagen-composer-sheet" : `absolute left-0 z-(--aui-z-popover) max-w-[20rem] rounded-aui motion-safe:animate-aui-pop ${place.up ? "bottom-full mb-1 origin-bottom-left" : "top-full mt-1 origin-top-left"}`}`}
+      className={`aui-scroll flex w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border border-aui-border bg-aui-surface p-1.5 shadow-lg ${place.phone ? "humagen-composer-sheet" : `absolute left-0 z-(--aui-z-popover) max-w-[20rem] rounded-aui humagen-composer-pop ${place.up ? "bottom-full mb-1 origin-bottom-left" : "top-full mt-1 origin-top-left"}`}`}
     >
       {place.phone && <AiNotice compact />}
     </PaneMenu>

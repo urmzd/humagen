@@ -303,6 +303,13 @@ func RecordOf(spec AgentSpec, rev int) (definition.Record, error) {
 		value, _ := json.Marshal(effort)
 		metadata = append(metadata, "  humagen_effort: "+string(value))
 	}
+	// Each fallback's effort, in the fallbacks' order, as one JSON string:
+	// the SDK's metadata holds strings.
+	if efforts := fallbackEfforts(spec.Fallbacks); efforts != nil {
+		list, _ := json.Marshal(efforts)
+		value, _ := json.Marshal(string(list))
+		metadata = append(metadata, "  humagen_fallback_efforts: "+string(value))
+	}
 	if spec.MaxSteps != 0 {
 		// The Humagen SDK's metadata holds strings.
 		metadata = append(metadata, "  humagen_max_steps: \""+strconv.Itoa(spec.MaxSteps)+"\"")
@@ -381,4 +388,16 @@ func VersionOf(rev int) string {
 		return ""
 	}
 	return strconv.Itoa(rev) + ".0.0"
+}
+
+// fallbackEfforts is each fallback's effort in order, or nil when none has one.
+func fallbackEfforts(fallbacks []ModelRef) []string {
+	if !slices.ContainsFunc(fallbacks, func(fb ModelRef) bool { return strings.TrimSpace(fb.Effort) != "" }) {
+		return nil
+	}
+	out := make([]string, len(fallbacks))
+	for i, fb := range fallbacks {
+		out[i] = strings.ToLower(strings.TrimSpace(fb.Effort))
+	}
+	return out
 }

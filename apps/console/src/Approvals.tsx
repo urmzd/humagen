@@ -208,7 +208,28 @@ export function Approvals({
       {items === null ? (
         <SkeletonRows count={3} height="4.5rem" />
       ) : items.length === 0 ? (
-        <Empty title={waiting ? "Nothing is waiting for you" : "Nothing answered yet"} />
+        problem ? (
+          <div>
+            <button type="button" className={button} onClick={load}>
+              Try Again
+            </button>
+          </div>
+        ) : (
+          <Empty
+            title={waiting ? "Nothing is waiting for you" : "Nothing answered yet"}
+            action={
+              agent ? (
+                <button type="button" className={button} onClick={() => onFilter({ state })}>
+                  Show All Agents
+                </button>
+              ) : undefined
+            }
+          >
+            {waiting
+              ? "When an agent needs approval, you can review the request here."
+              : "Completed requests show the decision and who made it."}
+          </Empty>
+        )
       ) : (
         <ul aria-label="Approvals" className="flex min-w-0 flex-col gap-1.5">
           {items.map((m) => {

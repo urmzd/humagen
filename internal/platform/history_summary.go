@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/urmzd/humagen-sdk/orchestration/event"
+
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
@@ -167,35 +169,72 @@ func summarySource(prior threads.HistorySummary, before []threads.Turn, n int, n
 	return clip(transcript, maxSummarySource)
 }
 
-// summarizeAfter asks the memory agent to write the newest summary a turn's
-// conversation holds as an extract: once a summary, since the run asked is
-// kept on it (Asked) and the update that keeps it is the one that starts
-// the run. It is a housekeeping run read where the conversation is.
-func (p *Platform) summarizeAfter(ctx context.Context, run runs.Run, agent string) error {
+// queueSummary binds a pending extract to the first completed turn that can
+// summarize it. The claim and event share a transaction. Both the hook and
+// the group start the same durable run, including after a lost acknowledgement.
+func (p *Platform) queueSummary(ctx context.Context, run runs.Run) error {
 	if p.histories == nil || run.Thread == "" {
 		return nil
 	}
-	var asked branchSummary
-	_, err := p.histories.Update(run.Tenant, run.Thread, func(cur historyRecord, ok bool) (historyRecord, error) {
-		asked = branchSummary{}
-		for i := len(cur.Branches) - 1; ok && i >= 0; i-- {
-			b := &cur.Branches[i]
-			if !b.Model && b.Source != "" && b.Asked == "" {
-				b.Asked = run.ID
-				asked = *b
-				return cur, nil
-			}
-		}
-		return cur, state.ErrUnchanged
-	})
+	settings, err := p.settings.get(run.Tenant)
 	if err != nil {
 		return err
 	}
-	if asked.Source == "" {
+	setting := settings.Event(EventSummaryDue)
+	if setting.Off || setting.Agent == "" {
 		return nil
 	}
-	return p.startHook(ctx, run, agent, hookHistory, run.Thread, fmt.Sprintf(historyPrompt, asked.Source),
-		map[string]string{metaSummaryThrough: asked.Through})
+	var branch branchSummary
+	announce := func(b branchSummary) state.Join {
+		body := event.SessionSummaryDue{Session: run.Thread, Project: run.Project, Turn: run.ID, Through: b.Through}
+		return p.publishWith(systemEnvelope(run.Tenant, run.ID, body, run.UpdatedAt))
+	}
+	err = state.Retry(func() error {
+		branch = branchSummary{}
+		current, err := p.histories.Lookup(run.Tenant, run.Thread)
+		if errors.Is(err, state.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		for _, b := range current.Value.Branches {
+			if b.Asked == run.ID {
+				branch = b
+				if !branch.Model && p.outbox == nil {
+					// In memory the claim and publication are consecutive. A
+					// retry after a publish failure must announce the claim.
+					return announce(branch)(ctx, nil)
+				}
+				return nil
+			}
+		}
+		for i := len(current.Value.Branches) - 1; i >= 0; i-- {
+			b := &current.Value.Branches[i]
+			if b.Model || b.Source == "" || b.Asked != "" {
+				continue
+			}
+			b.Asked = run.ID
+			branch = *b
+			batch := p.histories.Batch()
+			batch.PutAt(run.Tenant, run.Thread, current.Value, current.Version)
+			return batch.CommitJoined(announce(branch))
+		}
+		return nil
+	})
+	if err != nil || branch.Model || branch.Source == "" {
+		return err
+	}
+	mode, err := p.dispatchAt(run.Tenant, EventSummaryDue, run.CreatedAt)
+	if err != nil || mode == DispatchBus {
+		return err
+	}
+	return p.startSummary(ctx, run, setting.Agent, branch)
+}
+
+func (p *Platform) startSummary(ctx context.Context, run runs.Run, agent string, b branchSummary) error {
+	return p.startHook(ctx, run, agent, hookHistory, run.Thread, fmt.Sprintf(historyPrompt, b.Source),
+		map[string]string{metaSummaryThrough: b.Through})
 }
 
 // fileSummary keeps what the memory agent wrote as its branch's summary, if

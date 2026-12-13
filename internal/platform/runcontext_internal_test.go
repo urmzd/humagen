@@ -29,8 +29,8 @@ func requestWith(t *testing.T, c runctx.Context) runtime.Request {
 	var req runtime.Request
 	req.Meta = meta
 	req.Definition.Spec = native.Spec{
-		Name: "lead", Provider: "anthropic", Model: "a",
-		Fallbacks: []native.ModelRef{{Provider: "anthropic", Model: "b"}, {Provider: "openai", Model: "c"}},
+		Name: "lead", Provider: "anthropic", Model: "a", Effort: "low",
+		Fallbacks: []native.ModelRef{{Provider: "anthropic", Model: "b", Effort: "high"}, {Provider: "openai", Model: "c"}},
 		Tools:     []string{"file_read", "file_write", "mcp:github"},
 	}
 	return req
@@ -59,6 +59,9 @@ func TestATurnAppliesItsRunContext(t *testing.T) {
 	// the model.
 	if spec.Provider != "anthropic" || spec.Model != "b" || len(spec.Fallbacks) != 1 || spec.Fallbacks[0].Model != "c" {
 		t.Fatalf("models = %s/%s %+v", spec.Provider, spec.Model, spec.Fallbacks)
+	}
+	if spec.Effort != "high" {
+		t.Fatalf("promoted fallback effort = %q, want high", spec.Effort)
 	}
 	if !slices.Equal(spec.Tools, []string{"file_read", "mcp:github"}) {
 		t.Fatalf("tools = %v", spec.Tools)

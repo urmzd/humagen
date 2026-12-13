@@ -248,9 +248,11 @@ export function Chat({
   findHelp,
   personalProject,
   starters: ownStarters,
+  defaultApproval = "auto",
   suggestSkills = false,
   branding,
 }: {
+  defaultApproval?: ApprovalMode;
   /** The person turned skill suggestions on: the bar offers skills that may fit a draft. */
   suggestSkills?: boolean;
   /** The workspace's suggestions on an empty conversation. Null or left out is the console's own. */
@@ -545,7 +547,6 @@ export function Chat({
   // A message not sent goes back to the person: in the box on Home, where
   // the first message opens the conversation and nothing may queue behind
   // it, and held in the queue in a conversation, to send again.
-  const [forceAsk, setForceAsk] = useState(false);
   const seedOf = (m: QueuedMessage): ComposerSeed => ({
     text: m.text,
     files: m.uploads?.map((f, i) => ({
@@ -562,7 +563,6 @@ export function Chat({
     if (!threadId) {
       queue.clear();
       setSeed(seedOf(m));
-      if (m.pick?.force_ask) setForceAsk(true);
     }
   };
   // The chat bar is drawn before the agents are read, so a message sent
@@ -578,7 +578,6 @@ export function Chat({
   };
   // A held message let go unsent: its words are already in the box, now editable.
   const unhold = () => {
-    if (held.current?.pick?.force_ask) setForceAsk(true);
     hold(null);
     queue.reject();
     queue.clear();
@@ -652,15 +651,13 @@ export function Chat({
           channel: selection.channel,
           text: m.text,
           uploads: m.uploads,
+          approval_mode: pendingApproval,
           visibility: startChannel ? "shared" : "private",
           ...(startChannel ? {} : setup),
           ...(command ? { command } : m.pick?.force_ask ? { force_ask: true } : {}),
         })
         .then((p) => {
           if (p.page) keepStarted(p.page);
-          // Run, chosen before the session started, is applied to it now.
-          if (pendingApproval !== "ask")
-            void coworking.setApprovalMode(p.thread.id, pendingApproval).catch(() => undefined);
           // The bar and its footer move down into the conversation as one piece.
           rememberDock(bar.current?.querySelector(".humagen-composer-container") ?? null);
           onThread(p.thread.id);
@@ -808,7 +805,8 @@ export function Chat({
   // A session from Home is filed in the person's Personal project, and one
   // from a project's page in that project: the composer picks no project.
   // Its approval mode is held until the session starts.
-  const [pendingApproval, setPendingApproval] = useState<ApprovalMode>("ask");
+  const [approvalChoice, setPendingApproval] = useState<ApprovalMode>();
+  const pendingApproval = approvalChoice ?? defaultApproval;
   const [approvalSaving, setApprovalSaving] = useState<{ thread: string; mode: ApprovalMode }>();
   // So are its image and repositories, sent with its first message: the
   // image beside the plus, the repositories as context from the plus menu.
@@ -844,8 +842,6 @@ export function Chat({
               thread={thread}
               me={handle || me}
               pending={pendingApproval}
-              forceAsk={forceAsk}
-              onForceAsk={setForceAsk}
               onPending={setPendingApproval}
               savingMode={savingMode}
               onSavingMode={(mode) =>
@@ -962,9 +958,6 @@ export function Chat({
         }
         hold={(text, files) => commandHold(text, files, commandsRefused)}
         hasMessages={!!threadId && path.length > 0}
-        forceAsk={forceAsk}
-        onForceAsk={setForceAsk}
-        acceptsCommands={commandsRefused !== undefined}
         footer={onLanding ? undefined : <ComposerFooter />}
         // An agent the project picked does not offer is not kept for it.
         onAvailable={

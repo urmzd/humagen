@@ -601,7 +601,7 @@ func TestModelKinds(t *testing.T) {
 		"vertex":              {"google", ModelBlock{Vertex: &Vertex{Project: "p", Location: "us-central1"}}, true},
 		"vertex half":         {"google", ModelBlock{Vertex: &Vertex{Project: "p"}}, false},
 		"vertex not google":   {"openai", ModelBlock{Vertex: &Vertex{Project: "p", Location: "l"}}, false},
-		"local openai server": {"openai", ModelBlock{BaseURL: "http://127.0.0.1:11434/v1"}, true},
+		"local openai server": {"openai", ModelBlock{BaseURL: "http://127.0.0.1:8000/v1"}, true},
 		"hosted with no key":  {"anthropic", ModelBlock{}, false},
 		"an output cap":       {"anthropic", ModelBlock{Key: key, MaxOutputTokens: tokens(8192)}, true},
 		"an openai cap":       {"openai", ModelBlock{Key: key, MaxOutputTokens: tokens(8192)}, true},

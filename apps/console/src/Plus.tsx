@@ -1,18 +1,13 @@
 import { defaultCopy } from "@humagen/components";
-import { BotIcon, CheckIcon, ProjectIcon, XIcon } from "@humagen/renderweb";
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { ProjectIcon, XIcon } from "@humagen/renderweb";
+import type { ReactNode } from "react";
 import type { ProjectView } from "./api.ts";
 import type { Attached } from "./attachments.ts";
-import {
-  attachmentRow,
-  ComposerPaneMenu,
-  type PaneMenuRow,
-  paneMenuRow as row,
-} from "./PaneMenu.tsx";
+import { agentPickerRow } from "./ComposerChoices.tsx";
+import { attachmentRow, ComposerPaneMenu, type PaneMenuRow } from "./PaneMenu.tsx";
 import { above, titleOf } from "./projects.ts";
 
 import { savedFilePickerRow } from "./SavedFilePicker.tsx";
-import { AgentMark, SearchField, SearchIcon } from "./ui.tsx";
 
 const words = defaultCopy.chat;
 
@@ -64,116 +59,22 @@ export function PlusMenu({
   /** Why the conversation's project and channel cannot change. */
   projectFixed?: string;
 }) {
-  const c = words.picker;
-  const [agentQuery, setAgentQuery] = useState("");
-  const search = useRef<HTMLInputElement>(null);
-
-  const matches = (choice: Choice, query: string) =>
-    !query ||
-    choice.name.toLowerCase().includes(query) ||
-    (choice.description ?? "").toLowerCase().includes(query);
-  const shownAgents = (agents ?? []).filter((agent) =>
-    matches(agent, agentQuery.trim().toLowerCase()),
-  );
-
-  // Enter picks, and in a search field never sends the message the menu sits in.
-  const onKey = (event: KeyboardEvent<HTMLDivElement>, pane: string | null) => {
-    if (event.key !== "Enter") return;
-    const target = event.target as HTMLElement;
-    const choice = target.dataset.paneItem === "choice";
-    if (pane === "agents" && (target === search.current || choice)) {
-      event.preventDefault();
-      if (choice) target.click();
-      else if (shownAgents.length === 1) onMention?.(shownAgents[0]!.name);
-      onClose();
-    } else if (target instanceof HTMLInputElement) event.preventDefault();
-  };
-
   const rows: PaneMenuRow[] = [
     attachmentRow(onAttach),
     ...(onAttachSaved ? [savedFilePickerRow(onAttachSaved, savedProject)] : []),
-    {
-      id: "agents",
-      label: words.agents,
-      icon: <BotIcon size={16} className="text-aui-muted" />,
-      value: mentioned.length > 0 ? c.selected(mentioned.length) : undefined,
+    agentPickerRow({
+      available: agents,
+      mentioned,
+      onMention,
       note: projectFixed,
-      pane: {
-        title: words.agents,
-        body: (
-          <>
-            <div className="p-1">
-              <SearchField
-                label={words.findAgent}
-                value={agentQuery}
-                onChange={setAgentQuery}
-                inputRef={search}
-              />
-            </div>
-            {agents === null ? (
-              <p role="status" className="px-2.5 py-3 text-aui-xs text-aui-muted">
-                {words.agentsLoading}
-              </p>
-            ) : shownAgents.length === 0 ? (
-              <p role="status" className="px-2.5 py-3 text-aui-xs text-aui-muted">
-                {agents.length === 0 ? words.noAgents : words.noAgentMatch}
-              </p>
-            ) : (
-              <div role="group" aria-label={words.agents} className="flex flex-col">
-                {shownAgents.map((agent) => {
-                  const checked = mentioned.includes(agent.name);
-                  return (
-                    <button
-                      key={agent.name}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
-                      data-pane-item="choice"
-                      className={row}
-                      onClick={() => onMention?.(agent.name)}
-                    >
-                      <AgentMark name={agent.name} size={16} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate">{agent.name}</span>
-                        {agent.description && (
-                          <span className="block truncate text-aui-xs text-aui-muted">
-                            {agent.description}
-                          </span>
-                        )}
-                      </span>
-                      <span
-                        aria-hidden
-                        className="inline-flex size-4 shrink-0 items-center justify-center"
-                      >
-                        {checked && <CheckIcon size={14} />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        ),
-        rows:
-          finder && !projectFixed
-            ? [
-                {
-                  id: "finder",
-                  label: defaultCopy.home.findHelp.title,
-                  icon: <SearchIcon size={16} className="text-aui-muted" />,
-                  pane: { ownKeys: true, body: <div data-plus-discovery>{finder}</div> },
-                },
-              ]
-            : undefined,
-      },
-    },
+      finder: projectFixed ? undefined : finder,
+    }),
   ];
   return (
     <ComposerPaneMenu
       initialPane={initialPane}
       rows={[...rows, ...settings]}
       onClose={onClose}
-      onKey={onKey}
       onLeave={onLeave}
       data-plus-menu
     />

@@ -140,7 +140,6 @@ func (h *Hashing) one(text string) []float32 {
 const (
 	OpenAIBaseURL    = "https://api.openai.com/v1"
 	FireworksBaseURL = "https://api.fireworks.ai/inference/v1"
-	OllamaBaseURL    = "http://localhost:11434/v1"
 )
 
 // HTTPConfig configures an HTTP embedder.
@@ -151,7 +150,7 @@ type HTTPConfig struct {
 	// Model is the embedding model's name as the provider knows it.
 	Model string
 	// APIKey is sent as a bearer token. Empty sends no Authorization
-	// header, which is what a local Ollama expects.
+	// header, for a local server that checks no key.
 	APIKey string
 	// Dimensions is the width of the vectors the model returns. It is
 	// required because a store has to know it before the first request
@@ -179,10 +178,9 @@ const (
 	maxEmbeddingResponse = 64 << 20
 )
 
-// HTTP embeds through an OpenAI-compatible /v1/embeddings endpoint. That one
-// request shape is served by OpenAI, Fireworks and Ollama among others, so one
-// client written against the standard library covers all of them and adds no
-// dependency.
+// HTTP embeds through an OpenAI-compatible /v1/embeddings endpoint. Hosted
+// APIs and local servers serve that one request shape, so one client written
+// against the standard library covers all of them and adds no dependency.
 //
 // It does not retry. A failed batch fails the upsert, which writes nothing, and
 // the caller decides whether to try again; a retry policy that is right for a

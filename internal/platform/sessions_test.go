@@ -155,3 +155,38 @@ func TestSessionMentionAnswersInTheSessionAndAChildIsOpenedOnlyByOption(t *testi
 		t.Fatal("unmentioned child accepted")
 	}
 }
+
+func TestConsoleSessionInitialApproval(t *testing.T) {
+	p := start(t, call.Limits{})
+	field(t, p)
+	ctx := t.Context()
+	in := platform.SessionInput{Project: "Field", Agent: "lead", Text: "Begin", ApprovalMode: threads.ApprovalAuto, Label: "session-approval"}
+	root, err := p.StartSession(ctx, admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !root.Thread.Approval.Auto() || root.Thread.Approval.By != admin.Subject {
+		t.Fatalf("initial approval: %+v", root.Thread.Approval)
+	}
+	if _, err = p.SetApprovalMode(admin, root.ID, threads.ApprovalAsk); err != nil {
+		t.Fatal(err)
+	}
+	again, err := p.StartSession(ctx, admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ID != root.ID || again.Thread.Approval.Auto() {
+		t.Fatal("reopening a session replaced Manual")
+	}
+	in.ApprovalMode = "invalid"
+	if _, err = p.StartSession(ctx, admin, in); !errors.Is(err, threads.ErrInvalid) {
+		t.Fatalf("invalid mode: %v", err)
+	}
+	posted, err := p.StartThread(ctx, admin, platform.ThreadInput{Project: "Field", Text: "Begin", Visibility: threads.Shared, ApprovalMode: threads.ApprovalAuto})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !posted.Thread.Approval.Auto() || posted.Thread.Approval.By != admin.Subject {
+		t.Fatalf("thread mode: %+v", posted.Thread.Approval)
+	}
+}

@@ -424,10 +424,6 @@ func (s *Schedules) add(sc cron.Schedule, about About, paused bool) error {
 	if err := about.validate(); err != nil {
 		return err
 	}
-	// A platform role takes no work (platform_roles.go).
-	if err := RefusePlatformRole(sc.Agent); err != nil {
-		return err
-	}
 	return s.create(sc, about, paused)
 }
 
@@ -540,9 +536,6 @@ func (s *Schedules) Replace(sc cron.Schedule, about About) error {
 		return err
 	}
 	if err := about.validate(); err != nil {
-		return err
-	}
-	if err := RefusePlatformRole(sc.Agent); err != nil {
 		return err
 	}
 	return s.update(sc.Tenant, sc.Name, func(r *storedSchedule) error {

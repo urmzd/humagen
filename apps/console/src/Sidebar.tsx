@@ -124,6 +124,7 @@ export function SidebarItem({
       href={href}
       onClick={go}
       aria-current={active ? "page" : undefined}
+      data-workspace-link
       // Open, the link is named by what it shows: its label, then its count.
       // An aria-label here would have to repeat those words exactly.
       aria-label={

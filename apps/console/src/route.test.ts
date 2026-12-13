@@ -157,16 +157,8 @@ test("an unknown page stays visible as not found while legacy tabs fall back saf
     assert.equal(href({ page: "agent", name: "lead", tab }), `/agents/lead/${tab}`);
   }
   assert.deepEqual(at("/settings/bogus"), { page: "settings", section: "profile" });
-  // General's Assignments, which agent does each workspace job, has an address of its own.
-  assert.deepEqual(at("/settings/workspace/assignments"), {
-    page: "settings",
-    section: "workspace",
-    part: "assignments",
-  });
-  assert.equal(
-    href({ page: "settings", section: "workspace", part: "assignments" }),
-    "/settings/workspace/assignments",
-  );
+  // General's Assignments moved to Events (RFC 0021): its old address lands there.
+  assert.deepEqual(at("/settings/workspace/assignments"), { page: "settings", section: "events" });
   assert.deepEqual(at("/settings/workspace/other"), { page: "settings", section: "workspace" });
 });
 
@@ -664,7 +656,7 @@ test("the browser tab names a place as its navigation does", () => {
   assert.equal(documentTitle(at("/settings/plugins")), "Plugins - Humagen");
   assert.equal(documentTitle(at("/settings/notifications")), "Notifications - Humagen");
   assert.equal(documentTitle(at("/settings/images")), "Environments - Humagen");
-  assert.equal(documentTitle({ page: "files" }), "Materials - Humagen");
+  assert.equal(documentTitle({ page: "files" }), "Library - Humagen");
   assert.equal(documentTitle({ page: "automations" }), "Automations - Humagen");
 });
 
@@ -751,7 +743,7 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     { page: "context", source: "handbook", tab: "evals" },
   ];
   for (const route of routes) assert.deepEqual(at(href(route)), route, href(route));
-  // Knowledge is a kind in Materials: its list opens there, filtered to it, never Connections.
+  // Knowledge is a kind in Library: its list opens there, filtered to it, never Connections.
   assert.equal(href({ page: "knowledge" }), "/files?kind=knowledge");
   assert.equal(href({ page: "context" }), "/files?kind=knowledge");
   assert.equal(
@@ -883,6 +875,30 @@ test("Automations has one address, and its old ones (Scheduled, its Background t
   // Its Examples tab has an address of its own.
   assert.equal(href({ page: "automations", view: "examples" }), "/automations/examples");
   assert.deepEqual(at("/automations/examples"), { page: "automations", view: "examples" });
+  // Housekeeping is the third tab, and a handler's runs have an address of their own.
+  assert.equal(href({ page: "automations", view: "housekeeping" }), "/automations/housekeeping");
+  assert.deepEqual(at("/automations/housekeeping"), { page: "automations", view: "housekeeping" });
+  assert.equal(
+    href({ page: "automations", view: "housekeeping", job: "naming" }),
+    "/automations/housekeeping/naming",
+  );
+  assert.deepEqual(at("/automations/housekeeping/naming"), {
+    page: "automations",
+    view: "housekeeping",
+    job: "naming",
+  });
+  // Settings › Workspace › Events, and one event open by its key.
+  assert.equal(href({ page: "settings", section: "events" }), "/settings/events");
+  assert.deepEqual(at("/settings/events"), { page: "settings", section: "events" });
+  assert.equal(
+    href({ page: "settings", section: "events", event: "call.held" }),
+    "/settings/events/call.held",
+  );
+  assert.deepEqual(at("/settings/events/call.held"), {
+    page: "settings",
+    section: "events",
+    event: "call.held",
+  });
   assert.deepEqual(at("/automations/other"), { page: "automations" });
 });
 
@@ -901,7 +917,7 @@ test("a saved file and a validation draft preserve the selected project, path, a
   assert.deepEqual(at("/?verifyFile=notes.md&verifyVersion=-1"), { page: "new" });
 });
 
-test("existing artifact addresses open the exact deliverable inside Materials", () => {
+test("existing artifact addresses open the exact deliverable inside Library", () => {
   const canonical: Route = { page: "files", by: "agents", artifact: "older-version" };
   for (const url of [
     "/artifacts/older-version",
@@ -915,7 +931,7 @@ test("existing artifact addresses open the exact deliverable inside Materials", 
   assert.equal(screenOf(canonical), screenOf({ page: "files" }));
 });
 
-test("Materials filters are its address, and each old Files tab opens the filter it became", () => {
+test("Library filters are its address, and each old Files tab opens the filter it became", () => {
   const routes: Route[] = [
     { page: "files" },
     { page: "files", q: "budget" },

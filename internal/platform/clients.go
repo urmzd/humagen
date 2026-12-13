@@ -66,30 +66,9 @@ func (p *Platform) ClientCaps(tenant string) (clients.Caps, error) {
 // The connector is built before the record is kept, so a client whose options
 // its surface would refuse, or whose secrets cannot be found, is never stored.
 func (p *Platform) CreateClient(_ context.Context, tenant, by string, in ClientInput) (clients.Client, error) {
-	if err := refuseClientRoles(in.Client); err != nil {
-		return clients.Client{}, err
-	}
 	p.clientsMu.Lock()
 	defer p.clientsMu.Unlock()
 	return p.create(tenant, by, in)
-}
-
-// refuseClientRoles refuses a client whose default agent, or one of whose
-// GitHub rules, names a platform role: a platform role takes no work
-// (platform_roles.go). Its allow-list may name one, as it names any agent
-// a person may tag there.
-func refuseClientRoles(c clients.Client) error {
-	if err := RefusePlatformRole(c.DefaultAgent); err != nil {
-		return err
-	}
-	if c.GitHub != nil {
-		for _, rule := range c.GitHub.Automations {
-			if err := RefusePlatformRole(rule.Agent); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // create is CreateClient, with clientsMu held.
@@ -148,9 +127,6 @@ func (p *Platform) create(tenant, by string, in ClientInput) (clients.Client, er
 // run's message handle and accumulated answer survive in DeliveryState. A
 // Slack session's local stop tracking is rebuilt by subsequent events.
 func (p *Platform) UpdateClient(_ context.Context, tenant, id, by string, in ClientInput) (clients.Client, error) {
-	if err := refuseClientRoles(in.Client); err != nil {
-		return clients.Client{}, err
-	}
 	p.clientsMu.Lock()
 	defer p.clientsMu.Unlock()
 

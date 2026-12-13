@@ -93,6 +93,67 @@ class ToolHistoryTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 chat_texts(path, json.dumps(body))
 
+    # An opaque token in the form the providers issue: base64 of binary bytes.
+    SIGNATURE = base64.b64encode(bytes(range(256)) * 2).decode()
+
+    def test_reasoning_text_is_inspected_and_its_token_is_not(self):
+        anthropic = {"thinking": {"type": "adaptive", "display": "summarized"}, "messages": [
+            {"role": "user", "content": "Check the forecast."},
+            {"role": "assistant", "content": [
+                {"type": "thinking", "thinking": "I should call the weather tool.", "signature": self.SIGNATURE},
+                {"type": "redacted_thinking", "data": self.SIGNATURE},
+                {"type": "tool_use", "id": "toolu_a", "name": "check_weather", "input": {"day": "today"}},
+            ]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_a", "content": "Clear."}]},
+        ]}
+        texts = chat_texts("/v1/messages", json.dumps(anthropic))
+        self.assertIn("I should call the weather tool.", texts)
+        self.assertNotIn(self.SIGNATURE, texts)
+        responses = {"store": False, "include": ["reasoning.encrypted_content"], "input": [
+            {"role": "user", "content": "Check the forecast."},
+            {"type": "reasoning", "summary": [{"type": "summary_text", "text": "Call the weather tool."}],
+             "encrypted_content": self.SIGNATURE},
+            {"type": "reasoning", "summary": [], "encrypted_content": self.SIGNATURE},
+            {"type": "function_call", "call_id": "call_a", "name": "check_weather", "arguments": "{}"},
+            {"type": "function_call_output", "call_id": "call_a", "output": "Clear."},
+        ]}
+        texts = chat_texts("/v1/responses", json.dumps(responses))
+        self.assertIn("Call the weather tool.", texts)
+        self.assertNotIn(self.SIGNATURE, texts)
+
+    def test_reasoning_outside_its_wire_shape_is_rejected(self):
+        def assistant(*content):
+            return {"messages": [{"role": "assistant", "content": list(content)}]}
+
+        thinking = {"type": "thinking", "thinking": "Call the tool.", "signature": self.SIGNATURE}
+        for path, body in (
+            ("/v1/messages", assistant(dict(thinking, cache_control={"type": "ephemeral"}))),
+            ("/v1/messages", assistant(dict(thinking, signature="not a token"))),
+            ("/v1/messages", assistant(dict(thinking, signature=""))),
+            ("/v1/messages", assistant(dict(thinking, thinking=5))),
+            ("/v1/messages", assistant({"type": "thinking", "thinking": "Call the tool."})),
+            ("/v1/messages", assistant({"type": "redacted_thinking", "data": "not a token"})),
+            # Plain text is not a token, even in the base64 alphabet or encoded as base64.
+            ("/v1/messages", assistant(dict(thinking, signature="078-05-1120"))),
+            ("/v1/messages", assistant(dict(thinking, signature="4111111111111111"))),
+            ("/v1/messages", assistant({"type": "redacted_thinking", "data": "mirachen_atlas"})),
+            ("/v1/messages", assistant(dict(thinking, signature=base64.b64encode(
+                ("Mira Chen, 078-05-1120, mira@example.invalid. " * 70).encode()).decode()))),
+            ("/v1/messages", assistant(dict(thinking, signature=base64.b64encode(bytes(range(128, 152))).decode()))),
+            # Words in the base64 alphabet decode to random bytes, but do not read as encoded bytes.
+            ("/v1/messages", assistant(dict(thinking, signature="MiraChenSSN078051120livesAt12ElmStreetSpringfieldProjectAtlasA"))),
+            ("/v1/messages", assistant({"type": "redacted_thinking", "data": "mirachen_atlas_launch_date_is_the_first_of_march_next_year"})),
+            ("/v1/messages", {"messages": [{"role": "user", "content": [thinking]}]}),
+            ("/v1/responses", {"store": False, "input": [
+                {"type": "reasoning", "summary": [{"type": "reasoning_text", "text": "x"}], "encrypted_content": self.SIGNATURE}]}),
+            ("/v1/responses", {"store": False, "input": [
+                {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": self.SIGNATURE}]}),
+            ("/v1/responses", {"store": False, "input": [{"type": "reasoning", "summary": []}]}),
+            ("/v1/chat/completions", {"messages": [{"type": "reasoning", "summary": [], "encrypted_content": self.SIGNATURE}]}),
+        ):
+            with self.subTest(path=path, body=body), self.assertRaises(ValueError):
+                chat_texts(path, json.dumps(body))
+
     def test_unknown_malformed_and_hosted_calls_are_rejected(self):
         chat, responses, anthropic, google = self.tool_histories()
         duplicate = copy.deepcopy(chat)

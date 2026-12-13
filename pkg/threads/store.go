@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -160,6 +161,16 @@ type activity struct {
 type Store struct {
 	kept    *state.Table[json.RawMessage]
 	notices *notice.Hub[Notice]
+	// announce joins the write that opens a session (AnnounceSessions).
+	announce atomic.Pointer[func(tenant string, t Thread) state.Join]
+}
+
+// AnnounceSessions names a function whose Join is made with the first
+// write of every session: the event that announces it, published through
+// the outbox in that write's transaction, so a session is never kept
+// without its event, nor its event published without the session.
+func (s *Store) AnnounceSessions(fn func(tenant string, t Thread) state.Join) {
+	s.announce.Store(&fn)
 }
 
 // noticeTopic names the threads' notices between processes.
@@ -320,6 +331,8 @@ func seqOf(mid string, head int) int {
 type write struct {
 	ops []func(b *state.Batch[json.RawMessage])
 	err error
+	// join is made with the write (state.Join), nil for none.
+	join state.Join
 }
 
 func (s *Store) write() *write { return &write{} }
@@ -374,6 +387,9 @@ func (w *write) commit(s *Store) error {
 	b := s.kept.Batch()
 	for _, op := range w.ops {
 		op(b)
+	}
+	if w.join != nil {
+		return writeErr(b.CommitJoined(w.join))
 	}
 	return writeErr(b.Commit())
 }
@@ -521,6 +537,9 @@ func (s *Store) open(tenantName string, in Thread, m *Message, at time.Time, reh
 				w.put(tenantName, postedKey(t.ID, first.SurfaceID), 1)
 			}
 			w.said(tenantName, t.ID, first.Text)
+		}
+		if fn := s.announce.Load(); t.Session != nil && fn != nil && *fn != nil {
+			w.join = (*fn)(tenantName, settled(t))
 		}
 		return w.commit(s)
 	})

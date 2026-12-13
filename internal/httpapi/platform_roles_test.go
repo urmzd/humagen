@@ -8,37 +8,28 @@ import (
 	"github.com/urmzd/humagen/internal/platform"
 )
 
-// The agents list marks each agent's job, so pickers leave the platform
-// roles out, and the server refuses one as a worker with 400 and a plain
-// reason: a schedule, a client's default agent and a GitHub rule.
-func TestAPlatformRoleIsRefusedAsAWorker(t *testing.T) {
+// Event handlers can take ordinary work through the same routes as other agents.
+func TestAnEventHandlerCanTakeOtherWork(t *testing.T) {
 	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	admin := f.machine(t, "acme", everything...)
 	want(t, f, admin, "POST", "/api/agents", helperSpec, http.StatusCreated)
 	jobs := obj(want(t, f, admin, "GET", "/api/agents", "", http.StatusOK)["jobs"])
 	for name, job := range map[string]string{
 		platform.BuiltinEntry:       platform.JobCoordinator,
-		platform.BuiltinApprover:    platform.JobApproval,
-		platform.BuiltinHousekeeper: platform.JobHousekeeper,
+		platform.BuiltinApprover:    platform.JobSpecialist,
+		platform.BuiltinHousekeeper: platform.JobSpecialist,
 		"helper":                    platform.JobCustom,
 	} {
 		if jobs[name] != job {
 			t.Errorf("%s's job = %v, want %s", name, jobs[name], job)
 		}
 	}
-	plain := func(out map[string]any, role string) {
-		t.Helper()
-		msg, _ := out["error"].(string)
-		if !strings.HasPrefix(msg, "@"+role+" ") || !strings.HasSuffix(msg, "takes no other work. Choose another agent.") {
-			t.Fatalf("the refusal of @%s says %q", role, msg)
-		}
-	}
 	for _, role := range []string{platform.BuiltinApprover, platform.BuiltinHousekeeper} {
-		plain(want(t, f, admin, "POST", "/api/schedules", `{"name":"nightly-`+role+`","expression":"0 2 * * *","agent":"`+role+`","text":"report"}`, http.StatusBadRequest), role)
-		plain(want(t, f, admin, "POST", "/api/clients", strings.Replace(slackApp("app-"+role, "A01"+strings.ToUpper(role[:3]), "svc-acme"), `"default_agent":"helper"`, `"default_agent":"`+role+`"`, 1), http.StatusBadRequest), role)
-		rule := `"github":{"automations":[{"name":"triage","repository":"acme/app","event":"issues","action":"opened","agent":"` + role + `","instructions":"Triage it."}]},`
-		plain(want(t, f, admin, "POST", "/api/clients", `{"id":"gh-`+role+`","name":"gh","surface":"github","identity":{"owners":["acme"]},"default_agent":"helper",`+rule+
-			`"credentials":{"token":{"value":"`+botToken+`"},"signing_secret":{"value":"`+signingSecret+`"}}}`, http.StatusBadRequest), role)
+		want(t, f, admin, "POST", "/api/schedules", `{"name":"nightly-`+role+`","expression":"0 2 * * *","agent":"`+role+`","text":"report"}`, http.StatusCreated)
+		want(t, f, admin, "POST", "/api/clients", strings.Replace(slackApp("app-"+role, "A01"+strings.ToUpper(role[:3]), "svc-acme"), `"default_agent":"helper"`, `"default_agent":"`+role+`"`, 1), http.StatusCreated)
+		rule := `"github":{"automations":[{"name":"triage","repository":"acme-` + role + `/app","event":"issues","action":"opened","agent":"` + role + `","instructions":"Triage it."}]},`
+		want(t, f, admin, "POST", "/api/clients", `{"id":"gh-`+role+`","name":"gh","surface":"github","identity":{"owners":["acme-`+role+`"]},"default_agent":"helper","agents":["`+role+`"],`+rule+
+			`"credentials":{"token":{"value":"`+botToken+`"},"signing_secret":{"value":"`+signingSecret+`"}}}`, http.StatusCreated)
 	}
 	// Any other agent is taken as before.
 	want(t, f, admin, "POST", "/api/schedules", `{"name":"nightly","expression":"0 2 * * *","agent":"helper","text":"report"}`, http.StatusCreated)

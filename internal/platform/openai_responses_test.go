@@ -120,6 +120,7 @@ func TestAResponsesOnlyOpenAIModelIsServedByTheResponsesAPI(t *testing.T) {
 	}{
 		{"gpt-6.2-sol", "/responses", "max_output_tokens"},
 		{"gpt-5.1", "/chat/completions", "max_completion_tokens"},
+		{"local-uncatalogued", "/chat/completions", "max_completion_tokens"},
 	} {
 		t.Run(c.model, func(t *testing.T) {
 			f := newFakeOpenAI(t)

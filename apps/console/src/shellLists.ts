@@ -22,7 +22,7 @@ export function shellLists(route: Route): ReadonlySet<ShellList> {
     case "assignments":
     case "knowledge":
     case "corpus":
-    // Materials holds the corpora, whose cards say how fresh their sources are.
+    // Library holds the corpora, whose cards say how fresh their sources are.
     case "files":
       return new Set(["sources"]);
     case "context":

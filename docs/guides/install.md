@@ -71,8 +71,9 @@ enforcement enabled. A macOS Humagen server can use that same daemon with
 ### Agents need a model
 
 Enable a provider in the console under Settings, Model providers: an
-Anthropic, OpenAI or Google key, Vertex AI, or an OpenAI-compatible server such
-as Ollama for a fully local setup.
+Anthropic, OpenAI or Google key, Vertex AI, or an
+[OpenAI-compatible server](../reference/openai-compatible.md) for a fully
+local setup.
 
 ## One server: Docker Compose
 

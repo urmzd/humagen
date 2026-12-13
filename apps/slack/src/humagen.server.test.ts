@@ -168,12 +168,12 @@ before(async () => {
     `${readFileSync(join(root, "pkg/auth/default.authz"), "utf8")}\ngrant operator to subject "${PERSON}"\n`,
   );
   // Only what the server needs to start. No provider key is passed on; the
-  // openai provider points at a local model server, as Ollama serves it.
+  // openai provider points at a local server that speaks the OpenAI API.
   const env = {
     ...Object.fromEntries(
       ["PATH", "HOME", "TMPDIR"].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])),
     ),
-    OPENAI_BASE_URL: "http://127.0.0.1:11434/v1",
+    OPENAI_BASE_URL: "http://127.0.0.1:8000/v1",
     HUMAGEN_AUTHZ_POLICY: policy,
   };
   server = spawn(

@@ -10,6 +10,7 @@ import (
 
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/address"
+	"github.com/urmzd/humagen-sdk/orchestration/bus"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
@@ -294,7 +295,55 @@ func (p *Platform) HasHistorySummary(tenant, thread string) bool {
 // AfterTurn starts the housekeeping a finished turn calls for, as its
 // completion does, and as a completion done again does once more.
 func (p *Platform) AfterTurn(ctx context.Context, turn runs.Run) error {
+	if err := p.titleAgentAfter(ctx, turn); err != nil {
+		return err
+	}
+	if err := p.queueSummary(ctx, turn); err != nil {
+		return err
+	}
 	return p.afterTurn(ctx, turn)
+}
+
+// HandleSystemEvent hands d to the handler of the system event group named
+// group, as the bus would, again or for the first time.
+func (p *Platform) HandleSystemEvent(ctx context.Context, group string, d bus.Delivery) error {
+	for _, g := range p.systemGroups() {
+		if g.name == group {
+			return g.handle(ctx, d)
+		}
+	}
+	return ErrNotDead
+}
+
+// SystemEventGroups are the system event groups' names.
+func (p *Platform) SystemEventGroups() []string {
+	var out []string
+	for _, g := range p.systemGroups() {
+		out = append(out, g.name)
+	}
+	return out
+}
+
+// Broker is the platform's bus.
+func (p *Platform) Broker() bus.Bus { return p.broker }
+
+// ShadowReportOf is the switch-over's comparison for one event.
+func (p *Platform) ShadowReportOf(tenant, key string) (ShadowReport, error) {
+	return p.shadowReport(tenant, key)
+}
+
+// NameSessionNow names a session from in now, as the naming group does.
+func (p *Platform) NameSessionNow(ctx context.Context, tenant string, th threads.Thread, in TitleInput) error {
+	return p.nameSessionNow(ctx, tenant, th, in)
+}
+
+// SettleWorkspaceAlerts runs one maintenance pass's workspace alerts.
+func (p *Platform) SettleWorkspaceAlerts(ctx context.Context, tenant string) error {
+	all, err := p.Alerts.Alerts(tenant)
+	if err != nil {
+		return err
+	}
+	return p.settleWorkspaceAlerts(ctx, tenant, all)
 }
 
 // LoadableSkillNames is the names of the skills a turn of req may load

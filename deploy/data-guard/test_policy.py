@@ -106,5 +106,23 @@ class PolicyTests(unittest.TestCase):
             Policy(self.document, self.destinations)
 
 
+    def test_a_project_may_inspect_secrets_only(self):
+        def rules(row, version=2):
+            tenant = {**self.tenant, "projects": {"github": row}}
+            return Policy({"version": version, "tenants": {"a": tenant}}, self.destinations).rules({"tenant": "a", "project": "github"})
+
+        row = {"public": ["standard"], "categories": {}}
+        self.assertEqual(rules(row).inspect, "model")
+        self.assertEqual(rules({**row, "inspect": "model"}).inspect, "model")
+        secrets = rules({**row, "inspect": "secrets"})
+        self.assertEqual((secrets.inspect, secrets.public), ("secrets", {"standard"}))
+        # The workspace scope and other projects keep the model.
+        self.assertEqual(self.policy.rules({"tenant": "a", "project": ""}).inspect, "model")
+        for invalid, version in (({**row, "inspect": "none"}, 2), ({**row, "inspect": ""}, 2), ({**row, "inspect": None}, 2),
+                                 ({**self.row, "inspect": "secrets"}, 1)):
+            with self.subTest(row=invalid, version=version), self.assertRaises(ValueError):
+                rules(invalid, version)
+
+
 if __name__ == "__main__":
     unittest.main()

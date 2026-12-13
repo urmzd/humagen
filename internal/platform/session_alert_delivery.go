@@ -15,6 +15,9 @@ func (p *Platform) CreateSessionAlert(tenant string, a alerts.Alert) (alerts.Ale
 	if err != nil {
 		return a, err
 	}
+	if p.onBusAt(tenant, EventAlertOpened, a.At) {
+		return a, nil
+	}
 	return a, p.inboxAlertCompletion(tenant, a)
 }
 

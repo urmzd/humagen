@@ -1,5 +1,116 @@
 # Changelog
 
+<!-- sr:release 0.291.0 -->
+## 0.291.0 (2026-12-13)
+
+### Features
+
+- **delivery**: keep Slack DMs live and post finished answers in shared threads (#855) ([c20182c](https://github.com/urmzd/humagen/commit/c20182c8a0c03e381a246651d287f10d044d00e5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.290.0...v0.291.0)
+
+
+<!-- sr:release 0.290.0 -->
+## 0.290.0 (2026-12-12)
+
+### Features
+
+- **guard**: a project may inspect secrets only (#846) ([b23d388](https://github.com/urmzd/humagen/commit/b23d388ccbf857b2384fd372927425d365f7903d))
+
+### Misc
+
+- **console**: wait for Connect to enable before the Slack setup clicks it (#848) ([530fcea](https://github.com/urmzd/humagen/commit/530fcea0eaf35976201b38d4b26d08f99b62f579))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.289.0...v0.290.0)
+
+
+<!-- sr:release 0.288.0 -->
+## 0.288.0 (2026-12-12)
+
+### Features
+
+- **console**: unify composer controls and session approvals (#845) ([fc5d7af](https://github.com/urmzd/humagen/commit/fc5d7afb89bbac112e457ed04656cbf4c2783e0c))
+- **console**: match the circular composer controls and animate the plus into Close ([2ef3b66](https://github.com/urmzd/humagen/commit/2ef3b66d73dbbb2ec595ec5ae27cc7d1ecafb48c))
+- **console**: default new sessions to Auto and respect the Manual profile preference ([9d2d593](https://github.com/urmzd/humagen/commit/9d2d5936bc9a7c4ec927800b168cd9e76daa0e05))
+- **console**: separate one-message approval from conversation settings ([af962f4](https://github.com/urmzd/humagen/commit/af962f4d16562b682bd8bdddda840f5b6ec5bab6))
+- **console**: rename Materials to Library and use a bookshelf icon ([e647f08](https://github.com/urmzd/humagen/commit/e647f083cda6799a50dd4f1be4e36aa90faadf70))
+- **console**: share the agent picker and stabilize composer interactions ([566825a](https://github.com/urmzd/humagen/commit/566825a56b445860808234723e298e90109739de))
+
+### Bug Fixes
+
+- **console**: declare the menu entrance offset in the stylesheet ([6df7f25](https://github.com/urmzd/humagen/commit/6df7f255b4c22915dd070afba3731811404c2a99))
+- **console**: soften composer menu opening and separate pointer and keyboard focus ([6100aee](https://github.com/urmzd/humagen/commit/6100aee6e1b8287366bed5c11b4e96903219edae))
+- **console**: keep Manual and Auto at session scope and remove the next-message override ([4bdb246](https://github.com/urmzd/humagen/commit/4bdb2460fdf6552be231b158d21ccab55d4b63d1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.287.0...v0.288.0)
+
+
+<!-- sr:release 0.287.0 -->
+## 0.287.0 (2026-12-12)
+
+### Features
+
+- **agents**: the entry agent searches and reads the web itself (#844) ([9163dd6](https://github.com/urmzd/humagen/commit/9163dd66c8541f431a5ee3068c5662c515b0f8d5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.286.1...v0.287.0)
+
+
+<!-- sr:release 0.286.1 -->
+## 0.286.1 (2026-12-12)
+
+### Bug Fixes
+
+- **guard**: accept the model's thinking on later turns (#843) ([a87e46e](https://github.com/urmzd/humagen/commit/a87e46ed806e4dd568b9c833305bd580a46ee44f))
+
+### Misc
+
+- **release**: keep a release a draft until its binaries are attached (#840) ([ee799a0](https://github.com/urmzd/humagen/commit/ee799a0881a25b640c413a495da109a8f85ac0a1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.286.0...v0.286.1)
+
+
+<!-- sr:release 0.286.0 -->
+## 0.286.0 (2026-12-12)
+
+### Features
+
+- **agents**: an effort for each model in an agent's chain (#819) ([d071792](https://github.com/urmzd/humagen/commit/d071792c508a1867eeaa32d0f45a00083333ff0c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.285.0...v0.286.0)
+
+
+<!-- sr:release 0.285.0 -->
+## 0.285.0 (2026-12-11)
+
+### Features
+
+- system events on the bus, Settings › Events and Automations › Housekeeping (RFC 0021) (#829) ([fe7149b](https://github.com/urmzd/humagen/commit/fe7149b04ae3a79cd6f94b97ce737a5ee0067879))
+
+### Bug Fixes
+
+- **setup**: fall back only when the shared configuration is missing (#838) ([72fb876](https://github.com/urmzd/humagen/commit/72fb8766a543a27460b35ba326bf81e1eff82e7e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.284.0...v0.285.0)
+
+
+<!-- sr:release 0.284.0 -->
+## 0.284.0 (2026-12-11)
+
+### Breaking
+
+- **models**: use generic OpenAI-compatible server settings (#837) ([c9c3fb5](https://github.com/urmzd/humagen/commit/c9c3fb592eba7b21854286e90b975ddf12bfdc40))
+
+### Features
+
+- **console**: integrate decisions and agent activity into native sessions (#835) ([97e39c9](https://github.com/urmzd/humagen/commit/97e39c9b14162824a39643ca755f09f581dd23ca))
+
+### Bug Fixes
+
+- **console**: keep replayed agent calls offline in the transcript gallery (#839) ([1dc32d3](https://github.com/urmzd/humagen/commit/1dc32d39e2d927c0cf5a18ace7cdb2a796a209e5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.283.0...v0.284.0)
+
+
 <!-- sr:release 0.280.0 -->
 ## 0.280.0 (2026-12-11)
 

@@ -493,7 +493,7 @@ function ProviderForm({
     <form className="flex min-w-0 flex-col gap-3" onSubmit={submit} aria-label="Model provider">
       {server && (
         <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-          <Label text="Name" hint="What agents name it by, such as groq or ollama.">
+          <Label text="Name" hint="What agents name it by, such as local.">
             <input
               className={field}
               value={name}
@@ -509,7 +509,7 @@ function ProviderForm({
               className={field}
               type="url"
               required
-              placeholder="http://127.0.0.1:11434/v1"
+              placeholder="http://127.0.0.1:8000/v1"
               value={baseURL}
               onChange={(e) => setBaseURL(e.target.value)}
             />

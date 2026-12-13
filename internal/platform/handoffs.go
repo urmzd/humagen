@@ -22,14 +22,6 @@ import (
 )
 
 func (p *Platform) checkOperationCall(ctx context.Context, parent runs.Run, req call.Request) error {
-	// A platform role takes no work (platform_roles.go): no agent hands a
-	// call to one. The skill runner runs only the skill a use_skill call
-	// loads, which Platform.call holds to the load.
-	if _, loads := loadingOf(ctx); !loads || legacy.BuiltinAgent(wire.NormalizeName(req.Agent)) != BuiltinSkillRunner {
-		if err := RefusePlatformRole(req.Agent); err != nil {
-			return err
-		}
-	}
 	restrictionReq := runtime.Request{Tenant: parent.Tenant, RunID: parent.ID}
 	if allowed, restricted, err := p.operationTools(restrictionReq); err != nil {
 		return err

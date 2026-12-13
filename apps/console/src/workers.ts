@@ -3,17 +3,7 @@ import { type AgentJob, crew, crewListeners, keepCrew } from "./agentJobs.ts";
 import { opening, type Revision } from "./api.ts";
 import { workspaceCoordinator } from "./branding.ts";
 
-/*
- * The crew's jobs (RFC 0019), as pickers read them. The entry agent
- * coordinates. The approval agent, the housekeeper and the skill runner are
- * platform roles: they do jobs of the platform's own and take no work, so no
- * picker of an agent to give work to offers one, and the server refuses one
- * with 400. A store agent is a specialist; every other agent is the
- * workspace's own. App keeps the agents list's jobs and the workspace's
- * default agent (agentJobs.ts), so every picker reads one value.
- */
-
-/** The jobs that are platform roles. */
+/** Older servers still reject these jobs as workers. Current servers return specialist. */
 const ROLES: ReadonlySet<AgentJob> = new Set<AgentJob>(["approval", "housekeeper", "skill_runner"]);
 
 /** An agent's job, or undefined while the list has not said. */

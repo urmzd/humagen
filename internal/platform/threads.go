@@ -56,7 +56,8 @@ var ErrAnswered = errors.New("platform: no longer waiting for an answer")
 
 // ThreadInput starts a thread with its first message.
 type ThreadInput struct {
-	Uploads []Upload `json:"uploads,omitempty"`
+	ApprovalMode string   `json:"approval_mode,omitempty"`
+	Uploads      []Upload `json:"uploads,omitempty"`
 	// Project is where it is filed: "" or "~" is the root.
 	Project string `json:"project"`
 	// Channel is the project's channel. "" is general.
@@ -884,6 +885,9 @@ func detailOf(err, sentinel error) string {
 // StartThread starts a shared thread in a project's channel with its first
 // message, and starts what the message calls for.
 func (p *Platform) StartThread(ctx context.Context, who auth.Principal, in ThreadInput) (Posted, error) {
+	if in.ApprovalMode != "" && (!slices.Contains(threads.ApprovalModes, in.ApprovalMode) || who.Kind != auth.User || in.ActAs != nil || in.Surface != nil) {
+		return Posted{}, fmt.Errorf("%w: approval mode requires a new user thread", threads.ErrInvalid)
+	}
 	if in.Surface != nil {
 		if len(in.Uploads) > 0 {
 			return Posted{}, fmt.Errorf("%w: surface files cannot be mixed with inline uploads", threads.ErrInvalid)
@@ -984,6 +988,12 @@ func (p *Platform) startThread(ctx context.Context, who auth.Principal, in Threa
 	th, m, err := p.Threads.Start(who.Tenant, rec, first, p.now())
 	if err != nil {
 		return Posted{}, err
+	}
+	if in.ApprovalMode == threads.ApprovalAuto {
+		th, err = p.SetApprovalMode(who, th.ID, in.ApprovalMode)
+		if err != nil {
+			return Posted{}, err
+		}
 	}
 	out, err := p.carryOut(ctx, person, who.Tenant, tree, th, m, clientOf(in.ActAs), in.PostOnly, false, keeps, seer.Agent)
 	out.Refused = append(out.Refused, unmapped...)

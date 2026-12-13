@@ -7,6 +7,7 @@ import { WebSurface } from "@humagen/renderweb";
 import { AgentMessage, CallThreadContext } from "@humagen/web";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Run } from "./adapter.ts";
+import galleryEvents from "./agentsTrial.jsonl?raw";
 import type { MessageTrace, Thread, TraceNode, TraceQuestion } from "./api.ts";
 import { publishesOf } from "./callFiles.ts";
 import { turnOfCall } from "./callTurn.ts";
@@ -22,6 +23,7 @@ import {
 } from "./responseSource.ts";
 import { OriginButton, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { placeOf, referenceOf } from "./trace.ts";
+import { galleryResponse } from "./transcript.fixtures.ts";
 
 const words = defaultCopy.trace;
 let restore: (() => void) | undefined;
@@ -1165,4 +1167,27 @@ test("compact calls open the native message and never fold an outstanding decisi
   assert.ok(renderCall(task));
   tool.hidden = true;
   assert.equal(renderCall(task), null);
+});
+
+test("gallery calls open offline without live feedback or stop controls", async () => {
+  const state = galleryResponse(
+    galleryEvents
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+  );
+  const renderCall = inlineCallsOf(state);
+  const net = stubFetch({});
+  restore = net.restore;
+  const { container } = render(
+    <WebSurface>
+      {renderCall({ id: "call_scout", title: "Scout", status: "complete" })}
+      {renderCall({ id: "call_pulse", title: "Pulse", status: "in_progress" })}
+    </WebSurface>,
+  );
+  assert.equal(container.querySelectorAll("[data-call-detail]").length, 2);
+  assert.equal(screen.queryByTestId("lane-stop"), null);
+  fireEvent.click(screen.getByRole("button", { name: /Scout/ }));
+  await screen.findByTestId("activity-lane");
+  assert.deepEqual(net.seen, []);
 });

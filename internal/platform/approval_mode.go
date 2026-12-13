@@ -108,34 +108,36 @@ func autoApprovable(q event.Question, alwaysAsk []string, forced bool, level ope
 // checks all hold. Whatever it may not decide stays in the inbox for a
 // person, and every decision is audited. A question for a person goes to
 // autoAnswer.
-func (p *Platform) autoApprove(ctx context.Context, run runs.Run, q event.Question, m inbox.Message) {
+//
+// It returns an error only for a start that may succeed when tried again,
+// which the bus's approval group does; what is left for a person is nil.
+func (p *Platform) autoApprove(ctx context.Context, run runs.Run, q event.Question, m inbox.Message) error {
 	if run.Thread == "" || m.ID == "" {
-		return
+		return nil
 	}
 	th, err := p.Threads.Get(run.Tenant, run.Thread)
 	if err != nil || !th.Approval.Auto() {
-		return
+		return nil
 	}
 	// The approval agent would be shown what was read with a person's own
 	// account: in such a tree, the person decides (private_tree.go).
 	if _, private := p.privateTree(run.Tenant, run.ID); private {
 		p.log.Info("platform: a question in a conversation that read a person's own accounts was left for them", "tenant", run.Tenant, "run", run.ID, "question", q.ID)
-		return
+		return nil
 	}
 	if isPersonQuestion(q) {
-		p.autoAnswer(ctx, run, q, m, *th.Approval)
-		return
+		return p.autoAnswer(ctx, run, q, m, *th.Approval)
 	}
 	rev, err := p.Catalog().Get(ctx, run.Tenant, run.Agent, 0)
 	if err != nil {
 		// What the agent always asks about cannot be read: ask.
-		return
+		return nil
 	}
 	alwaysAsk := agentApprovals(rev.Spec.Approvals)
 	// What the agent that loaded a skill always asks about, its run asks
 	// about too.
 	if caller, loaded, err := p.callerRevision(ctx, run.Tenant, run.ID); err != nil {
-		return
+		return nil
 	} else if loaded {
 		alwaysAsk = append(alwaysAsk, agentApprovals(caller.Spec.Approvals)...)
 	}
@@ -150,9 +152,9 @@ func (p *Platform) autoApprove(ctx context.Context, run runs.Run, q event.Questi
 	}
 	if ok, why := autoApprovable(q, alwaysAsk, forced, level); !ok {
 		p.log.Info("platform: an approval was left for a person", "tenant", run.Tenant, "run", run.ID, "question", q.ID, "why", why)
-		return
+		return nil
 	}
-	p.startApproval(ctx, run, q, m, rev.Spec, p.approvingFor(run.Tenant, *th.Approval))
+	return p.startApproval(ctx, run, q, m, rev.Spec, p.approvingFor(run.Tenant, *th.Approval))
 }
 
 // approvingFor is the person an approval mode answers as: the roles they

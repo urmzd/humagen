@@ -22,6 +22,7 @@ import type {
   DriveVersion,
   EvalCandidate,
   EvalCandidatePage,
+  EventSetting,
   Note as GeneratedNote,
   GitHubAutomation,
   Health as HealthReport,
@@ -93,6 +94,7 @@ export type {
   Branding,
   ContextLayer,
   DefaultResolved,
+  EventSetting,
   Person,
   PersonContext,
   PersonContextInput,
@@ -187,6 +189,8 @@ export type { AgentReadiness, RoleGrant, WaitingPerson };
 export interface ModelRef {
   provider: string;
   model: string;
+  /** The reasoning effort this model answers at; none runs it at its default. */
+  effort?: string;
 }
 
 /** A workspace's named, ordered list of models and when a call moves down it. */
@@ -628,6 +632,7 @@ export interface Settings {
   /** Set once by the server when an admin first saves settings. */
   setup_at?: string;
   setup_by?: string;
+  events?: Record<string, EventSetting>;
 }
 
 /** A proposed memory, for an agent or for a project. */
@@ -1399,6 +1404,12 @@ export const api = {
     call<void>("DELETE", `/api/model-providers/${encodeURIComponent(name)}`),
   checkModelProvider: (name: string) =>
     call<ModelProviderCheck>("POST", `/api/model-providers/${encodeURIComponent(name)}/check`),
+  /** The reasoning efforts one model takes, as the catalog lists them: none means it has no setting. */
+  modelEfforts: (provider: string, model: string) =>
+    call<{ provider: string; model: string; efforts: string[] }>(
+      "GET",
+      `/api/model-providers/${encodeURIComponent(provider)}/efforts?model=${encodeURIComponent(model)}`,
+    ),
   /**
    * Every agent, the platform's own by name, and the project each is homed in,
    * which says who sees it. `enabled_in` is always empty now.
@@ -1415,6 +1426,7 @@ export const api = {
       protected?: string[];
       /** Each agent's job (agentJobs.ts). */
       jobs?: Record<string, AgentJob>;
+      acts_on?: Record<string, string[]>;
     }>("GET", "/api/agents"),
   /** How an agent looks, its color, the colors others hold, and every choice. */
   agentLook: (name: string) =>
@@ -2772,6 +2784,7 @@ export const coworking = {
     repos?: string[];
     /** The text is "!" and a command to run in the new session's sandbox, in place of a message to its agent. */
     command?: boolean;
+    approval_mode?: "ask" | "auto";
     force_ask?: boolean;
   }): Promise<ThreadPosted & { page?: ThreadPage }> =>
     t.visibility === "shared"
@@ -2784,6 +2797,7 @@ export const coworking = {
           ...(t.image && t.image !== "default" ? { image: t.image } : {}),
           ...(t.repos?.length ? { repos: t.repos } : {}),
           ...(t.command ? { command: true } : {}),
+          approval_mode: t.approval_mode,
           ...(t.force_ask ? { force_ask: true } : {}),
         }).then((session) => ({ ...sessionPosted(session), page: sessionPage(session) })),
   /**

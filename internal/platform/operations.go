@@ -335,7 +335,7 @@ func declaredApproval(req runtime.Request, decl SystemTool, c sdktypes.ToolCallP
 func (t *operationTool) Approval(c sdktypes.ToolCallPart) (native.ApprovalRequest, bool) {
 	q, needed := t.ownApproval(c)
 	if t.leavesTheRun() {
-		if person, private := t.p.privateTree(t.req.Tenant, t.req.RunID); private {
+		if person, private := t.privateFor(); private {
 			if person == nobody {
 				// No one may let it out: check refuses the call.
 				return native.ApprovalRequest{}, false
@@ -431,7 +431,7 @@ func (t *operationTool) check(ctx context.Context) error {
 		}
 	}
 	if t.leavesTheRun() {
-		if person, private := t.p.privateTree(t.req.Tenant, t.req.RunID); private {
+		if person, private := t.privateFor(); private {
 			info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 			approved := false
 			if t.req.Resume != nil {

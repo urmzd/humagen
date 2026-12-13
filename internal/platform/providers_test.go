@@ -35,8 +35,8 @@ func TestEveryModelKindBuildsWithItsKey(t *testing.T) {
 			t.Errorf("%s: %v", kind, err)
 		}
 	}
-	// A local server such as Ollama serves the OpenAI API and needs no key.
-	if p, err := modelProvider("openai", "local", spec.ModelBlock{BaseURL: "http://127.0.0.1:11434/v1"}, keys)(native.Spec{Name: "a", Model: "m"}); err != nil || p == nil {
+	// A local server that speaks the OpenAI API needs no key.
+	if p, err := modelProvider("openai", "local", spec.ModelBlock{BaseURL: "http://127.0.0.1:8000/v1"}, keys)(native.Spec{Name: "a", Model: "m"}); err != nil || p == nil {
 		t.Errorf("a local openai server: %v", err)
 	}
 	if _, err := modelProvider("anthropic", "a", spec.ModelBlock{Key: &spec.Ref{Ref: "env:K"}}, credref.Resolver{LookupEnv: func(string) (string, bool) { return "", false }})(native.Spec{Name: "a", Model: "m"}); err == nil {

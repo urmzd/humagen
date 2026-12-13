@@ -48,9 +48,23 @@ class ProjectRules(NamedTuple):
     names: dict
     public: set
     categories: list
+    # "model": the privacy model, the pattern checks and redaction.
+    # "secrets": chat requests get only the secret patterns (secrets_only.py).
+    inspect: str = "model"
+
+
+# How a project's chat requests are inspected. A version 2 project row may
+# set "inspect"; without it a project gets the model.
+INSPECT_MODES = ("model", "secrets")
 
 
 def project_rules(version, row, names, destinations):
+    inspect = "model"
+    if version == 2 and isinstance(row, dict) and "inspect" in row:
+        inspect = row["inspect"]
+        if inspect not in INSPECT_MODES:
+            invalid()
+        row = {key: value for key, value in row.items() if key != "inspect"}
     keys(row, {"public", "restricted", "terms"} if version == 1 else {"public", "categories"})
     public = set(strings(row["public"], 128))
     if not public <= destinations:
@@ -76,7 +90,7 @@ def project_rules(version, row, names, destinations):
         if not terms or term_count > 128 or not permitted <= public:
             invalid()
         categories.append(Category(terms, permitted))
-    return ProjectRules(names, public, categories)
+    return ProjectRules(names, public, categories, inspect)
 
 
 class Policy:

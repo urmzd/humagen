@@ -168,7 +168,7 @@ export function ConversationPage({
           href={projectTo}
           title={project}
           onClick={(event) => follow(event)}
-          className="min-w-0 truncate rounded-aui leading-6 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
+          className="min-w-6 truncate rounded-aui leading-6 pointer-coarse:min-w-11 pointer-coarse:py-2.5 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
         >
           {project}
         </a>

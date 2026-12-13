@@ -66,8 +66,8 @@ type ModelProvider struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 	// BaseURL sends an anthropic or openai provider's calls to another
-	// address: a proxy, or a server that speaks the OpenAI API, such as
-	// Ollama or vLLM.
+	// address: a proxy, or a server that speaks the OpenAI API
+	// (docs/reference/openai-compatible.md).
 	BaseURL string `json:"base_url,omitempty"`
 	// Vertex sends a google provider's calls to Vertex AI. With no key it
 	// signs in as the server does (Application Default Credentials).

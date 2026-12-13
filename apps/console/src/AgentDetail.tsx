@@ -1,6 +1,5 @@
 import { defaultCopy } from "@humagen/components";
 import { SettingsIcon } from "@humagen/renderweb";
-import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvaluationHealth } from "../../../packages/client/src/generated/types.ts";
 import { AgentAlertRules } from "./AgentAlertRules.tsx";
@@ -13,6 +12,7 @@ import { AgentMemory } from "./AgentMemory.tsx";
 import { ReviewSettings } from "./AgentReviewSettings.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
 import { AgentSkills, useAlwaysSkills } from "./AgentSkills.tsx";
+import { useActsOn } from "./actsOn.ts";
 import {
   type AgentSpec,
   type Alert,
@@ -43,7 +43,6 @@ import { TokenField } from "./TokenField.tsx";
 import {
   AgentMark,
   ago,
-  boxedRow,
   boxedRows,
   button,
   Chip,
@@ -172,7 +171,10 @@ function ModelTab({
   const followed = onPolicy ? policies.find((p) => p.name === spec.model) : undefined;
   const chain: ModelRef[] = onPolicy
     ? (followed?.models ?? [{ provider: "anthropic", model: defaultModel.anthropic ?? "" }])
-    : [{ provider: spec.provider, model: spec.model }, ...(spec.fallbacks ?? [])];
+    : [
+        { provider: spec.provider, model: spec.model, effort: spec.effort },
+        ...(spec.fallbacks ?? []),
+      ];
   const fallbackOn = onPolicy ? (followed?.fallback_on ?? []) : (spec.fallback_on ?? []);
   const writeChain = (models: ModelRef[], when: string[]) => {
     const [primary, ...rest] = models;
@@ -180,6 +182,8 @@ function ModelTab({
     onChange({
       provider: primary.provider,
       model: primary.model,
+      // The primary's effort is the agent's; each fallback keeps its own.
+      effort: primary.effort || undefined,
       fallbacks: rest.length > 0 ? rest : undefined,
       fallback_on: rest.length > 0 && when.length > 0 ? when : undefined,
     });
@@ -187,7 +191,10 @@ function ModelTab({
 
   return (
     <div className="flex flex-col gap-8">
-      <Section title="Models" hint="Tried in order: when one cannot answer, the next one does.">
+      <Section
+        title="Models"
+        hint="Each model with its own effort, tried in order: when one cannot answer, the next one does."
+      >
         {onPolicy && (
           <p className="text-aui-xs text-aui-muted">
             {followed
@@ -202,36 +209,9 @@ function ModelTab({
           onChange={writeChain}
         />
       </Section>
-      <Section title="Reasoning">
-        <div className={boxedRows}>
-          <SettingRow
-            label="Effort"
-            hint="How hard the primary model thinks. Fallbacks answer at their default."
-            field
-            control={
-              <NativeSelect
-                aria-label="Reasoning effort"
-                value={spec.effort ?? ""}
-                disabled={!editable}
-                onChange={(e) => onChange({ effort: e.target.value || undefined })}
-              >
-                <NativeSelectOption value="">Model's default</NativeSelectOption>
-                {[...new Set([...EFFORTS, ...(spec.effort ? [spec.effort] : [])])].map((e) => (
-                  <NativeSelectOption key={e} value={e}>
-                    {e.charAt(0).toUpperCase() + e.slice(1)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            }
-          />
-        </div>
-      </Section>
     </div>
   );
 }
-
-/** The reasoning efforts an agent's editor offers; a saved one outside them stays listed. */
-const EFFORTS = ["low", "medium", "high"];
 
 /** What is wrong with an agent's models, before the server says so. */
 export function policyProblem(spec: AgentSpec, policies: ModelPolicy[] = []): string | null {
@@ -395,6 +375,7 @@ export function AgentDetail({
   const [notes, setNotes] = useState<Note[]>(seed?.notes ?? []);
   const set = (patch: Partial<AgentSpec>) => setSpec((s) => ({ ...s, ...patch }));
   const name = revision?.spec.name ?? "";
+  const actsOn = useActsOn()[name] ?? [];
   // The server refuses a built-in's revision, so the editor does not offer one.
   const editable = canWrite && !(builtin && revision);
 
@@ -626,6 +607,7 @@ export function AgentDetail({
           <>
             <span>@{name}</span>
             {workspaceDefault === name && <Chip>{defaultCopy.workspaceDefault}</Chip>}
+            {actsOn.length > 0 && <ActsOn events={actsOn} />}
           </>
         ) : revision ? (
           <>
@@ -1387,4 +1369,28 @@ function changedParts(before: AgentSpec, after: AgentSpec): string[] {
   ];
   const out = parts.filter(([, keys]) => !same(keys)).map(([name]) => name);
   return out.length > 0 ? out : ["No setting changed"];
+}
+
+/**
+ * The system events an agent acts on, read-only, each a link to its item in
+ * Settings › Workspace › Events (RFC 0021): "Acts on: A call is held".
+ */
+function ActsOn({ events }: { events: readonly string[] }) {
+  const words = defaultCopy.systemEvents;
+  return (
+    <span data-acts-on>
+      {words.actsOn}:{" "}
+      {events.map((key, i) => (
+        <span key={key}>
+          {i > 0 && ", "}
+          <a
+            className="underline-offset-2 hover:underline"
+            href={href({ page: "settings", section: "events", event: key })}
+          >
+            {words.names[key] ?? key}
+          </a>
+        </span>
+      ))}
+    </span>
+  );
 }

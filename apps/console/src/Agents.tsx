@@ -150,14 +150,11 @@ export function Agents({
   onNew,
   onBuild,
   onBuilderSession,
-  onAssignments,
   operational = false,
 }: {
   /** Describe an agent to the built-in builder instead of writing it by hand, when the workspace has it. */
   onBuild?: () => void;
   onBuilderSession?: (id: string) => void;
-  /** Open the assignments, for someone who may read them. */
-  onAssignments?: () => void;
   /** Reads each agent's controls and health: the health on each card and its figures. */
   operational?: boolean;
   agents: Revision[];
@@ -290,7 +287,7 @@ export function Agents({
     <Page
       title={defaultCopy.navigation.agents}
       actions={
-        agents.length > 0 || create || onAssignments ? (
+        agents.length > 0 || create ? (
           // Finding an agent and making one sit together, at the right of the title.
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             {agents.length > 0 && (
@@ -302,11 +299,6 @@ export function Agents({
                 onChange={setQuery}
               />
             )}
-            {onAssignments && (
-              <button type="button" className={button} onClick={onAssignments}>
-                {defaultCopy.navigation.assignments}
-              </button>
-            )}
             {create}
           </div>
         ) : undefined
@@ -316,7 +308,14 @@ export function Agents({
       {agents.length === 0 ? (
         <Empty title={table.empty} />
       ) : shown.length === 0 ? (
-        <Empty inline title={table.noMatch(query.trim())} />
+        <Empty
+          title={table.noMatch(query.trim())}
+          action={
+            <button type="button" className={button} onClick={() => setQuery("")}>
+              Show All Agents
+            </button>
+          }
+        />
       ) : (
         <ul className={itemGrid} aria-label={defaultCopy.navigation.agents}>
           {shown.map((a) => {

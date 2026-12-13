@@ -156,7 +156,7 @@ test("navigation checks every current destination as a real link", async () => {
       "Projects",
       "Agents",
       "Skills",
-      "Materials",
+      "Library",
       "Automations",
       "Store",
     ].map((name) => `navigation:Sections>link:/^${name}(?:[ ,]|$)/`),

@@ -42,7 +42,7 @@ import { forgetEarly } from "./early.ts";
 import { coordinatorSuggestions } from "./HomePage.tsx";
 import type { Source as About } from "./mail.ts";
 import { SharedMarks, useMarks } from "./marks.ts";
-import { useNotifications } from "./notificationDelivery.ts";
+import { notificationNews, useNotifications } from "./notificationDelivery.ts";
 import {
   ActionPolicies,
   AgentBuilderStart,
@@ -130,12 +130,7 @@ import {
 import { defaultUsageView } from "./usage.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
 import { useWaitingApprovals } from "./waitingApprovals.ts";
-import {
-  hubTabs,
-  settingsPageLabel,
-  workspaceAdmin,
-  workspaceHub,
-} from "./workspace-navigation.ts";
+import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
 // Every agent mark draws the look its agent chose.
@@ -346,9 +341,13 @@ function Console({
   // Deliveries are read on every page, so what reaches a person reaches them
   // wherever they are, and in the browser's own notifications when they chose those.
   const canNotify = can("runs:read") && me.principal.kind === "user";
+  // They are read again when the workspace's stream (below) says they may have
+  // changed. It tells them outside React state, so an event renders nothing here.
+  const [deliveryNews] = useState(notificationNews);
   const notificationDelivery = useNotifications(
     canNotify,
     JSON.stringify([me.principal.tenant, me.principal.subject]),
+    deliveryNews,
   );
   const [searchOpen, setSearchOpen] = useState(false);
   // The keyboard shortcuts list. It and search are never open together.
@@ -420,6 +419,9 @@ function Console({
   // Until the saved preferences are read, defaults only draw the page: a save
   // sends every field, so nothing is saved over values not read yet.
   const { prefs, prefsRead, setPrefs, pin, pinProject } = usePreferences();
+  // Never delegate on a guess while the user's preference is unknown.
+  const defaultApproval =
+    prefsRead === "read" && !prefs.personal?.manual_approvals ? "auto" : "ask";
   useBrowserZone(prefs, me.principal.kind === "user" ? prefsRead : "reading", setPrefs);
   useBrowserNotifications(notificationDelivery.rows, notificationDelivery.loading, product, (row) =>
     go({ page: "alerts", tab: "updates", message: row.items[0]?.inbox }),
@@ -526,7 +528,7 @@ function Console({
         setAgentRead("ready");
         setBuiltin(r.builtin ?? []);
         setBuilderProtected(r.protected);
-        keepCrew({ jobs: r.jobs ?? {} });
+        keepCrew({ jobs: r.jobs ?? {}, actsOn: r.acts_on ?? {} });
         setHomes(r.homes ?? {});
         setEnabledIn(r.enabled_in ?? {});
       })
@@ -700,12 +702,16 @@ function Console({
           // replay says what changed since. A later one missed what was sent
           // while it was away, so everything is read again, the agents too.
           if (resumed || (read.held === null && read.flying === 0)) loadRuns();
-          if (resumed) loadAgents();
+          if (resumed) {
+            loadAgents();
+            deliveryNews.tell("resumed");
+          }
         },
         onState: setLive,
         onInbox: () => {
           loadInbox();
           loadProjects();
+          deliveryNews.tell("inbox");
         },
         // A person's message starts no run, so the stream says so by name.
         onThread: soon,
@@ -720,7 +726,7 @@ function Console({
       read.again = () => {};
       close();
     };
-  }, [can, loadRuns, loadAgents, loadInbox, loadProjects]);
+  }, [can, loadRuns, loadAgents, loadInbox, loadProjects, deliveryNews]);
 
   // An eval in flight reports progress on its own record, not on the bus.
   const evalRunning = suites.some((s) => s.runs[0]?.status === "running");
@@ -1422,6 +1428,7 @@ function Console({
                       canCreateProject={can("projects:write")}
                       greeting={defaultCopy.home.askLabel}
                       personalProject={me.personal_project}
+                      defaultApproval={defaultApproval}
                       suggestSkills={prefs.personal?.suggest_skills === true}
                       findHelp={can("projects:read") ? api.findHelp : undefined}
                       home={<HomeStarted onHasSessions={setHasSessions} tick={tick} />}
@@ -1490,6 +1497,7 @@ function Console({
                           canRun={can("runs:write")}
                           canCreateProject={can("projects:write")}
                           personalProject={me.personal_project}
+                          defaultApproval={defaultApproval}
                           suggestSkills={prefs.personal?.suggest_skills === true}
                           findHelp={can("projects:read") ? api.findHelp : undefined}
                           greeting=""
@@ -1545,6 +1553,8 @@ function Console({
                     <Automations
                       selected={route.page === "schedules" ? route.name : undefined}
                       view={route.page === "automations" ? route.view : undefined}
+                      job={route.page === "automations" ? route.job : undefined}
+                      onNavigate={go}
                       onView={(view) => go({ page: "automations", view })}
                       agents={agents}
                       projects={projects ?? []}
@@ -1718,14 +1728,6 @@ function Console({
                       onOpen={(name) => openAgent(name)}
                       onNew={() => openAgent(null)}
                       onBuild={can("agents:write") ? () => openAgent(null) : undefined}
-                      // Which agent does each workspace job is set in one place, General's
-                      // Assignments, offered to whoever Settings lists General for.
-                      onAssignments={
-                        workspaceAdmin(can, me.principal.roles ?? [])
-                          ? () =>
-                              go({ page: "settings", section: "workspace", part: "assignments" })
-                          : undefined
-                      }
                     />
                   )}
                   {(route.page === "agent-create" ||
@@ -1940,7 +1942,7 @@ function Console({
                       projects={projectNames}
                       limitDraft={route.draft}
                       setupStep={route.step}
-                      part={route.part}
+                      openEvent={route.event}
                       onAgentsChanged={loadAgents}
                     />
                   )}

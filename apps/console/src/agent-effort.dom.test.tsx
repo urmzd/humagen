@@ -33,6 +33,12 @@ function open(canWrite: boolean) {
       providers: [{ name: "anthropic", declared: true, kind: "anthropic", source: "deployment" }],
       kinds: ["anthropic", "google", "openai"],
     }),
+    // What the model takes, which its row offers.
+    "GET /api/model-providers/anthropic/efforts": () => ({
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      efforts: ["low", "medium", "high"],
+    }),
     "PUT /api/agents/thinker": (body) => {
       saved.push(body as (typeof saved)[number]);
       return { ...revision, rev: 3, spec: saved.at(-1)?.spec };
@@ -63,18 +69,24 @@ function open(canWrite: boolean) {
   return saved;
 }
 
-// The agent's definition sets its reasoning effort beside its models; people pick agents.
-test("the Model tab sets the agent's reasoning effort, saved with its revision", async () => {
+// Each model in the chain has its own effort, offered as the model takes it;
+// the primary's is saved as the agent's, with its revision.
+test("the Model tab sets each model's effort, saved with its revision", async () => {
   const saved = open(true);
-  const effort = screen.getByLabelText("Reasoning effort") as HTMLSelectElement;
-  assert.equal(effort.value, "", "an agent with none runs at the model's default");
+  const effort = (await screen.findByLabelText("Effort, primary")) as HTMLSelectElement;
+  assert.equal(effort.value, "", "a model with none runs at its default");
+  assert.deepEqual(
+    [...effort.options].map((o) => o.value),
+    ["", "low", "medium", "high"],
+    "only what the model takes is offered",
+  );
   fireEvent.change(effort, { target: { value: "high" } });
   fireEvent.click(screen.getByRole("button", { name: "Save as Revision 3" }));
   await waitFor(() => assert.equal(saved.length, 1));
   assert.equal(saved[0]?.spec.effort, "high");
 });
 
-test("without the right to change the agent, its effort is shown and cannot change", () => {
+test("without the right to change the agent, each model's effort is shown and cannot change", async () => {
   open(false);
-  assert.ok((screen.getByLabelText("Reasoning effort") as HTMLSelectElement).disabled);
+  assert.ok(((await screen.findByLabelText("Effort, primary")) as HTMLSelectElement).disabled);
 });
