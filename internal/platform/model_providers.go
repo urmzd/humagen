@@ -51,12 +51,15 @@ var (
 // The kinds of model provider an administrator may set up.
 const (
 	KindAnthropic = "anthropic"
+	KindFireworks = "fireworks"
 	KindGoogle    = "google"
 	KindOpenAI    = "openai"
 )
 
 // ModelProviderKinds lists the kinds an administrator may set up, sorted.
-func ModelProviderKinds() []string { return []string{KindAnthropic, KindGoogle, KindOpenAI} }
+func ModelProviderKinds() []string {
+	return []string{KindAnthropic, KindFireworks, KindGoogle, KindOpenAI}
+}
 
 // ModelProvider is a model provider an administrator set up for a workspace.
 // Its key is kept apart from it and never returned: as a reference to an
@@ -418,6 +421,10 @@ func checkProviderShape(m ModelProvider) error {
 		}
 	}
 	switch m.Kind {
+	case KindFireworks:
+		if !key || m.BaseURL != "" {
+			return fmt.Errorf("%w: fireworks needs a key and takes no base URL", ErrModelProvider)
+		}
 	case KindAnthropic:
 		if !key {
 			return fmt.Errorf("%w: an anthropic provider needs a key", ErrModelProvider)

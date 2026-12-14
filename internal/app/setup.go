@@ -59,6 +59,7 @@ var modelPresets = []struct {
 	{"OpenAI", "openai", "openai", "", "env:OPENAI_API_KEY"},
 	{"Google Gemini", "google", "google", "", "env:GOOGLE_API_KEY"},
 	{"An OpenAI-compatible server", "openai", "local", "http://127.0.0.1:8000/v1", ""},
+	{"Fireworks", "fireworks", "fireworks", "", "env:FIREWORKS_API_KEY"},
 }
 
 // runSetup asks for the deployment's choices and writes them to path as a

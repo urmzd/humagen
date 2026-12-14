@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 
 	"cloud.google.com/go/auth/credentials"
 	anthropicoption "github.com/anthropics/anthropic-sdk-go/option"
@@ -185,8 +186,8 @@ func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, effort, envBaseUR
 }
 
 // openaiAdapter builds the adapter an OpenAI model block asks for. A server
-// that speaks the OpenAI API is read as openai, whichever vendor's models it
-// hosts. A model the catalog says calls tools only through the Responses API,
+// that speaks the OpenAI API uses OpenAI's catalog unless it is Fireworks.
+// A model the catalog says calls tools only through the Responses API,
 // such as gpt-6.2-sol, is served there for every request: Chat Completions
 // refuses its tools before the request is sent, and every built-in agent has
 // tools. Any other model stays on Chat Completions. This is the choice the Humagen SDK's
@@ -194,11 +195,29 @@ func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, effort, envBaseUR
 // identity. Both adapters take the same Config and options, so the identity,
 // address, environment headers and output cap reach either. more is added
 // last, for a test that points the adapter at its own server.
-func openaiAdapter(cfg openai.Config, b spec.ModelBlock, more ...openai.Option) (sdktypes.Provider, error) {
-	opts := []openai.Option{openai.WithBaseURL(cmp.Or(b.BaseURL, native.DefaultOpenAIBaseURL))}
+func openaiAdapter(kind string, cfg openai.Config, b spec.ModelBlock, more ...openai.Option) (sdktypes.Provider, error) {
+	var opts []openai.Option
+	vendor := sdktypes.ProviderName(KindOpenAI)
+	if kind == KindFireworks {
+		vendor = KindFireworks
+		opts = append(opts, openai.WithBaseURL(spec.FireworksBaseURL))
+		if cfg.APIKey == "" || cfg.Identity != nil {
+			return nil, errors.New("fireworks requires its own API key")
+		}
+		const prefix = "accounts/fireworks/models/"
+		// Look up the short catalog ID, but send the full serverless resource name.
+		model := strings.TrimPrefix(string(cfg.Model), prefix)
+		if model != "" && !strings.ContainsAny(model, "/#") {
+			cfg.Model = sdktypes.ModelID(model)
+			opts = append(opts, openai.WithRequestOptions(openaioption.WithJSONSet("model", prefix+model)))
+		}
+		opts = append(opts, openai.WithProviderName(kind), openai.WithRequestOptions(openaioption.WithHeaderDel("OpenAI-Organization"), openaioption.WithHeaderDel("OpenAI-Project")))
+	} else {
+		opts = append(opts, openai.WithBaseURL(cmp.Or(b.BaseURL, native.DefaultOpenAIBaseURL)))
+	}
 	// Sent as max_completion_tokens, or max_output_tokens to the Responses
 	// API.
-	if n, set := outputCap(b, outputLimit("openai", string(cfg.Model))); set {
+	if n, set := outputCap(b, outputLimit(vendor, string(cfg.Model))); set {
 		opts = append(opts, openai.WithMaxTokens(int64(n)))
 	}
 	opts = append(opts, more...)
@@ -327,7 +346,7 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *w
 			if guarded != nil {
 				opts = append(opts, openai.WithRequestOptions(openaioption.WithHTTPClient(guarded)))
 			}
-			p, err = openaiAdapter(openai.Config{APIKey: key, Identity: id, Model: sdktypes.ModelID(s.Model)}, b, opts...)
+			p, err = openaiAdapter(kind, openai.Config{APIKey: key, Identity: id, Model: sdktypes.ModelID(s.Model)}, b, opts...)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: agent %q: %w", native.ErrInvalid, s.Name, err)

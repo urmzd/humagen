@@ -122,6 +122,11 @@ const PROVIDERS: { kind: ModelProviderKind; name: string; keys: string }[] = [
   { kind: "anthropic", name: "Anthropic", keys: "https://console.anthropic.com/settings/keys" },
   { kind: "openai", name: "OpenAI", keys: "https://platform.openai.com/api-keys" },
   { kind: "google", name: "Google", keys: "https://aistudio.google.com/apikey" },
+  {
+    kind: "fireworks",
+    name: "Fireworks",
+    keys: "https://app.fireworks.ai/settings/users/api-keys",
+  },
 ];
 
 /** How a provider is named: Anthropic, OpenAI and Google by their own names. */
