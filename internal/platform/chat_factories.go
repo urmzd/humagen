@@ -193,9 +193,10 @@ func anthropicAdapter(cfg anthropic.Config, b spec.ModelBlock, effort, envBaseUR
 // tools. Any other model stays on Chat Completions. This is the choice the Humagen SDK's
 // provider.Build makes, which Humagen cannot call: it takes no workload
 // identity. Both adapters take the same Config and options, so the identity,
-// address, environment headers and output cap reach either. more is added
-// last, for a test that points the adapter at its own server.
-func openaiAdapter(kind string, cfg openai.Config, b spec.ModelBlock, more ...openai.Option) (sdktypes.Provider, error) {
+// address, environment headers and output cap reach either. effort is the
+// agent's reasoning effort, sent only to Fireworks. more is added last, for a
+// test that points the adapter at its own server.
+func openaiAdapter(kind string, cfg openai.Config, b spec.ModelBlock, effort string, more ...openai.Option) (sdktypes.Provider, error) {
 	var opts []openai.Option
 	vendor := sdktypes.ProviderName(KindOpenAI)
 	if kind == KindFireworks {
@@ -205,11 +206,23 @@ func openaiAdapter(kind string, cfg openai.Config, b spec.ModelBlock, more ...op
 			return nil, errors.New("fireworks requires its own API key")
 		}
 		const prefix = "accounts/fireworks/models/"
-		// Look up the short catalog ID, but send the full serverless resource name.
-		model := strings.TrimPrefix(string(cfg.Model), prefix)
+		// Look up the short catalog ID, but send the full serverless resource
+		// name. Serverless IDs are lowercase, so GLM-5P3-FLASH is glm-5p3-flash.
+		// A custom ID, such as accounts/me/deployments/abc, is sent as given.
+		model := string(cfg.Model)
+		if len(model) >= len(prefix) && strings.EqualFold(model[:len(prefix)], prefix) {
+			model = model[len(prefix):]
+		}
 		if model != "" && !strings.ContainsAny(model, "/#") {
+			model = strings.ToLower(model)
 			cfg.Model = sdktypes.ModelID(model)
 			opts = append(opts, openai.WithRequestOptions(openaioption.WithJSONSet("model", prefix+model)))
+		}
+		// The agent's effort is sent as reasoning_effort to a model the
+		// catalog lists it for. Any other model runs at its default.
+		if caps, ok := catalog.Lookup(KindFireworks, string(cfg.Model)); ok && effort != "" &&
+			caps.Supports(sdktypes.CapReasoningEffort) && slices.Contains(caps.ReasoningEfforts, effort) {
+			opts = append(opts, openai.WithReasoningEffort(effort))
 		}
 		opts = append(opts, openai.WithProviderName(kind), openai.WithRequestOptions(openaioption.WithHeaderDel("OpenAI-Organization"), openaioption.WithHeaderDel("OpenAI-Project")))
 	} else {
@@ -346,7 +359,7 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *w
 			if guarded != nil {
 				opts = append(opts, openai.WithRequestOptions(openaioption.WithHTTPClient(guarded)))
 			}
-			p, err = openaiAdapter(kind, openai.Config{APIKey: key, Identity: id, Model: sdktypes.ModelID(s.Model)}, b, opts...)
+			p, err = openaiAdapter(kind, openai.Config{APIKey: key, Identity: id, Model: sdktypes.ModelID(s.Model)}, b, s.Effort, opts...)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: agent %q: %w", native.ErrInvalid, s.Name, err)
