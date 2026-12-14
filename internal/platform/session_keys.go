@@ -8,31 +8,30 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
-// threadAtKey is the conversation of the session at key k: the one under
-// k's ID, or else the one under k's LegacyID, when its session is k. A
-// session opened before 2026-12-04 keeps the ID it was given then
-// (session.Key.LegacyID), and its conversation keeps that ID too. It is
-// read as it is, never copied under k's ID.
-func (p *Platform) threadAtKey(tenant string, k session.Key) (threads.Thread, error) {
-	k = k.Normalize()
-	th, err := p.Threads.Get(tenant, k.ID())
-	if !errors.Is(err, threads.ErrNotFound) {
-		return th, err
-	}
-	th, err = p.Threads.Get(tenant, k.LegacyID())
-	if err != nil {
-		return threads.Thread{}, err
-	}
-	if th.Session == nil || (session.Key{Tenant: tenant, Parent: th.Session.Parent, Agent: th.Session.Agent, Label: th.Session.Label}).Normalize() != k {
-		return threads.Thread{}, threads.ErrNotFound
-	}
-	return th, nil
+// keyHolder is a session store that says which session a key names
+// (sessionstate.Store.Holder), by the rule its Open follows.
+type keyHolder interface {
+	Holder(ctx context.Context, tenant string, k session.Key) (session.Record, bool, error)
 }
 
-// sessionAtKey is the session record at key k, found by the same rule as
-// threadAtKey: under k's ID, or else under its LegacyID when its key is k.
+// sessionAtKey is the session record key k names, or session.ErrNotFound.
+// It asks the session store's own rule (sessionstate.Store.Holder), which
+// its Open follows too: the session under k's ID, else one a release before
+// 2026-12-04 opened under k's LegacyID. A store without that rule is read
+// the way the SDK's stores open a key: under k's ID, else under its
+// LegacyID when that session's key is k.
 func (p *Platform) sessionAtKey(ctx context.Context, tenant string, k session.Key) (session.Record, error) {
 	k = k.Normalize()
+	if h, ok := p.Sessions.(keyHolder); ok {
+		rec, found, err := h.Holder(ctx, tenant, k)
+		if err != nil {
+			return session.Record{}, err
+		}
+		if !found {
+			return session.Record{}, session.ErrNotFound
+		}
+		return rec, nil
+	}
 	rec, err := p.Sessions.Get(ctx, tenant, k.ID())
 	if !errors.Is(err, session.ErrNotFound) {
 		return rec, err
@@ -45,4 +44,20 @@ func (p *Platform) sessionAtKey(ctx context.Context, tenant string, k session.Ke
 		return session.Record{}, session.ErrNotFound
 	}
 	return rec, nil
+}
+
+// threadAtKey is the conversation of the session key k names: the one
+// under the session's ID, decided by sessionAtKey, so a lookup by key and
+// an Open of the key name the same session. A key with no session record
+// names the conversation under its ID. A conversation is read as it is,
+// never copied under another ID.
+func (p *Platform) threadAtKey(ctx context.Context, tenant string, k session.Key) (threads.Thread, error) {
+	k = k.Normalize()
+	id := k.ID()
+	if rec, err := p.sessionAtKey(ctx, tenant, k); err == nil {
+		id = rec.ID
+	} else if !errors.Is(err, session.ErrNotFound) {
+		return threads.Thread{}, err
+	}
+	return p.Threads.Get(tenant, id)
 }

@@ -42,7 +42,7 @@ func TestALegacySessionIsFoundByItsKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if th, err := p.threadAtKey("t", k); err != nil || th.ID != legacy {
+	if th, err := p.threadAtKey(ctx, "t", k); err != nil || th.ID != legacy {
 		t.Fatalf("conversation at the key = %s, %v; want %s", th.ID, err, legacy)
 	}
 	if rec, err := p.sessionAtKey(ctx, "t", k); err != nil || rec.ID != legacy {
@@ -59,10 +59,54 @@ func TestALegacySessionIsFoundByItsKey(t *testing.T) {
 	if _, err := p.Threads.Create("t", threads.Thread{ID: other.LegacyID(), Project: projects.Root, Channel: runs.DefaultChannel, Title: githubPull, Visibility: threads.Private, Default: k.Agent, Agents: []string{k.Agent}, Session: identity}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if th, err := p.threadAtKey("t", other); !errors.Is(err, threads.ErrNotFound) {
+	if th, err := p.threadAtKey(ctx, "t", other); !errors.Is(err, threads.ErrNotFound) {
 		t.Fatalf("conversation at another key = %s, %v; want none", th.ID, err)
 	}
 	if rec, err := p.sessionAtKey(ctx, "t", other); !errors.Is(err, session.ErrNotFound) {
 		t.Fatalf("session at another key = %s, %v; want none", rec.ID, err)
+	}
+}
+
+// A key whose session is under its ID, while a conversation of the key is
+// under its LegacyID only, names the session under its ID: the lookup by
+// key and an Open of the key decide by one rule, and do not split.
+func TestALookupByKeyAndAnOpenNameOneSession(t *testing.T) {
+	ctx := t.Context()
+	p, err := New(Config{Workspace: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	rows := state.NewMemory()
+	p.Sessions = sessionstate.New(rows)
+	k := githubKey("t", githubPull, "reviewer", projects.Root, githubOwner)
+	for _, id := range []string{k.ID(), k.LegacyID()} {
+		raw, err := json.Marshal(session.Record{ID: id, Key: k, Channel: "session://t/" + id, CreatedAt: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := rows.Write(ctx, "agent-sessions", state.Create("t", "s:"+id, raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	identity := &threads.SessionIdentity{Agent: k.Agent, Parent: k.Parent, Label: k.Label}
+	if _, err := p.Threads.Create("t", threads.Thread{ID: k.LegacyID(), Project: projects.Root, Channel: runs.DefaultChannel, Title: githubPull, Visibility: threads.Private, Default: k.Agent, Agents: []string{k.Agent}, Session: identity}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := p.sessionAtKey(ctx, "t", k)
+	if err != nil || rec.ID != k.ID() {
+		t.Fatalf("session at the key = %s, %v; want %s", rec.ID, err, k.ID())
+	}
+	if opened, err := p.Sessions.Open(ctx, "t", session.Open{Parent: k.Parent, Agent: k.Agent, Label: k.Label}); err != nil || opened.ID != rec.ID {
+		t.Fatalf("opened %s, %v; want %s", opened.ID, err, rec.ID)
+	}
+	if th, err := p.threadAtKey(ctx, "t", k); !errors.Is(err, threads.ErrNotFound) {
+		t.Fatalf("conversation at the key = %s, %v; want none under %s, not the legacy one", th.ID, err, k.ID())
+	}
+	if _, err := p.Threads.Create("t", threads.Thread{ID: k.ID(), Project: projects.Root, Channel: runs.DefaultChannel, Title: githubPull, Visibility: threads.Private, Default: k.Agent, Agents: []string{k.Agent}, Session: identity}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if th, err := p.threadAtKey(ctx, "t", k); err != nil || th.ID != rec.ID {
+		t.Fatalf("conversation at the key = %s, %v; want %s", th.ID, err, rec.ID)
 	}
 }

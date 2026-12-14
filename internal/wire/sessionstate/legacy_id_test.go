@@ -1,11 +1,14 @@
 package sessionstate_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -223,4 +226,88 @@ func TestOpenFindsAConversationAdoptedUnderALegacyKeyID(t *testing.T) {
 			t.Fatalf("opened %+v, %v after Unadopt; want a new session at %s", again, err, k.ID())
 		}
 	})
+}
+
+// A key that holds a session under each ID is logged once per process, as a
+// warning naming both sessions and the key, and Pairs lists it.
+func TestAKeyWithTwoSessionsIsLoggedOnceAndListed(t *testing.T) {
+	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
+		ctx := t.Context()
+		st := open(t)
+		var buf syncBuffer
+		s := sessionstate.New(st, sessionstate.WithLogger(slog.New(slog.NewTextHandler(&buf, nil))))
+		k := legacyKey.Normalize()
+		putLegacy(t, st, k, k.ID(), "")
+		putLegacy(t, st, k, k.LegacyID(), "")
+		lone := session.Key{Tenant: "acme", Parent: "github://acme/repo/pull/9", Agent: "reviewer"}.Normalize()
+		putLegacy(t, st, lone, lone.LegacyID(), "")
+		for range 3 {
+			if got, err := s.Open(ctx, "acme", session.Open{Parent: k.Parent, Agent: k.Agent, Label: k.Label}); err != nil || got.ID != k.ID() {
+				t.Fatalf("opened %s, %v; want %s", got.ID, err, k.ID())
+			}
+		}
+		out := buf.String()
+		if n := strings.Count(out, "level=WARN"); n != 1 {
+			t.Fatalf("logged %d warnings, want 1:\n%s", n, out)
+		}
+		for _, want := range []string{"session=" + k.ID(), "legacy_session=" + k.LegacyID(), "parent=" + k.Parent, "agent=" + k.Agent, "label=" + k.Label} {
+			if !strings.Contains(out, want) {
+				t.Errorf("the warning does not name %s:\n%s", want, out)
+			}
+		}
+		pairs, err := s.Pairs(ctx, "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(pairs) != 1 || pairs[0] != (sessionstate.Pair{Key: k, Session: k.ID(), Legacy: k.LegacyID()}) {
+			t.Fatalf("pairs = %+v, want only %s with %s", pairs, k.ID(), k.LegacyID())
+		}
+	})
+}
+
+// A legacy alias whose conversation's record is gone, as an Unadopt
+// between 2026-12-04 and this fix left it, is ignored: the key opens a new
+// session, and the key can be adopted.
+func TestADanglingLegacyAliasIsIgnored(t *testing.T) {
+	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
+		ctx := t.Context()
+		st := open(t)
+		s := sessionstate.New(st)
+		k := session.Key{Tenant: "acme", Parent: "slack://T1/C1?thread=3.4", Agent: "lead"}.Normalize()
+		target, _ := json.Marshal("th-00112233445566dd")
+		if err := st.Write(ctx, "agent-sessions", state.Create("acme", "k:"+k.LegacyID(), target)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Adopt(ctx, "acme", "th-00112233445566ee", session.Open{Parent: k.Parent, Agent: k.Agent}); err != nil {
+			t.Fatalf("adopt past a dangling legacy alias: %v", err)
+		}
+		if err := s.Unadopt(ctx, "acme", "th-00112233445566ee"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Open(ctx, "acme", session.Open{Parent: k.Parent, Agent: k.Agent})
+		if err != nil || got.ID != k.ID() {
+			t.Fatalf("opened %+v, %v; want a new session at %s", got, err, k.ID())
+		}
+		if again, err := s.Open(ctx, "acme", session.Open{Parent: k.Parent, Agent: k.Agent}); err != nil || again.ID != k.ID() {
+			t.Fatalf("reopened %+v, %v; want %s", again, err, k.ID())
+		}
+	})
+}
+
+// syncBuffer is a bytes.Buffer safe for a logger's concurrent writes.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
 }
