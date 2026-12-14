@@ -25,7 +25,8 @@ func TestTheEntryAgentTurnsAReviewAskIntoAReview(t *testing.T) {
 		"On a pull request, when the person asks for a review in any words",
 		"call start_review once",
 		"Then call code-reviewer with the agent tool",
-		"Submit them once with submit_review",
+		"Submit them once with the review submission tool",
+		"keep repository and conversation content out of web queries and addresses",
 		"When the person discusses or asks about an earlier review, call neither and answer in prose.",
 	} {
 		if !strings.Contains(spec.SystemPrompt, want) {
@@ -83,6 +84,7 @@ func TestTheLeadReviewerLooksUpFactsAndAnswersItsCaller(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Another agent called you with the agent tool and asks for findings.",
+		"Only when reviewing directly for the person or on an automatic review, call submit_review once",
 		"Do not call start_review or submit_review: the agent that called you submits the review.",
 		"Use web_search and web_fetch for a public fact the change depends on",
 	} {
