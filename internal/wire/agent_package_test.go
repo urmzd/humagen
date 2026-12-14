@@ -2,6 +2,11 @@ package wire
 
 import "testing"
 
+// A revision's hash is the digest the store recorded for it, and a later
+// revision never changes it. A revision written now carries apiVersion
+// humagen/v1 (sdef.WriteAPIVersion), so its digest differs from the one the
+// same spec had under the legacy apiVersion
+// (TestARevisionStoredBeforeTheRenameKeepsItsDigest).
 func TestPackageMetadataKeepsPinnedOldRevisionHash(t *testing.T) {
 	store := NewMemoryAgents()
 	spec := AgentSpec{Name: "pinned", Provider: "offline", Model: "offline", SystemPrompt: "Keep this prompt."}
@@ -9,7 +14,7 @@ func TestPackageMetadataKeepsPinnedOldRevisionHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const pinned = "sha256:5a7f2d06a95e55da93ed7fcc9e983ad256101656f53f79810ffe93a65f85c898"
+	const pinned = "sha256:dc08eefa9c0fa71c3454ff10b610ae204ebf08ce460e9ce8ca142cf0d6314fa8"
 	if old.Hash != pinned {
 		t.Fatalf("old revision hash = %q", old.Hash)
 	}
