@@ -51,8 +51,12 @@ const (
 	// recorded together, as egressOtherHosts.
 	maxEgressDestinations = 32
 	// maxEgressDetail is how many distinct methods, reasons, headers and
-	// other destinations one record names.
+	// other destinations one record names, and maxEgressValue the bytes of
+	// each.
 	maxEgressDetail = 4
+	maxEgressValue  = 120
+	// maxEgressHost is the longest host a record names: a DNS name's.
+	maxEgressHost = 253
 )
 
 // egressKey is what one tally counts: one run's requests to one
@@ -88,6 +92,7 @@ type detail struct {
 }
 
 func (d *detail) add(v string) {
+	v = clip(v, maxEgressValue)
 	if v == "" || slices.Contains(d.values, v) {
 		return
 	}
@@ -98,10 +103,10 @@ func (d *detail) add(v string) {
 	d.values = append(d.values, v)
 }
 
-func (d detail) String() string {
-	s := strings.Join(d.values, ",")
+func (d detail) join(sep string) string {
+	s := strings.Join(d.values, sep)
 	if d.more {
-		s += ",..."
+		s += sep + "..."
 	}
 	return s
 }
@@ -124,21 +129,27 @@ func (e *egressTallies) add(req isolation.Request, d egress.Decision, now time.T
 	if e.open == nil {
 		e.open, e.runs = map[egressKey]*egressTally{}, map[egressRun]int{}
 	}
-	key := egressKey{tenant: req.Tenant, run: req.Run, host: d.Host, port: d.Port, allowed: d.Allowed}
+	dest := egressKey{tenant: req.Tenant, run: req.Run, host: clip(d.Host, maxEgressHost), port: d.Port, allowed: d.Allowed}
 	run := egressRun{tenant: req.Tenant, run: req.Run, allowed: d.Allowed}
-	var full []*egressTally
-	t := e.open[key]
-	if t == nil && e.runs[run] >= maxEgressDestinations {
-		key.host, key.port = "", 0
-		t = e.open[key]
+	// key is the destination's own tally, or the run's other hosts once
+	// it holds maxEgressDestinations apart.
+	key := func() egressKey {
+		if e.open[dest] == nil && e.runs[run] >= maxEgressDestinations {
+			return egressKey{tenant: req.Tenant, run: req.Run, allowed: d.Allowed}
+		}
+		return dest
 	}
+	var full []*egressTally
+	k := key()
+	t := e.open[k]
 	if t == nil {
 		if len(e.open) >= maxEgressTallies {
 			full = e.takeLocked(func(*egressTally) bool { return true })
+			k = key()
 		}
-		t = &egressTally{key: key, first: now, last: now}
-		e.open[key] = t
-		if key.host != "" {
+		t = &egressTally{key: k, first: now, last: now}
+		e.open[k] = t
+		if k.host != "" {
 			e.runs[run]++
 		}
 	}
@@ -151,7 +162,7 @@ func (e *egressTallies) add(req isolation.Request, d egress.Decision, now time.T
 	for _, h := range d.Injected {
 		t.injected.add(h)
 	}
-	if key.host == "" {
+	if k.host == "" {
 		t.others.add(d.Host + ":" + strconv.Itoa(d.Port))
 	}
 	return full
@@ -264,19 +275,19 @@ func (p *Platform) egressChange(t *egressTally) (string, audit.Change) {
 			"allowed":  strconv.FormatBool(t.key.allowed),
 			"run":      t.key.run,
 			"requests": strconv.Itoa(t.requests),
-			"method":   t.methods.String(),
+			"method":   t.methods.join(","),
 		},
 	}
 	if t.key.host != "" {
 		change.After["host"], change.After["port"] = t.key.host, strconv.Itoa(t.key.port)
 	} else {
-		change.After["hosts"] = t.others.String()
+		change.After["hosts"] = t.others.join(",")
 	}
 	if len(t.injected.values) > 0 {
-		change.After["injected"] = t.injected.String()
+		change.After["injected"] = t.injected.join(",")
 	}
 	if len(t.reasons.values) > 0 {
-		change.After["reason"] = t.reasons.String()
+		change.After["reason"] = t.reasons.join("; ")
 	}
 	if p.Runs != nil && t.key.run != "" {
 		if r, err := p.Runs.Get(t.key.tenant, t.key.run); err == nil {

@@ -15,12 +15,15 @@ import (
 )
 
 // conflicted is a store that counts the writes that lost to another writer.
+// Each call takes a millisecond more, as a database's round trip does, so
+// writers at once overlap on memory too.
 type conflicted struct {
 	state.Store
 	n *atomic.Int64
 }
 
 func (c conflicted) Write(ctx context.Context, namespace string, ops ...state.Op) error {
+	time.Sleep(time.Millisecond)
 	err := c.Store.Write(ctx, namespace, ops...)
 	if errors.Is(err, state.ErrConflict) {
 		c.n.Add(1)
@@ -29,12 +32,15 @@ func (c conflicted) Write(ctx context.Context, namespace string, ops ...state.Op
 }
 
 func (c conflicted) LookupMany(ctx context.Context, namespace, tenant string, keys []string) ([]state.Record, error) {
+	time.Sleep(time.Millisecond)
 	return state.LookupMany(ctx, c.Store, namespace, tenant, keys)
 }
 
 // Many attempts begun at once through two processes all succeed, the count
 // is exact, and they seldom write over each other: each adds to a shard of
-// the count picked at random, not to one record every attempt changes.
+// the count picked at random, not to one record every attempt changes. With
+// one record, a hundred writers at once lose about eight writes each; the
+// bound here is three.
 func TestBeginsAtOnceDoNotWaitOnOneRecord(t *testing.T) {
 	statetest.Processes(t, func(t *testing.T, a, b state.Store) {
 		var lost atomic.Int64
@@ -47,22 +53,28 @@ func TestBeginsAtOnceDoNotWaitOnOneRecord(t *testing.T) {
 			t.Fatal(err)
 		}
 		now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-		const writers = 200
+		change := Change{Action: "source.create", Resource: "source", ID: "x"}
+		// The workspace's first attempt starts its count.
+		if _, err := one.Begin("acme", "first", change, now); err != nil {
+			t.Fatal(err)
+		}
+		lost.Store(0)
+		const writers = 100
 		var wg sync.WaitGroup
 		for i := range writers {
 			s := []*Store{one, two}[i%2]
 			wg.Go(func() {
-				if _, err := s.Begin("acme", fmt.Sprintf("p%03d", i), Change{Action: "source.create", Resource: "source", ID: "x"}, now); err != nil {
+				if _, err := s.Begin("acme", fmt.Sprintf("p%03d", i), change, now); err != nil {
 					t.Error(err)
 				}
 			})
 		}
 		wg.Wait()
-		if n, err := one.count("acme"); err != nil || n.Total != writers {
+		if n, err := one.count("acme"); err != nil || n.Total != writers+1 {
 			t.Fatalf("count %d, %v", n.Total, err)
 		}
 		t.Logf("%d attempts begun at once lost %d writes to another writer", writers, lost.Load())
-		if lost.Load() >= writers {
+		if lost.Load() > 3*writers {
 			t.Fatalf("%d attempts lost %d writes: they wait on one record", writers, lost.Load())
 		}
 	})

@@ -720,6 +720,7 @@ func TestAModelBlocksOutputCapIsReadFromTheFile(t *testing.T) {
 		if err != nil {
 			return cfg, err
 		}
+		cfg.System.Defaults()
 		return cfg, cfg.Check(Kinds{})
 	}
 	cfg, err := load("{key: {ref: env:K}, max_output_tokens: 16000}")
@@ -783,6 +784,7 @@ func TestAuditCapsAreSettingsWithBounds(t *testing.T) {
 		if err != nil {
 			return cfg, err
 		}
+		cfg.System.Defaults()
 		return cfg, cfg.Check(Kinds{})
 	}
 	cfg, err := load("  server: {addr: 127.0.0.1:8080}\n")
