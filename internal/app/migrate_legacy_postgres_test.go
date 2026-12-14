@@ -1,14 +1,67 @@
 package app
 
 import (
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/state/statetest"
 )
+
+// orchestrationTablesSinceRename are the orchestration_ tables the server
+// creates that no release before the rename created under a fiber_ name
+// (humagen-sdk v0.74.0 has no fiber_dead_events), so there is nothing to
+// rename to them.
+var orchestrationTablesSinceRename = []string{"orchestration_dead_events"}
+
+// Every orchestration_ table the server's Postgres backends create, which a
+// release before the rename created as fiber_, is one the migration renames.
+// Sessions are not among them: Humagen keeps its sessions in the state
+// table (namespace agent-sessions), which the migration renames from
+// warp_state, and never opens the SDK's Postgres session store, so neither
+// fiber_sessions nor orchestration_sessions holds anything it reads.
+func TestLegacyPostgresTablesCoverWhatTheServerReads(t *testing.T) {
+	ctx := t.Context()
+	pool := statetest.Pool(t)
+	_, release, err := platform.OpenPostgresLogged(ctx, pool, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = release() })
+	rows, err := pool.Query(ctx, `SELECT tablename FROM pg_catalog.pg_tables
+		WHERE schemaname = current_schema() AND tablename LIKE 'orchestration\_%' ORDER BY tablename`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(created, "orchestration_events") {
+		t.Fatalf("the server's backends created %v, want the bus's tables among them", created)
+	}
+	renamed := map[string]bool{}
+	for _, table := range legacyPostgresTables {
+		renamed[table.to] = true
+	}
+	for _, table := range created {
+		if table == "orchestration_sessions" {
+			t.Errorf("the server creates orchestration_sessions: rename fiber_sessions to it in legacyPostgresTables")
+		}
+		if !renamed[table] && !slices.Contains(orchestrationTablesSinceRename, table) {
+			t.Errorf("the server creates %s: rename its fiber_ table to it in legacyPostgresTables, or list it in orchestrationTablesSinceRename", table)
+		}
+	}
+	for _, table := range orchestrationTablesSinceRename {
+		if renamed[table] {
+			t.Errorf("%s is renamed and listed as new since the rename", table)
+		}
+	}
+}
 
 func TestLegacyPostgresTablesPreserveRelationsAndRows(t *testing.T) {
 	ctx := t.Context()
