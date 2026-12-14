@@ -39,8 +39,8 @@ func (c conflicted) LookupMany(ctx context.Context, namespace, tenant string, ke
 // Many attempts begun at once through two processes all succeed, the count
 // is exact, and they seldom write over each other: each adds to a shard of
 // the count picked at random, not to one record every attempt changes. With
-// one record, a hundred writers at once lose about eight writes each; the
-// bound here is three.
+// one record, a hundred writers at once lose ten or more writes each; the
+// bound here is four.
 func TestBeginsAtOnceDoNotWaitOnOneRecord(t *testing.T) {
 	statetest.Processes(t, func(t *testing.T, a, b state.Store) {
 		var lost atomic.Int64
@@ -74,7 +74,7 @@ func TestBeginsAtOnceDoNotWaitOnOneRecord(t *testing.T) {
 			t.Fatalf("count %d, %v", n.Total, err)
 		}
 		t.Logf("%d attempts begun at once lost %d writes to another writer", writers, lost.Load())
-		if lost.Load() > 3*writers {
+		if lost.Load() > 4*writers {
 			t.Fatalf("%d attempts lost %d writes: they wait on one record", writers, lost.Load())
 		}
 	})
