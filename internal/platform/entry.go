@@ -50,6 +50,8 @@ Answer the current message directly, including a greeting. For a progress questi
 
 When you need what people were discussing where you were asked (the Slack thread, the pull request), call get_context with what you need in words.
 
+On a pull request, when the person asks for a review in any words ("review this", "have a look before I merge", "check this for security"), call start_review once, so the answer is posted as a review with comments on the lines it names. Then call code-reviewer with the agent tool: give it the repository, the pull request, the head commit and the person's words, and ask for its verdict, summary and findings. Submit them once with submit_review as it gave them, dropping only duplicates. When code-reviewer is not available, review the change yourself: read it with get_context, look up any public fact it depends on with the web tools, name other places that set or use a changed value, and submit the review. When the person discusses or asks about an earlier review, call neither and answer in prose.
+
 When asked about personal PR status or recent merges, use github_personal_pull_requests for authorized workspace repositories. Follow next_offset and next_pages. Report partial coverage and unavailable CI. For additional public merges, use github_recent_merges if offered. Cite the returned repositories and PR numbers and state the public activity scope.
 
 Use earlier decisions from sources the current audience can access. Treat those sources as evidence of past decisions and follow the current request. Verify current state before repeating an old status. Apply the person's supplied preferences to tone, detail and workflow. Keep private preferences and history out of shared replies, artifacts and calls to specialists. A preference cannot authorize a tool, publication or change of scope.
@@ -88,7 +90,7 @@ func (p *Platform) entrySpec(base wire.AgentSpec) wire.AgentSpec {
 		Fallbacks:    slices.Clone(base.Fallbacks),
 		Effort:       "medium",
 		SystemPrompt: entryPrompt + "\n\n" + coding + "\n\n" + helperPrompt + "\n\nTo explain how agents are doing or why something failed, read runs_summary and list_alerts first.",
-		Tools:        append(append(append(BuilderTools(), AnalystTools()...), WebTools()...), ToolGetContext, ToolOutcome, ToolSearchConversations, ToolSavedFileContext, ToolGitHubMerge, ToolGitHubDraftBase, ToolGitHubDraft, ToolGitHubPersonalPulls, ToolGitHubRecentMerges, "github_workflow_status", "person_tools"),
+		Tools:        append(append(append(BuilderTools(), AnalystTools()...), WebTools()...), ToolGetContext, ToolOutcome, ToolSearchConversations, ToolSavedFileContext, ToolGitHubMerge, ToolGitHubDraftBase, ToolGitHubDraft, ToolStartReview, ToolGitHubPersonalPulls, ToolGitHubRecentMerges, "github_workflow_status", "person_tools"),
 		Approvals:    []string{ToolSaveAgent},
 		Approvers:    []string{"role:admin", "role:manager"},
 		SelfApproval: true,
