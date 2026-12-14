@@ -10,6 +10,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/state/statetest"
+	"github.com/urmzd/humagen/pkg/toolprovider"
 )
 
 // orchestrationTablesSinceRename are the orchestration_ tables the server
@@ -18,8 +19,10 @@ import (
 // rename to them.
 var orchestrationTablesSinceRename = []string{"orchestration_dead_events"}
 
-// Every orchestration_ table the server's Postgres backends create, which a
-// release before the rename created as fiber_, is one the migration renames.
+// Every orchestration_ table the server's Postgres backends create, and the
+// tool provider store a program built on humagen.Main may keep in Postgres
+// (toolprovider.NewPostgres), which a release before the rename created as
+// fiber_, is one the migration renames.
 // Sessions are not among them: Humagen keeps its sessions in the state
 // table (namespace agent-sessions), which the migration renames from
 // warp_state, and never opens the SDK's Postgres session store, so neither
@@ -32,6 +35,9 @@ func TestLegacyPostgresTablesCoverWhatTheServerReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = release() })
+	if err := toolprovider.NewPostgres(pool).Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
 	rows, err := pool.Query(ctx, `SELECT tablename FROM pg_catalog.pg_tables
 		WHERE schemaname = current_schema() AND tablename LIKE 'orchestration\_%' ORDER BY tablename`)
 	if err != nil {
@@ -41,8 +47,10 @@ func TestLegacyPostgresTablesCoverWhatTheServerReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(created, "orchestration_events") {
-		t.Fatalf("the server's backends created %v, want the bus's tables among them", created)
+	for _, want := range []string{"orchestration_events", "orchestration_tool_providers", "orchestration_tool_snapshots"} {
+		if !slices.Contains(created, want) {
+			t.Fatalf("the stores created %v, want %s among them", created, want)
+		}
 	}
 	renamed := map[string]bool{}
 	for _, table := range legacyPostgresTables {
@@ -78,8 +86,13 @@ func TestLegacyPostgresTablesPreserveRelationsAndRows(t *testing.T) {
 		}
 		oids[table.from] = oid
 	}
-	if _, err := pool.Exec(ctx, "ALTER TABLE fiber_run_records ADD FOREIGN KEY (id) REFERENCES fiber_runs (id)"); err != nil {
-		t.Fatal(err)
+	for _, fk := range []string{
+		"ALTER TABLE fiber_run_records ADD FOREIGN KEY (id) REFERENCES fiber_runs (id)",
+		"ALTER TABLE fiber_tool_snapshots ADD FOREIGN KEY (id) REFERENCES fiber_tool_providers (id)",
+	} {
+		if _, err := pool.Exec(ctx, fk); err != nil {
+			t.Fatal(err)
+		}
 	}
 	preview, err := renameLegacyPostgresTables(ctx, pool, false)
 	if err != nil || !slices.Equal(preview, legacyPostgresTables) {
@@ -102,6 +115,9 @@ func TestLegacyPostgresTablesPreserveRelationsAndRows(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, "INSERT INTO orchestration_run_records VALUES (2)"); err == nil {
 		t.Fatal("rename lost the run record foreign key")
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO orchestration_tool_snapshots VALUES (2)"); err == nil {
+		t.Fatal("rename lost the tool snapshot foreign key")
 	}
 	again, err := renameLegacyPostgresTables(ctx, pool, true)
 	if err != nil || len(again) != 0 {
