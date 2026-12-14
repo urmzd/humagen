@@ -22,9 +22,9 @@ func rowHash(v string) string { h := sha256.Sum256([]byte(v)); return hex.Encode
 
 // putLegacy writes the rows a release before 2026-12-04 wrote for a
 // session of key k under id: its record and its parent and agent indexes.
-// alias, when set, is the alias an adoption wrote from the key's ID of that
-// release (its LegacyID) to id.
-func putLegacy(t *testing.T, st state.Store, k session.Key, id string, alias bool) session.Record {
+// alias, when set, is the key ID an adoption wrote its alias to id under:
+// the key's LegacyID before that date, its ID since.
+func putLegacy(t *testing.T, st state.Store, k session.Key, id, alias string) session.Record {
 	t.Helper()
 	k = k.Normalize()
 	r := session.Record{ID: id, Key: k, Channel: "session://" + k.Tenant + "/" + id, CreatedAt: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)}
@@ -37,9 +37,9 @@ func putLegacy(t *testing.T, st state.Store, k session.Key, id string, alias boo
 		state.Create(k.Tenant, "p:"+rowHash(k.Parent)+":"+id, raw),
 		state.Create(k.Tenant, "a:"+rowHash(k.Agent)+":"+id, raw),
 	}
-	if alias {
+	if alias != "" {
 		target, _ := json.Marshal(id)
-		ops = append(ops, state.Create(k.Tenant, "k:"+k.LegacyID(), target))
+		ops = append(ops, state.Create(k.Tenant, "k:"+alias, target))
 	}
 	if err := st.Write(context.Background(), "agent-sessions", ops...); err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestOpenContinuesASessionStoredUnderItsLegacyID(t *testing.T) {
 		st := open(t)
 		s := sessionstate.New(st)
 		k := legacyKey.Normalize()
-		old := putLegacy(t, st, k, k.LegacyID(), false)
+		old := putLegacy(t, st, k, k.LegacyID(), "")
 
 		for range 2 {
 			got, err := s.Open(ctx, "acme", session.Open{Parent: k.Parent, Agent: " Reviewer ", Label: k.Label})
@@ -100,7 +100,7 @@ func TestOpenChecksTheKeyOfALegacySession(t *testing.T) {
 		k := legacyKey.Normalize()
 		other := k
 		other.Agent = "security"
-		putLegacy(t, st, other, k.LegacyID(), false)
+		putLegacy(t, st, other, k.LegacyID(), "")
 		got, err := s.Open(ctx, "acme", session.Open{Parent: k.Parent, Agent: k.Agent, Label: k.Label})
 		if err != nil || got.ID != k.ID() || got.Key != k {
 			t.Fatalf("opened %+v, %v; want a new session at %s", got, err, k.ID())
@@ -116,8 +116,8 @@ func TestOpenKeepsTheSessionUnderTheKeysID(t *testing.T) {
 		st := open(t)
 		s := sessionstate.New(st)
 		k := legacyKey.Normalize()
-		putLegacy(t, st, k, k.ID(), false)
-		putLegacy(t, st, k, k.LegacyID(), false)
+		putLegacy(t, st, k, k.ID(), "")
+		putLegacy(t, st, k, k.LegacyID(), "")
 		got, err := s.Open(ctx, "acme", session.Open{Parent: k.Parent, Agent: k.Agent, Label: k.Label})
 		if err != nil || got.ID != k.ID() {
 			t.Fatalf("opened %+v, %v; want the session at %s", got, err, k.ID())
@@ -153,7 +153,7 @@ func TestConcurrentOpensOfAKeyMakeOneSession(t *testing.T) {
 		fresh := legacyKey.Normalize()
 		fresh.Parent = "github://acme/repo/pull/6"
 		held := legacyKey.Normalize()
-		putLegacy(t, a, held, held.LegacyID(), false)
+		putLegacy(t, a, held, held.LegacyID(), "")
 		for _, tc := range []struct {
 			key  session.Key
 			want string
@@ -192,7 +192,7 @@ func TestOpenFindsAConversationAdoptedUnderALegacyKeyID(t *testing.T) {
 		s := sessionstate.New(st)
 		const id = "th-00112233445566dd"
 		k := session.Key{Tenant: "acme", Parent: "slack://T1/C1?thread=1.2", Agent: "lead"}.Normalize()
-		putLegacy(t, st, k, id, true)
+		putLegacy(t, st, k, id, k.LegacyID())
 
 		got, err := s.Open(ctx, "acme", session.Open{Parent: k.Parent, Agent: k.Agent})
 		if err != nil || got.ID != id {
@@ -203,6 +203,15 @@ func TestOpenFindsAConversationAdoptedUnderALegacyKeyID(t *testing.T) {
 		}
 		if adopted, err := s.Adoption(ctx, "acme", k.LegacyID()); err != nil || adopted != id {
 			t.Fatalf("adoption under the LegacyID = %q, %v", adopted, err)
+		}
+		// An adoption made since then that missed the legacy alias holds
+		// the key under its ID. Unadopting it leaves the legacy alias.
+		putLegacy(t, st, k, "th-00112233445566ff", k.ID())
+		if err := s.Unadopt(ctx, "acme", "th-00112233445566ff"); err != nil {
+			t.Fatal(err)
+		}
+		if adopted, err := s.Adoption(ctx, "acme", k.LegacyID()); err != nil || adopted != id {
+			t.Fatalf("adoption under the LegacyID after another Unadopt = %q, %v", adopted, err)
 		}
 		if err := s.Unadopt(ctx, "acme", id); err != nil {
 			t.Fatal(err)

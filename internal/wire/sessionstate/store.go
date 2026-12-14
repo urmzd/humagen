@@ -131,7 +131,10 @@ func (s *Store) holder(ctx context.Context, tenant string, k session.Key) (sessi
 				return session.Record{}, false, err
 			}
 			r, err := s.Get(ctx, tenant, adopted)
-			return r, true, err
+			if err != nil {
+				return session.Record{ID: adopted}, true, err
+			}
+			return r, true, nil
 		}
 		if raw, ok := held["s:"+at]; ok {
 			var r session.Record
@@ -242,13 +245,25 @@ func (s *Store) Unadopt(ctx context.Context, tenant, id string) error {
 	}
 	gone := state.Delete(tenant, "s:"+id)
 	gone.If = row.Version
-	// An adoption from before 2026-12-04 wrote its alias under the key's
-	// LegacyID: both are removed.
-	return s.state.Write(ctx, namespace, gone,
+	ops := []state.Op{gone,
 		state.Delete(tenant, aliasKey(r.Key.ID())),
-		state.Delete(tenant, aliasKey(r.Key.LegacyID())),
 		state.Delete(tenant, "p:"+hash(r.Key.Parent)+":"+id),
-		state.Delete(tenant, "a:"+hash(r.Key.Agent)+":"+id))
+		state.Delete(tenant, "a:"+hash(r.Key.Agent)+":"+id)}
+	// An adoption from before 2026-12-04 wrote its alias under the key's
+	// LegacyID. It is removed when it names this conversation, at the
+	// version it was read.
+	if alias, err := s.state.Lookup(ctx, namespace, tenant, aliasKey(r.Key.LegacyID())); err == nil {
+		var adopted string
+		if err := json.Unmarshal(alias.Value, &adopted); err != nil {
+			return err
+		}
+		if adopted == id {
+			ops = append(ops, state.DeleteAt(tenant, aliasKey(r.Key.LegacyID()), alias.Version))
+		}
+	} else if !errors.Is(err, state.ErrNotFound) {
+		return err
+	}
+	return s.state.Write(ctx, namespace, ops...)
 }
 
 func (s *Store) List(ctx context.Context, tenant string, f session.Filter) ([]session.Record, error) {
