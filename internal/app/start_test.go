@@ -662,7 +662,7 @@ func TestTheSlackManifestAsksForCodeChannelsOnlyWhenTheSpecTurnsThemOn(t *testin
 			t.Errorf("with code channels off the manifest is not the default one:\n%s", off)
 		}
 	}
-	if strings.Contains(plain.String(), "code_channels") || strings.Contains(plain.String(), "channels:read") || strings.Contains(plain.String(), "groups:read") {
+	if strings.Contains(plain.String(), "code_channels") || strings.Contains(plain.String(), "groups:read") {
 		t.Errorf("the default manifest asks for code channels:\n%s", plain.String())
 	}
 	on := manifest(", code_channels: true")
@@ -672,6 +672,11 @@ func TestTheSlackManifestAsksForCodeChannelsOnlyWhenTheSpecTurnsThemOn(t *testin
 	}
 	if m.Features.CodeChannels == nil || !m.Features.CodeChannels.Enabled {
 		t.Errorf("with code channels on the manifest lacks the feature:\n%s", on)
+	}
+	for _, body := range []string{plain.String(), on} {
+		if strings.Count(body, `"channels:read"`) != 1 {
+			t.Errorf("expected exactly one public channel metadata scope: %s", body)
+		}
 	}
 	for _, scope := range slackCodeChannelScopes {
 		if !slices.Contains(m.OAuth.Scopes.Bot, scope) {

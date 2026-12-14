@@ -97,7 +97,7 @@ type CodeChannelsFeature struct {
 // CodeChannelScopes are what opening a code channel adds to the bot's
 // scopes: creating one, and reading a channel's record to tell a code channel
 // and where it was opened from (apps/slack/src/codechannel-open.ts).
-var CodeChannelScopes = []string{"code_channels:manage", "channels:read", "groups:read"}
+var CodeChannelScopes = []string{"code_channels:manage", "groups:read"}
 
 type Command struct {
 	Command      string `json:"command"`
@@ -162,7 +162,7 @@ func Build(name string, c Copy) Manifest {
 	m.Features.AgentView.Description = "Ask anything. " + name + " brings in the right agents and answers here."
 	m.Features.AgentView.SuggestedPrompts = []Prompt{}
 	m.OAuth.Scopes.Bot = []string{
-		"app_mentions:read", "assistant:write", "channels:history", "chat:write", "chat:write.customize", "commands",
+		"app_mentions:read", "assistant:write", "channels:history", "channels:read", "chat:write", "chat:write.customize", "commands",
 		"groups:history", "im:history", "mpim:history", "reactions:write", "users:read",
 		"files:read", "files:write", "canvases:write",
 	}

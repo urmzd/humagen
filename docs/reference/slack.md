@@ -704,6 +704,7 @@ then create the app from the manifest at <https://api.slack.com/apps>.
 |----------------|----------------------------|
 | `app_mentions:read`, `app_mention` | A mention in a channel raises a run. |
 | `im:history`, `message.im` | A direct message raises a run. |
+| `channels:read` | The public channel’s name, topic and purpose on a mention. No channel listing. |
 | `channels:history`, `groups:history`, `mpim:history`, `message.channels`, `message.groups`, `message.mpim` | The replies in a thread that began with a mention, which the app listens to. |
 | `chat:write` | Post and edit the run's message; report session status. |
 | `reactions:write` | The `slack_add_reaction` action. |
