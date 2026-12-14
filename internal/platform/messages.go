@@ -624,7 +624,7 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 		// A Slack thread's root is started only by its surface. Through the
 		// API it is posted to when it is there and who reads it; otherwise
 		// it is not found and nothing is kept.
-		th, err := p.Threads.Get(who.Tenant, session.Key{Tenant: who.Tenant, Parent: place, Agent: owner}.ID())
+		th, err := p.threadAtKey(who.Tenant, session.Key{Tenant: who.Tenant, Parent: place, Agent: owner})
 		if err != nil || th.Session == nil || !p.SeesSession(who, th.ID) {
 			return threads.Thread{}, false, threads.ErrNotFound
 		}

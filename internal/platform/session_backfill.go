@@ -283,11 +283,12 @@ func (p *Platform) backfillGitHubPlace(ctx context.Context, tenant string, apply
 			}
 			return nil
 		}
-		id = session.Key{Tenant: tenant, Parent: first.place, Agent: owner}.Normalize().ID()
+		key := session.Key{Tenant: tenant, Parent: first.place, Agent: owner}.Normalize()
+		id = key.ID()
 		here := first.sf.Client + "/" + first.sf.Channel + "/" + first.sf.TS
 		held := claimed[id] != "" && claimed[id] != here
 		if !held {
-			if _, err := p.Threads.Get(tenant, id); err == nil {
+			if _, err := p.threadAtKey(tenant, key); err == nil {
 				held = true
 			} else if !errors.Is(err, threads.ErrNotFound) {
 				return err
@@ -825,7 +826,7 @@ func (p *Platform) adoptionOf(ctx context.Context, tenant string, th threads.Thr
 		return a, nil
 	}
 	key := session.Key{Tenant: tenant, Parent: a.parent, Agent: a.agent}.Normalize()
-	if rec, err := p.Sessions.Get(ctx, tenant, key.ID()); err == nil {
+	if rec, err := p.sessionAtKey(ctx, tenant, key); err == nil {
 		a.left = "session " + rec.ID + " holds its place already"
 		return a, nil
 	} else if !errors.Is(err, session.ErrNotFound) {
@@ -833,16 +834,19 @@ func (p *Platform) adoptionOf(ctx context.Context, tenant string, th threads.Thr
 	}
 	// Another conversation of the place, through another app of its team,
 	// may be adopted under the key, or have an adoption yet to finish.
+	// An adoption from before 2026-12-04 is kept under the key's LegacyID.
 	if adopter, ok := p.Sessions.(threadAdopter); ok {
-		if holder, err := adopter.Adoption(ctx, tenant, key.ID()); err == nil && holder != th.ID {
-			a.left = "conversation " + holder + " holds its place for " + a.agent + " already, and one place is one session"
-			return a, nil
-		} else if err != nil && !errors.Is(err, session.ErrNotFound) {
-			return a, err
+		for _, keyID := range []string{key.ID(), key.LegacyID()} {
+			if holder, err := adopter.Adoption(ctx, tenant, keyID); err == nil && holder != th.ID {
+				a.left = "conversation " + holder + " holds its place for " + a.agent + " already, and one place is one session"
+				return a, nil
+			} else if err != nil && !errors.Is(err, session.ErrNotFound) {
+				return a, err
+			}
 		}
 	}
-	if _, err := p.Threads.Get(tenant, key.ID()); err == nil {
-		a.left = "conversation " + key.ID() + " holds its place already"
+	if held, err := p.threadAtKey(tenant, key); err == nil {
+		a.left = "conversation " + held.ID + " holds its place already"
 		return a, nil
 	} else if !errors.Is(err, threads.ErrNotFound) {
 		return a, err

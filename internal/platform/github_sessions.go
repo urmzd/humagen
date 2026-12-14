@@ -226,7 +226,7 @@ func (p *Platform) githubSessionAt(tenant, place, project string, sf threads.Sur
 		return held, held, true, true, nil
 	}
 	if held.Session != nil && held.Session.Agent != "" {
-		if th, err := p.Threads.Get(tenant, githubKey(tenant, place, held.Session.Agent, project, githubOwner).ID()); err == nil && githubSessionIs(th, project, sf) {
+		if th, err := p.threadAtKey(tenant, githubKey(tenant, place, held.Session.Agent, project, githubOwner)); err == nil && githubSessionIs(th, project, sf) {
 			return th, held, true, true, nil
 		}
 	}
@@ -285,7 +285,7 @@ func (p *Platform) githubPlaceSession(who auth.Principal, place, owner string, c
 		return threads.Thread{}, threads.ErrNotFound
 	}
 	if owner != "" {
-		if th, err := p.Threads.Get(who.Tenant, session.Key{Tenant: who.Tenant, Parent: place, Agent: owner}.ID()); err == nil {
+		if th, err := p.threadAtKey(who.Tenant, session.Key{Tenant: who.Tenant, Parent: place, Agent: owner}); err == nil {
 			earlier = append(earlier, th)
 		}
 	}

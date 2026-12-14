@@ -71,16 +71,13 @@ func (s *Store) Open(ctx context.Context, tenant string, o session.Open) (sessio
 	if err := k.Validate(); err != nil {
 		return session.Record{}, err
 	}
-	// A key whose conversation was adopted (Adopt) opens that session: one
-	// key is one session, whatever its id.
-	if row, err := s.state.Lookup(ctx, namespace, tenant, aliasKey(k.ID())); err == nil {
-		var id string
-		if err := json.Unmarshal(row.Value, &id); err != nil {
-			return session.Record{}, err
-		}
-		return s.Get(ctx, tenant, id)
-	} else if !errors.Is(err, state.ErrNotFound) {
+	// One key is one session, whatever its id: an adopted conversation
+	// (Adopt), or a session opened under the key's LegacyID, is opened as
+	// it is, never copied under the key's ID.
+	if r, found, err := s.holder(ctx, tenant, k); err != nil {
 		return session.Record{}, err
+	} else if found {
+		return r, nil
 	}
 	r := session.Record{ID: k.ID(), Key: k, Channel: o.Channel, CreatedAt: time.Now().UTC()}
 	if threads.SessionParent(k.Parent) {
@@ -101,6 +98,56 @@ func (s *Store) Open(ctx context.Context, tenant string, o session.Open) (sessio
 		return s.Get(ctx, tenant, r.ID)
 	}
 	return r, err
+}
+
+// holder is the session that holds key k, and found is false when none
+// does: the conversation adopted under k (Adopt), else the session opened
+// under k's ID, else one a release before 2026-12-04 opened under k's
+// LegacyID, when that session's key is k. The rows are read in one
+// statement.
+//
+// Nothing writes under a LegacyID any more, so a legacy row cannot appear
+// after this read: Open reads it first and creates under the key's ID only,
+// and never makes a second session of a legacy key. Two processes that open
+// a key with no session both create under its ID, conditionally, and the
+// one that loses reads the winner's. The SDK's Postgres store gets the same
+// from its unique key on tenant, parent, agent and label.
+func (s *Store) holder(ctx context.Context, tenant string, k session.Key) (session.Record, bool, error) {
+	id, legacy := k.ID(), k.LegacyID()
+	rows, err := state.LookupMany(ctx, s.state, namespace, tenant, []string{aliasKey(id), aliasKey(legacy), "s:" + id, "s:" + legacy})
+	if err != nil {
+		return session.Record{}, false, err
+	}
+	held := make(map[string][]byte, len(rows))
+	for _, row := range rows {
+		held[row.Key] = row.Value
+	}
+	for _, alias := range []string{aliasKey(id), aliasKey(legacy)} {
+		raw, ok := held[alias]
+		if !ok {
+			continue
+		}
+		var adopted string
+		if err := json.Unmarshal(raw, &adopted); err != nil {
+			return session.Record{}, false, err
+		}
+		r, err := s.Get(ctx, tenant, adopted)
+		return r, true, err
+	}
+	for _, key := range []string{"s:" + id, "s:" + legacy} {
+		raw, ok := held[key]
+		if !ok {
+			continue
+		}
+		var r session.Record
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return session.Record{}, false, err
+		}
+		if key == "s:"+id || r.Key == k {
+			return r, true, nil
+		}
+	}
+	return session.Record{}, false, nil
 }
 
 // Adopt records a conversation from before sessions as a session under the
@@ -131,9 +178,9 @@ func (s *Store) Adopt(ctx context.Context, tenant, id string, o session.Open) (s
 	} else if !errors.Is(err, session.ErrNotFound) {
 		return session.Record{}, err
 	}
-	if _, err := s.Get(ctx, tenant, k.ID()); err == nil {
-		return session.Record{}, fmt.Errorf("%w: session %s holds the key", ErrAdopted, k.ID())
-	} else if !errors.Is(err, session.ErrNotFound) {
+	if holder, found, err := s.holder(ctx, tenant, k); found {
+		return session.Record{}, fmt.Errorf("%w: session %s holds the key", ErrAdopted, holder.ID)
+	} else if err != nil {
 		return session.Record{}, err
 	}
 	r := session.Record{ID: id, Key: k, Channel: o.Channel, CreatedAt: time.Now().UTC()}
@@ -199,8 +246,11 @@ func (s *Store) Unadopt(ctx context.Context, tenant, id string) error {
 	}
 	gone := state.Delete(tenant, "s:"+id)
 	gone.If = row.Version
+	// An adoption from before 2026-12-04 wrote its alias under the key's
+	// LegacyID: both are removed.
 	return s.state.Write(ctx, namespace, gone,
 		state.Delete(tenant, aliasKey(r.Key.ID())),
+		state.Delete(tenant, aliasKey(r.Key.LegacyID())),
 		state.Delete(tenant, "p:"+hash(r.Key.Parent)+":"+id),
 		state.Delete(tenant, "a:"+hash(r.Key.Agent)+":"+id))
 }
