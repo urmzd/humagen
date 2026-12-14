@@ -486,7 +486,9 @@ func sameTools(a, b []toolprovider.Tool) bool {
 // Close releases what New opened: MCP sessions, and whatever a backend
 // handed it to close. It is safe to call more than once.
 func (p *Platform) Close() error {
-	var errs []error
+	// What the egress gate counted since the last write is recorded
+	// before the stores close.
+	errs := []error{p.FlushEgress(true)}
 	for i := len(p.closers) - 1; i >= 0; i-- {
 		errs = append(errs, p.closers[i]())
 	}
