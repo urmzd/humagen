@@ -294,6 +294,26 @@ func TestADanglingLegacyAliasIsIgnored(t *testing.T) {
 	})
 }
 
+// Only a legacy alias whose conversation is gone is ignored. One that does
+// not decode fails the open, and nothing is created.
+func TestAMalformedLegacyAliasFailsTheOpen(t *testing.T) {
+	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
+		ctx := t.Context()
+		st := open(t)
+		s := sessionstate.New(st)
+		k := session.Key{Tenant: "acme", Parent: "slack://T1/C1?thread=5.6", Agent: "lead"}.Normalize()
+		if err := st.Write(ctx, "agent-sessions", state.Create("acme", "k:"+k.LegacyID(), []byte(`{"not":"an id"}`))); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.Open(ctx, "acme", session.Open{Parent: k.Parent, Agent: k.Agent}); err == nil {
+			t.Fatalf("opened %+v past a malformed legacy alias, want an error", got)
+		}
+		if _, err := s.Get(ctx, "acme", k.ID()); !errors.Is(err, session.ErrNotFound) {
+			t.Fatalf("a session was created past a malformed legacy alias: %v", err)
+		}
+	})
+}
+
 // syncBuffer is a bytes.Buffer safe for a logger's concurrent writes.
 type syncBuffer struct {
 	mu sync.Mutex

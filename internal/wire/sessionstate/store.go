@@ -208,12 +208,17 @@ func (s *Store) sides(ctx context.Context, tenant string, k session.Key) (cur, o
 		}
 	}
 	if raw, ok := held[aliasKey(legacy)]; ok {
-		// An Unadopt between 2026-12-04 and this rule removed the record
-		// and left this alias: it is ignored.
-		if old, err = adopted(raw); errors.Is(err, session.ErrNotFound) {
-			old, err = nil, nil
-		} else if err != nil {
+		r, err := adopted(raw)
+		switch {
+		case errors.Is(err, session.ErrNotFound):
+			// An Unadopt between 2026-12-04 and this rule removed the
+			// record and left this alias: it is ignored.
+		case err != nil:
+			// An alias that does not decode, or a record that cannot be
+			// read, fails the lookup.
 			return nil, nil, err
+		default:
+			old = r
 		}
 	}
 	if raw, ok := held["s:"+legacy]; ok && old == nil {
