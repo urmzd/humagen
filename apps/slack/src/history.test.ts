@@ -374,14 +374,7 @@ test("only a matching public channel with confirmed membership supplies context"
 
 test("a mention supplies public context after the question without changing the named agent", async () => {
   const w = coworking();
-  const original = w.slack.call.bind(w.slack);
-  w.slack.call = async <T>(method: string, args: Record<string, unknown> = {}) => {
-    if (method === "conversations.info") {
-      assert.deepEqual(args, { channel: CHANNEL });
-      return { channel: publicChannel } as T;
-    }
-    return original<T>(method, args);
-  };
+  w.slack.channels.set(CHANNEL, publicChannel);
   await w.app.handle(mention("@helper what changed?", ROOT));
   await settle();
   const text = w.humagen.posts[0]?.text ?? "";
