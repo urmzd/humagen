@@ -237,6 +237,9 @@ test("manifest: the app asks for what it uses, thread history included", async (
   ]) {
     assert.ok(scopes.includes(s), `${s} is asked for`);
   }
+  assert.equal(manifest.features.shortcuts, undefined);
+  assert.equal(manifest.features.slash_commands, undefined);
+  assert.ok(!scopes.includes("commands"));
   const events: string[] = manifest.settings.event_subscriptions.bot_events;
   for (const e of [
     "app_mention",

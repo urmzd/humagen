@@ -44,6 +44,8 @@ minutes, and nothing is posted, read or run for them. The server refuses the
 app's credential any run that names no such person. See
 [who can start a run](../../docs/reference/slack.md#who-can-start-a-run).
 
+The generated manifest registers no shortcuts or slash commands. Entries below for those actions apply only to older or custom installs.
+
 | Entry | Where the answer goes |
 |-------|-----------------------|
 | A direct message | A thread under that message. Each top-level message starts a conversation. |

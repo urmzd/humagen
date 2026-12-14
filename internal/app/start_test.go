@@ -632,7 +632,7 @@ spec:
 	if err := slackCmd([]string{"manifest"}, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got.String(), `"background_color": "#2b50c8"`) || !strings.Contains(got.String(), `"name": "Ask about this"`) || strings.Contains(got.String(), `slash_commands`) {
+	if !strings.Contains(got.String(), `"background_color": "#2b50c8"`) || strings.Contains(got.String(), "Ask about this") || strings.Contains(got.String(), `"shortcuts"`) || strings.Contains(got.String(), `"commands"`) || strings.Contains(got.String(), `slash_commands`) {
 		t.Errorf("with nothing set, the manifest is Humagen's:\n%s", got.String())
 	}
 }
