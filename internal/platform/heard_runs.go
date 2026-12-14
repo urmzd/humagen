@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -67,7 +68,7 @@ func (u *unrecorded) add(tenant, run string) {
 // recorded under its admission, not here.
 func (p *Platform) recordHeard(tenant, runID string) (runs.Run, error) {
 	run, err := p.Runs.Get(tenant, runID)
-	if !errors.Is(err, runs.ErrNotFound) || tenant == "" || runID == "" || p.heard.has(tenant, runID) {
+	if !errors.Is(err, runs.ErrNotFound) || tenant == "" || runID == "" || p.ledger == nil || p.heard.has(tenant, runID) {
 		return run, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), recordWaitHeard)
@@ -84,7 +85,7 @@ func (p *Platform) recordHeard(tenant, runID string) (runs.Run, error) {
 		case <-ctx.Done():
 			if run, err = p.Runs.Get(tenant, runID); errors.Is(err, runs.ErrNotFound) {
 				p.heard.add(tenant, runID)
-				p.log.Warn("platform: a run the runtime accepted has no record yet; it is not waited for again", "tenant", tenant, "run", runID)
+				p.logger().Warn("platform: a run the runtime accepted has no record yet; it is not waited for again", "tenant", tenant, "run", runID)
 			}
 			return run, err
 		case <-tick.C:
@@ -93,4 +94,13 @@ func (p *Platform) recordHeard(tenant, runID string) (runs.Run, error) {
 			}
 		}
 	}
+}
+
+// logger is the platform's log, or one that discards for a platform built
+// without one, as some tests build it.
+func (p *Platform) logger() *slog.Logger {
+	if p.log == nil {
+		return slog.New(slog.DiscardHandler)
+	}
+	return p.log
 }

@@ -354,7 +354,7 @@ func CheckReplicas(replicas int, s Shared) error {
 func (sp SystemSpec) shared() Shared {
 	blobs := sp.Blobs.Kind
 	return Shared{
-		Bus:       !(sp.Bus.Kind == "memory" || (sp.Bus.Kind == "" && sp.Stores.Kind != "postgres")),
+		Bus:       sp.Bus.Kind != "memory" && (sp.Bus.Kind != "" || sp.Stores.Kind == "postgres"),
 		Stores:    sp.Stores.Kind != "" && sp.Stores.Kind != "memory",
 		Blobs:     blobs != "" && blobs != "disk" && blobs != "memory",
 		BlobsKind: blobs,
