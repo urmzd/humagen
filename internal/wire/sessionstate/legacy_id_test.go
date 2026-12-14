@@ -108,6 +108,23 @@ func TestOpenChecksTheKeyOfALegacySession(t *testing.T) {
 	})
 }
 
+// A key that has a session under its ID and another under its LegacyID
+// keeps the one under its ID.
+func TestOpenKeepsTheSessionUnderTheKeysID(t *testing.T) {
+	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
+		ctx := t.Context()
+		st := open(t)
+		s := sessionstate.New(st)
+		k := legacyKey.Normalize()
+		putLegacy(t, st, k, k.ID(), false)
+		putLegacy(t, st, k, k.LegacyID(), false)
+		got, err := s.Open(ctx, "acme", session.Open{Parent: k.Parent, Agent: k.Agent, Label: k.Label})
+		if err != nil || got.ID != k.ID() {
+			t.Fatalf("opened %+v, %v; want the session at %s", got, err, k.ID())
+		}
+	})
+}
+
 // A key with no session, under either ID, opens one under its ID.
 func TestOpenCreatesANewKeyUnderItsID(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {

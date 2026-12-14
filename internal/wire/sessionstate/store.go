@@ -101,10 +101,12 @@ func (s *Store) Open(ctx context.Context, tenant string, o session.Open) (sessio
 }
 
 // holder is the session that holds key k, and found is false when none
-// does: the conversation adopted under k (Adopt), else the session opened
-// under k's ID, else one a release before 2026-12-04 opened under k's
-// LegacyID, when that session's key is k. The rows are read in one
-// statement.
+// does. The rows under k's ID come first: the conversation adopted under it
+// (Adopt), else the session opened under it. Only when there is neither is
+// the key's LegacyID read, the ID a release before 2026-12-04 gave it: its
+// adoption alias, else its session when that session's key is k. A key
+// that has a session under each ID keeps the one under its ID. The rows are
+// read in one statement.
 //
 // Nothing writes under a LegacyID any more, so a legacy row cannot appear
 // after this read: Open reads it first and creates under the key's ID only,
@@ -122,29 +124,23 @@ func (s *Store) holder(ctx context.Context, tenant string, k session.Key) (sessi
 	for _, row := range rows {
 		held[row.Key] = row.Value
 	}
-	for _, alias := range []string{aliasKey(id), aliasKey(legacy)} {
-		raw, ok := held[alias]
-		if !ok {
-			continue
+	for _, at := range []string{id, legacy} {
+		if raw, ok := held[aliasKey(at)]; ok {
+			var adopted string
+			if err := json.Unmarshal(raw, &adopted); err != nil {
+				return session.Record{}, false, err
+			}
+			r, err := s.Get(ctx, tenant, adopted)
+			return r, true, err
 		}
-		var adopted string
-		if err := json.Unmarshal(raw, &adopted); err != nil {
-			return session.Record{}, false, err
-		}
-		r, err := s.Get(ctx, tenant, adopted)
-		return r, true, err
-	}
-	for _, key := range []string{"s:" + id, "s:" + legacy} {
-		raw, ok := held[key]
-		if !ok {
-			continue
-		}
-		var r session.Record
-		if err := json.Unmarshal(raw, &r); err != nil {
-			return session.Record{}, false, err
-		}
-		if key == "s:"+id || r.Key == k {
-			return r, true, nil
+		if raw, ok := held["s:"+at]; ok {
+			var r session.Record
+			if err := json.Unmarshal(raw, &r); err != nil {
+				return session.Record{}, false, err
+			}
+			if at == id || r.Key == k {
+				return r, true, nil
+			}
 		}
 	}
 	return session.Record{}, false, nil
