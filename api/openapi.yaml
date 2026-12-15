@@ -100,6 +100,16 @@ tags:
       name is stored, or, where the workspace allows it, a value, which is
       stored in the secrets store client secrets are kept in and never
       answered back. Every route acts on the caller and takes no subject.
+  - name: app-state
+    x-displayName: App state
+    description: |
+      What a program that signs in as itself keeps to recover when it starts
+      again on another server: the Slack app's streams left open in Slack,
+      the runs it follows and each code channel's plan canvas. A record is
+      the caller's own, kept under its workspace and subject, so one program
+      reads none of another's. Records are grouped by a scope (the Slack
+      team) and a kind; a group holds at most 1000 records of at most 16 KiB
+      each. A person is refused (403).
   - name: agents
     x-displayName: Agents
     description: Agent definitions, their revisions and what they remember.
@@ -181,7 +191,7 @@ x-tagGroups:
   - name: Workspace
     tags: [settings, people, clients, billing, alerts, housekeeping, observe]
   - name: You
-    tags: [session, preferences, credentials, connections, voice]
+    tags: [session, preferences, credentials, connections, voice, app-state]
   - name: Sign-in and health
     tags: [auth, health]
 security:
@@ -268,6 +278,7 @@ paths:
         - {name: within, in: query, required: false, description: "With `view=thread`: only conversations filed in this project or in any project below it. `~` is the whole workspace.", schema: {type: string, maxLength: 63}}
         - {name: channel, in: query, required: false, description: "With `view=thread`: only conversations in this channel of their project.", schema: {type: string, maxLength: 40}}
         - {name: view, in: query, required: false, description: "Left out for sessions, `thread` for threads, `message` for root messages.", schema: {type: string, enum: [thread, message]}}
+        - {name: id, in: query, required: false, description: "Repeated, at most 50 times: only these sessions, or these conversations with `view=thread`, each as a page shows it, in the order named. One the query leaves out, the reader may not read, or that is archived or not there is left out, so a client reads again only what an event named. Sessions take the other filters and no `after` or `limit`; `view=thread` takes no other filter or cursor. `next` is empty.", style: form, explode: true, schema: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 200}}}
       responses:
         "200":
           description: "One page: of sessions, of threads with `view=thread`, of root messages with `view=message`."
@@ -2212,7 +2223,14 @@ paths:
       operationId: listAudit
       tags: [projects]
       summary: List recorded workspace changes
-      description: Workspace administrators read at most 500 visible, redacted change attempts in a window of at most 31 days. Personal changes remain their owner's alone.
+      description: |
+        Workspace administrators read at most 500 visible, redacted change
+        attempts a page, in a window of at most 31 days. The end defaults to
+        now and the start to 24 hours before the end. Personal changes remain
+        their owner's alone. `next` is the cursor for the page after this
+        one, or null when no record follows; pass it back as `before` with
+        the same window and filters. A page of 500 may be followed by an
+        empty one.
       x-permission: projects:govern
       parameters:
         - {name: actor, in: query, schema: {type: string, maxLength: 512}}
@@ -2220,6 +2238,7 @@ paths:
         - {name: from, in: query, schema: {type: string, format: date-time}}
         - {name: to, in: query, schema: {type: string, format: date-time}}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 100}}
+        - {name: before, in: query, description: The `next` cursor of the previous page., schema: {type: string, maxLength: 512}}
       responses:
         '200':
           description: Newest visible attempts first
@@ -2227,12 +2246,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [records]
+                required: [records, next]
                 properties:
                   records:
                     type: array
                     maxItems: 500
                     items: {$ref: '#/components/schemas/AuditRecord'}
+                  next: {type: [string, "null"]}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -2979,6 +2999,92 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/me/app-state:
+    get:
+      operationId: listAppState
+      tags: [app-state]
+      summary: The caller's records of one kind
+      description: >-
+        Every record the calling program keeps of a kind in a scope, by key:
+        at most 1000. The records are the caller's alone, read under its
+        workspace and subject: no scope or kind names another program's. A
+        group with none is an empty list.
+      x-permission: runs:read
+      parameters:
+        - name: scope
+          in: query
+          required: true
+          description: What the program serves, such as a Slack team id.
+          schema: {type: string, pattern: "^[A-Za-z0-9_-]{1,64}$"}
+        - name: kind
+          in: query
+          required: true
+          description: What the records are, such as `streams`, `runs` or `plans`.
+          schema: {type: string, pattern: "^[a-z0-9-]{1,32}$"}
+      responses:
+        "200":
+          description: The records.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AppStateList"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    put:
+      operationId: putAppState
+      tags: [app-state]
+      summary: Keep one of the caller's records
+      description: >-
+        Keeps a value under a key of the caller's own, in place of the one
+        there. A new key in a group that holds 1000 records is 429; a key
+        already held is replaced whatever the group holds.
+      x-permission: runs:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AppStateInput"}
+      responses:
+        "200":
+          description: The record as kept.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AppStateRecord"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    delete:
+      operationId: deleteAppState
+      tags: [app-state]
+      summary: Remove one of the caller's records
+      description: Removes the caller's record under a key. A key with no record is removed already, 204 all the same.
+      x-permission: runs:write
+      parameters:
+        - name: scope
+          in: query
+          required: true
+          description: What the program serves, such as a Slack team id.
+          schema: {type: string, pattern: "^[A-Za-z0-9_-]{1,64}$"}
+        - name: kind
+          in: query
+          required: true
+          description: What the records are, such as `streams`, `runs` or `plans`.
+          schema: {type: string, pattern: "^[a-z0-9-]{1,32}$"}
+        - name: key
+          in: query
+          required: true
+          description: The record's key within its kind.
+          schema: {type: string, pattern: "^[A-Za-z0-9._:-]{1,128}$"}
+      responses:
+        "204": {description: Removed.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
 
   /api/health:
     get:
@@ -3207,7 +3313,7 @@ paths:
                       properties:
                         name: {type: string}
                         declared: {type: boolean}
-                        kind: {type: string, enum: [anthropic, google, openai]}
+                        kind: {type: string, enum: [anthropic, fireworks, google, openai]}
                         source: {type: string, enum: [deployment, workspace]}
                         native_tools:
                           description: The tools the provider may run itself, for an agent granted the tool of the same name. Empty allows none.
@@ -3216,7 +3322,7 @@ paths:
                   kinds:
                     description: The kinds an administrator may set up.
                     type: array
-                    items: {type: string, enum: [anthropic, google, openai]}
+                    items: {type: string, enum: [anthropic, fireworks, google, openai]}
                   workspace:
                     description: The workspace's own providers, for a caller with clients:write.
                     type: array
@@ -3260,7 +3366,7 @@ paths:
               type: object
               required: [kind]
               properties:
-                kind: {type: string, enum: [anthropic, google, openai]}
+                kind: {type: string, enum: [anthropic, fireworks, google, openai]}
                 base_url: {type: string, format: uri}
                 vertex: {$ref: "#/components/schemas/ModelProviderVertex"}
                 key_ref: {type: string}
@@ -5011,14 +5117,21 @@ paths:
       operationId: listRuns
       tags: [runs]
       summary: List recent runs
-      description: The 200 most recent runs in the workspace, newest first. Not paged.
+      description: |
+        The 200 most recent runs in the workspace, newest first. Not paged.
+        With `id`, only the runs named, so a client reads again only what an
+        event named: one the reader may not see, an evaluation's, or not
+        there is left out.
       x-permission: runs:read
+      parameters:
+        - {name: id, in: query, required: false, description: "Repeated, at most 50 times: only these runs, newest first.", style: form, explode: true, schema: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 200}}}
       responses:
         "200":
           description: The runs.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/RunList"}
+        "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/ServerError"}
@@ -11607,31 +11720,35 @@ paths:
       description: |
         Everyone who signed in, every person a client maps, and every
         subject the policy grants a role to (unless tenants come from a
-        claim, since a grant names no tenant), at most 5,000 a workspace.
+        claim, since a grant names no tenant), at most
+        `workspace.limits.people` a workspace (5,000 by default).
         `next` is the cursor for the page after this one, or null at the
-        end; pass it back as `before`.
+        end; pass it back as `before`. With `q`, people are ordered by the
+        text they were found at, then by handle.
       x-permission: people:read
       parameters:
         - name: q
           in: query
-          description: Keeps people whose name or handle holds it, ignoring case. Subjects are not searched.
+          description: Keeps people whose name or handle has it where a word starts, ignoring case and accents, so `scu` and `dana s` find Dana Scully and `ully` does not. Subjects are not searched.
           schema: {type: string, maxLength: 100}
         - name: limit
           in: query
-          description: Page size, 50 when left out.
+          description: Page size, 50 when left out. With `view=waiting`, the size of a page of `waiting`.
           schema: {type: integer, minimum: 1, maximum: 50}
         - name: before
           in: query
-          description: The `next` cursor of the previous page.
+          description: The `next` cursor of the previous page, of the directory or, with `view=waiting`, of the people waiting.
           schema: {type: string}
         - name: view
           in: query
           description: |
-            `waiting` lists the people who signed in holding no role, in
-            `waiting`, whoever signed in most recently first, at most 50, each
-            seen in the last 30 days, with the group that would grant each
-            role in `grants`. `people` is then empty, `next` null, and `q`,
-            `limit` and `before` are not read.
+            `waiting` pages the people who signed in holding no role, in
+            `waiting`, whoever signed in most recently first, each seen in
+            the last 30 days, with how many wait in all in `total` and the
+            group that would grant each role in `grants`. A workspace keeps
+            at most `workspace.limits.waiting` people waiting (50 by
+            default). `people` is then empty, `next` is the cursor of the
+            next page of `waiting`, and `q` is not read.
           schema: {type: string, enum: [waiting]}
       responses:
         "200":
@@ -11648,10 +11765,14 @@ paths:
                     items: {$ref: "#/components/schemas/Person"}
                   next: {type: [string, "null"]}
                   waiting:
-                    description: With `view=waiting`, the people waiting.
+                    description: With `view=waiting`, one page of the people waiting.
                     type: array
                     maxItems: 50
                     items: {$ref: "#/components/schemas/WaitingPerson"}
+                  total:
+                    description: With `view=waiting`, how many people wait in all.
+                    type: integer
+                    minimum: 0
                   grants:
                     description: With `view=waiting`, each role the policy declares, in its order, and the groups that grant it.
                     type: array
@@ -15582,7 +15703,7 @@ components:
       required: [name, kind]
       properties:
         name: {type: string}
-        kind: {type: string, enum: [anthropic, google, openai]}
+        kind: {type: string, enum: [anthropic, fireworks, google, openai]}
         base_url: {type: string}
         vertex: {$ref: "#/components/schemas/ModelProviderVertex"}
         key_ref: {type: string, description: "The key's env:NAME reference, when it is one."}
@@ -16461,6 +16582,43 @@ components:
       description: How a credential is held. A `reference` is a name, and only the name is stored; a `value` is the secret itself, stored in the secrets store client secrets are kept in.
       type: string
       enum: [reference, value]
+    AppStateRecord:
+      description: One record a program keeps.
+      type: object
+      required: [key, value, updated_at]
+      properties:
+        key: {type: string, maxLength: 128}
+        value:
+          description: What the program kept, as it sent it. Any JSON value of at most 16 KiB.
+        updated_at: {type: string, format: date-time}
+    AppStateList:
+      description: A program's records of one kind in one scope, by key.
+      type: object
+      required: [records]
+      properties:
+        records:
+          type: array
+          maxItems: 1000
+          items: {$ref: "#/components/schemas/AppStateRecord"}
+    AppStateInput:
+      description: What a put keeps, and under which of the caller's keys.
+      type: object
+      required: [scope, kind, key, value]
+      properties:
+        scope:
+          description: What the program serves, such as a Slack team id.
+          type: string
+          pattern: "^[A-Za-z0-9_-]{1,64}$"
+        kind:
+          description: What the records are, such as `streams`, `runs` or `plans`.
+          type: string
+          pattern: "^[a-z0-9-]{1,32}$"
+        key:
+          description: The record's key within its kind.
+          type: string
+          pattern: "^[A-Za-z0-9._:-]{1,128}$"
+        value:
+          description: Any JSON value of at most 16 KiB.
     ToolCredentialInput:
       description: A reference (`env:NAME`, `keychain:SERVICE[/ACCOUNT]` or `op://VAULT/ITEM/FIELD`) or a value, exactly one. A value is stored and never answered back.
       type: object
@@ -18399,6 +18557,7 @@ components:
           description: The message's own ts, which makes a second post of it change nothing. Absent is `ts`.
           type: string
           maxLength: 64
+        public_context: {type: string, maxLength: 24000, description: "Public Slack context verified by the embedded app. Under primary sign-in the server replies without creating a session."}
         app_user:
           description: The app's own bot user id, whose mention is not a tag.
           type: string
@@ -18448,6 +18607,7 @@ components:
         refused: {type: array, items: {$ref: "#/components/schemas/ThreadMention"}}
         rule: {type: string}
         reason: {type: string}
+        public_reply: {type: string, description: "A tool-free reply for the public Slack thread. No session or run was created."}
         repeated: {type: boolean, description: The message was already posted; nothing started again.}
     ThreadSurface:
       description: The thread on a client's surface this thread is. It never changes.
@@ -21805,7 +21965,16 @@ components:
       required: [kind]
       properties:
         kind: {type: string, enum: [person, project, workspace]}
-        name: {type: string, maxLength: 200, description: "A person's subject or a project's name; none for the workspace."}
+        name: {type: string, maxLength: 200, description: "A person's subject or @handle, or a project's name; none for the workspace. A person named by @handle is kept by subject."}
+    CorpusReaderView:
+      type: object
+      description: A reader as a corpus shows it. With one corpus, a person also carries what they are called and their handle; the list of corpora names nobody.
+      required: [kind]
+      properties:
+        kind: {type: string, enum: [person, project, workspace]}
+        name: {type: string, description: "A person's subject or a project's name; none for the workspace."}
+        display: {type: string, description: "What the person is called: their name, else their handle, else someone. Shown in place of the subject."}
+        handle: {type: string, description: "The person's directory handle, when they have one. A change may name them as @handle."}
     Corpus:
       type: object
       required: [name, owner, readers, members, agents, links, label, created_at, updated_at, version, mine]
@@ -21814,10 +21983,11 @@ components:
         title: {type: string, description: "What people call it, such as HR policies. Absent shows the name."}
         description: {type: string}
         owner: {type: string, description: The subject of the person who manages it.}
+        owner_name: {type: string, description: "What its owner is called, with one corpus; the list leaves it out."}
         readers:
           type: array
           maxItems: 50
-          items: {$ref: "#/components/schemas/CorpusReader"}
+          items: {$ref: "#/components/schemas/CorpusReaderView"}
         members:
           type: array
           maxItems: 50
@@ -21905,7 +22075,7 @@ components:
       required: [action]
       properties:
         action: {type: string, enum: [confirm, decline, hand_off]}
-        to: {type: string, description: "Who it is handed to, for hand_off."}
+        to: {type: string, description: "Who it is handed to, for hand_off: their subject, or @handle."}
     CorpusHit:
       type: object
       required: [corpus, member, holds, title, text, score]
@@ -21994,7 +22164,7 @@ components:
           maxItems: 50
           description: Replaces the agents granted it; agents the owner can no longer see are kept.
           items: {type: string}
-        owner: {type: string, minLength: 1, maxLength: 200, description: Hands the corpus to another person.}
+        owner: {type: string, minLength: 1, maxLength: 200, description: "Hands the corpus to another person, by subject or @handle."}
         version: {type: integer, format: int64, minimum: 1}
     KnowledgeSource:
       type: object

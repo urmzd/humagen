@@ -1091,7 +1091,7 @@ export interface ModelProviderVertex {
 /** A model provider the workspace's administrators set up. Its key is never returned. */
 export interface ModelProvider {
   name: string;
-  kind: "anthropic" | "google" | "openai";
+  kind: "anthropic" | "fireworks" | "google" | "openai";
   base_url?: string;
   vertex?: ModelProviderVertex;
   /** The key's env:NAME reference, when it is one. */
@@ -1724,6 +1724,31 @@ export interface ToolCredential {
 
 /** How a credential is held. A `reference` is a name, and only the name is stored; a `value` is the secret itself, stored in the secrets store client secrets are kept in. */
 export type CredentialKind = "reference" | "value";
+
+/** One record a program keeps. */
+export interface AppStateRecord {
+  key: string;
+  /** What the program kept, as it sent it. Any JSON value of at most 16 KiB. */
+  value: unknown;
+  updated_at: string;
+}
+
+/** A program's records of one kind in one scope, by key. */
+export interface AppStateList {
+  records: AppStateRecord[];
+}
+
+/** What a put keeps, and under which of the caller's keys. */
+export interface AppStateInput {
+  /** What the program serves, such as a Slack team id. */
+  scope: string;
+  /** What the records are, such as `streams`, `runs` or `plans`. */
+  kind: string;
+  /** The record's key within its kind. */
+  key: string;
+  /** Any JSON value of at most 16 KiB. */
+  value: unknown;
+}
 
 /** A reference (`env:NAME`, `keychain:SERVICE[/ACCOUNT]` or `op://VAULT/ITEM/FIELD`) or a value, exactly one. A value is stored and never answered back. */
 export interface ToolCredentialInput {
@@ -3030,6 +3055,8 @@ export interface SurfaceRef {
   ts: string;
   /** The message's own ts, which makes a second post of it change nothing. Absent is `ts`. */
   message?: string;
+  /** Public Slack context verified by the embedded app. Under primary sign-in the server replies without creating a session. */
+  public_context?: string;
   /** The app's own bot user id, whose mention is not a tag. */
   app_user?: string;
   audience?: SurfaceAudience;
@@ -3060,6 +3087,8 @@ export interface SessionPosted {
   refused: ThreadMention[];
   rule: string;
   reason?: string;
+  /** A tool-free reply for the public Slack thread. No session or run was created. */
+  public_reply?: string;
   /** The message was already posted; nothing started again. */
   repeated?: boolean;
 }
@@ -5304,8 +5333,19 @@ queried live.
 
 export interface CorpusReader {
   kind: "person" | "project" | "workspace";
+  /** A person's subject or @handle, or a project's name; none for the workspace. A person named by @handle is kept by subject. */
+  name?: string;
+}
+
+/** A reader as a corpus shows it. With one corpus, a person also carries what they are called and their handle; the list of corpora names nobody. */
+export interface CorpusReaderView {
+  kind: "person" | "project" | "workspace";
   /** A person's subject or a project's name; none for the workspace. */
   name?: string;
+  /** What the person is called: their name, else their handle, else someone. Shown in place of the subject. */
+  display?: string;
+  /** The person's directory handle, when they have one. A change may name them as @handle. */
+  handle?: string;
 }
 
 export interface Corpus {
@@ -5315,7 +5355,9 @@ export interface Corpus {
   description?: string;
   /** The subject of the person who manages it. */
   owner: string;
-  readers: CorpusReader[];
+  /** What its owner is called, with one corpus; the list leaves it out. */
+  owner_name?: string;
+  readers: CorpusReaderView[];
   members: CorpusMember[];
   /** The agents granted it that the reader can see. A run of one reads only as the person it acts for, who must be a reader too. */
   agents: string[];
@@ -5391,7 +5433,7 @@ export interface GraphView {
 
 export interface OwnerAction {
   action: "confirm" | "decline" | "hand_off";
-  /** Who it is handed to, for hand_off. */
+  /** Who it is handed to, for hand_off: their subject, or @handle. */
   to?: string;
 }
 
@@ -5459,7 +5501,7 @@ export interface CorpusChange {
   links?: "isolated" | "shared";
   /** Replaces the agents granted it; agents the owner can no longer see are kept. */
   agents?: string[];
-  /** Hands the corpus to another person. */
+  /** Hands the corpus to another person, by subject or @handle. */
   owner?: string;
   version?: number;
 }
@@ -8233,6 +8275,7 @@ export interface DeclineSkillProposalBody {
 
 export interface ListAuditResponse {
   records: AuditRecord[];
+  next: string | null;
 }
 
 export interface ListReadAuditResponseRecordsItem {
@@ -8267,20 +8310,20 @@ export interface AmendAgentSetupBody {
 export interface ListModelProvidersResponseProvidersItem {
   name: string;
   declared: boolean;
-  kind?: "anthropic" | "google" | "openai";
+  kind?: "anthropic" | "fireworks" | "google" | "openai";
   source?: "deployment" | "workspace";
   native_tools?: NativeToolName[];
 }
 
 export interface ListModelProvidersResponse {
   providers: ListModelProvidersResponseProvidersItem[];
-  kinds: ("anthropic" | "google" | "openai")[];
+  kinds: ("anthropic" | "fireworks" | "google" | "openai")[];
   workspace?: ModelProvider[];
   key_refs?: string[];
 }
 
 export interface SetModelProviderBody {
-  kind: "anthropic" | "google" | "openai";
+  kind: "anthropic" | "fireworks" | "google" | "openai";
   base_url?: string;
   vertex?: ModelProviderVertex;
   key_ref?: string;
@@ -8766,6 +8809,7 @@ export interface ListPeopleResponse {
   people: Person[];
   next: string | null;
   waiting?: WaitingPerson[];
+  total?: number;
   grants?: RoleGrant[];
 }
 

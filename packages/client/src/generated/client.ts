@@ -34,6 +34,9 @@ import type {
   AnswerQuestionsBody,
   AnswerQuestionsResponse,
   AnswerToolUseBody,
+  AppStateInput,
+  AppStateList,
+  AppStateRecord,
   ApproveSkillProposalBody,
   Approved,
   ArchiveThreadBody,
@@ -731,7 +734,7 @@ left out, sessions; `thread`, the thread listing, which takes
 `before`, `origin`, `standing`, `within` and `channel`; `message`,
 the roots as their first messages, which takes `roots=true`.
  */
-  async listSessions(roots?: boolean, mine?: boolean, status?: string, agent?: string, project?: string, parent?: string, after?: string, limit?: number, before?: string, origin?: string, standing?: "running" | "failed", within?: string, channel?: string, view?: "thread" | "message", options?: RequestOptions): Promise<AgentSessionPage | ThreadSummaryPage | RootMessagePage> {
+  async listSessions(roots?: boolean, mine?: boolean, status?: string, agent?: string, project?: string, parent?: string, after?: string, limit?: number, before?: string, origin?: string, standing?: "running" | "failed", within?: string, channel?: string, view?: "thread" | "message", id?: string[], options?: RequestOptions): Promise<AgentSessionPage | ThreadSummaryPage | RootMessagePage> {
     let path = "/api/v1/sessions";
     const _q = new URLSearchParams();
     if (roots !== undefined && roots !== null) _q.set("roots", String(roots));
@@ -748,6 +751,7 @@ the roots as their first messages, which takes `roots=true`.
     if (within !== undefined && within !== null) _q.set("within", String(within));
     if (channel !== undefined && channel !== null) _q.set("channel", String(channel));
     if (view !== undefined && view !== null) _q.set("view", String(view));
+    if (id !== undefined && id !== null) { for (const _v of id) _q.append("id", String(_v)); }
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.request<AgentSessionPage | ThreadSummaryPage | RootMessagePage>("GET", path, {
@@ -755,7 +759,7 @@ the roots as their first messages, which takes `roots=true`.
     });
   }
 
-  async listSessionsRaw(roots?: boolean, mine?: boolean, status?: string, agent?: string, project?: string, parent?: string, after?: string, limit?: number, before?: string, origin?: string, standing?: "running" | "failed", within?: string, channel?: string, view?: "thread" | "message", options?: RequestOptions): Promise<ApiResponse<AgentSessionPage | ThreadSummaryPage | RootMessagePage>> {
+  async listSessionsRaw(roots?: boolean, mine?: boolean, status?: string, agent?: string, project?: string, parent?: string, after?: string, limit?: number, before?: string, origin?: string, standing?: "running" | "failed", within?: string, channel?: string, view?: "thread" | "message", id?: string[], options?: RequestOptions): Promise<ApiResponse<AgentSessionPage | ThreadSummaryPage | RootMessagePage>> {
     let path = "/api/v1/sessions";
     const _q = new URLSearchParams();
     if (roots !== undefined && roots !== null) _q.set("roots", String(roots));
@@ -772,6 +776,7 @@ the roots as their first messages, which takes `roots=true`.
     if (within !== undefined && within !== null) _q.set("within", String(within));
     if (channel !== undefined && channel !== null) _q.set("channel", String(channel));
     if (view !== undefined && view !== null) _q.set("view", String(view));
+    if (id !== undefined && id !== null) { for (const _v of id) _q.append("id", String(_v)); }
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<AgentSessionPage | ThreadSummaryPage | RootMessagePage>("GET", path, {
@@ -2256,8 +2261,15 @@ draft with the skill's own routes. Anyone else who may read it is
     });
   }
 
-  /** Workspace administrators read at most 500 visible, redacted change attempts in a window of at most 31 days. Personal changes remain their owner's alone. */
-  async listAudit(actor?: string, resource?: string, from?: string, to?: string, limit?: number, options?: RequestOptions): Promise<ListAuditResponse> {
+  /** Workspace administrators read at most 500 visible, redacted change
+attempts a page, in a window of at most 31 days. The end defaults to
+now and the start to 24 hours before the end. Personal changes remain
+their owner's alone. `next` is the cursor for the page after this
+one, or null when no record follows; pass it back as `before` with
+the same window and filters. A page of 500 may be followed by an
+empty one.
+ */
+  async listAudit(actor?: string, resource?: string, from?: string, to?: string, limit?: number, before?: string, options?: RequestOptions): Promise<ListAuditResponse> {
     let path = "/api/v1/audit";
     const _q = new URLSearchParams();
     if (actor !== undefined && actor !== null) _q.set("actor", String(actor));
@@ -2265,6 +2277,7 @@ draft with the skill's own routes. Anyone else who may read it is
     if (from !== undefined && from !== null) _q.set("from", String(from));
     if (to !== undefined && to !== null) _q.set("to", String(to));
     if (limit !== undefined && limit !== null) _q.set("limit", String(limit));
+    if (before !== undefined && before !== null) _q.set("before", String(before));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.request<ListAuditResponse>("GET", path, {
@@ -2272,7 +2285,7 @@ draft with the skill's own routes. Anyone else who may read it is
     });
   }
 
-  async listAuditRaw(actor?: string, resource?: string, from?: string, to?: string, limit?: number, options?: RequestOptions): Promise<ApiResponse<ListAuditResponse>> {
+  async listAuditRaw(actor?: string, resource?: string, from?: string, to?: string, limit?: number, before?: string, options?: RequestOptions): Promise<ApiResponse<ListAuditResponse>> {
     let path = "/api/v1/audit";
     const _q = new URLSearchParams();
     if (actor !== undefined && actor !== null) _q.set("actor", String(actor));
@@ -2280,6 +2293,7 @@ draft with the skill's own routes. Anyone else who may read it is
     if (from !== undefined && from !== null) _q.set("from", String(from));
     if (to !== undefined && to !== null) _q.set("to", String(to));
     if (limit !== undefined && limit !== null) _q.set("limit", String(limit));
+    if (before !== undefined && before !== null) _q.set("before", String(before));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<ListAuditResponse>("GET", path, {
@@ -2909,6 +2923,77 @@ address with the caller's bearer token.
     const _q = new URLSearchParams();
     if (actAsClient !== undefined && actAsClient !== null) _q.set("act_as_client", String(actAsClient));
     if (actAsUser !== undefined && actAsUser !== null) _q.set("act_as_user", String(actAsUser));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  /** Every record the calling program keeps of a kind in a scope, by key: at most 1000. The records are the caller's alone, read under its workspace and subject: no scope or kind names another program's. A group with none is an empty list. */
+  async listAppState(scope: string, kind: string, options?: RequestOptions): Promise<AppStateList> {
+    let path = "/api/v1/me/app-state";
+    const _q = new URLSearchParams();
+    if (scope !== undefined && scope !== null) _q.set("scope", String(scope));
+    if (kind !== undefined && kind !== null) _q.set("kind", String(kind));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<AppStateList>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listAppStateRaw(scope: string, kind: string, options?: RequestOptions): Promise<ApiResponse<AppStateList>> {
+    let path = "/api/v1/me/app-state";
+    const _q = new URLSearchParams();
+    if (scope !== undefined && scope !== null) _q.set("scope", String(scope));
+    if (kind !== undefined && kind !== null) _q.set("kind", String(kind));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<AppStateList>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Keeps a value under a key of the caller's own, in place of the one there. A new key in a group that holds 1000 records is 429; a key already held is replaced whatever the group holds. */
+  async putAppState(body: AppStateInput, options?: RequestOptions): Promise<AppStateRecord> {
+    const path = "/api/v1/me/app-state";
+    return this.request<AppStateRecord>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async putAppStateRaw(body: AppStateInput, options?: RequestOptions): Promise<ApiResponse<AppStateRecord>> {
+    const path = "/api/v1/me/app-state";
+    return this.rawRequest<AppStateRecord>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Removes the caller's record under a key. A key with no record is removed already, 204 all the same. */
+  async deleteAppState(scope: string, kind: string, key: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/me/app-state";
+    const _q = new URLSearchParams();
+    if (scope !== undefined && scope !== null) _q.set("scope", String(scope));
+    if (kind !== undefined && kind !== null) _q.set("kind", String(kind));
+    if (key !== undefined && key !== null) _q.set("key", String(key));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async deleteAppStateRaw(scope: string, kind: string, key: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/me/app-state";
+    const _q = new URLSearchParams();
+    if (scope !== undefined && scope !== null) _q.set("scope", String(scope));
+    if (kind !== undefined && kind !== null) _q.set("kind", String(kind));
+    if (key !== undefined && key !== null) _q.set("key", String(key));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<void>("DELETE", path, {
@@ -4689,16 +4774,28 @@ asked. Agents the caller may not read are left out.
     });
   }
 
-  /** The 200 most recent runs in the workspace, newest first. Not paged. */
-  async listRuns(options?: RequestOptions): Promise<RunList> {
-    const path = "/api/v1/runs";
+  /** The 200 most recent runs in the workspace, newest first. Not paged.
+With `id`, only the runs named, so a client reads again only what an
+event named: one the reader may not see, an evaluation's, or not
+there is left out.
+ */
+  async listRuns(id?: string[], options?: RequestOptions): Promise<RunList> {
+    let path = "/api/v1/runs";
+    const _q = new URLSearchParams();
+    if (id !== undefined && id !== null) { for (const _v of id) _q.append("id", String(_v)); }
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
     return this.request<RunList>("GET", path, {
       ...options,
     });
   }
 
-  async listRunsRaw(options?: RequestOptions): Promise<ApiResponse<RunList>> {
-    const path = "/api/v1/runs";
+  async listRunsRaw(id?: string[], options?: RequestOptions): Promise<ApiResponse<RunList>> {
+    let path = "/api/v1/runs";
+    const _q = new URLSearchParams();
+    if (id !== undefined && id !== null) { for (const _v of id) _q.append("id", String(_v)); }
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
     return this.rawRequest<RunList>("GET", path, {
       ...options,
     });
@@ -10044,9 +10141,11 @@ or a project the caller cannot see, answers 404.
 
   /** Everyone who signed in, every person a client maps, and every
 subject the policy grants a role to (unless tenants come from a
-claim, since a grant names no tenant), at most 5,000 a workspace.
+claim, since a grant names no tenant), at most
+`workspace.limits.people` a workspace (5,000 by default).
 `next` is the cursor for the page after this one, or null at the
-end; pass it back as `before`.
+end; pass it back as `before`. With `q`, people are ordered by the
+text they were found at, then by handle.
  */
   async listPeople(q?: string, limit?: number, before?: string, view?: "waiting", options?: RequestOptions): Promise<ListPeopleResponse> {
     let path = "/api/v1/people";

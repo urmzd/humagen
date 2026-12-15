@@ -20,6 +20,7 @@ import (
 	"github.com/urmzd/humagen/pkg/agentcolors"
 	"github.com/urmzd/humagen/pkg/agentlooks"
 	"github.com/urmzd/humagen/pkg/alerts"
+	"github.com/urmzd/humagen/pkg/appstate"
 	"github.com/urmzd/humagen/pkg/artifacts"
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auditrefs"
@@ -41,6 +42,7 @@ import (
 	"github.com/urmzd/humagen/pkg/journal"
 	"github.com/urmzd/humagen/pkg/knowledge"
 	"github.com/urmzd/humagen/pkg/library"
+	"github.com/urmzd/humagen/pkg/locks"
 	"github.com/urmzd/humagen/pkg/marks"
 	"github.com/urmzd/humagen/pkg/memory"
 	"github.com/urmzd/humagen/pkg/notice"
@@ -121,6 +123,12 @@ type Backends struct {
 	// watcher on one replica hears a change made on another. Nil keeps
 	// them in this process.
 	Notices notice.Relay
+	// Locks holds the locks that keep a check and the write it allows one
+	// step across records (locks.go): a thread's moves and the runs filed
+	// in it, a run's calls, an alert's review. On Postgres every process
+	// on the database holds the same locks. Nil holds them in this
+	// process, which is right for one process only.
+	Locks locks.Locker
 }
 
 // OpenPostgres puts every backend on one Postgres database: humagen's state
@@ -179,7 +187,15 @@ func OpenPostgresLogged(ctx context.Context, pool *pgxpool.Pool, log *slog.Logge
 	if err != nil {
 		return Backends{}, nil, err
 	}
-	return Backends{State: st, Shared: shared, Agents: defs, Ledger: l, Queue: q, Bus: events, Outbox: runschema.NewOutbox(pool, l, events), DeliveryState: delivery, Counters: counters, RoomCounters: roomCounters, Notices: bus.NewNotices(pool)}, st.Close, nil
+	held, err := locks.OpenPostgres(ctx, pool)
+	if err != nil {
+		return Backends{}, nil, err
+	}
+	release = func() error {
+		held.Close()
+		return st.Close()
+	}
+	return Backends{State: st, Shared: shared, Agents: defs, Ledger: l, Queue: q, Bus: events, Outbox: runschema.NewOutbox(pool, l, events), DeliveryState: delivery, Counters: counters, RoomCounters: roomCounters, Notices: bus.NewNotices(pool), Locks: held}, release, nil
 }
 
 func (b Backends) check() error {
@@ -214,7 +230,7 @@ func (p *Platform) openStores(cfg Config) error {
 	p.vaultRows = perRequest
 	p.surfaceRecords = newSurfaceRecords(perRequest)
 	p.reactionOwners = newReactionOwners(perRequest, p.log)
-	p.Sessions = sessionstate.New(perRequest)
+	p.Sessions = sessionstate.New(perRequest, sessionstate.WithLogger(p.log))
 	var err error
 	p.AgentColors, err = agentcolors.Open(perRequest)
 	keep("agent colors", err)
@@ -222,23 +238,24 @@ func (p *Platform) openStores(cfg Config) error {
 	keep("agent looks", err)
 	p.Images = images.Open(perRequest)
 	p.Scratchpads = scratchpads.Open(perRequest)
+	p.AppState = appstate.Open(perRequest)
 	p.Runs, err = runs.Open(perRequest)
 	keep("runs", err)
 	p.Schedules, err = OpenSchedules(perRequest)
 	keep("schedules", err)
 	p.Journal, err = journal.Open(perRequest, 0)
 	keep("journal", err)
-	p.Alerts, err = alerts.Open(perRequest)
+	p.Alerts, err = alerts.Open(perRequest, alerts.WithLimit(p.alertLimit))
 	keep("alerts", err)
 	p.SourceLinks, err = sourcelinks.Open(perRequest)
 	keep("source link rules", err)
 	p.SourceSuggestions, err = sourcelinks.OpenSuggestions(perRequest)
 	keep("source link suggestions", err)
-	p.Knowledge, err = knowledge.Open(perRequest)
+	p.Knowledge, err = knowledge.Open(perRequest, knowledge.WithLimit(p.sourceLimit))
 	keep("knowledge", err)
 	p.CatalogStore, err = catalog.Open(perRequest)
 	keep("catalog", err)
-	p.Corpora, err = corpora.Open(perRequest)
+	p.Corpora, err = corpora.Open(perRequest, corpora.WithLimit(p.corpusLimit))
 	keep("corpora", err)
 	p.Graph, err = openGraph(perRequest)
 	keep("knowledge graph", err)
@@ -265,7 +282,7 @@ func (p *Platform) openStores(cfg Config) error {
 	keep("private context flags", err)
 	p.Notifications, err = notifications.Open(perRequest)
 	keep("native notifications", err)
-	p.Background, err = background.Open(perRequest)
+	p.Background, err = background.Open(perRequest, background.WithLimits(p.backgroundLimits))
 	keep("background work", err)
 	p.AgentSkillDefaults, err = library.OpenDefaults(perRequest)
 	keep("agent skill defaults", err)
@@ -285,7 +302,7 @@ func (p *Platform) openStores(cfg Config) error {
 	if _, inMemory := cfg.Blobs.(*blob.Memory); cfg.Blobs != nil && !inMemory {
 		driveBlobs = cfg.Blobs
 	}
-	p.Drive, err = drive.Open(driveState, driveBlobs, drive.WithScreen(memory.Screen), drive.WithClock(p.now))
+	p.Drive, err = drive.Open(driveState, driveBlobs, drive.WithScreen(memory.Screen), drive.WithClock(p.now), drive.WithSearchCache(cfg.MemorySearchCache))
 	keep("drive", err)
 	if err == nil {
 		p.Memory, err = memory.Open(driveState, p.Drive)
@@ -294,10 +311,10 @@ func (p *Platform) openStores(cfg Config) error {
 	// A deleted name is forgotten only once nothing is filed under it.
 	p.ProjectForks, err = projectforks.Open(perRequest)
 	keep("project forks", err)
-	p.Projects, err = projects.Open(perRequest, projects.WithFiled(p.filedUnder))
+	p.Projects, err = projects.Open(perRequest, projects.WithFiled(p.filedUnder), projects.WithTenantCaps(p.projectCaps))
 	keep("projects", err)
 	// An agent's name is a handle no person is given.
-	p.People, err = people.Open(perRequest, people.WithTaken(p.agentTaken))
+	p.People, err = people.Open(perRequest, people.WithTaken(p.agentTaken), people.WithLimits(p.peopleLimits))
 	keep("people", err)
 	p.Threads, err = threads.Open(perRequest)
 	keep("threads", err)
@@ -323,9 +340,11 @@ func (p *Platform) openStores(cfg Config) error {
 	keep("audit references", err)
 	p.Links, err = sessionlinks.Open(perRequest)
 	keep("session links", err)
-	p.Audit, err = audit.Open(perRequest)
+	// A log at its cap makes room from what its workspace's retention has
+	// already passed before it refuses a record.
+	p.Audit, err = audit.Open(perRequest, audit.WithSharding(cfg.ShardAuditCounts), audit.WithMaxRecords(cfg.AuditRecords), audit.WithRetention(p.inboxRetention))
 	keep("audit", err)
-	p.ReadAudit, err = readaudit.Open(perRequest)
+	p.ReadAudit, err = readaudit.Open(perRequest, readaudit.WithSharding(cfg.ShardAuditCounts), readaudit.WithMaxRecords(cfg.ReadAuditRecords), readaudit.WithRetention(p.inboxRetention))
 	keep("read audit", err)
 	p.Inbox, err = inbox.OpenStore(perRequest)
 	keep("inbox", err)
@@ -362,6 +381,7 @@ func (p *Platform) openStores(cfg Config) error {
 	p.Accounts = accounts.Open(perRequest)
 	p.connectionHealth = state.NewTable[connectionObservation](perRequest, "connection_health")
 	p.deliveryFailures = state.NewTable[deliveryFailure](perRequest, "delivery_failures")
+	p.egressPauses = state.NewTable[egressguard.Pause](perRequest, "egress_pauses")
 	p.memoryFailures = egressguard.NewMemoryFailures()
 	// A nil table counts nothing, so automatic review would never pause:
 	// without a store, the count is kept in memory.

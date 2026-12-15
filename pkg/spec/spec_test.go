@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/audit"
+	"github.com/urmzd/humagen/pkg/checkouts"
+	"github.com/urmzd/humagen/pkg/readaudit"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 )
 
@@ -79,11 +82,27 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 	if cfg.System.Spec.Execution.IsolatedWorkingFiles {
 		t.Fatal("the example should keep the default isolated working file transport")
 	}
+	if d, err := cfg.System.Spec.Execution.CatchUp(); err != nil || d != time.Hour {
+		t.Fatalf("the example's schedule_catch_up = %s %v", d, err)
+	}
 	if g, err := Block[EgressGate](cfg.System.Spec.Egress); err != nil || cfg.System.Spec.Egress.Kind != "gate" || g.Network != "humagen-egress" || g.Address != "10.0.9.2:3128" || g.Listen != "10.0.9.2:3128" {
 		t.Fatalf("the example's egress = %+v %+v %v", cfg.System.Spec.Egress, g, err)
 	}
-	if r, err := cfg.System.Spec.Rooms.Config(); err != nil || r.CoalesceAbove != 200 || r.TailInterval != 3*time.Second || r.RoomRunsPerMinute != 600 || r.PersonRuns != 25 {
+	if r, err := cfg.System.Spec.Rooms.Config(); err != nil || r.CoalesceAbove != 200 || r.TailInterval != 3*time.Second || r.RoomRunsPerMinute != 600 || r.PersonRuns != 25 ||
+		r.PersonPostsPerMinute != 30 || r.ProjectPostsPerMinute != 120 {
 		t.Fatalf("rooms = %+v %v", r, err)
+	}
+	if c, err := cfg.System.Spec.Checkouts.Limits(); err != nil || c.CacheBytes != 32<<30 || c.Fills != 8 || c.RepoTimeout != 2*time.Minute || c.WithDefaults().RunBytes != 1<<30 {
+		t.Fatalf("the example's checkouts = %+v %v", c, err)
+	}
+	if g := cfg.System.Spec.DataGuard; g.MaxConns != 16 {
+		t.Fatalf("the example's data guard = %+v", g)
+	}
+	if pg, err := Block[URLBlock](cfg.System.Spec.Stores); err != nil || pg.URL.Ref != "env:HUMAGEN_POSTGRES_URL" || pg.MaxConns != 10 || pg.MinConns != 2 {
+		t.Fatalf("the example's postgres stores = %+v %v", pg, err)
+	}
+	if a := cfg.System.Spec.Audit; a.MaxRecords != 500000 || a.MaxReadRecords != 200000 {
+		t.Fatalf("the example's audit = %+v", a)
 	}
 	if a := cfg.Platforms[0].Spec.Agents; !slices.ContainsFunc(a, func(a Agent) bool {
 		return a.Spec != nil && a.Spec.Name == "pr-reviewer" && a.Spec.Review == wire.Review{Approve: wire.ReviewApproveWhenClean, BlockOn: "warning"} && a.Spec.Validate() == nil
@@ -99,6 +118,9 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 	}
 	if s := w.Suggestions; s == nil || !s.On() || s.Enabled == nil || len(s.Off) != 0 {
 		t.Fatalf("the example's suggestions = %+v", s)
+	}
+	if l := w.Limits; l == nil || l.People != DefaultPeople || l.Projects != DefaultProjects || l.Alerts != DefaultAlerts || w.Limit().Corpora != DefaultCorpora {
+		t.Fatalf("the example's limits = %+v", l)
 	}
 	if h := w.Housekeeping; h == nil || h.Runs() != DefaultHousekeepingRuns || h.Spend() != DefaultHousekeepingSpend || h.DailyRuns == nil || h.DailySpendMicros == nil {
 		t.Fatalf("the example's housekeeping = %+v", h)
@@ -167,6 +189,7 @@ func TestMistakesAreRefusedWithTheirPlace(t *testing.T) {
 			"could name one reference for two people"},
 		"an inbox kept less than a week":                  {plat + "  workspace: {inbox_retention: 6d}\n", "workspace.inbox_retention: \"6d\" is less than the least retention, 7d"},
 		"a call depth past the hop limit":                 {sys + "  execution: {max_depth: 8}\n", "execution.max_depth: 8"},
+		"more event partitions than the cap":              {sys + "  execution: {event_partitions: 65}\n", "execution.event_partitions: 65"},
 		"an inbox kept for no time":                       {plat + "  workspace: {inbox_retention: forever}\n", "workspace.inbox_retention: \"forever\" is whole days"},
 		"a suggestion kind there is not":                  {plat + "  workspace: {suggestions: {off: [agent.bored]}}\n", "workspace.suggestions.off: \"agent.bored\" is not a kind of suggestion"},
 		"a suggestion kind turned off twice":              {plat + "  workspace: {suggestions: {off: [agent.flagged, agent.flagged]}}\n", "workspace.suggestions.off: \"agent.flagged\" is named twice"},
@@ -605,6 +628,37 @@ func TestTheReferenceWorkloadIdentityExampleLoads(t *testing.T) {
 	}
 }
 
+// The reference's kubernetes sandbox example loads and checks, so it cannot
+// drift from the block it describes.
+func TestTheReferenceKubernetesSandboxExampleLoads(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference", "spec.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile("(?s)```yaml title=\"Kubernetes sandbox\"\n(.*?)```").FindStringSubmatch(string(doc))
+	if m == nil {
+		t.Fatal("docs/reference/spec.md has no kubernetes sandbox example")
+	}
+	block := regexp.MustCompile(`(?m)^`).ReplaceAllString(strings.TrimRight(m[1], "\n"), "  ")
+	path := filepath.Join(t.TempDir(), "humagen.yaml")
+	writeFile(t, path, "api_version: humagen/v1\nkind: System\nspec:\n"+block+"\n")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.Check(Kinds{}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Block[KubernetesSandbox](cfg.System.Spec.Sandbox)
+	if err != nil || cfg.System.Spec.Sandbox.Kind != "kubernetes" || b.Namespace != DefaultSandboxNamespace || b.Image != DefaultSandboxImage ||
+		b.RuntimeClass != "gvisor" || b.ServiceAccount != "sandbox" || !b.UnenforcedPIDs || b.Resources.MemoryBytes != 1<<30 || b.Max != DefaultKubernetesSandboxMax {
+		t.Fatalf("the example's sandbox = %+v, %v", b, err)
+	}
+	if start, lifetime, err := b.Durations(); err != nil || start != 5*time.Minute || lifetime != 24*time.Hour {
+		t.Fatalf("durations %s %s, %v", start, lifetime, err)
+	}
+}
+
 // The reference's .agent.md example reads as the agent it describes.
 func TestTheReferenceAgentFileReads(t *testing.T) {
 	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference", "spec.md"))
@@ -698,6 +752,7 @@ func TestModelWorkloadIdentity(t *testing.T) {
 		"identity with base_url":    {"anthropic", gateway, false},
 		"identity on google":        {"google", claude(nil), false},
 		"identity on groq":          {"groq", gpt(nil), false},
+		"identity on fireworks":     {"fireworks", gpt(nil), false},
 		"no source":                 {"anthropic", claude(func(w *WorkloadIdentity) { w.Source = "" }), false},
 		"an unknown source":         {"anthropic", claude(func(w *WorkloadIdentity) { w.Source = "aws" }), false},
 		"file with no path":         {"anthropic", claude(func(w *WorkloadIdentity) { w.Source = "file" }), false},
@@ -750,6 +805,7 @@ func TestAModelBlocksOutputCapIsReadFromTheFile(t *testing.T) {
 		if err != nil {
 			return cfg, err
 		}
+		cfg.System.Defaults()
 		return cfg, cfg.Check(Kinds{})
 	}
 	cfg, err := load("{key: {ref: env:K}, max_output_tokens: 16000}")
@@ -803,13 +859,128 @@ func TestAModelBlocksNativeToolsAreReadFromTheFile(t *testing.T) {
 	}
 }
 
+// An audit log's cap is a setting: left out it is today's 100000, and one
+// set outside its bounds is refused when the file is checked.
+func TestAuditCapsAreSettingsWithBounds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "humagen.yaml")
+	load := func(block string) (Config, error) {
+		writeFile(t, path, "api_version: humagen/v1\nkind: System\nspec:\n"+block)
+		cfg, err := Load(path)
+		if err != nil {
+			return cfg, err
+		}
+		cfg.System.Defaults()
+		return cfg, cfg.Check(Kinds{})
+	}
+	cfg, err := load("  server: {addr: 127.0.0.1:8080}\n")
+	if err != nil || cfg.System.Spec.Audit.MaxRecords != audit.DefaultMaxRecords || cfg.System.Spec.Audit.MaxReadRecords != readaudit.DefaultMaxRecords {
+		t.Fatalf("left out = %+v, %v", cfg.System.Spec.Audit, err)
+	}
+	cfg, err = load("  audit: {max_records: 2500000}\n")
+	if err != nil || cfg.System.Spec.Audit.MaxRecords != 2500000 || cfg.System.Spec.Audit.MaxReadRecords != readaudit.DefaultMaxRecords {
+		t.Fatalf("set = %+v, %v", cfg.System.Spec.Audit, err)
+	}
+	for _, bad := range []string{"{max_records: 999}", "{max_read_records: 100000001}", "{max_records: -5}"} {
+		if _, err := load("  audit: " + bad + "\n"); err == nil || !strings.Contains(err.Error(), "audit:") {
+			t.Errorf("audit %s = %v", bad, err)
+		}
+	}
+}
+
 func TestRoomsAreBounded(t *testing.T) {
-	for _, bad := range []Rooms{{TailInterval: "soon"}, {TailInterval: "10ms"}, {CoalesceAbove: -1}, {MaxRunsPerPerson: 5000}} {
+	for _, bad := range []Rooms{{TailInterval: "soon"}, {TailInterval: "10ms"}, {CoalesceAbove: -1}, {MaxRunsPerPerson: 5000},
+		{MaxMessagesPerPerson: -1}, {MaxMessagesPerProject: 100_001}} {
 		if _, err := bad.Config(); err == nil {
 			t.Errorf("%+v was accepted", bad)
 		}
 	}
-	if c, err := (Rooms{}).Config(); err != nil || c.CoalesceAbove != 200 {
+	if c, err := (Rooms{}).Config(); err != nil || c.CoalesceAbove != 200 || c.PersonPostsPerMinute != 30 || c.ProjectPostsPerMinute != 120 {
 		t.Fatalf("left out = %+v %v", c, err)
+	}
+	if c, err := (Rooms{MaxMessagesPerPerson: 300, MaxMessagesPerProject: 5000}).Config(); err != nil || c.PersonPostsPerMinute != 300 || c.ProjectPostsPerMinute != 5000 {
+		t.Fatalf("raised = %+v %v", c, err)
+	}
+}
+
+// The checkouts block reads as pkg/checkouts' limits, and is refused at
+// load when a checkout could never fit in it.
+func TestCheckoutsAreSettingsWithinBounds(t *testing.T) {
+	l, err := (Checkouts{}).Limits()
+	if err != nil || l != (checkouts.Limits{}) {
+		t.Fatalf("left out = %+v %v", l, err)
+	}
+	l, err = (Checkouts{CacheBytes: 100 << 30, WorkspaceBytes: 20 << 30, Fills: 12, RepoBytes: 1 << 30, RepoFiles: 100_000, RunBytes: 4 << 30, RepoTimeout: "10m", RunTimeout: "15m"}).Limits()
+	if err != nil || l.Fills != 12 || l.TenantBytes != 20<<30 || l.RepoTimeout != 10*time.Minute || l.RunTimeout != 15*time.Minute {
+		t.Fatalf("raised = %+v %v", l, err)
+	}
+	for _, bad := range []Checkouts{{RepoTimeout: "soon"}, {RunTimeout: "-1m"}, {Fills: 100}, {WorkspaceBytes: 1 << 20}, {RepoBytes: 2 << 30}} {
+		if _, err := bad.Limits(); err == nil || !strings.Contains(err.Error(), "checkouts:") {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+	if err := (DataGuard{MaxConns: 2000}).check(); err == nil {
+		t.Error("data_guard.max_conns 2000 was accepted")
+	}
+}
+
+// The postgres store's pool is sized within bounds, its minimum at most its
+// maximum.
+func TestThePostgresPoolIsBounded(t *testing.T) {
+	check := func(block string) error {
+		path := filepath.Join(t.TempDir(), "humagen.yaml")
+		writeFile(t, path, "api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n  stores:\n    kind: postgres\n    postgres: "+block+"\n")
+		cfg, err := Load(path)
+		if err != nil {
+			return err
+		}
+		return cfg.Check(Kinds{})
+	}
+	for _, ok := range []string{
+		"{url: {ref: env:U}}",
+		"{url: {ref: env:U}, max_conns: 40}",
+		"{url: {ref: env:U}, max_conns: 40, min_conns: 40}",
+		"{url: {ref: env:U}, min_conns: 2}",
+	} {
+		if err := check(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		"{url: {ref: env:U}, max_conns: -1}",
+		"{url: {ref: env:U}, max_conns: 10001}",
+		"{url: {ref: env:U}, min_conns: -1}",
+		"{url: {ref: env:U}, max_conns: 4, min_conns: 5}",
+	} {
+		if err := check(bad); err == nil || !strings.Contains(err.Error(), "conns") {
+			t.Errorf("%s was accepted: %v", bad, err)
+		}
+	}
+}
+
+// How far back a new leader catches schedules up is a duration from 0 to
+// 24h, an hour when left out.
+func TestScheduleCatchUpIsBounded(t *testing.T) {
+	load := func(line string) (System, error) {
+		path := filepath.Join(t.TempDir(), "humagen.yaml")
+		writeFile(t, path, "api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n  execution: {"+line+"}\n")
+		cfg, err := Load(path)
+		if err != nil {
+			return System{}, err
+		}
+		return cfg.System, cfg.Check(Kinds{})
+	}
+	for line, want := range map[string]time.Duration{"": time.Hour, "schedule_catch_up: 0s": 0, "schedule_catch_up: 30m": 30 * time.Minute, "schedule_catch_up: 24h": 24 * time.Hour} {
+		sys, err := load(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if got, err := sys.Spec.Execution.CatchUp(); err != nil || got != want {
+			t.Errorf("%q reads as %s %v, want %s", line, got, err, want)
+		}
+	}
+	for _, bad := range []string{"schedule_catch_up: -1m", "schedule_catch_up: 25h", "schedule_catch_up: soon"} {
+		if _, err := load(bad); err == nil || !strings.Contains(err.Error(), "schedule_catch_up") {
+			t.Errorf("%q was accepted: %v", bad, err)
+		}
 	}
 }

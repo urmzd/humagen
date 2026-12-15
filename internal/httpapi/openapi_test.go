@@ -810,7 +810,7 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 		"CatalogColumn": {typ: catalog.Column{}}, "CatalogStats": {typ: catalog.Stats{}}, "CatalogEntry": {typ: catalog.Entry{}}, "CatalogMark": {typ: catalog.Mark{}},
 		"CatalogConnector": {typ: catalog.Connector{}}, "CatalogConnectorView": {typ: platform.CatalogConnectorView{}}, "CatalogPage": {typ: platform.CatalogPage{}},
 		"KnowledgeVariant": {typ: knowledge.Variant{}}, "KnowledgeSource": {typ: knowledge.Source{}},
-		"Corpus": {typ: platform.CorpusView{}}, "CorpusMember": {typ: platform.CorpusMemberView{}}, "CorpusReader": {typ: corpora.Reader{}},
+		"Corpus": {typ: platform.CorpusView{}}, "CorpusMember": {typ: platform.CorpusMemberView{}}, "CorpusReader": {typ: corpora.Reader{}}, "CorpusReaderView": {typ: platform.CorpusReaderView{}},
 		"GraphNode": {typ: graph.Node{}}, "GraphEdge": {typ: graph.Edge{}}, "GraphStaleness": {typ: graph.Staleness{}}, "GraphNodeView": {typ: platform.GraphNodeView{}}, "GraphHealth": {typ: platform.GraphHealth{}}, "GraphView": {typ: platform.GraphView{}}, "OwnerAction": {typ: platform.OwnerAction{}, written: true},
 		"CorpusHit": {typ: platform.CorpusHit{}}, "CorpusSearchWarning": {typ: platform.CorpusSearchWarning{}}, "CorpusSearch": {typ: platform.CorpusSearch{}},
 		"CorpusMemberRef": {typ: corpora.Member{}, written: true}, "CorpusCreate": {typ: platform.CorpusCreate{}, written: true}, "CorpusChange": {typ: platform.CorpusChange{}, written: true},
@@ -1353,6 +1353,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	exerciseSessionVoiceContract(t, c)
 
 	c.call(auditAdmin, "GET", "/api/v1/audit", "/api/v1/audit?limit=501", "", http.StatusBadRequest)
+	c.call(auditAdmin, "GET", "/api/v1/audit", "/api/v1/audit?before=not-a-cursor", "", http.StatusBadRequest)
 	c.call(auditAdmin, "GET", "/api/v1/read-audit", "/api/v1/read-audit?limit=501", "", http.StatusBadRequest)
 
 	// A workspace with nothing in it, then every refusal that needs no setup.
@@ -1445,6 +1446,20 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "GET", "/api/v1/me/credentials", "/api/v1/me/credentials", "", http.StatusOK)
 	c.call(ana, "DELETE", mine, "/api/me/credentials/issues", "", http.StatusNoContent)
 	c.call(ana, "DELETE", mine, "/api/me/credentials/issues", "", http.StatusNotFound)
+
+	// A program keeps what it needs to recover on another server; a person
+	// keeps none.
+	const appState = "/api/v1/me/app-state"
+	c.call(acme, "PUT", appState, appState, `{"scope":"T0CONTRACT","kind":"streams","key":"C1:1.1","value":{"channel":"C1","ts":"1.1"}}`, http.StatusOK)
+	if listed := c.call(acme, "GET", appState, appState+"?scope=T0CONTRACT&kind=streams", "", http.StatusOK); len(sliceOf(listed.field("records"))) != 1 {
+		t.Errorf("the app's streams = %s", listed.raw)
+	}
+	c.call(acme, "GET", appState, appState+"?scope=T0CONTRACT&kind=Streams", "", http.StatusBadRequest)
+	c.call(acme, "PUT", appState, appState, `{"scope":"T0CONTRACT","kind":"streams","key":"C1:1.1","value":{"open":`, http.StatusBadRequest)
+	c.call(acme, "DELETE", appState, appState+"?scope=T0CONTRACT&kind=streams&key=C1:1.1", "", http.StatusNoContent)
+	c.call(acme, "DELETE", appState, appState+"?scope=T0CONTRACT&kind=streams&key=C1:1.1", "", http.StatusNoContent)
+	c.call(acme, "DELETE", appState, appState+"?scope=T0CONTRACT&kind=streams&key=a%20b", "", http.StatusBadRequest)
+	c.call(ana, "GET", appState, appState+"?scope=T0CONTRACT&kind=streams", "", http.StatusForbidden)
 
 	// A Snowflake warehouse holds no credential: each person keeps their own
 	// login to it, and a value never comes back out.
@@ -1623,6 +1638,14 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	}
 	c.settled(acme, next.str("id"))
 	c.call(acme, "GET", "/api/v1/runs/{id}/tree", "/api/v1/runs/"+id+"/tree", "", http.StatusOK)
+	// A console reads again only the records an event named.
+	if named := c.call(acme, "GET", "/api/v1/runs", "/api/v1/runs?id="+id+"&id=missing", "", http.StatusOK); len(sliceOf(named.field("runs"))) != 1 {
+		t.Errorf("the runs named = %s", named.raw)
+	}
+	c.call(acme, "GET", "/api/v1/runs", "/api/v1/runs?id=", "", http.StatusBadRequest)
+	c.call(acme, "GET", "/api/v1/sessions", "/api/v1/sessions?view=thread&id="+first.str("thread"), "", http.StatusOK)
+	c.call(acme, "GET", "/api/v1/sessions", "/api/v1/sessions?id="+first.str("thread"), "", http.StatusOK)
+	c.call(acme, "GET", "/api/v1/sessions", "/api/v1/sessions?id="+first.str("thread")+"&after=x", "", http.StatusBadRequest)
 	c.call(acme, "GET", "/api/v1/runs/{id}/trace", "/api/v1/runs/"+id+"/trace", "", http.StatusOK)
 	c.call(acme, "GET", "/api/v1/runs/{id}/events", "/api/v1/runs/"+id+"/events", "", http.StatusOK)
 	if result := c.call(acme, "GET", "/api/v1/runs/{id}/ag-ui", "/api/v1/runs/"+id+"/ag-ui", "", http.StatusOK); result.header.Get("Content-Type") != "text/event-stream" {
@@ -2665,6 +2688,12 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(auditAdmin, "GET", "/api/v1/sessions/{id}", "/api/v1/sessions/"+obj(draft.field("thread"))["id"].(string)+"?view=thread", "", http.StatusOK)
 	auditRows := c.call(auditAdmin, "GET", "/api/v1/read-audit", "/api/v1/read-audit", "", http.StatusOK)
 	c.call(auditAdmin, "GET", "/api/v1/audit", "/api/v1/audit", "", http.StatusOK)
+	// A page of one is followed by the page after it.
+	if next := c.call(auditAdmin, "GET", "/api/v1/audit", "/api/v1/audit?limit=1", "", http.StatusOK).str("next"); next != "" {
+		c.call(auditAdmin, "GET", "/api/v1/audit", "/api/v1/audit?limit=1&before="+next, "", http.StatusOK)
+	} else {
+		t.Error("a page of one audit record of several had no next")
+	}
 	c.call(auditAdmin, "GET", "/api/v1/me/notifications", "/api/v1/me/notifications", "", http.StatusOK)
 	c.call(auditAdmin, "GET", "/api/v1/audit", "/api/v1/audit?limit=501", "", http.StatusBadRequest)
 	if len(sliceOf(auditRows.field("records"))) == 0 {
@@ -3543,6 +3572,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 // it is documented anyway. Keep it short: an entry is a code the server can
 // send that is hard to provoke in a test, never a guess.
 var unexercised = map[string]string{
+	"PUT /api/v1/me/app-state 429":                                    "a new key in a group of 1000 records, covered by TestAProgramsAppStateIsBounded",
 	"POST /api/v1/library/skills/{id}/versions/{version}/propose 429": "a project holds at most 3 open proposals and a workspace 50; TestProposalsAreCappedPerProject in pkg/library fills the cap",
 	"POST /api/v1/files/shares 409":                                   "an opaque share ID collided during its atomic creation",
 	"DELETE /api/v1/files/shares/{id} 409":                            "concurrent revocation lost the write after reading the grant",

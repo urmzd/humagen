@@ -23,6 +23,8 @@
 // by compare-and-set, Retry runs a change over several records again when it
 // conflicts, All reads a capped collection, and Tenants is the directory a
 // background loop pages instead of reading a namespace across tenants.
+// Capacity counts what a tenant holds against a cap in shards, so writers
+// adding at once rarely change one record.
 //
 // # Shard keys
 //
@@ -91,6 +93,13 @@ type Op struct {
 	// applies it whatever is there. A Write whose condition fails applies
 	// nothing and returns ErrConflict.
 	If int64
+	// Text, on a put, is kept beside the record for a search to find it by
+	// (Op.WithText, SearchText). A put without one leaves the record's text
+	// as it is, and a delete removes it with the record.
+	Text *Text
+	// textOnly makes the op set the text of a record that is there and
+	// leave the record (PutText).
+	textOnly bool
 }
 
 // Query selects one page of a tenant's records in a namespace, ordered by key
@@ -234,6 +243,12 @@ func checkNames(namespace string, ops []Op) error {
 		if op.If == Missing && op.Value == nil {
 			return errors.Join(ErrInvalid, errors.New("state: a delete names the version it removes"))
 		}
+		if op.textOnly && op.If != 0 {
+			return errors.Join(ErrInvalid, errors.New("state: a text op names no version"))
+		}
+		if err := checkText(op); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -270,3 +285,7 @@ func prefixEnd(prefix string) (string, bool) {
 	}
 	return "", false
 }
+
+// MaxConfiguredLimit bounds reads of previously admitted records when an
+// administrator reduces a workspace limit. New writes use the current limit.
+const MaxConfiguredLimit = 1_000_000
