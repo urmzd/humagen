@@ -686,7 +686,8 @@ func TestASessionTitleRequestCarriesTheSessionsProject(t *testing.T) {
 }
 
 func TestWorkflowFailureAccessAndRedelivery(t *testing.T) {
-	p, m := guardedStage(t, &fakes{})
+	f := &fakes{}
+	p, m := guardedStage(t, f)
 	create(t, p, tenant, homedClient(func(c *clients.Client) {
 		c.GitHub.Askers = []string{"octocat"}
 		c.GitHub.Automations = []clients.GitHubAutomation{{Name: "ci", Event: "workflow_run", Action: "completed", Conclusion: "failure", Repository: "acme/site", Agent: platform.BuiltinEntry, Instructions: "Explain the failure."}}
@@ -711,6 +712,7 @@ func TestWorkflowFailureAccessAndRedelivery(t *testing.T) {
 	if !strings.Contains(run.Text, "Failed Actions run: 21, attempt 2") || strings.Contains(run.Text, "Untrusted title") || run.Actor.User != "" {
 		t.Fatalf("bad workflow request: %s", run.Text)
 	}
+	eventually(t, "one failure report reaches the PR", func() bool { return len(f.githubFor("token-gh").Comments()) == 1 })
 	_, _, before := m.Snapshot()
 	deliverGitHub(t, p, "workflow_run", "second", body)
 	_, _, after := m.Snapshot()

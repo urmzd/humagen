@@ -97,6 +97,7 @@ func (p *Platform) entrySpec(base wire.AgentSpec) wire.AgentSpec {
 		Approvers:    []string{"role:admin", "role:manager"},
 		SelfApproval: true,
 	}
+	spec.Tools = append(spec.Tools, ScheduleTools()...)
 	// The root run receives the submission tool dynamically in withReviewTool.
 	spec.Tools = append(spec.Tools, ToolStartReview)
 	return spec
