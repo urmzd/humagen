@@ -91,6 +91,10 @@ func (p *Platform) githubClientOwns(owner runs.Run) bool {
 	by, repo := meta[metaGitHubAdmittedBy], meta[metaGitHubAdmittedIn]
 	switch meta[metaGitHubAdmitted] {
 	case admittedAsker:
+		id, _ := strconv.ParseInt(meta[metaGitHubAdmittedID], 10, 64)
+		if p.cfg.RequirePrimaryPerson && !p.primaryGitHubAsker(owner.Tenant, id) {
+			return false
+		}
 		return by != "" && (len(c.GitHub.Askers) == 0 || slices.ContainsFunc(c.GitHub.Askers, func(a string) bool { return strings.EqualFold(a, by) }))
 	case admittedAutomation:
 		return by != "" && slices.ContainsFunc(c.GitHub.Automations, func(a clients.GitHubAutomation) bool {

@@ -805,11 +805,11 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 			// Only people who may ask are acted on (GitHubAskerResolved: write
 			// access, a linked account or the people map). A comment, a
 			// review or a pull request from anyone else starts nothing at
-			// all; an issue from them still meets the client's own rules,
+			// all. Only outside primary sign-in can an issue from them meet the client's rules,
 			// which are written to read issues, but asks no agent.
 			login, allowed, why := s.p.githubAsker(current, kind, body)
 			if !allowed {
-				if kind != "issues" {
+				if kind != "issues" || s.p.cfg.RequirePrimaryPerson {
 					s.logIgnored(r, body, &current, http.StatusOK, why)
 					w.WriteHeader(http.StatusOK)
 					return
