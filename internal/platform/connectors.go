@@ -209,6 +209,11 @@ func (s *surface) pump(ctx context.Context, st *seat, publish connector.Publish)
 		var admit githubAdmission
 		if login := strings.TrimSpace(wire.Meta(e)[wire.MetaGitHubAsker]); st.client.Surface == clients.GitHub && login != "" {
 			admit = githubAdmission{kind: admittedAsker, by: login}
+			admit.authorID, _ = strconv.ParseInt(wire.Meta(e)[wire.MetaGitHubAskerID], 10, 64)
+			wire.DeleteMeta(&e, wire.MetaGitHubAskerID)
+			if s.p.cfg.RequirePrimaryPerson && !s.p.primaryGitHubAsker(st.client.Tenant, admit.authorID) {
+				return nil
+			}
 			// A signed event supplies the sender's ID. It identifies the
 			// admitted author only when those logins match.
 			if strings.EqualFold(wire.Meta(e)[metaGitHubSender], login) {
@@ -817,6 +822,9 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 				refused = why
 			} else {
 				asker = login
+				if login != "" && s.p.cfg.RequirePrimaryPerson {
+					r = r.WithContext(context.WithValue(r.Context(), wire.GitHubAskerIDKey{}, clients.GitHubAskerID(kind, body)))
+				}
 			}
 			// Automatic review follows the repository's settings, else the
 			// client's switch; a repository whose settings cannot be read is

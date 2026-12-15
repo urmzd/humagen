@@ -75,7 +75,7 @@ func TestAGitHubRunsScopeNeedsItsOriginAndItsClientsReason(t *testing.T) {
 		t.Helper()
 		return p.ModelEgressScope(record(id, origin, actor, admitted))
 	}
-	asker := map[string]string{metaGitHubAdmitted: admittedAsker, metaGitHubAdmittedBy: "octocat", metaGitHubAdmittedID: "42"}
+	asker := map[string]string{metaGitHubAdmitted: admittedAsker, metaGitHubAdmittedBy: "octocat", metaGitHubAuthorID: "42"}
 	want := egressscope.Scope{Tenant: tenant, Project: "site"}
 	if got := scope("asked", runs.OriginGitHub, event.Actor{ID: "octocat"}, asker); got != want {
 		t.Fatalf("an asker's GitHub run = %+v, want %+v", got, want)
