@@ -1,5 +1,35 @@
 # Changelog
 
+<!-- sr:release 0.295.0 -->
+## 0.295.0 (2026-12-14)
+
+### Features
+
+- **models**: add Fireworks as a selectable Humagen provider (#866) ([51868f2](https://github.com/urmzd/humagen/commit/51868f2c279be2a6b174f91eff98576c2d0daaf4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.294.2...v0.295.0)
+
+
+<!-- sr:release 0.294.2 -->
+## 0.294.2 (2026-12-14)
+
+### Bug Fixes
+
+- **slack**: keep public channel context on mentions (#878) ([aea3079](https://github.com/urmzd/humagen/commit/aea3079fa7146683e6ed922773b44d5089b02d99))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.294.1...v0.294.2)
+
+
+<!-- sr:release 0.294.1 -->
+## 0.294.1 (2026-12-14)
+
+### Bug Fixes
+
+- **runtime**: resume approved tool calls with valid Anthropic inputs (#865) ([531f282](https://github.com/urmzd/humagen/commit/531f282e5037eaa31207c4a22fc7b400968d8863))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.294.0...v0.294.1)
+
+
 <!-- sr:release 0.294.0 -->
 ## 0.294.0 (2026-12-14)
 

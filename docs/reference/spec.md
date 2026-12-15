@@ -540,6 +540,12 @@ settings, which is used before this slot, turns voice mode on, and counts
 what each call costs in the workspace's usage
 ([docs/guides/voice.md](../guides/voice.md#a-workspace-voice-provider)).
 
+For Fireworks, set `kind: fireworks` under `models`. Humagen uses
+`https://api.fireworks.ai/inference/v1` and reads `env:FIREWORKS_API_KEY`
+unless you supply a `key` reference. Use `glm-5p3-flash` or its full
+serverless ID `accounts/fireworks/models/glm-5p3-flash`. Fireworks does not accept
+`workload_identity` in Humagen.
+
 A model can be Groq too: `kind: groq` under `models` is `openai` with Groq's
 base URL and `env:GROQ_API_KEY` filled in, and an agent names it as its
 provider with a model such as `llama-3.3-70b-versatile`.
@@ -974,7 +980,7 @@ spec:
     suggestions: {enabled: true, off: []}   # Low alerts to the people who can act, such as agent.flagged; see Suggestions
     housekeeping: {daily_runs: 2000, daily_spend_micros: 5000000}   # a day's ceiling on naming, notes, summaries and approval decisions; see Housekeeping
 
-  models:                   # each a slot: anthropic | openai | google | groq
+  models:                   # each a slot: anthropic | openai | google | groq | fireworks
     - name: anthropic       # what an agent names as its provider
       kind: anthropic
       anthropic: {key: {ref: env:ANTHROPIC_API_KEY}, max_output_tokens: 32000, native_tools: [web_search]}   # at most this much output from one model call. Left out: the model's own limit. native_tools: what the provider may run itself. Left out: none. workload_identity in place of key: see Workload identity
@@ -1439,9 +1445,10 @@ An agent is a `spec` inline, or a `file`. A file ending in `.agent.md` is a
 SDK definition: YAML frontmatter (`apiVersion: humagen/v1`, `name`,
 `version`, `model.use: provider/model`, `tools`, `subagents`,
 `approval.ask`), then the system prompt. A file with the earlier
-apiVersion, `saige/v1`, still reads. Humagen writes `saige/v1` for one more
-release, so a rollback can read new writes; every release from v0.280.0 reads
-`humagen/v1`. Any other file holds a spec as JSON or YAML.
+apiVersion, `saige/v1`, still reads. Humagen writes `humagen/v1`.
+For rollback, use v0.280.0 or later to read new definitions.
+A definition stored as `saige/v1` keeps that apiVersion and its digest, so a
+run that pinned it still verifies. Any other file holds a spec as JSON or YAML.
 
 ```markdown
 ---
@@ -1616,8 +1623,9 @@ Humagen's environment reaches it.
 surface: its name (`app_name`, else the workspace's or deployment's
 `display_name`), `command`, `description`, `background_color`,
 `command_description` and `command_usage_hint`, each Humagen's when left out.
+The default bot uses `channels:read` to read the current public channel’s name, topic and purpose on a mention.
 `code_channels: true` adds the code channels feature and the
-`code_channels:manage`, `channels:read` and `groups:read` scopes to that
+`code_channels:manage` and `groups:read` scopes to that
 manifest, and starts the app with `SLACK_CODE_CHANNELS=1`. It is off unless
 set, and the manifest is then the one every install already has. Turning it on
 changes the manifest, so push it and reinstall the app before the setting does
