@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,7 +11,9 @@ import (
 	"sync"
 	"time"
 
+	openai "github.com/openai/openai-go/v3"
 	"github.com/urmzd/humagen-sdk/agent/provider/workload"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen/pkg/spec"
 )
 
@@ -51,7 +52,24 @@ func (t fireworksTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		if r.Body != nil {
 			_ = r.Body.Close()
 		}
-		return nil, err
+		if r.Context().Err() != nil {
+			return nil, r.Context().Err()
+		}
+		// The chat adapter classifies HTTP errors by status. Its native
+		// federation path is OpenAI-only. Never attach the assertion,
+		// exchange request or response body to an inference error.
+		var status int
+		switch sdktypes.KindOf(err) {
+		case sdktypes.ErrorKindAuth:
+			status = http.StatusUnauthorized
+		case sdktypes.ErrorKindRateLimit:
+			status = http.StatusTooManyRequests
+		case sdktypes.ErrorKindUnavailable:
+			status = http.StatusServiceUnavailable
+		default:
+			return nil, errors.New("fireworks: workload identity failed")
+		}
+		return nil, &openai.Error{StatusCode: status, Message: "Fireworks workload identity failed"}
 	}
 	req := r.Clone(r.Context())
 	req.Header.Set("Authorization", "Bearer "+key)
@@ -97,11 +115,11 @@ func (k *fireworksKeys) token(ctx context.Context) (string, error) {
 	// RoundTrip never follows redirects. No caller headers or body are forwarded.
 	resp, err := http.DefaultTransport.RoundTrip(req)
 	if err != nil {
-		return "", errors.New("fireworks: token exchange unavailable")
+		return "", &workload.Error{Kind: sdktypes.ErrorKindUnavailable, Err: errors.New("fireworks: token exchange unavailable")}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("fireworks: token exchange failed with status %d", resp.StatusCode)
+		return "", &workload.Error{Kind: workload.StatusKind(resp.StatusCode, true), Status: resp.StatusCode, Err: errors.New("fireworks: token exchange failed")}
 	}
 	var result struct {
 		Token string `json:"access_token"`

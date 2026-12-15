@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/workload"
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/pkg/credref"
 	"github.com/urmzd/humagen/pkg/spec"
@@ -97,5 +98,35 @@ func TestFireworksRejectsRedirectAndInvalidatesUnauthorizedKey(t *testing.T) {
 	defer resp.Body.Close()
 	if keys.key != "" || calls != 1 {
 		t.Fatal("kept a rejected key")
+	}
+}
+
+func TestFireworksExchangeFailureKind(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte("private-assertion"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := http.DefaultTransport
+	defer func() { http.DefaultTransport = old }()
+	for status, want := range map[int]sdktypes.ErrorKind{400: sdktypes.ErrorKindAuth, 429: sdktypes.ErrorKindRateLimit, 503: sdktypes.ErrorKindUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			http.DefaultTransport = roundTrip(func(r *http.Request) (*http.Response, error) {
+				defer r.Body.Close()
+				if r.URL.String() != spec.FireworksBaseURL+"/oauth/token" {
+					t.Error("sent chat after failed exchange")
+				}
+				return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("private-body")), Request: r}, nil
+			})
+			b := spec.ModelBlock{WorkloadIdentity: &spec.WorkloadIdentity{Source: "file", TokenFile: path, IdentityProvider: "accounts/example/workloadIdentityBindings/inference"}}
+			build := (*ModelFactories)(nil).DeclaredModel(KindFireworks, "fw", b, credref.Resolver{})
+			p, err := build(nil)(native.Spec{Model: "glm-5p3-flash"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = askWithAToolErr(t, p)
+			if err == nil || sdktypes.KindOf(err) != want || strings.Contains(err.Error(), "private-") {
+				t.Fatalf("want %v, got %v (%v)", want, sdktypes.KindOf(err), err)
+			}
+		})
 	}
 }
