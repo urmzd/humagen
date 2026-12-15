@@ -11,9 +11,8 @@ import (
 // writers adding at once rarely change one record.
 //
 // The count is the sum of a base record and Shards shard records. The base
-// is the key a store kept its one count under before shards (Base); a store
-// still on an older release may write it during an upgrade, and the count
-// stays right because every writer adds or takes its own amount. Shard i is
+// is the key a store kept its one count under before shards (Base). Enable
+// shards only once every possible writer can read them. Shard i is
 // Prefix followed by i in two digits.
 //
 // Each shard holds at most its share of the cap less the base. A writer adds
@@ -30,10 +29,11 @@ type Capacity struct {
 
 // Count is one read of a tenant's count.
 type Count struct {
-	c      Capacity
-	tenant string
-	base   counted
-	shards []counted
+	c                   Capacity
+	tenant              string
+	base                counted
+	shards              []counted
+	baseOnly, hasShards bool
 	// Total is how many the tenant holds.
 	Total int
 	// Kept is false when no count is kept yet: no base and no shard. A
@@ -79,6 +79,7 @@ func (c Capacity) Read(ctx context.Context, st Store, namespace, tenant string) 
 			to.n, to.version = n, r.Version
 			out.Total += n
 			out.Kept = true
+			out.hasShards = out.hasShards || r.Key != c.Base
 		}
 	}
 	return out, nil
@@ -93,6 +94,13 @@ func (c Count) Counted(n int) Count {
 	}
 	c.shards = append([]counted(nil), c.shards...)
 	c.base.n, c.Total = n, n
+	return c
+}
+
+// Compatible keeps a single counter until the first shard exists. A
+// compatible binary rolled back after activation still honors existing shards.
+func (c Count) Compatible() Count {
+	c.baseOnly = !c.hasShards
 	return c
 }
 
@@ -118,10 +126,10 @@ func (c Count) put(r counted) Op {
 }
 
 // baseOps creates the base when it has no record, so two writers that
-// both found none conflict. A base with a record is left alone: no writer
-// on this release changes it except to take from it.
+// both found none conflict. The first shard also fences a
+// concurrent writer using Compatible by advancing the base version.
 func (c Count) baseOps() []Op {
-	if c.base.version == 0 {
+	if c.base.version == 0 || !c.hasShards {
 		return []Op{c.put(c.base)}
 	}
 	return nil
@@ -134,6 +142,11 @@ func (c Count) baseOps() []Op {
 func (c Count) Add(n, limit int) ([]Op, bool) {
 	if n < 1 || c.Total+n > limit {
 		return nil, false
+	}
+	if c.baseOnly {
+		base := c.base
+		base.n += n
+		return []Op{c.put(base)}, true
 	}
 	room := 0
 	for i, s := range c.shards {

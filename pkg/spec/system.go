@@ -650,6 +650,7 @@ type Execution struct {
 // every record it holds is younger: an audited change, or a read by
 // exception, is then refused, never made unrecorded.
 type AuditLimits struct {
+	ShardCounts bool `json:"shard_counts,omitempty"`
 	// MaxRecords is how many records of changes, a run's egress among
 	// them, one workspace's audit log keeps. Left out, 100000.
 	MaxRecords int `json:"max_records,omitempty"`

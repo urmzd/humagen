@@ -651,6 +651,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		// How many records each workspace's audit logs keep.
 		AuditRecords:     file.cfg.System.Spec.Audit.MaxRecords,
 		ReadAuditRecords: file.cfg.System.Spec.Audit.MaxReadRecords,
+		ShardAuditCounts: file.cfg.System.Spec.Audit.ShardCounts,
 		// The mention kinds each workspace declares.
 		MentionKinds: mentionKinds(file.cfg),
 	}

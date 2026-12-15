@@ -213,6 +213,7 @@ type Config struct {
 	// Zero keeps audit.DefaultMaxRecords and readaudit.DefaultMaxRecords.
 	// A log at its cap first removes records older than InboxRetention.
 	AuditRecords, ReadAuditRecords int
+	ShardAuditCounts               bool
 	// MentionKinds are the mention kinds each tenant's Platform document
 	// declares besides the built-in ones, by tenant, as
 	// workspace.mention_kinds sets them. The file owns them: nothing in the

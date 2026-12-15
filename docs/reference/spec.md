@@ -477,7 +477,13 @@ audited happens unrecorded.
 
 After each hourly pass, a log past nine tenths of its cap writes a warning to
 the server's log. Raise the cap, or shorten the retention, before it fills.
-Each log's count is kept in shards, and a record adds to one picked at
+Keep `audit.shard_counts` off during upgrades. The default writes one count
+that older releases can read. Enable it only after every server, worker and
+rollback target supports shards. Once a tenant has shards, compatible
+releases continue using them even with the setting off. Earlier binaries
+cannot count or expire those records correctly.
+
+With sharding enabled, a record adds to a shard picked at
 random, so records written at once by many server processes rarely wait on
 one another, and the cap still holds exactly.
 

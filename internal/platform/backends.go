@@ -325,9 +325,9 @@ func (p *Platform) openStores(cfg Config) error {
 	keep("session links", err)
 	// A log at its cap makes room from what its workspace's retention has
 	// already passed before it refuses a record.
-	p.Audit, err = audit.Open(perRequest, audit.WithMaxRecords(cfg.AuditRecords), audit.WithRetention(p.inboxRetention))
+	p.Audit, err = audit.Open(perRequest, audit.WithSharding(cfg.ShardAuditCounts), audit.WithMaxRecords(cfg.AuditRecords), audit.WithRetention(p.inboxRetention))
 	keep("audit", err)
-	p.ReadAudit, err = readaudit.Open(perRequest, readaudit.WithMaxRecords(cfg.ReadAuditRecords), readaudit.WithRetention(p.inboxRetention))
+	p.ReadAudit, err = readaudit.Open(perRequest, readaudit.WithSharding(cfg.ShardAuditCounts), readaudit.WithMaxRecords(cfg.ReadAuditRecords), readaudit.WithRetention(p.inboxRetention))
 	keep("read audit", err)
 	p.Inbox, err = inbox.OpenStore(perRequest)
 	keep("inbox", err)

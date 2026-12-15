@@ -44,11 +44,11 @@ func (c conflicted) LookupMany(ctx context.Context, namespace, tenant string, ke
 func TestBeginsAtOnceDoNotWaitOnOneRecord(t *testing.T) {
 	statetest.Processes(t, func(t *testing.T, a, b state.Store) {
 		var lost atomic.Int64
-		one, err := Open(conflicted{a, &lost})
+		one, err := Open(conflicted{a, &lost}, WithSharding(true))
 		if err != nil {
 			t.Fatal(err)
 		}
-		two, err := Open(conflicted{b, &lost})
+		two, err := Open(conflicted{b, &lost}, WithSharding(true))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +188,7 @@ func TestObservedIsOneRecordSpanningItsAttempts(t *testing.T) {
 // new attempts add beside it and retention takes from it first.
 func TestACountAnOlderReleaseKeptStaysRight(t *testing.T) {
 	st := state.NewMemory()
-	s, err := Open(st)
+	s, err := Open(st, WithSharding(true))
 	if err != nil {
 		t.Fatal(err)
 	}

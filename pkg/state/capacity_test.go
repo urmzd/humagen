@@ -130,8 +130,8 @@ func TestACountKeptInOneRecordIsPartOfTheTotal(t *testing.T) {
 		t.Fatal("an add passed the cap beside the old count")
 	}
 	base, err := st.Lookup(t.Context(), "counts", "acme", "!n")
-	if err != nil || string(base.Value) != "95" || base.Version != 1 {
-		t.Fatalf("the old count was written: %s at %d, %v", base.Value, base.Version, err)
+	if err != nil || string(base.Value) != "95" || base.Version != 2 {
+		t.Fatalf("expected one version change to fence the first shard: %s at %d, %v", base.Value, base.Version, err)
 	}
 	c = read(t, st, "acme")
 	if err := st.Write(t.Context(), "counts", c.Remove(10, 100)...); err != nil {
@@ -174,5 +174,36 @@ func TestACapacityNeedsItsKeys(t *testing.T) {
 		if _, err := c.Read(t.Context(), state.NewMemory(), "counts", "acme"); !errors.Is(err, state.ErrInvalid) {
 			t.Fatalf("%+v = %v", c, err)
 		}
+	}
+}
+
+func TestCompatibleCounterSurvivesCutover(t *testing.T) {
+	st := state.NewMemory()
+	ctx := t.Context()
+	write := func(c state.Count) error {
+		ops, ok := c.Add(1, 10)
+		if !ok {
+			t.Fatal("unexpected refusal")
+		}
+		return st.Write(ctx, "counts", ops...)
+	}
+	if err := write(read(t, st, "acme").Compatible()); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := st.Get(ctx, "counts", "acme", testCapacity.Base); string(raw) != "1" {
+		t.Fatal("legacy reader missed a record")
+	}
+	stale := read(t, st, "acme").Compatible()
+	if err := write(read(t, st, "acme")); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(stale); err == nil {
+		t.Fatal("a stale writer crossed the cutover")
+	}
+	if err := write(read(t, st, "acme").Compatible()); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, st, "acme").Total; got != 3 {
+		t.Fatalf("got %d", got)
 	}
 }

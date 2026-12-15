@@ -124,6 +124,7 @@ type Store struct {
 	st        state.Store
 	tenants   *state.Tenants
 	max       int
+	sharded   bool
 	retention func(tenant string) time.Duration
 }
 
@@ -132,6 +133,9 @@ var capacity = state.Capacity{Base: countKey, Prefix: countKey + ":", Shards: co
 
 // Option configures a Store.
 type Option func(*Store)
+
+// WithSharding allows the first sharded write after all readers are upgraded.
+func WithSharding(enabled bool) Option { return func(s *Store) { s.sharded = enabled } }
 
 // WithMaxRecords sets how many records a tenant holds, the System
 // document's audit.max_records. Zero or less leaves DefaultMaxRecords.
@@ -351,6 +355,9 @@ func (s *Store) convert() error {
 func (s *Store) count(tenant string) (state.Count, error) {
 	c, cancel := ctx()
 	n, err := capacity.Read(c, s.st, namespace, tenant)
+	if !s.sharded {
+		n = n.Compatible()
+	}
 	cancel()
 	if err != nil || n.Kept {
 		return n, err

@@ -95,11 +95,11 @@ func TestAResponsesReadsAreRecordedTogetherOrNotAtAll(t *testing.T) {
 func TestReadsAtOnceNeverPassTheCap(t *testing.T) {
 	statetest.Processes(t, func(t *testing.T, a, b state.Store) {
 		const limit, readers = 30, 80
-		one, err := Open(a, WithMaxRecords(limit))
+		one, err := Open(a, WithMaxRecords(limit), WithSharding(true))
 		if err != nil {
 			t.Fatal(err)
 		}
-		two, err := Open(b, WithMaxRecords(limit))
+		two, err := Open(b, WithMaxRecords(limit), WithSharding(true))
 		if err != nil {
 			t.Fatal(err)
 		}
