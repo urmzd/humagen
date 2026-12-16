@@ -51,7 +51,11 @@ func TestOriginReply(t *testing.T) {
 	for _, name := range []string{GitHubAccount, SlackAccount} {
 		t.Run(name, func(t *testing.T) {
 			peer := &originPeer{}
-			p, f := linkFixture(t, func(cfg *Config) { cfg.ConnectionAuth.HTTP.Transport = peer })
+			now := time.Now()
+			p, f := linkFixture(t, func(cfg *Config) {
+				cfg.ConnectionAuth.HTTP.Transport = peer
+				cfg.ConnectionAuth.Now = func() time.Time { return now }
+			})
 			peer.fakeSurfaces = f
 			who := person("acme", "ana")
 			at := time.Now()
@@ -117,6 +121,15 @@ func TestOriginReply(t *testing.T) {
 				t.Fatal("link became a post")
 			}
 			state := begin()
+			now = now.Add(11 * time.Minute)
+			if err := finish(state); err == nil {
+				t.Fatal("expired consent")
+			}
+			state = begin()
+			if err := p.CompleteAccount(t.Context(), who, name, state, "code", browser(who)); err == nil {
+				t.Fatal("posting consent became an account link")
+			}
+			state = begin()
 			if err := p.CompleteOriginReply(t.Context(), who, name, state, "code", "wrong-browser"); err == nil {
 				t.Fatal("wrong browser")
 			}
@@ -163,7 +176,20 @@ func TestOriginReply(t *testing.T) {
 			} else if body["body"] != "Please check the shift." {
 				t.Fatal(body)
 			}
-			if len(f.revoked) < 3 {
+			in.Text = "A second message"
+			state = begin()
+			held, err := p.Clients.Get(who.Tenant, c.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			held.Enabled = false
+			if _, err = p.Clients.Update(who.Tenant, held, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if err := finish(state); err == nil || len(peer.posts) != 1 {
+				t.Fatal("disabled client posted")
+			}
+			if len(f.revoked) < 4 {
 				t.Fatal("did not attempt revocation")
 			}
 		})
