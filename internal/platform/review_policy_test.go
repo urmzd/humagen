@@ -42,6 +42,9 @@ type approvalCase struct {
 	verdict  string
 	finding  string // a finding's severity, "" for none
 	summary  string
+	// atWrapUp submits the review in a tool call made at the turn's
+	// wrap-up step, the last step before its step limit.
+	atWrapUp bool
 }
 
 // githubID is the GitHub user ID of each login in these tests. A renamed
@@ -74,6 +77,14 @@ func postedEvent(t *testing.T, c approvalCase) string {
 
 // postedReview delivers c's review and returns the review GitHub was sent.
 func postedReview(t *testing.T, c approvalCase) transport.Review {
+	t.Helper()
+	review, _ := postedReviewAndRefusal(t, c)
+	return review
+}
+
+// postedReviewAndRefusal is postedReview with the refusal of an approve
+// the first submission met, "" for none.
+func postedReviewAndRefusal(t *testing.T, c approvalCase) (transport.Review, string) {
 	t.Helper()
 	p, _, _, at := reviewFixture(t)
 	if _, err := p.Agents.Create(t.Context(), "t", wire.AgentSpec{Name: "gatekeeper", Provider: "offline", Model: "offline", SystemPrompt: "Review the change", Review: c.review}, "test"); err != nil {
@@ -160,7 +171,16 @@ func postedReview(t *testing.T, c approvalCase) transport.Review {
 		t.Fatal(err)
 	}
 	_ = text
-	if _, err := submitAsTheModel(t, p, peer, run, report); err != nil {
+	var refusal string
+	submitIn := func(ctx context.Context) {
+		refusal, err = submitAsTheModelIn(ctx, p, peer, run, report)
+	}
+	if c.atWrapUp {
+		atWrapUpStep(t, submitIn)
+	} else {
+		submitIn(context.Background())
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := deliverAnswer(t, p, peer, run, target, at.Add(30*time.Second)); err != nil {
@@ -174,7 +194,7 @@ func postedReview(t *testing.T, c approvalCase) transport.Review {
 	if kept, _ := p.Runs.Get("t", run.ID); kept.Review == nil || kept.Review.Event != reviews[0].Review.Event || kept.Review.ID != reviews[0].Result.ID {
 		t.Fatalf("the run records %+v, posted %s", kept.Review, reviews[0].Review.Event)
 	}
-	return reviews[0].Review
+	return reviews[0].Review, refusal
 }
 
 // The host approves a clean review with green checks, and nothing else.

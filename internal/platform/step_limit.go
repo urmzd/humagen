@@ -35,11 +35,28 @@ const stepLimitPrompt = "You have reached the step limit for this request, so yo
 	"and that the work may be incomplete, and name what you did not get to. " +
 	"Do not claim anything you did not check."
 
+// wrapUpPrompt is what an agent is told at its last step before the step
+// limit. That step offers only submit_review, when the run has it, so a
+// review run can still submit what it found; any other agent is offered no
+// tools and answers. The host marks the answer, and a review submitted at
+// that step never approves, so a model that ignores the words still cannot
+// pass the work off as finished.
+const wrapUpPrompt = "This is your last step before your step limit. " +
+	"If you were asked for a review, call submit_review now with what you have found, " +
+	"and say in the summary what you did not get to read. " +
+	"Otherwise answer now from what you have already found: say plainly that you stopped at your step limit, " +
+	"and name what you did not get to. Do not claim anything you did not check."
+
 // stepLimitOptions are the options every native turn runner is built with
-// for its step limit: the platform's default, and a forced answer at the
-// limit instead of a failure.
+// for its step limit: the platform's default, a wrap-up step before the
+// limit that offers only submit_review, and a forced answer at the limit
+// instead of a failure.
 func stepLimitOptions() []native.Option {
-	return []native.Option{native.WithMaxIter(DefaultMaxSteps), native.WithForceFinal(stepLimitPrompt)}
+	return []native.Option{
+		native.WithMaxIter(DefaultMaxSteps),
+		native.WithWrapUp(wrapUpPrompt, ToolSubmitReview),
+		native.WithForceFinal(stepLimitPrompt),
+	}
 }
 
 // failsAtStepLimit reports whether an agent's run fails at its step limit

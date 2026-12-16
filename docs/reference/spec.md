@@ -1801,14 +1801,19 @@ default of 16. The reviewers and the skill runner ship with 32 and the analyst
 with 20, because they read many files or summaries before they answer. Each
 step is a model call that sends the turn's whole context again, so a higher
 limit costs more per turn; a workspace's spending limits still apply. An
-agent that reaches its limit does not fail. It is asked once more, with its
+agent's last step is a wrap-up step: it is told the step is its last, and it
+is offered only `submit_review` when its run was asked for a review, so a
+reviewer still submits what it found, and no tools otherwise. An agent that
+answers there is marked as stopped at its step limit. An agent that reaches
+its limit does not fail. It is asked once more, with its
 tools withheld, to answer from what it has found and to say it stopped early.
 The run completes, and its answer is marked as stopped at its step limit in
 the console, in Slack and on GitHub, and for an agent that called it. Such a
 run counts as completed in an agent's success rate, but never as completed
 without help: usage counts it apart as `step_limited`, its online eval fails
-on `step_limit`, and an eval gate does not score it. A review marked so never approves a pull
-request. The run fails instead when that last answer is empty or does not
+on `step_limit`, and an eval gate does not score it. A review marked so, or
+submitted at the wrap-up step, never approves a pull request, and opens by
+saying it stopped at the step limit. The run fails instead when that last answer is empty or does not
 match the agent's `output` schema, and the approval agent always fails at its
 limit, so the call it was deciding waits for a person. An `.agent.md` file
 sets the limit in metadata, `humagen_max_steps`, as a number in a string.
