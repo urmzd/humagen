@@ -6,6 +6,8 @@
  * typed errors, and waiting out a 429 for as long as Slack says.
  */
 
+import http from "node:http";
+import https from "node:https";
 import WebSocket from "ws";
 
 export class SlackError extends Error {
@@ -168,9 +170,15 @@ export interface SocketLike {
 /**
  * Open a WebSocket that can send pings and reports pings and pongs. The
  * global WebSocket can do neither, so the `ws` package carries the connection.
+ *
+ * It connects through Node's own agent, so it takes the proxy that fetch and
+ * the global WebSocket take: the one `HTTPS_PROXY` or `HTTP_PROXY` names when
+ * `NODE_USE_ENV_PROXY` or `--use-env-proxy` is set, except for a host
+ * `NO_PROXY` names. Without an agent, `ws` would dial Slack directly.
  */
 export function wsSocket(url: string): SocketLike {
-  const ws = new WebSocket(url);
+  const agent = new URL(url).protocol === "wss:" ? https.globalAgent : http.globalAgent;
+  const ws = new WebSocket(url, { agent });
   const socket: SocketLike = {
     onopen: null,
     onmessage: null,

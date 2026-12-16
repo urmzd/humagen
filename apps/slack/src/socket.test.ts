@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
-import type { AddressInfo } from "node:net";
+import { createServer } from "node:http";
+import { type AddressInfo, connect as dial } from "node:net";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { readConfig } from "./config.ts";
 import {
@@ -208,9 +211,10 @@ async function quietSlack(autoPong: boolean) {
     ws.send(JSON.stringify({ type: "hello" }));
   });
   const { port } = server.address() as AddressInfo;
+  const url = `ws://127.0.0.1:${port}/link`;
   const app: SlackApi = {
     async call<T>(): Promise<T> {
-      return { url: `ws://127.0.0.1:${port}/link` } as T;
+      return { url } as T;
     },
     async respond() {},
   };
@@ -218,8 +222,132 @@ async function quietSlack(autoPong: boolean) {
     for (const ws of server.clients) ws.terminate();
     await new Promise((r) => server.close(r));
   };
-  return { app, close, connections: () => connections, pings: () => pings };
+  return { app, url, close, connections: () => connections, pings: () => pings };
 }
+
+/**
+ * A forward proxy on this host, as an egress proxy is. It passes a WebSocket
+ * upgrade on to the address in its request line and records each one.
+ */
+async function egressProxy() {
+  const seen: string[] = [];
+  const server = createServer((req, res) => {
+    seen.push(`${req.method} ${req.url}`);
+    res.writeHead(502).end();
+  });
+  server.on("upgrade", (req, client, head) => {
+    seen.push(`UPGRADE ${req.url}`);
+    const target = new URL(String(req.url));
+    const upstream = dial(Number(target.port), target.hostname, () => {
+      let request = `${req.method} ${target.pathname}${target.search} HTTP/1.1\r\n`;
+      for (let i = 0; i < req.rawHeaders.length; i += 2) {
+        request += `${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}\r\n`;
+      }
+      upstream.write(`${request}\r\n`);
+      upstream.write(head);
+      upstream.pipe(client);
+      client.pipe(upstream);
+    });
+    upstream.on("error", () => client.destroy());
+    client.on("error", () => upstream.destroy());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  const close = async () => {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  };
+  return { url: `http://127.0.0.1:${port}`, seen, close };
+}
+
+/**
+ * Run Socket Mode against `url` for `ms` in a new Node process given only
+ * `env`, since Node reads its proxy settings when it starts. Returns what
+ * the connection logged.
+ */
+async function socketModeIn(env: Record<string, string>, url: string, ms: number) {
+  const script = `
+    import { socketMode } from ${JSON.stringify(new URL("./slack.ts", import.meta.url).href)};
+    const stop = new AbortController();
+    const logs = [];
+    const app = { async call() { return { url: ${JSON.stringify(url)} }; }, async respond() {} };
+    setTimeout(() => stop.abort(), ${ms});
+    await socketMode(app, async () => {}, {
+      idleMs: 300, tickMs: 20, helloMs: 2000, maxAttempts: 1, signal: stop.signal, log: (l) => logs.push(l),
+    }).catch((e) => logs.push(e.message));
+    console.log(JSON.stringify(logs));
+  `;
+  const keep = Object.fromEntries(
+    ["PATH", "HOME", "TMPDIR"].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])),
+  );
+  const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+    cwd: fileURLToPath(new URL("..", import.meta.url)),
+    env: { ...keep, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let out = "";
+  let err = "";
+  child.stdout.on("data", (d) => {
+    out += d;
+  });
+  child.stderr.on("data", (d) => {
+    err += d;
+  });
+  const [code] = await once(child, "exit");
+  assert.equal(code, 0, err);
+  return JSON.parse(out.trim().split("\n").at(-1) ?? "[]") as string[];
+}
+
+test("socket: the connection takes the proxy the environment names, and its pings keep it", async () => {
+  const slack = await quietSlack(true);
+  const proxy = await egressProxy();
+  try {
+    const logs = await socketModeIn(
+      { NODE_USE_ENV_PROXY: "1", HTTP_PROXY: proxy.url, HTTPS_PROXY: proxy.url },
+      slack.url,
+      1_000,
+    );
+    // The upgrade is an HTTP request, so the proxy is asked for the http:// address.
+    assert.deepEqual(
+      proxy.seen,
+      [`UPGRADE ${slack.url.replace(/^ws:/, "http:")}`],
+      logs.join("\n"),
+    );
+    assert.ok(logs.includes("connected to Slack"), logs.join("\n"));
+    assert.doesNotMatch(logs.join("\n"), /replacing the connection/);
+    assert.equal(slack.connections(), 1);
+    assert.ok(slack.pings() >= 3, `Slack was pinged ${slack.pings()} times through the proxy`);
+  } finally {
+    await proxy.close();
+    await slack.close();
+  }
+});
+
+test("socket: a host NO_PROXY names is reached directly, and its pings keep it", async () => {
+  const slack = await quietSlack(true);
+  const proxy = await egressProxy();
+  try {
+    const logs = await socketModeIn(
+      {
+        NODE_USE_ENV_PROXY: "1",
+        HTTP_PROXY: proxy.url,
+        HTTPS_PROXY: proxy.url,
+        NO_PROXY: "127.0.0.1",
+      },
+      slack.url,
+      1_000,
+    );
+    assert.deepEqual(proxy.seen, [], logs.join("\n"));
+    assert.ok(logs.includes("connected to Slack"), logs.join("\n"));
+    assert.doesNotMatch(logs.join("\n"), /replacing the connection/);
+    assert.equal(slack.connections(), 1);
+    assert.ok(slack.pings() >= 3, `Slack was pinged ${slack.pings()} times`);
+  } finally {
+    await proxy.close();
+    await slack.close();
+  }
+});
 
 test("socket: by default a real WebSocket pings, and Slack's pongs keep an idle connection", async () => {
   const slack = await quietSlack(true);

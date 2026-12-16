@@ -214,3 +214,33 @@ func TestARequestNamesItsRateLimitResource(t *testing.T) {
 		}
 	}
 }
+
+// A refusal names the resource it pauses alone only for GitHub's primary
+// limit of that resource. A secondary limit applies to the whole
+// integration whatever resource its headers name, so it names none.
+func TestOnlyAPrimaryLimitPausesItsResourceAlone(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	reset := strconv.FormatInt(now.Add(40*time.Second).Unix(), 10)
+	primary := `{"message":"API rate limit exceeded for installation ID 1."}`
+	secondary := `{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits"}`
+	for _, tc := range []struct {
+		name, method, path string
+		header             map[string]string
+		body, want         string
+	}{
+		{"primary search", http.MethodGet, "/search/issues", map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset, "X-RateLimit-Resource": "search"}, primary, "search"},
+		{"primary graphql", http.MethodPost, "/graphql", map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset, "X-RateLimit-Resource": "graphql"}, primary, "graphql"},
+		{"secondary search with retry-after", http.MethodGet, "/search/issues", map[string]string{"Retry-After": "60", "X-RateLimit-Remaining": "25", "X-RateLimit-Resource": "search"}, secondary, ""},
+		{"secondary graphql without a time", http.MethodPost, "/graphql", map[string]string{"X-RateLimit-Remaining": "4900", "X-RateLimit-Resource": "graphql"}, secondary, ""},
+		{"secondary search with no quota left", http.MethodGet, "/search/issues", map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset, "X-RateLimit-Resource": "search"}, secondary, ""},
+		{"primary search with retry-after", http.MethodGet, "/search/issues", map[string]string{"Retry-After": "30", "X-RateLimit-Remaining": "0", "X-RateLimit-Resource": "search"}, primary, ""},
+		{"core", http.MethodGet, "/repos/o/r", map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset, "X-RateLimit-Resource": "core"}, primary, ""},
+		{"search headers on a core path", http.MethodGet, "/repos/o/r", map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset, "X-RateLimit-Resource": "search"}, primary, ""},
+	} {
+		req := httptest.NewRequest(tc.method, "https://api.github.com"+tc.path, nil)
+		r := Classifier{}.Classify(req, refusedResponse(http.StatusForbidden, tc.header, tc.body), now)
+		if r.Class != egressguard.RateLimited || r.Resource != tc.want {
+			t.Errorf("%s: class %s, resource %q; want rate_limited, %q", tc.name, r.Class, r.Resource, tc.want)
+		}
+	}
+}

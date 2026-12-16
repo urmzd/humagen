@@ -701,7 +701,11 @@ type limits struct {
 	reset         time.Time
 	searchLimited bool
 	coreLimited   string
-	sent          []string
+	// secondary names a call refused with a secondary rate limit, whose
+	// headers name secondaryResource, ask for a minute and leave quota.
+	secondary         string
+	secondaryResource string
+	sent              []string
 }
 
 func (l *limits) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -716,6 +720,11 @@ func (l *limits) RoundTrip(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusForbidden, Header: h, Body: io.NopCloser(strings.NewReader(`{"message":"API rate limit exceeded for installation ID 1."}`))}, nil
 	}
 	switch {
+	case r.Method+" "+r.URL.Path == l.secondary:
+		h.Set("Retry-After", "60")
+		h.Set("X-RateLimit-Remaining", "4987")
+		h.Set("X-RateLimit-Resource", l.secondaryResource)
+		return &http.Response{StatusCode: http.StatusForbidden, Header: h, Body: io.NopCloser(strings.NewReader(`{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.","documentation_url":"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits"}`))}, nil
 	case strings.HasPrefix(r.URL.Path, "/search/") && l.searchLimited:
 		return refuse("search")
 	case r.Method+" "+r.URL.Path == l.coreLimited:
@@ -793,5 +802,49 @@ func TestASearchRateLimitPausesOnlySearches(t *testing.T) {
 	}
 	if _, err := call(http.MethodPost, "/repos/o/r/issues/1/comments"); !errors.As(err, &blocked) {
 		t.Fatalf("a comment during a core rate limit: %v, want held", err)
+	}
+}
+
+// GitHub's secondary rate limits apply to the whole integration, even when
+// the refused call's headers name the search or the GraphQL resource. So a
+// secondary limit on a search, or on a GraphQL push, pauses every write of
+// the client, as any other rate limit does.
+func TestASecondaryRateLimitOnASeparateResourcePausesEveryWrite(t *testing.T) {
+	for _, tc := range []struct{ call, resource string }{
+		{"GET /search/issues", "search"},
+		{"POST /graphql", "graphql"},
+	} {
+		t.Run(tc.resource, func(t *testing.T) {
+			clk := &clock{at: time.Unix(1_800_000_000, 0)}
+			gh := &limits{secondary: tc.call, secondaryResource: tc.resource}
+			g := egressguard.New(egressguard.Config{Clock: clk.now})
+			client := &http.Client{Transport: g.Transport(gh, github.Classifier{})}
+			call := func(call string) (int, error) {
+				t.Helper()
+				method, path, _ := strings.Cut(call, " ")
+				req, _ := http.NewRequestWithContext(t.Context(), method, "https://api.github.com"+path, nil)
+				resp, err := client.Do(req)
+				if err != nil {
+					return 0, err
+				}
+				_ = resp.Body.Close()
+				return resp.StatusCode, nil
+			}
+			if status, err := call(tc.call); err != nil || status != http.StatusForbidden {
+				t.Fatalf("the call refused by a secondary limit: %d %v", status, err)
+			}
+			until, held := g.Held()
+			if !held || !until.Equal(clk.at.Add(time.Minute)) {
+				t.Fatalf("a secondary limit on %s holds writes %v until %s, want until %s", tc.call, held, until, clk.at.Add(time.Minute))
+			}
+			before := gh.count()
+			var blocked *egressguard.Blocked
+			if _, err := call("POST /repos/o/r/issues/1/comments"); !errors.As(err, &blocked) || gh.count() != before {
+				t.Fatalf("a comment during a secondary limit: %v, want held", err)
+			}
+			if h := g.Health(); h.State != "rate_limited" {
+				t.Fatalf("health during a secondary limit: %+v", h)
+			}
+		})
 	}
 }

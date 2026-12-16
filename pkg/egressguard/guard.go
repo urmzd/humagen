@@ -512,10 +512,11 @@ func (g *Guard) record(write bool, key *deliverystate.Key, probe bool, r *Refusa
 				note(g.health(now))
 			}
 		}
-	case r.Class == RateLimited && resource != "" && r.RateLimitResource == resource:
-		// The provider named the separate limit this call counts against,
-		// so only the calls that count against it wait. The client's other
-		// writes, such as comments and reviews, are not held.
+	case r.Class == RateLimited && resource != "" && r.Resource == resource:
+		// The classifier says the limit is the separate one this call counts
+		// against and no other, so only the calls that count against it
+		// wait. The client's other writes, such as comments and reviews, are
+		// not held.
 		p := g.resources[resource]
 		if p == nil {
 			p = &resourcePause{}

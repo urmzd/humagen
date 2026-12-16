@@ -246,7 +246,9 @@ arrived for `SLACK_SOCKET_IDLE_MS`, not an event, a ping or a pong, or when
 its own timer fires far too late, which means the process was asleep. An
 idle workspace sends no events, so its pongs keep a healthy connection, and
 only a dead one is replaced. The new connection opens before the old one
-closes.
+closes. The socket takes the proxy that the app's other calls to Slack take:
+the one `HTTPS_PROXY` names when `NODE_USE_ENV_PROXY` is set, except for a
+host `NO_PROXY` names.
 Failed attempts back off from one second to a minute, with jitter. After
 `SLACK_SOCKET_MAX_ATTEMPTS` failures in a row (default 10) the app exits with
 status 1, so a supervisor can restart it.

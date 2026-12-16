@@ -68,6 +68,12 @@ type Refusal struct {
 	RateLimitRemaining string `json:"ratelimit_remaining,omitempty"`
 	RateLimitReset     string `json:"ratelimit_reset,omitempty"`
 	RateLimitResource  string `json:"ratelimit_resource,omitempty"`
+	// Resource is the separate rate limit (see Resources) that this refusal
+	// pauses alone, set by the classifier only when the limit is that
+	// resource's and no other, as GitHub's primary search limit is. Empty
+	// for a limit of the whole client, such as GitHub's secondary limits,
+	// which name a resource but apply to the whole integration.
+	Resource string `json:"resource,omitempty"`
 	// Until is when the provider says a retry may succeed. Zero when it gave
 	// no time.
 	Until time.Time `json:"until,omitzero"`
@@ -156,12 +162,13 @@ type Classifier interface {
 // Resources is implemented by a Classifier whose provider keeps some rate
 // limits apart from the client's shared one, as GitHub keeps its search
 // limit apart from the core limit that comments and reviews count against.
-// A rate limit of such a resource pauses only the calls that count against
-// it, reads too, and holds no other write.
+// A rate-limit refusal whose Resource is the request's own resource pauses
+// only the calls that count against it, reads too, and holds no other
+// write. Any other rate limit pauses every write of the client.
 type Resources interface {
 	// Resource names the separate rate limit a request counts against, as
-	// the provider names it in a refusal's RateLimitResource, or "" when
-	// the request counts against the client's shared limit.
+	// the classifier names it in a refusal's Resource, or "" when the
+	// request counts against the client's shared limit.
 	Resource(*http.Request) string
 }
 
