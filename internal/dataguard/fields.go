@@ -297,12 +297,21 @@ func requestFields(msgs []sdktypes.Message, req sdktypes.Request) int {
 	for _, m := range msgs {
 		n += messageFields(m)
 	}
-	for _, t := range req.Tools {
-		// name, its value, description, its value, input_schema.
-		n += 5 + valueFields(t.Parameters)
-	}
+	n += ToolFields(req.Tools)
 	if req.Schema != nil {
 		n += 8 + valueFields(req.Schema)
+	}
+	return n
+}
+
+// ToolFields is how many text fields tool definitions take in a chat
+// request, as the most field-heavy provider format (Anthropic Messages)
+// writes them: close to, and rather over, what the guard counts.
+func ToolFields(tools []sdktypes.ToolDef) int {
+	n := 0
+	for _, t := range tools {
+		// name, its value, description, its value, input_schema.
+		n += 5 + valueFields(t.Parameters)
 	}
 	return n
 }
