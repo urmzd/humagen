@@ -47,6 +47,7 @@ func (s *Server) setLinkCookie(w http.ResponseWriter, provider, value string, tt
 }
 
 type ConnectionCallback struct {
+	OriginReply    bool   `json:"origin_reply,omitempty"`
 	State          string `json:"state"`
 	Code           string `json:"code"`
 	InstallationID string `json:"installation_id,omitempty"`
@@ -131,7 +132,11 @@ func (s *Server) completeConnection(w http.ResponseWriter, r *http.Request, who 
 		}
 		// The secret is spent with the state, whatever the answer.
 		s.setLinkCookie(w, provider, "", 0)
-		err = s.P.CompleteAccount(r.Context(), who, provider, body.State, body.Code, secret)
+		if body.OriginReply {
+			err = s.P.CompleteOriginReply(r.Context(), who, provider, body.State, body.Code, secret)
+		} else {
+			err = s.P.CompleteAccount(r.Context(), who, provider, body.State, body.Code, secret)
+		}
 	} else if r.PathValue("provider") == "github" {
 		err = s.P.CompleteGitHubInstall(r.Context(), who, body.State, body.Code, body.InstallationID)
 	} else {

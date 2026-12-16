@@ -1191,3 +1191,39 @@ test("gallery calls open offline without live feedback or stop controls", async 
   await screen.findByTestId("activity-lane");
   assert.deepEqual(net.seen, []);
 });
+
+test("Reply as me requests consent for the exact source and never starts a console turn", async () => {
+  const net = stubFetch({});
+  restore = net.restore;
+  const surface = { client: "app", channel: "C0123", ts: "1700000000.000100" };
+  const place = placeOf({ surface, visibility: "private" }, "T0123");
+  const session = "s_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  render(<OriginButton place={place} surface={surface} session={session} />);
+  fireEvent.click(screen.getByRole("button", { name: "Reply as me on Slack" }));
+  const submit = screen.getByRole("button", { name: "Authorize and post" });
+  assert.ok(submit.hasAttribute("disabled"));
+  const input = screen.getByLabelText("Message to post");
+  fireEvent.change(input, { target: { value: "Please check the shift." } });
+  assert.equal(net.seen.length, 0);
+  fireEvent.click(submit);
+  await screen.findByRole("alert");
+  assert.deepEqual(
+    net.seen.map((r) => [r.method, r.path, r.body]),
+    [
+      [
+        "POST",
+        "/api/v1/connections/slack-account/authorize",
+        {
+          origin_reply: {
+            session,
+            client: "app",
+            channel: "C0123",
+            thread: surface.ts,
+            text: "Please check the shift.",
+          },
+        },
+      ],
+    ],
+  );
+  assert.equal((input as HTMLTextAreaElement).value, "Please check the shift.");
+});

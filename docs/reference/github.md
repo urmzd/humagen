@@ -247,8 +247,9 @@ before sessions: it may teach project memory, and it never becomes anyone's
 personal memory proposal, since anyone may have written on the pull request.
 
 **Agents it calls.** An agent the mention's run calls belongs to the same
-session and acts on GitHub as the mention's run does. A reply a person posts
-in the session from the console is a private turn: it does not act on GitHub.
+session and acts on GitHub as the mention's run does. An ordinary console
+turn stays private. [Reply as me](connections.md#reply-as-me) separately
+authorizes one general comment under the person's linked GitHub account.
 
 **Two clients on one repository.** The client that answered first holds the
 pull request's session. The other client's runs there stay their own

@@ -1504,7 +1504,13 @@ export function ThreadRoom({
               private={th.visibility === "private"}
               agents={answering}
               people={th.participants.filter((p) => p.kind === "person").map((p) => p.name)}
-              origin={<OriginButton place={place} />}
+              origin={
+                <OriginButton
+                  place={place}
+                  session={posts && th.session ? th.id : undefined}
+                  surface={th.surface}
+                />
+              }
               progress={sessionProgress(turns.flatMap((t) => (t.run ? [t.run] : [])))}
               location={
                 <>

@@ -26057,10 +26057,29 @@ components:
         label: {type: string}
         account: {type: string}
         resource: {type: string}
+    OriginReplyInput:
+      type: object
+      additionalProperties: false
+      required: [session, client, channel, thread, text]
+      properties:
+        session:
+          type: string
+        client:
+          type: string
+        channel:
+          type: string
+        thread:
+          type: string
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
     ConnectionAuthorizationInput:
       type: object
       additionalProperties: false
       properties:
+        origin_reply:
+          "$ref": "#/components/schemas/OriginReplyInput"
         label:
           type: string
           pattern: "^[a-z][a-z0-9-]{0,31}$"
@@ -26095,6 +26114,8 @@ components:
       - state
       - code
       properties:
+        origin_reply:
+          type: boolean
         installation_id:
           type: string
           description: Required with GitHub installation callbacks; verified by GitHub

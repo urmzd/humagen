@@ -305,7 +305,17 @@ export function RunsConversation({
                 defaultCopy.projects.workspace
           }
           private={room?.thread.visibility === "private"}
-          origin={<OriginButton place={chatPlace} />}
+          origin={
+            <OriginButton
+              place={chatPlace}
+              session={
+                canRun && room?.thread.session && !room.thread.read_only
+                  ? room.thread.id
+                  : undefined
+              }
+              surface={room?.thread.surface}
+            />
+          }
           progress={composer ? undefined : sessionProgress(turns)}
           location={
             chatPlace && <SessionPlace place={chatPlace} sender={path[0]?.actor?.display} />

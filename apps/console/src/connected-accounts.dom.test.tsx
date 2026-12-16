@@ -357,3 +357,21 @@ test("an administrator disconnects someone's account from the app's list", async
   await screen.findByRole("listitem", { name: "@octocat" });
   assert.equal(screen.queryAllByRole("button").length, 0);
 });
+
+test("a reply callback sends the one-time code without the text or a new destination", async () => {
+  net = page(() => [linkedGitHub], {
+    "POST /api/connections/github-account/callback": () => new Response(null, { status: 403 }),
+  });
+  sessionStorage.setItem(
+    "humagen.connection.provider",
+    "reply:github-account:s_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  );
+  window.history.replaceState(null, "", "/connections/callback?state=s1&code=c1");
+  render(<Connections provider="callback" />);
+  await screen.findByText(/Posting was not confirmed/);
+  assert.deepEqual(
+    net.seen.filter((r) => r.method === "POST").map((r) => r.body),
+    [{ state: "s1", code: "c1", origin_reply: true }],
+  );
+  assert.equal(sessionStorage.getItem("humagen.connection.provider"), null);
+});

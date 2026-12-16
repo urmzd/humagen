@@ -7880,7 +7880,16 @@ export interface PersonalOAuthCredential {
   resource: string;
 }
 
+export interface OriginReplyInput {
+  session: string;
+  client: string;
+  channel: string;
+  thread: string;
+  text: string;
+}
+
 export interface ConnectionAuthorizationInput {
+  origin_reply?: OriginReplyInput;
   /** Optional local nickname for a personal MCP credential. */
   label?: string;
   endpoint?: string;
@@ -7895,6 +7904,7 @@ export interface ConnectionAuthorization {
 }
 
 export interface ConnectionCallback {
+  origin_reply?: boolean;
   /** Required with GitHub installation callbacks; verified by GitHub before saving. */
   installation_id?: string;
   state: string;
