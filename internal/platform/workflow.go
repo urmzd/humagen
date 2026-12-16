@@ -100,7 +100,7 @@ func (p *Platform) runWorkflow(ctx context.Context, t *ToolTurn, caller wire.Age
 	// its children are runnable in the current wave.
 	release, ok := p.waitFor(t.Request.Tenant, t.Request.RunID)
 	if !ok {
-		return "", ErrBusy
+		return "", fmt.Errorf("%w, so the workflow cannot start right now. %s", ErrBusy, busyPasses)
 	}
 	defer release()
 	r := workflowRunner{p: p, parent: t.Request, caller: caller, report: t.Action, callID: callID, input: input}

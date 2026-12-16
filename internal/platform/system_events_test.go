@@ -281,7 +281,7 @@ func TestAnAlertIsTriagedFromItsEventOnTheBus(t *testing.T) {
 // handled, it is no longer set aside.
 func TestAnEventPastItsTriesIsDeadAndCommitted(t *testing.T) {
 	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Sure.")}}}
-	p := stage(t, c, platform.Config{FoldWait: -1, EventGroupOptions: []bus.HandleOption{bus.WithTries(2), bus.WithBackoff(time.Millisecond, 2*time.Millisecond)}})
+	p := stage(t, c, platform.Config{EventGroupOptions: []bus.HandleOption{bus.WithTries(2), bus.WithBackoff(time.Millisecond, 2*time.Millisecond)}})
 	dispatch(t, p, platform.EventSessionStarted, platform.DispatchBus)
 	// A session with no message yet: the naming group asks for its event
 	// again until its last try.
@@ -304,7 +304,7 @@ func TestAnEventPastItsTriesIsDeadAndCommitted(t *testing.T) {
 		}
 		return false
 	})
-	if dead.Tries != 2 || dead.Type != event.TypeSessionStarted || !strings.Contains(dead.Error, "not reached") {
+	if dead.Tries != 2 || dead.Type != event.TypeSessionStarted || !strings.Contains(dead.Error, "no message yet") {
 		t.Fatalf("dead event = %+v", dead)
 	}
 	if err := p.SettleWorkspaceAlerts(t.Context(), tenant); err != nil {
@@ -335,48 +335,49 @@ func TestAnEventPastItsTriesIsDeadAndCommitted(t *testing.T) {
 	}
 }
 
-// An event whose handler finds the platform not caught up yet (here, a
-// session whose first message is still to come) is looked at again within
-// its try, and is handled once it can be. Its tries are not spent in a
-// moment and it is not set aside.
-func TestAnEventWaitsForWhatItReadsInsteadOfDying(t *testing.T) {
+// A session that is never named, such as a specialist's child session,
+// which is announced and never gets a message of its own, does not hold the
+// naming group: a session behind it is named at once. Waiting for its first
+// message held every naming event behind it for a minute.
+func TestASessionNamedByNothingDoesNotHoldTheNamingGroup(t *testing.T) {
 	var calls atomic.Int32
 	c := &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Sure.")}}}
-	p := stage(t, c, platform.Config{
-		EventGroupOptions: []bus.HandleOption{bus.WithTries(2), bus.WithBackoff(time.Millisecond, 2*time.Millisecond)},
-		Titler: func(string, string) platform.Titler {
-			return platform.TitlerFunc(func(context.Context, platform.TitleInput) (string, error) {
-				calls.Add(1)
-				return "Harbour festival budget", nil
-			})
-		},
-	})
+	p := stage(t, c, platform.Config{Titler: func(string, string) platform.Titler {
+		return platform.TitlerFunc(func(context.Context, platform.TitleInput) (string, error) {
+			calls.Add(1)
+			return "Harbour festival budget", nil
+		})
+	}})
 	dispatch(t, p, platform.EventSessionStarted, platform.DispatchBus)
-	th, err := p.Threads.Create(tenant, threads.Thread{ID: "th-00000000000000e2", Title: "Untitled", TitleSource: threads.TitlePlaceholder, CreatedBy: admin.Subject,
-		Channel: "general", Visibility: threads.Private, Default: "lead", Agents: []string{"lead"}, Session: &threads.SessionIdentity{Agent: "lead", Parent: "console://x"}}, time.Now())
+	session := func(id string, s threads.SessionIdentity) threads.Thread {
+		return threads.Thread{ID: id, Title: "Untitled", TitleSource: threads.TitlePlaceholder, CreatedBy: admin.Subject,
+			Channel: "general", Visibility: threads.Private, Default: "lead", Agents: []string{"lead"}, Session: &s}
+	}
+	parent, err := p.Threads.Create(tenant, session("th-00000000000000e3", threads.SessionIdentity{Agent: "lead", Parent: "console://x"}), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Two tries a millisecond apart would be gone long before this.
-	time.Sleep(time.Second)
+	if _, _, err := p.Threads.Post(tenant, parent.ID, threads.Message{By: admin.Subject, Text: "Review the festival plan"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// The specialist's session under it: announced, never posted to.
+	if _, err := p.Threads.Create(tenant, session("th-00000000000000e4", threads.SessionIdentity{Agent: "lead", Parent: parent.ID, Label: "specialist"}), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	th, err := p.Threads.Create(tenant, session("th-00000000000000e5", threads.SessionIdentity{Agent: "lead", Parent: "console://y"}), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := p.Threads.Post(tenant, th.ID, threads.Message{By: admin.Subject, Text: "Plan the spring harbour festival budget"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	within(t, "the session was named from its event", func() bool {
+	within(t, "the session behind the child session was named", func() bool {
 		got, err := p.Threads.Get(tenant, th.ID)
 		return err == nil && got.Title == "Harbour festival budget"
 	})
-	status, err := p.HousekeepingEvents(t.Context(), admin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range status {
-		if e.Group != nil && len(e.Group.Dead) != 0 {
-			t.Fatalf("%s set events aside: %+v", e.Key, e.Group.Dead)
-		}
-	}
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("named %d times, want once", n)
+	child, err := p.Threads.Get(tenant, "th-00000000000000e4")
+	if err != nil || child.Title != "Untitled" {
+		t.Fatalf("the child session = %q, %v; want it left as it was", child.Title, err)
 	}
 }
 

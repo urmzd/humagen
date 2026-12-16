@@ -61,11 +61,16 @@ const defaultConcurrency = 4
 // ErrBusy reports that no place is free for another run to wait in.
 var ErrBusy = errors.New("platform: too many runs are waiting on other runs")
 
+// busyPasses ends every refusal for want of a place. A run that holds a
+// place is never refused one, so the run refused waits on nothing of its
+// own: the place frees up only as other runs finish.
+const busyPasses = "This passes as other runs finish: try again shortly, or go on without that answer and say so"
+
 // busy is the refusal of a call to agent when no place is free. It says the
-// refusal passes, so a model asks again later or goes on without the
+// refusal passes, so a model tries again later or goes on without the
 // answer instead of failing its run.
 func busy(agent string) error {
-	return fmt.Errorf("%w, so %s cannot be asked right now. This passes as those runs finish: ask again after your other calls answer, or go on without %s and say so", ErrBusy, agent, agent)
+	return fmt.Errorf("%w, so %s cannot be asked right now. %s", ErrBusy, agent, busyPasses)
 }
 
 // slots is how many runs execute at once.

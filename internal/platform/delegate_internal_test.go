@@ -50,7 +50,7 @@ func TestABusyCallSaysItPasses(t *testing.T) {
 	if !errors.Is(err, ErrBusy) {
 		t.Fatalf("%v is not ErrBusy", err)
 	}
-	for _, want := range []string{"architect-reviewer cannot be asked right now", "ask again", "go on without architect-reviewer"} {
+	for _, want := range []string{"architect-reviewer cannot be asked right now", "passes as other runs finish", "try again shortly", "go on without that answer"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("%q does not say %q", err, want)
 		}

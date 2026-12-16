@@ -98,6 +98,12 @@ func (p *Platform) groupSubscription(g systemGroup, tenant string) bus.Subscript
 // run up to it yet.
 var errNotFolded = errors.New("platform: the run index has not reached this event yet")
 
+// errSessionEmpty asks for a session.started.v1 again: the session's first
+// message, posted right after the session is made, is not there yet. It is
+// not the run index, so untilFolded does not wait on it within a try; the
+// bus's own backoff tries again.
+var errSessionEmpty = errors.New("platform: the session has no message yet")
+
 // How long one try of a group's handler waits for the run index. The
 // observer folds a run's events beside the group, seconds behind at most, so
 // a handler that is told the index has not reached its event (errNotFolded)
@@ -113,8 +119,9 @@ const (
 
 // untilFolded runs fn and, while it reports errNotFolded, runs it again
 // after a pause that doubles, for at most the platform's fold wait
-// (Config.FoldWait). Any other outcome, or the last errNotFolded, is the
-// try's.
+// (Config.FoldWait). Any other outcome, errSessionEmpty among them, or the
+// last errNotFolded, is the try's: a group holds its other events while it
+// waits, so it waits only for the index, which is seconds behind.
 func (p *Platform) untilFolded(fn func(ctx context.Context, d bus.Delivery) error) func(ctx context.Context, d bus.Delivery) error {
 	wait := p.cfg.FoldWait
 	if wait == 0 {
@@ -401,6 +408,13 @@ func (p *Platform) onSessionNaming(ctx context.Context, d bus.Delivery) error {
 			}
 			return err
 		}
+		if !nameableAtStart(th) {
+			// Nothing names it whatever its first message says, so nothing
+			// waits for that message: a child session, such as a
+			// specialist's, which is announced and never posted to, would
+			// otherwise hold every naming event behind it.
+			return nil
+		}
 		return shadow(th.CreatedAt, func(ctx context.Context) error {
 			head, err := p.Threads.Summary(e.Tenant, th.ID)
 			if err != nil {
@@ -410,7 +424,7 @@ func (p *Platform) onSessionNaming(ctx context.Context, d bus.Delivery) error {
 				// The first message is posted right after the session is
 				// made; a session that stays empty is named by nothing.
 				if p.now().Sub(th.CreatedAt) < time.Minute {
-					return errNotFolded
+					return errSessionEmpty
 				}
 				return nil
 			}
