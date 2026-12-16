@@ -58,6 +58,28 @@ type Models struct {
 	decisions []Decision
 	sent      []int
 	script    []string
+	// counted is true when the guard refuses a request with more text
+	// fields than it reads, as it does for a project it inspects with its
+	// model, and refused counts the requests it refused so.
+	counted bool
+	refused int
+}
+
+// CountFields has the guard refuse a request with more than
+// dataguard.MaxFields text fields, as the guard does for a project it inspects with its model.
+// Without it the guard reads any count, as for a project inspected for
+// secrets alone.
+func (m *Models) CountFields() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.counted = true
+}
+
+// Refused is how many requests the guard refused for their text fields.
+func (m *Models) Refused() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.refused
 }
 
 // Start starts the guard and the API for the length of the test, and points
@@ -131,6 +153,13 @@ func (m *Models) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal([]byte(in.Document), &doc)
 	m.mu.Lock()
+	if m.counted && TextFields(in.Document) > dataguard.MaxFields {
+		m.refused++
+		m.mu.Unlock()
+		// The guard refuses it unread, with no reason, as chat_document does.
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
 	m.decisions = append(m.decisions, Decision{in.Scope, in.Destination, len(in.Document), doc.Model, in.Document})
 	m.mu.Unlock()
 	w.Header().Set("Humagen-Guard-Decision", "chat-allow-v3")
@@ -211,4 +240,60 @@ func stream(block, delta, stop string) string {
 		b.WriteString("event: " + kind.Type + "\ndata: " + e + "\n\n")
 	}
 	return b.String()
+}
+
+// TextFields counts a chat request's text fields as the guard's
+// chat_document does (deploy/data-guard/chat.py), written apart from the
+// client's own count so a test checks one against the other: every key,
+// string and number, and those of a JSON document held in a string, but
+// not a fixed role, a provider token, a boolean or a null; two more for
+// fragments. Zero for a document that is not JSON.
+func TextFields(doc string) int {
+	dec := json.NewDecoder(strings.NewReader(doc))
+	dec.UseNumber()
+	var root any
+	if dec.Decode(&root) != nil {
+		return 0
+	}
+	roles := map[string]bool{"user": true, "assistant": true, "system": true, "developer": true, "tool": true, "model": true}
+	tokens := map[string]string{"thinking": "signature", "redacted_thinking": "data", "reasoning": "encrypted_content"}
+	var count func(v any) int
+	count = func(v any) int {
+		switch x := v.(type) {
+		case map[string]any:
+			n := 0
+			for k, item := range x {
+				if s, ok := item.(string); ok && k == "role" && roles[s] {
+					continue
+				}
+				n++
+				if kind, _ := x["type"].(string); tokens[kind] == k {
+					continue
+				}
+				n += count(item)
+			}
+			return n
+		case []any:
+			n := 0
+			for _, item := range x {
+				n += count(item)
+			}
+			return n
+		case string:
+			n := 1
+			if s := strings.TrimSpace(x); strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[") {
+				d := json.NewDecoder(strings.NewReader(s))
+				d.UseNumber()
+				var inner any
+				if d.Decode(&inner) == nil && !d.More() {
+					n += count(inner)
+				}
+			}
+			return n
+		case json.Number:
+			return 1
+		}
+		return 0
+	}
+	return count(root) + 2
 }

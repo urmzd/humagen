@@ -2,6 +2,7 @@ package platform
 
 import (
 	"encoding/base64"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -75,5 +76,67 @@ func TestGuardedModelFitsALongRunWithAScreenshot(t *testing.T) {
 	}
 	if !strings.Contains(doc, "Review pull request 73 and check the preview.") || !strings.Contains(doc, "You review pull requests.") {
 		t.Fatal("the ask or the instructions were cut")
+	}
+}
+
+// A guarded run of 120 tool steps, as a review or coding run grows, goes
+// out through the real Anthropic adapter and guarded transport within the
+// guard's limit of text fields: its oldest steps folded into notes, its
+// ask and newest result whole, its calls still paired with their results.
+func TestGuardedModelFoldsA120StepRun(t *testing.T) {
+	m := guardtest.Start(t)
+	m.CountFields()
+	registry := NewProtectedChat(m.Guard, egressscope.For, nil, nil)
+	block, keys := m.Anthropic()
+	registry.Declare("anthropic", "anthropic", block, keys)
+	cfg := Config{}
+	if err := registry.configure(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	provider, err := cfg.Ext.Providers["anthropic"](native.Spec{Name: "checker", Model: "claude-sonnet-5-5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs := []sdktypes.Message{
+		sdktypes.SystemMsg(sdktypes.Text("You check repositories.")),
+		sdktypes.UserMsg(sdktypes.Text("Check every package for a missing license header.")),
+	}
+	for i := range 120 {
+		id := fmt.Sprintf("toolu_%03d", i)
+		msgs = append(msgs,
+			sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: id, Name: "read_file", Arguments: map[string]any{"path": fmt.Sprintf("pkg/p%03d/doc.go", i)}}),
+			sdktypes.ToolResults(sdktypes.ToolOK(id, sdktypes.Text(fmt.Sprintf("package p%03d // no header", i)))))
+	}
+	tools := []sdktypes.ToolDef{{Name: "read_file", Description: "Read a file.", Parameters: sdktypes.ParameterSchema{Type: "object", Properties: map[string]sdktypes.PropertyDef{"path": {Type: "string"}}}}}
+	out, err := provider.Stream(egressscope.Stored(t.Context(), "acme", "site"), sdktypes.Request{Messages: sdktypes.ForModel(msgs), Tools: tools})
+	if err == nil {
+		for d := range out {
+			if e, ok := d.(sdktypes.ErrorDelta); ok && err == nil {
+				err = e.Error
+			}
+		}
+	}
+	if err != nil {
+		t.Fatalf("the run failed: %v", err)
+	}
+	_, decisions, sent := m.Snapshot()
+	if len(decisions) != 1 || len(sent) != 1 || m.Refused() != 1 {
+		t.Fatalf("guard refused %d, approved %d, provider sent %d requests; want one refusal, then one approved and sent", m.Refused(), len(decisions), len(sent))
+	}
+	doc := decisions[0].Document
+	if n := guardtest.TextFields(doc); n > dataguard.MaxFields {
+		t.Fatalf("the guard was asked about %d text fields, over its %d", n, dataguard.MaxFields)
+	}
+	for _, want := range []string{
+		"Check every package for a missing license header.",
+		"earlier tool steps were folded here to keep the request within the 1024 text fields the data guard reads",
+		`"tool_use_id":"toolu_119"`, "package p119 // no header",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Fatalf("the request lacks %q", want)
+		}
+	}
+	if strings.Contains(doc, `"toolu_000"`) {
+		t.Fatal("the oldest step was not folded")
 	}
 }

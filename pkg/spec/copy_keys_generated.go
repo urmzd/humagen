@@ -3202,6 +3202,7 @@ var copyKeyList = []string{
 	"runFailure.because.unavailable",
 	"runFailure.because.undeliverable",
 	"runFailure.because.unknown",
+	"runFailure.line.dataGuardFields",
 	"runFailure.line.dataGuardProjectChanged",
 	"runFailure.line.dataGuardScope",
 	"runFailure.line.dataGuardSize",
