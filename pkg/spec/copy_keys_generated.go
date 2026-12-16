@@ -3206,6 +3206,7 @@ var copyKeyList = []string{
 	"runFailure.line.dataGuardProjectChanged",
 	"runFailure.line.dataGuardScope",
 	"runFailure.line.dataGuardSize",
+	"runFailure.line.dataGuardTools",
 	"runFailure.someone",
 	"savedFiles.attach",
 	"savedFiles.attachNote",

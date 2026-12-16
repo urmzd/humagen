@@ -54,8 +54,9 @@ type Refusal struct {
 	// Size is the request's size in bytes, for ReasonSize. Zero when the
 	// guard measured it.
 	Size int
-	// Fields is how many text fields the request has, for ReasonFields.
-	Fields int
+	// Fields is how many text fields the request has, for ReasonFields,
+	// and MessageFields how many of them its conversation's messages take.
+	Fields, MessageFields int
 	// Destination is the host the request was for, where known.
 	Destination string
 	// Wait is how long the guard was waited for, for ReasonTimeout.

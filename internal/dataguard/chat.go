@@ -150,8 +150,8 @@ func fieldsRefusal(err error, path string, body []byte) error {
 	if !errors.As(err, &r) || r.Reason != ReasonUnreadable {
 		return err
 	}
-	if n := chatFields(path, body); n > MaxFields {
-		return run.NonRetryable(&Refusal{Reason: ReasonFields, Fields: n, Destination: r.Destination})
+	if n, messages := chatFieldParts(path, body); n > MaxFields {
+		return run.NonRetryable(&Refusal{Reason: ReasonFields, Fields: n, MessageFields: messages, Destination: r.Destination})
 	}
 	return err
 }

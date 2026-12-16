@@ -894,6 +894,14 @@ test("a request over the guard's limits is said without claiming a cut", () => {
   );
   assert.equal(fields.message, defaultCopy.runFailure.line.dataGuardFields);
   assert.equal(isRetryable(fields), false);
+  const tools = failureOf(
+    exhausted(
+      "provider anthropic (model claude-sonnet-5-5): data guard: request withheld by policy: chat request has 1302 separate text fields, more than the 1024 the guard reads at once; the agent's instructions and tool definitions alone take 1210 of them, too many for a project the guard inspects with its model: give the agent fewer tools",
+    ),
+    "r",
+  );
+  assert.equal(tools.message, defaultCopy.runFailure.line.dataGuardTools);
+  assert.equal(isRetryable(tools), false);
 });
 
 test("a turn whose model input was fitted to the data guard shows it as a step", () => {

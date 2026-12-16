@@ -37,11 +37,21 @@ type providerTokenValue struct{}
 // chatFields counts the text fields of a chat request's body, sent to path,
 // as the guard does. Zero for a body that is not one JSON object.
 func chatFields(path string, body []byte) int {
+	total, _ := chatFieldParts(path, body)
+	return total
+}
+
+// chatFieldParts is chatFields with the share of it the conversation's
+// messages take: the rest (the model and its settings, the tool
+// definitions, and in some formats the instructions) is the same however
+// the conversation is folded.
+func chatFieldParts(path string, body []byte) (total, messages int) {
 	root, ok := decodeJSON(string(body))
 	obj, isObj := root.(map[string]any)
 	if !ok || !isObj {
-		return 0
+		return 0, 0
 	}
+	key := "messages"
 	switch {
 	case strings.HasSuffix(path, "/messages"):
 		if m, _ := obj["model"].(string); publicAnthropicModels[m] {
@@ -64,13 +74,99 @@ func chatFields(path string, body []byte) int {
 			}
 		}
 	case strings.HasSuffix(path, "/responses"):
+		key = "input"
 		for _, item := range asList(obj["input"]) {
 			if it, _ := item.(map[string]any); it["type"] == "reasoning" {
 				markToken(it, "encrypted_content")
 			}
 		}
+	case strings.HasSuffix(path, ":streamGenerateContent"):
+		key = "contents"
 	}
-	return jsonFields(obj, 0) + 2
+	total = jsonFields(obj, 0)
+	if textFragments(path, obj) > 1 {
+		total += 2
+	}
+	return total, jsonFields(obj[key], 1)
+}
+
+// textFragments counts, up to two, the texts the guard reads as fragments
+// of the conversation (mark_text with fragments in chat.py): it adds two
+// fields when there is more than one.
+func textFragments(path string, obj map[string]any) int {
+	n := 0
+	text := func(v any) {
+		switch x := v.(type) {
+		case string:
+			n++
+		case []any:
+			for _, b := range x {
+				if block, ok := b.(map[string]any); ok {
+					if _, ok := block["text"].(string); ok && block["type"] != "thinking" {
+						n++
+					}
+				}
+			}
+		}
+	}
+	switch {
+	case strings.HasSuffix(path, "/messages"):
+		text(obj["system"])
+		for _, m := range asList(obj["messages"]) {
+			msg, _ := m.(map[string]any)
+			text(msg["content"])
+			for _, b := range asList(msg["content"]) {
+				if block, _ := b.(map[string]any); block["type"] == "tool_result" {
+					text(block["content"])
+				}
+			}
+		}
+	case strings.HasSuffix(path, "/chat/completions"):
+		for _, m := range asList(obj["messages"]) {
+			msg, _ := m.(map[string]any)
+			text(msg["content"])
+		}
+	case strings.HasSuffix(path, "/responses"):
+		if s, ok := obj["input"].(string); ok {
+			text(s)
+		}
+		if s, ok := obj["instructions"].(string); ok {
+			text(s)
+		}
+		for _, item := range asList(obj["input"]) {
+			it, _ := item.(map[string]any)
+			switch it["type"] {
+			case "function_call", "reasoning":
+			case "function_call_output":
+				text(it["output"])
+			default:
+				text(it["content"])
+			}
+		}
+	case strings.HasSuffix(path, ":streamGenerateContent"):
+		contents := asList(obj["contents"])
+		if sys, ok := obj["systemInstruction"]; ok {
+			contents = append(contents, sys)
+		}
+		for _, c := range contents {
+			content, _ := c.(map[string]any)
+			for _, p := range asList(content["parts"]) {
+				part, _ := p.(map[string]any)
+				if _, ok := part["text"].(string); ok {
+					n++
+				}
+				if fr, ok := part["functionResponse"].(map[string]any); ok {
+					response, _ := fr["response"].(map[string]any)
+					for _, k := range []string{"result", "error"} {
+						if _, ok := response[k].(string); ok {
+							n++
+						}
+					}
+				}
+			}
+		}
+	}
+	return n
 }
 
 func asList(v any) []any { l, _ := v.([]any); return l }
@@ -207,6 +303,15 @@ func requestFields(msgs []sdktypes.Message, req sdktypes.Request) int {
 	}
 	if req.Schema != nil {
 		n += 8 + valueFields(req.Schema)
+	}
+	return n
+}
+
+// messagesFields is the measured fields of msgs.
+func messagesFields(msgs []sdktypes.Message) int {
+	n := 0
+	for _, m := range msgs {
+		n += messageFields(m)
 	}
 	return n
 }

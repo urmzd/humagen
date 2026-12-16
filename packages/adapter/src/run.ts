@@ -1011,6 +1011,7 @@ export function failureLine(error: string | undefined, cause = failureCause(erro
 function dataGuardLine(text: string, provider: string): string {
   const words = defaultCopy.runFailure.line;
   if (/chat request exceeds \d+ bytes|larger than it inspects at once/i.test(text)) return words.dataGuardSize;
+  if (/instructions and tool definitions alone take \d+ of them/i.test(text)) return words.dataGuardTools;
   if (/separate text fields, more than the \d+ the guard reads/i.test(text)) return words.dataGuardFields;
   if (/the guard's policy refused/i.test(text)) return words.dataGuardPolicy(provider);
   if (/the guard could not read the request/i.test(text)) return words.dataGuardUnreadable(provider);

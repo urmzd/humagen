@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/urmzd/humagen-sdk/agent"
@@ -87,9 +87,42 @@ func (f *fitted) wrote(text string) bool {
 type fitted struct {
 	wrapper.Base
 	watch Watcher
-	// counted is set once the guard refused a request of this turn for its
-	// count of text fields: it applies the limit here.
-	counted atomic.Bool
+	// share is what the guard's last refusal of this turn for its count
+	// of text fields measured (fieldShare): once set, the limit applies
+	// here, and each later request is folded before it is sent.
+	mu    sync.Mutex
+	share *fieldShare
+}
+
+// fieldShare is how a guard's count of a request's text fields splits:
+// fixed is what the request takes outside its conversation's messages (the
+// model's settings, the tool definitions and, in some formats, the
+// instructions), which no fold changes; the messages took counted of the
+// guard's fields where the fitter measured measured.
+type fieldShare struct{ fixed, counted, measured int }
+
+// room is the measured message fields a request may take for the guard to
+// count no more than limit in all. The message fields of a format are
+// counted in about the same share of the measure, step for step; the fixed
+// part is not scaled. It is zero or less when the fixed part alone leaves
+// no room.
+func (s fieldShare) room(limit int) int {
+	if s.counted <= 0 {
+		return limit - s.fixed
+	}
+	return (limit - s.fixed) * s.measured / s.counted
+}
+
+func (f *fitted) learned() *fieldShare {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.share
+}
+
+func (f *fitted) learn(s fieldShare) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.share = &s
 }
 
 const (
@@ -171,8 +204,8 @@ func count(n int, one, many string) string {
 // Stream implements sdktypes.Provider.
 func (f *fitted) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	budget := limits{bytes: MaxBytes - fitMargin, fields: math.MaxInt}
-	if f.counted.Load() {
-		budget.fields = MaxFields - fieldMargin
+	if share := f.learned(); share != nil {
+		budget.fields = max(share.room(MaxFields-fieldMargin), 1)
 	}
 	asked := ""
 	if f.watch != nil {
@@ -217,9 +250,18 @@ func (f *fitted) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdkty
 				// The wire was over by as much as the measured request
 				// must shrink.
 				next.bytes = cut.size - (over.Size - MaxBytes) - fitSlack
-			case over.Reason == ReasonFields && over.Fields > MaxFields && !cut.foldedAll:
-				f.counted.Store(true)
-				next.fields = fieldTarget(cut.fields, over.Fields)
+			case over.Reason == ReasonFields && over.Fields > MaxFields:
+				share := fieldShare{fixed: over.Fields - over.MessageFields, counted: over.MessageFields, measured: cut.fields}
+				f.learn(share)
+				room := share.room(MaxFields - fieldSlack)
+				if room <= 0 || (cut.foldedAll && 2*share.fixed > MaxFields) {
+					// The instructions and tool definitions alone leave the
+					// conversation no room a fold could make.
+					return nil, &fitStop{err: err, cut: cut.shortened(), fixed: share.fixed}
+				}
+				if !cut.foldedAll {
+					next.fields = room
+				}
 			}
 			if next != budget && next.bytes > 0 && next.fields > 0 {
 				refits[over.Reason]++
@@ -229,16 +271,6 @@ func (f *fitted) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdkty
 		}
 		return nil, &fitStop{err: err, cut: cut.shortened()}
 	}
-}
-
-// fieldTarget is the measured fields to fold a request to, when it
-// measured measured and the guard counted counted, over MaxFields. The
-// measure follows the most field-heavy format, and a provider's own format
-// can take fewer fields a step (OpenAI Responses, Gemini) or more: so the
-// target scales by the share of the measure the guard counted. What the
-// share misses is folded at the next refit.
-func fieldTarget(measured, counted int) int {
-	return measured * (MaxFields - fieldSlack) / counted
 }
 
 // limits are the measured size and fields a request is fitted to.
@@ -292,9 +324,16 @@ func drain(in <-chan sdktypes.Delta) {
 type fitStop struct {
 	err error
 	cut bool
+	// fixed, when set, is the text fields the request's instructions and
+	// tool definitions take alone, too many for the guard to read with any
+	// conversation.
+	fixed int
 }
 
 func (e *fitStop) Error() string {
+	if e.fixed > 0 {
+		return fmt.Sprintf("%s; the agent's instructions and tool definitions alone take %d of them, too many for a project the guard inspects with its model: give the agent fewer tools", e.err, e.fixed)
+	}
 	if e.cut {
 		return e.err.Error() + ", even with the conversation shortened; start a new conversation or ask for less at once"
 	}
@@ -314,8 +353,8 @@ type fitResult struct {
 	// still over the field budget with every step that may be folded
 	// folded: a lower budget changes nothing more.
 	exhausted, foldedAll bool
-	// size and fields are the request's measured size and fields as
-	// fitted.
+	// size is the request's measured size as fitted, and fields the
+	// measured fields of its messages.
 	size, fields int
 	// err is the transport's refusal of the request, once it was sent.
 	err error
@@ -346,7 +385,7 @@ func fitRequest(req sdktypes.Request, budget limits, asked string, wrote func(st
 		msgs[i] = withoutMedia(m, &res.Media)
 	}
 	person := persons(msgs, asked, wrote)
-	fields := requestFields(msgs, req)
+	fields := messagesFields(msgs)
 	if fields > budget.fields {
 		var notes map[int]bool
 		msgs, person, notes, res.Folded, fields = fold(msgs, person, fields, budget.fields)
@@ -375,7 +414,7 @@ func fitRequest(req sdktypes.Request, budget limits, asked string, wrote func(st
 			}
 		}
 		res.exhausted = need > 0
-		res.fields = requestFields(msgs, req)
+		res.fields = messagesFields(msgs)
 	}
 	res.size = budget.bytes + need
 	res.After = res.size

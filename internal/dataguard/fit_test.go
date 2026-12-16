@@ -23,31 +23,36 @@ import (
 type wireModel struct {
 	name     string
 	overhead int
-	// fieldOverhead is the fields the wire form has beyond the measure, and
-	// fieldScale, when set, the share of the measure its format takes.
-	fieldOverhead int
-	fieldScale    float64
-	mu            sync.Mutex
-	sent          []sdktypes.Request
-	sizes         []int
+	// fieldOverhead is the fields the wire form has beyond the measure;
+	// messageScale and fixedScale, when set, are the share of the measure
+	// its format takes for the messages and for the rest (the tools).
+	fieldOverhead            int
+	messageScale, fixedScale float64
+	mu                       sync.Mutex
+	sent                     []sdktypes.Request
+	sizes                    []int
 }
 
 func (m *wireModel) Name() string { return m.name }
 
 func (m *wireModel) Stream(_ context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	size := requestSize(req.Messages.All(), req) + m.overhead
-	fields := requestFields(req.Messages.All(), req)
-	if m.fieldScale > 0 {
-		fields = int(float64(fields) * m.fieldScale)
+	messages := messagesFields(req.Messages.All())
+	fixed := requestFields(req.Messages.All(), req) - messages
+	if m.messageScale > 0 {
+		messages = int(float64(messages) * m.messageScale)
 	}
-	fields += m.fieldOverhead
+	if m.fixedScale > 0 {
+		fixed = int(float64(fixed) * m.fixedScale)
+	}
+	fields := messages + fixed + m.fieldOverhead
 	m.mu.Lock()
 	m.sent = append(m.sent, req)
 	m.sizes = append(m.sizes, size)
 	m.mu.Unlock()
 	out := make(chan sdktypes.Delta, 2)
 	if fields > MaxFields {
-		err := run.NonRetryable(&Refusal{Reason: ReasonFields, Fields: fields, Destination: "api.example.invalid"})
+		err := run.NonRetryable(&Refusal{Reason: ReasonFields, Fields: fields, MessageFields: messages, Destination: "api.example.invalid"})
 		out <- sdktypes.ErrorDelta{Error: &sdktypes.ProviderError{Provider: m.name, Model: "m", Kind: sdktypes.ErrorKindPermanent, Err: err}}
 	} else if size > MaxBytes {
 		err := run.NonRetryable(&Refusal{Reason: ReasonSize, Size: size, Destination: "api.example.invalid"})
@@ -633,28 +638,61 @@ func TestFitFoldsTheRestOfTheTurnOnceTheGuardCounted(t *testing.T) {
 	}
 }
 
-func TestFitFoldsWhereTheWireCountsFewerFields(t *testing.T) {
-	// Each format's share of the measure's fields a step, about as the
-	// adapters write them: the guard's count, not the measure, decides how
-	// far to fold, in at most one fold.
-	for _, tc := range []struct {
-		name  string
-		scale float64
+// toolset is n tool definitions of one small schema each.
+func toolset(n int) []sdktypes.ToolDef {
+	tools := make([]sdktypes.ToolDef, n)
+	for i := range tools {
+		tools[i] = sdktypes.ToolDef{Name: fmt.Sprintf("tool_%02d", i), Description: "Read a file in the repository.", Parameters: sdktypes.ParameterSchema{
+			Type: "object", Required: []string{"path"}, Properties: map[string]sdktypes.PropertyDef{"path": {Type: "string", Description: "The path."}}}}
+	}
+	return tools
+}
+
+func TestFitFoldsByEachFormatsShareOfTheFields(t *testing.T) {
+	// Each format's share of the measure, for the messages and for the tool
+	// definitions apart, as the real adapters write them: an OpenAI
+	// Responses tool step takes 16 fields where the measure has 20, and a
+	// tool definition 18 where it has 15. The guard's count of the messages
+	// alone decides how far to fold, in one fold.
+	for _, format := range []struct {
+		name            string
+		messages, fixed float64
 	}{
-		{"anthropic", 1.0},
-		{"openai-chat", 0.9},
-		{"openai-responses", 0.78},
-		{"gemini", 0.7},
-		{"heavier", 1.2},
+		{"anthropic", 1.05, 1.0},
+		{"openai-chat", 0.9, 1.2},
+		{"openai-responses", 0.8, 1.2},
+		{"gemini", 0.7, 1.0},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			model := &wireModel{name: tc.name, fieldScale: tc.scale}
-			if err := streamErr(t, Fit(model, nil), steps(200, false)); err != nil {
-				t.Fatalf("a 200-step run failed: %v", err)
+		for _, n := range []int{20, 40} {
+			for _, length := range []int{120, 200} {
+				t.Run(fmt.Sprintf("%s/%d-tools/%d-steps", format.name, n, length), func(t *testing.T) {
+					req := steps(length, false)
+					req.Tools = toolset(n)
+					model := &wireModel{name: format.name, messageScale: format.messages, fixedScale: format.fixed}
+					if err := streamErr(t, Fit(model, nil), req); err != nil {
+						t.Fatalf("the run failed: %v", err)
+					}
+					if sent, _ := model.calls(); len(sent) != 2 {
+						t.Fatalf("sent %d times, want twice: as it was, then folded once", len(sent))
+					}
+				})
 			}
-			if sent, _ := model.calls(); len(sent) != 2 {
-				t.Fatalf("sent %d times, want twice: as it was, then folded once", len(sent))
-			}
-		})
+		}
+	}
+}
+
+func TestFitSaysWhenTheToolsAloneAreTooMany(t *testing.T) {
+	// The tool definitions alone are over the guard's limit: no fold makes
+	// room, and the refusal says the tools are why.
+	req := steps(10, false)
+	req.Tools = toolset(80)
+	model := &wireModel{name: "anthropic"}
+	err := streamErr(t, Fit(model, nil), req)
+	if sent, _ := model.calls(); len(sent) != 1 {
+		t.Fatalf("sent %d times, want once: no fold can make room", len(sent))
+	}
+	if err == nil || !strings.Contains(err.Error(), "the agent's instructions and tool definitions alone take ") ||
+		!strings.Contains(err.Error(), "too many for a project the guard inspects with its model: give the agent fewer tools") {
+		t.Fatalf("err = %v, want it to say the tools alone are too many", err)
 	}
 }

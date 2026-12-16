@@ -147,16 +147,26 @@ func TestGuardedModelFoldsA120StepRun(t *testing.T) {
 // fields a step than the fitter's measure (OpenAI Responses and Gemini),
 // so the fold scales by what the guard counted.
 func TestGuardedModelsFoldLongRunsInEveryFormat(t *testing.T) {
-	for _, tc := range []struct {
-		name, kind, model string
-		steps             int
-	}{
-		{"anthropic", "anthropic", "claude-sonnet-5-5", 120},
-		{"openai-chat", "openai", "gpt-4o-mini", 200},
-		{"openai-responses", "openai", "gpt-6.2-sol", 200},
-		{"gemini", "google", "gemini-2.5-flash", 200},
+	type format struct{ name, kind, model string }
+	type run struct {
+		format
+		steps, tools int
+	}
+	var runs []run
+	for _, f := range []format{
+		{"anthropic", "anthropic", "claude-sonnet-5-5"},
+		{"openai-chat", "openai", "gpt-4o-mini"},
+		{"openai-responses", "openai", "gpt-6.2-sol"},
+		{"gemini", "google", "gemini-2.5-flash"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		for _, tools := range []int{1, 20, 40} {
+			for _, steps := range []int{120, 200} {
+				runs = append(runs, run{f, steps, tools})
+			}
+		}
+	}
+	for _, tc := range runs {
+		t.Run(fmt.Sprintf("%s/%d-tools/%d-steps", tc.name, tc.tools, tc.steps), func(t *testing.T) {
 			m := guardtest.Start(t)
 			m.CountFields()
 			registry := NewProtectedChat(m.Guard, egressscope.For, nil, nil)
@@ -188,7 +198,11 @@ func TestGuardedModelsFoldLongRunsInEveryFormat(t *testing.T) {
 					sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: id, Name: "read_file", Arguments: map[string]any{"path": fmt.Sprintf("pkg/p%03d/doc.go", i)}}),
 					sdktypes.ToolResults(sdktypes.ToolOK(id, sdktypes.Text(fmt.Sprintf("package p%03d // no header", i)))))
 			}
-			tools := []sdktypes.ToolDef{{Name: "read_file", Description: "Read a file.", Parameters: sdktypes.ParameterSchema{Type: "object", Properties: map[string]sdktypes.PropertyDef{"path": {Type: "string"}}}}}
+			tools := make([]sdktypes.ToolDef, tc.tools)
+			for i := range tools {
+				tools[i] = sdktypes.ToolDef{Name: fmt.Sprintf("tool_%02d", i), Description: "Read a file in the repository.", Parameters: sdktypes.ParameterSchema{
+					Type: "object", Required: []string{"path"}, Properties: map[string]sdktypes.PropertyDef{"path": {Type: "string", Description: "The path."}}}}
+			}
 			out, err := provider.Stream(egressscope.Stored(t.Context(), "acme", "site"), sdktypes.Request{Messages: sdktypes.ForModel(msgs), Tools: tools})
 			if err == nil {
 				for d := range out {

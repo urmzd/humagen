@@ -51,6 +51,10 @@ var fieldDocs = []struct {
 	 {"type":"function_call","call_id":"c1","name":"read","arguments":"{\"path\":\"a.go\"}"},
 	 {"type":"function_call_output","call_id":"c1","output":"{\"ok\":true}"}]}`,
 		33},
+	// One text the guard reads as a fragment of the conversation: it adds
+	// nothing for fragments.
+	{"one fragment", "/v1/responses", `{"model":"gpt-6.2-sol","input":"Review it.","store":false}`,
+		5},
 	{"gemini", "/v1beta/models/gemini-2.5-flash:streamGenerateContent", `{"contents":[
 	 {"role":"user","parts":[{"text":"Review it."}]},
 	 {"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"a.go","n":2}}}]},
