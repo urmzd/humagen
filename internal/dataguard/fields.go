@@ -3,36 +3,82 @@ package dataguard
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"strings"
+	"unicode"
 
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 )
 
 // The guard reads a chat request as separate text fields and refuses one
 // with more than MAX_CHAT_TEXTS of them (collect in chat_document,
-// deploy/data-guard/chat.py). It counts each object key, each string and
-// each number, and again the keys, strings and numbers of a string that
-// holds a JSON document, such as a tool result. It does not count a fixed
-// role ("role": "user"), a provider token (a thinking signature, redacted
-// thinking, encrypted reasoning), a boolean or a null. It adds two when the
-// text is split into fragments.
+// deploy/data-guard/chat.py). It counts each object key and each string
+// and number (the guard reads numbers as text), and again the keys,
+// strings and numbers of a key or a string that holds a JSON document,
+// such as a tool result. It does not count a fixed role ("role": "user"),
+// a boolean or a null; the provider tokens it checks as ciphertext (an
+// Anthropic thinking signature and redacted thinking in an assistant
+// message, a Responses reasoning item's encrypted content); nor, in an
+// Anthropic request, a public model's name or output_config. It adds two
+// when the text is split into fragments, as a chat request always is.
 
 // fieldRoles are the role values the guard does not count, with their key.
 var fieldRoles = map[string]bool{"user": true, "assistant": true, "system": true, "developer": true, "tool": true, "model": true}
 
-// chatFields counts the text fields of a chat request's body as the guard
-// does. It may count a few more, never fewer: the guard leaves the model of
-// a public Anthropic model and output_config uncounted, and reads a tool
-// call's arguments in place of the string that holds them, and those are
-// counted here.
-func chatFields(body []byte) int {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	var root any
-	if dec.Decode(&root) != nil {
+// publicAnthropicModels are the guard's PUBLIC_ANTHROPIC_MODELS, whose name
+// it does not count in the model field (deploy/data-guard/chat.py).
+var publicAnthropicModels = map[string]bool{"claude-sonnet-4-6": true, "claude-sonnet-5-5": true}
+
+// providerTokenValue stands for a provider token in a decoded request: the
+// guard counts its key and not the token.
+type providerTokenValue struct{}
+
+// chatFields counts the text fields of a chat request's body, sent to path,
+// as the guard does. Zero for a body that is not one JSON object.
+func chatFields(path string, body []byte) int {
+	root, ok := decodeJSON(string(body))
+	obj, isObj := root.(map[string]any)
+	if !ok || !isObj {
 		return 0
 	}
-	return jsonFields(root, 0) + 2
+	switch {
+	case strings.HasSuffix(path, "/messages"):
+		if m, _ := obj["model"].(string); publicAnthropicModels[m] {
+			delete(obj, "model")
+		}
+		delete(obj, "output_config")
+		for _, m := range asList(obj["messages"]) {
+			msg, _ := m.(map[string]any)
+			if msg["role"] != "assistant" {
+				continue
+			}
+			for _, b := range asList(msg["content"]) {
+				block, _ := b.(map[string]any)
+				switch block["type"] {
+				case "thinking":
+					markToken(block, "signature")
+				case "redacted_thinking":
+					markToken(block, "data")
+				}
+			}
+		}
+	case strings.HasSuffix(path, "/responses"):
+		for _, item := range asList(obj["input"]) {
+			if it, _ := item.(map[string]any); it["type"] == "reasoning" {
+				markToken(it, "encrypted_content")
+			}
+		}
+	}
+	return jsonFields(obj, 0) + 2
+}
+
+func asList(v any) []any { l, _ := v.([]any); return l }
+
+func markToken(obj map[string]any, key string) {
+	if _, ok := obj[key].(string); ok {
+		obj[key] = providerTokenValue{}
+	}
 }
 
 // maxFieldDepth is as deep as the guard reads.
@@ -49,11 +95,7 @@ func jsonFields(v any, depth int) int {
 			if s, ok := item.(string); ok && k == "role" && fieldRoles[s] {
 				continue
 			}
-			n++
-			if providerToken(x, k) {
-				continue
-			}
-			n += jsonFields(item, depth+1)
+			n += jsonFields(k, depth+1) + jsonFields(item, depth+1)
 		}
 		return n
 	case []any:
@@ -70,34 +112,79 @@ func jsonFields(v any, depth int) int {
 	return 0
 }
 
-// providerToken reports whether key holds a token only its provider can
-// read: the guard checks it as ciphertext and does not count it.
-func providerToken(obj map[string]any, key string) bool {
-	switch obj["type"] {
-	case "thinking":
-		return key == "signature"
-	case "redacted_thinking":
-		return key == "data"
-	case "reasoning":
-		return key == "encrypted_content"
-	}
-	return false
-}
-
 // embeddedFields counts the fields of a JSON document held in a string,
-// which the guard reads too.
+// which the guard reads too: a string that starts with { or [ once leading
+// space is left out, and parses whole as JSON with no key twice.
 func embeddedFields(s string, depth int) int {
-	t := strings.TrimSpace(s)
+	t := strings.TrimLeftFunc(s, unicode.IsSpace)
 	if t == "" || (t[0] != '{' && t[0] != '[') {
 		return 0
 	}
-	dec := json.NewDecoder(strings.NewReader(t))
-	dec.UseNumber()
-	var v any
-	if dec.Decode(&v) != nil || dec.More() {
+	v, ok := decodeJSON(s)
+	if !ok {
 		return 0
 	}
 	return jsonFields(v, depth+1)
+}
+
+// decodeJSON parses s as one JSON value, as the guard's read_json does: a
+// key repeated in an object, or anything after the value, is not JSON.
+func decodeJSON(s string) (any, bool) {
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
+	v, err := decodeValue(dec)
+	if err != nil {
+		return nil, false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, false
+	}
+	return v, true
+}
+
+var errDuplicateKey = errors.New("duplicate key")
+
+func decodeValue(dec *json.Decoder) (any, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch t := tok.(type) {
+	case json.Delim:
+		switch t {
+		case '{':
+			obj := map[string]any{}
+			for dec.More() {
+				kt, err := dec.Token()
+				if err != nil {
+					return nil, err
+				}
+				k, _ := kt.(string)
+				if _, seen := obj[k]; seen {
+					return nil, errDuplicateKey
+				}
+				if obj[k], err = decodeValue(dec); err != nil {
+					return nil, err
+				}
+			}
+			_, err := dec.Token()
+			return obj, err
+		case '[':
+			list := []any{}
+			for dec.More() {
+				item, err := decodeValue(dec)
+				if err != nil {
+					return nil, err
+				}
+				list = append(list, item)
+			}
+			_, err := dec.Token()
+			return list, err
+		}
+		return nil, errors.New("unexpected delimiter")
+	default:
+		return t, nil
+	}
 }
 
 // Fields a request takes beyond its messages, as the most field-heavy

@@ -153,7 +153,7 @@ func (m *Models) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal([]byte(in.Document), &doc)
 	m.mu.Lock()
-	if m.counted && TextFields(in.Document) > dataguard.MaxFields {
+	if m.counted && TextFields(in.Destination, in.Document) > dataguard.MaxFields {
 		m.refused++
 		m.mu.Unlock()
 		// The guard refuses it unread, with no reason, as chat_document does.
@@ -242,21 +242,55 @@ func stream(block, delta, stop string) string {
 	return b.String()
 }
 
-// TextFields counts a chat request's text fields as the guard's
-// chat_document does (deploy/data-guard/chat.py), written apart from the
-// client's own count so a test checks one against the other: every key,
-// string and number, and those of a JSON document held in a string, but
-// not a fixed role, a provider token, a boolean or a null; two more for
+// TextFields counts the text fields of a chat request sent to destination
+// as the guard's chat_document does (deploy/data-guard/chat.py), written
+// apart from the client's own count so a test checks one against the
+// other: every key, string and number, and those of a key or string that
+// holds a JSON document, but not a fixed role, a boolean or a null, not
+// the provider tokens of assistant thinking and Responses reasoning, and
+// not a public Anthropic model's name or output_config; two more for
 // fragments. Zero for a document that is not JSON.
-func TextFields(doc string) int {
+func TextFields(destination, doc string) int {
+	var root map[string]any
 	dec := json.NewDecoder(strings.NewReader(doc))
 	dec.UseNumber()
-	var root any
 	if dec.Decode(&root) != nil {
 		return 0
 	}
 	roles := map[string]bool{"user": true, "assistant": true, "system": true, "developer": true, "tool": true, "model": true}
-	tokens := map[string]string{"thinking": "signature", "redacted_thinking": "data", "reasoning": "encrypted_content"}
+	skip := map[string]bool{}
+	tokens := map[any]bool{}
+	if strings.HasSuffix(destination, "/messages") {
+		if m, _ := root["model"].(string); m == "claude-sonnet-4-6" || m == "claude-sonnet-5-5" {
+			skip["model"] = true
+		}
+		skip["output_config"] = true
+		msgs, _ := root["messages"].([]any)
+		for _, m := range msgs {
+			msg, _ := m.(map[string]any)
+			content, _ := msg["content"].([]any)
+			for _, b := range content {
+				block, _ := b.(map[string]any)
+				if msg["role"] == "assistant" && (block["type"] == "thinking" || block["type"] == "redacted_thinking") {
+					for _, k := range []string{"signature", "data"} {
+						if v, ok := block[k].(string); ok && (k == "signature") == (block["type"] == "thinking") {
+							tokens[v] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	if strings.HasSuffix(destination, "/responses") {
+		items, _ := root["input"].([]any)
+		for _, item := range items {
+			if it, _ := item.(map[string]any); it["type"] == "reasoning" {
+				if v, ok := it["encrypted_content"].(string); ok {
+					tokens[v] = true
+				}
+			}
+		}
+	}
 	var count func(v any) int
 	count = func(v any) int {
 		switch x := v.(type) {
@@ -266,8 +300,8 @@ func TextFields(doc string) int {
 				if s, ok := item.(string); ok && k == "role" && roles[s] {
 					continue
 				}
-				n++
-				if kind, _ := x["type"].(string); tokens[kind] == k {
+				n += count(k)
+				if s, ok := item.(string); ok && tokens[s] {
 					continue
 				}
 				n += count(item)
@@ -281,8 +315,8 @@ func TextFields(doc string) int {
 			return n
 		case string:
 			n := 1
-			if s := strings.TrimSpace(x); strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[") {
-				d := json.NewDecoder(strings.NewReader(s))
+			if s := strings.TrimLeft(x, " \t\r\n"); strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[") {
+				d := json.NewDecoder(strings.NewReader(x))
 				d.UseNumber()
 				var inner any
 				if d.Decode(&inner) == nil && !d.More() {
@@ -295,5 +329,11 @@ func TextFields(doc string) int {
 		}
 		return 0
 	}
-	return count(root) + 2
+	n := 0
+	for k, v := range root {
+		if !skip[k] {
+			n += count(k) + count(v)
+		}
+	}
+	return n + 2
 }

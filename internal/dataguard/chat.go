@@ -92,7 +92,7 @@ func (t chatTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	original := body
 	body, err = t.guard.approveChat(r.Context(), raw, body)
 	if err != nil {
-		return nil, fieldsRefusal(withDestination(err, u.Host), original)
+		return nil, fieldsRefusal(withDestination(err, u.Host), u.Path, original)
 	}
 	if t.scope(r.Context()) != scope {
 		return nil, errNewScope
@@ -145,12 +145,12 @@ func (c *Client) approveChat(ctx context.Context, raw, original []byte) ([]byte,
 // The guard gives no reason, and applies the limit only where it runs its
 // model: a project that inspects secrets alone is read at any count, so the
 // count decides only once the guard has refused.
-func fieldsRefusal(err error, body []byte) error {
+func fieldsRefusal(err error, path string, body []byte) error {
 	var r *Refusal
 	if !errors.As(err, &r) || r.Reason != ReasonUnreadable {
 		return err
 	}
-	if n := chatFields(body); n > MaxFields {
+	if n := chatFields(path, body); n > MaxFields {
 		return run.NonRetryable(&Refusal{Reason: ReasonFields, Fields: n, Destination: r.Destination})
 	}
 	return err

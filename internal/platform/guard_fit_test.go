@@ -2,6 +2,7 @@ package platform
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -124,7 +125,7 @@ func TestGuardedModelFoldsA120StepRun(t *testing.T) {
 		t.Fatalf("guard refused %d, approved %d, provider sent %d requests; want one refusal, then one approved and sent", m.Refused(), len(decisions), len(sent))
 	}
 	doc := decisions[0].Document
-	if n := guardtest.TextFields(doc); n > dataguard.MaxFields {
+	if n := guardtest.TextFields(decisions[0].Destination, doc); n > dataguard.MaxFields {
 		t.Fatalf("the guard was asked about %d text fields, over its %d", n, dataguard.MaxFields)
 	}
 	for _, want := range []string{
@@ -138,5 +139,124 @@ func TestGuardedModelFoldsA120StepRun(t *testing.T) {
 	}
 	if strings.Contains(doc, `"toolu_000"`) {
 		t.Fatal("the oldest step was not folded")
+	}
+}
+
+// A long guarded run folds under the guard's field limit in every format
+// the guard reads, through each real adapter. A format can take fewer
+// fields a step than the fitter's measure (OpenAI Responses and Gemini),
+// so the fold scales by what the guard counted.
+func TestGuardedModelsFoldLongRunsInEveryFormat(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, model string
+		steps             int
+	}{
+		{"anthropic", "anthropic", "claude-sonnet-5-5", 120},
+		{"openai-chat", "openai", "gpt-4o-mini", 200},
+		{"openai-responses", "openai", "gpt-6.2-sol", 200},
+		{"gemini", "google", "gemini-2.5-flash", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := guardtest.Start(t)
+			m.CountFields()
+			registry := NewProtectedChat(m.Guard, egressscope.For, nil, nil)
+			block, keys := m.Anthropic()
+			api := block.BaseURL
+			switch tc.kind {
+			case "openai":
+				block.BaseURL = api + "/v1"
+			case "google":
+				block.BaseURL = ""
+				t.Setenv("GOOGLE_GEMINI_BASE_URL", api)
+			}
+			registry.Declare(tc.kind, tc.name, block, keys)
+			cfg := Config{}
+			if err := registry.configure(&cfg); err != nil {
+				t.Fatal(err)
+			}
+			provider, err := cfg.Ext.Providers[tc.name](native.Spec{Name: "checker", Model: tc.model})
+			if err != nil {
+				t.Fatal(err)
+			}
+			msgs := []sdktypes.Message{
+				sdktypes.SystemMsg(sdktypes.Text("You check repositories.")),
+				sdktypes.UserMsg(sdktypes.Text("Check every package for a missing license header.")),
+			}
+			for i := range tc.steps {
+				id := fmt.Sprintf("call_%03d", i)
+				msgs = append(msgs,
+					sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: id, Name: "read_file", Arguments: map[string]any{"path": fmt.Sprintf("pkg/p%03d/doc.go", i)}}),
+					sdktypes.ToolResults(sdktypes.ToolOK(id, sdktypes.Text(fmt.Sprintf("package p%03d // no header", i)))))
+			}
+			tools := []sdktypes.ToolDef{{Name: "read_file", Description: "Read a file.", Parameters: sdktypes.ParameterSchema{Type: "object", Properties: map[string]sdktypes.PropertyDef{"path": {Type: "string"}}}}}
+			out, err := provider.Stream(egressscope.Stored(t.Context(), "acme", "site"), sdktypes.Request{Messages: sdktypes.ForModel(msgs), Tools: tools})
+			if err == nil {
+				for d := range out {
+					if e, ok := d.(sdktypes.ErrorDelta); ok && err == nil {
+						err = e.Error
+					}
+				}
+			}
+			// The fake API answers in Anthropic's format, which another
+			// adapter cannot read: what counts is that the guard approved.
+			var refusal *dataguard.Refusal
+			if errors.As(err, &refusal) {
+				t.Fatalf("the guard still held the run back: %v", err)
+			}
+			// An adapter that cannot read the answer tries again by
+			// itself, so the approved request can be sent more than once.
+			_, decisions, sent := m.Snapshot()
+			if len(decisions) == 0 || len(sent) != len(decisions) {
+				t.Fatalf("guard refused %d and approved %d, provider sent %d: want the folded request approved and sent", m.Refused(), len(decisions), len(sent))
+			}
+			for _, d := range decisions {
+				if n := guardtest.TextFields(d.Destination, d.Document); n > dataguard.MaxFields {
+					t.Fatalf("the approved request has %d text fields", n)
+				}
+			}
+			if m.Refused() != 1 {
+				t.Fatalf("the guard refused %d requests: want one, then a fold that fits the format", m.Refused())
+			}
+		})
+	}
+}
+
+// Humagen's own prompt at the step limit, the last user message of a turn,
+// is not the person's: when the turn's ask is not known, the person's
+// newest message is still never cut.
+func TestGuardedModelKeepsTheAskFromTheStepLimitPrompt(t *testing.T) {
+	m := guardtest.Start(t)
+	registry := NewProtectedChat(m.Guard, egressscope.For, nil, nil)
+	block, keys := m.Anthropic()
+	registry.Declare("anthropic", "anthropic", block, keys)
+	cfg := Config{}
+	if err := registry.configure(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	provider, err := cfg.Ext.Providers["anthropic"](native.Spec{Name: "reviewer", Model: "claude-sonnet-5-5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := "Please review this: " + strings.Repeat("func handler() { return nil }\n", 2_100)
+	msgs := []sdktypes.Message{
+		sdktypes.SystemMsg(sdktypes.Text("You review pull requests.")),
+		sdktypes.UserMsg(sdktypes.Text("Hello.")),
+		sdktypes.AssistantMsg(sdktypes.Text("Hi.")),
+		sdktypes.UserMsg(sdktypes.Text(ask)),
+		sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: "toolu_a", Name: "read_file", Arguments: map[string]any{"path": "a.go"}}),
+		sdktypes.ToolResults(sdktypes.ToolOK("toolu_a", sdktypes.Text("package a"))),
+		sdktypes.UserMsg(sdktypes.Text(stepLimitPrompt)),
+	}
+	out, err := provider.Stream(egressscope.Stored(t.Context(), "acme", "site"), sdktypes.Request{Messages: sdktypes.ForModel(msgs)})
+	if err == nil {
+		for range out {
+		}
+	}
+	_, decisions, _ := m.Snapshot()
+	tail := ask[len(ask)-200:]
+	for _, d := range decisions {
+		if !strings.Contains(d.Document, tail) {
+			t.Fatal("the person's newest ask was cut")
+		}
 	}
 }

@@ -73,6 +73,15 @@ type Watcher interface {
 	Asked(ctx context.Context) string
 	// Report is told what Fit changed in a request it sent.
 	Report(ctx context.Context, c Cut)
+	// Wrote reports whether text is a message the host writes into a turn
+	// itself, such as its prompt at the step limit: not the person's.
+	Wrote(text string) bool
+}
+
+// wrote reports whether the host or the Humagen SDK wrote text, not the
+// person.
+func (f *fitted) wrote(text string) bool {
+	return sdkAuthored(text) || (f.watch != nil && f.watch.Wrote(strings.TrimSpace(text)))
 }
 
 type fitted struct {
@@ -170,9 +179,12 @@ func (f *fitted) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdkty
 		asked = f.watch.Asked(ctx)
 	}
 	var last fitResult
-	for attempt := 1; ; attempt++ {
-		sent, cut := fitRequest(req, budget, asked)
-		if attempt > 1 && cut.size >= last.size && cut.fields >= last.fields {
+	// Each limit has its own refits: one that folds for fields says
+	// nothing about how far the size is over, nor the other way round.
+	refits := map[Reason]int{}
+	for sends := 0; ; sends++ {
+		sent, cut := fitRequest(req, budget, asked, f.wrote)
+		if sends > 0 && cut.size >= last.size && cut.fields >= last.fields {
 			// The cuts left nothing more to take: sending the same bytes
 			// again would meet the same refusal.
 			return nil, &fitStop{err: last.err, cut: last.shortened()}
@@ -198,24 +210,35 @@ func (f *fitted) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdkty
 		}
 		cut.err = err
 		var over *Refusal
-		if attempt < fitAttempts && errors.As(err, &over) {
-			// The wire was over by as much as the measured request must
-			// shrink.
+		if errors.As(err, &over) && refits[over.Reason] < fitAttempts-1 {
 			next := budget
 			switch {
 			case over.Reason == ReasonSize && over.Size > MaxBytes && !cut.exhausted:
+				// The wire was over by as much as the measured request
+				// must shrink.
 				next.bytes = cut.size - (over.Size - MaxBytes) - fitSlack
 			case over.Reason == ReasonFields && over.Fields > MaxFields && !cut.foldedAll:
 				f.counted.Store(true)
-				next.fields = cut.fields - (over.Fields - MaxFields) - fieldSlack
+				next.fields = fieldTarget(cut.fields, over.Fields)
 			}
 			if next != budget && next.bytes > 0 && next.fields > 0 {
+				refits[over.Reason]++
 				budget, last = next, cut
 				continue
 			}
 		}
 		return nil, &fitStop{err: err, cut: cut.shortened()}
 	}
+}
+
+// fieldTarget is the measured fields to fold a request to, when it
+// measured measured and the guard counted counted, over MaxFields. The
+// measure follows the most field-heavy format, and a provider's own format
+// can take fewer fields a step (OpenAI Responses, Gemini) or more: so the
+// target scales by the share of the measure the guard counted. What the
+// share misses is folded at the next refit.
+func fieldTarget(measured, counted int) int {
+	return measured * (MaxFields - fieldSlack) / counted
 }
 
 // limits are the measured size and fields a request is fitted to.
@@ -316,13 +339,13 @@ type spot struct {
 // fitRequest is req with its media replaced by notes, folded when it
 // counts over the field budget, and cut when it measures over the size
 // budget (see Fit). asked is the person's words in the turn, if known.
-func fitRequest(req sdktypes.Request, budget limits, asked string) (sdktypes.Request, fitResult) {
+func fitRequest(req sdktypes.Request, budget limits, asked string, wrote func(string) bool) (sdktypes.Request, fitResult) {
 	msgs := req.Messages.All()
 	var res fitResult
 	for i, m := range msgs {
 		msgs[i] = withoutMedia(m, &res.Media)
 	}
-	person := persons(msgs, asked)
+	person := persons(msgs, asked, wrote)
 	fields := requestFields(msgs, req)
 	if fields > budget.fields {
 		var notes map[int]bool
@@ -595,10 +618,10 @@ func spots(msgs []sdktypes.Message, person map[int]bool) []spot {
 
 // persons marks the messages the person wrote: by provenance, not by
 // role. When the turn's ask is known, the newest message that holds it is
-// the person's newest, and nothing after it is theirs. Otherwise a user
-// message is the person's unless the Humagen SDK wrote it: its step-limit
-// prompt, its answer-format retry or its note of a stopped turn.
-func persons(msgs []sdktypes.Message, asked string) map[int]bool {
+// the person's newest, and nothing after it is theirs. A user message the
+// host or the Humagen SDK wrote (wrote) is never theirs: such as a step
+// limit's prompt, an answer-format retry or a stopped turn's note.
+func persons(msgs []sdktypes.Message, asked string, wrote func(string) bool) map[int]bool {
 	out := map[int]bool{}
 	asked = strings.TrimSpace(asked)
 	last := len(msgs) - 1
@@ -611,7 +634,7 @@ func persons(msgs []sdktypes.Message, asked string) map[int]bool {
 		}
 	}
 	for i, m := range msgs[:last+1] {
-		if t := userText(m); t != "" && !sdkAuthored(t) {
+		if t := userText(m); t != "" && !wrote(t) {
 			out[i] = true
 		}
 	}

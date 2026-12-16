@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
@@ -74,6 +75,10 @@ func (f fitWatch) Asked(ctx context.Context) string {
 	}
 	return ""
 }
+
+// Wrote implements dataguard.Watcher: text is a prompt the platform writes
+// into a turn itself (hostPrompts).
+func (fitWatch) Wrote(text string) bool { return slices.Contains(hostPrompts, text) }
 
 // Report implements dataguard.Watcher.
 func (f fitWatch) Report(ctx context.Context, cut dataguard.Cut) {

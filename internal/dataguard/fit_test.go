@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,8 +23,10 @@ import (
 type wireModel struct {
 	name     string
 	overhead int
-	// fieldOverhead is the fields the wire form has beyond the measure.
+	// fieldOverhead is the fields the wire form has beyond the measure, and
+	// fieldScale, when set, the share of the measure its format takes.
 	fieldOverhead int
+	fieldScale    float64
 	mu            sync.Mutex
 	sent          []sdktypes.Request
 	sizes         []int
@@ -33,7 +36,11 @@ func (m *wireModel) Name() string { return m.name }
 
 func (m *wireModel) Stream(_ context.Context, req sdktypes.Request) (<-chan sdktypes.Delta, error) {
 	size := requestSize(req.Messages.All(), req) + m.overhead
-	fields := requestFields(req.Messages.All(), req) + m.fieldOverhead
+	fields := requestFields(req.Messages.All(), req)
+	if m.fieldScale > 0 {
+		fields = int(float64(fields) * m.fieldScale)
+	}
+	fields += m.fieldOverhead
 	m.mu.Lock()
 	m.sent = append(m.sent, req)
 	m.sizes = append(m.sizes, size)
@@ -415,9 +422,13 @@ func TestFitPassesOtherRefusalsOn(t *testing.T) {
 type watcher struct {
 	asked  string
 	report func(context.Context, Cut)
+	// prompts are what the host writes into a turn itself.
+	prompts []string
 }
 
 func (w watcher) Asked(context.Context) string { return w.asked }
+
+func (w watcher) Wrote(text string) bool { return slices.Contains(w.prompts, text) }
 
 func (w watcher) Report(ctx context.Context, c Cut) {
 	if w.report != nil {
@@ -619,5 +630,31 @@ func TestFitFoldsTheRestOfTheTurnOnceTheGuardCounted(t *testing.T) {
 	}
 	if sent, _ := model.calls(); len(sent) != 3 {
 		t.Fatalf("%d requests in all, want the next one sent once, folded", len(sent))
+	}
+}
+
+func TestFitFoldsWhereTheWireCountsFewerFields(t *testing.T) {
+	// Each format's share of the measure's fields a step, about as the
+	// adapters write them: the guard's count, not the measure, decides how
+	// far to fold, in at most one fold.
+	for _, tc := range []struct {
+		name  string
+		scale float64
+	}{
+		{"anthropic", 1.0},
+		{"openai-chat", 0.9},
+		{"openai-responses", 0.78},
+		{"gemini", 0.7},
+		{"heavier", 1.2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := &wireModel{name: tc.name, fieldScale: tc.scale}
+			if err := streamErr(t, Fit(model, nil), steps(200, false)); err != nil {
+				t.Fatalf("a 200-step run failed: %v", err)
+			}
+			if sent, _ := model.calls(); len(sent) != 2 {
+				t.Fatalf("sent %d times, want twice: as it was, then folded once", len(sent))
+			}
+		})
 	}
 }
