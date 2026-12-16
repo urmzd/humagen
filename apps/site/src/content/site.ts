@@ -130,7 +130,8 @@ export const journey = {
       body: "Ask for a child learning to sew on a button. Essayist can use the earlier draft, so you don’t have to paste it again.",
       alt: "The revised ending shows a child learning to sew on a button.",
       outcome: "A new ending in 41 words.",
-      caption: "The child gets the last line. Both versions stay in the conversation for you to compare.",
+      caption:
+        "The child gets the last line. Both versions stay in the conversation for you to compare.",
       links: [{ label: "See what you control", href: "#workspace" }],
     },
   ],
