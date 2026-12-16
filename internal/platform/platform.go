@@ -2229,7 +2229,7 @@ func (p *Platform) ingest(ctx context.Context, tag event.Envelope) {
 	}
 	// Who a run acts for is named only by a surface's stamp, from its
 	// clients' people maps. Any other trigger's run, a schedule's, acts for
-	// nobody.
+	// nobody, unless the server names someone below.
 	if _, stamped := p.surfaces[wire.Origin(tag)]; !stamped {
 		actor := wire.ActorOf(tag)
 		actor.User = ""
@@ -2237,9 +2237,8 @@ func (p *Platform) ingest(ctx context.Context, tag event.Envelope) {
 	}
 	// A tick names no agent: the schedule it fires does.
 	if tick, ok := tag.Data.(event.CronTick); ok && wire.AgentOf(tag) == "" {
-		// Get's second result is whether the schedule is paused, not whether
-		// it exists: a schedule that is gone is an error.
-		sc, paused, err := p.Schedules.Get(tag.Tenant, tick.Schedule)
+		// A schedule that is gone is an error.
+		sc, err := p.Schedules.Entry(tag.Tenant, tick.Schedule)
 		if err != nil {
 			p.log.Error("platform: accept event", "event", tag.ID, "type", tag.Type, "schedule", tick.Schedule, "error", err)
 			return
@@ -2248,11 +2247,18 @@ func (p *Platform) ingest(ctx context.Context, tag event.Envelope) {
 		// shown one (Schedules.Schedules), so its ticks normally stop at the
 		// source: this catches the tick published just before the pause.
 		// Run now does not come through here, and works while paused.
-		if paused {
+		if sc.Paused {
 			p.log.Info("platform: a paused schedule's tick was not run", "event", tag.ID, "schedule", tick.Schedule)
 			return
 		}
 		wire.SetAgent(&tag, sc.Agent)
+		// A schedule in its owner's own Personal project acts for that
+		// owner on its clock (personalScheduleOwner). The tick must carry
+		// the words and the project the schedule holds now: one read before
+		// an edit runs them for nobody.
+		if owner := p.personalScheduleOwner(ctx, tag.Tenant, sc); owner != "" && wire.TextOf(tag) == sc.Text && runs.ProjectOf(tag) == sc.Context[runs.MetaProject] {
+			wire.SetActor(&tag, PersonActor(owner))
+		}
 	}
 	if r, err := p.Invoke(ctx, tag); err != nil {
 		p.log.Error("platform: accept event", "event", tag.ID, "type", tag.Type, "agent", wire.AgentOf(tag), "error", err)
