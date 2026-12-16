@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -75,9 +76,16 @@ const toolSearchDescription = "Load a tool you have but were not sent, then call
 	"Your instructions may name a tool to use when it is available or offered: search for it by name before you decide it is unavailable."
 
 // toolSearchListed is the most tool names tool_search's description lists.
-// The list is one text field however long, and it grows the request by
-// about 20 bytes a name.
+// The list is one text field however long, and it grows the request by at
+// most 66 bytes a name (listableTool).
 const toolSearchListed = 50
+
+// listableTool matches a tool name tool_search's description may list. A
+// person's plugin server names its own tools, and the description is part
+// of the model's instructions, so a name with anything else in it (a line
+// break, an instruction, thousands of characters) is never written there:
+// it is counted, and the model can still find the tool by searching.
+var listableTool = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // requestAgentOptions are the native options a run's turn adds to the
 // platform's own, the one function runtime.WithRequestAgentOptions takes
@@ -145,19 +153,27 @@ func (g *guardedTools) Select(ctx context.Context, owner string, defs []sdktypes
 }
 
 // loadable is the end of tool_search's description: the tools the latest
-// step held back, at most toolSearchListed of them.
+// step held back, at most toolSearchListed of them and only those with a
+// listable name, and how many others the model can find by searching.
 func (g *guardedTools) loadable() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if len(g.held) == 0 {
+	var names []string
+	for _, name := range g.held {
+		if len(names) < toolSearchListed && listableTool.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	unlisted := len(g.held) - len(names)
+	switch {
+	case len(g.held) == 0:
 		return ""
+	case len(names) == 0:
+		return fmt.Sprintf(" You can load %d tools: find them by searching.", unlisted)
+	case unlisted > 0:
+		return fmt.Sprintf(" Tools you can load: %s, and %d more you can find by searching.", strings.Join(names, ", "), unlisted)
 	}
-	names := g.held[:min(len(g.held), toolSearchListed)]
-	out := " Tools you can load: " + strings.Join(names, ", ")
-	if more := len(g.held) - len(names); more > 0 {
-		out += fmt.Sprintf(", and %d more", more)
-	}
-	return out + "."
+	return " Tools you can load: " + strings.Join(names, ", ") + "."
 }
 
 // pinnedOf splits a turn's tools into those it always sends and the rest:
