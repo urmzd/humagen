@@ -227,3 +227,40 @@ func TestAMessagesTraceLeavesOutACalledAgentItsReaderMayNotRead(t *testing.T) {
 		t.Fatalf("ops's own run, read by someone who may not read ops = %+v, %v", byRun, err)
 	}
 }
+
+func TestCoordinationTraceWithholdsMailAfterAccessChanges(t *testing.T) {
+	p, v, ops := tracedDeploy(t)
+	root := sessionRun(t, v)
+	for _, body := range []event.Body{
+		event.ToolCall{ID: "mail", Name: "agent_coordination", Phase: event.PhaseExecuting, Arguments: json.RawMessage(`{"action":"read"}`)},
+		event.ToolDone{ID: "mail", Name: "agent_coordination", Result: "private progress"},
+	} {
+		if err := p.Journal.Append(event.Envelope{ID: root.ID + ":" + string(body.Type()), Tenant: tenant, Run: root.ID, Agent: root.Agent, Type: body.Type(), Data: body, Time: root.UpdatedAt}, runs.OriginAPI); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(hidden bool) {
+		t.Helper()
+		tr, err := p.MessageTrace(t.Context(), operator, v.ID)
+		if err != nil || len(tr.Nodes) != 1 {
+			t.Fatalf("trace %v %v", tr, err)
+		}
+		for _, tool := range tr.Nodes[0].Tools {
+			if tool.Name == "agent_coordination" {
+				if tool.Withheld != hidden || hidden && (tool.Input != nil || tool.Output != "") || !hidden && tool.Output != "private progress" {
+					t.Fatalf("mail trace: %+v", tool)
+				}
+				return
+			}
+		}
+		t.Fatal("missing coordination tool")
+	}
+	check(false)
+	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "olu"}, platform.ProjectInput{Name: "Vault", Kind: projects.Account}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetAgentHome(t.Context(), tenant, ops.Agent, "Vault", govern); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+}
