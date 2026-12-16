@@ -346,6 +346,9 @@ func (p *Platform) submitReview(ctx context.Context, to reviewSubmitter, run run
 	}
 	review.Event, review.ID, review.URL = posted.Event, posted.ID, posted.URL
 	out := submittedResult(review)
+	if report.StoppedAtStepLimit && review.Verdict == "approve" && review.Event != "APPROVE" {
+		out.Note = "Posted as " + strings.ToLower(strings.ReplaceAll(review.Event, "_", " ")) + ", not an approval: a review submitted at the step limit read only part of the change, so it never approves."
+	}
 	out.DroppedComments = posted.Dropped
 	return out, nil
 }
@@ -370,11 +373,12 @@ func submittedResult(r runs.Review) submitReviewResult {
 
 // reviewedTurn is reviewOutcome for the run a turn answers for. A call
 // another run made, and a turn with no run, is not checked. A review run
-// that reached its step limit without submitting, even at its wrap-up step,
-// had its tools withheld at the limit, so it could not submit there:
-// Humagen posts a short comment on the pull request saying the review
-// stopped, written by the host and never read from the answer, and the run
-// fails.
+// whose answer was forced at its step limit without a submitted review (it
+// answered in text at its wrap-up step, or its tools were withheld at the
+// limit) fails, and Humagen posts a short comment on the pull request
+// saying the review stopped, written by the host and never read from the
+// answer. forced comes from the turn's result, which the Humagen SDK's
+// sandbox carries from humagen-sdk#288 on.
 func (p *Platform) reviewedTurn(ctx context.Context, req runtime.Request, forced bool) error {
 	if req.RunID == "" {
 		return nil

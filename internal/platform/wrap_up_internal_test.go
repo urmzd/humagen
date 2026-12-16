@@ -7,14 +7,19 @@ import (
 
 	"github.com/urmzd/humagen-sdk/agent/agenttest"
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
+	transport "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
+	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
+	presentation "github.com/urmzd/humagen/internal/presentation/github"
+	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/integrations/github"
 )
 
 // atWrapUpStep calls fn inside a submit_review call that the Humagen SDK
-// makes at a turn's wrap-up step, on a runner built with the platform's
-// step-limit options: fn's context is the one a review submitted at that
-// step runs with.
+// makes at a turn's wrap-up step, on a runner built with the options the
+// platform gives a run asked for a review: fn's context is the one a
+// review submitted at that step runs with.
 func atWrapUpStep(t *testing.T, fn func(ctx context.Context)) {
 	t.Helper()
 	object := sdktypes.ParameterSchema{Type: "object"}
@@ -31,7 +36,9 @@ func atWrapUpStep(t *testing.T, fn func(ctx context.Context)) {
 		Name: "reviewer", Provider: native.ProviderOffline, Model: "scripted", SystemPrompt: "Review the change.",
 		Tools: []string{"lookup", ToolSubmitReview}, MaxSteps: 2,
 	}}
-	opts := append(stepLimitOptions(), native.WithTools(native.StaticTools(lookup, submit)), native.WithScript(
+	review := runtime.Request{RunID: "r", Meta: map[string]string{wire.MetaAnswerShape: wire.ShapeReview}}
+	review.Definition.Spec.Tools = rev.Spec.Tools
+	opts := append(append(stepLimitOptions(), reviewWrapUpOptions(review)...), native.WithTools(native.StaticTools(lookup, submit)), native.WithScript(
 		agenttest.ToolCallResponse("l0", "lookup", map[string]any{}),
 		agenttest.ToolCallResponse("s1", ToolSubmitReview, map[string]any{}),
 		agenttest.TextResponse("I submitted the review at my step limit."),
@@ -64,6 +71,23 @@ func TestAReviewSubmittedAtTheWrapUpStepNeverApproves(t *testing.T) {
 	}
 	if !strings.Contains(review.Body, "This review stopped at its step limit.") {
 		t.Errorf("the review does not say it stopped at its step limit:\n%s", review.Body)
+	}
+}
+
+// The host's grant for a review submitted at the wrap-up step never
+// approves, read alone: the report carries no step-limit mark here, so this
+// is reviewGrant's own guard, apart from the submitter's.
+func TestTheGrantForAReviewAtTheWrapUpStepNeverApproves(t *testing.T) {
+	st := stageApproval(t, cleanApproval())
+	view := transport.View{Tenant: "t", RunID: st.run.ID, Agent: "gatekeeper", Channel: st.target.String()}
+	grant, err := st.p.reviewGrant(context.Background(), st.client, view)
+	if err != nil || grant.Policy.Approve != presentation.ApproveWhenClean {
+		t.Fatalf("the grant at an ordinary step = %+v, %v; want approve when clean", grant.Policy, err)
+	}
+	var atStep github.ReviewGrant
+	atWrapUpStep(t, func(ctx context.Context) { atStep, err = st.p.reviewGrant(ctx, st.client, view) })
+	if err != nil || atStep.Policy.Approve != wire.ReviewApproveNever {
+		t.Fatalf("the grant at the wrap-up step = %+v, %v; want never", atStep.Policy, err)
 	}
 }
 
