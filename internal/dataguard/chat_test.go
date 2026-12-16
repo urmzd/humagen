@@ -2,6 +2,7 @@ package dataguard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -121,8 +122,13 @@ func TestChatRefusalsSayWhy(t *testing.T) {
 	const private = `{"input":"a synthetic private record"}`
 	slow := make(chan struct{})
 	t.Cleanup(func() { close(slow) })
+	// Each case is a project, which the guard reads from the request.
 	guard := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Header.Get("X-Case") {
+		var in struct {
+			Scope egressscope.Scope `json:"scope"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		switch in.Scope.Project {
 		case "policy":
 			w.WriteHeader(http.StatusForbidden)
 		case "unreadable":
@@ -149,13 +155,13 @@ func TestChatRefusalsSayWhy(t *testing.T) {
 		want                    error
 		why                     string
 	}{
-		{"policy", "p", guard.URL, errDenied, "data guard: request withheld by policy: the guard's policy refused the request to example.invalid: the project's policy does not list this model, or the request holds a secret"},
-		{"unreadable", "p", guard.URL, errDenied, "data guard: request withheld by policy: the guard could not read the request to example.invalid: it refuses images, documents, audio and files, encoded data such as long base64 text, more than 1024 separate text fields"},
-		{"too-large", "p", guard.URL, errDenied, "data guard: request withheld by policy: the guard refused the request to example.invalid as larger than it inspects at once"},
+		{"policy", "policy", guard.URL, errDenied, "data guard: request withheld by policy: the guard's policy refused the request to example.invalid: the project's policy does not list this model, or the request holds a secret"},
+		{"unreadable", "unreadable", guard.URL, errDenied, "data guard: request withheld by policy: the guard could not read the request to example.invalid: it refuses images, documents, audio and files, encoded data such as long base64 text, more than 1024 separate text fields"},
+		{"too-large", "too-large", guard.URL, errDenied, "data guard: request withheld by policy: the guard refused the request to example.invalid as larger than it inspects at once"},
 		{"no-project", "", guard.URL, errDenied, "data guard: request withheld by policy: the run has no project for the guard to check its request against"},
-		{"failed", "p", guard.URL, errUnavailable, "data guard: no verified decision: the guard failed while inspecting the request"},
-		{"unverified", "p", guard.URL, errUnavailable, "data guard: no verified decision: the guard's answer could not be verified"},
-		{"slow", "p", guard.URL, errUnavailable, "data guard: no verified decision: the guard did not answer within 50ms; a large request takes longer to inspect"},
+		{"failed", "failed", guard.URL, errUnavailable, "data guard: no verified decision: the guard failed while inspecting the request"},
+		{"unverified", "unverified", guard.URL, errUnavailable, "data guard: no verified decision: the guard's answer could not be verified"},
+		{"slow", "slow", guard.URL, errUnavailable, "data guard: no verified decision: the guard did not answer within 50ms; a large request takes longer to inspect"},
 		{"unreachable", "p", closed.URL, errUnavailable, "data guard: no verified decision: the guard could not be reached"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -175,7 +181,6 @@ func TestChatRefusalsSayWhy(t *testing.T) {
 				t.Fatal(err)
 			}
 			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("X-Case", tc.name)
 			_, err = transport.RoundTrip(req)
 			if !errors.Is(err, tc.want) || err == nil || !strings.HasPrefix(err.Error(), tc.why) {
 				t.Fatalf("err = %v\nwant it to start %q", err, tc.why)

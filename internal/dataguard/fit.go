@@ -308,7 +308,7 @@ func shrink(msgs []sdktypes.Message, s spot, need int) int {
 }
 
 // cutText is text kept to about keep bytes as JSON, with a note where it
-// was cut, or removed for whole when too little of it would be left.
+// was cut, or the removed note when too little of it would be left.
 func cutText(text string, keep int, removed string) string {
 	quoted := quotedLen(text)
 	cut := fmt.Sprintf("\n[%%d bytes cut here to keep the request under %s.]", guardLimit)
