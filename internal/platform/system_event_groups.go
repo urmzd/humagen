@@ -104,6 +104,13 @@ var errNotFolded = errors.New("platform: the run index has not reached this even
 // bus's own backoff tries again.
 var errSessionEmpty = errors.New("platform: the session has no message yet")
 
+// errQuestionNotRaised asks for a run.parked.v1 again in shadow: the
+// observer raises the question's inbox item on its own path, and it is not
+// there yet. It is not the run index either, so untilFolded does not wait
+// on it within a try. A question no person answers never gets one, and is
+// not asked for (noPersonAnswers).
+var errQuestionNotRaised = errors.New("platform: the question is not in the inbox yet")
+
 // How long one try of a group's handler waits for the run index. The
 // observer folds a run's events beside the group, seconds behind at most, so
 // a handler that is told the index has not reached its event (errNotFolded)
@@ -119,8 +126,8 @@ const (
 
 // untilFolded runs fn and, while it reports errNotFolded, runs it again
 // after a pause that doubles, for at most the platform's fold wait
-// (Config.FoldWait). Any other outcome, errSessionEmpty among them, or the
-// last errNotFolded, is the try's: a group holds its other events while it
+// (Config.FoldWait). Any other outcome, errSessionEmpty and
+// errQuestionNotRaised among them, or the last errNotFolded, is the try's: a group holds its other events while it
 // waits, so it waits only for the index, which is seconds behind.
 func (p *Platform) untilFolded(fn func(ctx context.Context, d bus.Delivery) error) func(ctx context.Context, d bus.Delivery) error {
 	wait := p.cfg.FoldWait
@@ -206,13 +213,18 @@ func (p *Platform) onCallHeld(ctx context.Context, d bus.Delivery) error {
 		return err
 	}
 	for _, q := range body.Questions {
+		if noPersonAnswers(run, q) {
+			// It never gets an inbox item, so the hook decides nothing for
+			// it either: one an evaluation or a dry run asked, say.
+			continue
+		}
 		if mode == DispatchShadow {
 			// The shadow decides as the hook did when the run parked:
 			// the hook may have answered it by now.
 			m, ok := p.Inbox.ByKey(run.Tenant, questionKey(run.ID, q.ID))
 			if !ok {
-				// The observer raises it on its own path; wait for it.
-				return errNotFolded
+				// The observer raises it on its own path.
+				return errQuestionNotRaised
 			}
 			if err := p.shadowStart(ctx, e.Tenant, EventCallHeld, e.ID, func(ctx context.Context) error {
 				return p.autoApprove(ctx, run, q, m)

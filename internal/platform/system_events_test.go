@@ -207,6 +207,38 @@ func TestAShadowGroupStartsNothing(t *testing.T) {
 	}
 }
 
+// A question no person answers, here one a dry run parks on, never gets an
+// inbox item, so the approval group in shadow decides nothing for it and
+// moves on. Waiting for the item held every approval event behind it until
+// the event was set aside.
+func TestAQuestionNoPersonAnswersDoesNotHoldTheApprovalGroup(t *testing.T) {
+	p, _, first := judged(t, selfApproving, allowed)
+	dispatch(t, p, platform.EventCallHeld, platform.DispatchShadow)
+	if _, err := p.SetApprovalMode(admin, first.Thread, threads.ApprovalAuto); err != nil {
+		t.Fatal(err)
+	}
+	dry, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "api-dry", Agent: "lead", Text: "Check it", After: first.ID, Actor: event.Actor{ID: admin.Subject}, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, dry.ID, runs.Parked)
+	within(t, "the approval group moved past the dry run's question", func() bool {
+		status, err := p.HousekeepingEvents(t.Context(), admin)
+		if err != nil {
+			return false
+		}
+		for _, e := range status {
+			if e.Key == platform.EventCallHeld && e.Group != nil {
+				return e.Group.Pending == 0 && len(e.Group.Dead) == 0
+			}
+		}
+		return false
+	})
+	if got := approvalRuns(p); len(got) != 0 {
+		t.Fatalf("%d approval runs for a dry run's question, want none", len(got))
+	}
+}
+
 // A redelivered event starts nothing new: at-least-once runs a job once.
 func TestARedeliveredEventStartsNothingNew(t *testing.T) {
 	p, c, second := heldInAuto(t, platform.DispatchBus, allowed, allowed)

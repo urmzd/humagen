@@ -28,16 +28,18 @@ func TestUntilFoldedWaitsForTheIndex(t *testing.T) {
 	}
 }
 
-// Anything but the index is the try's at once: an empty session holds the
-// group no longer than a try, and the fold wait bounds the index's wait.
+// Anything but the index is the try's at once: an empty session or a
+// question's inbox item still to come holds the group no longer than a try,
+// and the fold wait bounds the index's wait.
 func TestUntilFoldedWaitsForNothingElse(t *testing.T) {
 	for name, tc := range map[string]struct {
 		wait time.Duration
 		err  error
 	}{
-		"an empty session": {10 * time.Second, errSessionEmpty},
-		"another error":    {10 * time.Second, errors.New("boom")},
-		"past the wait":    {-1, errNotFolded},
+		"an empty session":          {10 * time.Second, errSessionEmpty},
+		"a question not raised yet": {10 * time.Second, errQuestionNotRaised},
+		"another error":             {10 * time.Second, errors.New("boom")},
+		"past the wait":             {-1, errNotFolded},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := &Platform{cfg: Config{FoldWait: tc.wait}}
