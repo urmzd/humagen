@@ -24614,6 +24614,9 @@ components:
           type: string
         label:
           type: string
+        automated:
+          type: boolean
+          description: The platform verified an automation trigger when opening this session.
         source_alert:
           type: string
           description: The readable session alert that anchors this fix conversation.
