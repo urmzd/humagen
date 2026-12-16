@@ -18,6 +18,7 @@ func TestFailedReplyKeepsDiagnosticsOutOfGitHub(t *testing.T) {
 		"provider anthropic: data guard: request withheld by policy: the guard's policy refused the request to api.anthropic.com":       "guard policy",
 		"provider anthropic: data guard: request withheld by policy: the guard could not read the request to api.anthropic.com":         "could not read",
 		"provider anthropic: data guard: request withheld by policy: the run has no project for the guard to check its request against": "only within a project",
+		"provider anthropic: data guard: request withheld by policy: the run's project changed while the guard was deciding":            "project changed",
 		"provider anthropic: data guard: no verified decision: the guard did not answer within 1m30s":                                   "in time",
 		"provider anthropic: data guard: no verified decision: the guard could not be reached":                                          "could not check",
 		"unknown": "could not finish",

@@ -96,7 +96,7 @@ func TestFitKeepsALongRunUnderTheLimit(t *testing.T) {
 		t.Fatalf("fixture is %d bytes, want it over the limit", size)
 	}
 	model := &wireModel{name: "anthropic", overhead: 2_000}
-	if err := streamErr(t, Fit(model), req); err != nil {
+	if err := streamErr(t, Fit(model, nil), req); err != nil {
 		t.Fatalf("a long run failed instead of being cut: %v", err)
 	}
 	sent, sizes := model.calls()
@@ -137,7 +137,7 @@ func TestFitCutsFurtherWhenTheWireIsLarger(t *testing.T) {
 	if size := requestSize(req.Messages.All(), req); size > MaxBytes-fitMargin || size+model.overhead <= MaxBytes {
 		t.Fatalf("fixture is %d bytes, want it within the first budget and over the limit on the wire", size)
 	}
-	if err := streamErr(t, Fit(model), req); err != nil {
+	if err := streamErr(t, Fit(model, nil), req); err != nil {
 		t.Fatal(err)
 	}
 	_, sizes := model.calls()
@@ -151,7 +151,7 @@ func TestFitCutsTheNewestResultLast(t *testing.T) {
 	// removed, and says where.
 	req := review(1, 90_000)
 	model := &wireModel{name: "anthropic", overhead: 2_000}
-	if err := streamErr(t, Fit(model), req); err != nil {
+	if err := streamErr(t, Fit(model, nil), req); err != nil {
 		t.Fatal(err)
 	}
 	sent, sizes := model.calls()
@@ -170,7 +170,7 @@ func TestFitCutsTheContentOfAnEarlierWrite(t *testing.T) {
 		sdktypes.ToolResults(sdktypes.ToolOK("w1", sdktypes.Text("Wrote handlers.go."))),
 	})}
 	model := &wireModel{name: "anthropic", overhead: 2_000}
-	if err := streamErr(t, Fit(model), req); err != nil {
+	if err := streamErr(t, Fit(model, nil), req); err != nil {
 		t.Fatal(err)
 	}
 	sent, sizes := model.calls()
@@ -181,12 +181,150 @@ func TestFitCutsTheContentOfAnEarlierWrite(t *testing.T) {
 	}
 }
 
+func TestFitCutsAPersonsWordsLast(t *testing.T) {
+	// A person's brief, a later note of theirs, the model's long notes
+	// and tool output: tool output and the model's words are cut first,
+	// the later note only after the newest result, and the brief and the
+	// newest ask never.
+	brief := "Brief: " + code(14_000)
+	later := "Also: " + code(6_000)
+	msgs := []sdktypes.Message{
+		sdktypes.SystemMsg(sdktypes.Text("You review pull requests.")),
+		sdktypes.UserMsg(sdktypes.Text(brief)),
+		sdktypes.AssistantMsg(sdktypes.Text("Plan: "+code(9_000)), sdktypes.ToolCallPart{ID: "a", Name: "read_file", Arguments: map[string]any{"path": "a.go"}}),
+		sdktypes.ToolResults(sdktypes.ToolOK("a", sdktypes.Text(code(15_000)))),
+		sdktypes.UserMsg(sdktypes.Text(later)),
+		sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: "b", Name: "read_file", Arguments: map[string]any{"path": "b.go"}}),
+		sdktypes.ToolResults(sdktypes.ToolOK("b", sdktypes.Text(code(30_000)))),
+		sdktypes.UserMsg(sdktypes.Text("Now sum it up.")),
+	}
+	req := sdktypes.Request{Messages: sdktypes.ForModel(msgs)}
+	model := &wireModel{name: "anthropic", overhead: 2_000}
+	if err := streamErr(t, Fit(model, nil), req); err != nil {
+		t.Fatal(err)
+	}
+	sent, sizes := model.calls()
+	got := sent[len(sent)-1].Messages.All()
+	text := func(i int) string {
+		switch m := got[i].(type) {
+		case sdktypes.UserMessage:
+			return m.Parts[0].(sdktypes.TextPart).Text
+		case sdktypes.AssistantMessage:
+			return m.Parts[0].(sdktypes.TextPart).Text
+		default:
+			return m.(sdktypes.SystemMessage).Parts[0].(sdktypes.ToolResultPart).Text()
+		}
+	}
+	if sizes[len(sizes)-1] > MaxBytes {
+		t.Fatalf("request sizes %v", sizes)
+	}
+	if text(1) != brief || text(7) != "Now sum it up." {
+		t.Fatal("the person's brief or newest ask was cut")
+	}
+	if text(4) != later {
+		t.Fatalf("the person's later note was cut (%d bytes left) while tool output was still there", len(text(4)))
+	}
+	if !strings.HasPrefix(text(3), "[Tool result removed") || len(text(2)) >= 9_006 {
+		t.Fatal("the older tool result and the model's notes were not cut first")
+	}
+}
+
+func TestFitCutsNestedArguments(t *testing.T) {
+	// An earlier edit whose content sits inside a list: the nested text is
+	// cut, the call's shape and its paths are kept.
+	req := sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{
+		sdktypes.UserMsg(sdktypes.Text("Rewrite the handlers.")),
+		sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: "e1", Name: "edit_files", Arguments: map[string]any{
+			"edits": []any{map[string]any{"path": "handlers.go", "old": "x", "new": code(80_000)}},
+		}}),
+		sdktypes.ToolResults(sdktypes.ToolOK("e1", sdktypes.Text("Edited handlers.go."))),
+		sdktypes.UserMsg(sdktypes.Text("Thanks. Now add tests.")),
+	})}
+	model := &wireModel{name: "anthropic", overhead: 2_000}
+	if err := streamErr(t, Fit(model, nil), req); err != nil {
+		t.Fatalf("a run with a large nested edit failed: %v", err)
+	}
+	sent, sizes := model.calls()
+	call := sent[len(sent)-1].Messages.All()[1].(sdktypes.AssistantMessage).Parts[0].(sdktypes.ToolCallPart)
+	edit := call.Arguments["edits"].([]any)[0].(map[string]any)
+	content, _ := edit["new"].(string)
+	if sizes[len(sizes)-1] > MaxBytes || edit["path"] != "handlers.go" || !strings.HasPrefix(content, code(1_000)) || !strings.Contains(content, "bytes cut here") {
+		t.Fatalf("edit became path %v, new of %d bytes; request sizes %v", edit["path"], len(content), sizes)
+	}
+	// The caller's arguments are not changed.
+	if orig := req.Messages.All()[1].(sdktypes.AssistantMessage).Parts[0].(sdktypes.ToolCallPart).Arguments["edits"].([]any)[0].(map[string]any)["new"]; orig != code(80_000) {
+		t.Fatal("fitting changed the caller's arguments")
+	}
+}
+
+func TestFitReportsWhatItChanged(t *testing.T) {
+	png := sdktypes.Bytes("image/png", []byte("\x89PNG synthetic"))
+	req := review(6, 20_000)
+	msgs := append(req.Messages.All(), sdktypes.UserMsg(sdktypes.Text("And this one?"), sdktypes.Image(png)))
+	req.Messages = sdktypes.ForModel(msgs)
+	var mu sync.Mutex
+	var cuts []Cut
+	report := func(_ context.Context, c Cut) { mu.Lock(); cuts = append(cuts, c); mu.Unlock() }
+	ctx := t.Context()
+	out, err := Fit(&wireModel{name: "anthropic", overhead: 2_000}, report).Stream(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drain(out)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(cuts) != 1 || cuts[0].Media != 1 || cuts[0].Removed == 0 || cuts[0].Before <= MaxBytes || cuts[0].After > MaxBytes-fitMargin {
+		t.Fatalf("reported %+v, want one report of the image and the removed results", cuts)
+	}
+	want := "To keep the request under the data guard's 64 KiB limit, Humagen removed "
+	if s := cuts[0].Summary(); !strings.HasPrefix(s, want) || !strings.Contains(s, "left out 1 image, file or data URL the data guard cannot inspect") || strings.Contains(s, "func handler") {
+		t.Fatalf("summary = %q", s)
+	}
+	// A request that needed no change is not reported.
+	cuts = nil
+	out, err = Fit(&wireModel{name: "anthropic"}, report).Stream(ctx, review(1, 100))
+	if err != nil {
+		t.Fatal(err)
+	}
+	drain(out)
+	if len(cuts) != 0 {
+		t.Fatalf("reported %+v for a request that was sent as it was", cuts)
+	}
+}
+
+func TestFitNeverSendsTheSameRequestTwice(t *testing.T) {
+	// Many small steps: their markup is over the limit and no part is
+	// worth cutting. The request is sent once, and the error does not say
+	// anything was shortened.
+	msgs := []sdktypes.Message{sdktypes.UserMsg(sdktypes.Text("Check every file."))}
+	for i := range 200 {
+		id := "c" + strings.Repeat("x", i%7) + string(rune('a'+i%26))
+		msgs = append(msgs,
+			sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: id, Name: "stat", Arguments: map[string]any{"n": i}}),
+			sdktypes.ToolResults(sdktypes.ToolOK(id, sdktypes.Text("ok"))))
+	}
+	req := sdktypes.Request{Messages: sdktypes.ForModel(msgs)}
+	size := requestSize(req.Messages.All(), req)
+	if size > MaxBytes-fitMargin {
+		t.Fatalf("fixture is %d bytes, want it within the first budget", size)
+	}
+	// The markup the measure leaves out puts the wire over the limit.
+	model := &wireModel{name: "anthropic", overhead: MaxBytes - size + 4_000}
+	err := streamErr(t, Fit(model, nil), req)
+	if sent, _ := model.calls(); len(sent) != 1 {
+		t.Fatalf("sent %d times, want once: a second try could only send the same bytes", len(sent))
+	}
+	if !IsSize(err) || strings.Contains(err.Error(), "shortened") {
+		t.Fatalf("err = %v, want a size refusal that does not claim a cut", err)
+	}
+}
+
 func TestFitSizeRefusalIsNotRetriedOnAnotherModel(t *testing.T) {
 	// The ask alone is over the limit: nothing may be cut, so the run
 	// fails with the reason, once, and the fallback model is not tried.
 	req := sdktypes.Request{Messages: sdktypes.ForModel([]sdktypes.Message{sdktypes.UserMsg(sdktypes.Text(code(80_000)))})}
 	primary, secondary := &wireModel{name: "anthropic"}, &wireModel{name: "openai"}
-	chain, err := fallback.Of(Fit(primary), Fit(secondary))
+	chain, err := fallback.Of(Fit(primary, nil), Fit(secondary, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +364,7 @@ func TestFitReplacesMediaTheGuardCannotInspect(t *testing.T) {
 		sdktypes.ToolResults(sdktypes.ToolOK("c1", sdktypes.Text("Took a screenshot."), sdktypes.Image(png), sdktypes.Text(inline), jsonResult)),
 	})}
 	model := &wireModel{name: "anthropic"}
-	if err := streamErr(t, Fit(model), req); err != nil {
+	if err := streamErr(t, Fit(model, nil), req); err != nil {
 		t.Fatal(err)
 	}
 	sent, _ := model.calls()
@@ -265,7 +403,7 @@ func TestFitPassesOtherRefusalsOn(t *testing.T) {
 	// allowed, so the fallback chain still decides.
 	policy := &Refusal{Reason: ReasonPolicy, Destination: "api.example.invalid"}
 	inner := providerFunc(func(context.Context, sdktypes.Request) (<-chan sdktypes.Delta, error) { return nil, policy })
-	_, err := Fit(inner).Stream(t.Context(), review(1, 10))
+	_, err := Fit(inner, nil).Stream(t.Context(), review(1, 10))
 	if !errors.Is(err, policy) || sdktypes.KindOf(err) == sdktypes.ErrorKindInvalidRequest {
 		t.Fatalf("err = %v, want the policy refusal as it was", err)
 	}

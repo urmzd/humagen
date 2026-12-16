@@ -823,6 +823,12 @@ test("the data guard's reason is said, and Retry is offered only where it made n
       "unavailable",
       true,
     ],
+    [
+      anthropic("data guard: request withheld by policy: the run's project changed while the guard was deciding"),
+      line.dataGuardProjectChanged,
+      "unavailable",
+      true,
+    ],
     // An error from a server that gave no reason still reads as before.
     [exhausted("provider call failed: data guard: request withheld by policy"), defaultCopy.runFailure.because.data_guard, "forbidden", false],
   ];
@@ -834,6 +840,42 @@ test("the data guard's reason is said, and Retry is offered only where it made n
     assert.equal(isRetryable(failure), retryable, error);
   }
   assert.match(line.dataGuardPolicy("Anthropic"), /^The data guard's policy kept the request from Anthropic\./);
+});
+
+test("a fallback chain's failure is said per model: a busy model wins over a guard refusal", () => {
+  const exhausted = (inner: string) =>
+    `durable: max attempts exhausted: runtime: run r1: agent "humagen" version 1.0.0: ${inner}`;
+  const refused =
+    'provider anthropic (model claude-sonnet-5-5): Post "https://api.anthropic.com/v1/messages": data guard: request withheld by policy: the guard\'s policy refused the request to api.anthropic.com';
+  // The guard held Anthropic back and OpenAI was rate limited: a try later
+  // can go to OpenAI, so the failure is the rate limit, with Retry.
+  const busy = exhausted(`all 2 providers failed: ${refused}\nprovider openai (model gpt-5, status 429): rate limit exceeded`);
+  const failure = failureOf(busy, "r");
+  assert.equal(failure.cause, "provider_rate_limited");
+  assert.equal(failure.kind, "rate_limited");
+  assert.equal(isRetryable(failure), true);
+  // OpenAI refused the request itself: only Anthropic is said to be held
+  // back by the guard, and no Retry is offered.
+  const invalid = exhausted(`all 2 providers failed: ${refused}\nprovider openai (model gpt-5, status 400): invalid request`);
+  const held = failureOf(invalid, "r");
+  assert.equal(held.cause, "data_guard");
+  assert.equal(held.message, defaultCopy.runFailure.line.dataGuardPolicy("Anthropic"));
+  assert.equal(isRetryable(held), false);
+});
+
+test("a turn whose model input was fitted to the data guard shows it as a step", () => {
+  const to = adapter();
+  const summary =
+    "To keep the request under the data guard's 64 KiB limit, Humagen removed 3 earlier parts of the conversation. The model saw a note at each cut.";
+  const out = to(ev("run.action.taken.v1", { name: "data_guard_fit", summary, data: { media: 0, removed: 3, shortened: 0 } }, 7));
+  assert.deepEqual(out, [
+    {
+      type: "task.upserted",
+      task: { id: "data_guard_fit-7", title: defaultCopy.guardFit.shortened, status: "complete", tool: "data_guard_fit", output: summary },
+    },
+  ]);
+  const media = to(ev("run.action.taken.v1", { name: "data_guard_fit", summary: "Humagen left out 1 image.", data: { media: 1 } }, 8));
+  assert.ok(media[0]?.type === "task.upserted" && media[0].task.title === defaultCopy.guardFit.media);
 });
 
 test("each failed try is said, and the turn fails only on the last", () => {

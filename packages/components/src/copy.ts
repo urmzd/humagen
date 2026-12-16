@@ -4830,6 +4830,15 @@ export const defaultCopy = {
    * the body why and what to do. The runtime's own words wait behind Show details
    * (`conversation.toolLine.showDetails`, the words a failed step uses).
    */
+  /**
+   * A step in a guarded turn: what the model read was changed to fit the
+   * data guard (media left out, or the conversation shortened). The step's
+   * detail is the server's own sentence, with counts only.
+   */
+  guardFit: {
+    shortened: "Shortened the conversation for the data guard",
+    media: "Left out media for the data guard",
+  },
   runFailure: {
     /** The agent, when the failure does not say which. */
     someone: "The agent",
@@ -4882,6 +4891,8 @@ export const defaultCopy = {
         `The data guard could not read the request to ${providers || "its model provider"}, so it held it back. It cannot inspect encoded data, such as long base64 text, or more than 1024 separate text fields. Start a new conversation without that content.`,
       dataGuardScope:
         "The data guard checks a request only within a project, and this conversation has none. Start it in a project.",
+      dataGuardProjectChanged:
+        "The conversation's project changed while the data guard was checking the request. Try again.",
       dataGuardTimeout: (providers: string) =>
         `The data guard did not finish checking the request to ${providers || "its model provider"} in time. Try again, or ask for less at once.`,
       dataGuard: (providers: string) =>

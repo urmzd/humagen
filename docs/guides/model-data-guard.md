@@ -124,11 +124,19 @@ The guard refuses a chat request over 64 KiB. With the guard on, `web_fetch` ret
 With the guard on, Humagen fits each model request to the guard before it sends it. The guard still inspects every request whole, and its limit does not change.
 
 1. Humagen replaces each image, audio clip, video, document and file with a short note, for example `[image omitted: the data guard cannot inspect images]`. This covers a tool's result, such as a browser screenshot, a person's attachment and a model's own output. A data URL in text gets a note too. The model reads the note, so it knows the media was there.
-2. When a request would be over 64 KiB, Humagen cuts it before it goes out. It removes older tool results first, oldest first, and leaves a note that says how large each was. Next it shortens older messages and the arguments of earlier tool calls. It cuts the newest tool results last, and keeps their start. The system prompt, the tools, the newest message a person wrote and the model's reasoning are never cut.
-3. Humagen measures the request before the provider encodes it, so it leaves a margin. If the transport still measures the request over 64 KiB, Humagen cuts it further and sends it again, at most three times in all.
+2. When a request would be over 64 KiB, Humagen cuts it before it goes out. Tool output goes first and a person's words go last, each oldest first:
+   1. Older tool results are removed, with a note that says how large each was.
+   2. The model's own text and the arguments of its tool calls, nested ones included, are shortened.
+   3. The newest tool results are shortened, and keep their start.
+   4. The person's other messages are shortened.
+
+   The system prompt, the tools, the person's first and newest messages and the model's reasoning are never cut.
+3. Humagen measures the request before the provider encodes it, with an allowance for each block's markup. If the transport still measures the request over 64 KiB, Humagen cuts it further and sends it again, at most three times in all. It never sends the same bytes twice.
 4. A request that is still over the limit fails. Humagen does not try a fallback model, because that model meets the same limit.
 
-The run's own history is not changed: each request is cut again from the full conversation. A long PR review or coding run keeps working, with its oldest tool output removed first.
+The run shows a step, **Shortened the conversation for the data guard** or **Left out media for the data guard**, the first time in a turn that either happens. The step gives counts and sizes only, never the content that was cut.
+
+The run's own history is not changed: each request is cut again from the full conversation. A long PR review or coding run keeps working while its content is what makes it large. Humagen cuts content, not steps. A run with very many steps can still be refused: their markup alone can pass 64 KiB, and the guard reads at most 1,024 separate text fields in one request. Start a new conversation then.
 
 ### When the guard holds a request back
 
@@ -140,6 +148,7 @@ A run that the guard holds back fails with the reason. The error starts with `da
 | `the guard's policy refused the request to <host>` | The project's policy does not list this model, or the request holds a secret, a tenant name, a restricted term or personal data the guard could not redact. The guard does not say which. | Ask an admin to check the project's entry in `policy.json`. A fallback model at another address is still tried. |
 | `the guard could not read the request` | The request holds something the guard cannot inspect: encoded data such as long base64 text, more than 1024 separate text fields, or a format it does not know. | Start a new conversation without that content. |
 | `the run has no project for the guard to check its request against` | The guard decides only within a project. | Start the conversation in a project. |
+| `the run's project changed while the guard was deciding` | The conversation moved to another project during the check. | Try again. |
 | `the guard did not answer within 1m30s` | Inspection took longer than the workload waits. A large request takes longer. | Try again, or ask for less at once. Raise the guard's capacity if it keeps happening. |
 | `the guard could not be reached`, `the guard failed while inspecting the request` | The guard is down, failed, or gave an answer the workload could not verify. | Try again shortly. Check the guard's pods and logs. |
 
