@@ -4889,7 +4889,7 @@ export const defaultCopy = {
       dataGuardFields:
         "The request has more separate parts than the 1,024 the data guard reads at once. Start a new conversation, or ask for less at once.",
       dataGuardTools:
-        "The agent's instructions and tools alone have more parts than the data guard reads at once in this project. An admin can give the agent fewer tools.",
+        "The agent's instructions and tools leave the conversation too little room under the data guard's limit in this project. An admin can give the agent fewer tools.",
       dataGuardPolicy: (providers: string) =>
         `The data guard's policy kept the request from ${providers || "its model provider"}. The project may not allow that model, or the conversation holds something the policy keeps from it, such as a secret. An admin can check the project's guard policy.`,
       dataGuardUnreadable: (providers: string) =>

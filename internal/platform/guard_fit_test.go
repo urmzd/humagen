@@ -274,3 +274,60 @@ func TestGuardedModelKeepsTheAskFromTheStepLimitPrompt(t *testing.T) {
 		}
 	}
 }
+
+// With 40 tool definitions, which take more than half the guard's fields,
+// and a newest tool result of about 1,000 fields, the conversation is what
+// is too large: the refusal says so, and does not tell an admin to remove
+// tools that are not the cause.
+func TestGuardedModelBlamesTheConversationNotTheTools(t *testing.T) {
+	m := guardtest.Start(t)
+	m.CountFields()
+	registry := NewProtectedChat(m.Guard, egressscope.For, nil, nil)
+	block, keys := m.Anthropic()
+	registry.Declare("anthropic", "anthropic", block, keys)
+	cfg := Config{}
+	if err := registry.configure(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	provider, err := cfg.Ext.Providers["anthropic"](native.Spec{Name: "checker", Model: "claude-sonnet-5-5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs := []sdktypes.Message{
+		sdktypes.SystemMsg(sdktypes.Text("You check repositories.")),
+		sdktypes.UserMsg(sdktypes.Text("Check every package for a missing license header.")),
+	}
+	for i := range 10 {
+		id := fmt.Sprintf("toolu_%03d", i)
+		msgs = append(msgs,
+			sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: id, Name: "tool_01", Arguments: map[string]any{"path": fmt.Sprintf("pkg/p%03d/doc.go", i)}}),
+			sdktypes.ToolResults(sdktypes.ToolOK(id, sdktypes.Text(fmt.Sprintf("package p%03d // no header", i)))))
+	}
+	entries := make([]string, 500)
+	for i := range entries {
+		entries[i] = fmt.Sprintf(`"k%03d":"v"`, i)
+	}
+	msgs = append(msgs,
+		sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: "toolu_big", Name: "tool_01", Arguments: map[string]any{"path": "big.json"}}),
+		sdktypes.ToolResults(sdktypes.ToolOK("toolu_big", sdktypes.Text("{"+strings.Join(entries, ",")+"}"))))
+	tools := make([]sdktypes.ToolDef, 40)
+	for i := range tools {
+		tools[i] = sdktypes.ToolDef{Name: fmt.Sprintf("tool_%02d", i), Description: "Read a file in the repository.", Parameters: sdktypes.ParameterSchema{
+			Type: "object", Required: []string{"path"}, Properties: map[string]sdktypes.PropertyDef{"path": {Type: "string", Description: "The path."}}}}
+	}
+	out, err := provider.Stream(egressscope.Stored(t.Context(), "acme", "site"), sdktypes.Request{Messages: sdktypes.ForModel(msgs), Tools: tools})
+	if err == nil {
+		for d := range out {
+			if e, ok := d.(sdktypes.ErrorDelta); ok && err == nil {
+				err = e.Error
+			}
+		}
+	}
+	var refusal *dataguard.Refusal
+	if !errors.As(err, &refusal) || refusal.Reason != dataguard.ReasonFields {
+		t.Fatalf("err = %v, want a refusal for the request's fields", err)
+	}
+	if strings.Contains(err.Error(), "tool definitions alone") {
+		t.Fatalf("err = %v blames the tools, though the conversation alone is over the limit", err)
+	}
+}

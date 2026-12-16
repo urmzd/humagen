@@ -254,9 +254,11 @@ func (f *fitted) Stream(ctx context.Context, req sdktypes.Request) (<-chan sdkty
 				share := fieldShare{fixed: over.Fields - over.MessageFields, counted: over.MessageFields, measured: cut.fields}
 				f.learn(share)
 				room := share.room(MaxFields - fieldSlack)
-				if room <= 0 || (cut.foldedAll && 2*share.fixed > MaxFields) {
-					// The instructions and tool definitions alone leave the
-					// conversation no room a fold could make.
+				// The instructions and tool definitions are why only when
+				// they alone leave the conversation no room, or when the
+				// conversation, folded as far as it goes, would fit by
+				// itself. Otherwise the conversation is too large.
+				if room <= 0 || (cut.foldedAll && share.counted <= MaxFields-fieldSlack) {
 					return nil, &fitStop{err: err, cut: cut.shortened(), fixed: share.fixed}
 				}
 				if !cut.foldedAll {

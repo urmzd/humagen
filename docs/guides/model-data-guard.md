@@ -145,7 +145,7 @@ A run that the guard holds back fails with the reason. The error starts with `da
 
 | Reason in the error | What it means | What to do |
 | --- | --- | --- |
-| `... the agent's instructions and tool definitions alone take N of them, too many for a project the guard inspects with its model` | The agent's tools alone leave the conversation no room under the field limit, so no fold can help. | Give the agent fewer tools. |
+| `... the agent's instructions and tool definitions alone take N of them, too many for a project the guard inspects with its model` | The agent's instructions and tools leave the conversation too little room: they alone are over the limit, or the conversation, folded as far as it goes, would fit without them. When the conversation alone is over the limit, the refusal does not name the tools. | Give the agent fewer tools. |
 | `chat request has N separate text fields, more than the 1024 the guard reads at once` | The request has more fields than the guard reads even after Humagen folded it, for example because its steps carry signed reasoning. | Start a new conversation, or ask for less at once. |
 | `chat request exceeds 65536 bytes` | The request is over 64 KiB even after Humagen cut it. The system prompt, the tools and the newest message alone are too large. | Start a new conversation, or ask for less at once. |
 | `the guard's policy refused the request to <host>` | The project's policy does not list this model, or the request holds a secret, a tenant name, a restricted term or personal data the guard could not redact. The guard does not say which. | Ask an admin to check the project's entry in `policy.json`. A fallback model at another address is still tried. |

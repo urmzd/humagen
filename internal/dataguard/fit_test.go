@@ -696,3 +696,30 @@ func TestFitSaysWhenTheToolsAloneAreTooMany(t *testing.T) {
 		t.Fatalf("err = %v, want it to say the tools alone are too many", err)
 	}
 }
+
+// bigResult is a tool result holding a JSON document of about n fields.
+func bigResult(n int) string {
+	entries := make([]string, n/2)
+	for i := range entries {
+		entries[i] = fmt.Sprintf(`"k%03d":"v"`, i)
+	}
+	return "{" + strings.Join(entries, ",") + "}"
+}
+
+func TestFitBlamesTheConversationWhenItIsTheCause(t *testing.T) {
+	// 40 tool definitions take more than half the guard's fields, and the
+	// newest tool result alone about 1,000: folding the older steps leaves
+	// the newest result over the limit by itself, so the conversation is
+	// why, not the tools.
+	req := steps(10, false)
+	msgs := append(req.Messages.All(),
+		sdktypes.AssistantMsg(sdktypes.ToolCallPart{ID: "call_big", Name: "read_file", Arguments: map[string]any{"path": "big.json"}}),
+		sdktypes.ToolResults(sdktypes.ToolOK("call_big", sdktypes.Text(bigResult(1_000)))))
+	req.Messages = sdktypes.ForModel(msgs)
+	req.Tools = toolset(40)
+	model := &wireModel{name: "anthropic"}
+	err := streamErr(t, Fit(model, nil), req)
+	if err == nil || !strings.Contains(err.Error(), "separate text fields, more than the 1024 the guard reads at once") || strings.Contains(err.Error(), "tool definitions alone") {
+		t.Fatalf("err = %v, want the conversation's fields as the reason, not the tools", err)
+	}
+}
