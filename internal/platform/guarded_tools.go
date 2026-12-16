@@ -2,8 +2,10 @@ package platform
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/urmzd/humagen-sdk/agent/selector"
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
@@ -62,12 +64,20 @@ var pinnedTools = []string{
 	ToolStartReview, ToolSubmitReview, toolAskPerson,
 }
 
-// toolSearchDescription is what tool_search tells the model. A prompt may
-// name a tool the turn holds back, and the entry agent's prompt says to
-// report a missing tool, so the model is told to search first.
-const toolSearchDescription = "Find a tool you have that is not loaded yet, by what it does. " +
-	"Your instructions may name tools you do not see: search for one before you say it is missing. " +
-	"Returns the definitions of the best matches; each can be called from your next step."
+// toolSearchDescription is what tool_search tells the model, before the
+// names of the tools it can load (toolSearchListed). A prompt may name a
+// tool the turn holds back, such as the entry agent's create_schedule "when
+// available" and github_recent_merges "if offered", and that prompt says to
+// report a missing tool, so the model is told the tools exist and to search
+// for one by name before it decides the tool is unavailable.
+const toolSearchDescription = "Load a tool you have but were not sent, then call it from your next step. " +
+	"Search by the tool's name or by what it does; the answer is the definitions of the best matches. " +
+	"Your instructions may name a tool to use when it is available or offered: search for it by name before you decide it is unavailable."
+
+// toolSearchListed is the most tool names tool_search's description lists.
+// The list is one text field however long, and it grows the request by
+// about 20 bytes a name.
+const toolSearchListed = 50
 
 // requestAgentOptions are the native options a run's turn adds to the
 // platform's own, the one function runtime.WithRequestAgentOptions takes
@@ -87,11 +97,19 @@ func (p *Platform) requestAgentOptions(req runtime.Request) []native.Option {
 // new for each turn.
 func guardedToolOptions() []native.Option {
 	g := &guardedTools{deferred: &selector.DeferredTools{DefaultResults: toolSearchResults, MaxResults: toolSearchResults}}
-	return []native.Option{native.WithToolPolicy(g, toolSearch{g.deferred.Tool()})}
+	return []native.Option{native.WithToolPolicy(g, toolSearch{Tool: g.deferred.Tool(), policy: g})}
 }
 
 // guardedTools is the tool policy of one guarded turn.
-type guardedTools struct{ deferred *selector.DeferredTools }
+type guardedTools struct {
+	deferred *selector.DeferredTools
+	// held are the tools the latest step held back, which tool_search's
+	// description names. The agent loop reads the turn's tool definitions
+	// again after selecting them, so a step's description names what that
+	// step holds back.
+	mu   sync.Mutex
+	held []string
+}
 
 // Select implements the SDK's agent.ToolPolicy. A turn whose tool
 // definitions fit within deferToolsAt sends them all, as an unguarded turn
@@ -114,7 +132,32 @@ func (g *guardedTools) Select(ctx context.Context, owner string, defs []sdktypes
 	if err != nil {
 		return nil, err
 	}
+	var held []string
+	for _, d := range rest {
+		if !slices.Contains(found, d.Name) {
+			held = append(held, d.Name)
+		}
+	}
+	g.mu.Lock()
+	g.held = held
+	g.mu.Unlock()
 	return append(toolNames(pinned), found...), nil
+}
+
+// loadable is the end of tool_search's description: the tools the latest
+// step held back, at most toolSearchListed of them.
+func (g *guardedTools) loadable() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.held) == 0 {
+		return ""
+	}
+	names := g.held[:min(len(g.held), toolSearchListed)]
+	out := " Tools you can load: " + strings.Join(names, ", ")
+	if more := len(g.held) - len(names); more > 0 {
+		out += fmt.Sprintf(", and %d more", more)
+	}
+	return out + "."
 }
 
 // pinnedOf splits a turn's tools into those it always sends and the rest:
@@ -154,11 +197,15 @@ func toolNames(defs []sdktypes.ToolDef) []string {
 	return names
 }
 
-// toolSearch is the SDK's tool_search with toolSearchDescription.
-type toolSearch struct{ sdktypes.Tool }
+// toolSearch is the SDK's tool_search with toolSearchDescription and the
+// names of the tools the turn can load.
+type toolSearch struct {
+	sdktypes.Tool
+	policy *guardedTools
+}
 
 func (t toolSearch) Definition() sdktypes.ToolDef {
 	def := t.Tool.Definition()
-	def.Description = toolSearchDescription
+	def.Description = toolSearchDescription + t.policy.loadable()
 	return def
 }

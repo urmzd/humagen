@@ -18,7 +18,8 @@ import (
 // sentRequest is the part of an Anthropic request these tests read.
 type sentRequest struct {
 	Tools []struct {
-		Name string `json:"name"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
 	} `json:"tools"`
 	Messages []struct {
 		Content json.RawMessage `json:"content"`
@@ -40,6 +41,16 @@ func (r sentRequest) toolNames() []string {
 		names = append(names, tl.Name)
 	}
 	return names
+}
+
+// description is what the request tells the model a tool does.
+func (r sentRequest) description(tool string) string {
+	for _, tl := range r.Tools {
+		if tl.Name == tool {
+			return tl.Description
+		}
+	}
+	return ""
 }
 
 // result is the tool result a request carries for call, and whether it is
@@ -109,6 +120,14 @@ func TestTheEntryAgentsGuardedRequestsStayWithinTheGuardsFields(t *testing.T) {
 	for _, want := range []string{platform.ToolGetContext, platform.ToolWebSearch, platform.ToolAgent, "tool_search"} {
 		if !slices.Contains(first.toolNames(), want) {
 			t.Errorf("the first request offered %v, without %s", first.toolNames(), want)
+		}
+	}
+	// The model is told the held-back tools exist, and to search for one
+	// by name before it decides it is unavailable.
+	desc := first.description("tool_search")
+	for _, want := range []string{"search for it by name before you decide it is unavailable", "Tools you can load:", "create_schedule", "list_alerts"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("tool_search tells the model %q, without %q", desc, want)
 		}
 	}
 	if slices.Contains(first.toolNames(), "list_alerts") || !slices.Contains(found.toolNames(), "list_alerts") {

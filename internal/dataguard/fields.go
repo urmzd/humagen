@@ -297,21 +297,35 @@ func requestFields(msgs []sdktypes.Message, req sdktypes.Request) int {
 	for _, m := range msgs {
 		n += messageFields(m)
 	}
-	n += ToolFields(req.Tools)
+	for _, t := range req.Tools {
+		// name, its value, description, its value, input_schema.
+		n += 5 + valueFields(t.Parameters)
+	}
 	if req.Schema != nil {
 		n += 8 + valueFields(req.Schema)
 	}
 	return n
 }
 
+// toolFieldsMargin is what a chat request's tools take beyond their own
+// definitions in some format: Anthropic's cache marker on the last tool
+// (cache_control, ttl and its value, type and its value) and one more.
+const toolFieldsMargin = 6
+
 // ToolFields is how many text fields tool definitions take in a chat
-// request, as the most field-heavy provider format (Anthropic Messages)
-// writes them: close to, and rather over, what the guard counts.
+// request in the heaviest format the guard reads for them, so it is never
+// under what the guard counts whichever provider a run's model is behind.
+// OpenAI Chat Completions and Responses write 8 fields a tool around its
+// parameters (type and its value, function or strict, name and its value,
+// description and its value, parameters); Anthropic Messages writes 5 and
+// Gemini 5, with a few more for the whole request (toolFieldsMargin).
 func ToolFields(tools []sdktypes.ToolDef) int {
-	n := 0
+	if len(tools) == 0 {
+		return 0
+	}
+	n := toolFieldsMargin
 	for _, t := range tools {
-		// name, its value, description, its value, input_schema.
-		n += 5 + valueFields(t.Parameters)
+		n += 8 + valueFields(t.Parameters)
 	}
 	return n
 }

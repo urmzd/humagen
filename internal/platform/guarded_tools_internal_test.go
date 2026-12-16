@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/dataguard"
+	"github.com/urmzd/humagen/internal/egressscope"
+	"github.com/urmzd/humagen/internal/guardtest"
 	"github.com/urmzd/humagen/internal/wire"
 )
 
@@ -130,11 +133,69 @@ func TestAGuardedTurnWithManyToolsSendsThePinnedOnesAndFindsTheRest(t *testing.T
 	if n := admin[17].(*agenttest.MockTool).CallCount(); n != 1 {
 		t.Errorf("the found tool ran %d times, want once", n)
 	}
-	for _, d := range calls[0].Tools {
-		if d.Name == selector.ToolSearchName && d.Description != toolSearchDescription {
-			t.Errorf("tool_search tells the model %q", d.Description)
+	// tool_search names what the step holds back: the found tool no
+	// longer, and never a tool the step sends.
+	first, second := searchDescription(calls[0]), searchDescription(calls[1])
+	if !strings.HasPrefix(first, toolSearchDescription) || !strings.Contains(first, "admin_tool_17") || strings.Contains(first, ToolGetContext) {
+		t.Errorf("the first step's tool_search says %q", first)
+	}
+	if strings.Contains(second, "admin_tool_17") || !strings.Contains(second, "admin_tool_18") {
+		t.Errorf("after the search tool_search says %q", second)
+	}
+}
+
+// searchDescription is what tool_search told the model in call, empty when
+// it was not sent.
+func searchDescription(c agenttest.ScriptedCall) string {
+	for _, d := range c.Tools {
+		if d.Name == selector.ToolSearchName {
+			return d.Description
 		}
 	}
+	return ""
+}
+
+// searchResults are the results of the tool_search calls in msgs, by call
+// id, and whether each is an error.
+func searchResults(msgs []sdktypes.Message) map[string]sdktypes.ToolResultPart {
+	out := map[string]sdktypes.ToolResultPart{}
+	search := map[string]bool{}
+	for _, m := range msgs {
+		var parts []sdktypes.Part
+		switch v := m.(type) {
+		case sdktypes.AssistantMessage:
+			for _, p := range v.Parts {
+				if tc, ok := p.(sdktypes.ToolCallPart); ok && tc.Name == selector.ToolSearchName {
+					search[tc.ID] = true
+				}
+			}
+		case sdktypes.SystemMessage:
+			for _, p := range v.Parts {
+				parts = append(parts, p)
+			}
+		case sdktypes.UserMessage:
+			for _, p := range v.Parts {
+				parts = append(parts, p)
+			}
+		}
+		for _, p := range parts {
+			if r, ok := p.(sdktypes.ToolResultPart); ok && search[r.CallID] {
+				out[r.CallID] = r
+			}
+		}
+	}
+	return out
+}
+
+// resultText is a tool result's text.
+func resultText(r sdktypes.ToolResultPart) string {
+	var b strings.Builder
+	for _, p := range r.Parts {
+		if t, ok := p.(sdktypes.TextPart); ok {
+			b.WriteString(t.Text)
+		}
+	}
+	return b.String()
 }
 
 // tool_search ranks only the tools the turn was granted: a tool the
@@ -150,18 +211,34 @@ func TestToolSearchFindsOnlyTheTurnsOwnTools(t *testing.T) {
 	g := newGuardedTurn(grants(own), slices.Concat(own, others),
 		agenttest.ToolCallResponse("s1", selector.ToolSearchName, map[string]any{"query": "deploy the production service"}),
 		agenttest.ToolCallResponse("s2", selector.ToolSearchName, map[string]any{"query": "send an email from a mailbox"}),
+		agenttest.ToolCallResponse("s3", selector.ToolSearchName, map[string]any{"query": "admin_tool_07 administer workspace area 07"}),
 		agenttest.ToolCallResponse("d1", "deploy_production", map[string]any{}),
 		agenttest.TextResponse("I cannot deploy."))
 	g.run(t, g.runner(t), native.Turn{Text: "deploy and mail"})
 	calls := g.model.Requests()
-	if len(calls) != 4 {
-		t.Fatalf("the model was called %d times, want 4", len(calls))
+	if len(calls) != 5 {
+		t.Fatalf("the model was called %d times, want 5", len(calls))
+	}
+	// Every search answered, without an error: the two for other tools with
+	// nothing of theirs, the one for the agent's own tool with it.
+	results := searchResults(calls[4].Messages)
+	for _, id := range []string{"s1", "s2", "s3"} {
+		r, ok := results[id]
+		if !ok || r.IsError || resultText(r) == "" {
+			t.Fatalf("search %s answered %+v: want a result that is not an error", id, r)
+		}
+	}
+	if got := resultText(results["s3"]); !strings.Contains(got, `"name":"admin_tool_07"`) {
+		t.Errorf("the search for the agent's own tool answered %q", got)
 	}
 	for i, c := range calls {
 		for _, d := range c.Tools {
 			if d.Name == "deploy_production" || strings.HasPrefix(d.Name, personProviderPrefix) {
 				t.Fatalf("step %d offered %s, which the agent is not granted", i+1, d.Name)
 			}
+		}
+		if desc := searchDescription(c); strings.Contains(desc, "deploy_production") || strings.Contains(desc, "mail__send_message") {
+			t.Fatalf("step %d's tool_search names a tool the agent is not granted: %q", i+1, desc)
 		}
 		// Only a search result could carry a definition's description.
 		if said := fmt.Sprint(c.Messages); strings.Contains(said, "Deploy the production service.") || strings.Contains(said, "another person's mailbox") {
@@ -354,5 +431,91 @@ func TestOnlyGuardedTurnsDeferTools(t *testing.T) {
 		if got := len(tc.p.requestAgentOptions(tc.req)); got != tc.want {
 			t.Errorf("%s: %d options, want %d", name, got, tc.want)
 		}
+	}
+}
+
+// toolsFieldsByFormat sends defs through each real adapter and the guarded
+// transport, and returns how many of the guard's fields the tools took in
+// each wire format: the request's count less its count without them.
+func toolsFieldsByFormat(t *testing.T, defs []sdktypes.ToolDef) map[string]int {
+	t.Helper()
+	out := map[string]int{}
+	for _, f := range []struct{ name, kind, model string }{
+		{"anthropic", "anthropic", "claude-sonnet-5-5"},
+		{"openai-chat", "openai", "gpt-4o-mini"},
+		{"openai-responses", "openai", "gpt-6.2-sol"},
+		{"gemini", "google", "gemini-2.5-flash"},
+	} {
+		m := guardtest.Start(t)
+		registry := NewProtectedChat(m.Guard, egressscope.For, nil, nil)
+		block, keys := m.Anthropic()
+		switch f.kind {
+		case "openai":
+			block.BaseURL += "/v1"
+		case "google":
+			t.Setenv("GOOGLE_GEMINI_BASE_URL", block.BaseURL)
+			block.BaseURL = ""
+		}
+		registry.Declare(f.kind, f.name, block, keys)
+		cfg := Config{}
+		if err := registry.configure(&cfg); err != nil {
+			t.Fatal(err)
+		}
+		provider, err := cfg.Ext.Providers[f.name](native.Spec{Name: "humagen", Model: f.model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		msgs := []sdktypes.Message{sdktypes.SystemMsg(sdktypes.Text("You coordinate.")), sdktypes.UserMsg(sdktypes.Text("Hello."))}
+		if stream, err := provider.Stream(egressscope.Stored(t.Context(), "acme", "site"), sdktypes.Request{Messages: sdktypes.ForModel(msgs), Tools: defs}); err == nil {
+			for range stream {
+			}
+		}
+		_, decisions, _ := m.Snapshot()
+		if len(decisions) == 0 {
+			t.Fatalf("%s: the guard was asked nothing", f.name)
+		}
+		d := decisions[0]
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(d.Document), &doc); err != nil {
+			t.Fatal(err)
+		}
+		delete(doc, "tools")
+		delete(doc, "tool_choice")
+		without, _ := json.Marshal(doc)
+		out[f.name] = guardtest.TextFields(d.Destination, d.Document) - guardtest.TextFields(d.Destination, string(without))
+	}
+	return out
+}
+
+// dataguard.ToolFields is never under what tool definitions take in any
+// format the guard reads, so a guarded turn defers its tools before the
+// heaviest format, OpenAI Chat Completions, would be over deferToolsAt.
+func TestToolFieldsCoverEveryWireFormat(t *testing.T) {
+	defs := toolDefs(manyTools(20))
+	defs = append(defs,
+		sdktypes.ToolDef{Name: "no_parameters", Description: "Take no input.", Parameters: sdktypes.ParameterSchema{Type: "object"}},
+		sdktypes.ToolDef{Name: "nested", Description: "Take a list of findings.", Parameters: sdktypes.ParameterSchema{
+			Type: "object", Required: []string{"findings"}, Properties: map[string]sdktypes.PropertyDef{
+				"verdict": {Type: "string", Enum: []string{"approve", "comment"}, Description: "The verdict."},
+				"findings": {Type: "array", Description: "What was found.", Items: &sdktypes.PropertyDef{
+					Type: "object", Required: []string{"title"}, Properties: map[string]sdktypes.PropertyDef{
+						"title": {Type: "string", Description: "A short phrase."},
+						"line":  {Type: "integer", Description: "The line."},
+					},
+				}},
+			},
+		}})
+	estimate := dataguard.ToolFields(defs)
+	byFormat := toolsFieldsByFormat(t, defs)
+	heaviest := 0
+	for format, n := range byFormat {
+		t.Logf("%s: %d fields for %d tools; estimate %d", format, n, len(defs), estimate)
+		if n > estimate {
+			t.Errorf("the tools take %d fields in %s, over the estimate of %d", n, format, estimate)
+		}
+		heaviest = max(heaviest, n)
+	}
+	if estimate > heaviest+len(defs) {
+		t.Errorf("the estimate %d is far over the heaviest format's %d", estimate, heaviest)
 	}
 }
