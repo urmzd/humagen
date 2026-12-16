@@ -29,10 +29,10 @@ import (
 // run.ceilings.credentials. A DM files in their Personal project.
 //
 // Nothing else on Slack starts a run that acts for them: a group DM, a
-// private channel, a public channel and a Slack Connect channel get the
-// shared reply, which has no tools; a DM from a Slack user nobody linked,
-// or linked only in another team, is refused; and a DM the app reports as
-// anything but a direct message is refused.
+// private channel and a public channel get the shared reply, which has no
+// tools; a Slack Connect member asking in a shared channel, a DM from a
+// Slack user nobody linked or linked only in another team, and a DM the app
+// reports as anything but a direct message are refused.
 func TestASlackDirectMessageIsWhereAPersonUsesTheirOwnPlugins(t *testing.T) {
 	ctx := t.Context()
 	st := state.NewMemory()
@@ -151,34 +151,35 @@ func TestASlackDirectMessageIsWhereAPersonUsesTheirOwnPlugins(t *testing.T) {
 		t.Fatalf("with a project grant: %d tools, %v; want her %d", n, err, len(server.Tools))
 	}
 
-	// Nowhere else on Slack does a run act for her.
+	// Nowhere else on Slack does a run act for her. The server cannot tell
+	// a Slack Connect channel from a private one by its id: what it can see
+	// is a sender linked only in another team, who is refused below.
 	for _, c := range []struct {
-		name, user, channel, public string
-		audience                    *SurfaceAudience
+		name, channel, public string
 	}{
-		{name: "a group DM", user: user, channel: "G0GROUP"},
-		{name: "a private channel", user: user, channel: "C0PRIVATE"},
-		{name: "a public channel", user: user, channel: "C0PUBLIC", public: "Channel topic: Releases"},
-		{name: "a Slack Connect channel", user: user, channel: "C0SHARED"},
+		{name: "a group DM", channel: "G0GROUP"},
+		{name: "a private channel", channel: "C0PRIVATE"},
+		{name: "a public channel", channel: "C0PUBLIC", public: "Channel topic: Releases"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			view, err := ask(c.user, c.channel, "1700000000.000300", c.public, c.audience)
+			view, err := ask(user, c.channel, "1700000000.000300", c.public, nil)
 			if err != nil || view.Posted == nil || view.Posted.PublicReply == "" || len(view.Posted.Runs) != 0 || view.Thread.ID != "" {
 				t.Fatalf("got %+v, %v; want the shared reply, with no run", view.Posted, err)
 			}
 		})
 	}
 	for _, c := range []struct {
-		name, user string
-		audience   *SurfaceAudience
+		name, user, channel, ts string
+		audience                *SurfaceAudience
 	}{
-		{name: "a DM from a Slack user nobody linked", user: "U0NOBODY"},
-		{name: "a DM from a user linked in another team", user: "U0EXT"},
-		{name: "a DM reported as a group DM", user: user, audience: &SurfaceAudience{Type: ChannelGroupDM}},
-		{name: "a DM reported as a private channel", user: user, audience: &SurfaceAudience{Type: ChannelPrivate}},
+		{name: "a Slack Connect member in a shared channel", user: "U0EXT", channel: "C0SHARED", ts: "1700000000.000400"},
+		{name: "a DM from a Slack user nobody linked", user: "U0NOBODY", channel: "D0NOBODY", ts: "1700000000.000500"},
+		{name: "a DM from a user linked in another team", user: "U0EXT", channel: "D0EXT", ts: "1700000000.000600"},
+		{name: "a DM reported as a group DM", user: user, channel: "D0ANA", ts: "1700000000.000700", audience: &SurfaceAudience{Type: ChannelGroupDM}},
+		{name: "a DM reported as a private channel", user: user, channel: "D0ANA", ts: "1700000000.000800", audience: &SurfaceAudience{Type: ChannelPrivate}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			view, err := ask(c.user, "D0ANA", "1700000000.000400", "", c.audience)
+			view, err := ask(c.user, c.channel, c.ts, "", c.audience)
 			if !errors.Is(err, ErrForbidden) {
 				t.Fatalf("got %+v, %v; want refused", view.Posted, err)
 			}

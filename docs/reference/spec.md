@@ -2799,10 +2799,11 @@ message with a Slack app. In a shared conversation, a private one someone
 else takes part in, a public or private Slack channel, a Slack group direct
 message, a Slack Connect channel, or a GitHub conversation, the agent has none
 of their tools and is told to ask the person for a direct message. A Slack
-conversation is a direct message only when Slack's own channel id says so (a
-`D` id); what the app reports never makes one. Each call checks this again,
-so sharing a conversation or adding a participant after the tools were
-offered stops them.
+conversation is a direct message only when its channel id is a `D` id. The
+conversation type that the app reports never makes one. In a console
+conversation, each call checks this again, so sharing it or adding a
+participant after the tools were offered stops them. In a Slack direct
+message, each call checks again that nobody but the person has posted there.
 
 With primary sign-in, an account a person connected is used only when the
 run's project lists its ID in `run.ceilings.credentials`, in the console and
