@@ -229,16 +229,20 @@ func TestAMessagesTraceLeavesOutACalledAgentItsReaderMayNotRead(t *testing.T) {
 }
 
 func TestCoordinationTraceWithholdsMailAfterAccessChanges(t *testing.T) {
-	p, v, ops := tracedDeploy(t)
-	root := sessionRun(t, v)
-	for _, body := range []event.Body{
-		event.ToolCall{ID: "mail", Name: "agent_coordination", Phase: event.PhaseExecuting, Arguments: json.RawMessage(`{"action":"read"}`)},
-		event.ToolDone{ID: "mail", Name: "agent_coordination", Result: "private progress"},
-	} {
-		if err := p.Journal.Append(event.Envelope{ID: root.ID + ":" + string(body.Type()), Tenant: tenant, Run: root.ID, Agent: root.Agent, Type: body.Type(), Data: body, Time: root.UpdatedAt}, runs.OriginAPI); err != nil {
-			t.Fatal(err)
-		}
+	p := stageEntry(t, entryCast([][]sdktypes.Delta{
+		agentCall("ask-ops", "ops", "Check status", "Check the deployment"),
+		coordinateStep("mail", map[string]any{"action": "read"}),
+		say("done"),
+	}, map[string][][]sdktypes.Delta{"ops": {
+		coordinateStep("progress", map[string]any{"action": "send", "target": "parent", "text": "private progress"}),
+		say("checked"),
+	}}))
+	seePeople(t, p, operator, admin)
+	v, err := p.StartSession(t.Context(), operator, platform.SessionInput{Project: "~", Text: "Check the deployment"})
+	if err != nil {
+		t.Fatal(err)
 	}
+	await(t, p, sessionRun(t, v).ID, runs.Completed)
 	check := func(hidden bool) {
 		t.Helper()
 		tr, err := p.MessageTrace(t.Context(), operator, v.ID)
@@ -247,7 +251,7 @@ func TestCoordinationTraceWithholdsMailAfterAccessChanges(t *testing.T) {
 		}
 		for _, tool := range tr.Nodes[0].Tools {
 			if tool.Name == "agent_coordination" {
-				if tool.Withheld != hidden || hidden && (tool.Input != nil || tool.Output != "") || !hidden && tool.Output != "private progress" {
+				if tool.Withheld != hidden || hidden && (tool.Input != nil || tool.Output != "") || !hidden && !strings.Contains(tool.Output, "private progress") {
 					t.Fatalf("mail trace: %+v", tool)
 				}
 				return
@@ -259,7 +263,7 @@ func TestCoordinationTraceWithholdsMailAfterAccessChanges(t *testing.T) {
 	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "olu"}, platform.ProjectInput{Name: "Vault", Kind: projects.Account}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.SetAgentHome(t.Context(), tenant, ops.Agent, "Vault", govern); err != nil {
+	if err := p.SetAgentHome(t.Context(), tenant, "ops", "Vault", govern); err != nil {
 		t.Fatal(err)
 	}
 	check(true)
