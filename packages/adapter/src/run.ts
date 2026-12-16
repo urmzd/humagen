@@ -923,10 +923,7 @@ export function failureLine(error: string | undefined, cause = failureCause(erro
   const provider = listed(providers);
   switch (cause) {
     case "data_guard":
-      if (/data guard: request withheld by policy: chat request exceeds 65536 bytes/i.test(text)) return words.dataGuardSize;
-      return /no verified decision/i.test(text)
-        ? words.dataGuardUnchecked(provider)
-        : words.dataGuard(provider);
+      return dataGuardLine(text, provider);
     case "provider_error": {
       const status = /\bstatus (\d{3})\b/i.exec(text)?.[1];
       const model = /\(model ([^,)\s]+)/i.exec(text)?.[1];
@@ -954,6 +951,23 @@ export function failureLine(error: string | undefined, cause = failureCause(erro
 }
 
 /**
+ * Why the data guard held a request back, from the reason its error gives
+ * after "data guard: request withheld by policy" or "data guard: no
+ * verified decision" (internal/dataguard/refusal.go). An error from before
+ * reasons were given says only that it withheld the request.
+ */
+function dataGuardLine(text: string, provider: string): string {
+  const words = defaultCopy.runFailure.line;
+  if (/chat request exceeds \d+ bytes|larger than it inspects at once/i.test(text)) return words.dataGuardSize;
+  if (/the guard's policy refused/i.test(text)) return words.dataGuardPolicy(provider);
+  if (/the guard could not read the request/i.test(text)) return words.dataGuardUnreadable(provider);
+  if (/no project for the guard|project changed while the guard/i.test(text)) return words.dataGuardScope;
+  if (/the guard did not answer/i.test(text)) return words.dataGuardTimeout(provider);
+  if (/no verified decision/i.test(text)) return words.dataGuardUnchecked(provider);
+  return words.dataGuard(provider);
+}
+
+/**
  * How a failure is handled: who can fix it, and whether Retry can help. It
  * decides the actions a failure offers, apart from the words it is said in,
  * so a new sentence never takes Retry or Report Issue away. Only a run with
@@ -963,6 +977,13 @@ export function failureLine(error: string | undefined, cause = failureCause(erro
 function handling(error: string | undefined): { kind: FailureKind; retryable?: boolean } {
   const text = error ?? "";
   if (/needs a model provider/i.test(text)) return { kind: "forbidden", retryable: false };
+  // The same request meets the same guard: only a guard that made no
+  // decision is worth another try.
+  if (/\bdata guard:/i.test(text)) {
+    if (/the guard did not answer/i.test(text)) return { kind: "timeout" };
+    if (/no verified decision/i.test(text)) return { kind: "unavailable" };
+    return { kind: "forbidden", retryable: false };
+  }
   // The same request meets the same limit, and each try spends the whole of it.
   if (/response truncated \(finish reason/i.test(text)) return { kind: "internal", retryable: false };
   if (/budget|spend limit|insufficient (?:credit|fund)|(?:status|http)[: ]+402/i.test(text))
