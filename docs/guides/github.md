@@ -38,7 +38,8 @@ humagenctl install github --webhook-url https://hooks.example.com/connectors/git
 Your browser opens GitHub twice:
 
 1. **Register the app.** GitHub shows the app's name, which you may change,
-   and its permissions. Select **Create GitHub App**.
+   and its permissions ([The GitHub App](../reference/github.md#the-github-app)).
+   Select **Create GitHub App**.
 2. **Install it.** Choose the account, then all repositories or only the
    ones you select. Select **Install**.
 

@@ -46,11 +46,17 @@ names any other agent is refused when the client is saved.
 
 ## The GitHub App
 
-This manifest holds the permissions, events and settings of Humagen's own
-GitHub App, as GitHub reported them on 2026-12-16. Register an app from it with
-GitHub's [manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest).
-Replace the name and the two hosts. GitHub returns the private key, the webhook
-secret and the client secret. Keep them in a secret store, never in the manifest.
+Every Humagen GitHub App asks for the permissions and events in this
+manifest. It matches Humagen's own app as of 2026-12-16.
+`humagenctl install github` registers an app from it, with your app name and
+webhook URL ([GitHub guide](../guides/github.md#install)). To register one by
+hand with GitHub's [manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest),
+replace the name and the two hosts, and add a `redirect_url` that receives
+GitHub's code. GitHub returns the private key, the webhook secret and the
+client secret. Keep them in a secret store, never in the manifest.
+
+The command reads the manifest from `internal/app/github_app.json`, and a test
+fails when the copy below differs from it.
 
 ```json
 {
@@ -114,6 +120,11 @@ That flow ends at the callback URL, so it needs both
 change to an existing installation stops on GitHub's settings page. In the
 app's settings, also generate a client secret and turn on **Expire user
 authorization tokens** ([connections](connections.md)).
+
+`humagenctl install github` leaves out the callback URL and both settings.
+GitHub sends a new installation to the command's own setup URL only while the
+app asks for no user authorization, and the command links no account. Add them
+in the app's settings before you link accounts through the console.
 
 ## Who may ask
 
