@@ -44,9 +44,11 @@ Your browser opens GitHub twice:
    ones you select. Select **Install**.
 
 The app asks for write access to contents, pull requests, issues and
-actions, so later features work without accepting new permissions. The client
-the command creates turns none of the write features on: pushes, fix pull
-requests, drafts and merges each need their own switch.
+actions, which fixes, pushes, drafts, merges and check reruns use. The client
+the command creates turns none of those features on: each needs its own
+switch. Check progress, approvals that wait for clean checks and workflow file
+changes need more permissions
+([The GitHub App](../reference/github.md#the-github-app)).
 
 Return to the terminal. It prints the app, the account and the agent that
 answers. You copy nothing: GitHub gives the app's private key and webhook

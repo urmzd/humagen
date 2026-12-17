@@ -202,9 +202,9 @@ func githubAppManifest() (githubManifest, error) {
 // githubAppFor is the manifest `install github` registers: Humagen's, with
 // the person's app name and webhook URL, and this command's own return
 // addresses. GitHub sends the registration code to redirect_url and the new
-// installation to setup_url. It sends neither there while the app asks for
-// user authorization on install, so the console's OAuth settings are left out:
-// this command links no account.
+// installation to setup_url. While the app asks for user authorization on
+// install, GitHub sends the installation to the callback URL instead, so the
+// console's OAuth settings are left out: this command links no account.
 func githubAppFor(name, hook, here string) (githubManifest, error) {
 	m, err := githubAppManifest()
 	if err != nil {

@@ -94,7 +94,7 @@ fails when the copy below differs from it.
 
 | Permission | Access | Used for |
 |------------|--------|----------|
-| Contents | Read and write | Checkouts and file reads. Write: [pushes to a pull request's branch](#push-a-fix-to-a-pull-requests-branch), [fix pull requests](#separate-fix-pull-requests), [drafts](#open-a-draft-from-a-coding-session) and [merges](#merge-from-a-private-session) |
+| Contents | Read and write | Checkouts and file reads. Write: [requested fixes](#requested-fixes) (`/fix`), [pushes to a pull request's branch](#push-a-fix-to-a-pull-requests-branch), [fix pull requests](#separate-fix-pull-requests), [drafts](#open-a-draft-from-a-coding-session) and [merges](#merge-from-a-private-session) |
 | Pull requests | Read and write | Reviews, review comments, fix pull requests and drafts |
 | Issues | Read and write | Answer comments and reactions on issues and pull requests |
 | Actions | Read and write | `github_workflow_status`. Write: `/check` reruns a workflow run ([Running and observing checks](#running-and-observing-checks)) |
@@ -114,7 +114,7 @@ The manifest leaves out these permissions and events. Add one only for the featu
 |-------|----------|
 | `issues` | Mentions in a new issue's body, and event rules on issues ([Event automations](#event-automations)) |
 | `issue_comment` | Mentions in comments on issues and pull requests |
-| `pull_request` | Mentions in a new or ready pull request's body, [automatic review](#automatic-review), review requests, and dismissing the app's approvals of an earlier head after a push |
+| `pull_request` | Mentions in a new or ready pull request's body, [automatic review](#automatic-review), review requests, event rules on pull requests, and dismissing the app's approvals of an earlier head after a push |
 | `pull_request_review`, `pull_request_review_comment` | Mentions in reviews and review comments |
 | `pull_request_review_thread` | Finding feedback when a review thread is resolved or reopened ([Native reviews and feedback](#native-reviews-and-feedback)) |
 | `workflow_run` | Failed-workflow comments (`HUMAGEN_GITHUB_FAILED_WORKFLOWS`) |
