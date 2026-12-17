@@ -44,6 +44,77 @@ The default client may route to any agent. One created through the API routes
 to its default agent and its `agents` list, and an event rule or a bot that
 names any other agent is refused when the client is saved.
 
+## The GitHub App
+
+This manifest holds the permissions, events and settings of Humagen's own
+GitHub App, as GitHub reported them on 2026-12-16. Register an app from it with
+GitHub's [manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest).
+Replace the name and the two hosts. GitHub returns the private key, the webhook
+secret and the client secret. Keep them in a secret store, never in the manifest.
+
+```json
+{
+  "name": "humagen-yourorg",
+  "url": "https://withhumagen.com",
+  "description": "The Humagen agent on GitHub. Mention @humagen in an issue or pull request to ask for a review, a change or an answer. Link your GitHub account in Humagen first.",
+  "public": false,
+  "hook_attributes": {
+    "url": "https://HOOKS_HOST/connectors/github",
+    "active": true
+  },
+  "callback_urls": ["https://CONSOLE_HOST/connections/callback"],
+  "request_oauth_on_install": true,
+  "setup_on_update": true,
+  "default_permissions": {
+    "actions": "write",
+    "contents": "write",
+    "issues": "write",
+    "metadata": "read",
+    "pull_requests": "write"
+  },
+  "default_events": [
+    "issues",
+    "issue_comment",
+    "pull_request",
+    "pull_request_review",
+    "pull_request_review_comment",
+    "pull_request_review_thread",
+    "workflow_run"
+  ]
+}
+```
+
+| Permission | Access | Used for |
+|------------|--------|----------|
+| Contents | Read and write | Checkouts and file reads. Write: [pushes to a pull request's branch](#push-a-fix-to-a-pull-requests-branch), [fix pull requests](#separate-fix-pull-requests), [drafts](#open-a-draft-from-a-coding-session) and [merges](#merge-from-a-private-session) |
+| Pull requests | Read and write | Reviews, review comments, fix pull requests and drafts |
+| Issues | Read and write | Answer comments and reactions on issues and pull requests |
+| Actions | Read and write | `github_workflow_status`. Write: `/check` reruns a workflow run ([Running and observing checks](#running-and-observing-checks)) |
+| Metadata | Read-only | Required by GitHub. Who may write to a repository |
+
+The manifest leaves out two permissions. Add one only for the feature that needs it:
+
+| Permission | Access | Add it for |
+|------------|--------|------------|
+| Checks | Read and write | `HUMAGEN_GITHUB_CHECKS` ([Check progress](#check-progress)) |
+| Workflows | Read and write | A push that changes files under `.github/workflows/` |
+
+| Event | Used for |
+|-------|----------|
+| `issues` | Event rules on issues ([Event automations](#event-automations)) |
+| `issue_comment` | Mentions in comments on issues and pull requests |
+| `pull_request` | [Automatic review](#automatic-review) and review requests |
+| `pull_request_review`, `pull_request_review_comment` | Mentions in reviews and review comments |
+| `pull_request_review_thread` | Finding feedback when a review thread is resolved or reopened ([Native reviews and feedback](#native-reviews-and-feedback)) |
+| `workflow_run` | Failed-workflow comments (`HUMAGEN_GITHUB_FAILED_WORKFLOWS`) |
+
+The console installs the app and links the installer's account in one pass.
+That flow ends at the callback URL, so it needs both
+`request_oauth_on_install` and `setup_on_update`. Without `setup_on_update`, a
+change to an existing installation stops on GitHub's settings page. In the
+app's settings, also generate a client secret and turn on **Expire user
+authorization tokens** ([connections](connections.md)).
+
 ## Who may ask
 
 With primary sign-in, the asker must link their numeric GitHub ID to an active Humagen account with permission to start runs.

@@ -90,7 +90,9 @@ list, write the secret as a value. See [clients](../reference/clients.md#secrets
 
 Use GitHub's [manifest registration flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)
 with [humagen's manifest](https://github.com/urmzd/humagen/blob/main/examples/github-review/app-manifest.json).
-Replace its app name, webhook URL and callback URL.
+Replace its app name, webhook URL and callback URL. That manifest covers a
+review trial. For every feature, with the console install, use
+[the GitHub App manifest](../reference/github.md#the-github-app).
 
 1. Submit JSON in the `manifest` form field to `https://github.com/settings/apps/new`,
    with random `state`. Organization apps use `/organizations/ORG/settings/apps/new`.
