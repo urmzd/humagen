@@ -43,6 +43,11 @@ Your browser opens GitHub twice:
 2. **Install it.** Choose the account, then all repositories or only the
    ones you select. Select **Install**.
 
+The app asks for write access to contents, pull requests, issues and
+actions, so later features work without accepting new permissions. The client
+the command creates turns none of the write features on: pushes, fix pull
+requests, drafts and merges each need their own switch.
+
 Return to the terminal. It prints the app, the account and the agent that
 answers. You copy nothing: GitHub gives the app's private key and webhook
 secret to the command, which sends them to your Humagen server. They are not

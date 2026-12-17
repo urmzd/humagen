@@ -90,7 +90,9 @@ list, write the secret as a value. See [clients](../reference/clients.md#secrets
 
 Use GitHub's [manifest registration flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)
 with [Humagen's manifest](../reference/github.md#the-github-app). Replace its
-app name and hosts, and add a `redirect_url` for your callback receiver.
+app name and hosts, add a `redirect_url` for your callback receiver, and drop
+`callback_urls`, `request_oauth_on_install` and `setup_on_update` unless you
+link accounts through the console.
 `humagenctl install github` registers and installs the app for you, and
 gives its credentials to the server ([GitHub guide](github.md#install)).
 

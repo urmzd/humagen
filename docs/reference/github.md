@@ -52,7 +52,9 @@ manifest. It matches Humagen's own app as of 2026-12-16.
 webhook URL ([GitHub guide](../guides/github.md#install)). To register one by
 hand with GitHub's [manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest),
 replace the name and the two hosts, and add a `redirect_url` that receives
-GitHub's code. GitHub returns the private key, the webhook secret and the
+GitHub's code. For a trial without console sign-in, also drop
+`callback_urls`, `request_oauth_on_install` and `setup_on_update`, as the
+command does. GitHub returns the private key, the webhook secret and the
 client secret. Keep them in a secret store, never in the manifest.
 
 The command reads the manifest from `internal/app/github_app.json`, and a test
@@ -98,28 +100,32 @@ fails when the copy below differs from it.
 | Actions | Read and write | `github_workflow_status`. Write: `/check` reruns a workflow run ([Running and observing checks](#running-and-observing-checks)) |
 | Metadata | Read-only | Required by GitHub. Who may write to a repository |
 
-The manifest leaves out two permissions. Add one only for the feature that needs it:
+The manifest leaves out these permissions and events. Add one only for the feature that needs it:
 
-| Permission | Access | Add it for |
-|------------|--------|------------|
+| Permission or event | Access | Add it for |
+|---------------------|--------|------------|
+| Checks | Read-only | An approval that waits for clean checks (`review.approve: when_clean`, [Posting](#posting)), and `check_run` event rules |
 | Checks | Read and write | `HUMAGEN_GITHUB_CHECKS` ([Check progress](#check-progress)) |
+| Commit statuses | Read-only | An approval that waits for clean checks. Without both read permissions, such a review is never an approval |
 | Workflows | Read and write | A push that changes files under `.github/workflows/` |
+| `check_run`, `push` events | | Event rules on them ([Event automations](#event-automations)). `check_run` also needs Checks read |
 
 | Event | Used for |
 |-------|----------|
-| `issues` | Event rules on issues ([Event automations](#event-automations)) |
+| `issues` | Mentions in a new issue's body, and event rules on issues ([Event automations](#event-automations)) |
 | `issue_comment` | Mentions in comments on issues and pull requests |
-| `pull_request` | [Automatic review](#automatic-review) and review requests |
+| `pull_request` | Mentions in a new or ready pull request's body, [automatic review](#automatic-review), review requests, and dismissing the app's approvals of an earlier head after a push |
 | `pull_request_review`, `pull_request_review_comment` | Mentions in reviews and review comments |
 | `pull_request_review_thread` | Finding feedback when a review thread is resolved or reopened ([Native reviews and feedback](#native-reviews-and-feedback)) |
 | `workflow_run` | Failed-workflow comments (`HUMAGEN_GITHUB_FAILED_WORKFLOWS`) |
 
 The console installs the app and links the installer's account in one pass.
-That flow ends at the callback URL, so it needs both
-`request_oauth_on_install` and `setup_on_update`. Without `setup_on_update`, a
-change to an existing installation stops on GitHub's settings page. In the
-app's settings, also generate a client secret and turn on **Expire user
-authorization tokens** ([connections](connections.md)).
+That flow ends at the callback URL. `request_oauth_on_install` makes GitHub
+send the installer there, in place of a setup URL. `setup_on_update` sends
+people to the setup URL after an installation changes. GitHub ignores it while
+the setup URL is blank, as it is with `request_oauth_on_install`. In the app's
+settings, also turn on **Expire user authorization tokens**, and generate a
+client secret if registration did not give you one ([connections](connections.md)).
 
 `humagenctl install github` leaves out the callback URL and both settings.
 GitHub sends a new installation to the command's own setup URL only while the

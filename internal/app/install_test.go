@@ -139,7 +139,7 @@ func TestInstallGitHubRegistersInstallsAndConnects(t *testing.T) {
 	if err := json.Unmarshal(raw, &registered); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(registered.DefaultPermissions, documented.DefaultPermissions) || !reflect.DeepEqual(registered.DefaultEvents, documented.DefaultEvents) || registered.Description != documented.Description {
+	if !reflect.DeepEqual(registered.DefaultPermissions, documented.DefaultPermissions) || !reflect.DeepEqual(registered.DefaultEvents, documented.DefaultEvents) || registered.Description != documented.Description || registered.URL != documented.URL || registered.Public || !registered.HookAttributes.Active {
 		t.Errorf("registered %v %v, want the documented %v %v", registered.DefaultPermissions, registered.DefaultEvents, documented.DefaultPermissions, documented.DefaultEvents)
 	}
 	for _, key := range []string{"callback_urls", "request_oauth_on_install", "setup_on_update"} {
@@ -189,8 +189,19 @@ func TestGitHubAppManifestIsTheDocumentedOne(t *testing.T) {
 	if !reflect.DeepEqual(shown, embedded) {
 		t.Errorf("docs/reference/github.md shows\n%s\ninternal/app/github_app.json holds\n%s", block[1], githubAppJSON)
 	}
-	if _, err := githubAppManifest(); err != nil {
-		t.Error(err)
+	// Read and written again, the file is unchanged: no key is dropped,
+	// renamed or matched only by Go's case-insensitive field names.
+	decoded, err := githubAppManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again any
+	raw, _ := json.Marshal(decoded)
+	if err := json.Unmarshal(raw, &again); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(again, embedded) {
+		t.Errorf("github_app.json read and written again is\n%s", raw)
 	}
 }
 
