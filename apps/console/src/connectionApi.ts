@@ -15,17 +15,10 @@ export const connectionApi = {
   authorize: (provider: string, input?: ConnectionAuthorizationInput) =>
     call<ConnectionAuthorization>("POST", `${path(provider)}/authorize`, input),
   /** The callback is a stable route, outside /api/v1: the provider's registration names it (RFC 0022). */
-  complete: (
-    provider: string,
-    state: string,
-    code: string,
-    installation_id?: string,
-    originReply = false,
-  ) =>
+  complete: (provider: string, state: string, code: string, installation_id?: string) =>
     call<void>("POST", `/api/connections/${encodeURIComponent(provider)}/callback`, {
       state,
       code,
-      ...(originReply ? { origin_reply: true } : {}),
       ...(installation_id ? { installation_id } : {}),
     }),
   /** Ends the account link consent a state names; no code goes with it. */

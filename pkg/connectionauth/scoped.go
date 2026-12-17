@@ -119,7 +119,7 @@ func (m *Manager) beginRegistered(ctx context.Context, tenant, actor, owner, pro
 	if err = m.limitPending(tenant, owner, provider); err != nil {
 		return Authorization{}, err
 	}
-	return m.begin(ctx, tenant, actor, owner, provider, p, binding, label, nil)
+	return m.begin(ctx, tenant, actor, owner, provider, p, binding, label)
 }
 
 // Connections lists only the selected owner's encrypted records in one tenant.

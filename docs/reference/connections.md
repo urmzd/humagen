@@ -24,6 +24,21 @@ configured redirect URL. `redirect_url` may be left out: it is then
 `server.public_url` followed by `/connections/callback`, held to the same
 rule: HTTPS, or plain HTTP only on a loopback address.
 
+## Sending from a linked conversation
+
+When the composer links to Slack or GitHub, **Send** also asks Humagen to
+post your text in that Slack thread or GitHub issue or pull request.
+The app writes “Humagen on behalf of” followed by your display name or
+handle. You do not need a personal posting token. Check the destination
+before sending. Anyone who can read that thread can read the text.
+
+Humagen checks session membership, outbound access and the client's
+existing action grants. The channel must appear in `action_channels`
+or the repository in `action_repositories`. If delivery is blocked, the
+message stays in the session. If delivery is uncertain, check the original
+thread before sending again. This copy excludes uploads, terminal activity
+added by the console, and `!` commands. Agent delivery rules stay the same.
+
 ## Accounts a person links
 
 A person links their own GitHub account and Slack account in the console,
@@ -50,36 +65,6 @@ project: `workspace.run.personal_accounts: true`
 |--------|---------------|-------|
 | `github-account` | The GitHub App's user authorization | GitHub's numeric user id, with the login and avatar for display. No token |
 | `slack-account` | Sign in with Slack (OpenID Connect, scopes `openid profile`) | Slack's user id and team id, with the name and picture for display. No token |
-
-### Reply as me
-
-Open a conversation that began in Slack or GitHub. Use the reply arrow beside
-the original thread link. Check the destination, enter your message and select
-**Authorize and post**. Only the text in this dialog goes to the service.
-Ordinary console turns keep their existing behavior.
-
-Each post requires a linked account, an enabled client, permission to post in
-the session and an explicit destination grant. Slack requires
-`slack.action_channels` and `slack_post_message`. GitHub requires
-`github.action_repositories` and `github_comment`. The service must also
-permit the signed-in person to post there.
-
-Slack requests [user authorization](https://docs.slack.dev/authentication/installing-with-oauth/)
-for `chat:write` separately from sign-in. GitHub uses the App user authorization
-for an [issue comment](https://docs.github.com/en/rest/issues/comments#create-an-issue-comment).
-A pull request receives a general comment. The session has no inline review
-thread identifier.
-
-The server binds the text, session, destination and linked user ID to one
-encrypted browser consent. It checks the account and destination again before
-posting, then attempts token revocation. It saves no posting token. This action
-does not change a client's grants. If the result is uncertain, check the source
-before trying again.
-
-The service's incoming event follows the usual rules for
-[GitHub triggers](github.md) or [Slack thread listening](slack.md).
-The console starts no second run. A comment without a trigger can remain
-only on the source. Delivery and an agent response are separate outcomes.
 
 ### The flow
 

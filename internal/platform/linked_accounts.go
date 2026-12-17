@@ -29,7 +29,8 @@ import (
 // asks the surface who signed in (GitHub's GET /user, Slack's OpenID Connect
 // userInfo) and keeps only the answer, in Accounts. The token is used for
 // that one request, revoked at the surface after it, and never written:
-// a separate one-use consent is required for a person to post an origin reply.
+// nothing Humagen does needs to act as the person on the surface, so
+// nothing holds the means to.
 //
 // Whom a surface's user acts for reads the link first, then the client's
 // people map, each time it is asked (surface_people.go). A link puts its
@@ -147,16 +148,7 @@ func (p *Platform) AuthorizeAccount(ctx context.Context, who auth.Principal, nam
 	if err != nil {
 		return connectionauth.Authorization{}, err
 	}
-	var out connectionauth.Authorization
-	if in.OriginReply != nil {
-		var reply connectionauth.OriginReply
-		reply, err = p.replyIntent(ctx, who, name, *in.OriginReply)
-		if err == nil {
-			out, err = p.ConnectionAuth.BeginReply(ctx, who.Tenant, who.Subject, name, binding, reply)
-		}
-	} else {
-		out, err = p.ConnectionAuth.BeginBound(ctx, who.Tenant, who.Subject, name, accountProvider(name).Resource, binding)
-	}
+	out, err := p.ConnectionAuth.BeginBound(ctx, who.Tenant, who.Subject, name, accountProvider(name).Resource, binding)
 	if completion := attempt.Finish(err); completion != nil {
 		p.LogAuditCompletionFailure(completion)
 	}

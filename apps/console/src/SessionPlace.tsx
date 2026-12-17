@@ -1,9 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { useEffect, useState } from "react";
-import type { ThreadSurface } from "../../../packages/client/src/generated/types.ts";
 import { api } from "./api.ts";
 import { OriginMark } from "./MessageRefs.tsx";
-import { OriginReply } from "./OriginReply.tsx";
 import { type AudienceKind, type Place, placeOf, type Reference } from "./trace.ts";
 
 const words = defaultCopy.trace;
@@ -106,34 +104,21 @@ function openWords(place: Place): string {
  * for a schedule) linking to where the session started. A session started
  * on the web has none.
  */
-export function OriginButton({
-  place,
-  session,
-  surface,
-}: {
-  place: Place | undefined;
-  session?: string;
-  surface?: ThreadSurface;
-}) {
+export function OriginButton({ place }: { place: Place | undefined }) {
   if (!place || place.kind === "console" || !place.url) return null;
   const label = openWords(place);
   const external = place.kind !== "schedule";
   return (
-    <>
-      <a
-        href={place.url}
-        aria-label={label}
-        title={label}
-        data-testid="origin-button"
-        {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11"
-      >
-        <OriginMark kind={place.kind} size={18} />
-      </a>
-      {session && surface && (place.kind === "github" || place.kind === "slack") && (
-        <OriginReply key={session} session={session} surface={surface} place={place} />
-      )}
-    </>
+    <a
+      href={place.url}
+      aria-label={label}
+      title={label}
+      data-testid="origin-button"
+      {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11"
+    >
+      <OriginMark kind={place.kind} size={18} />
+    </a>
   );
 }
 

@@ -272,7 +272,6 @@ func (p *Platform) toolHostRefusal(hosts []string) string {
 // ConnectionAuthorizationInput describes consent requested by the person. The
 // scope is explicit; the platform supplies and authorizes the credential owner.
 type ConnectionAuthorizationInput struct {
-	OriginReply  *OriginReplyInput            `json:"origin_reply,omitempty"`
 	Label        string                       `json:"label,omitempty"`
 	Endpoint     string                       `json:"endpoint,omitempty"`
 	Scope        string                       `json:"scope,omitempty"`
@@ -321,7 +320,7 @@ func (p *Platform) BeginConnection(ctx context.Context, who auth.Principal, name
 	return p.AuthorizeConnection(ctx, who, name, ConnectionAuthorizationInput{})
 }
 func (p *Platform) AuthorizeConnection(ctx context.Context, who auth.Principal, name string, in ConnectionAuthorizationInput) (connectionauth.Authorization, error) {
-	if who.Kind == auth.Machine || in.OriginReply != nil {
+	if who.Kind == auth.Machine {
 		return connectionauth.Authorization{}, ErrForbidden
 	}
 	if in.Scope != "" && in.Scope != "person" && in.Scope != "workspace" {

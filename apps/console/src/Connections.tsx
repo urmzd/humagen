@@ -476,10 +476,7 @@ export function Connections({
     const back = consentReturn();
     if (!back) return;
     callbackStarted.current = true;
-    const saved = sessionStorage.getItem("humagen.connection.provider");
-    const origin = saved?.match(/^reply:(github-account|slack-account):(s_[a-zA-Z0-9_-]+)$/);
-    const provider = origin?.[1] ?? saved;
-    const reply = origin?.[2];
+    const provider = sessionStorage.getItem("humagen.connection.provider");
     sessionStorage.removeItem("humagen.connection.provider");
     if ("googleSignInFailed" in back) {
       setProblem(defaultCopy.plugins.googleSignInFailed);
@@ -488,38 +485,23 @@ export function Connections({
     const nonce = back.params.get("state");
     const code = back.params.get("code");
     const installation = back.params.get("installation_id") ?? undefined;
-    if (!provider || !nonce || !code || (saved?.startsWith("reply:") && !origin)) {
+    if (!provider || !nonce || !code) {
       // A return this tab cannot complete still ends the consent it names,
       // by its state alone.
       if (nonce) connectionApi.endConsent(nonce).catch(() => undefined);
-      setProblem(
-        reply
-          ? "Reply canceled. Nothing was posted."
-          : "Connection was not authorized. Choose Connect to try again.",
-      );
+      setProblem("Connection was not authorized. Choose Connect to try again.");
       return;
     }
     setBusy(true);
     connectionApi
-      .complete(provider, nonce, code, installation, Boolean(reply))
+      .complete(provider, nonce, code, installation)
       .then(() => {
-        if (reply) {
-          toast.success("Posted to " + (provider === "slack-account" ? "Slack" : "GitHub"));
-          window.location.replace("/sessions/" + encodeURIComponent(reply));
-          return;
-        }
         reload();
         selectConnection(provider);
         toast.success("Connected");
       })
       .catch((e: unknown) =>
-        setProblem(
-          reply
-            ? "Posting was not confirmed. Check the original thread before trying again."
-            : e instanceof Error
-              ? e.message
-              : "Connection could not be completed.",
-        ),
+        setProblem(e instanceof Error ? e.message : "Connection could not be completed."),
       )
       .finally(() => setBusy(false));
   }, [reload, selectConnection]);
