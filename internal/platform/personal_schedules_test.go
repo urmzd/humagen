@@ -371,23 +371,36 @@ func TestOnlyItsOwnersPersonalScheduleActsForThemOnItsClock(t *testing.T) {
 	}
 }
 
-// A tick read before an edit carries the words and the project the schedule
-// held then. Run against the schedule as it now reads, which is its owner's
-// to run, either one changed alone makes the run act for nobody.
+// A tick read before an edit carries the words, the project and the creator
+// the schedule held then. Run against the schedule as it now reads, which is
+// its owner's to run, any one of them changed alone makes the run act for
+// nobody.
 func TestAPersonalScheduleTickReadBeforeAnEditActsForNobody(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
+		name string
+		// recreate deletes the schedule and makes it again as after, in
+		// place of an edit.
+		recreate      bool
 		before, after func(w personalScheduleWorld) cron.Schedule
 	}{
-		{"its words changed", func(w personalScheduleWorld) cron.Schedule {
+		{"its words changed", false, func(w personalScheduleWorld) cron.Schedule {
 			return w.schedule("edited", w.personal, w.alice)
 		}, func(w personalScheduleWorld) cron.Schedule {
 			sc := w.schedule("edited", w.personal, w.alice)
 			sc.Text = "Brief me on my own day."
 			return sc
 		}},
-		{"its project changed", func(w personalScheduleWorld) cron.Schedule {
+		{"its project changed", false, func(w personalScheduleWorld) cron.Schedule {
 			return w.schedule("edited", w.sharedOne, w.alice)
+		}, func(w personalScheduleWorld) cron.Schedule {
+			return w.schedule("edited", w.personal, w.alice)
+		}},
+		// Bob created it, and Alice moved it in and rewrote it: the tick
+		// still names Bob as its creator, to whom its answer would go.
+		// Alice deletes it and makes it again with the same words, now
+		// hers alone.
+		{"its creator changed", true, func(w personalScheduleWorld) cron.Schedule {
+			return w.schedule("edited", w.personal, w.bob)
 		}, func(w personalScheduleWorld) cron.Schedule {
 			return w.schedule("edited", w.personal, w.alice)
 		}},
@@ -400,7 +413,14 @@ func TestAPersonalScheduleTickReadBeforeAnEditActsForNobody(t *testing.T) {
 				t.Fatal(err)
 			}
 			tick := clockFires(t, before)
-			if err := w.p.Schedules.Replace(tc.after(w), About{UpdatedBy: w.alice, UpdatedAt: w.p.now()}); err != nil {
+			if tc.recreate {
+				if err := w.p.Schedules.Remove(w.tenant, "edited"); err != nil {
+					t.Fatal(err)
+				}
+				if err := w.p.Schedules.Add(tc.after(w), About{}); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := w.p.Schedules.Replace(tc.after(w), About{UpdatedBy: w.alice, UpdatedAt: w.p.now()}); err != nil {
 				t.Fatal(err)
 			}
 			if e, err := w.p.Schedules.Entry(w.tenant, "edited"); err != nil || w.p.personalScheduleOwner(w.tenant, e) != w.alice {
