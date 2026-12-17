@@ -305,8 +305,6 @@ function RoomComposer({
   /** The row under the box. */
   footer?: ReactNode;
   sessionAgents?: string[];
-  /** Text controls in the bar, before Send: the conversation's approval mode. */
-  /** The conversation it posts in, whose first message, posted where it started, may have said something. */
   thread?: string;
   relay?: { destination: NonNullable<Thread["surface"]>; label: string; url: string };
   hasMessages?: boolean;

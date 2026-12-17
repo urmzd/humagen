@@ -116,7 +116,10 @@ func TestConsoleRelay(t *testing.T) {
 			relay.Destination = sf
 			relay.Key = "failure"
 			recorder.fail = true
-			if send(&relay) != "unconfirmed" || send(&relay) != "unconfirmed" || recorder.calls != 2 {
+			if send(&relay) != "unconfirmed" || recorder.calls != 2 {
+				t.Fatal("unexpected first failure")
+			}
+			if send(&relay) != "unconfirmed" || recorder.calls != 2 {
 				t.Fatal("uncertain delivery retried or reported success")
 			}
 			granted := c
