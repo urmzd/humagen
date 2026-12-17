@@ -2238,7 +2238,7 @@ it:
 | Run Now on a schedule | whoever pressed it, when they wrote what it runs (whoever last changed its text, or its creator while nobody has, unless someone else has since chosen its agent or its project, whose instructions and notes go ahead of the text); anyone else's press acts for nobody. When the answer may hold what their own credentials reached, `deliver` does not post it in the project, hold it for the owners or send it to someone else who created the schedule: it goes to them alone, saying why |
 | Retry on a failed turn in the inbox or on its callout in a console conversation, and Retry or Resume in the Slack app | whoever the turn acted for. A turn that acted for a person is retried only by that person, as themselves, and anyone else, an operator included, is refused, except a turn the Slack app asked as itself, which it asks again the same way, by the person who asked or an operator: under a dev sign-in, one that acted for `dev`. A turn that acted for nobody is retried for nobody: in the inbox and its conversation by anyone who may start runs, in the Slack app by the person who asked or an operator |
 | Regenerate in a console conversation | the person pressing it, as anything they send there, so it is offered only on a turn that acted for them |
-| a schedule on its own clock, filed in its author's own Personal project, with `workspace.run.personal_accounts` on and primary sign-in | the person who wrote what it runs, while they can still sign in, unless the platform file declares it or an assignment owns it. Nobody else may change a Personal project's schedules. Each run is a private session that person alone reads ([Personal tool server grants](#personal-tool-server-grants)) |
+| a schedule on its own clock, filed in its author's own Personal project, with `workspace.run.personal_accounts` on and primary sign-in | the person who wrote what it runs, when they also created it and can still sign in with `schedules:write`, unless the platform file declares it or an assignment owns it. Nobody else may change a Personal project's schedules. Each run is a private session that person alone reads ([Personal tool server grants](#personal-tool-server-grants)) |
 | asked by a machine as itself, any other schedule on its own clock, an eval, housekeeping, or another agent's call | nobody |
 | raised by GitHub | nobody: no client maps GitHub logins to people yet |
 
@@ -2850,10 +2850,14 @@ these are true:
 1. The person wrote what the schedule runs: they last changed its text, or
    created it while nobody has, and nobody else has since chosen its agent
    or its project.
-2. The Personal project is theirs.
-3. The platform file does not declare the schedule, and no assignment owns
+2. The person created the schedule, so its answers go to the person it acts
+   for. One someone else created and they moved in and rewrote acts for
+   nobody.
+3. The Personal project is theirs.
+4. The platform file does not declare the schedule, and no assignment owns
    it.
-4. The person can still sign in.
+5. The person can still sign in, and the workspace policy still gives them
+   `schedules:write`, as Run Now asks of whoever presses it.
 
 Each of its runs, and each run of it that person starts with Run Now, is a
 private session that person alone reads, so the rule above applies to it as

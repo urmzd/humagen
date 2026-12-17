@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/personctx"
 	"github.com/urmzd/humagen/pkg/projects"
@@ -23,10 +25,19 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
+// alicePerson and bobPerson are the person IDs Alice's and Bob's primary
+// sign-ins are bound to, so the workspace policy can name them.
+const (
+	alicePerson = "person:AAAAAAAAAAAAAAAAAAAAAAAAAA"
+	bobPerson   = "person:BBBBBBBBBBBBBBBBBBBBBBBBBB"
+)
+
 // personalScheduleWorld is a workspace with primary sign-in where Alice and
 // Bob each connected one account to a tool server the workspace allows,
 // Alice approved its tools, and the agent brief is granted a person's own
 // plugins. Each of them has a Personal project, and Launch is a shared one.
+// The workspace policy makes Bob an operator, who may run schedules, and
+// Alice whatever role a test names.
 type personalScheduleWorld struct {
 	p                        *Platform
 	shared                   state.Store
@@ -36,23 +47,26 @@ type personalScheduleWorld struct {
 	tenant, agent, sharedOne string
 }
 
-func newPersonalScheduleWorld(t *testing.T) personalScheduleWorld {
+func newPersonalScheduleWorld(t *testing.T, aliceRole string) personalScheduleWorld {
 	t.Helper()
 	cfg, sign := projectTestConsent(t)
 	client, _, _, _ := projectTestMCP(t)
-	w := personalScheduleWorld{shared: state.NewMemory(), tenant: "acme", agent: "brief", sharedOne: "Launch"}
-	p, err := New(Config{Workspace: t.TempDir(), RequirePrimaryPerson: true, Backends: Backends{Shared: w.shared}, ConnectionAuth: cfg, PersonalHTTP: client})
+	pol, err := auth.ParsePolicy("test", fmt.Sprintf("role viewer { allow read on * }\nrole operator extends viewer { allow write on runs, schedules, projects }\ngrant %s to subject %q\ngrant operator to subject %q\n", aliceRole, alicePerson, bobPerson))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := personalScheduleWorld{shared: state.NewMemory(), tenant: "acme", agent: "brief", sharedOne: "Launch", alice: alicePerson, bob: bobPerson}
+	p, err := New(Config{Workspace: t.TempDir(), RequirePrimaryPerson: true, Policy: pol, Backends: Backends{Shared: w.shared}, ConnectionAuth: cfg, PersonalHTTP: client})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Close() })
 	w.p = p
 	ctx := t.Context()
-	if w.alice, err = p.People.SignIn(ctx, w.tenant, "https://primary.example", "alice"); err != nil {
-		t.Fatal(err)
-	}
-	if w.bob, err = p.People.SignIn(ctx, w.tenant, "https://primary.example", "bob"); err != nil {
-		t.Fatal(err)
+	for subject, id := range map[string]string{"alice": w.alice, "bob": w.bob} {
+		if err := p.People.BindOffline(ctx, w.tenant, "https://primary.example", subject, id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	enrollReviewAccounts(t, p, w.tenant, w.alice, sign, "work")
 	enrollReviewAccounts(t, p, w.tenant, w.bob, sign, "bobs")
@@ -195,7 +209,7 @@ func (w personalScheduleWorld) toolsOf(t *testing.T, run runs.Run) int {
 // accounts and no one else's, and its turn is offered their account's
 // tools. Only they answer what it asks.
 func TestAPersonalScheduleRunsForItsOwnerWithTheirAccounts(t *testing.T) {
-	w := newPersonalScheduleWorld(t)
+	w := newPersonalScheduleWorld(t, "operator")
 	w.p.SetPersonalAccounts(w.tenant, true)
 	if err := w.p.Schedules.Add(w.schedule("morning", w.personal, w.alice), About{CreatedAt: w.p.now()}); err != nil {
 		t.Fatal(err)
@@ -251,34 +265,35 @@ func TestAPersonalScheduleRunsForItsOwnerWithTheirAccounts(t *testing.T) {
 
 // Every other schedule keeps acting for nobody on its clock: in a
 // workspace that has not opted in, in a shared project, one the platform
-// file declares, one whose author is no longer active, and one in a Personal
-// project whose words are not its owner's. Each run is a shared session
-// offered no one's accounts.
+// file declares, one whose author is no longer active or holds no role that
+// runs schedules, one someone else created, and one in a Personal project
+// whose words are not its owner's. Each run is a shared session offered no
+// one's accounts.
 func TestOnlyItsOwnersPersonalScheduleActsForThemOnItsClock(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		setup func(t *testing.T, w personalScheduleWorld) string
+		name, aliceRole string
+		setup           func(t *testing.T, w personalScheduleWorld) string
 	}{
-		{"opt-in off", func(t *testing.T, w personalScheduleWorld) string {
+		{"opt-in off", "operator", func(t *testing.T, w personalScheduleWorld) string {
 			w.p.SetPersonalAccounts(w.tenant, false)
 			if err := w.p.Schedules.Add(w.schedule("off", w.personal, w.alice), About{}); err != nil {
 				t.Fatal(err)
 			}
 			return "off"
 		}},
-		{"a shared project", func(t *testing.T, w personalScheduleWorld) string {
+		{"a shared project", "operator", func(t *testing.T, w personalScheduleWorld) string {
 			if err := w.p.Schedules.Add(w.schedule("launch", w.sharedOne, w.alice), About{}); err != nil {
 				t.Fatal(err)
 			}
 			return "launch"
 		}},
-		{"declared by the platform file", func(t *testing.T, w personalScheduleWorld) string {
+		{"declared by the platform file", "operator", func(t *testing.T, w personalScheduleWorld) string {
 			if _, err := w.p.Schedules.Declare(w.schedule("filed", w.personal, w.alice), "", w.p.now()); err != nil {
 				t.Fatal(err)
 			}
 			return "filed"
 		}},
-		{"an inactive author", func(t *testing.T, w personalScheduleWorld) string {
+		{"an inactive author", "operator", func(t *testing.T, w personalScheduleWorld) string {
 			if err := w.p.Schedules.Add(w.schedule("gone", w.personal, w.alice), About{}); err != nil {
 				t.Fatal(err)
 			}
@@ -287,13 +302,19 @@ func TestOnlyItsOwnersPersonalScheduleActsForThemOnItsClock(t *testing.T) {
 			}
 			return "gone"
 		}},
-		{"written by someone else", func(t *testing.T, w personalScheduleWorld) string {
+		{"an author with no role that runs schedules", "viewer", func(t *testing.T, w personalScheduleWorld) string {
+			if err := w.p.Schedules.Add(w.schedule("viewer", w.personal, w.alice), About{}); err != nil {
+				t.Fatal(err)
+			}
+			return "viewer"
+		}},
+		{"written by someone else", "operator", func(t *testing.T, w personalScheduleWorld) string {
 			if err := w.p.Schedules.Add(w.schedule("bobs-words", w.personal, w.bob), About{}); err != nil {
 				t.Fatal(err)
 			}
 			return "bobs-words"
 		}},
-		{"moved in without its words", func(t *testing.T, w personalScheduleWorld) string {
+		{"moved in without its words", "operator", func(t *testing.T, w personalScheduleWorld) string {
 			// Bob wrote it in Launch. Alice moving it to her Personal project
 			// without writing its text makes its words nobody's.
 			if err := w.p.Schedules.Add(w.schedule("moved", w.sharedOne, w.bob), About{}); err != nil {
@@ -304,7 +325,24 @@ func TestOnlyItsOwnersPersonalScheduleActsForThemOnItsClock(t *testing.T) {
 			}
 			return "moved"
 		}},
-		{"another owner's Personal project", func(t *testing.T, w personalScheduleWorld) string {
+		{"moved in and rewritten, created by someone else", "operator", func(t *testing.T, w personalScheduleWorld) string {
+			// Bob created it in Launch. Alice moves it to her Personal project
+			// and rewrites it: its words are hers, but an edit keeps Bob as
+			// its creator, to whom its answers go.
+			if err := w.p.Schedules.Add(w.schedule("rewritten", w.sharedOne, w.bob), About{}); err != nil {
+				t.Fatal(err)
+			}
+			hers := w.schedule("rewritten", w.personal, w.bob)
+			hers.Text = "Brief me on my own day."
+			if err := w.p.Schedules.Replace(hers, About{UpdatedBy: w.alice, UpdatedAt: w.p.now()}); err != nil {
+				t.Fatal(err)
+			}
+			if _, author, err := w.p.Schedules.Authored(w.tenant, "rewritten"); err != nil || author != w.alice {
+				t.Fatalf("the rewritten schedule's author = %q, %v; want Alice", author, err)
+			}
+			return "rewritten"
+		}},
+		{"another owner's Personal project", "operator", func(t *testing.T, w personalScheduleWorld) string {
 			if err := w.p.Schedules.Add(w.schedule("bobs-project", w.bobsPersonal, w.alice), About{}); err != nil {
 				t.Fatal(err)
 			}
@@ -312,7 +350,7 @@ func TestOnlyItsOwnersPersonalScheduleActsForThemOnItsClock(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			w := newPersonalScheduleWorld(t)
+			w := newPersonalScheduleWorld(t, tc.aliceRole)
 			w.p.SetPersonalAccounts(w.tenant, true)
 			name := tc.setup(t, w)
 			run := w.fired(t, name)
@@ -334,41 +372,60 @@ func TestOnlyItsOwnersPersonalScheduleActsForThemOnItsClock(t *testing.T) {
 }
 
 // A tick read before an edit carries the words and the project the schedule
-// held then. Run against the schedule as it now reads, they act for nobody.
+// held then. Run against the schedule as it now reads, which is its owner's
+// to run, either one changed alone makes the run act for nobody.
 func TestAPersonalScheduleTickReadBeforeAnEditActsForNobody(t *testing.T) {
-	w := newPersonalScheduleWorld(t)
-	w.p.SetPersonalAccounts(w.tenant, true)
-	before := w.schedule("edited", w.sharedOne, w.bob)
-	if err := w.p.Schedules.Add(before, About{}); err != nil {
-		t.Fatal(err)
-	}
-	tick := clockFires(t, before)
-	after := w.schedule("edited", w.personal, w.alice)
-	after.Text = "Brief me on my own day."
-	if err := w.p.Schedules.Replace(after, About{UpdatedBy: w.alice, UpdatedAt: w.p.now()}); err != nil {
-		t.Fatal(err)
-	}
-	if e, err := w.p.Schedules.Entry(w.tenant, "edited"); err != nil || w.p.personalScheduleOwner(t.Context(), w.tenant, e) != w.alice {
-		t.Fatalf("after Alice's edit the schedule is hers to run: %v", err)
-	}
-	w.p.ingest(t.Context(), tick)
-	got := w.p.Runs.ForSchedule(w.tenant, "edited", 0, nil)
-	if len(got) != 1 || personOf(got[0].Actor) != "" {
-		t.Fatalf("the stale tick's runs = %+v; want one acting for nobody", got)
+	for _, tc := range []struct {
+		name          string
+		before, after func(w personalScheduleWorld) cron.Schedule
+	}{
+		{"its words changed", func(w personalScheduleWorld) cron.Schedule {
+			return w.schedule("edited", w.personal, w.alice)
+		}, func(w personalScheduleWorld) cron.Schedule {
+			sc := w.schedule("edited", w.personal, w.alice)
+			sc.Text = "Brief me on my own day."
+			return sc
+		}},
+		{"its project changed", func(w personalScheduleWorld) cron.Schedule {
+			return w.schedule("edited", w.sharedOne, w.alice)
+		}, func(w personalScheduleWorld) cron.Schedule {
+			return w.schedule("edited", w.personal, w.alice)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newPersonalScheduleWorld(t, "operator")
+			w.p.SetPersonalAccounts(w.tenant, true)
+			before := tc.before(w)
+			if err := w.p.Schedules.Add(before, About{}); err != nil {
+				t.Fatal(err)
+			}
+			tick := clockFires(t, before)
+			if err := w.p.Schedules.Replace(tc.after(w), About{UpdatedBy: w.alice, UpdatedAt: w.p.now()}); err != nil {
+				t.Fatal(err)
+			}
+			if e, err := w.p.Schedules.Entry(w.tenant, "edited"); err != nil || w.p.personalScheduleOwner(w.tenant, e) != w.alice {
+				t.Fatalf("after Alice's edit the schedule is not hers to run: %v", err)
+			}
+			w.p.ingest(t.Context(), tick)
+			got := w.p.Runs.ForSchedule(w.tenant, "edited", 0, nil)
+			if len(got) != 1 || personOf(got[0].Actor) != "" {
+				t.Fatalf("the stale tick's runs = %+v; want one acting for nobody", got)
+			}
+		})
 	}
 }
 
 // An assignment's schedule is managed through its assignment, never as a
 // person's own schedule.
 func TestAnAssignmentsScheduleIsNoOnesPersonalSchedule(t *testing.T) {
-	w := newPersonalScheduleWorld(t)
+	w := newPersonalScheduleWorld(t, "operator")
 	w.p.SetPersonalAccounts(w.tenant, true)
 	sc := w.schedule("standing", w.personal, w.alice)
-	if got := w.p.personalScheduleOwner(t.Context(), w.tenant, ScheduleEntry{Schedule: sc}); got != w.alice {
+	if got := w.p.personalScheduleOwner(w.tenant, ScheduleEntry{Schedule: sc}); got != w.alice {
 		t.Fatalf("the plain schedule's owner = %q; want Alice", got)
 	}
 	sc.Context[metaAssignment] = "a-1"
-	if got := w.p.personalScheduleOwner(t.Context(), w.tenant, ScheduleEntry{Schedule: sc}); got != "" {
+	if got := w.p.personalScheduleOwner(w.tenant, ScheduleEntry{Schedule: sc}); got != "" {
 		t.Fatalf("the assignment's schedule acts for %q; want nobody", got)
 	}
 }

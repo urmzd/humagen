@@ -8,6 +8,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/session"
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -35,23 +36,33 @@ func scheduledOrigin(tag event.Envelope) bool {
 // but its owner may file, change, pause, run or delete a schedule in a
 // Personal project (MayFileIn), so its words are the owner's.
 //
+// The author must also be the schedule's creator, to whom its answers go
+// (metaCreatedBy): an answer drawn from one person's accounts is never sent
+// to another. And they must still be able to run it now, as Run Now asks of
+// whoever presses it: an active account and a role with schedules:write in
+// the workspace policy, read as primary sign-in reads it (byPolicy), and a
+// place in the project.
+//
 // It is "" for every other schedule: one in a shared project or the
-// workspace, one the platform file declares, an assignment's, one whose
-// author is not the project's owner or is no longer active, and every
-// schedule of a workspace that has not opted in.
-func (p *Platform) personalScheduleOwner(ctx context.Context, tenant string, e ScheduleEntry) string {
+// workspace, one the platform file declares, an assignment's, one someone
+// else created, one whose author is not the project's owner, is no longer
+// active or holds no such role, and every schedule of a workspace that has
+// not opted in.
+func (p *Platform) personalScheduleOwner(tenant string, e ScheduleEntry) string {
 	if !p.personalAccountsOn(tenant) || e.About.Managed != "" || AssignmentSchedule(e.Schedule) {
 		return ""
 	}
 	author := authorOf(e.Schedule, e.About)
-	if author == "" {
+	if author == "" || e.Context[metaCreatedBy] != author {
 		return ""
 	}
-	pr, ok := p.Projects.Tree(tenant).Get(e.Context[runs.MetaProject])
+	project := e.Context[runs.MetaProject]
+	pr, ok := p.Projects.Tree(tenant).Get(project)
 	if !ok || pr.Archived || pr.PersonalOwner != author {
 		return ""
 	}
-	if err := p.People.RequireActive(ctx, tenant, author); err != nil {
+	who := p.byPolicy(tenant, author)
+	if !who.Can(auth.SchedulesWrite) || p.MayFileIn(who, project) != nil {
 		return ""
 	}
 	return author
@@ -102,7 +113,7 @@ func (p *Platform) fileInScheduleSession(ctx context.Context, tag event.Envelope
 		CreatedBy: by, Default: agent, Agents: []string{agent},
 		Session: &threads.SessionIdentity{Agent: agent, Parent: rec.Key.Parent, Label: rec.Key.Label},
 	}
-	if owner := personOf(wire.ActorOf(tag)); err == nil && owner != "" && project == e.Context[runs.MetaProject] && owner == p.personalScheduleOwner(ctx, tag.Tenant, e) {
+	if owner := personOf(wire.ActorOf(tag)); err == nil && owner != "" && project == e.Context[runs.MetaProject] && owner == p.personalScheduleOwner(tag.Tenant, e) {
 		th.Visibility = threads.Private
 		th.Participants = []threads.Participant{{Kind: threads.Person, Name: owner, Owner: true, At: at}}
 	}

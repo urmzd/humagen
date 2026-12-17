@@ -2256,7 +2256,7 @@ func (p *Platform) ingest(ctx context.Context, tag event.Envelope) {
 		// owner on its clock (personalScheduleOwner). The tick must carry
 		// the words and the project the schedule holds now: one read before
 		// an edit runs them for nobody.
-		if owner := p.personalScheduleOwner(ctx, tag.Tenant, sc); owner != "" && wire.TextOf(tag) == sc.Text && runs.ProjectOf(tag) == sc.Context[runs.MetaProject] {
+		if owner := p.personalScheduleOwner(tag.Tenant, sc); owner != "" && wire.TextOf(tag) == sc.Text && runs.ProjectOf(tag) == sc.Context[runs.MetaProject] {
 			wire.SetActor(&tag, PersonActor(owner))
 		}
 	}
