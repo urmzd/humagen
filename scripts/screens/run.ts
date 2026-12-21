@@ -1363,6 +1363,16 @@ function screens(ids: Ids, call: Call): Screen[] {
         await page.getByText("Customer renewal / private-renewal").waitFor();
       },
     },
+    {
+      name: "get-started",
+      path: "/get-started",
+      act: async (page) => {
+        await page
+          .getByRole("heading", { level: 1, name: defaultCopy.getStarted.title, exact: true })
+          .waitFor();
+        await page.locator("[data-step]").first().waitFor();
+      },
+    },
     ...[
       "profile",
       "appearance",

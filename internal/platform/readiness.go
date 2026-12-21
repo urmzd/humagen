@@ -264,11 +264,11 @@ func notReadyWords(cause string) (title, body, action string) {
 	title = "Agents cannot answer yet"
 	switch cause {
 	case ReadyKeyUnreadable:
-		return title, "The model provider's key cannot be read. Check it in Workspace settings.", "/settings/setup"
+		return title, "The model provider's key cannot be read. Check it in Get Started.", "/get-started/provider"
 	case ReadySandboxDown:
 		return title, "The sandbox cannot start, so agents cannot use their tools. Health says why.", "/settings/health"
 	}
-	return title, "No model provider is set up. Set one up in Workspace settings.", "/settings/setup"
+	return title, "No model provider is set up. Set one up in Get Started.", "/get-started/provider"
 }
 
 // resolveTold checks the durable open key so every replica can retry a failed resolution.

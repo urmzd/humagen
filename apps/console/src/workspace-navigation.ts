@@ -10,7 +10,7 @@ export interface HubTab {
 
 /**
  * Whether someone may see what an admin sets for everyone in Settings
- * (General, Set up, Model providers and the rest): an admin, or someone who
+ * (General, Model providers and the rest): an admin, or someone who
  * may change agents or govern projects. Settings' list and the way into
  * General's Assignments from Agents both ask this.
  */

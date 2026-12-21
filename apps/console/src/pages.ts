@@ -261,6 +261,17 @@ export const Usage = lazyPage(
     title: () => nav.usage,
   },
 );
+export const GetStarted = lazyPage(
+  () => import("./GetStarted.tsx"),
+  (m) => m.GetStarted,
+  { title: () => defaultCopy.getStarted.title },
+);
+/** The sidebar's tip toward Get Started, read only while there is something left to do. */
+export const SetupTip = lazyPage(
+  () => import("./SetupTip.tsx"),
+  (m) => m.SetupTip,
+  { frame: "none" },
+);
 export const WorkspaceGraph = lazyPage(
   () => import("./WorkspaceGraph.tsx"),
   (m) => m.WorkspaceGraph,
@@ -319,6 +330,8 @@ function viewsOf(route: Route): Preloads {
       return [Automations];
     case "files":
       return [FilesPage];
+    case "get-started":
+      return [GetStarted];
     case "settings":
       return [Settings, SettingsFrame];
     case "you":

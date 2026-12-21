@@ -5149,20 +5149,37 @@ export const defaultCopy = {
    * Workspace settings > Set up: what a new workspace still needs, each row
    * worked out from the workspace as it is, done or not (RFC 0019).
    */
-  workspaceSetup: {
-    title: "Set up",
-    /** Where the person is in the flow: "Step 2 of 5". */
-    progress: (at: number, total: number) => `Step ${at} of ${total}`,
-    /** The list of steps above the one on screen. */
-    steps: "Steps",
+  /** Get Started: the guide's page, and its tip in the sidebar. */
+  getStarted: {
+    title: "Get Started",
+    lede: "Get a first answer, then make the workspace yours.",
+    /** The guide's two parts. */
+    first: "Get a first answer",
+    yours: "Make it yours",
+    /** The sidebar tip's count: "2 of 6". */
+    progress: (done: number, total: number) => `${done} of ${total}`,
+    progressDone: (done: number, total: number) => `${done} of ${total} done`,
+    allDone: "Everything is set up",
     done: "Done",
-    notDone: "Not set up",
-    next: "Next",
-    /** Leaves Set up for the app. Settings opens it again. */
-    skip: "Skip",
-    finish: "Finish",
+    notDone: "Not done",
+    /** The tip while the sidebar is a rail: what it opens. */
+    next: (step: string) => `Get Started: ${step}`,
+    hide: "Hide Get Started",
+    /** Leaves the guide for New. It stops opening by itself; the sidebar keeps the way back. */
+    later: "Do This Later",
+    finish: "New Session",
     nothing: "Nothing to set up",
     change: "Change",
+    session: {
+      title: "Ask your first question",
+      hint: "Pick one to start with, or write your own on Home.",
+      /** Each opens a new session with the message written, not sent. */
+      asks: [
+        "What can you do here?",
+        "Help me build an agent for a task I do every week.",
+        "Draft a one-page plan for a project I describe.",
+      ],
+    },
     provider: {
       title: "Model provider",
       hint: "Agents answer with its models.",
@@ -5182,7 +5199,7 @@ export const defaultCopy = {
       saving: "Saving…",
       failed: "The provider could not be saved. Try again.",
     },
-    core: {
+    agents: {
       title: "Writer and analyst",
       hint: "Two agents anyone here can ask, from Humagen's Core package.",
       installed: "Installed",

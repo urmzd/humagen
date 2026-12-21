@@ -552,7 +552,7 @@ test("Settings opens on Profile, and each section of You and Workspace keeps its
     ["/settings/memory", { page: "settings", section: "memory" }, "Memory"],
     ["/settings/plugins", { page: "connections" }, "Plugins"],
     // Workspace: what an admin sets for everyone. General keeps the address the server's alerts link to.
-    ["/settings/setup", { page: "settings", section: "setup" }, "Set up"],
+    ["/get-started", { page: "get-started" }, "Get Started"],
     ["/settings/workspace", { page: "settings", section: "workspace" }, "General"],
     ["/settings/providers", { page: "settings", section: "providers" }, "Model providers"],
     ["/settings/branding", { page: "settings", section: "branding" }, "Branding"],
@@ -588,6 +588,9 @@ test("every address of the old Your settings and Workspace settings opens its se
     ["/?view=settings", { page: "settings", section: "profile" }],
     ["/?view=access", { page: "settings", section: "profile" }],
     ["/?view=connections", { page: "connections" }],
+    // Set up was a section of Settings, and is the Get Started guide.
+    ["/settings/setup", { page: "get-started" }],
+    ["/settings/setup/spend", { page: "get-started", step: "spend" }],
     // Workspace settings: its old sections and the pages it listed.
     ["/?view=limits", { page: "settings", section: "limits" }],
     ["/settings/routing", { page: "settings", section: "providers" }],
@@ -603,21 +606,15 @@ test("every address of the old Your settings and Workspace settings opens its se
   }
 });
 
-test("Set up, Limits with a spend limit filled in, and People waiting have addresses of their own", () => {
-  const setup = { page: "settings", section: "setup" } as const;
-  assert.equal(href(setup), "/settings/setup");
-  assert.deepEqual(at("/settings/setup"), setup);
-  assert.equal(documentTitle(setup), "Set up - Humagen");
-  // Each step of Set up has an address; an unknown one opens Set up on its first open step.
-  const step = { page: "settings", section: "setup", step: "integrations" } as const;
-  assert.equal(href(step), "/settings/setup/integrations");
-  assert.deepEqual(at("/settings/setup/integrations"), step);
-  assert.equal(screenOf(step), screenOf(setup), "a step changes in place");
-  assert.deepEqual(at("/settings/setup/nothing"), setup);
-  // Your name, asked first of someone with none of their own, has an address too.
-  const name = { page: "settings", section: "setup", step: "name" } as const;
-  assert.equal(href(name), "/settings/setup/name");
-  assert.deepEqual(at("/settings/setup/name"), name);
+test("Get Started, Limits with a spend limit filled in, and People waiting have addresses of their own", () => {
+  const guide = { page: "get-started" } as const;
+  assert.equal(href(guide), "/get-started");
+  // Each step has an address; an unknown one opens the guide on its first open step.
+  const step = { page: "get-started", step: "integrations" } as const;
+  assert.equal(href(step), "/get-started/integrations");
+  assert.deepEqual(at("/get-started/integrations"), step);
+  assert.equal(screenOf(step), screenOf(guide), "a step changes in place");
+  assert.deepEqual(at("/get-started/nothing"), guide);
   const draft = { page: "settings", section: "limits", draft: "spend" } as const;
   assert.equal(href(draft), "/settings/limits?draft=spend");
   assert.deepEqual(at(href(draft)), draft);

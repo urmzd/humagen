@@ -67,6 +67,7 @@ import {
   DirectoryPage,
   FilesPage,
   ForkProject,
+  GetStarted,
   GitHubRepositories,
   Health,
   Integrations,
@@ -87,6 +88,7 @@ import {
   SessionsPage,
   Settings,
   SettingsFrame,
+  SetupTip,
   ShortcutHelp,
   SkillsLibrary,
   Splash,
@@ -95,7 +97,7 @@ import {
   YourConnections,
 } from "./pages.ts";
 import { usePreferences } from "./preferences.ts";
-import { knowReadiness } from "./readiness.ts";
+import { knowReadiness, SETUP_TIP, useSetupTip } from "./readiness.ts";
 import {
   type AgentTab,
   documentTitle,
@@ -354,7 +356,8 @@ function Console({
   const [route, go] = useRoute();
   // One reading of the marks for the whole console, the sidebar's too (SharedMarks).
   const marksHere = useMarks(can("runs:read"));
-  const { marks: ownMarks, dismissStep } = marksHere;
+  const { marks: ownMarks, dismissStep, dismissTip } = marksHere;
+  const tip = useSetupTip(marksHere.loaded ? ownMarks.tips : undefined);
   // The workspace lists the page on view shows (shellLists.ts): read when a
   // page that shows them opens, and kept current only while one is open.
   const listKey = [...shellLists(route)].sort().join(",");
@@ -555,15 +558,20 @@ function Console({
   }, [drawer]);
 
   // While no model provider answers, nothing can: someone who may set one up
-  // lands on Set up, as `ready` on GET /api/v1/me says. Once per load; a person
-  // who cannot set one up, or who left Set up with Skip or Finish, is not
+  // lands on Get Started, as `ready` on GET /api/v1/me says. Once per load; a
+  // person who cannot set one up, or who put the guide off, is not
   // moved, and later navigation is their own.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on arrival only, not on every route
   useEffect(() => {
     const ready = me.ready;
     const provider = ready && !ready.ok && ready.cause !== "sandbox_down";
-    if (provider && can("clients:write") && route.page !== "settings" && !setupLeft())
-      go({ page: "settings", section: "setup" }, { replace: true });
+    if (
+      provider &&
+      can("clients:write") &&
+      !["settings", "get-started"].includes(route.page) &&
+      !setupLeft()
+    )
+      go({ page: "get-started" }, { replace: true });
   }, [can]);
 
   const loadAgents = useCallback(() => {
@@ -990,6 +998,18 @@ function Console({
     return agentList.current.then((m) => m.get(name));
   }, []);
 
+  const setupTip = (shown: boolean) =>
+    tip && (
+      <SetupTip
+        me={me}
+        at={route.page}
+        open={shown}
+        blocked={tip.blocked}
+        go={navigate}
+        onHide={() => dismissTip(SETUP_TIP)}
+      />
+    );
+
   return (
     <Shared profiles={profileOf} marks={marksHere}>
       <div
@@ -1003,6 +1023,7 @@ function Console({
           sessionAlerts={attention.alerts}
           open={sidebarOpen}
           drawer={drawer}
+          tip={narrow ? undefined : setupTip(sidebarOpen)}
           onToggle={temporaryRail ? () => setRailOpen((was) => !was) : toggle}
           route={route}
           go={navigate}
@@ -2079,6 +2100,15 @@ function Console({
                       onNavigate={go}
                     />
                   )}
+                  {route.page === "get-started" && (
+                    <GetStarted
+                      me={me}
+                      step={route.step}
+                      onNavigate={go}
+                      onAgentsChanged={loadAgents}
+                      onPrefs={setPrefs}
+                    />
+                  )}
                   {route.page === "settings" && (
                     <Settings
                       onNavigate={go}
@@ -2096,9 +2126,7 @@ function Console({
                       onWorkspace={setWorkspace}
                       projects={projectNames}
                       limitDraft={route.draft}
-                      setupStep={route.step}
                       openEvent={route.event}
-                      onAgentsChanged={loadAgents}
                     />
                   )}
                 </>
@@ -2113,6 +2141,11 @@ function Console({
               );
             })()}
           </PageChrome.Provider>
+          {/* A phone has no sidebar on screen, so the tip sits over its places, where sessions
+              start. While agents cannot answer, Home says so itself. */}
+          {narrow &&
+            (route.page === "sessions" || (route.page === "new" && !tip?.blocked)) &&
+            setupTip(true)}
           {/* A session fills the screen; Back leads to the places. */}
           {narrow && route.page !== "conversation" && (
             <PhoneTabs route={route} go={go} can={can} inboxCount={badge} />

@@ -71,7 +71,7 @@ import type { BulkSessionAction } from "./SessionBulkControls.tsx";
 import { type Alert, holdsAnAlertOnly, openAlert, orderAlerts } from "./sessionCenter.ts";
 import { useSessionSelection } from "./sessionSelection.ts";
 import { StopMark, useSessionStops } from "./sessionStops.tsx";
-import { Avatar, settingsRoute } from "./settingsLinks.tsx";
+import { Avatar } from "./settingsLinks.tsx";
 import { ariaKeys, keysOf, shortcut } from "./shortcuts.ts";
 import {
   applySidebarWidth,
@@ -986,8 +986,11 @@ export function Sidebar({
   sessionAlerts = [],
   drawer = false,
   changes,
+  tip,
 }: {
   open: boolean;
+  /** Get Started's tip, above the account, while there is something left to do. */
+  tip?: ReactNode;
   /**
    * Open as a drawer over the page, on a phone: it takes focus, Escape or a
    * swipe toward the edge puts it away, and the page under it is inert.
@@ -1969,6 +1972,7 @@ export function Sidebar({
             Reconnecting. What you see may be out of date.
           </p>
         )}
+        {tip}
         <div
           className={`flex shrink-0 items-center gap-1 border-aui-border border-t py-1.5 ${open ? "pr-1.5 pl-3.5" : "flex-col px-1.5"}`}
         >
@@ -2010,12 +2014,23 @@ export function Sidebar({
                     </span>
                   </div>
                   <Separator className="my-1" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      go({ page: "get-started" });
+                    }}
+                    className="flex h-8 items-center gap-2 rounded-aui px-2.5 text-left text-aui-sm text-aui-fg transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
+                  >
+                    <PLACE_ICONS.setup size={14} />
+                    <span className="min-w-0 flex-1 truncate">{defaultCopy.getStarted.title}</span>
+                  </button>
                   {/* One Settings: yours and the workspace's, as two groups of one page. */}
                   <button
                     type="button"
                     onClick={() => {
                       close();
-                      go(settingsRoute(can));
+                      go({ page: "settings", section: "profile" });
                     }}
                     className="flex h-8 items-center gap-2 rounded-aui px-2.5 text-left text-aui-sm text-aui-fg transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
                   >

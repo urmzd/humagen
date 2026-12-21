@@ -80,7 +80,6 @@ export function settingsGroups(
       id: "workspace",
       title: nav.workspace,
       items: [
-        ...section("setup"),
         ...section("workspace"),
         ...section("branding", can("projects:govern")),
         ...section("events"),
@@ -126,7 +125,7 @@ export function settingsGroups(
 
 /**
  * Every place the person may open, once each: sessions, the sidebar's,
- * the Customize hub's tabs, then the settings list, in that order.
+ * the Customize hub's tabs, Get Started, then the settings list, in that order.
  */
 export function goToPlaces(
   can: (permission: string) => boolean,
@@ -154,6 +153,7 @@ export function goToPlaces(
       label: tab.label,
       route: tab.route,
     })),
+    { id: "setup", label: defaultCopy.getStarted.title, route: { page: "get-started" } as Route },
     ...settingsGroups(can, roles).flatMap((group) => group.items),
   ].filter((place) => {
     const to = href(place.route);

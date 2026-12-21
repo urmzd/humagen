@@ -26,10 +26,10 @@ import { PersonalPreferences } from "./PersonalPreferences.tsx";
 import { removePhoto, uploadPhoto } from "./pictures.ts";
 import { placeIcon } from "./placeIcons.tsx";
 import type { PrefsRead } from "./preferences.ts";
-import { href, type Route, type SettingsSection, type SetupStep } from "./route.ts";
+import { href, type Route, type SettingsSection } from "./route.ts";
 import { settingHint, settingName } from "./SettingsFormRow.tsx";
 import { type NavGroup, SectionNav, SettingRow } from "./SettingsParts.tsx";
-import { Avatar, settingsRoute } from "./settingsLinks.tsx";
+import { Avatar } from "./settingsLinks.tsx";
 import {
   boxedRows,
   button,
@@ -43,12 +43,11 @@ import {
   SkeletonRows,
 } from "./ui.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
-import { WorkspaceSetup } from "./WorkspaceSetup.tsx";
 
 export type Section = SettingsSection;
 
 // Kept here for their callers; the sidebar reads them from settingsLinks.tsx.
-export { Avatar, settingsRoute };
+export { Avatar };
 
 export function Settings({
   me,
@@ -64,9 +63,7 @@ export function Settings({
   onWorkspace,
   onNavigate,
   limitDraft,
-  setupStep,
   openEvent,
-  onAgentsChanged,
   branding,
   onBranding,
 }: {
@@ -78,9 +75,7 @@ export function Settings({
   /** Limits opens with a spend limit filled in, saved only on Save (Set up's Set a Spend Limit). */
   limitDraft?: "spend";
   /** The step of Set up on screen, from its address. */
-  setupStep?: SetupStep;
   /** Set up installed agents: the agent list is read again. */
-  onAgentsChanged?: () => void;
   me: Me;
   /** The saved preferences once prefsRead is "read"; until then, defaults that only draw the page. */
   prefs: Preferences;
@@ -184,16 +179,6 @@ export function Settings({
                 <Problem message={defaultCopy.deletions.denied} />
               </>
             ))}
-
-          {section === "setup" && (
-            <WorkspaceSetup
-              me={me}
-              step={setupStep}
-              onNavigate={onNavigate}
-              onAgentsChanged={onAgentsChanged}
-              onPrefs={onPrefs}
-            />
-          )}
 
           {section === "providers" && (
             <ModelProviderSettings canEdit={me.permissions.includes("clients:write")} />

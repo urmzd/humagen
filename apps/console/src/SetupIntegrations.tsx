@@ -9,7 +9,7 @@ import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
 import { button, field, Label, Problem, primary } from "./ui.tsx";
 import { preferredWorker, readWorkers } from "./workers.ts";
 
-const words = defaultCopy.workspaceSetup.integrations;
+const words = defaultCopy.getStarted.integrations;
 
 type Surface = Client["surface"];
 
@@ -56,12 +56,12 @@ export function SetupIntegrations({
     <div className="flex flex-col gap-6">
       {CATEGORIES.map((category) => (
         <section key={category.title} aria-labelledby={`${id}-${category.title}`}>
-          <h3
+          <h4
             id={`${id}-${category.title}`}
             className="pb-2 font-medium text-aui-xs text-aui-muted"
           >
             {category.title}
-          </h3>
+          </h4>
           <ul className="flex flex-col divide-y divide-aui-border rounded-aui-lg border border-aui-border">
             {category.items.map((item) => {
               const connected = clients.some((c) => c.surface === item.id);

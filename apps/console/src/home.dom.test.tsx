@@ -5,7 +5,8 @@ import type { HomeNotification, HomeUpdate } from "@humagen/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { stubFetch } from "./dom.ts";
 import { FindHelp } from "./FindHelp.tsx";
-import { coordinatorSuggestions, HomeBoxes, HomePage } from "./HomePage.tsx";
+import { HomeBoxes } from "./HomeBoxes.tsx";
+import { coordinatorSuggestions, HomePage } from "./HomePage.tsx";
 import { useMarks } from "./marks.ts";
 
 // The loader runs every DOM file in one process, so this cleans up only after its own tests.
