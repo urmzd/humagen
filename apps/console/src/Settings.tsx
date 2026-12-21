@@ -23,6 +23,7 @@ import { PersonalMemorySettings } from "./MemorySettings.tsx";
 import { ModelProviderSettings } from "./ModelProviders.tsx";
 import { settingsGroups } from "./navigationLists.ts";
 import { PersonalPreferences } from "./PersonalPreferences.tsx";
+import { removePhoto, uploadPhoto } from "./pictures.ts";
 import { placeIcon } from "./placeIcons.tsx";
 import type { PrefsRead } from "./preferences.ts";
 import { href, type Route, type SettingsSection, type SetupStep } from "./route.ts";
@@ -220,8 +221,7 @@ export function Settings({
                         e.target.value = "";
                         if (!picked) return;
                         setProblem(null);
-                        api
-                          .uploadPhoto(picked)
+                        uploadPhoto(picked)
                           .then(onPrefs)
                           .catch(fail("The picture could not be uploaded."));
                       }}
@@ -234,8 +234,7 @@ export function Settings({
                         type="button"
                         className={button}
                         onClick={() =>
-                          api
-                            .removePhoto()
+                          removePhoto()
                             .then(onPrefs)
                             .catch(fail("The picture could not be removed."))
                         }

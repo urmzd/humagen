@@ -1,27 +1,18 @@
 import { defaultCopy } from "@humagen/components";
 import { Input } from "@humagen/renderweb/ui/input";
 import { type FormEvent, useRef, useState } from "react";
-import { ApiError, apiError, type Branding, call } from "./api.ts";
+import { ApiError, type Branding, call } from "./api.ts";
 import { BrandMark, CompanyMark } from "./BrandMark.tsx";
+import { type LogoSlot, removeLogo, uploadLogo } from "./pictures.ts";
 import { SettingRow, SettingsGroup } from "./SettingsParts.tsx";
 import { boxedRows, button, Problem, pageTitle, primary } from "./ui.tsx";
 
 const words = defaultCopy.brandingSettings;
 
-type Slot = "logo" | "logo-dark" | "company-logo" | "company-logo-dark";
 type Choice = { name: string; accent_light: string; accent_dark: string };
 
 // Kept here rather than in api.ts, which Home loads: only this page asks.
 const save = (next: Choice) => call<Branding>("PUT", "/api/v1/branding", next);
-const at = (slot: Slot) => `/api/v1/branding/logos/${slot}`;
-const removeLogo = (slot: Slot) => call<Branding>("DELETE", at(slot));
-/** Sent as its own bytes, as a profile picture is: the server decides what it is. */
-async function uploadLogo(slot: Slot, file: Blob): Promise<Branding> {
-  const res = await fetch(at(slot), { method: "PUT", credentials: "same-origin", body: file });
-  const data = (await res.json().catch(() => ({}))) as Branding;
-  if (!res.ok) throw apiError(res.status, data, words.uploadFailed);
-  return data;
-}
 
 const NONE = { name: "", accent_light: "", accent_dark: "", logos: [] as string[] };
 
@@ -93,13 +84,13 @@ export function BrandingSettings({
     />
   );
 
-  const logo = (slot: Slot, src?: string | null) => (
+  const logo = (slot: LogoSlot, src?: string | null) => (
     <LogoRow
       slot={slot}
       src={src}
       uploaded={chosen.logos.includes(slot)}
       busy={busy}
-      onPick={(file) => change(uploadLogo(slot, file))}
+      onPick={(file) => change(uploadLogo(slot, file, words.uploadFailed))}
       onRemove={() => change(removeLogo(slot))}
     />
   );
@@ -179,7 +170,7 @@ function LogoRow({
   onPick,
   onRemove,
 }: {
-  slot: Slot;
+  slot: LogoSlot;
   src?: string | null;
   uploaded: boolean;
   busy: boolean;

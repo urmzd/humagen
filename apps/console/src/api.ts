@@ -1924,18 +1924,6 @@ export const api = {
     if (!res.ok) throw apiError(res.status, data);
     return data as AgentLookView;
   },
-  removePhoto: () => call<Preferences>("DELETE", "/api/v1/preferences/photo"),
-  // The picture is sent as its own bytes. The server decides what it is.
-  uploadPhoto: async (file: Blob) => {
-    const res = await fetch("/api/v1/preferences/photo", {
-      method: "PUT",
-      credentials: "same-origin",
-      body: file,
-    });
-    const data = (await res.json().catch(() => ({}))) as Preferences;
-    if (!res.ok) throw apiError(res.status, data, "The picture could not be uploaded.");
-    return data as Preferences;
-  },
 
   suites: () => call<{ suites: SuiteView[] }>("GET", "/api/v1/evals").then((r) => r.suites),
   createSuite: (s: Suite) => call<Suite>("POST", "/api/v1/evals", suiteBody(s)),
