@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.314.1 -->
+## 0.314.1 (2026-12-21)
+
+### Bug Fixes
+
+- **slack**: replace retracted streamed drafts and ignore inter-session keys in listener (#978) ([30f0cf9](https://github.com/urmzd/humagen/commit/30f0cf98506e630e7e25e4c2884ac6e16f47625e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.314.0...v0.314.1)
+
+
 <!-- sr:release 0.314.0 -->
 ## 0.314.0 (2026-12-21)
 
