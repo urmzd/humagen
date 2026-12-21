@@ -6,6 +6,7 @@ package branding
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -53,6 +54,11 @@ type Brand struct {
 	// LogoDark is the logo in the dark theme, nil to draw Logo in both.
 	LogoDark *Asset
 	LogoAlt  string
+	// CompanyLogo is the company's mark ahead of the product's, nil for none,
+	// and CompanyLogoDark is its variant for the dark theme.
+	CompanyLogo     *Asset
+	CompanyLogoDark *Asset
+	CompanyLogoAlt  string
 	// CSS is the stylesheet of the palette and fonts, empty with neither.
 	CSS string
 	// Fonts are the font files the stylesheet names, by the name each is
@@ -151,20 +157,18 @@ func resolve(b spec.Branding, fontURL string) (Brand, error) {
 	default:
 		out.Wordmark = out.Name
 	}
+	var err error
+	if out.Logo, out.LogoDark, err = readLogos(b.Logo); err != nil {
+		return out, fmt.Errorf("branding.logo%w", err)
+	}
 	if l := b.Logo; l != nil {
-		a, err := readLogo(l.Path)
-		if err != nil {
-			return out, fmt.Errorf("branding.logo: %w", err)
-		}
-		out.Logo, out.LogoAlt = a, l.Alt
-		if out.LogoAlt == "" {
-			out.LogoAlt = out.Name
-		}
-		if l.Dark != "" {
-			if out.LogoDark, err = readLogo(l.Dark); err != nil {
-				return out, fmt.Errorf("branding.logo.dark: %w", err)
-			}
-		}
+		out.LogoAlt = cmp.Or(l.Alt, out.Name)
+	}
+	if out.CompanyLogo, out.CompanyLogoDark, err = readLogos(b.CompanyLogo); err != nil {
+		return out, fmt.Errorf("branding.company_logo%w", err)
+	}
+	if l := b.CompanyLogo; l != nil {
+		out.CompanyLogoAlt = l.Alt
 	}
 	if b.Fonts != nil {
 		for i, f := range b.Fonts.Files {
@@ -179,6 +183,23 @@ func resolve(b spec.Branding, fontURL string) (Brand, error) {
 	}
 	out.CSS = CSS(b, fontURL)
 	return out, nil
+}
+
+// readLogos reads a logo and its dark variant, nil where either is left out.
+// Its error starts with what follows the logo's field name.
+func readLogos(l *spec.Logo) (light, dark *Asset, err error) {
+	if l == nil {
+		return nil, nil, nil
+	}
+	if light, err = readLogo(l.Path); err != nil {
+		return nil, nil, fmt.Errorf(": %w", err)
+	}
+	if l.Dark != "" {
+		if dark, err = readLogo(l.Dark); err != nil {
+			return nil, nil, fmt.Errorf(".dark: %w", err)
+		}
+	}
+	return light, dark, nil
 }
 
 func readLogo(path string) (*Asset, error) {

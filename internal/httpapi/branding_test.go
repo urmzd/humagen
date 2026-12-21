@@ -50,7 +50,8 @@ func brandedServer(t *testing.T, tenant string) (http.Handler, string) {
 	var cfg spec.Config
 	cfg.System.Spec.Branding = spec.Branding{
 		Name: "Acme", Logo: &spec.Logo{Path: filepath.Join(dir, "logo.svg"), Dark: filepath.Join(dir, "logo-dark.svg")}, Icons: icons,
-		Palette: &spec.Palette{Surface: &spec.Pair{Light: "#fafafa"}},
+		CompanyLogo: &spec.Logo{Path: filepath.Join(dir, "north.png"), Dark: filepath.Join(dir, "logo-dark.svg"), Alt: "Acme Holdings"},
+		Palette:     &spec.Palette{Surface: &spec.Pair{Light: "#fafafa"}},
 	}
 	cfg.Platforms = []spec.Platform{{Metadata: spec.Metadata{Name: "north"}, Spec: spec.PlatformSpec{Branding: spec.Branding{
 		Name: "North", Logo: &spec.Logo{Path: filepath.Join(dir, "north.png"), Alt: "North logo"},
@@ -125,10 +126,23 @@ func TestAThemedLogoIsListedOnlyWhenSet(t *testing.T) {
 	if _, body := brandGet(t, h, "/api/branding"); !strings.Contains(body, `"logo_dark":"/api/v1/branding/logo/dark"`) {
 		t.Fatalf("the deployment's dark logo: %s", body)
 	}
+	if _, body := brandGet(t, h, "/api/v1/branding"); !strings.Contains(body, `"company_logo":"/api/v1/branding/company-logo","company_logo_dark":"/api/v1/branding/company-logo/dark","company_logo_alt":"Acme Holdings"`) {
+		t.Fatalf("the company's logo: %s", body)
+	}
+	if _, body := brandGet(t, h, "/api/v1/branding/company-logo"); body != "\x89PNG north" {
+		t.Fatalf("company logo: %q", body)
+	}
+	if _, body := brandGet(t, h, "/api/v1/branding/company-logo/dark"); body != brandingDarkSVG {
+		t.Fatalf("dark company logo: %q", body)
+	}
 	if _, body := brandGet(t, h, "/api/branding/logo/dark"); body != brandingDarkSVG {
 		t.Fatalf("dark logo: %q", body)
 	}
 	north, _ := brandedServer(t, "north")
+	// A workspace that sets its own product logo keeps the deployment's company.
+	if _, body := brandGet(t, north, "/api/v1/branding"); !strings.Contains(body, `"company_logo_alt":"Acme Holdings"`) {
+		t.Fatalf("a workspace's company logo is the deployment's unless it sets one: %s", body)
+	}
 	if _, body := brandGet(t, north, "/api/branding"); !strings.Contains(body, `"logo_dark":null`) {
 		t.Fatalf("a workspace logo with no dark variant is drawn in both themes: %s", body)
 	}

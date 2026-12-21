@@ -110,7 +110,9 @@ export function QueuedMessages({ queue }: { queue: QueueControls }) {
       ? "Paused after a failure"
       : state.heldReason === "stopped"
         ? "Paused after you stopped"
-        : "Waiting for you";
+        : state.heldReason === "reloaded"
+          ? "Kept from before the page reloaded"
+          : "Waiting for you";
   return (
     <section
       aria-label="Queued messages"

@@ -9082,6 +9082,36 @@ pinned revision (`import.document_digest`).
     });
   }
 
+  /** Get the caller's workspace company logo */
+  async getBrandingCompanyLogo(options?: RequestOptions): Promise<Blob> {
+    const path = "/api/v1/branding/company-logo";
+    return this.request<Blob>("GET", path, {
+      ...options,
+    });
+  }
+
+  async getBrandingCompanyLogoRaw(options?: RequestOptions): Promise<ApiResponse<Blob>> {
+    const path = "/api/v1/branding/company-logo";
+    return this.rawRequest<Blob>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Get the caller's workspace company logo for the dark theme */
+  async getBrandingCompanyLogoDark(options?: RequestOptions): Promise<Blob> {
+    const path = "/api/v1/branding/company-logo/dark";
+    return this.request<Blob>("GET", path, {
+      ...options,
+    });
+  }
+
+  async getBrandingCompanyLogoDarkRaw(options?: RequestOptions): Promise<ApiResponse<Blob>> {
+    const path = "/api/v1/branding/company-logo/dark";
+    return this.rawRequest<Blob>("GET", path, {
+      ...options,
+    });
+  }
+
   /** The palette and typefaces as CSS over the console's own tokens. Empty when the branding sets neither. */
   async getBrandingStyle(options?: RequestOptions): Promise<string> {
     const path = "/api/v1/branding/style.css";

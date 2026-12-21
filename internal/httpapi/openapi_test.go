@@ -2945,6 +2945,10 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(globex, "GET", "/api/v1/branding/logo", "/api/v1/branding/logo", "", http.StatusNotFound)
 	c.call(acme, "GET", "/api/v1/branding/logo/dark", "/api/v1/branding/logo/dark", "", http.StatusOK)
 	c.call(globex, "GET", "/api/v1/branding/logo/dark", "/api/v1/branding/logo/dark", "", http.StatusNotFound)
+	for _, logo := range []string{"/api/v1/branding/company-logo", "/api/v1/branding/company-logo/dark"} {
+		c.call(acme, "GET", logo, logo, "", http.StatusOK)
+		c.call(globex, "GET", logo, logo, "", http.StatusNotFound)
+	}
 	c.call(acme, "GET", "/api/v1/branding/style.css", "/api/v1/branding/style.css", "", http.StatusOK)
 	if font := c.call(acme, "GET", "/api/v1/branding/fonts/{name}", "/api/v1/branding/fonts/0.woff2", "", http.StatusOK); font.header.Get("Content-Type") != "font/woff2" {
 		t.Fatalf("font type = %q", font.header.Get("Content-Type"))

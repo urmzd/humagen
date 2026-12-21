@@ -4325,6 +4325,12 @@ export interface Branding {
   logo_vector?: boolean;
   /** Whether logo_dark is an SVG, the same way. False without logo_dark. */
   logo_dark_vector?: boolean;
+  /** Where the company's own logo is served, drawn ahead of logo in the sidebar. Null draws logo alone. */
+  company_logo?: string | null;
+  /** Where the company's logo for the dark theme is served. Null draws company_logo in both themes. */
+  company_logo_dark?: string | null;
+  /** The company logo's text for a screen reader. Empty when the branding gives none, and the logo is then decorative. */
+  company_logo_alt?: string;
   /** Where the stylesheet of the palette and typefaces is served. Null when the branding sets neither. */
   style: string | null;
   /** The suggestions on an empty conversation, each shown only where its agent can answer. Null is the console's own; empty shows none. */

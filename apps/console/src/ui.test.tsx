@@ -82,22 +82,11 @@ function sidebar(over: Partial<Parameters<typeof Sidebar>[0]> = {}) {
   );
 }
 
-test("the sidebar exposes ten canonical destinations, Approvals, Skills, Library and the Store among them, Settings and Connections in the account menu, with distinct icons and current-section state", () => {
+test("the sidebar is New and four places, Inbox, Projects, Library and Customize, with Settings and Connections in the account menu, with distinct icons and current-section state", () => {
   const out = sidebar();
   assert.match(out, /aria-label="Sections"/);
   const nav = out.slice(out.indexOf('aria-label="Sections"'), out.indexOf("</nav>"));
-  const routes = [
-    "/",
-    "/sessions",
-    "/alerts",
-    "/approvals",
-    "/projects",
-    "/agents",
-    "/library/skills",
-    "/files",
-    "/automations",
-    "/agent-store",
-  ];
+  const routes = ["/", "/alerts", "/projects", "/files", "/agents"];
   for (const route of routes) assert.ok(nav.includes(`href="${route}"`), route);
   assert.ok(!nav.includes('href="/settings/profile"'), "Settings opens from the account row");
   assert.equal([...nav.matchAll(/<a /g)].length, routes.length);

@@ -124,11 +124,15 @@ test("Recent lists sessions newest first with their source, time, and compact st
   const start = screen.getByRole("link", { name: "New" });
   const navigation = screen.getByRole("navigation", { name: "Sections" });
   assert.equal(start.closest("[data-sidebar-start]"), navigation);
-  const sessions = screen.getByRole("link", { name: "Sessions" });
+  const inbox = screen.getByRole("link", { name: "Inbox" });
   const recents = screen.getByRole("region", { name: "Sessions" });
+  // The whole list is a table one click away, from the list's own heading.
+  assert.equal(
+    within(recents).getByRole("link", { name: "All Sessions" }).getAttribute("href"),
+    "/sessions",
+  );
   // The destinations and sessions share one scroll area.
-  for (const item of [start, sessions])
-    assert.equal(item.closest("[data-sidebar-start]"), navigation);
+  for (const item of [start, inbox]) assert.equal(item.closest("[data-sidebar-start]"), navigation);
   const scroll = recents.closest("[data-sidebar-scroll]");
   assert.ok(scroll, "the sessions are in the scroll area");
   assert.ok(scroll.contains(navigation), "and so are the destinations");

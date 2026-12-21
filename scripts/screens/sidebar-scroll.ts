@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
+import { openDrawer } from "./drawer.ts";
 
 /**
  * Stress the real shell with long content, then wheel each column separately.
@@ -16,7 +17,7 @@ export async function sidebarScroll(page: Page): Promise<void> {
     filler.style.height = "2400px";
     element.append(filler);
   });
-  if (phone) await page.getByRole("button", { name: /^Open sidebar/ }).click();
+  if (phone) await openDrawer(page);
   const sidebar = page.getByRole("complementary", { name: "Navigation", includeHidden: true });
   const list = sidebar.locator("[data-sidebar-scroll]");
   await list.evaluate((element) => {
@@ -101,7 +102,7 @@ export async function sidebarScroll(page: Page): Promise<void> {
     () => (document.querySelector("main .aui-scroll")?.scrollTop ?? 0) > 0,
   );
   assert.equal(await page.evaluate(() => window.scrollY), 0, "content stays within its column");
-  if (phone) await page.getByRole("button", { name: /^Open sidebar/ }).click();
+  if (phone) await openDrawer(page);
   assert.equal(
     await list.evaluate((element) => element.scrollTop),
     listTop,

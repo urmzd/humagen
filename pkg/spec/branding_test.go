@@ -64,6 +64,8 @@ func TestBrandingRefuses(t *testing.T) {
 		"a font family with a quote":                {system: `fonts: {files: [{family: "In'ter", path: ./inter.woff2}]}`, want: "files[0].family"},
 		"a font weight out of range":                {system: `fonts: {files: [{family: Inter, path: ./inter.woff2, weight: bold}]}`, want: "files[0].weight"},
 		"a font style of its own":                   {system: `fonts: {files: [{family: Inter, path: ./inter.woff2, style: oblique}]}`, want: "normal or italic"},
+		"a company logo with no path":               {system: `company_logo: {alt: Acme}`, want: "branding.company_logo.path is required"},
+		"a company logo that is not an image":       {platform: `company_logo: {path: ./a.svg, dark: ./a.html}`, want: "branding.company_logo.dark is an .svg"},
 		"a logo with no path":                       {system: `logo: {alt: Acme}`, want: "branding.logo.path is required"},
 		"markup in a name":                          {system: `name: "<b>Acme</b>"`, want: "branding.name: plain text"},
 		"an unknown field":                          {system: `favicon_dir: ./icons`, want: "favicon_dir"},

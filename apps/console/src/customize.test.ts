@@ -15,16 +15,19 @@ test("Customize sections have stable addresses", () => {
             ? { page: "connections", provider: "other" }
             : { page: "connections" };
     assert.deepEqual(parse(href(route)), target);
-    // Skills is a place of its own in the sidebar, so only Agents keeps the hub.
-    assert.equal(workspaceHub(route), section === "agents" ? "agents" : null);
+    // Connected accounts and MCPs are in Settings; Agents and Skills are Customize's tabs.
+    assert.equal(
+      workspaceHub(route),
+      section === "agents" || section === "skills" ? "customize" : null,
+    );
   }
 });
 test("Customize sections follow existing read permissions", () => {
   const route = { page: "customize", section: "agents" } as const;
   assert.equal(hubTabs("customize", route, () => false).length, 0);
   assert.deepEqual(
-    hubTabs("customize", route, (p) => p === "runs:read").map((t) => t.label),
-    ["Connected Accounts", "MCPs"],
+    hubTabs("customize", route, (p) => p === "schedules:read").map((t) => t.label),
+    ["Automations"],
   );
 });
 

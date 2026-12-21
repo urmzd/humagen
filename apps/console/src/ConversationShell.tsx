@@ -162,7 +162,7 @@ export function ConversationPage({
       ? href({ page: "project", name: projectName === "~" ? "" : projectName })
       : undefined;
   const projectPath = project && (
-    <span className="inline-flex min-w-0 max-w-[42%] shrink-0 items-center gap-2 text-aui-base font-medium text-aui-muted">
+    <span className="inline-flex min-w-0 max-w-[42%] shrink-0 max-md:hidden items-center gap-2 text-aui-base font-medium text-aui-muted">
       {projectTo ? (
         <a
           href={projectTo}

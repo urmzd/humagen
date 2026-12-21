@@ -10,6 +10,7 @@ import { ApiError, api, type ProjectView, type Source } from "./api.ts";
 import { KnowledgePage, type KnowledgeParts } from "./Corpora.tsx";
 import { FilterSelect, Tag } from "./cards.tsx";
 import { type Column, DataTable } from "./DataTable.tsx";
+import { FilterToggle } from "./FilterToggle.tsx";
 import { MemoryFiles } from "./MemoryFiles.tsx";
 import {
   deliverableFilter,
@@ -414,6 +415,7 @@ function MaterialsList({
   });
   const [problem, setProblem] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   const [limit, setLimit] = useState(FILE_ROWS);
   const [revoking, setRevoking] = useState<FileItem | null>(null);
 
@@ -643,32 +645,41 @@ function MaterialsList({
           value={route.q ?? ""}
           // Typing replaces the address, so Back leaves the page rather than each letter.
           onChange={(text) => set({ q: text || undefined }, true)}
-          className="w-full sm:w-72"
+          className="min-w-0 flex-1 sm:w-72 sm:flex-none"
         />
-        <FilterSelect
-          label={words.where}
-          value={where}
-          options={whereOptions}
-          onChange={(value) =>
-            set(
-              value.startsWith("project:")
-                ? { where: "project", project: value.slice(8) || undefined }
-                : { where: (value || undefined) as FilesWhere | undefined, project: undefined },
-            )
-          }
+        <FilterToggle
+          on={[where, filter.by, filter.kind].filter(Boolean).length}
+          open={filtering}
+          onToggle={() => setFiltering((open) => !open)}
         />
-        <FilterSelect
-          label={words.madeBy}
-          value={filter.by}
-          options={byOptions}
-          onChange={(value) => set({ by: value || undefined })}
-        />
-        <FilterSelect
-          label={words.kind}
-          value={filter.kind}
-          options={kindOptions}
-          onChange={(value) => set({ kind: value || undefined })}
-        />
+        <div
+          className={`${filtering ? "grid" : "hidden"} w-full grid-cols-3 gap-2 max-sm:[&_button]:w-full max-sm:[&_button]:min-w-0 sm:contents`}
+        >
+          <FilterSelect
+            label={words.where}
+            value={where}
+            options={whereOptions}
+            onChange={(value) =>
+              set(
+                value.startsWith("project:")
+                  ? { where: "project", project: value.slice(8) || undefined }
+                  : { where: (value || undefined) as FilesWhere | undefined, project: undefined },
+              )
+            }
+          />
+          <FilterSelect
+            label={words.madeBy}
+            value={filter.by}
+            options={byOptions}
+            onChange={(value) => set({ by: value || undefined })}
+          />
+          <FilterSelect
+            label={words.kind}
+            value={filter.kind}
+            options={kindOptions}
+            onChange={(value) => set({ kind: value || undefined })}
+          />
+        </div>
       </div>
       <Problem message={problem} />
       <Problem message={knowledge?.problem ?? null} />

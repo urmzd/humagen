@@ -4,6 +4,7 @@ import {
   CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   EllipsisIcon,
@@ -44,7 +45,7 @@ import {
   type ProjectView,
   type ThreadSummary,
 } from "./api.ts";
-import { BrandMark } from "./BrandMark.tsx";
+import { BrandMark, CompanyMark } from "./BrandMark.tsx";
 import { agentShown, type Branding, servedBranding } from "./branding.ts";
 import { follow, Pill } from "./cards.tsx";
 import {
@@ -90,7 +91,7 @@ import {
   SkeletonRows,
   useFlash,
 } from "./ui.tsx";
-import { type SidebarPlace, sidebarPlaces, workspaceHub } from "./workspace-navigation.ts";
+import { placeOf, sidebarPlaces } from "./workspace-navigation.ts";
 
 /** A link to a view. A plain click opens it in place; a modified one, in a new tab. */
 export function SidebarItem({
@@ -566,7 +567,7 @@ function TaskRow({
         >
           <span
             data-standing={unread ? "unread" : undefined}
-            className={`min-w-0 truncate pr-7 pointer-coarse:pr-10 ${unread ? "font-semibold" : ""} ${current ? "font-medium" : ""}`}
+            className={`min-w-0 truncate mr-7 pointer-coarse:mr-10 ${unread ? "font-semibold" : ""} ${current ? "font-medium" : ""}`}
           >
             {title}
           </span>
@@ -805,11 +806,14 @@ function RowMenu({
 /** A small section label, as Claude's sidebar draws Pinned and Recents. */
 function Label({
   children,
+  all,
   action,
   fold,
   count,
 }: {
   children: ReactNode;
+  /** The way to the whole list, beside the section's own control. */
+  all?: ReactNode;
   action?: ReactNode;
   /** How many the section holds, after its name ("Pinned 2"). */
   count?: string | number;
@@ -838,6 +842,7 @@ function Label({
       ) : (
         <p className="px-2.5 text-aui-xs text-aui-muted">{children}</p>
       )}
+      {all && <span className="ml-auto inline-flex">{all}</span>}
       {action}
     </div>
   );
@@ -974,7 +979,6 @@ export function Sidebar({
   onPin,
   onPinProject,
   inboxCount,
-  approvalCount = 0,
   live,
   onSignOut,
   onSearch,
@@ -1006,8 +1010,6 @@ export function Sidebar({
   onPin: (id: string, pin: boolean) => Promise<void>;
   onPinProject?: (project: string, pin: boolean) => Promise<void>;
   inboxCount: number;
-  /** Held calls waiting for the reader to answer: the Approvals pill. */
-  approvalCount?: number;
   /** Updates are arriving. When false, the sidebar says so. */
   live: boolean;
   onSignOut: () => void;
@@ -1164,30 +1166,16 @@ export function Sidebar({
   const selected = route.page === "conversation" ? route.id : null;
   const here = (...pages: RoutePage[]) => pages.includes(route.page);
   const nav = defaultCopy.navigation;
-  const hub = workspaceHub(route);
   // Each place by its one name (copy.ts) and its own glyph (placeIcons.tsx).
-  const current: Record<SidebarPlace, boolean> = {
-    sessions: here("sessions", "history", "conversation"),
-    alerts: here("alerts", "inbox", "notifications"),
-    approvals: here("approvals"),
-    projects: here("projects", "project"),
-    agents: hub === "agents" || hub === "customize",
-    skills:
-      (route.page === "library" && route.section === "skills") ||
-      (route.page === "customize" && route.section === "skills"),
-    automations: here("automations", "schedules"),
-    files: here("files", "knowledge", "corpus", "context", "knowledge-graph"),
-    store: here("agent-store"),
-  };
+  const at = placeOf(route);
   const entries = sidebarPlaces(can).map((place) => {
     const Glyph = PLACE_ICONS[place.id];
     return {
       ...place,
       to: place.route,
       icon: <Glyph />,
-      active: current[place.id],
-      badge:
-        place.id === "alerts" ? inboxCount : place.id === "approvals" ? approvalCount : undefined,
+      active: at === place.id,
+      badge: place.id === "inbox" ? inboxCount : undefined,
     };
   });
 
@@ -1324,12 +1312,13 @@ export function Sidebar({
   // section above Pinned; Recent is the rest.
   const participatedRows = unpinned.filter((t) => t.joined);
   const recentRows = unpinned.filter((t) => !t.joined);
-  const groups = sessionMode && view === "flat" ? sessionGroups(recentRows) : [];
+  const groups = sessionMode && view === "flat" ? sessionGroups(recentRows, marks) : [];
   const grouped = groups.some((g) => g.id !== "recent");
   const labels: Record<string, string> = {
     needs: defaultCopy.supervision.needsYou,
-    active: "Active",
-    recent: defaultCopy.sidebar.recent,
+    active: defaultCopy.sidebar.groups.working,
+    ready: defaultCopy.sidebar.groups.ready,
+    recent: defaultCopy.sidebar.groups.earlier,
   };
   const bulkAllowed = view === "flat" || view === "recents";
   const bulkScope = JSON.stringify([who.subject, view, agent, standing]);
@@ -1501,6 +1490,7 @@ export function Sidebar({
         >
           {open && (
             <span className="humagen-display humagen-sidebar-reveal flex min-w-0 items-center gap-2 truncate text-aui-base font-semibold text-aui-fg">
+              <CompanyMark branding={brand} />
               <BrandMark branding={brand} />
               {brand?.wordmark}
             </span>
@@ -1645,6 +1635,19 @@ export function Sidebar({
               {/* The label stays in reach while the list scrolls under it. */}
               <Label
                 fold={recentsFold}
+                // The whole list, as a table with its own filters.
+                all={
+                  <a
+                    href={href({ page: "sessions" })}
+                    aria-label={nav.allSessions}
+                    title={nav.allSessions}
+                    aria-current={route.page === "sessions" ? "page" : undefined}
+                    onClick={(event) => follow(event, () => go({ page: "sessions" }))}
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-[current=page]:bg-aui-hover aria-[current=page]:text-aui-fg pointer-coarse:size-11"
+                  >
+                    <PLACE_ICONS.sessions size={14} />
+                  </a>
+                }
                 action={
                   <Popover
                     narrow
@@ -2074,6 +2077,25 @@ export function DrawerButton({
         />
       )}
     </button>
+  );
+}
+
+/**
+ * On a phone, a session's way back to the list it came from, where the
+ * drawer button stands on every other page. The drawer still opens from the
+ * screen's left edge.
+ */
+export function PhoneBack({ onBack }: { onBack: () => void }) {
+  return (
+    <a
+      href={href({ page: "sessions" })}
+      data-testid="phone-back"
+      aria-label={defaultCopy.navigation.back}
+      onClick={(event) => follow(event, onBack)}
+      className={`${barButton} humagen-phone-glass md:hidden`}
+    >
+      <ChevronLeftIcon size={20} />
+    </a>
   );
 }
 

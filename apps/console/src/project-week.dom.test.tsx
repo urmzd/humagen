@@ -151,10 +151,10 @@ test("Automations with none yet offers Browse Examples; the brief's card fills t
     ...brief.schedule,
     timezone: "America/Vancouver",
   });
-  // The new automation is on the list, so that is the tab open.
+  // The new automation is on the list, so that is the view open.
   await waitFor(() =>
     assert.equal(
-      screen.getByRole("tab", { name: "Automations" }).getAttribute("aria-selected"),
+      screen.getByRole("button", { name: "Automations" }).getAttribute("aria-pressed"),
       "true",
     ),
   );
@@ -164,14 +164,14 @@ test("Automations with none yet is its title alone for a reader, or once the bri
   automations(["schedules:read"], [brief], []);
   assert.ok(await screen.findByText("No automations yet"));
   assert.equal(screen.queryByRole("link", { name: "Browse Examples" }), null);
-  assert.equal(screen.queryByRole("tablist"), null);
+  assert.equal(screen.queryByRole("button", { name: "Examples" }), null);
   cleanup();
   net?.restore();
 
   automations(["schedules:read", "schedules:write"], [], []);
   assert.ok(await screen.findByText("No automations yet"));
   assert.equal(screen.queryByRole("link", { name: "Browse Examples" }), null);
-  const toolbar = document.querySelector<HTMLElement>('[data-layer="sticky"]') as HTMLElement;
+  const toolbar = document.querySelector<HTMLElement>(".humagen-page header") as HTMLElement;
   assert.ok(within(toolbar).getByRole("button", { name: "New Automation" }));
 });
 

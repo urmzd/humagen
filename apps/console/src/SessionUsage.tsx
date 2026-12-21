@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, type ScopeUsage, type ThreadUsage } from "./api.ts";
 import { usd } from "./format.ts";
 import { PaneMenu } from "./PaneMenu.tsx";
@@ -329,6 +329,66 @@ function LimitsSection({
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * How full the session is, as a small ring with its number: the mark on a
+ * phone's Details control, which opens the same figures. The control keeps
+ * its own name, so the reading is written for sight only; `fallback` stands
+ * until there is a reading.
+ */
+export function SessionUsageRing({
+  thread,
+  project,
+  agents,
+  version,
+  fallback,
+}: {
+  thread: string;
+  project?: string;
+  agents: string[];
+  version: unknown;
+  fallback: ReactNode;
+}) {
+  const { usage, limits } = useSessionUsage(thread, version);
+  const rows = limits.state === "ok" ? limitsFor(limits.value, { project, agents }) : [];
+  const shown = meterReading(usage.state === "ok" ? usage.value : null, rows);
+  if (!shown) return fallback;
+  const full = 2 * Math.PI * 12;
+  const part = Math.max(0, Math.min(1, shown.fraction));
+  return (
+    <span
+      data-usage-ring={toneOf(shown)}
+      title={words.ring(shown.what, pct(shown.fraction))}
+      className="relative inline-flex size-7 items-center justify-center"
+    >
+      <svg aria-hidden="true" viewBox="0 0 28 28" className="absolute inset-0 -rotate-90">
+        <circle
+          cx="14"
+          cy="14"
+          r="12"
+          fill="none"
+          strokeWidth="2.5"
+          className="stroke-aui-border"
+        />
+        <circle
+          cx="14"
+          cy="14"
+          r="12"
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={`${part * full} ${full}`}
+          className={
+            shown.over ? "stroke-aui-bad" : shown.near ? "stroke-aui-warn" : "stroke-aui-accent"
+          }
+        />
+      </svg>
+      <span aria-hidden className="text-aui-2xs text-aui-fg tabular-nums">
+        {Math.min(99, pct(shown.fraction))}
+      </span>
+    </span>
   );
 }
 

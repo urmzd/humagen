@@ -68,3 +68,22 @@ export function BrandMark({
     </>
   );
 }
+
+/**
+ * The company's own logo ahead of the product's, with a rule between them,
+ * for a product that has a name of its own. Nothing where branding sets none.
+ */
+export function CompanyMark({ branding }: { branding?: Branding | null }) {
+  const logo = branding?.company_logo;
+  if (!logo) return null;
+  const dark = branding.company_logo_dark;
+  const alt = branding.company_logo_alt ?? "";
+  const drawn = "h-5 w-auto max-w-20 shrink-0 object-contain";
+  return (
+    <>
+      <img src={logo} alt={alt} className={`${drawn} ${dark ? "dark:hidden" : ""}`} />
+      {dark && <img src={dark} alt={alt} className={`${drawn} hidden dark:block`} />}
+      <span aria-hidden className="h-4 w-px shrink-0 bg-aui-border" />
+    </>
+  );
+}

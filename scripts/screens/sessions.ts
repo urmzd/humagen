@@ -538,25 +538,18 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           const drawer = page.getByRole("complementary", { name: "Navigation" });
           await drawer.waitFor();
           assert.equal((await drawer.boundingBox())?.width, page.viewportSize()?.width);
-          await sections.getByRole("link", { name: "Agents", exact: true }).click();
+          await sections.getByRole("link", { name: "Customize", exact: true }).click();
           await drawer.waitFor({ state: "hidden" });
           await page.waitForURL("**/agents");
+          // Customize's tabs fill the bar, so the way back to the drawer is the tab bar's Sessions.
+          const places = page.getByRole("navigation", { name: "Places", exact: true });
+          await places.getByRole("link", { name: "Sessions", exact: true }).click();
+          await page.waitForURL("**/sessions");
           await page.getByTestId("drawer-button").click();
           await drawer.waitFor();
         }
         // Settings opens from the account row, not from Sections.
-        for (const name of [
-          "New",
-          "Sessions",
-          "Alerts",
-          "Approvals",
-          "Projects",
-          "Agents",
-          "Skills",
-          "Library",
-          "Automations",
-          "Store",
-        ])
+        for (const name of ["New", "Inbox", "Projects", "Library", "Customize"])
           await sections.getByRole("link", { name: new RegExp(`^${name}(?:[ ,]|$)`) }).waitFor();
       },
     },
@@ -639,6 +632,10 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: "/sessions",
       act: async (page) => {
         const table = page.getByRole("table", { name: "Sessions" });
+        // A narrow list shows its boxes once the person asks to choose several.
+        const choose = page.getByRole("button", { name: "Select", exact: true });
+        await table.waitFor();
+        if (await choose.isVisible()) await choose.click();
         await table.getByRole("checkbox", { name: "Select All Loaded", exact: true }).check();
         await page
           .getByRole("toolbar", { name: "Session selection" })
@@ -650,7 +647,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       name: "alerts",
       path: "/alerts",
       act: async (page) => {
-        await page.getByRole("heading", { name: "Alerts", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Inbox", exact: true }).waitFor();
         await page.getByText(ALERT_TITLE, { exact: true }).waitFor();
         const alerts = page.getByRole("list", { name: "Alerts", exact: true });
         await alerts.getByRole("button", { name: "Review Approval", exact: true }).waitFor();
@@ -667,6 +664,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
               const boxes = [
                 ...item.querySelectorAll("button:not([aria-controls^='triage-'])"),
               ].map((button) => button.getBoundingClientRect());
+              // A stacked row's menu ends the title's line; the other two sit side by side under it.
               const lead = boxes[0]?.y ?? top;
               const title = item.querySelector("a > span");
               return {
@@ -693,7 +691,9 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         type Row = Awaited<ReturnType<typeof layout>>[number];
         // A stacked title may take a second line, which moves the actions down together.
         const slots = (row: Row) =>
-          row.buttons.map(({ x, fromLead, width, right }) => ({ x, fromLead, width, right }));
+          row.buttons
+            .slice(0, 2)
+            .map(({ x, fromLead, width, right }) => ({ x, fromLead, width, right }));
 
         const initial = await layout();
         const [first, second] = initial;
@@ -705,10 +705,17 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           assert.ok(Math.abs(first.rowHeight - second.rowHeight) <= 1, "equal row heights");
           assert.deepEqual(first.buttons, second.buttons, "the same three action slots");
         } else {
-          assert.deepEqual(slots(first), slots(second), "the same three action slots");
+          assert.deepEqual(slots(first), slots(second), "the same two action slots");
+          for (const row of [first, second]) {
+            const [lead, done, menu] = row.buttons;
+            assert.ok(lead && done && menu);
+            assert.equal(lead.y, done.y, "the two actions share a line");
+            assert.ok(Math.abs(lead.width - done.width) <= 1, "and a size");
+            assert.ok(menu.y < lead.y, "the menu ends the title's line");
+          }
         }
         assert.ok(
-          initial.every(({ buttons, right }) => buttons.every((button) => button.right < right)),
+          initial.every(({ buttons, right }) => buttons.every((button) => button.right <= right)),
           "every action stays inside the row",
         );
 
@@ -1021,9 +1028,9 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         const words = defaultCopy.materials;
         await page.getByRole("searchbox", { name: words.search, exact: true }).waitFor();
         await page
-          .getByRole("combobox", { name: words.madeBy, exact: true })
+          .getByRole("combobox", { name: words.madeBy, exact: true, includeHidden: true })
           .getByText(words.anyAgent, { exact: true })
-          .waitFor();
+          .waitFor({ state: "attached" });
         // The empty state is its title as text, not a heading. Nothing seeds an
         // artifact here: there is no model to seed one with, so the filter hides all.
         await page
@@ -1780,7 +1787,11 @@ function sideThreadScreens(shared: string, side: string): SessionScreen[] {
           .getByRole("article", { name: "Message from Developer", exact: true })
           .last();
         const reaction = message.getByRole("button", { name: "Add reaction", exact: true });
+        // On a phone an earlier message's actions take room once focus is in it: let them, then
+        // bring them into view, since a tooltip closes when the page under it scrolls.
+        await message.getByRole("button").first().focus();
         await reaction.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
         await reaction.focus();
         const tooltip = message.getByRole("tooltip").filter({ hasText: "Add reaction" });
         await tooltip.waitFor();

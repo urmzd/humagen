@@ -10414,6 +10414,36 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/branding/company-logo:
+    get:
+      operationId: getBrandingCompanyLogo
+      tags: [preferences]
+      summary: Get the caller's workspace company logo
+      x-permission: authenticated
+      responses:
+        "200":
+          description: The logo, with its image type.
+          content:
+            image/*:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/branding/company-logo/dark:
+    get:
+      operationId: getBrandingCompanyLogoDark
+      tags: [preferences]
+      summary: Get the caller's workspace company logo for the dark theme
+      x-permission: authenticated
+      responses:
+        "200":
+          description: The logo, with its image type.
+          content:
+            image/*:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/branding/style.css:
     get:
       operationId: getBrandingStyle
@@ -20652,6 +20682,13 @@ components:
         logo_alt: {type: string, description: The logo's text for a screen reader.}
         logo_vector: {type: boolean, description: "Whether logo is an SVG, drawn at any size. A raster logo is never drawn larger than its pixels."}
         logo_dark_vector: {type: boolean, description: "Whether logo_dark is an SVG, the same way. False without logo_dark."}
+        company_logo:
+          type: [string, "null"]
+          description: Where the company's own logo is served, drawn ahead of logo in the sidebar. Null draws logo alone.
+        company_logo_dark:
+          type: [string, "null"]
+          description: Where the company's logo for the dark theme is served. Null draws company_logo in both themes.
+        company_logo_alt: {type: string, description: "The company logo's text for a screen reader. Empty when the branding gives none, and the logo is then decorative."}
         style:
           type: [string, "null"]
           description: Where the stylesheet of the palette and typefaces is served. Null when the branding sets neither.

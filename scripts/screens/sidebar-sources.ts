@@ -1,4 +1,5 @@
 import type { Page } from "playwright-core";
+import { openDrawer } from "./drawer.ts";
 
 /**
  * The sidebar's rows as a live workspace has them (DES-054): sessions that
@@ -224,7 +225,7 @@ export async function dressSources(page: Page, open: string): Promise<void> {
   await page.reload();
   await page.locator('form[aria-label="Message"] textarea').waitFor();
   const phone = (page.viewportSize()?.width ?? 0) < 768;
-  if (phone) await page.getByRole("button", { name: /^Open sidebar/ }).click();
+  if (phone) await openDrawer(page);
   const nav = page.getByRole("complementary", { name: "Navigation" });
   await nav.locator(`[data-thread-row="${SOURCE_ROWS.slackDM}"]`).waitFor();
   await nav.locator(`[data-thread-row="${open}"]`).waitFor();

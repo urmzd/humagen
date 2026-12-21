@@ -16,6 +16,7 @@ import {
   type ThreadTurn,
 } from "./api.ts";
 import { liveEventSource, stubEventSource, stubFetch, stubOnView } from "./dom.ts";
+import { clearDrafts } from "./drafts.ts";
 import { PlusMenu, SelectionChips } from "./Plus.tsx";
 import { globex, tree } from "./projects.fixtures.ts";
 import { ChannelPage, ChannelsTab, postedLine, ThreadRoom } from "./Room.tsx";
@@ -87,10 +88,10 @@ test("a channel's Plus picker offers explicit Company-home agents and excludes u
   fireEvent.click(await screen.findByRole("button", { name: defaultCopy.chat.plus }));
   const menu = await screen.findByRole("dialog", { name: defaultCopy.chat.menu });
   fireEvent.click(within(menu).getByRole("button", { name: /^Agents\b/ }));
-  const option = await within(menu).findByRole("checkbox", { name: /^helper/ });
+  const option = await within(menu).findByRole("checkbox", { name: /^helper/i });
   fireEvent.click(option);
   await waitFor(() => assert.equal(option.getAttribute("aria-checked"), "true"));
-  assert.equal(within(menu).queryByRole("checkbox", { name: /^scoped/ }), null);
+  assert.equal(within(menu).queryByRole("checkbox", { name: /^scoped/i }), null);
 });
 
 const page: ThreadPage = {
@@ -197,6 +198,8 @@ test("workbench activity is private by default and only reviewed items go with a
   refuse = false;
   humanActivity.remove(id, humanActivity.list(id)[1]?.id as string);
   cleanup();
+  // The refused message would wait here after a reload (keptQueue.ts); this page starts without it.
+  clearDrafts();
   net?.restore();
   room({
     [`POST /api/v1/sessions/${id}/messages?view=thread`]: (body) => ({
@@ -3035,12 +3038,12 @@ test("an agent picked in a conversation's + menu is @mentioned in the box, never
     fireEvent.click(await screen.findByRole("button", { name: defaultCopy.chat.plus }));
     const menu = await screen.findByRole("dialog", { name: defaultCopy.chat.menu });
     fireEvent.click(within(menu).getByRole("button", { name: /^Agents\b/ }));
-    fireEvent.click(await within(menu).findByRole("checkbox", { name: /^helper/ }));
+    fireEvent.click(await within(menu).findByRole("checkbox", { name: /^helper/i }));
     const box = document.getElementById("composer-input") as HTMLTextAreaElement;
     assert.equal(box.value, "@helper ");
     assert.equal(
       within(menu)
-        .getByRole("checkbox", { name: /^helper/ })
+        .getByRole("checkbox", { name: /^helper/i })
         .getAttribute("aria-checked"),
       "true",
     );
@@ -3048,7 +3051,7 @@ test("an agent picked in a conversation's + menu is @mentioned in the box, never
     fireEvent.change(box, { target: { value: "" } });
     assert.equal(
       within(menu)
-        .getByRole("checkbox", { name: /^helper/ })
+        .getByRole("checkbox", { name: /^helper/i })
         .getAttribute("aria-checked"),
       "false",
     );
@@ -3221,7 +3224,7 @@ test("the + menu checks the agents a draft mentions and mentions any number of t
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: /^Agents\b/ }));
-  const sixth = screen.getByRole("checkbox", { name: /^a6/ });
+  const sixth = screen.getByRole("checkbox", { name: /^a6/i });
   assert.equal(sixth.getAttribute("aria-disabled"), null, "a sixth is offered");
   fireEvent.click(sixth);
   assert.deepEqual(picks, [["a6", true]]);
@@ -3283,7 +3286,7 @@ test("someone added to a private conversation may change its agents, and the com
   assert.equal(screen.queryByRole("button", { name: /^Select project:/ }), null);
   fireEvent.click(within(menu).getByRole("button", { name: /^Agents\b/ }));
   assert.equal(
-    ((await within(menu).findByRole("checkbox", { name: /^helper/ })) as HTMLButtonElement)
+    ((await within(menu).findByRole("checkbox", { name: /^helper/i })) as HTMLButtonElement)
       .disabled,
     false,
   );
@@ -3562,7 +3565,7 @@ test("the + menu returns focus to Agents when leaving its pane, and has no Skill
   const search = within(menu).getByRole("searchbox", { name: defaultCopy.chat.findAgent });
   search.focus();
   fireEvent.keyDown(search, { key: "ArrowDown" });
-  assert.equal(document.activeElement?.textContent, "helper");
+  assert.equal(document.activeElement?.textContent, "Helper@helper");
   fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
   await waitFor(() =>
     assert.equal(document.activeElement?.textContent?.startsWith("Agents"), true),

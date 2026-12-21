@@ -119,26 +119,26 @@ function Navigation({
 test("Notifications is one active navigation destination in the sidebar and icon rail", () => {
   net = stubFetch({ "GET /api/v1/sessions?view=thread": () => ({ threads: [], next: null }) });
   const { rerender } = render(<Navigation />);
-  let link = screen.getByRole("link", { name: "Alerts" });
+  let link = screen.getByRole("link", { name: "Inbox" });
   assert.equal(link.getAttribute("href"), "/alerts");
   assert.equal(link.getAttribute("aria-current"), "page");
   assert.doesNotMatch(link.getAttribute("aria-label") ?? "", /need you/i);
   assert.equal(!!link.closest("details"), false);
   assert.equal(screen.queryAllByRole("link", { name: /^Needs You/ }).length, 0);
   rerender(<Navigation open={false} />);
-  link = screen.getByRole("link", { name: "Alerts" });
+  link = screen.getByRole("link", { name: "Inbox" });
   assert.equal(link.getAttribute("href"), "/alerts");
   assert.equal(link.getAttribute("aria-current"), "page");
   assert.equal(!!link.closest("details"), false);
-  assert.equal(screen.getAllByRole("link", { name: /^Alerts/ }).length, 1);
+  assert.equal(screen.getAllByRole("link", { name: /^Inbox/ }).length, 1);
 });
 
 test("Notifications hides without run access and gives machines the same feed", () => {
   net = stubFetch({ "GET /api/v1/sessions?view=thread": () => ({ threads: [], next: null }) });
   const { rerender } = render(<Navigation allowed={false} />);
-  assert.equal(!!screen.queryByRole("link", { name: /Alerts/ }), false);
+  assert.equal(!!screen.queryByRole("link", { name: /Inbox/ }), false);
   rerender(<Navigation human={false} />);
-  assert.equal(screen.getByRole("link", { name: "Alerts" }).getAttribute("href"), "/alerts");
+  assert.equal(screen.getByRole("link", { name: "Inbox" }).getAttribute("href"), "/alerts");
 });
 
 test("the Notifications badge counts unread work without switching destinations", () => {
@@ -147,7 +147,7 @@ test("the Notifications badge counts unread work without switching destinations"
   const onGo = (route: Route) => visited.push(route);
   const { rerender } = render(<Navigation inboxCount={3} route={{ page: "inbox" }} onGo={onGo} />);
   // Open, the link is named by the label and count it shows, then what the count means.
-  let link = screen.getByRole("link", { name: "Alerts 3 need you" });
+  let link = screen.getByRole("link", { name: "Inbox 3 need you" });
   assert.equal(link.hasAttribute("aria-label"), false, "the visible words are the name");
   assert.equal(link.querySelector("[aria-hidden]:not(svg)"), null, "the count is not hidden");
   assert.equal(link.getAttribute("href"), "/alerts");
@@ -158,10 +158,10 @@ test("the Notifications badge counts unread work without switching destinations"
   assert.deepEqual(visited, [{ page: "alerts" }]);
   // On the icon rail nothing is shown as text, so the label says all of it.
   rerender(<Navigation inboxCount={3} open={false} onGo={onGo} />);
-  link = screen.getByRole("link", { name: defaultCopy.sidebar.needYou("Alerts", 3) });
+  link = screen.getByRole("link", { name: defaultCopy.sidebar.needYou("Inbox", 3) });
   assert.equal(link.getAttribute("href"), "/alerts");
   rerender(<Navigation inboxCount={0} onGo={onGo} />);
-  link = screen.getByRole("link", { name: "Alerts" });
+  link = screen.getByRole("link", { name: "Inbox" });
   assert.equal(link.getAttribute("href"), "/alerts");
   assert.equal(link.hasAttribute("aria-label"), false, "delivery count is not an actionable badge");
 });

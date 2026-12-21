@@ -1104,7 +1104,85 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
+  /* The tab bar reaches the screen's edge itself, and keeps its marks clear of the home indicator. */
+  .humagen-content:has(> .humagen-phone-tabs) { padding-bottom: 0; }
   :root[data-keyboard] .humagen-content { padding-bottom: 0; }
+
+  /*
+   * The places, along the bottom edge. Flat on the page: the pill under the
+   * place open now is the only shape, so the composer above stays the one box.
+   */
+  .humagen-phone-tabs {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0.125rem 1rem calc(0.125rem + env(safe-area-inset-bottom));
+    background: var(--aui-bg);
+  }
+  :root[data-keyboard] .humagen-phone-tabs { display: none; }
+  .humagen-phone-tabs > a {
+    display: inline-flex;
+    flex: 0 1 4.25rem;
+    height: 2.75rem;
+    min-width: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    color: var(--aui-muted);
+    transition: background-color var(--aui-dur-fast, 120ms), color var(--aui-dur-fast, 120ms);
+  }
+  .humagen-phone-tabs > a[aria-current] { background: var(--aui-hover); color: var(--aui-fg); }
+  .humagen-phone-tabs > a:focus-visible { outline: 2px solid var(--aui-accent); outline-offset: -2px; }
+  .humagen-phone-tabs [data-dot] {
+    position: absolute;
+    top: -0.125rem;
+    right: -0.25rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--aui-accent);
+    box-shadow: 0 0 0 2px var(--aui-bg);
+  }
+
+  /*
+   * A session's header floats: its controls are glass, its bar fades into the
+   * page, and the messages run up under it (.humagen-under-bar, set by the
+   * room when nothing stands between the two).
+   */
+  .humagen-content[data-page="conversation"] { --humagen-bar-h: 3.75rem; }
+  .humagen-content[data-page="conversation"] > .humagen-phone-bar {
+    border-bottom: 0;
+    background: none;
+  }
+  /* What runs under the header fades out below the title, so nothing shows through its words. */
+  .humagen-content[data-page="conversation"] > .humagen-phone-bar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * env(safe-area-inset-top)) 0 -0.75rem;
+    pointer-events: none;
+    background: linear-gradient(to bottom, var(--aui-bg) 72%, transparent);
+  }
+  /* Tabs take the whole bar: the tab bar below reaches every place, and Sessions holds the drawer, Search and New. */
+  .humagen-phone-bar:has(> [data-phone-slot] :is([role="tablist"], nav)) > :not([data-phone-slot]) { display: none; }
+  .humagen-phone-glass,
+  .humagen-phone-bar .humagen-conversation-actions {
+    border: 1px solid var(--aui-border);
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--aui-bg) 78%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+  }
+  .humagen-phone-bar .humagen-conversation-actions button { border-radius: 9999px; }
+  .humagen-under-bar [role="log"] {
+    margin-top: calc(-1 * var(--humagen-bar-h));
+    scroll-padding-top: var(--humagen-bar-h);
+  }
+  .humagen-under-bar .aui-thread-turns { padding-top: calc(var(--humagen-bar-h) + 0.5rem); }
+
+  /* On a phone the box's words start where a reply is read from, beside +. */
+  .humagen-composer .humagen-composer-row > textarea:placeholder-shown:not(:focus) { text-align: start; }
 
   /* The drawer button and the current header share a row outside the scroller. */
   .humagen-phone-bar {
@@ -1310,6 +1388,9 @@ body {
 }
 @media (max-width: 39.99rem) {
   .humagen-update { left: max(1rem, env(safe-area-inset-left)); }
+  body:has(.humagen-phone-tabs) .humagen-update {
+    bottom: calc(3.5rem + env(safe-area-inset-bottom) + var(--humagen-keyboard, 0px));
+  }
 }
 
 
@@ -1525,4 +1606,21 @@ body {
 [data-linked-card]:has(.linked-card-title:focus-visible) {
   outline: 2px solid var(--aui-muted);
   outline-offset: 2px;
+}
+
+/*
+ * On a phone a conversation is its words. A message's actions show on the
+ * last one, on one that carries a reaction or a rating, and on the message a
+ * finger or the keyboard is in; elsewhere they take no room. They stay in
+ * the page for a screen reader and the tab order, which brings them back.
+ */
+@media (max-width: 47.99rem) and (pointer: coarse) {
+  .aui-thread-turns > :not(:nth-last-child(1 of .group\/message, :has(.group\/message))):not(:focus-within)
+    .aui-message-actions:not(:has([aria-pressed="true"], [data-reaction])) {
+    width: 0;
+    height: 0;
+    margin: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
 }

@@ -39,6 +39,9 @@ type Branding struct {
 	Title string `json:"title,omitempty"`
 	// Logo replaces Humagen's mark in the sidebar.
 	Logo *Logo `json:"logo,omitempty"`
+	// CompanyLogo is the company's own mark, drawn ahead of the product's in
+	// the sidebar. Left out, the product's stands alone.
+	CompanyLogo *Logo `json:"company_logo,omitempty"`
 	// Icons is a directory of files that replace the console's own icons,
 	// each under the same name (BrandingIcons). A name it lacks keeps
 	// Humagen's. The System document's only: icons are served before
@@ -83,6 +86,26 @@ type Logo struct {
 	Dark string `json:"dark,omitempty"`
 	// Alt is the logo's text for a screen reader. Left out, the name.
 	Alt string `json:"alt,omitempty"`
+}
+
+// check is what is wrong with the logo, led by the field it is wrong in.
+func (l *Logo) check() error {
+	if l == nil {
+		return nil
+	}
+	if l.Path == "" {
+		return errors.New("path is required")
+	}
+	if _, ok := LogoTypes[strings.ToLower(path.Ext(l.Path))]; !ok {
+		return errors.New("path is an .svg, .png, .webp or .jpg file")
+	}
+	if _, ok := LogoTypes[strings.ToLower(path.Ext(l.Dark))]; l.Dark != "" && !ok {
+		return errors.New("dark is an .svg, .png, .webp or .jpg file")
+	}
+	if err := checkName(l.Alt); err != nil {
+		return fmt.Errorf("alt: %w", err)
+	}
+	return nil
 }
 
 // Manifest is the installable app's identity (manifest.webmanifest).
@@ -295,18 +318,12 @@ func (b Branding) check(system bool) error {
 			return fmt.Errorf("branding.wordmark: %w", err)
 		}
 	}
-	if l := b.Logo; l != nil {
-		if l.Path == "" {
-			return errors.New("branding.logo.path is required")
-		}
-		if _, ok := LogoTypes[strings.ToLower(path.Ext(l.Path))]; !ok {
-			return errors.New("branding.logo.path is an .svg, .png, .webp or .jpg file")
-		}
-		if _, ok := LogoTypes[strings.ToLower(path.Ext(l.Dark))]; l.Dark != "" && !ok {
-			return errors.New("branding.logo.dark is an .svg, .png, .webp or .jpg file")
-		}
-		if err := checkName(l.Alt); err != nil {
-			return fmt.Errorf("branding.logo.alt: %w", err)
+	for _, f := range []struct {
+		name string
+		l    *Logo
+	}{{"logo", b.Logo}, {"company_logo", b.CompanyLogo}} {
+		if err := f.l.check(); err != nil {
+			return fmt.Errorf("branding.%s.%w", f.name, err)
 		}
 	}
 	if b.EntryAgent != "" && (!system || !entryName.MatchString(b.EntryAgent)) {
@@ -506,6 +523,9 @@ func MergeBranding(sys, ws Branding) Branding {
 	}
 	if ws.Logo != nil {
 		out.Logo = ws.Logo
+	}
+	if ws.CompanyLogo != nil {
+		out.CompanyLogo = ws.CompanyLogo
 	}
 	if ws.TermsURL != "" {
 		out.TermsURL = ws.TermsURL

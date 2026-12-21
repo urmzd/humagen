@@ -20,6 +20,8 @@ func (s *Server) brandingRoutes(mux *routes) {
 	mux.HandleFunc("GET /api/v1/branding", s.authed("", s.getBranding))
 	mux.HandleFunc("GET /api/v1/branding/logo", s.authed("", s.getBrandingLogo))
 	mux.HandleFunc("GET /api/v1/branding/logo/dark", s.authed("", s.getBrandingLogoDark))
+	mux.HandleFunc("GET /api/v1/branding/company-logo", s.authed("", s.getBrandingCompanyLogo))
+	mux.HandleFunc("GET /api/v1/branding/company-logo/dark", s.authed("", s.getBrandingCompanyLogoDark))
 	mux.HandleFunc("GET /api/v1/branding/style.css", s.authed("", s.getBrandingStyle))
 	mux.HandleFunc("GET /api/v1/branding/fonts/{name}", s.authed("", s.getBrandingFont))
 	mux.HandleFunc("GET /branding/logo", func(w http.ResponseWriter, r *http.Request) {
@@ -44,9 +46,13 @@ type brandingView struct {
 	LogoAlt  string  `json:"logo_alt"`
 	// LogoVector and LogoDarkVector are whether each logo is an SVG, drawn at
 	// any size; a raster logo is never drawn larger than its pixels.
-	LogoVector     bool    `json:"logo_vector"`
-	LogoDarkVector bool    `json:"logo_dark_vector"`
-	Style          *string `json:"style"`
+	LogoVector     bool `json:"logo_vector"`
+	LogoDarkVector bool `json:"logo_dark_vector"`
+	// CompanyLogo is null when the product's logo stands alone.
+	CompanyLogo     *string `json:"company_logo"`
+	CompanyLogoDark *string `json:"company_logo_dark"`
+	CompanyLogoAlt  string  `json:"company_logo_alt"`
+	Style           *string `json:"style"`
 	// Starters are null for the console's own.
 	Starters []spec.Starter    `json:"starters"`
 	Copy     map[string]string `json:"copy"`
@@ -58,7 +64,7 @@ type brandingView struct {
 
 func (s *Server) getBranding(w http.ResponseWriter, _ *http.Request, who auth.Principal) {
 	b := s.Branding.For(who.Tenant)
-	v := brandingView{Name: b.Name, Wordmark: b.Wordmark, Title: b.Title, LogoAlt: b.LogoAlt, Starters: b.Spec.Starters, Copy: b.Spec.Copy}
+	v := brandingView{Name: b.Name, Wordmark: b.Wordmark, Title: b.Title, LogoAlt: b.LogoAlt, CompanyLogoAlt: b.CompanyLogoAlt, Starters: b.Spec.Starters, Copy: b.Spec.Copy}
 	v.EntryAgent, _ = s.P.EntryAgent(who.Tenant)
 	if v.Copy == nil {
 		v.Copy = map[string]string{}
@@ -70,6 +76,14 @@ func (s *Server) getBranding(w http.ResponseWriter, _ *http.Request, who auth.Pr
 	if b.LogoDark != nil {
 		u := "/api/v1/branding/logo/dark"
 		v.LogoDark, v.LogoDarkVector = &u, b.LogoDark.Type == spec.LogoTypes[".svg"]
+	}
+	if b.CompanyLogo != nil {
+		u := "/api/v1/branding/company-logo"
+		v.CompanyLogo = &u
+	}
+	if b.CompanyLogoDark != nil {
+		u := "/api/v1/branding/company-logo/dark"
+		v.CompanyLogoDark = &u
 	}
 	if b.CSS != "" {
 		u := "/api/v1/branding/style.css"
@@ -87,6 +101,14 @@ func (s *Server) getBrandingLogo(w http.ResponseWriter, r *http.Request, who aut
 
 func (s *Server) getBrandingLogoDark(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	serveAsset(w, r, s.Branding.For(who.Tenant).LogoDark)
+}
+
+func (s *Server) getBrandingCompanyLogo(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	serveAsset(w, r, s.Branding.For(who.Tenant).CompanyLogo)
+}
+
+func (s *Server) getBrandingCompanyLogoDark(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	serveAsset(w, r, s.Branding.For(who.Tenant).CompanyLogoDark)
 }
 
 func (s *Server) getBrandingStyle(w http.ResponseWriter, r *http.Request, who auth.Principal) {

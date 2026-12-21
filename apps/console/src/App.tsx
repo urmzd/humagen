@@ -44,6 +44,7 @@ import { coordinatorSuggestions } from "./HomePage.tsx";
 import type { Source as About } from "./mail.ts";
 import { SharedMarks, useMarks } from "./marks.ts";
 import { notificationNews, useNotifications } from "./notificationDelivery.ts";
+import { PhoneTabs } from "./PhoneTabs.tsx";
 import {
   ActionPolicies,
   AgentBuilderStart,
@@ -117,7 +118,7 @@ import {
   threadsOf,
 } from "./runNews.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
-import { DrawerButton, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
+import { DrawerButton, PhoneBack, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
 import { setupLeft } from "./settingsLinks.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { globalShortcut } from "./shortcuts.ts";
@@ -396,10 +397,13 @@ function Console({
   // has not opened yet has lost nothing, so nothing is said until one fails.
   const [live, setLive] = useState(true);
   const attention = useSessionAttention(can("alerts:read"), thread, live);
-  const badge = attention.count;
+  const alertsWaiting = attention.count;
   const [inboxTick, setInboxTick] = useState(0);
   // Read again whenever the inbox changes, as the Approvals page is.
   const approvalsWaiting = useWaitingApprovals(can("runs:read"), inboxTick);
+  // One count for Inbox. A held call usually raises an alert too, so the two
+  // are not added: the larger is the least that surely waits.
+  const badge = Math.max(alertsWaiting, approvalsWaiting);
   useBrandingStyle(branding.style);
   const product = branding.title;
   useEffect(() => {
@@ -1002,7 +1006,6 @@ function Console({
           onPin={pin}
           onPinProject={pinProject}
           inboxCount={badge}
-          approvalCount={approvalsWaiting}
           live={live}
           onSearch={() => {
             setSearchOpen(true);
@@ -1059,11 +1062,21 @@ function Console({
           data-arriving={arrived ? undefined : ""}
           // Under an open drawer the page can be neither reached nor scrolled.
           inert={drawer || undefined}
+          data-page={route.page}
           className="humagen-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
           {narrow && (
-            <div className="humagen-phone-bar" data-phone-bar>
-              <DrawerButton open={open} inboxCount={badge} onOpen={() => setOpen(true)} />
+            <div
+              className="humagen-phone-bar"
+              data-phone-bar
+              // A session's header floats: its messages run up under it (styles.css).
+              data-layer={route.page === "conversation" ? "session-header" : undefined}
+            >
+              {route.page === "conversation" ? (
+                <PhoneBack onBack={() => go({ page: "sessions" })} />
+              ) : (
+                <DrawerButton open={open} inboxCount={0} onOpen={() => setOpen(true)} />
+              )}
               <div ref={setPhoneBar} data-phone-slot className="min-w-0 flex-1" />
               {/* A session's header fills the bar with its own title and two controls (DES-096). */}
               {route.page !== "conversation" && (
@@ -1081,7 +1094,8 @@ function Console({
           <PageChrome.Provider
             value={{
               bar: narrow ? phoneBar : null,
-              hubActions,
+              // A phone's bar holds the tabs alone; the page draws its actions under them.
+              hubActions: narrow ? null : hubActions,
               // A hub with one tab shows no strip; its page keeps its own title.
               hubLabel: tabs.length > 1 ? tabs.find((tab) => tab.active)?.label : undefined,
             }}
@@ -1120,7 +1134,7 @@ function Console({
                       items={tabs}
                       current={href(route)}
                       onGo={go}
-                      actionsRef={setHubActions}
+                      actionsRef={narrow ? undefined : setHubActions}
                     />
                   )}
                   {((route.page === "library" && route.section === "skills") ||
@@ -1207,6 +1221,7 @@ function Console({
                         onChanged={attention.refresh}
                         tick={tick}
                         signal={inboxTick}
+                        approvals={approvalsWaiting}
                         updates={
                           can("runs:read")
                             ? (tabs, onCounts) => mailbox(route, tabs, onCounts)
@@ -1214,7 +1229,7 @@ function Console({
                         }
                       />
                     ) : (
-                      <Page title="Alerts">
+                      <Page title={defaultCopy.navigation.inbox}>
                         <Problem message={defaultCopy.noPermission} />
                       </Page>
                     ))}
@@ -1268,6 +1283,7 @@ function Console({
                         state={route.state ?? "waiting"}
                         viewer={me.principal.subject}
                         signal={inboxTick}
+                        inbox={can("alerts:read") ? { go, waiting: approvalsWaiting } : undefined}
                         onFilter={({ agent, state }) =>
                           go(
                             {
@@ -2084,6 +2100,10 @@ function Console({
               );
             })()}
           </PageChrome.Provider>
+          {/* A session fills the screen; Back leads to the places. */}
+          {narrow && route.page !== "conversation" && (
+            <PhoneTabs route={route} go={go} can={can} inboxCount={badge} />
+          )}
         </main>
         <div id="humagen-inspector-dock" className="humagen-inspector-dock" />
       </div>

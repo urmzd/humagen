@@ -666,7 +666,7 @@ func fixtureBranding(t *testing.T) *branding.Set {
 	}
 	var cfg spec.Config
 	cfg.Platforms = []spec.Platform{{Metadata: spec.Metadata{Name: "acme"}, Spec: spec.PlatformSpec{Branding: spec.Branding{
-		Name: "Acme", Logo: &spec.Logo{Path: logo, Dark: dark}, Palette: &spec.Palette{Accent: &spec.Pair{Light: "#c2185b", Dark: "#f06292"}},
+		Name: "Acme", Logo: &spec.Logo{Path: logo, Dark: dark}, CompanyLogo: &spec.Logo{Path: logo, Dark: dark}, Palette: &spec.Palette{Accent: &spec.Pair{Light: "#c2185b", Dark: "#f06292"}},
 		Fonts: &spec.Fonts{UI: "Face, sans-serif", Files: []spec.FontFile{{Family: "Face", Path: font, Weight: "100 900"}}},
 	}}}}
 	b, err := branding.Load(cfg)

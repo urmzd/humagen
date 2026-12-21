@@ -11,6 +11,7 @@ import {
   HandIcon,
   HistoryIcon,
   InboxIcon,
+  LayersIcon,
   LibraryIcon,
   ListChecksIcon,
   MegaphoneIcon,
@@ -47,7 +48,7 @@ export const PLACE_ICONS = {
   new: PlusIcon,
   search: SearchIcon,
   sessions: HistoryIcon,
-  alerts: BellIcon,
+  inbox: InboxIcon,
   // The raised hand a session asks a person with (ApprovalToggle).
   approvals: HandIcon,
   projects: ProjectIcon,
@@ -59,7 +60,7 @@ export const PLACE_ICONS = {
   knowledge: DatabaseIcon,
   store: StoreIcon,
   profile: UserIcon,
-  notifications: InboxIcon,
+  notifications: BellIcon,
   appearance: PaletteIcon,
   memory: StickyNoteIcon,
   plugins: PlugIcon,
@@ -78,6 +79,7 @@ export const PLACE_ICONS = {
   policies: SlidersIcon,
   audit: ScrollTextIcon,
   controls: PauseIcon,
+  customize: LayersIcon,
 } satisfies Record<string, Glyph>;
 
 export type PlaceId = keyof typeof PLACE_ICONS;

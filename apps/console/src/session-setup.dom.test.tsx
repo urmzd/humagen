@@ -147,7 +147,7 @@ test("the settings menu has a row for every setting, each with its value", async
   );
   assert.deepEqual(rows, [
     defaultCopy.chat.attach,
-    `${defaultCopy.chat.agents}${setup.anyAgent}`,
+    `${defaultCopy.chat.agents}${setup.auto}`,
     `${defaultCopy.chat.project}${defaultCopy.projects.personalTitle}`,
     `${picker.repos}${setup.noRepos}`,
     // The default alone is still named.
@@ -322,24 +322,24 @@ test("agents: search has focus, marks matches, Enter picks the first, and the wo
   const picked: string[] = [];
   render(<Settings seen={[]} onMention={(name) => picked.push(name)} mentioned={["lead"]} />);
   const menu = await open();
-  assert.match(row(menu, "agents").textContent ?? "", /lead/);
+  assert.match(row(menu, "agents").textContent ?? "", /Lead/);
   fireEvent.click(row(menu, "agents"));
   const search = within(menu).getByRole("searchbox", { name: defaultCopy.chat.findAgent });
   await waitFor(() => assert.equal(document.activeElement, search));
   assert.equal(
-    within(menu).getByRole("checkbox", { name: /^lead/ }).getAttribute("aria-checked"),
+    within(menu).getByRole("checkbox", { name: /^Lead/ }).getAttribute("aria-checked"),
     "true",
   );
   fireEvent.change(search, { target: { value: "rev" } });
   assert.deepEqual(
     [...menu.querySelectorAll("mark")].map((m) => m.textContent),
-    ["rev", "rev"],
+    ["Rev", "Rev"],
   );
   // Enter in the field picks the first match and never sends the message.
   const allowed = fireEvent.keyDown(search, { key: "Enter" });
   assert.equal(allowed, false);
   assert.deepEqual(picked, ["code-reviewer"]);
-  fireEvent.click(within(menu).getByRole("checkbox", { name: /^qa-/ }));
+  fireEvent.click(within(menu).getByRole("checkbox", { name: /@qa-/ }));
   assert.deepEqual(picked, ["code-reviewer", "qa-reviewer"]);
   assert.ok(
     screen.getByRole("dialog", { name: defaultCopy.chat.menu }),

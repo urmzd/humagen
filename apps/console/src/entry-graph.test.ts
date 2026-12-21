@@ -170,8 +170,13 @@ function chain(seen: Map<string, string>, file: string): string {
  * the room the sidebar leaves, and the chevrons at a tab strip's cut edge
  * (styles.css), and the rail's bound (sidebarState.ts). The chevrons
  * themselves (StripEdges.tsx) are read with the panes.
+ * Raised by 10 kB for the phone shell, which every page draws: the tab bar
+ * (PhoneTabs.tsx), a session's Back, the floating header and its styles, and
+ * the places as Inbox and Customize with their tabs (workspace-navigation.ts),
+ * and the company's logo in the sidebar (BrandMark.tsx).
+ * Inbox's own tabs (InboxTabs.tsx) and the context ring are read on demand.
  */
-const HOME_SOURCE_BUDGET = 938_000;
+const HOME_SOURCE_BUDGET = 948_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

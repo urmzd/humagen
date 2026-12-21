@@ -2,6 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { BotIcon, CheckIcon } from "@humagen/renderweb";
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { AUTO } from "./availability.ts";
+import { agentShown } from "./branding.ts";
 import { type PaneMenuRow, paneMenuRow } from "./PaneMenu.tsx";
 import { AgentMark, SearchField, SearchIcon } from "./ui.tsx";
 
@@ -11,7 +12,8 @@ const setup = defaultCopy.chat.setup;
 function agentsValue(mentioned: readonly string[], defaultAgent?: string): string {
   // Auto is no agent: each available one decides whether it answers.
   const named = defaultAgent && defaultAgent !== AUTO ? defaultAgent : undefined;
-  return mentioned.length === 0 ? (named ?? setup.anyAgent) : mentioned.join(", ");
+  if (mentioned.length) return mentioned.map(agentShown).join(", ");
+  return named ? agentShown(named) : setup.auto;
 }
 
 /** A choice in a picker: its label, a line of detail, and whether it is picked. */
@@ -170,7 +172,7 @@ export function agentPickerRow({
     ? c.picker.selected(mentioned.length)
     : showDefault
       ? defaultAgent && defaultAgent !== AUTO
-        ? setup.defaultAnswers(defaultAgent)
+        ? setup.defaultAnswers(agentShown(defaultAgent))
         : setup.bestAnswers
       : c.picker.selected(0);
   return {
@@ -193,8 +195,9 @@ export function agentPickerRow({
           choices={
             available?.map((a) => ({
               id: a.name,
-              label: a.name,
-              hint: a.description,
+              label: agentShown(a.name),
+              // The handle stays findable: it is what an @ mention types.
+              hint: a.description ? `@${a.name} · ${a.description}` : `@${a.name}`,
               mark: <AgentMark name={a.name} size={20} />,
               checked: mentioned.includes(a.name),
             })) ?? null

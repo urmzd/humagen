@@ -228,9 +228,11 @@ test("Go To is built from the navigation a person has, once each, by the names t
   // The events and their agents are in Settings > Events, so Go To lists the places around it.
   for (const label of [
     nav.sessions,
-    nav.alerts,
+    nav.inbox,
     nav.approvals,
     nav.skills,
+    nav.automations,
+    nav.store,
     nav.files,
     nav.usage,
     nav.profile,
@@ -480,16 +482,7 @@ test("New, Search and the places scroll with sessions, and Search shows this dev
     within(places)
       .getAllByRole("link")
       .map((a) => a.textContent),
-    [
-      nav.newConversation,
-      nav.sessions,
-      nav.alerts,
-      nav.approvals,
-      nav.projects,
-      nav.skills,
-      nav.files,
-      nav.automations,
-    ],
+    [nav.newConversation, nav.inbox, nav.projects, nav.files, nav.customize],
   );
 });
 

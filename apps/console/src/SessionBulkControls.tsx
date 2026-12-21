@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ArchiveIcon, PinIcon, ProjectIcon, TrashIcon } from "@humagen/renderweb";
+import { ArchiveIcon, CheckIcon, PinIcon, ProjectIcon, TrashIcon } from "@humagen/renderweb";
 import { Modal } from "@humagen/web";
 import { useRef, useState } from "react";
 import type { ProjectView } from "./api.ts";
@@ -94,14 +94,11 @@ export function SessionBulkControls({
           role="toolbar"
           aria-label={words.actions}
           aria-busy={busy}
-          className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-aui border border-aui-border bg-aui-bg px-2 py-1"
+          className="flex min-w-0 items-center gap-x-1 rounded-aui border border-aui-border bg-aui-bg px-2 py-1"
         >
           <span className="block grow whitespace-nowrap text-aui-xs font-medium tabular-nums">
             {busy ? words.updating : words.selected(count)}
           </span>
-          <button type="button" className={buttonClass} disabled={busy} onClick={onAll}>
-            {all ? words.deselect : words.selectLoaded}
-          </button>
           <button
             type="button"
             className={buttonClass}
@@ -110,54 +107,58 @@ export function SessionBulkControls({
           >
             <ArchiveIcon size={14} /> {words.archive}
           </button>
-          {(canPin || canWrite) && (
-            <MoreMenu
-              label={words.more}
-              items={[
-                ...(going.length
-                  ? [
-                      {
-                        label: words.stop(going.length),
-                        disabled: busy,
-                        icon: <StopMark />,
-                        onSelect: () => void run("stop", going),
-                      },
-                    ]
-                  : []),
-                ...(canPin
-                  ? [
-                      {
-                        label: words.pin(count),
-                        disabled: busy || !count,
-                        icon: <PinIcon size={14} />,
-                        onSelect: () => void run("pin"),
-                      },
-                    ]
-                  : []),
-                ...(canWrite && projects.length
-                  ? [
-                      {
-                        label: words.move(count),
-                        disabled: busy || !count,
-                        icon: <ProjectIcon size={14} />,
-                        onSelect: () => setPrompt({ action: "move", ids: picked }),
-                      },
-                    ]
-                  : []),
-                ...(canWrite
-                  ? [
-                      {
-                        label: words.remove(count),
-                        disabled: busy || !count,
-                        icon: <TrashIcon size={14} />,
-                        destructive: true,
-                        onSelect: () => setPrompt({ action: "delete", ids: picked }),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          )}
+          <MoreMenu
+            label={words.more}
+            items={[
+              {
+                label: all ? words.deselect : words.selectLoaded,
+                disabled: busy,
+                icon: <CheckIcon size={14} />,
+                onSelect: onAll,
+              },
+              ...(going.length
+                ? [
+                    {
+                      label: words.stop(going.length),
+                      disabled: busy,
+                      icon: <StopMark />,
+                      onSelect: () => void run("stop", going),
+                    },
+                  ]
+                : []),
+              ...(canPin
+                ? [
+                    {
+                      label: words.pin(count),
+                      disabled: busy || !count,
+                      icon: <PinIcon size={14} />,
+                      onSelect: () => void run("pin"),
+                    },
+                  ]
+                : []),
+              ...(canWrite && projects.length
+                ? [
+                    {
+                      label: words.move(count),
+                      disabled: busy || !count,
+                      icon: <ProjectIcon size={14} />,
+                      onSelect: () => setPrompt({ action: "move", ids: picked }),
+                    },
+                  ]
+                : []),
+              ...(canWrite
+                ? [
+                    {
+                      label: words.remove(count),
+                      disabled: busy || !count,
+                      icon: <TrashIcon size={14} />,
+                      destructive: true,
+                      onSelect: () => setPrompt({ action: "delete", ids: picked }),
+                    },
+                  ]
+                : []),
+            ]}
+          />
           <button
             type="button"
             className={`${textAction} min-h-11`}

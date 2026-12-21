@@ -466,7 +466,7 @@ test("the Projects page keeps its search, kind and sort in its address, last act
   assert.equal((at("/projects?sort=activity") as { sort?: string }).sort, undefined);
   assert.equal((at("/projects?sort=size") as { sort?: string }).sort, undefined);
 });
-test("old hubs resolve to the seven-entry information architecture", () => {
+test("old hubs resolve to the current information architecture", () => {
   const links: [string, Route][] = [
     ["/history?status=needs&q=review", { page: "sessions", status: "waiting", q: "review" }],
     ["/notifications?message=old", { page: "alerts", tab: "updates", message: "old" }],
@@ -483,7 +483,7 @@ test("old hubs resolve to the seven-entry information architecture", () => {
   for (const [url, route] of links) assert.deepEqual(at(url), route, url);
   assert.equal(href({ page: "directory", tab: "people" }), "/settings/people");
   assert.equal(documentTitle({ page: "sessions" }), "Sessions - Humagen");
-  assert.equal(documentTitle({ page: "alerts" }, 2), "(2) Alerts - Humagen");
+  assert.equal(documentTitle({ page: "alerts" }, 2), "(2) Inbox - Humagen");
 });
 
 test("an installation keeps its selected actions tab in its address", () => {

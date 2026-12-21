@@ -1432,7 +1432,14 @@ export const defaultCopy = {
      * the browser tab all read these, so a place is called the same everywhere.
      */
     sessions: "Sessions",
+    /** What waits on the reader: alerts, approvals and updates, as its tabs. */
+    inbox: "Inbox",
     alerts: "Alerts",
+    /** The phone's tab bar, and a place in it with something waiting. */
+    places: "Places",
+    waiting: (place: string, count: number) => `${place}, ${count} waiting`,
+    allSessions: "All Sessions",
+    back: "Back to Sessions",
     /** Held calls waiting for a person, across agents (Approvals.tsx). */
     approvals: "Approvals",
     automations: "Automations",
@@ -4202,7 +4209,13 @@ export const defaultCopy = {
      * The Alerts page's tabs: what waits on the reader, the mailbox of results,
      * files and mentions (its unread count stays on its tab), and the rules.
      */
-    tabs: { label: "Alerts sections", open: "Alerts", updates: "Updates", watching: "Watching" },
+    tabs: {
+      label: "Inbox sections",
+      open: "Alerts",
+      approvals: "Approvals",
+      updates: "Updates",
+      watching: "Watching",
+    },
     stateLabel: "Alert state",
     states: { open: "Waiting", snoozed: "Snoozed", resolved: "Done" } as Record<
       "open" | "snoozed" | "resolved",
@@ -4254,6 +4267,11 @@ export const defaultCopy = {
       when: "When",
     },
     markSelectedDone: "Mark Selected Done",
+    /** In a row's menu: starts choosing several, with this one chosen. */
+    select: "Select",
+    cancelSelection: "Cancel",
+    /** The phone's button for the priority, audience and source filters. */
+    filters: (on: number) => (on ? `Filters, ${on} on` : "Filters"),
     snooze: "Snooze 1h",
     snoozeSelected: "Snooze Selected for 1 Hour",
     doneWhen: (condition: string) => `Done when: ${condition}`,
@@ -4506,6 +4524,8 @@ export const defaultCopy = {
     projects: "Projects",
     archived: "Archived",
     noConversations: "No conversations",
+    /** The sidebar's groups after Needs You: at work, answered and unread, and the rest. */
+    groups: { working: "Working", ready: "Ready", earlier: "Earlier" },
     noArchived: "Nothing archived. Archive a conversation from its menu to put it away.",
     seeAll: (count: number) => `See All (${count})`,
     showFewer: "Show Fewer",
@@ -5525,11 +5545,12 @@ export const defaultCopy = {
     setup: {
       label: "Session settings",
       /** The agents control with no agent mentioned and no default to name. */
-      anyAgent: "Any agent",
+      /** The agents picker with nobody mentioned: the best fit answers. */
+      auto: "Auto",
       agents: (count: number) => `${count} agents`,
       /** Said in the agents picker while the message mentions nobody. */
       defaultAnswers: (agent: string) => `With no mention, ${agent} answers.`,
-      bestAnswers: "With no mention, the best fit answers.",
+      bestAnswers: "Auto: the best fit answers unless you mention someone.",
       noRepos: "None",
       /** Why a row cannot change. */
       unreadable: "Could not be read. Reload to try again.",

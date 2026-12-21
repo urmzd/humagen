@@ -25,7 +25,7 @@ import { type ProjectRef, readableProject } from "./projects.ts";
 import { href, type Route } from "./route.ts";
 import { ariaKeys, keysOf, shortcut } from "./shortcuts.ts";
 import { AgentMark, Problem, Segmented } from "./ui.tsx";
-import { sidebarPlaces } from "./workspace-navigation.ts";
+import { phonePlaces } from "./workspace-navigation.ts";
 
 const words = defaultCopy.projectSwitcher;
 const kinds = ["", "conversation", "message", "project", "agent", "file", "source"] as const;
@@ -163,7 +163,7 @@ export function QuickSwitcher({
   // Places and actions are not records: a kind narrows the search to records alone.
   const browse = !kind && !typed && !loading && !problem && !items.length;
   const places = browse
-    ? sidebarPlaces(can)
+    ? phonePlaces(can)
     : !kind && typed
       ? goToPlaces(can, roles).filter((p) => found(typed, p.label))
       : [];
