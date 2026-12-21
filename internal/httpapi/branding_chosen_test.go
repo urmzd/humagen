@@ -152,3 +152,32 @@ func TestALogoThatIsNotAnImageIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAccentNobodyCouldReadIsRefused(t *testing.T) {
+	do := brandAs(t)
+	for theme, body := range map[string]string{
+		"light": `{"name":"","accent_light":"#fefefe","accent_dark":""}`,
+		"dark":  `{"name":"","accent_light":"","accent_dark":"#141414"}`,
+	} {
+		w := do(auth.Admin, "acme", "PUT", "/api/v1/branding", body)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "contrast") {
+			t.Errorf("%s: %d %s", theme, w.Code, w.Body)
+		}
+	}
+}
+
+func TestAnotherWorkspacesLogoIsNeverReached(t *testing.T) {
+	do := brandAs(t)
+	const png = "\x89PNG\r\n\x1a\n acme's mark"
+	if w := do(auth.Admin, "acme", "PUT", "/api/v1/branding/logos/logo", png); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if w := do(auth.Admin, "globex", "GET", "/api/v1/branding/logo", ""); w.Code != http.StatusNotFound {
+		t.Fatalf("another workspace reads it: %d", w.Code)
+	}
+	do(auth.Admin, "globex", "DELETE", "/api/v1/branding/logos/logo", "")
+	do(auth.Admin, "globex", "PUT", "/api/v1/branding/logos/logo", brandingSVG)
+	if got := do(auth.Viewer, "acme", "GET", "/api/v1/branding/logo", "").Body.String(); got != png {
+		t.Fatalf("another workspace's owner changed it: %q", got)
+	}
+}

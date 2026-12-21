@@ -593,10 +593,11 @@ func TestSpecListsExactlyTheRegisteredRoutes(t *testing.T) {
 }
 
 // refusesUnknownFields reports an operation that takes a body and documents
-// 400, so a body with a field it does not know must be refused.
+// 400, so a body with a field it does not know must be refused. A picture's
+// body is its own bytes, which hold no fields.
 func refusesUnknownFields(op specOp) bool {
 	_, documents := op.schemas["400"]
-	return documents && obj(op.raw["requestBody"]) != nil && !strings.Contains(op.path, "photo")
+	return documents && obj(op.raw["requestBody"]) != nil && !strings.Contains(op.path, "photo") && !strings.Contains(op.path, "/branding/logos/")
 }
 
 func pathParams(path string) []string {

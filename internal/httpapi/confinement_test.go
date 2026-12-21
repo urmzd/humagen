@@ -664,6 +664,13 @@ func (h hidden) unplaced(path, param string) bool {
 		// naming one names nothing the hidden workspace holds.
 		return true
 	}
+	if strings.HasPrefix(path, "/api/v1/branding/logos/") {
+		// A logo is one of four fixed names, the same in every workspace, and
+		// whose it is comes from the principal: another workspace's is never
+		// reached (TestAnotherWorkspacesLogoIsNeverReached), and only an owner
+		// changes one (TestOnlyOwnersChangeBranding).
+		return true
+	}
 	if strings.Contains(path, "{credential_id}") {
 		return false
 	}
