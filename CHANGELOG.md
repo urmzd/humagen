@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.314.2 -->
+## 0.314.2 (2026-12-21)
+
+### Bug Fixes
+
+- **console**: open live browsers only inside private computers (#977) ([d6f4e72](https://github.com/urmzd/humagen/commit/d6f4e72e412ed060d2dc65132386bbbfbda4fb66))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.314.1...v0.314.2)
+
+
 <!-- sr:release 0.314.0 -->
 ## 0.314.0 (2026-12-21)
 
