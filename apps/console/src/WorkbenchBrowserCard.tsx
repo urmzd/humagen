@@ -3,6 +3,7 @@ import { allTasks, type Task, type Try } from "@humagen/core";
 import { MonitorIcon } from "@humagen/renderweb";
 import { useMemo } from "react";
 import { browserNow, browserSteps, callsOfTasks } from "./browserSteps.ts";
+import { AGENT_STEP } from "./route.ts";
 import { useOpenWorkbench } from "./workbench.ts";
 
 const words = defaultCopy.workbenchBrowser;
@@ -17,7 +18,7 @@ export function BrowserCard({
   /** The answer's failed tries, with the steps each took. */
   tries?: Try[];
 }) {
-  const open = useOpenWorkbench("browser");
+  const open = useOpenWorkbench("computers");
   const steps = useMemo(() => browserSteps(callsOfTasks(triedTasks(tasks, tries))), [tasks, tries]);
   if (!steps.length) return null;
   const now = browserNow(steps);
@@ -51,7 +52,7 @@ export function BrowserCard({
         <button
           type="button"
           aria-label={`${words.card.open}: ${where}`}
-          onClick={() => open(steps[steps.length - 1]?.id)}
+          onClick={() => open(AGENT_STEP + (steps[steps.length - 1]?.id ?? ""))}
           className={`${shape} hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent`}
         >
           {body}

@@ -16,6 +16,9 @@ export async function loadTests(files: string[]): Promise<void> {
     logLevel: "error",
     appType: "custom",
     resolve: { dedupe: ["react", "react-dom"] },
+    // Node reads xterm's CommonJS build, which has no named exports. Vite
+    // reads its ES module, as the console's own build does.
+    ssr: { noExternal: [/^@xterm\//] },
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
   });

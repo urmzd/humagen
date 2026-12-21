@@ -11,7 +11,7 @@ import {
 } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { Drawer, DrawerFooter } from "@humagen/web";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Computer,
   ComputerClass,
@@ -19,6 +19,7 @@ import type {
   SessionComputers,
 } from "../../../packages/client/src/generated/types.ts";
 import { ApiError, call } from "./api.ts";
+import { type BrowserStep, browserSteps, callsOfResponses } from "./browserSteps.ts";
 import { ComputerStream } from "./ComputerStream.tsx";
 import { Pill } from "./cards.tsx";
 import {
@@ -32,6 +33,7 @@ import {
   validTab,
 } from "./computer.ts";
 import { usePrivateWork } from "./privateWork.tsx";
+import { AGENT_STEP } from "./route.ts";
 import { useSessionOptions } from "./sessionOptions.ts";
 import {
   button,
@@ -48,6 +50,7 @@ import {
   tabStrip,
   useStrip,
 } from "./ui.tsx";
+import { AgentBrowser } from "./WorkbenchBrowser.tsx";
 import type { WorkbenchTabProps } from "./workbench.ts";
 
 const words = defaultCopy.computers;
@@ -59,10 +62,43 @@ const describe = (c: ComputerClass) =>
 const icons = { desktop: MonitorIcon, browser: LayersIcon, terminal: TerminalIcon, ssh: CodeIcon };
 const kinds: Connection[] = ["desktop", "browser", "terminal", "ssh"];
 
-export function WorkbenchComputers({ thread, canPost, selection, onSelection }: WorkbenchTabProps) {
-  if (!canPost) return <Empty inline title={words.restricted} />;
+// A computer on its way is looked at this often, until it is ready or did not start.
+const pendingRead = 3000;
+const pending = (c: Computer) => c.status === "queued" || c.status === "starting";
+
+/**
+ * Every machine of the session in one place: the reader's own computers, each
+ * with its browser, desktop, terminals and SSH, and the browser the agent
+ * used, whose steps anyone who can read the session can read.
+ */
+export function WorkbenchComputers({
+  thread,
+  canPost,
+  isSession = true,
+  responses,
+  selection,
+  onSelection,
+}: WorkbenchTabProps) {
+  const steps = useMemo(() => browserSteps(callsOfResponses(responses ?? [])), [responses]);
+  if (!canPost || !isSession) {
+    const { step } = computerSelection(selection);
+    if (!steps.length && step === undefined) return <Empty inline title={words.restricted} />;
+    return (
+      <AgentBrowser
+        steps={steps}
+        selection={step}
+        onSelection={(id) => onSelection(AGENT_STEP + (id ?? ""))}
+      />
+    );
+  }
   return (
-    <MyComputers key={thread} thread={thread} selection={selection} onSelection={onSelection} />
+    <MyComputers
+      key={thread}
+      thread={thread}
+      steps={steps}
+      selection={selection}
+      onSelection={onSelection}
+    />
   );
 }
 
@@ -70,9 +106,10 @@ export function WorkbenchComputers({ thread, canPost, selection, onSelection }: 
 // Read the owner's list before opening a deep link, even on reload.
 function MyComputers({
   thread,
+  steps,
   selection,
   onSelection,
-}: Pick<WorkbenchTabProps, "thread" | "selection" | "onSelection">) {
+}: Pick<WorkbenchTabProps, "thread" | "selection" | "onSelection"> & { steps: BrowserStep[] }) {
   const { open, side } = usePrivateWork();
   const path = computerPath(thread);
   const [classes, setClasses] = useState<ComputerClass[]>([]);
@@ -83,8 +120,11 @@ function MyComputers({
   const [create, setCreate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState<string>();
-  const { id, tab } = computerSelection(selection);
-  const computer = id ? computers?.find((c) => c.id === id) : computers?.[0];
+  const { id, tab, step } = computerSelection(selection);
+  const agent = step !== undefined;
+  const computer = agent ? undefined : id ? computers?.find((c) => c.id === id) : computers?.[0];
+  // One that did not start holds no place.
+  const full = (computers?.filter((c) => c.status !== "failed").length ?? 0) >= 4;
   const options = useSessionOptions();
   const mounted = useRef(false);
   useEffect(() => {
@@ -112,6 +152,33 @@ function MyComputers({
       current = false;
     };
   }, [path, refresh]);
+
+  // A computer on its way opens by itself. A read that fails is tried again:
+  // the computer keeps its place meanwhile.
+  const coming = !!computers?.some(pending);
+  useEffect(() => {
+    if (!coming) return;
+    let current = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      timer = setTimeout(async () => {
+        try {
+          const data = await call<SessionComputers>("GET", path);
+          if (current) setComputers(data.computers ?? []);
+        } catch {
+          // Looked at again below.
+        }
+        if (current) look();
+      }, pendingRead);
+    };
+    look();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [coming, path]);
+  // The connection found the computer gone: the list says what is left.
+  const gone = useCallback(() => setRefresh((n) => n + 1), []);
 
   useEffect(() => {
     if (!computers?.length) return;
@@ -176,7 +243,7 @@ function MyComputers({
       {words.add}
     </button>
   );
-  if (!computers)
+  if (!computers && !agent)
     return problem ? (
       <Problem
         message={problem}
@@ -191,12 +258,12 @@ function MyComputers({
     );
   return (
     <div ref={container} className="flex min-h-0 min-w-0 flex-1 flex-col text-aui-base">
-      {computers.length > 0 && (
+      {(!!computers?.length || steps.length > 0) && (
         <div className="flex min-w-0 items-center gap-1 border-b border-aui-border px-2 py-1.5">
           <div className="min-w-0 flex-1">
             <NativeSelect
               aria-label={words.mine}
-              value={computer?.id ?? ""}
+              value={agent ? AGENT_STEP : (computer?.id ?? "")}
               disabled={busy}
               onChange={(e) => {
                 setProblem(null);
@@ -204,16 +271,19 @@ function MyComputers({
                 onSelection(e.target.value);
               }}
             >
-              {!computer && (
+              {!computer && !agent && (
                 <NativeSelectOption value="" disabled>
                   {words.mine}
                 </NativeSelectOption>
               )}
-              {computers.map((c) => (
+              {computers?.map((c) => (
                 <NativeSelectOption key={c.id} value={c.id}>
                   {c.name} · {c.id.slice(-6)}
                 </NativeSelectOption>
               ))}
+              {(agent || steps.length > 0) && (
+                <NativeSelectOption value={AGENT_STEP}>{words.agentBrowser}</NativeSelectOption>
+              )}
             </NativeSelect>
           </div>
           <button
@@ -229,9 +299,9 @@ function MyComputers({
           <button
             type="button"
             aria-label={words.add}
-            title={computers.length >= 4 ? words.limit : words.add}
+            title={full ? words.limit : words.add}
             className={tool}
-            disabled={busy || computers.length >= 4}
+            disabled={busy || full}
             onClick={() => setCreate(true)}
           >
             <PlusIcon size={18} />
@@ -239,12 +309,18 @@ function MyComputers({
         </div>
       )}
       {!create && <Problem message={problem} />}
-      {!computer ? (
+      {agent ? (
+        <AgentBrowser
+          steps={steps}
+          selection={step}
+          onSelection={(next) => onSelection(AGENT_STEP + (next ?? ""))}
+        />
+      ) : !computer ? (
         <div className="aui-scroll overflow-y-auto p-4">
           <Empty
             title={id ? words.unknown : words.empty}
             action={
-              computers.length ? (
+              computers?.length ? (
                 <button type="button" className={button} onClick={() => onSelection()}>
                   {words.manage}
                 </button>
@@ -257,9 +333,38 @@ function MyComputers({
           </Empty>
           {open && <PrivateLink open={open} />}
         </div>
+      ) : computer.status !== "ready" ? (
+        <div className="aui-scroll overflow-y-auto p-4" role="status">
+          <Empty
+            title={
+              computer.status === "failed"
+                ? words.unstarted
+                : computer.status === "queued"
+                  ? words.queued
+                  : words.booting
+            }
+            action={
+              <button
+                type="button"
+                className={button}
+                disabled={busy}
+                onClick={() => stop(computer)}
+              >
+                {computer.status === "failed" ? words.dismiss : words.leave}
+              </button>
+            }
+          >
+            {computer.status === "queued"
+              ? words.queuedHint
+              : computer.status === "starting"
+                ? words.bootingHint
+                : undefined}
+          </Empty>
+        </div>
       ) : (
         <Connections
           key={computer.id}
+          onGone={gone}
           computer={computer}
           thread={thread}
           active={tab}
@@ -448,9 +553,12 @@ function Connections({
   thread,
   active,
   select,
+  onGone,
   children,
 }: {
   computer: Computer;
+  /** The computer no longer takes connections. */
+  onGone: () => void;
   thread: string;
   active?: string;
   select: (next?: string) => void;
@@ -574,6 +682,7 @@ function Connections({
         <ComputerStream
           key={active}
           closeRef={closeRef}
+          onGone={onGone}
           tab={active}
           address={connectAddress(thread, computer.id, active)}
         />

@@ -3,8 +3,9 @@
 The workbench sits beside the session conversation. People can share
 conversation context while operating separate computers. The monitor in the session
 header opens Computers. Browser, Desktop, Terminal and SSH are connections
-on the selected computer. Session Commands runs one-off sandbox commands.
-Browser Activity shows recorded connector steps without live controls.
+on the selected computer. The browser the agent used is listed beside them,
+as recorded connector steps without live controls. Session Commands runs
+one-off sandbox commands.
 
 ## What exists
 
@@ -27,7 +28,8 @@ pane draws its tabs after a reload.
 ## Tabs and their addresses
 
 `WORKBENCH_TAB_IDS` lists the tabs in display order. They are `details`,
-`computers`, `changes`, `terminal` and `browser`.
+`computers`, `changes` and `terminal`. The browser had a tab of its own:
+`bench=browser` still opens Computers, on the step it names.
 
 | Address | Opens |
 | --- | --- |
@@ -35,7 +37,7 @@ pane draws its tabs after a reload.
 | `/messages/{id}?panel=details&bench=computers` | the reader's own computers in this session |
 | `...&bench=computers&benchRef={computerId}.terminal1` | a terminal on an authorized machine |
 | `...&bench=computers&benchRef={computerId}.browser1` | a Chromium window on that machine |
-| `...&bench=browser&benchRef={stepId}` | read-only connector history |
+| `...&bench=computers&benchRef=agent:{stepId}` | the agent's browser at a step, read-only |
 | `/messages/{id}?panel=details&bench=terminal` | Session Commands |
 | `...&bench=terminal&benchRef=box-2` | that tab with its own selection |
 | `...&full=1` | the pane filling the page |
@@ -58,7 +60,7 @@ wants to show a file calls `openFile` with an artifact id, or
 A tab's change is one new file and one entry.
 
 1. Write `apps/console/src/Workbench<Name>.tsx` exporting a component that takes
-   `WorkbenchTabProps`: `WorkbenchBrowser`, `WorkbenchTerminal`,
+   `WorkbenchTabProps`: `WorkbenchTerminal`,
    `WorkbenchChanges`, `WorkbenchComputers`.
 2. In `workbench.ts`, replace your slot's one line in `entries`. Keep the
    comment line above it. Import `lazyView` from `./lazy.tsx` if no tab has
@@ -121,8 +123,8 @@ height.
 ```tsx
 import { useOpenWorkbench } from "./workbench.ts";
 
-function BrowserCard({ step }: { step: string }) {
-  const open = useOpenWorkbench("browser");
+function CommandCard({ step }: { step: string }) {
+  const open = useOpenWorkbench("terminal");
   // Undefined outside a session's page, and while the tab is not built.
   if (!open) return <Plain />;
   return <button type="button" onClick={() => open(step)}>...</button>;

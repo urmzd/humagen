@@ -194,12 +194,15 @@ export interface ComputerInput {
 
 export interface Computer {
   id: string;
+  /** Queued waits for room and starting is on its way: both open by themselves. Failed did not start, and is listed for a while so its owner learns of it. Only a ready computer takes connections. */
+  status: "queued" | "starting" | "ready" | "failed";
   name: string;
   image: string;
   digest: string;
   createdAt: string;
+  /** When a ready computer stops, an hour after it was ready. */
   expiresAt: string;
-  /** The computer's public SSH host key in OpenSSH format. */
+  /** The computer's public SSH host key in OpenSSH format. Empty until it is ready. */
   sshHostKey: string;
   agent: boolean;
   resources?: ComputerClass;

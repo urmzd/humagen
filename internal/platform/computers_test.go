@@ -247,7 +247,7 @@ func (l sizedComputerLeaser) ComputerClasses() []platform.ComputerClass {
 	return []platform.ComputerClass{l.class}
 }
 
-func (l sizedComputerLeaser) LeaseComputer(ctx context.Context, req isolation.Request, c platform.ComputerClass) (isolation.Instance, error) {
+func (l sizedComputerLeaser) LeaseComputer(ctx context.Context, req isolation.Request, c platform.ComputerClass, _ func(bool)) (isolation.Instance, error) {
 	if c != l.class {
 		return nil, errors.New("invalid class")
 	}
@@ -275,4 +275,166 @@ func TestComputerClassSelectionIsPinned(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Resources == nil || *rows[0].Resources != size {
 		t.Fatalf("returned class: %+v %v", rows, err)
 	}
+}
+
+// roomLeaser has as many places for computers as room holds.
+type roomLeaser struct {
+	*isolationtest.Leaser
+	room chan struct{}
+	fail atomic.Bool
+}
+
+type roomInstance struct {
+	isolation.Instance
+	leave func()
+}
+
+func (i roomInstance) Close(ctx context.Context) error {
+	defer i.leave()
+	return i.Instance.Close(ctx)
+}
+
+func (*roomLeaser) ComputerClasses() []platform.ComputerClass { return nil }
+
+func (l *roomLeaser) LeaseComputer(ctx context.Context, req isolation.Request, _ platform.ComputerClass, waiting func(bool)) (isolation.Instance, error) {
+	if cap(l.room) == 0 {
+		return nil, platform.ErrNoComputers
+	}
+	select {
+	case l.room <- struct{}{}:
+	default:
+		waiting(true)
+		select {
+		case l.room <- struct{}{}:
+			waiting(false)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	leave := sync.OnceFunc(func() { <-l.room })
+	if l.fail.Load() {
+		leave()
+		return nil, errors.New("no image")
+	}
+	inst, err := l.Lease(ctx, req)
+	if err != nil {
+		leave()
+		return nil, err
+	}
+	return roomInstance{inst, leave}, nil
+}
+
+func computerStatus(t *testing.T, p *platform.Platform, session, id, want string) platform.Computer {
+	t.Helper()
+	var last []platform.Computer
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		rows, err := p.ListComputers(t.Context(), admin, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = rows
+		i := slices.IndexFunc(rows, func(c platform.Computer) bool { return c.ID == id })
+		if want == "" && i < 0 {
+			return platform.Computer{}
+		}
+		if i >= 0 && rows[i].Status == want {
+			return rows[i]
+		}
+	}
+	t.Fatalf("computer %s is not %q: %+v", id, want, last)
+	return platform.Computer{}
+}
+
+// A computer there is no room for waits, is listed while it does, opens by
+// itself when one stops, and can be taken out of the queue.
+func TestComputerWaitsItsTurnAndOpensByItself(t *testing.T) {
+	cfg, boxes := computerConfig(t)
+	leaser := &roomLeaser{Leaser: boxes, room: make(chan struct{}, 1)}
+	cfg.Sandbox.Leaser = leaser
+	p := startWith(t, cfg)
+	id := computerSessionID(t, p)
+	open := func(name string) platform.Computer {
+		t.Helper()
+		c, err := p.StartComputer(t.Context(), admin, id, platform.ComputerInput{Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	first := open("first")
+	if first.Status != platform.ComputerReady {
+		t.Fatalf("with room: %+v", first)
+	}
+	dropped, waits := open("dropped"), open("waits")
+	for _, c := range []platform.Computer{dropped, waits} {
+		if c.Status != platform.ComputerQueued || c.SSHHostKey != "" {
+			t.Fatalf("without room: %+v", c)
+		}
+		if _, _, err := p.ComputerInstance(t.Context(), admin, id, c.ID); !errors.Is(err, threads.ErrNotFound) {
+			t.Fatalf("attached to a computer still waiting: %v", err)
+		}
+	}
+	if err := p.StopComputer(t.Context(), admin, id, dropped.ID); err != nil {
+		t.Fatal(err)
+	}
+	computerStatus(t, p, id, dropped.ID, "")
+	if err := p.StopComputer(t.Context(), admin, id, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	ready := computerStatus(t, p, id, waits.ID, platform.ComputerReady)
+	if ready.SSHHostKey == "" || ready.ExpiresAt.Sub(ready.CreatedAt) != time.Hour || !ready.CreatedAt.After(waits.CreatedAt) {
+		t.Fatalf("its hour starts when it is ready: %+v, asked %v", ready, waits.CreatedAt)
+	}
+	if _, _, err := p.ComputerInstance(t.Context(), admin, id, waits.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// One that fails after its request was answered says so, and counts
+	// against nobody.
+	fails := open("fails")
+	leaser.fail.Store(true)
+	if err := p.StopComputer(t.Context(), admin, id, waits.ID); err != nil {
+		t.Fatal(err)
+	}
+	computerStatus(t, p, id, fails.ID, platform.ComputerFailed)
+	leaser.fail.Store(false)
+	for range 4 {
+		open("again")
+	}
+	if err := p.StopComputer(t.Context(), admin, id, fails.ID); err != nil {
+		t.Fatalf("dismiss: %v", err)
+	}
+	computerStatus(t, p, id, fails.ID, "")
+}
+
+// Waiting computers end with the platform and leave nothing running.
+func TestClosingThePlatformEndsWaitingComputers(t *testing.T) {
+	cfg, boxes := computerConfig(t)
+	cfg.Sandbox.Leaser = &roomLeaser{Leaser: boxes, room: make(chan struct{}, 1)}
+	p := startWith(t, cfg)
+	id := computerSessionID(t, p)
+	for _, want := range []string{platform.ComputerReady, platform.ComputerQueued} {
+		if c, err := p.StartComputer(t.Context(), admin, id, platform.ComputerInput{}); err != nil || c.Status != want {
+			t.Fatalf("%+v %v, want %s", c, err, want)
+		}
+	}
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(boxes.Open()); n != 0 {
+		t.Fatalf("%d instances outlived the platform", n)
+	}
+}
+
+func TestComputerRefusedWhereNoneCanRun(t *testing.T) {
+	cfg, boxes := computerConfig(t)
+	cfg.Sandbox.Leaser = &roomLeaser{Leaser: boxes, room: make(chan struct{})}
+	p := startWith(t, cfg)
+	id := computerSessionID(t, p)
+	for range 5 {
+		if _, err := p.StartComputer(t.Context(), admin, id, platform.ComputerInput{}); !errors.Is(err, platform.ErrNoComputers) {
+			t.Fatalf("start: %v", err)
+		}
+	}
+	computerStatus(t, p, id, "any", "")
 }

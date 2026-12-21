@@ -1,12 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import type { HumanActivityInput, HumanActivityRecord, ResponseState } from "@humagen/core";
-import {
-  DiffIcon,
-  LayersIcon,
-  ListChecksIcon,
-  MonitorIcon,
-  TerminalIcon,
-} from "@humagen/renderweb";
+import { DiffIcon, ListChecksIcon, MonitorIcon, TerminalIcon } from "@humagen/renderweb";
 import { type ComponentType, createContext, type ReactNode, useContext } from "react";
 import type { Run } from "./adapter.ts";
 import { lazyView } from "./lazy.tsx";
@@ -103,12 +97,11 @@ export interface WorkbenchTab extends WorkbenchTabEntry {
   icon: ComponentType<{ size?: number }>;
 }
 
-// What every tab is called and marked with. All five are here from the start,
+// What every tab is called and marked with. All four are here from the start,
 // so a tab's own change touches neither this table nor copy's `workbench.tab`.
 const icons: Record<WorkbenchTabId, ComponentType<{ size?: number }>> = {
   details: ListChecksIcon,
   computers: MonitorIcon,
-  browser: LayersIcon,
   terminal: TerminalIcon,
   changes: DiffIcon,
 };
@@ -118,8 +111,8 @@ const icons: Record<WorkbenchTabId, ComponentType<{ size?: number }>> = {
  * its one file; nothing else in this file changes. Keep the comment line
  * above each slot: it is what lets two tabs' changes merge without a conflict.
  *
- *   browser: {
- *     view: lazyView(() => import("./WorkbenchBrowser.tsx"), (m) => m.WorkbenchBrowser),
+ *   terminal: {
+ *     view: lazyView(() => import("./WorkbenchTerminal.tsx"), (m) => m.WorkbenchTerminal),
  *     available: (session) => (session.summary?.environment.length ?? 0) > 0,
  *     fill: true,
  *   },
@@ -129,21 +122,14 @@ const icons: Record<WorkbenchTabId, ComponentType<{ size?: number }>> = {
 const entries: Record<WorkbenchTabId, WorkbenchTabEntry | undefined> = {
   // Details: progress, agents, outputs, environment and what was used (SessionPanel.tsx).
   details: { view: DetailsTab },
+  // Computers: the reader's own, and the browser the agent used (WorkbenchComputers.tsx).
   computers: {
     view: lazyView(
       () => import("./WorkbenchComputers.tsx"),
       (m) => m.WorkbenchComputers,
     ),
-    available: ({ canPost, isSession }) => canPost && !!isSession,
-    fill: true,
-  },
-  // Historical step links only. Live browser windows belong to Computers.
-  browser: {
-    view: lazyView(
-      () => import("./WorkbenchBrowser.tsx"),
-      (m) => m.WorkbenchBrowser,
-    ),
-    available: () => false,
+    available: ({ canPost, isSession, summary }) =>
+      (canPost && !!isSession) || (summary?.environment.some((e) => e.kind === "browser") ?? false),
     fill: true,
   },
   // Session commands and their log (WorkbenchTerminal.tsx).
@@ -225,7 +211,7 @@ export const WorkbenchOpen = createContext<((id: WorkbenchTabId, ref?: string) =
 
 /**
  * The way to open a workbench tab from a card in the thread, as a card for
- * browser work opens Browser Activity. Undefined outside a session's page and
+ * browser work opens the agent's browser in Computers. Undefined outside a session's page and
  * for a tab that is not built, so a card draws no link that leads nowhere.
  */
 export function useOpenWorkbench(

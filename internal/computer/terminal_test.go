@@ -104,6 +104,26 @@ func TestTerminalReattachesAndResizesInGuest(t *testing.T) {
 	}
 	c := dial("one")
 	read(c, "first-alpha")
+	d := dial("three")
+	write(d, `{"input":"exit\n"}`)
+	closed := func(ws *websocket.Conn, want websocket.StatusCode) {
+		t.Helper()
+		for {
+			if _, _, err := ws.Read(ctx); err != nil {
+				if got := websocket.CloseStatus(err); got != want {
+					t.Fatalf("closed with %v (%v), want %v", got, err, want)
+				}
+				return
+			}
+		}
+	}
+	// A client tells a shell that ended from a connection it lost.
+	closed(d, websocket.StatusNormalClosure)
+	e := dial("two")
+	read(e, "second-empty")
+	closed(b, StatusReplaced)
+	write(e, `{"input":"echo third-${CHECK:-empty}\n"}`)
+	read(e, "third-empty")
 	write(c, `{"cols":96,"rows":42}`)
 	write(c, `{"input":"echo still-$CHECK; stty size\n"}`)
 	if got := read(c, "42 96"); !strings.Contains(got, "still-alpha") {
@@ -120,7 +140,7 @@ func TestTerminalReattachesAndResizesInGuest(t *testing.T) {
 		t.Fatal("explicit tab close did not stop foreground job")
 	}
 	stop()
-	if _, err := term.open("three"); err == nil {
+	if _, err := term.open("four"); err == nil {
 		t.Fatal("opened a terminated computer")
 	}
 }

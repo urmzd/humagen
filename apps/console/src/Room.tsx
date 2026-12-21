@@ -1178,13 +1178,7 @@ export function ThreadRoom({
   useDockArrival(dock);
   const th = page.thread;
   const posts = canRun && !th.read_only && postsIn(projects, th.project);
-  const requested = onView ? (view ?? {}) : localView;
-  // Old unscoped Browser bookmarks open the owner's picker. A step ID
-  // still addresses the agent's history and is never a computer ID.
-  const shownView =
-    requested.bench === "browser" && !requested.benchRef && posts && th.session
-      ? openBench(requested, "computers")
-      : requested;
+  const shownView = onView ? (view ?? {}) : localView;
   const openPanel = (
     panel?: ConversationPanel,
     selection: Omit<ConversationView, "panel"> = {},
@@ -1486,7 +1480,7 @@ export function ThreadRoom({
   const workspaceKind = parseTab(activeKey(shownView))?.kind;
   const activeView: SessionView | undefined =
     shownView.panel === "details"
-      ? shownView.bench === "browser" || shownView.bench === "terminal"
+      ? shownView.bench === "terminal"
         ? "details"
         : (shownView.bench ?? "details")
       : shownView.panel === "workspace"

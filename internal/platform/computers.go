@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -30,6 +31,31 @@ const (
 	computerReview     = 5 * time.Second
 	maxOwnerComputers  = 4
 	maxTenantComputers = 32
+	// A tenant's running and waiting computers together.
+	maxTenantQueue = 2 * maxTenantComputers
+	// How long a request to start is held for its computer before it is
+	// answered with one still starting. One that must wait is answered at once.
+	computerAnswer = 10 * time.Second
+	// How long a computer waits for room, and how long it may take to start
+	// once there is some: its image and a cluster's new node included.
+	computerWait  = time.Hour
+	computerStart = 10 * time.Minute
+	// How long a start that failed after its request was answered stays
+	// listed, so its owner learns of it.
+	computerFailedFor = 10 * time.Minute
+	// A process says its computers are alive. One whose process died leaves
+	// the list, and gives back its place, this long after.
+	computerAlive = 90 * time.Second
+	// How often a computer waiting for its tenant's room looks again.
+	computerTurn = 2 * time.Second
+)
+
+// What a computer is doing.
+const (
+	ComputerQueued   = "queued"   // waiting for room
+	ComputerStarting = "starting" // its instance is being started
+	ComputerReady    = "ready"    // connections are accepted
+	ComputerFailed   = "failed"   // it did not start
 )
 
 // ComputerClass is an operator-approved set of limits for a computer.
@@ -41,11 +67,26 @@ type ComputerClass struct {
 	PIDs      int64  `json:"pids"`
 }
 
-// A deployment that offers additional sizes selects the leaser for the
-// complete approved class, including its bounds, on each new computer.
+// ErrNoComputers reports a sandbox too small for private computers: what it
+// has is kept for runs, so waiting would never end.
+var ErrNoComputers error = computersBusy("this deployment's sandbox has no room for private computers; an administrator can raise its max to 2 or more")
+
+// computersBusy is an ErrWorkspaceBusy in words for the person who asked.
+type computersBusy string
+
+func (e computersBusy) Error() string { return string(e) }
+func (computersBusy) Is(target error) bool {
+	return target == ErrWorkspaceBusy || target == ErrWorkspaceConflict
+}
+
+// A leaser that tells computers from runs, so that computers, which hold an
+// instance while idle, cannot take all of them. It leases the complete
+// approved class, including its bounds, or the deployment's default size for
+// the zero class. It waits for room, and tells waiting when a wait begins
+// (true) and when it is over (false).
 type computerClassLeaser interface {
 	ComputerClasses() []ComputerClass
-	LeaseComputer(context.Context, isolation.Request, ComputerClass) (isolation.Instance, error)
+	LeaseComputer(ctx context.Context, req isolation.Request, class ComputerClass, waiting func(bool)) (isolation.Instance, error)
 }
 
 // ComputerClasses lists optional sizes in the operator's display order.
@@ -56,17 +97,25 @@ func (p *Platform) ComputerClasses() []ComputerClass {
 	return []ComputerClass{}
 }
 
-func (p *Platform) computerLeaser(name string) (isolation.Leaser, *ComputerClass, error) {
-	if name == "" {
-		return p.cfg.Sandbox.Leaser, nil, nil
+func (p *Platform) computerLeaser(name string, waiting func(bool)) (isolation.Leaser, *ComputerClass, error) {
+	l, ok := p.cfg.Sandbox.Leaser.(computerClassLeaser)
+	if !ok {
+		if name == "" {
+			return p.cfg.Sandbox.Leaser, nil, nil
+		}
+		return nil, nil, fmt.Errorf("%w: choose an available computer size", ErrSandbox)
 	}
-	if l, ok := p.cfg.Sandbox.Leaser.(computerClassLeaser); ok {
-		for _, class := range l.ComputerClasses() {
-			if class.Name == name {
-				return isolation.LeaserFunc(func(ctx context.Context, req isolation.Request) (isolation.Instance, error) {
-					return l.LeaseComputer(ctx, req, class)
-				}), &class, nil
-			}
+	sized := func(class ComputerClass) isolation.Leaser {
+		return isolation.LeaserFunc(func(ctx context.Context, req isolation.Request) (isolation.Instance, error) {
+			return l.LeaseComputer(ctx, req, class, waiting)
+		})
+	}
+	if name == "" {
+		return sized(ComputerClass{}), nil, nil
+	}
+	for _, class := range l.ComputerClasses() {
+		if class.Name == name {
+			return sized(class), &class, nil
 		}
 	}
 	return nil, nil, fmt.Errorf("%w: choose an available computer size", ErrSandbox)
@@ -81,9 +130,11 @@ type ComputerInput struct {
 	Agent bool   `json:"agent,omitempty"`
 }
 
-// Computer is a live lease's private description. No service address, login
-// material, command history or browser state is part of the record.
+// Computer is a lease's private description, from when it is asked for. No
+// service address, login material, command history or browser state is part
+// of the record. Until it is ready, ExpiresAt is when it stops waiting.
 type Computer struct {
+	Status     string         `json:"status"`
 	Resources  *ComputerClass `json:"resources,omitempty"`
 	ID         string         `json:"id"`
 	Name       string         `json:"name"`
@@ -100,6 +151,15 @@ type computerRecord struct {
 	Owner   string `json:"owner"`
 	Session string `json:"session"`
 	Ready   bool   `json:"ready"`
+	// Admitted says it has one of its tenant's places. Those without wait in
+	// the directory's order.
+	Admitted bool `json:"admitted,omitempty"`
+	// Alive is until when its process vouches for it. Zero is not asked.
+	Alive time.Time `json:"alive,omitzero"`
+}
+
+func (r computerRecord) current(now time.Time) bool {
+	return r.ExpiresAt.After(now) && (r.Alive.IsZero() || r.Alive.After(now))
 }
 
 // One capped, versioned directory per tenant reserves capacity across API
@@ -112,7 +172,9 @@ type computerRegistry struct {
 	mu        sync.Mutex
 	closed    bool
 	live      map[string]*computerLease
-	wait      sync.WaitGroup
+	// Computers waiting or starting. Nothing can attach to one.
+	pending map[string]*computerLease
+	wait    sync.WaitGroup
 }
 
 type computerLease struct {
@@ -120,11 +182,24 @@ type computerLease struct {
 	who       auth.Principal
 	project   string
 	egress    []string
-	lifetime  context.Context
+	asked     context.Context // from the request until release
+	lifetime  context.Context // from ready until release, at most computerTTL
 	cancel    context.CancelFunc
+	end       context.CancelFunc
+	alive     time.Time
 	instance  isolation.Instance
 	terminals *computer.Terminals
 	done      chan struct{}
+
+	budget *time.Timer   // ends a start that takes too long; stopped while it waits
+	queued chan struct{} // closed when it first has to wait
+	first  sync.Once
+	opened chan struct{} // closed when the start is over, with its outcome in info and err
+	info   Computer
+	err    error
+	// told is set by whichever comes first: the request answered with a
+	// computer still starting, or a failed start the request can report.
+	told atomic.Bool
 }
 
 func (p *Platform) computerDirectory() *state.Table[[]computerRecord] {
@@ -142,17 +217,33 @@ func (p *Platform) computerDirectory() *state.Table[[]computerRecord] {
 func (r *computerRegistry) shutdown() {
 	r.mu.Lock()
 	r.closed = true
-	for _, lease := range r.live {
-		lease.cancel()
+	for _, leases := range []map[string]*computerLease{r.live, r.pending} {
+		for _, lease := range leases {
+			lease.cancel()
+		}
 	}
 	r.mu.Unlock()
 	r.wait.Wait()
 }
 
 func (r *computerRegistry) find(tenant, owner, session, id string) *computerLease {
+	return r.findIn(func() *computerLease { return r.live[id] }, tenant, owner, session)
+}
+
+// findAny also finds a computer that is not ready, to stop it.
+func (r *computerRegistry) findAny(tenant, owner, session, id string) *computerLease {
+	return r.findIn(func() *computerLease {
+		if c := r.live[id]; c != nil {
+			return c
+		}
+		return r.pending[id]
+	}, tenant, owner, session)
+}
+
+func (r *computerRegistry) findIn(get func() *computerLease, tenant, owner, session string) *computerLease {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	c := r.live[id]
+	c := get()
 	if c == nil || c.who.Tenant != tenant || c.record.Owner != owner || c.record.Session != session {
 		return nil
 	}
@@ -162,18 +253,88 @@ func (r *computerRegistry) find(tenant, owner, session, id string) *computerLeas
 func (p *Platform) reserveComputer(tenant string, entry computerRecord) error {
 	_, err := p.computerDirectory().Update(tenant, "leases", func(records []computerRecord, _ bool) ([]computerRecord, error) {
 		now := p.now()
-		records = slices.DeleteFunc(records, func(r computerRecord) bool { return !r.ExpiresAt.After(now) })
-		count := 0
+		records = slices.DeleteFunc(records, func(r computerRecord) bool { return !r.current(now) })
+		owned, all := 0, 0
 		for _, r := range records {
+			if r.Status == ComputerFailed {
+				continue
+			}
+			all++
 			if r.Owner == entry.Owner {
-				count++
+				owned++
 			}
 		}
-		if count >= maxOwnerComputers || len(records) >= maxTenantComputers {
-			return nil, fmt.Errorf("%w: stop a computer before starting another", ErrWorkspaceBusy)
+		if owned >= maxOwnerComputers {
+			return nil, computersBusy("stop a computer before starting another")
+		}
+		if all >= maxTenantQueue {
+			return nil, computersBusy("too many computers are waiting to start; try again later")
 		}
 		return append(records, entry), nil
 	})
+	return err
+}
+
+// admitComputer gives a waiting computer one of its tenant's places, if one
+// is free and nobody asked before it. It says whether the computer has one.
+func (p *Platform) admitComputer(tenant, id string) (bool, error) {
+	admitted := false
+	_, err := p.computerDirectory().Update(tenant, "leases", func(records []computerRecord, _ bool) ([]computerRecord, error) {
+		admitted = false
+		now, at, running, earlier := p.now(), -1, 0, false
+		for i, r := range records {
+			switch {
+			case r.ID == id:
+				at = i
+			case r.Status == ComputerFailed || !r.current(now):
+			case r.Admitted || r.Ready:
+				running++
+			case at < 0:
+				earlier = true
+			}
+		}
+		if at < 0 {
+			return nil, threads.ErrNotFound
+		}
+		if records[at].Admitted {
+			admitted = true
+			return nil, state.ErrUnchanged
+		}
+		if earlier || running >= maxTenantComputers {
+			return nil, state.ErrUnchanged
+		}
+		admitted, records[at].Admitted = true, true
+		return records, nil
+	})
+	return admitted, err
+}
+
+// updateComputer changes the record of a computer this process holds.
+func (p *Platform) updateComputer(c *computerLease, change func(*computerRecord)) error {
+	_, err := p.computerDirectory().Update(c.who.Tenant, "leases", func(records []computerRecord, _ bool) ([]computerRecord, error) {
+		for i := range records {
+			if records[i].ID == c.record.ID {
+				change(&records[i])
+				return records, nil
+			}
+		}
+		return nil, threads.ErrNotFound
+	})
+	return err
+}
+
+// vouch keeps a computer's record alive, writing only when half its time has
+// passed. ErrNotFound says that it was stopped, here or on another replica.
+func (p *Platform) vouch(c *computerLease) error {
+	now := p.now()
+	if c.alive.Sub(now) > computerAlive/2 {
+		return nil
+	}
+	until := now.Add(computerAlive)
+	err := p.updateComputer(c, func(r *computerRecord) { r.Alive = until })
+	if err == nil {
+		c.alive = until
+	}
 	return err
 }
 
@@ -255,7 +416,8 @@ func (p *Platform) computerPolicy(who auth.Principal, th threads.Thread, image s
 	return img, hosts, nil
 }
 
-// ListComputers only returns the caller's own computers in this session.
+// ListComputers only returns the caller's own computers in this session: those
+// waiting or starting, and those that lately failed to start, included.
 func (p *Platform) ListComputers(ctx context.Context, who auth.Principal, session string) ([]Computer, error) {
 	if _, err := p.computerSession(ctx, who, session); err != nil {
 		return nil, err
@@ -270,7 +432,10 @@ func (p *Platform) ListComputers(ctx context.Context, who auth.Principal, sessio
 	}
 	now := p.now()
 	for _, r := range item.Value {
-		if r.Ready && r.Session == session && r.Owner == who.Subject && r.ExpiresAt.After(now) {
+		if r.Session == session && r.Owner == who.Subject && r.current(now) {
+			if r.Ready {
+				r.Status = ComputerReady
+			}
 			out = append(out, r.Computer)
 		}
 	}
@@ -281,9 +446,11 @@ func computerAudit(action string, who auth.Principal, session, id string) audit.
 	return audit.Change{Action: "session.computer." + action, Resource: "computer", ID: id, Thread: session, Subject: who.Subject, Scope: "personal", Rule: string(auth.RunsWrite)}
 }
 
-// StartComputer keeps an isolated SDK instance alive independently of the
-// HTTP request. Starting (including capacity waits) is still cancellable.
-func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, session string, in ComputerInput) (_ Computer, err error) {
+// StartComputer asks for a computer that lives independently of the HTTP
+// request. It returns it ready, or still queued or starting when it has to
+// wait for room or takes long: ListComputers then says how it comes along,
+// and StopComputer cancels it.
+func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, session string, in ComputerInput) (Computer, error) {
 	th, err := p.computerSession(ctx, who, session)
 	if err != nil {
 		return Computer{}, err
@@ -305,7 +472,8 @@ func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, sessio
 	if err != nil {
 		return Computer{}, err
 	}
-	leaser, resources, err := p.computerLeaser(in.Class)
+	var c *computerLease
+	leaser, resources, err := p.computerLeaser(in.Class, func(waiting bool) { p.computerWaits(c, waiting) })
 	if err != nil {
 		return Computer{}, err
 	}
@@ -313,50 +481,148 @@ func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, sessio
 	_, _ = rand.Read(token[:])
 	now := p.now().UTC()
 	info := Computer{
-		ID: "pc-" + hex.EncodeToString(token[:]), Name: in.Name, Image: in.Image, Digest: img.Digest,
-		Resources: resources, Agent: in.Agent, CreatedAt: now, ExpiresAt: now.Add(computerTTL),
+		ID: "pc-" + hex.EncodeToString(token[:]), Name: in.Name, Image: in.Image, Digest: img.Digest, Status: ComputerStarting,
+		Resources: resources, Agent: in.Agent, CreatedAt: now, ExpiresAt: now.Add(computerWait + computerStart),
 	}
-	record := computerRecord{Computer: info, Session: session, Owner: who.Subject}
 	who.AuditRead = nil // Never retain an HTTP request in a live lease.
 	attempt, err := p.BeginAudit(who, computerAudit("start", who, session, info.ID))
 	if err != nil {
 		return Computer{}, err
 	}
-	defer func() {
+	finish := func(err error) {
 		if ferr := attempt.Finish(err); ferr != nil {
 			p.LogAuditCompletionFailure(ferr)
 		}
-	}()
+	}
+	asked, cancel := context.WithCancel(context.Background())
+	c = &computerLease{
+		record: computerRecord{Computer: info, Session: session, Owner: who.Subject, Alive: now.Add(computerAlive)},
+		who:    who, project: th.Project, egress: hosts, asked: asked, cancel: cancel, end: func() {}, alive: now.Add(computerAlive),
+		done: make(chan struct{}), queued: make(chan struct{}), opened: make(chan struct{}),
+	}
 	r := &p.computers
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
+		cancel()
+		finish(ErrSandboxUnavailable)
 		return Computer{}, ErrSandboxUnavailable
 	}
+	if r.pending == nil {
+		r.pending = map[string]*computerLease{}
+	}
+	r.pending[info.ID] = c
 	r.wait.Add(1)
 	r.mu.Unlock()
-	if err = p.reserveComputer(who.Tenant, record); err != nil {
+	if err := p.reserveComputer(who.Tenant, c.record); err != nil {
+		r.mu.Lock()
+		delete(r.pending, info.ID)
+		r.mu.Unlock()
+		cancel()
 		r.wait.Done()
+		finish(err)
 		return Computer{}, err
 	}
-	life, cancel := context.WithTimeout(context.Background(), computerTTL)
-	c := &computerLease{record: record, who: who, project: th.Project, egress: hosts, lifetime: life, cancel: cancel, done: make(chan struct{})}
-	defer func() {
-		if err != nil {
-			p.releaseComputer(c)
+	go func() {
+		c.info, c.err = p.openComputer(c, p.leaserWithImage(leaser, who.Tenant, img, nil))
+		finish(c.err)
+		if c.err != nil {
+			p.releaseComputer(c, !c.told.CompareAndSwap(false, true))
+			close(c.opened)
+			return
+		}
+		close(c.opened)
+		p.watchComputer(c)
+	}()
+
+	answer := time.NewTimer(computerAnswer)
+	defer answer.Stop()
+	select {
+	case <-c.opened:
+		return c.info, c.err
+	case <-c.queued:
+		info.Status = ComputerQueued
+	case <-answer.C:
+	case <-ctx.Done():
+		// The person asked for it and finds it in their list.
+	}
+	if !c.told.CompareAndSwap(false, true) {
+		<-c.opened
+		return c.info, c.err
+	}
+	return info, nil
+}
+
+// computerWaits records that a computer has to wait for room, or that there
+// is some for it now. The time it waits does not count as starting.
+func (p *Platform) computerWaits(c *computerLease, waiting bool) {
+	status := ComputerStarting
+	if waiting {
+		status = ComputerQueued
+		c.budget.Stop()
+	} else {
+		c.budget.Reset(computerStart)
+	}
+	if err := p.updateComputer(c, func(r *computerRecord) { r.Status = status }); err != nil && !errors.Is(err, threads.ErrNotFound) {
+		p.log.Warn("computer: recording its status", "id", c.record.ID, "error", err)
+	}
+	if waiting {
+		c.first.Do(func() { close(c.queued) })
+	}
+}
+
+// openComputer waits for room, starts the instance and publishes it. While
+// it waits, the owner's access is checked as often as a running computer's.
+func (p *Platform) openComputer(c *computerLease, leaser isolation.Leaser) (Computer, error) {
+	ctx, cancel := context.WithTimeout(c.asked, computerWait+computerStart)
+	reviewed := make(chan struct{})
+	stopReview := func() { cancel(); <-reviewed }
+	c.budget = time.AfterFunc(computerStart, cancel)
+	defer c.budget.Stop()
+	go func() {
+		defer close(reviewed)
+		ticker := time.NewTicker(computerReview)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if p.reviewAccess(ctx, c.who, c) != nil || errors.Is(p.vouch(c), threads.ErrNotFound) || !p.computerListed(c) {
+					cancel()
+					return
+				}
+			}
 		}
 	}()
-	start, stop := context.WithTimeout(ctx, 20*time.Second)
-	defer stop()
-	c.instance, err = p.leaserWithImage(leaser, who.Tenant, img, nil).Lease(start, isolation.Request{Tenant: who.Tenant, Run: info.ID, Egress: hosts})
-	if err != nil {
-		return Computer{}, ErrSandboxUnavailable
+	err := p.awaitTurn(ctx, c)
+	if err == nil {
+		c.instance, err = leaser.Lease(ctx, isolation.Request{Tenant: c.who.Tenant, Run: c.record.ID, Egress: c.egress})
 	}
-	if err = p.reviewComputer(ctx, who, c); err != nil {
+	stopReview()
+	if errors.Is(err, ErrNoComputers) {
 		return Computer{}, err
 	}
-	c.terminals = computer.NewTerminals(life, c.instance)
-	info.SSHHostKey = c.terminals.HostKey()
+	if err != nil {
+		if c.asked.Err() == nil {
+			p.log.Warn("computer: it did not start", "id", c.record.ID, "error", err)
+		}
+		return Computer{}, ErrSandboxUnavailable
+	}
+	if err := c.asked.Err(); err != nil {
+		return Computer{}, threads.ErrNotFound
+	}
+	if err := p.reviewAccess(c.asked, c.who, c); err != nil {
+		return Computer{}, err
+	}
+	// Its hour starts now, however long it waited.
+	c.lifetime, c.end = context.WithTimeout(c.asked, computerTTL)
+	c.terminals = computer.NewTerminals(c.lifetime, c.instance)
+	now := p.now().UTC()
+	info := c.record.Computer
+	info.Status, info.SSHHostKey = ComputerReady, c.terminals.HostKey()
+	info.CreatedAt, info.ExpiresAt = now, now.Add(computerTTL)
+	r := &p.computers
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
@@ -365,22 +631,64 @@ func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, sessio
 	if r.live == nil {
 		r.live = map[string]*computerLease{}
 	}
+	c.record.Computer = info
+	delete(r.pending, info.ID)
 	r.live[info.ID] = c
 	r.mu.Unlock()
-	if err = p.changeComputer(who.Tenant, who.Subject, session, info.ID, &info); err != nil {
+	if err := p.changeComputer(c.who.Tenant, c.who.Subject, c.record.Session, info.ID, &info); err != nil {
 		return Computer{}, err
 	}
-	go p.watchComputer(c)
 	return info, nil
 }
 
-func (p *Platform) releaseComputer(c *computerLease) {
+// awaitTurn returns once the computer has one of its tenant's places. They
+// are given in the order they were asked for, on every replica.
+func (p *Platform) awaitTurn(ctx context.Context, c *computerLease) error {
+	waited := false
+	for {
+		admitted, err := p.admitComputer(c.who.Tenant, c.record.ID)
+		if err != nil {
+			return err
+		}
+		if admitted {
+			if waited {
+				p.computerWaits(c, false)
+			}
+			return nil
+		}
+		if !waited {
+			waited = true
+			p.computerWaits(c, true)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(computerTurn):
+		}
+	}
+}
+
+// computerListed reports whether the directory still has the computer. One
+// that cannot be read is not taken for stopped.
+func (p *Platform) computerListed(c *computerLease) bool {
+	item, err := p.computerDirectory().Lookup(c.who.Tenant, "leases")
+	if err != nil {
+		return !errors.Is(err, state.ErrNotFound)
+	}
+	return slices.ContainsFunc(item.Value, func(r computerRecord) bool { return r.ID == c.record.ID })
+}
+
+// releaseComputer ends a lease and removes its record, or with failed leaves
+// one that says it did not start, for the owner who was told it was starting.
+func (p *Platform) releaseComputer(c *computerLease, failed bool) {
 	r := &p.computers
 	defer r.wait.Done()
 	defer close(c.done)
 	c.cancel()
+	c.end()
 	r.mu.Lock()
 	delete(r.live, c.record.ID)
+	delete(r.pending, c.record.ID)
 	r.mu.Unlock()
 	if c.instance != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -390,7 +698,15 @@ func (p *Platform) releaseComputer(c *computerLease) {
 			p.log.Warn("computer: closing a lease", "id", c.record.ID, "error", err)
 		}
 	}
-	if err := p.changeComputer(c.who.Tenant, c.who.Subject, c.record.Session, c.record.ID, nil); err != nil && !errors.Is(err, threads.ErrNotFound) {
+	var err error
+	if failed {
+		err = p.updateComputer(c, func(r *computerRecord) {
+			r.Status, r.Ready, r.Alive, r.ExpiresAt = ComputerFailed, false, time.Time{}, p.now().Add(computerFailedFor)
+		})
+	} else {
+		err = p.changeComputer(c.who.Tenant, c.who.Subject, c.record.Session, c.record.ID, nil)
+	}
+	if err != nil && !errors.Is(err, threads.ErrNotFound) {
 		p.log.Warn("computer: removing a lease", "id", c.record.ID, "error", err)
 	}
 }
@@ -399,6 +715,12 @@ func (p *Platform) reviewComputer(ctx context.Context, who auth.Principal, c *co
 	if c.lifetime.Err() != nil || !c.record.ExpiresAt.After(p.now()) {
 		return threads.ErrNotFound
 	}
+	return p.reviewAccess(ctx, who, c)
+}
+
+// reviewAccess checks that the owner may still have this computer, with the
+// image and network it was asked for with.
+func (p *Platform) reviewAccess(ctx context.Context, who auth.Principal, c *computerLease) error {
 	th, err := p.computerSession(ctx, who, c.record.Session)
 	if err != nil {
 		return err
@@ -414,7 +736,7 @@ func (p *Platform) reviewComputer(ctx context.Context, who auth.Principal, c *co
 }
 
 func (p *Platform) watchComputer(c *computerLease) {
-	defer p.releaseComputer(c)
+	defer p.releaseComputer(c, false)
 	ticker := time.NewTicker(computerReview)
 	defer ticker.Stop()
 	for {
@@ -423,6 +745,10 @@ func (p *Platform) watchComputer(c *computerLease) {
 			return
 		case <-ticker.C:
 			if _, err := p.computerFor(c.lifetime, c.who, c.record.Session, c.record.ID); err != nil {
+				return
+			}
+			// A write that failed is tried again well before the record lapses.
+			if errors.Is(p.vouch(c), threads.ErrNotFound) {
 				return
 			}
 		}
@@ -478,7 +804,8 @@ func (p *Platform) agentComputer(ctx context.Context, tenant, subject, session, 
 	return p.ComputerInstance(ctx, c.who, session, id)
 }
 
-// StopComputer revokes the grant on all replicas. Existing connections on
+// StopComputer revokes the grant on all replicas, and takes a computer that
+// is not ready out of the queue. Existing connections on
 // the owning replica close immediately or at its next policy check.
 func (p *Platform) StopComputer(ctx context.Context, who auth.Principal, session, id string) (err error) {
 	if _, err = p.computerSession(ctx, who, session); err != nil {
@@ -503,7 +830,7 @@ func (p *Platform) StopComputer(ctx context.Context, who auth.Principal, session
 	if err = p.changeComputer(who.Tenant, who.Subject, session, id, nil); err != nil {
 		return err
 	}
-	if c := p.computers.find(who.Tenant, who.Subject, session, id); c != nil {
+	if c := p.computers.findAny(who.Tenant, who.Subject, session, id); c != nil {
 		c.cancel()
 		select {
 		case <-c.done:
