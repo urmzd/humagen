@@ -213,7 +213,7 @@ func TestLegacyImageWarmSettingDoesNotStartWorkers(t *testing.T) {
 // The local driver only records what the SDK was told to enforce. The
 // deployment's Docker driver enforces those limits.
 func TestComputerClassUsesApprovedLimitsForOneLease(t *testing.T) {
-	l := testImageLeaser(t, isolate.PoolConfig{Max: 1})
+	l := testImageLeaser(t, isolate.PoolConfig{Max: 2})
 	c := platform.ComputerClass{Name: "dev", CPUMillis: 2000, MemoryMiB: 2048, DiskMiB: 1024, PIDs: 512}
 	l.classes = []platform.ComputerClass{c}
 	tampered := c
@@ -232,6 +232,11 @@ func TestComputerClassUsesApprovedLimitsForOneLease(t *testing.T) {
 	if got.Image != req.Image || got.Resources.CPUMillis != 2000 || got.Resources.MemoryBytes != 2048<<20 || got.Resources.DiskBytes != 1024<<20 || got.Resources.PIDs != 512 || got.Connectors != nil {
 		t.Errorf("computer spec: %+v", got)
 	}
+	run, err := l.Lease(ctx, isolation.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = run.Close(context.Background()) }()
 	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 	if _, err := l.Lease(short, isolation.Request{}); !errors.Is(err, context.DeadlineExceeded) {
@@ -248,5 +253,69 @@ func TestComputerClassUsesApprovedLimitsForOneLease(t *testing.T) {
 	got = driver.(*countingDriver).lastSpec.Load()
 	if got.Image != "local" || got.Resources.WithDefaults() != (isolate.Resources{}).WithDefaults() {
 		t.Errorf("class leaked into next lease: %+v", got)
+	}
+}
+
+// A computer holds its instance while idle. However many people start one,
+// runs still find instances, and a stopped computer makes room for another.
+func TestIdleComputersLeaveInstancesForRuns(t *testing.T) {
+	l := testImageLeaser(t, isolate.PoolConfig{Max: 5})
+	c := platform.ComputerClass{Name: "dev", CPUMillis: 2000, MemoryMiB: 2048, DiskMiB: 1024, PIDs: 512}
+	l.classes = []platform.ComputerClass{c}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	first, err := l.LeaseComputer(ctx, isolation.Request{}, platform.ComputerClass{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	driver, _ := drivers.Load(l)
+	if got := driver.(*countingDriver).lastSpec.Load(); got.Resources.WithDefaults() != (isolate.Resources{}).WithDefaults() {
+		t.Errorf("default size: %+v", got)
+	}
+	second, err := l.LeaseComputer(ctx, isolation.Request{}, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Close(context.Background()) }()
+	for _, class := range []platform.ComputerClass{{}, c} {
+		if _, err := l.LeaseComputer(ctx, isolation.Request{}, class); !errors.Is(err, platform.ErrComputersFull) {
+			t.Fatalf("a computer past half of max: %v", err)
+		}
+	}
+	for range 3 {
+		run, err := l.Lease(ctx, isolation.Request{})
+		if err != nil {
+			t.Fatalf("idle computers left a run no instance: %v", err)
+		}
+		if err := run.Close(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Closing twice must free one place, not two.
+	for range 2 {
+		if err := first.Close(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	third, err := l.LeaseComputer(ctx, isolation.Request{}, c)
+	if err != nil {
+		t.Fatalf("a computer once one stopped: %v", err)
+	}
+	defer func() { _ = third.Close(context.Background()) }()
+	if _, err := l.LeaseComputer(ctx, isolation.Request{}, c); !errors.Is(err, platform.ErrComputersFull) {
+		t.Fatalf("a second close freed another place: %v", err)
+	}
+	// A start that fails gives its place back.
+	if err := third.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ended, end := context.WithCancel(ctx)
+	end()
+	for range 3 {
+		if inst, err := l.LeaseComputer(ended, isolation.Request{}, c); err == nil {
+			_ = inst.Close(ctx)
+		} else if errors.Is(err, platform.ErrComputersFull) {
+			t.Fatalf("a failed start kept its place: %v", err)
+		}
 	}
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { computerSelection, nextTab, sshCommand } from "./computer.ts";
 import { stubFetch } from "./dom.ts";
@@ -202,6 +202,66 @@ test("two browser windows reconnect by tab ID and close only on request", async 
     fireEvent.click(screen.getByRole("button", { name: words.close(words.tab.browser) }));
     assert.deepEqual(sockets[1]?.sent, [{ type: "close" }]);
     assert.equal(sockets[2]?.url, sockets[0]?.url);
+  } finally {
+    globalThis.WebSocket = real;
+    api.restore();
+  }
+});
+
+test("a shell's last output stays after it exits until a new connection opens", async () => {
+  const api = stubFetch({
+    "GET /api/v1/sessions/options": () => options,
+    [`GET ${path}`]: () => ({ computers: [machine] }),
+  });
+  const real = globalThis.WebSocket;
+  const sockets: Socket[] = [];
+  class Socket {
+    static OPEN = 1;
+    readyState = 1;
+    sent: unknown[] = [];
+    onopen?: () => void;
+    onclose?: () => void;
+    onmessage?: (event: { data: ArrayBuffer }) => void;
+    constructor() {
+      sockets.push(this);
+    }
+    send(data: string) {
+      this.sent.push(JSON.parse(data));
+    }
+    close() {
+      this.readyState = 3;
+    }
+  }
+  globalThis.WebSocket = Socket as unknown as typeof WebSocket;
+  try {
+    const panel = render(<Panel selection={`${machine.id}.terminal1`} />);
+    await waitFor(() => assert.equal(sockets.length, 1));
+    act(() => sockets[0]?.onopen?.());
+    const shell = () => panel.container.querySelectorAll(".xterm");
+    assert.equal(shell().length, 1);
+    const first = shell()[0];
+    const data = new TextEncoder().encode("build failed").buffer as ArrayBuffer;
+    act(() => {
+      sockets[0]?.onmessage?.({ data });
+      sockets[0]?.onclose?.();
+    });
+    const again = await screen.findByRole("button", { name: words.reconnect });
+    assert.equal(shell()[0], first);
+    // An ended shell must not keep Tab from reaching Reconnect.
+    const input = first?.querySelector("textarea") as HTMLTextAreaElement;
+    assert.equal(fireEvent.keyDown(input, { key: "Tab", keyCode: 9 }), true);
+    fireEvent.click(again);
+    await waitFor(() => assert.equal(sockets.length, 2));
+    // A connection that never opens takes nothing away.
+    act(() => sockets[1]?.onclose?.());
+    fireEvent.click(await screen.findByRole("button", { name: words.reconnect }));
+    await waitFor(() => assert.equal(sockets.length, 3));
+    assert.equal(shell()[0], first);
+    act(() => sockets[2]?.onopen?.());
+    assert.equal(shell().length, 1);
+    assert.notEqual(shell()[0], first);
+    panel.unmount();
+    assert.equal(first?.isConnected, false);
   } finally {
     globalThis.WebSocket = real;
     api.restore();

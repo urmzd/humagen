@@ -15,7 +15,11 @@ export function terminal(root: HTMLElement, send: (event: object) => void) {
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(root);
+  let ended = false;
   term.attachCustomKeyEventHandler((event) => {
+    // An ended shell takes no input: Tab goes on to Reconnect, and only the
+    // keys that scroll what it printed are still the terminal's.
+    if (ended) return event.shiftKey && (event.key === "PageUp" || event.key === "PageDown");
     if (event.key === "Escape" && event.shiftKey) {
       event.stopPropagation();
       term.blur();
@@ -49,6 +53,11 @@ export function terminal(root: HTMLElement, send: (event: object) => void) {
   return {
     receive(data: ArrayBuffer) {
       term.write(new Uint8Array(data));
+    },
+    // The connection is over. What the shell printed stays to be read.
+    end() {
+      ended = true;
+      term.options.disableStdin = true;
     },
     dispose() {
       observer.disconnect();

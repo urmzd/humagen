@@ -41,8 +41,14 @@ type ComputerClass struct {
 	PIDs      int64  `json:"pids"`
 }
 
-// A deployment that offers additional sizes selects the leaser for the
-// complete approved class, including its bounds, on each new computer.
+// ErrComputersFull reports that private computers already hold every
+// sandbox instance they may. The rest are kept for runs.
+var ErrComputersFull = fmt.Errorf("%w: every private computer this deployment has room for is in use; try again when one stops", ErrWorkspaceBusy)
+
+// A leaser that tells computers from runs, so that computers, which hold an
+// instance while idle, cannot take all of them (ErrComputersFull). It leases
+// the complete approved class, including its bounds, or the deployment's
+// default size for the zero class.
 type computerClassLeaser interface {
 	ComputerClasses() []ComputerClass
 	LeaseComputer(context.Context, isolation.Request, ComputerClass) (isolation.Instance, error)
@@ -57,16 +63,24 @@ func (p *Platform) ComputerClasses() []ComputerClass {
 }
 
 func (p *Platform) computerLeaser(name string) (isolation.Leaser, *ComputerClass, error) {
-	if name == "" {
-		return p.cfg.Sandbox.Leaser, nil, nil
+	l, ok := p.cfg.Sandbox.Leaser.(computerClassLeaser)
+	if !ok {
+		if name == "" {
+			return p.cfg.Sandbox.Leaser, nil, nil
+		}
+		return nil, nil, fmt.Errorf("%w: choose an available computer size", ErrSandbox)
 	}
-	if l, ok := p.cfg.Sandbox.Leaser.(computerClassLeaser); ok {
-		for _, class := range l.ComputerClasses() {
-			if class.Name == name {
-				return isolation.LeaserFunc(func(ctx context.Context, req isolation.Request) (isolation.Instance, error) {
-					return l.LeaseComputer(ctx, req, class)
-				}), &class, nil
-			}
+	sized := func(class ComputerClass) isolation.Leaser {
+		return isolation.LeaserFunc(func(ctx context.Context, req isolation.Request) (isolation.Instance, error) {
+			return l.LeaseComputer(ctx, req, class)
+		})
+	}
+	if name == "" {
+		return sized(ComputerClass{}), nil, nil
+	}
+	for _, class := range l.ComputerClasses() {
+		if class.Name == name {
+			return sized(class), &class, nil
 		}
 	}
 	return nil, nil, fmt.Errorf("%w: choose an available computer size", ErrSandbox)
@@ -349,6 +363,9 @@ func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, sessio
 	start, stop := context.WithTimeout(ctx, 20*time.Second)
 	defer stop()
 	c.instance, err = p.leaserWithImage(leaser, who.Tenant, img, nil).Lease(start, isolation.Request{Tenant: who.Tenant, Run: info.ID, Egress: hosts})
+	if errors.Is(err, ErrComputersFull) {
+		return Computer{}, err
+	}
 	if err != nil {
 		return Computer{}, ErrSandboxUnavailable
 	}

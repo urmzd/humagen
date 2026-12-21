@@ -22,12 +22,16 @@ type imageLeaser struct {
 	cfg     poolleaser.Config
 	// check says whether the daemon instances start on answers (Check).
 	// Nil checks nothing.
-	check  func(context.Context) error
-	room   chan struct{}
-	closed chan struct{}
-	stop   sync.Once
-	live   atomic.Int64
-	grants sync.Map // lease id to the request that granted its egress
+	check func(context.Context) error
+	room  chan struct{}
+	// computers bounds the instances in room that private computers hold.
+	// A computer keeps its instance while idle, for up to an hour, so
+	// without a bound of their own they could leave runs none.
+	computers chan struct{}
+	closed    chan struct{}
+	stop      sync.Once
+	live      atomic.Int64
+	grants    sync.Map // lease id to the request that granted its egress
 }
 
 var _ isolation.Leaser = (*imageLeaser)(nil)
@@ -51,7 +55,8 @@ func newImageLeaser(d isolate.Driver, cfg poolleaser.Config) (*imageLeaser, erro
 	if err := probe.Close(context.Background()); err != nil {
 		return nil, err
 	}
-	return &imageLeaser{driver: d, cfg: cfg, room: make(chan struct{}, maximum), closed: make(chan struct{})}, nil
+	return &imageLeaser{driver: d, cfg: cfg, room: make(chan struct{}, maximum),
+		computers: make(chan struct{}, maximum/2), closed: make(chan struct{})}, nil
 }
 
 func (l *imageLeaser) Lease(ctx context.Context, req isolation.Request) (isolation.Instance, error) {
@@ -62,18 +67,33 @@ func (l *imageLeaser) ComputerClasses() []platform.ComputerClass {
 	return slices.Clone(l.classes)
 }
 
-// LeaseComputer changes only the workload bounds for this lease. Every
-// computer, image check and ordinary turn competes for the same capacity.
+// LeaseComputer changes only the workload bounds for this lease; the zero
+// class keeps the deployment's own. A computer counts against the capacity
+// every image check and ordinary turn shares, and may hold at most half of
+// it. Past that it is refused at once: a computer may not stop for an hour.
 func (l *imageLeaser) LeaseComputer(ctx context.Context, req isolation.Request, c platform.ComputerClass) (isolation.Instance, error) {
-	if !slices.Contains(l.classes, c) || req.Connectors {
+	standard := c == platform.ComputerClass{}
+	if req.Connectors || !standard && !slices.Contains(l.classes, c) {
 		return nil, isolate.ErrInvalidSpec
 	}
 	cfg := l.cfg
-	cfg.Resources.CPUMillis = c.CPUMillis
-	cfg.Resources.MemoryBytes = c.MemoryMiB << 20
-	cfg.Resources.DiskBytes = c.DiskMiB << 20
-	cfg.Resources.PIDs = c.PIDs
-	return l.lease(ctx, req, cfg)
+	if !standard {
+		cfg.Resources.CPUMillis = c.CPUMillis
+		cfg.Resources.MemoryBytes = c.MemoryMiB << 20
+		cfg.Resources.DiskBytes = c.DiskMiB << 20
+		cfg.Resources.PIDs = c.PIDs
+	}
+	select {
+	case l.computers <- struct{}{}:
+	default:
+		return nil, platform.ErrComputersFull
+	}
+	inst, err := l.lease(ctx, req, cfg)
+	if err != nil {
+		<-l.computers
+		return nil, err
+	}
+	return &imageInstance{Instance: inst, done: func() { <-l.computers }}, nil
 }
 
 func (l *imageLeaser) lease(ctx context.Context, req isolation.Request, cfg poolleaser.Config) (isolation.Instance, error) {

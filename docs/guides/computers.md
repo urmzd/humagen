@@ -33,8 +33,9 @@ recorded response and a test computer.
    command. Only sign in on a trusted image with an approved network policy.
 4. Disconnecting leaves the computer running. Stop destroys the guest.
    The one-hour lifetime starts at creation. Limits are four computers per
-   person per tenant and 32 per tenant. A service restart can end a lease
-   earlier. There is no snapshot or automatic recovery.
+   person per tenant and 32 per tenant. Computers also hold at most half of
+   the sandbox's `max` on a server, which leaves instances for runs while
+   computers sit idle. A service restart can end a lease earlier. There is no snapshot or automatic recovery.
 
 ## Work with an agent
 

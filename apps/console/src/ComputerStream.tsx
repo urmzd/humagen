@@ -61,6 +61,11 @@ function display(image: HTMLImageElement, send: Send) {
     { signal },
   );
   let frame: string | undefined;
+  const dispose = () => {
+    events.abort();
+    image.removeAttribute("src");
+    if (frame) URL.revokeObjectURL(frame);
+  };
   return {
     receive(data: ArrayBuffer) {
       const previous = frame;
@@ -68,11 +73,9 @@ function display(image: HTMLImageElement, send: Send) {
       image.src = frame;
       if (previous) URL.revokeObjectURL(previous);
     },
-    dispose() {
-      events.abort();
-      image.removeAttribute("src");
-      if (frame) URL.revokeObjectURL(frame);
-    },
+    // A display that is no longer live must not look as if it were.
+    end: dispose,
+    dispose,
   };
 }
 
@@ -89,6 +92,10 @@ export function ComputerStream({
   const [state, setState] = useState<"connecting" | "connected" | "disconnected">("connecting");
   const consoleRoot = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLImageElement>(null);
+  // Outlives its connection, so a shell's last output can be read after it
+  // exits. The next connection replaces it once open: the server replays
+  // the shell's recent output, which would otherwise show twice.
+  const shown = useRef<ReturnType<typeof display> | null>(null);
   const kind = connection(tab);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Reconnect starts a new attempt.
@@ -96,6 +103,12 @@ export function ComputerStream({
     let closed = false;
     let socket: WebSocket | undefined;
     let renderer: ReturnType<typeof display> | undefined;
+    const show = (next: () => ReturnType<typeof display>) => {
+      shown.current?.dispose();
+      shown.current = null;
+      renderer = next();
+      shown.current = renderer;
+    };
     const send: Send = (event) => {
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
     };
@@ -104,7 +117,7 @@ export function ComputerStream({
       closed = true;
       closeRef.current = null;
       socket?.close();
-      renderer?.dispose();
+      renderer?.end();
     };
     const disconnected = () => {
       if (closed) return;
@@ -120,8 +133,10 @@ export function ComputerStream({
       ws.onopen = () => {
         if (closed) return;
         try {
-          if (tty && consoleRoot.current) renderer = tty.terminal(consoleRoot.current, send);
-          else if (screen.current) renderer = display(screen.current, send);
+          const root = consoleRoot.current;
+          const image = screen.current;
+          if (tty && root) show(() => tty.terminal(root, send));
+          else if (image) show(() => display(image, send));
           else return disconnected();
           closeRef.current = () => {
             if (tty) send({ close: true });
@@ -142,6 +157,15 @@ export function ComputerStream({
     void connect().catch(disconnected);
     return shutdown;
   }, [kind, address, attempt, closeRef]);
+
+  // After the connection's own cleanup, which runs first.
+  useEffect(
+    () => () => {
+      shown.current?.dispose();
+      shown.current = null;
+    },
+    [],
+  );
 
   return (
     <>

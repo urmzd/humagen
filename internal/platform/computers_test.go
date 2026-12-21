@@ -276,3 +276,26 @@ func TestComputerClassSelectionIsPinned(t *testing.T) {
 		t.Fatalf("returned class: %+v %v", rows, err)
 	}
 }
+
+type fullComputerLeaser struct{ *isolationtest.Leaser }
+
+func (fullComputerLeaser) ComputerClasses() []platform.ComputerClass { return nil }
+
+func (fullComputerLeaser) LeaseComputer(context.Context, isolation.Request, platform.ComputerClass) (isolation.Instance, error) {
+	return nil, platform.ErrComputersFull
+}
+
+// A computer of the default size asks as a computer, never as a run, and the
+// person is told why it is refused. The refusal keeps no reservation.
+func TestComputerRefusedWhenComputersHoldTheirShare(t *testing.T) {
+	cfg, leaser := computerConfig(t)
+	cfg.Sandbox.Leaser = fullComputerLeaser{leaser}
+	p := startWith(t, cfg)
+	id := computerSessionID(t, p)
+	for range 5 {
+		_, err := p.StartComputer(t.Context(), admin, id, platform.ComputerInput{})
+		if !errors.Is(err, platform.ErrComputersFull) || !errors.Is(err, platform.ErrWorkspaceBusy) {
+			t.Fatalf("start: %v", err)
+		}
+	}
+}
