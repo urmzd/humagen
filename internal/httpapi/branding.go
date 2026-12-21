@@ -2,10 +2,15 @@ package httpapi
 
 import (
 	"bytes"
+	"errors"
+	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/urmzd/humagen/internal/branding"
@@ -22,6 +27,9 @@ func (s *Server) brandingRoutes(mux *routes) {
 	mux.HandleFunc("GET /api/v1/branding/logo/dark", s.authed("", s.getBrandingLogoDark))
 	mux.HandleFunc("GET /api/v1/branding/company-logo", s.authed("", s.getBrandingCompanyLogo))
 	mux.HandleFunc("GET /api/v1/branding/company-logo/dark", s.authed("", s.getBrandingCompanyLogoDark))
+	mux.HandleFunc("PUT /api/v1/branding", s.authed(auth.ProjectsGovern, s.putBranding))
+	mux.HandleFunc("PUT /api/v1/branding/logos/{slot}", s.authed(auth.ProjectsGovern, s.putBrandingLogo))
+	mux.HandleFunc("DELETE /api/v1/branding/logos/{slot}", s.authed(auth.ProjectsGovern, s.deleteBrandingLogo))
 	mux.HandleFunc("GET /api/v1/branding/style.css", s.authed("", s.getBrandingStyle))
 	mux.HandleFunc("GET /api/v1/branding/fonts/{name}", s.authed("", s.getBrandingFont))
 	mux.HandleFunc("GET /branding/logo", func(w http.ResponseWriter, r *http.Request) {
@@ -60,34 +68,53 @@ type brandingView struct {
 	EntryAgent string `json:"entry_agent"`
 	// TermsURL is null when the branding names no page of terms.
 	TermsURL *string `json:"terms_url"`
+	// Chosen is what the workspace's owners set in the console.
+	Chosen brandingChosen `json:"chosen"`
+}
+
+// brandingChosen is the owners' own choices, "" where the files' stand.
+type brandingChosen struct {
+	Name        string   `json:"name"`
+	AccentLight string   `json:"accent_light"`
+	AccentDark  string   `json:"accent_dark"`
+	Logos       []string `json:"logos"`
 }
 
 func (s *Server) getBranding(w http.ResponseWriter, _ *http.Request, who auth.Principal) {
-	b := s.Branding.For(who.Tenant)
+	b, c, err := s.Branding.Resolve(who.Tenant)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	// An address that changes with the choices, so a browser that drew the
+	// last logo or accent reads the new one.
+	at := func(path string) *string {
+		if c.Version > 0 {
+			path += "?v=" + strconv.Itoa(c.Version)
+		}
+		return &path
+	}
 	v := brandingView{Name: b.Name, Wordmark: b.Wordmark, Title: b.Title, LogoAlt: b.LogoAlt, CompanyLogoAlt: b.CompanyLogoAlt, Starters: b.Spec.Starters, Copy: b.Spec.Copy}
 	v.EntryAgent, _ = s.P.EntryAgent(who.Tenant)
+	v.Chosen = brandingChosen{Name: c.Name, AccentLight: string(c.Accent.Light), AccentDark: string(c.Accent.Dark), Logos: slices.AppendSeq([]string{}, maps.Keys(c.Logos))}
+	slices.Sort(v.Chosen.Logos)
 	if v.Copy == nil {
 		v.Copy = map[string]string{}
 	}
 	if b.Logo != nil {
-		u := "/api/v1/branding/logo"
-		v.Logo, v.LogoVector = &u, b.Logo.Type == spec.LogoTypes[".svg"]
+		v.Logo, v.LogoVector = at("/api/v1/branding/logo"), b.Logo.Type == spec.LogoTypes[".svg"]
 	}
 	if b.LogoDark != nil {
-		u := "/api/v1/branding/logo/dark"
-		v.LogoDark, v.LogoDarkVector = &u, b.LogoDark.Type == spec.LogoTypes[".svg"]
+		v.LogoDark, v.LogoDarkVector = at("/api/v1/branding/logo/dark"), b.LogoDark.Type == spec.LogoTypes[".svg"]
 	}
 	if b.CompanyLogo != nil {
-		u := "/api/v1/branding/company-logo"
-		v.CompanyLogo = &u
+		v.CompanyLogo = at("/api/v1/branding/company-logo")
 	}
 	if b.CompanyLogoDark != nil {
-		u := "/api/v1/branding/company-logo/dark"
-		v.CompanyLogoDark = &u
+		v.CompanyLogoDark = at("/api/v1/branding/company-logo/dark")
 	}
 	if b.CSS != "" {
-		u := "/api/v1/branding/style.css"
-		v.Style = &u
+		v.Style = at("/api/v1/branding/style.css")
 	}
 	if u := b.Spec.TermsURL; u != "" {
 		v.TermsURL = &u
@@ -96,19 +123,83 @@ func (s *Server) getBranding(w http.ResponseWriter, _ *http.Request, who auth.Pr
 }
 
 func (s *Server) getBrandingLogo(w http.ResponseWriter, r *http.Request, who auth.Principal) {
-	serveAsset(w, r, s.Branding.For(who.Tenant).Logo)
+	s.serveLogo(w, r, who, branding.SlotLogo)
 }
 
 func (s *Server) getBrandingLogoDark(w http.ResponseWriter, r *http.Request, who auth.Principal) {
-	serveAsset(w, r, s.Branding.For(who.Tenant).LogoDark)
+	s.serveLogo(w, r, who, branding.SlotLogoDark)
 }
 
 func (s *Server) getBrandingCompanyLogo(w http.ResponseWriter, r *http.Request, who auth.Principal) {
-	serveAsset(w, r, s.Branding.For(who.Tenant).CompanyLogo)
+	s.serveLogo(w, r, who, branding.SlotCompany)
 }
 
 func (s *Server) getBrandingCompanyLogoDark(w http.ResponseWriter, r *http.Request, who auth.Principal) {
-	serveAsset(w, r, s.Branding.For(who.Tenant).CompanyLogoDark)
+	s.serveLogo(w, r, who, branding.SlotCompanyDark)
+}
+
+// serveLogo answers one of a workspace's logos. An uploaded one is served
+// so that opening it as a page runs nothing from it.
+func (s *Server) serveLogo(w http.ResponseWriter, r *http.Request, who auth.Principal, slot string) {
+	a, uploaded, err := s.Branding.LogoFile(who.Tenant, slot)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	if uploaded {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	}
+	serveAsset(w, r, a)
+}
+
+// putBranding sets the workspace's name and accent. It takes
+// projects:govern, which owns the workspace, so one person's taste is not
+// everyone's console.
+func (s *Server) putBranding(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var body struct {
+		Name        string `json:"name"`
+		AccentLight string `json:"accent_light"`
+		AccentDark  string `json:"accent_dark"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	_, err := s.Branding.Choose(who.Tenant, body.Name, spec.Pair{Light: spec.Color(body.AccentLight), Dark: spec.Color(body.AccentDark)})
+	s.brandingChanged(w, r, who, "name and accent", err)
+}
+
+func (s *Server) putBrandingLogo(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	// One byte over the limit is read, so an oversized upload is told apart
+	// from one that fits exactly.
+	data, err := io.ReadAll(io.LimitReader(r.Body, branding.MaxLogo+1))
+	if err != nil {
+		fail(w, http.StatusBadRequest, "the logo could not be read")
+		return
+	}
+	slot := r.PathValue("slot")
+	_, err = s.Branding.SetLogo(who.Tenant, slot, data)
+	s.brandingChanged(w, r, who, slot, err)
+}
+
+func (s *Server) deleteBrandingLogo(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	slot := r.PathValue("slot")
+	_, err := s.Branding.ClearLogo(who.Tenant, slot)
+	s.brandingChanged(w, r, who, slot, err)
+}
+
+// brandingChanged answers a change with the branding as it now stands.
+func (s *Server) brandingChanged(w http.ResponseWriter, r *http.Request, who auth.Principal, what string, err error) {
+	switch {
+	case errors.Is(err, branding.ErrNoSlot):
+		fail(w, http.StatusNotFound, "no logo of that kind")
+	case errors.Is(err, branding.ErrInvalid):
+		failCode(w, http.StatusBadRequest, "branding_invalid", detail(err, branding.ErrInvalid))
+	case err != nil:
+		s.problem(w, err)
+	default:
+		s.Log.Info("httpapi: branding changed", "subject", who.Subject, "tenant", who.Tenant, "what", what)
+		s.getBranding(w, r, who)
+	}
 }
 
 func (s *Server) getBrandingStyle(w http.ResponseWriter, r *http.Request, who auth.Principal) {

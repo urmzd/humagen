@@ -500,6 +500,10 @@ func (p Palette) checkContrast() error {
 	return nil
 }
 
+// CheckChosen reports what is wrong with a block a workspace's owners chose
+// in the console, held to what a Platform document's is.
+func (b Branding) CheckChosen() error { return b.check(false) }
+
 // MergeBranding is a workspace's block over the deployment's: each field it
 // sets wins, color by color and face by face. A workspace that renames the
 // product renames the title and wordmark derived from the deployment's

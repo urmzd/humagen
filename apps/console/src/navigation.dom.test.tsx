@@ -269,6 +269,7 @@ test("Go To is built from the navigation a person has, once each, by the names t
         [
           defaultCopy.workspaceSetup.title,
           nav.general,
+          defaultCopy.brandingSettings.title,
           defaultCopy.systemEvents.title,
           nav.people,
           nav.apps,

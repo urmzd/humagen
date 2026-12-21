@@ -5268,6 +5268,34 @@ export const defaultCopy = {
   },
   /** The chat bar's + menu and what it selects for a conversation. */
   /** Voice notes recorded in the composer and transcribed by the deployment's speech kind. */
+  brandingSettings: {
+    /** Settings → Branding, for the workspace's owners. */
+    title: "Branding",
+    preview: "How the workspace is shown",
+    name: "Name",
+    nameHint: "Shown in the sidebar and the browser tab for everyone here.",
+    accentLight: "Accent, light theme",
+    accentDark: "Accent, dark theme",
+    pick: (label: string) => `Pick: ${label}`,
+    unset: "Default",
+    save: "Save Changes",
+    logos: "Logos",
+    logosHint:
+      "An SVG, PNG, JPEG or WebP image up to 512 KB. The sign-in page keeps the deployment's own logo.",
+    slots: {
+      logo: "Product logo",
+      "logo-dark": "Product logo, dark",
+      "company-logo": "Company logo",
+      "company-logo-dark": "Company logo, dark",
+    },
+    upload: "Upload",
+    uploadNamed: (label: string) => `Upload: ${label}`,
+    choose: (label: string) => `Choose a file: ${label}`,
+    remove: "Remove",
+    removeNamed: (label: string) => `Remove: ${label}`,
+    failed: "The branding could not be saved.",
+    uploadFailed: "The logo could not be uploaded.",
+  },
   routerSettings: {
     /** The group on the Workspace settings page. */
     title: "Routing",

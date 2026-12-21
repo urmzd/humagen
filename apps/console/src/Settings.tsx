@@ -7,12 +7,14 @@ import { doing } from "./access.ts";
 import {
   ApiError,
   api,
+  type Branding,
   type Me,
   type Preferences,
   type Revision,
   type Settings as Workspace,
 } from "./api.ts";
 import { BillingSettings } from "./Billing.tsx";
+import { BrandingSettings } from "./BrandingSettings.tsx";
 import { ClientSettings } from "./Clients.tsx";
 import { DeletionQueue } from "./DeletionQueue.tsx";
 import { EventSettings } from "./EventSettings.tsx";
@@ -64,7 +66,12 @@ export function Settings({
   setupStep,
   openEvent,
   onAgentsChanged,
+  branding,
+  onBranding,
 }: {
+  /** The workspace's branding, and what to do with it once an owner changes it. */
+  branding?: Branding;
+  onBranding?: (next: Branding) => void;
   /** Events: the system event open, by its key. */
   openEvent?: string;
   /** Limits opens with a spend limit filled in, saved only on Save (Set up's Set a Spend Limit). */
@@ -445,6 +452,15 @@ export function Settings({
               )}
             </>
           )}
+
+          {section === "branding" &&
+            branding &&
+            onBranding &&
+            (canGovern ? (
+              <BrandingSettings branding={branding} onBranding={onBranding} />
+            ) : (
+              <Problem message={defaultCopy.noPermission} />
+            ))}
 
           {section === "events" && (
             <EventSettings

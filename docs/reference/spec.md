@@ -1653,6 +1653,13 @@ console's page and manifest as it serves them, so nothing is rebuilt and the
 checkout stays clean. A workspace's reaches the console through
 `GET /api/v1/branding`.
 
+A workspace's owners (`projects:govern`) can set its name, its accent and its
+two logos, each with a dark variant, under Settings, Branding. What they set
+is kept in the deployment's stores and goes over these files, field by field;
+an emptied field or a removed logo is the files' own again. An accent is held
+to the same contrast, and an uploaded logo to the same types and size. What is
+served before sign-in stays the files'.
+
 Some of a workspace's identity lives outside Humagen. A Slack app's icon and
 its bot's picture are set on the app's page at api.slack.com: Slack's
 manifest has no field for them. A GitHub App's name and avatar are its

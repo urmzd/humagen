@@ -555,6 +555,7 @@ test("Settings opens on Profile, and each section of You and Workspace keeps its
     ["/settings/setup", { page: "settings", section: "setup" }, "Set up"],
     ["/settings/workspace", { page: "settings", section: "workspace" }, "General"],
     ["/settings/providers", { page: "settings", section: "providers" }, "Model providers"],
+    ["/settings/branding", { page: "settings", section: "branding" }, "Branding"],
     ["/settings/images", { page: "settings", section: "images" }, "Environments"],
     ["/settings/limits", { page: "settings", section: "limits" }, "Limits"],
     ["/settings/voice", { page: "settings", section: "voice" }, "Voice"],

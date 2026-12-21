@@ -4337,7 +4337,31 @@ export interface Branding {
   starters: BrandingStarter[] | null;
   /** The console's own text the branding replaces, by key (humagenctl config copy-keys). */
   copy: Record<string, string>;
+  chosen?: BrandingChosen;
 }
+
+/** What the workspace's owners set in the console, over the deployment's files. Empty where the files' stand. */
+export interface BrandingChosen {
+  name: string;
+  /** A hex color, #rgb or #rrggbb. */
+  accent_light: string;
+  /** A hex color, #rgb or #rrggbb. */
+  accent_dark: string;
+  /** The logos that were uploaded. */
+  logos: BrandingLogoSlot[];
+}
+
+/** The workspace's name and accent. Empty is the files' own. */
+export interface BrandingInput {
+  name: string;
+  /** The accent in the light theme, a hex color. */
+  accent_light: string;
+  /** The accent in the dark theme, a hex color. */
+  accent_dark: string;
+}
+
+/** One of the logos the console draws. The company's stands ahead of the product's. */
+export type BrandingLogoSlot = "logo" | "logo-dark" | "company-logo" | "company-logo-dark";
 
 /** A suggestion on an empty conversation. */
 export interface BrandingStarter {

@@ -94,6 +94,7 @@ export type SettingsSection =
   | "appearance"
   | "setup"
   | "workspace"
+  | "branding"
   | "events"
   | "providers"
   | "models"
@@ -110,6 +111,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "memory",
   "setup",
   "workspace",
+  "branding",
   "events",
   "providers",
   "models",
@@ -550,6 +552,8 @@ export function settingsSectionTitle(section: SettingsSection): string {
     // The workspace's own section, under the Workspace group, keeps its first address.
     case "workspace":
       return nav.general;
+    case "branding":
+      return defaultCopy.brandingSettings.title;
     case "events":
       return defaultCopy.systemEvents.title;
     case "providers":

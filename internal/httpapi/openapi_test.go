@@ -2954,6 +2954,14 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		t.Fatalf("font type = %q", font.header.Get("Content-Type"))
 	}
 	c.call(acme, "GET", "/api/v1/branding/fonts/{name}", "/api/v1/branding/fonts/1.woff2", "", http.StatusNotFound)
+	brandPut := `{"name":"Acme Labs","accent_light":"#1a5fb4","accent_dark":""}`
+	c.call(auditAdmin, "PUT", "/api/v1/branding", "/api/v1/branding", brandPut, http.StatusOK)
+	c.call(auditAdmin, "PUT", "/api/v1/branding", "/api/v1/branding", `{"name":"","accent_light":"#fefefe","accent_dark":""}`, http.StatusBadRequest)
+	c.call(auditAdmin, "PUT", "/api/v1/branding/logos/{slot}", "/api/v1/branding/logos/logo", brandingSVG, http.StatusOK)
+	c.call(auditAdmin, "PUT", "/api/v1/branding/logos/{slot}", "/api/v1/branding/logos/logo", "not a logo", http.StatusBadRequest)
+	c.call(auditAdmin, "DELETE", "/api/v1/branding/logos/{slot}", "/api/v1/branding/logos/logo", "", http.StatusOK)
+	c.call(auditAdmin, "DELETE", "/api/v1/branding/logos/{slot}", "/api/v1/branding/logos/hat", "", http.StatusNotFound)
+	c.call(auditAdmin, "PUT", "/api/v1/branding", "/api/v1/branding", `{"name":"","accent_light":"","accent_dark":""}`, http.StatusOK)
 	c.call(acme, "GET", "/api/v1/preferences/photo", "/api/v1/preferences/photo", "", http.StatusNotFound)
 	png := "\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 32)
 	c.call(acme, "PUT", "/api/v1/preferences/photo", "/api/v1/preferences/photo", png, http.StatusOK)

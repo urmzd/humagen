@@ -265,7 +265,15 @@ export function App({
   if (noRole(session.me)) return <Splash branding={session.branding} onSignOut={signOut} />;
   return (
     <>
-      <Console me={session.me} branding={session.branding} onSignOut={signOut} />
+      <Console
+        me={session.me}
+        branding={session.branding}
+        onSignOut={signOut}
+        onBranding={(next) => {
+          brandCopy(defaultCopy, next);
+          setSession({ ...session, branding: next });
+        }}
+      />
       <Toaster position="bottom-right" />
     </>
   );
@@ -333,10 +341,13 @@ function useAppearance(prefs: Preferences | null) {
 function Console({
   me,
   branding,
+  onBranding,
   onSignOut,
 }: {
   me: Me;
   branding: Branding;
+  /** An owner changed the workspace's branding. */
+  onBranding: (next: Branding) => void;
   onSignOut: () => void;
 }) {
   const can = useCallback((p: string) => me.permissions.includes(p), [me]);
@@ -2077,6 +2088,8 @@ function Console({
                       workspace={workspace}
                       agents={agents}
                       canAdmin={can("agents:write")}
+                      branding={branding}
+                      onBranding={onBranding}
                       section={route.section}
                       onSection={openSettings}
                       onPrefs={setPrefs}

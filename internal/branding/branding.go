@@ -19,6 +19,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/spec"
+	"github.com/urmzd/humagen/pkg/state"
 )
 
 // DefaultWordmark is the sidebar's text when nothing names the product.
@@ -74,6 +75,9 @@ type Set struct {
 	Icons      map[string]Asset
 	Manifest   spec.Manifest
 	Workspaces map[string]Brand
+	// What each workspace's owners set in the console (chosen.go).
+	chosen *state.Table[Chosen]
+	logos  *state.Table[uploaded]
 }
 
 // Load reads the System document's branding and each Platform document's.
@@ -84,6 +88,7 @@ func Load(cfg spec.Config) (*Set, error) {
 		sys.Name = cfg.System.Metadata.DisplayName
 	}
 	s := &Set{Icons: map[string]Asset{}, Workspaces: map[string]Brand{}}
+	s.Keep(state.NewMemory())
 	var err error
 	if s.System, err = resolve(sys, SystemFonts); err != nil {
 		return nil, fmt.Errorf("system: %w", err)
@@ -109,8 +114,15 @@ func Load(cfg spec.Config) (*Set, error) {
 	return s, nil
 }
 
-// For is a tenant's branding: its workspace's, else the deployment's.
+// For is a tenant's branding: its owners' choices over its workspace's, else
+// the deployment's. Choices that cannot be read leave the files' own.
 func (s *Set) For(tenant string) Brand {
+	b, _, _ := s.Resolve(tenant)
+	return b
+}
+
+// files is a tenant's branding as the files set it.
+func (s *Set) files(tenant string) Brand {
 	if s == nil {
 		return Default()
 	}
