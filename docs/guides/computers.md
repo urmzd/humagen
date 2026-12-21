@@ -31,11 +31,20 @@ recorded response and a test computer.
    They share one profile, focus and display. A sign-in on one window is
    available to all programs on that computer, including any approved agent
    command. Only sign in on a trusted image with an approved network policy.
-4. Disconnecting leaves the computer running. Stop destroys the guest.
-   The one-hour lifetime starts at creation. Limits are four computers per
-   person per tenant and 32 per tenant. Computers also hold at most half of
-   the sandbox's `max` on a server, which leaves instances for runs while
-   computers sit idle. A service restart can end a lease earlier. There is no snapshot or automatic recovery.
+4. Disconnecting leaves the computer running. A lost connection comes back
+   to the same shell or window by itself. It does not when the shell or
+   window ended, whose last output stays to be read, or when the same tab
+   was opened in another window. Stop destroys the guest.
+   The one-hour lifetime starts when the computer is ready.
+5. When there is no room, a computer waits in line and opens by itself. You
+   can leave the page or cancel the request. It waits at most an hour. One
+   that fails to start stays listed for ten minutes to say so.
+   Limits are four computers per person per tenant, waiting ones included,
+   and 32 running per tenant with as many waiting. Computers also hold at
+   most half of the sandbox's `max` on a server, which leaves instances for
+   runs while computers sit idle. A service restart can end a lease earlier,
+   and ends the wait of those in line there. A computer whose server died
+   leaves the list within two minutes. There is no snapshot or automatic recovery.
 
 ## Work with an agent
 
@@ -73,7 +82,8 @@ end access. Stopping does not erase messages already sent to the model.
    The live tests require the actual SDK driver and exercise the browser through a scripted model turn. Neither proves a production
    rollout or third-party authentication.
 3. Route WebSocket upgrades and agent runs to the API process holding the
-   lease. Use HTTPS and the exact public origin. The shared registry tracks
+   lease. The tenant's 32 places are given in order on every replica. A
+   server's share of `max` is its own, and its line is too. Use HTTPS and the exact public origin. The shared registry tracks
    quota and revocation across replicas. Handles cannot migrate. Check two
    users, two sessions, sign-out, revoked membership, stop and expiration
    against the deployed service. Policy checks run every five seconds.

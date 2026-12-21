@@ -49,6 +49,10 @@ func NewTerminals(lifetime context.Context, inst isolation.Instance) *Terminals 
 	return &Terminals{life: lifetime, inst: inst, key: signer, sshSlots: make(chan struct{}, 4), tabs: make(map[string]*terminal)}
 }
 
+// StatusReplaced closes a terminal's connection when the same tab is opened
+// elsewhere. A client that connected again would take it back.
+const StatusReplaced websocket.StatusCode = 4001
+
 type terminal struct {
 	stdin  *os.File
 	notify chan struct{}
@@ -57,7 +61,7 @@ type terminal struct {
 	mu       sync.Mutex
 	history  [historySize]byte
 	end      int64
-	attached context.CancelFunc
+	attached chan struct{} // closed when another connection takes the tab
 }
 
 // Write keeps only the last historySize bytes and never waits on a slow
@@ -188,7 +192,13 @@ func (p *terminal) receive(ctx context.Context, ws *websocket.Conn) error {
 }
 
 // Serve attaches an owner's web terminal. A transport disconnect only detaches.
-// An explicit close ends the guest shell. Replacing a transport cancels the old one.
+// An explicit close ends the guest shell. Replacing a transport ends the old one.
+//
+// Serve says goodbye itself where the reason matters to the client: a normal
+// closure when the shell ended, StatusReplaced when the tab was taken. The
+// caller cannot, because returning ends the read in progress, and with it the
+// connection. A client that is told neither lost its connection, and may
+// connect again to the same shell.
 func (t *Terminals) Serve(ctx context.Context, id string, ws *websocket.Conn) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -201,16 +211,22 @@ func (t *Terminals) Serve(ctx context.Context, id string, ws *websocket.Conn) er
 	defer cancel()
 	stop := context.AfterFunc(t.life, cancel)
 	defer stop()
+	taken := make(chan struct{})
 	p.mu.Lock()
 	if p.attached != nil {
-		p.attached()
+		close(p.attached)
 	}
-	p.attached = cancel
+	p.attached = taken
 	p.mu.Unlock()
 	errch := make(chan error, 1)
 	go func() { errch <- p.receive(ctx, ws) }()
 	var pos int64
 	for {
+		select {
+		case <-taken:
+			return ws.Close(StatusReplaced, "opened elsewhere")
+		default:
+		}
 		buf, next := p.read(pos)
 		if len(buf) > 0 {
 			send, stop := context.WithTimeout(ctx, 10*time.Second)
@@ -226,13 +242,16 @@ func (t *Terminals) Serve(ctx context.Context, id string, ws *websocket.Conn) er
 			return ctx.Err()
 		case err := <-errch:
 			return err
+		case <-taken:
 		case <-p.notify:
 		case <-p.done:
 			buf, _ := p.read(pos)
 			if len(buf) > 0 {
-				return ws.Write(ctx, websocket.MessageBinary, buf)
+				if err := ws.Write(ctx, websocket.MessageBinary, buf); err != nil {
+					return err
+				}
 			}
-			return nil
+			return ws.Close(websocket.StatusNormalClosure, "")
 		}
 	}
 }

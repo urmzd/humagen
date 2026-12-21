@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { emptyResponse, type ResponseState, type ResponseTool, type Task } from "@humagen/core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   type BrowserCall,
   browserNow,
@@ -12,8 +12,10 @@ import {
   callsOfTasks,
   pageOf,
 } from "./browserSteps.ts";
-import { WorkbenchBrowser } from "./WorkbenchBrowser.tsx";
+import { stubFetch } from "./dom.ts";
+import { forgetSessionOptions } from "./sessionOptions.ts";
 import { BrowserCard } from "./WorkbenchBrowserCard.tsx";
+import { WorkbenchComputers } from "./WorkbenchComputers.tsx";
 import { WorkbenchOpen } from "./workbench.ts";
 
 const tabWords = defaultCopy.workbenchBrowser;
@@ -65,36 +67,61 @@ const worked: ResponseState[] = [
 
 function tab(opts: { canPost?: boolean; selection?: string } = {}) {
   const selections: (string | undefined)[] = [];
-  const opened: string[] = [];
   render(
-    <WorkbenchBrowser
+    <WorkbenchComputers
       thread={thread}
       runs={[]}
       responses={worked}
       summary={undefined}
-      canPost={opts.canPost ?? true}
+      canPost={opts.canPost ?? false}
       isSession
       selection={opts.selection}
       onSelection={(ref) => selections.push(ref)}
-      openTab={(id) => opened.push(id)}
+      openTab={() => {}}
       record={() => {
         throw Error("history is read-only");
       }}
       expanded={false}
     />,
   );
-  return { selections, opened };
+  return { selections };
 }
 
-test("connector steps are read-only and live access opens Computers", () => {
-  const { opened } = tab();
-  assert.equal(screen.queryByRole("textbox"), null);
-  fireEvent.click(screen.getByRole("button", { name: defaultCopy.workbench.tab.computers }));
-  assert.deepEqual(opened, ["computers"]);
+test("the agent's browser is one of the machines in Computers, read-only", async () => {
+  const api = stubFetch({
+    "GET /api/v1/sessions/options": () => ({ images: [], repos: [] }),
+    [`GET /api/v1/sessions/${thread}/computers`]: () => ({ computers: [], classes: [] }),
+  });
+  try {
+    const { selections } = tab({ canPost: true });
+    // The reader has no computer: the pane offers one, and lists the agent's browser.
+    assert.ok(await screen.findByText(defaultCopy.computers.empty));
+    const machines = screen.getByRole("combobox", { name: defaultCopy.computers.mine });
+    fireEvent.change(machines, { target: { value: "agent:" } });
+    assert.deepEqual(selections, ["agent:"]);
+    cleanup();
+    tab({ canPost: true, selection: "agent:c2" });
+    assert.ok(screen.getByTestId("browser-steps"));
+    assert.equal(screen.queryByRole("textbox"), null);
+    assert.ok(
+      await screen.findByRole("option", {
+        name: defaultCopy.computers.agentBrowser,
+        selected: true,
+      }),
+    );
+    await waitFor(() => assert.ok(api.seen.length > 0));
+    assert.equal(
+      api.seen.some((r) => r.path.includes("/connect")),
+      false,
+    );
+  } finally {
+    api.restore();
+    forgetSessionOptions();
+  }
 });
 
 test("the steps are what the agent did, in order, with where each left the browser", () => {
-  tab({ canPost: false });
+  tab();
   const steps = within(screen.getByTestId("browser-steps"));
   assert.deepEqual(
     steps.getAllByRole("listitem").map((li) => li.getAttribute("data-step")),
@@ -114,7 +141,7 @@ test("the steps are what the agent did, in order, with where each left the brows
 });
 
 test("stepping back through the steps is an address", () => {
-  const { selections } = tab({ selection: "c2" });
+  const { selections } = tab({ selection: "agent:c2" });
   const steps = within(screen.getByTestId("browser-steps"));
   assert.ok(steps.getByText(tabWords.stepOf(2, 3)));
   assert.equal(
@@ -126,7 +153,7 @@ test("stepping back through the steps is an address", () => {
   fireEvent.click(steps.getByRole("button", { name: tabWords.earlier }));
   fireEvent.click(steps.getByRole("button", { name: tabWords.later }));
   fireEvent.click(steps.getByText(words.navigate("https://example.com")));
-  assert.deepEqual(selections, ["c1", "c3", "c1"]);
+  assert.deepEqual(selections, ["agent:c1", "agent:c3", "agent:c1"]);
 });
 
 const tasks: Task[] = [
@@ -163,7 +190,7 @@ test("an answer that used the browser has one card, which opens the tab on its l
   // No screenshot has been given to this console, so none is drawn.
   assert.equal(card.queryByRole("img"), null);
   fireEvent.click(button);
-  assert.deepEqual(opened, ["browser:t3"]);
+  assert.deepEqual(opened, ["computers:agent:t3"]);
 
   // Outside a session's page it is the same card and opens nothing.
   rerender(<BrowserCard tasks={tasks} />);

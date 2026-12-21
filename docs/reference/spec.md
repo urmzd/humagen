@@ -399,10 +399,10 @@ Each class sets `cpu_millis` (100 to 64000, where 1000 is one CPU),
 at `/tmp`) and `pids` (32 to 8192 processes and threads). A computer keeps
 those limits for its lifetime. All sizes count against the same Docker
 sandbox `max`. A computer holds its instance while idle, so computers may
-hold at most half of `max`, rounded down, and the rest stay free for runs;
-past that a new computer is refused (409) until one stops. A `max` of 1
-therefore offers no computers. The `kubernetes` sandbox shares its `max` the
-same way. Omit `computer_classes` to offer only the SDK default.
+hold at most half of `max`, rounded down, and the rest stay free for runs.
+Past that a new computer waits its turn and starts by itself when one stops.
+A `max` of 1 leaves no room for computers, so they are refused (409). The
+`kubernetes` sandbox shares its `max` the same way. Omit `computer_classes` to offer only the SDK default.
 An omitted class uses the existing limits of one CPU, 512 MiB memory,
 256 MiB temporary space and 256 processes and threads. Ordinary runs
 keep their existing limits. A class does not grant network or file access.

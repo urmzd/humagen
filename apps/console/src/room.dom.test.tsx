@@ -297,12 +297,12 @@ function room(
   return { opened };
 }
 
-test("a legacy browser bookmark opens only the owner's computer list", async () => {
+test("Computers opens the owner's list and connects to nothing", async () => {
   const path = `/api/v1/sessions/${page.thread.id}/computers`;
   room(
     { [`GET ${path}`]: () => ({ computers: [], classes: [] }) },
     { ...page, thread: { ...page.thread, session: { agent: "helper", parent: "" } } },
-    { view: { panel: "details", bench: "browser" }, onView: () => {} },
+    { view: { panel: "details", bench: "computers" }, onView: () => {} },
   );
   await screen.findByText(defaultCopy.computers.empty);
   assert.ok(net?.seen.some((r) => r.path === path));

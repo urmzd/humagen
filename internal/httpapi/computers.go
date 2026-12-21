@@ -54,6 +54,11 @@ func (s *Server) startComputer(w http.ResponseWriter, r *http.Request, who auth.
 		s.problem(w, err)
 		return
 	}
+	if row.Status != platform.ComputerReady {
+		// It waits its turn or is still starting. The list says when it is ready.
+		ok(w, http.StatusAccepted, row)
+		return
+	}
 	ok(w, http.StatusCreated, row)
 }
 
@@ -169,6 +174,9 @@ func (s *Server) connectComputer(w http.ResponseWriter, r *http.Request, who aut
 	// cancellation attached to the upgraded connection.
 	check := r.Clone(context.WithoutCancel(r.Context()))
 	go s.watchComputer(ctx, cancel, check, who, session, id)
+	if kind != "ssh" {
+		go pingComputer(ctx, cancel, ws)
+	}
 	detach := context.AfterFunc(ctx, func() { _ = ws.CloseNow() })
 	defer detach()
 	s.Log.Info("httpapi: computer connection", "tenant", who.Tenant, "subject", who.Subject, "computer", id, "kind", kind)
@@ -191,6 +199,29 @@ func (s *Server) connectComputer(w http.ResponseWriter, r *http.Request, who aut
 		return
 	}
 	_ = ws.Close(websocket.StatusNormalClosure, "")
+}
+
+// pingComputer ends a connection whose console is gone without a goodbye, as
+// after a computer sleeps or changes networks, so it does not count against
+// the bound when the console comes back. An SSH client may stop reading while
+// its output is paused, and would not answer.
+func pingComputer(ctx context.Context, cancel context.CancelFunc, ws *websocket.Conn) {
+	ticker := time.NewTicker(20 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			ping, done := context.WithTimeout(ctx, 15*time.Second)
+			err := ws.Ping(ping)
+			done()
+			if err != nil {
+				cancel()
+				return
+			}
+		}
+	}
 }
 
 // A WebSocket is still subject to sign-out, removal from the project and

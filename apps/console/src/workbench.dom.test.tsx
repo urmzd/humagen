@@ -97,7 +97,7 @@ test("Workbench links to each specialist's own conversation", () => {
 
 const fake: WorkbenchTab[] = [
   tab("details"),
-  tab("browser", { available: () => false }),
+  tab("changes", { available: () => false }),
   tab("terminal", { fill: true }),
 ];
 const session: WorkbenchSession = {
@@ -145,8 +145,8 @@ test("the strip shows Details, the tabs with something to show, and the one the 
   );
   // A link or a card may open a tab before the session has anything for it.
   assert.deepEqual(
-    workbenchTabs(session, "browser", fake).map((t) => t.id),
-    ["details", "browser", "terminal"],
+    workbenchTabs(session, "changes", fake).map((t) => t.id),
+    ["details", "changes", "terminal"],
   );
   // A tab that is not built opens Details.
   assert.equal(activeBench({ panel: "details", bench: "gone" as never }, fake)?.id, "details");
@@ -157,10 +157,10 @@ test("the strip shows Details, the tabs with something to show, and the one the 
 test("opening a tab is an address: the tab, its selection, and whether the pane fills the page", () => {
   assert.deepEqual(openBench({}, "terminal"), { panel: "details", bench: "terminal" });
   assert.deepEqual(
-    openBench({ panel: "workspace", expanded: true, file: "a.ts" }, "browser", "x"),
+    openBench({ panel: "workspace", expanded: true, file: "a.ts" }, "changes", "x"),
     {
       panel: "details",
-      bench: "browser",
+      bench: "changes",
       benchRef: "x",
     },
   );
@@ -540,14 +540,14 @@ test("a card in the thread opens a tab that is built, and offers nothing for one
   }
   const { rerender } = render(
     <WorkbenchOpen.Provider value={(id, ref) => opened.push(`${id}:${ref}`)}>
-      <Card id="browser" />
+      <Card id="changes" />
       <Card id={"gone" as never} />
     </WorkbenchOpen.Provider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Open browser" }));
-  assert.deepEqual(opened, ["browser:box-9"]);
+  fireEvent.click(screen.getByRole("button", { name: "Open changes" }));
+  assert.deepEqual(opened, ["changes:box-9"]);
   assert.ok(screen.getByText("no gone"));
   // Outside a session's page there is no workbench to open.
-  rerender(<Card id="browser" />);
-  assert.ok(screen.getByText("no browser"));
+  rerender(<Card id="changes" />);
+  assert.ok(screen.getByText("no changes"));
 });

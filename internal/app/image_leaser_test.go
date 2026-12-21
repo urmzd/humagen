@@ -220,10 +220,10 @@ func TestComputerClassUsesApprovedLimitsForOneLease(t *testing.T) {
 	tampered.CPUMillis++
 	ctx := t.Context()
 	req := isolation.Request{Image: "custom"}
-	if _, err := l.LeaseComputer(ctx, req, tampered); !errors.Is(err, isolate.ErrInvalidSpec) {
+	if _, err := l.LeaseComputer(ctx, req, tampered, func(bool) {}); !errors.Is(err, isolate.ErrInvalidSpec) {
 		t.Fatalf("unapproved class: %v", err)
 	}
-	inst, err := l.LeaseComputer(ctx, req, c)
+	inst, err := l.LeaseComputer(ctx, req, c, func(bool) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,14 +257,16 @@ func TestComputerClassUsesApprovedLimitsForOneLease(t *testing.T) {
 }
 
 // A computer holds its instance while idle. However many people start one,
-// runs still find instances, and a stopped computer makes room for another.
+// runs still find instances, and those past the computers' share wait their
+// turn in the order they asked.
 func TestIdleComputersLeaveInstancesForRuns(t *testing.T) {
 	l := testImageLeaser(t, isolate.PoolConfig{Max: 5})
 	c := platform.ComputerClass{Name: "dev", CPUMillis: 2000, MemoryMiB: 2048, DiskMiB: 1024, PIDs: 512}
 	l.classes = []platform.ComputerClass{c}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	first, err := l.LeaseComputer(ctx, isolation.Request{}, platform.ComputerClass{})
+	never := func(bool) { t.Error("waited with room to spare") }
+	first, err := l.LeaseComputer(ctx, isolation.Request{}, platform.ComputerClass{}, never)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,20 +274,40 @@ func TestIdleComputersLeaveInstancesForRuns(t *testing.T) {
 	if got := driver.(*countingDriver).lastSpec.Load(); got.Resources.WithDefaults() != (isolate.Resources{}).WithDefaults() {
 		t.Errorf("default size: %+v", got)
 	}
-	second, err := l.LeaseComputer(ctx, isolation.Request{}, c)
+	second, err := l.LeaseComputer(ctx, isolation.Request{}, c, never)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = second.Close(context.Background()) }()
-	for _, class := range []platform.ComputerClass{{}, c} {
-		if _, err := l.LeaseComputer(ctx, isolation.Request{}, class); !errors.Is(err, platform.ErrComputersFull) {
-			t.Fatalf("a computer past half of max: %v", err)
-		}
+	type leased struct {
+		n    int
+		inst isolation.Instance
+		err  error
+	}
+	got := make(chan leased, 2)
+	for n := range 2 {
+		began := make(chan struct{})
+		go func() {
+			inst, err := l.LeaseComputer(ctx, isolation.Request{}, c, func(waiting bool) {
+				if waiting {
+					close(began)
+				}
+			})
+			got <- leased{n, inst, err}
+		}()
+		<-began
+		// The wait is told just before the channel is joined.
+		time.Sleep(50 * time.Millisecond)
+	}
+	// One that gives up while it waits takes nobody's place.
+	short, stop := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer stop()
+	if _, err := l.LeaseComputer(short, isolation.Request{}, c, func(bool) {}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a wait past its limit: %v", err)
 	}
 	for range 3 {
 		run, err := l.Lease(ctx, isolation.Request{})
 		if err != nil {
-			t.Fatalf("idle computers left a run no instance: %v", err)
+			t.Fatalf("idle and waiting computers left a run no instance: %v", err)
 		}
 		if err := run.Close(ctx); err != nil {
 			t.Fatal(err)
@@ -297,25 +319,30 @@ func TestIdleComputersLeaveInstancesForRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	third, err := l.LeaseComputer(ctx, isolation.Request{}, c)
-	if err != nil {
-		t.Fatalf("a computer once one stopped: %v", err)
+	next := <-got
+	if next.err != nil || next.n != 0 {
+		t.Fatalf("the first to wait is served first: %+v", next)
 	}
-	defer func() { _ = third.Close(context.Background()) }()
-	if _, err := l.LeaseComputer(ctx, isolation.Request{}, c); !errors.Is(err, platform.ErrComputersFull) {
-		t.Fatalf("a second close freed another place: %v", err)
+	select {
+	case extra := <-got:
+		t.Fatalf("a second close freed another place: %+v", extra)
+	case <-time.After(100 * time.Millisecond):
 	}
-	// A start that fails gives its place back.
-	if err := third.Close(ctx); err != nil {
+	_ = second.Close(ctx)
+	last := <-got
+	if last.err != nil {
+		t.Fatal(last.err)
+	}
+	_ = next.inst.Close(ctx)
+	_ = last.inst.Close(ctx)
+	waitForImagePool(t, l, isolate.PoolStats{})
+}
+
+// With room for one instance there is none to spare for a computer, and a
+// wait for it would never end.
+func TestASandboxOfOneOffersNoComputers(t *testing.T) {
+	l := testImageLeaser(t, isolate.PoolConfig{Max: 1})
+	if _, err := l.LeaseComputer(t.Context(), isolation.Request{}, platform.ComputerClass{}, func(bool) {}); !errors.Is(err, platform.ErrNoComputers) {
 		t.Fatal(err)
-	}
-	ended, end := context.WithCancel(ctx)
-	end()
-	for range 3 {
-		if inst, err := l.LeaseComputer(ended, isolation.Request{}, c); err == nil {
-			_ = inst.Close(ctx)
-		} else if errors.Is(err, platform.ErrComputersFull) {
-			t.Fatalf("a failed start kept its place: %v", err)
-		}
 	}
 }

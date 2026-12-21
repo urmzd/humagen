@@ -4,7 +4,8 @@ import "@xterm/xterm/css/xterm.css";
 
 // Loaded only when a person connects to a shell. Feed the binary stream
 // directly to xterm so a UTF-8 character can straddle websocket frames.
-export function terminal(root: HTMLElement, send: (event: object) => void) {
+// One that comes back by itself takes the keyboard only if the last one had it.
+export function terminal(root: HTMLElement, send: (event: object) => void, focus = true) {
   const term = new Terminal({
     fontSize: 14,
     cursorBlink: false,
@@ -49,7 +50,7 @@ export function terminal(root: HTMLElement, send: (event: object) => void) {
     frame = requestAnimationFrame(() => fit.fit());
   });
   observer.observe(root);
-  term.focus();
+  if (focus) term.focus();
   return {
     receive(data: ArrayBuffer) {
       term.write(new Uint8Array(data));

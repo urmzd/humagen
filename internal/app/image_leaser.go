@@ -26,7 +26,8 @@ type imageLeaser struct {
 	room  chan struct{}
 	// computers bounds the instances in room that private computers hold.
 	// A computer keeps its instance while idle, for up to an hour, so
-	// without a bound of their own they could leave runs none.
+	// without a bound of their own they could leave runs none. Those past
+	// the bound wait in the order they asked.
 	computers chan struct{}
 	closed    chan struct{}
 	stop      sync.Once
@@ -60,7 +61,7 @@ func newImageLeaser(d isolate.Driver, cfg poolleaser.Config) (*imageLeaser, erro
 }
 
 func (l *imageLeaser) Lease(ctx context.Context, req isolation.Request) (isolation.Instance, error) {
-	return l.lease(ctx, req, l.cfg)
+	return l.lease(ctx, req, l.cfg, func(bool) {})
 }
 
 func (l *imageLeaser) ComputerClasses() []platform.ComputerClass {
@@ -70,8 +71,9 @@ func (l *imageLeaser) ComputerClasses() []platform.ComputerClass {
 // LeaseComputer changes only the workload bounds for this lease; the zero
 // class keeps the deployment's own. A computer counts against the capacity
 // every image check and ordinary turn shares, and may hold at most half of
-// it. Past that it is refused at once: a computer may not stop for an hour.
-func (l *imageLeaser) LeaseComputer(ctx context.Context, req isolation.Request, c platform.ComputerClass) (isolation.Instance, error) {
+// it. Past that it waits its turn, for as long as ctx allows: waiting is told
+// when a wait begins (true) and when there is room (false).
+func (l *imageLeaser) LeaseComputer(ctx context.Context, req isolation.Request, c platform.ComputerClass, waiting func(bool)) (isolation.Instance, error) {
 	standard := c == platform.ComputerClass{}
 	if req.Connectors || !standard && !slices.Contains(l.classes, c) {
 		return nil, isolate.ErrInvalidSpec
@@ -83,12 +85,13 @@ func (l *imageLeaser) LeaseComputer(ctx context.Context, req isolation.Request, 
 		cfg.Resources.DiskBytes = c.DiskMiB << 20
 		cfg.Resources.PIDs = c.PIDs
 	}
-	select {
-	case l.computers <- struct{}{}:
-	default:
-		return nil, platform.ErrComputersFull
+	if cap(l.computers) == 0 {
+		return nil, platform.ErrNoComputers
 	}
-	inst, err := l.lease(ctx, req, cfg)
+	if err := l.enter(ctx, l.computers, waiting); err != nil {
+		return nil, err
+	}
+	inst, err := l.lease(ctx, req, cfg, waiting)
 	if err != nil {
 		<-l.computers
 		return nil, err
@@ -96,19 +99,34 @@ func (l *imageLeaser) LeaseComputer(ctx context.Context, req isolation.Request, 
 	return &imageInstance{Instance: inst, done: func() { <-l.computers }}, nil
 }
 
-func (l *imageLeaser) lease(ctx context.Context, req isolation.Request, cfg poolleaser.Config) (isolation.Instance, error) {
+// enter takes a place in room, waiting in turn for one. A channel serves
+// those blocked on it first come, first served.
+func (l *imageLeaser) enter(ctx context.Context, room chan struct{}, waiting func(bool)) error {
 	select {
-	case <-l.closed:
-		return nil, isolate.ErrClosed
-	case <-ctx.Done():
-		return nil, fmt.Errorf("sandbox: waiting for an available instance: %w", ctx.Err())
-	case l.room <- struct{}{}:
+	case room <- struct{}{}:
+	default:
+		waiting(true)
+		select {
+		case <-l.closed:
+			return isolate.ErrClosed
+		case <-ctx.Done():
+			return fmt.Errorf("sandbox: waiting for an available instance: %w", ctx.Err())
+		case room <- struct{}{}:
+			waiting(false)
+		}
 	}
 	select {
 	case <-l.closed:
-		<-l.room
-		return nil, isolate.ErrClosed
+		<-room
+		return isolate.ErrClosed
 	default:
+		return nil
+	}
+}
+
+func (l *imageLeaser) lease(ctx context.Context, req isolation.Request, cfg poolleaser.Config, waiting func(bool)) (isolation.Instance, error) {
+	if err := l.enter(ctx, l.room, waiting); err != nil {
+		return nil, err
 	}
 	once, err := poolleaser.New(l.driver, cfg)
 	if err != nil {

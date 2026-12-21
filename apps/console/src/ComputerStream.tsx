@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { useEffect, useRef, useState } from "react";
+import { ApiError, call } from "./api.ts";
 import { connection } from "./computer.ts";
 import { button } from "./ui.tsx";
 
@@ -79,28 +80,54 @@ function display(image: HTMLImageElement, send: Send) {
   };
 }
 
+// The shell or window ended, and the tab was opened elsewhere. The server
+// closes with these; after anything else the same tab is still there.
+const closedEnded = 1000;
+const closedElsewhere = 4001;
+// A connection this old worked, so the next failure starts counting again.
+const settled = 10_000;
+// How often the server may let the reader in and the connection still fail
+// before it is the environment that cannot do it, not the network.
+const maxRefused = 5;
+const wait = (tries: number) => Math.min(500 * 2 ** tries, 15_000);
+
+type State = "connecting" | "connected" | "reconnecting" | "ended" | "elsewhere" | "disconnected";
+
+/**
+ * One connection of a computer. A connection that is lost comes back by
+ * itself, to the same shell or window, for as long as the network is away. It
+ * does not when that would do harm: a shell that ended would start afresh
+ * over its last output, and a tab open elsewhere would be taken back.
+ */
 export function ComputerStream({
   address,
   tab,
   closeRef,
+  onGone,
 }: {
   address: string;
   tab: string;
   closeRef: { current: (() => void) | null };
+  /** The computer no longer takes the reader's connections: it stopped, or their access did. */
+  onGone?: () => void;
 }) {
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<"connecting" | "connected" | "disconnected">("connecting");
+  // `auto` is a connection that comes back by itself, not one the reader asked for.
+  const [attempt, setAttempt] = useState({ n: 0, auto: false });
+  const [state, setState] = useState<State>("connecting");
   const consoleRoot = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLImageElement>(null);
   // Outlives its connection, so a shell's last output can be read after it
   // exits. The next connection replaces it once open: the server replays
   // the shell's recent output, which would otherwise show twice.
   const shown = useRef<ReturnType<typeof display> | null>(null);
+  const tries = useRef({ lost: 0, refused: 0 });
   const kind = connection(tab);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Reconnect starts a new attempt.
   useEffect(() => {
     let closed = false;
+    let left = false;
+    let openedAt = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     let socket: WebSocket | undefined;
     let renderer: ReturnType<typeof display> | undefined;
     const show = (next: () => ReturnType<typeof display>) => {
@@ -113,17 +140,58 @@ export function ComputerStream({
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
     };
     const shutdown = () => {
-      if (closed) return;
+      if (closed) return false;
       closed = true;
       closeRef.current = null;
       socket?.close();
       renderer?.end();
+      return true;
     };
-    const disconnected = () => {
-      if (closed) return;
-      shutdown();
-      setState("disconnected");
+    const stop = (state: State) => {
+      if (shutdown()) setState(state);
     };
+    // Ask the server before connecting again: a socket that is refused does
+    // not say why, and a computer that is gone must not be asked for forever.
+    const again = async () => {
+      retry = undefined;
+      try {
+        await call<void>("GET", address.replace(/^ws/, "http"));
+        if (left) return;
+        if (tries.current.refused >= maxRefused) return setState("disconnected");
+        tries.current.refused++;
+        setAttempt(({ n }) => ({ n: n + 1, auto: true }));
+      } catch (err) {
+        if (left) return;
+        if (err instanceof ApiError && err.status < 500 && err.status !== 429) {
+          setState("disconnected");
+          if (err.status === 403 || err.status === 404) onGone?.();
+          return;
+        }
+        // The network or the server is away: keep looking.
+        later();
+      }
+    };
+    const later = () => {
+      retry = setTimeout(again, wait(tries.current.lost++));
+    };
+    const lost = () => {
+      if (!shutdown()) return;
+      if (openedAt && Date.now() - openedAt >= settled) tries.current = { lost: 0, refused: 0 };
+      setState("reconnecting");
+      later();
+    };
+    const now = () => {
+      if (retry === undefined) return;
+      clearTimeout(retry);
+      void again();
+    };
+    // A socket does not notice that its network went away and came back.
+    const online = () => (closed ? now() : lost());
+    const visible = () => {
+      if (document.visibilityState === "visible") now();
+    };
+    window.addEventListener("online", online);
+    document.addEventListener("visibilitychange", visible);
     const connect = async () => {
       const tty = kind === "terminal" ? await import("./computerTerminal.ts") : null;
       if (closed) return;
@@ -132,31 +200,47 @@ export function ComputerStream({
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
         if (closed) return;
+        openedAt = Date.now();
         try {
           const root = consoleRoot.current;
           const image = screen.current;
-          if (tty && root) show(() => tty.terminal(root, send));
-          else if (image) show(() => display(image, send));
-          else return disconnected();
+          if (tty && root) {
+            const focus = !attempt.auto || root.contains(document.activeElement);
+            show(() => tty.terminal(root, send, focus));
+          } else if (image) show(() => display(image, send));
+          else return stop("disconnected");
           closeRef.current = () => {
             if (tty) send({ close: true });
             else if (kind === "browser") send({ type: "close" });
           };
           setState("connected");
         } catch {
-          disconnected();
+          stop("disconnected");
         }
       };
       ws.onmessage = (event) => {
         if (!closed && event.data instanceof ArrayBuffer) renderer?.receive(event.data);
       };
-      ws.onclose = disconnected;
-      ws.onerror = disconnected;
+      ws.onclose = (event) => {
+        if (event.code === closedEnded) stop("ended");
+        else if (event.code === closedElsewhere) stop("elsewhere");
+        else lost();
+      };
+      // An error is always followed by a close, which says how it ended.
     };
-    setState("connecting");
-    void connect().catch(disconnected);
-    return shutdown;
-  }, [kind, address, attempt, closeRef]);
+    if (!attempt.auto) {
+      tries.current = { lost: 0, refused: 0 };
+      setState("connecting");
+    }
+    void connect().catch(() => stop("disconnected"));
+    return () => {
+      left = true;
+      clearTimeout(retry);
+      window.removeEventListener("online", online);
+      document.removeEventListener("visibilitychange", visible);
+      shutdown();
+    };
+  }, [kind, address, attempt, closeRef, onGone]);
 
   // After the connection's own cleanup, which runs first.
   useEffect(
@@ -184,12 +268,20 @@ export function ComputerStream({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 p-2 text-aui-base text-aui-muted">
         <output>{words[state]}</output>
-        {state === "disconnected" ? (
-          <button type="button" className={button} onClick={() => setAttempt(attempt + 1)}>
-            {words.reconnect}
-          </button>
-        ) : (
+        {state === "connecting" || state === "connected" ? (
           <span>{words.release}</span>
+        ) : (
+          <button
+            type="button"
+            className={button}
+            onClick={() => setAttempt(({ n }) => ({ n: n + 1, auto: false }))}
+          >
+            {state === "ended"
+              ? words.reopen
+              : state === "elsewhere"
+                ? words.here
+                : words.reconnect}
+          </button>
         )}
       </div>
     </>

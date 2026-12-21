@@ -12,6 +12,7 @@ import { WorkbenchComputers } from "./WorkbenchComputers.tsx";
 const words = defaultCopy.computers;
 const machine = {
   id: "pc-1234567",
+  status: "ready" as const,
   name: "Dev",
   image: "dev",
   digest: "sha256:fixture",
@@ -208,62 +209,193 @@ test("two browser windows reconnect by tab ID and close only on request", async 
   }
 });
 
-test("a shell's last output stays after it exits until a new connection opens", async () => {
+/** Stands in for the console's sockets, closed and opened by the test. */
+class Socket {
+  static OPEN = 1;
+  static all: Socket[] = [];
+  readyState = 1;
+  sent: unknown[] = [];
+  onopen?: () => void;
+  onclose?: (event: { code: number }) => void;
+  onmessage?: (event: { data: ArrayBuffer }) => void;
+  constructor() {
+    Socket.all.push(this);
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.readyState = 3;
+  }
+  prints(text: string) {
+    act(() => this.onmessage?.({ data: new TextEncoder().encode(text).buffer as ArrayBuffer }));
+  }
+  opens() {
+    act(() => this.onopen?.());
+  }
+  closes(code: number) {
+    act(() => this.onclose?.({ code }));
+  }
+}
+
+async function connected(
+  tab: string,
+  reach: () => unknown,
+  run: (on: {
+    panel: ReturnType<typeof render>;
+    socket: (n: number) => Promise<Socket>;
+    shell: () => Element | null;
+  }) => Promise<void>,
+) {
+  let listed = [machine];
   const api = stubFetch({
     "GET /api/v1/sessions/options": () => options,
-    [`GET ${path}`]: () => ({ computers: [machine] }),
+    [`GET ${path}`]: () => ({ computers: listed }),
+    [`GET ${path}/${machine.id}/connect`]: (_, query) => {
+      assert.equal(query.toString(), `kind=${tab.replace(/\d$/, "")}&tab=${tab}`);
+      const answer = reach();
+      if (answer) listed = [];
+      return answer;
+    },
   });
   const real = globalThis.WebSocket;
-  const sockets: Socket[] = [];
-  class Socket {
-    static OPEN = 1;
-    readyState = 1;
-    sent: unknown[] = [];
-    onopen?: () => void;
-    onclose?: () => void;
-    onmessage?: (event: { data: ArrayBuffer }) => void;
-    constructor() {
-      sockets.push(this);
-    }
-    send(data: string) {
-      this.sent.push(JSON.parse(data));
-    }
-    close() {
-      this.readyState = 3;
-    }
-  }
+  Socket.all = [];
   globalThis.WebSocket = Socket as unknown as typeof WebSocket;
   try {
-    const panel = render(<Panel selection={`${machine.id}.terminal1`} />);
-    await waitFor(() => assert.equal(sockets.length, 1));
-    act(() => sockets[0]?.onopen?.());
-    const shell = () => panel.container.querySelectorAll(".xterm");
-    assert.equal(shell().length, 1);
-    const first = shell()[0];
-    const data = new TextEncoder().encode("build failed").buffer as ArrayBuffer;
-    act(() => {
-      sockets[0]?.onmessage?.({ data });
-      sockets[0]?.onclose?.();
+    const panel = render(<Panel selection={`${machine.id}.${tab}`} />);
+    await run({
+      panel,
+      socket: async (n) => {
+        await waitFor(() => assert.equal(Socket.all.length, n), { timeout: 4000 });
+        return Socket.all[n - 1] as Socket;
+      },
+      shell: () => {
+        const all = panel.container.querySelectorAll(".xterm");
+        assert.ok(all.length <= 1, "one terminal at a time");
+        return all[0] ?? null;
+      },
     });
-    const again = await screen.findByRole("button", { name: words.reconnect });
-    assert.equal(shell()[0], first);
-    // An ended shell must not keep Tab from reaching Reconnect.
-    const input = first?.querySelector("textarea") as HTMLTextAreaElement;
-    assert.equal(fireEvent.keyDown(input, { key: "Tab", keyCode: 9 }), true);
-    fireEvent.click(again);
-    await waitFor(() => assert.equal(sockets.length, 2));
-    // A connection that never opens takes nothing away.
-    act(() => sockets[1]?.onclose?.());
-    fireEvent.click(await screen.findByRole("button", { name: words.reconnect }));
-    await waitFor(() => assert.equal(sockets.length, 3));
-    assert.equal(shell()[0], first);
-    act(() => sockets[2]?.onopen?.());
-    assert.equal(shell().length, 1);
-    assert.notEqual(shell()[0], first);
     panel.unmount();
-    assert.equal(first?.isConnected, false);
   } finally {
     globalThis.WebSocket = real;
+    api.restore();
+  }
+}
+
+test("a shell that ended keeps its last output and does not start again by itself", () =>
+  connected(
+    "terminal1",
+    () => assert.fail("asked to connect again"),
+    async ({ socket, shell }) => {
+      const first = await socket(1);
+      first.opens();
+      const kept = shell();
+      first.prints("build failed");
+      first.closes(1000);
+      assert.ok(await screen.findByText(words.ended));
+      assert.equal(shell(), kept);
+      // An ended shell must not keep Tab from reaching the button.
+      const input = kept?.querySelector("textarea") as HTMLTextAreaElement;
+      assert.equal(fireEvent.keyDown(input, { key: "Tab", keyCode: 9 }), true);
+      // Coming back online is no reason to start it either.
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      await new Promise((done) => setTimeout(done, 700));
+      assert.equal(Socket.all.length, 1);
+      fireEvent.click(screen.getByRole("button", { name: words.reopen }));
+      const second = await socket(2);
+      assert.equal(shell(), kept, "kept until there is another to show");
+      second.opens();
+      assert.notEqual(shell(), kept);
+    },
+  ));
+
+test("a lost connection comes back to the same tab by itself, and takes no focus", () =>
+  connected(
+    "terminal1",
+    () => undefined,
+    async ({ socket, shell }) => {
+      const first = await socket(1);
+      first.opens();
+      const kept = shell();
+      first.closes(1006);
+      assert.ok(await screen.findByText(words.reconnecting));
+      assert.equal(shell(), kept);
+      (document.activeElement as HTMLElement | null)?.blur();
+      const second = await socket(2);
+      second.opens();
+      assert.ok(await screen.findByText(words.connected));
+      assert.equal(shell()?.contains(document.activeElement), false);
+      // The network went away and came back: the open socket is not trusted.
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      assert.equal(second.readyState, 3);
+      (await socket(3)).opens();
+      assert.ok(await screen.findByText(words.connected));
+    },
+  ));
+
+test("a tab opened in another window is not taken back", () =>
+  connected(
+    "terminal1",
+    () => assert.fail("asked to connect again"),
+    async ({ socket }) => {
+      const first = await socket(1);
+      first.opens();
+      first.closes(4001);
+      assert.ok(await screen.findByText(words.elsewhere));
+      await new Promise((done) => setTimeout(done, 700));
+      assert.equal(Socket.all.length, 1);
+      fireEvent.click(screen.getByRole("button", { name: words.here }));
+      await socket(2);
+    },
+  ));
+
+test("a computer that stopped is not asked for again, and leaves the list", () =>
+  connected(
+    "browser1",
+    () => new Response("{}", { status: 404 }),
+    async ({ socket }) => {
+      const first = await socket(1);
+      first.opens();
+      first.closes(1006);
+      assert.ok(await screen.findByText(words.unknown, undefined, { timeout: 4000 }));
+      assert.equal(Socket.all.length, 1);
+    },
+  ));
+
+test("a computer with no room waits in the list, opens by itself and can be cancelled", async () => {
+  const waiting = { ...machine, status: "queued" as "queued" | "starting" | "ready" | "failed" };
+  let listed = [waiting];
+  const api = stubFetch({
+    "GET /api/v1/sessions/options": () => options,
+    [`GET ${path}`]: () => ({ computers: listed }),
+    [`DELETE ${path}/${machine.id}`]: () => undefined,
+  });
+  try {
+    render(<Panel selection={machine.id} />);
+    assert.ok(await screen.findByText(words.queued));
+    assert.equal(screen.queryByRole("button", { name: words.tab.terminal }), null);
+    listed = [{ ...waiting, status: "ready" }];
+    assert.ok(
+      await screen.findByRole("button", { name: words.tab.terminal }, { timeout: 5000 }),
+      "opens without a press",
+    );
+    cleanup();
+    listed = [{ ...waiting, status: "failed" }];
+    render(<Panel selection={machine.id} />);
+    assert.ok(await screen.findByText(words.unstarted));
+    fireEvent.click(screen.getByRole("button", { name: words.dismiss }));
+    assert.ok(await screen.findByText(words.empty));
+    cleanup();
+    listed = [waiting];
+    render(<Panel selection={machine.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: words.leave }));
+    assert.ok(await screen.findByText(words.empty));
+    assert.equal(api.seen.filter((e) => e.method === "DELETE").length, 2);
+  } finally {
     api.restore();
   }
 });

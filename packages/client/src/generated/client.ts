@@ -1469,7 +1469,7 @@ A workspace keeps at most 20.
     });
   }
 
-  /** The computer has a private work directory. No files or credentials are copied from or to the session. */
+  /** The computer has a private work directory. No files or credentials are copied from or to the session. When there is no room it waits its turn and starts by itself. The list says how it comes along, and deleting it takes it out of the queue. */
   async startSessionComputer(id: string, body: ComputerInput, options?: RequestOptions): Promise<Computer> {
     let path = "/api/v1/sessions/{id}/computers";
     path = path.replace("{id}", encodeURIComponent(String(id)));
@@ -1509,7 +1509,7 @@ A workspace keeps at most 20.
     });
   }
 
-  /** Browser connections must originate from this console. A terminal receives binary output and accepts JSON input, size and close messages. SSH uses binary frames for the SSH stream. Desktop and browser connections send input to the private display. A request without an upgrade checks access without opening a connection. Active connections close on expiry, revocation or termination. */
+  /** Browser connections must originate from this console. A terminal receives binary output and accepts JSON input, size and close messages. SSH uses binary frames for the SSH stream. Desktop and browser connections send input to the private display. A request without an upgrade checks access without opening a connection. Active connections close on expiry, revocation or termination. A connection closed with 1000 ended because its shell or window did, and one closed with 4001 because the same tab was opened elsewhere. After any other close a client may connect to the same tab again. */
   async connectSessionComputer(id: string, computer: string, kind: "terminal" | "browser" | "desktop" | "ssh", tab: string, options?: RequestOptions): Promise<void> {
     let path = "/api/v1/sessions/{id}/computers/{computer}/connect";
     path = path.replace("{id}", encodeURIComponent(String(id)));
