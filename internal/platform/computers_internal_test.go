@@ -55,3 +55,64 @@ func TestComputerDirectoryReservesAndRevokesAcrossReplicas(t *testing.T) {
 		t.Fatalf("stop did not restore a slot: %v", err)
 	}
 }
+
+// A tenant's places are given in the order they were asked for, whichever
+// replica holds the request. A process that died gives its places back.
+func TestComputerPlacesAreGivenInOrder(t *testing.T) {
+	now := time.Now()
+	st := state.NewMemory()
+	cfg := Config{Backends: Backends{Shared: st}}
+	clock := func() time.Time { return now }
+	first := &Platform{cfg: cfg, now: clock}
+	next := &Platform{cfg: cfg, now: clock}
+	add := func(p *Platform, id string, alive time.Duration) error {
+		return p.reserveComputer("acme", computerRecord{
+			Computer: Computer{ID: id, Status: ComputerStarting, ExpiresAt: now.Add(3 * time.Hour)},
+			Owner:    "owner-" + id, Session: "one", Alive: now.Add(alive),
+		})
+	}
+	admit := func(p *Platform, id string, want bool) {
+		t.Helper()
+		if got, err := p.admitComputer("acme", id); err != nil || got != want {
+			t.Fatalf("admit %s: %v %v, want %v", id, got, err, want)
+		}
+	}
+	for i := range maxTenantComputers {
+		id := "run" + strconv.Itoa(i)
+		// The first one's process is about to die.
+		alive := time.Hour
+		if i == 0 {
+			alive = time.Minute
+		}
+		if err := add(first, id, alive); err != nil {
+			t.Fatal(err)
+		}
+		admit(first, id, true)
+	}
+	for _, id := range []string{"a", "b"} {
+		if err := add(next, id, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		admit(next, id, false)
+	}
+	now = now.Add(2 * time.Minute)
+	admit(first, "b", false)
+	admit(next, "a", true)
+	admit(next, "a", true)
+	admit(first, "b", false)
+	if err := next.changeComputer("acme", "owner-run1", "one", "run1", nil); err != nil {
+		t.Fatal(err)
+	}
+	admit(first, "b", true)
+	if _, err := next.admitComputer("acme", "gone"); !errors.Is(err, threads.ErrNotFound) {
+		t.Fatalf("a computer that was stopped: %v", err)
+	}
+	for i := 0; ; i++ {
+		if err := add(next, "more"+strconv.Itoa(i), time.Hour); err != nil {
+			if !errors.Is(err, ErrWorkspaceBusy) || i != maxTenantQueue-maxTenantComputers {
+				t.Fatalf("the queue holds %d more: %v", i, err)
+			}
+			break
+		}
+	}
+}

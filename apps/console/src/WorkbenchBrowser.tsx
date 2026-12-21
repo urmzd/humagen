@@ -1,32 +1,29 @@
 import { defaultCopy } from "@humagen/components";
 import { ChevronRightIcon, ExternalLinkIcon } from "@humagen/renderweb";
-import { useEffect, useMemo, useRef } from "react";
-import { type BrowserStep, browserNow, browserSteps, callsOfResponses } from "./browserSteps.ts";
-import { button } from "./ui.tsx";
-import type { WorkbenchTabProps } from "./workbench.ts";
+import { useEffect, useRef } from "react";
+import { type BrowserStep, browserNow } from "./browserSteps.ts";
 
 const words = defaultCopy.workbenchBrowser;
 const quiet = "text-aui-base text-aui-muted";
 const heading = "font-medium text-aui-base text-aui-fg";
 
-// A connector transcript is evidence of agent work. Never attach a
-// participant's computer or replay a captured address from this view.
-export function WorkbenchBrowser({
-  responses,
+/**
+ * What the agent did in its own browser, one of the machines Computers
+ * lists. A transcript is evidence of agent work: never attach a
+ * participant's computer or replay a captured address from this view.
+ */
+export function AgentBrowser({
+  steps,
   selection,
   onSelection,
-  canPost,
-  isSession,
-  openTab,
-}: WorkbenchTabProps) {
-  const steps = useMemo(() => browserSteps(callsOfResponses(responses ?? [])), [responses]);
+}: {
+  steps: BrowserStep[];
+  /** The open step; none is the last. */
+  selection?: string;
+  onSelection: (step?: string) => void;
+}) {
   return (
     <div className="aui-scroll flex min-h-0 flex-col gap-4 overflow-y-auto p-5">
-      {canPost && isSession && (
-        <button type="button" className={button} onClick={() => openTab("computers")}>
-          {defaultCopy.workbench.tab.computers}
-        </button>
-      )}
       {steps.length ? (
         <>
           <PageLine {...browserNow(steps)} />

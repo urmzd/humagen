@@ -85,6 +85,24 @@ func exerciseComputerContract(t *testing.T, c *contract) {
 	})
 	none, owner, path := computerFixture(t, c, down)
 	none.call(owner, "POST", computersRoute, path, "{}", http.StatusServiceUnavailable)
+
+	full, owner, path := computerFixture(t, c, fullComputers{Leaser: boxes})
+	queued := full.call(owner, "POST", computersRoute, path, "{}", http.StatusAccepted)
+	if queued.str("status") != platform.ComputerQueued {
+		t.Fatalf("no room: %s", queued.raw)
+	}
+	full.call(owner, "DELETE", computerRoute, path+"/"+queued.str("id"), "", http.StatusNoContent)
+}
+
+// fullComputers never has room.
+type fullComputers struct{ isolation.Leaser }
+
+func (fullComputers) ComputerClasses() []platform.ComputerClass { return nil }
+
+func (fullComputers) LeaseComputer(ctx context.Context, _ isolation.Request, _ platform.ComputerClass, waiting func(bool)) (isolation.Instance, error) {
+	waiting(true)
+	<-ctx.Done()
+	return nil, ctx.Err()
 }
 
 func TestComputerContract(t *testing.T) {

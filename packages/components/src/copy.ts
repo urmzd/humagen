@@ -6938,6 +6938,16 @@ export const defaultCopy = {
       "Each computer starts with its own files and processes. They are deleted when you stop the computer or after one hour.",
     expiry: (date: string) => `Expires ${date}`,
     limit: "Stop a computer before starting another.",
+    /** A computer that is not ready yet, or did not start. */
+    queued: "Waiting for a computer to free up",
+    queuedHint: "It opens here by itself when there is room. You can leave this page.",
+    booting: "Starting your computer",
+    bootingHint: "This can take a few minutes the first time an environment is used.",
+    unstarted: "This computer did not start",
+    leave: "Cancel Request",
+    dismiss: "Dismiss",
+    /** The agent's own browser, listed with the reader's computers. */
+    agentBrowser: "Agent’s browser",
     start: "Start Computer",
     starting: "Starting…",
     stop: "Stop Computer",
@@ -6957,7 +6967,12 @@ export const defaultCopy = {
     connected: "Connected",
     connecting: "Connecting…",
     disconnected: "Disconnected. Check that your environment supports this connection.",
+    reconnecting: "Connection lost. Reconnecting…",
+    ended: "This session ended.",
+    elsewhere: "Open in another window.",
     reconnect: "Reconnect",
+    reopen: "Open Again",
+    here: "Use Here",
     release: "Shift + Escape releases the keyboard.",
     sshHelp:
       "Install humagen-ssh. Set HUMAGEN_URL to this server and supply your credentials securely through HUMAGEN_TOKEN or HUMAGEN_COOKIE_FILE.",
@@ -6990,7 +7005,6 @@ export const defaultCopy = {
     tab: {
       details: "Details",
       computers: "Computers",
-      browser: "Browser Activity",
       terminal: "Session Commands",
       changes: "Changes",
     },
@@ -7045,7 +7059,7 @@ export const defaultCopy = {
   },
   // Each workbench tab keeps its own words in its own block below, so two
   // tabs never change the same lines. Only the tab's own change edits its block.
-  /** Read-only Browser Activity (WorkbenchBrowser.tsx). */
+  /** What the agent did in its browser, read-only in Computers (WorkbenchBrowser.tsx). */
   workbenchBrowser: {
     /** The card under an answer that used the browser. It opens the tab. */
     card: {

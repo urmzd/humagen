@@ -1,4 +1,5 @@
 import type { Computer } from "../../../packages/client/src/generated/types.ts";
+import { AGENT_STEP } from "./route.ts";
 
 export type Connection = "desktop" | "browser" | "terminal" | "ssh";
 
@@ -7,7 +8,13 @@ export const computerPath = (thread: string) =>
 
 // Only the opaque computer and window IDs belong in a link. The server
 // resolves the session's owner before any connection is made.
-export function computerSelection(selection?: string) {
+export function computerSelection(selection?: string): {
+  id?: string;
+  tab?: string;
+  step?: string;
+} {
+  // The agent's browser is no computer of the reader's: its steps have a mark of their own.
+  if (selection?.startsWith(AGENT_STEP)) return { step: selection.slice(AGENT_STEP.length) };
   const [id, tab] = selection?.split(".") ?? [];
   return { id, tab: tab && validTab(tab) ? tab : undefined };
 }

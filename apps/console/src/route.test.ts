@@ -71,7 +71,7 @@ test("canonical session selections survive copied links", () => {
     },
     { page: "conversation", id: "t-1", panel: "deliverables", artifact: "art-1" },
     { page: "conversation", id: "t-1", panel: "details" },
-    { page: "conversation", id: "t-1", panel: "details", bench: "browser" },
+    { page: "conversation", id: "t-1", panel: "details", bench: "computers", benchRef: "agent:c1" },
     {
       page: "conversation",
       id: "s_1",
@@ -865,12 +865,20 @@ test("a workbench tab is an address of Details, and Details is its default", () 
     id: "t-1",
     panel: "details",
   });
+  // The browser's own tab is part of Computers: its links open there, on their step.
+  assert.deepEqual(at("/messages/t-1?panel=details&bench=browser&benchRef=toolu_1.a"), {
+    page: "conversation",
+    id: "t-1",
+    panel: "details",
+    bench: "computers",
+    benchRef: "agent:toolu_1.a",
+  });
   // The path form of the panel reads the same tab.
   assert.deepEqual(at("/conversations/t-1/details?bench=browser&full=1"), {
     page: "conversation",
     id: "t-1",
     panel: "details",
-    bench: "browser",
+    bench: "computers",
     expanded: true,
   });
 });

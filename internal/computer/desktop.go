@@ -65,7 +65,10 @@ func Desktop(ctx, lifetime context.Context, conn *websocket.Conn, inst isolation
 	case <-lifetime.Done():
 		result = lifetime.Err()
 	}
-	stop()
+	over := errors.Is(result, io.EOF)
+	if !over {
+		stop()
+	}
 	_ = send.Close()
 	_ = frames.Close()
 	select {
@@ -76,8 +79,10 @@ func Desktop(ctx, lifetime context.Context, conn *websocket.Conn, inst isolation
 	case <-time.After(10 * time.Second):
 		return errDisplay
 	}
-	if errors.Is(result, io.EOF) {
-		return nil
+	if over {
+		// The window was closed in the guest. Say so before the read in
+		// progress ends with this call: a client told nothing connects again.
+		return conn.Close(websocket.StatusNormalClosure, "")
 	}
 	return result
 }

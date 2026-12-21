@@ -173,19 +173,15 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
 /**
  * The tabs of a session's workbench, the pane the Details panel opens
  * (workbench.ts declares what each shows). Details is the default, at the
- * panel's own address; every other tab is `?bench=`. All five are addresses
+ * panel's own address; every other tab is `?bench=`. All four are addresses
  * from the start, so a tab's own change adds no route.
  */
-export const WORKBENCH_TAB_IDS = [
-  "details",
-  "computers",
-  "changes",
-  "terminal",
-  "browser",
-] as const;
+export const WORKBENCH_TAB_IDS = ["details", "computers", "changes", "terminal"] as const;
 export type WorkbenchTabId = (typeof WORKBENCH_TAB_IDS)[number];
 /** The most characters of a workbench tab's own selection an address carries. */
 export const MAX_BENCH_REF = 512;
+/** Before a step of the agent's browser in the Computers tab's selection. A computer's id has no colon. */
+export const AGENT_STEP = "agent:";
 export type ArtifactTab = "preview" | "versions" | "provenance";
 const ARTIFACT_TABS: ArtifactTab[] = ["preview", "versions", "provenance"];
 export interface ConversationView {
@@ -957,6 +953,13 @@ function benchOf(
   panel: ConversationPanel | undefined,
   q: URLSearchParams,
 ): Pick<ConversationView, "bench" | "benchRef"> {
+  // The browser had a tab of its own. Its links open Computers, on the step they name.
+  if (panel === "details" && q.get("bench") === "browser") {
+    const step = queryText(q, "benchRef", MAX_BENCH_REF);
+    return step
+      ? { bench: "computers", benchRef: `${AGENT_STEP}${step}`.slice(0, MAX_BENCH_REF) }
+      : { bench: "computers" };
+  }
   const bench = panel === "details" ? oneOf(q.get("bench"), WORKBENCH_TAB_IDS) : undefined;
   if (!bench || bench === "details") return {};
   const benchRef = queryText(q, "benchRef", MAX_BENCH_REF);

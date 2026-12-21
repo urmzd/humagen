@@ -208,8 +208,9 @@ requirements, lifetime and agent access.
 
 ### Workspace automation and Browser Activity
 
-An answer's **Browser Activity** card opens a read-only list of connector
-steps. The console never connects that history to a live browser. Agents
+An answer's **Browser Activity** card opens Computers on **Agent's browser**,
+a read-only list of connector steps beside your own computers. Anyone who can
+read the session can read it. The console never connects that history to a live browser. Agents
 with access to the same MCP provider may share its sign-ins across sessions.
 Never connect a personal profile to a shared provider.
 

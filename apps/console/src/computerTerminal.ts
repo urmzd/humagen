@@ -4,7 +4,8 @@ import "@xterm/xterm/css/xterm.css";
 
 // Loaded only when a person connects to a shell. Feed the binary stream
 // directly to xterm so a UTF-8 character can straddle websocket frames.
-export function terminal(root: HTMLElement, send: (event: object) => void) {
+// One that comes back by itself takes the keyboard only if the last one had it.
+export function terminal(root: HTMLElement, send: (event: object) => void, focus = true) {
   const term = new Terminal({
     fontSize: 14,
     cursorBlink: false,
@@ -15,7 +16,11 @@ export function terminal(root: HTMLElement, send: (event: object) => void) {
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(root);
+  let ended = false;
   term.attachCustomKeyEventHandler((event) => {
+    // An ended shell takes no input: Tab goes on to Reconnect, and only the
+    // keys that scroll what it printed are still the terminal's.
+    if (ended) return event.shiftKey && (event.key === "PageUp" || event.key === "PageDown");
     if (event.key === "Escape" && event.shiftKey) {
       event.stopPropagation();
       term.blur();
@@ -45,10 +50,15 @@ export function terminal(root: HTMLElement, send: (event: object) => void) {
     frame = requestAnimationFrame(() => fit.fit());
   });
   observer.observe(root);
-  term.focus();
+  if (focus) term.focus();
   return {
     receive(data: ArrayBuffer) {
       term.write(new Uint8Array(data));
+    },
+    // The connection is over. What the shell printed stays to be read.
+    end() {
+      ended = true;
+      term.options.disableStdin = true;
     },
     dispose() {
       observer.disconnect();

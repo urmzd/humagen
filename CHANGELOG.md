@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.315.0 -->
+## 0.315.0 (2026-12-21)
+
+### Features
+
+- **computers**: queue for room, reconnect, and list the agent's browser (#979) ([2f8704a](https://github.com/urmzd/humagen/commit/2f8704a80cf386b2c4292e9026ddca0c0d4724a6))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.314.2...v0.315.0)
+
+
 <!-- sr:release 0.314.2 -->
 ## 0.314.2 (2026-12-21)
 

@@ -1273,7 +1273,11 @@ paths:
       operationId: startSessionComputer
       tags: [sessions]
       summary: Start an isolated computer for the caller
-      description: The computer has a private work directory. No files or credentials are copied from or to the session.
+      description: >-
+        The computer has a private work directory. No files or credentials
+        are copied from or to the session. When there is no room it waits
+        its turn and starts by itself. The list says how it comes along, and
+        deleting it takes it out of the queue.
       x-permission: runs:write
       parameters:
         - {$ref: "#/components/parameters/ThreadID"}
@@ -1284,7 +1288,12 @@ paths:
             schema: {$ref: "#/components/schemas/ComputerInput"}
       responses:
         "201":
-          description: The new computer.
+          description: The new computer, ready.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Computer"}
+        "202":
+          description: The new computer, waiting for room or still starting.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Computer"}
@@ -1324,7 +1333,10 @@ paths:
         SSH uses binary frames for the SSH stream. Desktop and browser
         connections send input to the private display. A request without an
         upgrade checks access without opening a connection. Active connections
-        close on expiry, revocation or termination.
+        close on expiry, revocation or termination. A connection closed with
+        1000 ended because its shell or window did, and one closed with 4001
+        because the same tab was opened elsewhere. After any other close a
+        client may connect to the same tab again.
       x-permission: runs:write
       parameters:
         - {$ref: "#/components/parameters/ThreadID"}
@@ -14425,15 +14437,16 @@ components:
     Computer:
       type: object
       additionalProperties: false
-      required: [id, name, image, digest, createdAt, expiresAt, sshHostKey, agent]
+      required: [id, status, name, image, digest, createdAt, expiresAt, sshHostKey, agent]
       properties:
         id: {type: string}
+        status: {type: string, enum: [queued, starting, ready, failed], description: "Queued waits for room and starting is on its way: both open by themselves. Failed did not start, and is listed for a while so its owner learns of it. Only a ready computer takes connections."}
         name: {type: string}
         image: {type: string}
         digest: {type: string}
         createdAt: {type: string, format: date-time}
-        expiresAt: {type: string, format: date-time}
-        sshHostKey: {type: string, description: The computer's public SSH host key in OpenSSH format.}
+        expiresAt: {type: string, format: date-time, description: "When a ready computer stops, an hour after it was ready."}
+        sshHostKey: {type: string, description: "The computer's public SSH host key in OpenSSH format. Empty until it is ready."}
         agent: {type: boolean}
         resources: {$ref: "#/components/schemas/ComputerClass"}
     SessionComputers:
