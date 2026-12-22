@@ -803,13 +803,26 @@ func serve(o Options, args []string, d serveDefaults) error {
 	var srv, ingress, scrape, machines *http.Server
 	// The API's sockets are bound before anything listens, the metrics too,
 	// so a failure leaves nothing open.
-	var ln, mln net.Listener
+	var ln, mln, wln net.Listener
 	if serves {
 		if ln, mln, err = bindListeners(*addr, slices.ContainsFunc(slack, func(app *slackApp) bool { return app.token != "" }), net.Listen); err != nil {
 			if d.welcome != nil {
 				return addressTaken(*addr, err)
 			}
 			return err
+		}
+		// The webhook listener too: ready must not be said while it refuses
+		// connections.
+		if *webhookAddr != "" {
+			if wln, err = net.Listen("tcp", *webhookAddr); err != nil {
+				_ = ln.Close()
+				if mln != nil {
+					_ = mln.Close()
+				}
+				stop()
+				<-ran
+				return err
+			}
 		}
 	}
 	// A worker has metrics too: its statements and its pool.
@@ -836,11 +849,11 @@ func serve(o Options, args []string, d serveDefaults) error {
 			MaxHeaderBytes:    1 << 16,
 		}
 
-		if *webhookAddr != "" {
+		if wln != nil {
 			ingress = &http.Server{Addr: *webhookAddr, Handler: tracePipelines.HTTP(p.IngressHandler()), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 16}
 			go func() {
-				log.Info("webhook ingress listening", "addr", *webhookAddr)
-				if err := ingress.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+				log.Info("webhook ingress listening", "addr", wln.Addr().String())
+				if err := ingress.Serve(wln); !errors.Is(err, http.ErrServerClosed) {
 					errc <- err
 				}
 			}()
@@ -919,7 +932,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	runExtensions(ctx, extensions, errc)
 
 	serving.Store(true)
-	gate.Started()
+	go startWhenAccepting(ctx, p, gate, webhookStart, log)
 
 	select {
 	case err = <-errc:
@@ -963,6 +976,26 @@ func bindListeners(addr string, machines bool, listen func(network, addr string)
 		return nil, nil, fmt.Errorf("machine listener: %w", err)
 	}
 	return ln, mln, nil
+}
+
+// webhookStart is how long a start waits for the webhook triggers.
+const webhookStart = 10 * time.Second
+
+// startWhenAccepting marks the process started once the platform takes
+// webhook deliveries: one that arrives sooner is answered 503, and GitHub
+// does not send it again. A connector that is not up within limit holds back
+// nothing else: the process starts without it, and the log names it. A
+// process stopped meanwhile never starts.
+func startWhenAccepting(ctx context.Context, p *platform.Platform, gate *ready.Gate, limit time.Duration, log *slog.Logger) {
+	wait, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	if err := p.WaitWebhooks(wait); err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		log.Warn("ready without every webhook connector", "waited", limit, "error", err)
+	}
+	gate.Started()
 }
 
 // drainPlatform takes the process out of rotation and stops it taking new
