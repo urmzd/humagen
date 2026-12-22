@@ -36,7 +36,7 @@ export function SetupTip({
   go: (route: Route) => void;
   onHide: () => void;
 }) {
-  const { reading, steps, changed } = useSetup(me);
+  const { reading, unsure, steps, changed } = useSetup(me);
   const read = useRef({ at, when: Date.now() });
   useEffect(() => {
     if (read.current.at === at) return;
@@ -48,7 +48,8 @@ export function SetupTip({
   const left = steps.filter((s) => !s.done);
   // While nothing can answer, that is what is next, whatever else is left.
   const next = (blocked && left.find((s) => s.key === "provider")) || left[0];
-  const finished = !reading && !next;
+  // A step whose read failed is not in the list, and may well be left.
+  const finished = !reading && !unsure && !next;
   const hide = useRef(onHide);
   hide.current = onHide;
   // Every step done: put away for good, so it is not worked out again.

@@ -3254,8 +3254,11 @@ Rules:
 - One row of filters. What the list is about stays in view; what narrows it
   further opens from one Filters button, which is marked while any is on.
 - Color is for what is urgent. Normal and Low say nothing on a phone.
-- Context used is a ring on Details, which opens the numbers. A model that
-  states no context window has no ring.
+- Context used is a ring on Details, which opens the numbers: what the session
+  used and each limit first, then its context. A model that states no context
+  window has no ring.
+- Someone with one place has no tab bar, so their header keeps the drawer button
+  on every page.
 - Secondary text is 14px. Replies stay 16px.
 
 Not built: swipe actions on rows, haptics, per-session model choice, and
@@ -3297,7 +3300,8 @@ Rules:
   the neutral ink. On the rail it is one mark. A phone has no sidebar on
   screen, so there the tip is one flat line over the tab
   bar, on New and Sessions, and leaves with the bar while the keyboard is up.
-- Hide puts the tip away on every device the person uses. So does finishing.
+- Hide puts the tip away on every device the person uses. So does finishing, but
+  not while a step could not be read: it may still be left.
   The account menu and Search still open the guide.
 - While agents cannot answer, the tip names Model provider, has no Hide, and
   shows even to someone who hid it: that is a fault, not a tip. This is what

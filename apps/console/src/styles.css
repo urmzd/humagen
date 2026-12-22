@@ -1164,8 +1164,12 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
     pointer-events: none;
     background: linear-gradient(to bottom, var(--aui-bg) 72%, transparent);
   }
-  /* Tabs take the whole bar: the tab bar below reaches every place, and Sessions holds the drawer, Search and New. */
-  .humagen-phone-bar:has(> [data-phone-slot] :is([role="tablist"], nav)) > :not([data-phone-slot]) { display: none; }
+  /*
+   * Tabs take the whole bar where the tab bar below reaches every place, and
+   * Sessions holds the drawer, Search and New. Someone with one place has no
+   * tab bar, so the drawer button stays: it is their way to the account.
+   */
+  .humagen-content:has(> .humagen-phone-tabs) > .humagen-phone-bar:has(> [data-phone-slot] :is([role="tablist"], nav)) > :not([data-phone-slot]) { display: none; }
   .humagen-phone-glass,
   .humagen-phone-bar .humagen-conversation-actions {
     border: 1px solid var(--aui-border);

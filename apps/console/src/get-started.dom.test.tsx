@@ -146,7 +146,7 @@ function newWorkspace(over: Record<string, (body: unknown, q: URLSearchParams) =
       providers: [],
       kinds: ["anthropic", "openai", "google"],
     }),
-    "GET /api/v1/sessions": () => ({ threads: [] }),
+    "GET /api/v1/sessions": () => ({ threads: [], sessions: [], next: null }),
     "GET /api/v1/store/packages": () => ({ packages: [corePackage()] }),
     "GET /api/v1/policies": () => ({ policies: [] }),
     "GET /api/v1/preferences": () =>
@@ -219,7 +219,9 @@ test("Get Started: a first question opens a new session with it written, and is 
     // Someone else's, which the person can read, is not theirs.
     { id: "t0", origin: "api", people: ["bo"], agents: [], updated_at: at },
   ];
-  net = newWorkspace({ "GET /api/v1/sessions": () => ({ threads }) });
+  net = newWorkspace({
+    "GET /api/v1/sessions": () => ({ threads, sessions: [], next: null }),
+  });
   // A session names its people by handle, which is not the subject they sign in as.
   const me: Me = { ...admin, handle: "ada-l" };
   const went: unknown[] = [];
@@ -310,6 +312,66 @@ test("The sidebar's tip follows a step taken in the guide, and puts itself away 
   // The guide reads the workspace again for itself, so it may say so a moment later.
   assert.ok(await screen.findByText(words.allDone));
   assert.ok(screen.getByRole("button", { name: words.finish }));
+});
+
+test("The sidebar's tip is not put away for good because a step could not be read", async () => {
+  let down = true;
+  const person: Me = { ...member, handle: "ada-l" };
+  net = stubFetch({
+    "GET /api/v1/me": () => ({ ...person, ready: { ok: true } }),
+    "GET /api/v1/preferences": () => prefs({ urgent: "immediate" }),
+    "GET /api/v1/sessions": () =>
+      down ? new Response("{}", { status: 500 }) : { threads: [], sessions: [], next: null },
+  });
+  const { hidden } = tipFor({ me: person });
+  render(<GetStarted me={person} />);
+  assert.ok(await screen.findByText(words.progressDone(1, 1)));
+  assert.equal(screen.queryByText(words.allDone), null);
+  assert.equal(hidden(), 0);
+  // Read again once the server answers, the step is there.
+  down = false;
+  window.dispatchEvent(new Event("humagen:setup"));
+  const tip = await screen.findByRole("region", { name: words.title });
+  assert.ok(within(tip).getByText(words.session.title));
+  assert.equal(hidden(), 0);
+});
+
+test("Get Started: a first question asked long ago still counts, however busy the workspace is", async () => {
+  const theirs = (id: string, over = {}) => ({
+    id,
+    conversation: { id, origin: "api", people: ["ada-l"], agents: [], updated_at: at, ...over },
+  });
+  net = newWorkspace({
+    // The newest of everyone's holds none of theirs.
+    "GET /api/v1/sessions?view=thread": () => ({
+      threads: [{ id: "t0", origin: "api", people: ["bo"], agents: [], updated_at: at }],
+    }),
+    "GET /api/v1/sessions": (_, q) => {
+      assert.equal(q.get("mine"), "true");
+      return q.get("after")
+        ? { sessions: [theirs("s_2")], next: null }
+        : { sessions: [theirs("s_1", { joined: true })], next: "more" };
+    },
+  });
+  render(<GetStarted me={{ ...admin, handle: "ada-l" }} />);
+  await doneIs("session", true);
+});
+
+test("Get Started: a workspace that stops runs at its limit is told so, not that they ask", async () => {
+  for (const [action, hint] of [
+    ["block", words.spend.blockHint],
+    ["approve", words.spend.hint],
+  ]) {
+    net = newWorkspace({
+      "GET /api/v1/policies": () => ({
+        policies: [{ scope: { kind: "tenant" }, period: "month", action, version: 1 }],
+      }),
+    });
+    render(<GetStarted me={admin} step="spend" />);
+    assert.ok(await screen.findByText(hint as string));
+    cleanup();
+    net.restore();
+  }
 });
 
 test("Get Started: someone with no name of their own is asked for one first, filled in with the server's offer", async () => {

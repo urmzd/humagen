@@ -133,7 +133,7 @@ import {
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { sessionFiles, sessionProgress } from "./SessionPanel.tsx";
 import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
-import { SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
+import { SessionUsageButton, SessionUsageRing, SessionUsageSection } from "./SessionUsage.tsx";
 import { type SessionView, SessionViews } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
 import { offersSideThread } from "./SideThread.tsx";
@@ -2219,6 +2219,16 @@ export function ThreadRoom({
                     chosen={th.session}
                     specialists={page.specialists}
                     coordinator={page.coordinator}
+                    usage={
+                      phone ? (
+                        <SessionUsageSection
+                          thread={id}
+                          project={th.project}
+                          agents={answering}
+                          version={usageVersion}
+                        />
+                      ) : undefined
+                    }
                     handoff={
                       hasSessionControls && posts && (started || owner) && !childSession ? (
                         <SessionHandoff

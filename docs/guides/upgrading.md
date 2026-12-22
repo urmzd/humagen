@@ -1,5 +1,19 @@
 # Upgrading
 
+## Set up's text has new keys
+
+Set up is now Get Started, a guide outside Settings, and its keys in
+`branding.copy` moved with it. The server does not start on a key it does
+not know, so before upgrading, rename any of these that you set:
+
+- `workspaceSetup.core.<name>` is `getStarted.agents.<name>`.
+- Every other `workspaceSetup.<name>` is `getStarted.<name>`.
+- `chat.setup.anyAgent` is `chat.setup.auto`.
+
+Remove `workspaceSetup.next`, `workspaceSetup.skip` and
+`workspaceSetup.steps`: the guide has no such text. Then run
+`humagenctl config copy-keys` to check a key against the full list.
+
 ## Agent trace scope renamed
 
 If you export agent traces (`telemetry.agents.endpoint`), the SDK's model

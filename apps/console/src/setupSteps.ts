@@ -13,6 +13,7 @@ import {
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
 import { knowReadiness } from "./readiness.ts";
 import { SETUP_STEPS, type SetupStep } from "./route.ts";
+import { sessionCenter } from "./sessionCenter.ts";
 
 /** The steps that get a first answer. The rest shape the workspace, and can wait. */
 export const FIRST_ANSWER: readonly SetupStep[] = ["name", "provider", "session"];
@@ -26,12 +27,16 @@ export interface SetupState {
   done: boolean;
 }
 
-/** A read for one step: undefined while it is read, null when it cannot be or may not be, which leaves the step out. */
+/**
+ * A read for one step: undefined while it is read, null when it cannot be or
+ * may not be, which leaves the step out. The last part says it could not be:
+ * the step may still be this person's.
+ */
 function useRead<T>(
   read: () => Promise<T>,
   allowed: boolean,
   again = 0,
-): [T | null | undefined, (v: T) => void] {
+): [T | null | undefined, (v: T) => void, boolean] {
   const [value, setValue] = useState<T | null | undefined>(allowed ? undefined : null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read as the view opens, and when something changed what it reads
   useEffect(() => {
@@ -46,7 +51,7 @@ function useRead<T>(
       live = false;
     };
   }, [again]);
-  return [value, setValue];
+  return [value, setValue, allowed && value === null];
 }
 
 const CHANGED = "humagen:setup";
@@ -54,6 +59,28 @@ const CHANGED = "humagen:setup";
 /** A session the person asked in, not one they can only read. */
 const askedIn = (name: string) => (t: ThreadSummary) =>
   t.origin === "api" && !t.joined && t.people.includes(name);
+
+/**
+ * Whether the person ever asked in a session. The newest page of everyone's
+ * most often says; a busy workspace's may hold none of theirs, so then their
+ * own sessions are read, page by page.
+ */
+async function hasAsked(name: string): Promise<boolean> {
+  const theirs = askedIn(name);
+  if ((await api.threads()).some(theirs)) return true;
+  let after = "";
+  do {
+    const page = await sessionCenter.sessions({
+      roots: "true",
+      mine: "true",
+      limit: "200",
+      ...(after ? { after } : {}),
+    });
+    if (page.sessions.some((s) => theirs(s.conversation as ThreadSummary))) return true;
+    after = page.next ?? "";
+  } while (after);
+  return false;
+}
 
 /**
  * The steps of Get Started, worked out from the workspace as it is with no
@@ -74,28 +101,38 @@ export function useSetup(me: Me) {
     window.dispatchEvent(new Event(CHANGED));
   }, []);
 
-  const [ready] = useRead<AgentReadiness | null>(
+  // A server that does not say whether agents can answer is not a failed read.
+  const [self, , noReady] = useRead<{ ready?: AgentReadiness }>(
     () =>
       api.me().then((fresh) => {
         knowReadiness(fresh);
-        return fresh.ready ?? null;
+        return { ready: fresh.ready };
       }),
     true,
     again,
   );
-  const [providers] = useRead<ModelProviderSetup>(
+  const ready = self && (self.ready ?? null);
+  const [providers, , noProviders] = useRead<ModelProviderSetup>(
     api.modelProviderSetup,
     can("clients:write"),
     again,
   );
-  const [threads] = useRead(api.threads, can("runs:write") && can("runs:read"), again);
-  const [packages] = useRead<StorePackage[]>(api.storePackages, can("agents:write"), again);
-  const [policies] = useRead<Policy[]>(
+  const [asked, , noSessions] = useRead(
+    () => hasAsked(me.handle || me.principal.subject),
+    can("runs:write") && can("runs:read"),
+    again,
+  );
+  const [packages, , noPackages] = useRead<StorePackage[]>(
+    api.storePackages,
+    can("agents:write"),
+    again,
+  );
+  const [policies, , noPolicies] = useRead<Policy[]>(
     api.policies,
     can("billing:read") && can("billing:write"),
     again,
   );
-  const [prefs, setPrefs] = useRead<Preferences>(
+  const [prefs, setPrefs, noPrefs] = useRead<Preferences>(
     api.preferences,
     me.principal.kind === "user",
     again,
@@ -107,13 +144,16 @@ export function useSetup(me: Me) {
     if (prefs !== undefined)
       setAsksName((was) => was ?? (!!me.ask_name && !!prefs && !prefs.display_name));
   }, [prefs, me.ask_name]);
-  const [clients] = useRead<Client[]>(
+  const [clients, , noClients] = useRead<Client[]>(
     () => api.clients().then((r) => r.clients),
     can("clients:read") && can("clients:write"),
     again,
   );
-  const [presets] = useRead<ConnectionPreset[]>(connectionApi.presets, can("clients:write"));
-  const [waiting] = useRead(
+  const [presets, , noPresets] = useRead<ConnectionPreset[]>(
+    connectionApi.presets,
+    can("clients:write"),
+  );
+  const [waiting, , noPeople] = useRead(
     () => api.peopleWaiting().then((r) => r.total ?? r.waiting?.length ?? 0),
     can("people:read"),
     again,
@@ -133,7 +173,7 @@ export function useSetup(me: Me) {
         ? undefined
         : providers &&
           (ready ? ready.ok || ready.cause === "sandbox_down" : provider !== undefined),
-    session: threads && threads.some(askedIn(me.handle || me.principal.subject)),
+    session: asked,
     agents: packages && (core ? core.installed : null),
     spend: policies && (tenant?.spend_limit ?? 0) > 0,
     notifications: prefs && notifications.length > 0,
@@ -149,6 +189,17 @@ export function useSetup(me: Me) {
   });
   return {
     reading,
+    /** A read failed, so a step may be missing from the list: it cannot be called finished. */
+    unsure:
+      noReady ||
+      noProviders ||
+      noSessions ||
+      noPackages ||
+      noPolicies ||
+      noPrefs ||
+      noClients ||
+      noPresets ||
+      noPeople,
     steps,
     changed,
     setPrefs,

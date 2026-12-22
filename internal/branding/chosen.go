@@ -2,6 +2,7 @@ package branding
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"maps"
@@ -43,11 +44,19 @@ type Chosen struct {
 	// Accent is the workspace's accent in each theme, each "" to keep the
 	// files'.
 	Accent spec.Pair `json:"accent"`
-	// Logos are the uploaded logos' types, by slot.
-	Logos map[string]string `json:"logos,omitempty"`
+	// Logos are the uploaded logos, by slot.
+	Logos map[string]Upload `json:"logos,omitempty"`
 	// Version changes with every write, and is in the address of what a
 	// browser would otherwise keep drawing.
 	Version int `json:"version"`
+}
+
+// Upload is a logo a workspace uploaded: its type, and the key its image is
+// kept under. Each upload has a key of its own, so clearing one never
+// removes an image another owner has just put in its place.
+type Upload struct {
+	Type string `json:"type"`
+	Key  string `json:"key"`
 }
 
 // uploaded is a logo as it is written.
@@ -109,24 +118,42 @@ func (s *Set) SetLogo(tenant, slot string, body []byte) (Chosen, error) {
 	if err != nil {
 		return Chosen{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	has, err := s.Chosen(tenant)
+	// The image is written first, so choices never name one not kept.
+	up := Upload{Type: kind, Key: slot + "." + rand.Text()}
+	if err := s.logos.Put(tenant, up.Key, uploaded{Type: kind, Body: bytes.Clone(body)}); err != nil {
+		return Chosen{}, fmt.Errorf("branding: write logo: %w", err)
+	}
+	var old Upload
+	out, err := s.change(tenant, func(c *Chosen) error {
+		if light := lightOf[slot]; light != "" && c.Logos[light].Type == "" {
+			return fmt.Errorf("%w: upload the logo before its dark variant", ErrInvalid)
+		}
+		if c.Logos == nil {
+			c.Logos = map[string]Upload{}
+		}
+		old = c.Logos[slot]
+		c.Logos[slot] = up
+		return nil
+	})
+	if errors.Is(err, ErrInvalid) {
+		s.drop(tenant, up)
+	}
 	if err != nil {
 		return Chosen{}, err
 	}
-	if light := lightOf[slot]; light != "" && has.Logos[light] == "" {
-		return Chosen{}, fmt.Errorf("%w: upload the logo before its dark variant", ErrInvalid)
-	}
-	// The image is written first, so choices never name one not kept.
-	if err := s.logos.Put(tenant, slot, uploaded{Type: kind, Body: bytes.Clone(body)}); err != nil {
-		return Chosen{}, fmt.Errorf("branding: write logo: %w", err)
-	}
-	return s.change(tenant, func(c *Chosen) error {
-		if c.Logos == nil {
-			c.Logos = map[string]string{}
+	s.drop(tenant, old)
+	return out, nil
+}
+
+// drop removes the images of uploads no choice names. The change is already
+// made, and an image left behind is never drawn, so a failure is not one of
+// the change.
+func (s *Set) drop(tenant string, gone ...Upload) {
+	for _, g := range gone {
+		if g.Key != "" {
+			_ = s.logos.Delete(tenant, g.Key)
 		}
-		c.Logos[slot] = kind
-		return nil
-	})
+	}
 }
 
 // ClearLogo goes back to the files' logo. A logo takes its dark variant
@@ -135,16 +162,19 @@ func (s *Set) ClearLogo(tenant, slot string) (Chosen, error) {
 	if !validSlot(slot) {
 		return Chosen{}, ErrNoSlot
 	}
-	gone := []string{slot}
+	slots := []string{slot}
 	for dark, light := range lightOf {
 		if light == slot {
-			gone = append(gone, dark)
+			slots = append(slots, dark)
 		}
 	}
+	var gone []Upload
 	out, err := s.change(tenant, func(c *Chosen) error {
 		had := len(c.Logos)
-		for _, g := range gone {
-			delete(c.Logos, g)
+		gone = nil
+		for _, sl := range slots {
+			gone = append(gone, c.Logos[sl])
+			delete(c.Logos, sl)
 		}
 		if len(c.Logos) == had {
 			return state.ErrUnchanged
@@ -154,11 +184,7 @@ func (s *Set) ClearLogo(tenant, slot string) (Chosen, error) {
 	if err != nil {
 		return Chosen{}, err
 	}
-	for _, g := range gone {
-		if err := s.logos.Delete(tenant, g); err != nil && !errors.Is(err, state.ErrNotFound) {
-			return Chosen{}, fmt.Errorf("branding: remove logo: %w", err)
-		}
-	}
+	s.drop(tenant, gone...)
 	return out, nil
 }
 
@@ -200,8 +226,8 @@ func (s *Set) Resolve(tenant string) (Brand, Chosen, error) {
 		b.CSS = CSS(b.Spec, WorkspaceFonts)
 	}
 	of := func(slot string) *Asset {
-		if t := c.Logos[slot]; t != "" {
-			return &Asset{Type: t}
+		if up := c.Logos[slot]; up.Type != "" {
+			return &Asset{Type: up.Type}
 		}
 		return nil
 	}
@@ -221,8 +247,8 @@ func (s *Set) LogoFile(tenant, slot string) (*Asset, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if c.Logos[slot] != "" {
-		it, err := s.logos.Lookup(tenant, slot)
+	if up := c.Logos[slot]; up.Type != "" {
+		it, err := s.logos.Lookup(tenant, up.Key)
 		if errors.Is(err, state.ErrNotFound) {
 			return nil, true, nil
 		}

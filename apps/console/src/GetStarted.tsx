@@ -104,7 +104,7 @@ export function GetStarted({
   /** Your name saved the person's preferences: the rest of the console shows the name. */
   onPrefs?: (next: Preferences) => void;
 }) {
-  const { reading, steps, changed, setPrefs, facts } = useSetup(me);
+  const { reading, unsure, steps, changed, setPrefs, facts } = useSetup(me);
   const next = steps.find((s) => !s.done);
 
   // Undefined until the person or the address chooses; null when they closed it.
@@ -272,7 +272,7 @@ export function GetStarted({
         <div className="flex max-w-3xl flex-col gap-6">
           <div className="flex flex-col gap-2">
             <p data-progress className="text-aui-muted text-aui-sm tabular-nums">
-              {next ? words.progressDone(done, steps.length) : words.allDone}
+              {next || unsure ? words.progressDone(done, steps.length) : words.allDone}
             </p>
             <SetupProgress done={done} total={steps.length} />
           </div>
@@ -283,6 +283,11 @@ export function GetStarted({
                   key={s.key}
                   step={s.key}
                   done={s.done}
+                  hint={
+                    s.key === "spend" && facts.tenant?.action === "block"
+                      ? words.spend.blockHint
+                      : words[s.key].hint
+                  }
                   open={s.key === open}
                   onToggle={() => setChosen(s.key === open ? null : s.key)}
                 >
@@ -318,12 +323,15 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 /** A step: whether it is done, its name and why, and its form under it while it is open. */
 function StepRow({
   step,
+  hint,
   done,
   open,
   onToggle,
   children,
 }: {
   step: SetupStep;
+  /** What the step is for, as this workspace has it set. */
+  hint: string;
   done: boolean;
   open: boolean;
   onToggle: () => void;
@@ -352,9 +360,7 @@ function StepRow({
             <span className={`text-aui-sm ${done ? "text-aui-muted" : "font-medium text-aui-fg"}`}>
               {words[step].title}
             </span>
-            {(open || !done) && (
-              <span className="text-aui-muted text-aui-sm">{words[step].hint}</span>
-            )}
+            {(open || !done) && <span className="text-aui-muted text-aui-sm">{hint}</span>}
             <span className="sr-only">{done ? words.done : words.notDone}</span>
           </span>
           <ChevronDownIcon
