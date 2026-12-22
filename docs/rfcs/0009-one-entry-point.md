@@ -57,6 +57,10 @@ The classification is a small, cheap model call with a deterministic fallback:
 when unsure, queue. Queueing and stop already exist (the composer queue,
 `RunStop`); the new piece is the classifier and its event.
 
+In a session several people share, the table applies to each person's own work.
+Somebody else's message starts beside it
+([Several people at once](../architecture/workbench.md#several-people-at-once)).
+
 **Verbs.** A verb as the first word after the mention skips the classifier and
 is exact. Anything else is natural language.
 

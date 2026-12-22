@@ -1,4 +1,4 @@
-import type { ThreadPage, ThreadTurn } from "./api.ts";
+import type { ThreadMessage, ThreadPage, ThreadTurn } from "./api.ts";
 
 /**
  * The most pages of a conversation read to walk it from its start: 50 pages of
@@ -43,4 +43,29 @@ export async function readFromStart(
     next = page.next;
   }
   return { ...first, turns, next };
+}
+
+/**
+ * The messages answers must name, by run: an agent that works for several
+ * people at once ends its answers in any order, so one may land under
+ * somebody else's message, or after another answer. An answer right after its
+ * own message, or after other answers to it, names nothing.
+ */
+export function repliesOutOfPlace(turns: ThreadTurn[]): Map<string, ThreadMessage> {
+  const messages = new Map<string, ThreadMessage>();
+  const out = new Map<string, ThreadMessage>();
+  // The message the words above are about, as someone reading down takes it.
+  let about: string | undefined;
+  for (const { message, run } of turns) {
+    if (message) {
+      messages.set(message.id, message);
+      about = message.id;
+      continue;
+    }
+    if (!run?.message) continue;
+    const asked = messages.get(run.message);
+    if (asked && about !== run.message) out.set(run.id, asked);
+    about = run.message;
+  }
+  return out;
 }

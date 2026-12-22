@@ -108,7 +108,8 @@ type Preferences struct {
 	Model string `json:"model,omitempty"`
 	// CompactionTokens is the input size, in tokens, past which a run's
 	// history is summarized before the next model call. Left out
-	// everywhere, a run never compacts.
+	// everywhere, it is a share of the model's context window
+	// (internal/platform/compaction.go).
 	CompactionTokens int `json:"compaction_tokens,omitempty"`
 }
 

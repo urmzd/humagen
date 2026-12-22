@@ -227,7 +227,7 @@ export function SessionGauge({
               <Switch
                 label="Compact automatically"
                 hint="Summarize the oldest turns when the context is nearly full."
-                checked={compaction?.auto ?? false}
+                checked={compaction?.auto ?? true}
                 disabled={!compaction}
                 onChange={(next) => compaction?.onAuto(next)}
               />
@@ -243,7 +243,9 @@ export function SessionGauge({
                 Compact Now
               </button>
               {!compaction && (
-                <p className="text-aui-xs text-aui-muted">Compaction is not built yet.</p>
+                <p className="text-aui-xs text-aui-muted">
+                  Sessions compact on their own. Controls for it are not built yet.
+                </p>
               )}
             </div>
           </div>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/urmzd/humagen-sdk/orchestration/session"
@@ -75,7 +76,13 @@ func (s *Store) Reserve(ctx context.Context, tenant, parent, call, child string,
 	})
 }
 
-// ReserveSpecialist keeps one active turn per specialist session across workers.
+// ErrBusy reports a specialist session that already has a turn at work. It is
+// a session.ErrLimit, told apart from the caller's own limit so a caller may
+// use another session of the same specialist.
+var ErrBusy = fmt.Errorf("%w: the session has a turn at work", session.ErrLimit)
+
+// ReserveSpecialist keeps one active turn per specialist session across
+// workers. A session at work is ErrBusy.
 func (s *Store) ReserveSpecialist(ctx context.Context, tenant, parent, call, child, run string) error {
 	c, err := s.Get(ctx, tenant, child)
 	if err != nil {
@@ -92,7 +99,7 @@ func (s *Store) ReserveSpecialist(ctx context.Context, tenant, parent, call, chi
 			if row.Call == call && row.Run == run {
 				return rows, nil
 			}
-			return nil, session.ErrLimit
+			return nil, ErrBusy
 		}
 		if len(rows) >= 64 {
 			return nil, session.ErrLimit

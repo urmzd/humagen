@@ -4,6 +4,7 @@ import { ApiError, api, type ScopeUsage, type ThreadUsage } from "./api.ts";
 import { usd } from "./format.ts";
 import { PaneMenu } from "./PaneMenu.tsx";
 import { AgentMark, composerIconControl, Empty } from "./ui.tsx";
+import { compact as count } from "./usage.ts";
 
 /*
  * The quiet row under a conversation's composer: the agent answering (and
@@ -32,12 +33,6 @@ export interface LimitRow {
 }
 
 const MEASURES = ["tokens", "spend", "runs", "concurrent"] as const;
-
-function count(n: number): string {
-  return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(
-    n,
-  );
-}
 
 /** "Tue 5:00 AM", in the reader's own time. */
 export function resetTime(iso: string): string {
@@ -127,6 +122,23 @@ export function meterReading(
 }
 
 type Read<T> = { state: "loading" } | { state: "failed" } | { state: "ok"; value: T };
+type LimitsRead = Read<ScopeUsage[]> | { state: "hidden" };
+
+/** Reads the limits the reader may see into `set`, until the returned function is called. */
+function readLimits(set: (limits: LimitsRead) => void): () => void {
+  let live = true;
+  api
+    .usage()
+    .then((value) => live && set({ state: "ok", value }))
+    .catch(
+      (e) =>
+        live &&
+        set(e instanceof ApiError && e.status === 403 ? { state: "hidden" } : { state: "failed" }),
+    );
+  return () => {
+    live = false;
+  };
+}
 
 /** Reads the session's usage and the limits the reader may see, again when `version` changes. */
 export function useSessionUsage(
@@ -134,13 +146,11 @@ export function useSessionUsage(
   version: unknown,
 ): {
   usage: Read<ThreadUsage>;
-  limits: Read<ScopeUsage[]> | { state: "hidden" };
+  limits: LimitsRead;
   reload: () => void;
 } {
   const [usage, setUsage] = useState<Read<ThreadUsage>>({ state: "loading" });
-  const [limits, setLimits] = useState<Read<ScopeUsage[]> | { state: "hidden" }>({
-    state: "loading",
-  });
+  const [limits, setLimits] = useState<LimitsRead>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again as the session moves on
   useEffect(() => {
@@ -149,18 +159,10 @@ export function useSessionUsage(
       .threadUsage(thread)
       .then((value) => live && setUsage({ state: "ok", value }))
       .catch(() => live && setUsage({ state: "failed" }));
-    api
-      .usage()
-      .then((value) => live && setLimits({ state: "ok", value }))
-      .catch(
-        (e) =>
-          live &&
-          setLimits(
-            e instanceof ApiError && e.status === 403 ? { state: "hidden" } : { state: "failed" },
-          ),
-      );
+    const stop = readLimits(setLimits);
     return () => {
       live = false;
+      stop();
     };
   }, [thread, version, attempt]);
   const reload = useCallback(() => {
@@ -194,7 +196,7 @@ const value = "min-w-0 text-right tabular-nums text-aui-fg";
  * bar), the model, spend or tokens, and the agents that used most. Each fact
  * is one row, so nothing wraps into the next and the popover stays small.
  */
-function SessionSection({ usage, context }: { usage: Read<ThreadUsage>; context: boolean }) {
+function SessionSection({ usage }: { usage: Read<ThreadUsage> }) {
   if (usage.state === "loading") return <Skeleton rows={2} />;
   if (usage.state === "failed") return null;
   const u = usage.value;
@@ -209,7 +211,7 @@ function SessionSection({ usage, context }: { usage: Read<ThreadUsage>; context:
         data-layer="usage-facts"
         className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-aui-xs"
       >
-        {context && c?.window && c.tokens !== undefined && (
+        {c?.window && c.tokens !== undefined && (
           <>
             <dt className={term}>{words.context}</dt>
             <dd className={value}>
@@ -279,13 +281,7 @@ function Skeleton({ rows }: { rows: number }) {
   );
 }
 
-function LimitsSection({
-  limits,
-  rows,
-}: {
-  limits: Read<ScopeUsage[]> | { state: "hidden" };
-  rows: LimitRow[];
-}) {
+function LimitsSection({ limits, rows }: { limits: LimitsRead; rows: LimitRow[] }) {
   if (limits.state === "loading") return <Skeleton rows={1} />;
   if (limits.state === "failed") return null;
   // No limit to show is one row of the same grid, not a section of its own.
@@ -334,16 +330,13 @@ function LimitsSection({
 
 /** What the session used and the limits that hold it, or Retry when neither could be read. */
 function UsageFacts({
-  context = true,
   usage,
   limits,
   rows,
   reload,
 }: {
-  /** False where the context has a row of its own. */
-  context?: boolean;
   usage: Read<ThreadUsage>;
-  limits: Read<ScopeUsage[]> | { state: "hidden" };
+  limits: LimitsRead;
   rows: LimitRow[];
   reload: () => void;
 }) {
@@ -362,41 +355,40 @@ function UsageFacts({
     );
   return (
     <>
-      <SessionSection usage={usage} context={context} />
+      <SessionSection usage={usage} />
       <LimitsSection limits={limits} rows={rows} />
     </>
   );
 }
 
-/** Usage as the first section of a phone's Details, which the ring opens. Context is a row of Details already. */
-export function SessionUsageSection({
-  thread,
+/**
+ * The limits that hold the session, in the Context section of a phone's
+ * Details, which the ring opens. The section says what the session used, so
+ * this does not; on a wider window the composer's ring shows both.
+ */
+export function SessionLimits({
   project,
   agents,
   version,
 }: {
-  thread: string;
   project?: string;
   agents: string[];
   version: unknown;
 }) {
-  const { usage, limits, reload } = useSessionUsage(thread, version);
+  const [limits, setLimits] = useState<LimitsRead>({ state: "loading" });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again as the session moves on
+  useEffect(() => readLimits(setLimits), [version]);
   const rows = limits.state === "ok" ? limitsFor(limits.value, { project, agents }) : [];
   return (
-    <section
-      aria-label={words.title}
-      data-layer="details-usage"
-      className="mb-3 flex flex-col gap-3 border-b border-aui-border px-2.5 pb-3"
-    >
-      <h3 className="font-medium text-aui-sm text-aui-fg">{words.title}</h3>
-      <UsageFacts context={false} usage={usage} limits={limits} rows={rows} reload={reload} />
-    </section>
+    <div data-layer="details-limits" className="px-2.5 pt-2 empty:hidden">
+      <LimitsSection limits={limits} rows={rows} />
+    </div>
   );
 }
 
 /**
  * How full the session is, as a small ring with its number: the mark on a
- * phone's Details control, whose first section (SessionUsageSection) is the
+ * phone's Details control, whose first section (ContextSection, with SessionLimits) is the
  * figures behind it. The control keeps
  * its own name, so the reading is written for sight only; `fallback` stands
  * until there is a reading.

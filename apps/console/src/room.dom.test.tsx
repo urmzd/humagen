@@ -556,6 +556,54 @@ test("the reader's messages sit on the right, everyone else's on the left under 
     assert.ok(within(a).getByRole("button", { name: defaultCopy.conversation.copyMessage }));
 });
 
+test("an answer that is not under its own message says whose it is to, and goes to it", async () => {
+  const message = (id: string, by: string, name: string, text: string): ThreadTurn => ({
+    kind: "message",
+    message: { id, thread: page.thread.id, by, name, text, mentions: [], via: "console", at },
+  });
+  const answer = (id: string, to: string, user: string, text: string): ThreadTurn => ({
+    kind: "run",
+    run: {
+      id,
+      agent: "helper",
+      status: "completed",
+      answer: text,
+      text: "asked",
+      message: to,
+      thread: page.thread.id,
+      origin: "api",
+      actor: { user },
+      created_at: at,
+      updated_at: at,
+    } as never,
+  });
+  room(
+    {
+      "GET /api/v1/runs/r-ana/events": () => ({ events: [] }),
+      "GET /api/v1/runs/r-dana/events": () => ({ events: [] }),
+      "GET /api/v1/runs/r-next/events": () => ({ events: [] }),
+    },
+    {
+      ...page,
+      turns: [
+        message("m-1", "ana", "Ana", "Build the report"),
+        message("m-2", "dana", "Dana Scully", "What is on\nmy plate?"),
+        answer("r-dana", "m-2", "dana", "Two reviews."),
+        answer("r-ana", "m-1", "ana", "The report is ready."),
+        message("m-3", "ana", "Ana", "Thanks, send it"),
+        answer("r-next", "m-3", "ana", "Sent."),
+      ],
+    },
+  );
+  const to = await screen.findByRole("button", {
+    name: words.replyTo(words.replyToYou, "Build the report"),
+  });
+  assert.ok(to.closest("#turn-r-ana"));
+  assert.equal(document.querySelectorAll("[data-reply-to]").length, 1);
+  fireEvent.click(to);
+  assert.equal(document.activeElement?.id, "message-m-1");
+});
+
 test("a message posted while an agent worked says quietly what it did to that work", async () => {
   const run = "r0123456789abcdef0123456789abcdef";
   const message = (

@@ -2220,7 +2220,7 @@ below may do, and what it prefers. A person adds their own level through
 | `ceilings.egress` | ceiling | none | at most 64 hosts, in lower case, a run's sandbox may reach through the egress gate, on ports 80 and 443: an exact name, or `*.domain` for its subdomains (not the domain itself). Default deny: only `workspace.run` opens it, and a project or a person only narrows it. It takes effect only with the `egress` slot set to `gate` ([Egress](#egress)) |
 | `personal_accounts` | grant, on `workspace.run` only | off | `true` lets a run filed in a person's own Personal project, acting for that person, use the accounts that person connected, as if the project listed their IDs in `ceilings.credentials`. With primary sign-in only. It grants no other person's account, nothing in a shared project, and nothing to a run that acts for someone else. A schedule the person wrote in their own Personal project acts for them on its clock, in a private session. The workspace's and the person's `ceilings.credentials` still narrow it. A project's `run` and a person's own level cannot name it ([Personal tool server grants](#personal-tool-server-grants)) |
 | `preferences.model` | preference | the agent's model | `provider/model`, or `policy/<name>` for one of the workspace's model policies, used in place of the agent's own. One the ceilings do not allow is passed over |
-| `preferences.compaction_tokens` | preference | never compacts | 1,024 to 2,000,000: the input size, in tokens, past which a run's history is summarized before its next model call |
+| `preferences.compaction_tokens` | preference | 80% of the model's context window | 1,024 to 2,000,000: the input size, in tokens, past which a run's history is summarized before its next model call ([compaction](#compaction)) |
 
 A **ceiling** is held by the strictest level: the workspace, each project from
 the root down to the run's, then the person. A level below can only tighten
@@ -2242,6 +2242,37 @@ reference, never a secret, and the reference must be under the person's own
 start (System `person_refs`). They are pinned to the run but not yet
 connected: they wait for the sandbox's connector compartment
 ([RFC 0004](../rfcs/0004-isolated-runs-and-person-context.md)).
+
+#### Compaction
+
+Every run is compacted, so a long one goes on instead of failing when its
+model's context window is full.
+
+- **The budget.** `preferences.compaction_tokens` where a level sets it.
+  Otherwise it is 80% of the context window Humagen's model catalog lists for
+  the run's model. A model the catalog lists no window for, such as one a
+  workspace serves itself, has no budget: its history is summarized only when
+  the model refuses a request as too long. Set `compaction_tokens` for it, so a
+  request is not refused first.
+- **Within a turn.** Past the budget, the oldest steps are summarized before
+  the next model call.
+- **Between the messages of a session.** When the session's transcript takes
+  three quarters of the budget, its oldest messages are summarized before the
+  turn starts, and the newest quarter of the budget is kept word for word. The
+  summary is kept with the session, so later messages use it again and pay for
+  no other until the transcript has grown that much again. It is used only for
+  the exact messages it was made from, it is not shown in the session, and
+  deleting the session removes it. A summary that cannot be written costs
+  nobody their answer: the transcript is sent whole.
+
+The run's own model writes the summaries, with no tools and no access, and what
+they use is on the run's usage and cost. What people see in the session does
+not change: only what the model is sent does. To leave the budget to the model,
+set `compaction_tokens` to 2,000,000: a request too long for the model is then
+still summarized once it is refused. A runtime a deployment configures itself
+is told the budget and compacts, or does not, by its own means. Where the
+[model data guard](../guides/model-data-guard.md) protects chat, no summary is
+kept between messages: the guard shortens each request to its own limit.
 
 ### Channels and experts
 

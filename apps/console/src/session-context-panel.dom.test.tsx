@@ -420,29 +420,41 @@ test("Environment: an unreachable sandbox says so and reads it again on Try Agai
   fetch.restore();
 });
 
-test("Context: the fill in a percent and a meter, opening to its breakdown", () => {
+test("Context: the fill is in view without a tap, in words and on a meter, and usage opens to its figures", () => {
   render(<ContextSection runs={[usageRun]} />);
-  const row = screen.getByTestId("panel-context");
-  assert.match(row.textContent ?? "", /70%/);
-  assert.equal(row.getAttribute("aria-expanded"), "false");
+  const fill = screen.getByTestId("panel-context");
+  assert.equal(fill.textContent, "70% used89.7K / 128K");
+  const meter = within(fill).getByRole("meter", { name: words.context });
+  assert.match(meter.getAttribute("aria-valuetext") ?? "", /89,688 of 128,000/);
+  // Whose call it was, and on what model.
+  assert.match(screen.getByTestId("panel-context-agent").textContent ?? "", /Billing Dev.*gpt-4o/);
+  const usage = screen.getByTestId("panel-context-usage");
+  assert.equal(usage.getAttribute("aria-expanded"), "false");
+  assert.match(usage.textContent ?? "", /\$1\.36/);
   assert.equal(screen.queryByTestId("panel-context-breakdown"), null);
-  fireEvent.click(row);
-  assert.equal(row.getAttribute("aria-expanded"), "true");
-  const breakdown = screen.getByTestId("panel-context-breakdown");
-  assert.match(breakdown.textContent ?? "", /89,688 of 128,000 tokens/);
-  assert.match(breakdown.textContent ?? "", /38,312 tokens remaining/);
-  assert.match(breakdown.textContent ?? "", /gpt-4o/);
-  assert.match(breakdown.textContent ?? "", /535,004/);
+  fireEvent.click(usage);
+  assert.equal(usage.getAttribute("aria-expanded"), "true");
+  assert.match(screen.getByTestId("panel-context-breakdown").textContent ?? "", /535,004/);
+});
+
+test("Context: tokens with no window to measure them against draw no meter", () => {
+  render(
+    <ContextSection
+      runs={[run({ usage: { own: {}, total: {}, context: { model: "local", tokens: 1200 } } })]}
+    />,
+  );
+  assert.equal(screen.getByTestId("panel-context").textContent, words.contextNoWindow("1,200"));
+  assert.equal(screen.queryByRole("meter"), null);
 });
 
 test("Context: a session that has reported nothing says so and opens nothing", () => {
   render(<ContextSection runs={[run({})]} />);
-  const row = screen.getByTestId("panel-context") as HTMLButtonElement;
-  assert.match(row.textContent ?? "", new RegExp(words.contextNone));
-  assert.equal(row.tagName, "LI");
+  assert.equal(screen.getByTestId("panel-context").textContent, words.contextNone);
+  assert.equal(screen.queryByRole("meter"), null);
+  assert.equal(screen.queryByRole("button"), null);
 });
 
-test("Connectors: how many are connected, opening to each and whether this session used it", async () => {
+test("Connectors: what this session used, then what is connected; the rest is one closed row", async () => {
   const fetch = stubFetch({
     "GET /api/v1/me/credentials": () => ({
       providers: [
@@ -454,16 +466,19 @@ test("Connectors: how many are connected, opening to each and whether this sessi
     }),
   });
   render(<ConnectorsSection summary={summaryWithPulls()} />);
-  const row = await screen.findByTestId("panel-connectors");
   // Linear is the reader's; GitHub reached this session through the workspace's app.
-  await waitFor(() => assert.match(row.textContent ?? "", /2 connected/));
-  fireEvent.click(row);
-  const list = screen.getByTestId("panel-connector-list");
-  const rows = within(list)
-    .getAllByTestId("panel-connector")
-    .map((r) => r.textContent);
-  assert.deepEqual(rows, ["GitHubUsed here", "linearConnected", "jiraNot connected"]);
-  assert.ok(within(list).getByRole("link", { name: words.manageConnectors }));
+  await screen.findByText("linear");
+  assert.deepEqual(
+    screen.getAllByTestId("panel-connector").map((r) => r.textContent),
+    [`GitHub${words.connectorUsed}`, "linear"],
+  );
+  const off = screen.getByTestId("panel-connectors-off");
+  assert.match(off.textContent ?? "", new RegExp(words.connectorsOff(1)));
+  assert.equal(screen.queryByText("jira"), null);
+  fireEvent.click(off);
+  assert.ok(screen.getByText("jira"));
+  const section = screen.getByRole("region", { name: words.connectors });
+  assert.ok(within(section).getByRole("link", { name: words.manageConnectors }));
   fetch.restore();
 });
 
@@ -565,9 +580,14 @@ test("Details in the workbench draws the sections, and their rows open the workb
   await waitFor(() =>
     assert.deepEqual(
       [...document.querySelectorAll("[data-section]")].map((s) => s.getAttribute("data-section")),
-      ["context", "connectors", "working-files", "environment", "memory"],
+      ["environment", "context", "connectors", "memory"],
     ),
   );
+  // Every section has a heading a person can see, in one style.
+  const headings = [...document.querySelectorAll("[data-section] h3")];
+  assert.equal(headings.length, 4);
+  assert.equal(new Set(headings.map((h) => h.className)).size, 1);
+  assert.doesNotMatch(headings[0]?.className ?? "", /sr-only/);
   fetch.restore();
 });
 
@@ -1122,20 +1142,31 @@ test("Details separates the latest subagent window from rolled-up usage and indi
       ],
     };
     render(<ContextSection thread={thread} runs={[usageRun]} responses={[response]} />);
-    const row = screen.getByTestId("panel-context");
-    await waitFor(() => assert.match(row.textContent ?? "", /@editor.*small-model.*20%/));
-    fireEvent.click(row);
+    // The window is the latest subagent's; the usage is the whole session's.
+    await waitFor(() =>
+      assert.equal(screen.getByTestId("panel-context").textContent, "20% used12 / 60"),
+    );
+    assert.match(
+      screen.getByTestId("panel-context-agent").textContent ?? "",
+      /Editor.*small-model/,
+    );
+    const used = screen.getByTestId("panel-context-usage");
+    assert.match(used.textContent ?? "", /Session usage \(partial\)7 calls/);
+    fireEvent.click(used);
     const info = screen.getByTestId("panel-context-breakdown");
-    assert.match(info.textContent ?? "", /12 of 60 tokens/);
-    assert.match(info.textContent ?? "", /Session usage \(partial\)Model calls7/);
-    assert.match(info.textContent ?? "", /@editor · 1 call/);
+    assert.match(info.textContent ?? "", /Model calls7/);
+    assert.match(info.textContent ?? "", /Editor1 call/);
     // An agent's calls open under the console's chevron; the browser's triangle is hidden (DES-096).
     const agent = info.querySelector<HTMLElement>('summary[data-agent-usage="editor"]');
     assert.ok(agent?.querySelector("svg[aria-hidden]"), "the disclosure draws the chevron");
     assert.match(agent?.className ?? "", /(^| )list-none( |$)/);
     assert.match(agent?.className ?? "", /\[&::-webkit-details-marker\]:hidden/);
-    assert.match(info.textContent ?? "", /mcp__notes__read/);
-    assert.doesNotMatch(info.textContent ?? "", /compaction|gpt-4o|private/i);
+    // Only the tools of visible branches, behind a row that counts them.
+    const tools = screen.getByTestId("panel-context-tools");
+    assert.equal(tools.textContent, `${words.contextTools}1`);
+    fireEvent.click(tools);
+    assert.ok(screen.getByText("mcp__notes__read"));
+    assert.doesNotMatch(document.body.textContent ?? "", /compaction|gpt-4o|private/i);
   } finally {
     fetch.restore();
   }
