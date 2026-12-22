@@ -1,7 +1,7 @@
 import { XIcon } from "@humagen/renderweb";
 import { useState } from "react";
 import { titled } from "./branding.ts";
-import type { ComposerHints } from "./Composer.tsx";
+import type { ComposerHints } from "./composerTypes.ts";
 import { href } from "./route.ts";
 import { type SessionHints, suggestion } from "./sessionHints.ts";
 import { composerIconControl } from "./ui.tsx";
