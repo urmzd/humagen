@@ -47,11 +47,12 @@ it, and you are told how it ends.
 
 A command moves with its sandbox and the files as they were. The agent
 continues in a fresh sandbox, so it cannot reach a server the command starts.
-A release of Humagen does not stop the command, but one that uses the network
-loses it when the server that started it is replaced.
+A release of Humagen does not stop the command. Commands run in the background
+with the Docker and Kubernetes sandboxes, which have no network.
 
 A command is attached to its session unless you detach it. To detach one,
-choose **Keep running after this session** when you move it.
+choose **Keep running after this session** when you move it, or later on its
+row in the session's Details.
 
 | What happens | Attached | Detached |
 |---|---|---|
@@ -85,8 +86,9 @@ sandboxes. When that half is full, a command stays in its turn.
 
 ## See and stop yours
 
-Open the session that carries the work, then **Details**. Its **Background**
-section lists that session's watches, goals and tasks, still running first.
+Open the session that carries the work, then **Details**. Its **Background
+tasks** section lists that session's watches, goals, tasks and commands, still
+running first.
 Each row shows its kind, its agent, how often it checks or which turn it is
 on, and its state. Choose **Stop** on a row to end one that is still running.
 A session with no background work has no such section, and no page lists

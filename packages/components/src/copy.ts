@@ -6003,7 +6003,10 @@ export const defaultCopy = {
     stopLabel: (text: string) => `Stop: ${text}`,
     stop: "Stop",
     couldNotStop: "It could not be stopped",
-    kind: { watch: "Watch", goal: "Goal", task: "Task" } as Record<string, string>,
+    kind: { watch: "Watch", goal: "Goal", task: "Task", command: "Command" } as Record<
+      string,
+      string
+    >,
     state: {
       active: "Active",
       done: "Done",
@@ -6018,6 +6021,16 @@ export const defaultCopy = {
     next: (when: string) => `Next in ${when}`,
     nextSoon: "Next run soon",
     stopsIn: (when: string) => `Stops ${when}`,
+    /** A command that still runs, and one that is ending. */
+    running: "Running",
+    stopping: "Stopping",
+    /** A command that outlived, or may outlive, its session. */
+    detached: "Detached",
+    detach: "Keep running after this session",
+    couldNotDetach: "That could not be changed",
+    output: "Output so far",
+    cut: "Earlier output was cut.",
+    noOutput: "No output yet.",
   },
   schedules: {
     deliver: "Send to",

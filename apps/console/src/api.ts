@@ -16,7 +16,9 @@ import type {
   AnalyticsGroup,
   AuditRecord,
   AutomationRules,
+  BackgroundCommand,
   Branding,
+  CommandLifetime,
   ContextLoaded,
   ContinueImportedDocumentBody,
   DriveVersion,
@@ -875,6 +877,8 @@ export interface BackgroundTask {
   result?: string;
   created_at: string;
   ended_at?: string;
+  /** What a command is doing; nothing for the other kinds. */
+  command?: BackgroundCommand;
 }
 
 export interface ToolCredentials {
@@ -1668,6 +1672,11 @@ export const api = {
     call<{ items: BackgroundTask[] }>("GET", "/api/v1/me/background").then((r) => r.items ?? []),
   stopBackground: (id: string) =>
     call<BackgroundTask>("POST", `/api/v1/me/background/${encodeURIComponent(id)}/stop`),
+  /** Whether a command ends when its session is archived, or outlives it. */
+  setBackgroundLifetime: (id: string, lifetime: CommandLifetime) =>
+    call<BackgroundTask>("PUT", `/api/v1/me/background/${encodeURIComponent(id)}/lifetime`, {
+      lifetime,
+    }),
   /** Your own credentials for the tools that act as you. Nobody else's can be named. */
   toolCredentials: () => call<ToolCredentials>("GET", "/api/v1/me/credentials"),
   connectTool: (provider: string, input: ToolCredentialInput) =>
