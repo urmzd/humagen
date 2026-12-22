@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.322.0 -->
+## 0.322.0 (2026-12-22)
+
+### Features
+
+- **core**: coordinate specialist replies, linked records and event notifications (#988) ([c30475f](https://github.com/urmzd/humagen/commit/c30475f0d63d5ac05de8b4999b7fc8af7a39986e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.321.0...v0.322.0)
+
+
 <!-- sr:release 0.321.0 -->
 ## 0.321.0 (2026-12-22)
 
