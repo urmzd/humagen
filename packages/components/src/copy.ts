@@ -5893,7 +5893,12 @@ export const defaultCopy = {
   },
   /** Work a session's agents keep at for it: shown in that session's Details, nowhere else. */
   background: {
-    title: "Background",
+    title: "Background tasks",
+    /** The tasks that ended, as one closed row; and how many of them failed. */
+    finished: (n: number) => `${n} finished`,
+    failed: (n: number) => `${n} failed`,
+    openSession: "Open Task Session",
+    nothing: "No activity recorded.",
     stopLabel: (text: string) => `Stop: ${text}`,
     stop: "Stop",
     couldNotStop: "It could not be stopped",
@@ -5909,7 +5914,7 @@ export const defaultCopy = {
     every: (every: string) => `Every ${every}`,
     checks: (runs: number) => (runs === 1 ? "1 check" : `${runs} checks`),
     turns: (runs: number, limit: number) => `Turn ${runs} of ${limit}`,
-    next: (when: string) => `Next ${when}`,
+    next: (when: string) => `Next in ${when}`,
     nextSoon: "Next run soon",
     stopsIn: (when: string) => `Stops ${when}`,
   },
@@ -6765,14 +6770,15 @@ export const defaultCopy = {
     openTerminal: "Open Session Commands",
     files: "Files",
     repo: (repo: string) => repo,
-    /** A session's repository in its latest run's sandbox: the commit it was checked out at, or why it was not. */
-    checkedOut: (commit: string) => `Checked out at ${commit.slice(0, 7)}`,
+    /** A session's repository in its latest run's sandbox: read before the commit it was checked out at, or why it was not. */
+    checkedOut: "Checked out at",
     notCheckedOut: (reason: string) => `Not checked out: ${reason}`,
-    pinnedTo: (ref: string) => `Pinned to ${ref}`,
+    pinnedTo: "Pinned to",
     branch: "Branch",
-    /** Context. */
+    /** Context: how full the latest call was, then the figures behind it, shortened. */
     context: "Context",
-    contextOf: (percent: number) => `${percent}%`,
+    contextPercent: (percent: number) => `${percent}% used`,
+    contextOf: (used: string, window: string) => `${used} / ${window}`,
     contextNone: "Not reported",
     repositoryGuidance: {
       title: "Repository guidance",
@@ -6791,16 +6797,14 @@ export const defaultCopy = {
       calls: "Model calls",
       cost: "Cost",
     },
-    contextLeft: (tokens: string) => `${tokens} tokens remaining`,
     contextUsed: (used: string, window: string) => `${used} of ${window} tokens`,
     /** A context size with no window to measure it against. */
     contextNoWindow: (used: string) => `${used} tokens · window unknown`,
-    contextTokens: (used: string) => `${used} tokens`,
     contextCalls: (calls: number, shown: string) => `${shown} ${calls === 1 ? "call" : "calls"}`,
-    contextUnreported: "Token count not reported",
-    /** The Context row opened: the latest context an agent reported, and whose. */
-    contextLatest: (agent?: string) =>
-      agent ? `Latest reported context · @${agent}` : "Latest reported context",
+    /** Over the agent whose call the figures are, on hover. */
+    contextLatest: "Latest reported context",
+    /** The MCP tools the session's visible answers called. */
+    contextTools: "MCP tools used",
     /** The session's usage, from the server's report; partial when the report was cut. Visible answers when there is no report. */
     usageTitle: {
       full: "Session usage",
@@ -6840,10 +6844,8 @@ export const defaultCopy = {
     contextByAgent: "Each agent’s own calls",
     /** Connectors. */
     connectors: "Connectors",
-    connected: (n: number) => `${n} connected`,
     connectorUsed: "Used here",
-    connectorReady: "Connected",
-    connectorOff: "Not connected",
+    connectorsOff: (n: number) => `${n} not connected`,
     manageConnectors: "Manage Connectors",
     connectorsFailed: "Connectors could not be read.",
     /** Where the session is attached: the Slack thread it is, and the posts, issues and pull requests it made or follows. */
@@ -7009,6 +7011,8 @@ export const defaultCopy = {
       default: "Workspace default",
       hint: "Gathers context for untagged requests and calls the specialists it needs.",
       specialists: "Specialist threads",
+      /** A specialist's second session and on, open while it works for several people at once. */
+      lane: (n: number) => `Thread ${n}`,
       /** Where the agent that answers the session is set, a Tag beside it (RFC 0019). */
       from: {
         thread: "This session",

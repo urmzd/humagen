@@ -12,12 +12,7 @@ import { Composer } from "./Composer.tsx";
 import { ComposerFooter } from "./ComposerFooter.tsx";
 import { stubFetch } from "./dom.ts";
 import { clearDrafts, setDraftOwner } from "./drafts.ts";
-import {
-  limitsFor,
-  meterReading,
-  SessionUsageButton,
-  SessionUsageSection,
-} from "./SessionUsage.tsx";
+import { limitsFor, meterReading, SessionLimits, SessionUsageButton } from "./SessionUsage.tsx";
 import { stoppedCall, useItemStops, useSessionStop } from "./stops.tsx";
 
 afterEach(() => {
@@ -598,18 +593,22 @@ test("the usage popover is one grid of names and values, then each limit with wh
   }
 });
 
-test("a phone's Details opens with what the session spent and its limits, and leaves the context to its own row", async () => {
-  const { restore } = stubFetch({
+test("a phone's Details has the limits that hold the session, and leaves what it used to Context", async () => {
+  const { restore, seen } = stubFetch({
     "GET /api/v1/sessions/s1/usage": () => usage(),
     "GET /api/v1/usage": () => ({ scopes: [scope()] }),
   });
   try {
-    render(<SessionUsageSection thread="s1" project="Launch" agents={["lead"]} version={1} />);
-    const section = within(screen.getByRole("region", { name: dock.usage.title }));
-    assert.ok(await section.findByText(dock.usage.tokenCount("50K")));
-    assert.equal(section.queryByText(dock.usage.contextUsed("60K", "200K")), null);
-    assert.ok(section.getByText("Monthly tokens"));
-    assert.ok(section.getAllByText(/^Resets /).length >= 1);
+    render(<SessionLimits project="Launch" agents={["lead"]} version={1} />);
+    assert.ok(await screen.findByText("Monthly tokens"));
+    assert.ok(screen.getAllByText(/^Resets /).length >= 1);
+    assert.equal(screen.queryByText(dock.usage.tokenCount("50K")), null);
+    assert.equal(screen.queryByText(dock.usage.contextUsed("60K", "200K")), null);
+    assert.equal(
+      seen.some((r) => r.path === "/api/v1/sessions/s1/usage"),
+      false,
+      "the session's own usage is read once, by Context",
+    );
   } finally {
     restore();
   }
