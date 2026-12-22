@@ -13,6 +13,7 @@ func (s *Server) workspaceFileRoutes(mux *routes) {
 	mux.HandleFunc("GET /api/v1/sessions/{id}/sandboxes", s.authed(auth.RunsRead, s.seenThread(s.sandboxes)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/sandboxes/commands", s.authed(auth.RunsWrite, s.seenThread(s.runPersonCommand)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/sandboxes/running", s.authed(auth.RunsRead, s.seenThread(s.liveCommands)))
+	mux.HandleFunc("POST /api/v1/sessions/{id}/sandboxes/running/background", s.authed(auth.RunsWrite, s.seenThread(s.moveCommand)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/memory-use", s.authed(auth.RunsRead, s.seenThread(s.conversationMemory)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/files", s.authed(auth.RunsRead, s.seenThread(s.workspaceFiles)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/files/content", s.authed(auth.RunsRead, s.seenThread(s.workspaceFile)))

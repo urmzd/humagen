@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
@@ -33,6 +34,9 @@ type imageLeaser struct {
 	stop      sync.Once
 	live      atomic.Int64
 	grants    sync.Map // lease id to the request that granted its egress
+	// kept holds, by lease id, the instances of background commands that
+	// this process leased or adopted.
+	kept sync.Map
 }
 
 var _ isolation.Leaser = (*imageLeaser)(nil)
@@ -174,9 +178,97 @@ type imageInstance struct {
 	isolation.Instance
 	done func()
 	once sync.Once
+	// handed says a background command has the instance now, so its run
+	// closing it does nothing.
+	handed atomic.Bool
+}
+
+var _ platform.CommandLeaser = (*imageLeaser)(nil)
+
+// HandOver implements platform.CommandLeaser. The instance keeps its place in
+// the room and its egress grant until this process lets go of it. Commands
+// and private computers together hold at most half the room, so that what
+// stays up cannot leave turns none.
+func (l *imageLeaser) HandOver(inst isolation.Instance) error {
+	i, ok := inst.(*imageInstance)
+	if !ok {
+		return isolate.ErrUnsupported
+	}
+	select {
+	case l.computers <- struct{}{}:
+	default:
+		return platform.ErrNoCommandRoom
+	}
+	l.kept.Store(i.ID(), &imageInstance{Instance: i.Instance, done: func() { <-l.computers; i.once.Do(i.done) }})
+	i.handed.Store(true)
+	return nil
+}
+
+// Held implements platform.CommandLeaser.
+func (l *imageLeaser) Held() []string {
+	var ids []string
+	l.kept.Range(func(id, _ any) bool { ids = append(ids, id.(string)); return true })
+	return ids
+}
+
+// Adopt implements platform.CommandLeaser. The instance already runs, so it
+// is adopted even when the room is full; it then takes no place.
+func (l *imageLeaser) Adopt(ctx context.Context, id string) (isolation.Instance, error) {
+	if i, ok := l.kept.Load(id); ok {
+		return i.(*imageInstance), nil
+	}
+	select {
+	case <-l.closed:
+		return nil, isolate.ErrClosed
+	default:
+	}
+	once, err := poolleaser.New(l.driver, l.cfg)
+	if err != nil {
+		return nil, err
+	}
+	inst, err := once.Adopt(ctx, id)
+	_ = once.Close(context.WithoutCancel(ctx))
+	if err != nil {
+		return nil, err
+	}
+	leave := func() {}
+	select {
+	case l.room <- struct{}{}:
+		leave = func() { <-l.room }
+	default:
+	}
+	l.live.Add(1)
+	i := &imageInstance{Instance: inst, done: func() { l.live.Add(-1); leave() }}
+	l.kept.Store(id, i)
+	return i, nil
+}
+
+// Drop implements platform.CommandLeaser.
+func (l *imageLeaser) Drop(ctx context.Context, id string) error {
+	i, ok := l.kept.Load(id)
+	if !ok {
+		return nil
+	}
+	if err := i.(*imageInstance).Close(ctx); err != nil {
+		return err
+	}
+	l.kept.Delete(id)
+	return nil
+}
+
+// Keep holds the instance for d, past this process if need be.
+func (i *imageInstance) Keep(ctx context.Context, d time.Duration) error {
+	k, ok := i.Instance.(poolleaser.Keeper)
+	if !ok {
+		return isolate.ErrUnsupported
+	}
+	return k.Keep(ctx, d)
 }
 
 func (i *imageInstance) Close(ctx context.Context) error {
+	if i.handed.Load() {
+		return nil
+	}
 	err := i.Instance.Close(ctx)
 	i.once.Do(i.done)
 	return err

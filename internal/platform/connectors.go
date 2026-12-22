@@ -1041,6 +1041,54 @@ func (s *surface) actor(tenant, client, agent string) *seat {
 	return nil
 }
 
+// waiting names what keeps the surface from taking every delivery: its own
+// trigger, or the first client whose trigger is not up. It is empty when
+// nothing does. A client whose trigger stopped by itself is not waited for:
+// pump logged why, and waiting does not mend it.
+func (s *surface) waiting() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.ctx == nil {
+		return s.name
+	}
+	for _, st := range s.seats {
+		select {
+		case <-st.done:
+			continue
+		default:
+		}
+		if !st.peer.Ingesting() {
+			return fmt.Sprintf("%s client %q of %q", s.name, st.client.ID, st.client.Tenant)
+		}
+	}
+	return ""
+}
+
+// WaitWebhooks waits until every surface takes the deliveries of its
+// clients, which it does a moment after Run is called. Until then a signed
+// delivery is answered 503. When ctx ends first, the error names what was
+// still waited for.
+func (p *Platform) WaitWebhooks(ctx context.Context) error {
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		waiting := ""
+		for _, s := range p.surfaces {
+			if waiting = s.waiting(); waiting != "" {
+				break
+			}
+		}
+		if waiting == "" {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("platform: %s takes no deliveries yet: %w", waiting, ctx.Err())
+		case <-tick.C:
+		}
+	}
+}
+
 // Webhook serves a surface's signed endpoint. What authorizes a request is a
 // client's own secret, independent of browser sessions and of anything in the
 // event.

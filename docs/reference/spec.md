@@ -922,6 +922,11 @@ reason (`starting`, `draining` or `unavailable`, and which check failed)
 otherwise. Point a load balancer's or Kubernetes' readiness probe at
 `/readyz` and its liveness probe at `/healthz`.
 
+Starting ends once every Slack and GitHub client takes webhook deliveries,
+because one that arrives sooner is answered 503 and GitHub does not send it
+again. A client that is not up within 10 seconds is named in the log and
+holds the server back no longer.
+
 On SIGTERM (or the first Ctrl-C) the server drains:
 
 1. `/readyz` answers 503 `draining`, so traffic moves to another replica.
@@ -2735,6 +2740,7 @@ workspace:
 | `alerts` | 1,000 | Alerts kept. At the limit the oldest resolved alert makes room; a new alert is refused only when every alert kept is unresolved. | The alert list, the session list and each person's notifications read every alert kept. |
 | `background_tasks` | 500 | Background tasks running at once. | Starting a task, and each pass of the background loop, read every running task. |
 | `background_tasks_per_person` | 20 | Background tasks one person runs at once. | None past `background_tasks`. |
+| `background_quiet_minutes` | 10 | Minutes a background command may print nothing and use no processor before it is stopped as stuck. One started as waiting is not held to it. | A stuck command holds its sandbox for longer. |
 
 Most of these limits exist to bound a read that holds everything the store
 keeps for the workspace, in one request. Raising one makes each such

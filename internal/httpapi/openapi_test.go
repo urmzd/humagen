@@ -3443,6 +3443,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/images/{id}":                     `{"warm":true}`,
 		"/api/library/proposals/{id}/approve":  `{}`, "/api/library/proposals/{id}/decline": `{"reason":"No"}`,
 		"/api/library/skills/{id}/versions/{version}/propose": `{}`,
+		"/api/v1/me/background/{id}/lifetime":                 `{"lifetime":"detached"}`,
+		"/api/v1/sessions/{id}/sandboxes/running/background":  `{"run":"x","command":"x","lifetime":"session"}`,
 	}
 	for _, op := range legacyOps(c.spec) {
 		params := pathParams(op.path)

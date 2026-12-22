@@ -760,7 +760,7 @@ func (h hidden) value(path, param string) (string, bool) {
 			return h.notificationID, true
 		case prefix("/api/me/memory/"):
 			return h.personalNote, true
-		case prefix("/api/me/background/"):
+		case prefix("/api/me/background/"), prefix("/api/v1/me/background/"):
 			return h.background, h.background != ""
 		case prefix("/api/agents/{name}/memory/"):
 			return h.agentNote, true
@@ -1223,6 +1223,10 @@ func sweepWrites(t *testing.T, f *fixture, owner, outsider string, h hidden) {
 			case http.MethodPut:
 				body = fmt.Sprintf(`{"path":%q,"content":"changed by an outsider","revision":%q}`, h.workspaceFile, h.workspaceRevision)
 			}
+		case "/api/v1/me/background/{id}/lifetime":
+			body = `{"lifetime":"detached"}`
+		case "/api/v1/sessions/{id}/sandboxes/running/background":
+			body = fmt.Sprintf(`{"run":%q,"command":"c","lifetime":"detached"}`, h.run)
 		case "/api/threads/{id}/files/publish":
 			body = fmt.Sprintf(`{"path":%q,"revision":%q}`, h.workspaceFile, h.workspaceRevision)
 		}

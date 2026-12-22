@@ -114,6 +114,22 @@ func (f *isolatedWorkingFiles) stageResult(ctx context.Context) error {
 	return f.store.StageUnchangedWorkingActivity(ctx, f.activity)
 }
 
+// stage records target as what the attempt leaves, for a turn that gives its
+// sandbox away. A later sandbox's Save replaces it.
+func (f *isolatedWorkingFiles) stage(ctx context.Context, target drive.Target) error {
+	stage := f.store.StageWorkingActivity
+	if f.recovered {
+		stage = f.store.StageRecoveredWorkingActivity
+	}
+	if err := stage(ctx, f.activity, target); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.saveAttempt, f.saveErr = true, nil
+	return nil
+}
+
 func (f *isolatedWorkingFiles) checkpoint(ctx context.Context, inst isolation.Instance, everyWrite bool, now time.Time) error {
 	if !everyWrite && now.Sub(f.lastSnapshot) < shellSnapshotInterval {
 		return nil

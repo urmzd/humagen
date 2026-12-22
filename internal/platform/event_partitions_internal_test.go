@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -387,6 +388,53 @@ func TestAPartReadsOnlyItsRuns(t *testing.T) {
 	}
 	if l := lag(); l.Cursor != l.Top {
 		t.Fatalf("the part's cursor is %d, short of the %d it passed over", l.Cursor, l.Top)
+	}
+}
+
+// A part commits what it passed over on a deadline. An event of its own that
+// the bus has already taken off the stream when that deadline passes is still
+// read: the commit moves the cursor past it, so it would be lost for good.
+func TestAPartKeepsAnEventReadAsItsCommitFallsDue(t *testing.T) {
+	ctx := t.Context()
+	b := bus.NewMemory()
+	const tenant, parts = "acme", 2
+	var mine, other string
+	for i := 0; mine == "" || other == ""; i++ {
+		if id := fmt.Sprintf("r%d", i); partitionOf(id, parts) == 0 {
+			mine = id
+		} else {
+			other = id
+		}
+	}
+	publish := func(id string, seq uint64, text string) {
+		t.Helper()
+		e := event.Envelope{ID: fmt.Sprintf("%s-%d", id, seq), Tenant: tenant, Run: id, Seq: seq, Channel: wire.ChannelScheme + "://api/" + id,
+			Source: wire.SourceOf("api", tenant), Type: event.TypeText, Data: event.Text{Text: text}, Time: time.Now()}
+		if err := b.Publish(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The memory bus decodes an event after it takes it off the stream, and
+	// one this large takes far longer to decode than the deadline leaves.
+	publish(other, 1, "w")
+	publish(mine, 1, strings.Repeat("w", 16<<20))
+	publish(mine, 2, "w")
+
+	sub := bus.Subscription{Tenant: tenant, Channels: []string{wire.ChannelScheme + "://"}, Types: []string{"run"}}
+	s, err := filteredParts{b}.consumePart(ctx, ObserverGroup, sub, 0, parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	s.(*partStream).last = time.Now().Add(10*time.Millisecond - observeCommitEvery)
+	for want := uint64(1); want <= 2; want++ {
+		d, err := s.Recv(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Event.Run != mine || d.Event.Seq != want {
+			t.Fatalf("the part read %s's event %d, want %s's event %d", d.Event.Run, d.Event.Seq, mine, want)
+		}
 	}
 }
 

@@ -222,6 +222,22 @@ type BackgroundView struct {
 	Result    string    `json:"result,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
+	// Command is what a command's row shows beside the rest.
+	Command *CommandView `json:"command,omitempty"`
+}
+
+// CommandView is a background command as its person sees it.
+type CommandView struct {
+	Lifetime background.Lifetime `json:"lifetime"`
+	Waits    bool                `json:"waits"`
+	Hosts    []string            `json:"hosts"`
+	Output   string              `json:"output"`
+	Cut      bool                `json:"cut"`
+	ActiveAt time.Time           `json:"active_at"`
+	// Stopping says it is ending: its files are being saved and its
+	// sandbox destroyed.
+	Stopping bool   `json:"stopping"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 func viewOf(it background.Item) BackgroundView {
@@ -233,6 +249,14 @@ func viewOf(it background.Item) BackgroundView {
 	v.LatestRun = it.Running
 	if v.LatestRun == "" {
 		v.LatestRun = it.Last
+	}
+	if pr := it.Process; pr != nil {
+		v.Working, v.LatestRun = it.State == background.Active, ""
+		v.Command = &CommandView{
+			Lifetime: pr.Lifetime, Waits: pr.Serves, Hosts: append([]string{}, pr.Hosts...), Output: pr.Output, Cut: pr.Cut,
+			ActiveAt: pr.ActiveAt, Stopping: v.Working && pr.Ending != "", Reason: pr.Reason,
+		}
+		return v
 	}
 	if it.Every > 0 {
 		v.Every = it.Every.String()
@@ -501,6 +525,9 @@ func (p *Platform) checkBackground(ctx context.Context) {
 // checkItem acts on one task. running holds the workspace's runs in flight
 // that the index holds, read together by the pass.
 func (p *Platform) checkItem(ctx context.Context, tenant string, it background.Item, running map[string]runs.Run) {
+	if it.Process != nil {
+		return // watchCommands looks after commands
+	}
 	now := p.now()
 	switch {
 	case it.Running != "":
@@ -742,6 +769,12 @@ func backgroundNotice(it background.Item) (subject, text string) {
 	about := firstWords(it.Text, 80)
 	text = it.Result
 	switch {
+	case it.Kind == background.Command && it.State == background.Done:
+		subject = "Command finished: " + about
+	case it.Kind == background.Command && it.State == background.Expired:
+		subject = "Command ran out of time: " + about
+	case it.Kind == background.Command:
+		subject = "Command failed: " + about
 	case it.Kind == background.Watch && it.State == background.Done:
 		subject, text, _ = strings.Cut(it.Result, "\n")
 		text = strings.TrimSpace(text)

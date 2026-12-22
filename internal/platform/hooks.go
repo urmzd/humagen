@@ -148,6 +148,7 @@ func (p *Platform) endNow(ctx context.Context, run runs.Run) {
 		{"questions", func() error { return p.settleQuestionsOf(run) }},
 		{"session_alerts", func() error { return p.settleSessionAlerts(run.Tenant, run.Thread) }},
 		{"background", func() error { return p.settleBackgroundRun(ctx, run) }},
+		{"background_commands", func() error { return p.settleCommands(ctx, run) }},
 		{"cascade", func() error { return p.cascade(ctx, run) }},
 		{"answer", func() error { return p.deliverAnswer(ctx, run) }},
 		{"listening", func() error { return p.listenOnAnswer(run) }},

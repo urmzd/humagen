@@ -360,12 +360,12 @@ the compose stack's two specs.
 
 The liveness probe calls `/healthz` (the process answers). The readiness
 probe calls `/readyz`, which answers 200 only when the database and bus
-answer, the platform has finished starting and the process is not draining,
-so a draining pod leaves the Service's endpoints. The startup probe calls
-`/healthz` every 2 seconds for up to two minutes, since migrations run at
-start. Under `development.loopback` or tailscale sign-in the kubelet cannot
-reach the listener, so each probe runs `wget` inside the pod against its own
-path.
+answer, the platform has finished starting, webhook deliveries included, and
+the process is not draining, so a draining pod leaves the Service's
+endpoints. The startup probe calls `/healthz` every 2 seconds for up to two
+minutes, since migrations run at start. Under `development.loopback` or
+tailscale sign-in the kubelet cannot reach the listener, so each probe runs
+`wget` inside the pod against its own path.
 
 On SIGTERM Humagen stops claiming work, lets turns in flight finish for
 `shutdown.drainGrace` (25s), releases the leases of the turns still running
