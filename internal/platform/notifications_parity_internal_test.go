@@ -338,7 +338,7 @@ func TestNotificationPollAnswersAsAPollThatReadAMessageAtATime(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: old: %v", step, err)
 			}
-			got, err := p.notificationsFor(who, newStore)
+			got, err := p.notificationsFor(who, newStore, time.Time{})
 			if err != nil {
 				t.Fatalf("%s: new: %v", step, err)
 			}
@@ -362,7 +362,7 @@ func TestNotificationPollAnswersAsAPollThatReadAMessageAtATime(t *testing.T) {
 				}
 			}
 			// The other tenant's poll never shows acme's messages.
-			theirs, err := p.notificationsFor(other, newStore)
+			theirs, err := p.notificationsFor(other, newStore, time.Time{})
 			if err != nil {
 				t.Fatal(err)
 			}

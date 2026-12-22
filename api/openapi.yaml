@@ -2016,6 +2016,62 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/me/push:
+    get:
+      operationId: getPushNotifications
+      tags: [preferences]
+      summary: Whether push notifications can reach you, and the key to subscribe with
+      description: Push notifications reach a person's phone or browser while the console is closed. They are available where the deployment sends them and the caller's permissions come from the workspace's policy, since each one is checked against that policy before it is sent.
+      x-permission: runs:read
+      responses:
+        '200':
+          description: The public key is present only when they are available
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PushNotifications'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/me/push/devices:
+    put:
+      operationId: addPushDevice
+      tags: [preferences]
+      summary: Turn push notifications on for this browser
+      description: Takes what the browser's PushSubscription gives. A device new to the caller is sent one notification at once, which says they are on; when its push service refuses, the device is not kept. A device already kept is recorded as still there. A device another person had becomes the caller's. Its address and keys are never returned.
+      x-permission: runs:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PushSubscription'}
+      responses:
+        '200':
+          description: The device's ID, to turn it off with
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PushDevice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '502':
+          description: The device's push service refused it
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /api/v1/me/push/devices/{id}:
+    delete:
+      operationId: removePushDevice
+      tags: [preferences]
+      summary: Turn push notifications off for one of your devices
+      description: Removing a device the caller does not have changes nothing.
+      x-permission: runs:read
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, maxLength: 64}}
+      responses:
+        '204': {description: The device gets no more notifications}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /api/v1/library/memory:
     get:
       operationId: listMemoryFolders
@@ -16451,6 +16507,35 @@ components:
           type: array
           maxItems: 100
           items: {$ref: '#/components/schemas/NativeNotificationItem'}
+    PushNotifications:
+      type: object
+      required: [available]
+      properties:
+        available: {type: boolean}
+        public_key:
+          description: The server's P-256 public key in base64url, the applicationServerKey a browser subscribes with.
+          type: string
+    PushSubscription:
+      type: object
+      required: [endpoint, keys]
+      properties:
+        endpoint:
+          description: The browser's address at Apple's, Google's, Mozilla's or Microsoft's push service. No other host is taken.
+          type: string
+          format: uri
+          maxLength: 2048
+        keys: {$ref: '#/components/schemas/PushSubscriptionKeys'}
+    PushSubscriptionKeys:
+      type: object
+      required: [p256dh, auth]
+      properties:
+        p256dh: {type: string, description: The browser's public key in base64url., maxLength: 256}
+        auth: {type: string, description: The browser's shared secret in base64url., maxLength: 256}
+    PushDevice:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string}
     LibraryScope:
       type: object
       required: [kind]

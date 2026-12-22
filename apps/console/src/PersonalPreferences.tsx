@@ -20,11 +20,12 @@ import { Textarea } from "@humagen/renderweb/ui/textarea";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { PersonalPreferences as Personal } from "../../../packages/client/src/generated/types.ts";
 import { ApiError, api, type Preferences } from "./api.ts";
-import { browserNotifications, setBrowserNotifications } from "./browserReach.ts";
+import { browserNotifications, pushDevice, setBrowserNotifications } from "./browserReach.ts";
 import { kindWords, mutedKinds, turnOn } from "./mutedSuggestions.ts";
 import { PersonalAgents } from "./PersonalAgents.tsx";
 import { SettingRow } from "./SettingsParts.tsx";
 import { boxedRows, Page, Problem, SkeletonRows } from "./ui.tsx";
+import { isIOS, type WindowLike } from "./viewport.ts";
 
 function PreferenceRow({
   icon,
@@ -36,7 +37,7 @@ function PreferenceRow({
 }: {
   icon: ReactNode;
   label: string;
-  description: string;
+  description: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -62,27 +63,71 @@ function PreferenceRow({
 }
 
 /**
- * Browser notifications, on this device alone: turned on, the browser asks
- * first, and what reaches the person while Humagen is in the background is
- * shown by it (browserReach.ts). Kept apart from the preferences saved below.
+ * Notifications on this device alone: turned on, the browser asks first, and
+ * updates are pushed to it, or shown by the page while it is open where no
+ * push can reach it (browserReach.ts, pushDevice.ts). Kept apart from the
+ * preferences saved below.
  */
 function BrowserNotificationsRow() {
   const copy = defaultCopy.personalPreferences;
   const [state, setState] = useState(browserNotifications);
+  const [pushed, setPushed] = useState(() => !!pushDevice());
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const turn = async (on: boolean) => {
+    // The browser asks only for a press, so nothing comes before this.
+    const next = await setBrowserNotifications(on);
+    const push = await import("./pushDevice.ts");
+    if (!on) {
+      await push.stopPush().catch(async (failure) => {
+        await setBrowserNotifications(true);
+        throw failure;
+      });
+      return next;
+    }
+    if (next !== "on") return next;
+    let failed = false;
+    const reached = await push.syncPush().catch(() => {
+      failed = true;
+      return false;
+    });
+    setPushed(reached);
+    if (reached || push.pageShows()) return next;
+    // A phone shows only what is pushed to it, so on would be a promise it does not keep.
+    setProblem(failed ? copy.browserFailed : copy.browserNotHere);
+    return setBrowserNotifications(false);
+  };
+  const change = (on: boolean) => {
+    setProblem(null);
+    setBusy(true);
+    turn(on)
+      .then(setState, () => setProblem(on ? copy.browserFailed : copy.browserOffFailed))
+      .finally(() => setBusy(false));
+  };
+  const hint = {
+    blocked: copy.browserBlocked,
+    unsupported: isIOS(window as unknown as WindowLike)
+      ? copy.browserHomeScreen
+      : copy.browserUnsupported,
+    on: pushed ? copy.browserPushed : copy.browserOpenOnly,
+    off: copy.browserHint,
+  }[state];
   return (
     <PreferenceRow
       icon={<MonitorIcon size={18} />}
       label={copy.browser}
       description={
-        state === "blocked"
-          ? copy.browserBlocked
-          : state === "unsupported"
-            ? copy.browserUnsupported
-            : copy.browserHint
+        problem ? (
+          <span role="alert" className="text-aui-bad">
+            {problem}
+          </span>
+        ) : (
+          hint
+        )
       }
       checked={state === "on"}
-      disabled={state === "blocked" || state === "unsupported"}
-      onChange={(on) => void setBrowserNotifications(on).then(setState)}
+      disabled={busy || state === "blocked" || state === "unsupported"}
+      onChange={change}
     />
   );
 }

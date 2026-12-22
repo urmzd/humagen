@@ -104,22 +104,5 @@ func (s *Server) patchAlert(w http.ResponseWriter, r *http.Request, who auth.Pri
 // of the people for: listed, changed and acknowledged by them alone, and
 // for nobody when it names nobody.
 func suggestionHidden(a alerts.Alert, who auth.Principal) bool {
-	return a.Kind == alerts.Suggestion && (len(a.Who) == 0 || !alertFor(a, who))
-}
-
-func alertFor(a alerts.Alert, who auth.Principal) bool {
-	if len(a.Who) == 0 {
-		return true
-	}
-	for _, to := range a.Who {
-		if to == who.Subject {
-			return true
-		}
-		for _, role := range who.Roles {
-			if to == alerts.RolePrefix+string(role) {
-				return true
-			}
-		}
-	}
-	return false
+	return a.Kind == alerts.Suggestion && (len(a.Who) == 0 || !platform.AlertFor(a, who))
 }

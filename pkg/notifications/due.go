@@ -11,11 +11,11 @@ import (
 	"github.com/urmzd/humagen/pkg/state"
 )
 
-// The email worker is driven by who has email to send, not by every
-// person it may send to. Beside each person's rows, the email namespace
-// keeps:
+// The workers that send email and push are driven by who has something to
+// send, not by every person they may send to. Beside each person's rows,
+// each one's namespace keeps:
 //
-//	~due/<subject>     when a person next has email work: a pending delivery
+//	~due/<subject>     when a person next has work: a pending delivery
 //	                   to send or retry, a digest or quiet hours ending, or
 //	                   an inbox change that may be theirs
 //	~claim/<subject>   which process is working on a person, until when
@@ -28,8 +28,7 @@ const (
 	claimPrefix = "~claim/"
 	// MaxDue is the most people one Due read returns.
 	MaxDue = 5000
-	// RetryEvery is how long after a relay refused a person's email it is
-	// tried again.
+	// RetryEvery is how long after a delivery was refused it is tried again.
 	RetryEvery = time.Minute
 )
 
@@ -58,11 +57,11 @@ type claimRec struct {
 // person's.
 func internal(key string) bool { return strings.HasPrefix(key, "~") }
 
-// Wake says each of the people has email work from at on: their due time
-// becomes at unless it is earlier already. The email worker calls it for
-// the people an inbox change may concern.
+// Wake says each of the people has work from at on: their due time becomes at
+// unless it is earlier already. A worker calls it for the people an inbox
+// change may concern.
 func (s *Store) Wake(tenant string, subjects []string, at time.Time) error {
-	if s.namespace != emailNamespace || tenant == "" || at.IsZero() {
+	if !s.outbound || tenant == "" || at.IsZero() {
 		return ErrInvalid
 	}
 	slices.Sort(subjects)
@@ -110,10 +109,10 @@ func (s *Store) Wake(tenant string, subjects []string, at time.Time) error {
 	return nil
 }
 
-// Due returns the people whose email work is due at now, at most MaxDue,
+// Due returns the people whose work is due at now, at most MaxDue,
 // earliest first. It reads the due records alone, never a person's rows.
 func (s *Store) Due(tenant string, now time.Time) ([]string, error) {
-	if s.namespace != emailNamespace || tenant == "" {
+	if !s.outbound || tenant == "" {
 		return nil, ErrInvalid
 	}
 	type due struct {
@@ -164,7 +163,7 @@ func (s *Store) Due(tenant string, now time.Time) ([]string, error) {
 // handed over and the one that took over. It reports false when another
 // owner holds an unexpired claim.
 func (s *Store) Claim(tenant, subject, owner string, now time.Time, ttl time.Duration) (bool, error) {
-	if s.namespace != emailNamespace || tenant == "" || subject == "" || owner == "" || ttl <= 0 {
+	if !s.outbound || tenant == "" || subject == "" || owner == "" || ttl <= 0 {
 		return false, ErrInvalid
 	}
 	claimed := false
@@ -200,9 +199,9 @@ func (s *Store) Claim(tenant, subject, owner string, now time.Time, ttl time.Dur
 // their rows as they now stand, in one write: the earliest a pending row
 // needs the worker again, or none. A delivery formed but not acknowledged,
 // as a relay that failed leaves it, is due RetryEvery later. With forget, the due
-// time goes whatever the rows hold: the person may not be sent email now.
+// time goes whatever the rows hold: the person may not be sent to now.
 func (s *Store) Release(tenant, subject, owner string, now time.Time, forget bool) error {
-	if s.namespace != emailNamespace || tenant == "" || subject == "" || owner == "" {
+	if !s.outbound || tenant == "" || subject == "" || owner == "" {
 		return ErrInvalid
 	}
 	return state.Retry(func() error {

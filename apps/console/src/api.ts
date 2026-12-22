@@ -62,6 +62,9 @@ import type {
   ProjectTemplate,
   ProjectUpdate,
   ProjectView,
+  PushDevice,
+  PushNotifications,
+  PushSubscription,
   RoleGrant,
   RoomPage,
   SessionCompaction,
@@ -1304,6 +1307,11 @@ export const api = {
     ),
   acknowledgeNotification: (id: string) =>
     call<void>("POST", `/api/v1/me/notifications/${encodeURIComponent(id)}/ack`),
+  push: () => call<PushNotifications>("GET", "/api/v1/me/push"),
+  addPushDevice: (device: PushSubscription) =>
+    call<PushDevice>("PUT", "/api/v1/me/push/devices", device),
+  removePushDevice: (id: string) =>
+    call<void>("DELETE", `/api/v1/me/push/devices/${encodeURIComponent(id)}`),
   agentSkillDefaults: (agent: string) =>
     call<AgentSkillDefaults>("GET", `/api/v1/agents/${encodeURIComponent(agent)}/skills`),
   setAgentSkillDefaults: (agent: string, input: AgentSkillDefaultsUpdate) =>

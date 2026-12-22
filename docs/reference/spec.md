@@ -289,6 +289,9 @@ spec:
       recipients:
         default:
           "issuer|person-subject": person@example.test
+    push:                   # to the phones and browsers people turn it on for
+      enabled: true         # left out: on, where the server has an https address
+      contact: mailto:ops@example.test   # who a push service may write to: https or mailto. Left out: server.public_url
 
   connections:              # consent for services people connect, and the accounts they link. Left out: both are off
     encryption_key: {ref: env:HUMAGEN_CONNECTION_KEY}   # 32 random bytes in base64, kept outside the state database
@@ -316,6 +319,11 @@ and email is off until the person opts in. The explicit
 `insecure_loopback` TLS mode accepts only literal loopback addresses without
 credentials. See [Email notifications](../guides/email-notifications.md) for quiet hours,
 retry behavior and consent records.
+
+Push needs no account and no key: the server makes its own and keeps it in the
+state store. With no `contact` and a `server.public_url` that is not https, none
+are sent. See [Push notifications](../guides/push-notifications.md) for what is
+sent, to which hosts, and to whom.
 
 ### Sandbox
 

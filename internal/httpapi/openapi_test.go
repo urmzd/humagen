@@ -74,6 +74,8 @@ import (
 	"github.com/urmzd/humagen/pkg/prefs"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/prompts"
+	"github.com/urmzd/humagen/pkg/push"
+	"github.com/urmzd/humagen/pkg/push/pushtest"
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/rooms"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -744,6 +746,7 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 		"Principal": {typ: auth.Principal{}}, "AccessDecision": {typ: accessDecision{}}, "AccessHeldRole": {typ: heldRole{}}, "AgentSpec": {typ: wire.AgentSpec{}}, "AgentSource": {typ: wire.Source{}},
 		"StorePackage": {typ: platform.StorePackage{}}, "StoreAgent": {typ: platform.StoreAgent{}}, "StoreInstall": {typ: platform.StoreInstall{}}, "StoreRemoval": {typ: platform.StoreRemoval{}},
 		"PackageBase": {typ: wire.PackageBase{}}, "AgentPackage": {typ: wire.AgentPackage{}}, "AgentAccess": {typ: wire.Access{}}, "Revision": {typ: revisionView{}}, "JoinDecision": {typ: join.Decision{}},
+		"PushSubscription": {typ: push.Subscription{}}, "PushSubscriptionKeys": {typ: push.SubscriptionKeys{}},
 		"Note": {typ: noteView{}}, "DriveTree": {typ: drive.Tree{}}, "DriveEntry": {typ: drive.Entry{}}, "DriveChange": {typ: drive.Change{}}, "DriveProposal": {typ: drive.Proposal{}}, "DriveVersion": {typ: drive.Version{}}, "DriveHit": {typ: drive.Hit{}}, "MemoryFiles": {typ: memoryTree{}}, "MemoryFile": {typ: memoryFile{}}, "MemoryRestoreInput": {typ: memoryRestore{}, written: true}, "MemoryWriteInput": {typ: memoryWrite{}, written: true}, "MemoryDecisionInput": {typ: memoryDecision{}, written: true}, "LibraryScope": {typ: library.Scope{}}, "MemoryFolder": {typ: platform.MemoryFolder{}}, "LibrarySkillFile": {typ: library.File{}}, "LibrarySkillDefinition": {typ: library.Definition{}}, "LibrarySkill": {typ: skillView{}}, "LibraryProvenance": {typ: library.Provenance{}}, "LibrarySkillUses": {typ: platform.SkillUses{}}, "SkillProjectUse": {typ: platform.SkillProjectUse{}}, "SkillFinding": {typ: library.Finding{}}, "SkillSession": {typ: platform.SkillSession{}}, "SkillEvidence": {typ: platform.SkillEvidence{}}, "SkillProposalCheck": {typ: platform.SkillProposalCheck{}}, "SkillProposal": {typ: platform.SkillProposalView{}}, "AuditRecord": {typ: audit.Record{}}, "PersonalPreferences": {typ: prefs.Personal{}}, "NativeNotification": {typ: platform.Notification{}}, "NativeNotificationItem": {typ: platform.NotificationItem{}}, "Actor": {typ: event.Actor{}}, "Run": {typ: runs.Run{}}, "ContextFile": {typ: event.ContextFile{}},
 
 		"SourceDependency": {typ: platform.SourceDependency{}}, "SourceDependencies": {typ: platform.SourceDependencies{}},
@@ -1193,7 +1196,13 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	// The bus is the test's, so it can set aside the events a system
 	// event's group gave up on (POST /api/housekeeping/events/{id}/retry).
 	events := bus.NewMemory()
-	f := newFixtureWith(t, platform.Config{Bus: events, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
+	pushServices := &pushtest.Services{}
+	// Push notifications go to people the policy itself grants something.
+	pushPolicy, err := auth.ParsePolicy("contract", fixtureRoles+`grant operator to subject "push-person"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFixtureWith(t, platform.Config{Bus: events, Policy: pushPolicy, Push: &platform.PushConfig{Contact: "https://humagen.example.test", Transport: pushServices}, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
 		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
 			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
 		}),
@@ -1342,6 +1351,39 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(auditAdmin, "POST", "/api/v1/me/notifications/{id}/ack", "/api/v1/me/notifications/"+obj(nativeDeliveries[0])["id"].(string)+"/ack", "", http.StatusNoContent)
 	if got, err := f.p.Inbox.Get("acme", notice.ID, "audit-admin"); err != nil || !got.Unread {
 		t.Fatalf("delivery changed inbox: %+v %v", got, err)
+	}
+
+	// Push notifications: whether they can reach the caller, this browser on,
+	// a refused one, and off again.
+	if got := c.call(auditAdmin, "GET", "/api/v1/me/push", "/api/v1/me/push", "", http.StatusOK); got.field("available") != false {
+		t.Fatalf("push for someone the policy grants nothing: %s", got.raw)
+	}
+	pushDevice := func(endpoint string) string {
+		b := pushtest.NewBrowser(endpoint)
+		return fmt.Sprintf(`{"endpoint":%q,"keys":{"p256dh":%q,"auth":%q}}`, b.Endpoint, b.P256dh, b.Auth)
+	}
+	phone := pushDevice("https://web.push.apple.com/device-secret")
+	c.call(auditAdmin, "PUT", "/api/v1/me/push/devices", "/api/v1/me/push/devices", phone, http.StatusConflict)
+	pushPerson := f.person(t, "acme", "push-person", "Push person", "humagen-operators")
+	if got := c.call(pushPerson, "GET", "/api/v1/me/push", "/api/v1/me/push", "", http.StatusOK); got.field("available") != true || got.str("public_key") == "" {
+		t.Fatalf("push: %s", got.raw)
+	}
+	pushServices.Answer = func(string) (int, string, error) { return http.StatusForbidden, `{"reason":"BadJwtToken"}`, nil }
+	c.call(pushPerson, "PUT", "/api/v1/me/push/devices", "/api/v1/me/push/devices", phone, http.StatusBadGateway)
+	pushServices.Answer = nil
+	c.call(pushPerson, "PUT", "/api/v1/me/push/devices", "/api/v1/me/push/devices", pushDevice("https://10.0.0.1/hook"), http.StatusBadRequest)
+	pushServices.Take()
+	added := c.call(pushPerson, "PUT", "/api/v1/me/push/devices", "/api/v1/me/push/devices", phone, http.StatusOK)
+	if again := c.call(pushPerson, "PUT", "/api/v1/me/push/devices", "/api/v1/me/push/devices", phone, http.StatusOK); again.str("id") != added.str("id") || len(pushServices.Take()) != 1 {
+		t.Fatalf("a device kept twice: %s and %s", added.raw, again.raw)
+	}
+	if strings.Contains(string(added.raw), "device-secret") {
+		t.Fatal("the device's address was returned")
+	}
+	c.call(pushPerson, "DELETE", "/api/v1/me/push/devices/{id}", "/api/v1/me/push/devices/a%2Fb", "", http.StatusBadRequest)
+	c.call(pushPerson, "DELETE", "/api/v1/me/push/devices/{id}", "/api/v1/me/push/devices/"+added.str("id"), "", http.StatusNoContent)
+	if held, err := f.p.PushDevices.Of("acme", "push-person"); err != nil || len(held) != 0 {
+		t.Fatalf("%d devices left, %v", len(held), err)
 	}
 
 	// Voice notes: a recording's words, and each way one is refused.
