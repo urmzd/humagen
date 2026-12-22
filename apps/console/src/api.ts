@@ -80,7 +80,7 @@ import type {
 import type { Run, RunEvent } from "./adapter.ts";
 import { takeEarly } from "./early.ts";
 import { problemCode, problemDetail } from "./problem.ts";
-import type { IdentitySource, ProviderTarget } from "./providerApi.ts";
+import type { DataGuard, IdentitySource, ProviderTarget } from "./providerApi.ts";
 import { sessionPage, sessionPosted } from "./sessionAdapter.ts";
 import { track } from "./transition.ts";
 
@@ -599,6 +599,8 @@ export interface ModelProviderSetup {
   key_refs?: string[];
   /** Where a provider may take the server's identity from. */
   identity_sources?: IdentitySource[];
+  /** For someone who may manage them, the deployment's data guard, when it has one. */
+  guard?: DataGuard;
 }
 
 /** A provider's answer to a check, as a health component. */

@@ -15,6 +15,7 @@ const kinds = [
     voice: "autumn",
     voices: ["autumn", "diana"],
     price: { hear_per_hour: 40_000, min_seconds: 10, speak_per_million_chars: 22_000_000 },
+    live: false,
   },
   {
     kind: "openai",
@@ -23,6 +24,7 @@ const kinds = [
     voice: "alloy",
     voices: ["alloy", "nova"],
     price: openaiPrice,
+    live: true,
   },
 ];
 
@@ -32,6 +34,7 @@ const openai: VoiceProvider = {
   speech_model: "tts-1",
   voice: "nova",
   price: openaiPrice,
+  live: false,
   key_stored: true,
   set_by: "ada",
   set_at: "2026-11-07T00:00:00Z",
@@ -71,6 +74,7 @@ test("an admin sets OpenAI up with a pasted key and a voice; the key is not show
     voice: "nova",
     model: "whisper-1",
     speech_model: "tts-1",
+    live: true,
     key: "sk-test",
   });
   assert.equal(screen.queryByRole("form"), null);
@@ -188,4 +192,30 @@ test("behind a data guard the deployment's voice is off with a switch, and says 
   fireEvent.click(toggle);
   await waitFor(() => assert.equal(toggle.getAttribute("aria-checked"), "true"));
   assert.deepEqual(net.seen.find((r) => r.method === "PATCH")?.body, { enabled: true });
+});
+
+test("live voice is offered where the kind has it, and turning it off is saved", async () => {
+  let provider: VoiceProvider = { ...openai, live: true };
+  net = stubFetch({
+    "GET /api/v1/voice/provider": () => ({ provider, kinds, on: true }),
+    "PUT /api/v1/voice/provider": () => {
+      provider = { ...provider, live: false };
+      return provider;
+    },
+  });
+  render(<VoiceSettings canEdit />);
+  await screen.findByText("whisper-1 · voice nova · key kept · live voice");
+  fireEvent.click(screen.getByRole("button", { name: "Set Up" }));
+  const groq = await screen.findByRole("form", { name: "Set up Groq" });
+  assert.equal(within(groq).queryByRole("switch", { name: "Live voice" }), null);
+  fireEvent.click(within(groq).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  const form = await screen.findByRole("form", { name: "Change OpenAI" });
+  const live = within(form).getByRole("switch", { name: "Live voice" });
+  assert.equal(live.getAttribute("aria-checked"), "true");
+  fireEvent.click(live);
+  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+  await screen.findByText("whisper-1 · voice nova · key kept");
+  const put = net.seen.find((r) => r.method === "PUT");
+  assert.equal((put?.body as { live: boolean }).live, false);
 });

@@ -4971,7 +4971,7 @@ export const defaultCopy = {
       dataGuardTools:
         "The agent's instructions and tools leave the conversation too little room under the data guard's limit in this project. An admin can give the agent fewer tools.",
       dataGuardPolicy: (providers: string) =>
-        `The data guard's policy kept the request from ${providers || "its model provider"}. The project may not allow that model, or the conversation holds something the policy keeps from it, such as a secret. An admin can check the project's guard policy.`,
+        `The data guard's policy kept the request from ${providers || "its model provider"}. The project may not allow that model, or the conversation holds something the policy keeps from it, such as a secret. An admin can check the data guard in Model providers settings.`,
       dataGuardUnreadable: (providers: string) =>
         `The data guard could not read the request to ${providers || "its model provider"}, so it held it back. It cannot inspect encoded data, such as long base64 text, or more than 1024 separate text fields. Start a new conversation without that content.`,
       dataGuardScope:
@@ -5204,6 +5204,25 @@ export const defaultCopy = {
     /** The model key variables the server found set where it started (`key_refs`), offered first. */
     foundHint: "Found where the server started.",
     otherVariable: "Another variable",
+    /** The deployment's data guard, which reads each model request before it leaves. */
+    guard: {
+      title: "Data guard",
+      allow: "Allow through the data guard",
+      allowHint: "Requests here are still inspected.",
+      httpsOnly: "The data guard sends only to an https address.",
+      locked: "This deployment's configuration sets which addresses and projects it allows.",
+      allowed: "allowed by the data guard",
+      notAllowed: "not approved for the data guard",
+      openProjects: "Allow projects its policy does not list",
+      openProjectsHint: "Off, their model requests are refused.",
+      inspect: "Inspection",
+      modes: { model: "Private data and secrets", secrets: "Secrets only" },
+      modeHints: {
+        model: "Private data is redacted. A request that cannot be cleaned is refused.",
+        secrets: "Names, emails and other private data are sent as written.",
+      },
+      failed: "The data guard's policy could not be saved.",
+    },
   },
   /**
    * Get Started: the guide's page and its tip in the sidebar. Each step is
@@ -5434,6 +5453,9 @@ export const defaultCopy = {
     reference: "Reference",
     referenceHint: "An env:HUMAGEN_ name this server gives the workspace.",
     voice: "Voice",
+    live: "Live voice",
+    liveHint: "Talk with an agent in a session, up to 10 minutes or $1 at a time.",
+    liveOn: "live voice",
     more: "Models and prices",
     hearModel: "Transcription model",
     speakModel: "Speech model",

@@ -119,6 +119,10 @@ spec:
               value: {{ printf "https://%s:8443" (include "humagen.dataGuardName" .) | quote }}
             - name: HUMAGEN_DATA_GUARD_TLS
               value: /var/run/humagen/guard-tls
+            {{- if .Values.dataGuard.consolePolicy }}
+            - name: HUMAGEN_DATA_GUARD_CONSOLE_POLICY
+              value: "true"
+            {{- end }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}

@@ -27,6 +27,10 @@ type ProtectedChat struct {
 	// asked, and who to tell what the data guard's fitting changed in what
 	// its model read (watchTurn).
 	turns sync.Map
+	// console is what tenant's administrators set for the guard, for a
+	// request to provider name at b's address (guardConsole). own says the
+	// workspace set the provider up. The platform sets it once it is built.
+	console func(tenant, name string, b spec.ModelBlock, own bool) dataguard.ConsolePolicy
 }
 
 // turnWatch is one guarded turn as dataguard.Fit sees it.

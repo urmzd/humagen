@@ -70,9 +70,11 @@ reached, the calls answer 402 and nothing is sent to the provider. Both take
 
 Live voice is a conversation by voice, both ways at once, in a console
 session. You talk; the agent's answer is read aloud as it is written; talking
-over it stops it at once. It is off until the deployment declares a realtime
-voice provider in the System spec (`realtime`, below). The workspace voice
-provider above does not turn it on.
+over it stops it at once. An OpenAI voice provider set up in Workspace settings ›
+Voice turns it on with its own key; the form's **Live voice** switch turns it
+off. Its voice speaks live too where OpenAI's Realtime API has it, and `marin`
+does otherwise. Groq has no live voice. A workspace with no live voice of its
+own uses the deployment's `realtime` slot, when it has one (below).
 
 1. Open a session and press **Talk Live** (the waveform beside the
    microphone).
@@ -115,7 +117,7 @@ When live voice cannot start, the view says why and what to do:
 
 | What the view says | Why |
 |--------------------|-----|
-| Live voice is off | The server has no realtime provider. **Use Voice Note** records one voice note with the microphone instead, as before |
+| Live voice is off | Neither the workspace nor the deployment has live voice on. **Use Voice Note** records one voice note with the microphone instead, as before |
 | Live voice needs a secure page | The page is not on https or localhost, so the browser gives it no microphone |
 | The microphone is not allowed in this frame | The console is shown inside a page whose permissions policy does not allow the microphone. Open it in its own tab |
 | Microphone access is blocked | The browser or the person refused the microphone. Allow it in the site settings, then **Try Again** |

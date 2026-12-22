@@ -41,6 +41,8 @@ type Decision struct {
 	// Document is the request the provider would be sent. String leaves
 	// it out.
 	Document string
+	// Console is the policy from the console the request carried.
+	Console dataguard.ConsolePolicy
 }
 
 func (d Decision) String() string {
@@ -112,6 +114,9 @@ func (m *Models) Anthropic() (spec.ModelBlock, credref.Resolver) {
 	return spec.ModelBlock{BaseURL: m.api, Key: &spec.Ref{Ref: "env:TEST"}}, credref.Resolver{LookupEnv: func(string) (string, bool) { return "dummy", true }}
 }
 
+// URL is the fake API's address.
+func (m *Models) URL() string { return m.api }
+
 // Scope records every scope resolve gives the chat transport.
 func (m *Models) Scope(resolve func(context.Context) egressscope.Scope) func(context.Context) egressscope.Scope {
 	return func(ctx context.Context) egressscope.Scope {
@@ -149,9 +154,10 @@ func (m *Models) Sent() []string {
 
 func (m *Models) decide(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Scope       egressscope.Scope `json:"scope"`
-		Destination string            `json:"destination"`
-		Document    string            `json:"document"`
+		Scope       egressscope.Scope       `json:"scope"`
+		Destination string                  `json:"destination"`
+		Document    string                  `json:"document"`
+		Console     dataguard.ConsolePolicy `json:"console"`
 	}
 	if r.URL.Path != "/v3/chat" || json.NewDecoder(r.Body).Decode(&in) != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -169,7 +175,7 @@ func (m *Models) decide(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	m.decisions = append(m.decisions, Decision{in.Scope, in.Destination, len(in.Document), doc.Model, in.Document})
+	m.decisions = append(m.decisions, Decision{in.Scope, in.Destination, len(in.Document), doc.Model, in.Document, in.Console})
 	m.mu.Unlock()
 	w.Header().Set("Humagen-Guard-Decision", "chat-allow-v3")
 	w.WriteHeader(http.StatusNoContent)

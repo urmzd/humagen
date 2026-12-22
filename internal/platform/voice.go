@@ -141,7 +141,7 @@ type VoiceSettings struct {
 func (p *Platform) Voice(tenant string) VoiceSettings {
 	out := VoiceSettings{MaxBytes: MaxRecordingBytes, BrowserDictation: !p.cfg.BlockVoiceEgress}
 	on := p.VoiceOn(tenant)
-	if live := p.cfg.Live; live.On() && on {
+	if live := p.liveFor(tenant); live.On() {
 		out.Live, out.LiveMaxSeconds, out.LiveMaxMicros = true, int(live.MaxDuration/time.Second), live.MaxMicros
 	}
 	if _, vp, ok := p.workspaceVoice(tenant); ok {

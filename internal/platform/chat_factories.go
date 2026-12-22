@@ -332,7 +332,12 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, in *m
 			if id != nil {
 				exchange, _ = id.Source.(*dataguard.WorkloadExchange)
 			}
-			guarded = w.protection.guard.ChatHTTPClientOver(wire, w.protection.scope, exchange)
+			var console func(string) dataguard.ConsolePolicy
+			if set := w.protection.console; set != nil {
+				block := b
+				console = func(tenant string) dataguard.ConsolePolicy { return set(tenant, name, block, in.workspace) }
+			}
+			guarded = w.protection.guard.ConsoleChatHTTPClientOver(wire, w.protection.scope, exchange, console)
 		}
 		client := guarded
 		if client == nil && (b.Bedrock != nil || (b.Vertex != nil && kind == KindAnthropic)) {

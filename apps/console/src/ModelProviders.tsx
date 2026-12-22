@@ -11,6 +11,7 @@ import {
   type ModelProviderSetup,
 } from "./api.ts";
 import { Pill } from "./cards.tsx";
+import { DataGuardSettings } from "./DataGuardSettings.tsx";
 import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
 import { type Editing, isServer, KINDS, kindName, ProviderForm } from "./ProviderForm.tsx";
 import {
@@ -32,7 +33,7 @@ const message = (error: unknown, fallback: string) =>
   error instanceof ApiError ? error.message : fallback;
 
 /** One line saying how a provider is reached, never its key. */
-function reach(m: ModelProvider): string {
+function reach(m: ModelProvider, guarded = false): string {
   const host = (url: string) => {
     try {
       return new URL(url).host;
@@ -56,7 +57,8 @@ function reach(m: ModelProvider): string {
         : m.vertex || m.bedrock
           ? "server sign-in"
           : "no key";
-  return [where, key, m.model].filter(Boolean).join(" · ");
+  const guard = guarded && (m.guard_approval ? words.guard.allowed : words.guard.notAllowed);
+  return [where, key, m.model, guard].filter(Boolean).join(" · ");
 }
 
 const providerList = "min-w-0 divide-y divide-aui-border rounded-aui-lg border border-aui-border";
@@ -247,7 +249,7 @@ export function ModelProviderSettings({
         name={name}
         // A server of any API format is a server, not the vendor whose format it speaks.
         kind={m.base_url ? "openai" : m.kind}
-        description={reach(m)}
+        description={reach(m, setup?.guard?.configurable)}
         status={status}
         problem={
           rowProblems[m.name] || (result?.status !== "operational" ? result?.detail : undefined)
@@ -384,6 +386,15 @@ export function ModelProviderSettings({
               </ul>
             </ProviderGroup>
           )}
+          {setup.guard && (
+            <ProviderGroup label={words.guard.title}>
+              <DataGuardSettings
+                guard={setup.guard}
+                canEdit={canEdit}
+                onChanged={(guard) => setSetup((current) => current && { ...current, guard })}
+              />
+            </ProviderGroup>
+          )}
         </>
       )}
       <Drawer
@@ -398,6 +409,7 @@ export function ModelProviderSettings({
             taken={configured.map((m) => m.name)}
             found={setup?.key_refs ?? []}
             sources={setup?.identity_sources ?? []}
+            guard={setup?.guard}
             onBusy={setSaving}
             onSaved={saved}
             footer={(save) => (

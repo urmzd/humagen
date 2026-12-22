@@ -1149,6 +1149,18 @@ export interface ModelProviderIdentity {
   identity_provider?: string;
 }
 
+/** The deployment's data guard, and what this workspace's administrators set for it. */
+export interface DataGuard {
+  /** Whether administrators may set its policy and approve addresses here. */
+  configurable: boolean;
+  /** Whether projects the deployment's policy does not list may use models. */
+  open_projects: boolean;
+  /** `model` is the full inspection, which redacts private data. `secrets` checks for credentials, keys and the policy's own terms alone. */
+  inspect: "model" | "secrets";
+  set_by?: string;
+  set_at?: string;
+}
+
 /** A model provider the workspace's administrators set up. Its key is never returned. */
 export interface ModelProvider {
   name: string;
@@ -1165,6 +1177,8 @@ export interface ModelProvider {
   key_stored?: boolean;
   /** The provider is off and its configuration and key are retained. */
   disabled?: boolean;
+  /** An administrator's approval of this address for the data guard. Left out when there is none. */
+  guard_approval?: ModelProviderGuardApproval;
   /** The tools the provider may run itself. Empty allows none. */
   native_tools?: NativeToolName[];
   added_by?: string;
@@ -3864,6 +3878,8 @@ export interface VoiceProvider {
   speech_model: string;
   voice: string;
   price: VoicePrice;
+  /** People may talk live in a session over this provider. */
+  live: boolean;
   key_ref?: string;
   key_stored: boolean;
   set_by: string;
@@ -3876,6 +3892,8 @@ export interface VoiceProviderInput {
   speech_model?: string;
   voice?: string;
   price?: VoicePrice;
+  /** Live voice, for a kind that has it. Left out, a new provider starts with it on and a replaced one keeps what it had. */
+  live?: boolean;
   key_ref?: string;
   key?: string;
 }
@@ -3888,6 +3906,8 @@ export interface VoiceKind {
   voice: string;
   voices: string[];
   price: VoicePrice;
+  /** Whether the kind has live voice. */
+  live: boolean;
 }
 
 export interface VoiceProviderView {
@@ -8149,6 +8169,11 @@ export interface AgentSetupPlanAssignment {
   source?: string;
 }
 
+export interface ModelProviderGuardApproval {
+  by: string;
+  at: string;
+}
+
 export interface SavedFileCopyInputSource {
   kind: "working-file" | "scratchpad" | "artifact" | "my-files" | "project-files";
   thread?: string;
@@ -8468,6 +8493,7 @@ export interface ListModelProvidersResponse {
   workspace?: ModelProvider[];
   key_refs?: string[];
   identity_sources?: ("gcp" | "file")[];
+  guard?: DataGuard;
 }
 
 export interface FindModelProviderModelsResponse {
@@ -8482,6 +8508,11 @@ export interface FindModelProviderModelsBody {
   key?: string;
 }
 
+export interface SetDataGuardPolicyBody {
+  open_projects: boolean;
+  inspect: "model" | "secrets";
+}
+
 export interface SetModelProviderBody {
   kind: "anthropic" | "fireworks" | "google" | "openai";
   base_url?: string;
@@ -8492,10 +8523,12 @@ export interface SetModelProviderBody {
   key_ref?: string;
   key?: string;
   native_tools?: NativeToolName[];
+  guard_approved?: boolean;
 }
 
 export interface SetModelProviderEnabledBody {
-  enabled: boolean;
+  enabled?: boolean;
+  guard_approved?: boolean;
 }
 
 export interface ListAgentsResponse {

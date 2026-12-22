@@ -1989,7 +1989,14 @@ the context limit indicator at 86% using the same fixture before and after.
 - Voice settings follow the same pattern: setting up a provider turns voice
   on, and a switch turns it off and on with the provider and key kept. Behind
   a data guard the switch starts off and the page says that recordings reach
-  the provider unchecked.
+  the provider unchecked. A kind with live voice has a **Live voice** switch
+  in its form, and its row says when it is on.
+- With a data guard, Model providers has a **Data guard** group: a switch for
+  projects the guard's policy does not list, and the inspection, with what the
+  chosen one means beside it. A provider's form has **Allow through the data
+  guard**, on for a new provider and off for a plain `http` address, and its
+  row says whether it is approved. Where the deployment keeps the policy to
+  itself, both say so and offer nothing to change.
 - A workspace-managed provider stays in the configured list when switched
   off. Its settings and key are kept. Off providers are unavailable to new
   turns and excluded from Health checks. A provider in use by an explicit

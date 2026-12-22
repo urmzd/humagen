@@ -56,6 +56,9 @@ type VoiceProvider struct {
 	SpeechModel string       `json:"speech_model"`
 	Voice       string       `json:"voice"`
 	Price       speech.Price `json:"price"`
+	// Live lets people talk live with an agent in a session, over the same
+	// provider and key. Only a kind with a realtime service has it.
+	Live bool `json:"live"`
 	// KeyRef is the env reference the key is read from; KeyStored says a
 	// value is kept instead. The value is never returned.
 	KeyRef    string    `json:"key_ref,omitempty"`
@@ -74,8 +77,11 @@ type VoiceProviderInput struct {
 	SpeechModel string        `json:"speech_model,omitempty"`
 	Voice       string        `json:"voice,omitempty"`
 	Price       *speech.Price `json:"price,omitempty"`
-	KeyRef      string        `json:"key_ref,omitempty"`
-	Key         string        `json:"key,omitempty"`
+	// Live turns live voice on or off. Left out, a kind that has it starts
+	// with it on, and a provider of the same kind keeps what it had.
+	Live   *bool  `json:"live,omitempty"`
+	KeyRef string `json:"key_ref,omitempty"`
+	Key    string `json:"key,omitempty"`
 }
 
 // VoiceKind is a kind a voice provider can be, with its defaults and the
@@ -87,6 +93,8 @@ type VoiceKind struct {
 	Voice       string       `json:"voice"`
 	Voices      []string     `json:"voices"`
 	Price       speech.Price `json:"price"`
+	// Live says the kind has a realtime service, for live voice.
+	Live bool `json:"live"`
 }
 
 // VoiceKinds are the kinds a workspace can set up, groq first.
@@ -95,7 +103,7 @@ func VoiceKinds() []VoiceKind {
 		{Kind: speech.KindGroq, Model: speech.GroqTranscriptionModel, SpeechModel: speech.GroqSpeechModel, Voice: speech.GroqVoice,
 			Voices: []string{"autumn", "diana", "hannah", "austin", "daniel", "troy"}, Price: speech.GroqPrice},
 		{Kind: speech.KindOpenAI, Model: speech.OpenAITranscriptionModel, SpeechModel: speech.OpenAISpeechModel, Voice: speech.OpenAIVoice,
-			Voices: []string{"alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"}, Price: speech.OpenAIPrice},
+			Voices: []string{"alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"}, Price: speech.OpenAIPrice, Live: true},
 	}
 }
 
@@ -186,6 +194,16 @@ func (p *Platform) SetVoiceProvider(ctx context.Context, who auth.Principal, in 
 		return VoiceProvider{}, fmt.Errorf("%w: a price is from 0 to %d micro-USD, and the minimum at most an hour", ErrVoiceProvider, speech.MaxPrice)
 	}
 	switch {
+	case in.Live != nil && *in.Live && !hasLive(in.Kind):
+		return VoiceProvider{}, fmt.Errorf("%w: live voice needs an openai provider", ErrVoiceProvider)
+	case in.Live != nil:
+		next.Live = *in.Live
+	case replacing && had.Kind == in.Kind:
+		next.Live = had.Live
+	default:
+		next.Live = hasLive(in.Kind)
+	}
+	switch {
 	case in.Key != "" && in.KeyRef != "":
 		return VoiceProvider{}, fmt.Errorf("%w: give a key or a reference to one, not both", ErrVoiceProvider)
 	case len(in.Key) > MaxVoiceKey:
@@ -226,6 +244,9 @@ func (p *Platform) SetVoiceProvider(ctx context.Context, who auth.Principal, in 
 	p.log.Info("platform: voice provider set", "tenant", tenant, "kind", next.Kind, "by", who.Subject, "replaced", replacing)
 	return next, nil
 }
+
+// hasLive says kind has a realtime service.
+func hasLive(kind string) bool { return kind == speech.KindOpenAI }
 
 func defaultVoice(kind string) string {
 	if kind == speech.KindOpenAI {

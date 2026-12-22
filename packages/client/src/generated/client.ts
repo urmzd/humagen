@@ -93,6 +93,7 @@ import type {
   CreateKnowledgeSourceBody,
   CreateRunRequest,
   CreateSessionAlertBody,
+  DataGuard,
   DecideSourceLinkSuggestionBody,
   DeclineSkillProposalBody,
   DiscoverWorkspaceResponse,
@@ -309,6 +310,7 @@ import type {
   SetAgentHomeBody,
   SetAgentLookBody,
   SetApprovalModeBody,
+  SetDataGuardPolicyBody,
   SetImageRegistriesBody,
   SetKnowledgeDocumentExcludedBody,
   SetKnowledgeSyncSettingsBody,
@@ -3325,6 +3327,30 @@ workload identity lists none here.
     });
   }
 
+  /** Fills in what the deployment's own policy leaves open, from the next
+model request on. What that policy states wins: a restricted term, a
+tenant's name or an inspection it names is not loosened. Refused where
+the deployment has no data guard, or does not let the console set its
+policy (`configurable`).
+ */
+  async setDataGuardPolicy(body: SetDataGuardPolicyBody, options?: RequestOptions): Promise<DataGuard> {
+    const path = "/api/v1/data-guard";
+    return this.request<DataGuard>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async setDataGuardPolicyRaw(body: SetDataGuardPolicyBody, options?: RequestOptions): Promise<ApiResponse<DataGuard>> {
+    const path = "/api/v1/data-guard";
+    return this.rawRequest<DataGuard>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** A key is given as a value, kept in the secret store and never
 returned, or as `key_ref`, an `env:NAME` the server's configuration
 gives this workspace. With neither, a replaced provider keeps its key.
@@ -3376,7 +3402,9 @@ names starting `ws-` are refused.
 
   /** Keeps the provider's settings and key. Deployment providers are read only.
 A provider explicitly assigned to an agent or a model policy cannot be
-turned off until those assignments are moved.
+turned off until those assignments are moved. `guard_approved`
+approves the provider's address for the data guard, or takes the
+approval back. Give one of the two.
  */
   async setModelProviderEnabled(name: string, body: SetModelProviderEnabledBody, options?: RequestOptions): Promise<ModelProvider> {
     let path = "/api/v1/model-providers/{name}";

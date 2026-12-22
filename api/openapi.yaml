@@ -3497,6 +3497,11 @@ paths:
                     type: array
                     maxItems: 2
                     items: {type: string, enum: [gcp, file]}
+                  guard:
+                    description: |
+                      For a caller with clients:write, the deployment's data
+                      guard. Left out when it has none.
+                    $ref: "#/components/schemas/DataGuard"
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/ServerError"}
@@ -3539,6 +3544,41 @@ paths:
                     type: array
                     maxItems: 500
                     items: {type: string}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/data-guard:
+    put:
+      operationId: setDataGuardPolicy
+      tags: [agents]
+      summary: Set the workspace's policy for the data guard
+      description: |
+        Fills in what the deployment's own policy leaves open, from the next
+        model request on. What that policy states wins: a restricted term, a
+        tenant's name or an inspection it names is not loosened. Refused where
+        the deployment has no data guard, or does not let the console set its
+        policy (`configurable`).
+      x-permission: clients:write
+      x-idempotent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [open_projects, inspect]
+              properties:
+                open_projects: {type: boolean}
+                inspect: {type: string, enum: [model, secrets]}
+      responses:
+        "200":
+          description: The data guard with the policy set.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DataGuard"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -3592,6 +3632,12 @@ paths:
                   type: array
                   maxItems: 8
                   items: {$ref: "#/components/schemas/NativeToolName"}
+                guard_approved:
+                  description: |
+                    Approves this address for the data guard, or takes the
+                    approval back. Left out, a replaced provider keeps its
+                    approval while its address is the same.
+                  type: boolean
       responses:
         "200":
           description: The provider as set up, with no key.
@@ -3608,11 +3654,13 @@ paths:
       parameters:
         - {name: name, in: path, required: true, schema: {type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$"}}
       tags: [agents]
-      summary: Turn one of the workspace's model providers on or off
+      summary: Turn one of the workspace's model providers on or off, or approve it for the data guard
       description: |
         Keeps the provider's settings and key. Deployment providers are read only.
         A provider explicitly assigned to an agent or a model policy cannot be
-        turned off until those assignments are moved.
+        turned off until those assignments are moved. `guard_approved`
+        approves the provider's address for the data guard, or takes the
+        approval back. Give one of the two.
       x-permission: clients:write
       x-idempotent: true
       requestBody:
@@ -3622,9 +3670,11 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [enabled]
+              minProperties: 1
+              maxProperties: 1
               properties:
                 enabled: {type: boolean}
+                guard_approved: {type: boolean}
       responses:
         "200":
           description: The provider with its current state and no key.
@@ -16134,6 +16184,19 @@ components:
         service_account: {type: string}
         workspace: {type: string}
         identity_provider: {type: string}
+    DataGuard:
+      description: The deployment's data guard, and what this workspace's administrators set for it.
+      type: object
+      required: [configurable, open_projects, inspect]
+      properties:
+        configurable: {type: boolean, description: Whether administrators may set its policy and approve addresses here.}
+        open_projects: {type: boolean, description: Whether projects the deployment's policy does not list may use models.}
+        inspect:
+          description: "`model` is the full inspection, which redacts private data. `secrets` checks for credentials, keys and the policy's own terms alone."
+          type: string
+          enum: [model, secrets]
+        set_by: {type: string}
+        set_at: {type: string, format: date-time}
     ModelProvider:
       description: A model provider the workspace's administrators set up. Its key is never returned.
       type: object
@@ -16149,6 +16212,13 @@ components:
         key_ref: {type: string, description: "The key's env:NAME reference, when it is one."}
         key_stored: {type: boolean, description: A value is kept for it in the secret store.}
         disabled: {type: boolean, description: The provider is off and its configuration and key are retained.}
+        guard_approval:
+          description: An administrator's approval of this address for the data guard. Left out when there is none.
+          type: object
+          required: [by, at]
+          properties:
+            by: {type: string}
+            at: {type: string, format: date-time}
         native_tools:
           description: The tools the provider may run itself. Empty allows none.
           type: array
@@ -20298,13 +20368,14 @@ components:
     VoiceProvider:
       description: A workspace's voice provider. Its key is never shown.
       type: object
-      required: [kind, model, speech_model, voice, price, key_stored, set_by, set_at]
+      required: [kind, model, speech_model, voice, price, live, key_stored, set_by, set_at]
       properties:
         kind: {type: string, enum: [groq, openai]}
         model: {type: string, description: Transcribes.}
         speech_model: {type: string, description: Speaks.}
         voice: {type: string}
         price: {$ref: "#/components/schemas/VoicePrice"}
+        live: {type: boolean, description: People may talk live in a session over this provider.}
         key_ref: {type: string}
         key_stored: {type: boolean}
         set_by: {type: string}
@@ -20319,12 +20390,13 @@ components:
         speech_model: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$"}
         voice: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$"}
         price: {$ref: "#/components/schemas/VoicePrice"}
+        live: {type: boolean, description: "Live voice, for a kind that has it. Left out, a new provider starts with it on and a replaced one keeps what it had."}
         key_ref: {type: string, maxLength: 256}
         key: {type: string, maxLength: 4096, writeOnly: true}
     VoiceKind:
       description: A kind a voice provider can be, with its defaults and the voices it is known to offer.
       type: object
-      required: [kind, model, speech_model, voice, voices, price]
+      required: [kind, model, speech_model, voice, voices, price, live]
       properties:
         kind: {type: string, enum: [groq, openai]}
         model: {type: string}
@@ -20334,6 +20406,7 @@ components:
           type: array
           items: {type: string}
         price: {$ref: "#/components/schemas/VoicePrice"}
+        live: {type: boolean, description: Whether the kind has live voice.}
     VoiceProviderView:
       type: object
       required: [kinds, on]

@@ -315,6 +315,12 @@ type Config struct {
 	// BlockVoiceEgress leaves voice off until a workspace's administrator
 	// turns it on (VoiceOn): the data guard cannot inspect audio.
 	BlockVoiceEgress bool
+	// GuardConsolePolicy lets a workspace's administrators set the data
+	// guard's policy where its file leaves it open (guard_policy.go). The
+	// guard has a setting of its own, and honors them only with both.
+	GuardConsolePolicy bool
+	// LiveBuild builds a workspace's live voice. Nil is OpenAI's.
+	LiveBuild LiveBuild
 	// VoiceBuild builds a workspace's voice provider from its kind. Nil is
 	// speech.New: groq or openai.
 	VoiceBuild VoiceBuild
@@ -880,6 +886,10 @@ func New(cfg Config) (*Platform, error) {
 
 		workspaces: locks.NewMemory(),
 	}
+	if cfg.ProtectedChat != nil {
+		cfg.ProtectedChat.console = p.guardConsole
+	}
+
 	if p.locks == nil {
 		p.locks = locks.NewMemory()
 	}

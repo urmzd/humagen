@@ -719,6 +719,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	cfg.RequireEmbeddingGuard = cfg.RequireEmbeddingGuard || guardedEmbedding
 	cfg.RequirePrimaryPerson = cfg.RequirePrimaryPerson || primarySignIn
 	cfg.BlockVoiceEgress = cfg.BlockVoiceEgress || blockVoice
+	cfg.GuardConsolePolicy = cfg.GuardConsolePolicy || getenv("HUMAGEN_DATA_GUARD_CONSOLE_POLICY") == "true"
 	p, err := platform.New(cfg)
 	if err != nil {
 		return err

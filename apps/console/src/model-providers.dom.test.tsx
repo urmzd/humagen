@@ -304,3 +304,65 @@ test("another variable is typed, and a server added by address starts on a paste
   });
   assert.equal(variable.value, "");
 });
+
+const guard = { configurable: true, open_projects: false, inspect: "model" };
+
+test("behind a data guard an endpoint is allowed as it is added, and only over https", async () => {
+  net = stubFetch({
+    "GET /api/v1/model-providers": () => ({ ...setup([]), guard }),
+    "PUT /api/v1/model-providers/house": (body) => ({
+      name: "house",
+      ...(body as object),
+      guard_approval: { by: "ada", at: "2026-12-22T00:00:00Z" },
+    }),
+    "POST /api/v1/model-providers/house/check": () => ({ status: "operational", name: "house" }),
+  });
+  render(<ModelProviderSettings canEdit />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add Compatible Endpoint" }));
+  const form = screen.getByRole("form", { name: "Model provider" });
+  fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "house" } });
+  const base = within(form).getByLabelText(/^Base URL/);
+  const allow = within(form).getByRole("switch", { name: "Allow through the data guard" });
+  fireEvent.change(base, { target: { value: "http://models.example/v1" } });
+  assert.equal(allow.getAttribute("aria-checked"), "false");
+  assert.ok(within(form).getByText("The data guard sends only to an https address."));
+  fireEvent.change(base, { target: { value: "https://models.example/v1" } });
+  assert.equal(allow.getAttribute("aria-checked"), "true");
+  fireEvent.submit(form);
+  await screen.findByText(/models\.example · no key · allowed by the data guard/);
+  assert.deepEqual(net.seen.find((r) => r.method === "PUT")?.body, {
+    kind: "openai",
+    base_url: "https://models.example/v1",
+    guard_approved: true,
+  });
+});
+
+test("an administrator sets what the data guard allows, or reads that the deployment does", async () => {
+  net = stubFetch({
+    "GET /api/v1/model-providers": () => ({ ...setup([]), guard }),
+    "PUT /api/v1/data-guard": (body) => ({ ...guard, ...(body as object) }),
+  });
+  render(<ModelProviderSettings canEdit />);
+  fireEvent.click(
+    await screen.findByRole("switch", { name: "Allow projects its policy does not list" }),
+  );
+  await waitFor(() =>
+    assert.deepEqual(net?.seen.at(-1)?.body, { open_projects: true, inspect: "model" }),
+  );
+  const inspect = screen.getByLabelText("Inspection") as HTMLSelectElement;
+  await waitFor(() => assert.equal(inspect.disabled, false));
+  fireEvent.change(inspect, { target: { value: "secrets" } });
+  await screen.findByText(/private data are sent as written/);
+  assert.deepEqual(net.seen.at(-1)?.body, { open_projects: true, inspect: "secrets" });
+  cleanup();
+  net.restore();
+  net = stubFetch({
+    "GET /api/v1/model-providers": () => ({
+      ...setup([]),
+      guard: { ...guard, configurable: false },
+    }),
+  });
+  render(<ModelProviderSettings canEdit />);
+  await screen.findByText(/This deployment's configuration sets/);
+  assert.equal(screen.queryByLabelText("Inspection"), null);
+});

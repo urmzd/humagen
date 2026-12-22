@@ -20,6 +20,8 @@ export type VoiceProvider = {
   speech_model: string;
   voice: string;
   price: VoicePrice;
+  /** People may talk live in a session over it. */
+  live: boolean;
   key_ref?: string;
   key_stored: boolean;
   set_by: string;
@@ -31,6 +33,7 @@ type VoiceProviderInput = {
   speech_model?: string;
   voice?: string;
   price?: VoicePrice;
+  live?: boolean;
   key_ref?: string;
   key?: string;
 };
@@ -41,6 +44,8 @@ type VoiceKind = {
   voice: string;
   voices: string[];
   price: VoicePrice;
+  /** The kind has live voice. */
+  live: boolean;
 };
 type VoiceProviderView = {
   provider?: VoiceProvider;
@@ -73,11 +78,16 @@ const message = (error: unknown, fallback: string) =>
 
 /** How a provider is set up, never its key. */
 const summary = (p: VoiceProvider) =>
-  words.summary(
-    p.model,
-    p.voice,
-    p.key_stored ? words.keyKept : p.key_ref ? p.key_ref : words.noKey,
-  );
+  [
+    words.summary(
+      p.model,
+      p.voice,
+      p.key_stored ? words.keyKept : p.key_ref ? p.key_ref : words.noKey,
+    ),
+    p.live && words.liveOn,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /**
  * The workspace's voice provider: Groq or OpenAI, one at a time. Setting one up turns
@@ -314,6 +324,7 @@ function VoiceForm({
   const [key, setKey] = useState("");
   const [keyRef, setKeyRef] = useState(existing?.key_ref ?? "");
   const [voice, setVoice] = useState(base.voice);
+  const [live, setLive] = useState(existing ? existing.live : info.live);
   const [hearModel, setHearModel] = useState(base.model);
   const [speakModel, setSpeakModel] = useState(base.speech_model);
   const [hearPrice, setHearPrice] = useState(microsToDollars(base.price.hear_per_hour));
@@ -341,6 +352,7 @@ function VoiceForm({
       model: hearModel.trim(),
       speech_model: speakModel.trim(),
     };
+    if (info.live) input.live = live;
     // A price left as shown stays the provider's: it follows the published one.
     if (!samePrice(price, base.price)) input.price = price;
     if (keyWay === "value" && key.trim()) input.key = key.trim();
@@ -407,6 +419,15 @@ function VoiceForm({
           ))}
         </NativeSelect>
       </Label>
+      {info.live && (
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col">
+            <span className="text-aui-fg text-aui-sm">{words.live}</span>
+            <span className="text-aui-2xs text-aui-muted">{words.liveHint}</span>
+          </div>
+          <Switch type="button" aria-label={words.live} checked={live} onCheckedChange={setLive} />
+        </div>
+      )}
       <details className="flex min-w-0 flex-col gap-3">
         <summary className="cursor-pointer text-aui-sm text-aui-muted">{words.more}</summary>
         <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">

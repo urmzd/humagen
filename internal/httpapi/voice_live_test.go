@@ -13,6 +13,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/realtime"
+	"github.com/urmzd/humagen/pkg/speech"
 )
 
 // liveFixture is a server whose realtime provider is fake.
@@ -402,5 +403,54 @@ func TestLiveVoiceSaysAProviderDidNotAnswer(t *testing.T) {
 		if _, status := dialLive(t, f, tok, id); status != http.StatusServiceUnavailable {
 			t.Fatalf("a refusing provider = %d, want 503", status)
 		}
+	}
+}
+
+// A workspace's own OpenAI voice provider talks live with its key, with no
+// realtime provider in the deployment.
+func TestAWorkspacesOwnProviderTalksLive(t *testing.T) {
+	fake := &realtime.Fake{}
+	var got []realtime.OpenAIConfig
+	builds := &voiceBuilds{fake: &speech.Fake{Text: "hi"}}
+	f := newFixtureWith(t, platform.Config{VoiceBuild: builds.build, LiveBuild: func(c realtime.OpenAIConfig) (realtime.Provider, error) {
+		got = append(got, c)
+		return fake, nil
+	}})
+	admin := f.person(t, "acme", "owner", "Owner", "humagen-admins")
+	const provider = "/api/v1/voice/provider"
+	id := liveSession(t, f, admin)
+	if _, status := dialLive(t, f, admin, id); status != http.StatusConflict {
+		t.Fatalf("with no provider = %d", status)
+	}
+	want(t, f, admin, "PUT", provider, `{"kind":"groq","key":"synthetic","live":true}`, http.StatusBadRequest)
+	if v := want(t, f, admin, "PUT", provider, `{"kind":"openai","key":"synthetic","voice":"nova"}`, http.StatusOK); v["live"] != true {
+		t.Fatalf("provider = %v", v)
+	}
+	if v := want(t, f, admin, "GET", "/api/v1/voice", "", http.StatusOK); v["live"] != true || v["live_max_seconds"] != 600.0 {
+		t.Fatalf("voice = %v", v)
+	}
+	c, _ := dialLive(t, f, admin, id)
+	if c == nil {
+		t.Fatal("live voice did not open")
+	}
+	last := got[len(got)-1]
+	// nova speaks recordings only.
+	if key, err := last.Key(t.Context()); err != nil || key != "synthetic" || last.Voice != realtime.OpenAIVoice {
+		t.Fatalf("key %q, voice %q, %v", key, last.Voice, err)
+	}
+	if v := want(t, f, admin, "PUT", provider, `{"kind":"openai","live":false}`, http.StatusOK); v["live"] != false {
+		t.Fatalf("provider = %v", v)
+	}
+	if _, status := dialLive(t, f, admin, id); status != http.StatusConflict {
+		t.Fatalf("turned off = %d", status)
+	}
+	// An edit that does not say keeps it, and voice off is live voice off.
+	want(t, f, admin, "PUT", provider, `{"kind":"openai","live":true}`, http.StatusOK)
+	if v := want(t, f, admin, "PUT", provider, `{"kind":"openai","voice":"coral"}`, http.StatusOK); v["live"] != true {
+		t.Fatalf("provider = %v", v)
+	}
+	want(t, f, admin, "PATCH", provider, `{"enabled":false}`, http.StatusOK)
+	if _, status := dialLive(t, f, admin, id); status != http.StatusConflict {
+		t.Fatalf("voice off = %d", status)
 	}
 }

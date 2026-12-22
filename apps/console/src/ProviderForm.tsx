@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
+import { Switch } from "@humagen/renderweb/ui/switch";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import {
   ApiError,
@@ -8,7 +9,12 @@ import {
   type ModelProviderInput,
   type ModelProviderKind,
 } from "./api.ts";
-import { findModels, type IdentitySource, type WorkloadIdentity } from "./providerApi.ts";
+import {
+  type DataGuard,
+  findModels,
+  type IdentitySource,
+  type WorkloadIdentity,
+} from "./providerApi.ts";
 import { button, field, Label, Problem, primary, Segmented } from "./ui.tsx";
 
 const words = defaultCopy.modelProviders;
@@ -225,6 +231,7 @@ export function ProviderForm({
   taken,
   found,
   sources,
+  guard,
   needsModel = false,
   submit: submitWords,
   footer,
@@ -238,6 +245,8 @@ export function ProviderForm({
   found: string[];
   /** Where a provider may take the server's identity from. Empty when it may not. */
   sources: IdentitySource[];
+  /** The deployment's data guard, when it has one. */
+  guard?: DataGuard;
   /** A server must name the model the platform's agents answer with. */
   needsModel?: boolean;
   submit?: string;
@@ -280,6 +289,8 @@ export function ProviderForm({
   const [models, setModels] = useState<string[] | null>(null);
   const [typing, setTyping] = useState(false);
   const [finding, setFinding] = useState(false);
+  // Adding a provider is for using it, so a new one starts allowed; saving is the approval.
+  const [allowed, setAllowed] = useState(existing ? !!existing.guard_approval : true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [findProblem, setFindProblem] = useState<string | null>(null);
@@ -337,6 +348,9 @@ export function ProviderForm({
     if (at) setBaseURL(at);
   };
 
+  // The data guard sends only over TLS.
+  const plain = server && /^http:/i.test(baseURL.trim());
+
   const input = (): ModelProviderInput => {
     const out: ModelProviderInput = { kind };
     if (server && baseURL.trim()) out.base_url = baseURL.trim();
@@ -386,7 +400,11 @@ export function ProviderForm({
     };
     set(true);
     api
-      .setModelProvider(saveAs, { ...input(), ...(model.trim() ? { model: model.trim() } : {}) })
+      .setModelProvider(saveAs, {
+        ...input(),
+        ...(model.trim() ? { model: model.trim() } : {}),
+        ...(guard?.configurable ? { guard_approved: allowed && !plain } : {}),
+      })
       .then((saved) => {
         set(false);
         onSaved(saved);
@@ -676,6 +694,26 @@ export function ProviderForm({
           <span className="text-aui-2xs text-aui-muted">{words.modelHint}</span>
           <Problem message={findProblem} />
         </div>
+      )}
+      {guard?.configurable && (
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col">
+            <span className="text-aui-fg text-aui-sm">{words.guard.allow}</span>
+            <span className="text-aui-2xs text-aui-muted">
+              {plain ? words.guard.httpsOnly : words.guard.allowHint}
+            </span>
+          </div>
+          <Switch
+            type="button"
+            aria-label={words.guard.allow}
+            checked={allowed && !plain}
+            disabled={plain}
+            onCheckedChange={setAllowed}
+          />
+        </div>
+      )}
+      {guard && !guard.configurable && (
+        <p className="text-aui-muted text-aui-xs">{words.guard.locked}</p>
       )}
       <Problem message={problem} />
       {footer(

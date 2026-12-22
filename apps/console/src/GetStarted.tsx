@@ -16,7 +16,7 @@ import { agentShown, titled } from "./branding.ts";
 import { follow, Pill } from "./cards.tsx";
 import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
 import { type Editing, HOSTED, ProviderForm } from "./ProviderForm.tsx";
-import type { IdentitySource } from "./providerApi.ts";
+import type { DataGuard, IdentitySource } from "./providerApi.ts";
 import { href, type Route, type SetupStep } from "./route.ts";
 import { SetupIntegrations } from "./SetupIntegrations.tsx";
 import { SetupProgress } from "./SetupTip.tsx";
@@ -166,6 +166,7 @@ export function GetStarted({
           <ProviderPick
             found={facts.providers?.key_refs ?? []}
             sources={facts.providers?.identity_sources ?? []}
+            guard={facts.providers?.guard}
             taken={(facts.providers?.workspace ?? []).map((m) => m.name)}
             problem={facts.ready?.cause === "key_unreadable" ? words.provider.unreadable : null}
             onSaved={changed}
@@ -404,6 +405,7 @@ function Line({ text, mark, children }: { text: string; mark?: ReactNode; childr
 function ProviderPick({
   found,
   sources,
+  guard,
   taken,
   problem: told,
   onSaved,
@@ -412,6 +414,7 @@ function ProviderPick({
   found: string[];
   /** Where a provider may take the server's identity from. Vertex AI needs one. */
   sources: IdentitySource[];
+  guard?: DataGuard;
   /** The workspace's providers already saved: a name of its own is not given twice. */
   taken: string[];
   problem: string | null;
@@ -462,6 +465,7 @@ function ProviderPick({
               found={found.filter((ref) => ref.toLowerCase().includes(p.kind))}
               allFound={found}
               sources={sources}
+              guard={guard}
               onSaved={onSaved}
             />
           </PickRow>
@@ -481,6 +485,7 @@ function ProviderPick({
               name={o.name}
               found={found}
               sources={sources}
+              guard={guard}
               // A cloud's provider replaces one of its kind that cannot answer.
               taken={o.id === "server" ? taken : []}
               onSaved={onSaved}
@@ -547,6 +552,7 @@ function FullForm({
   name,
   found,
   sources,
+  guard,
   taken,
   onSaved,
 }: {
@@ -554,6 +560,7 @@ function FullForm({
   name: string;
   found: string[];
   sources: IdentitySource[];
+  guard?: DataGuard;
   taken: string[];
   onSaved: () => void;
 }) {
@@ -564,6 +571,7 @@ function FullForm({
         taken={taken}
         found={found}
         sources={sources}
+        guard={guard}
         needsModel
         submit={editing.host === "server" ? undefined : words.provider.save(name)}
         footer={(save) => <div className="flex">{save}</div>}
@@ -582,6 +590,7 @@ function KeyForm({
   found,
   allFound,
   sources,
+  guard,
   onSaved,
 }: {
   provider: (typeof PROVIDERS)[number];
@@ -589,6 +598,7 @@ function KeyForm({
   /** Every variable the workspace may name, for the other ways to sign in. */
   allFound: string[];
   sources: IdentitySource[];
+  guard?: DataGuard;
   onSaved: () => void;
 }) {
   // A variable the server names for this provider, or "" to paste a key.
@@ -624,6 +634,7 @@ function KeyForm({
         name={provider.name}
         found={allFound}
         sources={sources}
+        guard={guard}
         taken={[]}
         onSaved={onSaved}
       />

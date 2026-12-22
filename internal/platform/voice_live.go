@@ -15,11 +15,12 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/realtime"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/spec"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
 // Live voice in a console session: the person's audio is streamed through
-// this server to the deployment's realtime provider, which says when they
+// this server to a realtime provider, the workspace's own or the deployment's, which says when they
 // start talking and what they said. Each utterance is posted in the session
 // as the person's own message, marked spoken, through the same path a typed
 // message takes (postSession), so the session's agent answers it with its
@@ -53,11 +54,48 @@ type Live struct {
 // On says live voice is set up.
 func (l Live) On() bool { return l.Provider != nil }
 
+// LiveBuild builds the realtime provider a workspace's voice provider talks
+// live over. Nil in Config is OpenAI's.
+type LiveBuild func(c realtime.OpenAIConfig) (realtime.Provider, error)
+
+func buildLive(c realtime.OpenAIConfig) (realtime.Provider, error) { return realtime.NewOpenAI(c) }
+
+// liveFor is what tenant's live conversations run on: its own voice provider
+// when that has live voice, else the deployment's realtime provider. The zero
+// value is off.
+func (p *Platform) liveFor(tenant string) Live {
+	if !p.VoiceOn(tenant) {
+		return Live{}
+	}
+	v, ok := p.VoiceProvider(tenant)
+	if !ok || !v.Live || !hasLive(v.Kind) {
+		return p.cfg.Live
+	}
+	build := p.cfg.LiveBuild
+	if build == nil {
+		build = buildLive
+	}
+	voice := v.Voice
+	if !realtime.OpenAIHasVoice(voice) {
+		voice = realtime.OpenAIVoice // a voice only recorded speech has
+	}
+	provider, err := build(realtime.OpenAIConfig{Voice: voice, Key: p.voiceKey(tenant, v)})
+	if err != nil {
+		p.log.Warn("platform: live voice could not be built", "tenant", tenant, "error", err)
+		return Live{}
+	}
+	var bounds spec.RealtimeVoice // the defaults a deployment's own has
+	return Live{
+		Provider: provider, Label: v.Kind + "/" + realtime.OpenAIModel, Price: realtime.OpenAIPrice,
+		MaxDuration: bounds.Duration(), MaxMicros: bounds.CostMicros(), MaxLive: bounds.Live(),
+	}
+}
+
 // Errors opening a live conversation.
 var (
-	// ErrLiveOff is a server with no realtime provider: voice in a session
+	// ErrLiveOff is a workspace with no realtime provider: voice in a session
 	// is one message at a time.
-	ErrLiveOff = errors.New("platform: live voice is off: this server has no realtime voice provider")
+	ErrLiveOff = errors.New("platform: live voice is off: no voice provider here has it on")
 	// ErrLiveBusy is a workspace with as many live conversations open as
 	// it may have.
 	ErrLiveBusy = errors.New("platform: live voice: the workspace has as many live conversations open as it may")
@@ -174,7 +212,7 @@ type LiveVoice struct {
 // spend limit over the session is reached, and when the workspace has as
 // many open as it may.
 func (p *Platform) OpenLive(ctx context.Context, who auth.Principal, id string) (*LiveVoice, error) {
-	cfg := p.cfg.Live
+	cfg := p.liveFor(who.Tenant)
 	th, err := p.checkLive(ctx, who, id)
 	if err != nil {
 		return nil, err
@@ -200,14 +238,14 @@ func (p *Platform) CheckLive(ctx context.Context, who auth.Principal, id string)
 	if _, err := p.checkLive(ctx, who, id); err != nil {
 		return err
 	}
-	if p.liveOpen.full(who.Tenant, max(p.cfg.Live.MaxLive, 1)) {
+	if p.liveOpen.full(who.Tenant, max(p.liveFor(who.Tenant).MaxLive, 1)) {
 		return ErrLiveBusy
 	}
 	return nil
 }
 
 func (p *Platform) checkLive(ctx context.Context, who auth.Principal, id string) (threads.Thread, error) {
-	if !p.cfg.Live.On() || !p.VoiceOn(who.Tenant) {
+	if !p.liveFor(who.Tenant).On() {
 		return threads.Thread{}, ErrLiveOff
 	}
 	if !who.Can(auth.RunsWrite) {

@@ -110,9 +110,12 @@ type ModelProvider struct {
 	// none.
 	NativeTools []string `json:"native_tools,omitempty"`
 	// Disabled keeps the setup and key out of use until an admin turns it back on.
-	Disabled bool      `json:"disabled,omitempty"`
-	AddedBy  string    `json:"added_by,omitempty"`
-	AddedAt  time.Time `json:"added_at,omitzero"`
+	Disabled bool `json:"disabled,omitempty"`
+	// GuardApproval is an administrator's approval of this address for the
+	// deployment's data guard (guard_policy.go).
+	GuardApproval *GuardApproval `json:"guard_approval,omitempty"`
+	AddedBy       string         `json:"added_by,omitempty"`
+	AddedAt       time.Time      `json:"added_at,omitzero"`
 }
 
 // ModelProviderInput is a provider as an administrator writes it. Key is a
@@ -130,6 +133,10 @@ type ModelProviderInput struct {
 	// NativeTools replaces the tools the provider may run itself. Left
 	// out, a replaced provider keeps its list and a new one allows none.
 	NativeTools *[]string `json:"native_tools,omitempty"`
+	// GuardApproved approves the address for the data guard, or takes the
+	// approval back. Left out, a replaced provider keeps its approval while
+	// its address is the same.
+	GuardApproved *bool `json:"guard_approved,omitempty"`
 }
 
 // KeyFunc reads a provider's key when it is used, so a changed key applies
@@ -394,6 +401,16 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	if err := p.checkServerIdentity(tenant, next); err != nil {
 		return ModelProvider{}, err
 	}
+	kept := replacing && had.GuardApproval != nil && had.Kind == next.Kind && sameAddress(p.providerBlock(had), p.providerBlock(next))
+	switch {
+	case kept && (in.GuardApproved == nil || *in.GuardApproved):
+		next.GuardApproval = had.GuardApproval
+	case in.GuardApproved != nil && *in.GuardApproved:
+		if err := p.checkGuardApproval(next); err != nil {
+			return ModelProvider{}, err
+		}
+		next.GuardApproval = &GuardApproval{By: who.Subject, At: p.now()}
+	}
 	if !replacing && len(p.Settings(tenant).ModelProviders) >= MaxModelProviders {
 		return ModelProvider{}, fmt.Errorf("%w: a workspace sets up at most %d model providers", ErrModelProvider, MaxModelProviders)
 	}
@@ -426,7 +443,7 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	if replacing && had.KeyStored && !next.KeyStored && p.secrets != nil {
 		_ = p.secrets.Drop(tenant, secretsOwner(name))
 	}
-	p.log.Info("platform: model provider set", "tenant", tenant, "provider", name, "kind", next.Kind, "by", who.Subject, "replaced", replacing)
+	p.log.Info("platform: model provider set", "tenant", tenant, "provider", name, "kind", next.Kind, "by", who.Subject, "replaced", replacing, "guard_approved", next.GuardApproval != nil)
 	return next, nil
 }
 

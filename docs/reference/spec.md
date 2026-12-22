@@ -722,7 +722,8 @@ provider with a model such as `llama-3.3-70b-versatile`.
 
 ### Live voice
 
-`realtime` turns on live voice in a console session: the person talks, the
+`realtime` turns on live voice in a console session, for each workspace whose
+own voice provider does not already: the person talks, the
 agent's answer is read aloud as it is written, and talking over it stops it
 at once. The provider only hears and speaks. What the person says is posted
 in the session as an ordinary message, marked spoken, and the session's agent
