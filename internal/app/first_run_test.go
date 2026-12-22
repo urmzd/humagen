@@ -405,7 +405,10 @@ func TestTheWelcomeSaysWhatIsMissing(t *testing.T) {
 		}
 	}
 	// A run on a file checks no key: that may ask to unlock a keychain.
-	l.ready = func(context.Context) platform.Readiness { t.Error("a later run read its keys"); return platform.Readiness{} }
+	l.ready = func(context.Context) platform.Readiness {
+		t.Error("a later run read its keys")
+		return platform.Readiness{}
+	}
 	welcome{out: io.Discard}.say(t.Context(), l)
 }
 
@@ -438,7 +441,7 @@ func TestAnAddressInUseSaysWhatToDo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	addr := ln.Addr().String()
 	err = start(Options{ctx: t.Context()}, []string{"-addr", addr, "-sandbox", "unisolated"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "open http://"+addr) || !strings.Contains(err.Error(), "humagenctl start -addr 127.0.0.1:8090") {
