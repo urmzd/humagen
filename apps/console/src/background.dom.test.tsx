@@ -225,3 +225,77 @@ test("expanding a task reads only its latest run tree and shows a failed agent",
     restore();
   }
 });
+
+test("a running command shows its output, may be detached, and is followed to its end", async () => {
+  const command = {
+    ...watch,
+    id: "bg_5",
+    kind: "command",
+    text: "pnpm test",
+    how: undefined,
+    every: undefined,
+    next: undefined,
+    runs: 0,
+    limit: 0,
+    thread: undefined,
+    command: {
+      lifetime: "session",
+      waits: false,
+      hosts: [],
+      output: "ok 1\n",
+      cut: true,
+      active_at: new Date().toISOString(),
+      stopping: false,
+    },
+  };
+  let now: Record<string, unknown> = command;
+  let refuse = true;
+  const { seen, restore } = stubFetch({
+    "GET /api/v1/me/background": () => ({ items: [now] }),
+    "PUT /api/v1/me/background/bg_5/lifetime": () => {
+      if (refuse) return new Response(JSON.stringify({ error: "down" }), { status: 500 });
+      now = { ...command, command: { ...command.command, lifetime: "detached" } };
+      return now;
+    },
+    "POST /api/v1/me/background/bg_5/stop": () => {
+      now = {
+        ...command,
+        command: { ...command.command, stopping: true, reason: "You stopped it." },
+      };
+      return now;
+    },
+  });
+  try {
+    const view = section();
+    const row = await screen.findByTestId("details-background");
+    assert.equal(row.textContent, "pnpm testRunning");
+    fireEvent.click(screen.getByRole("button", { name: "pnpm test" }));
+    assert.ok(within(row).getByText(/^Command · Lead · Stops in/));
+    assert.equal(screen.getByRole("region", { name: words.output }).textContent, "ok 1\n");
+    assert.ok(within(row).getByText(words.cut));
+
+    const box = () => screen.getByRole("checkbox", { name: words.detach }) as HTMLInputElement;
+    assert.equal(box().checked, false);
+    fireEvent.click(box());
+    assert.equal((await screen.findByRole("alert")).textContent, words.couldNotDetach);
+    assert.equal(box().checked, false);
+    refuse = false;
+    fireEvent.click(box());
+    await waitFor(() => assert.equal(box().checked, true));
+    assert.equal(screen.queryByRole("alert"), null);
+    assert.equal(seen.filter((s) => s.method === "PUT").length, 2);
+
+    // Stopping, it offers nothing more until its sandbox is gone.
+    fireEvent.click(screen.getByRole("button", { name: words.stopLabel("pnpm test") }));
+    await screen.findByText(words.stopping);
+    assert.ok(screen.getByText("You stopped it."));
+    assert.equal(screen.queryByRole("checkbox"), null);
+    assert.equal(screen.queryByRole("button", { name: /^Stop: / }), null);
+
+    now = { ...command, state: "stopped", result: "You stopped it.", ended_at: later };
+    view.rerender(<SessionBackground session="s-asked" version={1} />);
+    await screen.findByText(words.finished(1));
+  } finally {
+    restore();
+  }
+});

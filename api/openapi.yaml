@@ -3054,6 +3054,43 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/me/background/{id}/lifetime:
+    put:
+      operationId: setCommandLifetime
+      tags: [background]
+      summary: Choose whether a background command ends with its session
+      description: >-
+        Detaches one of the caller's background commands from its session, or
+        ties it to the session again. One that already ended is answered as it
+        is. Another person's, or work that is no command, is not found.
+      x-permission: runs:write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, maxLength: 64}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lifetime]
+              properties:
+                lifetime: {$ref: "#/components/schemas/CommandLifetime"}
+      responses:
+        "200":
+          description: The command as it now is.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BackgroundTask"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/me/credentials:
     get:
       operationId: listToolCredentials
@@ -8154,6 +8191,42 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/sessions/{id}/sandboxes/running/background:
+    post:
+      operationId: moveRunningCommand
+      tags: [threads]
+      summary: Move a command an agent is running now to the background
+      description: |
+        The agent goes on without waiting for it, in a fresh sandbox with the
+        files as they were. The command keeps the sandbox it runs in, and is
+        listed with the background work of the person the agent works for. It
+        moves within a moment of the answer; one that ends first is left as it
+        ended. It takes who may stop the run.
+      x-permission: runs:write
+      parameters:
+        - {$ref: "#/components/parameters/ThreadID"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [run, command, lifetime]
+              properties:
+                run: {type: string, maxLength: 200}
+                command: {type: string, maxLength: 200, description: The running command's id.}
+                lifetime: {$ref: "#/components/schemas/CommandLifetime"}
+      responses:
+        "202":
+          description: The command was asked to move.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "413": {$ref: "#/components/responses/TooLarge"}
         "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/sessions/{id}/sandboxes/commands:
@@ -14693,13 +14766,15 @@ components:
     RunningCommand:
       description: A command an agent is running now.
       type: object
-      required: [run, command, started_at, output, cut]
+      required: [id, run, command, started_at, output, cut, movable]
       properties:
+        id: {type: string, description: Names the command in its run.}
         run: {type: string}
         command: {type: string}
         started_at: {type: string, format: date-time}
         output: {type: string, description: "The end of what it has printed so far, at most 8 KiB."}
         cut: {type: boolean, description: Earlier output is left out.}
+        movable: {type: boolean, description: Whether the reader may move it to the background.}
     SandboxCommandResult:
       type: object
       required: [command, exit_code, timed_out, output, truncated, duration_ms, files, conflicts]
@@ -16891,14 +16966,15 @@ components:
     BackgroundTask:
       description: >-
         One watch, goal or task an agent keeps at for a person: a loop of runs
-        of the same agent, acting for them, until it ends.
+        of the same agent, acting for them, until it ends. Or a command, which
+        runs in a sandbox of its own and has no runs.
       type: object
       required: [id, kind, text, state, agent, until, working, runs, limit, session, created_at]
       properties:
         id: {type: string}
         kind:
           type: string
-          enum: [watch, goal, task]
+          enum: [watch, goal, task, command]
         text:
           description: What to watch for, the goal, or the task's ask.
           type: string
@@ -16944,6 +17020,33 @@ components:
           type: string
         created_at: {type: string, format: date-time}
         ended_at: {type: string, format: date-time}
+        command: {$ref: "#/components/schemas/BackgroundCommand"}
+    CommandLifetime:
+      description: >-
+        What a background command does when its session is archived: session
+        ends it, detached lets it run on. Either way it is ended, and its
+        sandbox destroyed, when it finishes, is stopped, gets stuck, runs out
+        of time, its person loses access or its session is deleted.
+      type: string
+      enum: [session, detached]
+    BackgroundCommand:
+      description: What a shell command that runs on without its turn is doing.
+      type: object
+      required: [lifetime, waits, hosts, output, cut, active_at, stopping]
+      properties:
+        lifetime: {$ref: "#/components/schemas/CommandLifetime"}
+        waits:
+          description: Whether it is quiet by design, so being idle does not make it stuck.
+          type: boolean
+        hosts:
+          description: What its sandbox may reach on the network.
+          type: array
+          items: {type: string}
+        output: {type: string, description: "The end of what it has printed so far, at most 8 KiB."}
+        cut: {type: boolean, description: Earlier output is left out.}
+        active_at: {type: string, format: date-time, description: When it last printed or did any work.}
+        stopping: {type: boolean, description: Whether it is ending and its sandbox is being destroyed.}
+        reason: {type: string, description: Why it ended or is ending.}
     ToolCredentials:
       description: The workspace's tools that act as the caller, how the caller stands
         with each, and what the workspace lets people give.

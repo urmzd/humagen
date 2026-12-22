@@ -10,8 +10,9 @@ email.
 | Watch | "Tell me when the release workflow on main passes" | A check every interval, in a private session kept for the watch | A check answers anything but `NONE` |
 | Goal | "Keep going until every test passes" | The agent's next turn in the same conversation, as soon as the last ends | A turn ends with `GOAL MET`, or `GOAL BLOCKED: why` |
 | Task | "Run the full migration dry run and tell me what breaks" | One run in a private session of its own, which you can open while it works | The run ends |
+| Command | "Run the full test suite in the background" | No runs: one shell command in its own sandbox | The command ends, or a rule in [Commands](#commands) ends it |
 
-Each kind also ends when its time or runs run out, or after three failed runs
+A watch, goal or task also ends when its time or runs run out, or after three failed runs
 in a row (a task after one). You are told how it ended. Work that someone
 stopped tells nobody.
 
@@ -27,7 +28,8 @@ only the tools the agent already has to do the checking or the work.
 | `watch_start` | Starts a watch: `condition`, `how` to check it, `every` and `for`. |
 | `goal_start` | Sets a goal on this conversation: `goal`, `done_when`, `turns` and `for`. The turn that sets it is the first. |
 | `task_start` | Starts a task: `ask`, complete enough to do without the conversation. |
-| `background_list` | Lists the person's watches, goals and tasks. |
+| `shell` with `background` | Starts a command in the background: `session` to end with the session, `detached` to outlive it. For agents that have `shell`. |
+| `background_list` | Lists the person's watches, goals, tasks and commands. |
 | `background_stop` | Stops one of the person's own. |
 
 They are not offered to an evaluation, a housekeeping run, a run that acts for
@@ -35,6 +37,41 @@ nobody, a run another agent called, or a run that is itself background work.
 To take them away from a workspace or a project, leave them out of its run
 settings' allowed tools (`run.ceilings.tools` in
 [the spec](../reference/spec.md#run-settings)).
+
+## Commands
+
+A command that takes longer than a turn should wait can run in the background.
+Ask the agent to start it there, or choose **Run in Background** under a
+running command in the session's **Terminal** tab. The agent goes on without
+it, and you are told how it ends.
+
+A command moves with its sandbox and the files as they were. The agent
+continues in a fresh sandbox, so it cannot reach a server the command starts.
+A release of Humagen does not stop the command. Commands run in the background
+with the Docker and Kubernetes sandboxes, which have no network.
+
+A command is attached to its session unless you detach it. To detach one,
+choose **Keep running after this session** when you move it, or later on its
+row in the session's Details.
+
+| What happens | Attached | Detached |
+|---|---|---|
+| It finishes, you stop it, or 24 hours pass | Ends | Ends |
+| It prints nothing and does no work for 10 minutes, unless it was started as one that waits | Ends | Ends |
+| Its session is deleted, you lose access to the project, or the project stops allowing a host it can reach | Ends | Ends |
+| Its session is archived | Ends | Goes on |
+| You stop the turn that started it | Ends | Goes on |
+| It only waits, such as a file watcher, and its turn is over | Ends | Goes on |
+
+However a command ends, its sandbox is destroyed with everything still running
+in it. The files it changed are saved to the session first. If the session
+changed the same file in the meantime, the session's version stays and you are
+told which files were not saved. Files are also not saved once the session is
+archived.
+
+`workspace.limits.background_quiet_minutes` raises the 10 minutes. Background
+commands and private computers together use at most half of the deployment's
+sandboxes. When that half is full, a command stays in its turn.
 
 ## How it runs
 
@@ -49,8 +86,9 @@ settings' allowed tools (`run.ceilings.tools` in
 
 ## See and stop yours
 
-Open the session that carries the work, then **Details**. Its **Background**
-section lists that session's watches, goals and tasks, still running first.
+Open the session that carries the work, then **Details**. Its **Background
+tasks** section lists that session's watches, goals, tasks and commands, still
+running first.
 Each row shows its kind, its agent, how often it checks or which turn it is
 on, and its state. Choose **Stop** on a row to end one that is still running.
 A session with no background work has no such section, and no page lists
@@ -86,6 +124,7 @@ reports in that turn's conversation. Only results that background work or
 | Goal `turns` | 1 to 25, default 10 |
 | Goal `for` | up to 24h, default 4h |
 | Task | one run, within 24h |
+| Command | 24h; 10 minutes without output or work |
 | Still running | 20 per person, 500 per workspace, unless `workspace.limits` raises them ([Workspace limits](../reference/spec.md#workspace-limits)) |
 | Ended work kept | 30 days |
 

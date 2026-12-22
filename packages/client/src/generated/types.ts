@@ -232,6 +232,8 @@ export interface SandboxCommand {
 
 /** A command an agent is running now. */
 export interface RunningCommand {
+  /** Names the command in its run. */
+  id: string;
   run: string;
   command: string;
   started_at: string;
@@ -239,6 +241,8 @@ export interface RunningCommand {
   output: string;
   /** Earlier output is left out. */
   cut: boolean;
+  /** Whether the reader may move it to the background. */
+  movable: boolean;
 }
 
 export interface SandboxCommandResult {
@@ -1666,10 +1670,10 @@ export interface BackgroundList {
   items: BackgroundTask[];
 }
 
-/** One watch, goal or task an agent keeps at for a person: a loop of runs of the same agent, acting for them, until it ends. */
+/** One watch, goal or task an agent keeps at for a person: a loop of runs of the same agent, acting for them, until it ends. Or a command, which runs in a sandbox of its own and has no runs. */
 export interface BackgroundTask {
   id: string;
-  kind: "watch" | "goal" | "task";
+  kind: "watch" | "goal" | "task" | "command";
   /** What to watch for, the goal, or the task's ask. */
   text: string;
   /** How a watch is checked, or when a goal is met. */
@@ -1699,6 +1703,29 @@ export interface BackgroundTask {
   result?: string;
   created_at: string;
   ended_at?: string;
+  command?: BackgroundCommand;
+}
+
+/** What a background command does when its session is archived: session ends it, detached lets it run on. Either way it is ended, and its sandbox destroyed, when it finishes, is stopped, gets stuck, runs out of time, its person loses access or its session is deleted. */
+export type CommandLifetime = "session" | "detached";
+
+/** What a shell command that runs on without its turn is doing. */
+export interface BackgroundCommand {
+  lifetime: CommandLifetime;
+  /** Whether it is quiet by design, so being idle does not make it stuck. */
+  waits: boolean;
+  /** What its sandbox may reach on the network. */
+  hosts: string[];
+  /** The end of what it has printed so far, at most 8 KiB. */
+  output: string;
+  /** Earlier output is left out. */
+  cut: boolean;
+  /** When it last printed or did any work. */
+  active_at: string;
+  /** Whether it is ending and its sandbox is being destroyed. */
+  stopping: boolean;
+  /** Why it ended or is ending. */
+  reason?: string;
 }
 
 /** The workspace's tools that act as the caller, how the caller stands with each, and what the workspace lets people give. */
@@ -8484,6 +8511,10 @@ export interface CallA2aBody {
   params: unknown;
 }
 
+export interface SetCommandLifetimeBody {
+  lifetime: CommandLifetime;
+}
+
 export interface GetAgentHuesResponse {
   hues: Record<string, number>;
   looks?: Record<string, AgentLook>;
@@ -8810,6 +8841,12 @@ export interface MarkInboxViewReadBody {
 
 export interface ListRunningCommandsResponse {
   commands: RunningCommand[];
+}
+
+export interface MoveRunningCommandBody {
+  run: string;
+  command: string;
+  lifetime: CommandLifetime;
 }
 
 export interface ListArtifactsResponse {

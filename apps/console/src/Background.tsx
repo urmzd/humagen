@@ -1,6 +1,10 @@
 import { defaultCopy } from "@humagen/components";
 import { EyeIcon, ListChecksIcon, TerminalIcon } from "@humagen/renderweb";
 import { type ReactNode, useEffect, useState } from "react";
+import type {
+  BackgroundCommand,
+  CommandLifetime,
+} from "../../../packages/client/src/generated/types.ts";
 import type { Run } from "./adapter.ts";
 import { api, type BackgroundTask } from "./api.ts";
 import { agentShown } from "./branding.ts";
@@ -33,6 +37,7 @@ const kindMark: Record<string, ReactNode> = {
   watch: <EyeIcon size={16} />,
   goal: <ListChecksIcon size={16} />,
   task: <TerminalIcon size={16} />,
+  command: <TerminalIcon size={16} />,
 };
 
 /** When the next run starts, shortened for its row, or soon when it is due. */
@@ -121,7 +126,7 @@ function TaskRuns({ id, active }: { id: string; active: boolean }) {
 
 /**
  * A session's background work, as a section of its Details: the watches,
- * goals and tasks its agents keep at for it. Each session carries its own,
+ * goals and tasks its agents keep at for it, and the commands that run on. Each session carries its own,
  * so it is listed here and nowhere else. What still runs has a row with Stop
  * on it; what ended is one closed row that counts it and says when some of it
  * failed. With none, the section is left out.
@@ -139,7 +144,12 @@ export function SessionBackground({
   const [problem, setProblem] = useState<string | null>(null);
   const [stopping, setStopping] = useState<string | null>(null);
 
-  const follow = items.some((task) => task.id === expanded && task.state === "active");
+  const [changing, setChanging] = useState<string | null>(null);
+
+  // No run marks the end of a command, so one that runs is followed.
+  const follow = items.some(
+    (task) => task.state === "active" && (task.id === expanded || task.kind === "command"),
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: version signals a session update.
   useEffect(() => {
     let live = true;
@@ -173,6 +183,18 @@ export function SessionBackground({
       .finally(() => setStopping(null));
   };
 
+  const setLifetime = (id: string, lifetime: CommandLifetime) => {
+    setChanging(id);
+    setProblem(null);
+    api
+      .setBackgroundLifetime(id, lifetime)
+      .then(
+        (next) => setItems((now) => now.map((t) => (t.id === id ? next : t))),
+        () => setProblem(words.couldNotDetach),
+      )
+      .finally(() => setChanging(null));
+  };
+
   if (items.length === 0) return null;
   const active = items.filter((t) => t.state === "active");
   const ended = items.filter((t) => t.state !== "active");
@@ -186,6 +208,8 @@ export function SessionBackground({
       onExpand={() => setExpanded(expanded === t.id ? null : t.id)}
       stopping={stopping === t.id}
       onStop={() => stop(t.id)}
+      changing={changing === t.id}
+      onLifetime={(lifetime) => setLifetime(t.id, lifetime)}
     />
   );
   return (
@@ -215,6 +239,50 @@ export function SessionBackground({
   );
 }
 
+/** A running command opened: whether it outlives its session, and the end of its output. */
+function RunningCommandDetail({
+  command,
+  changing,
+  onLifetime,
+}: {
+  command: BackgroundCommand;
+  changing: boolean;
+  onLifetime: (lifetime: CommandLifetime) => void;
+}) {
+  return (
+    <>
+      {command.stopping ? (
+        command.reason && <p className="break-words">{command.reason}</p>
+      ) : (
+        <label className="flex min-h-9 items-center gap-2 text-aui-fg pointer-coarse:min-h-11">
+          <input
+            type="checkbox"
+            checked={command.lifetime === "detached"}
+            disabled={changing}
+            onChange={(e) => onLifetime(e.target.checked ? "detached" : "session")}
+            className="size-4 accent-aui-accent"
+          />
+          {words.detach}
+        </label>
+      )}
+      {command.cut && <p>{words.cut}</p>}
+      {command.output ? (
+        <pre
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable from the keyboard.
+          tabIndex={0}
+          role="region"
+          aria-label={words.output}
+          className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-aui-sm border border-aui-border p-2 font-aui-mono text-aui-fg text-aui-xs focus-visible:outline-2 focus-visible:outline-aui-accent"
+        >
+          {command.output}
+        </pre>
+      ) : (
+        <p>{words.noOutput}</p>
+      )}
+    </>
+  );
+}
+
 /** One task: a line that says what it is and how it stands, and opens to the rest. */
 function TaskRow({
   task: t,
@@ -223,6 +291,8 @@ function TaskRow({
   onExpand,
   stopping,
   onStop,
+  changing,
+  onLifetime,
 }: {
   task: BackgroundTask;
   session: string;
@@ -230,19 +300,27 @@ function TaskRow({
   onExpand: () => void;
   stopping: boolean;
   onStop: () => void;
+  changing: boolean;
+  onLifetime: (lifetime: CommandLifetime) => void;
 }) {
   const running = t.state === "active";
+  const { command } = t;
   const stands =
-    running && t.working
-      ? words.working
-      : running && t.next
-        ? nextIn(t.next)
-        : (words.state[t.state] ?? t.state);
+    running && command
+      ? command.stopping
+        ? words.stopping
+        : words.running
+      : running && t.working
+        ? words.working
+        : running && t.next
+          ? nextIn(t.next)
+          : (words.state[t.state] ?? t.state);
   const facts = [
     words.kind[t.kind] ?? t.kind,
     agentShown(t.agent),
     progress(t),
-    running ? words.stopsIn(ago(t.until)) : undefined,
+    running && !command?.stopping ? words.stopsIn(ago(t.until)) : undefined,
+    !running && command?.lifetime === "detached" ? words.detached : undefined,
   ].filter(Boolean);
   return (
     <li data-testid="details-background" data-state={t.state} className="text-aui-sm">
@@ -262,7 +340,7 @@ function TaskRow({
         <span className={`shrink-0 text-aui-xs ${stateWords[stateTone[t.state] ?? "neutral"]}`}>
           {stands}
         </span>
-        {running && (
+        {running && !command?.stopping && (
           <button
             type="button"
             aria-label={words.stopLabel(t.text)}
@@ -279,6 +357,9 @@ function TaskRow({
         <div className="space-y-2 pr-2.5 pb-2 pl-9.5 text-aui-muted text-aui-xs">
           <p>{facts.join(" · ")}</p>
           {t.how && <p className="break-words">{t.how}</p>}
+          {running && command && (
+            <RunningCommandDetail command={command} changing={changing} onLifetime={onLifetime} />
+          )}
           {t.latest_run && <TaskRuns key={t.latest_run} id={t.latest_run} active={running} />}
           {t.result && <p className="whitespace-pre-wrap break-words">{t.result}</p>}
           {t.thread && t.thread !== session && (
@@ -289,7 +370,7 @@ function TaskRow({
               {words.openSession}
             </a>
           )}
-          {!t.how && !t.latest_run && !t.result && <p>{words.nothing}</p>}
+          {!t.how && !t.latest_run && !t.result && !(running && command) && <p>{words.nothing}</p>}
         </div>
       )}
     </li>

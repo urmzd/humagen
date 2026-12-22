@@ -728,6 +728,9 @@ type Platform struct {
 	clientSync clientSyncState
 	// workingRuns holds the temporary host working copy of each active attempt.
 	workingRuns sync.Map
+	// turnFiles holds what a turn that may give its sandbox to a background
+	// command must save first (turnFiles), by workingRunKey.
+	turnFiles sync.Map
 	// admitting holds runs between admission and their record, by run id.
 	admitting         sync.Map
 	publicationGuards []ConversationPublicationGuard
@@ -2111,6 +2114,7 @@ func (p *Platform) Run(ctx context.Context) error {
 		}
 	})
 	if p.role.Executes() {
+		loop("commands handed over", func() error { return p.letGoCommands(ctx) })
 		loop("worker", func() error {
 			opts := []worker.Option{
 				worker.WithRegistry(p.rt.Registry()),
@@ -2145,6 +2149,7 @@ func (p *Platform) Run(ctx context.Context) error {
 		"scheduled evals":     p.runEvalSchedule,
 		"email notifications": p.runEmailNotifications,
 		"background work":     p.runBackground,
+		"background commands": p.watchCommands,
 		"source refresh":      p.refreshSources,
 		"catalog crawl":       p.crawlCatalog,
 		"knowledge graph":     p.refreshGraphs,

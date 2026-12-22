@@ -6003,7 +6003,10 @@ export const defaultCopy = {
     stopLabel: (text: string) => `Stop: ${text}`,
     stop: "Stop",
     couldNotStop: "It could not be stopped",
-    kind: { watch: "Watch", goal: "Goal", task: "Task" } as Record<string, string>,
+    kind: { watch: "Watch", goal: "Goal", task: "Task", command: "Command" } as Record<
+      string,
+      string
+    >,
     state: {
       active: "Active",
       done: "Done",
@@ -6018,6 +6021,16 @@ export const defaultCopy = {
     next: (when: string) => `Next in ${when}`,
     nextSoon: "Next run soon",
     stopsIn: (when: string) => `Stops ${when}`,
+    /** A command that still runs, and one that is ending. */
+    running: "Running",
+    stopping: "Stopping",
+    /** A command that outlived, or may outlive, its session. */
+    detached: "Detached",
+    detach: "Keep running after this session",
+    couldNotDetach: "That could not be changed",
+    output: "Output so far",
+    cut: "Earlier output was cut.",
+    noOutput: "No output yet.",
   },
   schedules: {
     deliver: "Send to",
@@ -7251,7 +7264,14 @@ export const defaultCopy = {
       denied: "Not run",
       stopped: "Stopped",
       timed_out: "Stopped at the time limit",
+      background: "Moved to the background",
     },
+    /** Under a running command: the agent goes on without it. */
+    move: "Run in Background",
+    moving: "Moving to the background",
+    /** Off, the command ends when the session is archived. */
+    detach: "Keep running after this session",
+    couldNotMove: "The command could not be moved.",
     /** Beside Running: how long it has run so far. */
     runningFor: (time: string) => `for ${time}`,
     /** One command's name, for assistive technology. */
