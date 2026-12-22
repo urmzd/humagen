@@ -114,6 +114,28 @@ func exerciseSessionContract(t *testing.T, c *contract) map[string]string {
 	c.call(token, "DELETE", "/api/v1/sessions/{id}/memory/{note}", path+"/memory/"+kept.str("id"), "", 204)
 	c.call(token, "DELETE", "/api/v1/sessions/{id}/memory/{note}", path+"/memory/"+kept.str("id"), "", 404)
 	c.call(token, "POST", "/api/v1/sessions/{id}/stop", path+"/stop", `{"children":true}`, 204)
+	// Compacted on request: refused while there is nothing to compact, and
+	// taken once there is, which the usage then says.
+	c.call(token, "POST", "/api/v1/sessions/{id}/compact", "/api/v1/sessions/missing/compact", "", 404)
+	c.call(token, "POST", "/api/v1/sessions/{id}/compact", "/api/v1/sessions/"+invite.str("id")+"/compact", "", 409)
+	long := strings.Repeat("plan the next step ", 420)
+	full := c.call(token, "POST", "/api/v1/sessions", "/api/v1/sessions", fmt.Sprintf(`{"project":"~","fresh":true,"text":%q}`, long), 201).str("id")
+	for n := range 4 {
+		v := c.call(token, "GET", "/api/v1/sessions/{id}", "/api/v1/sessions/"+full, "", 200)
+		for _, msg := range sliceOf(v.field("messages")) {
+			if run := obj(obj(msg)["run"]); run != nil {
+				answering, _ := run["id"].(string)
+				c.settled(token, answering)
+			}
+		}
+		if n < 3 {
+			c.call(token, "POST", "/api/v1/sessions/{id}/messages", "/api/v1/sessions/"+full+"/messages", fmt.Sprintf(`{"text":%q}`, long), 201)
+		}
+	}
+	if asked := c.call(token, "POST", "/api/v1/sessions/{id}/compact", "/api/v1/sessions/"+full+"/compact", "", 200); asked.str("by") != "Ana" {
+		t.Fatalf("asked to compact: %s", asked.raw)
+	}
+	c.call(token, "GET", "/api/v1/sessions/{id}/usage", "/api/v1/sessions/"+full+"/usage", "", 200)
 	exerciseMessagesContract(t, c, token, f.person(t, "session-contract", "cy", "Cy", "humagen-operators"))
 	// Streaming bodies have their own reconnect test. Validate the first real
 	// session event here so success coverage still requires a live response.

@@ -377,7 +377,7 @@ func preferRunContext(req runtime.Request) (runtime.Request, error) {
 		req.Definition.Spec.Provider, req.Definition.Spec.Model = provider, model
 	}
 	if n := c.Settings.Preferences.CompactionTokens; n > 0 {
-		req.Compaction = &native.Compaction{MaxInputTokens: n}
+		req.Compaction = &native.Compaction{MaxInputTokens: n, OnRequest: true}
 	}
 	return req, nil
 }

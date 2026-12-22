@@ -2272,9 +2272,20 @@ model's context window is full.
   turn starts, and the newest quarter of the budget is kept word for word. The
   summary is kept with the session, so later messages use it again and pay for
   no other until the transcript has grown that much again. It is used only for
-  the exact messages it was made from, it is not shown in the session, and
+  the exact messages it was made from, its text is not shown in the session, and
   deleting the session removes it. A summary that cannot be written costs
   nobody their answer: the transcript is sent whole.
+- **When a person asks.** Whoever may post in a session can press Compact, in
+  Details or in the usage popover (`POST /api/v1/sessions/{id}/compact`). While
+  an agent works there, its turn compacts its own steps before its next model
+  call. Otherwise the next message is answered after the transcript was
+  summarized, whatever the budget. Nothing is run, or paid for, until then. A
+  session with too little in it to be worth a summary cannot be asked. Nor can
+  one that was handed to another agent, between turns: each of its turns is
+  already sent a shortened conversation.
+
+The session marks where it was compacted with a line above that answer: who
+asked, if anyone did, and how many tokens it freed.
 
 The run's own model writes the summaries, with no tools and no access, and what
 they use is on the run's usage and cost. What people see in the session does

@@ -304,6 +304,7 @@ import type {
   ScratchpadList,
   SearchKnowledgeResponse,
   SearchMemoryResponse,
+  SessionCompaction,
   SessionComputers,
   SessionInput,
   SessionNoteList,
@@ -1358,6 +1359,32 @@ everyone reading the session may read and its surface may route to.
     return this.rawRequest<void>("POST", path, {
       body,
       contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Asks for the session's older messages to be summarized for its agent.
+People keep every message. A turn that is working summarizes its older
+steps before its next model call (`working`). Otherwise the next turn
+to start does it before it answers (`next`). The summary is written as
+part of that run, on its usage and under its limits, and each run that
+compacted says so in `compactions`. Asking again while a request
+stands changes nothing. It takes who may post in the session. A
+session with nothing to compact now, or one that is not compacted on
+request, is a 409, and `detail` says which.
+ */
+  async compactSession(id: string, options?: RequestOptions): Promise<SessionCompaction> {
+    let path = "/api/v1/sessions/{id}/compact";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<SessionCompaction>("POST", path, {
+      ...options,
+    });
+  }
+
+  async compactSessionRaw(id: string, options?: RequestOptions): Promise<ApiResponse<SessionCompaction>> {
+    let path = "/api/v1/sessions/{id}/compact";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<SessionCompaction>("POST", path, {
       ...options,
     });
   }

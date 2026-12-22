@@ -1145,7 +1145,7 @@ project settings", with a clean outlook.
   limit that holds the session, and takes a color only near a limit (amber)
   or over one (red); its name says which. It opens This Session (context,
   tokens or spend, runs, the agents that used most, from
-  `GET /api/v1/sessions/{id}/usage`), then Limits (each limit's label, scope,
+  `GET /api/v1/sessions/{id}/usage`), then Compact as Details has it, then Limits (each limit's label, scope,
   local reset time and a bar, from `GET /api/v1/usage`), then See All. Loading
   is skeleton bars; no limits says No Limits Set; a reader without billing
   sees the session alone; a failure offers Retry; over a limit says what is
@@ -4126,8 +4126,15 @@ second group stands beside the first.
   model with no known window shows its tokens and no bar. A session that has
   reported nothing says Not reported. The bar is not split into what fills
   it: the platform is not told. Sessions compact on their own
-  ([compaction](spec.md#compaction)), so the bar falls after one; where it
-  happened is not marked, and there is no control for it yet. On a phone this
+  ([compaction](spec.md#compaction)), so the bar falls after one. Under the bar
+  is Compact, a button for whoever may post, with one line that says where it
+  stands: Summarize older messages, Compacts at the agent's next step while a
+  turn works, Compacts before the next answer while none does, or Nothing to
+  compact now. Once pressed, the button keeps its place and focus and is
+  `aria-disabled`; the line is a status. A reader who may not post sees neither.
+  The session marks a compacted answer with one quiet line above it, "Compacted
+  by Ana, freed 78K tokens", or "Compacted the conversation" when nobody asked;
+  every message stays (`SessionCompact.tsx`). On a phone this
   section comes first, since the ring on Details opens it, and it holds the
   limits (DES-172).
 - **Connectors.** Where the session is attached, then the connectors this

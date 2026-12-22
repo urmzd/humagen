@@ -369,6 +369,9 @@ type Run struct {
 	// Repos is what became of the repositories the run's session works on:
 	// each checked out into its instance at a commit, or why not.
 	Repos []RepoCheckout `json:"repos,omitempty"`
+	// Compactions is each time older messages were summarized while the run
+	// worked (ObserveCompaction), oldest first.
+	Compactions []Compaction `json:"compactions,omitempty"`
 	// NeedsConnection is the connections the run needed and the person it
 	// acts for had not made (RecordConnectionNeed). A run that called
 	// another agent carries what that agent's run needed as well, so the

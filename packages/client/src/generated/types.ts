@@ -140,6 +140,20 @@ export interface ThreadUsage {
   /** How many counted runs have not ended. */
   working: number;
   truncated: boolean;
+  compaction?: SessionCompaction;
+}
+
+/** Where a session's compaction on request stands. `ready` can be asked
+for, and `short` holds nothing now that is worth it. Once asked, it is
+`working` while a turn is at work to do it, else `next`: the next turn
+to start does it before it answers.
+ */
+export interface SessionCompaction {
+  status: "ready" | "short" | "working" | "next";
+  /** What the person who asked is called. */
+  by?: string;
+  /** When it was asked for. */
+  at?: string;
 }
 
 export interface ScratchpadInput {
@@ -2101,6 +2115,8 @@ the schema.
   sandbox?: RunSandboxRecord;
   memory?: RunMemoryUse[];
   repos?: RunRepoCheckout[];
+  /** Each time older messages were summarized while the run worked, oldest first, the newest 20. */
+  compactions?: RunCompaction[];
   report?: RunReport;
   /** Connections the run needed and the person it acts for had not
 made: a tool group it was granted could not be opened without
@@ -6703,6 +6719,19 @@ export interface ContextUsage {
   window?: number;
   /** The prompt that call sent, in tokens. */
   tokens?: number;
+}
+
+/** One time older messages were summarized for the model while a run
+worked, so its session can mark where. People keep every message.
+ */
+export interface RunCompaction {
+  at: string;
+  /** Why, such as `input_pressure`, or `requested` when a person asked for it. */
+  trigger?: string;
+  /** What the person who asked is called. */
+  by?: string;
+  tokens_before?: number;
+  tokens_after?: number;
 }
 
 /** What a run used. `own` is its own agent's calls, `children` the attached

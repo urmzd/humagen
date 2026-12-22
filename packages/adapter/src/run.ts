@@ -12,7 +12,7 @@ import type {
   TurnEvent,
 } from "@humagen/core";
 import { spelled } from "@humagen/core/spelling";
-import type { RunEvent, RunReview } from "@humagen/client/types";
+import type { RunCompaction, RunEvent, RunReview } from "@humagen/client/types";
 import { interruptOf, settledOf, type WireQuestion } from "./question.ts";
 
 /**
@@ -176,6 +176,8 @@ export interface Run {
   spent?: number;
   /** What the run used, as the runtime counts it. Absent until its first model call. */
   usage?: RunUsage;
+  /** Each time older messages were summarized while the run worked, oldest first. */
+  compactions?: RunCompaction[];
   calls: number;
   /** Stopped is ended from outside: by a person, or because the run it was attached to ended. */
   status: "accepted" | "running" | "parked" | "completed" | "failed" | "stopped";
@@ -719,8 +721,8 @@ export function adapter(
         ];
       }
       default:
-        // Usage, compaction and any type this build does not know
-        // (UnknownEvent) say nothing to a turn.
+        // Usage, compaction (which the run itself records) and any type
+        // this build does not know (UnknownEvent) say nothing to a turn.
         return [];
     }
   };
