@@ -1868,7 +1868,7 @@ least one skill is offered the tool, whether or not its `tools` name it, and
 the stored revision does not change. A run's tool ceiling that leaves
 `use_skill` out, a pinned skill's tool limit that leaves it out, and an action
 policy of `never` for calling agents still take it away. Each load runs the skill as a
-subagent, `skill-runner` from the Review package, under the same depth,
+subagent, `skill-runner` from the Core pack, under the same depth,
 fan-out and budget limits as the agent tool. The host pins that one skill on
 it and narrows its tools as the skill says; the model only names the skill.
 Its place is its caller's, so it reads the caller's repository as its own. It

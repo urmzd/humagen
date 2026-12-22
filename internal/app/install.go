@@ -417,7 +417,7 @@ func (i installer) github(args []string) error {
 	}
 	next := "mention @" + r.app.Slug + " on a pull request in " + r.owner
 	if title := storePackageFor(request, created.DefaultAgent); title != "" {
-		next = "install the " + title + " package from the Store, then " + next
+		next = "install the " + title + " pack from the Store, then " + next
 	}
 	fmt.Fprintf(i.out, "Connected GitHub App %s for %s as client %s (id %s), answered by %s\nNext: %s\n", r.app.HTMLURL, r.owner, created.Name, created.ID, answer, next)
 	return nil

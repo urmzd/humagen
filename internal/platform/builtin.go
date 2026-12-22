@@ -300,6 +300,16 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		SystemPrompt: qaReviewerPrompt,
 		Tools:        reviewTools(),
 	}, skillRunnerSpec(chain), {
+		Name:         BuiltinCoder,
+		Description:  "Implements and tests code in an isolated workspace, with patches and approved draft pull requests",
+		Provider:     chain[0].Provider,
+		Model:        chain[0].Model,
+		Fallbacks:    slices.Clone(chain[1:]),
+		Effort:       "high",
+		MaxSteps:     ReviewerMaxSteps,
+		SystemPrompt: coderPrompt,
+		Tools:        []string{ToolShell, ToolFileList, ToolFileRead, ToolFileWrite, ToolPublish, ToolGitHubDraft, ToolGitHubPushPR, "github_workflow_status"},
+	}, {
 		Name:         BuiltinApprover,
 		Description:  "In sessions set to Auto: decides tool calls (allows, denies with a reason, or asks a person) and answers what the session already settles",
 		Provider:     chain[0].Provider,
@@ -318,23 +328,13 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		Effort:       "low",
 		SystemPrompt: housekeeperPrompt,
 		TaggedOnly:   true,
-	}, {
-		Name:         BuiltinCoder,
-		Description:  "Implements and tests code in an isolated workspace, with patches and approved draft pull requests",
-		Provider:     chain[0].Provider,
-		Model:        chain[0].Model,
-		Fallbacks:    slices.Clone(chain[1:]),
-		Effort:       "high",
-		MaxSteps:     ReviewerMaxSteps,
-		SystemPrompt: coderPrompt,
-		Tools:        []string{ToolShell, ToolFileList, ToolFileRead, ToolFileWrite, ToolPublish, ToolGitHubDraft, ToolGitHubPushPR, "github_workflow_status"},
 	}}
 	// Hash each complete package before adding provenance.
 	for _, group := range []struct {
 		name       string
 		start, end int
 	}{
-		{"humagen/core", 0, 2}, {"humagen/review", 2, 7}, {"humagen/system", 7, 9}, {"humagen/code", 9, 10},
+		{"humagen/core", 0, 8}, {"humagen/system", 8, 10},
 	} {
 		raw, _ := json.Marshal(specs[group.start:group.end])
 		version := fmt.Sprintf("sha256:%x", sha256.Sum256(raw))

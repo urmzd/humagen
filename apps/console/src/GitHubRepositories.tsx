@@ -440,7 +440,7 @@ function RepositorySettings({
             </div>
             {missing && (
               <div className="flex flex-wrap items-center gap-3">
-                <Pill tone="warn">{words.notInstalled(missing.title)}</Pill>
+                <Pill tone="warn">{words.notInstalled(reviewer)}</Pill>
                 {canWrite && (
                   <a
                     href={href(store)}

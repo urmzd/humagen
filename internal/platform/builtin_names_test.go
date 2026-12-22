@@ -24,7 +24,7 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 	if err := p.EnsureBuiltins(context.Background(), "acme"); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, "acme", "humagen/core", "humagen/review", "humagen/code")
+	install(t, p, "acme", "humagen/core")
 	revs, _, err := p.AgentDirectory(context.Background(), "acme", wire.Page{Size: 100})
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 		}
 		if r.Spec.Name == platform.BuiltinCoder {
 			tools := []string{platform.ToolFileList, platform.ToolFileRead, platform.ToolFileWrite, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status", platform.ToolPublish, platform.ToolShell}
-			if r.Spec.Package == nil || r.Spec.Package.Name != "humagen/code" || !slices.Equal(r.Spec.Tools, tools) {
+			if r.Spec.Package == nil || r.Spec.Package.Name != "humagen/core" || !slices.Equal(r.Spec.Tools, tools) {
 				t.Fatalf("coding package has unexpected permissions: %+v", r.Spec)
 			}
 		}
@@ -109,7 +109,7 @@ func TestBuiltinReviewGrantsFollowThePlatform(t *testing.T) {
 	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, "acme", "humagen/core", "humagen/review", "humagen/code")
+	install(t, p, "acme", "humagen/core")
 	for _, name := range platform.Builtins()[3:] {
 		r, err := p.Agents.Get(ctx, "acme", name, 0)
 		if err != nil {
@@ -166,7 +166,7 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 		// A workspace from before the store has every package.
-		install(t, p, "acme", "humagen/core", "humagen/review", "humagen/code")
+		install(t, p, "acme", "humagen/core")
 		pinned, err := p.Agents.Get(ctx, "acme", "humagen-analyst", original.Rev)
 		if err != nil || pinned.Hash != original.Hash || pinned.Spec.SystemPrompt != original.Spec.SystemPrompt {
 			t.Fatalf("saved revision changed: %+v, %v", pinned, err)

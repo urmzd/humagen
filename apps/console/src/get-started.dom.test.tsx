@@ -4,6 +4,7 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Me, Preferences } from "./api.ts";
 import { BillingSettings } from "./Billing.tsx";
+import { agentShown } from "./branding.ts";
 import { stubFetch } from "./dom.ts";
 import { GetStarted } from "./GetStarted.tsx";
 import { HomePage } from "./HomePage.tsx";
@@ -487,19 +488,28 @@ test("Get Started: a provider is chosen from a list, and only then its form open
   await doneIs("provider", true);
 });
 
-test("Get Started: Core lists each agent's tools, and Install Core installs it", async () => {
+test("Get Started: Core says what each agent does and is granted, and Install Core installs it", async () => {
   let changed = 0;
   let core = corePackage();
   net = newWorkspace({
     "GET /api/v1/store/packages": () => ({ packages: [core] }),
     "POST /api/v1/store/packages/humagen%2Fcore/install": () => {
       core = { ...core, installed: true, missing: [] };
-      return { package: core, added: ["humagen-writer", "humagen-analyst"] };
+      return { package: core, added: core.agents.map((a) => a.name) };
     },
   });
   render(<GetStarted me={admin} step="agents" onAgentsChanged={() => changed++} />);
   await doneIs("agents", false);
+  // Every agent is named; the ones the code reviewer calls are on its row.
+  const lead = core.agents.find((a) => a.name === "code-reviewer");
+  const specialists = lead?.access.spawn ?? [];
+  assert.equal(specialists.length, 3);
+  for (const agent of core.agents) {
+    assert.equal(!!screen.queryByText(agent.description), !specialists.includes(agent.name));
+  }
+  assert.ok(screen.getByText(words.agents.brings(specialists.map(agentShown))));
   assert.match(shown().textContent ?? "", /file_write, file_read/);
+  assert.match(shown().textContent ?? "", /shell/);
   assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is installed before Install Core");
   fireEvent.click(screen.getByRole("button", { name: words.agents.install }));
   await doneIs("agents", true);
@@ -508,6 +518,26 @@ test("Get Started: Core lists each agent's tools, and Install Core installs it",
     net.seen.filter((r) => r.method === "POST").map((r) => r.path),
     ["/api/v1/store/packages/humagen%2Fcore/install"],
   );
+});
+
+test("Get Started: a workspace with part of Core has the step done, and may add the rest", async () => {
+  const all = corePackage();
+  const missing = all.missing.filter((name) => !name.endsWith("writer"));
+  let core = { ...all, installed: true, missing };
+  net = newWorkspace({
+    "GET /api/v1/store/packages": () => ({ packages: [core] }),
+    "POST /api/v1/store/packages/humagen%2Fcore/install": () => {
+      core = { ...core, missing: [] };
+      return { package: core, added: missing };
+    },
+  });
+  render(<GetStarted me={admin} step="agents" onAgentsChanged={() => {}} />);
+  await doneIs("agents", true);
+  assert.equal(screen.getAllByText(words.agents.notAdded).length, missing.length);
+  assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is added before it is asked for");
+  fireEvent.click(screen.getByRole("button", { name: words.agents.addMissing }));
+  assert.ok(await screen.findByText(words.agents.installed));
+  assert.equal(screen.queryByText(words.agents.notAdded), null);
 });
 
 test("Get Started: the spend limit starts at $50 a month, asks for approval when reached, and saves on Save Limit", async () => {

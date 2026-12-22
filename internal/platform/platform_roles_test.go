@@ -20,7 +20,7 @@ func TestEachAgentIsMarkedWithItsJob(t *testing.T) {
 	if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, tenant, "humagen/core", "humagen/review")
+	install(t, p, tenant, "humagen/core")
 	if _, err := p.Agents.Create(ctx, tenant, wire.AgentSpec{Name: "biller", Provider: "offline", Model: "offline", SystemPrompt: "Bills."}, "ada"); err != nil {
 		t.Fatal(err)
 	}

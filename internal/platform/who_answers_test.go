@@ -271,7 +271,7 @@ func TestASessionIsNeverHandedToAPlatformRole(t *testing.T) {
 	if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.InstallPackage(ctx, installer, "humagen/review"); err != nil {
+	if _, err := p.InstallPackage(ctx, installer, "humagen/core"); err != nil {
 		t.Fatal(err)
 	}
 	root, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Begin"})

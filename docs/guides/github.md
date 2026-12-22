@@ -70,7 +70,7 @@ ask that agent: `@humagen ask code-reviewer to look at the retry path`. Add the
 `humagen` GitHub account as a collaborator so GitHub offers the name as you
 type ([who a comment asks](../reference/github.md#who-a-comment-asks)).
 
-`code-reviewer` comes from the Review package. If the command says to install
+`code-reviewer` comes from the Core pack. If the command says to install
 it, open **Store** in the console and install **Review**.
 
 ## Options

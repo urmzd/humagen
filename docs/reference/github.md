@@ -357,9 +357,9 @@ When it is on, a pull request is reviewed automatically when it opens or
 reopens ready for review, leaves draft, or gets a push. The client's default
 agent, or the repository's own agent, reviews it, on the pull request; with
 neither, nothing is reviewed. A default agent from the agent store that the workspace has not
-installed, such as `code-reviewer` before the Review package is installed,
+installed, such as `code-reviewer` before the Core pack is installed,
 reviews nothing either: the delivery is taken, and the server logs
-`automatic review skipped` saying to install the Review package from the
+`automatic review skipped` saying to install the Core pack from the
 Store. It is off unless switched on, and labels start nothing:
 
 ```json

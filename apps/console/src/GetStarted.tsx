@@ -527,7 +527,7 @@ function ProviderForm({
   );
 }
 
-/** Core's agents, each with the tools it is granted, and Install Core while it is not installed. */
+/** What each of Core's agents does, the tools each is granted, and Install Core while it is not installed. */
 function InstallCore({
   core,
   onInstalled,
@@ -537,26 +537,20 @@ function InstallCore({
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const partial = core.installed && core.missing.length > 0;
+  // An agent another one calls is named on that one's row, so the
+  // list stays short. Where some are missing, each has a row to say so.
+  const called = new Set(partial ? [] : core.agents.flatMap((a) => a.access.spawn ?? []));
+  const rows = core.agents.filter((a) => !called.has(a.name));
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <ul className={choiceList}>
-        {core.agents.map((agent) => (
-          <li key={agent.name} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
-            <span className="text-aui-sm text-aui-fg">{agentShown(agent.name)}</span>
-            <span className="break-words text-aui-xs text-aui-muted">
-              {words.agents.tools(agent.tools)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <Problem message={problem} />
-      <div className="flex items-center justify-end gap-3">
-        {core.installed ? (
+      <div className="flex items-center gap-3">
+        {core.installed && !partial ? (
           <Pill tone="ok">{words.agents.installed}</Pill>
         ) : (
           <button
             type="button"
-            className={primary}
+            className={partial ? button : primary}
             disabled={busy}
             onClick={() => {
               setBusy(true);
@@ -573,10 +567,46 @@ function InstallCore({
               );
             }}
           >
-            {busy ? words.agents.installing : words.agents.install}
+            {busy
+              ? words.agents.installing
+              : partial
+                ? words.agents.addMissing
+                : words.agents.install}
           </button>
         )}
       </div>
+      <Problem message={problem} />
+      <ul className={choiceList}>
+        {rows.map((agent) => (
+          <li key={agent.name} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+            <span className="flex flex-wrap items-center gap-2 text-aui-sm text-aui-fg">
+              {agentShown(agent.name)}
+              {partial && core.missing.includes(agent.name) && <Pill>{words.agents.notAdded}</Pill>}
+            </span>
+            <span className="text-aui-xs text-aui-muted">{agent.description}</span>
+            {!partial && !!agent.access.spawn?.length && (
+              <span className="text-aui-xs text-aui-muted">
+                {words.agents.brings(agent.access.spawn.map(agentShown))}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <details>
+        <summary className="cursor-pointer text-aui-sm text-aui-muted">
+          {words.agents.grants}
+        </summary>
+        <dl className="flex flex-col gap-2 pt-3">
+          {core.agents.map((agent) => (
+            <div key={agent.name} className="min-w-0">
+              <dt className="text-aui-sm text-aui-fg">{agentShown(agent.name)}</dt>
+              <dd className="break-words text-aui-xs text-aui-muted">
+                {words.agents.tools(agent.tools)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </details>
     </div>
   );
 }

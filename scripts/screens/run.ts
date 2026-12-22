@@ -1533,7 +1533,7 @@ spec:
 /**
  * The agents every screen expects, on the local model fixture: the example lead and
  * helper, and the lead answering the workspace's untagged messages. The entry and
- * approval agents exist already; the store's Core and Review packages are installed, so
+ * approval agents exist already; the store's Core pack is installed, so
  * the writer, the analyst and the reviewers are there, on the chain they ship with,
  * which anthropic answers here.
  */
@@ -1543,7 +1543,7 @@ async function seedModels(call: Call): Promise<void> {
     name: "Launch",
     description: "Everything for the Q4 launch",
   });
-  for (const name of ["core", "review"]) await call("POST", `/api/store/packages/${name}/install`);
+  await call("POST", "/api/store/packages/core/install");
   const fixture = { provider: "screens-native", model: "screens-native" };
   for (const a of [
     {

@@ -71,7 +71,7 @@ client. If the principal lookup fails, the hint uses `<tenant>` as a placeholder
 | `--server URL` | API base URL; defaults to `$HUMAGEN_URL`, then `http://localhost:8080` |
 | `--token REF` | API bearer token reference; defaults to `env:HUMAGEN_TOKEN`. An unset default sends no token for dev mode. `--token ''` explicitly disables authentication. An explicit non-empty reference must resolve locally. |
 | `--name NAME` | Client name; defaults to `github` or `slack` |
-| `--agent NAME` | GitHub defaults to `code-reviewer`, from the Review package in the agent store; Slack leaves the default agent empty for the workspace default |
+| `--agent NAME` | GitHub defaults to `code-reviewer`, from the Core pack in the agent store; Slack leaves the default agent empty for the workspace default |
 | `--force` | Update an existing client with the same name and surface through `PUT /api/v1/clients/{id}` |
 | `--json` | Print the API's create or update response as JSON, without human output |
 
@@ -97,8 +97,8 @@ values under the API contract. Use the console or API to manage additional clien
 options. HTTP errors are returned with their status and server response.
 
 After creating a GitHub client, mention `@code-reviewer` on a pull request.
-`code-reviewer` comes with the Review package: when the workspace has not
-installed it, the command says so first (`Next: install the Review package
+`code-reviewer` comes with the Core pack: when the workspace has not
+installed it, the command says so first (`Next: install the Core pack
 from the Store, then mention @code-reviewer on a pull request`). Install it
 under Agents, Store in the console, or with
 `POST /api/v1/store/packages/review/install`.
@@ -116,8 +116,8 @@ what a removal retires.
 
 ```sh
 humagenctl store list
-humagenctl store install review
-humagenctl store remove review
+humagenctl store install core
+humagenctl store remove core
 ```
 
 | Verb | Request | Behavior |
@@ -154,7 +154,7 @@ reached names `--server` and `HUMAGEN_URL`.
 
 ### Resume coding work in a cloud session
 
-Install the Code package with `humagenctl store install code`. Start an isolated
+Install the Core pack with `humagenctl store install core`. Start an isolated
 session with `humagen-coder`. Select the repository and pin its branch, tag
 or commit. Select an environment with the required test tools and dependencies.
 

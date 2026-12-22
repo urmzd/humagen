@@ -105,7 +105,7 @@ Agents answer without Docker, and need it to run commands and use files.
 
 `humagenctl setup` asks for the rest when you want it (name, sign-in, MCP tools, Slack) and writes `humagen.yaml` to `~/.config/humagen`.
 
-`humagenctl start` runs everything in one process: loopback sign-in, in-memory state and the console. A new workspace has the entry agent, `humagen`, and the approval agent. Install the writer, the analyst and the code reviewers from the Store on the Agents page. Set `HUMAGEN_POSTGRES_URL` to keep work across restarts.
+`humagenctl start` runs everything in one process: loopback sign-in, in-memory state and the console. A new workspace has the entry agent, `humagen`, and the approval agent. Get Started adds the rest in one step: the Core pack, with a writer, an analyst, a coder and code reviewers. Set `HUMAGEN_POSTGRES_URL` to keep work across restarts.
 
 <p align="center">
   <picture>

@@ -35,26 +35,32 @@ var ErrStoreConflict = errors.New("platform: store conflict")
 // storeListing is what a person reads about one of the store's packages.
 type storeListing struct {
 	name, title, description string
-	// gives completes "install the X package from the Store to ...".
-	gives string
+	// was are the packages it took in, by the names older workspaces,
+	// scripts and links know them by. Installing or opening one answers with
+	// this package; removing one is refused, since this one holds more.
+	was []string
+	// gives completes "install the X pack from the Store to ...", by agent.
+	gives map[string]string
 }
+
+const (
+	givesReview = "to get pull request reviews"
+	givesWork   = "to use the writer and the analyst"
+)
 
 // agentStore lists the store's packages, by the name their agents record.
 var agentStore = []storeListing{{
 	name:        "humagen/core",
 	title:       "Core",
-	description: "A writer that publishes documents and an analyst that reports on how your agents are doing.",
-	gives:       "to use the writer and the analyst",
-}, {
-	name:        "humagen/review",
-	title:       "Review",
-	description: "Pull request reviews, with security, architecture and test specialists and one verdict.",
-	gives:       "to get pull request reviews",
-}, {
-	name:        "humagen/code",
-	title:       "Code",
-	description: "An isolated coding agent that edits files, runs tests and prepares patches for handoff.",
-	gives:       "to implement and test code in an isolated session",
+	description: "Agents for everyday work: writing, analysis, code and pull request reviews.",
+	was:         []string{"humagen/review", "humagen/code"},
+	gives: map[string]string{
+		BuiltinWriter: givesWork, BuiltinAnalyst: givesWork,
+		BuiltinCoder:        "to implement and test code in an isolated session",
+		BuiltinCodeReviewer: givesReview, BuiltinSecurityReviewer: givesReview,
+		BuiltinArchitectReviewer: givesReview, BuiltinQAReviewer: givesReview,
+		BuiltinSkillRunner: "to run skills that load when needed",
+	},
 }}
 
 // listing is the store's listing for a package name, or false when the
@@ -166,13 +172,25 @@ func (p *Platform) storeSpecs(pkg string) []wire.AgentSpec {
 	return out
 }
 
+// packageNamed reports whether a person's name for a package is pkg, or its last part.
+func packageNamed(pkg, name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	return pkg == name || strings.TrimPrefix(pkg, "humagen/") == name
+}
+
+// tookIn reports whether name is a package this one took in.
+func (l storeListing) tookIn(name string) bool {
+	return slices.ContainsFunc(l.was, func(old string) bool { return packageNamed(old, name) })
+}
+
 // storePackage resolves a package by its name, or by its last part
-// ("review" for humagen/review), to its listing and agents. A package this
-// server ships no agents for (no built-in agents here) is not found.
+// ("core" for humagen/core), or by the name of one it took in, to its
+// listing and agents. A package this server ships no agents for (no built-in
+// agents here) is not found.
 func (p *Platform) storePackage(name string) (storeListing, []wire.AgentSpec, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	for _, l := range agentStore {
-		if l.name != name && strings.TrimPrefix(l.name, "humagen/") != name {
+		if !packageNamed(l.name, name) && !l.tookIn(name) {
 			continue
 		}
 		if specs := p.storeSpecs(l.name); len(specs) > 0 {
@@ -297,7 +315,7 @@ func (p *Platform) InstallPackage(ctx context.Context, who auth.Principal, name 
 		}
 	}
 	if len(taken) > 0 {
-		return StoreInstall{}, fmt.Errorf("%w: %s %s one of this workspace's own agents, not the %s package's; rename it to install %s", ErrStoreConflict, strings.Join(taken, " and "), plural(len(taken), "is", "are"), l.title, l.title)
+		return StoreInstall{}, fmt.Errorf("%w: %s %s one of this workspace's own agents, not the %s pack's; rename it to install %s", ErrStoreConflict, strings.Join(taken, " and "), plural(len(taken), "is", "are"), l.title, l.title)
 	}
 	out := StoreInstall{Added: []string{}}
 	if len(add) > 0 {
@@ -379,6 +397,11 @@ func (p *Platform) RemovePackage(ctx context.Context, who auth.Principal, name s
 	l, specs, err := p.storePackage(name)
 	if err != nil {
 		return StoreRemoval{}, err
+	}
+	// Someone who asks for the old package's few agents to go is not asking
+	// for every agent of the one it is part of now.
+	if l.tookIn(name) {
+		return StoreRemoval{}, fmt.Errorf("%w: %s is part of the %s pack now, and removing that retires all %d of its agents; remove %s to do so", ErrStoreConflict, strings.TrimSpace(name), l.title, len(specs), l.name)
 	}
 	p.storeMu.Lock()
 	defer p.storeMu.Unlock()
@@ -469,8 +492,8 @@ func (p *Platform) retireAgent(ctx context.Context, tenant, name string, rev int
 }
 
 // NotInstalled says which package to install for an agent of the store that
-// tenant does not have: "@code-reviewer is not installed: install the Review
-// package from the Store to get pull request reviews". It is "" for any other
+// tenant does not have: "@code-reviewer is not installed: install the Core
+// pack from the Store to get pull request reviews". It is "" for any other
 // agent, and for one the workspace has. Admission asks it of every run, so
 // any other agent is told apart without a read.
 func (p *Platform) NotInstalled(ctx context.Context, tenant, agent string) string {
@@ -482,7 +505,7 @@ func (p *Platform) NotInstalled(ctx context.Context, tenant, agent string) strin
 	if _, err := p.Catalog().Get(ctx, tenant, name, 0); !errors.Is(err, wire.ErrNotFound) {
 		return ""
 	}
-	return fmt.Sprintf("@%s is not installed: install the %s package from the Store %s", name, l.title, l.gives)
+	return fmt.Sprintf("@%s is not installed: install the %s pack from the Store %s", name, l.title, l.gives[legacy.BuiltinAgent(name)])
 }
 
 // notInstalledFor are the NotInstalled lines for a message: one for each

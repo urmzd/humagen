@@ -183,7 +183,7 @@ func TestAutomaticReviewPausesAfterFivePushesUntilSomeoneAsks(t *testing.T) {
 }
 
 // A connection whose default agent is the store's code reviewer reviews
-// nothing until the workspace installs the Review package: the delivery is
+// nothing until the workspace installs the Core pack: the delivery is
 // still taken, nothing runs, and the log says what to install. Once it is
 // installed, the next pull request is reviewed.
 func TestAutomaticReviewWaitsForTheReviewPackage(t *testing.T) {
@@ -221,10 +221,10 @@ func TestAutomaticReviewWaitsForTheReviewPackage(t *testing.T) {
 	if _, err := p.Runs.Get(tenant, id(first)); err == nil {
 		t.Fatal("a pull request was reviewed with no reviewer installed")
 	}
-	if log := said.String(); !strings.Contains(log, "automatic review skipped") || !strings.Contains(log, "install the Review package from the Store to get pull request reviews") {
+	if log := said.String(); !strings.Contains(log, "automatic review skipped") || !strings.Contains(log, "install the Core pack from the Store to get pull request reviews") {
 		t.Fatalf("the skip was not logged with what to install:\n%s", log)
 	}
-	install(t, p, tenant, "humagen/review")
+	install(t, p, tenant, "humagen/core")
 	post(second, "d2")
 	if run, err := p.Runs.Get(tenant, id(second)); err != nil || run.Agent != platform.BuiltinCodeReviewer {
 		t.Fatalf("with Review installed: %+v, %v", run, err)

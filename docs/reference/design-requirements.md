@@ -445,9 +445,9 @@ New agent choices and starter actions use `humagen-analyst`, `humagen-writer`
 and `humagen`, the entry agent, which builds agents. `code-reviewer`,
 `security-reviewer`, `architect-reviewer` and `qa-reviewer` review in an
 ordinary conversation. Every workspace has `humagen` and `approver`; the
-writer and the analyst come with the Core package and the reviewers with the
-Review package, which a workspace installs from the Store tab under Agents.
-The optional Code package provides `humagen-coder`. It reuses the conversation
+writer, the analyst, the reviewers and `humagen-coder` come with the Core pack,
+which a workspace installs from Get Started or the Store tab under Agents.
+The coder reuses the conversation
 workspace and isolated shell from DES-052, so a follow-up can continue from
 saved working files. An explicit GitHub App action allows a private coding session
 to open a draft from its pinned checkout. The requester approves the exact

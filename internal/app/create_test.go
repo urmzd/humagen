@@ -30,7 +30,7 @@ func TestCreateAPI(t *testing.T) {
 		store               string
 		force, bearer, json bool
 	}{
-		{name: "github", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"code-reviewer","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"code-reviewer"}`, output: "Created github client github (id gh-1), answered by @code-reviewer\nNext: install the Review package from the Store, then mention @code-reviewer on a pull request\n", store: reviewStore(false)},
+		{name: "github", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"code-reviewer","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"code-reviewer"}`, output: "Created github client github (id gh-1), answered by @code-reviewer\nNext: install the Core pack from the Store, then mention @code-reviewer on a pull request\n", store: reviewStore(false)},
 		{name: "github with review", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"code-reviewer","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"code-reviewer"}`, output: "Created github client github (id gh-1), answered by @code-reviewer\nNext: mention @code-reviewer on a pull request\n", store: reviewStore(true)},
 		{name: "github without a store", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"code-reviewer","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"code-reviewer"}`, output: "Created github client github (id gh-1), answered by @code-reviewer\nNext: mention @code-reviewer on a pull request\n"},
 		{name: "slack default", args: createSlackArgs(), body: `{"name":"slack","surface":"slack","identity":{"app_id":"A123","team":"T123"},"default_agent":"","slack":{},"credentials":{"token":{"ref":"env:HUMAGEN_SLACK_TOKEN"},"signing_secret":{"ref":"env:HUMAGEN_SLACK_SECRET"}}}`, response: `{"id":"sl-1","name":"slack","surface":"slack"}`, output: "Created slack client slack (id sl-1), answered by the workspace default\nNext: mention the app in Slack\n"},
@@ -361,7 +361,7 @@ func TestCreateOtherBadRequestIsPreserved(t *testing.T) {
 	}
 }
 
-// reviewStore is the store with the Review package, installed or not.
+// reviewStore is the store with the Core pack, installed or not.
 func reviewStore(installed bool) string {
-	return fmt.Sprintf(`{"packages":[{"name":"humagen/review","title":"Review","installed":%v,"agents":[{"name":"code-reviewer","installed":%v,"taken":false}]}]}`, installed, installed)
+	return fmt.Sprintf(`{"packages":[{"name":"humagen/core","title":"Core","installed":%v,"agents":[{"name":"code-reviewer","installed":%v,"taken":false}]}]}`, installed, installed)
 }

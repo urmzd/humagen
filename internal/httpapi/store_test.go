@@ -26,17 +26,17 @@ func TestTheStoreInstallsAndRemovesPackages(t *testing.T) {
 		t.Fatalf("a new workspace lists %v", got)
 	}
 	store := want(t, f, reader, "GET", "/api/store/packages", "", http.StatusOK)["packages"].([]any)
-	if len(store) != 3 || store[0].(map[string]any)["installed"] != false || store[1].(map[string]any)["title"] != "Review" || store[2].(map[string]any)["name"] != "humagen/code" {
+	if len(store) != 1 || store[0].(map[string]any)["installed"] != false || store[0].(map[string]any)["title"] != "Core" {
 		t.Fatalf("store = %v", store)
 	}
 	// A reader sees what the lead reviewer would be granted, before anyone installs it.
-	lead := store[1].(map[string]any)["agents"].([]any)[0].(map[string]any)
+	lead := store[0].(map[string]any)["agents"].([]any)[2].(map[string]any)
 	if lead["name"] != platform.BuiltinCodeReviewer || lead["model"] != "offline" || len(lead["tools"].([]any)) != 7+len(platform.WebTools()) ||
 		len(lead["connectors"].([]any)) != 1 || lead["connectors"].([]any)[0] != "github" || len(lead["tool_servers"].([]any)) != 0 ||
 		len(lead["access"].(map[string]any)["spawn"].([]any)) != 3 {
 		t.Fatalf("the lead reviewer's listing = %v", lead)
 	}
-	coder := store[2].(map[string]any)["agents"].([]any)[0].(map[string]any)
+	coder := store[0].(map[string]any)["agents"].([]any)[7].(map[string]any)
 	if coder["name"] != platform.BuiltinCoder || coder["installed"] != false ||
 		len(coder["connectors"].([]any)) != 1 || coder["connectors"].([]any)[0] != "github" || len(coder["tool_servers"].([]any)) != 0 {
 		t.Fatalf("coding agent's listing = %v", coder)
@@ -44,15 +44,15 @@ func TestTheStoreInstallsAndRemovesPackages(t *testing.T) {
 
 	want(t, f, reader, "POST", "/api/store/packages/core/install", "", http.StatusForbidden)
 	added := want(t, f, admin, "POST", "/api/store/packages/core/install", "", http.StatusOK)
-	if pkg := added["package"].(map[string]any); pkg["installed"] != true || len(added["added"].([]any)) != 2 {
+	if pkg := added["package"].(map[string]any); pkg["installed"] != true || len(added["added"].([]any)) != 8 {
 		t.Fatalf("install = %v", added)
 	}
-	if got := names(); !got[platform.BuiltinWriter] || !got[platform.BuiltinAnalyst] || len(got) != 5 {
+	if got := names(); !got[platform.BuiltinWriter] || !got[platform.BuiltinAnalyst] || len(got) != 11 {
 		t.Fatalf("after install the directory lists %v", got)
 	}
 	want(t, f, reader, "DELETE", "/api/store/packages/core", "", http.StatusForbidden)
 	removed := want(t, f, admin, "DELETE", "/api/store/packages/core", "", http.StatusOK)
-	if len(removed["retired"].([]any)) != 2 || removed["package"].(map[string]any)["installed"] != false {
+	if len(removed["retired"].([]any)) != 8 || removed["package"].(map[string]any)["installed"] != false {
 		t.Fatalf("remove = %v", removed)
 	}
 	if got := names(); got[platform.BuiltinWriter] || len(got) != 3 {

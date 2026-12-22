@@ -12,13 +12,7 @@ import {
   StorePackageDetail,
   StoreSkeleton,
 } from "./StoreCatalog.tsx";
-import {
-  corePackage,
-  generatedPackages,
-  installed,
-  reviewPackage,
-  storeAgentNames,
-} from "./store.fixtures.ts";
+import { corePackage, generatedPackages, installed, storeAgentNames } from "./store.fixtures.ts";
 import { Problem, Segmented, setAgentHues } from "./ui.tsx";
 
 /**
@@ -116,24 +110,26 @@ const stories: { id: string; title: string; body: () => ReactNode }[] = [
   {
     id: "tab",
     title: "Store: the catalog (open a card for its page)",
-    body: () => <StoreTab start={[corePackage(), reviewPackage()]} />,
+    body: () => <StoreTab start={[corePackage()]} />,
   },
   {
     id: "catalog-states",
-    title: "Catalog: installed, incomplete, a taken name, and more packages (generated)",
+    title: "Catalog: installed, in part, a taken name, and more packages (generated)",
     body: () => {
-      const review = installed(reviewPackage());
       const core = corePackage();
+      const part = installed(core);
       const [support, releases, research] = generatedPackages();
       return (
         <StoreTab
           start={[
-            installed(corePackage()),
+            installed(core),
             {
-              ...review,
-              missing: ["qa-reviewer"],
-              agents: review.agents.map((a) =>
-                a.name === "qa-reviewer" ? { ...a, installed: false } : a,
+              ...part,
+              name: "humagen/core-3",
+              title: "Core (in part)",
+              missing: ["humagen-coder"],
+              agents: part.agents.map((a) =>
+                a.name === "humagen-coder" ? { ...a, installed: false } : a,
               ),
             },
             ...(support ? [support] : []),
@@ -155,21 +151,14 @@ const stories: { id: string; title: string; body: () => ReactNode }[] = [
   },
   {
     id: "package",
-    title: "Package page: not installed, agents that share a model and tools",
-    body: () => <PackagePage pkg={reviewPackage()} />,
-  },
-  {
-    id: "package-differs",
-    title: "Package page: agents whose tools differ",
+    title: "Package page: not installed, agents whose tools differ",
     body: () => <PackagePage pkg={corePackage()} />,
   },
   {
     id: "package-installed",
     title: "Package page: installed, one agent changed in the workspace",
     body: () => (
-      <PackagePage
-        pkg={installed(reviewPackage(), { "security-reviewer": { customized: true } })}
-      />
+      <PackagePage pkg={installed(corePackage(), { "security-reviewer": { customized: true } })} />
     ),
   },
   {
@@ -183,12 +172,12 @@ const stories: { id: string; title: string; body: () => ReactNode }[] = [
   {
     id: "read-only",
     title: "Without agents:write: no Install or Remove",
-    body: () => <StoreTab start={[installed(corePackage()), reviewPackage()]} canWrite={false} />,
+    body: () => <StoreTab start={[installed(corePackage())]} canWrite={false} />,
   },
   {
     id: "no-results",
     title: "A search that matches nothing: Show All clears it",
-    body: () => <StoreTab start={[corePackage(), reviewPackage()]} query="spreadsheet" />,
+    body: () => <StoreTab start={[corePackage(), ...generatedPackages()]} query="spreadsheet" />,
   },
   {
     id: "loading",

@@ -30,7 +30,7 @@ const skillFound = `{"summary":"Checked the change.","findings":[{"id":"f1","sev
 
 // loading is a platform whose agents are a cast, with skill-runner shipped
 // on the offline model, answering skillFound unless the cast says
-// otherwise, and the Review package installed. loads sets each agent's
+// otherwise, and the Core pack installed. loads sets each agent's
 // skills.loadable.
 func loading(t *testing.T, c *cast, loads map[string][]string, cfg platform.Config) *platform.Platform {
 	t.Helper()
@@ -55,7 +55,7 @@ func loading(t *testing.T, c *cast, loads map[string][]string, cfg platform.Conf
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, tenant, "humagen/review")
+	install(t, p, tenant, "humagen/core")
 	t.Cleanup(func() {
 		if t.Failed() {
 			for _, r := range p.Runs.List(tenant, 20) {
