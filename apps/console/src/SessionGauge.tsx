@@ -244,7 +244,7 @@ export function SessionGauge({
               </button>
               {!compaction && (
                 <p className="text-aui-xs text-aui-muted">
-                  Sessions compact on their own. Controls for it are not built yet.
+                  Sessions compact on their own, and with Compact in Details.
                 </p>
               )}
             </div>

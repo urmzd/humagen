@@ -889,30 +889,44 @@ export function AgentMark({
  * something happened between messages, such as where a router sent one.
  * Said only when the conversation does not already show it.
  */
-export function Checkpoint({ agent, children }: { agent?: string; children: ReactNode }) {
+export function Checkpoint({
+  agent,
+  icon,
+  title,
+  children,
+}: {
+  agent?: string;
+  /** In place of the arrow. */
+  icon?: ReactNode;
+  title?: string;
+  children: ReactNode;
+}) {
   return (
     <div
       role="note"
+      title={title}
       className="flex min-w-0 items-center gap-2 text-aui-2xs text-aui-muted"
       data-testid="checkpoint"
     >
       <span aria-hidden className="h-px flex-1 bg-[var(--humagen-rule)]" />
       <span className="inline-flex min-w-0 items-center gap-1.5">
-        <svg
-          aria-hidden="true"
-          focusable="false"
-          width={12}
-          height={12}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="shrink-0"
-        >
-          <path d="M15 10l5 5-5 5M4 4v7a4 4 0 0 0 4 4h12" />
-        </svg>
+        {icon ?? (
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            width={12}
+            height={12}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="shrink-0"
+          >
+            <path d="M15 10l5 5-5 5M4 4v7a4 4 0 0 0 4 4h12" />
+          </svg>
+        )}
         {agent && <AgentMark name={agent} size={12} />}
         <span className="min-w-0 truncate">{children}</span>
       </span>

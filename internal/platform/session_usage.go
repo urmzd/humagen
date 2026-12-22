@@ -40,6 +40,9 @@ type ThreadUsage struct {
 	Context   *SessionContext `json:"context,omitempty"`
 	Working   int             `json:"working"`
 	Truncated bool            `json:"truncated"`
+	// Compaction is whether the reader can ask for the session to be
+	// compacted, or that somebody has. It is absent where they cannot.
+	Compaction *SessionCompaction `json:"compaction,omitempty"`
 }
 
 // SessionUsage folds the usage of a conversation's runs. A run called by
@@ -55,7 +58,11 @@ func (p *Platform) SessionUsage(ctx context.Context, who auth.Principal, id stri
 	if err != nil && !errors.Is(err, runs.ErrNotFound) {
 		return ThreadUsage{}, err
 	}
-	return foldUsage(rr), nil
+	out := foldUsage(rr)
+	if out.Compaction, err = p.sessionCompaction(who, th, rr); err != nil {
+		return ThreadUsage{}, err
+	}
+	return out, nil
 }
 
 func foldUsage(rr []runs.Run) ThreadUsage {

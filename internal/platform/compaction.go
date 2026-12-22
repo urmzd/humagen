@@ -36,6 +36,9 @@ import (
 //     one run to the next, so without this every message of a long session
 //     would pay for a summary of the same turns again.
 //
+// A person can ask for either before its budget does (CompactSession,
+// session_compact.go).
+//
 // The summary is written by the run's own model, as part of the run: its
 // calls are on the run's usage and spend. That turn has no tools, no
 // workspace area and no agent to call.
@@ -56,6 +59,9 @@ const (
 	// the model's window is not known.
 	maxSummaryPieces = 12
 	minSummaryPiece  = 16_000
+	// minAskedTranscript is the least, in tokens, a transcript is summarized
+	// for when a person asks: below it the summary would be about as long.
+	minAskedTranscript = 4_000
 )
 
 // transcriptSystemPrompt and transcriptPrompt ask for a summary.
@@ -101,7 +107,7 @@ func (p *Platform) withContextBudget(req runtime.Request) runtime.Request {
 	}
 	s := req.Definition.Spec
 	if window := p.contextWindow(req.Tenant, s.Provider, s.Model); window > 0 {
-		req.Compaction = &native.Compaction{MaxInputTokens: window * compactPercent / 100}
+		req.Compaction = &native.Compaction{MaxInputTokens: window * compactPercent / 100, OnRequest: true}
 	} else {
 		req.Compaction = &native.Compaction{OnRequest: true}
 	}
@@ -116,6 +122,10 @@ type transcriptSummary struct {
 	Digest  string `json:"digest"`
 	Through int    `json:"through"`
 	Text    string `json:"text"`
+	// Run is the run that wrote it, and Left the tokens of the messages
+	// after it that run was sent word for word.
+	Run  string `json:"run,omitempty"`
+	Left int    `json:"left,omitempty"`
 }
 
 // transcriptRecord is what a session keeps: its summaries, newest last, and
@@ -124,6 +134,9 @@ type transcriptSummary struct {
 type transcriptRecord struct {
 	Summaries []transcriptSummary `json:"summaries,omitempty"`
 	Runs      map[string]string   `json:"runs,omitempty"`
+	// Asked is a person's request to compact the session, until a turn
+	// has done it.
+	Asked *compactAsk `json:"asked,omitempty"`
 }
 
 func (r transcriptRecord) find(digest string) (transcriptSummary, bool) {
@@ -153,7 +166,7 @@ func (r transcriptRecord) best(history []native.Message) transcriptSummary {
 // that run was sent it. over holds the runs that have ended, which need
 // theirs no more.
 func (r transcriptRecord) keep(run string, s transcriptSummary, over map[string]bool) transcriptRecord {
-	next := transcriptRecord{Runs: map[string]string{}}
+	next := transcriptRecord{Runs: map[string]string{}, Asked: r.Asked}
 	for id, digest := range r.Runs {
 		if id != run && !over[id] {
 			next.Runs[id] = digest
@@ -249,6 +262,10 @@ func transcriptCut(history []native.Message, sizes []int, keep int) int {
 // the turn's own compaction still applies. The stop is set when the run was
 // asked to stop meanwhile.
 //
+// A person's request to compact the session (compactAsk) is settled here by
+// the next turn to start, whatever the budget. It stands when the summary
+// could not be written.
+//
 // A run with an allowance of its own is sent its transcript whole: a summary
 // would be spent outside it. A deployment behind the data guard is left to
 // the guard's own limit, far below any model's window, which shortens each
@@ -274,14 +291,18 @@ func (p *Platform) compactTranscript(ctx context.Context, session string, inner 
 	}
 	history := req.History[:journaled]
 	cur := rec.best(history)
-	next, stop := p.extendSummary(ctx, inner, req, history, cur, emit)
+	next, wrote, stop := p.extendSummary(ctx, inner, req, history, cur, rec.Asked, emit)
 	if stop != nil {
 		return nil, stop, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	if next.Digest == sent {
+	settled := rec.Asked
+	if !wrote {
+		settled = nil
+	}
+	if next.Digest == sent && settled == nil {
 		return sentSummary(req.History, next), nil, nil
 	}
 	// Which summary the run is sent is kept before the turn starts, so a
@@ -294,7 +315,7 @@ func (p *Platform) compactTranscript(ctx context.Context, session string, inner 
 		over[id] = err == nil && run.Status.Terminal()
 	}
 	kept, err := p.transcripts.Update(req.Tenant, session, func(rec transcriptRecord, _ bool) (transcriptRecord, error) {
-		return rec.keep(req.RunID, next, over), nil
+		return rec.keep(req.RunID, next, over).settle(settled), nil
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("platform: keep the summary of session %s: %w", session, err)
@@ -308,25 +329,43 @@ func (p *Platform) compactTranscript(ctx context.Context, session string, inner 
 }
 
 // extendSummary is cur, or, when what it leaves of history is over its
-// share of the run's budget, one that also covers the older part of it.
-func (p *Platform) extendSummary(ctx context.Context, inner turn.Runtime, req runtime.Request, history []native.Message, cur transcriptSummary, emit func(context.Context, event.Body) error) (transcriptSummary, *turn.Stop) {
-	if req.Compaction == nil || req.Compaction.MaxInputTokens <= 0 {
-		return cur, nil
+// share of the run's budget, one that also covers the older part of it. A
+// person who asked has it done whatever the budget, once there is enough to
+// be worth it. It is false when a summary was due and could not be written.
+func (p *Platform) extendSummary(ctx context.Context, inner turn.Runtime, req runtime.Request, history []native.Message, cur transcriptSummary, asked *compactAsk, emit func(context.Context, event.Body) error) (transcriptSummary, bool, *turn.Stop) {
+	budget := 0
+	if req.Compaction != nil {
+		budget = max(0, req.Compaction.MaxInputTokens)
 	}
-	budget := req.Compaction.MaxInputTokens
+	if budget == 0 && asked == nil {
+		return cur, true, nil
+	}
 	rest := history[cur.Through:]
 	sizes := make([]int, len(rest))
-	before := messageTokens(native.Message{Text: cur.Text})
+	unread := 0
 	for i, m := range rest {
 		sizes[i] = messageTokens(m)
-		before += sizes[i]
+		unread += sizes[i]
 	}
-	if before <= budget/4*3 {
-		return cur, nil
+	before := messageTokens(native.Message{Text: cur.Text}) + unread
+	keep := budget / 4
+	record := event.Compaction{Trigger: string(sdktypes.CompactionTriggerInputPressure), Strategy: string(sdktypes.CompactSummary)}
+	switch {
+	case budget > 0 && before > budget/4*3:
+	case asked == nil || unread < minAskedTranscript:
+		return cur, true, nil
+	default:
+		// The newest quarter of what there is stays word for word.
+		if keep == 0 || unread/4 < keep {
+			keep = unread / 4
+		}
 	}
-	n := transcriptCut(rest, sizes, budget/4)
+	if asked != nil {
+		record.Trigger, record.By = native.TriggerRequested, asked.By
+	}
+	n := transcriptCut(rest, sizes, keep)
 	if n == 0 {
-		return cur, nil
+		return cur, true, nil
 	}
 	piece := max(budget/2, minSummaryPiece)
 	if window := p.contextWindow(req.Tenant, req.Definition.Spec.Provider, req.Definition.Spec.Model); window > 0 {
@@ -341,31 +380,29 @@ func (p *Platform) extendSummary(ctx context.Context, inner turn.Runtime, req ru
 	for i, read := range pieces {
 		wrote, stop, err := p.writeSummary(ctx, inner, req, i, text, read, emit)
 		if stop != nil {
-			return cur, stop
+			return cur, false, stop
 		}
 		if err != nil {
 			if ctx.Err() == nil {
 				p.log.Warn("platform: a session's transcript could not be summarized, so it is sent as it is", "run", req.RunID, "error", err)
 			}
-			return cur, nil
+			return cur, false, nil
 		}
 		text = wrote
 	}
 	through := cur.Through + n
-	next := transcriptSummary{Digest: transcriptDigests(history[:through])[through-1], Through: through, Text: text}
-	after := messageTokens(native.Message{Text: text})
+	next := transcriptSummary{Digest: transcriptDigests(history[:through])[through-1], Through: through, Text: text, Run: req.RunID}
 	for _, size := range sizes[n:] {
-		after += size
+		next.Left += size
 	}
 	if emit != nil {
 		// The record is for whoever reads the run; the summary stands
 		// without it.
-		_ = emit(ctx, event.Compaction{
-			Trigger: string(sdktypes.CompactionTriggerInputPressure), Strategy: string(sdktypes.CompactSummary),
-			TokensBefore: before, TokensAfter: after, Summarized: n, Kept: len(rest) - n,
-		})
+		record.TokensBefore, record.TokensAfter = before, messageTokens(native.Message{Text: text})+next.Left
+		record.Summarized, record.Kept = n, len(rest)-n
+		_ = emit(ctx, record)
 	}
-	return next, nil
+	return next, true, nil
 }
 
 // transcriptPieces writes messages out for a model to summarize, in pieces

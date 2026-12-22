@@ -27,6 +27,7 @@ import { Pill } from "./cards.tsx";
 import type { PaneTab } from "./pane.ts";
 import { OriginMark } from "./refChips.tsx";
 import { href, type WorkbenchTabId } from "./route.ts";
+import { SessionCompact } from "./SessionCompact.tsx";
 import {
   checkoutOf,
   contextUse,
@@ -522,10 +523,10 @@ function visibleMcpTools(responses: readonly ResponseState[] | undefined) {
 
 /**
  * Context: how full the latest call was, in words and on a bar that are always
- * in view, then whose call it was, what the session has used and the MCP
- * tools it called. The window is one agent's; the session's usage includes
- * delegated work. The platform is told one figure for a call's input, so the
- * bar is not split into what fills it.
+ * in view, with Compact under it for whoever may post, then whose call it was,
+ * what the session has used and the MCP tools it called. The window is one
+ * agent's; the session's usage includes delegated work. The platform is told
+ * one figure for a call's input, so the bar is not split into what fills it.
  */
 export function ContextSection({
   runs,
@@ -541,7 +542,9 @@ export function ContextSection({
 }) {
   const [report, setReport] = useState<ThreadUsage | null>();
   const [attempt, reload] = useState(0);
-  const version = JSON.stringify(runs.map((r) => [r.id, r.status, r.usage]));
+  const version = JSON.stringify(
+    runs.map((r) => [r.id, r.status, r.usage, r.compactions?.length ?? 0]),
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh when usage changes or the reader retries
   useEffect(() => {
     if (!thread) return;
@@ -614,6 +617,15 @@ export function ContextSection({
             : thread && report === undefined
               ? words.checking
               : words.contextNone}
+        </li>
+      )}
+      {thread && report?.compaction && (
+        <li className="flex min-h-9 flex-col justify-center px-2.5">
+          <SessionCompact
+            thread={thread}
+            compaction={report.compaction}
+            onAsked={(compaction) => setReport((r) => r && { ...r, compaction })}
+          />
         </li>
       )}
       {current && agent && (

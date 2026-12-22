@@ -36,6 +36,7 @@ func (s *Server) sessionRoutes(mux *routes) {
 	mux.HandleFunc("POST /api/v1/sessions/{id}/side", s.authed(auth.RunsWrite, s.seenSession(s.openSideThread)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/stream", s.authed(auth.RunsRead, s.seenSession(s.sessionEvents)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/stop", s.authed(auth.RunsWrite, s.seenSession(s.stopSession)))
+	mux.HandleFunc("POST /api/v1/sessions/{id}/compact", s.authed(auth.RunsWrite, s.seenSession(s.compactSession)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/browser", s.authed(auth.RunsWrite, s.seenSession(s.sessionBrowser)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/participants", s.authed(auth.RunsWrite, s.seenSession(s.inviteSession)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/handoff", s.authed(auth.RunsWrite, s.seenSession(s.handOffSession)))
@@ -249,6 +250,17 @@ func (s *Server) stopSession(w http.ResponseWriter, r *http.Request, who auth.Pr
 		return
 	}
 	w.WriteHeader(204)
+}
+
+// compactSession asks for a session's older messages to be summarized. It
+// takes no body.
+func (s *Server) compactSession(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	v, err := s.P.CompactSession(r.Context(), who, r.PathValue("id"))
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, 200, v)
 }
 func (s *Server) inviteSession(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	var in struct {
@@ -510,7 +522,12 @@ func (s *Server) sessionEvents(w http.ResponseWriter, r *http.Request, who auth.
 			if err = emit("run", shownEvent(s.P.Names(who.Tenant), v)); err != nil {
 				return
 			}
-			if e.Type == event.TypeCompleted || e.Type == event.TypeFailed || e.Type == event.TypeParked {
+			if e.Type == event.TypeCompacted {
+				// The session marks it from the run's record, which this
+				// process writes beside this stream.
+				s.P.AwaitCompaction(r.Context(), e, runRecordWait)
+			}
+			if e.Type == event.TypeCompleted || e.Type == event.TypeFailed || e.Type == event.TypeParked || e.Type == event.TypeCompacted {
 				if err = snapshot("session", false); err != nil {
 					return
 				}

@@ -1050,6 +1050,8 @@ func New(cfg Config) (*Platform, error) {
 		runtime.WithThreads(sessionstate.NewJournal(p.sharedState())),
 		runtime.WithChildRuns(),
 		runtime.WithMessageID(surfaceMessageID),
+		// A person can compact a session while it works (CompactSession).
+		runtime.WithCompactRequests(),
 	}, opts...)
 	// Model providers are not named here: the executor above was built with
 	// the extension's providers and with resolveProvider, which finds a
@@ -1802,6 +1804,9 @@ func (p *Platform) foldRunEvent(ctx context.Context, e event.Envelope) {
 		if err := p.Runs.RecordCitation(e, metadata); err != nil {
 			p.log.Error("citation could not be retained", "error", err)
 		}
+	}
+	if e.Type == event.TypeCompacted {
+		p.observeCompaction(e)
 	}
 	var run runs.Run
 	var ended bool

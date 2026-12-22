@@ -4045,6 +4045,23 @@ export const defaultCopy = {
   compactFailed: (reason: string) => `Couldn't compact: ${reason}`,
   contextNearlyFull: (pct: number) => `Context is ${pct}% full`,
   compactNow: "Compact Now",
+  /** Compacting a session on request, and the mark where it was compacted. */
+  sessionCompact: {
+    button: "Compact",
+    ready: "Summarize older messages",
+    short: "Nothing to compact now",
+    asking: "Asking",
+    /** Asked for, with a turn at work that does it. */
+    working: "Compacts at the agent's next step",
+    /** Asked for, with none at work. */
+    next: "Compacts before the next answer",
+    askedBy: (name: string) => `Asked by ${name}`,
+    failed: "This session could not be compacted. Try again.",
+    /** On its answer: who asked, when one person did, how often, and the tokens freed, when any are known. */
+    mark: ({ by, times, freed }: { by?: string; times: number; freed?: string }) =>
+      `Compacted ${by ? `by ${by}` : "the conversation"}${times > 1 ? ` ${times} times` : ""}${freed ? `, freed ${freed} tokens` : ""}`,
+    markHint: "Older messages were summarized for the agent. Everyone here still sees them all.",
+  },
   startFresh: "Start Fresh",
   decline: "Decline",
   approveAll: (n: number) => `Approve All (${n})`,

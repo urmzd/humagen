@@ -338,6 +338,11 @@ export const MaximizeIcon = icon(
   <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />,
   "MaximizeIcon",
 );
+/** Two arrows closing on a line: older messages folded into a summary. */
+export const CompactIcon = icon(
+  <path d="M12 22v-6M12 8V2M9 19l3-3 3 3M9 5l3 3 3-3M2 12h2M8 12h2M14 12h2M20 12h2" />,
+  "CompactIcon",
+);
 export const MinimizeIcon = icon(
   <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />,
   "MinimizeIcon",

@@ -1941,6 +1941,8 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		// here once the readiness probe fails.
 		w.Header().Set("Retry-After", "1")
 		failCode(w, http.StatusServiceUnavailable, "draining", err.Error())
+	case errors.Is(err, platform.ErrCompact):
+		fail(w, http.StatusConflict, detail(err, platform.ErrCompact))
 	case errors.Is(err, platform.ErrStopUnavailable):
 		// The run was marked as asked, so it starts nothing more, but the
 		// work in flight was not interrupted.

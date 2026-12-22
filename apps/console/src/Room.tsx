@@ -131,6 +131,7 @@ import {
   useAlertRoots,
   useSessionAlerts,
 } from "./SessionAlerts.tsx";
+import { CompactionMark } from "./SessionCompact.tsx";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { useSessionHint } from "./SessionHint.tsx";
 import { sessionFiles, sessionProgress } from "./SessionPanel.tsx";
@@ -955,6 +956,7 @@ function AnswerView({
       {replyTo && <ReplyTo m={replyTo} mine={ownsRun} />}
       {/* The answer names its agent, so where a message was routed is not said again. Why an agent joined is. */}
       {run.picked && <Checkpoint agent={run.agent}>{run.picked}</Checkpoint>}
+      <CompactionMark run={run} />
       <AgentTint name={run.agent}>
         <RunFeedbackHost turn={shown}>
           {(rated) => (
@@ -1554,7 +1556,11 @@ export function ThreadRoom({
     }),
     [turns, me, connections, handle],
   );
-  const usageVersion = `${runs.length}:${runs.filter((run) => isWorking(run.status)).length}`;
+  const usageVersion = [
+    runs.length,
+    runs.filter((run) => isWorking(run.status)).length,
+    runs.reduce((n, run) => n + (run.compactions?.length ?? 0), 0),
+  ].join(":");
   const duplex = useLiveVoice();
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const talkLive = duplex === true && voiceEnabled;

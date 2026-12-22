@@ -565,6 +565,9 @@ type Run struct {
 	Sandbox    json.RawMessage `json:"sandbox,omitempty"`
 	Memory     json.RawMessage `json:"memory,omitempty"`
 	Repos      json.RawMessage `json:"repos,omitempty"`
+	// Compactions are the times older messages were summarized while the
+	// run worked.
+	Compactions json.RawMessage `json:"compactions,omitempty"`
 	// NeedsConnection are the connections the run needed and its person
 	// had not made.
 	NeedsConnection json.RawMessage `json:"needs_connection,omitempty"`

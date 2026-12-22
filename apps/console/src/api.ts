@@ -64,6 +64,7 @@ import type {
   ProjectView,
   RoleGrant,
   RoomPage,
+  SessionCompaction,
   SessionPostInput,
   SkillUsage,
   SourceDependencies,
@@ -831,7 +832,7 @@ export interface PolicyChange {
 
 export type Note = GeneratedNote;
 export type { AgentMemorySettings, MemoryAnswer };
-export type { ThreadUsage };
+export type { SessionCompaction, ThreadUsage };
 
 /**
  * A tool that acts as you: an MCP provider reached with each person's own
@@ -1610,6 +1611,9 @@ export const api = {
   /** What a conversation's runs have used so far. */
   threadUsage: (id: string) =>
     call<ThreadUsage>("GET", `/api/v1/sessions/${encodeURIComponent(id)}/usage`),
+  /** Ask for a session's older messages to be summarized for its agent. */
+  compactSession: (id: string) =>
+    call<SessionCompaction>("POST", `/api/v1/sessions/${encodeURIComponent(id)}/compact`),
   /** Stop every run in a session and in its child sessions. */
   stopSession: (id: string) =>
     call<void>("POST", `/api/v1/sessions/${encodeURIComponent(id)}/stop`, { children: true }),

@@ -1,8 +1,9 @@
 import { defaultCopy } from "@humagen/components";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
-import { ApiError, api, type ScopeUsage, type ThreadUsage } from "./api.ts";
+import { ApiError, api, type ScopeUsage, type SessionCompaction, type ThreadUsage } from "./api.ts";
 import { usd } from "./format.ts";
 import { PaneMenu } from "./PaneMenu.tsx";
+import { SessionCompact } from "./SessionCompact.tsx";
 import { AgentMark, composerIconControl, Empty } from "./ui.tsx";
 import { compact as count } from "./usage.ts";
 
@@ -148,6 +149,8 @@ export function useSessionUsage(
   usage: Read<ThreadUsage>;
   limits: LimitsRead;
   reload: () => void;
+  /** Takes where the session's compaction stands, once it was asked for. */
+  compacting: (next: SessionCompaction) => void;
 } {
   const [usage, setUsage] = useState<Read<ThreadUsage>>({ state: "loading" });
   const [limits, setLimits] = useState<LimitsRead>({ state: "loading" });
@@ -170,7 +173,12 @@ export function useSessionUsage(
     setLimits({ state: "loading" });
     setAttempt((n) => n + 1);
   }, []);
-  return { usage, limits, reload };
+  const compacting = useCallback(
+    (compaction: SessionCompaction) =>
+      setUsage((u) => (u.state === "ok" ? { ...u, value: { ...u.value, compaction } } : u)),
+    [],
+  );
+  return { usage, limits, reload, compacting };
 }
 
 function Bar({ fraction, tone }: { fraction: number; tone: "plain" | "near" | "over" }) {
@@ -334,11 +342,14 @@ function UsageFacts({
   limits,
   rows,
   reload,
+  compact,
 }: {
   usage: Read<ThreadUsage>;
   limits: LimitsRead;
   rows: LimitRow[];
   reload: () => void;
+  /** Compact, under what fills the context. */
+  compact?: ReactNode;
 }) {
   if (usage.state === "failed" && limits.state === "failed")
     return (
@@ -356,6 +367,7 @@ function UsageFacts({
   return (
     <>
       <SessionSection usage={usage} />
+      {compact}
       <LimitsSection limits={limits} rows={rows} />
     </>
   );
@@ -464,7 +476,7 @@ export function SessionUsageButton({
   /** Changes as the session moves on, to read again. */
   version: unknown;
 }) {
-  const { usage, limits, reload } = useSessionUsage(thread, version);
+  const { usage, limits, reload, compacting } = useSessionUsage(thread, version);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -518,7 +530,22 @@ export function SessionUsageButton({
           <div className="flex flex-col gap-3">
             {/* Esc, a press outside and the meter itself put it away: it has no button of its own. */}
             <h2 className="text-aui-sm font-medium text-aui-fg">{words.title}</h2>
-            <UsageFacts usage={usage} limits={limits} rows={rows} reload={reload} />
+            <UsageFacts
+              usage={usage}
+              limits={limits}
+              rows={rows}
+              reload={reload}
+              compact={
+                usage.state === "ok" && (
+                  <SessionCompact
+                    thread={thread}
+                    compaction={usage.value.compaction}
+                    onAsked={compacting}
+                    size="xs"
+                  />
+                )
+              }
+            />
           </div>
         </PaneMenu>
       )}
