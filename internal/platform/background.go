@@ -443,6 +443,7 @@ func (p *Platform) runBackground(ctx context.Context) error {
 		if now := p.now(); now.Sub(pruned) > time.Hour {
 			pruned = now
 			p.pruneBackground()
+			p.pruneLiveOutput()
 		}
 		select {
 		case <-ctx.Done():

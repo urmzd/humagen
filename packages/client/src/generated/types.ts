@@ -230,6 +230,17 @@ export interface SandboxCommand {
   command: string;
 }
 
+/** A command an agent is running now. */
+export interface RunningCommand {
+  run: string;
+  command: string;
+  started_at: string;
+  /** The end of what it has printed so far, at most 8 KiB. */
+  output: string;
+  /** Earlier output is left out. */
+  cut: boolean;
+}
+
 export interface SandboxCommandResult {
   command: string;
   /** The command's exit status, or -1 when it was stopped at the time limit. */
@@ -8791,6 +8802,10 @@ export interface MarkInboxViewReadResponse {
 export interface MarkInboxViewReadBody {
   view: "inbox" | "unread" | "hidden" | "done";
   kind?: string;
+}
+
+export interface ListRunningCommandsResponse {
+  commands: RunningCommand[];
 }
 
 export interface ListArtifactsResponse {

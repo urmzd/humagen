@@ -191,6 +191,7 @@ import type {
   ListReadAuditResponse,
   ListRunEventsResponse,
   ListRunFeedbackResponse,
+  ListRunningCommandsResponse,
   ListSchedulesResponse,
   ListSettingsEventsResponse,
   ListSkillProposalsResponse,
@@ -7060,6 +7061,26 @@ to that machine only, wherever the message is read.
     let path = "/api/v1/sessions/{id}/sandboxes";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<ConversationSandboxes>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Each with the end of what it has printed so far, for whoever may read
+its finished step. A command appears about a second after it starts
+and leaves when it ends: its step holds the result.
+ */
+  async listRunningCommands(id: string, options?: RequestOptions): Promise<ListRunningCommandsResponse> {
+    let path = "/api/v1/sessions/{id}/sandboxes/running";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<ListRunningCommandsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listRunningCommandsRaw(id: string, options?: RequestOptions): Promise<ApiResponse<ListRunningCommandsResponse>> {
+    let path = "/api/v1/sessions/{id}/sandboxes/running";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<ListRunningCommandsResponse>("GET", path, {
       ...options,
     });
   }

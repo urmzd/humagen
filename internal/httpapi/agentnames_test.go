@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -645,6 +646,8 @@ func TestASpecAndItsCallPolicyNameOnlyTheAgentsTheCallerMayRead(t *testing.T) {
 // it, and removing it answers as removing an agent that is not there.
 func TestAThreadShowsOnlyTheAgentsItsReaderMayRead(t *testing.T) {
 	f := newFixture(t)
+	// As a word: a random id may hold the same letters.
+	namesSpy := regexp.MustCompile(`\bspy\b`).MatchString
 	owner := f.machine(t, "acme", everything...)
 	want(t, f, owner, "POST", "/api/agents", helperSpec, http.StatusCreated)
 	want(t, f, owner, "POST", "/api/agents", spySpec, http.StatusCreated)
@@ -673,7 +676,7 @@ func TestAThreadShowsOnlyTheAgentsItsReaderMayRead(t *testing.T) {
 	plainID := plain["thread"].(map[string]any)["id"].(string)
 	_, plainPage := read(t, f, ana, "/api/threads/"+plainID)
 	raw, page := read(t, f, ana, "/api/threads/"+id)
-	if record := mustJSON(t, page["thread"]); strings.Contains(record, "spy") || strings.Contains(record, `"default"`) ||
+	if record := mustJSON(t, page["thread"]); namesSpy(record) || strings.Contains(record, `"default"`) ||
 		mustJSON(t, page["answers"]) != mustJSON(t, plainPage["answers"]) {
 		t.Errorf("Ana reads spy in the thread: %s, beside %s", raw, mustJSON(t, plainPage["answers"]))
 	}
@@ -693,7 +696,7 @@ func TestAThreadShowsOnlyTheAgentsItsReaderMayRead(t *testing.T) {
 	// What posting there does names no agent Ana may not read.
 	posted := want(t, f, ana, "POST", "/api/threads/"+id+"/messages", `{"text":"Any news?"}`, http.StatusCreated)
 	plainPosted := want(t, f, ana, "POST", "/api/threads/"+plainID+"/messages", `{"text":"Any news?"}`, http.StatusCreated)
-	if out := mustJSON(t, posted); strings.Contains(out, "spy") || posted["reason"] != plainPosted["reason"] || posted["rule"] != plainPosted["rule"] {
+	if out := mustJSON(t, posted); namesSpy(out) || posted["reason"] != plainPosted["reason"] || posted["rule"] != plainPosted["rule"] {
 		t.Errorf("Ana's untagged message did %s, and in a thread with no default %s", out, mustJSON(t, plainPosted))
 	}
 	afterTurn := func(thread string) (int, string) {
@@ -705,7 +708,7 @@ func TestAThreadShowsOnlyTheAgentsItsReaderMayRead(t *testing.T) {
 	}
 	code, out := afterTurn(id)
 	plainCode, plainOut := afterTurn(plainID)
-	if strings.Contains(out, "spy") || code != plainCode || (code >= 400 && out != plainOut) {
+	if namesSpy(out) || code != plainCode || (code >= 400 && out != plainOut) {
 		t.Errorf("Ana's untagged turn after one in the thread = %d %s, and in a thread with no default %d %s", code, out, plainCode, plainOut)
 	}
 
