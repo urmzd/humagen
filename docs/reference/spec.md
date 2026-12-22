@@ -223,7 +223,7 @@ spec:
     kind: gate              # none, the default: no network at all
     gate:
       listen: 127.0.0.1:3128   # where the gate listens; this is the default. docker: IPv4 loopback only
-      address: ""           # the gate as an instance reaches it; empty is listen. docker: leave it out
+      address: 127.0.0.1:3128  # the gate as an instance reaches it; empty is listen. docker: leave it out
       allow_non_public: false  # true lets an allowed host resolve to a private address
 
   audit:                    # how many records each workspace's audit logs keep (Audit log capacity)
