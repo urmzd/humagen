@@ -1096,6 +1096,29 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
+/*
+ * iOS 26 blurs the top of an installed app, header buttons and all, unless
+ * WebKit finds a solid box behind the status bar. It looks at one point, the
+ * middle of the screen 4px down, for a fixed or sticky element at least 90%
+ * as wide as the screen and over 10px tall, with a background
+ * (LocalFrameView::fixedContainerEdges). A ::before does not count, so this
+ * is an element of its own in index.html. It has no height where there is no
+ * status bar to stand behind, and drawers and sheets open over it.
+ */
+.humagen-status-strip {
+  position: fixed;
+  z-index: var(--aui-z-sticky);
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--aui-bg);
+  pointer-events: none;
+}
+/* On a tablet the sidebar's plane runs up behind the status bar. */
+@media (min-width: 48rem) {
+  .humagen-status-strip { background: var(--humagen-plane); }
+}
+/* WebKit may stop looking after the first touch, so it finds the strip, not the boot mark's page. */
+:root:has(#boot) .humagen-status-strip { z-index: 2147483001; background: var(--aui-bg); }
 @media (min-width: 48rem) {
   .humagen-shell { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 }
