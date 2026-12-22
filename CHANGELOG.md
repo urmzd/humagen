@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.320.1 -->
+## 0.320.1 (2026-12-22)
+
+### Bug Fixes
+
+- **console**: link directly to the Humagen prompt guide (#989) ([1d20474](https://github.com/urmzd/humagen/commit/1d20474db0be30fd0c63e823f2e654d7a7e3df38))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.320.0...v0.320.1)
+
+
 <!-- sr:release 0.320.0 -->
 ## 0.320.0 (2026-12-22)
 
