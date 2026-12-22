@@ -16,6 +16,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen/internal/mcptools"
 	"github.com/urmzd/humagen/pkg/knowledge"
+	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 )
 
@@ -44,6 +45,7 @@ type Extensions struct {
 	// ToolProviders are MCP servers recorded at startup, each with the tools
 	// the deployment accepts from it, pinned by schema hash.
 	ToolProviders []ToolProviderSeed
+	RecordStore   state.Store
 	// ToolStore keeps tool provider records and accepted snapshots. Nil means
 	// in memory.
 	ToolStore toolprovider.Store
@@ -72,6 +74,7 @@ func (e Extensions) Merge(o Extensions) (Extensions, error) {
 		Native:          maps.Clone(e.Native),
 		SourceProviders: maps.Clone(e.SourceProviders),
 		Catalogs:        slices.Concat(e.Catalogs, o.Catalogs),
+		RecordStore:     e.RecordStore,
 		ToolStore:       e.ToolStore, Resolver: e.Resolver,
 	}
 	if out.Providers == nil {
@@ -118,6 +121,12 @@ func (e Extensions) Merge(o Extensions) (Extensions, error) {
 		}
 		seen[key] = true
 		out.ToolProviders = append(out.ToolProviders, s)
+	}
+	if o.RecordStore != nil {
+		if out.RecordStore != nil {
+			return Extensions{}, errors.New("platform: two project record stores")
+		}
+		out.RecordStore = o.RecordStore
 	}
 	if o.ToolStore != nil {
 		if out.ToolStore != nil {

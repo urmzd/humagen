@@ -131,6 +131,7 @@ import {
   useSessionAlerts,
 } from "./SessionAlerts.tsx";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
+import { hintFor } from "./SessionHint.tsx";
 import { sessionFiles, sessionProgress } from "./SessionPanel.tsx";
 import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { SessionUsageButton, SessionUsageRing, SessionUsageSection } from "./SessionUsage.tsx";
@@ -139,6 +140,7 @@ import { ShareDialog } from "./Share.tsx";
 import { offersSideThread } from "./SideThread.tsx";
 import { sessionPage } from "./sessionAdapter.ts";
 import { type Alert, openAlert } from "./sessionCenter.ts";
+import { availableConnections, type SessionHints, sessionHints } from "./sessionHints.ts";
 import { useSessionOptions } from "./sessionOptions.ts";
 import { useSessionStops } from "./sessionStops.tsx";
 import { useItemStops, useSessionBackground, useSessionStop } from "./stops.tsx";
@@ -299,6 +301,7 @@ function RoomComposer({
   onBackgroundChanged,
   footer,
   sessionAgents,
+  hints,
   commands,
   liveVoiceEnabled,
 }: {
@@ -317,6 +320,7 @@ function RoomComposer({
   /** The row under the box. */
   footer?: ReactNode;
   sessionAgents?: string[];
+  hints?: SessionHints;
   thread?: string;
   relay?: { destination: NonNullable<Thread["surface"]>; label: string; url: string };
   hasMessages?: boolean;
@@ -527,6 +531,7 @@ function RoomComposer({
         draftKey={thread}
         tags={tags}
         sessionAgents={sessionAgents}
+        hints={hints ? (draft) => hintFor(hints, draft) : undefined}
         plus={plus}
         voice={voice}
         onLiveVoice={
@@ -1494,6 +1499,29 @@ export function ThreadRoom({
           : "files"
         : undefined;
   const runs = turns.flatMap((turn) => (turn.run ? [turn.run] : []));
+  const [connections, setConnections] = useState<{ subject: string; names: string[] }>();
+  useEffect(() => {
+    if (!me || !posts) return;
+    let active = true;
+    api
+      .toolCredentials()
+      .then((c) => {
+        if (active) setConnections({ subject: me, names: availableConnections(c.providers) });
+      })
+      .catch(() => {
+        if (active) setConnections(undefined);
+      });
+    return () => {
+      active = false;
+    };
+  }, [me, posts]);
+  const hints = useMemo(
+    () => ({
+      ...sessionHints(turns, me, workspaceCoordinator(), handle),
+      providers: connections?.subject === me ? connections.names : [],
+    }),
+    [turns, me, connections, handle],
+  );
   const usageVersion = `${runs.length}:${runs.filter((run) => isWorking(run.status)).length}`;
   const duplex = useLiveVoice();
   const [voiceEnabled, setVoiceEnabled] = useState(true);
@@ -1851,6 +1879,7 @@ export function ThreadRoom({
                             )}
                             queuePlace={queuePlace}
                             sessionAgents={page.sessionAgents}
+                            hints={hints}
                             sessionRuns={sessionRuns}
                             background={background.items}
                             onBackgroundChanged={background.refresh}

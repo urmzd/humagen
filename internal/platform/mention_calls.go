@@ -18,7 +18,7 @@ import (
 	"github.com/urmzd/humagen/pkg/runs"
 )
 
-// A message that mentions several agents gets one answer, the entry agent's.
+// A message that mentions one or more specialists gets one answer, the entry agent's.
 // Before that run's first model step the platform makes the agent calls the
 // mentions asked for itself: each is an agent call of the run like any other
 // (a child run through pkg/call, keyed by the call's id and carrying it as
@@ -321,6 +321,9 @@ func mentionBrief(run runs.Run, agent string, all []string) string {
 		}
 	}
 	who := cmpOr(run.Actor.Display, "A person")
+	if len(others) == 0 {
+		return fmt.Sprintf("%s requested your help. Answer the coordinator with your findings.\n\n<message>\n%s\n</message>", who, run.Text)
+	}
 	return fmt.Sprintf("%s mentioned you in the message below, together with %s. Answer your part of it. Your answer is shown to them as you give it, under your name.\n\n<message>\n%s\n</message>", who, strings.Join(others, ", "), run.Text)
 }
 

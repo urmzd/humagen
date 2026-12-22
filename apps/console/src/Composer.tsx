@@ -155,6 +155,7 @@ export function Composer({
   seed,
   tags,
   sessionAgents,
+  hints,
   plus,
   voice,
   onLiveVoice,
@@ -226,6 +227,13 @@ export function Composer({
   };
   /** Agents with an existing session that can be continued or started afresh. */
   sessionAgents?: string[];
+  hints?: (draft: string) =>
+    | {
+        text: string;
+        kind: "connect" | "next" | "history";
+        render: (accept: () => void, dismiss: () => void) => ReactNode;
+      }
+    | undefined;
   /**
    * The + menu, in place of + attaching files at once: what it shows, given
    * a way to close it and to attach files, and where the conversation is
@@ -650,7 +658,43 @@ export function Composer({
     input.current?.focus();
   };
 
+  const [dismissedHint, setDismissedHint] = useState<string>();
+  const candidate =
+    !held && !open && !menu && !quote && !files.length && !queue.running && !listening && !recording
+      ? hints?.(value)
+      : undefined;
+  const hint = candidate?.text === dismissedHint ? undefined : candidate;
+  const acceptHint = () => {
+    if (!hint || hint.kind === "connect") return;
+    change(hint.text);
+    caretAfter.current = hint.text.length;
+    input.current?.focus();
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      hint &&
+      !e.nativeEvent.isComposing &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.shiftKey
+    ) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setDismissedHint(hint.text);
+        return;
+      }
+      if (
+        e.key === "Tab" &&
+        hint.kind === "history" &&
+        e.currentTarget.selectionStart === value.length &&
+        e.currentTarget.selectionEnd === value.length
+      ) {
+        e.preventDefault();
+        acceptHint();
+        return;
+      }
+    }
     if (held) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -1041,6 +1085,10 @@ export function Composer({
           </Presence>
         )}
         {queuePlace === undefined && <QueueStrip queue={queue} />}
+        {hint?.render(acceptHint, () => {
+          setDismissedHint(hint.text);
+          input.current?.focus();
+        })}
         {sessionPick && mentionsIn(value, [sessionPick.agent]).length > 0 && (
           <div className="flex items-center gap-2 px-2 text-aui-xs text-aui-muted">
             <span>

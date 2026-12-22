@@ -3,8 +3,6 @@ package platform_test
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/urmzd/humagen/pkg/inbox"
-	"github.com/urmzd/humagen/pkg/projects"
 	"maps"
 	"slices"
 	"strings"
@@ -18,6 +16,8 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/callpolicy"
+	"github.com/urmzd/humagen/pkg/inbox"
+	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
@@ -77,17 +77,17 @@ func TestTheCoordinatorRecordsAnOptionalNextAction(t *testing.T) {
 	}
 }
 
-func TestAMentionOrANamedDefaultStillAnswersBeforeTheEntryAgent(t *testing.T) {
+func TestTheCoordinatorOwnsMentionsAndNamedDefaults(t *testing.T) {
 	p := withEntry(t, platform.Config{})
 	specialists(t, p)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@analyst what did it cost?"})
-	if err != nil || v.Agent != "analyst" {
-		t.Fatalf("a mention went to %q (%v), want analyst", v.Agent, err)
+	if err != nil || v.Agent != platform.BuiltinEntry {
+		t.Fatalf("a mention went to %q (%v), want coordinator", v.Agent, err)
 	}
 	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}, Default: "writer"})
 	v, err = p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Why did the deploy fail?"})
-	if err != nil || v.Agent != "writer" {
-		t.Fatalf("with a named default, answered by %q (%v), want writer", v.Agent, err)
+	if err != nil || v.Agent != platform.BuiltinEntry {
+		t.Fatalf("with a named default, answered by %q (%v), want coordinator", v.Agent, err)
 	}
 }
 
@@ -327,54 +327,40 @@ func TestTheEntryAgentIsOfferedTheAgentToolAndNoSessionTools(t *testing.T) {
 	}
 }
 
-// Exactly one agent mentioned in the entry agent's root answers the message
-// itself, there: it is the response's root, the entry agent does not run,
-// and no child session is opened.
-func TestTheOneAgentAMessageMentionsIsTheRootOfItsAnswer(t *testing.T) {
-	c := entryCast([][]sdktypes.Delta{say("Hello, I am the entry agent.")}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}})
+func TestCoordinatorOwnsSingleMentionAndChildFollowup(t *testing.T) {
+	c := entryCast([][]sdktypes.Delta{say("Hello."), say("A migration was missing."), say("The fix passed."), say("Thanks.")}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing."), say("The fix passed.")}})
 	p := stageEntry(t, c)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Hello there"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	await(t, p, sessionRun(t, v).ID, runs.Completed)
-	before := len(c.requests(platform.BuiltinEntry))
-	if _, err := p.PostSession(t.Context(), admin, v.ID, platform.MessageInput{Text: "@ops why did the deploy fail last night?"}); err != nil {
+	if _, err := p.PostSession(t.Context(), admin, v.ID, platform.MessageInput{Text: "@humagen @ops why did the deploy fail last night?"}); err != nil {
 		t.Fatal(err)
 	}
-	got := answers(t, p, v.ID, 2)
-	root := got[1]
-	if root.Agent != "ops" || root.Thread != v.ID || root.Parent != "" || root.Answer != "A migration was missing." {
-		t.Fatalf("the mention was answered by %+v", root)
+	root := answers(t, p, v.ID, 2)[1]
+	if root.Agent != platform.BuiltinEntry || root.Parent != "" || root.Answer != "A migration was missing." {
+		t.Fatalf("root %s: %s", root.Agent, root.Answer)
 	}
-	if root.Picked != "" {
-		t.Fatalf("why it answers is a line of the conversation: %q", root.Picked)
+	called(t, p, root.ID, "ops", runs.Completed)
+	trace, err := p.MessageTrace(t.Context(), admin, v.ID+":"+lastPersonMessage(t, p, v.ID))
+	if err != nil || len(trace.Nodes) != 1 || len(trace.Nodes[0].Children) != 1 || trace.Nodes[0].Pick == nil {
+		t.Fatalf("trace: %+v %v", trace.Nodes, err)
 	}
-	if after := len(c.requests(platform.BuiltinEntry)); after != before {
-		t.Fatalf("the entry agent ran for a message that mentioned one agent: %d model calls, then %d", before, after)
-	}
-	noPick(t, p, v.ID)
-	// The mentioned agent has no transcript in the entry agent's session, so
-	// it is sent the conversation so far.
-	if sent := c.requests("ops"); len(sent) != 1 || !strings.Contains(sent[0], "Hello there") || !strings.Contains(sent[0], "why did the deploy fail last night?") {
-		t.Fatalf("the mentioned agent was sent %v", sent)
-	}
-	// Why it answered is the answer's activity.
-	msg := lastPersonMessage(t, p, v.ID)
-	trace, err := p.MessageTrace(t.Context(), admin, v.ID+":"+msg)
+	child, err := p.StartSession(t.Context(), admin, platform.SessionInput{Agent: "ops", Parent: v.ID, Text: "Check the fix."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(trace.Nodes) != 1 || trace.Nodes[0].Run != root.ID || trace.Nodes[0].Pick == nil || trace.Nodes[0].Pick.Reason != "@ops was mentioned." || trace.Nodes[0].Answer != "A migration was missing." {
-		t.Fatalf("trace = %+v", trace.Nodes)
+	r := await(t, p, sessionRun(t, child).ID, runs.Completed)
+	if r.Agent != platform.BuiltinEntry || child.Agent != "ops" {
+		t.Fatalf("child %s, answer %s", child.Agent, r.Agent)
 	}
-	// The entry agent answers the next message that names nobody, and its
-	// own transcript does not hold what it never said.
+	called(t, p, r.ID, "ops", runs.Completed)
 	if _, err := p.PostSession(t.Context(), admin, v.ID, platform.MessageInput{Text: "Thanks."}); err != nil {
 		t.Fatal(err)
 	}
-	if last := answers(t, p, v.ID, 3)[2]; last.Agent != platform.BuiltinEntry {
-		t.Fatalf("the next message was answered by %q", last.Agent)
+	if r := answers(t, p, v.ID, 3)[2]; r.Agent != platform.BuiltinEntry || len(c.requests("ops")) != 2 {
+		t.Fatalf("followup answered by %s", r.Agent)
 	}
 }
 
@@ -506,7 +492,7 @@ func TestAMentionedAgentThatCannotBeAskedIsToldToTheEntryAgent(t *testing.T) {
 }
 
 // In a place that is not the console, a message through the messages API is
-// answered the same way: the one agent it mentions is the root.
+// answered the same way: the coordinator owns the answer.
 func TestAMentionSentThroughTheMessagesAPIAnswersInThePlacesRoot(t *testing.T) {
 	c := entryCast([][]sdktypes.Delta{say("Hello.")}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}})
 	p := stageEntry(t, c)
@@ -515,7 +501,7 @@ func TestAMentionSentThroughTheMessagesAPIAnswersInThePlacesRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Posted.Runs) != 1 || out.Posted.Runs[0].Agent != "ops" || out.Posted.Runs[0].Thread != out.Root {
+	if len(out.Posted.Runs) != 1 || out.Posted.Runs[0].Agent != platform.BuiltinEntry || out.Posted.Runs[0].Thread != out.Root {
 		t.Fatalf("posted = %+v", out.Posted)
 	}
 	th, err := p.Threads.Get(tenant, out.Root)
@@ -523,6 +509,7 @@ func TestAMentionSentThroughTheMessagesAPIAnswersInThePlacesRoot(t *testing.T) {
 		t.Fatalf("the place's root = %+v (%v), want the entry agent's", th.Session, err)
 	}
 	await(t, p, out.Posted.Runs[0].ID, runs.Completed)
+	called(t, p, out.Posted.Runs[0].ID, "ops", runs.Completed)
 	noPick(t, p, out.Root)
 }
 
@@ -538,64 +525,25 @@ func unreachableEntry(t *testing.T, c *cast) *platform.Platform {
 	return p
 }
 
-// When the entry agent cannot run, a strong search match answers as the root
-// in its place, and activity says why. A weak match is never handed the
-// message.
-func TestWhenTheEntryAgentCannotRunAStrongSearchMatchIsTheRoot(t *testing.T) {
-	c := entryCast(nil, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}})
+func TestUnavailableCoordinatorNeverTransfersWork(t *testing.T) {
+	c := entryCast(nil, map[string][][]sdktypes.Delta{"ops": {say("unexpected")}, "analyst": {say("unexpected")}})
 	p := unreachableEntry(t, c)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Why did the deploy fail last night?"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v.Agent != platform.BuiltinEntry {
-		t.Fatalf("the root belongs to %q, want the entry agent", v.Agent)
+		t.Fatalf("owner %s", v.Agent)
 	}
-	root := answers(t, p, v.ID, 1)[0]
-	if root.Agent != "ops" || root.Thread != v.ID || root.Parent != "" || root.Answer != "A migration was missing." || root.Picked != "" {
-		t.Fatalf("answered by %+v, want ops as the root", root)
-	}
-	noPick(t, p, v.ID)
-	trace, err := p.MessageTrace(t.Context(), admin, v.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(trace.Nodes) != 1 || trace.Nodes[0].Run != root.ID || trace.Nodes[0].Pick == nil || !strings.HasPrefix(trace.Nodes[0].Pick.Reason, "Picked by search: matched") {
-		t.Fatalf("trace = %+v", trace.Nodes)
-	}
-	posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "Where does the repository keep its readme?"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(posted.Runs) != 0 || !strings.Contains(posted.Reason, "model policy") {
-		t.Fatalf("a weak match: runs %+v, reason %q", posted.Runs, posted.Reason)
-	}
-	if len(c.requests(platform.BuiltinEntry)) != 0 {
-		t.Fatal("an entry agent that cannot run was started")
-	}
-}
-
-// Several agents mentioned where the entry agent cannot run: each answers
-// for itself, in the session.
-func TestSeveralMentionedAgentsAnswerThemselvesWhenTheEntryAgentCannotRun(t *testing.T) {
-	c := entryCast(nil, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}, "analyst": {say("It cost three dollars.")}})
-	p := unreachableEntry(t, c)
-	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @analyst why did the deploy fail and what did it cost?"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := answers(t, p, v.ID, 2)
-	said := map[string]string{}
-	for _, r := range got {
-		said[r.Agent] = r.Answer
-		if r.Thread != v.ID || r.Parent != "" {
-			t.Fatalf("%s answered in %q under %q, want the session itself", r.Agent, r.Thread, r.Parent)
+	for _, text := range []string{"Why did the deploy fail last night?", "@ops what failed?", "@ops @analyst what failed?"} {
+		posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: text})
+		if err != nil || len(posted.Runs) != 0 || !strings.Contains(posted.Reason, "model policy") {
+			t.Fatalf("runs %d reason %q err %v", len(posted.Runs), posted.Reason, err)
 		}
 	}
-	if len(got) != 2 || said["ops"] != "A migration was missing." || said["analyst"] != "It cost three dollars." {
-		t.Fatalf("answers = %v", said)
+	if len(c.requests("ops"))+len(c.requests("analyst")) > 0 {
+		t.Fatal("coordinator bypassed")
 	}
-	noPick(t, p, v.ID)
 }
 
 // Stopping the root while a mentioned agent still works stops that agent's
@@ -716,7 +664,11 @@ func TestAMentionedAgentWhoseCallsAreHeldWaitsForApproval(t *testing.T) {
 // reaches the answer. One that lives where everyone reads is asked.
 func TestAMentionedAgentSomeReadersMayNotReadIsNotAskedThere(t *testing.T) {
 	stageHome := func(t *testing.T, in platform.ProjectInput) (*cast, *platform.Platform, platform.SessionView) {
-		c := entryCast([][]sdktypes.Delta{say("Hello."), say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
+		answer := "A migration was missing."
+		if in.Kind != projects.Account {
+			answer += " It cost three dollars."
+		}
+		c := entryCast([][]sdktypes.Delta{say("Hello."), say(answer)}, map[string][][]sdktypes.Delta{
 			"ops":     {say("A migration was missing."), say("It is fixed.")},
 			"analyst": {say("It cost three dollars.")},
 		})
@@ -754,19 +706,20 @@ func TestAMentionedAgentSomeReadersMayNotReadIsNotAskedThere(t *testing.T) {
 		if !p.Seer(admin).Agent("analyst") || p.Seer(operator).Agent("analyst") {
 			t.Fatal("the test needs analyst read by the admin and not by the operator")
 		}
-		// Beside another agent: that one answers, as the root, and the poster
+		// The coordinator asks only the readable agent, and the poster
 		// is told why analyst was not asked and where it can be.
 		posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@ops @analyst why did the deploy fail and what did it cost?"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(posted.Runs) != 1 || posted.Runs[0].Agent != "ops" {
-			t.Fatalf("answered by %+v, want ops alone", posted.Runs)
+		if len(posted.Runs) != 1 || posted.Runs[0].Agent != platform.BuiltinEntry {
+			t.Fatalf("expected a coordinator response, got %d runs", len(posted.Runs))
 		}
 		if len(posted.Refused) != 1 || posted.Refused[0].Name != "analyst" || !strings.Contains(posted.Refused[0].Refused, "not everyone who reads") || !strings.Contains(posted.Refused[0].Refused, "cannot answer here. Ask it in Vault") {
 			t.Fatalf("refused = %+v", posted.Refused)
 		}
 		await(t, p, posted.Runs[0].ID, runs.Completed)
+		called(t, p, posted.Runs[0].ID, "ops", runs.Completed)
 		// Mentioned alone, it is not asked either, and nobody answers for it.
 		alone, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@analyst what did it cost?"})
 		if err != nil || len(alone.Runs) != 0 || len(alone.Refused) != 1 || alone.Refused[0].Name != "analyst" {

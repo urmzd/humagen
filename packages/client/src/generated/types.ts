@@ -7512,7 +7512,7 @@ export interface SessionInput {
   act_as?: ActAs;
   /** The kind of chat surface: slack, the default and only one taken today. */
   surface_kind?: string;
-  /** With surface: post the message without starting anything. */
+  /** Post the message without starting an agent. */
   post_only?: boolean;
   /** With surface: post a message that addressed nobody, such as a reply in a Slack thread that does not mention the app. It starts no session. In one that is `listening` the agent is asked whether the message calls for it, and answers it or the message is kept and starts nothing. Anywhere else the answer is 409 and nothing is kept. */
   listen?: boolean;

@@ -22,6 +22,7 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/background"
 	"github.com/urmzd/humagen/pkg/inbox"
+	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -552,6 +553,12 @@ func (p *Platform) startBackgroundRun(ctx context.Context, tenant string, it bac
 		fail("the person may no longer work in the project", err)
 		return
 	}
+	if it.RecordEvent != nil {
+		if err := p.authorizeRecordEvent(ctx, who, it); err != nil {
+			fail("the subscription is no longer authorized", err)
+			return
+		}
+	}
 	if it.Thread == "" {
 		thread, err := p.backgroundThread(ctx, tenant, it)
 		if err != nil {
@@ -565,6 +572,11 @@ func (p *Platform) startBackgroundRun(ctx context.Context, tenant string, it bac
 	}
 	ask := backgroundAsk(p.Names(tenant).Of(it.Owner), it, n)
 	meta := map[string]string{runs.MetaThread: it.Thread, runs.MetaProject: it.Project, runs.MetaAsk: ask, metaBackground: it.ID}
+	if it.RecordEvent != nil {
+		// Intersect the coordinator's tools with the event's purpose. No
+		// delegation, credentials, shell or unrelated write tools.
+		meta[operations.MetaTools] = `["assess_impact","get_record","notify_stakeholders"]`
+	}
 	if it.Kind == background.Goal && it.Last != "" {
 		meta[runs.MetaPrev] = it.Last
 	}

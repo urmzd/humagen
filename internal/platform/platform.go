@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/urmzd/humagen/internal/deploynames"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -52,8 +51,10 @@ import (
 	"github.com/urmzd/humagen-sdk/sandbox/workspace"
 	"github.com/urmzd/humagen/internal/a2apeer"
 	"github.com/urmzd/humagen/internal/dataguard"
+	"github.com/urmzd/humagen/internal/deploynames"
 	"github.com/urmzd/humagen/internal/egressscope"
 	"github.com/urmzd/humagen/pkg/credref"
+	"github.com/urmzd/humagen/pkg/records"
 	"github.com/urmzd/humagen/pkg/spec"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 
@@ -608,6 +609,7 @@ type Platform struct {
 	// recover on another server: the Slack app's open streams, the runs it
 	// follows and its plan canvases.
 	AppState *appstate.Store
+	Records  *records.Store
 	// Projects is each tenant's tree of projects.
 	Projects     *projects.Store
 	ProjectForks *projectforks.Store

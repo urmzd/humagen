@@ -2,6 +2,7 @@ package platform_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -96,7 +97,7 @@ func TestAMentionedAgentAnswersInThePlacesRootAndActivitySaysWhy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Posted.Runs) != 1 || out.Posted.Runs[0].Agent != "analyst" || out.Posted.Runs[0].Thread != out.Root || out.Posted.Runs[0].Picked != "" {
+	if len(out.Posted.Runs) != 1 || out.Posted.Runs[0].Agent != platform.BuiltinEntry || out.Posted.Runs[0].Thread != out.Root || out.Posted.Runs[0].Picked != "" {
 		t.Fatalf("runs = %+v", out.Posted.Runs)
 	}
 	root, err := p.ReadSession(t.Context(), ana, out.Root, "", "", false)
@@ -112,7 +113,7 @@ func TestAMentionedAgentAnswersInThePlacesRootAndActivitySaysWhy(t *testing.T) {
 		}
 	}
 	trace, err := p.MessageTrace(t.Context(), ana, out.ID)
-	if err != nil || len(trace.Nodes) != 1 || trace.Nodes[0].Agent != "analyst" || trace.Nodes[0].Pick == nil || trace.Nodes[0].Pick.Reason != "@analyst was mentioned." {
+	if err != nil || len(trace.Nodes) != 1 || trace.Nodes[0].Agent != platform.BuiltinEntry || trace.Nodes[0].Pick == nil || !slices.Equal(trace.Nodes[0].Pick.Agents, []string{"analyst"}) {
 		t.Fatalf("trace = %+v, %v", trace, err)
 	}
 }
@@ -163,7 +164,7 @@ func TestABatchPostsItsEarlierMessagesQuietly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Posted.Runs) != 1 || out.Posted.Runs[0].Agent != "ops" {
+	if len(out.Posted.Runs) != 1 || out.Posted.Runs[0].Agent != platform.BuiltinEntry {
 		t.Fatalf("the batch started %+v", out.Posted.Runs)
 	}
 	root, _ := p.ReadSession(t.Context(), ana, out.Root, "", "", false)

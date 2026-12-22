@@ -22,15 +22,20 @@ import (
 
 // suggesting is a platform with three workspace skills, one of ada's own,
 // and two agents: mine may load any skill, plain loads none.
-func suggesting(t *testing.T, c *cast) *platform.Platform {
+func suggesting(t *testing.T) *platform.Platform {
 	t.Helper()
-	p := loading(t, c, map[string][]string{"mine": {wire.AnySkill}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	p := loading(t, &cast{}, map[string][]string{"mine": {wire.AnySkill}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	publishSuggestionSkills(t, p)
+	return p
+}
+
+func publishSuggestionSkills(t *testing.T, p *platform.Platform) {
+	t.Helper()
 	workspace := library.Scope{Kind: "workspace"}
 	publishSkill(t, p, admin.Subject, workspace, "secure-review", "Look for leaked tokens, secrets and unsafe logging in the login handler.", nil)
 	publishSkill(t, p, admin.Subject, workspace, "go-style", "Check Go formatting and naming.", nil)
 	publishSkill(t, p, admin.Subject, workspace, "release-notes", "Write the release notes for a version.", nil)
 	publishSkill(t, p, admin.Subject, library.Scope{Kind: "personal", Subject: admin.Subject}, "token-audit", "Audit where tokens are kept.", nil)
-	return p
 }
 
 func suggestFor(t *testing.T, p *platform.Platform, subject string, on bool) {
@@ -59,7 +64,7 @@ func suggested(t *testing.T, p *platform.Platform, who auth.Principal, text stri
 // three strong matches for a draft that names no skill, their own skills
 // among them and nobody else's.
 func TestSkillsAreSuggestedOnlyToAPersonWhoTurnedThemOn(t *testing.T) {
-	p := suggesting(t, &cast{})
+	p := suggesting(t)
 	draft := "Look for leaked tokens in the login handler"
 	if on, names := suggested(t, p, admin, draft); on || len(names) != 0 {
 		t.Fatalf("suggestions before opting in: %v %v", on, names)
@@ -126,7 +131,11 @@ func TestAnAgentThatLoadsSkillsIsToldWhichMayFit(t *testing.T) {
 		"mine":  {say("Done."), say("Done."), say("Done.")},
 		"plain": {say("Done.")},
 	}, tools: map[string][]string{"plain": {}}}
-	p := suggesting(t, c)
+	// Test a standalone skill loader. A specialist called by the
+	// coordinator must never inherit the caller's personal skills.
+	c.shape = map[string]func(*wire.AgentSpec){"mine": func(s *wire.AgentSpec) { s.Skills = &wire.Skills{Loadable: []string{wire.AnySkill}} }}
+	p := stage(t, c, platform.Config{})
+	publishSuggestionSkills(t, p)
 	ask := func(text string) runs.Run {
 		t.Helper()
 		v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: text})
@@ -181,7 +190,7 @@ func TestAnAgentThatLoadsSkillsIsToldWhichMayFit(t *testing.T) {
 // her plugins and live sources require (ownPrivateThread): a session in a tree a
 // Slack thread started is not hers alone, though no one else is in it.
 func TestOwnSkillsAreSuggestedOnlyWhereSheAloneReads(t *testing.T) {
-	p := suggesting(t, &cast{})
+	p := suggesting(t)
 	suggestFor(t, p, admin.Subject, true)
 	draft := "Look for leaked tokens in the login handler"
 	own := func(in platform.SkillSuggestionsInput) bool {

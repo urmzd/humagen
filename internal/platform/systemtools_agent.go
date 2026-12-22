@@ -136,7 +136,10 @@ func (p *Platform) registerOwnSystemTools() error {
 	getContext.Run = func(t *ToolTurn) (sdktypes.Tool, error) {
 		return p.getContextTool(getContext, t.Request), nil
 	}
-	return p.RegisterSystemTool(getContext)
+	if err := p.RegisterSystemTool(getContext); err != nil {
+		return err
+	}
+	return p.registerRecordTools()
 }
 
 // parametersOf is a registry tool's input schema as a run's tool takes its

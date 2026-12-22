@@ -48,7 +48,7 @@ func latestIn(t *testing.T, p *platform.Platform, session string, beneath []plat
 // by option stands beneath the message it was started for. Counts and latest
 // changes add up at every level.
 func TestAMessageTreeShowsTheOneAnswerBeneathTheMessage(t *testing.T) {
-	c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.\n\nBoth point at the migration."), say("You are welcome.")}, map[string][][]sdktypes.Delta{
+	c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.\n\nBoth point at the migration."), say("You are welcome."), say("The rollback is clean.")}, map[string][][]sdktypes.Delta{
 		"ops":     {say("A migration was missing."), say("The rollback is clean.")},
 		"analyst": {say("It cost three dollars.")},
 	})
@@ -118,7 +118,7 @@ func TestAMessageTreeShowsTheOneAnswerBeneathTheMessage(t *testing.T) {
 	if third.ID != v.ID+":m-3" || third.ChildrenCount != 1 || child.ID != child.Session || child.Session == v.ID || child.Role != "user" || child.ChildrenCount != 1 {
 		t.Fatalf("the child session beneath its message = %+v", third)
 	}
-	if said := child.Children[0]; said.Role != "assistant" || said.Author.Name != "ops" || said.Session != child.ID || said.Content[0].Text != "The rollback is clean." || !child.LatestAt.Equal(latestIn(t, p, child.ID, child.Children)) {
+	if said := child.Children[0]; said.Role != "assistant" || said.Author.Name != platform.BuiltinEntry || said.Session != child.ID || said.Content[0].Text != "The rollback is clean." || !child.LatestAt.Equal(latestIn(t, p, child.ID, child.Children)) {
 		t.Fatalf("the child's answer = %+v beneath %+v", said, child)
 	}
 

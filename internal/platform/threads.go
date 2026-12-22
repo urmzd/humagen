@@ -1312,17 +1312,27 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 		// an open default (land), so it never waits for a person.
 		def.Agent = Open
 	}
-	// In a session a message gets one answer, the response's root run. With
-	// no other agent mentioned, the session's agent answers. Exactly one
-	// other agent mentioned answers it itself, here, not in a child session.
-	// Several mentioned are each asked by the platform before the entry
-	// agent's first model step (callMentioned), and it answers with what
-	// they said; where the entry agent cannot run, each answers for itself.
+	// A specialist's session keeps its identity. The coordinator owns the
+	// response and asks the specialist through the normal call policy.
 	var mentioned []string
+	routeClient := via
+	if delivery, ok := deliveryOf(ctx); ok && routeClient == "" {
+		routeClient = delivery.client
+	}
 	root := ""
-	if th.Session != nil {
-		tagsOnly = false
+	if !threads.Side(th) && !postOnly && !reply && (th.Session != nil || via != "" || len(m.Mentions) > 0) {
+		root = p.entryFor(ctx, tenant, th.Project, func(agent string) bool {
+			return (sees == nil || sees(agent)) && p.mayRoute(tenant, th, routeClient, agent) == nil
+		})
+	}
+	if th.Session != nil || root != "" {
+		if th.Session != nil {
+			tagsOnly = false
+		}
 		owner := th.Answering()
+		if root != "" {
+			owner = root
+		}
 		var others, barred []string
 		if !postOnly && !reply {
 			// An answer is limited to what its place's readers may read: an
@@ -1334,27 +1344,22 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 				if mn.Kind != threads.Agent || mn.Name == owner {
 					continue
 				}
-				if why := p.mentionRefusal(tenant, tree, th.Project, mn.Name); why != "" {
+				if err := p.mayRoute(tenant, th, routeClient, mn.Name); err != nil {
+					mn.Refused = refusalOf(err)
+					barred = append(barred, mn.Name)
+				} else if why := p.mentionRefusal(tenant, tree, th.Project, mn.Name); why != "" {
 					mn.Refused = why
 					barred = append(barred, mn.Name)
 				}
 			}
 			others = mentionedAgents(m.Mentions, owner)
 		}
-		entry := ""
-		if len(others) > 1 {
-			if entry = p.entryFor(ctx, tenant, th.Project, sees); entry != "" && p.entryReady(ctx, tenant) != nil {
-				entry = ""
-			}
-		}
 		keep := func(name string) bool { return name == owner }
 		switch {
-		case len(others) == 1:
-			keep = func(name string) bool { return name == others[0] }
-		case len(others) > 1 && entry != "":
+		case len(others) > 0 && root != "":
 			mentioned = others[:min(len(others), maxDelegates)]
 			keep = func(string) bool { return false }
-		case len(others) > 1:
+		case len(others) > 0:
 			keep = func(name string) bool { return slices.Contains(others, name) }
 		}
 		// A mention refused here stays, so the poster is told why, and so
@@ -1363,9 +1368,6 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 		m.Mentions = slices.DeleteFunc(slices.Clone(m.Mentions), func(mn threads.Mention) bool {
 			return mn.Kind == threads.Agent && !keep(mn.Name) && !slices.Contains(barred, mn.Name) && (!threads.Side(th) || mn.Refused == "")
 		})
-		if len(mentioned) > 0 {
-			root = entry
-		}
 	}
 	// The thread's selected agents answer an untagged message, those the
 	// poster may read: one they may not is passed over for them.
@@ -1380,6 +1382,16 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 		answerMode = threads.AnswersAgent
 	}
 	d := threads.Decide(threads.Input{Mentions: m.Mentions, Reply: reply, PostOnly: postOnly, TagsOnly: tagsOnly, Routed: routed, Mode: mode, Default: def, Unavailable: unavailable, WhoAnswers: answerMode})
+	// Preserve listen-only and refused messages. An untagged request in
+	// a specialist's conversation implicitly asks that specialist.
+	if root != "" && len(mentioned) == 0 && (d.Rule == threads.RuleRouted || d.Default || d.Rule == threads.RuleOpen) && len(d.Agents) > 0 {
+		for _, selected := range d.Agents {
+			if selected != root && selected != Open && p.mayRoute(tenant, th, routeClient, selected) == nil {
+				mentioned = append(mentioned, selected)
+			}
+		}
+		d.Rule, d.Agents, d.Among, d.Default = threads.RuleDefault, []string{root}, nil, true
+	}
 	out := Posted{Runs: []runs.Run{}, Notified: []string{}, Refused: []threads.Mention{}, Rule: d.Rule, Reason: d.Reason}
 	mentions := d.Mentions
 	// The runs a message starts act for the person who posted it, and for
@@ -1418,23 +1430,17 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 	}
 	switch {
 	case len(mentioned) > 0:
-		// The entry agent answers, told what each mentioned agent said. When
-		// it cannot be started, each of them answers for itself.
 		out.Rule, out.Reason = threads.RuleTagged, ""
 		started, err := start(root)
-		if err == nil && len(started) > 0 {
-			p.keepPick(tenant, th.ID, m.ID, pickRecord{Pick: Pick{Decision: PickDelegate, Agents: mentioned, Reason: "@" + strings.Join(mentioned, ", @") + " were mentioned, so each was asked first."}, Run: started[0].ID})
+		if err != nil || len(started) == 0 {
+			out.Reason = "The coordinator could not answer: " + refusalOf(err)
 			break
 		}
-		var refused []string
-		for _, agent := range mentioned {
-			if _, err := start(agent); err != nil {
-				refused = append(refused, refusalOf(err))
-			}
+		reason := "@" + strings.Join(mentioned, ", @") + " were mentioned, so each was asked first."
+		if len(mentioned) == 1 {
+			reason = "The coordinator asked @" + mentioned[0] + "."
 		}
-		if len(refused) > 0 {
-			out.Reason = "Not every mentioned agent could answer: " + strings.Join(refused, "; ") + "."
-		}
+		p.keepPick(tenant, th.ID, m.ID, pickRecord{Pick: Pick{Decision: PickDelegate, Agents: mentioned, Reason: reason}, Run: started[0].ID})
 	case d.Rule == threads.RuleTagged:
 		for i := range mentions {
 			mn := &mentions[i]

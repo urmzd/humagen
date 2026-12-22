@@ -153,7 +153,14 @@ func (p *Platform) resolveOperations(req runtime.Request) (runtime.Request, erro
 		return req, err
 	}
 	if restricted {
-		req.Definition.Spec.Tools = slices.DeleteFunc(slices.Clone(req.Definition.Spec.Tools), func(name string) bool { return !native.IsToolGroup(name) && !slices.Contains(allowed, name) })
+		// A restricted background task has no credentialed tool groups.
+		// Keep the revision's approval declarations consistent with the
+		// remaining tools, or the SDK refuses to start the run.
+		keepGroups := req.Meta[metaBackground] == ""
+		spec.Tools = slices.DeleteFunc(slices.Clone(spec.Tools), func(name string) bool {
+			return !(keepGroups && native.IsToolGroup(name)) && !slices.Contains(allowed, name)
+		})
+		spec.Approvals = slices.DeleteFunc(slices.Clone(spec.Approvals), func(name string) bool { return !slices.Contains(spec.Tools, name) })
 		req.Definition.Spec.Access.Spawn = slices.DeleteFunc(slices.Clone(req.Definition.Spec.Access.Spawn), func(agent string) bool {
 			return !legacy.AgentToolNamed(allowed, agent)
 		})

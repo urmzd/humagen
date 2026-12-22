@@ -53,7 +53,7 @@ type SessionInput struct {
 	Surface     *SurfaceRef `json:"surface,omitempty"`
 	ActAs       *ActAs      `json:"act_as,omitempty"`
 	SurfaceKind string      `json:"surface_kind,omitempty"`
-	// PostOnly posts a surface's message without starting anything, as a
+	// PostOnly saves a message without asking for a response, as in a
 	// channel the app follows quietly, or catching a thread up, does.
 	PostOnly bool `json:"post_only,omitempty"`
 	// Listen, with Surface, posts a message that addressed nobody: a reply
@@ -188,13 +188,10 @@ func (p *Platform) sessionAgent(ctx context.Context, who auth.Principal, project
 		}
 	}
 	if explicit == "" {
-		// The one agent a message mentions answers it. Several are each
-		// asked for the entry agent, which answers with what they said
-		// (carryOut); without it, the first mentioned answers.
-		if agents := mentionedAgents(mentions, ""); len(agents) == 1 {
-			explicit = agents[0]
-		} else if len(agents) > 1 {
-			if explicit = p.entryFor(ctx, who.Tenant, project, p.Seer(who).Agent); explicit == "" {
+		// Mentions select participants. The coordinator owns a new conversation.
+		explicit = p.entryFor(ctx, who.Tenant, project, p.Seer(who).Agent)
+		if explicit == "" {
+			if agents := mentionedAgents(mentions, ""); len(agents) > 0 {
 				explicit = agents[0]
 			}
 		}
@@ -388,7 +385,7 @@ func (p *Platform) StartSession(ctx context.Context, who auth.Principal, in Sess
 			return SessionView{}, err
 		}
 	}
-	if _, err := p.PostMessage(ctx, who, rec.ID, MessageInput{Text: in.Text, Spoken: in.spoken, Uploads: in.Uploads, Command: in.Command, ForceAsk: in.ForceAsk}); err != nil {
+	if _, err := p.PostMessage(ctx, who, rec.ID, MessageInput{Text: in.Text, Spoken: in.spoken, Uploads: in.Uploads, Command: in.Command, ForceAsk: in.ForceAsk, PostOnly: in.PostOnly}); err != nil {
 		return SessionView{}, err
 	}
 	// A command is never sent to a model to name the session by.
@@ -506,10 +503,7 @@ func (p *Platform) postSession(ctx context.Context, who auth.Principal, id strin
 		return Posted{}, err
 	}
 	p.retitleAfterGreeting(ctx, who.Tenant, th, text, in.Command)
-	// A message that mentions another agent is answered in this session, by
-	// that agent or, for several, by the entry agent with what each said
-	// (carryOut). Only a request that asks for a child session by option
-	// (an agent with fresh or a label) opens one, for the agent it names.
+	// Only explicit routing options open a separate conversation.
 	if !in.PostOnly && in.Answers == nil && (option.Fresh || option.Label != "" || (option.Agent != "" && option.Agent != th.Answering())) {
 		mentions, parseErr := threads.Parse(text, tagLookup{ctx: ctx, p: p, tenant: who.Tenant, sees: p.Seer(reader).Agent, tree: p.Projects.Tree(who.Tenant), project: th.Project, person: reader.Subject, console: true})
 		if parseErr != nil {

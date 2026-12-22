@@ -344,6 +344,12 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope, admit
 		return nil
 	}
 	agent := wire.AgentOf(tag)
+	// An explicit repository automation already has an operator-selected
+	// identity. Conversational requests use the workspace coordinator.
+	entry := ""
+	if admit.kind != admittedAutomation && admit.kind != admittedAutoReview {
+		entry = s.p.entryFor(ctx, c.Tenant, project, c.Routes)
+	}
 	// A request that holds the trigger and names no agent asks the default
 	// where it is filed; only a reply without it continues with the agent
 	// that answered there before.
@@ -358,7 +364,10 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope, admit
 		}
 	}
 	if agent == "" {
-		agent = s.p.untaggedFor(c, project, channel, from.SlackChannel)
+		agent = entry
+		if agent == "" {
+			agent = s.p.untaggedFor(c, project, channel, from.SlackChannel)
+		}
 	}
 	type answer struct{ agent, id, picked string }
 	who := []answer{{agent: agent, id: tag.ID}}
@@ -397,7 +406,14 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope, admit
 		}
 		t := wire.Clone(tag)
 		t.ID, t.Tenant = a.id, c.Tenant
-		wire.SetAgent(&t, a.agent)
+		wire.DeleteMeta(&t, metaMentioned)
+		if entry != "" && entry != a.agent {
+			// Both the target and the coordinator must be allowed by the client.
+			wire.SetMeta(&t, metaMentioned, a.agent)
+			wire.SetAgent(&t, entry)
+		} else {
+			wire.SetAgent(&t, a.agent)
+		}
 		wire.DeleteMeta(&t, wire.MetaTriggered)
 		if shape != "" {
 			wire.SetShape(&t, shape)
@@ -836,6 +852,12 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 			inRepoClient, review := inRepo(current, repoSet)
 			delivery := r.Header.Get("X-GitHub-Delivery")
 			if delivery != "" && len(delivery) <= 128 {
+				if kind == "pull_request" && allowed {
+					if err := s.p.recordMerge(r.Context(), current, body); err != nil {
+						http.Error(w, "record event admission failed", http.StatusServiceUnavailable)
+						return
+					}
+				}
 				for _, rule := range current.MatchAutomations(kind, body) {
 					eventID := delivery
 					admission := githubAdmission{kind: admittedAutomation, by: rule.Name, repo: rule.Repository}

@@ -22,6 +22,9 @@ import (
 // read from its name. The registry declares the same one for each: moving
 // the declaration into the registry changed no tool's category.
 var namedCategories = map[string]operations.Category{
+	"list_databases": operations.ReadContext, "read_database": operations.ReadContext, "find_records": operations.ReadContext, "get_record": operations.ReadContext, "assess_impact": operations.ReadContext,
+	"define_database": operations.Other, "upsert_record": operations.Other, "watch_record": operations.Other, "link_records": operations.Other, "create_project": operations.Other, "draft_library_skill": operations.Other, "notify_stakeholders": operations.ExternalMessages,
+
 	coordinationTool:         operations.CallAgents,
 	ToolListMessageReacts:    operations.ReadContext,
 	ToolReactToMessage:       operations.Other,
@@ -148,7 +151,7 @@ func TestAToolDeclaresItselfToBeRegistered(t *testing.T) {
 // reached through the other's name.
 func TestANameSharedAcrossExposuresHasAKeyOfItsOwn(t *testing.T) {
 	p := registryPlatform(t)
-	shared := append([]string{ToolListAgents, ToolListAlerts, ToolRunEval}, ScheduleTools()...)
+	shared := append([]string{"create_project", "draft_library_skill", ToolListAgents, ToolListAlerts, ToolRunEval}, ScheduleTools()...)
 	for _, name := range shared {
 		operation, ok := p.SystemTool(name)
 		if !ok || operation.Exposure != ExposeMCP || operation.Call == nil || operation.Run != nil {
@@ -230,8 +233,8 @@ func TestATurnsToolsAreBuiltFromTheRegistry(t *testing.T) {
 		}
 		built++
 	}
-	if built != 58 {
-		t.Errorf("built %d tools, want 58", built)
+	if built != 70 {
+		t.Errorf("built %d tools, want 70", built)
 	}
 	for _, name := range []string{"no_such_tool", "list_schedules", "session_call", "delegate_task"} {
 		if _, err := tools.Lookup(name); !errors.Is(err, native.ErrNoSuchTool) {
@@ -326,8 +329,8 @@ func TestEachToolsOwnApprovalIsWhatItAsked(t *testing.T) {
 			t.Errorf("%s declares approvers of its own", tl.Name)
 		}
 	}
-	if own != 15 {
-		t.Errorf("%d tools carry their own approvers, want 15", own)
+	if own != 21 {
+		t.Errorf("%d tools carry their own approvers, want 21", own)
 	}
 }
 

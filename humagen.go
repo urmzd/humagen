@@ -40,6 +40,7 @@ import (
 	"github.com/urmzd/humagen/pkg/knowledge"
 	"github.com/urmzd/humagen/pkg/secret"
 	"github.com/urmzd/humagen/pkg/spec"
+	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/toolprovider"
 )
 
@@ -128,6 +129,13 @@ func WithToolProvider(p toolprovider.Provider, accept ...toolprovider.Tool) Opti
 	return func(o *app.Options) {
 		o.Ext.ToolProviders = append(o.Ext.ToolProviders, platform.ToolProviderSeed{Provider: p, Accept: accept})
 	}
+}
+
+// WithRecordStore directs project databases, relationships and subscriptions
+// to an alternate backend implementing pkg/state's statetest contract.
+// Without it they use the workspace's shared backend.
+func WithRecordStore(s state.Store) Option {
+	return func(o *app.Options) { o.Ext.RecordStore = s }
 }
 
 // WithToolProviderStore keeps tool provider records and accepted snapshots

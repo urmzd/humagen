@@ -2010,6 +2010,7 @@ paths:
         '500': {$ref: '#/components/responses/ServerError'}
   /api/v1/library/skills:
     get:
+      x-readonly: true
       operationId: listLibrarySkills
       tags: [projects]
       summary: List the latest skill revisions in a visible scope
@@ -10929,6 +10930,7 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
   /api/v1/projects:
     get:
+      x-readonly: true
       operationId: listProjects
       tags: [projects]
       summary: Page the workspace's projects in tree order, and what is in each
@@ -11034,6 +11036,7 @@ paths:
         "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/projects/{name}:
     get:
+      x-readonly: true
       operationId: getProject
       tags: [projects]
       summary: Read a project, the projects above and below it, and the limits that hold it
@@ -25690,7 +25693,7 @@ components:
           description: "The kind of chat surface: slack, the default and only one taken today."
         post_only:
           type: boolean
-          description: "With surface: post the message without starting anything."
+          description: "Post the message without starting an agent."
         listen:
           type: boolean
           description: "With surface: post a message that addressed nobody, such as a reply in a Slack thread that does not mention the app. It starts no session. In one that is `listening` the agent is asked whether the message calls for it, and answers it or the message is kept and starts nothing. Anywhere else the answer is 409 and nothing is kept."

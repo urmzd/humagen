@@ -33,10 +33,13 @@ func exerciseSessionContract(t *testing.T, c *contract) map[string]string {
 	}
 	c.seen["GET /api/v1/sessions/{id}/stream 400"] = true
 
+	// Invite on a new conversation before the first private run. The
+	// coordinator can use personal tools, so later sharing needs review.
+	invite := c.call(token, "POST", "/api/v1/sessions", "/api/v1/sessions", `{"agent":"helper","project":"~","text":"Team notes","post_only":true}`, 201)
+	c.call(token, "POST", "/api/v1/sessions/{id}/participants", "/api/v1/sessions/"+invite.str("id")+"/participants", `{"person":"ben"}`, 200)
 	child := c.call(token, "POST", "/api/v1/sessions", "/api/v1/sessions", fmt.Sprintf(`{"parent":%q,"agent":"helper","text":"Inspect the details"}`, id), 201)
 	c.call(token, "POST", "/api/v1/sessions/{id}/messages", path+"/messages", `{"text":"Continue"}`, 201)
 	c.call(token, "POST", "/api/v1/sessions/{id}/messages", path+"/messages", `{"text":"@helper independent check","agent":"helper","fresh":true}`, 201)
-	c.call(token, "POST", "/api/v1/sessions/{id}/participants", path+"/participants", `{"person":"ben"}`, 200)
 	c.call(token, "POST", "/api/v1/sessions/{id}/links", path+"/links", fmt.Sprintf(`{"target":%q,"kind":"evidence"}`, child.str("id")), 204)
 	// Who answers the session's untagged messages, and a handoff to another agent.
 	c.call(token, "PUT", "/api/v1/sessions/{id}/who-answers", "/api/v1/sessions/"+id+"/who-answers", `{"mode":"named"}`, 200)

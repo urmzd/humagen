@@ -19,6 +19,7 @@ func humagen.WithCredentialResolver(r pkg/secret.Resolver) humagen.Option
 func humagen.WithKind(slot string, name string, f humagen.Factory) humagen.Option
 func humagen.WithModelProvider(name string, fn github.com/urmzd/humagen-sdk/orchestration/turn/native.ProviderFunc) humagen.Option
 func humagen.WithOpenAICompatible(ep github.com/urmzd/humagen-sdk/orchestration/turn/native.OpenAICompatible) humagen.Option
+func humagen.WithRecordStore(s pkg/state.Store) humagen.Option
 func humagen.WithRuntime(rt github.com/urmzd/humagen-sdk/orchestration/turn.Runtime) humagen.Option
 func humagen.WithSourceProvider(name string, provider pkg/knowledge.Provider) humagen.Option
 func humagen.WithStore(c pkg/clients.Store, secrets pkg/clients.Secrets) humagen.Option
@@ -312,6 +313,37 @@ type pkg/secret.Secret struct
 
 type pkg/speech.Transcriber interface, 1 methods
 	pkg/speech.Transcriber.Transcribe(ctx context.Context, audio io.Reader, mime string) (text string, language string, err error)
+
+type pkg/state.Op struct
+	pkg/state.Op.Tenant string
+	pkg/state.Op.Key string
+	pkg/state.Op.Value []byte
+	pkg/state.Op.If int64
+	pkg/state.Op.Text *pkg/state.Text
+	pkg/state.Op.WithText(t pkg/state.Text) pkg/state.Op
+
+type pkg/state.Query struct
+	pkg/state.Query.Prefix string
+	pkg/state.Query.After string
+	pkg/state.Query.Limit int
+	pkg/state.Query.Desc bool
+
+type pkg/state.Record struct
+	pkg/state.Record.Tenant string
+	pkg/state.Record.Key string
+	pkg/state.Record.Value []byte
+	pkg/state.Record.Version int64
+
+type pkg/state.Store interface, 5 methods
+	pkg/state.Store.Get(ctx context.Context, namespace string, tenant string, key string) ([]byte, error)
+	pkg/state.Store.List(ctx context.Context, namespace string, tenant string, q pkg/state.Query) ([]pkg/state.Record, string, error)
+	pkg/state.Store.Load(ctx context.Context, namespace string) ([]pkg/state.Record, error)
+	pkg/state.Store.Lookup(ctx context.Context, namespace string, tenant string, key string) (pkg/state.Record, error)
+	pkg/state.Store.Write(ctx context.Context, namespace string, ops ...pkg/state.Op) error
+
+type pkg/state.Text struct
+	pkg/state.Text.At time.Time
+	pkg/state.Text.Words []string
 
 type pkg/toolprovider.Class string
 	pkg/toolprovider.Class.Effective() pkg/toolprovider.Class
