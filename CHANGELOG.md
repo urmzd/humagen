@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.323.0 -->
+## 0.323.0 (2026-12-22)
+
+### Features
+
+- **sandbox**: give Docker sandboxes network access through the egress gate (#994) ([240c031](https://github.com/urmzd/humagen/commit/240c0312b8725653021bbbe2b4abbd77c46190a4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.322.0...v0.323.0)
+
+
 <!-- sr:release 0.322.0 -->
 ## 0.322.0 (2026-12-22)
 
