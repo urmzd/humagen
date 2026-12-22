@@ -65,6 +65,17 @@ func exerciseSandboxCommandContract(t *testing.T, c *contract) {
 	// Neither is in this private conversation.
 	ran.call(viewer, "GET", running, "/api/v1/sessions/"+id+"/sandboxes/running", "", http.StatusNotFound)
 	ran.call(other, "GET", running, "/api/v1/sessions/"+id+"/sandboxes/running", "", http.StatusNotFound)
+	// This sandbox hands no instance over, so nothing moves; and nobody but
+	// a poster may ask.
+	const moving = "/api/v1/sessions/{id}/sandboxes/running/background"
+	move := "/api/v1/sessions/" + id + "/sandboxes/running/background"
+	ran.call(actor, "POST", moving, move, `{"run":"r","command":"c","lifetime":"forever"}`, http.StatusBadRequest)
+	ran.call(actor, "POST", moving, move, `{"run":"r","command":"c","lifetime":"session"}`, http.StatusConflict)
+	ran.call(viewer, "POST", moving, move, `{"run":"r","command":"c","lifetime":"session"}`, http.StatusForbidden)
+	ran.call(other, "POST", moving, move, `{"run":"r","command":"c","lifetime":"session"}`, http.StatusNotFound)
+	const lifetime = "/api/v1/me/background/{id}/lifetime"
+	ran.call(actor, "PUT", lifetime, "/api/v1/me/background/bg_none/lifetime", `{"lifetime":"detached"}`, http.StatusNotFound)
+	ran.call(viewer, "PUT", lifetime, "/api/v1/me/background/bg_none/lifetime", `{"lifetime":"detached"}`, http.StatusForbidden)
 	if n := len(leaser.Instances()); n != 1 || len(leaser.Open()) != 0 {
 		t.Fatalf("instances = %d, open = %d", n, len(leaser.Open()))
 	}

@@ -154,6 +154,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("PUT /api/v1/projects/{name}/action-policy", s.authed(auth.ProjectsWrite, s.seenProject(s.putActionPolicy)))
 	mux.HandleFunc("GET /api/v1/me/background", s.authed(auth.RunsRead, s.listBackground))
 	mux.HandleFunc("POST /api/v1/me/background/{id}/stop", s.authed(auth.RunsWrite, s.stopBackground))
+	mux.HandleFunc("PUT /api/v1/me/background/{id}/lifetime", s.authed(auth.RunsWrite, s.setCommandLifetime))
 	mux.HandleFunc("GET /api/v1/me/action-policy", s.authed("", s.getActionPolicy))
 	mux.HandleFunc("PUT /api/v1/me/action-policy", s.authed("", s.putActionPolicy))
 	mux.HandleFunc("GET /api/v1/pull-requests", s.authed(auth.RunsRead, s.listReviewedPulls))

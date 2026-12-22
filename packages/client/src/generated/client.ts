@@ -226,6 +226,7 @@ import type {
   ModelEfforts,
   ModelNativeTools,
   ModelProvider,
+  MoveRunningCommandBody,
   Note,
   NoteInput,
   NoteList,
@@ -311,6 +312,7 @@ import type {
   SetAgentHomeBody,
   SetAgentLookBody,
   SetApprovalModeBody,
+  SetCommandLifetimeBody,
   SetDataGuardPolicyBody,
   SetImageRegistriesBody,
   SetKnowledgeDocumentExcludedBody,
@@ -2969,6 +2971,27 @@ address with the caller's bearer token.
     let path = "/api/v1/me/background/{id}/stop";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<BackgroundTask>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** Detaches one of the caller's background commands from its session, or ties it to the session again. One that already ended is answered as it is. Another person's, or work that is no command, is not found. */
+  async setCommandLifetime(id: string, body: SetCommandLifetimeBody, options?: RequestOptions): Promise<BackgroundTask> {
+    let path = "/api/v1/me/background/{id}/lifetime";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<BackgroundTask>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async setCommandLifetimeRaw(id: string, body: SetCommandLifetimeBody, options?: RequestOptions): Promise<ApiResponse<BackgroundTask>> {
+    let path = "/api/v1/me/background/{id}/lifetime";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<BackgroundTask>("PUT", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }
@@ -7081,6 +7104,32 @@ and leaves when it ends: its step holds the result.
     let path = "/api/v1/sessions/{id}/sandboxes/running";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<ListRunningCommandsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** The agent goes on without waiting for it, in a fresh sandbox with the
+files as they were. The command keeps the sandbox it runs in, and is
+listed with the background work of the person the agent works for. It
+moves within a moment of the answer; one that ends first is left as it
+ended. It takes who may stop the run.
+ */
+  async moveRunningCommand(id: string, body: MoveRunningCommandBody, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/sessions/{id}/sandboxes/running/background";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    await this.request<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async moveRunningCommandRaw(id: string, body: MoveRunningCommandBody, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/sessions/{id}/sandboxes/running/background";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<void>("POST", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }

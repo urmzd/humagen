@@ -22,6 +22,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
 	"github.com/urmzd/humagen/internal/egressscope"
+	"github.com/urmzd/humagen/pkg/background"
 	"github.com/urmzd/humagen/pkg/images"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -87,6 +88,7 @@ func (p *Platform) holdClaim(req runtime.Request, run *isolation.Run) *isolation
 	p.runClaims.Store(key, run)
 	_ = run.OnRelease(context.Background(), func(context.Context) error {
 		p.runClaims.CompareAndDelete(key, run)
+		p.turnFiles.Delete(workingRunKey{req.Tenant, req.RunID, req.Attempt})
 		return nil
 	})
 	return run
@@ -110,13 +112,18 @@ func (p *Platform) isolatedRun(req runtime.Request, ir isolation.Request) *isola
 	var img images.Image
 	var imageErr error
 	if req.RunID != "" {
-		var workspaceFiles isolation.Files = &runFiles{p: p, tenant: req.Tenant, run: req.RunID}
+		left := &turnFiles{memory: &runMemory{p: p, tenant: req.Tenant, run: req.RunID}}
+		var workspaceFiles isolation.Files
 		if durable := p.isolatedFiles(req); durable != nil {
 			workspaceFiles = durable
+		} else {
+			left.scratch = &runFiles{p: p, tenant: req.Tenant, run: req.RunID}
+			workspaceFiles = left.scratch
 		}
+		p.turnFiles.Store(workingRunKey{req.Tenant, req.RunID, req.Attempt}, left)
 		files = isolation.AllFiles(
 			workspaceFiles,
-			&runMemory{p: p, tenant: req.Tenant, run: req.RunID},
+			left.memory,
 			&runRepos{p: p, tenant: req.Tenant, run: req.RunID},
 		)
 		// The run's session chose the image its tools run in; a run that
@@ -423,6 +430,8 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			Parameters: schema([]string{"command"}, map[string]string{
 				"computer":        "Optional private computer ID provided by its owner in this side thread. Use with command alone. Each command needs owner approval and runs on the live computer, independent of conversation files. On the desktop image use browser tabs, browser snapshot or browser open URL to work with its browser.",
 				"command":         "The command, run with sh -c. In preview mode, validate the app at $PREVIEW_URL. The server stops when this command finishes.",
+				"background":      "Set to \"session\" or \"detached\" to start the command in the background and go on without waiting, for work that takes longer than a command may. \"session\" ends it when this session is archived; \"detached\" lets it outlive the session, only when the person asked for that. It keeps this sandbox and its files as they are now, and you go on in a fresh one, so you cannot reach a server it starts. The person is told how it ends.",
+				"waits":           "Set to \"true\" with background for a command that is quiet by design, such as a watcher. Otherwise one that does nothing for 10 minutes is stopped as stuck. One that only waits is closed when your turn ends, unless detached.",
 				"preview_command": "Optional foreground server command run with sh -c. Bind to $HOST and $PORT, e.g. python3 -m http.server \"$PORT\" --bind \"$HOST\".",
 				"preview_path":    "Optional HTTP GET path for readiness, default /. Must return 2xx within 20 seconds.",
 			}),
@@ -465,9 +474,32 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			}
 			defer unlock()
 			out := &tail{max: MaxShellOutput}
-			ended := p.showOutput(ctx, req, command, out)
-			st, err := inst.Exec(ctx, cmd, isolation.Stdio{Stdout: out, Stderr: out})
+			start, err := commandStartOf(command, args)
+			if err != nil {
+				return "", err
+			}
+			if start.now && (hasStart || hasPath || dir != "") {
+				return "", fmt.Errorf("%w: a preview, and a command in a session's own directory, run in the turn", ErrSandbox)
+			}
+			ended, move := p.showOutput(ctx, req, command, out)
+			st, moved, err := isolation.ExitStatus{}, (*background.Item)(nil), errNoProcess
+			if !hasStart && !hasPath && dir == "" {
+				st, moved, err = p.runShell(ctx, req, claim, inst, files, cmd, start, out, move)
+			}
+			if errors.Is(err, errNoProcess) {
+				if start.now {
+					ended()
+					return "", fmt.Errorf("%w: this sandbox runs no background commands; run it in the turn", ErrSandbox)
+				}
+				st, err = inst.Exec(ctx, cmd, isolation.Stdio{Stdout: out, Stderr: out})
+			}
 			ended()
+			if err == nil && moved != nil {
+				if action != nil {
+					_ = action(event.Action{Name: ToolShell, Summary: "Moved a command to the background"})
+				}
+				return movedCommand(*moved, out), nil
+			}
 			if err != nil {
 				return "", fmt.Errorf("%w: the command did not finish: %w", ErrSandbox, err)
 			}

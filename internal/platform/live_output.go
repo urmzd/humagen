@@ -35,6 +35,8 @@ const (
 // LiveCommand is a command an agent is running now, with the end of what it
 // has printed so far.
 type LiveCommand struct {
+	// ID names the command in its run.
+	ID        string    `json:"id"`
 	Run       string    `json:"run"`
 	Command   string    `json:"command"`
 	StartedAt time.Time `json:"started_at"`
@@ -63,14 +65,18 @@ func (p *Platform) streamsOutput() bool { return p.settings.rec.st != nil }
 
 // showOutput keeps the end of out for readers until the returned function is
 // called, once the command has ended.
-func (p *Platform) showOutput(ctx context.Context, req runtime.Request, command string, out *tail) (stop func()) {
+//
+// move reports whether a person asked meanwhile for the command to go to the
+// background.
+func (p *Platform) showOutput(ctx context.Context, req runtime.Request, command string, out *tail) (stop func(), move func(context.Context) (commandMove, bool)) {
+	stay := func(context.Context) (commandMove, bool) { return commandMove{}, false }
 	info, ok := sdktypes.ToolCallInfoFromContext(ctx)
 	if !ok || info.ID == "" || !p.streamsOutput() {
-		return func() {}
+		return func() {}, stay
 	}
 	run, err := p.Runs.Get(req.Tenant, req.RunID)
 	if err != nil {
-		return func() {}
+		return func() {}, stay
 	}
 	thread := run.Thread
 	if run.Root != "" && run.Root != run.ID {
@@ -79,11 +85,11 @@ func (p *Platform) showOutput(ctx context.Context, req runtime.Request, command 
 		}
 	}
 	if thread == "" {
-		return func() {}
+		return func() {}, stay
 	}
 	key := thread + "/" + run.ID + "/" + info.ID
 	set := p.liveOutputs()
-	rec := liveCommand{LiveCommand: LiveCommand{Run: run.ID, Command: command, StartedAt: p.now()}}
+	rec := liveCommand{LiveCommand: LiveCommand{ID: info.ID, Run: run.ID, Command: command, StartedAt: p.now()}}
 	write := func() {
 		rec.Output, rec.Cut = out.end(MaxLiveOutput)
 		rec.At = p.now()
@@ -120,7 +126,9 @@ func (p *Platform) showOutput(ctx context.Context, req runtime.Request, command 
 			}
 		}
 	})
-	return sync.OnceFunc(func() { close(done); wg.Wait() })
+	return sync.OnceFunc(func() { close(done); wg.Wait() }), func(ctx context.Context) (commandMove, bool) {
+		return p.moveAsked(ctx, req.Tenant, liveMoveKey(run.ID, info.ID))
+	}
 }
 
 // LiveCommands are the commands agents are running now in a session who may

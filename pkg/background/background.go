@@ -1,6 +1,6 @@
 // Package background keeps the work an agent does for a person while nobody
 // watches: a loop that runs one agent turn at a time until a condition holds,
-// then tells the person. There are three kinds.
+// then tells the person. There are three kinds, and commands (command.go).
 //
 //   - A watch checks a condition every interval ("tell me when the deploy is
 //     green"), in a private session of its own.
@@ -21,6 +21,7 @@
 //	<tenant>/ended/<id>    a task that ended, kept for Retention
 //	<tenant>/run/<run>     the task whose run is in flight
 //	""/tenant:<tenant>     the directory of tenants (state.Tenants)
+//	""/command/<tenant>/<id>  a command whose sandbox instance still stands
 //
 // A tenant holds at most its limit of tasks still running (MaxActive by
 // default), and a person at most theirs (MaxPerPerson), so a sweep reads a
@@ -159,6 +160,8 @@ type Item struct {
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy string    `json:"created_by,omitempty"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
+	// Process is a command's, and nil for every other kind.
+	Process *Process `json:"process,omitempty"`
 }
 
 // Spec is what a caller asks for when it starts a task.
@@ -328,18 +331,8 @@ func (s *Store) Create(tenant string, sp Spec, now time.Time) (Item, error) {
 	if sp.Kind == Goal && (sp.CreatedBy == "" || sp.Thread == "") {
 		return Item{}, fmt.Errorf("%w: a goal is set by a run in a session", ErrInvalid)
 	}
-	all, err := s.Active(tenant)
-	if err != nil {
+	if err := s.Room(tenant, sp.Owner); err != nil {
 		return Item{}, err
-	}
-	mine := 0
-	for _, it := range all {
-		if it.Owner == sp.Owner {
-			mine++
-		}
-	}
-	if l := s.limitsOf(tenant); len(all) >= l.Active || mine >= l.PerPerson {
-		return Item{}, fmt.Errorf("%w: stop a background task before starting another", ErrLimit)
 	}
 	it := Item{
 		ID: newID(), Kind: sp.Kind, Owner: sp.Owner, Agent: sp.Agent, Session: sp.Session, Project: sp.Project,
@@ -468,6 +461,9 @@ func (s *Store) update(tenant, id string, change func(*Item) error) (Item, error
 	ops := []state.Op{state.PutAt(tenant, active+id, b, version)}
 	if it.State != Active {
 		ops = []state.Op{state.DeleteAt(tenant, active+id, version), state.Put(tenant, ended+id, b)}
+		if it.Kind == Command {
+			ops = append(ops, state.Delete("", commandIndex+tenant+"/"+id))
+		}
 	}
 	if was != it.Running {
 		if was != "" {
@@ -608,6 +604,13 @@ func (s *Store) Expire(tenant, id string, now time.Time) (Item, error) {
 // finishes, and what it finds is not sent.
 func (s *Store) Stop(tenant, id string, now time.Time) (Item, error) {
 	return s.update(tenant, id, func(it *Item) error {
+		if it.Process != nil {
+			// Its instance is destroyed first, and Finish ends it.
+			if it.Process.Ending == "" {
+				it.Process.Ending = Stopped
+			}
+			return nil
+		}
 		it.end(Stopped, now)
 		return nil
 	})
