@@ -212,6 +212,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("GET /api/v1/model-providers", s.authed(auth.AgentsRead, s.modelProviders))
 	// A workspace's own providers: an administrator sets each up with its key,
 	// as a client is, and agents and routing run on them by name.
+	mux.HandleFunc("POST /api/v1/model-providers/models", s.authed(auth.ClientsWrite, s.findModels))
 	mux.HandleFunc("PUT /api/v1/model-providers/{name}", s.authed(auth.ClientsWrite, s.putModelProvider))
 	mux.HandleFunc("PATCH /api/v1/model-providers/{name}", s.authed(auth.ClientsWrite, s.patchModelProvider))
 	mux.HandleFunc("DELETE /api/v1/model-providers/{name}", s.authed(auth.ClientsWrite, s.deleteModelProvider))
@@ -381,7 +382,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		failCode(w, http.StatusForbidden, "cross_origin_refused", "cross-origin request refused")
 	}))
-	public = s.Metrics.HTTP(s.Log, headers(csrf.Handler(muxProblems(mux.ServeMux)), s.P.VoiceEgressBlocked()))
+	public = s.Metrics.HTTP(s.Log, headers(csrf.Handler(muxProblems(mux.ServeMux)), s.P.VoiceGuarded()))
 	if s.Authn != nil {
 		machine = s.Authn.machineServer(mux.ServeMux, public)
 	}
@@ -389,11 +390,14 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 }
 
 // headers sets the response headers every route should carry.
-func headers(next http.Handler, blockVoice bool) http.Handler {
+// Where a data guard stands, a browser may not recognize speech itself, and a
+// recording reaches only this server, which refuses it until an administrator
+// of the workspace turns voice on.
+func headers(next http.Handler, guarded bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		if blockVoice {
-			h.Set("Permissions-Policy", "microphone=(), on-device-speech-recognition=()")
+		if guarded {
+			h.Set("Permissions-Policy", "microphone=(self), on-device-speech-recognition=()")
 		}
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
@@ -2080,6 +2084,7 @@ func (s *Server) modelProviders(w http.ResponseWriter, _ *http.Request, who auth
 		// The model keys the server lets this workspace name, such as the
 		// ones humagenctl start found in its environment.
 		out["key_refs"] = s.P.ModelKeyRefs(who.Tenant)
+		out["identity_sources"] = s.P.IdentitySources(who.Tenant)
 	}
 	ok(w, http.StatusOK, out)
 }
@@ -2095,6 +2100,24 @@ func (s *Server) putModelProvider(w http.ResponseWriter, r *http.Request, who au
 		return
 	}
 	ok(w, http.StatusOK, m)
+}
+
+// findModels lists what a provider serves, as it is written and before it is
+// saved, so a person picks a model rather than types one.
+func (s *Server) findModels(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var in struct {
+		Name string `json:"name"`
+		platform.ModelProviderInput
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	models, err := s.P.FindModels(r.Context(), who, in.Name, in.ModelProviderInput)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"models": models})
 }
 
 func (s *Server) patchModelProvider(w http.ResponseWriter, r *http.Request, who auth.Principal) {

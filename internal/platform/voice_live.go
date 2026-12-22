@@ -207,7 +207,7 @@ func (p *Platform) CheckLive(ctx context.Context, who auth.Principal, id string)
 }
 
 func (p *Platform) checkLive(ctx context.Context, who auth.Principal, id string) (threads.Thread, error) {
-	if !p.cfg.Live.On() {
+	if !p.cfg.Live.On() || !p.VoiceOn(who.Tenant) {
 		return threads.Thread{}, ErrLiveOff
 	}
 	if !who.Can(auth.RunsWrite) {

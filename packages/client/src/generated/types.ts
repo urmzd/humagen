@@ -1121,10 +1121,32 @@ export interface Revision {
   created_by_name?: string;
 }
 
-/** Vertex AI, where a google provider's calls go. With no key the server's own credentials are used. */
+/** Vertex AI, where a google or anthropic provider's calls go, with the server's own credentials or its workload identity. */
 export interface ModelProviderVertex {
   project: string;
   location: string;
+}
+
+/** Amazon Bedrock, where an anthropic or openai provider's calls go, with a Bedrock API key, the server's own AWS credentials or its workload identity. */
+export interface ModelProviderBedrock {
+  region: string;
+}
+
+/** Workload identity federation in place of a key. Anthropic needs
+`federation_rule` and `organization`; OpenAI `identity_provider` and
+`service_account`; Fireworks `identity_provider`; Vertex AI
+`identity_provider`, the workload identity pool provider, with
+`service_account` as the Google account to act as; Bedrock
+`service_account`, the IAM role's ARN.
+ */
+export interface ModelProviderIdentity {
+  source: "gcp" | "file";
+  audience?: string;
+  federation_rule?: string;
+  organization?: string;
+  service_account?: string;
+  workspace?: string;
+  identity_provider?: string;
 }
 
 /** A model provider the workspace's administrators set up. Its key is never returned. */
@@ -1133,6 +1155,10 @@ export interface ModelProvider {
   kind: "anthropic" | "fireworks" | "google" | "openai";
   base_url?: string;
   vertex?: ModelProviderVertex;
+  bedrock?: ModelProviderBedrock;
+  workload_identity?: ModelProviderIdentity;
+  /** The model the platform's own agents run on here, when it is not the one they ship with. */
+  model?: string;
   /** The key's env:NAME reference, when it is one. */
   key_ref?: string;
   /** A value is kept for it in the secret store. */
@@ -3865,7 +3891,12 @@ export interface VoiceKind {
 }
 
 export interface VoiceProviderView {
-  blocked_by_policy?: boolean;
+  /** Whether voice is on. An admin turns it on or off. */
+  on: boolean;
+  /** A data guard stands here, which cannot inspect audio. */
+  guarded?: boolean;
+  /** The deployment has a voice service of its own. */
+  deployment?: boolean;
   provider?: VoiceProvider;
   kinds: VoiceKind[];
 }
@@ -7561,7 +7592,12 @@ export interface WorkspaceImage {
 /** A workspace's own images and where it may add them from. */
 export interface WorkspaceImages {
   images: WorkspaceImage[];
+  /** Every registry an image may come from, the deployment's first. */
   registries: string[];
+  /** The registries among them the workspace's admins added. */
+  own_registries: string[];
+  /** Whether this deployment's sandbox can run an image a workspace adds. */
+  available: boolean;
 }
 
 /** An image to add. */
@@ -8308,6 +8344,10 @@ export interface StopSessionBody {
   children?: boolean;
 }
 
+export interface SetImageRegistriesBody {
+  registries: string[];
+}
+
 export interface ReviewedPullsResponse {
   pulls: ReviewedPull[];
 }
@@ -8427,12 +8467,28 @@ export interface ListModelProvidersResponse {
   kinds: ("anthropic" | "fireworks" | "google" | "openai")[];
   workspace?: ModelProvider[];
   key_refs?: string[];
+  identity_sources?: ("gcp" | "file")[];
+}
+
+export interface FindModelProviderModelsResponse {
+  models: string[];
+}
+
+export interface FindModelProviderModelsBody {
+  name?: string;
+  kind: "anthropic" | "fireworks" | "google" | "openai";
+  base_url?: string;
+  key_ref?: string;
+  key?: string;
 }
 
 export interface SetModelProviderBody {
   kind: "anthropic" | "fireworks" | "google" | "openai";
   base_url?: string;
   vertex?: ModelProviderVertex;
+  bedrock?: ModelProviderBedrock;
+  workload_identity?: ModelProviderIdentity;
+  model?: string;
   key_ref?: string;
   key?: string;
   native_tools?: NativeToolName[];
@@ -8919,6 +8975,10 @@ export interface ListPeopleResponse {
   waiting?: WaitingPerson[];
   total?: number;
   grants?: RoleGrant[];
+}
+
+export interface SetVoiceEnabledBody {
+  enabled: boolean;
 }
 
 export interface ListPoliciesResponse {

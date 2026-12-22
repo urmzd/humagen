@@ -49,7 +49,7 @@ afterEach(() => {
 test("an admin sets OpenAI up with a pasted key and a voice; the key is not shown again", async () => {
   let provider: VoiceProvider | undefined;
   net = stubFetch({
-    "GET /api/v1/voice/provider": () => ({ provider, kinds }),
+    "GET /api/v1/voice/provider": () => ({ provider, kinds, on: true }),
     "PUT /api/v1/voice/provider": () => {
       provider = openai;
       return openai;
@@ -74,14 +74,17 @@ test("an admin sets OpenAI up with a pasted key and a voice; the key is not show
     key: "sk-test",
   });
   assert.equal(screen.queryByRole("form"), null);
-  assert.ok(screen.getByText("On"));
+  assert.equal(
+    screen.getByRole("switch", { name: "Enable OpenAI" }).getAttribute("aria-checked"),
+    "true",
+  );
   // Groq can replace it, and says so.
   assert.ok(screen.getByText("Replaces OpenAI"));
 });
 
 test("a changed price is sent in micro-USD, and a price that is not one is refused", async () => {
   net = stubFetch({
-    "GET /api/v1/voice/provider": () => ({ kinds }),
+    "GET /api/v1/voice/provider": () => ({ kinds, on: true }),
     "PUT /api/v1/voice/provider": () => ({ ...openai, kind: "groq" }),
   });
   render(<VoiceSettings canEdit />);
@@ -105,7 +108,7 @@ test("a changed price is sent in micro-USD, and a price that is not one is refus
   });
 });
 
-test("Try Voice plays the sample and says what was heard; Turn Off asks first", async () => {
+test("Try Voice plays the sample and says what was heard; Remove asks first", async () => {
   const played: string[] = [];
   globalThis.Audio = class {
     src: string;
@@ -120,7 +123,7 @@ test("Try Voice plays the sample and says what was heard; Turn Off asks first", 
   } as unknown as typeof Audio;
   let provider: VoiceProvider | undefined = openai;
   net = stubFetch({
-    "GET /api/v1/voice/provider": () => ({ provider, kinds }),
+    "GET /api/v1/voice/provider": () => ({ provider, kinds, on: true }),
     "POST /api/v1/voice/provider/check": () => ({
       audio: "SUQz",
       media_type: "audio/mpeg",
@@ -137,9 +140,9 @@ test("Try Voice plays the sample and says what was heard; Turn Off asks first", 
   await screen.findByText('Heard back: "Voice is set up."');
   assert.equal(screen.getByRole("status").textContent, 'Heard back: "Voice is set up."');
   assert.deepEqual(played, ["data:audio/mpeg;base64,SUQz"]);
-  fireEvent.click(screen.getByRole("button", { name: "Turn Off" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   assert.equal(net.seen.filter((r) => r.method === "DELETE").length, 0);
-  fireEvent.click(screen.getByRole("button", { name: "Turn Off Voice" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove Provider" }));
   await waitFor(() => assert.equal(screen.getAllByText("Not set up").length, 2));
 });
 
@@ -153,15 +156,36 @@ test("someone who cannot manage connections is told so, with nothing to press", 
   assert.equal(screen.queryByRole("button"), null);
 });
 
-test("a blocked saved provider can be removed but cannot be tested or edited", async () => {
+test("voice turns off and on with a switch and keeps its provider", async () => {
+  let on = true;
   net = stubFetch({
-    "GET /api/v1/voice/provider": () => ({ provider: openai, kinds, blocked_by_policy: true }),
+    "GET /api/v1/voice/provider": () => ({ provider: openai, kinds, on }),
+    "PATCH /api/v1/voice/provider": (body) => {
+      on = (body as { enabled: boolean }).enabled;
+      return { provider: openai, kinds, on };
+    },
   });
   render(<VoiceSettings canEdit />);
-  assert.ok(await screen.findByText("Blocked"));
-  assert.ok((screen.getByRole("button", { name: /Try Voice/i }) as HTMLButtonElement).disabled);
-  assert.ok((screen.getByRole("button", { name: /Edit/i }) as HTMLButtonElement).disabled);
-  assert.equal(screen.queryByRole("button", { name: /Set Up/i }), null);
-  fireEvent.click(screen.getByRole("button", { name: /Turn Off/i }));
-  assert.ok(screen.getByRole("button", { name: /Keep/i }));
+  const toggle = await screen.findByRole("switch", { name: "Enable OpenAI" });
+  fireEvent.click(toggle);
+  await waitFor(() => assert.equal(toggle.getAttribute("aria-checked"), "false"));
+  assert.ok((screen.getByRole("button", { name: "Try Voice" }) as HTMLButtonElement).disabled);
+  assert.ok(screen.getByText("whisper-1 · voice nova · key kept"));
+  fireEvent.click(toggle);
+  await waitFor(() => assert.equal(toggle.getAttribute("aria-checked"), "true"));
+});
+
+test("behind a data guard the deployment's voice is off with a switch, and says why", async () => {
+  net = stubFetch({
+    "GET /api/v1/voice/provider": () => ({ kinds, on: false, guarded: true, deployment: true }),
+    "PATCH /api/v1/voice/provider": () => ({ kinds, on: true, guarded: true, deployment: true }),
+  });
+  render(<VoiceSettings canEdit />);
+  const toggle = await screen.findByRole("switch", { name: "Enable Deployment" });
+  assert.equal(toggle.getAttribute("aria-checked"), "false");
+  assert.ok(screen.getByText(/cannot inspect recordings/));
+  assert.equal(screen.getAllByRole("button", { name: "Set Up" }).length, 2, "nothing is blocked");
+  fireEvent.click(toggle);
+  await waitFor(() => assert.equal(toggle.getAttribute("aria-checked"), "true"));
+  assert.deepEqual(net.seen.find((r) => r.method === "PATCH")?.body, { enabled: true });
 });

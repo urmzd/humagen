@@ -19,8 +19,16 @@ import (
 // ChatHTTPClient checks the final SDK request on each attempt. Redirects must
 // never forward either the request or its provider credentials to another host.
 func (c *Client) ChatHTTPClient(scope func(context.Context) egressscope.Scope, exchange *WorkloadExchange) *http.Client {
+	return c.ChatHTTPClientOver(http.DefaultTransport, scope, exchange)
+}
+
+// ChatHTTPClientOver is ChatHTTPClient with an approved request sent by next.
+// The guard may redact a request, so what signs its bytes, as Amazon Bedrock
+// needs, signs them here, after the guard. next must send the request it is
+// given to the address it names.
+func (c *Client) ChatHTTPClientOver(next http.RoundTripper, scope func(context.Context) egressscope.Scope, exchange *WorkloadExchange) *http.Client {
 	return &http.Client{
-		Transport:     chatTransport{guard: c, next: http.DefaultTransport, scope: scope, workload: exchange},
+		Transport:     chatTransport{guard: c, next: next, scope: scope, workload: exchange},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }

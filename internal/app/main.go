@@ -509,7 +509,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	guardedChat := *requireChatGuard || guardURL != "" || primarySignIn
 	blockVoice := guardedChat || *requireEmbeddingGuard
-	transcriber, live, err := openVoice(ctx, o, file, keys, blockVoice)
+	transcriber, live, err := openVoice(ctx, o, file, keys)
 	if err != nil {
 		return err
 	}
@@ -634,6 +634,10 @@ func serve(o Options, args []string, d serveDefaults) error {
 		// the names the operator gave its tenant.
 		Env:        os.LookupEnv,
 		SecretRefs: refs,
+		// Which workspaces' model providers may sign in as this server, and
+		// its identity token when a file holds it.
+		IdentityTokenFile: getenv("HUMAGEN_IDENTITY_TOKEN_FILE"),
+		ServerIdentity:    serverIdentity(getenv("HUMAGEN_IDENTITY_WORKSPACES")),
 		// People's own tool credentials: references from where the
 		// operator allows, values where the workspace keeps them.
 		CredentialRefs:   people,

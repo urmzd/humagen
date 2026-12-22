@@ -182,7 +182,7 @@ func CheckRef(ref string, allowed []string) error {
 		}
 	}
 	if len(allowed) == 0 {
-		return fmt.Errorf("%w: this deployment allows no images of a workspace's own", ErrInvalid)
+		return fmt.Errorf("%w: allow the registry it comes from first", ErrInvalid)
 	}
 	// A host written in capitals is still a host to Docker, and an
 	// allowlist compared on one spelling would let another through.

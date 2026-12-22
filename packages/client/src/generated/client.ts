@@ -108,6 +108,8 @@ import type {
   FileShareInput,
   FileShareList,
   FindHelpResponse,
+  FindModelProviderModelsBody,
+  FindModelProviderModelsResponse,
   ForkProjectBody,
   ForkThreadBody,
   GetAgentHuesResponse,
@@ -307,10 +309,12 @@ import type {
   SetAgentHomeBody,
   SetAgentLookBody,
   SetApprovalModeBody,
+  SetImageRegistriesBody,
   SetKnowledgeDocumentExcludedBody,
   SetKnowledgeSyncSettingsBody,
   SetModelProviderBody,
   SetModelProviderEnabledBody,
+  SetVoiceEnabledBody,
   SetWhoAnswersBody,
   Settings,
   SideThreadInput,
@@ -1410,6 +1414,28 @@ A workspace keeps at most 20.
   async addImageRaw(body: ImageInput, options?: RequestOptions): Promise<ApiResponse<WorkspaceImage>> {
     const path = "/api/v1/images";
     return this.rawRequest<WorkspaceImage>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Replaces the registries this workspace allows beside the deployment's,
+each a public host name such as `ghcr.io`. An image from one taken
+away can no longer be run.
+ */
+  async setImageRegistries(body: SetImageRegistriesBody, options?: RequestOptions): Promise<WorkspaceImages> {
+    const path = "/api/v1/images/registries";
+    return this.request<WorkspaceImages>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async setImageRegistriesRaw(body: SetImageRegistriesBody, options?: RequestOptions): Promise<ApiResponse<WorkspaceImages>> {
+    const path = "/api/v1/images/registries";
+    return this.rawRequest<WorkspaceImages>("PUT", path, {
       body,
       contentType: "application/json",
       ...options,
@@ -3276,12 +3302,39 @@ with no key, including those they turned off.
     });
   }
 
+  /** Asks the provider as written for its models, spending no tokens and
+saving nothing. With no key, a provider already saved as `name` at the
+same address is asked with the key it has. A provider on a cloud or on
+workload identity lists none here.
+ */
+  async findModelProviderModels(body: FindModelProviderModelsBody, options?: RequestOptions): Promise<FindModelProviderModelsResponse> {
+    const path = "/api/v1/model-providers/models";
+    return this.request<FindModelProviderModelsResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async findModelProviderModelsRaw(body: FindModelProviderModelsBody, options?: RequestOptions): Promise<ApiResponse<FindModelProviderModelsResponse>> {
+    const path = "/api/v1/model-providers/models";
+    return this.rawRequest<FindModelProviderModelsResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** A key is given as a value, kept in the secret store and never
 returned, or as `key_ref`, an `env:NAME` the server's configuration
 gives this workspace. With neither, a replaced provider keeps its key.
 A replacement keeps the provider's on or off state.
-A google provider may instead run on Vertex AI with the server's own
-credentials. A name the deployment declares, `policy`, `offline` and
+A google or anthropic provider may instead run on Vertex AI, and an
+anthropic or openai one on Amazon Bedrock, with the server's own
+credentials or with `workload_identity`, which exchanges the server's
+identity token for short-lived ones. Bedrock also takes a key. A key
+is not carried over when a provider moves between a vendor and a
+cloud. A name the deployment declares, `policy`, `offline` and
 names starting `ws-` are refused.
  */
   async setModelProvider(name: string, body: SetModelProviderBody, options?: RequestOptions): Promise<ModelProvider> {
@@ -10643,6 +10696,29 @@ and what each call costs is counted in the usage ledger.
   async deleteVoiceProviderRaw(options?: RequestOptions): Promise<ApiResponse<void>> {
     const path = "/api/v1/voice/provider";
     return this.rawRequest<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  /** Keeps the provider and its key. Setting up a provider also turns
+voice on. Behind a data guard (`guarded`) voice is off until an admin
+turns it on, since the guard cannot inspect a recording before it
+leaves. The words a recording became are inspected as any text is.
+ */
+  async setVoiceEnabled(body: SetVoiceEnabledBody, options?: RequestOptions): Promise<VoiceProviderView> {
+    const path = "/api/v1/voice/provider";
+    return this.request<VoiceProviderView>("PATCH", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async setVoiceEnabledRaw(body: SetVoiceEnabledBody, options?: RequestOptions): Promise<ApiResponse<VoiceProviderView>> {
+    const path = "/api/v1/voice/provider";
+    return this.rawRequest<VoiceProviderView>("PATCH", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }

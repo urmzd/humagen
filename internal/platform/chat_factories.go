@@ -9,9 +9,10 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"sync"
 
-	"cloud.google.com/go/auth/credentials"
 	anthropicoption "github.com/anthropics/anthropic-sdk-go/option"
+	"github.com/anthropics/anthropic-sdk-go/vertex"
 	openaioption "github.com/openai/openai-go/v3/option"
 	"github.com/urmzd/humagen-sdk/agent/provider/anthropic"
 	"github.com/urmzd/humagen-sdk/agent/provider/catalog"
@@ -53,19 +54,37 @@ func (w *ModelFactories) modelProvider(kind, name string, b spec.ModelBlock, key
 // identity is built once, so the provider with and without native tools
 // shares one access token. Each failed call is reported by w.
 func (w *ModelFactories) DeclaredModel(kind, name string, b spec.ModelBlock, keys credref.Resolver) func(tools []sdktypes.ServerTool) native.ProviderFunc {
-	id, err := workloadIdentity(kind, b, "")
-	if id != nil && w != nil && w.protection != nil {
-		if exchange := dataguard.NewWorkloadExchange(kind, id); exchange != nil {
-			id.Source = exchange
+	// Built once it can be, and then shared: a cloud's credentials may not be
+	// readable yet when the server starts.
+	var (
+		mu    sync.Mutex
+		ready *modelSignIn
+	)
+	signIn := func() (*modelSignIn, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if ready != nil {
+			return ready, nil
 		}
+		in, err := newModelSignIn(context.Background(), kind, b, b.Key.Set())
+		if err != nil {
+			return nil, err
+		}
+		w.guardExchange(kind, in)
+		ready = in
+		return in, nil
 	}
 	return func(tools []sdktypes.ServerTool) native.ProviderFunc {
-		if err != nil {
-			return func(s native.Spec) (sdktypes.Provider, error) {
+		return func(s native.Spec) (sdktypes.Provider, error) {
+			if err := w.checkGuard(); err != nil {
+				return nil, err
+			}
+			in, err := signIn()
+			if err != nil {
 				return nil, fmt.Errorf("%w: agent %q asks for the %s provider: %v", native.ErrInvalid, s.Name, name, err)
 			}
+			return modelProviderKey(kind, name, b, refKey(b, keys), in, w, tools)(s)
 		}
-		return modelProviderKey(kind, name, b, refKey(b, keys), id, w, tools)
 	}
 }
 
@@ -118,17 +137,40 @@ func refKey(b spec.ModelBlock, keys credref.Resolver) KeyFunc {
 	}
 }
 
+// checkGuard refuses to build any model where a data guard is required and
+// not configured, before a key or a cloud's credentials are read.
+func (w *ModelFactories) checkGuard() error {
+	if w != nil && w.protection != nil && (!w.protection.guard.Configured() || w.protection.scope == nil) {
+		return errors.New("model: data guard is not configured")
+	}
+	return nil
+}
+
 // WorkspaceModel builds a provider a workspace's administrators set up
 // (ModelKinds.Build), with its key read by the platform and each
 // failed call reported by w.
 func (w *ModelFactories) WorkspaceModel(kind, name string, b spec.ModelBlock, key KeyFunc) native.ProviderFunc {
-	return modelProviderKey(kind, name, spec.ModelDefaults(kind, b), key, nil, w, nil)
+	return w.WorkspaceNativeModel(kind, name, b, key, nil)
 }
 
 // WorkspaceNativeModel is WorkspaceModel with tools sent as native tools
 // (ModelKinds.BuildNative).
 func (w *ModelFactories) WorkspaceNativeModel(kind, name string, b spec.ModelBlock, key KeyFunc, tools []sdktypes.ServerTool) native.ProviderFunc {
-	return modelProviderKey(kind, name, spec.ModelDefaults(kind, b), key, nil, w, tools)
+	b = spec.ModelDefaults(kind, b)
+	return func(s native.Spec) (sdktypes.Provider, error) {
+		if err := w.checkGuard(); err != nil {
+			return nil, err
+		}
+		k, err := key(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("%w: agent %q asks for the %s provider: %v", native.ErrInvalid, s.Name, name, err)
+		}
+		in, err := w.signIn(kind, b, k != "")
+		if err != nil {
+			return nil, fmt.Errorf("%w: agent %q asks for the %s provider: %v", native.ErrInvalid, s.Name, name, err)
+		}
+		return modelProviderKey(kind, name, b, func(context.Context) (string, error) { return k, nil }, in, w, tools)(s)
+	}
 }
 
 // anthropicAdapter builds the adapter an Anthropic model block asks for.
@@ -255,25 +297,34 @@ func outputLimit(kind sdktypes.ProviderName, model string) int {
 // the request, whether the block names it (base_url) or the environment does
 // (ANTHROPIC_BASE_URL, which the SDK reads when the block names none).
 func eagerToolInput(b spec.ModelBlock, envBaseURL string) bool {
-	return b.BaseURL == "" && envBaseURL == ""
+	return b.BaseURL == "" && b.Vertex == nil && b.Bedrock == nil && envBaseURL == ""
 }
 
 // modelProviderKey is modelProvider with its key read by key, when a turn
-// builds the provider. id is the block's workload identity, nil for a key;
-// a block that has one has no key. w reports each call that fails after its
-// retries; nil reports none. tools are sent as the provider's own server
+// builds the provider. in is how the block signs in without a key. w reports
+// each call that fails after its retries; nil reports none. tools are sent as the provider's own server
 // tools: Anthropic's and Google's adapters send them, and the OpenAI adapter
 // refuses any, as the platform never asks it for one.
-func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *workload.Identity, w *ModelFactories, tools []sdktypes.ServerTool) native.ProviderFunc {
+func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, in *modelSignIn, w *ModelFactories, tools []sdktypes.ServerTool) native.ProviderFunc {
 	return func(s native.Spec) (sdktypes.Provider, error) {
 		if s.Model == "" {
 			return nil, fmt.Errorf("%w: agent %q asks for the %s provider with no model", native.ErrInvalid, s.Name, name)
 		}
+		if err := w.checkGuard(); err != nil {
+			return nil, err
+		}
+		key, err := keyOf(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("%w: agent %q asks for the %s provider: %v", native.ErrInvalid, s.Name, name, err)
+		}
+		// Bedrock's requests are signed last, under the guard's client.
+		wire := http.DefaultTransport
+		if b.Bedrock != nil {
+			wire = bedrockTransport{region: b.Bedrock.Region, key: key, creds: in.aws, next: http.DefaultTransport}
+		}
+		id := in.identity
 		var guarded *http.Client
 		if w != nil && w.protection != nil {
-			if !w.protection.guard.Configured() || w.protection.scope == nil {
-				return nil, errors.New("model: data guard is not configured")
-			}
 			if len(tools) != 0 {
 				return nil, errors.New("model: hosted tools lack a guarded destination")
 			}
@@ -281,18 +332,32 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *w
 			if id != nil {
 				exchange, _ = id.Source.(*dataguard.WorkloadExchange)
 			}
-			guarded = w.protection.guard.ChatHTTPClient(w.protection.scope, exchange)
+			guarded = w.protection.guard.ChatHTTPClientOver(wire, w.protection.scope, exchange)
 		}
-		key, err := keyOf(context.Background())
-		if err != nil {
-			return nil, fmt.Errorf("%w: agent %q asks for the %s provider: %v", native.ErrInvalid, s.Name, name, err)
+		client := guarded
+		if client == nil && (b.Bedrock != nil || (b.Vertex != nil && kind == KindAnthropic)) {
+			client = noRedirect(wire)
 		}
 		var p sdktypes.Provider
 		switch kind {
 		case "anthropic":
 			var more []anthropic.Option
-			if guarded != nil {
-				more = append(more, anthropic.WithRequestOptions(anthropicoption.WithHTTPClient(guarded)))
+			if client != nil {
+				more = append(more, anthropic.WithRequestOptions(anthropicoption.WithHTTPClient(client)))
+			}
+			model := s.Model
+			switch {
+			case b.BaseURL != "" && in.workspace:
+				more = append(more, anthropic.WithRequestOptions(anthropicoption.WithoutEnvironmentDefaults()))
+			case b.Bedrock != nil:
+				var onWire string
+				onWire, model = bedrockModel(s.Model)
+				key = ""
+				more = append(more, anthropic.WithBaseURL(b.Bedrock.BaseURL(kind)), anthropic.WithRequestOptions(
+					anthropicoption.WithoutEnvironmentDefaults(), anthropicoption.WithJSONSet("model", onWire)))
+			case b.Vertex != nil:
+				more = append(more, anthropic.WithRequestOptions(
+					vertex.WithCredentials(context.Background(), b.Vertex.Location, b.Vertex.Project, oauthCredentials(in.google))))
 			}
 			if len(tools) > 0 {
 				more = append(more, anthropic.WithServerTools(tools...))
@@ -304,22 +369,24 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *w
 				env = ""
 			}
 			var a *anthropic.Adapter
-			a, err = anthropicAdapter(anthropic.Config{APIKey: key, Identity: id, Model: sdktypes.ModelID(s.Model)}, b, s.Effort, env, more...)
+			a, err = anthropicAdapter(anthropic.Config{APIKey: key, Identity: id, Model: sdktypes.ModelID(model)}, b, s.Effort, env, more...)
 			p = a
 		case "google":
 			var opts []google.Option
-			if guarded != nil {
-				opts = append(opts, google.WithHTTPClient(guarded))
-				if b.Vertex != nil {
-					creds, err := credentials.DetectDefault(&credentials.DetectOptions{Scopes: []string{"https://www.googleapis.com/auth/cloud-platform"}})
-					if err != nil {
-						return nil, errors.New("model: Vertex requires application default credentials")
-					}
-					opts = append(opts, google.WithCredentials(creds))
+			if b.BaseURL != "" {
+				client, err = googleEndpoint(b.BaseURL, key != "", client)
+				if err != nil {
+					return nil, fmt.Errorf("%w: agent %q: %w", native.ErrInvalid, s.Name, err)
 				}
+				// The SDK reads GOOGLE_API_KEY when it is given none.
+				key = cmp.Or(key, "none")
+			}
+			if client != nil {
+				opts = append(opts, google.WithHTTPClient(client))
 			}
 			if b.Vertex != nil {
-				opts = append(opts, google.WithVertex(b.Vertex.Project, b.Vertex.Location))
+				opts = append(opts, google.WithVertex(b.Vertex.Project, b.Vertex.Location), google.WithCredentials(in.google))
+				key = ""
 			}
 			// Sent as generationConfig.maxOutputTokens, which is 32 bits wide.
 			if n, set := outputCap(b, outputLimit("google", s.Model)); set {
@@ -336,7 +403,11 @@ func modelProviderKey(kind, name string, b spec.ModelBlock, keyOf KeyFunc, id *w
 				return nil, fmt.Errorf("%w: agent %q: the %s provider cannot send native tools", native.ErrInvalid, s.Name, name)
 			}
 			cfg := openai.Config{APIKey: key, Identity: id, Model: sdktypes.ModelID(s.Model)}
-			p, err = openaiAdapter(kind, cfg, b, s.Effort, guarded)
+			if b.Bedrock != nil {
+				// The transport signs; the key is not the adapter's to send.
+				cfg.APIKey, b.BaseURL = "", b.Bedrock.BaseURL(kind)
+			}
+			p, err = openaiAdapter(kind, cfg, b, s.Effort, client)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: agent %q: %w", native.ErrInvalid, s.Name, err)

@@ -266,10 +266,10 @@ func TestFireworksUsesOwnCatalog(t *testing.T) {
 			t.Fatalf("%s: sent an effort no agent asked for: %+v", model, call.body)
 		}
 	}
-	if checkProviderShape(ModelProvider{Kind: KindFireworks}) == nil {
+	if (&Platform{}).checkProviderShape(ModelProvider{Kind: KindFireworks}) == nil {
 		t.Fatal("accepted missing workspace key")
 	}
-	if err := checkProviderShape(ModelProvider{Kind: KindFireworks, KeyStored: true}); err != nil {
+	if err := (&Platform{}).checkProviderShape(ModelProvider{Kind: KindFireworks, KeyStored: true}); err != nil {
 		t.Fatal(err)
 	}
 }

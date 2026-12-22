@@ -111,7 +111,7 @@ Use it only where the model costs more than it protects, such as reviews of publ
 Include every project endpoint in the deployment allow-list. Restrict Secret access to people authorized to maintain the dictionary.
 Apply the matching guard and workload versions together. An older version cannot authorize a new client's request.
 
-Add each permitted chat endpoint to `dataGuard.destinations`. Use the final HTTPS URL, including its path. For example, an OpenAI Chat Completions deployment uses `https://api.openai.com/v1/chat/completions`. Each SDK attempt requires a fresh decision for its destination. The service checks the serialized request, including system instructions, conversation history, and tool definitions. Provider credentials stay in the SDK transport. Network providers inherited from environment variables require an explicit model declaration in guarded deployments.
+Add each permitted chat endpoint to `dataGuard.destinations`. Use the final HTTPS URL, including its path. For example, an OpenAI Chat Completions deployment uses `https://api.openai.com/v1/chat/completions`. Each SDK attempt requires a fresh decision for its destination. Claude on Vertex AI uses `https://aiplatform.googleapis.com/v1/projects/PROJECT/locations/global/publishers/anthropic/models/MODEL:streamRawPredict`, and `:rawPredict` for a call that does not stream. Amazon Bedrock uses `https://bedrock-mantle.REGION.api.aws/anthropic/v1/messages`, or `/openai/v1/chat/completions` and `/openai/v1/responses`. A provider that an administrator adds in the console needs its endpoint here too. The service checks the serialized request, including system instructions, conversation history, and tool definitions. Provider credentials stay in the SDK transport. Network providers inherited from environment variables require an explicit model declaration in guarded deployments.
 
 Anthropic and OpenAI workload identity exchanges send only the declared identity and its freshly obtained assertion to the provider's fixed token endpoint. The exchange cannot carry model data. Every model request still requires a guard decision on its complete payload.
 
@@ -243,7 +243,7 @@ go test -race -count=1 ./internal/dataguard ./internal/platform -run 'Test(OnlyE
 
 The test exercises the provider call, the pinned model, mutual TLS, audit output, and a guard outage. The synthetic recall set covers selected examples. Production claims about missed PII require a representative labeled evaluation. Creator-only cryptography still needs integration. The application and detector currently see raw inputs in memory.
 
-Protected deployments block voice recordings, spoken answers, live voice, and browser dictation across all projects. Administrators can remove a saved voice credential while the policy blocks its use. Voice requires local recognition and guarded text before it can be enabled here.
+Protected deployments start with voice off: recordings, spoken answers and live voice. The guard cannot inspect audio, so a recording reaches the voice provider unchecked. An administrator who accepts that turns voice on in Workspace settings › Voice, for that workspace alone. Voice that was on before the guard was configured stays off until an administrator turns it on again. The words a recording became are inspected as any text is. Browser dictation stays off, because the browser chooses where that audio goes.
 
 ## Creator device vault
 

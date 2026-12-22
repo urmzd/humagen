@@ -11,7 +11,9 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/attachment"
 	filesblob "github.com/urmzd/humagen-sdk/orchestration/blob"
 
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/speech"
+	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -137,15 +139,16 @@ type VoiceSettings struct {
 
 // Voice says what voice a workspace has.
 func (p *Platform) Voice(tenant string) VoiceSettings {
-	out := VoiceSettings{MaxBytes: MaxRecordingBytes, BrowserDictation: !p.VoiceEgressBlocked()}
-	if live := p.cfg.Live; live.On() {
+	out := VoiceSettings{MaxBytes: MaxRecordingBytes, BrowserDictation: !p.cfg.BlockVoiceEgress}
+	on := p.VoiceOn(tenant)
+	if live := p.cfg.Live; live.On() && on {
 		out.Live, out.LiveMaxSeconds, out.LiveMaxMicros = true, int(live.MaxDuration/time.Second), live.MaxMicros
 	}
 	if _, vp, ok := p.workspaceVoice(tenant); ok {
 		out.Transcribe, out.Speak, out.Provider = true, true, vp.Kind
 		return out
 	}
-	out.Transcribe = p.cfg.Speech != nil
+	out.Transcribe = p.cfg.Speech != nil && on
 	return out
 }
 
@@ -179,6 +182,62 @@ func (p *Platform) TranscribeRecording(ctx context.Context, tenant string, audio
 	return VoiceTranscript{Text: clipRunes(heard.Text, threads.MaxText), Language: heard.Language}, nil
 }
 
-// VoiceEgressBlocked applies to every project until a local recognition path
-// can turn audio into text for the project's guard.
-func (p *Platform) VoiceEgressBlocked() bool { return p.cfg.BlockVoiceEgress }
+// voiceOnKey is the record of whether an administrator turned a workspace's
+// voice on or off, in the settings namespace.
+const voiceOnKey = "voice-on"
+
+type voiceOn struct {
+	On bool `json:"on"`
+	// Guarded says a data guard stood when it was turned on. Voice turned on
+	// without one is off once one stands, until an administrator decides again.
+	Guarded bool      `json:"guarded,omitempty"`
+	SetBy   string    `json:"set_by"`
+	SetAt   time.Time `json:"set_at"`
+}
+
+// VoiceOn says whether tenant's voice is on. Voice is turned on as a model
+// provider is: by setting one up, or with its switch. Until an administrator
+// decides, a deployment with a data guard leaves it off, since the guard
+// cannot inspect a recording before it leaves, only the words it became. A
+// decision that cannot be read is off.
+func (p *Platform) VoiceOn(tenant string) bool {
+	undecided := !p.cfg.BlockVoiceEgress
+	if tenant == "" || p.settings.rec.st == nil {
+		return undecided
+	}
+	var v voiceOn
+	_, err := p.settings.rec.lookup(tenant, voiceOnKey, &v)
+	switch {
+	case errors.Is(err, state.ErrNotFound):
+		return undecided
+	case err != nil:
+		p.log.Error("platform: whether voice is on could not be read", "tenant", tenant, "error", err)
+		return false
+	}
+	return v.On && (v.Guarded || undecided)
+}
+
+// VoiceGuarded says a data guard stands in this deployment, which cannot
+// inspect audio.
+func (p *Platform) VoiceGuarded() bool { return p.cfg.BlockVoiceEgress }
+
+// DeploymentVoice says the deployment has a speech or live voice service of
+// its own, which a workspace with no voice provider uses.
+func (p *Platform) DeploymentVoice() bool { return p.cfg.Speech != nil || p.cfg.Live.On() }
+
+// SetVoiceOn turns who's workspace's voice on or off, keeping its provider
+// and key. Only someone who may manage the workspace's clients may.
+func (p *Platform) SetVoiceOn(who auth.Principal, on bool) error {
+	if !who.Can(auth.ClientsWrite) {
+		return auth.ErrForbidden
+	}
+	op, err := recordOp(who.Tenant, voiceOnKey, voiceOn{On: on, Guarded: p.cfg.BlockVoiceEgress, SetBy: who.Subject, SetAt: p.now()}, 0)
+	if err != nil {
+		return err
+	}
+	if err := p.settings.rec.write(op); err != nil {
+		return err
+	}
+	p.log.Info("platform: voice turned on or off", "tenant", who.Tenant, "on", on, "guarded", p.cfg.BlockVoiceEgress, "by", who.Subject)
+	return nil
+}

@@ -500,9 +500,15 @@ func (m Model) MarshalJSON() ([]byte, error)  { return marshalSlot(m.Slot, m.Mod
 type ModelBlock struct {
 	BaseURL string `json:"base_url,omitempty"`
 	Key     *Ref   `json:"key,omitempty"`
-	// Vertex sends google's calls to Vertex AI in a project and location,
-	// with Application Default Credentials when no key is given.
+	// Vertex sends the calls of kind google (Gemini) or anthropic (Claude) to
+	// Vertex AI in a project and location, as the server's Application
+	// Default Credentials or as its workload_identity.
 	Vertex *Vertex `json:"vertex,omitempty"`
+	// Bedrock sends the calls of kind anthropic (Claude) or openai (models
+	// behind Bedrock's OpenAI API) to Amazon Bedrock in a region, with a
+	// Bedrock API key, the server's own AWS credentials, or an IAM role its
+	// workload_identity assumes.
+	Bedrock *Bedrock `json:"bedrock,omitempty"`
 	// MaxOutputTokens caps the output tokens of one model call, for every
 	// model the block serves. It is at least 1, and a model whose own limit
 	// is lower is sent that limit. Left out, Anthropic is sent the model's
@@ -514,10 +520,11 @@ type ModelBlock struct {
 	// (NativeToolNames). Each runs only on a model whose catalog entry
 	// lists it. Left out, none: every tool runs in Humagen.
 	NativeTools []string `json:"native_tools,omitempty"`
-	// WorkloadIdentity authenticates kind anthropic, fireworks or openai with workload
-	// identity federation in place of a key: the process proves who it is
-	// with an identity token, and the provider's SDK exchanges it for a
-	// short-lived access token. Left out, the block needs a key.
+	// WorkloadIdentity authenticates kind anthropic, fireworks or openai, or
+	// a block on vertex or bedrock, with workload identity federation in
+	// place of a key: the process proves who it is with an identity token,
+	// which is exchanged for a short-lived access token. Left out, the block
+	// needs a key, or on vertex and bedrock uses the server's credentials.
 	WorkloadIdentity *WorkloadIdentity `json:"workload_identity,omitempty"`
 }
 
@@ -581,12 +588,16 @@ type WorkloadIdentity struct {
 	FederationRule string `json:"federation_rule,omitempty"`
 	Organization   string `json:"organization,omitempty"`
 	// ServiceAccount is the provider's service account: optional for
-	// anthropic ("svac_..."), required for openai.
+	// anthropic ("svac_..."), required for openai. On vertex it is the Google
+	// service account to impersonate, optional; on bedrock the IAM role's
+	// ARN, required.
 	ServiceAccount string `json:"service_account,omitempty"`
 	// Workspace is an Anthropic workspace ("wrkspc_..." or "default").
 	// Left out, the federation rule decides.
 	Workspace string `json:"workspace,omitempty"`
-	// IdentityProvider names an OpenAI identity provider or Fireworks binding.
+	// IdentityProvider names an OpenAI identity provider or Fireworks binding,
+	// or on vertex the workload identity pool provider,
+	// "//iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>".
 	IdentityProvider string `json:"identity_provider,omitempty"`
 }
 
@@ -616,10 +627,36 @@ var fireworksBinding = regexp.MustCompile(`^accounts/[a-zA-Z0-9_-]+/workloadIden
 // ID is written.
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-func (w WorkloadIdentity) check(kind string, b ModelBlock) error {
+// The shapes of what a cloud's workload identity names.
+var (
+	vertexProvider = regexp.MustCompile(`^//iam\.googleapis\.com/projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+$`)
+	googleAccount  = regexp.MustCompile(`^[a-z0-9-]+@[a-z0-9.-]+\.gserviceaccount\.com$`)
+	awsRole        = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$`)
+)
+
+// checkCloud holds a workload identity on vertex or bedrock to what the
+// cloud's token exchange takes.
+func (w WorkloadIdentity) checkCloud(b ModelBlock) error {
 	switch {
-	case kind != "anthropic" && kind != "openai" && kind != "fireworks":
-		return fmt.Errorf("workload_identity is for kind anthropic, fireworks or openai")
+	case w.FederationRule != "" || w.Organization != "" || w.Workspace != "":
+		return fmt.Errorf("workload_identity: federation_rule, organization and workspace are for Anthropic's own API")
+	case b.Bedrock != nil && (w.IdentityProvider != "" || !awsRole.MatchString(w.ServiceAccount)):
+		return fmt.Errorf("workload_identity: bedrock needs only service_account, the IAM role as arn:aws:iam::<account>:role/<name>, alongside the token source")
+	case b.Vertex != nil && !vertexProvider.MatchString(w.IdentityProvider):
+		return fmt.Errorf("workload_identity: vertex needs identity_provider, as //iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>")
+	case b.Vertex != nil && w.ServiceAccount != "" && !googleAccount.MatchString(w.ServiceAccount):
+		return fmt.Errorf("workload_identity: a vertex service_account is a Google service account's email")
+	}
+	return nil
+}
+
+// Check holds a workload identity to what kind and the rest of its block
+// take. It is what a declared model's and a workspace's own share.
+func (w WorkloadIdentity) Check(kind string, b ModelBlock) error {
+	cloud := b.Vertex != nil || b.Bedrock != nil
+	switch {
+	case !cloud && kind != "anthropic" && kind != "openai" && kind != "fireworks":
+		return fmt.Errorf("workload_identity is for kind anthropic, fireworks or openai, or for vertex or bedrock")
 	case b.Key.Set():
 		return fmt.Errorf("set key or workload_identity, not both")
 	case b.BaseURL != "":
@@ -644,6 +681,9 @@ func (w WorkloadIdentity) check(kind string, b ModelBlock) error {
 		}
 	default:
 		return fmt.Errorf("workload_identity: source is gcp or file")
+	}
+	if cloud {
+		return w.checkCloud(b)
 	}
 	if kind == "fireworks" {
 		if !fireworksBinding.MatchString(w.IdentityProvider) || w.ServiceAccount != "" || w.FederationRule != "" || w.Organization != "" || w.Workspace != "" {
@@ -675,10 +715,66 @@ func (w WorkloadIdentity) check(kind string, b ModelBlock) error {
 	return nil
 }
 
-// Vertex is where google's calls go on Vertex AI.
+// Vertex is where calls go on Vertex AI.
 type Vertex struct {
 	Project  string `json:"project"`
 	Location string `json:"location"`
+}
+
+// Both name part of a host or a path, so neither may hold anything that
+// would move a credential to another one.
+var (
+	vertexProject = regexp.MustCompile(`^[a-z0-9][a-z0-9.:-]{0,99}$`)
+	cloudRegion   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+)
+
+// Bedrock is where calls go on Amazon Bedrock.
+type Bedrock struct {
+	Region string `json:"region"`
+}
+
+// BaseURL is Bedrock's address for a kind: its Anthropic Messages API, or
+// its OpenAI API.
+func (b Bedrock) BaseURL(kind string) string {
+	host := "https://bedrock-mantle." + b.Region + ".api.aws"
+	if kind == "anthropic" {
+		return host + "/anthropic"
+	}
+	return host + "/openai/v1"
+}
+
+// CheckCloud refuses a block whose vertex or bedrock kind cannot take.
+func (b ModelBlock) CheckCloud(kind string) error {
+	switch {
+	case b.Vertex == nil && b.Bedrock == nil:
+		return nil
+	case b.Vertex != nil && b.Bedrock != nil:
+		return fmt.Errorf("set vertex or bedrock, not both")
+	case b.BaseURL != "":
+		return fmt.Errorf("vertex and bedrock have their own address; leave base_url out")
+	case kind == "anthropic" && len(b.NativeTools) != 0:
+		return fmt.Errorf("native_tools run only on Anthropic's own API, not on vertex or bedrock")
+	}
+	if v := b.Vertex; v != nil {
+		switch {
+		case kind != "google" && kind != "anthropic":
+			return fmt.Errorf("vertex is for kind google or anthropic")
+		case v.Project == "" || v.Location == "":
+			return fmt.Errorf("vertex needs project and location")
+		case !vertexProject.MatchString(v.Project) || !cloudRegion.MatchString(v.Location):
+			return fmt.Errorf("vertex takes a project ID and a location such as global or us-east5")
+		case kind == "anthropic" && b.Key.Set():
+			return fmt.Errorf("claude on vertex takes no key: it signs in as the server or with workload_identity")
+		}
+		return nil
+	}
+	switch {
+	case kind != "anthropic" && kind != "openai":
+		return fmt.Errorf("bedrock is for kind anthropic or openai")
+	case !cloudRegion.MatchString(b.Bedrock.Region):
+		return fmt.Errorf("bedrock needs a region, such as us-east-1")
+	}
+	return nil
 }
 
 // ModelPolicy is a named, ordered list of models and when a call moves on.
@@ -1354,18 +1450,13 @@ func checkModel(kind string, b ModelBlock) error {
 	// Every field is checked whatever else the block sets: a field this kind
 	// does not read is an error, never ignored.
 	b = ModelDefaults(kind, b)
-	if b.Vertex != nil {
-		switch {
-		case kind != "google":
-			return fmt.Errorf("vertex is for kind google")
-		case b.Vertex.Project == "" || b.Vertex.Location == "":
-			return fmt.Errorf("vertex needs project and location")
-		}
+	if err := b.CheckCloud(kind); err != nil {
+		return err
 	}
 	if w := b.WorkloadIdentity; w != nil {
-		return w.check(kind, b)
+		return w.Check(kind, b)
 	}
-	if b.Vertex == nil && b.BaseURL == "" && !b.Key.Set() {
+	if b.Vertex == nil && b.Bedrock == nil && b.BaseURL == "" && !b.Key.Set() {
 		return fmt.Errorf("a hosted API needs key, as {ref: env:NAME}, or for anthropic and openai workload_identity; a local server that speaks the OpenAI API is kind openai with its base_url")
 	}
 	return nil

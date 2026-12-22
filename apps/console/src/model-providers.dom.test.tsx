@@ -110,17 +110,17 @@ test("an OpenAI-compatible server is added by name and address", async () => {
   });
   render(<ModelProviderSettings canEdit />);
   const available = await screen.findByRole("list", { name: "Available providers" });
-  const add = screen.getByRole("button", { name: "Add OpenAI-Compatible Server" });
+  const add = screen.getByRole("button", { name: "Add Compatible Endpoint" });
   assert.ok(add.compareDocumentPosition(available) & Node.DOCUMENT_POSITION_FOLLOWING);
   fireEvent.click(add);
-  const dialog = screen.getByRole("dialog", { name: "Add OpenAI-Compatible Server" });
+  const dialog = screen.getByRole("dialog", { name: "Add Compatible Endpoint" });
   const form = within(dialog).getByRole("form", { name: "Model provider" });
   fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "groq" } });
   fireEvent.change(within(form).getByLabelText(/^Base URL/), {
     target: { value: "https://api.groq.com/openai/v1" },
   });
   fireEvent.change(within(form).getByLabelText(/^Value/), { target: { value: "gsk" } });
-  fireEvent.click(within(form).getByRole("button", { name: "Add Server" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Add Endpoint" }));
   await screen.findByText(/api\.groq\.com · key kept/);
   await waitFor(() => assert.equal(document.activeElement, add));
   const put = net.seen.find((r) => r.method === "PUT");
@@ -290,7 +290,7 @@ test("another variable is typed, and a server added by address starts on a paste
     "GET /api/v1/model-providers": () => ({ ...setup([]), key_refs: ["env:OPENAI_API_KEY"] }),
   });
   render(<ModelProviderSettings canEdit />);
-  fireEvent.click(await screen.findByRole("button", { name: "Add OpenAI-Compatible Server" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Add Compatible Endpoint" }));
   const server = screen.getByRole("form", { name: "Model provider" });
   // OPENAI_API_KEY is OpenAI's own, not a server's.
   assert.ok(within(server).getByLabelText(/^Value/));

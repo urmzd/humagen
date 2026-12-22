@@ -151,9 +151,6 @@ func (p *Platform) SetVoiceProvider(ctx context.Context, who auth.Principal, in 
 	if !who.Can(auth.ClientsWrite) {
 		return VoiceProvider{}, auth.ErrForbidden
 	}
-	if p.VoiceEgressBlocked() {
-		return VoiceProvider{}, fmt.Errorf("%w: the deployment data policy blocks voice", ErrVoiceProvider)
-	}
 	tenant := who.Tenant
 	for _, f := range []*string{&in.Kind, &in.Model, &in.SpeechModel, &in.Voice, &in.KeyRef, &in.Key} {
 		*f = strings.TrimSpace(*f)
@@ -216,6 +213,12 @@ func (p *Platform) SetVoiceProvider(ctx context.Context, who auth.Principal, in 
 	if err := p.writeVoiceProvider(tenant, &next); err != nil {
 		return VoiceProvider{}, err
 	}
+	// Setting one up turns voice on; changing one leaves it as it was.
+	if !replacing {
+		if err := p.SetVoiceOn(who, true); err != nil {
+			return VoiceProvider{}, err
+		}
+	}
 	// A key that moved from a value to a reference leaves no value behind.
 	if replacing && had.KeyStored && !next.KeyStored && p.secrets != nil {
 		_ = p.secrets.Drop(tenant, voiceSecretsOwner)
@@ -247,6 +250,10 @@ func (p *Platform) DeleteVoiceProvider(ctx context.Context, who auth.Principal) 
 	if had.KeyStored && p.secrets != nil {
 		_ = p.secrets.Drop(who.Tenant, voiceSecretsOwner)
 	}
+	// Turning it on was for this provider, so the choice goes with it.
+	if err := p.settings.rec.write(state.Delete(who.Tenant, voiceOnKey)); err != nil && !errors.Is(err, state.ErrNotFound) {
+		return err
+	}
 	p.log.Info("platform: voice provider removed", "tenant", who.Tenant, "by", who.Subject)
 	return nil
 }
@@ -277,7 +284,7 @@ func (p *Platform) voiceKey(tenant string, v VoiceProvider) func(context.Context
 
 // workspaceVoice builds the workspace's voice provider, if it has one.
 func (p *Platform) workspaceVoice(tenant string) (Voice, VoiceProvider, bool) {
-	if p.VoiceEgressBlocked() {
+	if !p.VoiceOn(tenant) {
 		return nil, VoiceProvider{}, false
 	}
 	v, ok := p.VoiceProvider(tenant)
@@ -312,6 +319,9 @@ type hearing struct {
 func (p *Platform) heardBy(tenant string) hearing {
 	if v, vp, ok := p.workspaceVoice(tenant); ok {
 		return hearing{t: v, price: vp.Price, label: vp.Kind + "/" + vp.Model, workspace: true}
+	}
+	if !p.VoiceOn(tenant) {
+		return hearing{}
 	}
 	return hearing{t: p.cfg.Speech, label: "deployment"}
 }

@@ -86,12 +86,17 @@ func TestAGroqModelIsOpenAIOnGroq(t *testing.T) {
 	}
 }
 
-func TestGuardSkipsVoiceExtensionConstruction(t *testing.T) {
-	var l loaded
-	l.cfg.System.Spec.Speech.Kind = "unknown-speech-extension"
-	l.cfg.System.Spec.Realtime.Kind = "unknown-realtime-extension"
-	tr, live, err := openVoice(t.Context(), Options{}, l, credref.Resolver{}, true)
-	if err != nil || tr != nil || live.On() {
-		t.Fatalf("guarded voice = %v, %v, %v", tr, live, err)
+// A data guard leaves voice off per workspace (platform.VoiceOn), not at
+// start, so a voice kind this binary does not have is always said at once.
+func TestAnUnknownVoiceKindStopsTheServer(t *testing.T) {
+	for _, set := range []func(*loaded){
+		func(l *loaded) { l.cfg.System.Spec.Speech.Kind = "unknown-speech-extension" },
+		func(l *loaded) { l.cfg.System.Spec.Realtime.Kind = "unknown-realtime-extension" },
+	} {
+		var l loaded
+		set(&l)
+		if tr, live, err := openVoice(t.Context(), Options{}, l, credref.Resolver{}); err == nil {
+			t.Fatalf("voice = %v, %v", tr, live)
+		}
 	}
 }
