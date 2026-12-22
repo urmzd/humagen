@@ -677,6 +677,17 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
 
 ## Status
 
+- The coordinator works for several people in one session at once. A message
+  starts beside the work anyone else asked for, a person's own messages keep
+  their order, and a specialist already at work gets another thread. Each run
+  is told what else is under way there. A person's own second message still
+  waits for their first. See
+  [Several people at once](workbench.md#several-people-at-once),
+  `internal/platform/followup.go`, `beside.go` and `session_calls.go`. Covered
+  by `TestTheCoordinatorAnswersPeopleSideBySide` and
+  `TestOneSpecialistWorksForSeveralPeopleAtOnce`. Not run against a real
+  model with several people.
+
 - [Private computers](../guides/computers.md) attach to one person and one
   session. The workbench opens SSH, PTYs, a desktop and browser windows on
   that lease. Only an opted-in side thread can ask to execute an approved

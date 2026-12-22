@@ -594,9 +594,10 @@ function groupStop(
  * Steps taken between two parts of an answer, as one quiet line. Open, it is
  * a card that lists each call as a row. A run that wrote one file is that
  * file: the line opens it in the Workspace, and the chevron beside it lists
- * the calls. A step waiting on a person keeps the run open, and so does a
- * command still running. A failed one is counted beside the line, and the
- * count opens the card at the failed steps, each saying why.
+ * the calls. A step waiting on a person keeps the run open. One still running
+ * does not: the line names it and counts its time, and opens to what it runs.
+ * A failed one is counted beside the line, and the count opens the card at the
+ * failed steps, each saying why.
  */
 export function StepGroup({
   turn,
@@ -641,8 +642,7 @@ export function StepGroup({
     return found;
   }, [tasks]);
   // A step that returned a graph opens its line, so the graph is seen.
-  const shown =
-    open ?? (waiting || graphs.size > 0 || (!!runningTask && lineKind(runningTask) === "run"));
+  const shown = open ?? (waiting || graphs.size > 0);
   const w = copy.conversation.toolLine;
   const first = tasks[0];
   const kind = line.file ? "file" : first ? lineKind(first) : "tool";

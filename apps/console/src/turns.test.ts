@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ThreadPage, ThreadTurn } from "./api.ts";
-import { MAX_PAGES, mergeTurns, readFromStart } from "./turns.ts";
+import { MAX_PAGES, mergeTurns, readFromStart, repliesOutOfPlace } from "./turns.ts";
 
 const turn = (n: number, status = "completed"): ThreadTurn => ({
   kind: "run",
@@ -63,4 +63,23 @@ test("a thread's announcement is one turn whichever read it came in, and is neve
   const merged = mergeTurns([seed, turn(1)], [withdrawn, turn(1), runless]);
   assert.equal(merged.length, 3);
   assert.equal(merged[0]?.announcement?.withdrawn, true, "the later read wins");
+});
+
+test("only an answer that is not under its own message names it", () => {
+  const says = (id: string): ThreadTurn => ({ kind: "message", message: { id } as never });
+  const answers = (id: string, message?: string): ThreadTurn => ({
+    kind: "run",
+    run: { id, message } as never,
+  });
+  const named = (...turns: ThreadTurn[]) =>
+    [...repliesOutOfPlace(turns)].map(([run, m]) => `${run}>${m.id}`);
+  assert.deepEqual(named(says("m1"), answers("r1", "m1"), says("m2"), answers("r2", "m2")), []);
+  assert.deepEqual(named(says("m1"), answers("r1", "m1"), answers("r1b", "m1")), []);
+  // Two people ask before either is answered.
+  assert.deepEqual(named(says("m1"), says("m2"), answers("r1", "m1"), answers("r2", "m2")), [
+    "r1>m1",
+    "r2>m2",
+  ]);
+  // A run with no message, or one on a page not read, has nothing to name.
+  assert.deepEqual(named(says("m2"), answers("r1", "m1"), answers("r0")), []);
 });

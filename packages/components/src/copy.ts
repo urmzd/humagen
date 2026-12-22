@@ -7591,6 +7591,10 @@ export const defaultCopy = {
       uncertain: "Delivery uncertain. Check ",
       retry: "Retry Delivery",
     },
+    /** Above an answer that is not right after the message it answers: whose message, and how it opens. */
+    replyTo: (who: string, text: string) => `Reply to ${who}: ${text}`,
+    /** The reader, as an answer to their own message names them. */
+    replyToYou: "you",
     /** A message an agent sent from another session, beside when it was posted. Opens that session for a reader who may read it. */
     fromSession: (agent: string) => `Sent by ${agent} from another session`,
     /** Beside a message posted while an agent worked: what it did to that work. */

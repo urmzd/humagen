@@ -2570,6 +2570,10 @@ starts once it has) or `stop` (the work is asked to stop and nothing
 starts). The first word after any leading mentions forces it:
 `queue`, `replace` or `stop`, with an optional colon. Otherwise a
 model decides, and when unsure, or when there is no model, it queues.
+In a session the workspace's coordinator answers, a message follows
+up only its own poster's work: somebody else's is left alone, and the
+message starts beside it with no follow-up, unless the first word
+says otherwise and the poster has no work of their own there.
  */
 export interface ThreadFollowup {
   outcome: "queue" | "replace" | "stop";

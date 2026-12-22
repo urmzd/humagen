@@ -210,7 +210,7 @@ func (t *tracer) inSession(r runs.Run) bool {
 	}
 	child, err := t.p.Threads.Get(t.who.Tenant, r.Thread)
 	return err == nil && child.Session != nil && child.Session.Parent == t.root.ID &&
-		child.Session.Label == specialistLabel
+		isSpecialistLane(child.Session.Label)
 }
 
 // tracer reads one trace for one reader: what it has worked out about each

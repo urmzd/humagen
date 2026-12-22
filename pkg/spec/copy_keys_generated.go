@@ -4277,6 +4277,7 @@ var copyKeyList = []string{
 	"threads.relay.retry",
 	"threads.relay.uncertain",
 	"threads.reply",
+	"threads.replyToYou",
 	"threads.send",
 	"threads.share",
 	"threads.shareAdd",
