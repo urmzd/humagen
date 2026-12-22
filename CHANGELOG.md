@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.323.1 -->
+## 0.323.1 (2026-12-22)
+
+### Bug Fixes
+
+- **console**: stop iOS blurring the installed app's header (#996) ([7874c72](https://github.com/urmzd/humagen/commit/7874c72c53c4bb6be7927e11da9180673e6407d6))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.323.0...v0.323.1)
+
+
 <!-- sr:release 0.323.0 -->
 ## 0.323.0 (2026-12-22)
 
