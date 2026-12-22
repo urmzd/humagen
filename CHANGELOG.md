@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.324.0 -->
+## 0.324.0 (2026-12-22)
+
+### Features
+
+- compact a session on request, and mark where it was compacted (#995) ([410d034](https://github.com/urmzd/humagen/commit/410d03409f3d144585c4a39b3d7c93e242173338))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.323.1...v0.324.0)
+
+
 <!-- sr:release 0.323.1 -->
 ## 0.323.1 (2026-12-22)
 
