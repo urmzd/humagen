@@ -55,6 +55,7 @@ import (
 	"github.com/urmzd/humagen/pkg/projectforks"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/readaudit"
+	"github.com/urmzd/humagen/pkg/records"
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/rooms"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -227,6 +228,11 @@ func (p *Platform) openStores(cfg Config) error {
 	if perRequest == nil {
 		perRequest = st
 	}
+	recordStore := cfg.Ext.RecordStore
+	if recordStore == nil {
+		recordStore = perRequest
+	}
+	p.Records = records.Open(recordStore)
 	p.vaultRows = perRequest
 	p.surfaceRecords = newSurfaceRecords(perRequest)
 	p.reactionOwners = newReactionOwners(perRequest, p.log)

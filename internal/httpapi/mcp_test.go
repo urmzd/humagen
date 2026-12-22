@@ -237,6 +237,9 @@ func TestARegisteredSystemToolIsOfferedAndCalledAsTheCaller(t *testing.T) {
 // them is listed here: what an MCP client is offered changes only when this
 // list does.
 var mcpTools = []string{
+	"list_projects", "get_project", "create_project", "update_project", "list_library_skills", "draft_library_skill", "propose_library_skill",
+	"list_databases", "read_database", "define_database", "find_records", "get_record", "upsert_record", "link_records", "assess_impact", "watch_record",
+
 	"acknowledge_alert", "agent", "authorize_connection", "change_alert_state", "check_connection",
 	"check_model_provider", "create_agent", "create_alert_rule", "create_eval_suite", "create_schedule",
 	"delete_alert_rule", "delete_eval_suite", "delete_model_provider", "delete_schedule", "disconnect_connection",
@@ -299,5 +302,30 @@ func TestTheMCPListsExactlyItsTools(t *testing.T) {
 		if tl.Name == "send_messages" && tl.Annotations.ReadOnlyHint {
 			t.Error("send_messages is listed as a read")
 		}
+	}
+}
+
+func TestMCPRecordToolsShareWorkspaceDataAndEnforceRoles(t *testing.T) {
+	f := newFixture(t)
+	admin := f.mcpSession(t, f.person(t, "acme", "ada", "Ada", "humagen-admins"))
+	viewer := f.mcpSession(t, f.person(t, "acme", "vic", "Vic", "humagen-viewers"))
+	if slices.Contains(toolNames(t, viewer), "upsert_record") || slices.Contains(toolNames(t, admin), "notify_stakeholders") {
+		t.Fatal("unexpected write tool")
+	}
+	call := func(cs *mcp.ClientSession, name string, args map[string]any) string {
+		t.Helper()
+		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IsError {
+			t.Fatalf("%s: %s", name, textOf(res))
+		}
+		return textOf(res)
+	}
+	call(admin, "define_database", map[string]any{"path": "~/accounts", "version": 0, "fields": []any{map[string]any{"name": "name", "type": "text"}}})
+	call(admin, "upsert_record", map[string]any{"path": "~/accounts/orchard", "version": 0, "values": []any{map[string]any{"field": "name", "text": "Orchard"}}})
+	if text := call(viewer, "find_records", map[string]any{"path": "~/accounts"}); !strings.Contains(text, "Orchard") {
+		t.Fatal(text)
 	}
 }

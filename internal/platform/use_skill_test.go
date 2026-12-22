@@ -288,6 +288,27 @@ func TestOnlyALoadableSkillThePersonMayReadLoads(t *testing.T) {
 	}
 }
 
+// Naming a specialist in a private session does not give that specialist
+// the person's own skills. Only the coordinator acts for the person.
+func TestCoordinatedMentionKeepsPersonalSkillsOutOfTheChild(t *testing.T) {
+	c := entryCast([][]sdktypes.Delta{say("Done.")}, map[string][][]sdktypes.Delta{"mine": {say("Checked.")}})
+	p := loading(t, c, map[string][]string{"mine": {wire.AnySkill}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	publishSkill(t, p, admin.Subject, library.Scope{Kind: "workspace"}, "go-style", "GO STYLE", nil)
+	publishSkill(t, p, admin.Subject, library.Scope{Kind: "personal", Subject: admin.Subject}, "ada-notes", "ADA'S OWN NOTES", nil)
+	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@mine Review it."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := await(t, p, sessionRun(t, v).ID, runs.Completed)
+	child := called(t, p, root.ID, "mine", runs.Completed)
+	if root.Agent != platform.BuiltinEntry || child.Parent != root.ID {
+		t.Fatalf("unexpected call tree: %s -> %s", root.Agent, child.Agent)
+	}
+	if said := c.description("mine", platform.ToolUseSkill); !strings.Contains(said, "go-style") || strings.Contains(said, "ada-notes") {
+		t.Fatalf("specialist was offered: %s", said)
+	}
+}
+
 // A turn whose models run web search themselves keeps it, so it loads no
 // person's own skill: a native search runs inside the model call, where
 // nothing could hold it once her skill made the run private. The same turn
@@ -296,6 +317,9 @@ func TestOnlyALoadableSkillThePersonMayReadLoads(t *testing.T) {
 func TestANativeSearchTurnLoadsNoPersonsOwnSkill(t *testing.T) {
 	c := &cast{says: map[string][][]sdktypes.Delta{"mine": {say("Hello.")}}}
 	p := loading(t, c, map[string][]string{"mine": {wire.AnySkill}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	// Exercise the person's own root run. A specialist called by the
+	// coordinator acts for nobody and cannot load personal skills.
+	setAgents(t, p, "~", platform.AgentsInput{Allow: []string{"mine"}, Default: "mine"})
 	publishSkill(t, p, admin.Subject, library.Scope{Kind: "workspace"}, "go-style", "GO STYLE", nil)
 	publishSkill(t, p, admin.Subject, library.Scope{Kind: "personal", Subject: admin.Subject}, "ada-notes", "ADA'S OWN NOTES", nil)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Agent: "mine", Text: "Review it."})
@@ -444,6 +468,9 @@ func TestAPersonsOwnSkillLoadsOnlyWhereTheyAloneRead(t *testing.T) {
 		"deep":   {loadingSkill("deep-1", "ada-notes"), say("Done.")},
 	}, spawn: map[string][]string{"boss": {"deep"}}, continues: true}
 	p := loading(t, c, map[string][]string{"mine": {wire.AnySkill}, "listed": {"go-style"}, "deep": {wire.AnySkill}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	// Exercise the person's own root run. A specialist called by the
+	// coordinator acts for nobody and cannot load personal skills.
+	setAgents(t, p, "~", platform.AgentsInput{Allow: []string{"mine", "listed", "boss", "deep", platform.BuiltinSkillRunner}, Default: "mine"})
 	publishSkill(t, p, admin.Subject, library.Scope{Kind: "workspace"}, "go-style", "GO STYLE", nil)
 	publishSkill(t, p, admin.Subject, library.Scope{Kind: "personal", Subject: admin.Subject}, "ada-notes", "ADA'S OWN NOTES", nil)
 	start := func(agent string) (platform.SessionView, runs.Run) {

@@ -1,3 +1,10 @@
+list_projects | mcp | read_context | idempotent,parallel,read-only | none
+get_project | mcp | read_context | idempotent,parallel,read-only | none
+create_project | mcp | other |  | none
+update_project | mcp | other |  | none
+list_library_skills | mcp | read_context | idempotent,parallel,read-only | none
+draft_library_skill | mcp | other |  | none
+propose_library_skill | mcp | other |  | none
 list_agents | mcp | read_context | idempotent,parallel,read-only | none
 list_agent_revisions | mcp | read_context | idempotent,parallel,read-only | none
 create_agent | mcp | other |  | none
@@ -138,3 +145,15 @@ session_read | runs | other | upstream | policy
 session_link | runs | other | upstream | policy
 ask_person | runs | other | upstream | policy
 get_context | mcp,runs | read_context | idempotent,parallel,read-only | policy
+list_databases | mcp,runs | read_context | idempotent,parallel,read-only | policy
+read_database | mcp,runs | read_context | idempotent,parallel,read-only | policy
+define_database | mcp,runs | other |  | always, approvers per call self=true expires=24h0m0s
+find_records | mcp,runs | read_context | idempotent,parallel,read-only | policy
+get_record | mcp,runs | read_context | idempotent,parallel,read-only | policy
+upsert_record | mcp,runs | other |  | always, approvers per call self=true expires=24h0m0s
+link_records | mcp,runs | other |  | always, approvers per call self=true expires=24h0m0s
+assess_impact | mcp,runs | read_context | idempotent,parallel,read-only | policy
+watch_record | mcp,runs | other |  | always, approvers per call self=true expires=24h0m0s
+notify_stakeholders | runs | external_messages |  | policy
+run/create_project (create_project) | runs | other |  | always, approvers per call self=true expires=24h0m0s
+run/draft_library_skill (draft_library_skill) | runs | other |  | always, approvers per call self=true expires=24h0m0s

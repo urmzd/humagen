@@ -218,6 +218,7 @@ func TestAConsoleConversationsContextIsItsOwnRecentTurns(t *testing.T) {
 func TestTheEntryAgentReadsWhatItWasNotSentWithGetContext(t *testing.T) {
 	c := entryCast([][]sdktypes.Delta{
 		say("Hello, I am the entry agent."),
+		say("A migration was missing."),
 		agenttest.ToolCallResponse("pull", platform.ToolGetContext, map[string]any{"request": "what did ops say?"}),
 		say("Ops said a migration was missing."),
 	}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}})

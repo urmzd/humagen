@@ -1237,8 +1237,8 @@ with `surface` and `act_as`; only the client's own machine may, for a person
 of the client. The first message starts the root (201), filed where the
 Slack channel is bound, else in the client's home (private for a direct
 message); every later message in the thread lands in it (200), once however
-often it is sent. The one agent a message mentions answers it in the root; a
-message naming nobody is the entry agent's.
+often it is sent. The coordinator answers in the root and calls the specialists a
+message mentions, subject to the client’s routing permissions.
 The request may not say where to file the session or who owns it. A Slack
 thread that started as a conversation before root sessions stays one (409).
 A root session's runs may be posted back to the Slack thread that started

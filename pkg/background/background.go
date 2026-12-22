@@ -32,6 +32,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -122,10 +123,20 @@ const (
 	Failed State = "failed"
 )
 
+// RecordEvent limits a notification task to a single approved subscription.
+type RecordEvent struct {
+	Version int64  `json:"version,omitempty"`
+	Path    string `json:"path"`
+	Event   string `json:"event"`
+	Key     string `json:"key"`
+	Summary string `json:"summary"`
+}
+
 // Item is one piece of background work.
 type Item struct {
-	ID   string `json:"id"`
-	Kind Kind   `json:"kind"`
+	RecordEvent *RecordEvent `json:"record_event,omitempty"`
+	ID          string       `json:"id"`
+	Kind        Kind         `json:"kind"`
 	// Owner is the person told, and the one each run acts for.
 	Owner string `json:"owner"`
 	// Agent does the work, for the session that asked (Session), filed in
@@ -166,6 +177,7 @@ type Item struct {
 
 // Spec is what a caller asks for when it starts a task.
 type Spec struct {
+	RecordEvent                    *RecordEvent
 	Kind                           Kind
 	Owner, Agent, Session, Project string
 	Text, How                      string
@@ -331,15 +343,30 @@ func (s *Store) Create(tenant string, sp Spec, now time.Time) (Item, error) {
 	if sp.Kind == Goal && (sp.CreatedBy == "" || sp.Thread == "") {
 		return Item{}, fmt.Errorf("%w: a goal is set by a run in a session", ErrInvalid)
 	}
+	id := newID()
+	var claim []state.Op
+	if e := sp.RecordEvent; e != nil {
+		if sp.Kind != Task || e.Key == "" || e.Path == "" || e.Event == "" {
+			return Item{}, ErrInvalid
+		}
+		sum := sha256.Sum256([]byte(e.Key + "\x00" + e.Path + "\x00" + sp.Owner))
+		id = "bg_" + hex.EncodeToString(sum[:16])
+		if found, err := s.Get(tenant, id); err == nil {
+			return found, nil
+		} else if !errors.Is(err, ErrNotFound) {
+			return Item{}, err
+		}
+		claim = []state.Op{state.Create(tenant, "event/"+id, []byte(e.Key))}
+	}
 	if err := s.Room(tenant, sp.Owner); err != nil {
 		return Item{}, err
 	}
 	it := Item{
-		ID: newID(), Kind: sp.Kind, Owner: sp.Owner, Agent: sp.Agent, Session: sp.Session, Project: sp.Project,
+		ID: id, RecordEvent: sp.RecordEvent, Kind: sp.Kind, Owner: sp.Owner, Agent: sp.Agent, Session: sp.Session, Project: sp.Project,
 		Text: text, How: how, Every: every, Until: now.Add(span), Limit: limit, Next: now,
 		State: Active, CreatedAt: now, CreatedBy: sp.CreatedBy,
 	}
-	ops := []state.Op{}
+	ops := claim
 	if sp.Kind == Goal {
 		// The turn that set the goal is its first: the next starts when
 		// it ends, in the same session.
@@ -356,6 +383,13 @@ func (s *Store) Create(tenant string, sp Spec, now time.Time) (Item, error) {
 	c, cancel := ctx()
 	defer cancel()
 	if err := s.st.Write(c, namespace, append(ops, state.Create(tenant, active+it.ID, b))...); err != nil {
+		if sp.RecordEvent != nil && errors.Is(err, state.ErrConflict) {
+			item, readErr := s.Get(tenant, id)
+			if errors.Is(readErr, ErrNotFound) {
+				return Item{ID: id, State: Done}, nil
+			}
+			return item, readErr
+		}
 		return Item{}, err
 	}
 	return it, nil
@@ -630,10 +664,15 @@ func (s *Store) Prune(tenant string, cut time.Time) (int, error) {
 		return 0, err
 	}
 	var ops []state.Op
+	count := 0
 	for _, r := range recs {
 		var it Item
 		if json.Unmarshal(r.Value, &it) == nil && it.EndedAt.Before(cut) {
+			count++
 			ops = append(ops, state.DeleteAt(tenant, r.Key, r.Version))
+			if it.RecordEvent != nil {
+				ops = append(ops, state.Delete(tenant, "event/"+it.ID))
+			}
 		}
 	}
 	if len(ops) == 0 {
@@ -642,7 +681,7 @@ func (s *Store) Prune(tenant string, cut time.Time) (int, error) {
 	if err := s.st.Write(c, namespace, ops...); err != nil {
 		return 0, err
 	}
-	return len(ops), nil
+	return count, nil
 }
 
 // clip cuts s to at most n runes.

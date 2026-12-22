@@ -2825,7 +2825,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 
 	actionList := "/api/projects/{name}/action-items"
 	actionAssign := actionList + "/{run}/assign"
-	seedProjectAction(t, f, "Field", "00u-ana", "contract-action", threads.Shared, "Confirm the launch date.")
+	actionThread := seedProjectAction(t, f, "Field", "00u-ana", "contract-action", threads.Shared, "Confirm the launch date.")
 	actionRoot := "/api/projects/Field/action-items"
 	c.call(ana, "GET", actionList, actionRoot, "", http.StatusOK)
 	c.call(ana, "GET", actionList, actionRoot+"?before=nonsense", "", http.StatusBadRequest)
@@ -2835,7 +2835,9 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(ana, "POST", actionAssign, actionRoot+"/contract-action/assign", `{"agent":18}`, http.StatusBadRequest)
 	c.call(ana, "POST", actionAssign, actionRoot+"/missing/assign", `{"agent":"helper"}`, http.StatusNotFound)
 	// A conversation that has runs stays in its project.
-	c.call(ana, "POST", share, threadPath+"/share", `{"project":"~"}`, http.StatusConflict)
+	c.call(ana, "POST", share, "/api/threads/"+actionThread+"/share", `{"project":"~"}`, http.StatusConflict)
+	// A coordinator with personal tools requires reviewed sharing.
+	c.call(ana, "POST", share, threadPath+"/share", `{"project":"~"}`, http.StatusBadRequest)
 	c.call(acme, "GET", "/api/v1/sessions", "/api/v1/sessions?view=thread&project=Field&channel=renewals", "", http.StatusOK)
 	c.call(acme, "GET", "/api/v1/sessions", "/api/v1/sessions?view=thread&channel=Not+A+Slug", "", http.StatusBadRequest)
 	turnPage := c.call(acme, "GET", "/api/v1/sessions/{id}", threadPath+"?view=thread&limit=1", "", http.StatusOK)

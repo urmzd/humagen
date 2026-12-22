@@ -339,6 +339,7 @@ func (p *Platform) contractSystemTool(op contractTool) SystemTool {
 // operationId: what an administrator sets the workspace up and keeps it
 // running with.
 var SystemOperations = []string{
+	"listProjects", "getProject", "createProject", "updateProject", "listLibrarySkills", "draftLibrarySkill", "proposeLibrarySkill",
 	// Agents.
 	"listAgents", "listAgentRevisions", "createAgent", "reviseAgent", "resetAgent",
 	"getAgentControl", "putAgentControl", "getAgentRoster", "getAgentHealth", "listAgentChanges",
@@ -423,6 +424,11 @@ func (p *Platform) callOperation(ctx context.Context, op contractTool, who auth.
 	path := op.path
 	for _, name := range op.params {
 		v, _ := args[name].(string)
+		if op.def.Name == "propose_library_skill" && name == "version" {
+			if n, ok := args[name].(float64); ok && n >= 1 && n == float64(int(n)) {
+				v = fmt.Sprint(int(n))
+			}
+		}
 		if strings.TrimSpace(v) == "" {
 			return SystemResult{IsError: true, Text: name + " is required"}, nil
 		}

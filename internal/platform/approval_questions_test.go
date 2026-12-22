@@ -16,10 +16,7 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
-// questioned stages picker, which says hello, then on the next turn asks a
-// person what question says, in a session set to mode. The approval agent
-// gives answers, in order, to what it is asked.
-func questioned(t *testing.T, mode string, question []sdktypes.Delta, answers ...string) (*platform.Platform, *cast, runs.Run) {
+func startPicker(t *testing.T, question []sdktypes.Delta, answers ...string) (*platform.Platform, *cast, platform.Posted) {
 	t.Helper()
 	script := [][]sdktypes.Delta{}
 	for _, a := range answers {
@@ -33,8 +30,19 @@ func questioned(t *testing.T, mode string, question []sdktypes.Delta, answers ..
 		tools: map[string][]string{"picker": {"ask_person"}},
 	}
 	p := stage(t, c, platform.Config{OfflineHooks: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
-	// A session people post in, so the approval agent reads what they said.
+	// The picker must own the run that parks for a person. Only the picker
+	// and the agent that judges its questions are available here.
+	setAgents(t, p, "~", platform.AgentsInput{Allow: []string{"picker", platform.BuiltinApprover}, Default: "picker"})
 	first := startThread(t, p, admin, platform.ThreadInput{Text: "@picker Hi"})
+	return p, c, first
+}
+
+// questioned stages picker, which says hello, then on the next turn asks a
+// person what question says, in a session set to mode. The approval agent
+// gives answers, in order, to what it is asked.
+func questioned(t *testing.T, mode string, question []sdktypes.Delta, answers ...string) (*platform.Platform, *cast, runs.Run) {
+	t.Helper()
+	p, c, first := startPicker(t, question, answers...)
 	if len(first.Runs) != 1 {
 		t.Fatalf("started %d runs", len(first.Runs))
 	}
@@ -214,15 +222,7 @@ func TestAutoIsAModeAPersonChooses(t *testing.T) {
 // chosen by another person, hands it over without asking the approval
 // agent.
 func TestAutoLeavesWhatSomeoneElseAskedFor(t *testing.T) {
-	c := &cast{continues: true,
-		says: map[string][][]sdktypes.Delta{
-			"picker":                 {say("Hello."), asking("Which colour?", "red", "blue"), say("Done.")},
-			platform.BuiltinApprover: {say(`{"decision": "allow", "reason": "Blue.", "references": [], "answer": "blue"}`)},
-		},
-		tools: map[string][]string{"picker": {"ask_person"}},
-	}
-	p := stage(t, c, platform.Config{OfflineHooks: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
-	first := startThread(t, p, admin, platform.ThreadInput{Text: "@picker Hi"})
+	p, c, first := startPicker(t, asking("Which colour?", "red", "blue"), `{"decision": "allow", "reason": "Blue.", "references": [], "answer": "blue"}`)
 	await(t, p, first.Runs[0].ID, runs.Completed)
 	if _, err := p.SetApprovalMode(olu, first.Thread.ID, threads.ApprovalAuto); err != nil {
 		t.Fatal(err)

@@ -28,7 +28,7 @@ import { runId, threadKey } from "./keys.ts";
  * from this checkout and started with its development identity provider on
  * loopback (`-auth=mock`): the app signs in as a machine of its own, as it
  * does in production, and the tests' own calls as an admin machine. There is no
- * built-in model, so its agents, lead and helper, run on a stand-in model
+ * built-in model, so Humagen, lead and helper run on a stand-in model
  * served here: an OpenAI-compatible server that answers every call with
  * REPLY. No provider key is in its environment. Slack is the fake.
  *
@@ -93,6 +93,10 @@ metadata: {name: default}
 spec:
   models:
     - name: stand-in
+      kind: openai
+      openai: {base_url: "${modelBase}"}
+    # The built-in coordinator uses this provider first. Keep it local too.
+    - name: anthropic
       kind: openai
       openai: {base_url: "${modelBase}"}
     - name: unreachable
@@ -233,8 +237,8 @@ const admin = () => machine("admin-ci", "admin-secret", ADMIN_SCOPES);
 /** The tests' own client: an admin machine. */
 const client = (): Humagen => httpHumagen({ baseUrl: base, token: admin() });
 /** The Slack app's client: a machine of its own, which its client record names. */
-const appHumagen = (): Humagen =>
-  httpHumagen({ baseUrl: base, token: machine("slack-app", "slack-secret", APP_SCOPES) });
+const appToken = () => machine("slack-app", "slack-secret", APP_SCOPES);
+const appHumagen = (): Humagen => httpHumagen({ baseUrl: base, token: appToken() });
 /** A call the tests make themselves, as the admin machine. */
 const asAdmin = async (path: string, init: RequestInit) =>
   fetch(`${base}${path}`, {
@@ -426,6 +430,17 @@ test(
       assert.ok(check());
     };
 
+    const specialists = async (id: string) => {
+      const response = await fetch(`${base}/api/v1/runs/${id}/tree`, {
+        headers: { authorization: `Bearer ${await appToken()()}` },
+      });
+      assert.equal(response.status, 200);
+      const { runs } = (await response.json()) as {
+        runs: { parent?: string; agent: string; status: string }[];
+      };
+      return runs.filter((run) => run.parent === id).map((run) => [run.agent, run.status]);
+    };
+
     // A person the client maps: their message is theirs in the session, and so is its run.
     await app.handle(mention("@lead what can you do?", ts));
     await waitFor(() => slack.methods.includes("chat.stopStream"));
@@ -433,8 +448,13 @@ test(
     const first = posted[0]?.runs[0];
     assert.ok(first, "the mention started a run");
     assert.match(posted[0]?.message.text ?? "", /Ship status/);
-    assert.equal(first.agent, "lead", "the channel topic cannot select the agent");
+    assert.equal(first.agent, "humagen", "Humagen coordinates the mention");
     assert.equal(posted[0]?.runs.length, 1);
+    assert.deepEqual(
+      await specialists(first.id),
+      [["lead", "completed"]],
+      "the topic cannot add @helper",
+    );
     const done = await c.getRun(first.id);
     assert.equal(done?.status, "completed");
     assert.equal(done?.actor?.user, PERSON, "the run acts for the person the client maps");
@@ -465,8 +485,9 @@ test(
     await waitFor(() => slack.of("chat.stopStream").length === 2);
     await fresh.idle();
     const reply = posted.at(-1)?.runs[0];
-    assert.equal(reply?.agent, "helper");
-    assert.equal(reply?.thread, first.thread, "one Slack thread is one session");
+    assert.equal(reply?.agent, "humagen", "Humagen coordinates the follow-up too");
+    assert.deepEqual(await specialists(reply.id), [["helper", "completed"]]);
+    assert.equal(reply.thread, first.thread, "one Slack thread is one session");
 
     // Someone the client does not map starts nothing, and is told privately.
     const before = posted.length;

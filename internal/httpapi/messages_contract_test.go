@@ -62,6 +62,13 @@ func exerciseMessagesContract(t *testing.T, c *contract, token, other string) {
 	asking := asked.str("root")
 	var question string
 	for deadline := time.Now().Add(10 * time.Second); question == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		// The specialist owns its question beneath the coordinator.
+		for _, child := range f.p.Runs.List("session-contract", 100) {
+			if child.Parent == askRun && child.Agent == "asker" {
+				askRun = child.ID
+				break
+			}
+		}
 		now := c.call(token, "GET", "/api/v1/runs/{id}", "/api/v1/runs/"+askRun, "", http.StatusOK)
 		question, _ = obj(now.field("question"))["id"].(string)
 	}

@@ -404,7 +404,8 @@ func TestAnotherAgentsHistoryStaysInItsProject(t *testing.T) {
 	homed := func(project, agent string) platform.ClientInput {
 		return homedClient(func(c *clients.Client) {
 			c.Home, c.DefaultAgent = &clients.Home{Project: project}, agent
-			c.Agents = []string{platform.BuiltinEntry, platform.BuiltinAnalyst}
+			// Keep this client restricted to the identity under test.
+			c.Agents = []string{agent}
 		})
 	}
 	create(t, p, tenant, homed("docs", platform.BuiltinAnalyst))
@@ -489,7 +490,8 @@ func TestAnUnfiledRunsConversationStaysInItsProject(t *testing.T) {
 			homed := func(project, channel, agent string) platform.ClientInput {
 				return homedClient(func(c *clients.Client) {
 					c.Home, c.DefaultAgent = &clients.Home{Project: project, Channel: channel}, agent
-					c.Agents = []string{platform.BuiltinEntry, platform.BuiltinAnalyst}
+					// Keep this client restricted to the identity under test.
+					c.Agents = []string{agent}
 				})
 			}
 			if _, err := p.CreateChannel(t.Context(), tenant, "docs", projects.Writer{By: "ada"}, platform.ChannelInput{Name: "ops"}); err != nil {

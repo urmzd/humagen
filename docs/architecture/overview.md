@@ -54,9 +54,9 @@ surface (console, Slack, GitHub, cron)
   catalog rendering, byte stable across replay. A sensitive body (human text,
   private host data) reaches the model but not egress logs or webhooks unless
   a subscriber opts in.
-- **Who answers.** Humagen picks agents itself: by name, through the entry
-  agent that owns each root session naming nobody (`internal/platform/entry.go`),
-  or through the dynamic router (`pkg/join`). The Humagen SDK's channel membership
+- **Who answers.** The workspace coordinator owns replies, including replies to
+  specialist mentions and child sessions. Clients and projects restrict who can
+  run. Installations without a coordinator can still route directly (`pkg/join`). The Humagen SDK's channel membership
   (`humagen-sdk/orchestration/membership`) is not used, by decision: see
   [Who takes part, and the Humagen SDK's membership](projects.md#who-takes-part-and-the-humagen-sdks-membership).
 
@@ -676,6 +676,19 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
 | An open message addressed to everyone or to a project's members (a failed run, a limit, an announcement) is on one shared route that every reader's inbox page reads and filters by access, so those messages still grow every page | Routes by the project a message's thread is in, kept when the thread moves |
 
 ## Status
+
+- The coordinator calls named specialists and combines their answers. A private
+  side thread retains its single-agent boundary. Client routing restrictions
+  and operator-selected GitHub automations still apply. Tests cover single
+  mentions, child sessions and reader exclusions in `internal/platform/entry_test.go`.
+- [Project databases and event subscriptions](../ai/mcp.md#project-databases)
+  use versioned records. Each workspace uses its existing state backend unless
+  the host supplies `humagen.WithRecordStore`. The adapter implements
+  `state.Store`, including atomic writes, version comparisons and prefix scans.
+  Use the same adapter for each server and worker. The host manages its lifetime.
+  Event tasks and inbox delivery continue to use Humagen's shared state.
+  Tests exercise the storage contract in `pkg/records`, merge admission,
+  coordinator execution and access checks in `internal/platform/record_tools_test.go`.
 
 - The coordinator works for several people in one session at once. A message
   starts beside the work anyone else asked for, a person's own messages keep
