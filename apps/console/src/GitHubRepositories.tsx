@@ -365,6 +365,8 @@ function RepositorySettings({
     : !!view && reviewOf(defaults?.auto_review ?? view.auto_review) !== "off";
   const reviewer = agent || defaults?.agent || view?.agent || "";
   const missing = reviewing && reviewer ? missingPackage(packages, reviewer) : undefined;
+  // One no package adds any more, or one that was retired: nothing to install.
+  const gone = reviewing && !!reviewer && agents.length > 0 && !agents.includes(reviewer);
   const store: Route = { page: "agent-store", package: missing?.name };
   // Other apps that keep this repository to its own runs: then it is kept in
   // the whole workspace, whatever this app's switch says.
@@ -438,10 +440,10 @@ function RepositorySettings({
                 </NativeSelect>
               </Label>
             </div>
-            {missing && (
+            {(missing || gone) && (
               <div className="flex flex-wrap items-center gap-3">
                 <Pill tone="warn">{words.notInstalled(reviewer)}</Pill>
-                {canWrite && (
+                {canWrite && missing && (
                   <a
                     href={href(store)}
                     onClick={(event) => follow(event, () => onNavigate(store))}

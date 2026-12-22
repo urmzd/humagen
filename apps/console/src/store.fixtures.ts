@@ -52,14 +52,7 @@ export function corePackage(): StorePackage {
     description: "Agents for everyday work: writing, analysis, code and pull request reviews.",
     version: "sha256:a90a780c41d2",
     installed: false,
-    missing: [
-      "humagen-writer",
-      "humagen-analyst",
-      "code-reviewer",
-      ...specialists,
-      "skill-runner",
-      "humagen-coder",
-    ],
+    missing: ["humagen-writer", "humagen-analyst", "humagen-coder", ...specialists, "skill-runner"],
     agents: [
       agent("humagen-writer", "Writes documents, reports and tables, and publishes them as files", {
         tools: writing,
@@ -69,10 +62,28 @@ export function corePackage(): StorePackage {
         "Answers questions about runs, failures, speed, spend and alerts, writes reports and project recaps",
         { tools: ["runs_summary", "list_alerts", "project_changes", ...writing] },
       ),
-      agent("code-reviewer", "Reviews code and combines specialist findings into one verdict", {
-        ...github,
-        access: { spawn: specialists },
-      }),
+      agent(
+        "humagen-coder",
+        "Writes, tests and reviews code: changes in an isolated workspace, approved draft pull requests, and reviews with specialist findings in one verdict",
+        {
+          tools: [
+            "shell",
+            "file_write",
+            "publish_artifact",
+            "github_open_draft_pull_request",
+            "github_push_pr_branch",
+            "github_workflow_status",
+            ...reading,
+            "web_search",
+            "web_fetch",
+            "start_review",
+            "submit_review",
+            "use_skill",
+          ],
+          connectors: ["github"],
+          access: { spawn: specialists },
+        },
+      ),
       agent(
         "security-reviewer",
         "Reviews security: authentication, permissions, passwords and hashing, cryptography, secrets, untrusted input and dependencies, with concrete exploit scenarios",
@@ -92,23 +103,6 @@ export function corePackage(): StorePackage {
         "skill-runner",
         "Runs one library skill another agent loads, and returns its findings",
         github,
-      ),
-      agent(
-        "humagen-coder",
-        "Implements and tests code in an isolated workspace, with patches and approved draft pull requests",
-        {
-          tools: [
-            "shell",
-            "file_list",
-            "file_read",
-            "file_write",
-            "publish_artifact",
-            "github_open_draft_pull_request",
-            "github_push_pr_branch",
-            "github_workflow_status",
-          ],
-          connectors: ["github"],
-        },
       ),
     ],
   };

@@ -3,11 +3,22 @@
 ## The Store's packs are one, Core
 
 Review and Code are part of Core now, so one install gives a workspace the
-writer, the analyst, the code reviewers, the skill runner and the coder.
+writer, the analyst, the code agent, its review specialists and the skill
+runner.
 
 - Agents you installed stay, with their history and your changes. The ones
   you do not have are not added: choose Add Missing on Core in the Store, or
   run `humagenctl store install core`.
+- `humagen-coder` writes and reviews code now, and is the default agent of a
+  new GitHub connection. In a review it is offered no tool that writes.
+  Core no longer adds `code-reviewer`. If you have it, it stays as it was,
+  read-only, and your connections, mentions and settings that name it keep
+  working. To move over, choose `humagen-coder` in the connection's settings.
+  Removing Core retires `code-reviewer`, and installing again does not bring
+  it back.
+- If you already have `humagen-coder` and have not changed it, it gains the
+  reviewer's tools: GitHub and web reads, `start_review`, `submit_review` and
+  `use_skill`, and may call the three specialists.
 - An agent you changed shows an update once, since its pack has a new
   version. Your changes are kept until you reset it.
 - Scripts that install `review` or `code` still work, and install all of

@@ -146,7 +146,7 @@ func TestAutomaticReviewTroubleIsToldToAdmins(t *testing.T) {
 		t.Fatalf("the paused review's alert = %+v (open %v)", paused, open)
 	}
 	missing, open := m.openWith(workspaceAlertKey(causeReviewMissing, "gh"))
-	if !open || missing.Title != "Automatic review is on, but @code-reviewer is not installed" || missing.Action != "/agent-store/humagen/core" {
+	if !open || missing.Title != "Automatic review is on, but @code-reviewer is not installed" || missing.Action != "/settings/apps/github/gh/repositories" {
 		t.Fatalf("the missing reviewer's alert = %+v (open %v)", missing, open)
 	}
 	if err := m.p.resumeAutoReview(gh, "acme/app", 12, "ana", 7); err != nil {
@@ -154,6 +154,12 @@ func TestAutomaticReviewTroubleIsToldToAdmins(t *testing.T) {
 	}
 	ana := auth.Principal{Subject: "00u-ana", Tenant: suggesting, Kind: auth.User, Roles: []auth.Role{auth.Admin}}
 	if _, err := m.p.InstallPackage(t.Context(), ana, "humagen/core"); err != nil {
+		t.Fatal(err)
+	}
+	// The connection names an agent no pack adds now, so it is pointed at
+	// the one that reviews.
+	gh.DefaultAgent = BuiltinCoder
+	if _, err := m.p.Clients.Update(suggesting, gh, m.clock.now()); err != nil {
 		t.Fatal(err)
 	}
 	m.pass()

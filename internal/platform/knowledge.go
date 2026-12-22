@@ -98,6 +98,7 @@ func (p *Platform) resolveRevision(req runtime.Request) (runtime.Request, error)
 	if req, err = p.resolveModel(p.withEffort(req)); err != nil {
 		return req, err
 	}
+	req = p.withReviewReads(req)
 	req = p.withBackgroundTools(req)
 	req = p.withUseSkill(req)
 	req = p.withStartedReview(req)

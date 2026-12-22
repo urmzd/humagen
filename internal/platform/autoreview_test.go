@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -182,22 +183,23 @@ func TestAutomaticReviewPausesAfterFivePushesUntilSomeoneAsks(t *testing.T) {
 	}
 }
 
-// A connection whose default agent is the store's code reviewer reviews
+// A connection whose default agent is the store's code agent reviews
 // nothing until the workspace installs the Core pack: the delivery is
 // still taken, nothing runs, and the log says what to install. Once it is
 // installed, the next pull request is reviewed.
-func TestAutomaticReviewWaitsForTheReviewPackage(t *testing.T) {
+func TestAutomaticReviewWaitsForTheCorePack(t *testing.T) {
 	f := &fakes{}
 	said := &logs{}
 	cfg := f.config()
 	cfg.Log = slog.New(slog.NewTextHandler(said, nil))
 	cfg.TestBuiltinProvider, cfg.TestBuiltinModel = "offline", "offline"
-	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{platform.BuiltinCodeReviewer: {say("Reviewed.")}}}, cfg)
+	c := &cast{says: map[string][][]sdktypes.Delta{platform.BuiltinCoder: {say("Reviewed.")}}}
+	p := stage(t, c, cfg)
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}
 	create(t, p, tenant, platform.ClientInput{
-		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: platform.BuiltinCodeReviewer, GitHub: &clients.GitHubOptions{AutoReview: reviewOn()}},
+		Client: clients.Client{ID: "gh", Name: "GitHub", Surface: clients.GitHub, Enabled: true, Identity: clients.Identity{Owners: []string{"acme"}, Installation: "101"}, DefaultAgent: platform.BuiltinCoder, GitHub: &clients.GitHubOptions{AutoReview: reviewOn()}},
 		Token:  clients.SecretInput{Value: "token-gh"}, SigningSecret: clients.SecretInput{Value: "secret-gh"},
 	})
 	post := func(sha, delivery string) {
@@ -221,14 +223,35 @@ func TestAutomaticReviewWaitsForTheReviewPackage(t *testing.T) {
 	if _, err := p.Runs.Get(tenant, id(first)); err == nil {
 		t.Fatal("a pull request was reviewed with no reviewer installed")
 	}
-	if log := said.String(); !strings.Contains(log, "automatic review skipped") || !strings.Contains(log, "install the Core pack from the Store to get pull request reviews") {
+	if log := said.String(); !strings.Contains(log, "automatic review skipped") || !strings.Contains(log, "install the Core pack from the Store to write, test and review code") {
 		t.Fatalf("the skip was not logged with what to install:\n%s", log)
 	}
 	install(t, p, tenant, "humagen/core")
 	post(second, "d2")
-	if run, err := p.Runs.Get(tenant, id(second)); err != nil || run.Agent != platform.BuiltinCodeReviewer {
-		t.Fatalf("with Review installed: %+v, %v", run, err)
+	if run, err := p.Runs.Get(tenant, id(second)); err != nil || run.Agent != platform.BuiltinCoder {
+		t.Fatalf("with Core installed: %+v, %v", run, err)
 	}
+	// The code agent writes code too, and in a review it is offered none of
+	// the tools that do: what its model was sent says so.
+	awaitEnded(t, p, id(second))
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.raw[platform.BuiltinCoder]) == 0 {
+		t.Fatal("the review sent its model nothing")
+	}
+	var offered []string
+	for _, tool := range c.raw[platform.BuiltinCoder][0].Tools {
+		offered = append(offered, tool.Name)
+	}
+	if !slices.Contains(offered, platform.ToolSubmitReview) {
+		t.Fatalf("the review cannot be submitted: %v", offered)
+	}
+	for _, write := range []string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR} {
+		if slices.Contains(offered, write) {
+			t.Errorf("an automatic review was offered %s", write)
+		}
+	}
+
 }
 
 // reviewOn is a client's automatic review switched on, which it is not by

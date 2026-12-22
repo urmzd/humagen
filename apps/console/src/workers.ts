@@ -13,7 +13,7 @@ const ROLES: ReadonlySet<AgentJob> = new Set<AgentJob>(["approval", "housekeeper
  * known by its name while the server's `builtin` list holds that name. Not
  * every built-in is a role: architect-reviewer takes work like any agent.
  */
-const ROLE_NAMES: ReadonlySet<string> = new Set(["approver", "housekeeper", "skill-runner"]);
+export const ROLE_NAMES: ReadonlySet<string> = new Set(["approver", "housekeeper", "skill-runner"]);
 
 /** An agent's job, or undefined while the list has not said. */
 export const agentJob = (name: string): AgentJob | undefined =>

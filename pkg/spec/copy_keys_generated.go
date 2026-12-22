@@ -2801,6 +2801,7 @@ var copyKeyList = []string{
 	"preferences.platformAgents.roles.code-reviewer",
 	"preferences.platformAgents.roles.housekeeper",
 	"preferences.platformAgents.roles.humagen-analyst",
+	"preferences.platformAgents.roles.humagen-coder",
 	"preferences.platformAgents.roles.humagen-writer",
 	"preferences.platformAgents.roles.qa-reviewer",
 	"preferences.platformAgents.roles.security-reviewer",

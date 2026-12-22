@@ -1889,8 +1889,10 @@ routes too long for a table column. Each is followed by its state.
   - Built. With `Concurrency` 4 by default, three runs may wait at once and a fourth is told no
 - Publishing that waits for approval
   - Built: list `publish_artifact` in an agent's `approvals`. Nothing is stored until a person approves, a denial publishes nothing, and an approver who edits the arguments publishes what they approved. Tested with scripted models
-- Built-in review agents: type `@code-reviewer review PR #12` in an ordinary conversation, with repository context or a supplied diff. `code-reviewer` checks correctness and delegates through its spawn allowlist and the existing call path to `security-reviewer`, `architect-reviewer` and `qa-reviewer` as needed, then merges findings into one verdict. All four have file and GitHub read tools. `code-reviewer` also has `web_search` and `web_fetch` for public facts, and `start_review`, which turns its reply on a pull request into a review; the entry agent has `start_review` too and asks `code-reviewer` for the findings ([GitHub](../reference/github.md#a-reply-that-becomes-a-review)); specialists cannot spawn. They use the configured builtin provider and model, and platform-owned definitions are revised on drift
-  - Built. `TestBuiltinNamesAndReviewGrants` checks all seven names, read-only grants, spawn edges, wire validation and specialist call admission; `TestBuiltinReviewGrantsFollowThePlatform` checks grant restoration and idempotence. Not run against a real model here
+- One built-in code agent, `humagen-coder`, writes, tests and reviews code. In a run that is a review, or that a review called, the host offers it none of its tools that write (`shell`, `file_write`, `publish_artifact`, `github_open_draft_pull_request`, `github_push_pr_branch`); a reply that becomes a review part way is held so from its next attempt. A workspace that had `code-reviewer`, which led reviews before, keeps it with its own read-only tools; no install adds it (`formerSpecs`)
+  - Built, tested (`review_reads_internal_test.go`, `TestAutomaticReviewWaitsForTheCorePack`, `TestAWorkspaceWithTheOldReviewPackKeepsJustItsAgents`). Not run against a real model here
+- Built-in review: type `@humagen-coder review PR #12` in an ordinary conversation, with repository context or a supplied diff. `humagen-coder` checks correctness and delegates through its spawn allowlist and the existing call path to `security-reviewer`, `architect-reviewer` and `qa-reviewer` as needed, then merges findings into one verdict. All four have file and GitHub read tools. `humagen-coder` also has `web_search` and `web_fetch` for public facts, and `start_review`, which turns its reply on a pull request into a review; the entry agent has `start_review` too and asks `humagen-coder` for the findings ([GitHub](../reference/github.md#a-reply-that-becomes-a-review)); specialists cannot spawn. They use the configured builtin provider and model, and platform-owned definitions are revised on drift
+  - Built. `TestBuiltinNamesAndReviewGrants` checks every name, the grants, spawn edges, wire validation and specialist call admission; `TestBuiltinReviewGrantsFollowThePlatform` checks grant restoration and idempotence. Not run against a real model here
 - Built-in agents, when the server is given `-builtin-provider` and `-builtin-model`: `humagen-writer` (documents), `humagen-analyst` (`runs_summary`, `list_alerts`, and files for reports) and `humagen-builder` (`list_agents`, `read_agent`, `save_agent`). Every save waits for a manager or an admin; only the builder may save, and it may grant only file tools and `ask_person`. Package agents can be customized and reset like other agent revisions. The console offers them as starters on a new conversation, from Monitor and from Agents
   - Built, tested with the offline provider (`TestBuiltinAnalystAndBuilder`, `TestRunsSummaryTool`, `TestSaveAgentTool`, `TestAgentPackageUpgradeCustomizeReset`, `TestPackageAgentsCanBeCustomizedAndReset`). Not run against a real model here
 - Parking a run on a person: approvals of tool calls, choices and replies (`ask_person`), on orchestration v0.11.0 with the run queue as waker, Humagen's roles, and a question deadline. See [People in the loop](#people-in-the-loop)
@@ -2078,8 +2080,8 @@ routes too long for a table column. Each is followed by its state.
 The platform ships its agents as versioned packages. `humagen/entry` (the entry
 agent, `humagen`) and `humagen/system` (the approval agent, `approver`) are in
 every workspace. The rest wait in the agent store as one package, `humagen/core`
-(Core: the writer, the analyst, `code-reviewer` and its three specialists, the
-skill runner and the coder), which a workspace installs from Get Started or the
+(Core: the writer, the analyst, the code agent `humagen-coder` and the three
+review specialists it calls, and the skill runner), which a workspace installs from Get Started or the
 Store. Core took in `humagen/review` and `humagen/code`: their names still
 install it, and are refused on a removal, which would retire more than they
 held. A workspace with agents from either keeps those, moved to Core, and is
@@ -2143,8 +2145,8 @@ Evidence: `TestAgentPackageUpgradeCustomizeReset`,
 
 Every workspace's directory offers `humagen` (which took over from
 `humagen-builder`) and `approver`; installing Core adds `humagen-writer`,
-`humagen-analyst`, `code-reviewer`, `security-reviewer`, `architect-reviewer`,
-`qa-reviewer`, `skill-runner` and `humagen-coder`.
+`humagen-analyst`, `humagen-coder`, `security-reviewer`, `architect-reviewer`,
+`qa-reviewer` and `skill-runner`.
 Compatibility definitions keep old registry keys and pinned revisions usable;
 existing schedules, client defaults and allow-lists continue addressing those
 keys without new grants. `TestBuiltinCompatibilitySurvivesRestart` covers the

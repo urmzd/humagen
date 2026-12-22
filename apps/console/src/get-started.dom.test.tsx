@@ -500,12 +500,16 @@ test("Get Started: Core says what each agent does and is granted, and Install Co
   });
   render(<GetStarted me={admin} step="agents" onAgentsChanged={() => changed++} />);
   await doneIs("agents", false);
-  // Every agent is named; the ones the code reviewer calls are on its row.
-  const lead = core.agents.find((a) => a.name === "code-reviewer");
+  // The agents people ask have a row; the ones the code agent calls are on
+  // its row, and the skill runner, which nobody asks, is only under the tools.
+  const lead = core.agents.find((a) => a.name === "humagen-coder");
   const specialists = lead?.access.spawn ?? [];
   assert.equal(specialists.length, 3);
   for (const agent of core.agents) {
-    assert.equal(!!screen.queryByText(agent.description), !specialists.includes(agent.name));
+    assert.equal(
+      !!screen.queryByText(agent.description),
+      !specialists.includes(agent.name) && agent.name !== "skill-runner",
+    );
   }
   assert.ok(screen.getByText(words.agents.brings(specialists.map(agentShown))));
   assert.match(shown().textContent ?? "", /file_write, file_read/);

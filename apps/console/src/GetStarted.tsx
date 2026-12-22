@@ -32,6 +32,7 @@ import {
   SkeletonRows,
 } from "./ui.tsx";
 import { SPEND_DRAFT } from "./usage.ts";
+import { ROLE_NAMES } from "./workers.ts";
 
 const words = defaultCopy.getStarted;
 
@@ -538,10 +539,14 @@ function InstallCore({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const partial = core.installed && core.missing.length > 0;
-  // An agent another one calls is named on that one's row, so the
-  // list stays short. Where some are missing, each has a row to say so.
+  // The list is the agents people ask. One another agent calls is named on
+  // that one's row, and one that only does a job for the platform (the skill
+  // runner) is left to the tools below. Where some are missing, each has a
+  // row to say so.
   const called = new Set(partial ? [] : core.agents.flatMap((a) => a.access.spawn ?? []));
-  const rows = core.agents.filter((a) => !called.has(a.name));
+  const rows = core.agents.filter(
+    (a) => partial || !(called.has(a.name) || ROLE_NAMES.has(a.name)),
+  );
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center gap-3">

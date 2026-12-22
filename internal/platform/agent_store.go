@@ -44,8 +44,8 @@ type storeListing struct {
 }
 
 const (
-	givesReview = "to get pull request reviews"
-	givesWork   = "to use the writer and the analyst"
+	givesCode = "to write, test and review code"
+	givesWork = "to use the writer and the analyst"
 )
 
 // agentStore lists the store's packages, by the name their agents record.
@@ -56,9 +56,8 @@ var agentStore = []storeListing{{
 	was:         []string{"humagen/review", "humagen/code"},
 	gives: map[string]string{
 		BuiltinWriter: givesWork, BuiltinAnalyst: givesWork,
-		BuiltinCoder:        "to implement and test code in an isolated session",
-		BuiltinCodeReviewer: givesReview, BuiltinSecurityReviewer: givesReview,
-		BuiltinArchitectReviewer: givesReview, BuiltinQAReviewer: givesReview,
+		BuiltinCoder: givesCode, BuiltinSecurityReviewer: givesCode,
+		BuiltinArchitectReviewer: givesCode, BuiltinQAReviewer: givesCode,
 		BuiltinSkillRunner: "to run skills that load when needed",
 	},
 }}
@@ -411,7 +410,7 @@ func (p *Platform) RemovePackage(ctx context.Context, who auth.Principal, name s
 	}
 	var retire []held
 	out := StoreRemoval{Retired: []string{}, Customized: []string{}}
-	for _, spec := range specs {
+	for _, spec := range append(slices.Clone(specs), p.formerSpecs(specs)...) {
 		a, have, err := p.storeAgent(ctx, who.Tenant, spec)
 		if err != nil {
 			return StoreRemoval{}, err
@@ -492,8 +491,8 @@ func (p *Platform) retireAgent(ctx context.Context, tenant, name string, rev int
 }
 
 // NotInstalled says which package to install for an agent of the store that
-// tenant does not have: "@code-reviewer is not installed: install the Core
-// pack from the Store to get pull request reviews". It is "" for any other
+// tenant does not have: "@humagen-coder is not installed: install the Core
+// pack from the Store to write, test and review code". It is "" for any other
 // agent, and for one the workspace has. Admission asks it of every run, so
 // any other agent is told apart without a read.
 func (p *Platform) NotInstalled(ctx context.Context, tenant, agent string) string {
@@ -504,6 +503,14 @@ func (p *Platform) NotInstalled(ctx context.Context, tenant, agent string) strin
 	}
 	if _, err := p.Catalog().Get(ctx, tenant, name, 0); !errors.Is(err, wire.ErrNotFound) {
 		return ""
+	}
+	if name == BuiltinCodeReviewer {
+		// No package adds it now: the code agent reviews.
+		why := fmt.Sprintf("@%s is not installed: @%s reviews code now", name, BuiltinCoder)
+		if coder := p.NotInstalled(ctx, tenant, BuiltinCoder); coder != "" {
+			why += "; " + coder
+		}
+		return why
 	}
 	return fmt.Sprintf("@%s is not installed: install the %s pack from the Store %s", name, l.title, l.gives[legacy.BuiltinAgent(name)])
 }
@@ -551,7 +558,7 @@ func notInstalledHint(lines []string) string {
 func (p *Platform) storeMember(name string) (storeListing, bool) {
 	p.storeOnce.Do(func() {
 		p.storeNames = map[string]storeListing{}
-		for _, spec := range p.builtinSpecs() {
+		for _, spec := range p.keptSpecs() {
 			if optional(spec) {
 				p.storeNames[spec.Name], _ = listing(spec.Package.Name)
 			}

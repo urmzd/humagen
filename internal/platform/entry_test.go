@@ -111,7 +111,7 @@ func TestTheEntryAgentMayCallEveryOtherAgentAndFollowsNewOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	spawn := r.Spec.Access.Spawn
-	for _, want := range []string{"ops", "analyst", "writer", "lead", "helper", platform.BuiltinCodeReviewer} {
+	for _, want := range []string{"ops", "analyst", "writer", "lead", "helper", platform.BuiltinCoder} {
 		if !slices.Contains(spawn, want) {
 			t.Fatalf("the entry agent may not call %s: %v", want, spawn)
 		}

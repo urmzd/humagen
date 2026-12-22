@@ -71,7 +71,7 @@ client. If the principal lookup fails, the hint uses `<tenant>` as a placeholder
 | `--server URL` | API base URL; defaults to `$HUMAGEN_URL`, then `http://localhost:8080` |
 | `--token REF` | API bearer token reference; defaults to `env:HUMAGEN_TOKEN`. An unset default sends no token for dev mode. `--token ''` explicitly disables authentication. An explicit non-empty reference must resolve locally. |
 | `--name NAME` | Client name; defaults to `github` or `slack` |
-| `--agent NAME` | GitHub defaults to `code-reviewer`, from the Core pack in the agent store; Slack leaves the default agent empty for the workspace default |
+| `--agent NAME` | GitHub defaults to `humagen-coder`, from the Core pack in the agent store; Slack leaves the default agent empty for the workspace default |
 | `--force` | Update an existing client with the same name and surface through `PUT /api/v1/clients/{id}` |
 | `--json` | Print the API's create or update response as JSON, without human output |
 
@@ -96,12 +96,12 @@ configuration with the supplied fields; omitted credentials keep their previous
 values under the API contract. Use the console or API to manage additional client
 options. HTTP errors are returned with their status and server response.
 
-After creating a GitHub client, mention `@code-reviewer` on a pull request.
-`code-reviewer` comes with the Core pack: when the workspace has not
+After creating a GitHub client, mention `@humagen-coder` on a pull request.
+`humagen-coder` comes with the Core pack: when the workspace has not
 installed it, the command says so first (`Next: install the Core pack
-from the Store, then mention @code-reviewer on a pull request`). Install it
+from the Store, then mention @humagen-coder on a pull request`). Install it
 under Agents, Store in the console, or with
-`POST /api/v1/store/packages/review/install`.
+`POST /api/v1/store/packages/core/install`.
 For Slack, configure Slack's Events API endpoint and mention the app in Slack.
 See the [GitHub](github.md), [Slack](slack.md) and [client](clients.md) references
 for app setup, webhook verification and routing.

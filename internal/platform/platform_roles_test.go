@@ -39,13 +39,13 @@ func TestEachAgentIsMarkedWithItsJob(t *testing.T) {
 	}
 	jobs := p.AgentJobs(ctx, tenant, revs)
 	for name, want := range map[string]string{
-		platform.BuiltinEntry:        platform.JobCoordinator,
-		platform.BuiltinApprover:     platform.JobSpecialist,
-		platform.BuiltinHousekeeper:  platform.JobSpecialist,
-		platform.BuiltinSkillRunner:  platform.JobSpecialist,
-		platform.BuiltinWriter:       platform.JobSpecialist,
-		platform.BuiltinCodeReviewer: platform.JobSpecialist,
-		"biller":                     platform.JobCustom,
+		platform.BuiltinEntry:       platform.JobCoordinator,
+		platform.BuiltinApprover:    platform.JobSpecialist,
+		platform.BuiltinHousekeeper: platform.JobSpecialist,
+		platform.BuiltinSkillRunner: platform.JobSpecialist,
+		platform.BuiltinWriter:      platform.JobSpecialist,
+		platform.BuiltinCoder:       platform.JobSpecialist,
+		"biller":                    platform.JobCustom,
 	} {
 		if jobs[name] != want {
 			t.Errorf("%s's job = %q, want %q", name, jobs[name], want)

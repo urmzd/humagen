@@ -357,7 +357,7 @@ When it is on, a pull request is reviewed automatically when it opens or
 reopens ready for review, leaves draft, or gets a push. The client's default
 agent, or the repository's own agent, reviews it, on the pull request; with
 neither, nothing is reviewed. A default agent from the agent store that the workspace has not
-installed, such as `code-reviewer` before the Core pack is installed,
+installed, such as `humagen-coder` before the Core pack is installed,
 reviews nothing either: the delivery is taken, and the server logs
 `automatic review skipped` saying to install the Core pack from the
 Store. It is off unless switched on, and labels start nothing:
@@ -553,7 +553,7 @@ between.
 
 A person often asks for a review in their own words: `have a look before I
 merge`, `can you review this?`, `check this for security`. Such a run starts
-as a reply, and the agent reads what was meant. The built-in `code-reviewer`
+as a reply, and the agent reads what was meant. The built-in `humagen-coder`
 has one tool for this, `start_review`, which turns its run into a review.
 After it the agent returns the report, and the host checks, renders and posts
 it as it does for any review.
@@ -569,21 +569,27 @@ only when all of these hold, and refuses it with a reason otherwise:
 - The run is not a review yet. A run becomes a review once; a second call
   is refused and changes nothing.
 
-Of the built-in agents, `code-reviewer` and the entry agent have the tool.
+Of the built-in agents, `humagen-coder` and the entry agent have the tool.
 The entry agent answers a pull request comment that tags nobody, so a
 person's "review this" reaches it first. It calls `start_review` on its own
-run, asks `code-reviewer` for the verdict, the summary and the findings with
-the agent tool, and submits them with `submit_review`. `code-reviewer`,
+run, asks `humagen-coder` for the verdict, the summary and the findings with
+the agent tool, and submits them with `submit_review`. `humagen-coder`,
 called that way, answers in text and submits nothing. Where the workspace
-has no `code-reviewer`, the entry agent reviews the change itself. An admin
+has no `humagen-coder` or `code-reviewer`, the entry agent reviews the change itself. An admin
 may grant the tool to any agent in its `tools`, and the same conditions hold
 for it there; an agent without it answers a reply run in prose.
+
+`humagen-coder` also writes code, and a review never does. In a run that is a
+review, automatic or asked for, and in one a review called, the host offers
+it no shell, no file writes, no publishing, no draft pull request and no push.
+A person's reply that becomes a review part way is held to this from its next
+attempt. A workspace's own agent keeps the tools it was granted.
 
 Every reviewer checks before it writes. It settles what its tools can
 settle, such as another file that sets a changed value or a public model
 name or version, and says where it found it. It asks the person only for
 what no tool can reach. A finding outside the diff goes in the summary,
-because a line comment can only sit on a line of the diff. `code-reviewer`
+because a line comment can only sit on a line of the diff. `humagen-coder`
 has `web_search` and `web_fetch` for public facts, and searches for the
 public name only, never with repository content.
 
@@ -596,7 +602,7 @@ stays a reply. A later attempt of the same run reads `answer_shape: review`
 in its trigger context, so the agent returns the report without calling the
 tool again.
 
-A run from before the host chose has no shape. The built-in `code-reviewer`
+A run from before the host chose has no shape. The built-in `humagen-coder`
 returns a report there only when it was asked to review a change.
 
 The model never writes the reviewed commit. The host scopes the report to the

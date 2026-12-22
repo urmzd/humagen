@@ -34,7 +34,7 @@ func TestTheEntryAgentNamesAMissingPackage(t *testing.T) {
 	if n := strings.Count(hints, "Core pack"); n != 1 {
 		t.Fatalf("the Core pack is named %d times:\n%s", n, hints)
 	}
-	if h := p.entryHints(ctx, "acme", "", "Review this pull request before I merge it", nil); !strings.Contains(h, "install the Core pack from the Store to get pull request reviews") {
+	if h := p.entryHints(ctx, "acme", "", "Review this pull request before I merge it", nil); !strings.Contains(h, "install the Core pack from the Store to write, test and review code") {
 		t.Fatalf("hints for a review lack the Core pack:\n%s", h)
 	}
 	// A weak match, one word only the writer's instructions hold, adds

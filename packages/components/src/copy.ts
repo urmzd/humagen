@@ -888,6 +888,7 @@ export const defaultCopy = {
         approver: "Approval",
         "humagen-writer": "Writing",
         "humagen-analyst": "Analysis",
+        "humagen-coder": "Code",
         "code-reviewer": "Code review",
         "security-reviewer": "Security review",
         "architect-reviewer": "Architecture review",

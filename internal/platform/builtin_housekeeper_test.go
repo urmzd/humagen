@@ -47,8 +47,8 @@ func TestTheEntryAgentsPackageIsUnchanged(t *testing.T) {
 		cfg  Config
 		want string
 	}{
-		{Config{Workspace: t.TempDir(), ShipBuiltins: true}, "sha256:752c77ea7cafe45a454c401757f3999c4244060341bf36bfef5ee7199c07eba1"},
-		{Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"}, "sha256:01f4013db57bd8b8f5344fbc4aebc577f109883103a84f6f3868a17ba677d4f2"},
+		{Config{Workspace: t.TempDir(), ShipBuiltins: true}, "sha256:8c2d115f55341eacdd4fca79f8772178ccdc721ca9e8bdb1c456570642b383ae"},
+		{Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"}, "sha256:0ac1b713c47df0ea4f48f66d046bfe7ae627de20893206b8a8651764bda6ba8a"},
 	} {
 		p, err := New(c.cfg)
 		if err != nil {

@@ -94,6 +94,8 @@ export const STARTERS: Starter[] = [
     text: "How did my agents do today?",
   },
   { agent: "humagen-writer", label: "Write a report", text: "Write a one-page report on " },
+  { agent: "humagen-coder", label: "Review a pull request", text: "Review the pull request " },
+  // A workspace from before the code agent reviewed may have only this one.
   { agent: "code-reviewer", label: "Review a pull request", text: "Review the pull request " },
 ];
 
@@ -796,10 +798,12 @@ export function Chat({
   };
 
   // A suggestion is offered only for an agent that can answer where the conversation goes.
-  const starters = (ownStarters ?? defaultStarters(workspaceCoordinator())).filter(
-    (st) =>
-      agents.some((a) => a.spec.name === st.agent) && offered !== null && offered.has(st.agent),
-  );
+  const starters = (ownStarters ?? defaultStarters(workspaceCoordinator()))
+    .filter(
+      (st) =>
+        agents.some((a) => a.spec.name === st.agent) && offered !== null && offered.has(st.agent),
+    )
+    .filter((st, i, all) => all.findIndex((one) => one.label === st.label) === i);
 
   // A session from Home is filed in the person's Personal project, and one
   // from a project's page in that project: the composer picks no project.

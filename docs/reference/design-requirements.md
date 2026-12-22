@@ -442,13 +442,13 @@ DES-004 have been implemented or live-validated.
 ### Built-in handles and Slack conversation navigation
 
 New agent choices and starter actions use `humagen-analyst`, `humagen-writer`
-and `humagen`, the entry agent, which builds agents. `code-reviewer`,
-`security-reviewer`, `architect-reviewer` and `qa-reviewer` review in an
-ordinary conversation. Every workspace has `humagen` and `approver`; the
-writer, the analyst, the reviewers and `humagen-coder` come with the Core pack,
+and `humagen`, the entry agent, which builds agents. `humagen-coder` writes, tests and
+reviews code, and calls `security-reviewer`, `architect-reviewer` and `qa-reviewer` for a review, in an
+ordinary conversation too. Every workspace has `humagen` and `approver`; the
+writer, the analyst, the code agent and its reviewers come with the Core pack,
 which a workspace installs from Get Started or the Store tab under Agents.
-The coder reuses the conversation
-workspace and isolated shell from DES-052, so a follow-up can continue from
+Get Started lists the agents people ask, and leaves out the skill runner.
+The code agent reuses the conversation workspace and isolated shell from DES-052, so a follow-up can continue from
 saved working files. An explicit GitHub App action allows a private coding session
 to open a draft from its pinned checkout. The requester approves the exact
 manifest and destination in the existing conversation approval card.

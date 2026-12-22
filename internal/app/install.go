@@ -237,7 +237,7 @@ func (i installer) github(args []string) error {
 	fs := flag.NewFlagSet("install github", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	name := fs.String("name", "github", "client name in Humagen")
-	agent := fs.String("agent", "code-reviewer", "agent to answer; empty uses the workspace default")
+	agent := fs.String("agent", "humagen-coder", "agent to answer; empty uses the workspace default")
 	server := fs.String("server", or(os.Getenv("HUMAGEN_URL"), "http://localhost:8080"), "Humagen API URL (HUMAGEN_URL)")
 	token := fs.String("token", "env:HUMAGEN_TOKEN", "API bearer token reference; empty disables authentication")
 	appName := fs.String("app-name", "", "the app's name on GitHub, which must be unused there. Empty means Humagen and a few random letters; GitHub lets you change it before you confirm")
