@@ -43,8 +43,9 @@ import (
 //   - it finishes, or its sandbox dies;
 //   - a person or an agent stops it;
 //   - its time is up;
-//   - it is stuck: no output and no processor time for commandIdle, unless
-//     it was started as one that waits;
+//   - it is stuck: no output and no processor time for as long as the
+//     workspace lets a command be quiet (limits.background_quiet_minutes),
+//     unless it was started as one that waits;
 //   - its person may no longer start work there;
 //   - its session is deleted.
 //
@@ -58,7 +59,6 @@ const (
 	// commandKeep is how long a sandbox outlives a leader that is gone.
 	commandKeep     = 30 * time.Minute
 	commandKeepEach = 5 * time.Minute
-	commandIdle     = 10 * time.Minute
 	// commandMoveEvery is how often a running command looks for a person's
 	// request to move it.
 	commandMoveEvery = time.Second
@@ -533,8 +533,8 @@ func (p *Platform) commandOver(tenant string, it background.Item, o isolate.Outp
 	if !now.Before(it.Until) {
 		return background.Expired, "It ran out of time.", true
 	}
-	if !pr.Serves && now.Sub(pr.ActiveAt) >= commandIdle {
-		return background.Failed, fmt.Sprintf("It printed nothing and did no work for %d minutes, so it was stopped as stuck.", int(commandIdle.Minutes())), true
+	if quiet := p.WorkspaceLimits(tenant).BackgroundQuietMinutes; !pr.Serves && now.Sub(pr.ActiveAt) >= time.Duration(quiet)*time.Minute {
+		return background.Failed, fmt.Sprintf("It printed nothing and did no work for %d minutes, so it was stopped as stuck.", quiet), true
 	}
 	th, err := p.ThreadRecord(tenant, it.Session)
 	if errors.Is(err, threads.ErrNotFound) || err == nil && th.Archive != nil && th.Archive.Deleted != nil {

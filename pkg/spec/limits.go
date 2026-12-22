@@ -63,6 +63,10 @@ type Limits struct {
 	// BackgroundTasksPerPerson is the most background tasks one person runs
 	// at once.
 	BackgroundTasksPerPerson int `json:"background_tasks_per_person,omitempty"`
+	// BackgroundQuietMinutes is how many minutes a background command may
+	// print nothing and use no processor before it is stopped as stuck. Each
+	// one kept holds a sandbox.
+	BackgroundQuietMinutes int `json:"background_quiet_minutes,omitempty"`
 }
 
 // The default of each limit: what a workspace held before it was a setting.
@@ -82,6 +86,7 @@ const (
 	DefaultAlerts                   = 1000
 	DefaultBackgroundTasks          = 500
 	DefaultBackgroundTasksPerPerson = 20
+	DefaultBackgroundQuietMinutes   = 10
 )
 
 // MaxLimit is the most any limit may be set to.
@@ -95,6 +100,7 @@ func DefaultLimits() Limits {
 		ProjectAgents: DefaultProjectAgents, Corpora: DefaultCorpora,
 		KnowledgeSources: DefaultKnowledgeSources, Alerts: DefaultAlerts,
 		BackgroundTasks: DefaultBackgroundTasks, BackgroundTasksPerPerson: DefaultBackgroundTasksPerPerson,
+		BackgroundQuietMinutes: DefaultBackgroundQuietMinutes,
 	}
 }
 
@@ -122,6 +128,7 @@ func (l *Limits) fields() []limitField {
 		{"project_agents", &l.ProjectAgents}, {"corpora", &l.Corpora},
 		{"knowledge_sources", &l.KnowledgeSources}, {"alerts", &l.Alerts},
 		{"background_tasks", &l.BackgroundTasks}, {"background_tasks_per_person", &l.BackgroundTasksPerPerson},
+		{"background_quiet_minutes", &l.BackgroundQuietMinutes},
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate"
+	"github.com/urmzd/humagen-sdk/sandbox/isolate/docker"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/local"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -45,6 +47,10 @@ type commandServer struct {
 
 type commandHost struct {
 	dir, sandboxes string
+	// docker runs the sandboxes as containers of image, not as local
+	// processes.
+	docker isolate.Driver
+	image  string
 	// blobs is set where files are shared between processes, as in
 	// production.
 	blobs  blob.Store
@@ -54,7 +60,12 @@ type commandHost struct {
 
 func (h *commandHost) serve(t *testing.T, answers ...[]types.Delta) commandServer {
 	t.Helper()
-	leaser, err := newImageLeaser(local.Driver{Dir: h.sandboxes, Log: io.Discard}, poolleaser.Config{Image: "local", Pool: isolate.PoolConfig{Max: 4}})
+	var driver isolate.Driver = local.Driver{Dir: h.sandboxes, Log: io.Discard}
+	image := "local"
+	if h.docker != nil {
+		driver, image = h.docker, h.image
+	}
+	leaser, err := newImageLeaser(driver, poolleaser.Config{Image: image, Pool: isolate.PoolConfig{Max: 4}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +152,13 @@ func (s commandServer) command(t *testing.T) (platform.BackgroundView, bool) {
 
 func (h *commandHost) instances(t *testing.T) int {
 	t.Helper()
+	if h.docker != nil {
+		out, err := exec.Command("docker", "ps", "--all", "--quiet", "--filter", "ancestor="+h.image).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(strings.Fields(string(out)))
+	}
 	found, err := filepath.Glob(filepath.Join(h.sandboxes, "sandbox-*"))
 	if err != nil {
 		t.Fatal(err)
@@ -162,15 +180,43 @@ func TestABackgroundCommandRunsThroughARelease(t *testing.T) {
 			if shared {
 				h.blobs = blob.NewMemory()
 			}
-			commandThroughARelease(t, h)
+			gate := filepath.Join(t.TempDir(), "go")
+			commandThroughARelease(t, h, "[ ! -f "+gate+" ]", func() {
+				if err := os.WriteFile(gate, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			})
 		})
 	}
 }
 
-func commandThroughARelease(t *testing.T, h *commandHost) {
+// The same with real containers, on a daemon reached as a remote one is. Set
+// HUMAGEN_TEST_DOCKER_IMAGE to an image the daemon holds that no container
+// uses, and HUMAGEN_TEST_DOCKER_RUNTIME for another runtime than runsc.
+func TestABackgroundCommandRunsThroughAReleaseInDocker(t *testing.T) {
+	image := os.Getenv("HUMAGEN_TEST_DOCKER_IMAGE")
+	if image == "" {
+		t.Skip("HUMAGEN_TEST_DOCKER_IMAGE is not set")
+	}
+	d, err := docker.New(docker.Config{Host: "unix:///var/run/docker.sock", Runtime: os.Getenv("HUMAGEN_TEST_DOCKER_RUNTIME"),
+		InsecureDevelopmentRuntime: true, Log: io.Discard, WorkRoot: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newCommandHost(t)
+	h.blobs, h.docker, h.image = blob.NewMemory(), d, image
+	if n := h.instances(t); n != 0 {
+		t.Fatalf("%d containers of %s are there already", n, image)
+	}
+	// The daemon shares no files with the test, so the command counts.
+	commandThroughARelease(t, h, "[ $((i=${i:-0}+1)) -lt 200 ]", func() {})
+}
+
+// commandThroughARelease runs a command for as long as the shell test waits
+// is true; release makes it false.
+func commandThroughARelease(t *testing.T, h *commandHost, waits string, release func()) {
 	t.Helper()
-	gate := filepath.Join(t.TempDir(), "go")
-	line := "echo first; while [ ! -f " + gate + " ]; do sleep 0.1; done; echo second; echo made > made.txt"
+	line := "echo first; while " + waits + "; do sleep 0.1; done; echo second; echo made > made.txt"
 	first := h.serve(t, shell(map[string]any{"command": line, "background": "session"}), agenttest.TextResponse("Started."))
 	h.agents = first.p.Agents
 	first.setup(t)
@@ -192,9 +238,7 @@ func commandThroughARelease(t *testing.T, h *commandHost) {
 	if v, ok := next.command(t); !ok || v.State != "active" || v.Command.Lifetime != background.WithSession {
 		t.Fatalf("after the release: %+v", v)
 	}
-	if err := os.WriteFile(gate, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	release()
 	until(t, "the command to end", func() bool { v, _ := next.command(t); return v.State != "active" })
 	v, _ := next.command(t)
 	if v.State != "done" || !strings.Contains(v.Result, "first\nsecond") || !strings.Contains(v.Result, "Files changed: 1.") {
