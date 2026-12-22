@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { age, ago, daysAgo } from "./format.ts";
+import { age, ago, daysAgo, until } from "./format.ts";
 
 // Local wall-clock times, so the test holds in any time zone.
 const at = (day: number, hour: number, minute = 0) =>
@@ -46,4 +46,12 @@ test("a time ahead is said in words, and has no age", () => {
 test("what is no date is not a number of days", () => {
   assert.equal(age("", now), "now");
   assert.equal(ago("not a date", now), "just now");
+});
+
+test("time left is written as an age is, and is nothing once it is due", () => {
+  assert.equal(until(at(9, 14, 57), now), "12m");
+  assert.equal(until(at(9, 18, 0), now), "3h");
+  assert.equal(until(at(12, 14, 45), now), "3d");
+  assert.equal(until(new Date(now + 30_000).toISOString(), now), null);
+  assert.equal(until(at(9, 14, 0), now), null);
 });

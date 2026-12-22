@@ -17123,7 +17123,7 @@ components:
           description: "`provider/model`, or `policy/<name>` for a workspace model policy, used in place of the agent's own when the ceilings allow it."
           type: string
         compaction_tokens:
-          description: Input size, in tokens, past which a run's history is summarized, 1024 to 2000000.
+          description: Input size, in tokens, past which a run's history is summarized, 1024 to 2000000. Left out, it is 80% of the model's context window, where the model catalog lists one.
           type: integer
     PersonalApprovedTool:
       type: object
@@ -18495,6 +18495,10 @@ components:
         starts). The first word after any leading mentions forces it:
         `queue`, `replace` or `stop`, with an optional colon. Otherwise a
         model decides, and when unsure, or when there is no model, it queues.
+        In a session the workspace's coordinator answers, a message follows
+        up only its own poster's work: somebody else's is left alone, and the
+        message starts beside it with no follow-up, unless the first word
+        says otherwise and the poster has no work of their own there.
       type: object
       required: [outcome, reason, waiting]
       properties:

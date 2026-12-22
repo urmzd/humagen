@@ -159,6 +159,11 @@ type callExecutor struct {
 	// given, by the provider's call id, called an agent whose run failed
 	// and was not retried (calledFailedForGood). Nil reports none.
 	calledFailed func(context.Context, runtime.Request, []string) bool
+	// compact puts a kept summary in place of the oldest messages of a
+	// session's transcript once it is long (compactTranscript), given how
+	// many of the request's history messages the transcript is. Nil sends
+	// the transcript whole.
+	compact func(ctx context.Context, session string, inner turn.Runtime, req runtime.Request, journaled int, emit func(context.Context, event.Body) error) ([]native.Message, *turn.Stop, error)
 	// reviewed checks the end of a run asked for a review: it fails, and
 	// is not retried, when the run did not submit one (submit_review.go).
 	reviewed func(context.Context, runtime.Request, bool) error
@@ -247,6 +252,9 @@ func (e callExecutor) Turn(ctx context.Context, def turn.Pinned, in turn.Input, 
 		delete(req.Meta, wire.MetaRepositoryGuidance)
 	}
 	asked := req.Text
+	// The session and its transcript are read before a call's own input
+	// takes the place of the request's.
+	session, journaled := req.Meta[wire.MetaSession], len(req.History)
 	if e.resolve != nil {
 		var err error
 		if req, err = e.resolve(req); err != nil {
@@ -292,8 +300,8 @@ func (e callExecutor) Turn(ctx context.Context, def turn.Pinned, in turn.Input, 
 			}
 			// A specialist session keeps its own pinned history. A detached
 			// helper's input remains exactly the prepared brief.
-			if req.Meta[wire.MetaSession] == "" {
-				req.History = nil
+			if session == "" {
+				req.History, journaled = nil, 0
 			}
 			for _, m := range prepared.Messages[:len(prepared.Messages)-1] {
 				req.History = append(req.History, native.Message{Role: native.Role(m.Role), Text: m.Text})
@@ -394,6 +402,16 @@ func (e callExecutor) Turn(ctx context.Context, def turn.Pinned, in turn.Input, 
 	}
 	if ours {
 		req.Resume, in.Resume = nil, nil
+	}
+	if e.compact != nil && session != "" && journaled > 0 {
+		compacted, stopped, err := e.compact(ctx, session, e.inner, req, journaled, emit)
+		if err != nil {
+			return turn.Result{}, err
+		}
+		if stopped != nil {
+			return turn.Result{Stopped: stopped}, nil
+		}
+		req.History, in.History = compacted, compacted
 	}
 	ctx = context.WithValue(ctx, operationRequestKey{}, req)
 	if e.protectedChat {

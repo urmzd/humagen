@@ -92,16 +92,26 @@ function span(iso: string, now: number): Span | null {
   return { n: Math.max(1, Math.abs(daysAgo(iso, now))), unit: "day" };
 }
 
-/** How long ago, in the fewest characters: now, 5m, 3h, 2d, 3w, 9mo, 2y. */
-export function age(iso: string, now: number = Date.now()): string {
-  const s = Date.parse(iso) > now ? null : span(iso, now);
-  if (!s) return "now";
+/** A distance in the fewest characters: 5m, 3h, 2d, 3w, 9mo, 2y. */
+function short(s: Span): string {
   if (s.unit === "minute") return `${s.n}m`;
   if (s.unit === "hour") return `${s.n}h`;
   if (s.n < 7) return `${s.n}d`;
   if (s.n < 30) return `${Math.floor(s.n / 7)}w`;
   if (s.n < 365) return `${Math.floor(s.n / 30)}mo`;
   return `${Math.floor(s.n / 365)}y`;
+}
+
+/** How long ago, in the fewest characters: now, 5m, 3h, 2d, 3w, 9mo, 2y. */
+export function age(iso: string, now: number = Date.now()): string {
+  const s = Date.parse(iso) > now ? null : span(iso, now);
+  return s ? short(s) : "now";
+}
+
+/** How long until `iso`, as `age` writes it. Null when it is under a minute away or past. */
+export function until(iso: string, now: number = Date.now()): string | null {
+  const s = Date.parse(iso) > now ? span(iso, now) : null;
+  return s && short(s);
 }
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });

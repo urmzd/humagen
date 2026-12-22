@@ -17,6 +17,7 @@ import {
   GitHubRefKindsContext,
   githubRefKinds,
   ListChecksIcon,
+  ReplyIcon,
   WebSurface,
 } from "@humagen/renderweb";
 import {
@@ -133,7 +134,7 @@ import {
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { sessionFiles, sessionProgress } from "./SessionPanel.tsx";
 import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
-import { SessionUsageButton, SessionUsageRing, SessionUsageSection } from "./SessionUsage.tsx";
+import { SessionLimits, SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
 import { type SessionView, SessionViews } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
 import { offersSideThread } from "./SideThread.tsx";
@@ -143,7 +144,7 @@ import { useSessionOptions } from "./sessionOptions.ts";
 import { useSessionStops } from "./sessionStops.tsx";
 import { useItemStops, useSessionBackground, useSessionStop } from "./stops.tsx";
 import { topicsOf } from "./topics.ts";
-import { mergeTurns } from "./turns.ts";
+import { mergeTurns, repliesOutOfPlace } from "./turns.ts";
 import {
   AgentMark,
   AgentTint,
@@ -787,6 +788,31 @@ function AnnouncementView({ a }: { a: ThreadAnnouncement }) {
 }
 
 /**
+ * Whose message an answer is to, on one line over it, when people ask at once
+ * and the answer did not land under its own question. It goes to the message.
+ */
+function ReplyTo({ m, mine }: { m: ThreadMessage; mine: boolean }) {
+  const who = mine ? words.replyToYou : m.name || m.by;
+  return (
+    <button
+      type="button"
+      data-reply-to={m.id}
+      onClick={() => {
+        const message = document.getElementById(`message-${m.id}`);
+        message?.scrollIntoView?.({ block: "center" });
+        message?.focus({ preventScroll: true });
+      }}
+      className="flex min-h-6 max-w-full min-w-0 items-center gap-1.5 self-start rounded-aui-sm px-1 text-left text-aui-muted text-aui-xs hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+    >
+      <ReplyIcon size={14} aria-hidden className="shrink-0" />
+      <span className="min-w-0 truncate">
+        {words.replyTo(who, splitHumanActivity(m.text).text.replace(/\s+/g, " ").trim())}
+      </span>
+    </button>
+  );
+}
+
+/**
  * An agent's turn: what it answered, as the conversation view shows it. A
  * question it waits on is offered to the reader only when it is theirs
  * (ask), and an answer the platform refused says why under it, where it was
@@ -812,6 +838,7 @@ function AnswerView({
   earlier = [],
   projectTitle: inProject,
   onChanged = () => {},
+  replyTo,
 }: {
   run: Run;
   reportRetry: ReportRetry;
@@ -837,6 +864,8 @@ function AnswerView({
   onAsk?: () => void;
   onRedirect?: () => void;
   actions?: ReactNode;
+  /** The message it answers, when that is not the one right above it. */
+  replyTo?: ThreadMessage;
 }) {
   const { run, stop } = useRunStop(originalRun, canStop);
   // What a run of someone else's needed, and asking its calls again, are theirs:
@@ -917,6 +946,7 @@ function AnswerView({
           <Mentioned text={run.text} />
         </p>
       )}
+      {replyTo && <ReplyTo m={replyTo} mine={ownsRun} />}
       {/* The answer names its agent, so where a message was routed is not said again. Why an agent joined is. */}
       {run.picked && <Checkpoint agent={run.agent}>{run.picked}</Checkpoint>}
       <AgentTint name={run.agent}>
@@ -1150,6 +1180,7 @@ export function ThreadRoom({
   const calledBy = useAlertRoots(alertRows, turns);
   // A failed answer someone asked again is drawn as the run that asks it.
   const chains = retryChains(turns.flatMap((t) => (t.run ? [t.run] : [])));
+  const replies = repliesOutOfPlace(turns.filter((t) => !t.run || !chains.hidden.has(t.run.id)));
   const shownAs = new Map<string, string>();
   for (const [run, earlier] of chains.earlier) for (const e of earlier) shownAs.set(e.id, run);
   const folded = new Map<string, Alert[]>();
@@ -2010,6 +2041,7 @@ export function ThreadRoom({
                               key={t.run.id}
                               run={t.run}
                               reportRetry={reportRetry}
+                              replyTo={replies.get(t.run.id)}
                               failureAlerts={folded.get(t.run.id)}
                               attention={attention}
                               canWriteAlerts={!!alertAccess?.write}
@@ -2219,10 +2251,9 @@ export function ThreadRoom({
                     chosen={th.session}
                     specialists={page.specialists}
                     coordinator={page.coordinator}
-                    usage={
+                    limits={
                       phone ? (
-                        <SessionUsageSection
-                          thread={id}
+                        <SessionLimits
                           project={th.project}
                           agents={answering}
                           version={usageVersion}

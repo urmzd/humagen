@@ -59,7 +59,7 @@ export function SessionWorkbench({
   onOpenWorkspace,
   chosen,
   handoff,
-  usage,
+  limits,
   specialists,
   coordinator,
   onAsk,
@@ -85,7 +85,7 @@ export function SessionWorkbench({
   /** What the session was set up with before its first message. */
   chosen?: { image?: string; repos?: string[] };
   handoff?: ReactNode;
-  usage?: ReactNode;
+  limits?: ReactNode;
   specialists?: readonly { id: string; agent: string }[];
   /** Who coordinates the session, from the session's view. */
   coordinator?: { agent: string; from: string };
@@ -132,7 +132,7 @@ export function SessionWorkbench({
         openWorkspace={onOpenWorkspace}
         chosen={chosen}
         handoff={handoff}
-        usage={usage}
+        limits={limits}
         specialists={specialists}
         coordinator={coordinator}
         record={record}

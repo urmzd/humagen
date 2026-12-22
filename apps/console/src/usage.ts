@@ -39,6 +39,13 @@ export function money(c: Cost): string {
 /** 1234567 as "1,234,567". */
 export const count = (n: number) => n.toLocaleString();
 
+/** 267700 as "267.7K", for a figure that is read at a glance. */
+export function compact(n: number): string {
+  return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(
+    n,
+  );
+}
+
 /** What some calls cost, in words: "$0.0045", "$0.01 and 2 calls with no price", "No price". */
 export function costWords(u: Usage | undefined): string {
   if (!u) return "Nothing yet";

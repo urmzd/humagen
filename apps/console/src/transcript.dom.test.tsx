@@ -1085,7 +1085,7 @@ test("an open step card shows a call's input as a table and its command with Cop
   assert.ok(bash.textContent?.includes("1.2s"));
 });
 
-test("a running command counts its time beside a working mark and shows what it runs", () => {
+test("a running command is one closed line that counts its time, and opens to what it runs", () => {
   const now = Date.parse("2026-11-20T12:00:00Z");
   show(
     <NowContext.Provider value={now}>
@@ -1093,12 +1093,15 @@ test("a running command counts its time beside a working mark and shows what it 
     </NowContext.Provider>,
   );
   const group = screen.getByTestId("step-group");
-  assert.ok(within(group).getAllByTestId("working-mark").length > 0);
-  assert.deepEqual(
+  const times = () =>
     within(group)
       .getAllByTestId("elapsed")
-      .map((e) => e.textContent),
-    ["1m 52s", "1m 52s"],
-  );
+      .map((e) => e.textContent);
+  assert.ok(within(group).getAllByTestId("working-mark").length > 0);
+  assert.deepEqual(times(), ["1m 52s"]);
+  assert.equal(within(group).queryByTestId("step-card"), null);
+  assert.equal(within(group).queryByTestId("command-block"), null);
+  fireEvent.click(within(group).getByRole("button", { expanded: false }));
+  assert.deepEqual(times(), ["1m 52s", "1m 52s"]);
   assert.ok(within(group).getByTestId("command-block").textContent?.includes("golangci-lint"));
 });

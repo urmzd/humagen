@@ -1771,6 +1771,9 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 			mt[runs.MetaClient] = via
 		}
 		text, shared, personal := p.turnContext(tenant, th.Project, th.Channel, a.agent, actor.User, text, mt)
+		if beside := p.besideNote(ctx, tenant, th, m, a.agent, sees); beside != "" {
+			personal = strings.TrimPrefix(personal+"\n\n"+beside, "\n\n")
+		}
 		run, err := p.Invoke(invokeCtx, wire.NewEvent(wire.Raise{
 			ID: a.tag, Tenant: tenant, Agent: a.agent, Origin: runs.OriginAPI, Channel: surface.channel,
 			Attachments: m.Attachments, Actor: actor, Context: mt,

@@ -21,7 +21,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Run } from "./adapter.ts";
 import { SessionBackground } from "./Background.tsx";
 import { agentShown } from "./branding.ts";
-import { Reference, Tag } from "./cards.tsx";
+import { Reference } from "./cards.tsx";
 import { guidanceOf, RepositoryGuidance, type RunGuidance } from "./RepositoryGuidance.tsx";
 import { AgentCallLane } from "./ResponseActivity.tsx";
 import { OriginMark } from "./refChips.tsx";
@@ -34,6 +34,7 @@ import {
 } from "./responseSource.ts";
 import { href } from "./route.ts";
 import {
+  ContextSection,
   type PanelOpen,
   Row,
   Section,
@@ -242,7 +243,7 @@ export function DetailsTab({
   thread,
   chosen,
   handoff,
-  usage,
+  limits,
   specialists,
   coordinator,
 }: WorkbenchTabProps) {
@@ -251,49 +252,53 @@ export function DetailsTab({
   // Who answers the session, as the session's view says (RFC 0019): nobody
   // is shown in its place when the view names nobody.
   const from = coordinator && coordinatorFrom(coordinator.from);
+  const coordinated = !!coordinator || !!specialists?.length || !!handoff;
   return (
     <>
-      {view.kind === "summary" && usage}
-      {view.kind === "summary" && (coordinator || !!specialists?.length || handoff) && (
-        <section
-          className="mb-3 border-b border-aui-border px-2.5 pb-1"
-          aria-label={coordination.title}
-        >
-          <h3 className="mb-2 font-medium text-aui-sm text-aui-fg">{coordination.title}</h3>
-          {coordinator && (
-            <>
-              <div className="flex min-w-0 items-center gap-2 text-aui-sm text-aui-fg">
-                <AgentMark name={coordinator.agent} size={18} />
-                <span className="min-w-0 truncate">{agentShown(coordinator.agent)}</span>
-                {from && <Tag>{from}</Tag>}
-              </div>
-              <p className="mt-1 text-aui-xs text-aui-muted">{coordination.hint}</p>
-            </>
+      {view.kind === "summary" && (coordinated || !!limits) && (
+        <div className="humagen-details mb-3 flex min-w-0 flex-col border-[var(--humagen-rule)] border-b pb-3">
+          {/* A phone's Details control is a ring of the context, so its figures come first. */}
+          {limits && (
+            <ContextSection
+              key={thread}
+              runs={runs}
+              thread={thread}
+              responses={responses}
+              limits={limits}
+            />
           )}
-          {/* The way to hand the session off sits with what it changes, the coordinator. */}
-          {handoff}
-          {!!specialists?.length && (
-            <div className="mt-3">
-              <p className="text-aui-xs text-aui-muted">{coordination.specialists}</p>
-              <ul
-                className="mt-1 flex max-h-32 flex-wrap gap-1 overflow-auto"
-                aria-label={coordination.specialists}
-              >
-                {specialists.map(({ id, agent }) => (
-                  <li key={id}>
-                    <a
-                      href={href({ page: "message", id })}
-                      className="flex min-h-9 items-center gap-2 rounded-aui px-2 text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
-                    >
-                      <AgentMark name={agent} size={16} />
-                      {agentShown(agent)}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          {coordinated && (
+            <Section label={coordination.title} testId="coordination">
+              {coordinator && (
+                <Row
+                  testId="details-coordinator"
+                  mark={<AgentMark name={coordinator.agent} size={18} />}
+                  label={<span title={coordination.hint}>{agentShown(coordinator.agent)}</span>}
+                  value={from}
+                />
+              )}
+              {/* The way to hand the session off sits with what it changes, the coordinator. */}
+              {handoff && <li className="pr-2.5 pl-9.5">{handoff}</li>}
+              {!!specialists?.length && (
+                <li>
+                  <ul className="flex flex-col" aria-label={coordination.specialists}>
+                    <ShowMoreList items={laneOf(specialists)}>
+                      {({ id, agent, lane }) => (
+                        <Row
+                          key={id}
+                          mark={<AgentMark name={agent} size={18} />}
+                          label={agentShown(agent)}
+                          value={lane > 1 ? coordination.lane(lane) : undefined}
+                          href={href({ page: "message", id })}
+                        />
+                      )}
+                    </ShowMoreList>
+                  </ul>
+                </li>
+              )}
+            </Section>
           )}
-        </section>
+        </div>
       )}
       <SessionDetailsBody
         view={view}
@@ -304,10 +309,41 @@ export function DetailsTab({
         summary={summary}
         origin={origin}
         onOpenFile={openFile}
-        panel={{ thread, runs, chosen, open: { tab: openTab, workspace: openWorkspace } }}
+        panel={{
+          thread,
+          runs,
+          chosen,
+          open: { tab: openTab, workspace: openWorkspace },
+          context: !limits,
+        }}
       />
     </>
   );
+}
+
+/**
+ * Each specialist session with its place among those of the same agent, from
+ * 1: one agent has several while it works for several people at once.
+ */
+function laneOf(
+  specialists: readonly { id: string; agent: string }[],
+): { id: string; agent: string; lane: number }[] {
+  const seen = new Map<string, number>();
+  return specialists.map((s) => {
+    const lane = (seen.get(s.agent) ?? 0) + 1;
+    seen.set(s.agent, lane);
+    return { ...s, lane };
+  });
+}
+
+/** What the workbench gives Details that a session read on its own does not have. */
+interface PanelSession {
+  thread: string;
+  runs: Run[];
+  open: PanelOpen;
+  chosen?: SessionChoice;
+  /** False where Context is drawn above the body already. */
+  context: boolean;
 }
 
 /** The body of Details, in a view the caller holds: the summary, or what one of its rows opened. */
@@ -326,7 +362,7 @@ function SessionDetailsBody({
   view: View;
   onView: (view: View) => void;
   /** The workbench's own: the sections that need the session's runs and its other views. */
-  panel?: { thread: string; runs: Run[]; open: PanelOpen; chosen?: SessionChoice };
+  panel?: PanelSession;
   heading?: string;
   guidance?: RunGuidance[];
   responses: ResponseState[] | undefined;
@@ -337,7 +373,11 @@ function SessionDetailsBody({
 }) {
   const back = () => setView({ kind: "summary" });
   return (
-    <div className="flex flex-col gap-4" data-testid="session-panel" data-view={view.kind}>
+    <div
+      className={`humagen-details flex min-w-0 flex-col ${view.kind === "summary" ? "" : "gap-4"}`}
+      data-testid="session-panel"
+      data-view={view.kind}
+    >
       {heading && <h3 className="font-medium text-aui-base text-aui-fg">{heading}</h3>}
       {view.kind !== "summary" && (
         <button
@@ -418,7 +458,7 @@ function Summary({
   summary: SessionSummary;
   guidance?: RunGuidance[];
   responses: ResponseState[];
-  panel?: { thread: string; runs: Run[]; open: PanelOpen; chosen?: SessionChoice };
+  panel?: PanelSession;
   origin?: Ref;
   onView: (v: View) => void;
   onOpenFile?: (artifactId: string) => void;
@@ -428,81 +468,97 @@ function Summary({
     (k) => summary.used[k].length > 0 && !(panel && k === "connections"),
   );
   const outputs = panel ? summary.outputs.filter((o) => o.kind !== "pr") : summary.outputs;
-  return (
-    <>
-      {summary.agents.length > 0 && (
-        <Section label={words.agents}>
-          <ShowMoreList items={summary.agents} shown={3}>
-            {(a) => (
-              <Row
-                key={a.name}
-                testId="details-agent"
-                mark={<AgentMark name={a.name} size={18} />}
-                label={agentShown(a.name)}
-                value={words.calls(a.calls)}
-                onOpen={() => onView({ kind: "agent", name: a.name })}
-              />
-            )}
-          </ShowMoreList>
-        </Section>
-      )}
-      {panel && (
-        <SessionBackground key={panel.thread} session={panel.thread} version={panel.runs.length} />
-      )}
-      {guidance && <RepositoryGuidance guidance={guidance} />}
-      {panel && (
-        <SessionSections
-          thread={panel.thread}
-          runs={panel.runs}
-          responses={responses}
-          summary={summary}
-          open={panel.open}
-          chosen={panel.chosen}
-          origin={origin}
-          outputs={
-            outputs.length > 0 ? (
-              <Section label={words.outputs} testId="outputs">
-                <ShowMoreList items={outputs}>
-                  {(o) => (
-                    <Row
-                      key={o.key}
-                      testId="details-output"
-                      mark={outputMark[o.kind]}
-                      label={o.title}
-                      value={o.type}
-                      href={o.url}
-                      onOpen={
-                        o.artifactId && onOpenFile
-                          ? () => onOpenFile(o.artifactId as string)
-                          : undefined
-                      }
-                    />
-                  )}
-                </ShowMoreList>
-              </Section>
-            ) : null
-          }
+  const agents = summary.agents.length > 0 && (
+    <Section label={words.agents} testId="agents">
+      <ShowMoreList items={summary.agents} shown={3}>
+        {(a) => (
+          <Row
+            key={a.name}
+            testId="details-agent"
+            mark={<AgentMark name={a.name} size={18} />}
+            label={agentShown(a.name)}
+            value={words.calls(a.calls)}
+            onOpen={() => onView({ kind: "agent", name: a.name })}
+          />
+        )}
+      </ShowMoreList>
+    </Section>
+  );
+  const made = outputs.length > 0 && (
+    <Section label={words.outputs} testId="outputs">
+      <ShowMoreList items={outputs} shown={panel ? undefined : outputs.length}>
+        {(o) => (
+          <Row
+            key={o.key}
+            testId="details-output"
+            mark={outputMark[o.kind]}
+            label={o.title}
+            value={o.type}
+            href={o.url}
+            onOpen={
+              o.artifactId && onOpenFile ? () => onOpenFile(o.artifactId as string) : undefined
+            }
+          />
+        )}
+      </ShowMoreList>
+    </Section>
+  );
+  const drewOn = (origin || used.length > 0) && (
+    <Section label={words.usedTitle} testId="used">
+      {origin && (
+        <Row
+          testId="details-used"
+          mark={<OriginMark kind={origin.kind} size={16} />}
+          label={words.used.origin}
+          value={origin.label}
+          href={origin.url}
         />
       )}
-      {!panel && outputs.length > 0 && (
-        <Section label={words.outputs}>
-          {outputs.map((o) => (
-            <Row
-              key={o.key}
-              testId="details-output"
-              mark={outputMark[o.kind]}
-              label={o.title}
-              value={o.type}
-              href={o.url}
-              onOpen={
-                o.artifactId && onOpenFile ? () => onOpenFile(o.artifactId as string) : undefined
-              }
-            />
-          ))}
-        </Section>
-      )}
-      {!panel && summary.environment.length > 0 && (
-        <Section label={words.environment}>
+      {used.map((k) => (
+        <Row
+          key={k}
+          testId="details-used"
+          mark={usedMark[k]}
+          label={words.used[k]}
+          value={k === "memory" ? memoryValue(summary.used[k]) : shortList(summary.used[k])}
+          onOpen={() => onView({ kind: "used", key: k })}
+        />
+      ))}
+    </Section>
+  );
+  const guided = guidance && <RepositoryGuidance guidance={guidance} />;
+  if (panel)
+    return (
+      <SessionSections
+        thread={panel.thread}
+        runs={panel.runs}
+        responses={responses}
+        summary={summary}
+        open={panel.open}
+        chosen={panel.chosen}
+        origin={origin}
+        context={panel.context}
+        background={
+          <SessionBackground
+            key={panel.thread}
+            session={panel.thread}
+            version={panel.runs.length}
+          />
+        }
+        outputs={made}
+        agents={agents}
+      >
+        {guided}
+        {drewOn}
+      </SessionSections>
+    );
+  return (
+    <>
+      {agents}
+      {guided}
+      {made}
+      {summary.environment.length > 0 && (
+        <Section label={words.environment} testId="environment">
           {summary.environment.map((e) => (
             <Row
               key={e.kind}
@@ -513,29 +569,7 @@ function Summary({
           ))}
         </Section>
       )}
-      {(origin || used.length > 0) && (
-        <Section label={words.usedTitle}>
-          {origin && (
-            <Row
-              testId="details-used"
-              mark={<OriginMark kind={origin.kind} size={16} />}
-              label={words.used.origin}
-              value={origin.label}
-              href={origin.url}
-            />
-          )}
-          {used.map((k) => (
-            <Row
-              key={k}
-              testId="details-used"
-              mark={usedMark[k]}
-              label={words.used[k]}
-              value={k === "memory" ? memoryValue(summary.used[k]) : shortList(summary.used[k])}
-              onOpen={() => onView({ kind: "used", key: k })}
-            />
-          ))}
-        </Section>
-      )}
+      {drewOn}
     </>
   );
 }
