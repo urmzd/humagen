@@ -38,6 +38,12 @@ func (p *Platform) forgetConversation(tenant, thread string) error {
 			return err
 		}
 	}
+	// And the summary of its agent's transcript (compaction.go).
+	if p.transcripts != nil {
+		if err := p.transcripts.Delete(tenant, thread); err != nil && !errors.Is(err, state.ErrNotFound) {
+			return err
+		}
+	}
 	return nil
 }
 

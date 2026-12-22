@@ -1686,7 +1686,7 @@ export interface RunCeilings {
 export interface RunPreferences {
   /** `provider/model`, or `policy/<name>` for a workspace model policy, used in place of the agent's own when the ceilings allow it. */
   model?: string;
-  /** Input size, in tokens, past which a run's history is summarized, 1024 to 2000000. */
+  /** Input size, in tokens, past which a run's history is summarized, 1024 to 2000000. Left out, it is 80% of the model's context window, where the model catalog lists one. */
   compaction_tokens?: number;
 }
 

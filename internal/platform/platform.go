@@ -466,7 +466,10 @@ type Platform struct {
 	linkPrompts *state.Table[linkPrompt]
 	// histories keeps each conversation's summary of its oldest turns
 	// (history_summary.go).
-	histories   *state.Table[historyRecord]
+	histories *state.Table[historyRecord]
+	// transcripts keeps each session's summary of the oldest messages of its
+	// agent's own transcript (compaction.go).
+	transcripts *state.Table[transcriptRecord]
 	promptSweep promptSweeper
 	notes       sync.WaitGroup
 	// pullReviews keeps automatic review's count and pause per pull request.
@@ -1117,7 +1120,7 @@ func (p *Platform) executor(groups runtime.ToolGroupSource) (turn.Runtime, error
 	if p.cfg.ProtectedChat != nil {
 		watchTurn = p.cfg.ProtectedChat.watchTurn
 	}
-	return callExecutor{protectedChat: p.cfg.ProtectedChat != nil, watchTurn: watchTurn, checkPerson: p.checkTurnPerson, inner: exec, resolve: p.resolveRevision, repository: p.loadRepositoryGuidance, bind: p.bindOperationContext, release: p.releaseTurn, mentioned: p.callMentioned, entry: p.entryTurn, hear: p.hearTurn, calledFailed: p.calledFailedForGood, reviewed: p.reviewedTurn}, nil
+	return callExecutor{compact: p.compactTranscript, protectedChat: p.cfg.ProtectedChat != nil, watchTurn: watchTurn, checkPerson: p.checkTurnPerson, inner: exec, resolve: p.resolveRevision, repository: p.loadRepositoryGuidance, bind: p.bindOperationContext, release: p.releaseTurn, mentioned: p.callMentioned, entry: p.entryTurn, hear: p.hearTurn, calledFailed: p.calledFailedForGood, reviewed: p.reviewedTurn}, nil
 }
 
 // Invoke accepts an event for the one agent it names and starts its run. The

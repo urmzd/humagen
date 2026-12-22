@@ -105,6 +105,8 @@ func (p *Platform) resolveRevision(req runtime.Request) (runtime.Request, error)
 	if req, err = boundRunContext(req); err != nil {
 		return req, err
 	}
+	// The model is settled by now, so its window is the one to budget for.
+	req = p.withContextBudget(req)
 	if err := p.CheckAssignmentSourceHealth(req); err != nil {
 		return req, err
 	}

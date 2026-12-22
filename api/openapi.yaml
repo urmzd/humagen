@@ -16749,7 +16749,7 @@ components:
           description: "`provider/model`, or `policy/<name>` for a workspace model policy, used in place of the agent's own when the ceilings allow it."
           type: string
         compaction_tokens:
-          description: Input size, in tokens, past which a run's history is summarized, 1024 to 2000000.
+          description: Input size, in tokens, past which a run's history is summarized, 1024 to 2000000. Left out, it is 80% of the model's context window, where the model catalog lists one.
           type: integer
     PersonalApprovedTool:
       type: object

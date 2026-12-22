@@ -4107,9 +4107,11 @@ second group stands beside the first.
   then each agent's own. MCP tools used is a closed row with its count. A
   model with no known window shows its tokens and no bar. A session that has
   reported nothing says Not reported. The bar is not split into what fills
-  it, and no point of compaction is shown: the platform is told neither. On a
-  phone this section comes first, since the ring on Details opens it, and it
-  holds the limits (DES-172).
+  it: the platform is not told. Sessions compact on their own
+  ([compaction](spec.md#compaction)), so the bar falls after one; where it
+  happened is not marked, and there is no control for it yet. On a phone this
+  section comes first, since the ring on Details opens it, and it holds the
+  limits (DES-172).
 - **Connectors.** Where the session is attached, then the connectors this
   session used, marked Used here (the reader's own, `GET
   /api/v1/me/credentials`, and those that are not theirs, such as GitHub

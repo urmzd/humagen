@@ -296,6 +296,13 @@ func (p *Platform) HasHistorySummary(tenant, thread string) bool {
 	return err == nil
 }
 
+// HasTranscriptSummary reports whether a session keeps a summary of its
+// agent's own transcript.
+func (p *Platform) HasTranscriptSummary(tenant, session string) bool {
+	_, err := p.transcripts.Lookup(tenant, session)
+	return err == nil
+}
+
 // AfterTurn starts the housekeeping a finished turn calls for, as its
 // completion does, and as a completion done again does once more.
 func (p *Platform) AfterTurn(ctx context.Context, turn runs.Run) error {
