@@ -179,7 +179,14 @@ uvx --from zensical==0.1.2 zensical build
 uvx --from zensical==0.1.2 zensical serve
 ```
 
-The guide's logo, fonts and colors live in `docs/brand/`, copied from the shared theme in [urmzd.com](https://github.com/urmzd/urmzd.com/tree/main/docs-site/public/brand), so a local preview shows the same theme as the published guide.
+Humagen also publishes the [SDK guide](https://docs.withhumagen.com/sdk/). The workflow checks the SDK's main branch every 30 minutes and rebuilds both guides when the SDK revision changes. Both use the theme in `docs/brand/`.
+
+To preview both guides with a sibling SDK checkout, run these commands from the Humagen repository root.
+
+```sh
+uv run --no-project --with zensical==0.1.2 bash scripts/build-docs.sh ../humagen-sdk
+python3 -m http.server --directory site
+```
 
 The build also copies `api/openapi.yaml` through the `docs/api/openapi.yaml`
 link, and `docs/api/reference/index.html` renders it as the

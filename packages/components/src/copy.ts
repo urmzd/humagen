@@ -3837,7 +3837,7 @@ export const defaultCopy = {
       "Eval suites send this agent fixed questions, by hand or on a schedule, and check the answers. Every check is exact, never a model's opinion.",
     aboutFeedback: "A run rated down with a reason waits for review before it becomes a case.",
     docs: "Evaluation Docs",
-    docsUrl: "https://docs.urmzd.com/humagen/reference/prompt-evaluations/",
+    docsUrl: "https://docs.withhumagen.com/reference/prompt-evaluations/",
     refresh: "Refresh health",
     updated: (when: string) => `Updated ${when}`,
     failed: "Agent health could not be loaded.",

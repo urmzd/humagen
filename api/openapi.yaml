@@ -2502,7 +2502,7 @@ paths:
       operationId: getReadiness
       tags: [health]
       summary: Readiness probe
-      description: Whether this process should be sent traffic. It is ready once it has finished starting, while its database and event bus answer, and until it starts draining to stop. A failed check is named, never explained; the reason is in the server's log.
+      description: Whether this process should be sent traffic. It is ready once it has finished starting and takes webhook deliveries, while its database and event bus answer, and until it starts draining to stop. A failed check is named, never explained; the reason is in the server's log.
       x-permission: public
       security: []
       responses:

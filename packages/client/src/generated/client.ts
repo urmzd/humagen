@@ -2509,7 +2509,7 @@ replaced is no longer served. Anything else is the same 404.
     });
   }
 
-  /** Whether this process should be sent traffic. It is ready once it has finished starting, while its database and event bus answer, and until it starts draining to stop. A failed check is named, never explained; the reason is in the server's log. */
+  /** Whether this process should be sent traffic. It is ready once it has finished starting and takes webhook deliveries, while its database and event bus answer, and until it starts draining to stop. A failed check is named, never explained; the reason is in the server's log. */
   async getReadiness(options?: RequestOptions): Promise<Readiness> {
     const path = "/readyz";
     return this.request<Readiness>("GET", path, {

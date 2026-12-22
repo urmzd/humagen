@@ -922,6 +922,11 @@ reason (`starting`, `draining` or `unavailable`, and which check failed)
 otherwise. Point a load balancer's or Kubernetes' readiness probe at
 `/readyz` and its liveness probe at `/healthz`.
 
+Starting ends once every Slack and GitHub client takes webhook deliveries,
+because one that arrives sooner is answered 503 and GitHub does not send it
+again. A client that is not up within 10 seconds is named in the log and
+holds the server back no longer.
+
 On SIGTERM (or the first Ctrl-C) the server drains:
 
 1. `/readyz` answers 503 `draining`, so traffic moves to another replica.
