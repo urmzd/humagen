@@ -52,8 +52,8 @@ function useRead<T>(
 const CHANGED = "humagen:setup";
 
 /** A session the person asked in, not one they can only read. */
-const askedIn = (subject: string) => (t: ThreadSummary) =>
-  t.origin === "api" && !t.joined && t.people.includes(subject);
+const askedIn = (name: string) => (t: ThreadSummary) =>
+  t.origin === "api" && !t.joined && t.people.includes(name);
 
 /**
  * The steps of Get Started, worked out from the workspace as it is with no
@@ -133,7 +133,7 @@ export function useSetup(me: Me) {
         ? undefined
         : providers &&
           (ready ? ready.ok || ready.cause === "sandbox_down" : provider !== undefined),
-    session: threads && threads.some(askedIn(me.principal.subject)),
+    session: threads && threads.some(askedIn(me.handle || me.principal.subject)),
     agents: packages && (core ? core.installed : null),
     spend: policies && (tenant?.spend_limit ?? 0) > 0,
     notifications: prefs && notifications.length > 0,

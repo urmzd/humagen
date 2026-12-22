@@ -497,7 +497,7 @@ export interface ThreadSummary {
   /** The project's channel it is in, `general` when its runs name none. */
   channel: string;
   agents: string[];
-  /** The people who asked or posted in it, by subject. */
+  /** The people who asked or posted in it, each as `Me.handle` names them. */
   people: string[];
   visibility: "shared" | "private";
   /** How many messages people have posted in it. */

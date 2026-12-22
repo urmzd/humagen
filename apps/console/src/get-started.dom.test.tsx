@@ -220,15 +220,17 @@ test("Get Started: a first question opens a new session with it written, and is 
     { id: "t0", origin: "api", people: ["bo"], agents: [], updated_at: at },
   ];
   net = newWorkspace({ "GET /api/v1/sessions": () => ({ threads }) });
+  // A session names its people by handle, which is not the subject they sign in as.
+  const me: Me = { ...admin, handle: "ada-l" };
   const went: unknown[] = [];
-  render(<GetStarted me={admin} step="session" onNavigate={(r) => went.push(r)} />);
+  render(<GetStarted me={me} step="session" onNavigate={(r) => went.push(r)} />);
   await doneIs("session", false);
   const ask = words.session.asks[0] as string;
   fireEvent.click(screen.getByRole("link", { name: ask }));
   assert.deepEqual(went, [{ page: "new", ask }]);
-  threads = [{ id: "t1", origin: "api", people: ["ada"], agents: [], updated_at: at }];
+  threads = [{ id: "t1", origin: "api", people: ["ada-l"], agents: [], updated_at: at }];
   cleanup();
-  render(<GetStarted me={admin} />);
+  render(<GetStarted me={me} />);
   await doneIs("session", true);
 });
 
