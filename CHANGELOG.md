@@ -1,5 +1,16 @@
 # Changelog
 
+<!-- sr:release 0.320.2 -->
+## 0.320.2 (2026-12-22)
+
+### Bug Fixes
+
+- **app**: answer /readyz only once webhooks are accepted (#990) ([c79dc69](https://github.com/urmzd/humagen/commit/c79dc691cec1e1f3887b31453a4473f4bcece44d))
+- **platform**: stop losing run events when event_partitions is above 1 (#992) ([82c4294](https://github.com/urmzd/humagen/commit/82c4294d4d5124cebd933048d825518ee677d0c6))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.320.1...v0.320.2)
+
+
 <!-- sr:release 0.320.0 -->
 ## 0.320.0 (2026-12-22)
 
