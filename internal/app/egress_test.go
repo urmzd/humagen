@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen/pkg/spec"
+	"github.com/urmzd/humagen/pkg/state"
 )
 
 func sandboxArgs(t *testing.T, args ...string) sandboxFlags {
@@ -40,7 +42,7 @@ func gated(block string) loaded {
 // run it was made for.
 func TestALocalSandboxGoesOutThroughTheGate(t *testing.T) {
 	decisions := newEgressLog(slog.New(slog.DiscardHandler))
-	s, closeIt, err := openSandbox(t.Context(), Options{}, gated(`{"listen":"127.0.0.1:0"}`), sandboxArgs(t, "-sandbox=local", "-sandbox-work-root="+t.TempDir()), slog.New(slog.DiscardHandler), decisions)
+	s, closeIt, err := openSandbox(t.Context(), Options{}, gated(`{"listen":"127.0.0.1:0"}`), sandboxArgs(t, "-sandbox=local", "-sandbox-work-root="+t.TempDir()), nil, slog.New(slog.DiscardHandler), decisions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,22 +99,27 @@ func TestALocalSandboxGoesOutThroughTheGate(t *testing.T) {
 	}
 }
 
-// A docker sandbox needs an internal network and an address its instances
-// can reach; unisolated starts no gate.
+// Docker instances reach a gate on this server's loopback alone; unisolated
+// starts no gate.
 func TestTheGateIsRefusedWhereItCouldNotWork(t *testing.T) {
 	open := func(l loaded, args ...string) (isolation.Sandbox, error) {
 		t.Helper()
-		s, closeIt, err := openSandbox(t.Context(), Options{}, l, sandboxArgs(t, args...), slog.New(slog.DiscardHandler), nil)
+		s, closeIt, err := openSandbox(t.Context(), Options{}, l, sandboxArgs(t, args...), nil, slog.New(slog.DiscardHandler), nil)
 		if err == nil {
 			t.Cleanup(closeIt)
 		}
 		return s, err
 	}
-	if _, err := open(gated(`{"listen":"127.0.0.1:0"}`), "-sandbox=docker"); err == nil || !strings.Contains(err.Error(), "needs network") {
-		t.Fatalf("docker with no network = %v", err)
-	}
-	if _, err := open(gated(`{"listen":"127.0.0.1:0","network":"humagen-egress"}`), "-sandbox=docker"); err == nil || !strings.Contains(err.Error(), "can reach") {
-		t.Fatalf("docker with a loopback address = %v", err)
+	for block, why := range map[string]string{
+		`{"listen":"10.0.9.2:3128","network":"humagen-egress"}`: "loopback address",
+		`{"listen":"0.0.0.0:3128","address":"10.0.9.2:3128"}`:   "loopback address",
+		`{"listen":"127.0.0.1:0"}`:                              "loopback address",
+		`{"listen":"[::1]:3128"}`:                               "loopback address",
+		`{"listen":"127.0.0.1:3128","address":"10.0.9.2:3128"}`: "leave address out",
+	} {
+		if _, err := open(gated(block), "-sandbox=docker"); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("docker with %s = %v", block, err)
+		}
 	}
 	s, err := open(gated(`{"listen":"127.0.0.1:0"}`), "-sandbox=unisolated")
 	if err != nil || s.Egress || s.Isolated() {
@@ -122,6 +129,60 @@ func TestTheGateIsRefusedWhereItCouldNotWork(t *testing.T) {
 	s, err = open(loaded{}, "-sandbox=local", "-sandbox-work-root="+t.TempDir())
 	if err != nil || s.Egress {
 		t.Fatalf("local with no gate = %+v, %v", s, err)
+	}
+}
+
+// The docker sandbox as the server opens it: a container with no network
+// reaches the gate, and through it the hosts its run may. Set
+// HUMAGEN_TEST_DOCKER_IMAGE to an image with python3.
+func TestADockerSandboxGoesOutThroughTheGate(t *testing.T) {
+	image := os.Getenv("HUMAGEN_TEST_DOCKER_IMAGE")
+	if image == "" {
+		t.Skip("HUMAGEN_TEST_DOCKER_IMAGE is not set")
+	}
+	s, closeIt, err := openSandbox(t.Context(), Options{}, gated(`{}`), sandboxArgs(t, "-sandbox=docker", "-sandbox-image="+image,
+		"-sandbox-runtime="+os.Getenv("HUMAGEN_TEST_DOCKER_RUNTIME"), "-sandbox-insecure-development-runtime", "-sandbox-work-root="+t.TempDir()),
+		nil, slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(closeIt)
+	inst, err := s.Leaser.Lease(t.Context(), isolation.Request{Tenant: "acme", Run: "r1", Egress: []string{"api.invalid"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = inst.Close(context.Background()) }()
+	var out bytes.Buffer
+	once := strings.Replace(asks, "time.time() + 20", "time.time() + 0.01", 1)
+	if _, err := inst.Exec(t.Context(), isolation.Command{Argv: []string{"python3", "-c", once}}, isolation.Stdio{Stdout: &out}); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "502 403\n" {
+		t.Fatalf("the gate answered %q", out.String())
+	}
+}
+
+// Servers that start at once on one store, and one that starts later, agree on
+// the gate's key.
+func TestServersOnOneStoreShareTheGatesKey(t *testing.T) {
+	st := state.NewMemory()
+	keys := make([][]byte, 8)
+	var wg sync.WaitGroup
+	for i := range keys {
+		wg.Go(func() { keys[i], _ = egressKey(st) })
+	}
+	wg.Wait()
+	later, err := egressKey(st)
+	if err != nil || len(later) != egress.MinKey {
+		t.Fatalf("key of %d bytes, %v", len(later), err)
+	}
+	for _, k := range keys {
+		if !bytes.Equal(k, later) {
+			t.Fatal("two servers have two keys")
+		}
+	}
+	if other, _ := egressKey(state.NewMemory()); bytes.Equal(other, later) {
+		t.Fatal("another deployment has the same key")
 	}
 }
 
@@ -164,7 +225,7 @@ func (s *endsSink) seen() []string {
 // the run did then rather than when the window passes.
 func TestDestroyingAnInstanceEndsItsRunsEgress(t *testing.T) {
 	decisions := newEgressLog(slog.New(slog.DiscardHandler))
-	s, closeIt, err := openSandbox(t.Context(), Options{}, gated(`{"listen":"127.0.0.1:0"}`), sandboxArgs(t, "-sandbox=local", "-sandbox-work-root="+t.TempDir()), slog.New(slog.DiscardHandler), decisions)
+	s, closeIt, err := openSandbox(t.Context(), Options{}, gated(`{"listen":"127.0.0.1:0"}`), sandboxArgs(t, "-sandbox=local", "-sandbox-work-root="+t.TempDir()), nil, slog.New(slog.DiscardHandler), decisions)
 	if err != nil {
 		t.Fatal(err)
 	}

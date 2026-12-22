@@ -222,9 +222,8 @@ spec:
   egress:                   # slot: none | gate. How an instance reaches the network
     kind: gate              # none, the default: no network at all
     gate:
-      listen: 10.0.9.2:3128 # where the gate listens; empty is 127.0.0.1:3128
-      address: 10.0.9.2:3128   # the gate as an instance reaches it; empty is listen
-      network: humagen-egress  # docker: the --internal network instances join
+      listen: 127.0.0.1:3128   # where the gate listens; this is the default. docker: IPv4 loopback only
+      address: 127.0.0.1:3128  # the gate as an instance reaches it; empty is listen. docker: leave it out
       allow_non_public: false  # true lets an allowed host resolve to a private address
 
   audit:                    # how many records each workspace's audit logs keep (Audit log capacity)
@@ -548,6 +547,13 @@ run's instance is destroyed. Addresses that are loopback, private or
 link-local are refused whatever name led to them, unless
 `allow_non_public` is set.
 
+A [background command](../guides/background.md) keeps what its turn could
+reach. The gate's key is made once and kept with the servers' other records,
+so when a release replaces the server, the next one takes up the command's
+sandbox with the same token. While no server runs, its requests fail. A
+command that could reach a host its project no longer allows is ended.
+`network`, which older files set for `docker`, does nothing now.
+
 Every decision, allowed or denied, reaches the workspace's audit log as
 `sandbox.egress` on resource `egress_host`, counted per run, destination and
 outcome rather than one record a request. One record holds a run's requests
@@ -566,7 +572,7 @@ window of them, and its log says so for any it could not write.
 
 | Sandbox | What forces the gate |
 |---------|----------------------|
-| `docker` | The instance joins `network`, which must be created with `--internal` (`docker network create --internal humagen-egress`), so it has no route out. The gate must be reachable on that network at `address`: run the server in a container attached to it, and give the server's IP address on it, since gVisor cannot always resolve names there. A network that is not internal is refused |
+| `docker` | The container has no network at all. A small helper in it listens on the gate's address on the container's own loopback, and the driver carries each connection over the Docker connection to the same address on the server's machine. So `listen` must be an IPv4 loopback address with a fixed port (the default is), and nothing else needs setting up, also for a daemon on another machine (`sandbox.docker.host`). Leave `address` out. Two servers on one machine need a network namespace each, as containers and pods have, since both listen on that port |
 | `local` | Nothing: the processes are the server's own, and only the proxy variables send them to the gate. `listen` and `address` on loopback are enough |
 | `unisolated` | Nothing runs in an instance, so the gate is not started and the server says so |
 

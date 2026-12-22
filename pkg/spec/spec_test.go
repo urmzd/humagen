@@ -90,7 +90,7 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 	if d, err := cfg.System.Spec.Execution.CatchUp(); err != nil || d != time.Hour {
 		t.Fatalf("the example's schedule_catch_up = %s %v", d, err)
 	}
-	if g, err := Block[EgressGate](cfg.System.Spec.Egress); err != nil || cfg.System.Spec.Egress.Kind != "gate" || g.Network != "humagen-egress" || g.Address != "10.0.9.2:3128" || g.Listen != "10.0.9.2:3128" {
+	if g, err := Block[EgressGate](cfg.System.Spec.Egress); err != nil || cfg.System.Spec.Egress.Kind != "gate" || g.Network != "" || g.Address != "127.0.0.1:3128" || g.Listen != "127.0.0.1:3128" {
 		t.Fatalf("the example's egress = %+v %+v %v", cfg.System.Spec.Egress, g, err)
 	}
 	if r, err := cfg.System.Spec.Rooms.Config(); err != nil || r.CoalesceAbove != 200 || r.TailInterval != 3*time.Second || r.RoomRunsPerMinute != 600 || r.PersonRuns != 25 ||

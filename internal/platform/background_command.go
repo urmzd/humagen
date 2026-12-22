@@ -452,7 +452,16 @@ func (p *Platform) checkCommand(ctx context.Context, leaser CommandLeaser, tenan
 			p.log.Warn("platform: a background command: "+what+"; the next pass tries again", "tenant", tenant, "command", it.ID, "error", err)
 		}
 	}
-	inst, err := leaser.Adopt(ctx, it.Process.Instance)
+	var lost []string
+	if keep {
+		var err error
+		if lost, err = p.lostHosts(tenant, it); err != nil {
+			fail("what it may reach could not be read", err)
+			return false
+		}
+	}
+	inst, err := leaser.AdoptFor(ctx, it.Process.Instance, isolation.Request{Tenant: tenant, Run: it.CreatedBy,
+		Egress: slices.DeleteFunc(slices.Clone(it.Process.Hosts), func(h string) bool { return slices.Contains(lost, h) })})
 	if errors.Is(err, isolate.ErrInstanceDied) {
 		p.endCommand(ctx, leaser, nil, tenant, it, background.Failed, "Its sandbox stopped, so what it had not saved is lost.", fail)
 		return false
@@ -499,7 +508,7 @@ func (p *Platform) checkCommand(ctx context.Context, leaser CommandLeaser, tenan
 		return false
 	}
 	if keep {
-		if lost := p.lostHosts(tenant, it); len(lost) > 0 {
+		if len(lost) > 0 {
 			p.endCommand(ctx, leaser, inst, tenant, it, background.Failed, "It could reach "+strings.Join(lost, ", ")+", which is no longer allowed here.", fail)
 			return false
 		}
@@ -557,16 +566,16 @@ func (p *Platform) commandOver(tenant string, it background.Item, o isolate.Outp
 
 // lostHosts are what a command's sandbox can reach and a turn started now
 // could not.
-func (p *Platform) lostHosts(tenant string, it background.Item) []string {
+func (p *Platform) lostHosts(tenant string, it background.Item) ([]string, error) {
 	if len(it.Process.Hosts) == 0 {
-		return nil
+		return nil, nil
 	}
 	now, err := p.resolveSettings(tenant, it.Project, p.Projects.Tree(tenant).Ancestors(it.Project), it.Owner)
 	if err != nil {
-		return nil // read again on the next look
+		return nil, err
 	}
 	allowed := now.Ceilings.EgressHosts()
-	return slices.DeleteFunc(slices.Clone(it.Process.Hosts), func(h string) bool { return slices.Contains(allowed, h) })
+	return slices.DeleteFunc(slices.Clone(it.Process.Hosts), func(h string) bool { return slices.Contains(allowed, h) }), nil
 }
 
 // endCommand ends a command: what it is to end as is written first, then its

@@ -19,9 +19,11 @@ type CommandLeaser interface {
 	// nothing from then on, and only Drop destroys it. It fails with
 	// ErrNoCommandRoom when turns need the room, and inst is unchanged.
 	HandOver(inst isolation.Instance) error
-	// Adopt returns the instance id, whichever process leased it. It fails
-	// with isolate.ErrInstanceDied when the instance is gone.
-	Adopt(ctx context.Context, id string) (isolation.Instance, error)
+	// AdoptFor returns the instance id, whichever process leased it. One
+	// this process did not hold yet may reach the hosts req names from then
+	// on, for req's run. It fails with isolate.ErrInstanceDied when the
+	// instance is gone.
+	AdoptFor(ctx context.Context, id string, req isolation.Request) (isolation.Instance, error)
 	// Held are the ids this process has handed over or adopted.
 	Held() []string
 	// Drop destroys the instance id, if it still stands, and frees what
