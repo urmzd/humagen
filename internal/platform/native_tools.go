@@ -130,7 +130,7 @@ func (p *Platform) nativeSetup(tenant, name string) (kind string, allowed []stri
 		}
 		key := p.modelKey(owner, m)
 		return m.Kind, m.NativeTools, func(tools []sdktypes.ServerTool) native.ProviderFunc {
-			return p.cfg.ModelKinds.BuildNative(m.Kind, m.Name, m.block(), key, tools)
+			return p.cfg.ModelKinds.BuildNative(m.Kind, m.Name, p.providerBlock(m), key, tools)
 		}, true
 	}
 	n, found := p.cfg.Ext.Native[name]

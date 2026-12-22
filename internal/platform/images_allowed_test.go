@@ -90,7 +90,7 @@ func refusedEverywhere(t *testing.T, p *platform.Platform, leaser *warmLeaser, p
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(offered, func(img platform.SessionImage) bool { return img.ID == id })
-	if i < 0 || offered[i].Status != images.Failed || offered[i].Problem != "this deployment no longer allows images from its registry" {
+	if i < 0 || offered[i].Status != images.Failed || offered[i].Problem != "images from its registry are no longer allowed" {
 		t.Errorf("offered to a new session: %+v, want it failed with the reason", offered)
 	}
 	listed, err := p.ListImages(admin)

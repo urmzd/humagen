@@ -35,6 +35,10 @@ type ImageInput = EnvironmentDetails & { ref: string; credential?: string };
 interface WorkspaceImages {
   images: WorkspaceImage[];
   registries: string[];
+  /** The ones of them the workspace added, which it may take away. */
+  own_registries?: string[];
+  /** Whether sessions here can run an image of the workspace's own. */
+  available?: boolean;
 }
 
 /** The calls this page makes, so a test can stand in for the server. */
@@ -46,6 +50,7 @@ export interface ImagesApi {
     change: Partial<EnvironmentDetails> & { check?: boolean },
   ) => Promise<WorkspaceImage>;
   remove: (id: string) => Promise<void>;
+  setRegistries?: (registries: string[]) => Promise<WorkspaceImages>;
   /** The deployment's own image, as the session options name it. */
   defaultRef: () => Promise<string>;
   availableRepos?: () => Promise<string[]>;
@@ -57,6 +62,8 @@ export const imagesApi: ImagesApi = {
   change: (id, change) =>
     call<WorkspaceImage>("PATCH", `/api/v1/images/${encodeURIComponent(id)}`, change),
   remove: (id) => call<void>("DELETE", `/api/v1/images/${encodeURIComponent(id)}`),
+  setRegistries: (registries) =>
+    call<WorkspaceImages>("PUT", "/api/v1/images/registries", { registries }),
   availableRepos: () =>
     call<{ repos: string[] }>("GET", "/api/v1/sessions/options").then((options) => options.repos),
   defaultRef: () =>
@@ -153,6 +160,7 @@ export function ImageSettings({
     p.then(changed).catch((e) => setProblem(said(e, fallback)));
 
   const registries = data?.registries ?? [];
+  const available = data?.available ?? registries.length > 0;
   const row = "flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5";
 
   return (
@@ -267,7 +275,7 @@ export function ImageSettings({
         </ul>
       )}
       {data &&
-        (registries.length === 0 ? (
+        (!available ? (
           <p className="text-aui-muted text-aui-sm" data-testid="images-off">
             {words.off}
           </p>
@@ -342,8 +350,104 @@ export function ImageSettings({
           </div>
         </Modal>
       )}
+      {data && available && api.setRegistries && (canEdit || registries.length > 0) && (
+        <Registries
+          all={registries}
+          own={data.own_registries ?? []}
+          canEdit={canEdit}
+          onSave={(next) =>
+            (api.setRegistries as NonNullable<ImagesApi["setRegistries"]>)(next).then((d) => {
+              setData(d);
+              forgetSessionOptions();
+            })
+          }
+        />
+      )}
       {data && <p className="text-aui-muted text-aui-xs">{words.lifecycle}</p>}
     </div>
+  );
+}
+
+/** The registries images may come from: the deployment's, then the workspace's own to add and take away. */
+function Registries({
+  all,
+  own,
+  canEdit,
+  onSave,
+}: {
+  all: string[];
+  own: string[];
+  canEdit: boolean;
+  onSave: (next: string[]) => Promise<void>;
+}) {
+  const [host, setHost] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = (next: string[], done?: () => void) => {
+    setBusy(true);
+    setProblem(null);
+    onSave(next)
+      .then(done)
+      .catch((e) => setProblem(said(e, words.registriesFailed)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section className="flex min-w-0 flex-col gap-2" data-testid="image-registries">
+      <h2 className="font-medium text-aui-fg text-aui-sm">{words.registries}</h2>
+      {all.length === 0 ? (
+        <Empty inline title={words.noRegistries} />
+      ) : (
+        <ul
+          aria-label={words.registries}
+          className="flex min-w-0 flex-col divide-y divide-aui-border rounded-aui-lg border border-aui-border"
+        >
+          {all.map((r) => (
+            <li key={r} className="flex min-h-12 min-w-0 items-center gap-3 px-3 py-1.5">
+              <span className="min-w-0 flex-1 truncate text-aui-fg text-aui-sm">{r}</span>
+              {!own.includes(r) ? (
+                <Pill>{words.fromDeployment}</Pill>
+              ) : (
+                canEdit && (
+                  <button
+                    type="button"
+                    className={button}
+                    aria-label={words.removeRegistry(r)}
+                    disabled={busy}
+                    onClick={() => save(own.filter((x) => x !== r))}
+                  >
+                    {words.remove}
+                  </button>
+                )
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <form
+          className="flex min-w-0 flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save([...own, host.trim().toLowerCase()], () => setHost(""));
+          }}
+        >
+          <input
+            className={`${field} min-w-48 flex-1`}
+            aria-label={words.registry}
+            placeholder={words.registryPlaceholder}
+            value={host}
+            maxLength={253}
+            spellCheck={false}
+            autoCapitalize="off"
+            onChange={(e) => setHost(e.currentTarget.value)}
+          />
+          <button type="submit" className={button} disabled={busy || !host.trim()}>
+            {words.addRegistry}
+          </button>
+        </form>
+      )}
+      <Problem message={problem} />
+    </section>
   );
 }
 

@@ -3,6 +3,7 @@ package platform_test
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation/isolationtest"
 	"github.com/urmzd/humagen/internal/platform"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/images"
 )
 
@@ -125,5 +127,43 @@ func TestASessionsSandboxRunsTheImageItChose(t *testing.T) {
 	}
 	if _, err := p.RunPersonCommand(t.Context(), admin, v.Thread.ID, platform.PersonCommand{Command: "true"}); !errors.Is(err, platform.ErrImageGone) {
 		t.Errorf("a removed image: %v, want ErrImageGone", err)
+	}
+}
+
+// A deployment that lists no registry runs images from the ones a workspace's
+// administrator adds, and stops once one is taken away.
+func TestAWorkspaceAddsItsOwnRegistry(t *testing.T) {
+	p := startWith(t, platform.Config{
+		Sandbox:          isolation.Sandbox{Leaser: &isolationtest.Leaser{Dir: t.TempDir()}, Name: "test"},
+		SandboxContained: true,
+		SandboxImages: &platform.ImageConfig{Default: "python:3.13-alpine", Puller: &pinPuller{}, Resolve: func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
+		}},
+	})
+	in := platform.ImageInput{Name: "Agent", Ref: "ghcr.io/acme/agent:2"}
+	if _, err := p.AddImage(t.Context(), admin, in); !errors.Is(err, images.ErrInvalid) {
+		t.Fatalf("an image from a registry nobody allowed: %v", err)
+	}
+	if err := p.SetWorkspaceRegistries(operator, []string{"ghcr.io"}); !errors.Is(err, auth.ErrForbidden) {
+		t.Fatalf("someone who is no administrator: %v", err)
+	}
+	if err := p.SetWorkspaceRegistries(admin, []string{" GHCR.io ", "ghcr.io"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.ImageRegistries(admin.Tenant); len(got) != 1 || got[0] != "ghcr.io" {
+		t.Fatalf("registries = %v", got)
+	}
+	img, err := p.AddImage(t.Context(), admin, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img = readyImage(t, p, img.ID); img.Status != images.Ready {
+		t.Fatalf("image = %+v", img)
+	}
+	if err := p.SetWorkspaceRegistries(admin, nil); err != nil {
+		t.Fatal(err)
+	}
+	if img = readyImage(t, p, img.ID); img.Status != images.Failed {
+		t.Fatalf("image = %+v", img)
 	}
 }

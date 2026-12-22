@@ -628,7 +628,9 @@ func TestIAPDeploymentKeepsPersonAndVoiceProtectionTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(resp.Header.Get("Permissions-Policy"), "microphone=()") {
+	// The microphone is this origin's alone, for a workspace whose administrator
+	// turns voice on, and a browser never recognizes speech by itself.
+	if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("Permissions-Policy") != "microphone=(self), on-device-speech-recognition=()" {
 		t.Fatalf("unauthenticated status = %d, permissions = %q", resp.StatusCode, resp.Header.Get("Permissions-Policy"))
 	}
 }

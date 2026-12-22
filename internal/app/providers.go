@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
@@ -21,12 +22,9 @@ func workspaceProbe(kind string, b spec.ModelBlock, key platform.KeyFunc) platfo
 
 // modelProbe checks a declared model for Health by listing the provider's
 // models with its key: it proves the address answers and the key is
-// accepted, and spends no tokens. Vertex and workload identity have no
-// check, since their credentials are the environment's, not a key.
+// accepted, and spends no tokens. A model on a cloud, or on workload
+// identity, is checked by platform.CloudProbe.
 func modelProbe(kind string, b spec.ModelBlock, keys credref.Resolver) platform.Probe {
-	if b.WorkloadIdentity != nil {
-		return nil
-	}
 	return modelProbeKey(kind, b, func(ctx context.Context) (string, error) {
 		if !b.Key.Set() {
 			return "", nil
@@ -56,8 +54,8 @@ func modelKeyCheck(b spec.ModelBlock, keys credref.Resolver) platform.Probe {
 
 // modelProbeKey is modelProbe with its key read by keyOf.
 func modelProbeKey(kind string, b spec.ModelBlock, keyOf platform.KeyFunc) platform.Probe {
-	if b.Vertex != nil {
-		return nil
+	if probe := platform.CloudProbe(kind, b, keyOf); probe != nil {
+		return probe
 	}
 	return func(ctx context.Context) error {
 		key, err := keyOf(ctx)
@@ -71,11 +69,15 @@ func modelProbeKey(kind string, b spec.ModelBlock, keyOf platform.KeyFunc) platf
 		switch kind {
 		case "anthropic":
 			url = strings.TrimSuffix(cmp.Or(b.BaseURL, "https://api.anthropic.com"), "/") + "/v1/models?limit=1"
-			header.Set("x-api-key", key)
+			if key != "" {
+				header.Set("x-api-key", key)
+			}
 			header.Set("anthropic-version", "2023-06-01")
 		case "google":
-			url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1"
-			header.Set("x-goog-api-key", key)
+			url = strings.TrimSuffix(cmp.Or(b.BaseURL, "https://generativelanguage.googleapis.com"), "/") + "/v1beta/models?pageSize=1"
+			if key != "" {
+				header.Set("x-goog-api-key", key)
+			}
 		default:
 			url = strings.TrimSuffix(cmp.Or(b.BaseURL, native.DefaultOpenAIBaseURL), "/") + "/models"
 			if key != "" {
@@ -118,4 +120,14 @@ func declaredKinds(cfg spec.Config) map[string]string {
 		}
 	}
 	return out
+}
+
+// serverIdentity is platform.Config.ServerIdentity from a comma-separated
+// list of workspaces. Empty lets every workspace.
+func serverIdentity(workspaces string) func(string) bool {
+	allowed := strings.FieldsFunc(workspaces, func(r rune) bool { return r == ',' || r == ' ' })
+	if len(allowed) == 0 {
+		return nil
+	}
+	return func(tenant string) bool { return slices.Contains(allowed, tenant) }
 }

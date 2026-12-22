@@ -311,6 +311,15 @@ for d in guard_docs:
             secrets = {v["name"]: v["secret"]["secretName"] for v in pod["volumes"] if "secret" in v}
             assert secrets[client_mount["name"]] == "client" and "server" not in secrets.values()
 assert users == [guard_name], users
+# Console approvals are off until asked for, and then the guard and every
+# process that asks it agree.
+def console_env(docs):
+    return {(d["metadata"]["name"], e["name"]) for d in docs if d["kind"] == "Deployment"
+            for e in d["spec"]["template"]["spec"]["containers"][0]["env"]
+            if e["name"].endswith("GUARD_CONSOLE_POLICY") and e.get("value") == "true"}
+assert not console_env(guard_docs)
+asked = console_env(render(*guard, "-f", chart + "/ci/scale-values.yaml", "--set", "dataGuard.consolePolicy=true"))
+assert len(asked) == sum(d["kind"] == "Deployment" for d in guard_docs) and (guard_name, "GUARD_CONSOLE_POLICY") in asked, asked
 bad = subprocess.run([helm, "template", "humagen", chart, "-f", chart + "/ci/default-values.yaml", *guard,
                       "--set", "serviceAccount.create=false", "--set", "serviceAccount.name=" + guard_name], capture_output=True, text=True)
 assert bad.returncode and "different service account" in bad.stderr, bad.stderr

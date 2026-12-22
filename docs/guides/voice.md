@@ -17,8 +17,13 @@ sets one up in **Workspace settings › Voice**:
 4. Press **Try Voice**: the provider speaks a sample and hears it back.
 
 With a provider set up, the console's microphone and voice notes from every
-channel are heard by it, and voice mode is on. **Turn Off** forgets the
-provider and its key.
+channel are heard by it, and voice mode is on. The switch on its row turns
+voice off and on again and keeps the provider and its key. **Remove** forgets
+both. The switch also covers a deployment's own `speech` and `realtime` slots.
+
+A deployment with a [data guard](model-data-guard.md) leaves voice off until
+an admin turns it on. The guard cannot inspect a recording before it reaches
+the provider. It inspects the words the recording became.
 
 What each call costs is counted in the workspace's usage, toward its spend
 limits, from the provider's published price unless the admin set another:
@@ -29,8 +34,8 @@ limits, from the provider's published price unless the admin set another:
 | `openai` | $0.006 a minute of audio | $15 a million characters | `whisper-1`, `tts-1`, voice `alloy` |
 
 A transcription whose length the provider did not say is counted as an
-unpriced call, never as free. The API: `GET`, `PUT` and `DELETE
-/api/v1/voice/provider`, and `POST /api/v1/voice/provider/check`.
+unpriced call, never as free. The API: `GET`, `PUT`, `PATCH`
+(`{"enabled": false}`) and `DELETE /api/v1/voice/provider`, and `POST /api/v1/voice/provider/check`.
 
 ## Voice mode in a session
 
@@ -65,9 +70,11 @@ reached, the calls answer 402 and nothing is sent to the provider. Both take
 
 Live voice is a conversation by voice, both ways at once, in a console
 session. You talk; the agent's answer is read aloud as it is written; talking
-over it stops it at once. It is off until the deployment declares a realtime
-voice provider in the System spec (`realtime`, below). The workspace voice
-provider above does not turn it on.
+over it stops it at once. An OpenAI voice provider set up in Workspace settings ›
+Voice turns it on with its own key; the form's **Live voice** switch turns it
+off. Its voice speaks live too where OpenAI's Realtime API has it, and `marin`
+does otherwise. Groq has no live voice. A workspace with no live voice of its
+own uses the deployment's `realtime` slot, when it has one (below).
 
 1. Open a session and press **Talk Live** (the waveform beside the
    microphone).
@@ -110,7 +117,7 @@ When live voice cannot start, the view says why and what to do:
 
 | What the view says | Why |
 |--------------------|-----|
-| Live voice is off | The server has no realtime provider. **Use Voice Note** records one voice note with the microphone instead, as before |
+| Live voice is off | Neither the workspace nor the deployment has live voice on. **Use Voice Note** records one voice note with the microphone instead, as before |
 | Live voice needs a secure page | The page is not on https or localhost, so the browser gives it no microphone |
 | The microphone is not allowed in this frame | The console is shown inside a page whose permissions policy does not allow the microphone. Open it in its own tab |
 | Microphone access is blocked | The browser or the person refused the microphone. Allow it in the site settings, then **Try Again** |

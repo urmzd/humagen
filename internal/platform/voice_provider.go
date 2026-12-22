@@ -56,6 +56,9 @@ type VoiceProvider struct {
 	SpeechModel string       `json:"speech_model"`
 	Voice       string       `json:"voice"`
 	Price       speech.Price `json:"price"`
+	// Live lets people talk live with an agent in a session, over the same
+	// provider and key. Only a kind with a realtime service has it.
+	Live bool `json:"live"`
 	// KeyRef is the env reference the key is read from; KeyStored says a
 	// value is kept instead. The value is never returned.
 	KeyRef    string    `json:"key_ref,omitempty"`
@@ -74,8 +77,11 @@ type VoiceProviderInput struct {
 	SpeechModel string        `json:"speech_model,omitempty"`
 	Voice       string        `json:"voice,omitempty"`
 	Price       *speech.Price `json:"price,omitempty"`
-	KeyRef      string        `json:"key_ref,omitempty"`
-	Key         string        `json:"key,omitempty"`
+	// Live turns live voice on or off. Left out, a kind that has it starts
+	// with it on, and a provider of the same kind keeps what it had.
+	Live   *bool  `json:"live,omitempty"`
+	KeyRef string `json:"key_ref,omitempty"`
+	Key    string `json:"key,omitempty"`
 }
 
 // VoiceKind is a kind a voice provider can be, with its defaults and the
@@ -87,6 +93,8 @@ type VoiceKind struct {
 	Voice       string       `json:"voice"`
 	Voices      []string     `json:"voices"`
 	Price       speech.Price `json:"price"`
+	// Live says the kind has a realtime service, for live voice.
+	Live bool `json:"live"`
 }
 
 // VoiceKinds are the kinds a workspace can set up, groq first.
@@ -95,7 +103,7 @@ func VoiceKinds() []VoiceKind {
 		{Kind: speech.KindGroq, Model: speech.GroqTranscriptionModel, SpeechModel: speech.GroqSpeechModel, Voice: speech.GroqVoice,
 			Voices: []string{"autumn", "diana", "hannah", "austin", "daniel", "troy"}, Price: speech.GroqPrice},
 		{Kind: speech.KindOpenAI, Model: speech.OpenAITranscriptionModel, SpeechModel: speech.OpenAISpeechModel, Voice: speech.OpenAIVoice,
-			Voices: []string{"alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"}, Price: speech.OpenAIPrice},
+			Voices: []string{"alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"}, Price: speech.OpenAIPrice, Live: true},
 	}
 }
 
@@ -151,9 +159,6 @@ func (p *Platform) SetVoiceProvider(ctx context.Context, who auth.Principal, in 
 	if !who.Can(auth.ClientsWrite) {
 		return VoiceProvider{}, auth.ErrForbidden
 	}
-	if p.VoiceEgressBlocked() {
-		return VoiceProvider{}, fmt.Errorf("%w: the deployment data policy blocks voice", ErrVoiceProvider)
-	}
 	tenant := who.Tenant
 	for _, f := range []*string{&in.Kind, &in.Model, &in.SpeechModel, &in.Voice, &in.KeyRef, &in.Key} {
 		*f = strings.TrimSpace(*f)
@@ -189,6 +194,16 @@ func (p *Platform) SetVoiceProvider(ctx context.Context, who auth.Principal, in 
 		return VoiceProvider{}, fmt.Errorf("%w: a price is from 0 to %d micro-USD, and the minimum at most an hour", ErrVoiceProvider, speech.MaxPrice)
 	}
 	switch {
+	case in.Live != nil && *in.Live && !hasLive(in.Kind):
+		return VoiceProvider{}, fmt.Errorf("%w: live voice needs an openai provider", ErrVoiceProvider)
+	case in.Live != nil:
+		next.Live = *in.Live
+	case replacing && had.Kind == in.Kind:
+		next.Live = had.Live
+	default:
+		next.Live = hasLive(in.Kind)
+	}
+	switch {
 	case in.Key != "" && in.KeyRef != "":
 		return VoiceProvider{}, fmt.Errorf("%w: give a key or a reference to one, not both", ErrVoiceProvider)
 	case len(in.Key) > MaxVoiceKey:
@@ -216,6 +231,12 @@ func (p *Platform) SetVoiceProvider(ctx context.Context, who auth.Principal, in 
 	if err := p.writeVoiceProvider(tenant, &next); err != nil {
 		return VoiceProvider{}, err
 	}
+	// Setting one up turns voice on; changing one leaves it as it was.
+	if !replacing {
+		if err := p.SetVoiceOn(who, true); err != nil {
+			return VoiceProvider{}, err
+		}
+	}
 	// A key that moved from a value to a reference leaves no value behind.
 	if replacing && had.KeyStored && !next.KeyStored && p.secrets != nil {
 		_ = p.secrets.Drop(tenant, voiceSecretsOwner)
@@ -223,6 +244,9 @@ func (p *Platform) SetVoiceProvider(ctx context.Context, who auth.Principal, in 
 	p.log.Info("platform: voice provider set", "tenant", tenant, "kind", next.Kind, "by", who.Subject, "replaced", replacing)
 	return next, nil
 }
+
+// hasLive says kind has a realtime service.
+func hasLive(kind string) bool { return kind == speech.KindOpenAI }
 
 func defaultVoice(kind string) string {
 	if kind == speech.KindOpenAI {
@@ -246,6 +270,10 @@ func (p *Platform) DeleteVoiceProvider(ctx context.Context, who auth.Principal) 
 	}
 	if had.KeyStored && p.secrets != nil {
 		_ = p.secrets.Drop(who.Tenant, voiceSecretsOwner)
+	}
+	// Turning it on was for this provider, so the choice goes with it.
+	if err := p.settings.rec.write(state.Delete(who.Tenant, voiceOnKey)); err != nil && !errors.Is(err, state.ErrNotFound) {
+		return err
 	}
 	p.log.Info("platform: voice provider removed", "tenant", who.Tenant, "by", who.Subject)
 	return nil
@@ -277,7 +305,7 @@ func (p *Platform) voiceKey(tenant string, v VoiceProvider) func(context.Context
 
 // workspaceVoice builds the workspace's voice provider, if it has one.
 func (p *Platform) workspaceVoice(tenant string) (Voice, VoiceProvider, bool) {
-	if p.VoiceEgressBlocked() {
+	if !p.VoiceOn(tenant) {
 		return nil, VoiceProvider{}, false
 	}
 	v, ok := p.VoiceProvider(tenant)
@@ -312,6 +340,9 @@ type hearing struct {
 func (p *Platform) heardBy(tenant string) hearing {
 	if v, vp, ok := p.workspaceVoice(tenant); ok {
 		return hearing{t: v, price: vp.Price, label: vp.Kind + "/" + vp.Model, workspace: true}
+	}
+	if !p.VoiceOn(tenant) {
+		return hearing{}
 	}
 	return hearing{t: p.cfg.Speech, label: "deployment"}
 }

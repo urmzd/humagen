@@ -116,7 +116,7 @@ func (s *Server) liveRefused(w http.ResponseWriter, who auth.Principal, err erro
 	case err == nil:
 		return false
 	case errors.Is(err, platform.ErrLiveOff):
-		fail(w, http.StatusConflict, "live voice is off: this server has no realtime voice provider")
+		fail(w, http.StatusConflict, "live voice is off: an administrator turns it on in Voice settings")
 	case errors.Is(err, platform.ErrLiveBusy):
 		fail(w, http.StatusTooManyRequests, "the workspace has as many live conversations open as it may; end one and try again")
 	case errors.Is(err, realtime.ErrUnavailable):

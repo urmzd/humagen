@@ -449,6 +449,10 @@ func (p *Platform) titleProvider(tenant, name string) (native.ProviderFunc, stri
 		return nil, ""
 	}
 	m, _ := p.workspaceProvider(tenant, own)
+	if m.Model != "" {
+		// Its models are its own: the kind's small one may not be there.
+		return build, ""
+	}
 	return build, m.Kind
 }
 

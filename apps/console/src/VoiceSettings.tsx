@@ -1,9 +1,9 @@
 import { defaultCopy } from "@humagen/components";
 import { MicIcon } from "@humagen/renderweb";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
+import { Switch } from "@humagen/renderweb/ui/switch";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, call, type VoiceKindName } from "./api.ts";
-import { Pill } from "./cards.tsx";
 import { button, card, field, Label, Problem, primary } from "./ui.tsx";
 import { forgetVoiceSettings } from "./useVoiceNotes.ts";
 import { dollarsToMicros, microsToDollars } from "./voicePrice.ts";
@@ -20,6 +20,8 @@ export type VoiceProvider = {
   speech_model: string;
   voice: string;
   price: VoicePrice;
+  /** People may talk live in a session over it. */
+  live: boolean;
   key_ref?: string;
   key_stored: boolean;
   set_by: string;
@@ -31,6 +33,7 @@ type VoiceProviderInput = {
   speech_model?: string;
   voice?: string;
   price?: VoicePrice;
+  live?: boolean;
   key_ref?: string;
   key?: string;
 };
@@ -41,11 +44,18 @@ type VoiceKind = {
   voice: string;
   voices: string[];
   price: VoicePrice;
+  /** The kind has live voice. */
+  live: boolean;
 };
 type VoiceProviderView = {
   provider?: VoiceProvider;
   kinds: VoiceKind[];
-  blocked_by_policy?: boolean;
+  /** Whether voice is on, by an administrator's switch. */
+  on: boolean;
+  /** A data guard stands here, which cannot inspect audio. */
+  guarded?: boolean;
+  /** The deployment has a voice service of its own. */
+  deployment?: boolean;
 };
 type VoiceCheck = { audio: string; media_type: string; heard: string; cost_micros: number };
 
@@ -54,6 +64,8 @@ const voiceProviderAPI = {
   voiceProvider: () => call<VoiceProviderView>("GET", "/api/v1/voice/provider"),
   setVoiceProvider: (input: VoiceProviderInput) =>
     call<VoiceProvider>("PUT", "/api/v1/voice/provider", input),
+  setEnabled: (enabled: boolean) =>
+    call<VoiceProviderView>("PATCH", "/api/v1/voice/provider", { enabled }),
   deleteVoiceProvider: () => call<void>("DELETE", "/api/v1/voice/provider"),
   /** Speaks a sample with the provider and hears it back. */
   checkVoiceProvider: () => call<VoiceCheck>("POST", "/api/v1/voice/provider/check"),
@@ -66,15 +78,20 @@ const message = (error: unknown, fallback: string) =>
 
 /** How a provider is set up, never its key. */
 const summary = (p: VoiceProvider) =>
-  words.summary(
-    p.model,
-    p.voice,
-    p.key_stored ? words.keyKept : p.key_ref ? p.key_ref : words.noKey,
-  );
+  [
+    words.summary(
+      p.model,
+      p.voice,
+      p.key_stored ? words.keyKept : p.key_ref ? p.key_ref : words.noKey,
+    ),
+    p.live && words.liveOn,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /**
- * The workspace's voice provider: Groq or OpenAI, one at a time. Off until an admin sets
- * one up; Try Voice speaks a sample and hears it back, so the admin hears the voice and
+ * The workspace's voice provider: Groq or OpenAI, one at a time. Setting one up turns
+ * voice on, and its switch turns it off and on again, as a model provider's does; Try Voice speaks a sample and hears it back, so the admin hears the voice and
  * knows both ways work. Changing it makes the console read the voice settings again.
  */
 export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
@@ -82,6 +99,7 @@ export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [editing, setEditing] = useState<VoiceKindName | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [check, setCheck] = useState<VoiceCheck | "checking" | null>(null);
   const [checkProblem, setCheckProblem] = useState<string | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
@@ -120,7 +138,7 @@ export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
     forgetVoiceSettings();
     load();
   };
-  const turnOff = () => {
+  const remove = () => {
     setProblem(null);
     voiceProviderAPI
       .deleteVoiceProvider()
@@ -135,19 +153,55 @@ export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
       });
   };
 
+  const setOn = (on: boolean) => {
+    if (switching) return;
+    setSwitching(true);
+    setProblem(null);
+    voiceProviderAPI
+      .setEnabled(on)
+      .then((next) => {
+        setView(next);
+        setCheck(null);
+        forgetVoiceSettings();
+      })
+      .catch((e) => setProblem(message(e, words.switchFailed)))
+      .finally(() => setSwitching(false));
+  };
+
   if (view === null) return <Problem message={problem} />;
   const current = view.provider;
+  const toggle = (name: string) => (
+    <Switch
+      type="button"
+      aria-label={words.activation(name)}
+      checked={view.on}
+      aria-busy={switching || undefined}
+      disabled={!canEdit}
+      className="relative data-[state=unchecked]:border-aui-muted data-[state=unchecked]:[&>[data-slot=switch-thumb]]:bg-aui-muted pointer-coarse:before:absolute pointer-coarse:before:-inset-y-2.5 pointer-coarse:before:inset-x-0"
+      onCheckedChange={setOn}
+    />
+  );
   const row = "flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5";
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <Problem message={problem} />
-      {view.blocked_by_policy && (
-        <p className="text-aui-sm text-aui-muted">The deployment data policy blocks voice.</p>
-      )}
+      {view.guarded && <p className="text-aui-sm text-aui-muted">{words.guarded}</p>}
       <ul
         aria-label={words.title}
         className="flex min-w-0 flex-col divide-y divide-aui-border rounded-aui-lg border border-aui-border"
       >
+        {view.deployment && !current && (
+          <li className={row}>
+            <MicIcon size={18} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-aui-sm font-medium text-aui-fg">
+                {words.deployment}
+              </span>
+              <span className="truncate text-aui-xs text-aui-muted">{words.deploymentHint}</span>
+            </div>
+            {toggle(words.deployment)}
+          </li>
+        )}
         {view.kinds.map((k) => {
           const on = current?.kind === k.kind;
           return (
@@ -166,9 +220,6 @@ export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
               </div>
               {on ? (
                 <>
-                  <Pill tone={view.blocked_by_policy ? "neutral" : "ok"}>
-                    {view.blocked_by_policy ? "Blocked" : words.on}
-                  </Pill>
                   {canEdit &&
                     (confirming ? (
                       <span className="flex items-center gap-2">
@@ -179,8 +230,8 @@ export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
                         >
                           {words.keep}
                         </button>
-                        <button type="button" className={primary} onClick={turnOff}>
-                          {words.confirmOff}
+                        <button type="button" className={primary} onClick={remove}>
+                          {words.confirmRemove}
                         </button>
                       </span>
                     ) : (
@@ -188,17 +239,12 @@ export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
                         <button
                           type="button"
                           className={button}
-                          disabled={view.blocked_by_policy || check === "checking"}
+                          disabled={!view.on || check === "checking"}
                           onClick={tryVoice}
                         >
                           {check === "checking" ? words.trying : words.tryVoice}
                         </button>
-                        <button
-                          type="button"
-                          className={button}
-                          disabled={view.blocked_by_policy}
-                          onClick={() => setEditing(k.kind)}
-                        >
+                        <button type="button" className={button} onClick={() => setEditing(k.kind)}>
                           {words.edit}
                         </button>
                         <button
@@ -206,14 +252,14 @@ export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
                           className={button}
                           onClick={() => setConfirming(true)}
                         >
-                          {words.turnOff}
+                          {words.remove}
                         </button>
                       </span>
                     ))}
+                  {toggle(kindName(k.kind))}
                 </>
               ) : (
                 canEdit &&
-                !view.blocked_by_policy &&
                 editing !== k.kind && (
                   <span className="flex items-center gap-2">
                     {current && (
@@ -236,7 +282,7 @@ export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
         {check && check !== "checking" ? words.heard(check.heard) : ""}
       </output>
       <Problem message={checkProblem} />
-      {editing !== null && !view.blocked_by_policy && (
+      {editing !== null && (
         <VoiceForm
           key={editing}
           info={view.kinds.find((k) => k.kind === editing) as VoiceKind}
@@ -278,6 +324,7 @@ function VoiceForm({
   const [key, setKey] = useState("");
   const [keyRef, setKeyRef] = useState(existing?.key_ref ?? "");
   const [voice, setVoice] = useState(base.voice);
+  const [live, setLive] = useState(existing ? existing.live : info.live);
   const [hearModel, setHearModel] = useState(base.model);
   const [speakModel, setSpeakModel] = useState(base.speech_model);
   const [hearPrice, setHearPrice] = useState(microsToDollars(base.price.hear_per_hour));
@@ -305,6 +352,7 @@ function VoiceForm({
       model: hearModel.trim(),
       speech_model: speakModel.trim(),
     };
+    if (info.live) input.live = live;
     // A price left as shown stays the provider's: it follows the published one.
     if (!samePrice(price, base.price)) input.price = price;
     if (keyWay === "value" && key.trim()) input.key = key.trim();
@@ -371,6 +419,15 @@ function VoiceForm({
           ))}
         </NativeSelect>
       </Label>
+      {info.live && (
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col">
+            <span className="text-aui-fg text-aui-sm">{words.live}</span>
+            <span className="text-aui-2xs text-aui-muted">{words.liveHint}</span>
+          </div>
+          <Switch type="button" aria-label={words.live} checked={live} onCheckedChange={setLive} />
+        </div>
+      )}
       <details className="flex min-w-0 flex-col gap-3">
         <summary className="cursor-pointer text-aui-sm text-aui-muted">{words.more}</summary>
         <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">

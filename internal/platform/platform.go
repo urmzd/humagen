@@ -195,6 +195,15 @@ type Config struct {
 	// nothing in the API can change it. A tenant with no entry may reference
 	// nothing, and can still write its secrets as values.
 	SecretRefs map[string][]string
+	// IdentityTokenFile is where this server's identity token is kept, for a
+	// workspace's model provider that signs in with workload identity from a
+	// file. Empty offers no such source. No one names a file through the API.
+	IdentityTokenFile string
+	// ServerIdentity says whether a workspace's model providers may sign in
+	// as this server, on a cloud or with workload identity. Every workspace
+	// shares that one identity, so a server whose workspaces do not trust one
+	// another lists the ones that may. Nil lets each.
+	ServerIdentity func(tenant string) bool
 	// CredentialRefs is which references each tenant's people may give for
 	// their own tool credentials, by tenant: each entry is how a reference
 	// starts, naming the person whose it is ("op://People/{subject}/",
@@ -303,8 +312,15 @@ type Config struct {
 	// Speech transcribes voice notes when a message arrives, before the run
 	// it starts (TranscribeVoiceNotes). Nil transcribes nothing.
 	Speech speech.Transcriber
-	// BlockVoiceEgress disables audio and speech providers until the guard supports local recognition.
+	// BlockVoiceEgress leaves voice off until a workspace's administrator
+	// turns it on (VoiceOn): the data guard cannot inspect audio.
 	BlockVoiceEgress bool
+	// GuardConsolePolicy lets a workspace's administrators set the data
+	// guard's policy where its file leaves it open (guard_policy.go). The
+	// guard has a setting of its own, and honors them only with both.
+	GuardConsolePolicy bool
+	// LiveBuild builds a workspace's live voice. Nil is OpenAI's.
+	LiveBuild LiveBuild
 	// VoiceBuild builds a workspace's voice provider from its kind. Nil is
 	// speech.New: groq or openai.
 	VoiceBuild VoiceBuild
@@ -810,12 +826,6 @@ func New(cfg Config) (*Platform, error) {
 			return nil, err
 		}
 	}
-	if cfg.BlockVoiceEgress {
-		cfg.Speech = nil
-		cfg.Live = Live{}
-		cfg.VoiceBuild = nil
-	}
-
 	if err := spec.CheckA2APeers(cfg.A2APeers); err != nil {
 		return nil, fmt.Errorf("platform: %w", err)
 	}
@@ -876,6 +886,10 @@ func New(cfg Config) (*Platform, error) {
 
 		workspaces: locks.NewMemory(),
 	}
+	if cfg.ProtectedChat != nil {
+		cfg.ProtectedChat.console = p.guardConsole
+	}
+
 	if p.locks == nil {
 		p.locks = locks.NewMemory()
 	}

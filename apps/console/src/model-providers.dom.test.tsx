@@ -110,17 +110,17 @@ test("an OpenAI-compatible server is added by name and address", async () => {
   });
   render(<ModelProviderSettings canEdit />);
   const available = await screen.findByRole("list", { name: "Available providers" });
-  const add = screen.getByRole("button", { name: "Add OpenAI-Compatible Server" });
+  const add = screen.getByRole("button", { name: "Add Compatible Endpoint" });
   assert.ok(add.compareDocumentPosition(available) & Node.DOCUMENT_POSITION_FOLLOWING);
   fireEvent.click(add);
-  const dialog = screen.getByRole("dialog", { name: "Add OpenAI-Compatible Server" });
+  const dialog = screen.getByRole("dialog", { name: "Add Compatible Endpoint" });
   const form = within(dialog).getByRole("form", { name: "Model provider" });
   fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "groq" } });
   fireEvent.change(within(form).getByLabelText(/^Base URL/), {
     target: { value: "https://api.groq.com/openai/v1" },
   });
   fireEvent.change(within(form).getByLabelText(/^Value/), { target: { value: "gsk" } });
-  fireEvent.click(within(form).getByRole("button", { name: "Add Server" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Add Endpoint" }));
   await screen.findByText(/api\.groq\.com · key kept/);
   await waitFor(() => assert.equal(document.activeElement, add));
   const put = net.seen.find((r) => r.method === "PUT");
@@ -290,7 +290,7 @@ test("another variable is typed, and a server added by address starts on a paste
     "GET /api/v1/model-providers": () => ({ ...setup([]), key_refs: ["env:OPENAI_API_KEY"] }),
   });
   render(<ModelProviderSettings canEdit />);
-  fireEvent.click(await screen.findByRole("button", { name: "Add OpenAI-Compatible Server" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Add Compatible Endpoint" }));
   const server = screen.getByRole("form", { name: "Model provider" });
   // OPENAI_API_KEY is OpenAI's own, not a server's.
   assert.ok(within(server).getByLabelText(/^Value/));
@@ -303,4 +303,66 @@ test("another variable is typed, and a server added by address starts on a paste
     target: { value: "env:GROQ_KEY" },
   });
   assert.equal(variable.value, "");
+});
+
+const guard = { configurable: true, open_projects: false, inspect: "model" };
+
+test("behind a data guard an endpoint is allowed as it is added, and only over https", async () => {
+  net = stubFetch({
+    "GET /api/v1/model-providers": () => ({ ...setup([]), guard }),
+    "PUT /api/v1/model-providers/house": (body) => ({
+      name: "house",
+      ...(body as object),
+      guard_approval: { by: "ada", at: "2026-12-22T00:00:00Z" },
+    }),
+    "POST /api/v1/model-providers/house/check": () => ({ status: "operational", name: "house" }),
+  });
+  render(<ModelProviderSettings canEdit />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add Compatible Endpoint" }));
+  const form = screen.getByRole("form", { name: "Model provider" });
+  fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "house" } });
+  const base = within(form).getByLabelText(/^Base URL/);
+  const allow = within(form).getByRole("switch", { name: "Allow through the data guard" });
+  fireEvent.change(base, { target: { value: "http://models.example/v1" } });
+  assert.equal(allow.getAttribute("aria-checked"), "false");
+  assert.ok(within(form).getByText("The data guard sends only to an https address."));
+  fireEvent.change(base, { target: { value: "https://models.example/v1" } });
+  assert.equal(allow.getAttribute("aria-checked"), "true");
+  fireEvent.submit(form);
+  await screen.findByText(/models\.example · no key · allowed by the data guard/);
+  assert.deepEqual(net.seen.find((r) => r.method === "PUT")?.body, {
+    kind: "openai",
+    base_url: "https://models.example/v1",
+    guard_approved: true,
+  });
+});
+
+test("an administrator sets what the data guard allows, or reads that the deployment does", async () => {
+  net = stubFetch({
+    "GET /api/v1/model-providers": () => ({ ...setup([]), guard }),
+    "PUT /api/v1/data-guard": (body) => ({ ...guard, ...(body as object) }),
+  });
+  render(<ModelProviderSettings canEdit />);
+  fireEvent.click(
+    await screen.findByRole("switch", { name: "Allow projects its policy does not list" }),
+  );
+  await waitFor(() =>
+    assert.deepEqual(net?.seen.at(-1)?.body, { open_projects: true, inspect: "model" }),
+  );
+  const inspect = screen.getByLabelText("Inspection") as HTMLSelectElement;
+  await waitFor(() => assert.equal(inspect.disabled, false));
+  fireEvent.change(inspect, { target: { value: "secrets" } });
+  await screen.findByText(/private data are sent as written/);
+  assert.deepEqual(net.seen.at(-1)?.body, { open_projects: true, inspect: "secrets" });
+  cleanup();
+  net.restore();
+  net = stubFetch({
+    "GET /api/v1/model-providers": () => ({
+      ...setup([]),
+      guard: { ...guard, configurable: false },
+    }),
+  });
+  render(<ModelProviderSettings canEdit />);
+  await screen.findByText(/This deployment's configuration sets/);
+  assert.equal(screen.queryByLabelText("Inspection"), null);
 });

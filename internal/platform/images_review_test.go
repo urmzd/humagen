@@ -393,7 +393,7 @@ func TestACheckAgainRefusesARegistryNoLongerAllowed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if kept.Status != images.Failed || kept.Rechecking || kept.Problem != "this deployment no longer allows images from its registry" {
+	if kept.Status != images.Failed || kept.Rechecking || kept.Problem != "images from its registry are no longer allowed" {
 		t.Errorf("a check against a narrowed list kept: %+v, want failed with the reason", kept)
 	}
 }

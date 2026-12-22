@@ -210,3 +210,35 @@ test("a local setup script is editable and oversize files leave the script intac
   assert.ok(screen.getByText(words.scriptTooLarge));
   assert.equal(script.value, "#!/bin/sh\ntrue");
 });
+
+test("a workspace with no registry adds one here and can then add an image from it", async () => {
+  const { api } = server([]);
+  let own: string[] = [];
+  const list = api.list;
+  const view = async () => ({
+    ...(await list()),
+    registries: ["cr.example.com", ...own],
+    own_registries: own,
+    available: true,
+  });
+  api.list = view;
+  const sent: string[][] = [];
+  api.setRegistries = async (next) => {
+    sent.push(next);
+    own = next;
+    return view();
+  };
+  render(<ImageSettings canEdit api={api} />);
+  const box = await screen.findByRole("textbox", { name: words.registry });
+  assert.ok(screen.getByRole("button", { name: words.add }));
+  assert.equal(screen.queryByText(words.off), null);
+  fireEvent.change(box, { target: { value: " GHCR.io " } });
+  fireEvent.click(screen.getByRole("button", { name: words.addRegistry }));
+  fireEvent.click(await screen.findByRole("button", { name: words.removeRegistry("ghcr.io") }));
+  await waitFor(() => assert.deepEqual(sent, [["ghcr.io"], []]));
+  // The deployment's own is not the workspace's to take away.
+  assert.equal(
+    screen.queryByRole("button", { name: words.removeRegistry("cr.example.com") }),
+    null,
+  );
+});

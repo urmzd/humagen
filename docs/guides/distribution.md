@@ -96,7 +96,9 @@ and a console from another release can call routes your program does not
 have.
 
 Change how the console looks with `branding` in the spec: the name, logo,
-icons, palette and fonts. Do not rebuild the console for that.
+icons, palette and fonts. Do not rebuild the console for that. To ship your
+own icons, copy a directory of them into your image beside the spec and name
+it in `branding.icons` ([file names](../reference/spec.md#branding)).
 
 ## Stay current
 

@@ -39,12 +39,10 @@ func openSpeech(ctx context.Context, o Options, l loaded, keys credref.Resolver)
 	}
 }
 
-// openVoice creates no remote speech, realtime or extension clients when
-// audio cannot be inspected locally before release.
-func openVoice(ctx context.Context, o Options, l loaded, keys credref.Resolver, blocked bool) (speech.Transcriber, platform.Live, error) {
-	if blocked {
-		return nil, platform.Live{}, nil
-	}
+// openVoice builds the deployment's speech and realtime kinds. Where a data
+// guard stands, the platform uses them only in a workspace whose
+// administrator turned voice on (platform.VoiceOn).
+func openVoice(ctx context.Context, o Options, l loaded, keys credref.Resolver) (speech.Transcriber, platform.Live, error) {
 	tr, err := openSpeech(ctx, o, l, keys)
 	if err != nil {
 		return nil, platform.Live{}, err

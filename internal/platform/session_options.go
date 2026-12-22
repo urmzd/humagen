@@ -49,7 +49,7 @@ func (p *Platform) SessionOptions(ctx context.Context, who auth.Principal) (Sess
 	}
 	return SessionOptions{
 		Images:          imgs,
-		ImageRegistries: p.ImageRegistries(),
+		ImageRegistries: p.ImageRegistries(who.Tenant),
 		Sandbox:         p.cfg.Sandbox.String(),
 		Isolated:        p.cfg.Sandbox.Isolated(),
 		Terminal:        p.PersonCommands(),

@@ -487,7 +487,7 @@ func TestAWorkloadIdentityModelSendsTheExchangedToken(t *testing.T) {
 	// stands in for Anthropic's own address.
 	b := spec.ModelBlock{BaseURL: srv.URL, WorkloadIdentity: w}
 	noKey := func(context.Context) (string, error) { return "", nil }
-	build := modelProviderKey("anthropic", "anthropic", b, noKey, id, nil, nil)
+	build := modelProviderKey("anthropic", "anthropic", b, noKey, &modelSignIn{identity: id}, nil, nil)
 	for range 2 {
 		p, err := build(native.Spec{Name: "a", Model: "claude-sonnet-5-5"})
 		if err != nil {

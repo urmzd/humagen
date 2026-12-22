@@ -212,6 +212,8 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("GET /api/v1/model-providers", s.authed(auth.AgentsRead, s.modelProviders))
 	// A workspace's own providers: an administrator sets each up with its key,
 	// as a client is, and agents and routing run on them by name.
+	mux.HandleFunc("POST /api/v1/model-providers/models", s.authed(auth.ClientsWrite, s.findModels))
+	mux.HandleFunc("PUT /api/v1/data-guard", s.authed(auth.ClientsWrite, s.putGuardPolicy))
 	mux.HandleFunc("PUT /api/v1/model-providers/{name}", s.authed(auth.ClientsWrite, s.putModelProvider))
 	mux.HandleFunc("PATCH /api/v1/model-providers/{name}", s.authed(auth.ClientsWrite, s.patchModelProvider))
 	mux.HandleFunc("DELETE /api/v1/model-providers/{name}", s.authed(auth.ClientsWrite, s.deleteModelProvider))
@@ -381,7 +383,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		failCode(w, http.StatusForbidden, "cross_origin_refused", "cross-origin request refused")
 	}))
-	public = s.Metrics.HTTP(s.Log, headers(csrf.Handler(muxProblems(mux.ServeMux)), s.P.VoiceEgressBlocked()))
+	public = s.Metrics.HTTP(s.Log, headers(csrf.Handler(muxProblems(mux.ServeMux)), s.P.VoiceGuarded()))
 	if s.Authn != nil {
 		machine = s.Authn.machineServer(mux.ServeMux, public)
 	}
@@ -389,11 +391,14 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 }
 
 // headers sets the response headers every route should carry.
-func headers(next http.Handler, blockVoice bool) http.Handler {
+// Where a data guard stands, a browser may not recognize speech itself, and a
+// recording reaches only this server, which refuses it until an administrator
+// of the workspace turns voice on.
+func headers(next http.Handler, guarded bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		if blockVoice {
-			h.Set("Permissions-Policy", "microphone=(), on-device-speech-recognition=()")
+		if guarded {
+			h.Set("Permissions-Policy", "microphone=(self), on-device-speech-recognition=()")
 		}
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
@@ -2080,6 +2085,10 @@ func (s *Server) modelProviders(w http.ResponseWriter, _ *http.Request, who auth
 		// The model keys the server lets this workspace name, such as the
 		// ones humagenctl start found in its environment.
 		out["key_refs"] = s.P.ModelKeyRefs(who.Tenant)
+		out["identity_sources"] = s.P.IdentitySources(who.Tenant)
+		if g := s.P.Guard(who.Tenant); g != nil {
+			out["guard"] = g
+		}
 	}
 	ok(w, http.StatusOK, out)
 }
@@ -2097,18 +2106,65 @@ func (s *Server) putModelProvider(w http.ResponseWriter, r *http.Request, who au
 	ok(w, http.StatusOK, m)
 }
 
-func (s *Server) patchModelProvider(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+// findModels lists what a provider serves, as it is written and before it is
+// saved, so a person picks a model rather than types one.
+func (s *Server) findModels(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	var in struct {
-		Enabled *bool `json:"enabled"`
+		Name string `json:"name"`
+		platform.ModelProviderInput
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Enabled == nil {
-		fail(w, http.StatusBadRequest, "enabled is required")
+	models, err := s.P.FindModels(r.Context(), who, in.Name, in.ModelProviderInput)
+	if err != nil {
+		s.problem(w, err)
 		return
 	}
-	m, err := s.P.SetModelProviderEnabled(r.Context(), who, r.PathValue("name"), *in.Enabled)
+	ok(w, http.StatusOK, map[string]any{"models": models})
+}
+
+// putGuardPolicy sets what the workspace's administrators decide for the data
+// guard, and answers with the guard as GET /model-providers shows it.
+func (s *Server) putGuardPolicy(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var in struct {
+		OpenProjects bool   `json:"open_projects"`
+		Inspect      string `json:"inspect"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	g, err := s.P.SetGuardPolicy(who, platform.GuardPolicy{OpenProjects: in.OpenProjects, Inspect: in.Inspect})
+	if errors.Is(err, platform.ErrGuardPolicy) {
+		fail(w, http.StatusBadRequest, detail(err, platform.ErrGuardPolicy))
+		return
+	}
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, g)
+}
+
+func (s *Server) patchModelProvider(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var in struct {
+		Enabled       *bool `json:"enabled"`
+		GuardApproved *bool `json:"guard_approved"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	var m platform.ModelProvider
+	var err error
+	switch {
+	case (in.Enabled == nil) == (in.GuardApproved == nil):
+		fail(w, http.StatusBadRequest, "give enabled or guard_approved, one of them")
+		return
+	case in.Enabled != nil:
+		m, err = s.P.SetModelProviderEnabled(r.Context(), who, r.PathValue("name"), *in.Enabled)
+	default:
+		m, err = s.P.SetGuardApproval(r.Context(), who, r.PathValue("name"), *in.GuardApproved)
+	}
 	if errors.Is(err, platform.ErrModelProviderInUse) {
 		fail(w, http.StatusConflict, detail(err, platform.ErrModelProviderInUse))
 		return

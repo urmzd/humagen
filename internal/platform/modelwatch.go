@@ -27,6 +27,7 @@ type ModelFactories struct {
 	protection *ProtectedChat
 	log        *slog.Logger
 	metrics    *metrics.Set
+	signIns    modelSignIns
 }
 
 // NewUnprotectedModels builds the named model factories for explicitly unprotected deployments.

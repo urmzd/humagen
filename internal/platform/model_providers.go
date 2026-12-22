@@ -81,13 +81,26 @@ func ModelProviderKinds() []string {
 type ModelProvider struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
-	// BaseURL sends an anthropic or openai provider's calls to another
-	// address: a proxy, or a server that speaks the OpenAI API
+	// BaseURL sends a provider's calls to another address: a proxy, or a
+	// server that speaks the kind's API, OpenAI's, Anthropic's or Google's
 	// (docs/reference/openai-compatible.md).
 	BaseURL string `json:"base_url,omitempty"`
-	// Vertex sends a google provider's calls to Vertex AI. With no key it
-	// signs in as the server does (Application Default Credentials).
+	// Vertex sends a google or anthropic provider's calls to Vertex AI. It
+	// signs in as the server does (Application Default Credentials), or with
+	// WorkloadIdentity.
 	Vertex *spec.Vertex `json:"vertex,omitempty"`
+	// Bedrock sends an anthropic or openai provider's calls to Amazon
+	// Bedrock, with a Bedrock API key, the server's AWS credentials, or
+	// WorkloadIdentity.
+	Bedrock *spec.Bedrock `json:"bedrock,omitempty"`
+	// WorkloadIdentity signs in with the server's identity token in place of
+	// a key. Its token file is the server's (Config.IdentityTokenFile), never
+	// one a workspace names.
+	WorkloadIdentity *spec.WorkloadIdentity `json:"workload_identity,omitempty"`
+	// Model is the model the platform's own agents run on here, in place of
+	// the one they ship with for the provider: what a server or a cloud that
+	// has none of those models needs (shippedChain). Empty keeps theirs.
+	Model string `json:"model,omitempty"`
 	// KeyRef is the key's reference, "env:NAME", when it is one.
 	KeyRef string `json:"key_ref,omitempty"`
 	// KeyStored says a value is kept for it in Secrets.
@@ -97,23 +110,33 @@ type ModelProvider struct {
 	// none.
 	NativeTools []string `json:"native_tools,omitempty"`
 	// Disabled keeps the setup and key out of use until an admin turns it back on.
-	Disabled bool      `json:"disabled,omitempty"`
-	AddedBy  string    `json:"added_by,omitempty"`
-	AddedAt  time.Time `json:"added_at,omitzero"`
+	Disabled bool `json:"disabled,omitempty"`
+	// GuardApproval is an administrator's approval of this address for the
+	// deployment's data guard (guard_policy.go).
+	GuardApproval *GuardApproval `json:"guard_approval,omitempty"`
+	AddedBy       string         `json:"added_by,omitempty"`
+	AddedAt       time.Time      `json:"added_at,omitzero"`
 }
 
 // ModelProviderInput is a provider as an administrator writes it. Key is a
 // value to keep; KeyRef a reference. With neither, a provider that is
 // replaced keeps the key it had.
 type ModelProviderInput struct {
-	Kind    string       `json:"kind"`
-	BaseURL string       `json:"base_url,omitempty"`
-	Vertex  *spec.Vertex `json:"vertex,omitempty"`
-	KeyRef  string       `json:"key_ref,omitempty"`
-	Key     string       `json:"key,omitempty"`
+	Kind             string                 `json:"kind"`
+	BaseURL          string                 `json:"base_url,omitempty"`
+	Vertex           *spec.Vertex           `json:"vertex,omitempty"`
+	Bedrock          *spec.Bedrock          `json:"bedrock,omitempty"`
+	WorkloadIdentity *spec.WorkloadIdentity `json:"workload_identity,omitempty"`
+	Model            string                 `json:"model,omitempty"`
+	KeyRef           string                 `json:"key_ref,omitempty"`
+	Key              string                 `json:"key,omitempty"`
 	// NativeTools replaces the tools the provider may run itself. Left
 	// out, a replaced provider keeps its list and a new one allows none.
 	NativeTools *[]string `json:"native_tools,omitempty"`
+	// GuardApproved approves the address for the data guard, or takes the
+	// approval back. Left out, a replaced provider keeps its approval while
+	// its address is the same.
+	GuardApproved *bool `json:"guard_approved,omitempty"`
 }
 
 // KeyFunc reads a provider's key when it is used, so a changed key applies
@@ -213,7 +236,10 @@ func (p *Platform) resolveProvider(ref string) (native.ProviderFunc, bool) {
 	if !ok || m.Disabled {
 		return nil, false
 	}
-	return p.cfg.ModelKinds.Build(m.Kind, m.Name, m.block(), p.modelKey(tenant, m)), true
+	if err := p.checkServerIdentity(tenant, m); err != nil {
+		return func(native.Spec) (sdktypes.Provider, error) { return nil, err }, true
+	}
+	return p.cfg.ModelKinds.Build(m.Kind, m.Name, p.providerBlock(m), p.modelKey(tenant, m)), true
 }
 
 // nativeOptions are the options every native turn runner is built with: the
@@ -231,15 +257,57 @@ func (p *Platform) nativeOptions() []native.Option {
 	return slices.Concat(opts, p.cfg.Ext.agentOptions(), []native.Option{native.WithProviderResolver(p.resolveProvider)})
 }
 
-// block is the provider as the server's model kinds read it. The key is
-// passed apart, as a KeyFunc.
-func (m ModelProvider) block() spec.ModelBlock {
+// providerBlock is the provider as the server's model kinds read it. The key
+// is passed apart, as a KeyFunc.
+func (p *Platform) providerBlock(m ModelProvider) spec.ModelBlock {
 	b := spec.ModelBlock{BaseURL: m.BaseURL}
 	if m.Vertex != nil {
 		v := *m.Vertex
 		b.Vertex = &v
 	}
+	if m.Bedrock != nil {
+		v := *m.Bedrock
+		b.Bedrock = &v
+	}
+	if m.WorkloadIdentity != nil {
+		v := *m.WorkloadIdentity
+		if v.Source == spec.WorkloadSourceFile {
+			v.TokenFile = p.cfg.IdentityTokenFile
+		}
+		b.WorkloadIdentity = &v
+	}
 	return b
+}
+
+// hasKey says a key is kept or named for the provider.
+func (m ModelProvider) hasKey() bool { return m.KeyRef != "" || m.KeyStored }
+
+// checkServerIdentity refuses a provider that would sign in as this server
+// where the operator does not let the workspace (Config.ServerIdentity).
+func (p *Platform) checkServerIdentity(tenant string, m ModelProvider) error {
+	asServer := m.WorkloadIdentity != nil || m.Vertex != nil || (m.Bedrock != nil && !m.hasKey())
+	if asServer && !p.mayUseServerIdentity(tenant) {
+		return fmt.Errorf("%w: this workspace may not sign in as the server; give a key", ErrModelProvider)
+	}
+	return nil
+}
+
+func (p *Platform) mayUseServerIdentity(tenant string) bool {
+	return p.cfg.ServerIdentity == nil || p.cfg.ServerIdentity(tenant)
+}
+
+// IdentitySources are where a workspace's provider may take the server's
+// identity token from: Google Cloud's metadata server, and the token file the
+// operator names. Empty when the workspace may not sign in as the server.
+func (p *Platform) IdentitySources(tenant string) []string {
+	if !p.mayUseServerIdentity(tenant) {
+		return []string{}
+	}
+	out := []string{spec.WorkloadSourceGCP}
+	if p.cfg.IdentityTokenFile != "" {
+		out = append(out, spec.WorkloadSourceFile)
+	}
+	return out
 }
 
 // secretsOwner is who a provider's key is kept under in Secrets. A client's
@@ -287,11 +355,13 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	name = strings.TrimSpace(name)
 	in.Kind, in.BaseURL = strings.TrimSpace(in.Kind), strings.TrimSpace(in.BaseURL)
 	in.KeyRef, in.Key = strings.TrimSpace(in.KeyRef), strings.TrimSpace(in.Key)
+	in.Model = strings.TrimSpace(in.Model)
+	in.BaseURL = apiRoot(in.Kind, in.BaseURL)
 	if err := p.checkProviderName(name); err != nil {
 		return ModelProvider{}, err
 	}
 	had, replacing := p.workspaceProvider(tenant, name)
-	next := ModelProvider{Name: name, Kind: in.Kind, BaseURL: in.BaseURL, Vertex: in.Vertex, AddedBy: who.Subject, AddedAt: p.now()}
+	next := ModelProvider{Name: name, Kind: in.Kind, BaseURL: in.BaseURL, Vertex: in.Vertex, Bedrock: in.Bedrock, WorkloadIdentity: in.WorkloadIdentity, Model: in.Model, AddedBy: who.Subject, AddedAt: p.now()}
 	switch {
 	case in.NativeTools != nil:
 		if err := spec.CheckNativeTools(*in.NativeTools); err != nil {
@@ -305,7 +375,10 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	}
 	if replacing {
 		next.AddedBy, next.AddedAt = had.AddedBy, had.AddedAt
-		if had.Kind == in.Kind && in.Key == "" && in.KeyRef == "" {
+		// A key is kept only for where it was given: a vendor's key is never
+		// sent to a cloud, or a cloud's to the vendor.
+		sameHost := (had.Vertex == nil) == (in.Vertex == nil) && (had.Bedrock == nil) == (in.Bedrock == nil)
+		if had.Kind == in.Kind && sameHost && in.WorkloadIdentity == nil && in.Key == "" && in.KeyRef == "" {
 			next.KeyRef, next.KeyStored = had.KeyRef, had.KeyStored
 		}
 	}
@@ -322,8 +395,21 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	case in.Key != "":
 		next.KeyRef, next.KeyStored = "", true
 	}
-	if err := checkProviderShape(next); err != nil {
+	if err := p.checkProviderShape(next); err != nil {
 		return ModelProvider{}, err
+	}
+	if err := p.checkServerIdentity(tenant, next); err != nil {
+		return ModelProvider{}, err
+	}
+	kept := replacing && had.GuardApproval != nil && had.Kind == next.Kind && sameAddress(p.providerBlock(had), p.providerBlock(next))
+	switch {
+	case kept && (in.GuardApproved == nil || *in.GuardApproved):
+		next.GuardApproval = had.GuardApproval
+	case in.GuardApproved != nil && *in.GuardApproved:
+		if err := p.checkGuardApproval(next); err != nil {
+			return ModelProvider{}, err
+		}
+		next.GuardApproval = &GuardApproval{By: who.Subject, At: p.now()}
 	}
 	if !replacing && len(p.Settings(tenant).ModelProviders) >= MaxModelProviders {
 		return ModelProvider{}, fmt.Errorf("%w: a workspace sets up at most %d model providers", ErrModelProvider, MaxModelProviders)
@@ -357,7 +443,7 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	if replacing && had.KeyStored && !next.KeyStored && p.secrets != nil {
 		_ = p.secrets.Drop(tenant, secretsOwner(name))
 	}
-	p.log.Info("platform: model provider set", "tenant", tenant, "provider", name, "kind", next.Kind, "by", who.Subject, "replaced", replacing)
+	p.log.Info("platform: model provider set", "tenant", tenant, "provider", name, "kind", next.Kind, "by", who.Subject, "replaced", replacing, "guard_approved", next.GuardApproval != nil)
 	return next, nil
 }
 
@@ -428,8 +514,8 @@ func (p *Platform) checkProviderName(name string) error {
 }
 
 // checkProviderShape holds a provider to what its kind needs.
-func checkProviderShape(m ModelProvider) error {
-	key := m.KeyRef != "" || m.KeyStored
+func (p *Platform) checkProviderShape(m ModelProvider) error {
+	key := m.hasKey()
 	if err := checkKeyRefKind(m.Kind, m.KeyRef); err != nil {
 		return err
 	}
@@ -439,14 +525,49 @@ func checkProviderShape(m ModelProvider) error {
 			return fmt.Errorf("%w: a base URL is http or https, with a host and no credentials", ErrModelProvider)
 		}
 	}
+	if len(m.Model) > 200 || strings.ContainsFunc(m.Model, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+		return fmt.Errorf("%w: a model is at most 200 characters, with no spaces", ErrModelProvider)
+	}
+	if !slices.Contains(ModelProviderKinds(), m.Kind) {
+		return fmt.Errorf("%w: the kind is one of %s", ErrModelProvider, strings.Join(ModelProviderKinds(), ", "))
+	}
+	b := p.providerBlock(m)
+	b.NativeTools = m.NativeTools
+	if err := b.CheckCloud(m.Kind); err != nil {
+		return fmt.Errorf("%w: %v", ErrModelProvider, err)
+	}
+	if w := m.WorkloadIdentity; w != nil {
+		switch {
+		case w.TokenFile != "":
+			return fmt.Errorf("%w: the server's configuration names the token file, not a workspace", ErrModelProvider)
+		case w.Source == spec.WorkloadSourceFile && p.cfg.IdentityTokenFile == "":
+			return fmt.Errorf("%w: this server has no identity token file", ErrModelProvider)
+		case key:
+			return fmt.Errorf("%w: give a key or workload identity, not both", ErrModelProvider)
+		}
+		if err := b.WorkloadIdentity.Check(m.Kind, b); err != nil {
+			return fmt.Errorf("%w: %v", ErrModelProvider, err)
+		}
+		return nil
+	}
+	if m.Bedrock != nil {
+		return nil
+	}
 	switch m.Kind {
 	case KindFireworks:
 		if !key || m.BaseURL != "" {
 			return fmt.Errorf("%w: fireworks needs a key and takes no base URL", ErrModelProvider)
 		}
 	case KindAnthropic:
-		if !key {
-			return fmt.Errorf("%w: an anthropic provider needs a key", ErrModelProvider)
+		if m.Vertex != nil {
+			if key {
+				return fmt.Errorf("%w: Claude on Vertex AI takes no key", ErrModelProvider)
+			}
+			return nil
+		}
+		// A server of someone's own that speaks Anthropic's API may take none.
+		if !key && m.BaseURL == "" {
+			return fmt.Errorf("%w: an anthropic provider needs a key, or a base URL for a server that takes none", ErrModelProvider)
 		}
 	case KindOpenAI:
 		// A server on the operator's own network may need no key; OpenAI does.
@@ -454,20 +575,9 @@ func checkProviderShape(m ModelProvider) error {
 			return fmt.Errorf("%w: an openai provider needs a key, or a base URL for a server that takes none", ErrModelProvider)
 		}
 	case KindGoogle:
-		if m.BaseURL != "" {
-			return fmt.Errorf("%w: a google provider takes no base URL", ErrModelProvider)
+		if !key && m.Vertex == nil && m.BaseURL == "" {
+			return fmt.Errorf("%w: a google provider needs a key, Vertex AI, or a base URL for a server that takes none", ErrModelProvider)
 		}
-		if m.Vertex != nil && (strings.TrimSpace(m.Vertex.Project) == "" || strings.TrimSpace(m.Vertex.Location) == "") {
-			return fmt.Errorf("%w: Vertex AI needs a project and a location", ErrModelProvider)
-		}
-		if !key && m.Vertex == nil {
-			return fmt.Errorf("%w: a google provider needs a key, or Vertex AI", ErrModelProvider)
-		}
-	default:
-		return fmt.Errorf("%w: the kind is one of %s", ErrModelProvider, strings.Join(ModelProviderKinds(), ", "))
-	}
-	if m.Kind != KindGoogle && m.Vertex != nil {
-		return fmt.Errorf("%w: only a google provider runs on Vertex AI", ErrModelProvider)
 	}
 	return nil
 }
@@ -552,8 +662,8 @@ func (p *Platform) providerUsers(ctx context.Context, tenant, name string, cfg S
 
 // CheckModelProvider asks a provider, with its key, whether it answers. It
 // spends no tokens: it lists the provider's models, as Health does for the
-// deployment's. A kind with no check, such as Vertex AI, is said to have
-// none.
+// deployment's. A provider with no check is
+// said to have none.
 func (p *Platform) CheckModelProvider(ctx context.Context, who auth.Principal, name string) (HealthComponent, error) {
 	if !who.Can(auth.ClientsWrite) {
 		return HealthComponent{}, auth.ErrForbidden
@@ -565,9 +675,12 @@ func (p *Platform) CheckModelProvider(ctx context.Context, who auth.Principal, n
 	if m.Disabled {
 		return HealthComponent{}, fmt.Errorf("%w: turn on %q before checking it", ErrModelProvider, name)
 	}
+	if err := p.checkServerIdentity(who.Tenant, m); err != nil {
+		return HealthComponent{}, err
+	}
 	var probe Probe
 	if p.cfg.ModelKinds.Probe != nil {
-		probe = p.cfg.ModelKinds.Probe(m.Kind, m.block(), p.modelKey(who.Tenant, m))
+		probe = p.cfg.ModelKinds.Probe(m.Kind, p.providerBlock(m), p.modelKey(who.Tenant, m))
 	}
 	c := probeComponent(ctx, "provider:"+name, name, probe)
 	if probe == nil {
@@ -575,4 +688,41 @@ func (p *Platform) CheckModelProvider(ctx context.Context, who auth.Principal, n
 	}
 	c.History = []HealthSample{{At: p.now(), Status: c.Status}}
 	return c, nil
+}
+
+// shippedChain is the chain a call runs on, given the workspace's own
+// providers. An agent still on a chain the platform ships (BuiltinChain, or
+// the housekeeper's) runs on the model an administrator chose for a provider
+// (ModelProvider.Model), and then on every other provider that has one. So a
+// workspace whose only provider is a server of its own has agents that
+// answer. A chain someone edited is theirs, and is returned as it is.
+func shippedChain(providers []ModelProvider, chain []native.ModelRef) []native.ModelRef {
+	// The entry agent's leaves out providers its definition cannot name
+	// (entryBuiltin), so the first model and some of the rest, in order.
+	ships := func(list []wire.ModelRef) bool {
+		at := 0
+		for i, c := range chain {
+			n := slices.Index(list[at:], wire.ModelRef{Provider: c.Provider, Model: c.Model})
+			if n < 0 || (i == 0 && n != 0) {
+				return false
+			}
+			at += n + 1
+		}
+		return len(chain) > 1
+	}
+	if !ships(BuiltinChain) && !ships(housekeeperChain()) {
+		return chain
+	}
+	out := slices.Clone(chain)
+	for _, m := range providers {
+		if m.Disabled || m.Model == "" {
+			continue
+		}
+		if i := slices.IndexFunc(out, func(c native.ModelRef) bool { return c.Provider == m.Name }); i >= 0 {
+			out[i].Model = m.Model
+		} else {
+			out = append(out, native.ModelRef{Provider: m.Name, Model: m.Model})
+		}
+	}
+	return out
 }
