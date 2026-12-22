@@ -850,7 +850,7 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   in `start_test.go`). Tested in `internal/platform` (`readiness_test.go`),
   `internal/httpapi` (`readiness_test.go`, and the contract) and
   `internal/app` (`first_run_test.go`). The console says it on Home and
-  lists what is left in Workspace settings > Set up (DES-154).
+  lists what is left in Get Started (DES-154, DES-174).
 - Reach the person, backend (RFC 0019, slice 3). A new person starts on
   Urgent Immediately, Normal Digest and Low Off, with approvals and
   questions Immediately (`prefs.DefaultPersonal`); preferences saved before

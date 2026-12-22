@@ -1120,7 +1120,7 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
     padding: 0.125rem 1rem calc(0.125rem + env(safe-area-inset-bottom));
     background: var(--aui-bg);
   }
-  :root[data-keyboard] .humagen-phone-tabs { display: none; }
+  :root[data-keyboard] :is(.humagen-phone-tabs, [data-setup-tip="line"]) { display: none; }
   .humagen-phone-tabs > a {
     display: inline-flex;
     flex: 0 1 4.25rem;

@@ -271,8 +271,15 @@ test("The sidebar's tip has no Hide while agents cannot answer, and is one named
   assert.ok(within(tip).getByText(words.provider.title));
   assert.equal(within(tip).queryByRole("button"), null);
   cleanup();
-  tipFor({ open: false });
+  tipFor({ shape: "mark" });
   assert.ok(await screen.findByRole("link", { name: words.next(words.provider.title) }));
+  cleanup();
+  // Over a phone's tab bar it is one line, with the count and Hide beside it.
+  tipFor({ shape: "line" });
+  const line = await screen.findByRole("region", { name: words.title });
+  assert.ok(within(line).getByText(words.next(words.provider.title)));
+  assert.ok(within(line).getByText(words.progress(1, 7)));
+  assert.ok(within(line).getByRole("button", { name: words.hide }));
 });
 
 test("The sidebar's tip follows a step taken in the guide, and puts itself away when all are done", async () => {
@@ -297,8 +304,9 @@ test("The sidebar's tip follows a step taken in the guide, and puts itself away 
   assert.equal(hidden(), 0);
   fireEvent.click(await screen.findByRole("button", { name: words.spend.save }));
   await waitFor(() => assert.equal(screen.queryByRole("region", { name: words.title }), null));
-  assert.equal(hidden(), 1);
-  assert.ok(screen.getByText(words.allDone));
+  await waitFor(() => assert.equal(hidden(), 1));
+  // The guide reads the workspace again for itself, so it may say so a moment later.
+  assert.ok(await screen.findByText(words.allDone));
   assert.ok(screen.getByRole("button", { name: words.finish }));
 });
 

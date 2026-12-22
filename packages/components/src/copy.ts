@@ -5146,10 +5146,9 @@ export const defaultCopy = {
     otherVariable: "Another variable",
   },
   /**
-   * Workspace settings > Set up: what a new workspace still needs, each row
-   * worked out from the workspace as it is, done or not (RFC 0019).
+   * Get Started: the guide's page and its tip in the sidebar. Each step is
+   * worked out from the workspace as it is, done or not (RFC 0019, DES-174).
    */
-  /** Get Started: the guide's page, and its tip in the sidebar. */
   getStarted: {
     title: "Get Started",
     lede: "Get a first answer, then make the workspace yours.",

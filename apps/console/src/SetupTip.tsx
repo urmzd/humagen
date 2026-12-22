@@ -22,7 +22,7 @@ const EVERY = 10_000;
 export function SetupTip({
   me,
   at,
-  open = true,
+  shape = "card",
   blocked,
   go,
   onHide,
@@ -30,8 +30,8 @@ export function SetupTip({
   me: Me;
   /** The page open now: a step may have been taken there. */
   at: Route["page"];
-  /** The sidebar is open; as a rail, the tip is one mark. */
-  open?: boolean;
+  /** A card in the open sidebar, one mark on the rail, and one flat line over a phone's tab bar. */
+  shape?: "card" | "mark" | "line";
   blocked: boolean;
   go: (route: Route) => void;
   onHide: () => void;
@@ -62,7 +62,7 @@ export function SetupTip({
   const to: Route = { page: "get-started", step: next.key };
   const progress = words.progress(done, steps.length);
   const title = words[next.key].title;
-  if (!open)
+  if (shape === "mark")
     return (
       <Tooltip label={words.next(title)}>
         <a
@@ -76,6 +76,24 @@ export function SetupTip({
           <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-aui-muted" />
         </a>
       </Tooltip>
+    );
+  if (shape === "line")
+    return (
+      <section
+        aria-label={words.title}
+        data-setup-tip="line"
+        className="mx-4 flex shrink-0 items-center gap-1"
+      >
+        <a
+          href={href(to)}
+          onClick={(event) => follow(event, () => go(to))}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-aui text-aui-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
+        >
+          <span className="min-w-0 flex-1 truncate text-aui-fg">{words.next(title)}</span>
+          <span className="text-aui-muted tabular-nums">{progress}</span>
+        </a>
+        {!blocked && <Hide onHide={onHide} />}
+      </section>
     );
   return (
     <section
@@ -97,18 +115,22 @@ export function SetupTip({
         <span className="truncate font-medium text-aui-fg text-aui-sm">{title}</span>
         <SetupProgress done={done} total={steps.length} />
       </a>
-      {!blocked && (
-        <button
-          type="button"
-          aria-label={words.hide}
-          title={words.hide}
-          onClick={onHide}
-          className="absolute top-1 right-1 inline-flex size-8 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 pointer-coarse:size-11"
-        >
-          <XIcon size={14} />
-        </button>
-      )}
+      {!blocked && <Hide onHide={onHide} className="absolute top-1 right-1" />}
     </section>
+  );
+}
+
+function Hide({ onHide, className = "" }: { onHide: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={words.hide}
+      title={words.hide}
+      onClick={onHide}
+      className={`${className} inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 pointer-coarse:size-11`}
+    >
+      <XIcon size={14} />
+    </button>
   );
 }
 

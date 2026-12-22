@@ -998,12 +998,12 @@ function Console({
     return agentList.current.then((m) => m.get(name));
   }, []);
 
-  const setupTip = (shown: boolean) =>
+  const setupTip = (shape: "card" | "mark" | "line") =>
     tip && (
       <SetupTip
         me={me}
         at={route.page}
-        open={shown}
+        shape={shape}
         blocked={tip.blocked}
         go={navigate}
         onHide={() => dismissTip(SETUP_TIP)}
@@ -1023,7 +1023,7 @@ function Console({
           sessionAlerts={attention.alerts}
           open={sidebarOpen}
           drawer={drawer}
-          tip={narrow ? undefined : setupTip(sidebarOpen)}
+          tip={narrow ? undefined : setupTip(sidebarOpen ? "card" : "mark")}
           onToggle={temporaryRail ? () => setRailOpen((was) => !was) : toggle}
           route={route}
           go={navigate}
@@ -2145,7 +2145,7 @@ function Console({
               start. While agents cannot answer, Home says so itself. */}
           {narrow &&
             (route.page === "sessions" || (route.page === "new" && !tip?.blocked)) &&
-            setupTip(true)}
+            setupTip("line")}
           {/* A session fills the screen; Back leads to the places. */}
           {narrow && route.page !== "conversation" && (
             <PhoneTabs route={route} go={go} can={can} inboxCount={badge} />

@@ -1095,6 +1095,17 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
+      name: "get-started",
+      path: "/get-started",
+      act: async (page) => {
+        const words = defaultCopy.getStarted;
+        await page.getByRole("heading", { level: 1, name: words.title, exact: true }).waitFor();
+        await page.locator('[data-step="session"]').waitFor();
+        // Its tip steps aside on the guide's own page.
+        assert.equal(await page.locator("[data-setup-tip]").count(), 0);
+      },
+    },
+    {
       name: "settings",
       path: "/settings/appearance",
       act: async (page) => {
