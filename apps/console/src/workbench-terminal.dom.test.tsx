@@ -445,3 +445,49 @@ test("an access check failure does not enable commands and retry reads access ag
   assert.ok(await screen.findByRole("textbox", { name: words.input }));
   assert.equal(reads, 2);
 });
+
+test("a running command shows what it has printed so far and how long it has run", async () => {
+  const command = { command: "pnpm test" };
+  const responses = (more: Partial<ResponseTool>) => [
+    response([tool("shell", command, { id: "live", ...more })], {
+      status: "running",
+      rootRun: "r1",
+    }),
+  ];
+  let reads = 0;
+  const api: TerminalApi = {
+    sandboxes: async () => boxes({ commands: false }),
+    run: async () => ended(),
+    running: async () => {
+      reads++;
+      return [
+        {
+          run: "r1",
+          command: "pnpm test",
+          started_at: new Date(Date.now() - 65_000).toISOString(),
+          output: "ok 1\nok 2\n",
+          cut: true,
+        },
+      ];
+    },
+  };
+  const runs = [run("r1", "2026-12-22T00:00:00Z", "running")];
+  const view = render(<Bench api={api} responses={responses({ status: "running" })} runs={runs} />);
+  const output = await screen.findByTestId("terminal-output");
+  assert.equal(output.textContent, "ok 1\nok 2");
+  assert.ok(screen.getByText(/^for 1m/));
+  assert.ok(screen.getByText(words.cut));
+  // Its result replaces what was shown while it ran, and nothing more is read.
+  view.rerender(
+    <Bench
+      api={api}
+      responses={responses({ result: result("exit 0\nall passed\n") })}
+      runs={runs}
+    />,
+  );
+  await waitFor(() =>
+    assert.equal(screen.getByTestId("terminal-output").textContent, "all passed"),
+  );
+  assert.equal(screen.queryByText(/^for /), null);
+  assert.equal(reads, 1);
+});

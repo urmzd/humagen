@@ -7236,6 +7236,8 @@ export const defaultCopy = {
       stopped: "Stopped",
       timed_out: "Stopped at the time limit",
     },
+    /** Beside Running: how long it has run so far. */
+    runningFor: (time: string) => `for ${time}`,
     /** One command's name, for assistive technology. */
     entry: (who: string, command: string, state: string) => `${who} ran ${command}: ${state}`,
     hidden: "A command you may not read",

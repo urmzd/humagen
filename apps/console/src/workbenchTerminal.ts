@@ -1,6 +1,9 @@
 import type { ResponseBlock, ResponseState, ResponseTool } from "@humagen/core";
 import { MAX_HUMAN_DETAIL, MAX_HUMAN_SUMMARY } from "@humagen/core";
-import type { SandboxCommandResult } from "../../../packages/client/src/generated/types.ts";
+import type {
+  RunningCommand,
+  SandboxCommandResult,
+} from "../../../packages/client/src/generated/types.ts";
 
 /*
  * The Terminal tab's reading of a session, with no React: the commands its
@@ -42,6 +45,8 @@ export interface Command {
   elapsedMs?: number;
   /** When it ran, for the reader's own; an agent's are placed by their run. */
   at?: string;
+  /** When a command that is running started, once the server says so. */
+  startedAt?: string;
   /** Kept from the reader by the audience rule. */
   hidden?: boolean;
   /** Files of the session a reader's command changed, and changes not kept. */
@@ -114,6 +119,23 @@ export function agentCommands(responses: readonly ResponseState[] | undefined): 
 /** Whether any answer ran a command, for the tab's `available`. It reads only what it is given. */
 export function ranCommands(responses: readonly ResponseState[] | undefined): boolean {
   return agentCommands(responses).length > 0;
+}
+
+/**
+ * The log with what running commands have printed so far. A live command is
+ * matched to the step it belongs to by its words, the first of each still
+ * unmatched: two alike in one session are the same to a reader.
+ */
+export function withLive(log: Command[], live: readonly RunningCommand[]): Command[] {
+  if (live.length === 0) return log;
+  const left = [...live];
+  return log.map((command) => {
+    if (command.by !== "agent" || command.hidden || command.state !== "running") return command;
+    const at = left.findIndex((l) => l.command.trim() === command.command.trim());
+    const [found] = at < 0 ? [] : left.splice(at, 1);
+    if (!found) return command;
+    return { ...command, output: found.output, cut: found.cut, startedAt: found.started_at };
+  });
 }
 
 /** The most of a reader's commands the page keeps for one session. */

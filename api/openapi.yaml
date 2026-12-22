@@ -8126,6 +8126,36 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "413": {$ref: "#/components/responses/TooLarge"}
         "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/sessions/{id}/sandboxes/running:
+    get:
+      operationId: listRunningCommands
+      tags: [threads]
+      summary: The commands agents are running now in the conversation
+      description: |
+        Each with the end of what it has printed so far, for whoever may read
+        its finished step. A command appears about a second after it starts
+        and leaves when it ends: its step holds the result.
+      x-permission: runs:read
+      parameters:
+        - {$ref: "#/components/parameters/ThreadID"}
+      responses:
+        "200":
+          description: The running commands, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [commands]
+                properties:
+                  commands:
+                    type: array
+                    maxItems: 20
+                    items: {$ref: "#/components/schemas/RunningCommand"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/sessions/{id}/sandboxes/commands:
     post:
       operationId: runSandboxCommand
@@ -14660,6 +14690,16 @@ components:
       required: [command]
       properties:
         command: {type: string, minLength: 1, maxLength: 2000, description: "Run with sh -c, starting in the conversation's files."}
+    RunningCommand:
+      description: A command an agent is running now.
+      type: object
+      required: [run, command, started_at, output, cut]
+      properties:
+        run: {type: string}
+        command: {type: string}
+        started_at: {type: string, format: date-time}
+        output: {type: string, description: "The end of what it has printed so far, at most 8 KiB."}
+        cut: {type: boolean, description: Earlier output is left out.}
     SandboxCommandResult:
       type: object
       required: [command, exit_code, timed_out, output, truncated, duration_ms, files, conflicts]

@@ -60,6 +60,11 @@ func exerciseSandboxCommandContract(t *testing.T, c *contract) {
 	ran.call(other, "POST", commandsRoute, path, `{"command":"echo hi"}`, http.StatusNotFound)
 	ran.call(viewer, "POST", commandsRoute, path, `{"command":"echo hi"}`, http.StatusForbidden)
 	ran.call("", "POST", commandsRoute, path, `{"command":"echo hi"}`, http.StatusUnauthorized)
+	const running = "/api/v1/sessions/{id}/sandboxes/running"
+	ran.call(actor, "GET", running, "/api/v1/sessions/"+id+"/sandboxes/running", "", http.StatusOK)
+	// Neither is in this private conversation.
+	ran.call(viewer, "GET", running, "/api/v1/sessions/"+id+"/sandboxes/running", "", http.StatusNotFound)
+	ran.call(other, "GET", running, "/api/v1/sessions/"+id+"/sandboxes/running", "", http.StatusNotFound)
 	if n := len(leaser.Instances()); n != 1 || len(leaser.Open()) != 0 {
 		t.Fatalf("instances = %d, open = %d", n, len(leaser.Open()))
 	}

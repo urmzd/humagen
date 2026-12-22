@@ -465,7 +465,9 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			}
 			defer unlock()
 			out := &tail{max: MaxShellOutput}
+			ended := p.showOutput(ctx, req, command, out)
 			st, err := inst.Exec(ctx, cmd, isolation.Stdio{Stdout: out, Stderr: out})
+			ended()
 			if err != nil {
 				return "", fmt.Errorf("%w: the command did not finish: %w", ErrSandbox, err)
 			}
@@ -493,12 +495,14 @@ type tail struct {
 	max     int
 	buf     []byte
 	dropped bool
+	total   int64
 }
 
 func (t *tail) Write(b []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.buf = append(t.buf, b...)
+	t.total += int64(len(b))
 	if over := len(t.buf) - t.max; over > 0 {
 		t.buf = append(t.buf[:0], t.buf[over:]...)
 		t.dropped = true
