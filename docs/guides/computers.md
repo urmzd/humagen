@@ -88,7 +88,8 @@ end access. Stopping does not erase messages already sent to the model.
    users, two sessions, sign-out, revoked membership, stop and expiration
    against the deployed service. Policy checks run every five seconds.
 4. Before allowing external sign-in, verify allowed and denied destinations
-   with the deployed driver. The Docker driver currently lacks proxy egress.
+   with the deployed driver. The Docker driver has it with the
+   [egress gate](../reference/spec.md#egress); the Kubernetes driver does not.
    Keep network access closed on unsupported hosts. Test a disposable account,
    manual control, a model-requested browser action and an owner refusal.
    Check that a second computer and the room receive no account state.

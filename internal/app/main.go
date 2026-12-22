@@ -487,14 +487,6 @@ func serve(o Options, args []string, d serveDefaults) error {
 			return err
 		}
 	}
-	// Where each run's tools execute, and the egress gate's decisions,
-	// audited once the platform is up.
-	egressDecisions := newEgressLog(log)
-	sbx, closeSandbox, err := openSandbox(ctx, o, file, sandboxing, log, egressDecisions)
-	if err != nil {
-		return err
-	}
-	defer closeSandbox()
 	guardURL := getenv("HUMAGEN_DATA_GUARD_URL")
 	guardedEmbedding := *requireEmbeddingGuard || primarySignIn || guardURL != ""
 	var embedder *dataguard.Embedding
@@ -562,6 +554,14 @@ func serve(o Options, args []string, d serveDefaults) error {
 		return err
 	}
 	defer releaseState()
+	// Where each run's tools execute, and the egress gate's decisions,
+	// audited once the platform is up.
+	egressDecisions := newEgressLog(log)
+	sbx, closeSandbox, err := openSandbox(ctx, o, file, sandboxing, cmp.Or(backends.Shared, backends.State), log, egressDecisions)
+	if err != nil {
+		return err
+	}
+	defer closeSandbox()
 	// What each workspace's owners set in the console goes over the files.
 	brand.Keep(cmp.Or(backends.Shared, backends.State))
 	broker, err := openBus(ctx, o, file, *busKind, backends)

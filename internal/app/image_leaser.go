@@ -211,9 +211,9 @@ func (l *imageLeaser) Held() []string {
 	return ids
 }
 
-// Adopt implements platform.CommandLeaser. The instance already runs, so it
+// AdoptFor implements platform.CommandLeaser. The instance already runs, so it
 // is adopted even when the room is full; it then takes no place.
-func (l *imageLeaser) Adopt(ctx context.Context, id string) (isolation.Instance, error) {
+func (l *imageLeaser) AdoptFor(ctx context.Context, id string, req isolation.Request) (isolation.Instance, error) {
 	if i, ok := l.kept.Load(id); ok {
 		return i.(*imageInstance), nil
 	}
@@ -226,9 +226,15 @@ func (l *imageLeaser) Adopt(ctx context.Context, id string) (isolation.Instance,
 	if err != nil {
 		return nil, err
 	}
-	inst, err := once.Adopt(ctx, id)
+	// Before the adoption: its command may use the grant at once, and the
+	// audit log asks whose it is.
+	if l.cfg.Egress != nil {
+		l.grants.Store(id, req)
+	}
+	inst, err := once.AdoptFor(ctx, id, req)
 	_ = once.Close(context.WithoutCancel(ctx))
 	if err != nil {
+		l.grants.Delete(id)
 		return nil, err
 	}
 	leave := func() {}
@@ -238,7 +244,7 @@ func (l *imageLeaser) Adopt(ctx context.Context, id string) (isolation.Instance,
 	default:
 	}
 	l.live.Add(1)
-	i := &imageInstance{Instance: inst, done: func() { l.live.Add(-1); leave() }}
+	i := &imageInstance{Instance: inst, done: func() { l.grants.Delete(id); l.live.Add(-1); leave() }}
 	l.kept.Store(id, i)
 	return i, nil
 }

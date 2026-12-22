@@ -3,11 +3,13 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync/atomic"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
 	"github.com/urmzd/humagen/pkg/spec"
+	"github.com/urmzd/humagen/pkg/state"
 )
 
 // The egress gate (docs/reference/spec.md, Egress): sandbox's forward
@@ -37,19 +40,58 @@ func egressGateOf(l loaded) (spec.EgressGate, bool) {
 	return b, true
 }
 
-// dockerEgress refuses a gate docker instances could not use: one with no
-// internal network to join, or one they would look for on their own
-// loopback.
+// dockerEgress refuses a gate docker instances could not use. They have no
+// network: the driver carries what they send to the gate's address, on their
+// own loopback, to the same address on this server's.
 func dockerEgress(g spec.EgressGate) error {
-	if g.Network == "" {
-		return errors.New("egress: gate: the docker sandbox needs network, an --internal Docker network the gate is reachable on")
+	at, err := netip.ParseAddrPort(g.Listen)
+	if err != nil || !at.Addr().Is4() || !at.Addr().IsLoopback() || at.Port() == 0 {
+		return fmt.Errorf("egress: gate: the docker sandbox needs listen on an IPv4 loopback address and port, such as %s; it is %q", spec.DefaultEgressListen, g.Listen)
 	}
-	addr := cmp.Or(g.Address, g.Listen)
-	host, _, _ := net.SplitHostPort(addr)
-	if ip := net.ParseIP(host); host == "localhost" || ip != nil && (ip.IsLoopback() || ip.IsUnspecified()) {
-		return fmt.Errorf("egress: gate: address %q is not one a docker instance can reach the gate at; give this server's address on network %s", addr, g.Network)
+	if g.Address != "" && g.Address != g.Listen {
+		return fmt.Errorf("egress: gate: leave address out: docker instances reach the gate where it listens, %s, not at %q", g.Listen, g.Address)
 	}
 	return nil
+}
+
+// The gate's key is one record, created by whichever server asks first and
+// never changed. Every server on one store derives the same tokens from it,
+// so a background command keeps its way out when another server adopts its
+// sandbox.
+const (
+	egressKeyNamespace = "egress.gate"
+	egressKeyRecord    = "key"
+	egressKeyTenant    = "deployment"
+)
+
+func egressKey(st state.Store) ([]byte, error) {
+	if st == nil {
+		st = state.NewMemory()
+	}
+	kept := state.NewTable[[]byte](st, egressKeyNamespace)
+	var key []byte
+	err := state.Retry(func() error {
+		it, err := kept.Lookup(egressKeyTenant, egressKeyRecord)
+		if err == nil {
+			key = it.Value
+			return nil
+		}
+		if !errors.Is(err, state.ErrNotFound) {
+			return err
+		}
+		key = make([]byte, egress.MinKey)
+		_, _ = rand.Read(key) // never fails (crypto/rand)
+		b := kept.Batch()
+		b.Create(egressKeyTenant, egressKeyRecord, key)
+		return b.Commit()
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(key) != egress.MinKey {
+		return nil, errors.New("the stored key is damaged")
+	}
+	return key, nil
 }
 
 // runningGate is a started gate and how to stop it.
@@ -58,10 +100,19 @@ type runningGate struct {
 	stop   func()
 }
 
+// openEgress starts the gate with the key kept in st.
+func openEgress(ctx context.Context, g spec.EgressGate, st state.Store, decisions *egressLog, log *slog.Logger) (runningGate, error) {
+	key, err := egressKey(st)
+	if err != nil {
+		return runningGate{}, fmt.Errorf("egress: gate: its key: %w", err)
+	}
+	return startEgress(ctx, g, key, decisions, log)
+}
+
 // startEgress listens on g.Listen now, so a port in use fails the start,
 // and serves the gate there until stop. Instances reach it at g.Address,
-// or where it listens when that is empty.
-func startEgress(ctx context.Context, g spec.EgressGate, decisions *egressLog, log *slog.Logger) (runningGate, error) {
+// or where it listens when that is empty. key makes its tokens.
+func startEgress(ctx context.Context, g spec.EgressGate, key []byte, decisions *egressLog, log *slog.Logger) (runningGate, error) {
 	ln, err := net.Listen("tcp", g.Listen)
 	if err != nil {
 		return runningGate{}, fmt.Errorf("egress: gate: %w", err)
@@ -69,6 +120,7 @@ func startEgress(ctx context.Context, g spec.EgressGate, decisions *egressLog, l
 	gateCtx, cancelGate := context.WithCancel(ctx)
 	gate := egress.New(egress.Config{
 		AllowNonPublic: g.AllowNonPublic,
+		Key:            key,
 		OnDecision:     func(d egress.Decision) { decisions.add(gateCtx, d) },
 	})
 	var leased poolleaser.Gate = gate
@@ -83,7 +135,7 @@ func startEgress(ctx context.Context, g spec.EgressGate, decisions *egressLog, l
 		}
 	}()
 	addr := cmp.Or(g.Address, ln.Addr().String())
-	log.Info("egress: gate listening", "listen", ln.Addr().String(), "address", addr, "network", g.Network)
+	log.Info("egress: gate listening", "listen", ln.Addr().String(), "address", addr)
 	stop := func() {
 		cancelGate()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

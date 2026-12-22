@@ -72,11 +72,11 @@ func TestAWorkspaceSetsHowLongACommandMayBeQuiet(t *testing.T) {
 func TestACommandsLostHosts(t *testing.T) {
 	p, _, _ := backgroundPlatform(t)
 	it := background.Item{Owner: "ada", Project: "Field", Process: &background.Process{Hosts: []string{"api.example.com"}}}
-	if got := p.lostHosts("acme", it); len(got) != 1 {
+	if got, err := p.lostHosts("acme", it); err != nil || len(got) != 1 {
 		t.Fatalf("lost = %v; the project allows no host", got)
 	}
 	it.Process.Hosts = nil
-	if got := p.lostHosts("acme", it); len(got) != 0 {
+	if got, err := p.lostHosts("acme", it); err != nil || len(got) != 0 {
 		t.Fatalf("lost = %v for a command with no network", got)
 	}
 }

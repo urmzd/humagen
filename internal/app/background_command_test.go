@@ -4,10 +4,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +23,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/docker"
+	"github.com/urmzd/humagen-sdk/sandbox/isolate/egress"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/local"
 
 	"github.com/urmzd/humagen/internal/platform"
@@ -28,6 +33,8 @@ import (
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
+	settings "github.com/urmzd/humagen/pkg/settings"
+	"github.com/urmzd/humagen/pkg/spec"
 	"github.com/urmzd/humagen/pkg/state"
 )
 
@@ -56,19 +63,45 @@ type commandHost struct {
 	blobs  blob.Store
 	st     state.Store
 	agents wire.AgentStore
+	// gate is where every server's egress gate listens. Empty runs none.
+	gate    string
+	mu      sync.Mutex
+	decided []string // what the gates decided, as "run host allowed"
+}
+
+func (h *commandHost) decisions() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.decided)
 }
 
 func (h *commandHost) serve(t *testing.T, answers ...[]types.Delta) commandServer {
+	t.Helper()
+	return h.serveWith(t, settings.Layer{}, answers...)
+}
+
+// serveWith starts a server whose workspace has run's settings from the start.
+func (h *commandHost) serveWith(t *testing.T, run settings.Layer, answers ...[]types.Delta) commandServer {
 	t.Helper()
 	var driver isolate.Driver = local.Driver{Dir: h.sandboxes, Log: io.Discard}
 	image := "local"
 	if h.docker != nil {
 		driver, image = h.docker, h.image
 	}
-	leaser, err := newImageLeaser(driver, poolleaser.Config{Image: image, Pool: isolate.PoolConfig{Max: 4}})
+	cfg := poolleaser.Config{Image: image, Pool: isolate.PoolConfig{Max: 4}}
+	stopGate, decisions := func() {}, newEgressLog(slog.New(slog.DiscardHandler))
+	if h.gate != "" {
+		g, err := openEgress(context.Background(), spec.EgressGate{Listen: h.gate}, h.st, decisions, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Egress, stopGate = g.egress, g.stop
+	}
+	leaser, err := newImageLeaser(driver, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	decisions.from(leaser)
 	pol, err := auth.ParsePolicy("commands", commandPolicy)
 	if err != nil {
 		t.Fatal(err)
@@ -80,15 +113,24 @@ func (h *commandHost) serve(t *testing.T, answers ...[]types.Delta) commandServe
 	}
 	p, err := platform.New(platform.Config{
 		Workspace: h.dir, Policy: pol, Backends: backends, Blobs: h.blobs, IsolatedWorkingFiles: h.blobs != nil,
-		Sandbox:      isolation.Sandbox{Leaser: leaser, Name: "local"},
+		Sandbox:      isolation.Sandbox{Leaser: leaser, Name: "local", Egress: h.gate != ""},
 		AgentOptions: []native.Option{native.WithProvider("scripted", func(native.Spec) (types.Provider, error) { return model, nil })},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := p.SetRunSettings("acme", run, nil); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- p.Run(ctx) }()
+	go decisions.run(ctx, decisionsOnly(func(req isolation.Request, d egress.Decision) error {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.decided = append(h.decided, fmt.Sprintf("%s/%s %s %v", req.Tenant, req.Run, d.Host, d.Allowed))
+		return nil
+	}))
 	stopped := false
 	stop := func() {
 		if stopped {
@@ -101,6 +143,7 @@ func (h *commandHost) serve(t *testing.T, answers ...[]types.Delta) commandServe
 		}
 		_ = p.Close()
 		_ = leaser.Close(context.Background())
+		stopGate()
 	}
 	t.Cleanup(stop)
 	return commandServer{p: p, stop: stop, who: auth.Principal{Subject: "ada", Name: "ada", Tenant: "acme", Kind: auth.User, Roles: []auth.Role{"operator"}}.WithPolicy(pol)}
@@ -194,6 +237,12 @@ func TestABackgroundCommandRunsThroughARelease(t *testing.T) {
 // HUMAGEN_TEST_DOCKER_IMAGE to an image the daemon holds that no container
 // uses, and HUMAGEN_TEST_DOCKER_RUNTIME for another runtime than runsc.
 func TestABackgroundCommandRunsThroughAReleaseInDocker(t *testing.T) {
+	// The daemon shares no files with the test, so the command counts.
+	commandThroughARelease(t, dockerCommandHost(t), "[ $((i=${i:-0}+1)) -lt 200 ]", func() {})
+}
+
+func dockerCommandHost(t *testing.T) *commandHost {
+	t.Helper()
 	image := os.Getenv("HUMAGEN_TEST_DOCKER_IMAGE")
 	if image == "" {
 		t.Skip("HUMAGEN_TEST_DOCKER_IMAGE is not set")
@@ -208,8 +257,86 @@ func TestABackgroundCommandRunsThroughAReleaseInDocker(t *testing.T) {
 	if n := h.instances(t); n != 0 {
 		t.Fatalf("%d containers of %s are there already", n, image)
 	}
-	// The daemon shares no files with the test, so the command counts.
-	commandThroughARelease(t, h, "[ $((i=${i:-0}+1)) -lt 200 ]", func() {})
+	return h
+}
+
+// asks prints what the gate answers for a host the command may reach (502,
+// since the name resolves to nothing) and for one it may not (403), again
+// each time that changes, for long enough that its server is replaced
+// meanwhile. No answer is 0, and a token the gate does not know 407.
+const asks = `import time, urllib.error, urllib.request
+def ask(host):
+    try:
+        return urllib.request.urlopen("http://" + host + "/", timeout=20).status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except Exception:
+        return 0
+last, end = None, time.time() + 20
+while time.time() < end:
+    now = (ask("api.invalid"), ask("other.invalid"))
+    if now != last:
+        print(*now, flush=True)
+    last = now
+    time.sleep(0.1)
+`
+
+// A background command keeps the network its turn had, and no more, when the
+// next server takes it up, and what it does there is still recorded as its
+// run's. HUMAGEN_TEST_DOCKER_IMAGE runs the same with real containers.
+func TestABackgroundCommandKeepsItsNetworkThroughARelease(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is not installed")
+	}
+	t.Run("local", func(t *testing.T) { networkThroughARelease(t, newCommandHost(t)) })
+	t.Run("docker", func(t *testing.T) { networkThroughARelease(t, dockerCommandHost(t)) })
+}
+
+func networkThroughARelease(t *testing.T, h *commandHost) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.gate = ln.Addr().String()
+	_ = ln.Close()
+
+	first := h.serve(t, shell(map[string]any{"command": "python3 -c '" + asks + "' 2>/dev/null", "background": "session"}), agenttest.TextResponse("Started."))
+	h.agents = first.p.Agents
+	first.setup(t)
+	allow := settings.Layer{Ceilings: settings.Ceilings{Egress: []string{"api.invalid"}}}
+	if err := first.p.SetRunSettings("acme", allow, nil); err != nil {
+		t.Fatal(err)
+	}
+	run := first.ask(t, "api-net")
+	until(t, "the turn to end", func() bool {
+		r, err := first.p.Runs.Get("acme", run.ID)
+		return err == nil && r.Status.Terminal()
+	})
+	var output string
+	defer func() { t.Logf("the command printed %q", output) }()
+	until(t, "its first answers", func() bool {
+		if v, ok := first.command(t); ok && v.Command != nil {
+			output = v.Command.Output
+		}
+		return output == "502 403\n"
+	})
+	first.stop()
+	before := len(h.decisions())
+
+	next := h.serveWith(t, allow)
+	until(t, "the command to end", func() bool { v, _ := next.command(t); return v.State != "active" })
+	v, _ := next.command(t)
+	output = v.Command.Output
+	if v.State != "done" || !strings.HasSuffix(output, "502 403\n") || strings.Contains(output, "407") {
+		t.Fatalf("ended as %s: %q", v.State, v.Result)
+	}
+	for _, want := range []string{"acme/" + run.ID + " api.invalid true", "acme/" + run.ID + " other.invalid false"} {
+		until(t, want, func() bool { return slices.Contains(h.decisions()[before:], want) })
+	}
+	if n := h.instances(t); n != 0 {
+		t.Fatalf("%d sandboxes are left", n)
+	}
 }
 
 // commandThroughARelease runs a command for as long as the shell test waits

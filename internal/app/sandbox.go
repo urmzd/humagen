@@ -22,6 +22,7 @@ import (
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/spec"
+	"github.com/urmzd/humagen/pkg/state"
 )
 
 // sandboxFlags say where a run's tools execute (docs/reference/spec.md,
@@ -98,9 +99,9 @@ func (f sandboxFlags) images() *platform.ImageConfig {
 // reason is logged now.
 //
 // With the egress slot set to gate, the sandbox's instances go out through
-// an egress gate this function starts, and its decisions go to decisions
-// (nil drops them).
-func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, log *slog.Logger, decisions *egressLog) (isolation.Sandbox, func(), error) {
+// an egress gate this function starts, its key is kept in st, and its
+// decisions go to decisions (nil drops them).
+func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st state.Store, log *slog.Logger, decisions *egressLog) (isolation.Sandbox, func(), error) {
 	none := func() {}
 	gateCfg, gated := egressGateOf(l)
 	switch kind := strings.TrimSpace(*f.kind); kind {
@@ -113,7 +114,7 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, log *
 		cfg := poolleaser.Config{Image: "local"}
 		stop := none
 		if gated {
-			g, err := startEgress(ctx, gateCfg, decisions, log)
+			g, err := openEgress(ctx, gateCfg, st, decisions, log)
 			if err != nil {
 				return isolation.Sandbox{}, none, fmt.Errorf("sandbox: local: %w", err)
 			}
@@ -173,11 +174,13 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, log *
 			if err := dockerEgress(gateCfg); err != nil {
 				return isolation.Sandbox{}, none, fmt.Errorf("sandbox: docker: %w", err)
 			}
-			g, err := startEgress(ctx, gateCfg, decisions, log)
+			g, err := openEgress(ctx, gateCfg, st, decisions, log)
 			if err != nil {
 				return isolation.Sandbox{}, none, fmt.Errorf("sandbox: docker: %w", err)
 			}
-			// Keep the egress policy on the lease so the Docker driver can refuse proxy networking.
+			if gateCfg.Network != "" {
+				log.Warn("egress: gate: network does nothing: docker instances join none", "network", gateCfg.Network)
+			}
 			cfg.Egress, stop = g.egress, g.stop
 		}
 		d, err := docker.New(dcfg)

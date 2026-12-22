@@ -48,7 +48,12 @@ it, and you are told how it ends.
 A command moves with its sandbox and the files as they were. The agent
 continues in a fresh sandbox, so it cannot reach a server the command starts.
 A release of Humagen does not stop the command. Commands run in the background
-with the Docker and Kubernetes sandboxes, which have no network.
+with the Docker and Kubernetes sandboxes.
+
+A command can reach the hosts its turn could, also after a release. That is
+none unless your workspace runs Docker sandboxes with the
+[egress gate](../reference/spec.md#egress) and allows some hosts. If a host is
+no longer allowed, a command that could reach it is ended.
 
 A command is attached to its session unless you detach it. To detach one,
 choose **Keep running after this session** when you move it, or later on its

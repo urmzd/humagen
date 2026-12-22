@@ -499,16 +499,15 @@ const MaxPostgresConns = 10_000
 // its projects and person), and no other; every decision is audited.
 type EgressGate struct {
 	// Listen is where the gate listens, host:port. Empty is
-	// DefaultEgressListen, which only a sandbox on this host (local) can
-	// reach.
+	// DefaultEgressListen. Docker instances need an IPv4 loopback address
+	// with a port that stays the same: what they send to it on their own
+	// loopback is carried to it here, whichever machine the daemon is on.
 	Listen string `json:"listen,omitempty"`
-	// Address is the gate as an instance reaches it, host:port. Under
-	// docker it is an address on Network; give an IP address, since
-	// gVisor cannot always resolve names there. Empty is Listen.
+	// Address is the gate as an instance reaches it, host:port. Empty is
+	// Listen, which is all docker instances take.
 	Address string `json:"address,omitempty"`
-	// Network is the Docker network docker instances join: created with
-	// --internal, so it has no route out but to the gate. The docker
-	// sandbox refuses egress without it.
+	// Network does nothing: docker instances join no network. It is kept
+	// so that files with it still load.
 	Network string `json:"network,omitempty"`
 	// AllowNonPublic lets the gate dial loopback, private and link-local
 	// addresses an allowed host resolves to. Off, they are refused, so a

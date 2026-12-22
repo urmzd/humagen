@@ -62,7 +62,7 @@ func TestAPersonsStdioServerInAGatedRunUsesTheRunsEgressPolicy(t *testing.T) {
 		t.Skip("python3 is not installed")
 	}
 	decisions := newEgressLog(slog.New(slog.DiscardHandler))
-	s, closeIt, err := openSandbox(t.Context(), Options{}, gated(`{"listen":"127.0.0.1:0"}`), sandboxArgs(t, "-sandbox=local", "-sandbox-work-root="+t.TempDir()), slog.New(slog.DiscardHandler), decisions)
+	s, closeIt, err := openSandbox(t.Context(), Options{}, gated(`{"listen":"127.0.0.1:0"}`), sandboxArgs(t, "-sandbox=local", "-sandbox-work-root="+t.TempDir()), nil, slog.New(slog.DiscardHandler), decisions)
 	if err != nil {
 		t.Fatal(err)
 	}
