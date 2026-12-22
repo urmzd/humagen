@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.316.0 -->
+## 0.316.0 (2026-12-22)
+
+### Features
+
+- **console**: make the phone a remote for running work (#980) ([de6cade](https://github.com/urmzd/humagen/commit/de6cadec473902eeeca4b11a74038c8e6144d7a0))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.315.0...v0.316.0)
+
+
 <!-- sr:release 0.315.0 -->
 ## 0.315.0 (2026-12-21)
 
