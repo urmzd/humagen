@@ -38,10 +38,13 @@ push to main
   -> tested: a successful CI run on this exact tree?
        yes -> release
        no  -> ci (the whole CI, again) -> release
-  -> release: urmzd/sr tags the version and writes the GitHub release
+  -> release: urmzd/sr tags the version and creates a draft GitHub release
   -> image: build once, push to Artifact Registry, copy to ghcr.io/urmzd/humagen
        -> chart: package deploy/helm/humagen at the version, push to oci://ghcr.io/urmzd/charts
-  -> binaries: build the console and the binaries, attach them to the release
+  -> binaries: upload the archives, installer and checksums, then publish the draft
+  -> browser: build, smoke-test and push the browser worker
+  -> verify-guard: check recall and mutual TLS
+       -> publish-guard: publish the tested image
   -> slack-bundle: build the Slack app bundle from the tag
        -> npm: publish it as humagen-slack (npm trusted publishing)
 ```
@@ -95,8 +98,9 @@ pushed image. Any other ref is built from source there, as before.
 
 | Job | Publishes | Where |
 |-----|-----------|-------|
-| Release | Tag `vX.Y.Z`, floating `vX`, changelog, GitHub release | This repository |
+| Release | Tag `vX.Y.Z`, floating `vX`, changelog, draft GitHub release | This repository |
 | Image | The release image for GKE, built for linux/amd64 and linux/arm64 when the tag is new | Artifact Registry (private) |
+| Publish tested browser worker | The smoke-tested browser image tagged `vX.Y.Z` | `ghcr.io/urmzd/humagen-browser` |
 | Publish tested guard | The Linux AMD64 guard image verified by the release recall and mutual TLS tests | Artifact Registry (private), digest in the job summary |
 | Image | The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `vX.Y.Z`, `latest` | `ghcr.io/urmzd/humagen` (public) |
 | Chart | The chart, `version` and `appVersion` both `X.Y.Z` | `oci://ghcr.io/urmzd/charts/humagen` |
@@ -131,4 +135,17 @@ The public tags normally point to the same digest as Artifact Registry. If a
 deployment already built a single-architecture image, the release preserves
 its private tags and builds both architectures for GHCR. `helm push` of the
 same version replaces the chart, and the binaries job uploads with `--clobber`.
-If a job fails after the tag exists, re-run that job from the run's page.
+
+## Recover a draft release
+
+The **Binaries** job publishes the draft only after it uploads all four
+archives, `install.sh` and `SHA256SUMS`. If it fails, open the original
+Release run and choose **Re-run failed jobs**. Re-running all jobs can
+leave the draft unpublished because sr sees the existing tag, reports
+`released=false` and skips **Binaries**.
+
+After the retry, set `TAG` to the release tag and check that the release is public and lists all six files.
+
+```sh
+gh release view "$TAG" -R urmzd/humagen --json isDraft,assets --jq '{draft: .isDraft, files: [.assets[].name]}'
+```
