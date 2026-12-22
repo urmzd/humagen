@@ -16,8 +16,12 @@ or a Kubernetes cluster). Both read `-f PATH` (repeatable; a directory reads its
 `HUMAGEN_HOME`, else `~/.config/humagen` (`$XDG_CONFIG_HOME/humagen` when that
 is an absolute path), the directory the humagen CLI also keeps its files in. A file that is
 only in the older location, `~/Library/Application Support/humagen` on macOS,
-is still read and written there. `humagenctl start` runs on defaults
-if there is none, with the platform's own agents and no example ones. `humagenctl setup`
+is still read and written there. `humagenctl start` asks nothing and runs on defaults
+if there is none, with the platform's own agents and no example ones. Once it
+listens it says where. On that first run it also says which model it answers on,
+whether tools can run and whether work is kept, and on a terminal at a desktop it opens
+the console on a new session, or on the model provider step when no key is found.
+`-open` opens it on any run, and `-open=false` or `-yes` on none. `humagenctl setup`
 writes one by asking a few questions, after it says whether Docker answers and which
 model keys the environment holds. On a first run with `dev` sign-in, when there
 is no file yet, it adds a model provider for each of `ANTHROPIC_API_KEY`,
@@ -28,8 +32,8 @@ sign-in asks which providers to add. `humagenctl setup -if-missing` asks
 nothing when the file exists and is valid, and fails when it exists but is not
 valid.
 
-Every first run of `humagenctl start`, the questions asked or not (`-yes`, or no
-terminal), is seeded the same: one alert rule, `any-run-fails`, and no project.
+Every first run of `humagenctl start`, the questions asked (`-setup`) or not, is
+seeded the same: one alert rule, `any-run-fails`, and no project.
 `-seed=false` seeds nothing, and a run that reads a spec written before is not
 seeded. On a loopback address, `humagenctl start` also reads `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY` and `GOOGLE_API_KEY` as references, never as values: the
@@ -1909,7 +1913,7 @@ least one skill is offered the tool, whether or not its `tools` name it, and
 the stored revision does not change. A run's tool ceiling that leaves
 `use_skill` out, a pinned skill's tool limit that leaves it out, and an action
 policy of `never` for calling agents still take it away. Each load runs the skill as a
-subagent, `skill-runner` from the Review package, under the same depth,
+subagent, `skill-runner` from the Core pack, under the same depth,
 fan-out and budget limits as the agent tool. The host pins that one skill on
 it and narrows its tools as the skill says; the model only names the skill.
 Its place is its caller's, so it reads the caller's repository as its own. It

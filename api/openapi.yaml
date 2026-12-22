@@ -14255,7 +14255,7 @@ components:
       name: name
       in: path
       required: true
-      description: The package's name (`humagen/core`, path-escaped), or its last part (`core`).
+      description: The package's name (`humagen/core`, path-escaped), or its last part (`core`). The names of the packages Core took in (`humagen/review`, `humagen/code`) still install Core, and are refused with 409 on a removal.
       schema: {type: string}
     RunID:
       name: id

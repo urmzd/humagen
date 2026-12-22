@@ -33,7 +33,7 @@ func withEntry(t *testing.T, cfg platform.Config) *platform.Platform {
 	}
 	// A workspace with every package from the store, as every workspace
 	// had before there was one.
-	install(t, p, tenant, "humagen/core", "humagen/review")
+	install(t, p, tenant, "humagen/core")
 	return p
 }
 
@@ -111,7 +111,7 @@ func TestTheEntryAgentMayCallEveryOtherAgentAndFollowsNewOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	spawn := r.Spec.Access.Spawn
-	for _, want := range []string{"ops", "analyst", "writer", "lead", "helper", platform.BuiltinCodeReviewer} {
+	for _, want := range []string{"ops", "analyst", "writer", "lead", "helper", platform.BuiltinCoder} {
 		if !slices.Contains(spawn, want) {
 			t.Fatalf("the entry agent may not call %s: %v", want, spawn)
 		}
@@ -170,7 +170,7 @@ func stageEntry(t *testing.T, c *cast) *platform.Platform {
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, tenant, "humagen/core", "humagen/review")
+	install(t, p, tenant, "humagen/core")
 	return p
 }
 

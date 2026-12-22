@@ -1,7 +1,7 @@
 import type { StoreAgent, StorePackage } from "./api.ts";
 
 /**
- * Store packages for the gallery. Core and Review copy what the server ships
+ * Store packages for the gallery. Core copies what the server ships
  * (internal/platform/builtin.go); `generatedPackages` are made up, to show a
  * fuller catalog, and are named as such wherever they are drawn.
  */
@@ -43,15 +43,16 @@ const writing = [
 const reading = ["file_read", "file_list", "github_read_context", "github_read_file"];
 const github = { tools: reading, connectors: ["github"] };
 
+const specialists = ["security-reviewer", "architect-reviewer", "qa-reviewer"];
+
 export function corePackage(): StorePackage {
   return {
     name: "humagen/core",
     title: "Core",
-    description:
-      "A writer that publishes documents and an analyst that reports on how your agents are doing.",
+    description: "Agents for everyday work: writing, analysis, code and pull request reviews.",
     version: "sha256:a90a780c41d2",
     installed: false,
-    missing: ["humagen-writer", "humagen-analyst"],
+    missing: ["humagen-writer", "humagen-analyst", "humagen-coder", ...specialists, "skill-runner"],
     agents: [
       agent("humagen-writer", "Writes documents, reports and tables, and publishes them as files", {
         tools: writing,
@@ -61,25 +62,28 @@ export function corePackage(): StorePackage {
         "Answers questions about runs, failures, speed, spend and alerts, writes reports and project recaps",
         { tools: ["runs_summary", "list_alerts", "project_changes", ...writing] },
       ),
-    ],
-  };
-}
-
-export function reviewPackage(): StorePackage {
-  const specialists = ["security-reviewer", "architect-reviewer", "qa-reviewer"];
-  return {
-    name: "humagen/review",
-    title: "Review",
-    description:
-      "Pull request reviews, with security, architecture and test specialists and one verdict.",
-    version: "sha256:b4d5e04f77a1",
-    installed: false,
-    missing: ["code-reviewer", ...specialists],
-    agents: [
-      agent("code-reviewer", "Reviews code and combines specialist findings into one verdict", {
-        ...github,
-        access: { spawn: specialists },
-      }),
+      agent(
+        "humagen-coder",
+        "Writes, tests and reviews code: changes in an isolated workspace, approved draft pull requests, and reviews with specialist findings in one verdict",
+        {
+          tools: [
+            "shell",
+            "file_write",
+            "publish_artifact",
+            "github_open_draft_pull_request",
+            "github_push_pr_branch",
+            "github_workflow_status",
+            ...reading,
+            "web_search",
+            "web_fetch",
+            "start_review",
+            "submit_review",
+            "use_skill",
+          ],
+          connectors: ["github"],
+          access: { spawn: specialists },
+        },
+      ),
       agent(
         "security-reviewer",
         "Reviews security: authentication, permissions, passwords and hashing, cryptography, secrets, untrusted input and dependencies, with concrete exploit scenarios",
@@ -93,6 +97,11 @@ export function reviewPackage(): StorePackage {
       agent(
         "qa-reviewer",
         "Reviews behavior, regressions, reproductions and test coverage",
+        github,
+      ),
+      agent(
+        "skill-runner",
+        "Runs one library skill another agent loads, and returns its findings",
         github,
       ),
     ],
@@ -109,7 +118,7 @@ export function installed(pkg: StorePackage, over: Record<string, Partial<StoreA
   };
 }
 
-/** Made up, not shipped: only here to show the catalog with more than two packages. */
+/** Made up, not shipped: only here to show the catalog with more than one package. */
 export function generatedPackages(): StorePackage[] {
   const made = (
     name: string,
@@ -167,6 +176,5 @@ export function generatedPackages(): StorePackage[] {
 
 export const storeAgentNames = [
   ...corePackage().agents,
-  ...reviewPackage().agents,
   ...generatedPackages().flatMap((p) => p.agents),
 ].map((a) => a.name);

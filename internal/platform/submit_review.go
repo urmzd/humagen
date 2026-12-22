@@ -99,6 +99,46 @@ func (p *Platform) withReviewTool(req runtime.Request) runtime.Request {
 	return req
 }
 
+// withReviewReads takes from the code agent, in a run that is a review, the
+// tools that change something (coderWrites), so a review reads what a pull
+// request says and can act on none of it: no shell, no file written, nothing
+// published, drafted or pushed. The run is a review when the run at the root
+// of its calls is one, so a review that calls the code agent holds it to
+// reading too. A reply that becomes a review part way (start_review) is one
+// from its next attempt; a person started it, and each write still has its
+// own check. A run whose record cannot be read is held to reading.
+//
+// Only the platform's own agent is narrowed: an agent a workspace made keeps
+// the tools it was granted.
+func (p *Platform) withReviewReads(req runtime.Request) runtime.Request {
+	spec := req.Definition.Spec
+	if req.RunID == "" || wire.NormalizeName(spec.Name) != BuiltinCoder {
+		return req
+	}
+	if pinned, err := p.pinnedSpec(req); err == nil && pinned.Package == nil {
+		return req
+	}
+	if !p.rootIsReview(req) {
+		return req
+	}
+	writes := coderWrites()
+	req.Definition.Spec.Tools = slices.DeleteFunc(slices.Clone(spec.Tools), func(name string) bool { return slices.Contains(writes, name) })
+	return req
+}
+
+// rootIsReview reports whether the run at the root of req's calls is a
+// review, or cannot be read.
+func (p *Platform) rootIsReview(req runtime.Request) bool {
+	if req.Meta[wire.MetaAnswerShape] == wire.ShapeReview {
+		return true
+	}
+	run, err := p.Runs.Get(req.Tenant, req.RunID)
+	if err == nil && run.Parent != "" {
+		run, err = p.Runs.Get(req.Tenant, run.Root)
+	}
+	return err != nil || runShape(run) == wire.ShapeReview
+}
+
 // submitReviewArgs are the tool's arguments.
 type submitReviewArgs struct {
 	Verdict  string `json:"verdict"`

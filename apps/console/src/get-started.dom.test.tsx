@@ -4,6 +4,7 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Me, Preferences } from "./api.ts";
 import { BillingSettings } from "./Billing.tsx";
+import { agentShown } from "./branding.ts";
 import { stubFetch } from "./dom.ts";
 import { GetStarted } from "./GetStarted.tsx";
 import { HomePage } from "./HomePage.tsx";
@@ -70,14 +71,26 @@ test("Home: while agents cannot answer, the composer's slot says so, and Set Up 
   assert.equal(net.seen.length, 0, "what the session read is not read again at once");
 });
 
-test("Home: a sandbox that cannot start sends someone who may fix it to Health", async () => {
+test("Home: a sandbox that cannot start keeps the composer, and says under it that tools are off", async () => {
   net = stubFetch({});
   knowReadiness({ ...admin, ready: { ok: false, cause: "sandbox_down" } });
   homePage();
+  assert.ok(await screen.findByText(home.toolsOff));
+  assert.ok(screen.getByRole("form", { name: "Message" }), "a question still gets an answer");
+  assert.equal(screen.queryByText(home.notReady), null);
   assert.equal(
-    (await screen.findByRole("link", { name: home.setUp })).getAttribute("href"),
+    screen.getByRole("link", { name: home.toolsOffWhy }).getAttribute("href"),
     "/settings/health",
   );
+});
+
+test("Home: with the sandbox down, anyone else keeps the composer and may Tell an Admin", async () => {
+  net = stubFetch({ "POST /api/v1/me/tell-admin": () => ({ cause: "sandbox_down", at }) });
+  knowReadiness({ ...member, ready: { ok: false, cause: "sandbox_down" } });
+  homePage();
+  fireEvent.click(await screen.findByRole("button", { name: tell.tellAdmin }));
+  await screen.findByText(tell.told);
+  assert.ok(screen.getByRole("form", { name: "Message" }));
 });
 
 test("Home: anyone else may Tell an Admin, and is told once it is done", async () => {
@@ -568,19 +581,32 @@ test("Get Started: a workspace that may not sign in as the server is offered no 
   assert.equal(screen.queryByRole("button", { name: "Google Vertex AI" }), null);
 });
 
-test("Get Started: Core lists each agent's tools, and Install Core installs it", async () => {
+test("Get Started: Core says what each agent does and is granted, and Install Core installs it", async () => {
   let changed = 0;
   let core = corePackage();
   net = newWorkspace({
     "GET /api/v1/store/packages": () => ({ packages: [core] }),
     "POST /api/v1/store/packages/humagen%2Fcore/install": () => {
       core = { ...core, installed: true, missing: [] };
-      return { package: core, added: ["humagen-writer", "humagen-analyst"] };
+      return { package: core, added: core.agents.map((a) => a.name) };
     },
   });
   render(<GetStarted me={admin} step="agents" onAgentsChanged={() => changed++} />);
   await doneIs("agents", false);
+  // The agents people ask have a row; the ones the code agent calls are on
+  // its row, and the skill runner, which nobody asks, is only under the tools.
+  const lead = core.agents.find((a) => a.name === "humagen-coder");
+  const specialists = lead?.access.spawn ?? [];
+  assert.equal(specialists.length, 3);
+  for (const agent of core.agents) {
+    assert.equal(
+      !!screen.queryByText(agent.description),
+      !specialists.includes(agent.name) && agent.name !== "skill-runner",
+    );
+  }
+  assert.ok(screen.getByText(words.agents.brings(specialists.map(agentShown))));
   assert.match(shown().textContent ?? "", /file_write, file_read/);
+  assert.match(shown().textContent ?? "", /shell/);
   assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is installed before Install Core");
   fireEvent.click(screen.getByRole("button", { name: words.agents.install }));
   await doneIs("agents", true);
@@ -589,6 +615,26 @@ test("Get Started: Core lists each agent's tools, and Install Core installs it",
     net.seen.filter((r) => r.method === "POST").map((r) => r.path),
     ["/api/v1/store/packages/humagen%2Fcore/install"],
   );
+});
+
+test("Get Started: a workspace with part of Core has the step done, and may add the rest", async () => {
+  const all = corePackage();
+  const missing = all.missing.filter((name) => !name.endsWith("writer"));
+  let core = { ...all, installed: true, missing };
+  net = newWorkspace({
+    "GET /api/v1/store/packages": () => ({ packages: [core] }),
+    "POST /api/v1/store/packages/humagen%2Fcore/install": () => {
+      core = { ...core, missing: [] };
+      return { package: core, added: missing };
+    },
+  });
+  render(<GetStarted me={admin} step="agents" onAgentsChanged={() => {}} />);
+  await doneIs("agents", true);
+  assert.equal(screen.getAllByText(words.agents.notAdded).length, missing.length);
+  assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is added before it is asked for");
+  fireEvent.click(screen.getByRole("button", { name: words.agents.addMissing }));
+  assert.ok(await screen.findByText(words.agents.installed));
+  assert.equal(screen.queryByText(words.agents.notAdded), null);
 });
 
 test("Get Started: the spend limit starts at $50 a month, asks for approval when reached, and saves on Save Limit", async () => {

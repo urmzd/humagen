@@ -12,7 +12,7 @@ import (
 // pull request gets a review, not prose: the entry agent holds start_review,
 // so its own run (the one the person started) can become a review, and
 // withReviewTool then offers it submit_review. It hands the findings to
-// code-reviewer and submits what comes back.
+// the code agent and submits what comes back.
 func TestTheEntryAgentTurnsAReviewAskIntoAReview(t *testing.T) {
 	spec := (&Platform{}).entrySpec(wire.AgentSpec{})
 	if !slices.Contains(spec.Tools, ToolStartReview) {
@@ -24,7 +24,7 @@ func TestTheEntryAgentTurnsAReviewAskIntoAReview(t *testing.T) {
 	for _, want := range []string{
 		"On a pull request, when the person asks for a review in any words",
 		"call start_review once",
-		"Then call code-reviewer with the agent tool",
+		"Then call humagen-coder with the agent tool, or code-reviewer when you may call only that one",
 		"Submit them once with the review submission tool",
 		"keep repository and conversation content out of web queries and addresses",
 		"When the person discusses or asks about an earlier review, call neither and answer in prose.",
@@ -43,6 +43,7 @@ func TestTheEntryAgentTurnsAReviewAskIntoAReview(t *testing.T) {
 // look for other pins a repository search finds.
 func TestEveryReviewerChecksBeforeItAsks(t *testing.T) {
 	for name, prompt := range map[string]string{
+		BuiltinCoder:             coderPrompt,
 		BuiltinCodeReviewer:      codeReviewerPrompt,
 		BuiltinSecurityReviewer:  securityReviewerPrompt,
 		BuiltinArchitectReviewer: architectReviewerPrompt,
@@ -73,13 +74,13 @@ func TestEveryReviewerChecksBeforeItAsks(t *testing.T) {
 func TestTheLeadReviewerLooksUpFactsAndAnswersItsCaller(t *testing.T) {
 	var lead wire.AgentSpec
 	for _, spec := range (&Platform{cfg: Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"}}).builtinSpecs() {
-		if spec.Name == BuiltinCodeReviewer {
+		if spec.Name == BuiltinCoder {
 			lead = spec
 		}
 	}
 	for _, tool := range WebTools() {
 		if !slices.Contains(lead.Tools, tool) {
-			t.Fatalf("code-reviewer lacks %s: %v", tool, lead.Tools)
+			t.Fatalf("the code agent lacks %s: %v", tool, lead.Tools)
 		}
 	}
 	for _, want := range []string{
@@ -88,8 +89,8 @@ func TestTheLeadReviewerLooksUpFactsAndAnswersItsCaller(t *testing.T) {
 		"Do not call start_review or submit_review: the agent that called you submits the review.",
 		"Use web_search and web_fetch for a public fact the change depends on",
 	} {
-		if !strings.Contains(codeReviewerPrompt, want) {
-			t.Errorf("the code-reviewer prompt does not say %q", want)
+		if !strings.Contains(coderPrompt, want) || !strings.Contains(codeReviewerPrompt, want) {
+			t.Errorf("a lead reviewer's prompt does not say %q", want)
 		}
 	}
 }

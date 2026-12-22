@@ -22,7 +22,8 @@ const storeUsage = `usage: humagenctl store list [flags]
        humagenctl store remove NAME [--force] [flags]
 
 The agent store of a running server, through its API. NAME is a package's
-name (humagen/core) or its last part (core).
+name (humagen/core) or its last part (core). The names of the packs Core took
+in (review, code) still install it.
 
 Flags: --server URL (HUMAGEN_URL), --token REF (env:HUMAGEN_TOKEN), --json
 Run humagenctl store VERB --help for a verb's flags.`

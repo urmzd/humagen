@@ -42,6 +42,7 @@ import {
 import {
   AgentMark,
   button,
+  coarse,
   composerIconControl,
   composerTouchFeedback,
   Presence,
@@ -563,9 +564,24 @@ export function Composer({
 
   useEffect(() => {
     if (!autoFocus) return;
-    focusingFor.current = true;
-    input.current?.focus();
-    focusingFor.current = false;
+    const take = () => {
+      focusingFor.current = true;
+      input.current?.focus();
+      focusingFor.current = false;
+    };
+    take();
+    // The first screen is drawn hidden until its reads land (App.tsx), and
+    // nothing hidden takes focus: take it once the screen shows, unless the
+    // person has gone elsewhere by then. On touch it stays at rest, since
+    // focus opens the bar there, and may open the keyboard, uninvited.
+    const held = input.current?.closest("[data-arriving]");
+    if (!held || coarse()) return;
+    const shown = new MutationObserver(() => {
+      shown.disconnect();
+      if (document.activeElement === document.body) take();
+    });
+    shown.observe(held, { attributes: true, attributeFilter: ["data-arriving"] });
+    return () => shown.disconnect();
   }, [autoFocus]);
 
   useEffect(

@@ -1531,12 +1531,12 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if err := f.p.EnsureBuiltins(t.Context(), "acme"); err != nil {
 		t.Fatal(err)
 	}
-	// The agent store: Core and Review, installed, removed and refused.
+	// The agent store: Core, installed, removed and refused.
 	install, remove := "/api/store/packages/{name}/install", "/api/store/packages/{name}"
-	if store := c.call(acme, "GET", "/api/v1/store/packages", "/api/v1/store/packages", "", http.StatusOK); !strings.Contains(string(store.raw), `"missing":["humagen-writer","humagen-analyst"]`) {
+	if store := c.call(acme, "GET", "/api/v1/store/packages", "/api/v1/store/packages", "", http.StatusOK); !strings.Contains(string(store.raw), `"missing":["humagen-writer","humagen-analyst","humagen-coder"`) {
 		t.Errorf("a new workspace's store = %s", store.raw)
 	}
-	if added := c.call(acme, "POST", install, "/api/store/packages/humagen%2Fcore/install", "", http.StatusOK); !strings.Contains(string(added.raw), `"added":["humagen-writer","humagen-analyst"]`) {
+	if added := c.call(acme, "POST", install, "/api/store/packages/humagen%2Fcore/install", "", http.StatusOK); !strings.Contains(string(added.raw), `"added":["humagen-writer","humagen-analyst","humagen-coder"`) {
 		t.Errorf("install core = %s", added.raw)
 	}
 	c.call(acme, "POST", install, "/api/store/packages/review/install", "", http.StatusOK)
@@ -1550,14 +1550,16 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c.call(acme, "DELETE", remove, "/api/store/packages/review", "", http.StatusConflict)
-	c.call(acme, "DELETE", remove, "/api/store/packages/review?force=maybe", "", http.StatusBadRequest)
+	c.call(acme, "DELETE", remove, "/api/store/packages/review?force=true", "", http.StatusConflict)
+	c.call(acme, "DELETE", remove, "/api/store/packages/core", "", http.StatusConflict)
+	c.call(acme, "DELETE", remove, "/api/store/packages/core?force=maybe", "", http.StatusBadRequest)
 	c.call(acme, "DELETE", remove, "/api/store/packages/nope", "", http.StatusNotFound)
-	if removed := c.call(acme, "DELETE", remove, "/api/store/packages/review?force=true", "", http.StatusOK); !strings.Contains(string(removed.raw), `"customized":["qa-reviewer"]`) {
+	if removed := c.call(acme, "DELETE", remove, "/api/store/packages/core?force=true", "", http.StatusOK); !strings.Contains(string(removed.raw), `"customized":["qa-reviewer"]`) {
 		t.Errorf("forced removal = %s", removed.raw)
 	}
-	c.call(globex, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"code-reviewer","provider":"offline","model":"offline","system_prompt":"Ours."}`, http.StatusCreated)
-	c.call(globex, "POST", install, "/api/store/packages/review/install", "", http.StatusConflict)
+	c.call(globex, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"humagen-coder","provider":"offline","model":"offline","system_prompt":"Ours."}`, http.StatusCreated)
+	c.call(globex, "POST", install, "/api/store/packages/core/install", "", http.StatusConflict)
+	c.call(acme, "POST", install, "/api/store/packages/core/install", "", http.StatusOK)
 	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/humagen-writer/reset", `{"expected_rev":0}`, http.StatusOK)
 	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/humagen-writer/reset", `{"expected_rev":999}`, http.StatusConflict)
 	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/humagen-writer/reset", `{"expected_rev":"bad"}`, http.StatusBadRequest)

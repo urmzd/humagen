@@ -123,6 +123,35 @@ test("Home draws the chat bar while the agents are read, and reads the project's
   assert.equal(box().value, "Plan the launch");
 });
 
+test("Home's chat bar takes the focus once the first screen shows, so Enter sends what is written", async () => {
+  window.history.replaceState(null, "", "/?ask=What%20can%20you%20do%20here%3F");
+  restoreEvents = stubEventSource();
+  net = stubFetch({
+    "GET /api/v1/me": () => ({
+      principal: { subject: "ada", tenant: "acme", kind: "user", name: "Ada", roles: ["member"] },
+      permissions: ["agents:read", "runs:write"],
+    }),
+    "GET /api/v1/branding": () => ({ name: "Humagen", title: "Humagen" }),
+    "GET /api/v1/agents": () => ({ agents: [agent("lead")] }),
+    "GET /api/v1/projects/~/agents": () => view,
+  });
+  // A browser gives a hidden element no focus; this DOM reads no stylesheet.
+  const focus = HTMLElement.prototype.focus;
+  let refused = 0;
+  HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+    if (this.closest("[data-arriving]")) refused++;
+    else focus.call(this, options);
+  };
+  try {
+    render(<App />);
+    await waitFor(() => assert.equal(document.activeElement, box()));
+    assert.ok(refused > 0, "it asked while the screen was hidden");
+    assert.equal(box().value, "What can you do here?");
+  } finally {
+    HTMLElement.prototype.focus = focus;
+  }
+});
+
 const noHomes: Record<string, string> = {};
 
 function home(props: Partial<Parameters<typeof Chat>[0]> = {}) {

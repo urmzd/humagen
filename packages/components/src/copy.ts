@@ -140,10 +140,10 @@ export const defaultCopy = {
     },
     follow: (what: string) => `App default (${what})`,
     noAgent: "No agent",
-    /** Automatic review is on, and the store package of the agent that reviews is not installed. */
-    notInstalled: (pkg: string) => `${pkg} not installed`,
-    /** Opens that package in the Store, where Install adds it. */
-    install: (pkg: string) => `Install ${pkg}`,
+    /** Automatic review is on, and the store agent that reviews is not installed. */
+    notInstalled: (agent: string) => `@${agent} not installed`,
+    /** Opens its package in the Store, where Install adds it. */
+    install: (pkg: string) => `Open ${pkg} in the Store`,
     readable: "Readable",
     ownRuns: "Own runs only",
     preview: {
@@ -716,14 +716,14 @@ export const defaultCopy = {
       surface.charAt(0).toUpperCase() + surface.slice(1),
     installed: "Installed",
     install: "Install",
-    restore: "Restore Missing",
+    restore: "Add Missing",
     installing: "Installing…",
     remove: "Remove",
     removing: "Removing…",
     failed: "The store could not be read. Reload to try again.",
     empty: "Nothing in the Store yet",
     version: (version: string) => `Version ${version.replace(/^sha256:/, "").slice(0, 7)}`,
-    missing: (names: string[]) => `Missing: ${names.join(", ")}. Install again to restore.`,
+    missing: (names: string[]) => `Missing: ${names.join(", ")}.`,
     taken: (names: string[]) =>
       `${names.join(", ")} ${names.length === 1 ? "is the name of one of your agents" : "are names of your agents"}. Rename ${names.length === 1 ? "it" : "them"} to install.`,
     customized: (names: string[]) =>
@@ -741,7 +741,8 @@ export const defaultCopy = {
     toolServer: (name: string) => `${name} tool server`,
     // The catalog and a package's own page.
     notFound: (name: string) => `The store has no package named ${name}.`,
-    incomplete: "Incomplete",
+    /** A package some of whose agents the workspace has, by choice or from before it held them. */
+    some: (have: number, all: number) => `${have} of ${all} agents`,
     changed: "Changed Here",
     nameTaken: "Name Taken",
     agentCount: (n: number) => `${n} ${n === 1 ? "agent" : "agents"}`,
@@ -887,6 +888,7 @@ export const defaultCopy = {
         approver: "Approval",
         "humagen-writer": "Writing",
         "humagen-analyst": "Analysis",
+        "humagen-coder": "Code",
         "code-reviewer": "Code review",
         "security-reviewer": "Security review",
         "architect-reviewer": "Architecture review",
@@ -5282,12 +5284,18 @@ export const defaultCopy = {
       failed: "The provider could not be saved. Try again.",
     },
     agents: {
-      title: "Writer and analyst",
-      hint: "Two agents anyone here can ask, from Humagen's Core package.",
+      title: "Core pack",
+      hint: "Agents anyone here can ask to write, analyze, code and review.",
       installed: "Installed",
       install: "Install Core",
+      /** An older workspace, or one that retired some, has part of Core. */
+      addMissing: "Add Missing Agents",
+      notAdded: "Not added",
       installing: "Installing…",
-      /** What each of Core's agents is granted. */
+      /** The agents one of Core's agents calls, on its row. */
+      brings: (names: string[]) => `With ${names.join(", ")}`,
+      /** What each of Core's agents is granted, folded under the list. */
+      grants: "Tools each agent is granted",
       tools: (tools: string[]) => (tools.length ? tools.join(", ") : "No tools"),
       failed: "Core could not be installed. Try again.",
     },
@@ -6113,6 +6121,10 @@ export const defaultCopy = {
     askLabel: "What should we work on?",
     /** In the composer's place while agents cannot answer (`ready` on GET /api/v1/me). */
     notReady: "Agents cannot answer yet",
+    /** Under the composer while the sandbox cannot start: a question still gets an answer. */
+    toolsOff: "Agents can answer, but cannot run commands or use files yet.",
+    /** Opens Health, which says why. */
+    toolsOffWhy: "See Why",
     /** Its one action for someone who may fix why: the page that does. */
     setUp: "Set Up",
     askPlaceholder: "Ask anything",

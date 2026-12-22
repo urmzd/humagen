@@ -322,7 +322,7 @@ export type Route =
   | { page: "approvals"; agent?: string; state?: ApprovalsState }
   /** The handoffs between agents, or one agent's (`agent`), opened from that agent's page. */
   | { page: "agent-network"; handoff?: string; agent?: string }
-  /** Agents › Store: the catalog of packages, or one package's page by its name (`humagen/review`). */
+  /** Agents › Store: the catalog of packages, or one package's page by its name (`humagen/core`). */
   | { page: "agent-store"; package?: string }
   | { page: "agent-control"; agent?: string }
   | { page: "action-policy"; scope?: "workspace" | "agent" | "project" | "personal"; name?: string }

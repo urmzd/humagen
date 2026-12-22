@@ -361,7 +361,7 @@ test("removing a package with a customized agent names it and retires it with fo
   await waitFor(() => assert.ok(net?.seen.some((r) => r.method === "DELETE")));
 });
 
-test("a partly removed package offers Restore Missing, and a taken name blocks Install", async () => {
+test("a partly removed package offers Add Missing, and a taken name blocks Install", async () => {
   const partly = core({
     installed: true,
     missing: ["humagen-analyst"],
@@ -375,7 +375,7 @@ test("a partly removed package offers Restore Missing, and a taken name blocks I
   net = stubFetch({ "GET /api/v1/store/packages": () => ({ packages: [partly, taken] }) });
   render(<Store />);
   assert.ok(await screen.findByRole("button", { name: `${words.restore} Core` }));
-  assert.ok(screen.getByText(words.incomplete));
+  assert.ok(screen.getByText(words.some(1, 2)));
   assert.ok(screen.getByText(words.nameTaken));
   const blocked = screen.getByRole("button", {
     name: `${words.install} Review`,
@@ -431,4 +431,11 @@ test("the store's first read is a skeleton, and a failed read says so", async ()
   assert.ok(container.querySelector('[data-testid="skeleton"]'));
   assert.ok(await screen.findByText(words.failed));
   assert.equal(container.querySelector('[data-testid="skeleton"]'), null);
+});
+
+test("a link to a package that is part of Core now opens Core", async () => {
+  net = stubFetch({ "GET /api/v1/store/packages": () => ({ packages: [core()] }) });
+  render(<Store at="humagen/review" />);
+  assert.ok(await screen.findByRole("button", { name: `${words.install} Core` }));
+  assert.equal(screen.queryByText(words.notFound("humagen/review")), null);
 });
