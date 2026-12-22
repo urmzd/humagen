@@ -178,6 +178,9 @@ func (p *Platform) SessionRecord(ctx context.Context, who auth.Principal, id str
 	return p.Threads.Get(who.Tenant, id)
 }
 func (p *Platform) sessionAgent(ctx context.Context, who auth.Principal, project, explicit, text string) (string, string, error) {
+	// A fresh workspace must have its built-ins in the catalog before
+	// parsing a first @mention or validating an explicit agent.
+	entry := p.entryFor(ctx, who.Tenant, project, p.Seer(who).Agent)
 	mentions, err := threads.Parse(text, tagLookup{ctx: ctx, p: p, tenant: who.Tenant, sees: p.Seer(who).Agent, tree: p.Projects.Tree(who.Tenant), project: project, person: who.Subject, console: true})
 	if err != nil {
 		return "", "", err
@@ -189,7 +192,7 @@ func (p *Platform) sessionAgent(ctx context.Context, who auth.Principal, project
 	}
 	if explicit == "" {
 		// Mentions select participants. The coordinator owns a new conversation.
-		explicit = p.entryFor(ctx, who.Tenant, project, p.Seer(who).Agent)
+		explicit = entry
 		if explicit == "" {
 			if agents := mentionedAgents(mentions, ""); len(agents) > 0 {
 				explicit = agents[0]

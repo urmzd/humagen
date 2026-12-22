@@ -60,7 +60,7 @@ func TestAHealthAlertSitsOnTheAnswerThatFailed(t *testing.T) {
 	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	p.SeePerson(admin)
-	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Find the quarterly report"})
+	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: platform.BuiltinEntry, Text: "Find the quarterly report"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestReviewingAnAlertStartsWithItsDocument(t *testing.T) {
 	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	p.SeePerson(admin)
-	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Find the quarterly report"})
+	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: platform.BuiltinEntry, Text: "Find the quarterly report"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestConcurrentReviewsOfAnAlertStartOneRecap(t *testing.T) {
 	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	p.SeePerson(admin)
-	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Find the quarterly report"})
+	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: platform.BuiltinEntry, Text: "Find the quarterly report"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestAReviewSessionIsOpenedOnlyByReview(t *testing.T) {
 	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	p.SeePerson(admin)
-	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Find the quarterly report"})
+	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: platform.BuiltinEntry, Text: "Find the quarterly report"})
 	if err != nil {
 		t.Fatal(err)
 	}

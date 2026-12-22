@@ -289,7 +289,6 @@ func TestAConsoleTurnCannotForgeAnother(t *testing.T) {
 func TestABotsRunReadsNothingOfAConsoleSession(t *testing.T) {
 	c := entryCast([][]sdktypes.Delta{
 		say("Hello, I am the entry agent."),
-		say("A migration was missing."),
 		agenttest.ToolCallResponse("pull", platform.ToolGetContext, map[string]any{"request": "what was said?"}),
 		say("Done."),
 	}, nil)

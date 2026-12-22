@@ -37,6 +37,20 @@ func withEntry(t *testing.T, cfg platform.Config) *platform.Platform {
 	return p
 }
 
+func TestFirstSessionCanNameTheCoordinator(t *testing.T) {
+	for _, in := range []platform.SessionInput{
+		{Project: "~", Text: "@humagen Hello"},
+		{Project: "~", Agent: platform.BuiltinEntry, Text: "Hello"},
+	} {
+		p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+		v, err := p.StartSession(t.Context(), admin, in)
+		if err != nil || v.Agent != platform.BuiltinEntry {
+			t.Fatalf("first session %+v: agent %q, error %v", in, v.Agent, err)
+		}
+		await(t, p, sessionRun(t, v).ID, runs.Completed)
+	}
+}
+
 func TestTheEntryAgentOwnsAConsoleSessionThatNamesNobody(t *testing.T) {
 	p := withEntry(t, platform.Config{})
 	specialists(t, p)
