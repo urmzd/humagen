@@ -1972,6 +1972,8 @@ var copyKeyList = []string{
 	"home.starts.talk.slack",
 	"home.stepMore",
 	"home.suggestedActions",
+	"home.toolsOff",
+	"home.toolsOffWhy",
 	"home.urgency.critical",
 	"home.urgency.warning",
 	"home.welcome.quiet",

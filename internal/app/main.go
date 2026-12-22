@@ -89,11 +89,11 @@ type Options struct {
 	notes *legacy.Notes
 }
 
-const usage = `usage: humagenctl start [-f PATH] [flags]     run the platform here; no file needs no configuration
+const usage = `usage: humagenctl start [-f PATH] [flags]     run the platform here and open it; asks nothing and needs no file
        humagenctl serve [-f PATH] [flags]     run it as a server: OIDC sign-in, nothing seeded, no questions
        humagenctl worker [-f PATH] [flags]    run only the turns on the shared run queue, with no API (needs -state=postgres)
        humagenctl deploy [-f PATH] [-o DIR]  run it where the spec's deploy says: local, compose or kubernetes
-       humagenctl setup                      answer a few questions and write humagen.yaml
+       humagenctl setup                      answer a few questions (name, sign-in, tools, Slack) and write humagen.yaml
        humagenctl install github|slack       register the GitHub or Slack app in your browser and connect it
        humagenctl create github|slack [flags] connect a surface through the API
        humagenctl store list|install|remove  use the agent store through the API
@@ -226,6 +226,8 @@ type serveDefaults struct {
 	// name, and when no file declares a model each one set is declared
 	// (envModel). Only names are kept, never a key.
 	envModels bool
+	// welcome, start's, is said once the server listens (first_run.go).
+	welcome *welcome
 }
 
 func serve(o Options, args []string, d serveDefaults) error {
@@ -465,7 +467,8 @@ func serve(o Options, args []string, d serveDefaults) error {
 			declared = append(declared, envModel(v))
 		}
 		models = withModels(file.cfg, *tenant, declared)
-		if d.notes != nil {
+		// A first run says it with the rest of what it found (welcome).
+		if d.notes != nil && (d.welcome == nil || !d.welcome.first) {
 			// The keys are read in the built-in chain's order, so agents
 			// answer on the first and fall back to the rest.
 			fmt.Fprintf(d.notes, "humagen: agents answer on %s, its key read from $%s when used\n", declared[0].Name, keyed[0])
@@ -798,6 +801,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	var ln, mln net.Listener
 	if serves {
 		if ln, mln, err = bindListeners(*addr, slices.ContainsFunc(slack, func(app *slackApp) bool { return app.token != "" }), net.Listen); err != nil {
+			if d.welcome != nil {
+				return addressTaken(*addr, err)
+			}
 			return err
 		}
 	}
@@ -855,6 +861,24 @@ func serve(o Options, args []string, d serveDefaults) error {
 					errc <- err
 				}
 			}()
+		}
+		if d.welcome != nil {
+			base := "http://" + ln.Addr().String()
+			if *authMode != "dev" {
+				base = strings.TrimSuffix(*publicURL, "/")
+			}
+			l := listening{
+				base: base, console: *webDir != "", inMemory: strings.TrimSpace(*stateKind.kind) != "postgres",
+				ready:   func(ctx context.Context) platform.Readiness { return p.Readiness(ctx, *tenant) },
+				sandbox: func(context.Context) error { return nil },
+			}
+			if !declaresModels(file.cfg) {
+				l.keyed = keyed
+			}
+			if c, ok := sbx.Leaser.(interface{ Check(context.Context) error }); ok {
+				l.sandbox = c.Check
+			}
+			d.welcome.say(ctx, l)
 		}
 		if o.ready != nil {
 			o.ready(ln.Addr().String())

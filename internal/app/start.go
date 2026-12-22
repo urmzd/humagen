@@ -22,22 +22,25 @@ const envWebDir = "HUMAGEN_WEB_DIR"
 
 // start runs the platform with nothing configured: dev sign-in, memory
 // stores, disk files, the platform's own agents and the console. It reads
-// humagen.yaml from ~/.config/humagen (specPath) when there is one, and on a terminal
-// with none it asks the first-run questions, every one with a default Enter
-// accepts. Every first run, the questions asked or not, is seeded the same
-// (seedWorkspace), and every model key the environment holds is taken as a
-// reference (envModels). Every serve flag works here too and wins over the
-// file. These are a laptop's defaults; serve keeps a server's.
+// humagen.yaml from ~/.config/humagen (specPath) when there is one, and with none
+// it runs on the defaults and asks nothing: the questions are humagenctl
+// setup's, or -setup's. Every first run, the questions asked or not, is
+// seeded the same (seedWorkspace), and every model key the environment holds
+// is taken as a reference (envModels). Once it listens it says where, and a
+// first run at a person's own desktop opens the console there (welcome).
+// Every serve flag works here too and wins over the file. These are a
+// laptop's defaults; serve keeps a server's.
 func start(o Options, args []string, in io.Reader, out io.Writer) error {
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	ask := fs.Bool("setup", false, "ask the first-run questions again before starting")
-	yes := fs.Bool("yes", false, "never ask: run on defaults when no spec is written down")
+	yes := fs.Bool("yes", false, "run unattended: open no browser. start asks nothing without -setup")
+	open := fs.Bool("open", false, "open the console in your browser once it runs. Left out, only a first run on a terminal at a desktop does; -open=false never does")
 	// start's own flags come first; everything else is serve's.
 	var rest []string
 	for i, a := range args {
 		name := strings.TrimLeft(strings.SplitN(a, "=", 2)[0], "-")
-		if name != "setup" && name != "yes" {
+		if name != "setup" && name != "yes" && name != "open" {
 			rest = args[i:]
 			break
 		}
@@ -54,6 +57,7 @@ func start(o Options, args []string, in io.Reader, out io.Writer) error {
 	// sandbox refuses it unless told it is for development; a server
 	// defaults to runsc and refuses runc.
 	d := serveDefaults{auth: "dev", seed: true, web: webDir(os.Getenv), notes: out, sandboxRuntime: "runc", sandboxInsecure: true, envModels: true}
+	first := false
 	if len(scanFiles(rest)) > 0 {
 		d.seed = false
 	} else {
@@ -66,7 +70,8 @@ func start(o Options, args []string, in io.Reader, out io.Writer) error {
 		// The questions are asked, and humagen.yaml written, only once serve
 		// knows its command line parses: -h, or a flag it does not know,
 		// asks and writes nothing.
-		setup := *ask || (!exists && !*yes && interactive(in))
+		setup := *ask
+		first = !exists
 		if exists || setup {
 			d.files, d.seed = []string{path}, !exists
 			d.prepare = func() error {
@@ -80,8 +85,15 @@ func start(o Options, args []string, in io.Reader, out io.Writer) error {
 			}
 		}
 	}
+	d.welcome = &welcome{out: out, first: first}
+	if *open || (first && !*yes && !given(fs, "open") && onDesktop(os.Getenv, in, out)) {
+		d.welcome.browse = startBrowser
+	}
 	return serve(o, rest, d)
 }
+
+// startBrowser is how start opens the console. A test may replace it.
+var startBrowser = openBrowser
 
 // webDir finds a built console in HUMAGEN_WEB_DIR, a checkout or beside the
 // binary, or extracts the console carried by a release binary to the cache.

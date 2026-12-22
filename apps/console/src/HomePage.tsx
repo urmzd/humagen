@@ -78,7 +78,10 @@ export function HomePage({
   children: ReactNode;
 }) {
   // Agents cannot answer yet: the composer's slot says so instead (RFC 0019).
+  // A sandbox that cannot start only takes their tools, so the composer stays
+  // and a line under it says so.
   const ready = useReadiness();
+  const toolsOff = ready?.ok === false && ready.cause === "sandbox_down";
   const [refused, setRefused] = useState(false);
   return (
     <section
@@ -117,14 +120,17 @@ export function HomePage({
               <p className="px-6 text-center text-aui-sm text-aui-muted">
                 You do not have permission to start conversations in this workspace.
               </p>
-            ) : ready?.ok === false ? (
+            ) : ready?.ok === false && !toolsOff ? (
               <NotReady ready={ready} />
             ) : !hasAgents ? (
               <p className="px-6 text-center text-aui-sm text-aui-muted">
                 An agent needs to be configured before you can start a conversation.
               </p>
             ) : (
-              children
+              <>
+                {children}
+                {toolsOff && <NotReady ready={ready} />}
+              </>
             )}
           </div>
           {below}

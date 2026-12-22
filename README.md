@@ -96,11 +96,16 @@ See [Develop](docs/guides/develop.md) for hot reload and Postgres.
 humagenctl start
 ```
 
-1. Answer the first-start questions in the terminal (name, sign-in, model providers, MCP tools, Slack). They write `humagen.yaml` to `~/.config/humagen`.
-2. Open <http://127.0.0.1:8080>. In **Settings → Model providers**, enable Anthropic, OpenAI, Google, Vertex AI or an OpenAI-compatible server.
-3. Start a session and send `@humagen What can you help me do in this workspace?`
+It asks nothing. It starts Humagen at <http://127.0.0.1:8080>, says which model key it found and what is missing, and opens your browser:
 
-`humagenctl start` runs everything in one process: loopback sign-in, in-memory state, an example project and the console. A new workspace has the entry agent, `humagen`, and the approval agent. Install the writer, the analyst and the code reviewers from the Store on the Agents page. Set `HUMAGEN_POSTGRES_URL` to keep work across restarts.
+- With `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY` set, on a new session with a first question written. Press Enter.
+- With none set, on **Get Started → Model provider**, to add one of those keys. Vertex AI and OpenAI-compatible servers are in **Settings → Model providers**.
+
+Agents answer without Docker, and need it to run commands and use files.
+
+`humagenctl setup` asks for the rest when you want it (name, sign-in, MCP tools, Slack) and writes `humagen.yaml` to `~/.config/humagen`.
+
+`humagenctl start` runs everything in one process: loopback sign-in, in-memory state and the console. A new workspace has the entry agent, `humagen`, and the approval agent. Install the writer, the analyst and the code reviewers from the Store on the Agents page. Set `HUMAGEN_POSTGRES_URL` to keep work across restarts.
 
 <p align="center">
   <picture>

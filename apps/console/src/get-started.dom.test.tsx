@@ -70,14 +70,26 @@ test("Home: while agents cannot answer, the composer's slot says so, and Set Up 
   assert.equal(net.seen.length, 0, "what the session read is not read again at once");
 });
 
-test("Home: a sandbox that cannot start sends someone who may fix it to Health", async () => {
+test("Home: a sandbox that cannot start keeps the composer, and says under it that tools are off", async () => {
   net = stubFetch({});
   knowReadiness({ ...admin, ready: { ok: false, cause: "sandbox_down" } });
   homePage();
+  assert.ok(await screen.findByText(home.toolsOff));
+  assert.ok(screen.getByRole("form", { name: "Message" }), "a question still gets an answer");
+  assert.equal(screen.queryByText(home.notReady), null);
   assert.equal(
-    (await screen.findByRole("link", { name: home.setUp })).getAttribute("href"),
+    screen.getByRole("link", { name: home.toolsOffWhy }).getAttribute("href"),
     "/settings/health",
   );
+});
+
+test("Home: with the sandbox down, anyone else keeps the composer and may Tell an Admin", async () => {
+  net = stubFetch({ "POST /api/v1/me/tell-admin": () => ({ cause: "sandbox_down", at }) });
+  knowReadiness({ ...member, ready: { ok: false, cause: "sandbox_down" } });
+  homePage();
+  fireEvent.click(await screen.findByRole("button", { name: tell.tellAdmin }));
+  await screen.findByText(tell.told);
+  assert.ok(screen.getByRole("form", { name: "Message" }));
 });
 
 test("Home: anyone else may Tell an Admin, and is told once it is done", async () => {

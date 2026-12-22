@@ -6020,6 +6020,10 @@ export const defaultCopy = {
     askLabel: "What should we work on?",
     /** In the composer's place while agents cannot answer (`ready` on GET /api/v1/me). */
     notReady: "Agents cannot answer yet",
+    /** Under the composer while the sandbox cannot start: a question still gets an answer. */
+    toolsOff: "Agents can answer, but cannot run commands or use files yet.",
+    /** Opens Health, which says why. */
+    toolsOffWhy: "See Why",
     /** Its one action for someone who may fix why: the page that does. */
     setUp: "Set Up",
     askPlaceholder: "Ask anything",

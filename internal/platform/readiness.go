@@ -266,7 +266,7 @@ func notReadyWords(cause string) (title, body, action string) {
 	case ReadyKeyUnreadable:
 		return title, "The model provider's key cannot be read. Check it in Get Started.", "/get-started/provider"
 	case ReadySandboxDown:
-		return title, "The sandbox cannot start, so agents cannot use their tools. Health says why.", "/settings/health"
+		return "Agents cannot use their tools", "The sandbox cannot start, so agents answer but cannot run commands or use files. Health says why.", "/settings/health"
 	}
 	return title, "No model provider is set up. Set one up in Get Started.", "/get-started/provider"
 }

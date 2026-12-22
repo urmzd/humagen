@@ -87,4 +87,4 @@ case ":$PATH:" in
 	*":$bindir:"*) ;;
 	*) say "add $bindir to your PATH, for example: export PATH=\"$bindir:\$PATH\"" ;;
 esac
-say "next: humagenctl start, then open http://127.0.0.1:8080"
+say "next: humagenctl start"
