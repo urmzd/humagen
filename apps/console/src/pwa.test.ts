@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { offlinePage } from "./offlinePage.ts";
 import {
@@ -763,4 +764,22 @@ test("the installed app's status bar follows the theme the person picked", () =>
     metas.map((m) => m.content),
     [THEME_COLORS.dark, THEME_COLORS.dark],
   );
+});
+
+test("a solid strip stands behind an installed iPhone's status bar, so iOS does not blur the header", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  // In the page itself: WebKit looks from the first paint, and never credits a ::before.
+  assert.match(
+    read("../index.html"),
+    /<div class="humagen-status-strip" aria-hidden="true"><\/div>/,
+  );
+  const rule = read("./styles.css").match(/^\.humagen-status-strip \{([^}]*)\}/m)?.[1] ?? "";
+  for (const line of [
+    "position: fixed;",
+    "inset: 0 0 auto;",
+    "height: env(safe-area-inset-top, 0px);",
+    "background: var(--aui-bg);",
+    "pointer-events: none;",
+  ])
+    assert.ok(rule.includes(line), line);
 });
