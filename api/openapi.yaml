@@ -14766,7 +14766,7 @@ components:
     RunningCommand:
       description: A command an agent is running now.
       type: object
-      required: [id, run, command, started_at, output, cut]
+      required: [id, run, command, started_at, output, cut, movable]
       properties:
         id: {type: string, description: Names the command in its run.}
         run: {type: string}
@@ -14774,6 +14774,7 @@ components:
         started_at: {type: string, format: date-time}
         output: {type: string, description: "The end of what it has printed so far, at most 8 KiB."}
         cut: {type: boolean, description: Earlier output is left out.}
+        movable: {type: boolean, description: Whether the reader may move it to the background.}
     SandboxCommandResult:
       type: object
       required: [command, exit_code, timed_out, output, truncated, duration_ms, files, conflicts]

@@ -43,6 +43,8 @@ type LiveCommand struct {
 	Output    string    `json:"output"`
 	// Cut says earlier output is left out.
 	Cut bool `json:"cut"`
+	// Movable says the reader may move it to the background.
+	Movable bool `json:"movable"`
 }
 
 // liveCommand is a LiveCommand as it is kept while the command runs. It is
@@ -68,7 +70,7 @@ func (p *Platform) streamsOutput() bool { return p.settings.rec.st != nil }
 //
 // move reports whether a person asked meanwhile for the command to go to the
 // background.
-func (p *Platform) showOutput(ctx context.Context, req runtime.Request, command string, out *tail) (stop func(), move func(context.Context) (commandMove, bool)) {
+func (p *Platform) showOutput(ctx context.Context, req runtime.Request, command string, movable bool, out *tail) (stop func(), move func(context.Context) (commandMove, bool)) {
 	stay := func(context.Context) (commandMove, bool) { return commandMove{}, false }
 	info, ok := sdktypes.ToolCallInfoFromContext(ctx)
 	if !ok || info.ID == "" || !p.streamsOutput() {
@@ -89,7 +91,7 @@ func (p *Platform) showOutput(ctx context.Context, req runtime.Request, command 
 	}
 	key := thread + "/" + run.ID + "/" + info.ID
 	set := p.liveOutputs()
-	rec := liveCommand{LiveCommand: LiveCommand{ID: info.ID, Run: run.ID, Command: command, StartedAt: p.now()}}
+	rec := liveCommand{LiveCommand: LiveCommand{ID: info.ID, Run: run.ID, Command: command, StartedAt: p.now(), Movable: movable}}
 	write := func() {
 		rec.Output, rec.Cut = out.end(MaxLiveOutput)
 		rec.At = p.now()
@@ -158,6 +160,7 @@ func (p *Platform) LiveCommands(who auth.Principal, session string) ([]LiveComma
 		if run.Status.Terminal() || !seer.Run(run) {
 			continue
 		}
+		c.Movable = c.Movable && p.MayStop(who, run) == nil
 		if shown, ok := p.shownLiveCommand(who, run, c.LiveCommand); ok {
 			out = append(out, shown)
 		}

@@ -481,9 +481,11 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			if start.now && (hasStart || hasPath || dir != "") {
 				return "", fmt.Errorf("%w: a preview, and a command in a session's own directory, run in the turn", ErrSandbox)
 			}
-			ended, move := p.showOutput(ctx, req, command, out)
+			alone := !hasStart && !hasPath && dir == ""
+			_, keeps := p.commandLeaser()
+			ended, move := p.showOutput(ctx, req, command, alone && keeps, out)
 			st, moved, err := isolation.ExitStatus{}, (*background.Item)(nil), errNoProcess
-			if !hasStart && !hasPath && dir == "" {
+			if alone {
 				st, moved, err = p.runShell(ctx, req, claim, inst, files, cmd, start, out, move)
 			}
 			if errors.Is(err, errNoProcess) {

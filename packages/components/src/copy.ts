@@ -7247,7 +7247,14 @@ export const defaultCopy = {
       denied: "Not run",
       stopped: "Stopped",
       timed_out: "Stopped at the time limit",
+      background: "Moved to the background",
     },
+    /** Under a running command: the agent goes on without it. */
+    move: "Run in Background",
+    moving: "Moving to the background",
+    /** Off, the command ends when the session is archived. */
+    detach: "Keep running after this session",
+    couldNotMove: "The command could not be moved.",
     /** Beside Running: how long it has run so far. */
     runningFor: (time: string) => `for ${time}`,
     /** One command's name, for assistive technology. */

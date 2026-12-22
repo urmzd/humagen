@@ -92,7 +92,7 @@ func (p *Platform) MoveCommand(who auth.Principal, session, run, id string, life
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(live, func(c LiveCommand) bool { return c.Run == run && c.ID == id }) {
+	if !slices.ContainsFunc(live, func(c LiveCommand) bool { return c.Run == run && c.ID == id && c.Movable }) {
 		return fmt.Errorf("%w: no such running command", background.ErrNotFound)
 	}
 	r, err := p.Runs.Get(who.Tenant, run)

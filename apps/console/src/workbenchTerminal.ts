@@ -27,7 +27,8 @@ export type CommandState =
   | "failed"
   | "denied"
   | "stopped"
-  | "timed_out";
+  | "timed_out"
+  | "background";
 
 /** One command in the log. */
 export interface Command {
@@ -47,6 +48,8 @@ export interface Command {
   at?: string;
   /** When a command that is running started, once the server says so. */
   startedAt?: string;
+  /** A running command the reader may move to the background: its run and its id there. */
+  movable?: { run: string; id: string };
   /** Kept from the reader by the audience rule. */
   hidden?: boolean;
   /** Files of the session a reader's command changed, and changes not kept. */
@@ -73,6 +76,9 @@ const stateOf: Record<ResponseTool["status"], CommandState> = {
 };
 
 const CUT = "[earlier output cut]\n";
+/** What the shell answers when its command runs on without the turn (movedCommand). */
+const MOVED = /^Running in the background as bg_/;
+const SO_FAR = "\nIts output so far:\n";
 
 function fromTool(tool: ResponseTool, agent: string | undefined): Command {
   const out: Command = {
@@ -90,6 +96,11 @@ function fromTool(tool: ResponseTool, agent: string | undefined): Command {
   const exit = /^exit (-?\d+)(?:\n|$)/.exec(text);
   let body = exit ? text.slice(exit[0].length) : text;
   if (exit && !tool.result?.isError) out.exit = Number(exit[1]);
+  if (out.state === "exited" && !tool.result?.isError && MOVED.test(body)) {
+    out.state = "background";
+    const at = body.indexOf(SO_FAR);
+    body = at < 0 ? "" : body.slice(at + SO_FAR.length);
+  }
   if (body.startsWith(CUT)) {
     out.cut = true;
     body = body.slice(CUT.length);
@@ -134,7 +145,13 @@ export function withLive(log: Command[], live: readonly RunningCommand[]): Comma
     const at = left.findIndex((l) => l.command.trim() === command.command.trim());
     const [found] = at < 0 ? [] : left.splice(at, 1);
     if (!found) return command;
-    return { ...command, output: found.output, cut: found.cut, startedAt: found.started_at };
+    return {
+      ...command,
+      output: found.output,
+      cut: found.cut,
+      startedAt: found.started_at,
+      movable: found.movable ? { run: found.run, id: found.id } : undefined,
+    };
   });
 }
 

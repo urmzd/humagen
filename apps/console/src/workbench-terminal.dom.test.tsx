@@ -462,8 +462,10 @@ test("a running command shows what it has printed so far and how long it has run
       reads++;
       return [
         {
+          id: "c1",
           run: "r1",
           command: "pnpm test",
+          movable: false,
           started_at: new Date(Date.now() - 65_000).toISOString(),
           output: "ok 1\nok 2\n",
           cut: true,
@@ -490,4 +492,79 @@ test("a running command shows what it has printed so far and how long it has run
   );
   assert.equal(screen.queryByText(/^for /), null);
   assert.equal(reads, 1);
+});
+
+test("a person moves a running command to the background, and may detach it", async () => {
+  const moved: unknown[] = [];
+  let refuse = true;
+  const one = (movable: boolean) => ({
+    id: "c1",
+    run: "r1",
+    command: "pnpm test",
+    movable,
+    started_at: new Date().toISOString(),
+    output: "",
+    cut: false,
+  });
+  const api = (movable: boolean): TerminalApi => ({
+    sandboxes: async () => boxes({ commands: false }),
+    run: async () => ended(),
+    running: async () => [one(movable)],
+    move: async (...args) => {
+      if (refuse) throw new ApiError(404, "that command is no longer running");
+      moved.push(args);
+    },
+  });
+  const shows = (more: Partial<ResponseTool>) => [
+    response([tool("shell", { command: "pnpm test" }, { id: "live", ...more })], {
+      status: "running",
+      rootRun: "r1",
+    }),
+  ];
+  const runs = [run("r1", "2026-12-22T00:00:00Z", "running")];
+  const view = render(
+    <Bench api={api(true)} responses={shows({ status: "running" })} runs={runs} />,
+  );
+  const button = await screen.findByRole("button", { name: words.move });
+  // A refusal is said, and the reader may ask again.
+  fireEvent.click(button);
+  assert.equal((await screen.findByRole("alert")).textContent, "that command is no longer running");
+  refuse = false;
+  fireEvent.click(screen.getByRole("checkbox", { name: words.detach }));
+  fireEvent.click(button);
+  await screen.findByText(words.moving);
+  fireEvent.click(button); // asked once
+  assert.deepEqual(moved, [[thread, { run: "r1", id: "c1" }, true]]);
+
+  view.rerender(
+    <Bench
+      api={api(true)}
+      responses={shows({
+        result: result("Running in the background as bg_1 until x.\nIts output so far:\nok 1\n"),
+      })}
+      runs={runs}
+    />,
+  );
+  await screen.findByText(words.state.background);
+  assert.equal(screen.getByTestId("terminal-output").textContent, "ok 1");
+  assert.equal(screen.queryByRole("button", { name: words.move }), null);
+  view.unmount();
+
+  // One the server says cannot move, and a reader who may not post, have no button.
+  for (const [movable, canPost] of [
+    [false, true],
+    [true, false],
+  ] as const) {
+    const { unmount } = render(
+      <Bench
+        api={api(movable)}
+        responses={shows({ status: "running" })}
+        runs={runs}
+        canPost={canPost}
+      />,
+    );
+    await screen.findByText(/^for /);
+    assert.equal(screen.queryByRole("button", { name: words.move }), null);
+    unmount();
+  }
 });

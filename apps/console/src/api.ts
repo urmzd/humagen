@@ -854,7 +854,7 @@ export interface ToolCredential {
 /** One watch, goal or task an agent keeps at for you (`GET /api/v1/me/background`). */
 export interface BackgroundTask {
   id: string;
-  kind: "watch" | "goal" | "task";
+  kind: "watch" | "goal" | "task" | "command";
   /** What to watch for, the goal, or the task's ask. */
   text: string;
   how?: string;

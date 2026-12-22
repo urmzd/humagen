@@ -48,6 +48,8 @@ export interface TerminalApi {
   run: (thread: string, command: string) => Promise<SandboxCommandResult>;
   /** What the agents' running commands have printed so far. Left out, only a result is shown. */
   running?: (thread: string) => Promise<RunningCommand[]>;
+  /** Moves a running command to the background. Left out, none can be. */
+  move?: (thread: string, command: { run: string; id: string }, detached: boolean) => Promise<void>;
   /**
    * Starts a session's sandbox before its first command, with a command
    * that does nothing. Left out, the terminal waits for the reader's first.
@@ -75,6 +77,12 @@ const server: TerminalApi = {
     ask<SandboxCommandResult>("POST", `${at(thread)}/commands`, { command }),
   running: (thread) =>
     ask<{ commands: RunningCommand[] }>("GET", `${at(thread)}/running`).then((r) => r.commands),
+  move: (thread, { run, id }, detached) =>
+    ask("POST", `${at(thread)}/running/background`, {
+      run,
+      command: id,
+      lifetime: detached ? "detached" : "session",
+    }),
   start: (thread) =>
     ask<SandboxCommandResult>("POST", `${at(thread)}/commands`, { command: "true" }),
 };
@@ -105,7 +113,7 @@ function StateMark({ command }: { command: Command }): ReactNode {
     return <CheckCircleIcon size={16} aria-hidden className="shrink-0 text-aui-ok" />;
   if (command.state === "denied" || command.state === "stopped")
     return <BanIcon size={16} aria-hidden className="shrink-0 text-aui-muted" />;
-  if (command.state === "waiting")
+  if (command.state === "waiting" || command.state === "background")
     return <HourglassIcon size={16} aria-hidden className="shrink-0 text-aui-muted" />;
   // Running or queued: a still mark. The agent's own mark in the thread shows it working.
   return <span aria-hidden className="size-2 shrink-0 rounded-full bg-aui-accent" />;
@@ -124,7 +132,58 @@ function RunningFor({ since }: { since: string }) {
   );
 }
 
-function Entry({ command, current }: { command: Command; current: boolean }) {
+/**
+ * Under a command an agent waits on: the reader lets the agent go on without
+ * it. The command ends with the session unless the reader says otherwise;
+ * either way it is stopped and its sandbox cleaned up when it is over.
+ */
+function MoveToBackground({ onMove }: { onMove: (detached: boolean) => Promise<void> }) {
+  const [detached, setDetached] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const [problem, setProblem] = useState("");
+  const move = () => {
+    if (asked) return;
+    setAsked(true);
+    setProblem("");
+    onMove(detached).catch((error) => {
+      setAsked(false);
+      setProblem(error instanceof Error && error.message ? error.message : words.couldNotMove);
+    });
+  };
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-aui-sm">
+      <button type="button" className={button} aria-disabled={asked} onClick={move}>
+        {words.move}
+      </button>
+      <label className="inline-flex min-h-11 items-center gap-2 text-aui-fg">
+        <input
+          type="checkbox"
+          checked={detached}
+          disabled={asked}
+          onChange={(e) => setDetached(e.target.checked)}
+          className="size-4 accent-aui-accent"
+        />
+        {words.detach}
+      </label>
+      <output className="text-aui-muted">{asked ? words.moving : ""}</output>
+      {problem && (
+        <p role="alert" className="w-full text-aui-fg">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Entry({
+  command,
+  current,
+  onMove,
+}: {
+  command: Command;
+  current: boolean;
+  onMove?: (command: { run: string; id: string }, detached: boolean) => Promise<void>;
+}) {
   const [all, setAll] = useState(false);
   const item = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -136,7 +195,8 @@ function Entry({ command, current }: { command: Command; current: boolean }) {
   const lines = command.output ? command.output.replace(/\n$/, "").split("\n") : [];
   const folded = lines.length > FOLD_OVER && !all;
   const shown = folded ? lines.slice(-FOLD_TO) : lines;
-  const ended = !["running", "queued", "waiting"].includes(command.state);
+  const ended = !["running", "queued", "waiting", "background"].includes(command.state);
+  const { movable } = command;
   return (
     <li
       ref={item}
@@ -193,6 +253,9 @@ function Entry({ command, current }: { command: Command; current: boolean }) {
       )}
       {ended && lines.length === 0 && !command.hidden && command.state !== "denied" && (
         <p className="mt-1 text-aui-base text-aui-muted">{words.noOutput}</p>
+      )}
+      {movable && onMove && !command.hidden && (
+        <MoveToBackground onMove={(detached) => onMove(movable, detached)} />
       )}
       {command.files && command.files.length > 0 && (
         <p className="mt-1 break-words text-aui-base text-aui-muted">
@@ -479,7 +542,17 @@ export function WorkbenchTerminal({
             ) : (
               <ol className="m-0 list-none p-0">
                 {log.map((command) => (
-                  <Entry key={command.id} command={command} current={command.id === selection} />
+                  <Entry
+                    key={command.id}
+                    command={command}
+                    current={command.id === selection}
+                    onMove={
+                      canPost && api.move
+                        ? (running, detached) =>
+                            api.move?.(thread, running, detached) ?? Promise.resolve()
+                        : undefined
+                    }
+                  />
                 ))}
               </ol>
             )}

@@ -241,6 +241,8 @@ export interface RunningCommand {
   output: string;
   /** Earlier output is left out. */
   cut: boolean;
+  /** Whether the reader may move it to the background. */
+  movable: boolean;
 }
 
 export interface SandboxCommandResult {
