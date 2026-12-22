@@ -28,4 +28,17 @@ func exerciseBackgroundContract(t *testing.T, c *contract) {
 	if v := c.call(owner, "POST", "/api/v1/me/background/{id}/stop", "/api/v1/me/background/"+it.ID+"/stop", "", 200); v.str("state") != "stopped" {
 		t.Errorf("stop: %s", v.raw)
 	}
+
+	cmd, err := c.f.p.Background.CreateCommand("acme", background.CommandSpec{Owner: "bg-owner", Agent: "worker", Session: "s-contract", Project: "Field",
+		Line: "make test", For: time.Hour, Process: background.Process{Instance: "i-contract", ID: "p-contract", Lifetime: background.WithSession}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const lifetime = "/api/v1/me/background/{id}/lifetime"
+	path := "/api/v1/me/background/" + cmd.ID + "/lifetime"
+	c.call(other, "PUT", lifetime, path, `{"lifetime":"detached"}`, 404)
+	c.call(owner, "PUT", lifetime, path, `{"lifetime":"forever"}`, 400)
+	if v := c.call(owner, "PUT", lifetime, path, `{"lifetime":"detached"}`, 200); v.str("id") != cmd.ID {
+		t.Errorf("lifetime: %s", v.raw)
+	}
 }
