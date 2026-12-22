@@ -47,9 +47,9 @@ func githubEnv(home string) map[string]string {
 
 // guardedEnvPlatform starts a primary sign-in platform whose model requests
 // go through the real chat transport to a fake guard, with the built-in
-// agents on a guarded Anthropic declaration, and seeds the environment's
-// clients as the server does at start. before runs first, on the empty
-// workspace.
+// agents on a guarded Anthropic declaration, seeds the environment's clients
+// as the server does at start, and waits until they take deliveries. before
+// runs first, on the empty workspace.
 func guardedEnvPlatform(t *testing.T, vars map[string]string, before func(*platform.Platform)) (*platform.Platform, *guardtest.Models) {
 	t.Helper()
 	m := guardtest.Start(t)
@@ -109,6 +109,13 @@ func guardedEnvPlatform(t *testing.T, vars map[string]string, before func(*platf
 	if err := seedClients(ctx, p, guardTenant, envOf(vars), true); err != nil {
 		t.Fatal(err)
 	}
+	// Run starts the triggers a moment after it is called, and until then a
+	// delivery is answered 503.
+	waitFor(t, func() bool {
+		w := httptest.NewRecorder()
+		p.IngressHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+		return w.Code == http.StatusOK
+	})
 	return p, m
 }
 
