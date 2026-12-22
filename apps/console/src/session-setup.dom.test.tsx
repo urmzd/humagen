@@ -420,12 +420,14 @@ test("the panel's Environment names the session's image, pinned, and where it ru
       />
     </ul>,
   );
-  await waitFor(() =>
-    assert.match(
-      screen.getByTestId("panel-image").textContent ?? "",
-      /Agent tools.*ghcr\.io\/acme\/agent@0f0f0f0f0f0f · docker\/runsc/,
-    ),
-  );
+  const runtime = /ghcr\.io\/acme\/agent@0f0f0f0f0f0f · docker\/runsc/;
+  const image = screen.getByTestId("panel-image");
+  // One line: the name, with what it is pinned to on hover and under Sandbox.
+  await waitFor(() => assert.equal(image.textContent, "Agent tools"));
+  assert.match(image.querySelector("[title]")?.getAttribute("title") ?? "", runtime);
+  assert.equal(screen.queryByText(runtime), null);
+  fireEvent.click(screen.getByTestId("panel-sandbox"));
+  assert.ok(screen.getByText(runtime));
   assert.equal(screen.getByTestId("panel-image").getAttribute("href"), "/settings/images");
   assert.equal(
     screen.getByTestId("panel-repo").getAttribute("href"),

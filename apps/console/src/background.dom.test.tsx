@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SessionBackground } from "./Background.tsx";
 import { stubFetch } from "./dom.ts";
+
+const words = defaultCopy.background;
 
 afterEach(cleanup);
 
@@ -72,18 +75,24 @@ test("a session's Details lists the background work that session carries, runnin
   try {
     // The watch was asked for here, the goal runs here; the task ran in a session of its own.
     section("s-asked");
-    const list = await screen.findByRole("region", { name: "Background" });
-    const rows = within(list).getAllByTestId("details-background");
+    const list = await screen.findByRole("region", { name: words.title });
+    const rows = () => within(list).getAllByTestId("details-background");
+    // One line each: what it is and how it stands. What ended is one closed row.
     assert.deepEqual(
-      rows.map((r) => r.dataset.state),
+      rows().map((r) => r.textContent),
+      ["the release workflow on main passesNext in 11m", "every test in ./pkg passesWorking"],
+    );
+    fireEvent.click(within(list).getByRole("button", { name: watch.text }));
+    assert.ok(within(list).getByText(/Watch · Lead · Every 15m · Stops in/));
+    fireEvent.click(within(list).getByRole("button", { name: goal.text }));
+    assert.ok(within(list).getByText(/Goal · Lead · Turn 2 of 10/));
+    const finished = within(list).getByTestId("details-background-finished");
+    assert.equal(finished.textContent, words.finished(1));
+    fireEvent.click(finished);
+    assert.deepEqual(
+      rows().map((r) => r.dataset.state),
       ["active", "active", "done"],
     );
-    assert.ok(within(list).getByText("the release workflow on main passes"));
-    assert.ok(
-      within(list).getByText(/Watch · lead · Every 15m · Next in 1[12] minutes · Stops in/),
-    );
-    assert.ok(within(list).getByText(/Goal · lead · Turn 2 of 10/));
-    assert.ok(within(list).getByText("Working"));
     assert.ok(within(list).getByText("Done"));
     assert.equal(within(list).queryByText("another session's task"), null);
   } finally {
@@ -107,7 +116,10 @@ test("Stop is on the row of work still running, and only there", async () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Stop: the release workflow on main passes" }),
     );
-    await waitFor(() => assert.ok(screen.getByText("Stopped")));
+    const finished = await screen.findByText(words.finished(2));
+    assert.equal(screen.queryByRole("button", { name: /^Stop: / }), null);
+    fireEvent.click(finished);
+    assert.ok(screen.getByText("Stopped"));
     assert.ok(
       seen.some((s) => s.method === "POST" && s.path === "/api/v1/me/background/bg_1/stop"),
     );
@@ -150,8 +162,23 @@ test("the section is read again as the session's runs start and end, so an ended
     await screen.findByRole("button", { name: "Stop: the release workflow on main passes" });
     ended = true;
     rerender(<SessionBackground session="s-asked" version={1} />);
-    await waitFor(() => assert.ok(screen.getByText("Done")));
+    await screen.findByText(words.finished(1));
     assert.equal(screen.queryByRole("button", { name: /^Stop: / }), null);
+  } finally {
+    restore();
+  }
+});
+
+test("a finished task that failed says so on the closed row", async () => {
+  const { restore } = stubFetch({
+    "GET /api/v1/me/background": () => ({
+      items: [task, { ...task, id: "bg_4", state: "failed" }],
+    }),
+  });
+  try {
+    section("s-asked");
+    const finished = await screen.findByTestId("details-background-finished");
+    assert.equal(finished.textContent, `${words.finished(2)}${words.failed(1)}`);
   } finally {
     restore();
   }

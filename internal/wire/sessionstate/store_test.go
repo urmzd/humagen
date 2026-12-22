@@ -94,7 +94,7 @@ func TestSpecialistReservationAllowsOneTurnPerAgentAcrossReplicas(t *testing.T) 
 				err := store.ReserveSpecialist(ctx, tenant, parent.ID, id, child.ID, id)
 				if err == nil {
 					accepted.Add(1)
-				} else if !errors.Is(err, session.ErrLimit) {
+				} else if !errors.Is(err, sessionstate.ErrBusy) || !errors.Is(err, session.ErrLimit) {
 					t.Errorf("reserving %s: %v", id, err)
 				}
 			})

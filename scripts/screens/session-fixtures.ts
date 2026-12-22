@@ -5,6 +5,7 @@ import type {
   AgentSpec,
   ClientInput,
   CreateSessionAlertBody,
+  ProjectAgentsView,
   SessionInput,
 } from "../../packages/client/src/generated/types.ts";
 import { readLegacyReview } from "../../packages/core/src/review.ts";
@@ -92,6 +93,26 @@ export interface SessionFixtures {
   handedOff: AgentSession;
 }
 
+// These screens exercise the specialist's own tool journal, approvals and
+// step limit. Scope only the seed requests to that cast, then restore the
+// normal coordinator and agent picker before the browser opens.
+async function withSpecialists<T>(call: Call, names: string[], seed: () => Promise<T>) {
+  const path = "/api/projects/~/agents";
+  const { version, enable, allow, default: fallback } = await call<ProjectAgentsView>("GET", path);
+  const settings = { enable, default: fallback };
+  await call("PUT", path, {
+    ...settings,
+    version,
+    allow: fallback ? [...names, fallback] : names,
+  });
+  try {
+    return await seed();
+  } finally {
+    const current = await call<ProjectAgentsView>("GET", path);
+    await call("PUT", path, { ...settings, version: current.version, allow });
+  }
+}
+
 /** Seed the console review with a choice and a written reply from the real ask_person tool. */
 export async function seedDecisionFixtures(call: Call) {
   const agent = "screens-briefing";
@@ -103,22 +124,24 @@ export async function seedDecisionFixtures(call: Call) {
     system_prompt: "Follow the deterministic local fixture response.",
     tools: ["ask_person"],
   } satisfies AgentSpec);
-  const choice = await startFixtureSession(
-    call,
-    { agent, text: DECISION_CHOICE_ASK, project: "Launch" },
-    "waiting",
-  );
-  const reply = await startFixtureSession(
-    call,
-    { agent, text: DECISION_REPLY_ASK, project: "Launch" },
-    "waiting",
-  );
-  for (const session of [choice, reply])
-    assert.ok(
-      session.messages.some((message) => message.ask),
-      "The question must be parked",
+  return withSpecialists(call, [agent], async () => {
+    const choice = await startFixtureSession(
+      call,
+      { agent, text: DECISION_CHOICE_ASK, project: "Launch" },
+      "waiting",
     );
-  return { choice: choice.id, reply: reply.id };
+    const reply = await startFixtureSession(
+      call,
+      { agent, text: DECISION_REPLY_ASK, project: "Launch" },
+      "waiting",
+    );
+    for (const session of [choice, reply])
+      assert.ok(
+        session.messages.some((message) => message.ask),
+        "The question must be parked",
+      );
+    return { choice: choice.id, reply: reply.id };
+  });
 }
 
 async function startFixtureSession(
@@ -142,7 +165,7 @@ async function startFixtureSession(
 
 /** Real session, run, approval, alert and file APIs, backed by the existing local model. */
 export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> {
-  for (const spec of [
+  const specialists = [
     { name: "screens-writer", tools: ["file_write", "file_read", "file_list"] },
     { name: "screens-reviewer", tools: ["github_read_context"] },
     // Reads past its limit, so its answer is the one it gives with its tools withheld.
@@ -153,7 +176,8 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
       approvals: ["file_write"],
       self_approval: true,
     },
-  ]) {
+  ];
+  for (const spec of specialists) {
     await call("POST", "/api/agents", {
       description: "Local fixture for console visual review.",
       provider: "screens-native",
@@ -162,6 +186,14 @@ export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> 
       ...spec,
     } satisfies AgentSpec);
   }
+  return withSpecialists(
+    call,
+    specialists.map((s) => s.name),
+    () => seedSpecialistSessions(call),
+  );
+}
+
+async function seedSpecialistSessions(call: Call): Promise<SessionFixtures> {
   // The screenshot host supplies only the in-memory GitHub API. The normal
   // client and action grants still authorize this recorded evidence read.
   await call("POST", "/api/clients", {

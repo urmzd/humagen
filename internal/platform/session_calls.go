@@ -72,10 +72,73 @@ type specialistCallKey struct{}
 const specialistLabel = "specialist"
 const specialistClaimPrefix = specialistLabel + ":"
 
+// maxSpecialistLanes bounds how many sessions of one specialist a
+// coordinator's session holds, and so how many of its turns work at once
+// there.
+const maxSpecialistLanes = 8
+
 func isSpecialistReservation(id string) bool { return strings.HasPrefix(id, specialistClaimPrefix) }
 
-// specialistSession opens a stable session per specialist under the workspace
-// coordinator's own session, after the normal call checks have passed.
+// specialistLane is the label of a specialist's nth session under a
+// coordinator's, from 0: "specialist", then "specialist-2" and on.
+func specialistLane(n int) string {
+	if n == 0 {
+		return specialistLabel
+	}
+	return fmt.Sprintf("%s-%d", specialistLabel, n+1)
+}
+
+// isSpecialistLane reports whether label is one specialistLane gives.
+func isSpecialistLane(label string) bool {
+	for n := range maxSpecialistLanes {
+		if label == specialistLane(n) {
+			return true
+		}
+	}
+	return false
+}
+
+// specialistLanes is the labels to try for a call to agent under root for
+// person, in order: the sessions whose latest work was theirs, which hold
+// what the specialist found for them, then the others from the first. A
+// session is opened only once every one before it is at work, so a
+// specialist called by one person at a time keeps one continuing session.
+func (p *Platform) specialistLanes(ctx context.Context, store *sessionstate.Store, tenant, root, agent, person string) ([]string, error) {
+	var theirs, others []string
+	for n := range maxSpecialistLanes {
+		label := specialistLane(n)
+		rec, found, err := store.Holder(ctx, tenant, session.Key{Tenant: tenant, Parent: root, Agent: agent, Label: label}.Normalize())
+		if err != nil {
+			return nil, err
+		}
+		if found && person != "" && p.laneAsker(tenant, rec.ID) == person {
+			theirs = append(theirs, label)
+			continue
+		}
+		others = append(others, label)
+	}
+	return append(theirs, others...), nil
+}
+
+// laneAsker is the person a specialist session's latest turn was for: whoever
+// asked the root run it was called under, since a called run acts for nobody.
+// "" when that is nobody, or the session has no turn on record.
+func (p *Platform) laneAsker(tenant, lane string) string {
+	turn, err := p.Runs.LatestConversationTurn(tenant, lane)
+	if err != nil {
+		return ""
+	}
+	if root, err := p.Runs.Get(tenant, turn.Root); err == nil {
+		turn = root
+	}
+	return runs.AskedBy(turn)
+}
+
+// specialistSession puts a coordinator's call in a session of the specialist
+// under the coordinator's own, after the normal call checks have passed. One
+// turn works in a session at a time, so a call made while the specialist is at
+// work, for someone else or for another part of the same ask, goes to another
+// of its sessions (specialistLanes) rather than being refused.
 func (p *Platform) specialistSession(ctx context.Context, parent runs.Run, req call.Request, childRun string) (context.Context, func(bool), error) {
 	if parent.Thread == "" || wire.Meta(parent.Tag())[wire.MetaSession] != parent.Thread {
 		return ctx, nil, nil
@@ -91,44 +154,37 @@ func (p *Platform) specialistSession(ctx context.Context, parent runs.Run, req c
 	if !ok {
 		return ctx, nil, fmt.Errorf("%w: the session store cannot reserve a specialist", call.ErrInvalid)
 	}
-	rec, err := store.Open(ctx, parent.Tenant, session.Open{Parent: th.ID, Agent: req.Agent, Label: specialistLabel})
-	if err != nil {
-		return ctx, nil, err
-	}
 	reservation := specialistClaimPrefix + parent.ID + ":" + childRun
-	claims, err := store.Reservations(ctx, parent.Tenant, th.ID)
+	claimed, err := p.releaseEndedSpecialists(ctx, store, parent.Tenant, th.ID, reservation)
 	if err != nil {
 		return ctx, nil, err
 	}
-	for _, held := range claims {
-		if !isSpecialistReservation(held.Call) || held.Call == reservation {
-			continue
+	var rec session.Record
+	if claimed != "" {
+		// This call reserved its session before and is made again: it keeps it.
+		if rec, err = store.Get(ctx, parent.Tenant, claimed); err != nil {
+			return ctx, nil, err
 		}
-		record, check := p.ledger.GetRun(ctx, held.Run)
-		if errors.Is(check, drun.ErrNotFound) {
-			source, _, valid := strings.Cut(strings.TrimPrefix(held.Call, specialistClaimPrefix), ":")
-			if valid {
-				record, check = p.ledger.GetRun(ctx, source)
-			}
+	} else {
+		lanes, err := p.specialistLanes(ctx, store, parent.Tenant, th.ID, req.Agent, runs.AskedBy(parent))
+		if err != nil {
+			return ctx, nil, err
 		}
-		if check != nil && !errors.Is(check, drun.ErrNotFound) {
-			return ctx, nil, check
-		}
-		// A run the ledger dropped for its age ended long ago.
-		dropped := false
-		if errors.Is(check, drun.ErrNotFound) {
-			if r, err := p.Runs.Get(parent.Tenant, held.Run); err == nil && p.ledgerDropped(r) {
-				dropped = true
-			}
-		}
-		if dropped || check == nil && record.Status.Terminal() {
-			if err := store.Release(ctx, parent.Tenant, th.ID, held.Call); err != nil {
+		for _, label := range lanes {
+			if rec, err = store.Open(ctx, parent.Tenant, session.Open{Parent: th.ID, Agent: req.Agent, Label: label}); err != nil {
 				return ctx, nil, err
 			}
+			// Another call may take the session first: the next is tried.
+			if err = store.ReserveSpecialist(ctx, parent.Tenant, th.ID, reservation, rec.ID, childRun); !errors.Is(err, sessionstate.ErrBusy) {
+				break
+			}
 		}
-	}
-	if err := store.ReserveSpecialist(ctx, parent.Tenant, th.ID, reservation, rec.ID, childRun); err != nil {
-		return ctx, nil, fmt.Errorf("%w: @%s already has work in this session or the session is at its limit", err, req.Agent)
+		switch {
+		case errors.Is(err, sessionstate.ErrBusy):
+			return ctx, nil, fmt.Errorf("%w: @%s is already at work on %d things in this session; wait for one to finish", err, req.Agent, maxSpecialistLanes)
+		case err != nil:
+			return ctx, nil, fmt.Errorf("%w: @%s could not start: the session is at its limit of work", err, req.Agent)
+		}
 	}
 	finish := func(admitted bool) {
 		cleanup := context.WithoutCancel(ctx)
@@ -147,4 +203,46 @@ func (p *Platform) specialistSession(ctx context.Context, parent runs.Run, req c
 		return ctx, nil, err
 	}
 	return context.WithValue(ctx, sessionCallKey{}, admittedSessionCall{call: call, parent: parent.ID}), finish, nil
+}
+
+// releaseEndedSpecialists gives back the sessions under root whose turn has
+// ended, and returns the one reservation already holds, if any.
+func (p *Platform) releaseEndedSpecialists(ctx context.Context, store *sessionstate.Store, tenant, root, reservation string) (string, error) {
+	claims, err := store.Reservations(ctx, tenant, root)
+	if err != nil {
+		return "", err
+	}
+	claimed := ""
+	for _, held := range claims {
+		if held.Call == reservation {
+			claimed = held.Child
+			continue
+		}
+		if !isSpecialistReservation(held.Call) {
+			continue
+		}
+		record, check := p.ledger.GetRun(ctx, held.Run)
+		if errors.Is(check, drun.ErrNotFound) {
+			source, _, valid := strings.Cut(strings.TrimPrefix(held.Call, specialistClaimPrefix), ":")
+			if valid {
+				record, check = p.ledger.GetRun(ctx, source)
+			}
+		}
+		if check != nil && !errors.Is(check, drun.ErrNotFound) {
+			return "", check
+		}
+		// A run the ledger dropped for its age ended long ago.
+		dropped := false
+		if errors.Is(check, drun.ErrNotFound) {
+			if r, err := p.Runs.Get(tenant, held.Run); err == nil && p.ledgerDropped(r) {
+				dropped = true
+			}
+		}
+		if dropped || check == nil && record.Status.Terminal() {
+			if err := store.Release(ctx, tenant, root, held.Call); err != nil {
+				return "", err
+			}
+		}
+	}
+	return claimed, nil
 }

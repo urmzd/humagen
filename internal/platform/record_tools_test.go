@@ -62,6 +62,19 @@ grant viewer to subject "other"
 	return p, who, call
 }
 
+const mergedPull = `{"repository":{"full_name":"org/example"},"action":"closed","number":42,"pull_request":{"merged":true,"merge_commit_sha":"0123456789012345678901234567890123456789"}}`
+
+func linkRecordRepository(t *testing.T, p *Platform, c clients.Client) {
+	t.Helper()
+	rows, err := p.SourceSuggestions.Observe("acme", c.ID, "", sourcelinks.Resource{Provider: "github", ID: "org/example", Attributes: map[string][]string{"repository": {"org/example"}}}, []sourcelinks.Match{{Project: "Field", Mode: sourcelinks.Suggest, Rules: []string{"repo"}}}, p.now())
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("suggestion %v %v", rows, err)
+	}
+	if _, err := p.SourceSuggestions.Decide("acme", rows[0].ID, "link", rows[0].Version, p.now()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRecordMergeCoordinatesOnceAndRechecksRecipients(t *testing.T) {
 	p, who, call := recordFixture(t)
 	ctx := t.Context()
@@ -69,7 +82,7 @@ func TestRecordMergeCoordinatesOnceAndRechecksRecipients(t *testing.T) {
 	args := map[string]any{"path": path, "mode": "coordinate", "pull": "org/example#42"}
 	call("watch_record", args)
 	c := clients.Client{Tenant: "acme", ID: "gh", Surface: clients.GitHub, Agents: []string{p.cfg.EntryAgent}}
-	body := `{"repository":{"full_name":"org/example"},"action":"closed","number":42,"pull_request":{"merged":true,"merge_commit_sha":"0123456789012345678901234567890123456789"}}`
+	body := mergedPull
 	dispatch := func(v string, want int) {
 		t.Helper()
 		if err := p.recordMerge(ctx, c, []byte(v)); err != nil {
@@ -81,13 +94,7 @@ func TestRecordMergeCoordinatesOnceAndRechecksRecipients(t *testing.T) {
 		}
 	}
 	dispatch(body, 0)
-	rows, err := p.SourceSuggestions.Observe("acme", c.ID, "", sourcelinks.Resource{Provider: "github", ID: "org/example", Attributes: map[string][]string{"repository": {"org/example"}}}, []sourcelinks.Match{{Project: "Field", Mode: sourcelinks.Suggest, Rules: []string{"repo"}}}, p.now())
-	if err != nil || len(rows) != 1 {
-		t.Fatalf("suggestion %v %v", rows, err)
-	}
-	if _, err := p.SourceSuggestions.Decide("acme", rows[0].ID, "link", rows[0].Version, p.now()); err != nil {
-		t.Fatal(err)
-	}
+	linkRecordRepository(t, p, c)
 	dispatch(strings.Replace(body, "true", "false", 1), 0)
 	dispatch(strings.Replace(body, "42", "43", 1), 0)
 	dispatch(body, 1)
@@ -140,6 +147,12 @@ func TestRecordWorkflowOnViewEntryOnly(t *testing.T) {
 }
 
 func TestRecordEventWorkerRunsCoordinatorAndDelivers(t *testing.T) {
+	t.Run("update", func(t *testing.T) { runRecordEvent(t, false) })
+	t.Run("merge", func(t *testing.T) { runRecordEvent(t, true) })
+}
+
+func runRecordEvent(t *testing.T, merge bool) {
+	t.Helper()
 	const path = "Field/work/bug"
 	script := &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{
 		agenttest.ToolCallResponse("impact", "assess_impact", map[string]any{"path": path}),
@@ -152,9 +165,22 @@ func TestRecordEventWorkerRunsCoordinatorAndDelivers(t *testing.T) {
 	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 		t.Fatal(err)
 	}
-	call("watch_record", map[string]any{"path": path, "mode": "coordinate"})
-	a := map[string]any{"path": path, "version": 1, "owner": "ada", "values": []any{map[string]any{"field": "status", "text": "review"}}}
-	call("upsert_record", a)
+	var dispatch func()
+	if merge {
+		c := clients.Client{Tenant: "acme", ID: "gh", Surface: clients.GitHub, Agents: []string{p.cfg.EntryAgent}}
+		linkRecordRepository(t, p, c)
+		call("watch_record", map[string]any{"path": path, "mode": "coordinate", "pull": "org/example#42"})
+		dispatch = func() {
+			if err := p.recordMerge(ctx, c, []byte(mergedPull)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	} else {
+		call("watch_record", map[string]any{"path": path, "mode": "coordinate"})
+		a := map[string]any{"path": path, "version": 1, "owner": "ada", "values": []any{map[string]any{"field": "status", "text": "review"}}}
+		dispatch = func() { call("upsert_record", a) }
+	}
+	dispatch()
 	items, err := p.Background.Active("acme")
 	if err != nil || len(items) != 1 {
 		t.Fatalf("task %v %v", items, err)
@@ -173,7 +199,16 @@ func TestRecordEventWorkerRunsCoordinatorAndDelivers(t *testing.T) {
 		t.Fatalf("task %s: %s (%s) %s calls=%d", it.State, r.Error, r.Reason, r.Answer, it.Runs)
 	}
 	checkNotices(t, p, "bob", 1)
-	call("upsert_record", a)
+	checkNotices(t, p, "other", 0)
+	if merge {
+		rows, _, err := p.Inbox.Page("acme", inbox.Query{Reader: "bob", Limit: 10})
+		if err != nil || len(rows) != 1 || !strings.Contains(rows[0].Subject, "org/example#42 merged at 01234567") || !strings.Contains(rows[0].Subject, "Deployment is unverified.") {
+			t.Fatalf("merge notice: %+v %v", rows, err)
+		}
+		t.Logf("%s → %s: %s", it.Agent, rows[0].To, rows[0].Subject)
+	}
+	dispatch()
+	checkNotices(t, p, "bob", 1)
 	if items, err := p.Background.Active("acme"); err != nil || len(items) != 0 {
 		t.Fatalf("replay: %v %v", items, err)
 	}

@@ -173,6 +173,33 @@ The platform admits one active turn per specialist thread. It preserves
 this order across workers through the session store. This keeps the
 specialist's prior context available to the next turn.
 
+A specialist called while it is already at work in the session gets another
+thread of its own there, up to eight, so one person's ask never waits for
+another's. Each thread is labeled `specialist`, then `specialist-2` and on. A
+call goes to the thread whose latest work was for the same person, when that
+thread is free, and otherwise to the first free one. Someone working alone
+keeps one continuing thread. The Details tab links to each, and numbers a
+specialist's threads from its second.
+
+### Several people at once
+
+Each person in a session has their own line of work with the coordinator. A
+message starts beside whatever the coordinator is doing for anyone else. A
+person's own messages still follow each other: one posted while their earlier
+ask is at work adds to it, replaces it or stops it. Nobody's words stop,
+replace or wait for somebody else's work, unless they have none of their own
+there and write `stop`, `replace` or `queue` first.
+
+Each of those answers is a run of its own. The coordinator is told, for that
+turn only, what else it is working on in the session: who asked, their words
+(at most 240 bytes), whether it is working or waiting on a person, and which
+agents are on it. An agent the reader may not see is counted, never named. The
+list holds eight entries and is never kept in the transcript, so a later turn
+reads the finished exchanges instead.
+
+This applies where the workspace's coordinator answers. A session handed to
+another agent, or started with one, still takes one message at a time.
+
 ## What a person did by hand
 
 Session Commands can record commands and output in memory. Each entry starts unchecked.

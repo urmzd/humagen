@@ -95,6 +95,35 @@ test("Workbench links to each specialist's own conversation", () => {
   );
 });
 
+test("a specialist at work for several people has a row for each of its threads, told apart", () => {
+  render(
+    <SessionWorkbench
+      runs={[]}
+      thread={thread}
+      view={{ panel: "details" }}
+      onView={() => {}}
+      onClose={() => {}}
+      tabs={[tab("details")]}
+      specialists={[
+        { id: "s_ops", agent: "ops" },
+        { id: "s_cost", agent: "cost-analyst" },
+        { id: "s_ops2", agent: "ops" },
+      ]}
+    />,
+  );
+  const list = screen.getByRole("list", { name: words.coordination.specialists });
+  assert.deepEqual(
+    within(list)
+      .getAllByRole("link")
+      .map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("target")]),
+    [
+      ["Ops", "/messages/s_ops", null],
+      ["Cost Analyst", "/messages/s_cost", null],
+      [`Ops${words.coordination.lane(2)}`, "/messages/s_ops2", null],
+    ],
+  );
+});
+
 const fake: WorkbenchTab[] = [
   tab("details"),
   tab("changes", { available: () => false }),

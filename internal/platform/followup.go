@@ -25,6 +25,12 @@ import (
 // have said; a stop starts nothing. A queue or a replace is released, and
 // what it calls for started, once the runs it waits on have ended: a
 // completion step of each run (ended), and a try as it is posted.
+//
+// Where the coordinator answers (coordinates), each person's messages are a
+// line of work of their own, so several people can talk to it at once: a
+// message follows up only its own poster's work, and starts beside anybody
+// else's. Someone else's work is stopped, replaced or waited for only by a
+// verb the poster wrote first (join.Forced), never by a model's reading.
 
 // maxFollowupContext bounds how much of the working runs' asks the
 // classifier is sent.
@@ -65,11 +71,20 @@ func forcesStop(text string) bool {
 	return ok && f.Outcome == join.FollowupStop
 }
 
+// coordinates reports whether the platform's coordinator answers th's
+// untagged messages: a root session it owns that was not handed to another
+// agent. It works on each person's messages there side by side.
+func (p *Platform) coordinates(ctx context.Context, tenant string, th threads.Thread) bool {
+	return p.entryRoot(ctx, tenant, th, p.cfg.EntryAgent)
+}
+
 // followupOf decides what a message that may start agent work does to the
 // work going on in its thread. It is nil when no top-level run its poster
 // may stop is working there: the message is then carried out at once, as
 // any is. A run its poster may not stop is neither waited on nor
-// interrupted.
+// interrupted. Where the coordinator answers, neither is a run someone else
+// asked for, unless the poster has none of their own at work and their first
+// word says what to do with the work going on.
 func (p *Platform) followupOf(ctx context.Context, person auth.Principal, th threads.Thread, text string) (*threads.Followup, error) {
 	turns, err := p.Runs.Conversation(person.Tenant, th.ID)
 	if errors.Is(err, runs.ErrNotFound) {
@@ -78,20 +93,32 @@ func (p *Platform) followupOf(ctx context.Context, person auth.Principal, th thr
 	if err != nil {
 		return nil, err
 	}
-	var waiting []string
-	var current strings.Builder
+	var own, others []runs.Run
+	beside := p.coordinates(ctx, person.Tenant, th)
 	for _, r := range turns {
-		if r.Parent != "" || r.Status.Terminal() || len(waiting) == threads.MaxFollowupWaiting || p.MayStop(person, r) != nil {
+		if r.Parent != "" || r.Status.Terminal() || p.MayStop(person, r) != nil {
 			continue
 		}
+		if beside && runs.AskedBy(r) != person.Subject {
+			others = append(others, r)
+			continue
+		}
+		own = append(own, r)
+	}
+	if _, forced := join.Forced(text); len(own) == 0 && forced {
+		own = others
+	}
+	if len(own) == 0 {
+		return nil, nil
+	}
+	var waiting []string
+	var current strings.Builder
+	for _, r := range own[:min(len(own), threads.MaxFollowupWaiting)] {
 		waiting = append(waiting, r.ID)
 		if current.Len() < maxFollowupContext {
 			current.WriteString(r.Text)
 			current.WriteString("\n")
 		}
-	}
-	if len(waiting) == 0 {
-		return nil, nil
 	}
 	d := join.Classify(ctx, p.followupAsker(person.Tenant, th.Project), current.String(), text)
 	return &threads.Followup{
@@ -155,7 +182,8 @@ func (p *Platform) followThrough(ctx context.Context, person auth.Principal, tre
 // oldest first, each once it is ready: every run it waits on has ended, and
 // no run answering an earlier message is working, so queued messages run one
 // after another in the order they were posted. A later one waits for an
-// earlier one that is not ready.
+// earlier one that is not ready. Where the coordinator answers, that order is
+// kept for each person apart: nobody waits for what someone else queued.
 //
 // It is a durable completion step of every top-level run (ended), retried
 // until it succeeds, and it is tried as a follow-up is posted. Repeating it
@@ -182,17 +210,28 @@ func (p *Platform) releaseFollowups(ctx context.Context, tenant, thread string) 
 	if err != nil && !errors.Is(err, runs.ErrNotFound) {
 		return err
 	}
-	// working is each top-level run still working, and the message it
-	// answers.
-	working := map[string]string{}
+	// line is whose messages keep their order among themselves: everybody's
+	// together, or each person's where the coordinator answers.
+	line := func(string) string { return "" }
+	if p.coordinates(ctx, tenant, th) {
+		line = func(person string) string { return person }
+	}
+	// working is each top-level run still working.
+	working := map[string]workingRun{}
 	for _, r := range turns {
 		if r.Parent == "" && !r.Status.Terminal() {
-			working[r.ID] = r.Message
+			working[r.ID] = workingRun{message: r.Message, line: line(runs.AskedBy(r))}
 		}
 	}
+	held := map[string]bool{}
 	for _, m := range pending {
-		if m.Followup.Outcome != threads.FollowupStop && !followupReady(m, working) {
-			return nil
+		in := line(m.By)
+		if held[in] {
+			continue
+		}
+		if m.Followup.Outcome != threads.FollowupStop && !followupReady(m, in, working) {
+			held[in] = true
+			continue
 		}
 		started, err := p.releaseFollowup(ctx, tenant, th, m)
 		if err != nil {
@@ -200,24 +239,29 @@ func (p *Platform) releaseFollowups(ctx context.Context, tenant, thread string) 
 		}
 		for _, r := range started {
 			if !r.Status.Terminal() {
-				working[r.ID] = m.ID
+				working[r.ID] = workingRun{message: m.ID, line: in}
 			}
 		}
 	}
 	return nil
 }
 
+// workingRun is a run still working in a thread: the message it answers, and
+// the line of messages that one is in (releaseFollowups).
+type workingRun struct{ message, line string }
+
 // followupReady reports whether a follow-up may start: none of the runs it
-// waits on, and no run answering a message posted before it, is working.
-func followupReady(m threads.Message, working map[string]string) bool {
+// waits on, and no run answering a message posted before it in its own line,
+// is working.
+func followupReady(m threads.Message, line string, working map[string]workingRun) bool {
 	for _, id := range m.Followup.Waiting {
 		if _, ok := working[id]; ok {
 			return false
 		}
 	}
 	seq := messageSeq(m.ID)
-	for _, answers := range working {
-		if n := messageSeq(answers); n > 0 && n < seq {
+	for _, w := range working {
+		if n := messageSeq(w.message); w.line == line && n > 0 && n < seq {
 			return false
 		}
 	}

@@ -7,19 +7,25 @@ import {
   DiffIcon,
   ExternalLinkIcon,
   FolderIcon,
+  GaugeIcon,
   GitHubIcon,
   LayersIcon,
   PlugIcon,
   ServerIcon,
   SettingsIcon,
+  WrenchIcon,
+  XIcon,
 } from "@humagen/renderweb";
 import { Input } from "@humagen/renderweb/ui/input";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import type { RunRepoCheckout } from "../../../packages/client/src/generated/types.ts";
 import type { Run } from "./adapter.ts";
 import { api, type Note, type ThreadUsage, type ToolCredential } from "./api.ts";
-import { Pill, Reference } from "./cards.tsx";
+import { agentShown } from "./branding.ts";
+import { ConnectionLogo } from "./ConnectionLogo.tsx";
+import { Pill } from "./cards.tsx";
 import type { PaneTab } from "./pane.ts";
+import { OriginMark } from "./refChips.tsx";
 import { href, type WorkbenchTabId } from "./route.ts";
 import {
   checkoutOf,
@@ -40,15 +46,24 @@ import { type SessionOptions, useSessionOptions } from "./sessionOptions.ts";
 import type { SessionSummary } from "./sessionSummary.ts";
 import type { Reference as Ref } from "./trace.ts";
 import { UsageMeter } from "./UsageMeter.tsx";
-import { menuRow, SkeletonRows } from "./ui.tsx";
-import { costWords, count } from "./usage.ts";
+import { AgentMark, menuRow, SkeletonRows } from "./ui.tsx";
+import { compact, costWords, count } from "./usage.ts";
 import { type ConversationSandboxes, workspaceFiles } from "./workspace-files.ts";
 
 const words = defaultCopy.sessionPanel;
 
 const row = `${menuRow()} justify-between`;
 
-/** One row of the panel: a mark, what it is, a short value, and where it leads. */
+/** The panel's one column of marks: every row's icon, logo or agent sits in it. */
+export const markSlot =
+  "flex size-5 shrink-0 items-center justify-center text-aui-muted [&>svg]:max-h-5";
+
+/**
+ * One row of the panel: a mark, what it is, a short quiet value, and where it
+ * leads. A row is one line; `sub` is for what a line cannot hold, such as why
+ * something failed. A link out shows its mark on hover and focus, and always
+ * where there is no hover.
+ */
 export function Row({
   mark,
   label,
@@ -62,7 +77,7 @@ export function Row({
 }: {
   mark: ReactNode;
   label: ReactNode;
-  /** A second line under the label, as a pull request's numbers. */
+  /** A second line under the label, as a pull request's numbers or why a checkout failed. */
   sub?: ReactNode;
   value?: ReactNode;
   onOpen?: () => void;
@@ -74,12 +89,11 @@ export function Row({
   controls?: string;
 }) {
   const toggles = expanded !== undefined;
+  const leaves = !!link && /^https?:/.test(link);
   const body = (
     <>
       <span className="flex min-w-0 items-center gap-2">
-        <span className="flex size-5 shrink-0 items-center justify-center self-start pt-0.5 text-aui-muted">
-          {mark}
-        </span>
+        <span className={markSlot}>{mark}</span>
         <span className="flex min-w-0 flex-col">
           <span className="min-w-0 truncate">{label}</span>
           {sub && (
@@ -97,10 +111,14 @@ export function Row({
             aria-hidden
             className={`shrink-0 transition-transform motion-reduce:transition-none ${expanded ? "" : "-rotate-90"}`}
           />
-        ) : link ? (
-          <ExternalLinkIcon size={12} aria-hidden className="shrink-0" />
+        ) : leaves ? (
+          <ExternalLinkIcon
+            size={12}
+            aria-hidden
+            className="shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-visible/row:opacity-100"
+          />
         ) : (
-          onOpen && <ChevronRightIcon size={12} aria-hidden className="shrink-0" />
+          (link || onOpen) && <ChevronRightIcon size={12} aria-hidden className="shrink-0" />
         )}
       </span>
     </>
@@ -109,7 +127,7 @@ export function Row({
   if (!link && !onOpen)
     return (
       <li
-        className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-aui-sm"
+        className={`flex min-h-9 items-center justify-between gap-2 px-2.5 text-aui-sm ${tall}`}
         data-testid={testId}
       >
         {body}
@@ -120,9 +138,8 @@ export function Row({
       <li>
         <a
           href={link}
-          target="_blank"
-          rel="noreferrer"
-          className={`${row} ${tall}`}
+          {...(leaves ? { target: "_blank", rel: "noreferrer" } : {})}
+          className={`group/row ${row} ${tall}`}
           data-testid={testId}
         >
           {body}
@@ -145,29 +162,54 @@ export function Row({
   );
 }
 
-/** A titled group of rows. A section with nothing to say is left out by its caller. */
+/**
+ * A titled group of rows, with a rule between it and the section before. Every
+ * section of the panel is one of these, so their headings and rules match. A
+ * section with nothing to say is left out by its caller.
+ */
 export function Section({
   label,
   children,
   testId,
-  quiet = false,
+  action,
 }: {
   label: string;
   children: ReactNode;
   testId?: string;
-  /** The rows name the section themselves, so its heading is for assistive technology only. */
-  quiet?: boolean;
+  /** One control at the end of the heading, as the way to manage what is listed. */
+  action?: ReactNode;
 }) {
   return (
     <section
       aria-label={label}
-      className="flex flex-col gap-0.5"
+      className="flex flex-col border-[var(--humagen-rule)] border-t py-3 first:border-t-0 first:pt-0 last:pb-0"
       data-testid="details-section"
       data-section={testId}
     >
-      <h3 className={quiet ? "sr-only" : "px-2.5 pb-1 text-aui-muted text-aui-xs"}>{label}</h3>
+      <div className="flex min-h-8 items-center justify-between gap-2 px-2.5">
+        <h3 className="font-medium text-aui-fg text-aui-sm">{label}</h3>
+        {action}
+      </div>
       <ul className="flex flex-col">{children}</ul>
     </section>
+  );
+}
+
+/** An icon at the end of a row that acts on it, as Stop or Remove. */
+export const rowAction =
+  "-mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-60 pointer-coarse:size-11";
+
+/** What a heading's action looks like: an icon at the end of the heading's line. */
+const headingAction =
+  "-mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11";
+
+/** A row's value that is only a code, as a commit: read out with what it is, and named on hover. */
+function Named({ what, children }: { what: string; children: string }) {
+  return (
+    <span title={`${what} ${children}`}>
+      <span className="sr-only">{what} </span>
+      {children}
+    </span>
   );
 }
 
@@ -301,103 +343,103 @@ export function EnvironmentSection({
   const runtime = words.imageSub(image.pin, options?.sandbox ?? "");
   const managesImages = !!options?.imageRegistries?.length;
   return (
-    <>
-      {open.workspace && files !== 0 && state !== "unreachable" && (
-        <Section label={words.workingFiles} testId="working-files" quiet>
-          <Row
-            testId="panel-files"
-            mark={<FolderIcon size={16} />}
-            label={words.workingFiles}
-            sub={
-              boxes && boxes.session.files > 0 ? words.bytes(count(boxes.session.bytes)) : undefined
-            }
-            value={files === undefined ? words.checking : defaultCopy.details.files(files)}
-            onOpen={() => open.workspace?.({ kind: "files" })}
-          />
-        </Section>
-      )}
-      <Section label={defaultCopy.details.environment} testId="environment">
-        <Row
-          testId="panel-image"
-          mark={<LayersIcon size={16} />}
-          label={
-            image.name === defaultCopy.sessionSetup.defaultImage
+    <Section label={defaultCopy.details.environment} testId="environment">
+      <Row
+        testId="panel-image"
+        mark={<LayersIcon size={16} />}
+        label={
+          <span title={runtime || undefined}>
+            {image.name === defaultCopy.sessionSetup.defaultImage
               ? defaultCopy.sessionSetup.defaultImageValue
-              : image.name
-          }
-          sub={runtime && <span title={runtime}>{runtime}</span>}
-          value={
-            managesImages ? <SettingsIcon size={14} aria-label={words.manageImages} /> : undefined
-          }
-          href={managesImages ? href({ page: "settings", section: "images" }) : undefined}
-        />
-        <Row
-          testId="panel-sandbox"
-          mark={<ServerIcon size={16} />}
-          label={words.sandbox}
-          sub={
-            state === "none"
-              ? words.sandboxHint.none
-              : state === "unreachable"
-                ? words.sandboxHint.unreachable
-                : undefined
-          }
-          value={
-            <span className="inline-flex items-center gap-1.5" data-state={state}>
-              <span aria-hidden className={`size-2 rounded-full ${stateTone[state]}`} />
-              {words.sandboxState[state]}
-            </span>
-          }
-          controls={id}
-          expanded={expanded}
-          onOpen={() => setExpanded(!expanded)}
-        />
-        {expanded && (
-          <li id={id} className="px-2.5 pb-2 pl-9.5 text-aui-xs text-aui-muted">
-            {runtime && <p className="mb-1 break-all">{runtime}</p>}
-            <p>
-              {boxes
-                ? boxes.session.isolated
-                  ? words.isolation.isolated
-                  : words.isolation.shared
-                : state === "loading"
-                  ? words.isolation.checking
-                  : words.isolation.unknown}
-            </p>
-            {boxes?.session.commands && (
-              <p className="mt-1">{defaultCopy.workbenchTerminal.fresh}</p>
-            )}
-            {(boxes?.session.isolated || boxes?.session.commands) && (
-              <button type="button" className={textAction} onClick={() => open.tab("terminal")}>
-                {words.openTerminal}
-              </button>
-            )}
-          </li>
-        )}
-        {state === "unreachable" && (
-          <li className="flex justify-end px-2.5">
-            <button type="button" onClick={retry} className={textAction}>
-              {words.retry}
+              : image.name}
+          </span>
+        }
+        value={
+          managesImages ? <SettingsIcon size={14} aria-label={words.manageImages} /> : undefined
+        }
+        href={managesImages ? href({ page: "settings", section: "images" }) : undefined}
+      />
+      <Row
+        testId="panel-sandbox"
+        mark={<ServerIcon size={16} />}
+        label={words.sandbox}
+        sub={
+          state === "none"
+            ? words.sandboxHint.none
+            : state === "unreachable"
+              ? words.sandboxHint.unreachable
+              : undefined
+        }
+        value={
+          <span className="inline-flex items-center gap-1.5" data-state={state}>
+            <span aria-hidden className={`size-2 rounded-full ${stateTone[state]}`} />
+            {words.sandboxState[state]}
+          </span>
+        }
+        controls={id}
+        expanded={expanded}
+        onOpen={() => setExpanded(!expanded)}
+      />
+      {expanded && (
+        <li id={id} className="px-2.5 pb-2 pl-9.5 text-aui-xs text-aui-muted">
+          {runtime && <p className="mb-1 break-all">{runtime}</p>}
+          <p>
+            {boxes
+              ? boxes.session.isolated
+                ? words.isolation.isolated
+                : words.isolation.shared
+              : state === "loading"
+                ? words.isolation.checking
+                : words.isolation.unknown}
+          </p>
+          {boxes?.session.commands && <p className="mt-1">{defaultCopy.workbenchTerminal.fresh}</p>}
+          {(boxes?.session.isolated || boxes?.session.commands) && (
+            <button type="button" className={textAction} onClick={() => open.tab("terminal")}>
+              {words.openTerminal}
             </button>
-          </li>
-        )}
-        {repos.map((r) => (
-          <RepoRows
-            key={r.repo}
-            repo={r.repo}
-            pin={r.ref}
-            checkout={checkoutOf(boxes, r.repo)}
-            branches={r.branches}
-          />
-        ))}
-      </Section>
-    </>
+          )}
+        </li>
+      )}
+      {state === "unreachable" && (
+        <li className="flex justify-end px-2.5">
+          <button type="button" onClick={retry} className={textAction}>
+            {words.retry}
+          </button>
+        </li>
+      )}
+      {repos.map((r) => (
+        <RepoRows
+          key={r.repo}
+          repo={r.repo}
+          pin={r.ref}
+          checkout={checkoutOf(boxes, r.repo)}
+          branches={r.branches}
+        />
+      ))}
+      {open.workspace && files !== 0 && state !== "unreachable" && (
+        <Row
+          testId="panel-files"
+          mark={<FolderIcon size={16} />}
+          label={words.workingFiles}
+          value={
+            files === undefined ? (
+              words.checking
+            ) : (
+              <span title={words.bytes(count(boxes?.session.bytes ?? 0))}>
+                {defaultCopy.details.files(files)}
+              </span>
+            )
+          }
+          onOpen={() => open.workspace?.({ kind: "files" })}
+        />
+      )}
+    </Section>
   );
 }
 
 /**
- * A repository the session works on, and under it what its latest run did
- * with it: the commit checked out into the sandbox, or why it was not.
+ * A repository the session works on, and what its latest run did with it: the
+ * commit checked out into the sandbox, or under it why it was not.
  */
 function RepoRows({
   repo,
@@ -410,20 +452,22 @@ function RepoRows({
   checkout?: RunRepoCheckout;
   branches: string[];
 }) {
-  const sub = checkout
-    ? checkout.status === "checked_out" && checkout.commit
-      ? words.checkedOut(checkout.commit)
-      : words.notCheckedOut(checkout.reason ?? checkout.status)
-    : pin
-      ? words.pinnedTo(pin)
-      : undefined;
+  const at = checkout?.status === "checked_out" ? checkout.commit : undefined;
+  const why = checkout && !at ? words.notCheckedOut(checkout.reason ?? checkout.status) : "";
   return (
     <>
       <Row
         testId="panel-repo"
         mark={<GitHubIcon size={16} />}
         label={words.repo(repo)}
-        sub={sub && <span title={sub}>{sub}</span>}
+        sub={why && <span title={why}>{why}</span>}
+        value={
+          at ? (
+            <Named what={words.checkedOut}>{at.slice(0, 7)}</Named>
+          ) : !checkout && pin ? (
+            <Named what={words.pinnedTo}>{pin}</Named>
+          ) : undefined
+        }
         href={`https://github.com/${repo}`}
       />
       {branches.map((b) => (
@@ -476,15 +520,24 @@ function visibleMcpTools(responses: readonly ResponseState[] | undefined) {
   return Array.from(names);
 }
 
-/** The latest reported call is one agent's window. Session totals include delegated work. */
+/**
+ * Context: how full the latest call was, in words and on a bar that are always
+ * in view, then whose call it was, what the session has used and the MCP
+ * tools it called. The window is one agent's; the session's usage includes
+ * delegated work. The platform is told one figure for a call's input, so the
+ * bar is not split into what fills it.
+ */
 export function ContextSection({
   runs,
   thread,
   responses,
+  limits,
 }: {
   runs: readonly Run[];
   thread?: string;
   responses?: readonly ResponseState[];
+  /** The limits that hold the session, where nothing else on the page shows them (a phone). */
+  limits?: ReactNode;
 }) {
   const [report, setReport] = useState<ThreadUsage | null>();
   const [attempt, reload] = useState(0);
@@ -493,7 +546,6 @@ export function ContextSection({
   useEffect(() => {
     if (!thread) return;
     let live = true;
-    setReport(undefined);
     api.threadUsage(thread).then(
       (data) => {
         if (live) setReport(data?.usage && Array.isArray(data.agents) ? data : null);
@@ -518,15 +570,8 @@ export function ContextSection({
       ? Math.min(100, Math.round((100 * tokens) / window))
       : null;
   const total = report?.usage ?? fallback?.total;
+  const used = !!total && Object.keys(total).length > 0;
   const tools = visibleMcpTools(responses);
-  const [expanded, setExpanded] = useState(false);
-  const id = useId();
-  const show =
-    !!current ||
-    !!(total && Object.keys(total).length) ||
-    !!report?.agents.length ||
-    !!tools.length;
-  const calls = total?.model_calls;
   const models = new Map<string, Set<string>>();
   for (const run of runs) {
     const model = run.usage?.context?.model;
@@ -536,195 +581,202 @@ export function ContextSection({
     models.set(run.agent, seen);
   }
   return (
-    <Section label={words.context} testId="context" quiet>
-      <Row
-        testId="panel-context"
-        mark={<GaugeMark percent={percent} />}
-        label={words.context}
-        sub={current && [agent && "@" + agent, current.model].filter(Boolean).join(" · ")}
-        value={
-          percent !== null && window && tokens != null ? (
-            <span className="inline-flex items-center gap-2">
-              <span className="tabular-nums">{words.contextOf(percent)}</span>
-              <span className="w-14">
-                <UsageMeter
-                  size="mini"
-                  label={words.context}
-                  spent={tokens}
-                  limit={window}
-                  format={count}
-                  testId="panel-context-meter"
-                />
-              </span>
+    <Section label={words.context} testId="context">
+      {percent !== null && window && tokens != null ? (
+        <li className="px-2.5 pt-0.5 pb-2 text-aui-sm" data-testid="panel-context">
+          <p className="flex items-baseline justify-between gap-3">
+            <span className="text-aui-fg">{words.contextPercent(percent)}</span>
+            <span
+              className="text-aui-muted tabular-nums"
+              title={words.contextUsed(count(tokens), count(window))}
+            >
+              {words.contextOf(compact(tokens), compact(window))}
             </span>
-          ) : tokens != null ? (
-            words.contextTokens(count(tokens))
-          ) : calls != null ? (
-            words.contextCalls(calls, count(calls))
-          ) : thread && report === undefined ? (
-            words.checking
-          ) : (
-            words.contextNone
-          )
-        }
-        expanded={show ? expanded : undefined}
-        controls={id}
-        onOpen={show ? () => setExpanded(!expanded) : undefined}
-      />
+          </p>
+          <span className="mt-1.5 flex [&>*]:w-full">
+            <UsageMeter
+              size="mini"
+              label={words.context}
+              spent={tokens}
+              limit={window}
+              format={count}
+              testId="panel-context-meter"
+            />
+          </span>
+        </li>
+      ) : (
+        <li
+          className="flex min-h-9 items-center px-2.5 text-aui-muted text-aui-sm"
+          data-testid="panel-context"
+        >
+          {tokens != null
+            ? words.contextNoWindow(count(tokens))
+            : thread && report === undefined
+              ? words.checking
+              : words.contextNone}
+        </li>
+      )}
+      {current && agent && (
+        <Row
+          testId="panel-context-agent"
+          mark={<AgentMark name={agent} size={16} />}
+          label={<span title={words.contextLatest}>{agentShown(agent)}</span>}
+          value={current.model && <span title={current.model}>{current.model}</span>}
+        />
+      )}
+      {used && (
+        <OpensInPlace
+          testId="panel-context-usage"
+          mark={<GaugeIcon size={16} />}
+          label={
+            report
+              ? report.truncated
+                ? words.usageTitle.partial
+                : words.usageTitle.full
+              : words.usageTitle.visible
+          }
+          value={usedShort(total)}
+        >
+          <div
+            data-testid="panel-context-breakdown"
+            className="flex flex-col gap-2 [overflow-wrap:anywhere]"
+          >
+            <UsageFacts usage={total} />
+            {!!report?.agents.length && (
+              <div className="flex flex-col">
+                <p className="text-aui-muted text-aui-xs">{words.contextByAgent}</p>
+                {report.agents.map((a) => (
+                  <details key={a.agent} className="group/agent">
+                    {/* The console's chevron, not the browser's triangle (DES-096). */}
+                    <summary
+                      data-agent-usage={a.agent}
+                      className="-mx-1 flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-aui px-1 text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
+                    >
+                      <span className="min-w-0 truncate">{agentShown(a.agent)}</span>
+                      <span className="flex shrink-0 items-center gap-1 text-aui-muted text-aui-xs">
+                        {usedShort(a.usage)}
+                        <ChevronDownIcon
+                          size={12}
+                          aria-hidden
+                          className="-rotate-90 shrink-0 group-open/agent:rotate-0"
+                        />
+                      </span>
+                    </summary>
+                    <div className="pb-2">
+                      <UsageFacts
+                        usage={a.usage}
+                        models={Array.from(models.get(a.agent) ?? []).join(", ")}
+                      />
+                    </div>
+                  </details>
+                ))}
+                {report.agents.length >= 20 && (
+                  <p className="text-aui-muted text-aui-xs">{words.agentsCapped(20)}</p>
+                )}
+              </div>
+            )}
+          </div>
+        </OpensInPlace>
+      )}
+      {tools.length > 0 && (
+        <OpensInPlace
+          testId="panel-context-tools"
+          mark={<WrenchIcon size={16} />}
+          label={words.contextTools}
+          value={count(tools.length)}
+        >
+          <ul className="flex flex-col gap-1 text-aui-muted text-aui-xs [overflow-wrap:anywhere]">
+            {tools.map((name) => (
+              <li key={name}>{name}</li>
+            ))}
+          </ul>
+        </OpensInPlace>
+      )}
       {report === null && (
-        <li className="flex items-center justify-between gap-2 px-2.5 text-aui-sm">
+        <li className="flex min-h-9 items-center justify-between gap-2 px-2.5 text-aui-sm">
           <span className="text-aui-muted">{words.usageUnavailable}</span>
           <button type="button" className={textAction} onClick={() => reload((n) => n + 1)}>
             {words.retry}
           </button>
         </li>
       )}
-      {show && expanded && (
-        <li
-          id={id}
-          data-testid="panel-context-breakdown"
-          className="space-y-2 px-2.5 pb-2 text-aui-sm [overflow-wrap:anywhere]"
-        >
-          {current && (
-            <div>
-              <p className="font-medium">{words.contextLatest(agent || undefined)}</p>
-              {current.model && (
-                <p>
-                  {words.contextRows.model} · {current.model}
-                </p>
-              )}
-              <p className="text-aui-muted">
-                {tokens == null
-                  ? words.contextUnreported
-                  : window
-                    ? words.contextUsed(count(tokens), count(window))
-                    : words.contextNoWindow(count(tokens))}
-              </p>
-              {tokens != null && window != null && window > 0 && (
-                <p>{words.contextLeft(count(Math.max(0, window - tokens)))}</p>
-              )}
-            </div>
-          )}
-          {total && (
-            <div>
-              <p className="font-medium">
-                {report
-                  ? report.truncated
-                    ? words.usageTitle.partial
-                    : words.usageTitle.full
-                  : words.usageTitle.visible}
-              </p>
-              <UsageFacts usage={total} />
-            </div>
-          )}
-          {!!report?.agents.length && (
-            <div>
-              <p className="font-medium">{words.contextByAgent}</p>
-              {report.agents.map((a) => (
-                <details key={a.agent} className="group/agent">
-                  {/* The console's chevron, not the browser's triangle (DES-096). */}
-                  <summary
-                    data-agent-usage={a.agent}
-                    className="-mx-1 flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-aui px-1 hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
-                  >
-                    <ChevronRightIcon
-                      size={14}
-                      aria-hidden
-                      className="shrink-0 text-aui-muted group-open/agent:rotate-90"
-                    />
-                    <span className="min-w-0">
-                      @{a.agent} ·{" "}
-                      {a.usage.model_calls != null
-                        ? words.contextCalls(a.usage.model_calls, count(a.usage.model_calls))
-                        : words.contextNone}
-                    </span>
-                  </summary>
-                  {models.has(a.agent) && (
-                    <p className="text-aui-xs">
-                      Models reported in visible runs ·{" "}
-                      {Array.from(models.get(a.agent) ?? []).join(", ")}
-                    </p>
-                  )}
-                  <UsageFacts usage={a.usage} />
-                </details>
-              ))}
-              {report.agents.length >= 20 && <p>{words.agentsCapped(20)}</p>}
-            </div>
-          )}
-          {tools.length > 0 && (
-            <div>
-              <p className="font-medium">MCP tools in the trace</p>
-              {tools.map((name) => (
-                <p key={name}>{name}</p>
-              ))}
-            </div>
-          )}
-        </li>
-      )}
+      {limits && <li>{limits}</li>}
     </Section>
   );
 }
 
-function UsageFacts({ usage: t }: { usage: ThreadUsage["usage"] }) {
+/** A row that opens a part of the panel under itself, closed until asked for. */
+export function OpensInPlace({
+  mark,
+  label,
+  value,
+  testId,
+  children,
+  flush = false,
+}: {
+  mark: ReactNode;
+  label: ReactNode;
+  value?: ReactNode;
+  testId?: string;
+  children: ReactNode;
+  /** What it opens is more rows, which keep the panel's own columns. */
+  flush?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <Row
+        testId={testId}
+        mark={mark}
+        label={label}
+        value={value}
+        expanded={expanded}
+        controls={id}
+        onOpen={() => setExpanded(!expanded)}
+      />
+      {expanded && (
+        <li id={id} className={flush ? "" : "pr-2.5 pb-2 pl-9.5"}>
+          {children}
+        </li>
+      )}
+    </>
+  );
+}
+
+/** What was used in the fewest words: what it cost when every call has a price, else the calls. */
+function usedShort(u: ThreadUsage["usage"] | undefined): string {
+  if (u?.cost && !u.unpriced_calls && !u.other_costs?.length) return costWords(u);
+  return u?.model_calls != null
+    ? words.contextCalls(u.model_calls, count(u.model_calls))
+    : words.contextNone;
+}
+
+function UsageFacts({ usage: t, models }: { usage: ThreadUsage["usage"]; models?: string }) {
   const r = words.contextRows;
-  const rows: [string, number | undefined][] = [
-    [r.prompt, t.prompt_tokens],
-    [r.cached, t.cached_prompt_tokens],
-    [r.output, t.completion_tokens],
-    [r.calls, t.model_calls],
+  const rows: [string, string | undefined][] = [
+    [r.model, models || undefined],
+    [r.prompt, t.prompt_tokens?.toLocaleString()],
+    [r.cached, t.cached_prompt_tokens?.toLocaleString()],
+    [r.output, t.completion_tokens?.toLocaleString()],
+    [r.calls, t.model_calls?.toLocaleString()],
+    [r.cost, t.cost || t.other_costs?.length || t.unpriced_calls ? costWords(t) : undefined],
   ];
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-aui-xs">
       {rows.map(
         ([key, value]) =>
-          value != null && (
+          value !== undefined && (
             <div key={key} className="contents">
               <dt className="text-aui-muted">{key}</dt>
-              <dd className="text-right tabular-nums">{count(value)}</dd>
+              <dd className="text-right tabular-nums">{value}</dd>
             </div>
           ),
       )}
-      {t.cost || t.other_costs?.length || t.unpriced_calls ? (
-        <>
-          <dt className="text-aui-muted">{r.cost}</dt>
-          <dd className="text-right">{costWords(t)}</dd>
-        </>
-      ) : null}
     </dl>
   );
 }
 
-function GaugeMark({ percent }: { percent: number | null }) {
-  return (
-    <span aria-hidden className="text-aui-muted">
-      <svg
-        width={16}
-        height={16}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-      >
-        <circle cx="12" cy="12" r="9" opacity={0.35} />
-        {percent != null && percent > 0 && (
-          <circle
-            cx="12"
-            cy="12"
-            r="9"
-            strokeDasharray={`${(percent / 100) * 56.5} 56.5`}
-            transform="rotate(-90 12 12)"
-          />
-        )}
-      </svg>
-    </span>
-  );
-}
-
-/**
- * Connectors: the tools that act as the reader and whether each is
- * connected, with those this session used marked. It opens to the list; the
- * list ends with the way to manage them.
- */
 /**
  * Where a session is attached, as references that open where they live: the
  * Slack thread it is, then the Slack posts and GitHub issues it made. Pull
@@ -775,6 +827,11 @@ export function ShowMoreList<T>({
   );
 }
 
+/**
+ * Connectors: where the session is attached, then the tools that act as the
+ * reader, those this session used first and marked. The ones not connected
+ * are one closed row, and the way to manage them is on the heading.
+ */
 export function ConnectorsSection({
   summary,
   origin,
@@ -785,8 +842,6 @@ export function ConnectorsSection({
 }) {
   const attached = attachedTo(origin, summary);
   const [list, setList] = useState<ToolCredential[] | null>();
-  const [expanded, setExpanded] = useState(false);
-  const id = useId();
   useEffect(() => {
     let on = true;
     api
@@ -798,94 +853,93 @@ export function ConnectorsSection({
     };
   }, []);
   const used = summary.used.connections.map((c) => c.label);
-  const connected = (list ?? []).filter((c) => c.connected);
+  const usedHere = (name: string) => used.some((u) => u.toLowerCase() === name.toLowerCase());
+  const mine = list ?? [];
   // A connector the session used that is not one of the reader's own, as GitHub through the workspace's app.
   const others = used.filter(
-    (u) => !(list ?? []).some((c) => c.provider.toLowerCase() === u.toLowerCase()),
+    (u) => !mine.some((c) => c.provider.toLowerCase() === u.toLowerCase()),
   );
-  const total = connected.length + others.length;
+  const ready: { name: string; used: boolean }[] = [
+    ...others.map((name) => ({ name, used: true })),
+    ...mine
+      .filter((c) => c.connected || usedHere(c.provider))
+      .map((c) => ({ name: c.provider, used: usedHere(c.provider) }))
+      .sort((a, b) => Number(b.used) - Number(a.used)),
+  ];
+  const off = mine.filter((c) => !c.connected && !usedHere(c.provider));
   const none = used.length === 0 && attached.length === 0;
   if (list === undefined && none) return null;
   if (list !== null && list !== undefined && list.length === 0 && none) return null;
   return (
-    <Section label={words.connectors} testId="connectors" quiet>
+    <Section
+      label={words.connectors}
+      testId="connectors"
+      action={
+        <a
+          href={href({ page: "connections" })}
+          aria-label={words.manageConnectors}
+          title={words.manageConnectors}
+          className={headingAction}
+        >
+          <SettingsIcon size={16} />
+        </a>
+      }
+    >
       {attached.length > 0 && (
         <li>
-          <span className="block px-2.5 pt-1 text-aui-muted text-aui-xs">{words.attached}</span>
-          <ul className="flex flex-col gap-1 px-2.5 py-1" data-testid="panel-attached">
+          <ul className="flex flex-col" aria-label={words.attached} data-testid="panel-attached">
             <ShowMoreList items={attached}>
               {(r) => (
-                <li key={r.url ?? r.label} className="flex min-w-0">
-                  <Reference
-                    kind={r.kind === "other" ? "url" : r.kind}
-                    label={r.label}
-                    href={r.url}
-                  />
-                </li>
+                <Row
+                  key={r.url ?? r.label}
+                  mark={<OriginMark kind={r.kind} size={16} />}
+                  label={r.label}
+                  href={r.url}
+                />
               )}
             </ShowMoreList>
           </ul>
         </li>
       )}
-      <Row
-        testId="panel-connectors"
-        mark={<PlugIcon size={16} />}
-        label={words.connectors}
-        value={list === null ? words.connectorsFailed : words.connected(total)}
-        expanded={expanded}
-        controls={id}
-        onOpen={() => setExpanded((e) => !e)}
-      />
-      {expanded && (
-        <li id={id}>
-          <ul className="flex flex-col pl-7" data-testid="panel-connector-list">
-            {others.map((name) => (
-              <ConnectorRow key={name} name={name} state={words.connectorUsed} tone="ok" />
-            ))}
-            {(list ?? []).map((c) => (
-              <ConnectorRow
-                key={c.provider}
-                name={c.provider}
-                state={
-                  used.some((u) => u.toLowerCase() === c.provider.toLowerCase())
-                    ? words.connectorUsed
-                    : c.connected
-                      ? words.connectorReady
-                      : words.connectorOff
-                }
-                tone={c.connected ? "ok" : "off"}
-              />
-            ))}
-            <li>
-              <a
-                href={href({ page: "connections" })}
-                className="inline-flex min-h-9 items-center rounded-aui px-2.5 text-aui-sm text-aui-fg underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-aui-accent"
-              >
-                {words.manageConnectors}
-              </a>
-            </li>
-          </ul>
+      {list === null && (
+        <li className="flex min-h-9 items-center px-2.5 text-aui-muted text-aui-sm">
+          {words.connectorsFailed}
         </li>
+      )}
+      <ShowMoreList items={ready}>
+        {(c) => (
+          <Row
+            key={c.name}
+            testId="panel-connector"
+            mark={<ConnectorMark name={c.name} />}
+            label={<span className="capitalize">{c.name}</span>}
+            value={c.used ? words.connectorUsed : undefined}
+          />
+        )}
+      </ShowMoreList>
+      {off.length > 0 && (
+        <OpensInPlace
+          testId="panel-connectors-off"
+          mark={<PlugIcon size={16} />}
+          label={words.connectorsOff(off.length)}
+        >
+          <ul className="flex flex-col gap-1 text-aui-muted text-aui-sm capitalize">
+            {off.map((c) => (
+              <li key={c.provider}>{c.provider}</li>
+            ))}
+          </ul>
+        </OpensInPlace>
       )}
     </Section>
   );
 }
 
-function ConnectorRow({ name, state, tone }: { name: string; state: string; tone: "ok" | "off" }) {
+/** A connector's logo, at the size of the panel's icons. */
+function ConnectorMark({ name }: { name: string }) {
   return (
-    <li
-      className="flex min-h-9 items-center justify-between gap-2 px-2.5 text-aui-sm"
-      data-testid="panel-connector"
-    >
-      <span className="inline-flex min-w-0 items-center gap-2">
-        <span
-          aria-hidden
-          className={`size-2 shrink-0 rounded-full ${tone === "ok" ? "bg-aui-ok" : "border border-aui-muted"}`}
-        />
-        <span className="truncate capitalize">{name}</span>
-      </span>
-      <span className="shrink-0 text-aui-muted text-aui-xs">{state}</span>
-    </li>
+    <span aria-hidden className="inline-flex [&>*]:size-4 [&>span]:text-aui-2xs">
+      <ConnectionLogo id={name.toLowerCase()} name={name} />
+    </span>
   );
 }
 
@@ -949,7 +1003,6 @@ export function MemorySection({ thread }: { thread: string | undefined }) {
   const proposed = notes.filter((n) => n.status === "pending").length;
   return (
     <Section label={words.memory} testId="memory">
-      <li className="px-2.5 pb-1 text-aui-xs text-aui-muted">{words.memoryHint}</li>
       {memory === undefined ? (
         <li className="px-2.5">
           <SkeletonRows count={2} />
@@ -963,6 +1016,9 @@ export function MemorySection({ thread }: { thread: string | undefined }) {
         </li>
       ) : (
         <>
+          {(notes.length === 0 || proposed > 0) && (
+            <li className="px-2.5 pb-1 text-aui-muted text-aui-xs">{words.memoryHint}</li>
+          )}
           {notes.length === 0 && (
             <li className="px-2.5 py-1 text-aui-muted text-aui-sm" data-testid="memory-empty">
               {words.memoryEmpty}
@@ -972,45 +1028,55 @@ export function MemorySection({ thread }: { thread: string | undefined }) {
             {(n) => (
               <li
                 key={n.id}
-                className="flex gap-2 px-2.5 py-1.5 text-aui-sm"
+                className="flex items-start gap-2 px-2.5 py-0.5 text-aui-sm"
                 data-testid="memory-note"
                 data-status={n.status}
               >
-                <span className="flex size-5 shrink-0 items-start justify-center pt-0.5 text-aui-muted">
+                <span className={`${markSlot} mt-1`}>
                   <BrainIcon size={16} aria-hidden />
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex min-w-0 flex-1 flex-col gap-1 py-1">
                   <span className="whitespace-pre-wrap break-words text-aui-fg">{n.text}</span>
-                  {(n.status === "pending" || memory.canWrite) && (
+                  {n.status === "pending" && (
                     <span className="-ml-1 flex flex-wrap items-center gap-1">
-                      {n.status === "pending" && (
-                        <span className="ml-1">
-                          <Pill size="compact">{words.memoryProposed}</Pill>
-                        </span>
-                      )}
-                      {memory.canWrite && n.status === "pending" && (
-                        <button
-                          type="button"
-                          className={textAction}
-                          disabled={busy}
-                          onClick={() => void change(() => sessionMemory.approve(thread, [n.id]))}
-                        >
-                          {words.memoryApprove}
-                        </button>
-                      )}
+                      <span className="ml-1">
+                        <Pill size="compact">{words.memoryProposed}</Pill>
+                      </span>
                       {memory.canWrite && (
-                        <button
-                          type="button"
-                          className={textAction}
-                          disabled={busy}
-                          onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
-                        >
-                          {n.status === "pending" ? words.memoryDiscard : words.memoryRemove}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className={textAction}
+                            disabled={busy}
+                            onClick={() => void change(() => sessionMemory.approve(thread, [n.id]))}
+                          >
+                            {words.memoryApprove}
+                          </button>
+                          <button
+                            type="button"
+                            className={textAction}
+                            disabled={busy}
+                            onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
+                          >
+                            {words.memoryDiscard}
+                          </button>
+                        </>
                       )}
                     </span>
                   )}
                 </span>
+                {memory.canWrite && n.status !== "pending" && (
+                  <button
+                    type="button"
+                    aria-label={words.memoryRemove}
+                    title={words.memoryRemove}
+                    className={rowAction}
+                    disabled={busy}
+                    onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
+                  >
+                    <XIcon size={14} aria-hidden />
+                  </button>
+                )}
               </li>
             )}
           </ShowMoreList>
@@ -1148,16 +1214,24 @@ function PullMark({ state }: { state: PullFacts["checks"]["state"] | undefined }
   );
 }
 
-/** The new sections of the panel, in the reference's order after Progress and Agents. */
+/**
+ * The session's sections: where it runs, how full it is, what it may reach and
+ * what it keeps at in the background, then what it changed and made. Expanded,
+ * the second group stands beside the first.
+ */
 export function SessionSections({
   thread,
   runs,
   responses,
   summary,
   open,
+  background,
   outputs,
+  agents,
+  children,
   chosen,
   origin,
+  context = true,
 }: {
   chosen?: SessionChoice;
   thread: string | undefined;
@@ -1165,42 +1239,51 @@ export function SessionSections({
   responses: readonly ResponseState[] | undefined;
   summary: SessionSummary;
   open: PanelOpen;
-  /** Details' own Outputs section, drawn between Connectors and Changes. */
+  /** The session's background tasks, drawn after Connectors. */
+  background?: ReactNode;
+  /** Details' own Outputs section, drawn after Changes. */
   outputs?: ReactNode;
+  /** The agents called and how often, drawn after Outputs. */
+  agents?: ReactNode;
+  /** What follows Memory. */
+  children?: ReactNode;
   /** Where the session started, when that is a Slack thread or a GitHub item. */
   origin?: Ref;
+  /** False where Context is drawn already, at the top of a phone's Details. */
+  context?: boolean;
 }) {
   const pulls = pullsOf(summary);
   const facts = usePulls(pulls);
   return (
-    <>
-      <div className="@container humagen-details">
-        <div className="grid min-w-0 gap-4 @min-[42rem]:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-col border-b border-aui-border pb-1">
-              <ContextSection key={thread} runs={runs} thread={thread} responses={responses} />
-              <ConnectorsSection summary={summary} origin={origin} />
-            </div>
-            <EnvironmentSection
-              thread={thread}
-              pulls={pulls}
-              facts={facts}
-              open={open}
-              chosen={chosen}
-            />
-          </div>
-          <div className="min-w-0">
-            <MemorySection key={thread} thread={thread} />
-          </div>
+    <div className="@container">
+      <div className="grid min-w-0 @min-[42rem]:grid-cols-2 @min-[42rem]:gap-x-8">
+        <div className="flex min-w-0 flex-col pb-3">
+          <EnvironmentSection
+            thread={thread}
+            pulls={pulls}
+            facts={facts}
+            open={open}
+            chosen={chosen}
+          />
+          {context && (
+            <ContextSection key={thread} runs={runs} thread={thread} responses={responses} />
+          )}
+          <ConnectorsSection summary={summary} origin={origin} />
+          {background}
+        </div>
+        <div className="flex min-w-0 flex-col border-[var(--humagen-rule)] border-t pt-3 empty:hidden @min-[42rem]:border-t-0 @min-[42rem]:pt-0">
+          <PanelChanges
+            pulls={pulls}
+            facts={facts}
+            local={localChanges(responses)}
+            onLocal={() => open.tab("changes")}
+          />
+          {outputs}
+          {agents}
+          <MemorySection key={thread} thread={thread} />
+          {children}
         </div>
       </div>
-      {outputs}
-      <PanelChanges
-        pulls={pulls}
-        facts={facts}
-        local={localChanges(responses)}
-        onLocal={() => open.tab("changes")}
-      />
-    </>
+    </div>
   );
 }

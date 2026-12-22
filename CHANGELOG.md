@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.319.0 -->
+## 0.319.0 (2026-12-22)
+
+### Features
+
+- **start**: one command, one pack and one code agent (#981) ([61f62e8](https://github.com/urmzd/humagen/commit/61f62e8dd6b2a800cc129d5f1c15671de90a7fb4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.318.0...v0.319.0)
+
+
 <!-- sr:release 0.318.0 -->
 ## 0.318.0 (2026-12-22)
 

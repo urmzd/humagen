@@ -2,6 +2,12 @@ import type { AgentSession } from "../../../packages/client/src/generated/types.
 import type { ThreadPage, ThreadPosted, ThreadTurn } from "./api.ts";
 import { cacheSessionFeedback } from "./sessionFeedback.ts";
 
+/**
+ * A session a specialist was called into: "specialist", and "specialist-2" and
+ * on for one that worked on several things at once.
+ */
+const calledSession = /^specialist(-\d+)?$/;
+
 /** Keep session access metadata. */
 export function sessionPage(session: AgentSession): ThreadPage {
   if (!session.thread) throw new Error("The session response is missing its access metadata.");
@@ -23,7 +29,7 @@ export function sessionPage(session: AgentSession): ThreadPage {
     next: session.next || null,
     answers: { agent: session.agent, from: "session" },
     sessionAgents: [...new Set([session.agent, ...session.children.map((child) => child.agent)])],
-    specialists: session.children.filter((child) => child.label === "specialist"),
+    specialists: session.children.filter((child) => calledSession.test(child.label ?? "")),
     whoAnswers: session.who_answers,
     coordinator: session.coordinator,
   };
