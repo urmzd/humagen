@@ -108,16 +108,43 @@ The audit line for such a request carries `"inspect": "secrets"` in place of a r
 Embedding requests for the project still use the model.
 Use it only where the model costs more than it protects, such as reviews of public code: names, emails and card numbers are no longer caught there.
 
-Include every project endpoint in the deployment allow-list. Restrict Secret access to people authorized to maintain the dictionary.
+Include every project endpoint in the deployment allow-list, unless the console approves it (below). Restrict Secret access to people authorized to maintain the dictionary.
 Apply the matching guard and workload versions together. An older version cannot authorize a new client's request.
 
-Add each permitted chat endpoint to `dataGuard.destinations`. Use the final HTTPS URL, including its path. For example, an OpenAI Chat Completions deployment uses `https://api.openai.com/v1/chat/completions`. Each SDK attempt requires a fresh decision for its destination. The service checks the serialized request, including system instructions, conversation history, and tool definitions. Provider credentials stay in the SDK transport. Network providers inherited from environment variables require an explicit model declaration in guarded deployments.
+Add each permitted chat endpoint to `dataGuard.destinations`. Use the final HTTPS URL, including its path. For example, an OpenAI Chat Completions deployment uses `https://api.openai.com/v1/chat/completions`. Each SDK attempt requires a fresh decision for its destination. Claude on Vertex AI uses `https://aiplatform.googleapis.com/v1/projects/PROJECT/locations/global/publishers/anthropic/models/MODEL:streamRawPredict`, and `:rawPredict` for a call that does not stream. Amazon Bedrock uses `https://bedrock-mantle.REGION.api.aws/anthropic/v1/messages`, or `/openai/v1/chat/completions` and `/openai/v1/responses`. A provider that an administrator adds in the console needs its endpoint here too. The service checks the serialized request, including system instructions, conversation history, and tool definitions. Provider credentials stay in the SDK transport. Network providers inherited from environment variables require an explicit model declaration in guarded deployments.
 
 Anthropic and OpenAI workload identity exchanges send only the declared identity and its freshly obtained assertion to the provider's fixed token endpoint. The exchange cannot carry model data. Every model request still requires a guard decision on its complete payload.
 
 The supported text formats are Chat Completions, Responses with storage disabled, Anthropic Messages, and Google streaming generation. The guard rejects unknown formats, media blocks, encoded payloads, hosted tools, and requests above its limits. A long run of letters, digits and `/` counts as encoded unless it reads as a file or URL path. A series of short slash-delimited fragments or fragments whose combined characters read as encoded bytes is refused, even if the individual segments look harmless. This heuristic is not a general decoder for arbitrary encodings. Text that starts with `[` or `{` but is not JSON is inspected as text. It accepts typed Anthropic adaptive thinking settings and checks long text requests in overlapping token windows. A later turn carries the model's own reasoning back: Anthropic thinking and redacted thinking blocks, and Responses reasoning items. The guard inspects the reasoning text but never rewrites it, because the provider's signature covers it. A finding in it stops delivery. The signature, redacted thinking and encrypted reasoning go back unchanged. The detector does not read them, because only the provider can. Each must read as encoded bytes and decode as base64 to at least 32 bytes that are not UTF-8 text, and the card, ID and secret pattern checks still apply to it. This rejects a token that is only words. Text appended to a real token, or compressed or re-encoded before base64, cannot be told apart from ciphertext. It inspects the complete input, including text split across fields. The exact identifiers `claude-sonnet-4-6` and `claude-sonnet-5-5` have an exception in the top-level Anthropic model field. The detector checks those same strings if they occur in user content.
 
 The guard refuses a chat request over 64 KiB. With the guard on, `web_fetch` returns at most 8,000 characters of a page, and the pages of one turn add at most about 20,000 bytes to its requests, counted as they appear there. After that a read answers that the turn has no room for another page. The web tools themselves go out from the server, not through the guard: a query or an address an agent writes is not checked. Leave `web_search` and `web_fetch` out of `run.ceilings.tools` where that matters.
+
+### Let administrators set the policy in the console
+
+Without this, a provider added in the console is refused until its address is in `dataGuard.destinations` and in each project's `public` list. To let each workspace's administrators decide, set:
+
+```yaml
+dataGuard:
+  consolePolicy: true
+```
+
+It is off by default. The chart sets `GUARD_CONSOLE_POLICY` on the guard and `HUMAGEN_DATA_GUARD_CONSOLE_POLICY` on the API and workers; the policy counts only when both are on, and both need a release that knows it. Workspace settings › Model providers then offers:
+
+| Setting | What it does | Where |
+| --- | --- | --- |
+| Allow through the data guard | Approves one provider's address for this workspace. The address must use HTTPS. The approval ends when the address changes | The provider's form |
+| Allow projects its policy does not list | A project missing from `policy.json` may use the deployment's destinations and the approved ones | Data guard |
+| Inspection | `Private data and secrets`, or `Secrets only`, for each project whose policy names no `inspect` | Data guard |
+
+Until an administrator changes one, the guard decides as before. Each setting applies from the next model request. The server logs who changed it.
+
+What `policy.json` states still wins:
+
+- A category's terms go only to that category's destinations. An approval adds an address to the project's `public` list, not to a category.
+- Tenant names stay restricted, also in a project the file does not list.
+- A project that names `inspect` keeps it. Name `"inspect": "model"` in a project that must always have the full inspection.
+
+The secret patterns always run. The console cannot turn inspection off, and the embedding check does not change. The guard's audit line lists what the console changed under `console`. The workload sends this policy with the request over mutual TLS, so with it on, the guard trusts the API and workers to state it: leave it off where the guard must hold against them too.
 
 ### Long runs and media
 
@@ -243,7 +270,7 @@ go test -race -count=1 ./internal/dataguard ./internal/platform -run 'Test(OnlyE
 
 The test exercises the provider call, the pinned model, mutual TLS, audit output, and a guard outage. The synthetic recall set covers selected examples. Production claims about missed PII require a representative labeled evaluation. Creator-only cryptography still needs integration. The application and detector currently see raw inputs in memory.
 
-Protected deployments block voice recordings, spoken answers, live voice, and browser dictation across all projects. Administrators can remove a saved voice credential while the policy blocks its use. Voice requires local recognition and guarded text before it can be enabled here.
+Protected deployments start with voice off: recordings, spoken answers and live voice. The guard cannot inspect audio, so a recording reaches the voice provider unchecked. An administrator who accepts that turns voice on in Workspace settings › Voice, for that workspace alone. Voice that was on before the guard was configured stays off until an administrator turns it on again. The words a recording became are inspected as any text is. Browser dictation stays off, because the browser chooses where that audio goes.
 
 ## Creator device vault
 

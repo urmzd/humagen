@@ -16,8 +16,12 @@ or a Kubernetes cluster). Both read `-f PATH` (repeatable; a directory reads its
 `HUMAGEN_HOME`, else `~/.config/humagen` (`$XDG_CONFIG_HOME/humagen` when that
 is an absolute path), the directory the humagen CLI also keeps its files in. A file that is
 only in the older location, `~/Library/Application Support/humagen` on macOS,
-is still read and written there. `humagenctl start` runs on defaults
-if there is none, with the platform's own agents and no example ones. `humagenctl setup`
+is still read and written there. `humagenctl start` asks nothing and runs on defaults
+if there is none, with the platform's own agents and no example ones. Once it
+listens it says where. On that first run it also says which model it answers on,
+whether tools can run and whether work is kept, and on a terminal at a desktop it opens
+the console on a new session, or on the model provider step when no key is found.
+`-open` opens it on any run, and `-open=false` or `-yes` on none. `humagenctl setup`
 writes one by asking a few questions, after it says whether Docker answers and which
 model keys the environment holds. On a first run with `dev` sign-in, when there
 is no file yet, it adds a model provider for each of `ANTHROPIC_API_KEY`,
@@ -28,8 +32,8 @@ sign-in asks which providers to add. `humagenctl setup -if-missing` asks
 nothing when the file exists and is valid, and fails when it exists but is not
 valid.
 
-Every first run of `humagenctl start`, the questions asked or not (`-yes`, or no
-terminal), is seeded the same: one alert rule, `any-run-fails`, and no project.
+Every first run of `humagenctl start`, the questions asked (`-setup`) or not, is
+seeded the same: one alert rule, `any-run-fails`, and no project.
 `-seed=false` seeds nothing, and a run that reads a spec written before is not
 seeded. On a loopback address, `humagenctl start` also reads `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY` and `GOOGLE_API_KEY` as references, never as values: the
@@ -722,7 +726,8 @@ provider with a model such as `llama-3.3-70b-versatile`.
 
 ### Live voice
 
-`realtime` turns on live voice in a console session: the person talks, the
+`realtime` turns on live voice in a console session, for each workspace whose
+own voice provider does not already: the person talks, the
 agent's answer is read aloud as it is written, and talking over it stops it
 at once. The provider only hears and speaks. What the person says is posted
 in the session as an ordinary message, marked spoken, and the session's agent
@@ -1316,7 +1321,7 @@ spec:
       kind: anthropic
       anthropic: {key: {ref: env:ANTHROPIC_API_KEY}, max_output_tokens: 32000, native_tools: [web_search]}   # at most this much output from one model call. Left out: the model's own limit. native_tools: what the provider may run itself. Left out: none. workload_identity in place of key: see Workload identity
     - name: gemini
-      kind: google          # Gemini; vertex: {project: P, location: us-central1} for Vertex AI
+      kind: google          # Gemini; vertex: {project: P, location: global} for Vertex AI, bedrock: {region: R} for kinds anthropic and openai: see Vertex AI and Amazon Bedrock
       google: {key: {ref: env:GOOGLE_API_KEY}}
     - name: local
       kind: openai          # any server that speaks the OpenAI API: see OpenAI-compatible servers
@@ -1498,7 +1503,8 @@ tools the model has, which the provider allows, and which a turn would use.
 ### Workload identity
 
 A model of kind `anthropic`, `fireworks` or `openai` can authenticate with workload
-identity federation in place of `key`. The process proves who it is with an
+identity federation in place of `key`. So can a model on
+[Vertex AI or Amazon Bedrock](#vertex-ai-and-amazon-bedrock). The process proves who it is with an
 identity token, and the adapter exchanges that token for a short-lived
 access token and refreshes it. No API key is stored.
 
@@ -1557,11 +1563,16 @@ model for the last two, and stops on `auth`.
 - A block with both `key` and `workload_identity` is refused, and so is a
   block with neither. A `base_url` beside `workload_identity` is refused: the
   token goes only to the provider's own address. Another provider's field is
-  refused, and so is `vertex`, which is for kind `google`.
+  refused.
 - Each declared model builds its identity once, so every turn shares one
   access token. Health has no check for such a model, as for Vertex.
-- Only a Platform document sets it. A provider a workspace's administrators
-  set up in the console has no such field.
+- A workspace's administrators set the same up in the console, except for
+  `token_file`: a workspace uses the file the operator names in
+  `HUMAGEN_IDENTITY_TOKEN_FILE`, or `gcp`.
+- `HUMAGEN_IDENTITY_WORKSPACES`, a comma-separated list, names the workspaces
+  that may sign in as the server, with workload identity or with the server's
+  own cloud account. Left out, every workspace may. Set it when the
+  workspaces on one server do not trust each other: they share one identity.
 
 Register the issuer and a rule in each provider's console:
 
@@ -1571,6 +1582,44 @@ Register the issuer and a rule in each provider's console:
 | Audience | `https://api.anthropic.com` | `https://api.openai.com/v1` |
 | Subject | rule claims `sub` (the Google service account's unique ID) and `email` | service account mapping `sub` = the unique ID |
 | Maps to | a service account (`svac_...`) in a workspace | an OpenAI project's service account |
+
+### Vertex AI and Amazon Bedrock
+
+Kinds `anthropic` and `google` run on Vertex AI, and kinds `anthropic` and
+`openai` on Amazon Bedrock. Administrators set the same up in the console.
+
+```yaml title="Models on a cloud"
+models:
+  - name: claude
+    kind: anthropic
+    anthropic:
+      vertex: {project: my-project, location: global}   # signs in as the server
+  - name: claude-aws
+    kind: anthropic
+    anthropic:
+      bedrock: {region: us-east-1}
+      workload_identity:
+        source: gcp
+        service_account: arn:aws:iam::123456789012:role/humagen   # the role to assume
+  - name: gpt-aws
+    kind: openai
+    openai:
+      bedrock: {region: us-east-1}
+      key: {ref: env:BEDROCK_API_KEY}
+```
+
+| | `vertex` | `bedrock` |
+|---|---|---|
+| Address | Vertex AI's, from `project` and `location` | `https://bedrock-mantle.{region}.api.aws` |
+| With neither `key` nor `workload_identity` | Application Default Credentials | The server's AWS credentials |
+| `key` | Refused for kind `anthropic`; kind `google` ignores it | A Bedrock API key |
+| `workload_identity.identity_provider` | Required: `//iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>` | Not used |
+| `workload_identity.service_account` | Optional: a Google service account's email to act as | Required: the IAM role's ARN |
+| `workload_identity.audience`, for `gcp` | The pool provider | `sts.amazonaws.com` |
+
+A Claude model name gets Bedrock's `anthropic.` prefix when it has none. Write
+any other model as Bedrock names it. `native_tools` and `base_url` are refused
+beside either block.
 
 ### The router
 
@@ -1864,7 +1913,7 @@ least one skill is offered the tool, whether or not its `tools` name it, and
 the stored revision does not change. A run's tool ceiling that leaves
 `use_skill` out, a pinned skill's tool limit that leaves it out, and an action
 policy of `never` for calling agents still take it away. Each load runs the skill as a
-subagent, `skill-runner` from the Review package, under the same depth,
+subagent, `skill-runner` from the Core pack, under the same depth,
 fan-out and budget limits as the agent tool. The host pins that one skill on
 it and narrows its tools as the skill says; the model only names the skill.
 Its place is its caller's, so it reads the caller's repository as its own. It

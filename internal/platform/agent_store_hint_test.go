@@ -27,15 +27,15 @@ func TestTheEntryAgentNamesAMissingPackage(t *testing.T) {
 	}
 
 	hints := p.entryHints(ctx, "acme", "", "Write a one-page launch plan as a document", nil)
-	writer := "@" + BuiltinWriter + " is not installed: install the Core package from the Store to use the writer and the analyst"
+	writer := "@" + BuiltinWriter + " is not installed: install the Core pack from the Store to use the writer and the analyst"
 	if !strings.Contains(hints, writer) || !strings.HasPrefix(hints, "<agents>") || !strings.HasSuffix(hints, "</agents>") {
 		t.Fatalf("a new workspace's hints for a document lack the writer's package:\n%s", hints)
 	}
-	if n := strings.Count(hints, "Core package"); n != 1 {
-		t.Fatalf("the Core package is named %d times:\n%s", n, hints)
+	if n := strings.Count(hints, "Core pack"); n != 1 {
+		t.Fatalf("the Core pack is named %d times:\n%s", n, hints)
 	}
-	if h := p.entryHints(ctx, "acme", "", "Review this pull request before I merge it", nil); !strings.Contains(h, "install the Review package from the Store to get pull request reviews") {
-		t.Fatalf("hints for a review lack the Review package:\n%s", h)
+	if h := p.entryHints(ctx, "acme", "", "Review this pull request before I merge it", nil); !strings.Contains(h, "install the Core pack from the Store to write, test and review code") {
+		t.Fatalf("hints for a review lack the Core pack:\n%s", h)
 	}
 	// A weak match, one word only the writer's instructions hold, adds
 	// nothing; nor does a message nothing in the store matches.

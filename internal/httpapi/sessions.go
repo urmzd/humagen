@@ -27,6 +27,7 @@ func (s *Server) sessionRoutes(mux *routes) {
 	// A workspace's own sandbox images (internal/platform/images.go).
 	mux.HandleFunc("GET /api/v1/images", s.authed(auth.RunsRead, s.listImages))
 	mux.HandleFunc("POST /api/v1/images", s.authed(auth.ClientsWrite, s.addImage))
+	mux.HandleFunc("PUT /api/v1/images/registries", s.authed(auth.ClientsWrite, s.putImageRegistries))
 	mux.HandleFunc("PATCH /api/v1/images/{id}", s.authed(auth.ClientsWrite, s.changeImage))
 	mux.HandleFunc("DELETE /api/v1/images/{id}", s.authed(auth.ClientsWrite, s.removeImage))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/browser", s.authed(auth.RunsRead, s.seenSession(s.sessionBrowserAvailable)))
@@ -545,7 +546,25 @@ func (s *Server) listImages(w http.ResponseWriter, _ *http.Request, who auth.Pri
 		s.problem(w, err)
 		return
 	}
-	ok(w, http.StatusOK, map[string]any{"images": imgs, "registries": s.P.ImageRegistries()})
+	ok(w, http.StatusOK, map[string]any{
+		"images": imgs, "registries": s.P.ImageRegistries(who.Tenant),
+		"own_registries": s.P.WorkspaceRegistries(who.Tenant), "available": s.P.ImagesAvailable(),
+	})
+}
+
+// putImageRegistries replaces the registries the workspace itself allows.
+func (s *Server) putImageRegistries(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var in struct {
+		Registries []string `json:"registries"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.P.SetWorkspaceRegistries(who, in.Registries); err != nil {
+		s.problem(w, err)
+		return
+	}
+	s.listImages(w, r, who)
 }
 
 func (s *Server) addImage(w http.ResponseWriter, r *http.Request, who auth.Principal) {

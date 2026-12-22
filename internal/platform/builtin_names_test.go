@@ -24,12 +24,14 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 	if err := p.EnsureBuiltins(context.Background(), "acme"); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, "acme", "humagen/core", "humagen/review", "humagen/code")
+	install(t, p, "acme", "humagen/core")
 	revs, _, err := p.AgentDirectory(context.Background(), "acme", wire.Page{Size: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The entry agent is held to its own rules in entry_test.go.
+	// code-reviewer is a reserved name no install adds: the code agent reviews.
+	want = slices.DeleteFunc(want, func(name string) bool { return name == platform.BuiltinCodeReviewer })
 	revs = slices.DeleteFunc(revs, func(r wire.Revision) bool { return r.Spec.Name == platform.BuiltinEntry })
 	if len(revs) != len(want) {
 		t.Fatalf("directory contains %d agents, want %d", len(revs), len(want))
@@ -44,13 +46,13 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 		if err := r.Spec.Validate(); err != nil {
 			t.Fatalf("invalid builtin %s: %v", r.Spec.Name, err)
 		}
-		if r.Spec.Name == platform.BuiltinCodeReviewer {
+		if r.Spec.Name == platform.BuiltinCoder {
 			got := slices.Clone(r.Spec.Access.Spawn)
 			wantSpawn := []string{"security-reviewer", "architect-reviewer", "qa-reviewer"}
 			slices.Sort(got)
 			slices.Sort(wantSpawn)
 			if !slices.Equal(got, wantSpawn) {
-				t.Fatalf("code-reviewer spawn = %v, want %v", got, wantSpawn)
+				t.Fatalf("the code agent's spawn = %v, want %v", got, wantSpawn)
 			}
 		} else if len(r.Spec.Access.Spawn) != 0 {
 			t.Fatalf("%s may spawn %v", r.Spec.Name, r.Spec.Access.Spawn)
@@ -65,34 +67,27 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 			t.Fatalf("housekeeper = %+v", r.Spec)
 		}
 		if r.Spec.Name == platform.BuiltinCoder {
-			tools := []string{platform.ToolFileList, platform.ToolFileRead, platform.ToolFileWrite, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status", platform.ToolPublish, platform.ToolShell}
-			if r.Spec.Package == nil || r.Spec.Package.Name != "humagen/code" || !slices.Equal(r.Spec.Tools, tools) {
+			// It writes and tests code, and leads a review: public facts from
+			// the web, turning a reply into a review, submitting it, and a
+			// skill, which runs read-only as skill-runner.
+			tools := append([]string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status",
+				platform.ToolFileRead, platform.ToolFileList, "github_read_context", "github_read_file", platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolUseSkill}, platform.WebTools()...)
+			slices.Sort(tools)
+			if r.Spec.Package == nil || r.Spec.Package.Name != "humagen/core" || !slices.Equal(r.Spec.Tools, tools) {
 				t.Fatalf("coding package has unexpected permissions: %+v", r.Spec)
 			}
 		}
-		if slices.Contains(want[2:7], r.Spec.Name) {
+		if slices.Contains([]string{platform.BuiltinSecurityReviewer, platform.BuiltinArchitectReviewer, platform.BuiltinQAReviewer, platform.BuiltinSkillRunner}, r.Spec.Name) {
 			tools := []string{platform.ToolFileRead, platform.ToolFileList, "github_read_context", "github_read_file"}
-			if r.Spec.Name == platform.BuiltinCodeReviewer {
-				// The lead reviewer may also turn a reply into a review,
-				// which changes nothing in the repository, and load a
-				// skill, which runs read-only as skill-runner.
-				// It submits its review with submit_review, which the host
-				// posts under the agent's review policy.
-				// It looks up public facts, such as a model name or a
-				// version, with the web tools.
-				tools = append(append(tools, platform.WebTools()...), platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolUseSkill)
-			}
 			slices.Sort(tools)
 			got := slices.Clone(r.Spec.Tools)
 			slices.Sort(got)
 			if !slices.Equal(got, tools) {
 				t.Fatalf("%s tools = %v, want %v", r.Spec.Name, got, tools)
 			}
-			if r.Spec.Name != platform.BuiltinCodeReviewer {
-				pol, err := p.CallPolicy(context.Background(), "acme", r.Spec.Name)
-				if err != nil || !pol.Admits(platform.BuiltinCodeReviewer) || pol.NeedsApproval(platform.BuiltinCodeReviewer) {
-					t.Fatalf("specialist policy = %+v, %v", pol, err)
-				}
+			pol, err := p.CallPolicy(context.Background(), "acme", r.Spec.Name)
+			if err != nil || !pol.Admits(platform.BuiltinCoder) || pol.NeedsApproval(platform.BuiltinCoder) {
+				t.Fatalf("specialist policy = %+v, %v", pol, err)
 			}
 		}
 	}
@@ -109,16 +104,16 @@ func TestBuiltinReviewGrantsFollowThePlatform(t *testing.T) {
 	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, "acme", "humagen/core", "humagen/review", "humagen/code")
+	install(t, p, "acme", "humagen/core")
 	for _, name := range platform.Builtins()[3:] {
 		r, err := p.Agents.Get(ctx, "acme", name, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name == platform.BuiltinCodeReviewer {
+		if name == platform.BuiltinCoder {
 			r.Spec.Access.Spawn = nil
 		} else {
-			r.Spec.Access.Spawn = []string{platform.BuiltinCodeReviewer}
+			r.Spec.Access.Spawn = []string{platform.BuiltinCoder}
 		}
 		r.Spec.Access.WorkspaceAreas = []string{"unexpected"}
 		if _, err := p.Agents.Revise(ctx, "acme", r.Spec, r.Rev, "platform"); err != nil {
@@ -139,7 +134,7 @@ func TestBuiltinReviewGrantsFollowThePlatform(t *testing.T) {
 			t.Fatalf("reviewer grants were not restored idempotently: %+v", r)
 		}
 		want := []string(nil)
-		if name == platform.BuiltinCodeReviewer {
+		if name == platform.BuiltinCoder {
 			want = []string{platform.BuiltinSecurityReviewer, platform.BuiltinArchitectReviewer, platform.BuiltinQAReviewer}
 		}
 		slices.Sort(want)
@@ -166,7 +161,7 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 		// A workspace from before the store has every package.
-		install(t, p, "acme", "humagen/core", "humagen/review", "humagen/code")
+		install(t, p, "acme", "humagen/core")
 		pinned, err := p.Agents.Get(ctx, "acme", "humagen-analyst", original.Rev)
 		if err != nil || pinned.Hash != original.Hash || pinned.Spec.SystemPrompt != original.Spec.SystemPrompt {
 			t.Fatalf("saved revision changed: %+v, %v", pinned, err)
@@ -193,7 +188,7 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 			t.Fatalf("pinned revision after restart: %+v, %v", pinned, err)
 		}
 		rows, _, err := p.AgentDirectory(ctx, "acme", wire.Page{Size: 100})
-		if err != nil || len(rows) != len(platform.Builtins())+1 { // and the entry agent
+		if err != nil || len(rows) != len(platform.Builtins()) { // the entry agent, and no code-reviewer
 			t.Fatalf("directory after restart = %v, %v", rows, err)
 		}
 	})

@@ -1069,9 +1069,9 @@ An agent's home survives only as who sees the agent, its Access:
 - **Workspace**: no home, or the root. Everyone sees it, and it answers
   anywhere it is allowed. The built-ins are the workspace's: `humagen` (the
   entry agent, which also builds agents) and `approver` in every workspace,
-  and, once a workspace installs them from the agent store, `humagen-writer`
-  and `humagen-analyst` (Core) and `code-reviewer`, `security-reviewer`,
-  `architect-reviewer` and `qa-reviewer` (Review).
+  and, once a workspace installs them from the agent store, `humagen-writer`,
+  `humagen-analyst`, `humagen-coder`, `security-reviewer`,
+  `architect-reviewer`, `qa-reviewer` and `skill-runner` (Core).
 - **Members of a project**: homed in a project. Its readers see it. Homed in
   a project everyone reads, it answers anywhere; homed in one kept to its
   members, it answers only where its readers alone read (that project and

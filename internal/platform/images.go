@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -57,8 +58,8 @@ const (
 )
 
 // imageDisallowed is why an image shows as failed while its registry is
-// not one the deployment allows any more.
-const imageDisallowed = "this deployment no longer allows images from its registry"
+// not allowed any more.
+const imageDisallowed = "images from its registry are no longer allowed"
 
 // imageRepullTimeout bounds one pull of a ready image on demand. imageCheckTimeout is
 // ImageCheckTimeout, which a test shortens.
@@ -94,9 +95,12 @@ type ImagePuller interface {
 type ImageConfig struct {
 	// Default is the deployment's own image, as it is shown.
 	Default string
-	// Registries are the hosts an image may come from ("ghcr.io"). Empty
-	// allows none: workspaces have only the default.
+	// Registries are the hosts any workspace's image may come from
+	// ("ghcr.io"), beside the ones its administrators add.
 	Registries []string
+	// Resolve looks up a registry a workspace added. Nil asks the system's
+	// resolver.
+	Resolve func(ctx context.Context, host string) ([]netip.Addr, error)
 	// Puller fetches images. Nil allows none.
 	Puller ImagePuller
 }
@@ -141,38 +145,47 @@ type SessionImage struct {
 	Default bool          `json:"default"`
 }
 
-// imagesOn reports whether a workspace may add images here: the sandbox
-// starts instances, a puller fetches images, and some registry is allowed.
+// imagesOn reports whether workspaces may have images of their own here: the
+// sandbox starts instances and a puller fetches images.
 func (p *Platform) imagesOn() bool {
 	c := p.cfg.SandboxImages
-	return p.cfg.Sandbox.Isolated() && c != nil && c.Puller != nil && len(c.Registries) > 0
+	return p.cfg.Sandbox.Isolated() && c != nil && c.Puller != nil
 }
 
-// ImageRegistries are the registries a workspace may add images from here;
-// empty when it may add none.
-func (p *Platform) ImageRegistries() []string {
+// ImagesAvailable reports whether this deployment's sandbox can run an image
+// a workspace adds.
+func (p *Platform) ImagesAvailable() bool { return p.imagesOn() }
+
+// ImageRegistries are the registries tenant's workspace may add images from:
+// the deployment's, then the ones its administrators added. Empty when it may
+// add none.
+func (p *Platform) ImageRegistries(tenant string) []string {
 	if !p.imagesOn() {
 		return []string{}
 	}
-	return append([]string(nil), p.cfg.SandboxImages.Registries...)
+	out := append([]string{}, p.cfg.SandboxImages.Registries...)
+	for _, r := range p.WorkspaceRegistries(tenant) {
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
-// imageAllowed reports whether img comes from a registry the deployment
-// allows now. The registries may have narrowed since it was added, so every
-// use of an image asks: it is a function of the reference and the
-// deployment's configuration, and reads nothing.
-func (p *Platform) imageAllowed(img images.Image) bool {
-	c := p.cfg.SandboxImages
-	return c != nil && images.CheckRef(img.Ref, c.Registries) == nil
+// imageAllowed reports whether img comes from a registry tenant's workspace
+// may use now. The registries may have narrowed since it was added, so every
+// use of an image asks.
+func (p *Platform) imageAllowed(tenant string, img images.Image) bool {
+	return images.CheckRef(img.Ref, p.ImageRegistries(tenant)) == nil
 }
 
-// shownImage is img as a person sees it. One whose registry the deployment
-// no longer allows shows as failed, with why, whatever is kept of it: what
-// is kept does not change, so an image that was ready is ready again,
-// unchecked, if the deployment allows its registry again.
-func (p *Platform) shownImage(img images.Image) images.Image {
+// shownImage is img as a person sees it. One whose registry is no longer
+// allowed shows as failed, with why, whatever is kept of it: what is kept
+// does not change, so an image that was ready is ready again, unchecked, if
+// its registry is allowed again.
+func (p *Platform) shownImage(tenant string, img images.Image) images.Image {
 	img = img.Shown()
-	if !p.imageAllowed(img) {
+	if !p.imageAllowed(tenant, img) {
 		img.Status, img.Problem, img.Rechecking = images.Failed, imageDisallowed, false
 	}
 	return img
@@ -199,7 +212,7 @@ func (p *Platform) SessionImages(who auth.Principal) ([]SessionImage, error) {
 		return nil, err
 	}
 	for _, img := range own {
-		img = p.shownImage(img)
+		img = p.shownImage(who.Tenant, img)
 		out = append(out, SessionImage{ID: img.ID, Name: img.Name, Ref: img.Ref, Repos: img.Repos, Digest: img.Digest, Status: img.Status, Problem: img.Problem})
 	}
 	return out, nil
@@ -212,7 +225,7 @@ func (p *Platform) ListImages(who auth.Principal) ([]images.Image, error) {
 	}
 	imgs, err := p.Images.List(who.Tenant)
 	for i := range imgs {
-		imgs[i] = p.shownImage(imgs[i])
+		imgs[i] = p.shownImage(who.Tenant, imgs[i])
 	}
 	return imgs, err
 }
@@ -228,7 +241,7 @@ func (p *Platform) AddImage(ctx context.Context, who auth.Principal, in ImageInp
 		return images.Image{}, ErrImages
 	}
 	in.Ref = strings.TrimSpace(in.Ref)
-	if err := images.CheckRef(in.Ref, p.cfg.SandboxImages.Registries); err != nil {
+	if err := images.CheckRef(in.Ref, p.ImageRegistries(who.Tenant)); err != nil {
 		return images.Image{}, err
 	}
 	if len(in.Credential) > MaxImageCredential || strings.ContainsAny(in.Credential, "\r\n\x00") {
@@ -258,7 +271,7 @@ func (p *Platform) AddImage(ctx context.Context, who auth.Principal, in ImageInp
 	if p.imageChecks.claim(who.Tenant, saved.ID) {
 		p.checkImageLater(who.Tenant, saved.ID, saved.Checks)
 	}
-	return p.shownImage(saved), nil
+	return p.shownImage(who.Tenant, saved), nil
 }
 
 func (p *Platform) environmentRepos(ctx context.Context, tenant string, selected []string) ([]string, error) {
@@ -339,7 +352,7 @@ func (p *Platform) ChangeImage(ctx context.Context, who auth.Principal, id strin
 	if check {
 		p.checkImageLater(who.Tenant, id, img.Checks)
 	}
-	return p.shownImage(img), nil
+	return p.shownImage(who.Tenant, img), nil
 }
 
 // RemoveImage forgets an image and its credential. A session started in it
@@ -515,9 +528,11 @@ func (p *Platform) checkImage(ctx context.Context, tenant, id string, n int64) {
 	// is the deployment's decision, not a check that went wrong: the image
 	// is refused, where any other failure leaves a ready image ready.
 	disallowed := false
-	if err = images.CheckRef(img.Ref, p.cfg.SandboxImages.Registries); err != nil {
+	if err = images.CheckRef(img.Ref, p.ImageRegistries(tenant)); err != nil {
 		disallowed = true
 		err = errors.New(imageDisallowed)
+	} else if err = p.checkRegistryHost(ctx, img.Ref); err != nil {
+		// Said on the image as it is.
 	} else if done, perr := p.imageChecks.pull(ctx, tenant); perr != nil {
 		err = perr
 	} else {
@@ -788,6 +803,9 @@ func (p *Platform) repull(ctx context.Context, tenant string, img images.Image) 
 		return nil
 	}
 	cred, _ := p.secrets.Get(tenant, imageOwner(img.ID), "pull")
+	if err := p.checkRegistryHost(ctx, img.Digest); err != nil {
+		return err
+	}
 	if _, err = p.cfg.SandboxImages.Puller.Pull(ctx, img.Digest, cred); err != nil {
 		return errors.New(redact(err.Error(), cred))
 	}
@@ -816,7 +834,7 @@ func (p *Platform) imageOf(tenant, thread string) (images.Image, error) {
 		return images.Image{}, nil
 	}
 	img, err := p.Images.Get(tenant, th.Session.Image)
-	if err != nil || img.Status != images.Ready || img.Digest == "" || !p.imagesOn() || !p.imageAllowed(img) {
+	if err != nil || img.Status != images.Ready || img.Digest == "" || !p.imagesOn() || !p.imageAllowed(tenant, img) {
 		return images.Image{}, fmt.Errorf("%w: %s", ErrImageGone, th.Session.Image)
 	}
 	return img, nil

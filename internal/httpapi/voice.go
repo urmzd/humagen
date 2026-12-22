@@ -22,6 +22,7 @@ func (s *Server) voiceRoutes(mux *routes) {
 	mux.HandleFunc("POST /api/v1/voice/transcriptions", s.authed(auth.SpeechWrite, s.transcribeVoice))
 	mux.HandleFunc("GET /api/v1/voice/provider", s.authed(auth.ClientsWrite, s.getVoiceProvider))
 	mux.HandleFunc("PUT /api/v1/voice/provider", s.authed(auth.ClientsWrite, s.putVoiceProvider))
+	mux.HandleFunc("PATCH /api/v1/voice/provider", s.authed(auth.ClientsWrite, s.patchVoiceProvider))
 	mux.HandleFunc("DELETE /api/v1/voice/provider", s.authed(auth.ClientsWrite, s.deleteVoiceProvider))
 	mux.HandleFunc("POST /api/v1/voice/provider/check", s.authed(auth.ClientsWrite, s.checkVoiceProvider))
 	// Voice mode in a session: what the person said, and the agent's answer
@@ -72,8 +73,8 @@ func (s *Server) correctSpoken(w http.ResponseWriter, r *http.Request, who auth.
 }
 
 func (s *Server) hearInSession(w http.ResponseWriter, r *http.Request, who auth.Principal) {
-	if s.P.VoiceEgressBlocked() {
-		fail(w, http.StatusForbidden, "the deployment data policy blocks voice")
+	if !s.P.VoiceOn(who.Tenant) {
+		fail(w, http.StatusForbidden, "voice is off in this workspace; an administrator turns it on in Voice settings")
 		return
 	}
 	audio, err := io.ReadAll(r.Body)
@@ -149,13 +150,18 @@ func (s *Server) voiceRefused(w http.ResponseWriter, who auth.Principal, err err
 // voiceProviderView is the workspace's voice provider, if it has one, and
 // the kinds it can be, with their defaults.
 type voiceProviderView struct {
-	BlockedByPolicy bool                    `json:"blocked_by_policy,omitempty"`
-	Provider        *platform.VoiceProvider `json:"provider,omitempty"`
-	Kinds           []platform.VoiceKind    `json:"kinds"`
+	// On says whether voice is on, by an administrator's switch.
+	On bool `json:"on"`
+	// Guarded says a data guard stands here, which cannot inspect audio.
+	Guarded bool `json:"guarded,omitempty"`
+	// Deployment says the deployment has a voice service of its own.
+	Deployment bool                    `json:"deployment,omitempty"`
+	Provider   *platform.VoiceProvider `json:"provider,omitempty"`
+	Kinds      []platform.VoiceKind    `json:"kinds"`
 }
 
 func (s *Server) getVoiceProvider(w http.ResponseWriter, _ *http.Request, who auth.Principal) {
-	out := voiceProviderView{Kinds: platform.VoiceKinds(), BlockedByPolicy: s.P.VoiceEgressBlocked()}
+	out := voiceProviderView{Kinds: platform.VoiceKinds(), On: s.P.VoiceOn(who.Tenant), Guarded: s.P.VoiceGuarded(), Deployment: s.P.DeploymentVoice()}
 	if v, has := s.P.VoiceProvider(who.Tenant); has {
 		out.Provider = &v
 	}
@@ -224,8 +230,8 @@ func (s *Server) getVoice(w http.ResponseWriter, _ *http.Request, who auth.Princ
 }
 
 func (s *Server) transcribeVoice(w http.ResponseWriter, r *http.Request, who auth.Principal) {
-	if s.P.VoiceEgressBlocked() {
-		fail(w, http.StatusForbidden, "the deployment data policy blocks voice")
+	if !s.P.VoiceOn(who.Tenant) {
+		fail(w, http.StatusForbidden, "voice is off in this workspace; an administrator turns it on in Voice settings")
 		return
 	}
 	audio, err := io.ReadAll(r.Body)
@@ -258,4 +264,23 @@ func (s *Server) transcribeVoice(w http.ResponseWriter, r *http.Request, who aut
 	default:
 		ok(w, http.StatusOK, got)
 	}
+}
+
+// patchVoiceProvider turns the workspace's voice on or off.
+func (s *Server) patchVoiceProvider(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var in struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Enabled == nil {
+		fail(w, http.StatusBadRequest, "enabled is required")
+		return
+	}
+	if err := s.P.SetVoiceOn(who, *in.Enabled); err != nil {
+		s.problem(w, err)
+		return
+	}
+	s.getVoiceProvider(w, r, who)
 }

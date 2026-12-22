@@ -58,7 +58,7 @@ const crew: [Revision, AgentJob][] = [
   [agent("humagen", "humagen/entry"), "coordinator"],
   [agent("approver", "humagen/system"), "approval"],
   [agent("housekeeper", "humagen/system"), "housekeeper"],
-  [agent("skill-runner", "humagen/review"), "skill_runner"],
+  [agent("skill-runner", "humagen/core"), "skill_runner"],
   [agent("humagen-writer", "humagen/core"), "specialist"],
   [agent("field-notes"), "custom"],
 ];
@@ -428,8 +428,8 @@ test("a repository with automatic review on warns when Review is not installed, 
     cross_surface_reads: true,
   };
   const review: StorePackage = {
-    name: "humagen/review",
-    title: "Review",
+    name: "humagen/core",
+    title: "Core",
     description: "Reviews pull requests.",
     version: "v1",
     installed: false,
@@ -484,13 +484,13 @@ test("a repository with automatic review on warns when Review is not installed, 
       />
     </WebSurface>,
   );
-  assert.ok(await screen.findByText(words.notInstalled("Review")));
-  const install = screen.getByRole("link", { name: words.install("Review") });
-  assert.equal(install.getAttribute("href"), "/agent-store/humagen/review");
+  assert.ok(await screen.findByText(words.notInstalled("code-reviewer")));
+  const install = screen.getByRole("link", { name: words.install("Core") });
+  assert.equal(install.getAttribute("href"), "/agent-store/humagen/core");
   fireEvent.click(install);
-  assert.deepEqual(opened, [{ page: "agent-store", package: "humagen/review" }]);
+  assert.deepEqual(opened, [{ page: "agent-store", package: "humagen/core" }]);
   // Automatic review off: nothing reviews, so nothing is missing.
   fireEvent.change(screen.getByLabelText(words.form.review), { target: { value: "off" } });
-  await waitFor(() => assert.equal(screen.queryByText(words.notInstalled("Review")), null));
-  assert.equal(screen.queryByRole("link", { name: words.install("Review") }), null);
+  await waitFor(() => assert.equal(screen.queryByText(words.notInstalled("code-reviewer")), null));
+  assert.equal(screen.queryByRole("link", { name: words.install("Core") }), null);
 });

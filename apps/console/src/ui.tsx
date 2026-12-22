@@ -1967,7 +1967,8 @@ function roomIn(root: HTMLElement): { top: number; bottom: number } {
 
 const PANE_GAP = 12;
 
-const coarse = () =>
+/** Whether the person points with a finger. */
+export const coarse = () =>
   typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
 /**

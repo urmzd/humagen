@@ -10,6 +10,9 @@ import {
 } from "./StoreCatalog.tsx";
 import { Page, Problem, SkeletonRows } from "./ui.tsx";
 
+/** Packages that are part of Core now, by the names older links open. */
+const joinedCore = ["humagen/review", "humagen/code"];
+
 /**
  * The Store: the platform's optional agents as packages, each a versioned
  * base definition, shown as cards with a search and a kind filter at the
@@ -93,12 +96,15 @@ export function AgentStore({
     }
   };
   const actions = { canWrite, busy, onInstall: install, onRemove: remove };
-  const open = selected ? packages?.find((p) => p.name === selected) : undefined;
+  const named = (name: string) => packages?.find((p) => p.name === name);
+  const open = selected
+    ? (named(selected) ?? (joinedCore.includes(selected) ? named("humagen/core") : undefined))
+    : undefined;
   return (
     <Page
       title={words.title}
       actions={
-        packages && !open ? (
+        packages && packages.length > 1 && !open ? (
           <StoreFilters
             packages={packages}
             query={query}

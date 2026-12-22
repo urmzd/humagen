@@ -28,14 +28,23 @@ curl -fsSL https://raw.githubusercontent.com/urmzd/humagen/main/install.sh | sh
 humagenctl start
 ```
 
-Open <http://127.0.0.1:8080>. The script picks the binary for your system,
+`start` asks nothing. It says where Humagen runs, which model key it found and
+what is missing, then opens your browser on a new session, or on the model
+provider step when there is no key. The script picks the binary for your system,
 checks it against the release's `SHA256SUMS` and puts it in `~/.local/bin`.
 `HUMAGEN_VERSION=v0.250.0` pins a release and `HUMAGEN_INSTALL=/usr/local/bin`
 picks the directory. The separate `humagen` CLI uses this executable for automatic local startup. On Windows, use the image or WSL.
 
 `humagenctl start` signs you in as the only user on loopback, keeps state in
-memory and asks a few questions the first time (name, sign-in, model
-providers, MCP tools, Slack). Set `HUMAGEN_POSTGRES_URL` to keep state across restarts. The console
+memory. `humagenctl setup` asks for a name, sign-in, model providers, MCP tools
+and Slack, and writes `humagen.yaml`. Set `HUMAGEN_POSTGRES_URL` to keep state across restarts.
+
+A browser opens only on a first run, when no `humagen.yaml` was written, on a
+terminal at a desktop: not over SSH, in CI, or on Linux without a display.
+`humagenctl start -open` always opens it, and `-open=false` or `-yes` never
+does. Write these before any other flag.
+
+The console
 comes from inside the binary: it is written once to your cache directory and
 served from there. A built console in a checkout (`apps/console/dist`) or
 `HUMAGEN_WEB_DIR` wins over it.
@@ -71,10 +80,13 @@ enforcement enabled. A macOS Humagen server can use that same daemon with
 
 ### Agents need a model
 
-Enable a provider in the console under Settings, Model providers: an
-Anthropic, OpenAI or Google key, Vertex AI, or an
-[OpenAI-compatible server](../reference/openai-compatible.md) for a fully
-local setup.
+Set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY` before
+`humagenctl start` and agents use it. Humagen reads the key when used and never
+stores it. Or set up a provider in the console, in Get Started or in Settings,
+Model providers: an Anthropic, OpenAI or Google key, Vertex AI, Amazon Bedrock,
+workload identity, or a
+[compatible endpoint](../reference/openai-compatible.md#set-up-a-server) such as
+Ollama or vLLM for a fully local setup.
 
 ## One server: Docker Compose
 

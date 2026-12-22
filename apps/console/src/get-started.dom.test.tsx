@@ -4,6 +4,7 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Me, Preferences } from "./api.ts";
 import { BillingSettings } from "./Billing.tsx";
+import { agentShown } from "./branding.ts";
 import { stubFetch } from "./dom.ts";
 import { GetStarted } from "./GetStarted.tsx";
 import { HomePage } from "./HomePage.tsx";
@@ -70,14 +71,26 @@ test("Home: while agents cannot answer, the composer's slot says so, and Set Up 
   assert.equal(net.seen.length, 0, "what the session read is not read again at once");
 });
 
-test("Home: a sandbox that cannot start sends someone who may fix it to Health", async () => {
+test("Home: a sandbox that cannot start keeps the composer, and says under it that tools are off", async () => {
   net = stubFetch({});
   knowReadiness({ ...admin, ready: { ok: false, cause: "sandbox_down" } });
   homePage();
+  assert.ok(await screen.findByText(home.toolsOff));
+  assert.ok(screen.getByRole("form", { name: "Message" }), "a question still gets an answer");
+  assert.equal(screen.queryByText(home.notReady), null);
   assert.equal(
-    (await screen.findByRole("link", { name: home.setUp })).getAttribute("href"),
+    screen.getByRole("link", { name: home.toolsOffWhy }).getAttribute("href"),
     "/settings/health",
   );
+});
+
+test("Home: with the sandbox down, anyone else keeps the composer and may Tell an Admin", async () => {
+  net = stubFetch({ "POST /api/v1/me/tell-admin": () => ({ cause: "sandbox_down", at }) });
+  knowReadiness({ ...member, ready: { ok: false, cause: "sandbox_down" } });
+  homePage();
+  fireEvent.click(await screen.findByRole("button", { name: tell.tellAdmin }));
+  await screen.findByText(tell.told);
+  assert.ok(screen.getByRole("form", { name: "Message" }));
 });
 
 test("Home: anyone else may Tell an Admin, and is told once it is done", async () => {
@@ -475,19 +488,125 @@ test("Get Started: a provider is chosen from a list, and only then its form open
   await doneIs("provider", true);
 });
 
-test("Get Started: Core lists each agent's tools, and Install Core installs it", async () => {
+test("Get Started: an open-model server is picked by name, in the format it speaks, with a model it lists", async () => {
+  net = newWorkspace({
+    "POST /api/v1/model-providers/models": () => ({ models: ["llama3", "qwen3"] }),
+    "PUT /api/v1/model-providers/ollama": (body) => ({ name: "ollama", ...(body as object) }),
+  });
+  render(<GetStarted me={admin} step="provider" />);
+  fireEvent.click(await screen.findByRole("button", { name: words.provider.compatible }));
+  const form = screen.getByRole("form", { name: "Model provider" });
+  fireEvent.change(within(form).getByLabelText("Server"), { target: { value: "ollama" } });
+  const base = within(form).getByLabelText(/^Base URL/) as HTMLInputElement;
+  assert.equal(base.value, "http://localhost:11434/v1");
+  assert.ok(
+    (within(form).getByRole("button", { name: "Google" }) as HTMLButtonElement).disabled,
+    "Ollama documents no Google format",
+  );
+  fireEvent.click(within(form).getByRole("button", { name: "Anthropic" }));
+  assert.equal(base.value, "http://localhost:11434");
+  fireEvent.click(within(form).getByRole("button", { name: "Find Models" }));
+  await within(form).findByRole("option", { name: "qwen3" });
+  assert.deepEqual(net.seen.find((r) => r.path.endsWith("/models"))?.body, {
+    kind: "anthropic",
+    base_url: "http://localhost:11434",
+  });
+  fireEvent.change(within(form).getByLabelText("Model"), { target: { value: "qwen3" } });
+  fireEvent.submit(form);
+  await waitFor(() =>
+    assert.deepEqual(net?.seen.find((r) => r.method === "PUT")?.body, {
+      kind: "anthropic",
+      base_url: "http://localhost:11434",
+      model: "qwen3",
+    }),
+  );
+});
+
+test("Get Started: Bedrock and Vertex AI are set up here, with a key or workload identity", async () => {
+  net = newWorkspace({
+    "GET /api/v1/model-providers": () => ({
+      providers: [],
+      kinds: ["anthropic", "openai", "google"],
+      identity_sources: ["gcp", "file"],
+    }),
+    "PUT /api/v1/model-providers/anthropic": (body) => ({
+      name: "anthropic",
+      ...(body as object),
+    }),
+  });
+  render(<GetStarted me={admin} step="provider" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Amazon Bedrock" }));
+  let form = screen.getByRole("form", { name: "Model provider" });
+  fireEvent.change(within(form).getByLabelText("How the key is given"), {
+    target: { value: "identity" },
+  });
+  fireEvent.change(within(form).getByLabelText("Token from"), { target: { value: "file" } });
+  fireEvent.change(within(form).getByLabelText("IAM role ARN"), {
+    target: { value: "arn:aws:iam::123456789012:role/humagen" },
+  });
+  fireEvent.submit(form);
+  await waitFor(() =>
+    assert.deepEqual(net?.seen.find((r) => r.method === "PUT")?.body, {
+      kind: "anthropic",
+      bedrock: { region: "us-east-1" },
+      workload_identity: {
+        source: "file",
+        service_account: "arn:aws:iam::123456789012:role/humagen",
+      },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Google Vertex AI" }));
+  form = screen.getByRole("form", { name: "Model provider" });
+  // Vertex AI takes no key: the server's own account, or workload identity.
+  const ways = within(form).getByLabelText("How the key is given") as HTMLSelectElement;
+  assert.deepEqual(
+    [...ways.options].map((o) => o.value),
+    ["server", "identity"],
+  );
+  fireEvent.click(within(form).getByRole("button", { name: "Claude" }));
+  fireEvent.change(within(form).getByLabelText("Project"), { target: { value: "acme-ai" } });
+  fireEvent.submit(form);
+  await waitFor(() =>
+    assert.deepEqual(net?.seen.filter((r) => r.method === "PUT")[1]?.body, {
+      kind: "anthropic",
+      vertex: { project: "acme-ai", location: "global" },
+    }),
+  );
+});
+
+test("Get Started: a workspace that may not sign in as the server is offered no Vertex AI", async () => {
+  net = newWorkspace();
+  render(<GetStarted me={admin} step="provider" />);
+  assert.ok(await screen.findByRole("button", { name: "Amazon Bedrock" }));
+  assert.equal(screen.queryByRole("button", { name: "Google Vertex AI" }), null);
+});
+
+test("Get Started: Core says what each agent does and is granted, and Install Core installs it", async () => {
   let changed = 0;
   let core = corePackage();
   net = newWorkspace({
     "GET /api/v1/store/packages": () => ({ packages: [core] }),
     "POST /api/v1/store/packages/humagen%2Fcore/install": () => {
       core = { ...core, installed: true, missing: [] };
-      return { package: core, added: ["humagen-writer", "humagen-analyst"] };
+      return { package: core, added: core.agents.map((a) => a.name) };
     },
   });
   render(<GetStarted me={admin} step="agents" onAgentsChanged={() => changed++} />);
   await doneIs("agents", false);
+  // The agents people ask have a row; the ones the code agent calls are on
+  // its row, and the skill runner, which nobody asks, is only under the tools.
+  const lead = core.agents.find((a) => a.name === "humagen-coder");
+  const specialists = lead?.access.spawn ?? [];
+  assert.equal(specialists.length, 3);
+  for (const agent of core.agents) {
+    assert.equal(
+      !!screen.queryByText(agent.description),
+      !specialists.includes(agent.name) && agent.name !== "skill-runner",
+    );
+  }
+  assert.ok(screen.getByText(words.agents.brings(specialists.map(agentShown))));
   assert.match(shown().textContent ?? "", /file_write, file_read/);
+  assert.match(shown().textContent ?? "", /shell/);
   assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is installed before Install Core");
   fireEvent.click(screen.getByRole("button", { name: words.agents.install }));
   await doneIs("agents", true);
@@ -496,6 +615,26 @@ test("Get Started: Core lists each agent's tools, and Install Core installs it",
     net.seen.filter((r) => r.method === "POST").map((r) => r.path),
     ["/api/v1/store/packages/humagen%2Fcore/install"],
   );
+});
+
+test("Get Started: a workspace with part of Core has the step done, and may add the rest", async () => {
+  const all = corePackage();
+  const missing = all.missing.filter((name) => !name.endsWith("writer"));
+  let core = { ...all, installed: true, missing };
+  net = newWorkspace({
+    "GET /api/v1/store/packages": () => ({ packages: [core] }),
+    "POST /api/v1/store/packages/humagen%2Fcore/install": () => {
+      core = { ...core, missing: [] };
+      return { package: core, added: missing };
+    },
+  });
+  render(<GetStarted me={admin} step="agents" onAgentsChanged={() => {}} />);
+  await doneIs("agents", true);
+  assert.equal(screen.getAllByText(words.agents.notAdded).length, missing.length);
+  assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is added before it is asked for");
+  fireEvent.click(screen.getByRole("button", { name: words.agents.addMissing }));
+  assert.ok(await screen.findByText(words.agents.installed));
+  assert.equal(screen.queryByText(words.agents.notAdded), null);
 });
 
 test("Get Started: the spend limit starts at $50 a month, asks for approval when reached, and saves on Save Limit", async () => {

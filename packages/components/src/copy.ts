@@ -140,10 +140,10 @@ export const defaultCopy = {
     },
     follow: (what: string) => `App default (${what})`,
     noAgent: "No agent",
-    /** Automatic review is on, and the store package of the agent that reviews is not installed. */
-    notInstalled: (pkg: string) => `${pkg} not installed`,
-    /** Opens that package in the Store, where Install adds it. */
-    install: (pkg: string) => `Install ${pkg}`,
+    /** Automatic review is on, and the store agent that reviews is not installed. */
+    notInstalled: (agent: string) => `@${agent} not installed`,
+    /** Opens its package in the Store, where Install adds it. */
+    install: (pkg: string) => `Open ${pkg} in the Store`,
     readable: "Readable",
     ownRuns: "Own runs only",
     preview: {
@@ -716,14 +716,14 @@ export const defaultCopy = {
       surface.charAt(0).toUpperCase() + surface.slice(1),
     installed: "Installed",
     install: "Install",
-    restore: "Restore Missing",
+    restore: "Add Missing",
     installing: "Installing…",
     remove: "Remove",
     removing: "Removing…",
     failed: "The store could not be read. Reload to try again.",
     empty: "Nothing in the Store yet",
     version: (version: string) => `Version ${version.replace(/^sha256:/, "").slice(0, 7)}`,
-    missing: (names: string[]) => `Missing: ${names.join(", ")}. Install again to restore.`,
+    missing: (names: string[]) => `Missing: ${names.join(", ")}.`,
     taken: (names: string[]) =>
       `${names.join(", ")} ${names.length === 1 ? "is the name of one of your agents" : "are names of your agents"}. Rename ${names.length === 1 ? "it" : "them"} to install.`,
     customized: (names: string[]) =>
@@ -741,7 +741,8 @@ export const defaultCopy = {
     toolServer: (name: string) => `${name} tool server`,
     // The catalog and a package's own page.
     notFound: (name: string) => `The store has no package named ${name}.`,
-    incomplete: "Incomplete",
+    /** A package some of whose agents the workspace has, by choice or from before it held them. */
+    some: (have: number, all: number) => `${have} of ${all} agents`,
     changed: "Changed Here",
     nameTaken: "Name Taken",
     agentCount: (n: number) => `${n} ${n === 1 ? "agent" : "agents"}`,
@@ -887,6 +888,7 @@ export const defaultCopy = {
         approver: "Approval",
         "humagen-writer": "Writing",
         "humagen-analyst": "Analysis",
+        "humagen-coder": "Code",
         "code-reviewer": "Code review",
         "security-reviewer": "Security review",
         "architect-reviewer": "Architecture review",
@@ -4971,7 +4973,7 @@ export const defaultCopy = {
       dataGuardTools:
         "The agent's instructions and tools leave the conversation too little room under the data guard's limit in this project. An admin can give the agent fewer tools.",
       dataGuardPolicy: (providers: string) =>
-        `The data guard's policy kept the request from ${providers || "its model provider"}. The project may not allow that model, or the conversation holds something the policy keeps from it, such as a secret. An admin can check the project's guard policy.`,
+        `The data guard's policy kept the request from ${providers || "its model provider"}. The project may not allow that model, or the conversation holds something the policy keeps from it, such as a secret. An admin can check the data guard in Model providers settings.`,
       dataGuardUnreadable: (providers: string) =>
         `The data guard could not read the request to ${providers || "its model provider"}, so it held it back. It cannot inspect encoded data, such as long base64 text, or more than 1024 separate text fields. Start a new conversation without that content.`,
       dataGuardScope:
@@ -5113,7 +5115,67 @@ export const defaultCopy = {
   modelProviders: {
     title: "Model providers",
     lede: "Workspace providers make models available. Choose a model for each agent in its settings.",
-    add: "Add OpenAI-Compatible Server",
+    add: "Add Compatible Endpoint",
+    form: "Model provider",
+    /** A server that speaks a vendor's API: which one, the API's format, and its address. */
+    server: "Server",
+    anotherServer: "Another server",
+    format: "API format",
+    noFormat: (server: string, format: string) => `${server} documents no ${format} format`,
+    name: "Name",
+    nameHint: "What agents name it by, such as local.",
+    baseURL: "Base URL",
+    baseURLHint: "As this server reaches it, not your browser.",
+    /** Where a vendor's models run: its own API, or a cloud. */
+    runsOn: "Runs on",
+    models: "Models",
+    project: "Project",
+    location: "Location",
+    region: "Region",
+    key: "Key",
+    value: "Value",
+    variable: "Variable",
+    variableHint: "One the server's configuration gives this workspace.",
+    keepsKey: "Leave empty to keep the key it has.",
+    keyIfAny: "Leave empty for a server that takes no key.",
+    keptHint: "Kept in the secret store, never shown again.",
+    signIn: {
+      title: "Sign in with",
+      label: "How the key is given",
+      value: "Paste it",
+      env: "Environment variable",
+      server: "The server's own account",
+      identity: "Workload identity",
+    },
+    /** Workload identity federation: which of the server's tokens, and who the provider maps it to. */
+    identity: {
+      source: "Token from",
+      sources: { gcp: "Google Cloud metadata", file: "The server's token file" },
+      audience: "Audience",
+      poolProvider: "Pool provider",
+      googleAccount: "Service account to act as",
+      role: "IAM role ARN",
+      federationRule: "Federation rule",
+      organization: "Organization ID",
+      serviceAccount: "Service account",
+      workspace: "Workspace",
+      identityProvider: "Identity provider",
+      binding: "Workload identity binding",
+    },
+    optional: (label: string) => `${label} (optional)`,
+    model: "Model",
+    modelHint: "What Humagen's own agents answer with here.",
+    chooseModel: "Choose a model",
+    otherModel: "Another model",
+    find: "Find Models",
+    finding: "Finding…",
+    noModels: "It answered, but lists no models. Type the model's name.",
+    findFailed: "The models could not be listed. Type the model's name.",
+    taken: (name: string) => `${name} is already set up.`,
+    saveFailed: "The provider could not be saved.",
+    save: "Save",
+    saving: "Saving…",
+    addEndpoint: "Add Endpoint",
     configured: "Configured providers",
     available: "Available providers",
     empty: "No providers configured.",
@@ -5144,6 +5206,25 @@ export const defaultCopy = {
     /** The model key variables the server found set where it started (`key_refs`), offered first. */
     foundHint: "Found where the server started.",
     otherVariable: "Another variable",
+    /** The deployment's data guard, which reads each model request before it leaves. */
+    guard: {
+      title: "Data guard",
+      allow: "Allow through the data guard",
+      allowHint: "Requests here are still inspected.",
+      httpsOnly: "The data guard sends only to an https address.",
+      locked: "This deployment's configuration sets which addresses and projects it allows.",
+      allowed: "allowed by the data guard",
+      notAllowed: "not approved for the data guard",
+      openProjects: "Allow projects its policy does not list",
+      openProjectsHint: "Off, their model requests are refused.",
+      inspect: "Inspection",
+      modes: { model: "Private data and secrets", secrets: "Secrets only" },
+      modeHints: {
+        model: "Private data is redacted. A request that cannot be cleaned is refused.",
+        secrets: "Names, emails and other private data are sent as written.",
+      },
+      failed: "The data guard's policy could not be saved.",
+    },
   },
   /**
    * Get Started: the guide's page and its tip in the sidebar. Each step is
@@ -5185,6 +5266,10 @@ export const defaultCopy = {
       answers: (name: string) => `${name} answers`,
       unreadable: "Its key cannot be read. Set it up again.",
       choose: "Choose a provider",
+      compatible: "Compatible endpoint",
+      compatibleHint:
+        "Ollama, vLLM, OpenRouter or any server with an OpenAI, Anthropic or Google API",
+      otherWays: "Other Ways to Sign In",
       getKey: "Get a key",
       getKeyHint: (name: string) => `Make one in your ${name} account.`,
       openKeys: (name: string) => `Open ${name}`,
@@ -5199,12 +5284,18 @@ export const defaultCopy = {
       failed: "The provider could not be saved. Try again.",
     },
     agents: {
-      title: "Writer and analyst",
-      hint: "Two agents anyone here can ask, from Humagen's Core package.",
+      title: "Core pack",
+      hint: "Agents anyone here can ask to write, analyze, code and review.",
       installed: "Installed",
       install: "Install Core",
+      /** An older workspace, or one that retired some, has part of Core. */
+      addMissing: "Add Missing Agents",
+      notAdded: "Not added",
       installing: "Installing…",
-      /** What each of Core's agents is granted. */
+      /** The agents one of Core's agents calls, on its row. */
+      brings: (names: string[]) => `With ${names.join(", ")}`,
+      /** What each of Core's agents is granted, folded under the list. */
+      grants: "Tools each agent is granted",
       tools: (tools: string[]) => (tools.length ? tools.join(", ") : "No tools"),
       failed: "Core could not be installed. Try again.",
     },
@@ -5337,12 +5428,19 @@ export const defaultCopy = {
     kinds: { groq: "Groq", openai: "OpenAI" } as Record<string, string>,
     off: "Not set up",
     on: "On",
+    activation: (name: string) => `Enable ${name}`,
+    deployment: "Deployment",
+    deploymentHint: "Managed by the deployment",
+    /** Behind a data guard, which reads text and not audio. */
+    guarded:
+      "The data guard cannot inspect recordings. With voice on, they reach the provider unchecked.",
+    switchFailed: "Voice could not be turned on or off.",
     setUp: "Set Up",
     replaces: (other: string) => `Replaces ${other}`,
     edit: "Edit",
-    turnOff: "Turn Off",
+    remove: "Remove",
     keep: "Keep",
-    confirmOff: "Turn Off Voice",
+    confirmRemove: "Remove Provider",
     tryVoice: "Try Voice",
     trying: "Speaking a sample",
     /** What a check heard back from its own sample. */
@@ -5363,6 +5461,9 @@ export const defaultCopy = {
     reference: "Reference",
     referenceHint: "An env:HUMAGEN_ name this server gives the workspace.",
     voice: "Voice",
+    live: "Live voice",
+    liveHint: "Talk with an agent in a session, up to 10 minutes or $1 at a time.",
+    liveOn: "live voice",
     more: "Models and prices",
     hearModel: "Transcription model",
     speakModel: "Speech model",
@@ -6025,6 +6126,10 @@ export const defaultCopy = {
     askLabel: "What should we work on?",
     /** In the composer's place while agents cannot answer (`ready` on GET /api/v1/me). */
     notReady: "Agents cannot answer yet",
+    /** Under the composer while the sandbox cannot start: a question still gets an answer. */
+    toolsOff: "Agents can answer, but cannot run commands or use files yet.",
+    /** Opens Health, which says why. */
+    toolsOffWhy: "See Why",
     /** Its one action for someone who may fix why: the page that does. */
     setUp: "Set Up",
     askPlaceholder: "Ask anything",
@@ -6926,7 +7031,15 @@ export const defaultCopy = {
     updateHint:
       "Use the latest verified image for the next run. Conversation history and saved workspace files stay with the session.",
     remove: "Remove",
-    off: "No workspace image registry is configured.",
+    off: "This server's sandbox cannot run a workspace's own images.",
+    registries: "Image registries",
+    registry: "Registry",
+    registryPlaceholder: "ghcr.io",
+    addRegistry: "Add Registry",
+    removeRegistry: (host: string) => `Remove ${host}`,
+    fromDeployment: "Deployment",
+    noRegistries: "No registries yet",
+    registriesFailed: "The registries could not be saved.",
     defaultRow: "Platform default",
     defaultSub: (ref: string) => ref,
     pinned: (digest: string) => `Pinned ${digest}`,
@@ -7139,6 +7252,8 @@ export const defaultCopy = {
       stopped: "Stopped",
       timed_out: "Stopped at the time limit",
     },
+    /** Beside Running: how long it has run so far. */
+    runningFor: (time: string) => `for ${time}`,
     /** One command's name, for assistive technology. */
     entry: (who: string, command: string, state: string) => `${who} ran ${command}: ${state}`,
     hidden: "A command you may not read",

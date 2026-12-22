@@ -46,6 +46,28 @@ class ToolHistoryTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 chat_texts("/v1/messages", json.dumps(dict(body, **{field: invalid})))
 
+    def test_claude_on_vertex_reads_as_the_messages_api(self):
+        path = "/v1/projects/acme/locations/global/publishers/anthropic/models/claude-sonnet-5-5:streamRawPredict"
+        body = {
+            "anthropic_version": "vertex-2023-10-16",
+            "max_tokens": 64,
+            "messages": [{"role": "user", "content": "Check the forecast."}],
+        }
+        texts = chat_texts(path, json.dumps(body))
+        self.assertIn("Check the forecast.", texts)
+        self.assertNotIn("vertex-2023-10-16", texts)
+        for change in (
+            {"anthropic_version": "a private note"},
+            {"model": "claude-sonnet-5-5"},
+            {"unknown": "text"},
+            {"messages": [{"role": "user", "content": [{"type": "image", "source": {}}]}]},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                chat_texts(path, json.dumps(dict(body, **change)))
+        for other in (path.replace("publishers/anthropic", "publishers/other"), path.replace("streamRawPredict", "predict")):
+            with self.subTest(path=other), self.assertRaises(ValueError):
+                chat_texts(other, json.dumps(body))
+
     def test_large_tool_schema_keeps_every_dynamic_field(self):
         tools = [{
             "type": "function",

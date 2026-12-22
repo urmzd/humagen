@@ -14,6 +14,7 @@ import {
 } from "react";
 import type {
   ConversationSandboxes,
+  RunningCommand,
   SandboxCommandResult,
 } from "../../../packages/client/src/generated/types.ts";
 import { apiError } from "./api.ts";
@@ -29,6 +30,7 @@ import {
   commandLog,
   fromResult,
   personCommands,
+  withLive,
 } from "./workbenchTerminal.ts";
 
 const words = defaultCopy.workbenchTerminal;
@@ -44,6 +46,8 @@ const button =
 export interface TerminalApi {
   sandboxes: (thread: string) => Promise<ConversationSandboxes>;
   run: (thread: string, command: string) => Promise<SandboxCommandResult>;
+  /** What the agents' running commands have printed so far. Left out, only a result is shown. */
+  running?: (thread: string) => Promise<RunningCommand[]>;
   /**
    * Starts a session's sandbox before its first command, with a command
    * that does nothing. Left out, the terminal waits for the reader's first.
@@ -69,9 +73,14 @@ const server: TerminalApi = {
   sandboxes: (thread) => ask<ConversationSandboxes>("GET", at(thread)),
   run: (thread, command) =>
     ask<SandboxCommandResult>("POST", `${at(thread)}/commands`, { command }),
+  running: (thread) =>
+    ask<{ commands: RunningCommand[] }>("GET", `${at(thread)}/running`).then((r) => r.commands),
   start: (thread) =>
     ask<SandboxCommandResult>("POST", `${at(thread)}/commands`, { command: "true" }),
 };
+
+/** How often a running command's output is read, while the tab is open and on screen. */
+const LIVE_EVERY_MS = 1500;
 
 // More output than this is folded to its end, where a result and its errors are.
 const FOLD_OVER = 40;
@@ -100,6 +109,19 @@ function StateMark({ command }: { command: Command }): ReactNode {
     return <HourglassIcon size={16} aria-hidden className="shrink-0 text-aui-muted" />;
   // Running or queued: a still mark. The agent's own mark in the thread shows it working.
   return <span aria-hidden className="size-2 shrink-0 rounded-full bg-aui-accent" />;
+}
+
+/** How long a command has run, counted here each second. */
+function RunningFor({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  const ms = Math.max(0, now - Date.parse(since));
+  return (
+    <span className="tabular-nums">{words.runningFor(took(Math.floor(ms / 1000) * 1000))}</span>
+  );
 }
 
 function Entry({ command, current }: { command: Command; current: boolean }) {
@@ -133,6 +155,9 @@ function Entry({ command, current }: { command: Command; current: boolean }) {
         </span>
         {command.elapsedMs !== undefined && ended && (
           <span className="tabular-nums">{took(command.elapsedMs)}</span>
+        )}
+        {command.state === "running" && command.startedAt && (
+          <RunningFor since={command.startedAt} />
         )}
       </p>
       {command.hidden ? (
@@ -248,7 +273,7 @@ export function WorkbenchTerminal({
     };
   }, [thread, canPost, statuses, pending, api, check]);
 
-  const log = useMemo(
+  const settled = useMemo(
     () =>
       commandLog(
         responses,
@@ -257,6 +282,32 @@ export function WorkbenchTerminal({
       ),
     [responses, mine, runs],
   );
+  // Read only while an agent's command runs. A read that fails is tried again on the next.
+  const [live, setLive] = useState<RunningCommand[]>([]);
+  const busy = settled.some((c) => c.by === "agent" && c.state === "running" && !c.hidden);
+  useEffect(() => {
+    const read = api.running;
+    if (!read || !busy) {
+      setLive([]);
+      return;
+    }
+    let on = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = async () => {
+      if (document.visibilityState !== "hidden") {
+        const now = await read(thread).catch(() => undefined);
+        if (!on) return;
+        if (now) setLive(now);
+      }
+      timer = setTimeout(next, LIVE_EVERY_MS);
+    };
+    void next();
+    return () => {
+      on = false;
+      clearTimeout(timer);
+    };
+  }, [api, busy, thread]);
+  const log = useMemo(() => withLive(settled, live), [settled, live]);
   const latest = useLatest({ working: working || pending, follow: true, startAtEnd: !selection });
 
   const may = canPost && !!boxes?.session.commands;

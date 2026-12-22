@@ -5,6 +5,7 @@ import threading
 import unicodedata
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
 from chat import unique
 
@@ -52,6 +53,9 @@ class ProjectRules(NamedTuple):
     # "model": the privacy model, the pattern checks and redaction.
     # "secrets": chat requests get only the secret patterns (secrets_only.py).
     inspect: str = "model"
+    # Whether the policy file names inspect itself. What it names, the console
+    # cannot change.
+    inspect_named: bool = False
 
 
 # How a project's chat requests are inspected. A version 2 project row may
@@ -60,9 +64,9 @@ INSPECT_MODES = ("model", "secrets")
 
 
 def project_rules(version, row, names, destinations):
-    inspect = "model"
+    inspect, named = "model", False
     if version == 2 and isinstance(row, dict) and "inspect" in row:
-        inspect = row["inspect"]
+        inspect, named = row["inspect"], True
         if inspect not in INSPECT_MODES:
             invalid()
         row = {key: value for key, value in row.items() if key != "inspect"}
@@ -91,7 +95,26 @@ def project_rules(version, row, names, destinations):
         if not terms or term_count > 128 or not permitted <= public:
             invalid()
         categories.append(Category(terms, permitted))
-    return ProjectRules(names, public, categories, inspect)
+    return ProjectRules(names, public, categories, inspect, named)
+
+
+class ConsolePolicy(NamedTuple):
+    """What a workspace's administrators set in the console, for one request."""
+    approved: bool = False
+    open_projects: bool = False
+    inspect: str = ""
+
+
+def console_policy(value):
+    if value is None:
+        return ConsolePolicy()
+    if not isinstance(value, dict) or not value or not value.keys() <= set(ConsolePolicy._fields):
+        invalid()
+    if any(value.get(key, True) is not True for key in ("approved", "open_projects")):
+        invalid()
+    if "inspect" in value and value["inspect"] not in INSPECT_MODES:
+        invalid()
+    return ConsolePolicy(**value)
 
 
 class Policy:
@@ -102,6 +125,7 @@ class Policy:
         tenants = document["tenants"]
         if not isinstance(tenants, dict) or len(tenants) > 1024:
             invalid()
+        self.destinations = destinations
         self.tenants = {}
         for tenant, rules in tenants.items():
             keys(rules, {"names", "workspace", "projects"})
@@ -139,6 +163,30 @@ class Policy:
         if not identifier(project) or project not in projects:
             return None
         return projects[project]
+
+    def console_rules(self, scope, destination, console):
+        """The rules for scope with what the console set, and what it changed.
+
+        console is None where the deployment does not let the console set any.
+        The console adds an address or a project the file does not list, and
+        picks the inspection where the file names none. It never removes a
+        tenant's names, a category of terms or an inspection the file names."""
+        rules, changed = self.rules(scope), []
+        if console is None or scope["project"] == "":
+            return rules, changed
+        if rules is None:
+            if not console.open_projects or not identifier(scope["tenant"]) or not identifier(scope["project"]):
+                return None, changed
+            names = self.tenants[scope["tenant"]][0] if scope["tenant"] in self.tenants else {}
+            rules = ProjectRules(names, set(self.destinations), [])
+            changed.append("project")
+        if console.approved and destination not in rules.public and urlsplit(destination).scheme == "https":
+            rules = rules._replace(public=rules.public | {destination})
+            changed.append("destination")
+        if console.inspect and not rules.inspect_named and console.inspect != rules.inspect:
+            rules = rules._replace(inspect=console.inspect)
+            changed.append("inspect")
+        return rules, changed
 
     @staticmethod
     def decide(rules, destination, texts, counts):

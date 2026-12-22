@@ -211,6 +211,8 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 	stored, readErr := p.settings.get(req.Tenant)
 	providers := stored.withDefaults().ModelProviders
 	chain := append([]native.ModelRef{{Provider: spec.Provider, Model: spec.Model, Effort: spec.Effort}}, spec.Fallbacks...)
+	shipped := chain
+	chain = shippedChain(providers, chain)
 	kept := slices.DeleteFunc(slices.Clone(chain), func(m native.ModelRef) bool {
 		return !p.enabledIn(providers, m.Provider)
 	})
@@ -232,7 +234,7 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 		// rather than repeat a turn that ends the same way.
 		return req, turn.WithRepeats(fmt.Errorf("%w: @%s needs a model provider its models name (%s); an administrator enables one in Settings, under Model providers", ErrModelProvider, spec.Name, strings.Join(named, ", ")), true)
 	}
-	if p.cfg.ConfiguredModelsOnly || len(kept) != len(chain) {
+	if p.cfg.ConfiguredModelsOnly || len(kept) != len(chain) || !slices.Equal(chain, shipped) {
 		// The first model kept answers first, at the effort chosen for it.
 		spec.Provider, spec.Model, spec.Effort = kept[0].Provider, kept[0].Model, kept[0].Effort
 		spec.Fallbacks = kept[1:]

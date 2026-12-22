@@ -63,7 +63,10 @@ const unique = (all: string[]) => [...new Set(all)].sort();
 
 /** One state for a package, or none: a package not installed has no pill. */
 function packageStatus(pkg: StorePackage): ReactNode {
-  if (partial(pkg)) return <Pill tone="warn">{words.incomplete}</Pill>;
+  if (partial(pkg))
+    return (
+      <Pill>{words.some(pkg.agents.filter((a) => a.installed).length, pkg.agents.length)}</Pill>
+    );
   if (pkg.installed) return <Pill tone="ok">{words.installed}</Pill>;
   if (takenIn(pkg).length > 0) return <Pill tone="warn">{words.nameTaken}</Pill>;
   return undefined;
@@ -127,7 +130,7 @@ function Needs({ pkg }: { pkg: StorePackage }) {
 
 /**
  * + to install and - to remove, the same on a card and on a package's page.
- * A package with retired agents offers + to restore them; its page offers -
+ * A package the workspace has part of offers + to add the rest; its page offers -
  * too (`both`). Remove asks first, saying their history stays.
  */
 function PackageControls({

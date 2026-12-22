@@ -76,6 +76,7 @@ func TestWithoutSpeechTheConsoleHasNoVoiceNotes(t *testing.T) {
 	}
 }
 
+// A provider saved before the guard stood does not start sending audio.
 func TestGuardBlocksExistingAndInjectedVoiceProviders(t *testing.T) {
 	store := state.NewMemory()
 	cfg := platform.Config{Backends: platform.Backends{State: store}}
@@ -90,7 +91,7 @@ func TestGuardBlocksExistingAndInjectedVoiceProviders(t *testing.T) {
 	f := newFixtureWith(t, cfg)
 	admin := f.person(t, "acme", "owner", "Owner", "humagen-admins")
 	res, settings := f.do(t, nil, "GET", "/api/voice", admin, "")
-	if res.StatusCode != http.StatusOK || res.Header.Get("Permissions-Policy") != "microphone=(), on-device-speech-recognition=()" {
+	if res.StatusCode != http.StatusOK || res.Header.Get("Permissions-Policy") != "microphone=(self), on-device-speech-recognition=()" {
 		t.Fatalf("settings response = %d, %v", res.StatusCode, res.Header)
 	}
 	for _, capability := range []string{"transcribe", "speak", "live", "browser_dictation"} {
@@ -99,12 +100,11 @@ func TestGuardBlocksExistingAndInjectedVoiceProviders(t *testing.T) {
 		}
 	}
 	view := want(t, f, admin, "GET", "/api/voice/provider", "", http.StatusOK)
-	if view["provider"] == nil || view["blocked_by_policy"] != true {
+	if view["provider"] == nil || view["on"] != false {
 		t.Fatalf("saved provider = %v", view)
 	}
 	want(t, f, admin, "POST", "/api/voice/transcriptions", webmVoice, http.StatusForbidden)
 	want(t, f, admin, "POST", "/api/voice/provider/check", "", http.StatusNotFound)
-	want(t, f, admin, "PUT", "/api/voice/provider", `{"kind":"groq","key":"unused"}`, http.StatusBadRequest)
 	id := liveSession(t, f, admin)
 	want(t, f, admin, "POST", "/api/sessions/"+id+"/voice/transcriptions", webmVoice, http.StatusForbidden)
 	if _, status := dialLive(t, f, admin, id); status != http.StatusConflict {
@@ -119,6 +119,49 @@ func TestGuardBlocksExistingAndInjectedVoiceProviders(t *testing.T) {
 	if _, ok := f.p.VoiceProvider("acme"); ok {
 		t.Fatal("saved provider still present")
 	}
+}
+
+// Behind a data guard voice is off until an administrator, and nobody else,
+// turns it on, for one workspace. Its switch turns it off and on again.
+func TestAnAdministratorTurnsVoiceOnBehindAGuard(t *testing.T) {
+	fake := &speech.Fake{Text: "hello there"}
+	f := newFixtureWith(t, platform.Config{BlockVoiceEgress: true, Speech: fake})
+	admin := f.person(t, "acme", "owner", "Owner", "humagen-admins")
+	tok := f.machine(t, "acme", "humagen:speech:write")
+	other := f.machine(t, "globex", "humagen:speech:write")
+	const provider, record = "/api/v1/voice/provider", "/api/v1/voice/transcriptions"
+	want(t, f, tok, "PATCH", provider, `{"enabled":true}`, http.StatusForbidden)
+	want(t, f, admin, "PATCH", provider, `{}`, http.StatusBadRequest)
+	want(t, f, tok, "POST", record, webmVoice, http.StatusForbidden)
+
+	view := want(t, f, admin, "PATCH", provider, `{"enabled":true}`, http.StatusOK)
+	if view["guarded"] != true || view["on"] != true || view["deployment"] != true {
+		t.Fatalf("view = %v", view)
+	}
+	want(t, f, tok, "POST", record, webmVoice, http.StatusOK)
+	want(t, f, other, "POST", record, webmVoice, http.StatusForbidden)
+	// The browser's own recognizer sends audio where nothing here can say.
+	if out := want(t, f, tok, "GET", "/api/v1/voice", "", http.StatusOK); out["transcribe"] != true || out["browser_dictation"] != false {
+		t.Fatalf("voice = %v", out)
+	}
+	want(t, f, admin, "PATCH", provider, `{"enabled":false}`, http.StatusOK)
+	want(t, f, tok, "POST", record, webmVoice, http.StatusForbidden)
+
+	// Setting a provider up turns voice on, and changing it leaves the switch.
+	want(t, f, admin, "PUT", provider, `{"kind":"openai","key":"synthetic"}`, http.StatusOK)
+	if view := want(t, f, admin, "GET", provider, "", http.StatusOK); view["on"] != true {
+		t.Fatalf("view = %v", view)
+	}
+	want(t, f, admin, "PATCH", provider, `{"enabled":false}`, http.StatusOK)
+	want(t, f, admin, "PUT", provider, `{"kind":"openai","voice":"nova"}`, http.StatusOK)
+	if view := want(t, f, admin, "GET", provider, "", http.StatusOK); view["on"] != false {
+		t.Fatalf("view = %v", view)
+	}
+	// Removing it takes the choice with it.
+	if res, _ := f.do(t, nil, "DELETE", provider, admin, ""); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("remove = %d", res.StatusCode)
+	}
+	want(t, f, tok, "POST", record, webmVoice, http.StatusForbidden)
 }
 
 func TestGuardRefusesVoiceBeforeReadingRecording(t *testing.T) {

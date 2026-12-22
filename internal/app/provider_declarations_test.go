@@ -2,10 +2,15 @@ package app
 
 import (
 	"encoding/json"
-	"github.com/urmzd/humagen/pkg/credref"
-	"github.com/urmzd/humagen/pkg/spec"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/urmzd/humagen/pkg/credref"
+	"github.com/urmzd/humagen/pkg/spec"
 )
 
 // Only a declared block that allows a native tool is offered to the platform
@@ -30,13 +35,33 @@ func TestOnlyABlockThatAllowsANativeToolIsANativeModel(t *testing.T) {
 	}
 }
 
-func TestWorkloadIdentityDoesNotProbeWithAnAPIKey(t *testing.T) {
+// Health reads a workload identity's token and nothing more: no key is
+// resolved, even where the environment holds one, and no vendor is called.
+func TestWorkloadIdentityIsCheckedByItsTokenNotAnAPIKey(t *testing.T) {
+	keys := credref.Resolver{LookupEnv: func(name string) (string, bool) {
+		t.Errorf("read %s from the environment", name)
+		return "sk-operator", true
+	}}
 	for _, kind := range []string{"openai", "anthropic"} {
-		for _, source := range []string{"gcp", "file"} {
-			b := spec.ModelBlock{WorkloadIdentity: &spec.WorkloadIdentity{Source: source}}
-			if modelProbe(kind, b, credref.Resolver{}) != nil {
-				t.Fatalf("%s/%s: unexpected key probe", kind, source)
-			}
+		// A vendor that is called fails the test.
+		vendor := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			t.Errorf("%s: called %s", kind, r.URL.Path)
+		}))
+		defer vendor.Close()
+		token := filepath.Join(t.TempDir(), "token")
+		b := spec.ModelBlock{BaseURL: vendor.URL, WorkloadIdentity: &spec.WorkloadIdentity{Source: spec.WorkloadSourceFile, TokenFile: token}}
+		probe := modelProbe(kind, b, keys)
+		if probe == nil {
+			t.Fatalf("%s: workload identity is not checked", kind)
+		}
+		if err := probe(t.Context()); err == nil {
+			t.Errorf("%s: healthy with no identity token", kind)
+		}
+		if err := os.WriteFile(token, []byte("header.payload.signature"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := probe(t.Context()); err != nil {
+			t.Errorf("%s: %v", kind, err)
 		}
 	}
 }

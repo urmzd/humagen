@@ -133,7 +133,7 @@ func TestARefusedWorkloadIdentityExchangeIsReported(t *testing.T) {
 	}
 	b := spec.ModelBlock{BaseURL: srv.URL, WorkloadIdentity: wi}
 	noKey := func(context.Context) (string, error) { return "", nil }
-	p, err := modelProviderKey("anthropic", "claude", b, noKey, id, w, nil)(native.Spec{Name: "a", Model: "claude-sonnet-5-5"})
+	p, err := modelProviderKey("anthropic", "claude", b, noKey, &modelSignIn{identity: id}, w, nil)(native.Spec{Name: "a", Model: "claude-sonnet-5-5"})
 	if err != nil {
 		t.Fatal(err)
 	}

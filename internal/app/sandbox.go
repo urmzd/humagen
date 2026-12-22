@@ -44,7 +44,7 @@ func addSandboxFlags(fs *flag.FlagSet, runtime string, insecure bool) sandboxFla
 		connectorsImage: fs.String("sandbox-connectors-image", "", "with -sandbox=docker, the image stdio MCP servers run in. Empty means -sandbox-image"),
 		host:            fs.String("sandbox-host", "", `with -sandbox=docker, a Docker daemon on a sandbox host ("tcp://sandbox:2376", "ssh://user@sandbox" or "unix:///path"), so this server holds no Docker socket. Empty is the local daemon`),
 		tlsDir:          fs.String("sandbox-tls-dir", "", "with -sandbox-host, the directory with ca.pem, cert.pem and key.pem; a tcp:// host requires it"),
-		imageRegistries: fs.String("sandbox-image-registries", "", `with -sandbox=docker, the registries a workspace may add images of its own from, comma-separated ("ghcr.io,registry.acme.dev"). Empty allows none: every session runs -sandbox-image`),
+		imageRegistries: fs.String("sandbox-image-registries", "", `with -sandbox=docker, the registries a workspace may add images of its own from, comma-separated ("ghcr.io,registry.acme.dev"). A workspace's administrators may add more in the console`),
 		workRoot:        fs.String("sandbox-work-root", "", "with -sandbox=docker, the host directory runs' work directories are made in; the Docker daemon must be able to mount it. With -sandbox=local, where instances are made. Empty means the system temporary directory"),
 	}
 }
@@ -69,8 +69,9 @@ func (f sandboxFlags) onHost() bool {
 }
 
 // images is what the flags let workspaces run of their own: with the
-// docker sandbox and some registry allowed, images pulled through the same
-// Docker daemon the sandbox starts instances on.
+// docker sandbox, images pulled through the same Docker daemon the sandbox
+// starts instances on, from the registries named here and the ones a
+// workspace's administrators add.
 func (f sandboxFlags) images() *platform.ImageConfig {
 	image := strings.TrimSpace(*f.image)
 	if image == "" {
@@ -87,9 +88,7 @@ func (f sandboxFlags) images() *platform.ImageConfig {
 			c.Registries = append(c.Registries, r)
 		}
 	}
-	if len(c.Registries) > 0 {
-		c.Puller = dockerPuller{host: strings.TrimSpace(*f.host), tlsDir: strings.TrimSpace(*f.tlsDir)}
-	}
+	c.Puller = dockerPuller{host: strings.TrimSpace(*f.host), tlsDir: strings.TrimSpace(*f.tlsDir)}
 	return c
 }
 

@@ -230,6 +230,17 @@ export interface SandboxCommand {
   command: string;
 }
 
+/** A command an agent is running now. */
+export interface RunningCommand {
+  run: string;
+  command: string;
+  started_at: string;
+  /** The end of what it has printed so far, at most 8 KiB. */
+  output: string;
+  /** Earlier output is left out. */
+  cut: boolean;
+}
+
 export interface SandboxCommandResult {
   command: string;
   /** The command's exit status, or -1 when it was stopped at the time limit. */
@@ -1121,10 +1132,44 @@ export interface Revision {
   created_by_name?: string;
 }
 
-/** Vertex AI, where a google provider's calls go. With no key the server's own credentials are used. */
+/** Vertex AI, where a google or anthropic provider's calls go, with the server's own credentials or its workload identity. */
 export interface ModelProviderVertex {
   project: string;
   location: string;
+}
+
+/** Amazon Bedrock, where an anthropic or openai provider's calls go, with a Bedrock API key, the server's own AWS credentials or its workload identity. */
+export interface ModelProviderBedrock {
+  region: string;
+}
+
+/** Workload identity federation in place of a key. Anthropic needs
+`federation_rule` and `organization`; OpenAI `identity_provider` and
+`service_account`; Fireworks `identity_provider`; Vertex AI
+`identity_provider`, the workload identity pool provider, with
+`service_account` as the Google account to act as; Bedrock
+`service_account`, the IAM role's ARN.
+ */
+export interface ModelProviderIdentity {
+  source: "gcp" | "file";
+  audience?: string;
+  federation_rule?: string;
+  organization?: string;
+  service_account?: string;
+  workspace?: string;
+  identity_provider?: string;
+}
+
+/** The deployment's data guard, and what this workspace's administrators set for it. */
+export interface DataGuard {
+  /** Whether administrators may set its policy and approve addresses here. */
+  configurable: boolean;
+  /** Whether projects the deployment's policy does not list may use models. */
+  open_projects: boolean;
+  /** `model` is the full inspection, which redacts private data. `secrets` checks for credentials, keys and the policy's own terms alone. */
+  inspect: "model" | "secrets";
+  set_by?: string;
+  set_at?: string;
 }
 
 /** A model provider the workspace's administrators set up. Its key is never returned. */
@@ -1133,12 +1178,18 @@ export interface ModelProvider {
   kind: "anthropic" | "fireworks" | "google" | "openai";
   base_url?: string;
   vertex?: ModelProviderVertex;
+  bedrock?: ModelProviderBedrock;
+  workload_identity?: ModelProviderIdentity;
+  /** The model the platform's own agents run on here, when it is not the one they ship with. */
+  model?: string;
   /** The key's env:NAME reference, when it is one. */
   key_ref?: string;
   /** A value is kept for it in the secret store. */
   key_stored?: boolean;
   /** The provider is off and its configuration and key are retained. */
   disabled?: boolean;
+  /** An administrator's approval of this address for the data guard. Left out when there is none. */
+  guard_approval?: ModelProviderGuardApproval;
   /** The tools the provider may run itself. Empty allows none. */
   native_tools?: NativeToolName[];
   added_by?: string;
@@ -3842,6 +3893,8 @@ export interface VoiceProvider {
   speech_model: string;
   voice: string;
   price: VoicePrice;
+  /** People may talk live in a session over this provider. */
+  live: boolean;
   key_ref?: string;
   key_stored: boolean;
   set_by: string;
@@ -3854,6 +3907,8 @@ export interface VoiceProviderInput {
   speech_model?: string;
   voice?: string;
   price?: VoicePrice;
+  /** Live voice, for a kind that has it. Left out, a new provider starts with it on and a replaced one keeps what it had. */
+  live?: boolean;
   key_ref?: string;
   key?: string;
 }
@@ -3866,10 +3921,17 @@ export interface VoiceKind {
   voice: string;
   voices: string[];
   price: VoicePrice;
+  /** Whether the kind has live voice. */
+  live: boolean;
 }
 
 export interface VoiceProviderView {
-  blocked_by_policy?: boolean;
+  /** Whether voice is on. An admin turns it on or off. */
+  on: boolean;
+  /** A data guard stands here, which cannot inspect audio. */
+  guarded?: boolean;
+  /** The deployment has a voice service of its own. */
+  deployment?: boolean;
   provider?: VoiceProvider;
   kinds: VoiceKind[];
 }
@@ -7565,7 +7627,12 @@ export interface WorkspaceImage {
 /** A workspace's own images and where it may add them from. */
 export interface WorkspaceImages {
   images: WorkspaceImage[];
+  /** Every registry an image may come from, the deployment's first. */
   registries: string[];
+  /** The registries among them the workspace's admins added. */
+  own_registries: string[];
+  /** Whether this deployment's sandbox can run an image a workspace adds. */
+  available: boolean;
 }
 
 /** An image to add. */
@@ -8117,6 +8184,11 @@ export interface AgentSetupPlanAssignment {
   source?: string;
 }
 
+export interface ModelProviderGuardApproval {
+  by: string;
+  at: string;
+}
+
 export interface SavedFileCopyInputSource {
   kind: "working-file" | "scratchpad" | "artifact" | "my-files" | "project-files";
   thread?: string;
@@ -8312,6 +8384,10 @@ export interface StopSessionBody {
   children?: boolean;
 }
 
+export interface SetImageRegistriesBody {
+  registries: string[];
+}
+
 export interface ReviewedPullsResponse {
   pulls: ReviewedPull[];
 }
@@ -8431,19 +8507,43 @@ export interface ListModelProvidersResponse {
   kinds: ("anthropic" | "fireworks" | "google" | "openai")[];
   workspace?: ModelProvider[];
   key_refs?: string[];
+  identity_sources?: ("gcp" | "file")[];
+  guard?: DataGuard;
+}
+
+export interface FindModelProviderModelsResponse {
+  models: string[];
+}
+
+export interface FindModelProviderModelsBody {
+  name?: string;
+  kind: "anthropic" | "fireworks" | "google" | "openai";
+  base_url?: string;
+  key_ref?: string;
+  key?: string;
+}
+
+export interface SetDataGuardPolicyBody {
+  open_projects: boolean;
+  inspect: "model" | "secrets";
 }
 
 export interface SetModelProviderBody {
   kind: "anthropic" | "fireworks" | "google" | "openai";
   base_url?: string;
   vertex?: ModelProviderVertex;
+  bedrock?: ModelProviderBedrock;
+  workload_identity?: ModelProviderIdentity;
+  model?: string;
   key_ref?: string;
   key?: string;
   native_tools?: NativeToolName[];
+  guard_approved?: boolean;
 }
 
 export interface SetModelProviderEnabledBody {
-  enabled: boolean;
+  enabled?: boolean;
+  guard_approved?: boolean;
 }
 
 export interface ListAgentsResponse {
@@ -8708,6 +8808,10 @@ export interface MarkInboxViewReadBody {
   kind?: string;
 }
 
+export interface ListRunningCommandsResponse {
+  commands: RunningCommand[];
+}
+
 export interface ListArtifactsResponse {
   artifacts: Artifact[];
   next: string | null;
@@ -8923,6 +9027,10 @@ export interface ListPeopleResponse {
   waiting?: WaitingPerson[];
   total?: number;
   grants?: RoleGrant[];
+}
+
+export interface SetVoiceEnabledBody {
+  enabled: boolean;
 }
 
 export interface ListPoliciesResponse {

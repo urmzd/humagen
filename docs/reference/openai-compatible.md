@@ -1,14 +1,24 @@
 # OpenAI-compatible servers
 
-Humagen reaches every model server that is not Anthropic or Google through
-the OpenAI API. It has no adapter for a particular server product. A server
+Humagen reaches a model server through the OpenAI, Anthropic or Google API.
+Most servers of open models speak the OpenAI API, which this page describes.
+For the other two, see [Anthropic and Google formats](#anthropic-and-google-formats). It has no adapter for a particular server product. A server
 works with Humagen when it accepts the requests on this page.
 
 ## Set up a server
 
-In the console, open **Settings → Model providers** and select **Add
-OpenAI-Compatible Server**. Give it a name, the base URL and, when the
-server checks one, a key. In a `Platform` document, put the following
+In the console, choose **Compatible endpoint** in Get Started, or open **Settings →
+Model providers** and select **Add Compatible Endpoint**:
+
+1. Pick the server, such as Ollama, LM Studio, vLLM, LiteLLM, OpenRouter,
+   Together AI or Groq. For any other, pick **Another server**.
+2. Pick the API format and check the base URL. It is the address as the
+   Humagen server reaches it. In a container, `localhost` is the container.
+3. Give a key if the server checks one.
+4. Select **Find Models** and pick the model that Humagen's own agents answer
+   with, or type its name.
+
+In a `Platform` document, put the following
 under `spec`:
 
 ```yaml
@@ -30,6 +40,20 @@ models:
 | `native_tools` | Not available. Kind `openai` cannot send native tools |
 
 Kind `groq` is kind `openai` with Groq's base URL and `env:GROQ_API_KEY` filled in.
+
+## Anthropic and Google formats
+
+| Format | Kind | Base URL | Requests | Key |
+|--------|------|----------|----------|-----|
+| OpenAI | `openai` | The API root, with its `/v1` | `/chat/completions`, `/responses`, `/models` | `Authorization: Bearer` |
+| Anthropic | `anthropic` | The root, without `/v1` | `/v1/messages`, `/v1/models` | `X-Api-Key` |
+| Google | `google` | The root, without `/v1beta` | `/v1beta/models/{model}:streamGenerateContent`, `/v1beta/models` | `X-Goog-Api-Key` |
+
+The console corrects a base URL that ends in one of those paths. A server that
+checks no key gets none, and Humagen never sends it a vendor key found in its
+own environment. The Anthropic and Google formats without a key are for
+providers set up in the console. In a `Platform` document, kind `anthropic`
+takes a `base_url` with its `key`, and kind `google` takes no `base_url`.
 
 ## Which endpoint receives a call?
 

@@ -17,7 +17,7 @@ func TestBuiltinsShipWithTheirStepLimits(t *testing.T) {
 		BuiltinCoder: ReviewerMaxSteps,
 	}
 	seen := 0
-	for _, s := range p.builtinSpecs() {
+	for _, s := range p.keptSpecs() {
 		if got := s.MaxSteps; got != want[s.Name] {
 			t.Errorf("%s ships with max_steps %d, want %d", s.Name, got, want[s.Name])
 		}

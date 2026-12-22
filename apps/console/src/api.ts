@@ -80,6 +80,7 @@ import type {
 import type { Run, RunEvent } from "./adapter.ts";
 import { takeEarly } from "./early.ts";
 import { problemCode, problemDetail } from "./problem.ts";
+import type { DataGuard, IdentitySource, ProviderTarget } from "./providerApi.ts";
 import { sessionPage, sessionPosted } from "./sessionAdapter.ts";
 import { track } from "./transition.ts";
 
@@ -565,7 +566,7 @@ export interface VertexLocation {
 }
 
 /** A model provider the workspace's administrators set up. Its key is never returned. */
-export interface ModelProvider {
+export interface ModelProvider extends ProviderTarget {
   name: string;
   kind: ModelProviderKind;
   /** Configured and kept with its key, but unavailable to agents. */
@@ -581,7 +582,7 @@ export interface ModelProvider {
 }
 
 /** A provider as an administrator writes it: a key as a value or a reference, or neither to keep it. */
-export interface ModelProviderInput {
+export interface ModelProviderInput extends ProviderTarget {
   kind: ModelProviderKind;
   base_url?: string;
   vertex?: VertexLocation;
@@ -596,6 +597,10 @@ export interface ModelProviderSetup {
   workspace?: ModelProvider[];
   /** For someone who may manage them, the model key variables a provider may name, such as `env:ANTHROPIC_API_KEY`. */
   key_refs?: string[];
+  /** Where a provider may take the server's identity from. */
+  identity_sources?: IdentitySource[];
+  /** For someone who may manage them, the deployment's data guard, when it has one. */
+  guard?: DataGuard;
 }
 
 /** A provider's answer to a check, as a health component. */

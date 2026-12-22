@@ -12,6 +12,7 @@ import (
 func (s *Server) workspaceFileRoutes(mux *routes) {
 	mux.HandleFunc("GET /api/v1/sessions/{id}/sandboxes", s.authed(auth.RunsRead, s.seenThread(s.sandboxes)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/sandboxes/commands", s.authed(auth.RunsWrite, s.seenThread(s.runPersonCommand)))
+	mux.HandleFunc("GET /api/v1/sessions/{id}/sandboxes/running", s.authed(auth.RunsRead, s.seenThread(s.liveCommands)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/memory-use", s.authed(auth.RunsRead, s.seenThread(s.conversationMemory)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/files", s.authed(auth.RunsRead, s.seenThread(s.workspaceFiles)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/files/content", s.authed(auth.RunsRead, s.seenThread(s.workspaceFile)))
@@ -32,6 +33,20 @@ func (s *Server) sandboxes(w http.ResponseWriter, r *http.Request, who auth.Prin
 		return
 	}
 	ok(w, http.StatusOK, out)
+}
+
+// liveCommands answers the commands agents are running now in a session.
+func (s *Server) liveCommands(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	if _, err := s.P.ThreadRecord(who.Tenant, r.PathValue("id")); err != nil {
+		s.problem(w, err)
+		return
+	}
+	out, err := s.P.LiveCommands(who, r.PathValue("id"))
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"commands": out})
 }
 
 // runPersonCommand runs one command a person typed, in the conversation's

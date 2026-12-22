@@ -623,13 +623,17 @@ func (p *Platform) missingReviewers(ctx context.Context, tenant string) (map[str
 			if !ok {
 				return out, nil
 			}
-			action, title := "/agent-store", "its reviewer"
+			action := "/agent-store"
 			if l, ok := p.storeMember(agent); ok {
-				action, title = action+"/"+l.name, l.title
+				action += "/" + l.name
+			}
+			if agent == BuiltinCodeReviewer {
+				// Nothing to install: the connection names an agent that is gone.
+				action = "/settings/apps/github/" + url.PathEscape(c.ID) + "/repositories"
 			}
 			out[workspaceAlertKey(causeReviewMissing, c.ID)] = p.workspaceAlert(admins, p.cfg.EntryAgent, "",
-				"Automatic review is on, but "+title+" is not installed",
-				fmt.Sprintf("%s reviews pull requests with @%s, which is not installed.", c.Name, agent),
+				"Automatic review is on, but @"+agent+" is not installed",
+				c.Name+" has nobody to review pull requests. "+why+".",
 				action, "The agent that reviews is installed, or automatic review is off.")
 			break
 		}

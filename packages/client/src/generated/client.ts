@@ -93,6 +93,7 @@ import type {
   CreateKnowledgeSourceBody,
   CreateRunRequest,
   CreateSessionAlertBody,
+  DataGuard,
   DecideSourceLinkSuggestionBody,
   DeclineSkillProposalBody,
   DiscoverWorkspaceResponse,
@@ -108,6 +109,8 @@ import type {
   FileShareInput,
   FileShareList,
   FindHelpResponse,
+  FindModelProviderModelsBody,
+  FindModelProviderModelsResponse,
   ForkProjectBody,
   ForkThreadBody,
   GetAgentHuesResponse,
@@ -188,6 +191,7 @@ import type {
   ListReadAuditResponse,
   ListRunEventsResponse,
   ListRunFeedbackResponse,
+  ListRunningCommandsResponse,
   ListSchedulesResponse,
   ListSettingsEventsResponse,
   ListSkillProposalsResponse,
@@ -307,10 +311,13 @@ import type {
   SetAgentHomeBody,
   SetAgentLookBody,
   SetApprovalModeBody,
+  SetDataGuardPolicyBody,
+  SetImageRegistriesBody,
   SetKnowledgeDocumentExcludedBody,
   SetKnowledgeSyncSettingsBody,
   SetModelProviderBody,
   SetModelProviderEnabledBody,
+  SetVoiceEnabledBody,
   SetWhoAnswersBody,
   Settings,
   SideThreadInput,
@@ -1410,6 +1417,28 @@ A workspace keeps at most 20.
   async addImageRaw(body: ImageInput, options?: RequestOptions): Promise<ApiResponse<WorkspaceImage>> {
     const path = "/api/v1/images";
     return this.rawRequest<WorkspaceImage>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Replaces the registries this workspace allows beside the deployment's,
+each a public host name such as `ghcr.io`. An image from one taken
+away can no longer be run.
+ */
+  async setImageRegistries(body: SetImageRegistriesBody, options?: RequestOptions): Promise<WorkspaceImages> {
+    const path = "/api/v1/images/registries";
+    return this.request<WorkspaceImages>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async setImageRegistriesRaw(body: SetImageRegistriesBody, options?: RequestOptions): Promise<ApiResponse<WorkspaceImages>> {
+    const path = "/api/v1/images/registries";
+    return this.rawRequest<WorkspaceImages>("PUT", path, {
       body,
       contentType: "application/json",
       ...options,
@@ -3276,12 +3305,63 @@ with no key, including those they turned off.
     });
   }
 
+  /** Asks the provider as written for its models, spending no tokens and
+saving nothing. With no key, a provider already saved as `name` at the
+same address is asked with the key it has. A provider on a cloud or on
+workload identity lists none here.
+ */
+  async findModelProviderModels(body: FindModelProviderModelsBody, options?: RequestOptions): Promise<FindModelProviderModelsResponse> {
+    const path = "/api/v1/model-providers/models";
+    return this.request<FindModelProviderModelsResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async findModelProviderModelsRaw(body: FindModelProviderModelsBody, options?: RequestOptions): Promise<ApiResponse<FindModelProviderModelsResponse>> {
+    const path = "/api/v1/model-providers/models";
+    return this.rawRequest<FindModelProviderModelsResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Fills in what the deployment's own policy leaves open, from the next
+model request on. What that policy states wins: a restricted term, a
+tenant's name or an inspection it names is not loosened. Refused where
+the deployment has no data guard, or does not let the console set its
+policy (`configurable`).
+ */
+  async setDataGuardPolicy(body: SetDataGuardPolicyBody, options?: RequestOptions): Promise<DataGuard> {
+    const path = "/api/v1/data-guard";
+    return this.request<DataGuard>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async setDataGuardPolicyRaw(body: SetDataGuardPolicyBody, options?: RequestOptions): Promise<ApiResponse<DataGuard>> {
+    const path = "/api/v1/data-guard";
+    return this.rawRequest<DataGuard>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** A key is given as a value, kept in the secret store and never
 returned, or as `key_ref`, an `env:NAME` the server's configuration
 gives this workspace. With neither, a replaced provider keeps its key.
 A replacement keeps the provider's on or off state.
-A google provider may instead run on Vertex AI with the server's own
-credentials. A name the deployment declares, `policy`, `offline` and
+A google or anthropic provider may instead run on Vertex AI, and an
+anthropic or openai one on Amazon Bedrock, with the server's own
+credentials or with `workload_identity`, which exchanges the server's
+identity token for short-lived ones. Bedrock also takes a key. A key
+is not carried over when a provider moves between a vendor and a
+cloud. A name the deployment declares, `policy`, `offline` and
 names starting `ws-` are refused.
  */
   async setModelProvider(name: string, body: SetModelProviderBody, options?: RequestOptions): Promise<ModelProvider> {
@@ -3323,7 +3403,9 @@ names starting `ws-` are refused.
 
   /** Keeps the provider's settings and key. Deployment providers are read only.
 A provider explicitly assigned to an agent or a model policy cannot be
-turned off until those assignments are moved.
+turned off until those assignments are moved. `guard_approved`
+approves the provider's address for the data guard, or takes the
+approval back. Give one of the two.
  */
   async setModelProviderEnabled(name: string, body: SetModelProviderEnabledBody, options?: RequestOptions): Promise<ModelProvider> {
     let path = "/api/v1/model-providers/{name}";
@@ -6979,6 +7061,26 @@ to that machine only, wherever the message is read.
     let path = "/api/v1/sessions/{id}/sandboxes";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<ConversationSandboxes>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Each with the end of what it has printed so far, for whoever may read
+its finished step. A command appears about a second after it starts
+and leaves when it ends: its step holds the result.
+ */
+  async listRunningCommands(id: string, options?: RequestOptions): Promise<ListRunningCommandsResponse> {
+    let path = "/api/v1/sessions/{id}/sandboxes/running";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<ListRunningCommandsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listRunningCommandsRaw(id: string, options?: RequestOptions): Promise<ApiResponse<ListRunningCommandsResponse>> {
+    let path = "/api/v1/sessions/{id}/sandboxes/running";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<ListRunningCommandsResponse>("GET", path, {
       ...options,
     });
   }
@@ -10643,6 +10745,29 @@ and what each call costs is counted in the usage ledger.
   async deleteVoiceProviderRaw(options?: RequestOptions): Promise<ApiResponse<void>> {
     const path = "/api/v1/voice/provider";
     return this.rawRequest<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  /** Keeps the provider and its key. Setting up a provider also turns
+voice on. Behind a data guard (`guarded`) voice is off until an admin
+turns it on, since the guard cannot inspect a recording before it
+leaves. The words a recording became are inspected as any text is.
+ */
+  async setVoiceEnabled(body: SetVoiceEnabledBody, options?: RequestOptions): Promise<VoiceProviderView> {
+    const path = "/api/v1/voice/provider";
+    return this.request<VoiceProviderView>("PATCH", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async setVoiceEnabledRaw(body: SetVoiceEnabledBody, options?: RequestOptions): Promise<ApiResponse<VoiceProviderView>> {
+    const path = "/api/v1/voice/provider";
+    return this.rawRequest<VoiceProviderView>("PATCH", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }

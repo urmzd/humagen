@@ -7,13 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/credref"
 	"github.com/urmzd/humagen/pkg/spec"
 )
@@ -111,14 +114,14 @@ func TestStartTakesAModelKeyFromItsEnvironment(t *testing.T) {
 		// Agents answer on the first key read, in the built-in chain's
 		// order, and the others are named once each, never a key.
 		for _, line := range []string{
-			"humagen: agents answer on openai, its key read from $OPENAI_API_KEY when used\n",
-			"humagen: google is declared too, its key read from $GOOGLE_API_KEY when used\n",
+			"Model  openai, on the key in $OPENAI_API_KEY.",
+			"google too, on the key in $GOOGLE_API_KEY, when the first cannot answer.\n",
 		} {
 			if !strings.Contains(said.String(), line) {
 				t.Errorf("start did not say %q:\n%s", line, said.String())
 			}
 		}
-		if s := said.String(); strings.Count(s, "agents answer on") != 1 || strings.Contains(s, "sk-openai-test") || strings.Contains(s, "google-test") {
+		if s := said.String(); strings.Count(s, "on the key in") != 2 || strings.Contains(s, "sk-openai-test") || strings.Contains(s, "google-test") {
 			t.Errorf("start's notes:\n%s", s)
 		}
 		ready, _ := getJSON(t, addr, "/api/v1/me")["ready"].(map[string]any)
@@ -304,5 +307,144 @@ func TestSetupOmitsOptInFireworks(t *testing.T) {
 	}
 	if slices.Contains(modelKeysSet(func(string) string { return "set" }), "FIREWORKS_API_KEY") {
 		t.Fatal("first run must not enable Fireworks automatically")
+	}
+}
+
+// said runs start as the person at a terminal would, args and all, and
+// returns what it said and the pages it opened.
+func said(t *testing.T, args ...string) (string, []string) {
+	t.Helper()
+	var opened []string
+	startBrowser = func(page string) error { opened = append(opened, page); return nil }
+	t.Cleanup(func() { startBrowser = openBrowser })
+	web := t.TempDir()
+	if err := os.WriteFile(web+"/index.html", []byte("<!doctype html>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out lockedBuffer
+	addr := startWith(t, "", &out, append(args, "-web", web)...)
+	for i, page := range opened {
+		opened[i] = strings.TrimPrefix(page, "http://"+addr)
+	}
+	if !strings.Contains(out.String(), "Humagen is running at http://"+addr+"\n") {
+		t.Errorf("start did not say where it is:\n%s", out.String())
+	}
+	return out.String(), opened
+}
+
+// A first run asks nothing, says what it found, and opens the console on the
+// next thing to do: a first question, or the provider step with no key.
+func TestAFirstStartOpensTheNextThingToDo(t *testing.T) {
+	for _, name := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"} {
+		t.Setenv(name, "")
+	}
+	t.Run("no key", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HUMAGEN_HOME", home)
+		out, opened := said(t, "-open")
+		if !slices.Equal(opened, []string{"/get-started/provider"}) {
+			t.Errorf("opened %v", opened)
+		}
+		if !strings.Contains(out, "Model  none yet") || !strings.Contains(out, "$OPENAI_API_KEY or $GOOGLE_API_KEY") {
+			t.Errorf("said:\n%s", out)
+		}
+		if _, err := os.Stat(home + "/humagen.yaml"); !os.IsNotExist(err) {
+			t.Errorf("start wrote humagen.yaml: %v", err)
+		}
+	})
+	t.Run("a key", func(t *testing.T) {
+		t.Setenv("HUMAGEN_HOME", t.TempDir())
+		t.Setenv("ANTHROPIC_API_KEY", "sk-secret")
+		out, opened := said(t, "-open")
+		if !slices.Equal(opened, []string{"/?ask=What+can+you+do+here%3F"}) {
+			t.Errorf("opened %v", opened)
+		}
+		if !strings.Contains(out, "Model  anthropic, on the key in $ANTHROPIC_API_KEY") || strings.Contains(out, "sk-secret") {
+			t.Errorf("said:\n%s", out)
+		}
+	})
+	// A run nobody watches at a desktop opens nothing.
+	for _, args := range [][]string{{"-yes"}, {"-open=false"}, nil} {
+		t.Run(strings.Join(args, " ")+" opens nothing", func(t *testing.T) {
+			t.Setenv("HUMAGEN_HOME", t.TempDir())
+			if _, opened := said(t, args...); len(opened) != 0 {
+				t.Errorf("opened %v", opened)
+			}
+		})
+	}
+	// A later run says where it is, and none of what a first one found.
+	t.Run("a later run", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HUMAGEN_HOME", home)
+		if err := runSetup(bufio.NewReader(strings.NewReader("\n\nn\nn\nn\n")), io.Discard, home+"/humagen.yaml"); err != nil {
+			t.Fatal(err)
+		}
+		if out, opened := said(t); len(opened) != 0 || strings.Contains(out, "Model  ") {
+			t.Errorf("opened %v, said:\n%s", opened, out)
+		}
+	})
+}
+
+// What is missing is said with what to do about it, and a browser that does
+// not open leaves the address to open by hand.
+func TestTheWelcomeSaysWhatIsMissing(t *testing.T) {
+	var out bytes.Buffer
+	l := listening{
+		base: "http://127.0.0.1:8080", console: true, inMemory: true, keyed: []string{"OPENAI_API_KEY", "GOOGLE_API_KEY"},
+		ready:   func(context.Context) platform.Readiness { return platform.Readiness{Cause: platform.ReadySandboxDown} },
+		sandbox: func(context.Context) error { return errors.New("the Docker daemon does not answer") },
+	}
+	welcome{out: &out, first: true, browse: func(string) error { return errors.New("no browser") }}.say(t.Context(), l)
+	for _, want := range []string{
+		"Model  openai, on the key in $OPENAI_API_KEY", "google too, on the key in $GOOGLE_API_KEY",
+		"Tools  off: the Docker daemon does not answer", "-sandbox=local", "$" + postgresURLEnv,
+		"Open http://127.0.0.1:8080/?ask=",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("did not say %q:\n%s", want, out.String())
+		}
+	}
+	// A run on a file checks no key: that may ask to unlock a keychain.
+	l.ready = func(context.Context) platform.Readiness {
+		t.Error("a later run read its keys")
+		return platform.Readiness{}
+	}
+	welcome{out: io.Discard}.say(t.Context(), l)
+}
+
+// A browser is opened only where the person would see it.
+func TestABrowserOpensOnlyAtADesktop(t *testing.T) {
+	for _, c := range []struct {
+		goos string
+		env  map[string]string
+		want bool
+	}{
+		{"darwin", nil, true},
+		{"darwin", map[string]string{"SSH_CONNECTION": "x"}, false},
+		{"darwin", map[string]string{"CI": "true"}, false},
+		{"linux", nil, false},
+		{"linux", map[string]string{"DISPLAY": ":0"}, true},
+		{"linux", map[string]string{"WAYLAND_DISPLAY": "wayland-0"}, true},
+		{"linux", map[string]string{"DISPLAY": ":10", "SSH_TTY": "/dev/pts/1"}, false},
+	} {
+		if got := atDesktop(func(k string) string { return c.env[k] }, c.goos); got != c.want {
+			t.Errorf("%s %v = %v", c.goos, c.env, got)
+		}
+	}
+}
+
+// An address in use says what to do: open the Humagen there, or take a port.
+func TestAnAddressInUseSaysWhatToDo(t *testing.T) {
+	t.Setenv("HUMAGEN_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	addr := ln.Addr().String()
+	err = start(Options{ctx: t.Context()}, []string{"-addr", addr, "-sandbox", "unisolated"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "open http://"+addr) || !strings.Contains(err.Error(), "humagenctl start -addr 127.0.0.1:8090") {
+		t.Fatalf("err = %v", err)
 	}
 }

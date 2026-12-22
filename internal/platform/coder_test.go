@@ -41,7 +41,7 @@ func TestInstalledCoderRunsTestsAndLeavesWorkForTheNextTurn(t *testing.T) {
 		})},
 	})
 	t.Cleanup(func() { _ = p.Close() })
-	install(t, p, tenant, "humagen/code")
+	install(t, p, tenant, "humagen/core")
 
 	r, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "coder-start", Agent: platform.BuiltinCoder, Text: "Write and run the test."})
 	if err != nil {

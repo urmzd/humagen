@@ -397,7 +397,7 @@ func (p *Platform) computerPolicy(who auth.Principal, th threads.Thread, image s
 	if image != images.Default {
 		var err error
 		img, err = p.Images.Get(who.Tenant, image)
-		if err != nil || !p.imagesOn() || !p.imageAllowed(img) || img.Status != images.Ready || img.Digest == "" {
+		if err != nil || !p.imagesOn() || !p.imageAllowed(who.Tenant, img) || img.Status != images.Ready || img.Digest == "" {
 			return images.Image{}, nil, ErrImageGone
 		}
 	}
