@@ -136,6 +136,10 @@ deployment already built a single-architecture image, the release preserves
 its private tags and builds both architectures for GHCR. `helm push` of the
 same version replaces the chart, and the binaries job uploads with `--clobber`.
 
+GHCR sometimes takes a chart and then answers `not found` when Helm tags it.
+The chart job pushes up to four times before it fails. If it still fails,
+choose **Re-run failed jobs** on the Release run.
+
 ## Recover a draft release
 
 The **Binaries** job publishes the draft only after it uploads all four

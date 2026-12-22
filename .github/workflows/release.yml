@@ -553,4 +553,16 @@ jobs:
           version=${TAG#v}
           echo "$GH_TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           helm package deploy/helm/humagen --version "$version" --app-version "$version" -d build
-          helm push "build/humagen-$version.tgz" oci://ghcr.io/urmzd/charts
+          # GHCR sometimes takes the upload and then answers "not found" when
+          # Helm tags it. Pushing the same package again is safe.
+          for delay in 10 20 40 0; do
+            if helm push "build/humagen-$version.tgz" oci://ghcr.io/urmzd/charts; then
+              exit 0
+            fi
+            if [ "$delay" -gt 0 ]; then
+              echo "::warning::The chart push failed. Trying again in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "::error::The chart push failed 4 times."
+          exit 1
