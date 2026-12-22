@@ -5,6 +5,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -558,6 +559,8 @@ func serve(o Options, args []string, d serveDefaults) error {
 		return err
 	}
 	defer releaseState()
+	// What each workspace's owners set in the console goes over the files.
+	brand.Keep(cmp.Or(backends.Shared, backends.State))
 	broker, err := openBus(ctx, o, file, *busKind, backends)
 	if err != nil {
 		return err

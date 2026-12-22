@@ -21,6 +21,7 @@ with the same status, and it does not change.
 | <a id="announcement_gone"></a>`announcement_gone` | `410` | A reply to this announcement starts nothing. |
 | <a id="artifact_invalid"></a>`artifact_invalid` | `400` | The artifact is not valid. `detail` says why. |
 | <a id="bad_gateway"></a>`bad_gateway` | `502` | A service the server called failed or refused. `detail` says which. |
+| <a id="branding_invalid"></a>`branding_invalid` | `400` | The branding is not valid. `detail` says why. |
 | <a id="call_budget_exceeded"></a>`call_budget_exceeded` | `403` | The call would spend more than the run's budget. |
 | <a id="call_depth_limit"></a>`call_depth_limit` | `403` | Calls are nested as deep as they may go. |
 | <a id="call_fan_out_limit"></a>`call_fan_out_limit` | `403` | The run has made as many calls as it may. |

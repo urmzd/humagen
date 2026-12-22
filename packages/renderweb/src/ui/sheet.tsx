@@ -119,7 +119,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 
 /**
  * The older padded sheet, kept only for the call sites not yet on `Drawer`
- * (Corpora.tsx and WorkspaceSetup.tsx, a follow-up). It moves as a drawer
+ * (Corpora.tsx and GetStarted.tsx, a follow-up). It moves as a drawer
  * does. `drawer-guard.test.ts` names who may still use it.
  */
 function SheetContent({

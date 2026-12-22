@@ -1632,6 +1632,7 @@ the workspace signs in.
 | `title` | What follows the page's own name in the browser tab, after ` · ` | both |
 | `wordmark` | The text beside the logo in the sidebar. `""` shows the logo alone | both |
 | `logo` | `{path, dark, alt}`: an `.svg`, `.png`, `.webp` or `.jpg` of at most 512 KiB in place of Humagen's mark. `dark` is the same kind of file drawn in the dark theme; left out, `path` is drawn in both | both |
+| `company_logo` | `{path, dark, alt}`, as `logo`: the company's own mark, drawn ahead of the product's in the sidebar, for a product with a name of its own. Shown once a person signs in. Left out, the product's logo stands alone | both |
 | `icons` | A directory of files that replace the console's icons by name: `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon.svg`, `icon-192.png`, `icon-512.png`. `favicon-dark.svg` and `favicon-dark-32.png` are added for the tab while the device is in its dark theme; an SVG favicon may instead carry its own `prefers-color-scheme` style. One it lacks stays Humagen's; any other name is an error | System |
 | `manifest` | The installable app's `name`, `short_name`, `description`, `theme_color` and `background_color` | System |
 | `palette` | `accent`, `surface` (the page), `plane` (the sidebar and panels), `text` and `rule` (lines), each `{light, dark}` or one color for both themes | both |
@@ -1655,6 +1656,13 @@ The server writes the deployment's name, theme color and stylesheet into the
 console's page and manifest as it serves them, so nothing is rebuilt and the
 checkout stays clean. A workspace's reaches the console through
 `GET /api/v1/branding`.
+
+A workspace's owners (`projects:govern`) can set its name, its accent and its
+two logos, each with a dark variant, under Settings, Branding. What they set
+is kept in the deployment's stores and goes over these files, field by field;
+an emptied field or a removed logo is the files' own again. An accent is held
+to the same contrast, and an uploaded logo to the same types and size. What is
+served before sign-in stays the files'.
 
 Some of a workspace's identity lives outside Humagen. A Slack app's icon and
 its bot's picture are set on the app's page at api.slack.com: Slack's

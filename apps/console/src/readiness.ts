@@ -1,14 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { type AgentReadiness, api, type Me } from "./api.ts";
 import type { Route } from "./route.ts";
-import { noteSetupOpen } from "./settingsLinks.tsx";
 
 /**
  * Whether the workspace's agents can answer, as `ready` on GET /api/v1/me says
  * it (RFC 0019). It is read with the session, again when Home opens while
  * they cannot, and every 30 seconds after that until they can. `fix` is the
- * page that fixes why not, for someone who may fix it there: Set up for a
- * model provider, Health for the sandbox.
+ * page that fixes why not, for someone who may fix it there: Get Started
+ * for a model provider, Health for the sandbox.
  */
 export interface Readiness extends AgentReadiness {
   fix?: Route;
@@ -29,11 +28,8 @@ export function knowReadiness(me: Pick<Me, "ready" | "permissions">): void {
         ? undefined
         : r.cause === "sandbox_down"
           ? { page: "monitor", tab: "health" }
-          : { page: "settings", section: "setup" },
+          : { page: "get-started", step: "provider" },
   };
-  // A model provider that cannot answer marks a step of Set up open again, so
-  // Settings opens there, unless the person left Set up (settingsRoute).
-  if (r && !r.ok && r.cause !== "sandbox_down") noteSetupOpen(true);
   for (const tell of watchers) tell();
 }
 
@@ -66,4 +62,20 @@ export function useReadiness(): Readiness | undefined {
     return () => window.clearInterval(timer);
   }, [waiting]);
   return ready;
+}
+
+/** Get Started's tip among those a person dismissed, kept with their marks. */
+export const SETUP_TIP = "get-started";
+
+/**
+ * Whether the sidebar shows Get Started's tip, and whether what is left is
+ * that nothing can answer, which shows it even to someone who hid it.
+ * Undefined for neither, so the tip's own code is not read.
+ */
+export function useSetupTip(
+  hidden: readonly string[] | undefined,
+): { blocked: boolean } | undefined {
+  const blocked = useReadiness()?.fix?.page === "get-started";
+  if (blocked) return { blocked };
+  return hidden && !hidden.includes(SETUP_TIP) ? { blocked } : undefined;
 }

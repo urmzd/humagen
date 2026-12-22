@@ -5,8 +5,9 @@ import {
   type QueueMode,
   type QueueState,
   queueReduce,
+  restoredQueue,
 } from "@humagen/core";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 let seq = 0;
 function message(
@@ -57,18 +58,26 @@ export interface QueueControls {
 export function useQueue({
   mode = "auto",
   takeActivity,
+  kept,
   onStart,
   onInterrupt,
 }: {
   mode?: QueueMode;
+  /** Where waiting messages are kept, so a reload does not lose them. Read once. */
+  kept?: { read: () => QueuedMessage[]; write: (pending: QueuedMessage[]) => void };
   takeActivity?: (text: string) => QueuedMessage["activity"];
   onStart: (message: QueuedMessage) => void;
   onInterrupt: () => void;
 }): QueueControls {
-  const [state, setState] = useState(() => emptyQueue(mode));
+  const [state, setState] = useState(() =>
+    kept ? restoredQueue(kept.read(), mode) : emptyQueue(mode),
+  );
   const current = useRef(state);
-  const handlers = useRef({ onStart, onInterrupt, takeActivity });
-  handlers.current = { onStart, onInterrupt, takeActivity };
+  const handlers = useRef({ onStart, onInterrupt, takeActivity, kept });
+  handlers.current = { onStart, onInterrupt, takeActivity, kept };
+  useEffect(() => {
+    handlers.current.kept?.write(state.pending);
+  }, [state.pending]);
 
   // Transitions run against the ref, not React's queued state, so an effect
   // that synchronously ends a turn still sees the state it produced.

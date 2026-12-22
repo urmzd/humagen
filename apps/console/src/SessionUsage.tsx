@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, type ScopeUsage, type ThreadUsage } from "./api.ts";
 import { usd } from "./format.ts";
 import { PaneMenu } from "./PaneMenu.tsx";
@@ -194,7 +194,7 @@ const value = "min-w-0 text-right tabular-nums text-aui-fg";
  * bar), the model, spend or tokens, and the agents that used most. Each fact
  * is one row, so nothing wraps into the next and the popover stays small.
  */
-function SessionSection({ usage }: { usage: Read<ThreadUsage> }) {
+function SessionSection({ usage, context }: { usage: Read<ThreadUsage>; context: boolean }) {
   if (usage.state === "loading") return <Skeleton rows={2} />;
   if (usage.state === "failed") return null;
   const u = usage.value;
@@ -209,7 +209,7 @@ function SessionSection({ usage }: { usage: Read<ThreadUsage> }) {
         data-layer="usage-facts"
         className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-aui-xs"
       >
-        {c?.window && c.tokens !== undefined && (
+        {context && c?.window && c.tokens !== undefined && (
           <>
             <dt className={term}>{words.context}</dt>
             <dd className={value}>
@@ -332,6 +332,129 @@ function LimitsSection({
   );
 }
 
+/** What the session used and the limits that hold it, or Retry when neither could be read. */
+function UsageFacts({
+  context = true,
+  usage,
+  limits,
+  rows,
+  reload,
+}: {
+  /** False where the context has a row of its own. */
+  context?: boolean;
+  usage: Read<ThreadUsage>;
+  limits: Read<ScopeUsage[]> | { state: "hidden" };
+  rows: LimitRow[];
+  reload: () => void;
+}) {
+  if (usage.state === "failed" && limits.state === "failed")
+    return (
+      <p className="flex items-center justify-between gap-3 text-aui-xs text-aui-muted">
+        {words.failed}
+        <button
+          type="button"
+          onClick={reload}
+          className="rounded-aui px-1.5 py-0.5 text-aui-fg underline hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+        >
+          {words.retry}
+        </button>
+      </p>
+    );
+  return (
+    <>
+      <SessionSection usage={usage} context={context} />
+      <LimitsSection limits={limits} rows={rows} />
+    </>
+  );
+}
+
+/** Usage as the first section of a phone's Details, which the ring opens. Context is a row of Details already. */
+export function SessionUsageSection({
+  thread,
+  project,
+  agents,
+  version,
+}: {
+  thread: string;
+  project?: string;
+  agents: string[];
+  version: unknown;
+}) {
+  const { usage, limits, reload } = useSessionUsage(thread, version);
+  const rows = limits.state === "ok" ? limitsFor(limits.value, { project, agents }) : [];
+  return (
+    <section
+      aria-label={words.title}
+      data-layer="details-usage"
+      className="mb-3 flex flex-col gap-3 border-b border-aui-border px-2.5 pb-3"
+    >
+      <h3 className="font-medium text-aui-sm text-aui-fg">{words.title}</h3>
+      <UsageFacts context={false} usage={usage} limits={limits} rows={rows} reload={reload} />
+    </section>
+  );
+}
+
+/**
+ * How full the session is, as a small ring with its number: the mark on a
+ * phone's Details control, whose first section (SessionUsageSection) is the
+ * figures behind it. The control keeps
+ * its own name, so the reading is written for sight only; `fallback` stands
+ * until there is a reading.
+ */
+export function SessionUsageRing({
+  thread,
+  project,
+  agents,
+  version,
+  fallback,
+}: {
+  thread: string;
+  project?: string;
+  agents: string[];
+  version: unknown;
+  fallback: ReactNode;
+}) {
+  const { usage, limits } = useSessionUsage(thread, version);
+  const rows = limits.state === "ok" ? limitsFor(limits.value, { project, agents }) : [];
+  const shown = meterReading(usage.state === "ok" ? usage.value : null, rows);
+  if (!shown) return fallback;
+  const full = 2 * Math.PI * 12;
+  const part = Math.max(0, Math.min(1, shown.fraction));
+  return (
+    <span
+      data-usage-ring={toneOf(shown)}
+      title={words.ring(shown.what, pct(shown.fraction))}
+      className="relative inline-flex size-7 items-center justify-center"
+    >
+      <svg aria-hidden="true" viewBox="0 0 28 28" className="absolute inset-0 -rotate-90">
+        <circle
+          cx="14"
+          cy="14"
+          r="12"
+          fill="none"
+          strokeWidth="2.5"
+          className="stroke-aui-border"
+        />
+        <circle
+          cx="14"
+          cy="14"
+          r="12"
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={`${part * full} ${full}`}
+          className={
+            shown.over ? "stroke-aui-bad" : shown.near ? "stroke-aui-warn" : "stroke-aui-accent"
+          }
+        />
+      </svg>
+      <span aria-hidden className="text-aui-2xs text-aui-fg tabular-nums">
+        {Math.min(99, pct(shown.fraction))}
+      </span>
+    </span>
+  );
+}
+
 /**
  * The meter and what it opens. The popover sits over the composer (the
  * popover layer); on a phone it is a sheet along the bottom. Esc, a press
@@ -355,7 +478,6 @@ export function SessionUsageButton({
   const id = useId();
   const rows = limits.state === "ok" ? limitsFor(limits.value, { project, agents }) : [];
   const shown = meterReading(usage.state === "ok" ? usage.value : null, rows);
-  const failed = usage.state === "failed" && limits.state === "failed";
   const close = useCallback((refocus = true) => {
     setOpen(false);
     if (refocus) trigger.current?.focus();
@@ -404,23 +526,7 @@ export function SessionUsageButton({
           <div className="flex flex-col gap-3">
             {/* Esc, a press outside and the meter itself put it away: it has no button of its own. */}
             <h2 className="text-aui-sm font-medium text-aui-fg">{words.title}</h2>
-            {failed ? (
-              <p className="flex items-center justify-between gap-3 text-aui-xs text-aui-muted">
-                {words.failed}
-                <button
-                  type="button"
-                  onClick={reload}
-                  className="rounded-aui px-1.5 py-0.5 text-aui-fg underline hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
-                >
-                  {words.retry}
-                </button>
-              </p>
-            ) : (
-              <>
-                <SessionSection usage={usage} />
-                <LimitsSection limits={limits} rows={rows} />
-              </>
-            )}
+            <UsageFacts usage={usage} limits={limits} rows={rows} reload={reload} />
           </div>
         </PaneMenu>
       )}

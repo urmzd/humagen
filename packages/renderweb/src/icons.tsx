@@ -63,6 +63,7 @@ export const ShareIcon = icon(
   "ShareIcon",
 );
 export const ChevronDownIcon = icon(<path d="m6 9 6 6 6-6" />, "ChevronDownIcon");
+export const ChevronLeftIcon = icon(<path d="m15 18-6-6 6-6" />, "ChevronLeftIcon");
 export const ChevronRightIcon = icon(<path d="m9 18 6-6-6-6" />, "ChevronRightIcon");
 export const CopyIcon = icon(
   <>

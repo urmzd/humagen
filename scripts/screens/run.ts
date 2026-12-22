@@ -1367,6 +1367,7 @@ function screens(ids: Ids, call: Call): Screen[] {
       "profile",
       "appearance",
       "workspace",
+      "branding",
       "providers",
       "models",
       "limits",

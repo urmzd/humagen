@@ -10396,6 +10396,90 @@ paths:
               schema: {$ref: "#/components/schemas/Branding"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/ServerError"}
+    put:
+      operationId: updateBranding
+      tags: [preferences]
+      summary: Set the workspace's name and accent
+      description: |
+        Sets what the console calls itself and its accent color for everyone
+        in the workspace, over the deployment's files. An empty value goes
+        back to the files' own. An accent needs a contrast of at least 3:1 on
+        the surface it is drawn on (400 otherwise). It takes
+        `projects:govern`, which owns the workspace.
+      x-permission: projects:govern
+      x-idempotent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BrandingInput"}
+      responses:
+        "200":
+          description: The branding as it now stands.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Branding"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/branding/logos/{slot}:
+    put:
+      operationId: uploadBrandingLogo
+      tags: [preferences]
+      summary: Upload one of the workspace's logos
+      description: |
+        The body is the image's own bytes, an SVG, PNG, JPEG or WebP of at
+        most 512 KiB. The server decides what it is, and refuses an SVG with
+        a script. A dark variant needs its logo uploaded first. It takes
+        `projects:govern`, which owns the workspace.
+      x-permission: projects:govern
+      parameters:
+        - name: slot
+          in: path
+          required: true
+          description: Which logo.
+          schema: {$ref: "#/components/schemas/BrandingLogoSlot"}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "200":
+          description: The branding as it now stands.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Branding"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    delete:
+      operationId: deleteBrandingLogo
+      tags: [preferences]
+      summary: Go back to the files' logo
+      description: Removes an uploaded logo, and its dark variant with it.
+      x-permission: projects:govern
+      parameters:
+        - name: slot
+          in: path
+          required: true
+          description: Which logo.
+          schema: {$ref: "#/components/schemas/BrandingLogoSlot"}
+      responses:
+        "200":
+          description: The branding as it now stands.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Branding"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/branding/logo:
     get:
       operationId: getBrandingLogo
@@ -10416,6 +10500,36 @@ paths:
       operationId: getBrandingLogoDark
       tags: [preferences]
       summary: Get the caller's workspace logo for the dark theme
+      x-permission: authenticated
+      responses:
+        "200":
+          description: The logo, with its image type.
+          content:
+            image/*:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/branding/company-logo:
+    get:
+      operationId: getBrandingCompanyLogo
+      tags: [preferences]
+      summary: Get the caller's workspace company logo
+      x-permission: authenticated
+      responses:
+        "200":
+          description: The logo, with its image type.
+          content:
+            image/*:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/branding/company-logo/dark:
+    get:
+      operationId: getBrandingCompanyLogoDark
+      tags: [preferences]
+      summary: Get the caller's workspace company logo for the dark theme
       x-permission: authenticated
       responses:
         "200":
@@ -20665,6 +20779,13 @@ components:
         logo_alt: {type: string, description: The logo's text for a screen reader.}
         logo_vector: {type: boolean, description: "Whether logo is an SVG, drawn at any size. A raster logo is never drawn larger than its pixels."}
         logo_dark_vector: {type: boolean, description: "Whether logo_dark is an SVG, the same way. False without logo_dark."}
+        company_logo:
+          type: [string, "null"]
+          description: Where the company's own logo is served, drawn ahead of logo in the sidebar. Null draws logo alone.
+        company_logo_dark:
+          type: [string, "null"]
+          description: Where the company's logo for the dark theme is served. Null draws company_logo in both themes.
+        company_logo_alt: {type: string, description: "The company logo's text for a screen reader. Empty when the branding gives none, and the logo is then decorative."}
         style:
           type: [string, "null"]
           description: Where the stylesheet of the palette and typefaces is served. Null when the branding sets neither.
@@ -20676,6 +20797,31 @@ components:
           type: object
           description: The console's own text the branding replaces, by key (humagenctl config copy-keys).
           additionalProperties: {type: string}
+        chosen: {$ref: "#/components/schemas/BrandingChosen"}
+    BrandingChosen:
+      description: What the workspace's owners set in the console, over the deployment's files. Empty where the files' stand.
+      type: object
+      required: [name, accent_light, accent_dark, logos]
+      properties:
+        name: {type: string}
+        accent_light: {type: string, description: "A hex color, #rgb or #rrggbb."}
+        accent_dark: {type: string, description: "A hex color, #rgb or #rrggbb."}
+        logos:
+          type: array
+          description: The logos that were uploaded.
+          items: {$ref: "#/components/schemas/BrandingLogoSlot"}
+    BrandingInput:
+      description: The workspace's name and accent. Empty is the files' own.
+      type: object
+      required: [name, accent_light, accent_dark]
+      properties:
+        name: {type: string, maxLength: 80}
+        accent_light: {type: string, description: "The accent in the light theme, a hex color."}
+        accent_dark: {type: string, description: "The accent in the dark theme, a hex color."}
+    BrandingLogoSlot:
+      description: One of the logos the console draws. The company's stands ahead of the product's.
+      type: string
+      enum: [logo, logo-dark, company-logo, company-logo-dark]
     BrandingStarter:
       description: A suggestion on an empty conversation.
       type: object

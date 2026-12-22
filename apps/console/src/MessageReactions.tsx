@@ -137,6 +137,7 @@ export function MessageReactions({
             key={emoji}
             type="button"
             aria-label={label}
+            data-reaction=""
             aria-pressed={mine}
             title={by}
             disabled={pending}

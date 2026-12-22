@@ -348,7 +348,8 @@
   --shadow-aui-md: var(--aui-shadow-md);
   --shadow-aui-pop: var(--aui-shadow-pop);
 
-  /* Type scale. Chat UI is dense: 14px body, 13px secondary, 12px meta.
+  /* Type scale. One interface size, 14px: sm sets it tight for rows and
+     controls, base with room for paragraphs. 12px is for meta.
      12px is the floor, at every width: nothing in the scale is smaller. The
      smallest step keeps its name and a tighter line than xs, for pills, counts
      and timestamps that sit in a 20px row. */
@@ -356,7 +357,7 @@
   --text-aui-2xs--line-height: 1rem;
   --text-aui-xs: 0.75rem;
   --text-aui-xs--line-height: 1.125rem;
-  --text-aui-sm: 0.8125rem;
+  --text-aui-sm: 0.875rem;
   --text-aui-sm--line-height: 1.25rem;
   --text-aui-base: 0.875rem;
   --text-aui-base--line-height: 1.5rem;

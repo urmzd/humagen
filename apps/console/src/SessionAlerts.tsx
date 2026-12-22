@@ -460,6 +460,10 @@ function AlertLine({
     });
   if (!open && alert.review && onOpen)
     actions.push({ kind: "button", label: words.openReview, run: () => onOpen(alert.review!) });
+  const settle = async () => {
+    // The line stays, settled: focus stays on it rather than falling to the page.
+    if (await attention.change(alerts, "resolved")) self.current?.focus();
+  };
   // A settled line asks nothing, and a phone has no room: the action waits in the menu.
   const main = open && wide ? actions[0] : undefined;
   const rest = main ? actions.slice(1) : actions;
@@ -468,6 +472,13 @@ function AlertLine({
     disabled: a.disabled,
     onSelect: a.run,
   }));
+  // On a phone the line is one thing with one menu; a lone check mark does not say what it does.
+  if (open && canWrite && !wide)
+    menu.unshift({
+      label: words.markDone,
+      disabled: attention.busy,
+      onSelect: () => void settle(),
+    });
   if (open && canWrite)
     menu.push({
       label: words.snooze,
@@ -485,17 +496,14 @@ function AlertLine({
   const said = [alert.body, alert.resolve_when && words.doneWhen(alert.resolve_when)]
     .filter(Boolean)
     .join("\n\n");
-  const markDone = open && canWrite && (
+  const markDone = open && canWrite && wide && (
     <button
       type="button"
       className={iconAction}
       aria-label={words.markDone}
       title={words.markDone}
       disabled={attention.busy}
-      onClick={async () => {
-        // The line stays, settled: focus stays on it rather than falling to the page.
-        if (await attention.change(alerts, "resolved")) self.current?.focus();
-      }}
+      onClick={() => void settle()}
     >
       <CheckIcon size={16} aria-hidden />
     </button>

@@ -53,6 +53,9 @@ export type QueueStatus =
   /** Turn ended with messages left, and the queue is waiting for the user. */
   | "held";
 
+/** `reloaded`: the messages were kept from before the page loaded, so nobody is here to watch them go. */
+export type HeldReason = "manual" | "failed" | "stopped" | "reloaded";
+
 export interface QueueState {
   status: QueueStatus;
   mode: QueueMode;
@@ -60,11 +63,11 @@ export interface QueueState {
   current: QueuedMessage | null;
   pending: QueuedMessage[];
   /** Why the queue is held, e.g. the last turn failed. */
-  heldReason?: "manual" | "failed" | "stopped";
+  heldReason?: HeldReason;
   /** Set by Send Now: the message to run as soon as the interrupted turn ends. */
   interruptFor?: string;
   /** A message was sent past held ones: hold them again, for this reason, when it ends. */
-  holdAfter?: "manual" | "failed" | "stopped";
+  holdAfter?: HeldReason;
 }
 
 export type QueueAction =
@@ -98,6 +101,15 @@ export type QueueEffect =
 
 export function emptyQueue(mode: QueueMode = "auto"): QueueState {
   return { status: "idle", mode, current: null, pending: [] };
+}
+
+/**
+ * The queue a page opens with: messages kept from before a reload wait for
+ * the person, who may have been away for hours, rather than going at once.
+ */
+export function restoredQueue(pending: QueuedMessage[], mode: QueueMode = "auto"): QueueState {
+  if (pending.length === 0) return emptyQueue(mode);
+  return { status: "held", mode, current: null, pending, heldReason: "reloaded" };
 }
 
 function startNext(state: QueueState): [QueueState, QueueEffect] {
@@ -233,6 +245,18 @@ export function queueReduce(state: QueueState, action: QueueAction): [QueueState
       return state.status === "held" ? startNext(state) : [state, none];
 
     case "adopt":
+      // Messages kept over a reload still wait for the person when that reply ends.
+      if (state.status === "held" && state.heldReason === "reloaded")
+        return [
+          {
+            ...state,
+            status: "running",
+            current: action.message,
+            heldReason: undefined,
+            holdAfter: "reloaded",
+          },
+          none,
+        ];
       if (state.status !== "idle") return [state, none];
       return [{ ...state, status: "running", current: action.message }, none];
 

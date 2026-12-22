@@ -1432,7 +1432,14 @@ export const defaultCopy = {
      * the browser tab all read these, so a place is called the same everywhere.
      */
     sessions: "Sessions",
+    /** What waits on the reader: alerts, approvals and updates, as its tabs. */
+    inbox: "Inbox",
     alerts: "Alerts",
+    /** The phone's tab bar, and a place in it with something waiting. */
+    places: "Places",
+    waiting: (place: string, count: number) => `${place}, ${count} waiting`,
+    allSessions: "All Sessions",
+    back: "Back to Sessions",
     /** Held calls waiting for a person, across agents (Approvals.tsx). */
     approvals: "Approvals",
     automations: "Automations",
@@ -4202,7 +4209,13 @@ export const defaultCopy = {
      * The Alerts page's tabs: what waits on the reader, the mailbox of results,
      * files and mentions (its unread count stays on its tab), and the rules.
      */
-    tabs: { label: "Alerts sections", open: "Alerts", updates: "Updates", watching: "Watching" },
+    tabs: {
+      label: "Inbox sections",
+      open: "Alerts",
+      approvals: "Approvals",
+      updates: "Updates",
+      watching: "Watching",
+    },
     stateLabel: "Alert state",
     states: { open: "Waiting", snoozed: "Snoozed", resolved: "Done" } as Record<
       "open" | "snoozed" | "resolved",
@@ -4254,6 +4267,11 @@ export const defaultCopy = {
       when: "When",
     },
     markSelectedDone: "Mark Selected Done",
+    /** In a row's menu: starts choosing several, with this one chosen. */
+    select: "Select",
+    cancelSelection: "Cancel",
+    /** The phone's button for the priority, audience and source filters. */
+    filters: (on: number) => (on ? `Filters, ${on} on` : "Filters"),
     snooze: "Snooze 1h",
     snoozeSelected: "Snooze Selected for 1 Hour",
     doneWhen: (condition: string) => `Done when: ${condition}`,
@@ -4506,6 +4524,8 @@ export const defaultCopy = {
     projects: "Projects",
     archived: "Archived",
     noConversations: "No conversations",
+    /** The sidebar's groups after Needs You: at work, answered and unread, and the rest. */
+    groups: { working: "Working", ready: "Ready", earlier: "Earlier" },
     noArchived: "Nothing archived. Archive a conversation from its menu to put it away.",
     seeAll: (count: number) => `See All (${count})`,
     showFewer: "Show Fewer",
@@ -5126,23 +5146,39 @@ export const defaultCopy = {
     otherVariable: "Another variable",
   },
   /**
-   * Workspace settings > Set up: what a new workspace still needs, each row
-   * worked out from the workspace as it is, done or not (RFC 0019).
+   * Get Started: the guide's page and its tip in the sidebar. Each step is
+   * worked out from the workspace as it is, done or not (RFC 0019, DES-174).
    */
-  workspaceSetup: {
-    title: "Set up",
-    /** Where the person is in the flow: "Step 2 of 5". */
-    progress: (at: number, total: number) => `Step ${at} of ${total}`,
-    /** The list of steps above the one on screen. */
-    steps: "Steps",
+  getStarted: {
+    title: "Get Started",
+    lede: "Get a first answer, then make the workspace yours.",
+    /** The guide's two parts. */
+    first: "Get a first answer",
+    yours: "Make it yours",
+    /** The sidebar tip's count: "2 of 6". */
+    progress: (done: number, total: number) => `${done} of ${total}`,
+    progressDone: (done: number, total: number) => `${done} of ${total} done`,
+    allDone: "Everything is set up",
     done: "Done",
-    notDone: "Not set up",
-    next: "Next",
-    /** Leaves Set up for the app. Settings opens it again. */
-    skip: "Skip",
-    finish: "Finish",
+    notDone: "Not done",
+    /** The tip while the sidebar is a rail: what it opens. */
+    next: (step: string) => `Get Started: ${step}`,
+    hide: "Hide Get Started",
+    /** Leaves the guide for New. It stops opening by itself; the sidebar keeps the way back. */
+    later: "Do This Later",
+    finish: "New Session",
     nothing: "Nothing to set up",
     change: "Change",
+    session: {
+      title: "Ask your first question",
+      hint: "Pick one to start with, or write your own on Home.",
+      /** Each opens a new session with the message written, not sent. */
+      asks: [
+        "What can you do here?",
+        "Help me build an agent for a task I do every week.",
+        "Draft a one-page plan for a project I describe.",
+      ],
+    },
     provider: {
       title: "Model provider",
       hint: "Agents answer with its models.",
@@ -5162,7 +5198,7 @@ export const defaultCopy = {
       saving: "Saving…",
       failed: "The provider could not be saved. Try again.",
     },
-    core: {
+    agents: {
       title: "Writer and analyst",
       hint: "Two agents anyone here can ask, from Humagen's Core package.",
       installed: "Installed",
@@ -5248,6 +5284,34 @@ export const defaultCopy = {
   },
   /** The chat bar's + menu and what it selects for a conversation. */
   /** Voice notes recorded in the composer and transcribed by the deployment's speech kind. */
+  brandingSettings: {
+    /** Settings → Branding, for the workspace's owners. */
+    title: "Branding",
+    preview: "How the workspace is shown",
+    name: "Name",
+    nameHint: "Shown in the sidebar and the browser tab for everyone here.",
+    accentLight: "Accent, light theme",
+    accentDark: "Accent, dark theme",
+    pick: (label: string) => `Pick: ${label}`,
+    unset: "Default",
+    save: "Save Changes",
+    logos: "Logos",
+    logosHint:
+      "An SVG, PNG, JPEG or WebP image up to 512 KB. The sign-in page keeps the deployment's own logo.",
+    slots: {
+      logo: "Product logo",
+      "logo-dark": "Product logo, dark",
+      "company-logo": "Company logo",
+      "company-logo-dark": "Company logo, dark",
+    },
+    upload: "Upload",
+    uploadNamed: (label: string) => `Upload: ${label}`,
+    choose: (label: string) => `Choose a file: ${label}`,
+    remove: "Remove",
+    removeNamed: (label: string) => `Remove: ${label}`,
+    failed: "The branding could not be saved.",
+    uploadFailed: "The logo could not be uploaded.",
+  },
   routerSettings: {
     /** The group on the Workspace settings page. */
     title: "Routing",
@@ -5525,11 +5589,12 @@ export const defaultCopy = {
     setup: {
       label: "Session settings",
       /** The agents control with no agent mentioned and no default to name. */
-      anyAgent: "Any agent",
+      /** The agents picker with nobody mentioned: the best fit answers. */
+      auto: "Auto",
       agents: (count: number) => `${count} agents`,
       /** Said in the agents picker while the message mentions nobody. */
       defaultAnswers: (agent: string) => `With no mention, ${agent} answers.`,
-      bestAnswers: "With no mention, the best fit answers.",
+      bestAnswers: "Auto: the best fit answers unless you mention someone.",
       noRepos: "None",
       /** Why a row cannot change. */
       unreadable: "Could not be read. Reload to try again.",

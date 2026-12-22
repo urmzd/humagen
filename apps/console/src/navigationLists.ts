@@ -1,11 +1,11 @@
 import { defaultCopy } from "@humagen/components/copy";
 import { href, type Route, type SettingsSection, settingsSectionTitle } from "./route.ts";
 import type { ShortcutId } from "./shortcuts.ts";
-import { hubTabs, sidebarPlaces, workspaceAdmin } from "./workspace-navigation.ts";
+import { hubTabs, phonePlaces, workspaceAdmin } from "./workspace-navigation.ts";
 
 /*
  * The places a person may open and what they may do, built from the
- * navigation they already have: the sidebar, the Agents hub's tabs and the
+ * navigation they already have: the sidebar, the Customize hub's tabs and the
  * settings list. Search's Go To and Actions groups list them, and settings
  * draws its list from the same groups, so each place has one name and one
  * permission wherever it is offered. Read only by pages opened on demand.
@@ -27,12 +27,11 @@ const LINKED: Partial<Record<Route["page"], keyof typeof defaultCopy.navigation>
   "agent-control": "controls",
 };
 
-/** The Agents hub's tabs, by the id their glyph is kept under (placeIcons.tsx). */
+/** The Customize hub's tabs, by the id their glyph is kept under (placeIcons.tsx). */
 const TAB_IDS: Partial<Record<Route["page"], string>> = {
   agents: "agents",
-  assignments: "assignments",
   library: "skills",
-  knowledge: "knowledge",
+  automations: "automations",
   "agent-store": "store",
 };
 
@@ -81,8 +80,8 @@ export function settingsGroups(
       id: "workspace",
       title: nav.workspace,
       items: [
-        ...section("setup"),
         ...section("workspace"),
+        ...section("branding", can("projects:govern")),
         ...section("events"),
         ...page(can, { page: "directory", tab: "people" }, "people:read"),
         ...(can("clients:write")
@@ -125,8 +124,8 @@ export function settingsGroups(
 }
 
 /**
- * Every place the person may open, once each: the sidebar's, the Agents
- * hub's tabs, then the settings list, in that order.
+ * Every place the person may open, once each: sessions, the sidebar's,
+ * the Customize hub's tabs, Get Started, then the settings list, in that order.
  */
 export function goToPlaces(
   can: (permission: string) => boolean,
@@ -134,12 +133,27 @@ export function goToPlaces(
 ): Place[] {
   const seen = new Set<string>();
   return [
-    ...sidebarPlaces(can),
-    ...hubTabs("agents", { page: "new" }, can).map((tab) => ({
+    // Customize is its tabs, each by its own name.
+    ...phonePlaces(can)
+      .filter((place) => place.id !== "customize")
+      .flatMap((place) =>
+        place.id === "inbox" && can("runs:read") && can("alerts:read")
+          ? [
+              place,
+              {
+                id: "approvals",
+                label: defaultCopy.navigation.approvals,
+                route: { page: "approvals" } as Route,
+              },
+            ]
+          : [place],
+      ),
+    ...hubTabs("customize", { page: "new" }, can).map((tab) => ({
       id: TAB_IDS[tab.route.page] ?? tab.route.page,
       label: tab.label,
       route: tab.route,
     })),
+    { id: "setup", label: defaultCopy.getStarted.title, route: { page: "get-started" } as Route },
     ...settingsGroups(can, roles).flatMap((group) => group.items),
   ].filter((place) => {
     const to = href(place.route);

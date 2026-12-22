@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HomeNotification, HomeUpdate } from "@humagen/core";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HomeBoxes, HomePage } from "./HomePage.tsx";
+import { HomeBoxes } from "./HomeBoxes.tsx";
+import { HomePage } from "./HomePage.tsx";
 
 const prompt = (
   <form aria-label="Message">

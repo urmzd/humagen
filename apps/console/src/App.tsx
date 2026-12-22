@@ -44,6 +44,7 @@ import { coordinatorSuggestions } from "./HomePage.tsx";
 import type { Source as About } from "./mail.ts";
 import { SharedMarks, useMarks } from "./marks.ts";
 import { notificationNews, useNotifications } from "./notificationDelivery.ts";
+import { PhoneTabs } from "./PhoneTabs.tsx";
 import {
   ActionPolicies,
   AgentBuilderStart,
@@ -66,6 +67,7 @@ import {
   DirectoryPage,
   FilesPage,
   ForkProject,
+  GetStarted,
   GitHubRepositories,
   Health,
   Integrations,
@@ -86,6 +88,7 @@ import {
   SessionsPage,
   Settings,
   SettingsFrame,
+  SetupTip,
   ShortcutHelp,
   SkillsLibrary,
   Splash,
@@ -94,7 +97,7 @@ import {
   YourConnections,
 } from "./pages.ts";
 import { usePreferences } from "./preferences.ts";
-import { knowReadiness } from "./readiness.ts";
+import { knowReadiness, SETUP_TIP, useSetupTip } from "./readiness.ts";
 import {
   type AgentTab,
   documentTitle,
@@ -117,7 +120,7 @@ import {
   threadsOf,
 } from "./runNews.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
-import { DrawerButton, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
+import { DrawerButton, PhoneBack, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
 import { setupLeft } from "./settingsLinks.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { globalShortcut } from "./shortcuts.ts";
@@ -264,7 +267,15 @@ export function App({
   if (noRole(session.me)) return <Splash branding={session.branding} onSignOut={signOut} />;
   return (
     <>
-      <Console me={session.me} branding={session.branding} onSignOut={signOut} />
+      <Console
+        me={session.me}
+        branding={session.branding}
+        onSignOut={signOut}
+        onBranding={(next) => {
+          brandCopy(defaultCopy, next);
+          setSession({ ...session, branding: next });
+        }}
+      />
       <Toaster position="bottom-right" />
     </>
   );
@@ -332,17 +343,21 @@ function useAppearance(prefs: Preferences | null) {
 function Console({
   me,
   branding,
+  onBranding,
   onSignOut,
 }: {
   me: Me;
   branding: Branding;
+  /** An owner changed the workspace's branding. */
+  onBranding: (next: Branding) => void;
   onSignOut: () => void;
 }) {
   const can = useCallback((p: string) => me.permissions.includes(p), [me]);
   const [route, go] = useRoute();
   // One reading of the marks for the whole console, the sidebar's too (SharedMarks).
   const marksHere = useMarks(can("runs:read"));
-  const { marks: ownMarks, dismissStep } = marksHere;
+  const { marks: ownMarks, dismissStep, dismissTip } = marksHere;
+  const tip = useSetupTip(marksHere.loaded ? ownMarks.tips : undefined);
   // The workspace lists the page on view shows (shellLists.ts): read when a
   // page that shows them opens, and kept current only while one is open.
   const listKey = [...shellLists(route)].sort().join(",");
@@ -396,10 +411,13 @@ function Console({
   // has not opened yet has lost nothing, so nothing is said until one fails.
   const [live, setLive] = useState(true);
   const attention = useSessionAttention(can("alerts:read"), thread, live);
-  const badge = attention.count;
+  const alertsWaiting = attention.count;
   const [inboxTick, setInboxTick] = useState(0);
   // Read again whenever the inbox changes, as the Approvals page is.
   const approvalsWaiting = useWaitingApprovals(can("runs:read"), inboxTick);
+  // One count for Inbox. A held call usually raises an alert too, so the two
+  // are not added: the larger is the least that surely waits.
+  const badge = Math.max(alertsWaiting, approvalsWaiting);
   useBrandingStyle(branding.style);
   const product = branding.title;
   useEffect(() => {
@@ -540,15 +558,20 @@ function Console({
   }, [drawer]);
 
   // While no model provider answers, nothing can: someone who may set one up
-  // lands on Set up, as `ready` on GET /api/v1/me says. Once per load; a person
-  // who cannot set one up, or who left Set up with Skip or Finish, is not
+  // lands on Get Started, as `ready` on GET /api/v1/me says. Once per load; a
+  // person who cannot set one up, or who put the guide off, is not
   // moved, and later navigation is their own.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on arrival only, not on every route
   useEffect(() => {
     const ready = me.ready;
     const provider = ready && !ready.ok && ready.cause !== "sandbox_down";
-    if (provider && can("clients:write") && route.page !== "settings" && !setupLeft())
-      go({ page: "settings", section: "setup" }, { replace: true });
+    if (
+      provider &&
+      can("clients:write") &&
+      !["settings", "get-started"].includes(route.page) &&
+      !setupLeft()
+    )
+      go({ page: "get-started" }, { replace: true });
   }, [can]);
 
   const loadAgents = useCallback(() => {
@@ -975,6 +998,18 @@ function Console({
     return agentList.current.then((m) => m.get(name));
   }, []);
 
+  const setupTip = (shape: "card" | "mark" | "line") =>
+    tip && (
+      <SetupTip
+        me={me}
+        at={route.page}
+        shape={shape}
+        blocked={tip.blocked}
+        go={navigate}
+        onHide={() => dismissTip(SETUP_TIP)}
+      />
+    );
+
   return (
     <Shared profiles={profileOf} marks={marksHere}>
       <div
@@ -988,6 +1023,7 @@ function Console({
           sessionAlerts={attention.alerts}
           open={sidebarOpen}
           drawer={drawer}
+          tip={narrow ? undefined : setupTip(sidebarOpen ? "card" : "mark")}
           onToggle={temporaryRail ? () => setRailOpen((was) => !was) : toggle}
           route={route}
           go={navigate}
@@ -1002,7 +1038,6 @@ function Console({
           onPin={pin}
           onPinProject={pinProject}
           inboxCount={badge}
-          approvalCount={approvalsWaiting}
           live={live}
           onSearch={() => {
             setSearchOpen(true);
@@ -1059,11 +1094,21 @@ function Console({
           data-arriving={arrived ? undefined : ""}
           // Under an open drawer the page can be neither reached nor scrolled.
           inert={drawer || undefined}
+          data-page={route.page}
           className="humagen-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
           {narrow && (
-            <div className="humagen-phone-bar" data-phone-bar>
-              <DrawerButton open={open} inboxCount={badge} onOpen={() => setOpen(true)} />
+            <div
+              className="humagen-phone-bar"
+              data-phone-bar
+              // A session's header floats: its messages run up under it (styles.css).
+              data-layer={route.page === "conversation" ? "session-header" : undefined}
+            >
+              {route.page === "conversation" ? (
+                <PhoneBack onBack={() => go({ page: "sessions" })} />
+              ) : (
+                <DrawerButton open={open} inboxCount={0} onOpen={() => setOpen(true)} />
+              )}
               <div ref={setPhoneBar} data-phone-slot className="min-w-0 flex-1" />
               {/* A session's header fills the bar with its own title and two controls (DES-096). */}
               {route.page !== "conversation" && (
@@ -1081,7 +1126,8 @@ function Console({
           <PageChrome.Provider
             value={{
               bar: narrow ? phoneBar : null,
-              hubActions,
+              // A phone's bar holds the tabs alone; the page draws its actions under them.
+              hubActions: narrow ? null : hubActions,
               // A hub with one tab shows no strip; its page keeps its own title.
               hubLabel: tabs.length > 1 ? tabs.find((tab) => tab.active)?.label : undefined,
             }}
@@ -1120,7 +1166,7 @@ function Console({
                       items={tabs}
                       current={href(route)}
                       onGo={go}
-                      actionsRef={setHubActions}
+                      actionsRef={narrow ? undefined : setHubActions}
                     />
                   )}
                   {((route.page === "library" && route.section === "skills") ||
@@ -1207,6 +1253,7 @@ function Console({
                         onChanged={attention.refresh}
                         tick={tick}
                         signal={inboxTick}
+                        approvals={approvalsWaiting}
                         updates={
                           can("runs:read")
                             ? (tabs, onCounts) => mailbox(route, tabs, onCounts)
@@ -1214,7 +1261,7 @@ function Console({
                         }
                       />
                     ) : (
-                      <Page title="Alerts">
+                      <Page title={defaultCopy.navigation.inbox}>
                         <Problem message={defaultCopy.noPermission} />
                       </Page>
                     ))}
@@ -1268,6 +1315,7 @@ function Console({
                         state={route.state ?? "waiting"}
                         viewer={me.principal.subject}
                         signal={inboxTick}
+                        inbox={can("alerts:read") ? { go, waiting: approvalsWaiting } : undefined}
                         onFilter={({ agent, state }) =>
                           go(
                             {
@@ -2052,6 +2100,15 @@ function Console({
                       onNavigate={go}
                     />
                   )}
+                  {route.page === "get-started" && (
+                    <GetStarted
+                      me={me}
+                      step={route.step}
+                      onNavigate={go}
+                      onAgentsChanged={loadAgents}
+                      onPrefs={setPrefs}
+                    />
+                  )}
                   {route.page === "settings" && (
                     <Settings
                       onNavigate={go}
@@ -2061,15 +2118,15 @@ function Console({
                       workspace={workspace}
                       agents={agents}
                       canAdmin={can("agents:write")}
+                      branding={branding}
+                      onBranding={onBranding}
                       section={route.section}
                       onSection={openSettings}
                       onPrefs={setPrefs}
                       onWorkspace={setWorkspace}
                       projects={projectNames}
                       limitDraft={route.draft}
-                      setupStep={route.step}
                       openEvent={route.event}
-                      onAgentsChanged={loadAgents}
                     />
                   )}
                 </>
@@ -2084,6 +2141,15 @@ function Console({
               );
             })()}
           </PageChrome.Provider>
+          {/* A phone has no sidebar on screen, so the tip sits over its places, where sessions
+              start. While agents cannot answer, Home says so itself. */}
+          {narrow &&
+            (route.page === "sessions" || (route.page === "new" && !tip?.blocked)) &&
+            setupTip("line")}
+          {/* A session fills the screen; Back leads to the places. */}
+          {narrow && route.page !== "conversation" && (
+            <PhoneTabs route={route} go={go} can={can} inboxCount={badge} />
+          )}
         </main>
         <div id="humagen-inspector-dock" className="humagen-inspector-dock" />
       </div>

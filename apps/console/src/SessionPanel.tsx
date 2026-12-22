@@ -242,6 +242,7 @@ export function DetailsTab({
   thread,
   chosen,
   handoff,
+  usage,
   specialists,
   coordinator,
 }: WorkbenchTabProps) {
@@ -252,6 +253,7 @@ export function DetailsTab({
   const from = coordinator && coordinatorFrom(coordinator.from);
   return (
     <>
+      {view.kind === "summary" && usage}
       {view.kind === "summary" && (coordinator || !!specialists?.length || handoff) && (
         <section
           className="mb-3 border-b border-aui-border px-2.5 pb-1"

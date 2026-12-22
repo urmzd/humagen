@@ -28,8 +28,8 @@ import {
   PageChrome,
   Problem,
   SearchField,
+  Segmented,
   SkeletonRows,
-  Tabs,
 } from "./ui.tsx";
 
 const words = defaultCopy.automations;
@@ -175,22 +175,6 @@ export function Automations({
   return (
     <Page
       title={words.title}
-      tabs={
-        canSchedule || canHousekeeping ? (
-          <Tabs<"list" | "examples" | "housekeeping">
-            label={words.views.label}
-            value={housekeeping ? "housekeeping" : examples ? "examples" : "list"}
-            tabs={[
-              { id: "list", label: words.views.list },
-              ...(canSchedule ? [{ id: "examples" as const, label: words.views.examples }] : []),
-              ...(canHousekeeping
-                ? [{ id: "housekeeping" as const, label: words.views.housekeeping }]
-                : []),
-            ]}
-            onChange={(next) => onView?.(next === "list" ? undefined : next)}
-          />
-        ) : undefined
-      }
       actions={
         !phone &&
         (search || create || more) && (
@@ -202,6 +186,21 @@ export function Automations({
         )
       }
     >
+      {/* Customize's tabs head this page, so its own views are a choice under them. */}
+      {(canSchedule || canHousekeeping) && (
+        <Segmented<"list" | "examples" | "housekeeping">
+          label={words.views.label}
+          value={housekeeping ? "housekeeping" : examples ? "examples" : "list"}
+          options={[
+            { id: "list", label: words.views.list },
+            ...(canSchedule ? [{ id: "examples" as const, label: words.views.examples }] : []),
+            ...(canHousekeeping
+              ? [{ id: "housekeeping" as const, label: words.views.housekeeping }]
+              : []),
+          ]}
+          onChange={(next) => onView?.(next === "list" ? undefined : next)}
+        />
+      )}
       {phone && (search || create || more) && (
         <div className="flex min-w-0 items-center gap-2">
           {search}

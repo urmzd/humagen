@@ -396,11 +396,11 @@ test("the settings menu picks mentions, and a session from Home is filed in the 
   const menu = await settings();
   assert.ok(within(menu).getByRole("button", { name: chat.attach }));
   pane(menu, "agents");
-  const lead = await within(menu).findByRole("checkbox", { name: /^lead/ });
+  const lead = await within(menu).findByRole("checkbox", { name: /^lead/i });
   // The arrows move between items; a press checks one and the menu stays open.
   lead.focus();
   fireEvent.keyDown(lead, { key: "ArrowDown" });
-  const helperRow = within(menu).getByRole("checkbox", { name: /^helper/ });
+  const helperRow = within(menu).getByRole("checkbox", { name: /^helper/i });
   assert.equal(document.activeElement, helperRow);
   fireEvent.click(lead);
   fireEvent.click(helperRow);
@@ -428,7 +428,7 @@ test("the settings menu picks mentions, and a session from Home is filed in the 
     key: "Escape",
   });
   await waitFor(() =>
-    assert.match(menu.querySelector('[data-pane-row="agents"]')?.textContent ?? "", /lead, helper/),
+    assert.match(menu.querySelector('[data-pane-row="agents"]')?.textContent ?? "", /Lead, Helper/),
   );
   fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
   assert.equal(screen.queryByRole("dialog", { name: chat.menu }), null);
@@ -437,13 +437,13 @@ test("the settings menu picks mentions, and a session from Home is filed in the 
   fireEvent.change(box(), { target: { value: "@lead " } });
   const again = await settings();
   pane(again, "agents");
-  const helperAgain = await within(again).findByRole("checkbox", { name: /^helper/ });
+  const helperAgain = await within(again).findByRole("checkbox", { name: /^helper/i });
   assert.equal(helperAgain.getAttribute("aria-checked"), "false");
   fireEvent.click(helperAgain);
   // Picking a mentioned agent again takes its mention out.
-  fireEvent.click(within(again).getByRole("checkbox", { name: /^lead/ }));
+  fireEvent.click(within(again).getByRole("checkbox", { name: /^lead/i }));
   assert.equal(box().value, "@helper ");
-  fireEvent.click(within(again).getByRole("checkbox", { name: /^lead/ }));
+  fireEvent.click(within(again).getByRole("checkbox", { name: /^lead/i }));
   fireEvent.click(screen.getByRole("button", { name: chat.plus }));
 
   fireEvent.change(box(), { target: { value: `${box().value}Plan the renewal` } });
@@ -1069,7 +1069,7 @@ test("a suggestion @mentions its agent, and the settings menu mentions as many a
   const menu = await settings();
   pane(menu, "agents");
   for (const n of ["a2", "a3", "a4", "a5", "humagen-writer"])
-    fireEvent.click(await within(menu).findByRole("checkbox", { name: new RegExp(`^${n}`) }));
+    fireEvent.click(await within(menu).findByRole("checkbox", { name: new RegExp(`@${n}\\b`) }));
   assert.equal(box().value, "@a1 @a2 @a3 @a4 @a5 @humagen-writer ", "no cap on mentions");
   assert.equal(
     within(menu)
@@ -1216,7 +1216,7 @@ test("a conversation of runs has the + menu: its agents are saved on its thread 
     "an existing conversation cannot offer global discovery",
   );
   fireEvent.click(within(menu).getByRole("button", { name: /^Agents\b/ }));
-  fireEvent.click(await within(menu).findByRole("checkbox", { name: /^helper/ }));
+  fireEvent.click(await within(menu).findByRole("checkbox", { name: /^helper/i }));
   // The pick is a mention in the box; nothing is saved on the thread.
   assert.equal(box().value, "@helper ");
   assert.ok(!net?.seen.some((s) => s.method === "PUT"));

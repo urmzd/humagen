@@ -63,11 +63,11 @@ function recorder({ pickerVisible = true, fileContent = "" } = {}) {
   return { page, calls };
 }
 
-test("the canonical session suite keeps 52 unique states at all five widths", () => {
+test("the canonical session suite keeps 53 unique states at all five widths", () => {
   const screens = sessionScreens(ids);
-  assert.equal(screens.length, 52);
+  assert.equal(screens.length, 53);
   assert.equal(new Set(screens.map((screen) => screen.name)).size, screens.length);
-  assert.equal(screens.length * viewports().length, 260);
+  assert.equal(screens.length * viewports().length, 265);
   for (const [name, path] of Object.entries({
     new: "/",
     "home-next-actions": "/",
@@ -82,6 +82,7 @@ test("the canonical session suite keeps 52 unique states at all five widths", ()
     connections: "/settings/apps",
     "settings-accounts-google-sign-in-failed": "/settings/plugins",
     artifacts: "/files?tab=deliverables",
+    "get-started": "/get-started",
     settings: "/settings/appearance",
     audit: "/settings/audit",
     "workbench-coordinator": "/messages/s_who_agent",
@@ -155,6 +156,7 @@ test("navigation checks every current destination as a real link", async () => {
     calls.filter((call) => call.action === "navigate" || call.selector === "testid:drawer-button"),
     [
       { action: "navigate", selector: "**/agents" },
+      { action: "navigate", selector: "**/sessions" },
       { action: "click", selector: "testid:drawer-button" },
     ],
   );
@@ -162,18 +164,9 @@ test("navigation checks every current destination as a real link", async () => {
     calls
       .filter((call) => call.action === "wait" && call.selector.startsWith("navigation:Sections>"))
       .map((call) => call.selector),
-    [
-      "New",
-      "Sessions",
-      "Alerts",
-      "Approvals",
-      "Projects",
-      "Agents",
-      "Skills",
-      "Library",
-      "Automations",
-      "Store",
-    ].map((name) => `navigation:Sections>link:/^${name}(?:[ ,]|$)/`),
+    ["New", "Inbox", "Projects", "Library", "Customize"].map(
+      (name) => `navigation:Sections>link:/^${name}(?:[ ,]|$)/`,
+    ),
   );
 });
 

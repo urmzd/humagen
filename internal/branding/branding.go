@@ -6,6 +6,7 @@ package branding
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/spec"
+	"github.com/urmzd/humagen/pkg/state"
 )
 
 // DefaultWordmark is the sidebar's text when nothing names the product.
@@ -53,6 +55,11 @@ type Brand struct {
 	// LogoDark is the logo in the dark theme, nil to draw Logo in both.
 	LogoDark *Asset
 	LogoAlt  string
+	// CompanyLogo is the company's mark ahead of the product's, nil for none,
+	// and CompanyLogoDark is its variant for the dark theme.
+	CompanyLogo     *Asset
+	CompanyLogoDark *Asset
+	CompanyLogoAlt  string
 	// CSS is the stylesheet of the palette and fonts, empty with neither.
 	CSS string
 	// Fonts are the font files the stylesheet names, by the name each is
@@ -68,6 +75,9 @@ type Set struct {
 	Icons      map[string]Asset
 	Manifest   spec.Manifest
 	Workspaces map[string]Brand
+	// What each workspace's owners set in the console (chosen.go).
+	chosen *state.Table[Chosen]
+	logos  *state.Table[uploaded]
 }
 
 // Load reads the System document's branding and each Platform document's.
@@ -78,6 +88,7 @@ func Load(cfg spec.Config) (*Set, error) {
 		sys.Name = cfg.System.Metadata.DisplayName
 	}
 	s := &Set{Icons: map[string]Asset{}, Workspaces: map[string]Brand{}}
+	s.Keep(state.NewMemory())
 	var err error
 	if s.System, err = resolve(sys, SystemFonts); err != nil {
 		return nil, fmt.Errorf("system: %w", err)
@@ -103,8 +114,15 @@ func Load(cfg spec.Config) (*Set, error) {
 	return s, nil
 }
 
-// For is a tenant's branding: its workspace's, else the deployment's.
+// For is a tenant's branding: its owners' choices over its workspace's, else
+// the deployment's. Choices that cannot be read leave the files' own.
 func (s *Set) For(tenant string) Brand {
+	b, _, _ := s.Resolve(tenant)
+	return b
+}
+
+// files is a tenant's branding as the files set it.
+func (s *Set) files(tenant string) Brand {
 	if s == nil {
 		return Default()
 	}
@@ -151,20 +169,18 @@ func resolve(b spec.Branding, fontURL string) (Brand, error) {
 	default:
 		out.Wordmark = out.Name
 	}
+	var err error
+	if out.Logo, out.LogoDark, err = readLogos(b.Logo); err != nil {
+		return out, fmt.Errorf("branding.logo%w", err)
+	}
 	if l := b.Logo; l != nil {
-		a, err := readLogo(l.Path)
-		if err != nil {
-			return out, fmt.Errorf("branding.logo: %w", err)
-		}
-		out.Logo, out.LogoAlt = a, l.Alt
-		if out.LogoAlt == "" {
-			out.LogoAlt = out.Name
-		}
-		if l.Dark != "" {
-			if out.LogoDark, err = readLogo(l.Dark); err != nil {
-				return out, fmt.Errorf("branding.logo.dark: %w", err)
-			}
-		}
+		out.LogoAlt = cmp.Or(l.Alt, out.Name)
+	}
+	if out.CompanyLogo, out.CompanyLogoDark, err = readLogos(b.CompanyLogo); err != nil {
+		return out, fmt.Errorf("branding.company_logo%w", err)
+	}
+	if l := b.CompanyLogo; l != nil {
+		out.CompanyLogoAlt = l.Alt
 	}
 	if b.Fonts != nil {
 		for i, f := range b.Fonts.Files {
@@ -179,6 +195,23 @@ func resolve(b spec.Branding, fontURL string) (Brand, error) {
 	}
 	out.CSS = CSS(b, fontURL)
 	return out, nil
+}
+
+// readLogos reads a logo and its dark variant, nil where either is left out.
+// Its error starts with what follows the logo's field name.
+func readLogos(l *spec.Logo) (light, dark *Asset, err error) {
+	if l == nil {
+		return nil, nil, nil
+	}
+	if light, err = readLogo(l.Path); err != nil {
+		return nil, nil, fmt.Errorf(": %w", err)
+	}
+	if l.Dark != "" {
+		if dark, err = readLogo(l.Dark); err != nil {
+			return nil, nil, fmt.Errorf(".dark: %w", err)
+		}
+	}
+	return light, dark, nil
 }
 
 func readLogo(path string) (*Asset, error) {

@@ -417,7 +417,7 @@ test("Sessions fetches personal and shared roots, one card each, with nothing li
   );
   assert.ok(!net.seen.some((r) => r.path.includes("parent=")));
 });
-test("the main navigation has seven destinations, including Files, Projects and Automations, and one alert count", async () => {
+test("the main navigation is New and four places, with one count on Inbox", async () => {
   net = stubFetch({
     "GET /api/v1/sessions": () => ({ sessions: [], next: "" }),
     "GET /api/v1/marks": () => ({ archived: [], read: {}, tips: [] }),
@@ -446,25 +446,14 @@ test("the main navigation has seven destinations, including Files, Projects and 
   const links = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
   assert.deepEqual(
     links.map((a) => a.getAttribute("href")),
-    [
-      "/",
-      "/sessions",
-      "/alerts",
-      "/approvals",
-      "/projects",
-      "/agents",
-      "/library/skills",
-      "/files",
-      "/automations",
-      "/agent-store",
-    ],
+    ["/", "/alerts", "/projects", "/files", "/agents"],
   );
   // The open sidebar names the link by the label and count it shows.
   assert.equal(
     within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", {
-      name: "Alerts 2 need you",
+      name: "Inbox 2 need you",
     }),
-    links[2],
+    links[1],
   );
 });
 
@@ -519,14 +508,22 @@ test("session groups keep reader decisions first and never repeat a running row"
   mine.waiting = 1;
   mine.waiting_on_you = true;
   done.active = 0;
-  assert.deepEqual(
-    sessionGroups(rows).map((g) => [g.id, g.items.map((t) => t.id)]),
-    [
-      ["needs", ["mine"]],
-      ["active", ["running"]],
-      ["recent", ["other", "done"]],
-    ],
-  );
+  const groups = (marks: Parameters<typeof sessionGroups>[1]) =>
+    sessionGroups(rows, marks).map((g) => [g.id, g.items.map((t) => t.id)]);
+  assert.deepEqual(groups({ since: "", read: {} } as never), [
+    ["needs", ["mine"]],
+    ["active", ["running"]],
+    ["recent", ["other", "done"]],
+  ]);
+  // Answered since the reader last looked: Ready. One waiting on someone else is not.
+  done.last_agent = true;
+  other.last_agent = true;
+  assert.deepEqual(groups({ since: "2000-01-01T00:00:00Z", read: {} } as never), [
+    ["needs", ["mine"]],
+    ["active", ["running"]],
+    ["ready", ["done"]],
+    ["recent", ["other"]],
+  ]);
 });
 
 test("Sessions reads again only the sessions the news names, with the page's filters", async () => {

@@ -78,6 +78,8 @@ export function DataTable<T>({
     header: ReactNode;
     row: (row: T) => ReactNode;
     selected: (row: T) => boolean;
+    /** Choosing several now. A narrow table shows its boxes only then. */
+    active?: boolean;
   };
 }) {
   const [first, ...rest] = columns;
@@ -88,14 +90,21 @@ export function DataTable<T>({
   const controlHidden = control && controlHide ? hidden[controlHide] : "";
   // A narrow table spends less on padding, so its words keep the room.
   const pad = "px-2 @min-[36rem]:px-4";
-  const cell = `${rowFill} ${pad} py-3 transition-colors group-hover:bg-aui-hover group-data-[current=true]:bg-aui-hover group-data-[selected=true]:bg-aui-hover first:rounded-l-aui-lg last:rounded-r-aui-lg`;
+  const cell = `${rowFill} ${pad} py-3 transition-colors group-hover:bg-aui-hover group-data-[current=true]:bg-aui-hover group-data-[selected=true]:bg-aui-hover first:rounded-l-aui-lg last:rounded-r-aui-lg @max-[36rem]:!rounded-none @max-[36rem]:border-b @max-[36rem]:border-aui-border @max-[36rem]:bg-transparent @max-[36rem]:last:pr-0`;
+  // A narrow table is a list flush with the page: a rule between rows, no
+  // headings, and boxes only while choosing several (DES-172).
+  const box = selection && !selection.active ? "@max-[36rem]:hidden" : "";
+  const heading = selection?.active ? "" : "@max-[36rem]:hidden";
   return (
     // The container the columns hide by: the table's own width.
     <div data-table-width className="@container w-full min-w-0">
-      <Table aria-label={label} className="border-separate border-spacing-y-1.5 text-aui-sm">
-        <TableHeader className="[&_tr]:border-0">
+      <Table
+        aria-label={label}
+        className="border-separate border-spacing-y-1.5 text-aui-sm @max-[36rem]:border-spacing-y-0"
+      >
+        <TableHeader className={`[&_tr]:border-0 ${heading}`}>
           <TableRow className="border-0 hover:bg-transparent">
-            {selection && <TableHead className="w-11 px-0">{selection.header}</TableHead>}
+            {selection && <TableHead className={`w-11 px-0 ${box}`}>{selection.header}</TableHead>}
             {columns.map((c) => (
               <TableHead
                 key={c.name}
@@ -123,7 +132,7 @@ export function DataTable<T>({
                 className="group relative border-0 hover:bg-transparent"
               >
                 {selection && (
-                  <TableCell className={`${cell} relative z-10 w-11 !p-0`}>
+                  <TableCell className={`${cell} relative z-10 w-11 !p-0 ${box}`}>
                     {selection.row(row)}
                   </TableCell>
                 )}
@@ -131,7 +140,7 @@ export function DataTable<T>({
                   // The name keeps at least this share of the table. The share is the
                   // cell's own minimum, which the table keeps, so the name never runs
                   // under the next column: other columns hide or shorten first.
-                  className={`${cell} w-full max-w-0 min-w-[min(10rem,22cqw)] ${endOf([...rest, ...tail], solid)} ${first.className ?? ""}`}
+                  className={`${cell} w-full max-w-0 min-w-[min(10rem,22cqw)] ${endOf([...rest, ...tail], solid)} ${selection?.active ? "" : "@max-[36rem]:pl-0"} ${first.className ?? ""}`}
                 >
                   <a
                     href={to.href}

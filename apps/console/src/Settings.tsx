@@ -7,12 +7,14 @@ import { doing } from "./access.ts";
 import {
   ApiError,
   api,
+  type Branding,
   type Me,
   type Preferences,
   type Revision,
   type Settings as Workspace,
 } from "./api.ts";
 import { BillingSettings } from "./Billing.tsx";
+import { BrandingSettings } from "./BrandingSettings.tsx";
 import { ClientSettings } from "./Clients.tsx";
 import { DeletionQueue } from "./DeletionQueue.tsx";
 import { EventSettings } from "./EventSettings.tsx";
@@ -21,12 +23,13 @@ import { PersonalMemorySettings } from "./MemorySettings.tsx";
 import { ModelProviderSettings } from "./ModelProviders.tsx";
 import { settingsGroups } from "./navigationLists.ts";
 import { PersonalPreferences } from "./PersonalPreferences.tsx";
+import { removePhoto, uploadPhoto } from "./pictures.ts";
 import { placeIcon } from "./placeIcons.tsx";
 import type { PrefsRead } from "./preferences.ts";
-import { href, type Route, type SettingsSection, type SetupStep } from "./route.ts";
+import { href, type Route, type SettingsSection } from "./route.ts";
 import { settingHint, settingName } from "./SettingsFormRow.tsx";
 import { type NavGroup, SectionNav, SettingRow } from "./SettingsParts.tsx";
-import { Avatar, settingsRoute } from "./settingsLinks.tsx";
+import { Avatar } from "./settingsLinks.tsx";
 import {
   boxedRows,
   button,
@@ -40,12 +43,11 @@ import {
   SkeletonRows,
 } from "./ui.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
-import { WorkspaceSetup } from "./WorkspaceSetup.tsx";
 
 export type Section = SettingsSection;
 
 // Kept here for their callers; the sidebar reads them from settingsLinks.tsx.
-export { Avatar, settingsRoute };
+export { Avatar };
 
 export function Settings({
   me,
@@ -61,18 +63,19 @@ export function Settings({
   onWorkspace,
   onNavigate,
   limitDraft,
-  setupStep,
   openEvent,
-  onAgentsChanged,
+  branding,
+  onBranding,
 }: {
+  /** The workspace's branding, and what to do with it once an owner changes it. */
+  branding?: Branding;
+  onBranding?: (next: Branding) => void;
   /** Events: the system event open, by its key. */
   openEvent?: string;
   /** Limits opens with a spend limit filled in, saved only on Save (Set up's Set a Spend Limit). */
   limitDraft?: "spend";
   /** The step of Set up on screen, from its address. */
-  setupStep?: SetupStep;
   /** Set up installed agents: the agent list is read again. */
-  onAgentsChanged?: () => void;
   me: Me;
   /** The saved preferences once prefsRead is "read"; until then, defaults that only draw the page. */
   prefs: Preferences;
@@ -177,16 +180,6 @@ export function Settings({
               </>
             ))}
 
-          {section === "setup" && (
-            <WorkspaceSetup
-              me={me}
-              step={setupStep}
-              onNavigate={onNavigate}
-              onAgentsChanged={onAgentsChanged}
-              onPrefs={onPrefs}
-            />
-          )}
-
           {section === "providers" && (
             <ModelProviderSettings canEdit={me.permissions.includes("clients:write")} />
           )}
@@ -213,8 +206,7 @@ export function Settings({
                         e.target.value = "";
                         if (!picked) return;
                         setProblem(null);
-                        api
-                          .uploadPhoto(picked)
+                        uploadPhoto(picked)
                           .then(onPrefs)
                           .catch(fail("The picture could not be uploaded."));
                       }}
@@ -227,8 +219,7 @@ export function Settings({
                         type="button"
                         className={button}
                         onClick={() =>
-                          api
-                            .removePhoto()
+                          removePhoto()
                             .then(onPrefs)
                             .catch(fail("The picture could not be removed."))
                         }
@@ -445,6 +436,15 @@ export function Settings({
               )}
             </>
           )}
+
+          {section === "branding" &&
+            branding &&
+            onBranding &&
+            (canGovern ? (
+              <BrandingSettings branding={branding} onBranding={onBranding} />
+            ) : (
+              <Problem message={defaultCopy.noPermission} />
+            ))}
 
           {section === "events" && (
             <EventSettings

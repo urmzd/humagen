@@ -4,6 +4,7 @@ import { coworking, type ProjectView } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { AgentCell, FilterSelect } from "./cards.tsx";
 import { type Column, DataTable } from "./DataTable.tsx";
+import { FilterToggle } from "./FilterToggle.tsx";
 import { age } from "./format.ts";
 import { useMarks } from "./marks.ts";
 import { type ProjectRef, readableProject } from "./projects.ts";
@@ -192,6 +193,9 @@ export function SessionsPage({
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
+  // On a phone: the filters that narrow the list, and the boxes to choose several, open on request.
+  const [filtering, setFiltering] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
   const { marks, archive } = useMarks(true);
   const filters = {
@@ -307,14 +311,22 @@ export function SessionsPage({
     <Page title="Sessions">
       <div className="flex min-w-0 flex-col gap-2 @min-[55rem]:flex-row @min-[55rem]:items-center">
         <div className="flex min-w-0 flex-col gap-2 @min-[40rem]:flex-row @min-[40rem]:items-center @min-[55rem]:flex-1">
-          <SearchField
-            label="Search sessions"
-            value={route.q ?? ""}
-            // Typing replaces the address, so Back leaves the page rather than each letter.
-            onChange={(q) => go({ ...route, q: q || undefined }, { replace: true })}
-            placeholder="Search by title or agent"
-            className="min-w-0 @min-[40rem]:flex-1"
-          />
+          <div className="flex min-w-0 items-center gap-1 @min-[40rem]:flex-1">
+            <SearchField
+              label="Search sessions"
+              value={route.q ?? ""}
+              // Typing replaces the address, so Back leaves the page rather than each letter.
+              onChange={(q) => go({ ...route, q: q || undefined }, { replace: true })}
+              placeholder="Search by title or agent"
+              className="min-w-0 flex-1"
+            />
+            <FilterToggle
+              className="@min-[40rem]:hidden"
+              on={[route.place, route.project].filter(Boolean).length}
+              open={filtering}
+              onToggle={() => setFiltering((open) => !open)}
+            />
+          </div>
           <Segmented<SessionState | "any">
             label="Session state"
             value={route.status ?? "any"}
@@ -330,7 +342,9 @@ export function SessionsPage({
             onChange={(v) => go({ ...route, status: v === "any" ? undefined : v })}
           />
         </div>
-        <div className="flex min-w-0 gap-2 @min-[55rem]:shrink-0 [&>button]:min-w-0 [&>button]:flex-1 @min-[55rem]:[&>button]:w-32 @min-[55rem]:[&>button]:flex-none">
+        <div
+          className={`${filtering ? "flex" : "hidden @min-[40rem]:flex"} min-w-0 gap-2 @min-[55rem]:shrink-0 [&>button]:min-w-0 [&>button]:flex-1 @min-[55rem]:[&>button]:w-32 @min-[55rem]:[&>button]:flex-none`}
+        >
           <FilterSelect
             label={places.label}
             value={route.place ?? ""}
@@ -395,13 +409,23 @@ export function SessionsPage({
           canPin={!!onPin}
           projects={projects}
           onAll={bulk.selectAll}
-          onClear={bulk.clear}
+          onClear={() => {
+            bulk.clear();
+            setChoosing(false);
+          }}
           onComplete={bulk.complete}
           onBusy={setBulkBusy}
           act={bulkAction}
           live={live}
         />
       </div>
+      {shown.length > 0 && !bulk.active && (
+        <div className="-mb-4 flex justify-end @min-[36rem]:hidden">
+          <button type="button" className={textAction} onClick={() => setChoosing((on) => !on)}>
+            {choosing ? defaultCopy.attention.cancelSelection : defaultCopy.attention.select}
+          </button>
+        </div>
+      )}
       {!sessions && !problem ? (
         <SkeletonRows count={4} />
       ) : shown.length ? (
@@ -426,6 +450,7 @@ export function SessionsPage({
           // A narrow table gives the name the room: a selection's Stop still ends work there.
           controlHide="sm"
           selection={{
+            active: choosing || bulk.active,
             selected: (s) => bulk.picked.includes(s.id),
             header: (
               <label className="flex min-h-11 w-11 cursor-pointer items-center justify-center">

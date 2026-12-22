@@ -4,7 +4,8 @@ import { ApiError, api, call, type Judgement, type QueuedApproval } from "./api.
 import { agentShown } from "./branding.ts";
 import { FilterSelect, follow, Pill, type Tone } from "./cards.tsx";
 import { rowFill } from "./DataTable.tsx";
-import { type ApprovalsState, href } from "./route.ts";
+import { InboxTabs } from "./InboxTabs.tsx";
+import { type ApprovalsState, href, type Route } from "./route.ts";
 import {
   AgentMark,
   ago,
@@ -96,6 +97,7 @@ export function Approvals({
   state,
   viewer,
   signal,
+  inbox,
   onFilter,
   onOpenTask,
 }: {
@@ -107,6 +109,8 @@ export function Approvals({
   viewer?: string;
   /** Changes when the inbox does, so the list is read again. */
   signal?: unknown;
+  /** Inbox's tabs, for a reader whose Inbox holds more than this page. */
+  inbox?: { go: (route: Route) => void; waiting: number };
   onFilter: (next: { agent?: string; state: ApprovalsState }) => void;
   onOpenTask?: (thread: string) => void;
 }) {
@@ -181,7 +185,10 @@ export function Approvals({
   const names = agent && !agents.includes(agent) ? [agent, ...agents] : agents;
 
   return (
-    <Page title={defaultCopy.navigation.approvals}>
+    <Page
+      title={defaultCopy.navigation.approvals}
+      tabs={inbox && <InboxTabs tab="approvals" reads signal={signal} {...inbox} />}
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Segmented<ApprovalsState>
           label="Approval status"

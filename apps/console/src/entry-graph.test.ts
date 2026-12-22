@@ -142,9 +142,9 @@ function chain(seen: Map<string, string>, file: string): string {
  * are read on demand.
  * Raised by 8 kB for day one (RFC 0019): whether agents can answer, read with
  * the session and said in the composer's slot with Set Up or Tell an Admin
- * (readiness.ts), Workspace settings opening on Set up while a row is open,
- * and the addresses of Set up, Limits filled in, People waiting and Alerts >
- * Updates, which every old inbox link now opens. Set up itself, and the
+ * (readiness.ts), whether the sidebar shows Get Started's tip,
+ * and the addresses of Get Started, Limits filled in, People waiting and Alerts >
+ * Updates, which every old inbox link now opens. The guide, its tip, and the
  * slot's own view (NotReady.tsx), are read on demand.
  * Raised by 4.6 kB for reaching the person (RFC 0019): deliveries read on
  * every page and shown by the browser while Humagen is in the background,
@@ -170,8 +170,13 @@ function chain(seen: Map<string, string>, file: string): string {
  * the room the sidebar leaves, and the chevrons at a tab strip's cut edge
  * (styles.css), and the rail's bound (sidebarState.ts). The chevrons
  * themselves (StripEdges.tsx) are read with the panes.
+ * Raised by 10 kB for the phone shell, which every page draws: the tab bar
+ * (PhoneTabs.tsx), a session's Back, the floating header and its styles, and
+ * the places as Inbox and Customize with their tabs (workspace-navigation.ts),
+ * and the company's logo in the sidebar (BrandMark.tsx).
+ * Inbox's own tabs (InboxTabs.tsx) and the context ring are read on demand.
  */
-const HOME_SOURCE_BUDGET = 938_000;
+const HOME_SOURCE_BUDGET = 948_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

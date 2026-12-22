@@ -12,7 +12,12 @@ import { Composer } from "./Composer.tsx";
 import { ComposerFooter } from "./ComposerFooter.tsx";
 import { stubFetch } from "./dom.ts";
 import { clearDrafts, setDraftOwner } from "./drafts.ts";
-import { limitsFor, meterReading, SessionUsageButton } from "./SessionUsage.tsx";
+import {
+  limitsFor,
+  meterReading,
+  SessionUsageButton,
+  SessionUsageSection,
+} from "./SessionUsage.tsx";
 import { stoppedCall, useItemStops, useSessionStop } from "./stops.tsx";
 
 afterEach(() => {
@@ -588,6 +593,23 @@ test("the usage popover is one grid of names and values, then each limit with wh
     // Esc, a press outside and the ring put it away; nothing in it leads elsewhere.
     assert.equal(within(pop).queryByRole("link"), null);
     assert.equal(within(pop).queryByRole("button"), null);
+  } finally {
+    restore();
+  }
+});
+
+test("a phone's Details opens with what the session spent and its limits, and leaves the context to its own row", async () => {
+  const { restore } = stubFetch({
+    "GET /api/v1/sessions/s1/usage": () => usage(),
+    "GET /api/v1/usage": () => ({ scopes: [scope()] }),
+  });
+  try {
+    render(<SessionUsageSection thread="s1" project="Launch" agents={["lead"]} version={1} />);
+    const section = within(screen.getByRole("region", { name: dock.usage.title }));
+    assert.ok(await section.findByText(dock.usage.tokenCount("50K")));
+    assert.equal(section.queryByText(dock.usage.contextUsed("60K", "200K")), null);
+    assert.ok(section.getByText("Monthly tokens"));
+    assert.ok(section.getAllByText(/^Resets /).length >= 1);
   } finally {
     restore();
   }

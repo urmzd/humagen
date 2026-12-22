@@ -5,6 +5,7 @@ import {
   type QueueEffect,
   type QueueState,
   queueReduce,
+  restoredQueue,
 } from "./queue";
 
 const msg = (id: string) => ({ id, text: id, queuedAt: id });
@@ -202,6 +203,22 @@ describe("adopt", () => {
     expect(after).toMatchObject({ status: "held", heldReason: "failed" });
     expect(after.pending.map((m) => m.id)).toEqual(["b"]);
     expect(effect).toEqual({ type: "none" });
+  });
+
+  it("messages kept over a reload wait for the person, also past a reply in flight", () => {
+    expect(restoredQueue([])).toEqual(emptyQueue());
+    let state = restoredQueue([msg("a"), msg("b")]);
+    expect(state).toMatchObject({ status: "held", heldReason: "reloaded" });
+    let effect: unknown;
+    [state, effect] = queueReduce(state, { type: "adopt", message: msg("live") });
+    expect(state.status).toBe("running");
+    expect(effect).toEqual({ type: "none" });
+    [state, effect] = queueReduce(state, { type: "turnEnded", outcome: "done" });
+    expect(state).toMatchObject({ status: "held", heldReason: "reloaded" });
+    expect(effect).toEqual({ type: "none" });
+    [state, effect] = queueReduce(state, { type: "resume" });
+    expect(effect).toEqual({ type: "start", message: msg("a") });
+    expect(state.pending).toEqual([msg("b")]);
   });
 
   it("a rejected send past held messages, once resumed, runs the rest as usual", () => {

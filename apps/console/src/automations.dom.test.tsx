@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AutomationPage, Automations } from "./Automations.tsx";
 import type { ScheduleView } from "./api.ts";
@@ -37,10 +38,12 @@ afterEach(cleanup);
  * The toolbar at the right of the tabs. Page also keeps a hidden copy of a
  * page's actions in its title row, which the browser does not show.
  */
+/** The page's own views, a choice under Customize's tabs. */
+const views = () => screen.getByRole("group", { name: defaultCopy.automations.views.label });
 const toolbar = () =>
-  within(document.querySelector<HTMLElement>('[data-layer="sticky"]') as HTMLElement);
+  within(document.querySelector<HTMLElement>(".humagen-page header") as HTMLElement);
 
-test("Automations is three tabs, Automations, Examples and Housekeeping, with one New Automation; no GitHub event rules and no inline links", () => {
+test("Automations has three views, Automations, Examples and Housekeeping, with one New Automation; no GitHub event rules and no inline links", () => {
   const { restore } = stubFetch({});
   try {
     render(
@@ -58,7 +61,9 @@ test("Automations is three tabs, Automations, Examples and Housekeeping, with on
     // Background work is in its session, so it has no tab here. Housekeeping
     // lists what the system events' default handlers did (RFC 0021).
     assert.deepEqual(
-      screen.getAllByRole("tab").map((t) => t.textContent),
+      within(views())
+        .getAllByRole("button")
+        .map((t) => t.textContent),
       ["Automations", "Examples", "Housekeeping"],
     );
     assert.equal(screen.queryByRole("button", { name: /GitHub/ }), null);
@@ -179,7 +184,7 @@ test("with none yet, Automations is one line and Browse Examples, which opens th
       ["Browse Examples"],
     );
     fireEvent.click(browse);
-    fireEvent.click(screen.getByRole("tab", { name: "Automations" }));
+    fireEvent.click(within(views()).getByRole("button", { name: "Automations" }));
     assert.deepEqual(opened, ["examples", undefined]);
   } finally {
     restore();
@@ -235,7 +240,7 @@ test("readers see no New Automation", () => {
     );
     assert.equal(screen.queryByRole("button", { name: "New Automation" }), null);
     // Examples are for a person who may make one, so a reader sees no tabs.
-    assert.equal(screen.queryByRole("tablist"), null);
+    assert.equal(screen.queryByRole("group", { name: defaultCopy.automations.views.label }), null);
   } finally {
     restore();
   }

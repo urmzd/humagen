@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components/copy";
 import type { Route } from "./route.ts";
 
-export type WorkspaceHub = "library" | "agents" | "operations" | "notifications" | "customize";
+export type WorkspaceHub = "library" | "operations" | "notifications" | "customize";
 export interface HubTab {
   label: string;
   route: Route;
@@ -10,7 +10,7 @@ export interface HubTab {
 
 /**
  * Whether someone may see what an admin sets for everyone in Settings
- * (General, Set up, Model providers and the rest): an admin, or someone who
+ * (General, Model providers and the rest): an admin, or someone who
  * may change agents or govern projects. Settings' list and the way into
  * General's Assignments from Agents both ask this.
  */
@@ -40,62 +40,121 @@ export function settingsPageLabel(route: Route): string | undefined {
 }
 
 /** The sidebar's places, in its order. */
-export type SidebarPlace =
-  | "sessions"
-  | "alerts"
-  | "approvals"
-  | "projects"
-  | "agents"
-  | "skills"
-  | "files"
-  | "automations"
-  | "store";
+export type SidebarPlace = "inbox" | "projects" | "files" | "customize";
+/** The phone's tab bar: sessions first, then the sidebar's places. */
+export type PhonePlace = "sessions" | SidebarPlace;
+
+export interface PlaceEntry<Id extends string = SidebarPlace> {
+  id: Id;
+  label: string;
+  route: Route;
+}
 
 /**
  * The places the sidebar lists, each by its one name and only for someone
- * who may read it. Search's Go To group lists them too.
+ * who may read it. Two of them gather pages as tabs: Inbox holds what waits
+ * on the reader (alerts, approvals, updates), Customize what shapes the
+ * agents (hubTabs). Each opens the first of its pages the reader may see.
+ * Sessions are the list under these, so they are no row of their own.
  */
-export function sidebarPlaces(
-  can: (permission: string) => boolean,
-): { id: SidebarPlace; label: string; route: Route }[] {
+export function sidebarPlaces(can: (permission: string) => boolean): PlaceEntry[] {
   const nav = defaultCopy.navigation;
-  const places: [SidebarPlace, Route, boolean][] = [
-    ["sessions", { page: "sessions" }, can("runs:read")],
-    ["alerts", { page: "alerts" }, can("alerts:read")],
-    // Held calls waiting for a person, across agents: read as the inbox is.
-    ["approvals", { page: "approvals" }, can("runs:read")],
-    ["projects", { page: "projects" }, can("projects:read")],
-    ["agents", { page: "agents" }, can("agents:read")],
-    // What agents draw on, each a place of its own beside them.
-    ["skills", { page: "library", section: "skills" }, can("projects:read")],
+  const places: [SidebarPlace, Route | undefined][] = [
+    // Held calls are read as the mailbox is, so a reader without alerts still has an Inbox.
+    [
+      "inbox",
+      can("alerts:read")
+        ? { page: "alerts" }
+        : can("runs:read")
+          ? { page: "approvals" }
+          : undefined,
+    ],
+    ["projects", can("projects:read") ? { page: "projects" } : undefined],
     // Files, deliverables and knowledge are one place (navigation.files).
     [
       "files",
-      { page: "files" },
-      can("runs:read") || can("artifacts:read") || can("knowledge:read"),
+      can("runs:read") || can("artifacts:read") || can("knowledge:read")
+        ? { page: "files" }
+        : undefined,
     ],
-    ["automations", { page: "automations" }, can("schedules:read")],
-    // Ready-made agents to install: a marketplace, apart from the workspace's own.
-    ["store", { page: "agent-store" }, can("agents:read")],
+    ["customize", hubTabs("customize", { page: "new" }, can)[0]?.route],
   ];
-  return places
-    .filter(([, , shown]) => shown)
-    .map(([id, route]) => ({ id, label: nav[id], route }));
+  return places.flatMap(([id, route]) => (route ? [{ id, label: nav[id], route }] : []));
 }
+
+/** A phone's tab bar: the sessions list, which the sidebar shows as rows, then the same places. */
+export function phonePlaces(can: (permission: string) => boolean): PlaceEntry<PhonePlace>[] {
+  return [
+    ...(can("runs:read")
+      ? [
+          {
+            id: "sessions" as const,
+            label: defaultCopy.navigation.sessions,
+            route: { page: "sessions" } as Route,
+          },
+        ]
+      : []),
+    ...sidebarPlaces(can),
+  ];
+}
+
+/** The place an address belongs to, marked in the sidebar and the tab bar. */
+export function placeOf(route: Route): PhonePlace | undefined {
+  switch (route.page) {
+    case "new":
+    case "sessions":
+    case "history":
+    case "conversation":
+      return "sessions";
+    case "alerts":
+    case "approvals":
+    case "inbox":
+    case "notifications":
+      return "inbox";
+    case "projects":
+    case "project":
+      return "projects";
+    case "files":
+    case "knowledge":
+    case "corpus":
+    case "context":
+    case "knowledge-graph":
+      return "files";
+  }
+  return workspaceHub(route) === "customize" ? "customize" : undefined;
+}
+
+/** The hub's own pages, which show its tabs. A page of one item (an agent) names its own path. */
+const TABBED: readonly Route["page"][] = [
+  "agents",
+  "library",
+  "customize",
+  "automations",
+  "schedules",
+  "agent-store",
+];
 
 export function workspaceHub(route: Route): WorkspaceHub | null {
   if (settingsPageLabel(route)) return null;
-  // Agents are one place. Skills, Knowledge and the Store are places of their
-  // own in the sidebar, so no tab strip joins them (2026-12-10).
-  if (route.page === "customize") return route.section === "agents" ? "agents" : null;
+  // What shapes the agents is one place, as tabs: Agents, Skills, Automations and the Store.
+  if (route.page === "customize")
+    return route.section === "agents" || route.section === "skills" ? "customize" : null;
+  if (route.page === "library") return route.section === "skills" ? "customize" : null;
   if (route.page === "notifications" || route.page === "inbox") return "notifications";
   if (route.page === "monitor" && route.tab === "rules") return "notifications";
   if (
-    ["agents", "agent", "agent-setup", "agent-create", "agent-network", "agent-control"].includes(
-      route.page,
-    )
+    [
+      "agents",
+      "agent",
+      "agent-setup",
+      "agent-create",
+      "agent-network",
+      "agent-store",
+      "automations",
+      "schedules",
+    ].includes(route.page)
   )
-    return "agents";
+    return "customize";
   if (["operations", "action-policy", "usage", "monitor", "audit"].includes(route.page))
     return "operations";
   return null;
@@ -109,20 +168,28 @@ export function hubTabs(
 ): HubTab[] {
   const nav = defaultCopy.navigation;
   if (hub === "customize") {
+    if (route.page !== "new" && !TABBED.includes(route.page)) return [];
+    const at = route.page === "customize" ? route.section : route.page;
     return (
       [
-        ["agents", nav.agents, can("agents:read")],
-        ["skills", nav.skills, can("projects:read")],
-        ["connections", nav.connections, can("runs:read")],
-        ["tools", "MCPs", can("runs:read")],
-      ] as const
+        [nav.agents, { page: "agents" }, at === "agents", can("agents:read")],
+        [
+          nav.skills,
+          { page: "library", section: "skills" },
+          at === "skills" || at === "library",
+          can("projects:read"),
+        ],
+        [
+          nav.automations,
+          { page: "automations" },
+          at === "automations" || at === "schedules",
+          can("schedules:read"),
+        ],
+        [nav.store, { page: "agent-store" }, at === "agent-store", can("agents:read")],
+      ] as [string, Route, boolean, boolean][]
     )
-      .filter(([, , visible]) => visible)
-      .map(([section, label]) => ({
-        label,
-        route: { page: "customize" as const, section },
-        active: route.page === "customize" && route.section === section,
-      }));
+      .filter(([, , , visible]) => visible)
+      .map(([label, to, active]) => ({ label, route: to, active }));
   }
 
   const rows: (HubTab & { visible: boolean })[] =
@@ -143,59 +210,43 @@ export function hubTabs(
               visible: can("runs:read") || can("projects:read") || can("agents:read"),
             },
           ]
-        : hub === "agents"
-          ? [
-              {
-                label: nav.agents,
-                route: { page: "agents" },
-                active: [
-                  "agents",
-                  "agent",
-                  "agent-setup",
-                  "agent-create",
-                  "agent-network",
-                  "agent-control",
-                ].includes(route.page),
-                visible: can("agents:read"),
-              },
-            ]
-          : [
-              {
-                label: nav.context,
-                route: { page: "operations", section: "context" },
-                active: route.page === "operations" && route.section === "context",
-                visible: can("knowledge:read"),
-              },
-              {
-                label: nav.integrations,
-                route: { page: "operations", section: "integrations" },
-                active: route.page === "operations" && route.section === "integrations",
-                visible: can("clients:read") || can("knowledge:read"),
-              },
-              {
-                label: nav.policies,
-                route: { page: "action-policy" },
-                active: route.page === "action-policy",
-                visible: can("agents:read"),
-              },
-              {
-                label: nav.usage,
-                route: { page: "usage" },
-                active: route.page === "usage",
-                visible: can("runs:read"),
-              },
-              {
-                label: nav.health,
-                route: { page: "monitor", tab: "health" },
-                active: route.page === "monitor" && route.tab === "health",
-                visible: can("alerts:read"),
-              },
-              {
-                label: nav.audit,
-                route: { page: "audit" },
-                active: route.page === "audit",
-                visible: can("projects:govern"),
-              },
-            ];
+        : [
+            {
+              label: nav.context,
+              route: { page: "operations", section: "context" },
+              active: route.page === "operations" && route.section === "context",
+              visible: can("knowledge:read"),
+            },
+            {
+              label: nav.integrations,
+              route: { page: "operations", section: "integrations" },
+              active: route.page === "operations" && route.section === "integrations",
+              visible: can("clients:read") || can("knowledge:read"),
+            },
+            {
+              label: nav.policies,
+              route: { page: "action-policy" },
+              active: route.page === "action-policy",
+              visible: can("agents:read"),
+            },
+            {
+              label: nav.usage,
+              route: { page: "usage" },
+              active: route.page === "usage",
+              visible: can("runs:read"),
+            },
+            {
+              label: nav.health,
+              route: { page: "monitor", tab: "health" },
+              active: route.page === "monitor" && route.tab === "health",
+              visible: can("alerts:read"),
+            },
+            {
+              label: nav.audit,
+              route: { page: "audit" },
+              active: route.page === "audit",
+              visible: can("projects:govern"),
+            },
+          ];
   return rows.filter((row) => row.visible).map(({ visible: _, ...tab }) => tab);
 }

@@ -191,7 +191,7 @@ func TestTellingTheAdminsRaisesOneAlertThatResolvesItself(t *testing.T) {
 		t.Fatalf("alerts = %+v", got)
 	}
 	a := got[0]
-	if a.Kind != alerts.Workspace || a.Priority != alerts.Normal || a.Session != "" || a.Action != "/settings/setup" ||
+	if a.Kind != alerts.Workspace || a.Priority != alerts.Normal || a.Session != "" || a.Action != "/get-started/provider" ||
 		len(a.Who) != 1 || a.Who[0] != "role:admin" || a.Title != "Agents cannot answer yet" || !a.Open() {
 		t.Fatalf("the admins' alert = %+v", a)
 	}

@@ -497,7 +497,7 @@ export interface ThreadSummary {
   /** The project's channel it is in, `general` when its runs name none. */
   channel: string;
   agents: string[];
-  /** The people who asked or posted in it, by subject. */
+  /** The people who asked or posted in it, each as `Me.handle` names them. */
   people: string[];
   visibility: "shared" | "private";
   /** How many messages people have posted in it. */
@@ -1923,18 +1923,6 @@ export const api = {
     const data = (await res.json().catch(() => ({}))) as AgentLookView;
     if (!res.ok) throw apiError(res.status, data);
     return data as AgentLookView;
-  },
-  removePhoto: () => call<Preferences>("DELETE", "/api/v1/preferences/photo"),
-  // The picture is sent as its own bytes. The server decides what it is.
-  uploadPhoto: async (file: Blob) => {
-    const res = await fetch("/api/v1/preferences/photo", {
-      method: "PUT",
-      credentials: "same-origin",
-      body: file,
-    });
-    const data = (await res.json().catch(() => ({}))) as Preferences;
-    if (!res.ok) throw apiError(res.status, data, "The picture could not be uploaded.");
-    return data as Preferences;
   },
 
   suites: () => call<{ suites: SuiteView[] }>("GET", "/api/v1/evals").then((r) => r.suites),

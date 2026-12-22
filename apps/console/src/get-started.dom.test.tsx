@@ -5,13 +5,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { Me, Preferences } from "./api.ts";
 import { BillingSettings } from "./Billing.tsx";
 import { stubFetch } from "./dom.ts";
+import { GetStarted } from "./GetStarted.tsx";
 import { HomePage } from "./HomePage.tsx";
 import { knowReadiness } from "./readiness.ts";
-import { settingsRoute, setupLeft } from "./settingsLinks.tsx";
+import { SetupTip } from "./SetupTip.tsx";
+import { setupLeft } from "./settingsLinks.tsx";
 import { corePackage } from "./store.fixtures.ts";
-import { WorkspaceSetup } from "./WorkspaceSetup.tsx";
 
-// The loader runs this file in a process of its own (workspace-setup.test.ts);
+// The loader runs this file in a process of its own (get-started.test.ts);
 // a hook still acts only on what this file set up.
 let net: ReturnType<typeof stubFetch> | undefined;
 afterEach(() => {
@@ -25,7 +26,7 @@ afterEach(() => {
 
 const home = defaultCopy.home;
 const tell = defaultCopy.supervision.fix;
-const words = defaultCopy.workspaceSetup;
+const words = defaultCopy.getStarted;
 const at = "2026-12-09T10:00:00Z";
 
 const who = (roles: string[], permissions: string[]): Me => ({
@@ -56,13 +57,13 @@ function homePage() {
   );
 }
 
-test("Home: while agents cannot answer, the composer's slot says so, and Set Up opens Set up for someone who may fix it", async () => {
+test("Home: while agents cannot answer, the composer's slot says so, and Set Up opens the guide for someone who may fix it", async () => {
   net = stubFetch({});
   knowReadiness({ ...admin, ready: { ok: false, cause: "no_provider" } });
   homePage();
   assert.ok(await screen.findByText(home.notReady));
   const setUp = screen.getByRole("link", { name: home.setUp });
-  assert.equal(setUp.getAttribute("href"), "/settings/setup");
+  assert.equal(setUp.getAttribute("href"), "/get-started/provider");
   assert.equal(screen.queryByRole("form", { name: "Message" }), null);
   // One title and one action, and nothing else on Home.
   assert.equal(screen.queryAllByRole("button").length, 0);
@@ -137,7 +138,7 @@ const prefs = (notifications: Record<string, "immediate" | "digest" | "off">): P
   },
 });
 
-/** A new workspace as Set up reads it: no provider, Core not installed, no limit, two waiting. */
+/** A new workspace as the guide reads it: no provider, Core not installed, no limit, two waiting. */
 function newWorkspace(over: Record<string, (body: unknown, q: URLSearchParams) => unknown> = {}) {
   return stubFetch({
     "GET /api/v1/me": () => ({ ...admin, ready: { ok: false, cause: "no_provider" } }),
@@ -145,6 +146,7 @@ function newWorkspace(over: Record<string, (body: unknown, q: URLSearchParams) =
       providers: [],
       kinds: ["anthropic", "openai", "google"],
     }),
+    "GET /api/v1/sessions": () => ({ threads: [], sessions: [], next: null }),
     "GET /api/v1/store/packages": () => ({ packages: [corePackage()] }),
     "GET /api/v1/policies": () => ({ policies: [] }),
     "GET /api/v1/preferences": () =>
@@ -167,73 +169,230 @@ function newWorkspace(over: Record<string, (body: unknown, q: URLSearchParams) =
   });
 }
 
-/** The step on screen: its section, named by its heading. */
+/** The step that is open: its form. */
 const shown = () => {
   const el = document.querySelector("[data-setup]");
-  assert.ok(el, "a step is on screen");
+  assert.ok(el, "a step is open");
   return el as HTMLElement;
 };
-const rail = () => screen.getByRole("navigation", { name: words.steps });
-
-test("Set up: a new workspace opens on its first step not done, one step a screen, and Next goes on", async () => {
-  net = newWorkspace();
-  const went: unknown[] = [];
-  render(<WorkspaceSetup me={admin} onNavigate={(r) => went.push(r)} />);
-  assert.ok(await screen.findByText(words.progress(1, 6)));
-  assert.ok(screen.getByRole("heading", { level: 1, name: words.title }));
-  assert.equal(shown().dataset.setup, "provider");
-  assert.ok(screen.getByRole("heading", { level: 2, name: words.provider.title }));
-  // Every step that applies is listed, done or not; Notifications is done.
-  const listed = [...rail().querySelectorAll("[data-step]")].map(
-    (li) => `${(li as HTMLElement).dataset.step}:${(li as HTMLElement).dataset.done}`,
+/** Every step listed, with whether it is done. */
+const listed = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-step]")].map(
+    (li) => `${li.dataset.step}:${li.dataset.done}`,
   );
-  assert.deepEqual(listed, [
+const doneIs = (step: string, done: boolean) =>
+  waitFor(() => assert.ok(listed().includes(`${step}:${done}`), listed().join(" ")));
+
+test("Get Started: a new workspace's steps on one page, in two parts, the first not done open", async () => {
+  net = newWorkspace();
+  render(<GetStarted me={admin} />);
+  assert.ok(await screen.findByText(words.progressDone(1, 7)));
+  assert.ok(screen.getByRole("heading", { level: 1, name: words.title }));
+  assert.deepEqual(
+    screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    [words.first, words.yours],
+  );
+  assert.deepEqual(listed(), [
     "provider:false",
+    "session:false",
     "agents:false",
     "spend:false",
     "notifications:true",
     "integrations:false",
     "people:false",
   ]);
-  assert.equal(
-    within(rail()).getAllByRole("link")[0]?.getAttribute("aria-current"),
-    "step",
-    "the rail says where the person is",
-  );
-  // Opened, it read no more than it shows, and changed nothing.
+  assert.equal(shown().dataset.setup, "provider");
+  // Opened, it changed nothing.
   assert.ok(net.seen.every((r) => r.method === "GET"));
-  // A step is open, so the account menu's Settings opens here.
-  assert.deepEqual(
-    settingsRoute(() => true),
-    { page: "settings", section: "setup" },
-  );
-  fireEvent.click(screen.getByRole("button", { name: words.next }));
-  await waitFor(() => assert.equal(shown().dataset.setup, "agents"));
-  assert.ok(screen.getByText(words.progress(2, 6)));
-  assert.deepEqual(went, [{ page: "settings", section: "setup", step: "agents" }]);
-  // A step in the rail opens in place, at its own address.
-  const spend = within(rail()).getByRole("link", { name: new RegExp(words.spend.title) });
-  assert.equal(spend.getAttribute("href"), "/settings/setup/spend");
+  // One step is open at a time, and pressing it again closes it.
+  const spend = screen.getByRole("button", { name: new RegExp(`^${words.spend.title}`) });
   fireEvent.click(spend);
-  await waitFor(() => assert.equal(shown().dataset.setup, "spend"));
+  assert.equal(shown().dataset.setup, "spend");
+  assert.equal(document.querySelectorAll("[data-setup]").length, 1);
+  assert.equal(spend.getAttribute("aria-expanded"), "true");
+  fireEvent.click(spend);
+  assert.equal(document.querySelector("[data-setup]"), null);
 });
 
-test("Set up: someone with no name of their own is asked for one first, filled in with the server's offer", async () => {
-  const saved: Preferences[] = [];
+test("Get Started: a first question opens a new session with it written, and is done once one is asked", async () => {
+  let threads: unknown[] = [
+    // Someone else's, which the person can read, is not theirs.
+    { id: "t0", origin: "api", people: ["bo"], agents: [], updated_at: at },
+  ];
   net = newWorkspace({
-    "PATCH /api/v1/preferences": (body) => ({ ...prefs({}), ...(body as object) }),
+    "GET /api/v1/sessions": () => ({ threads, sessions: [], next: null }),
+  });
+  // A session names its people by handle, which is not the subject they sign in as.
+  const me: Me = { ...admin, handle: "ada-l" };
+  const went: unknown[] = [];
+  render(<GetStarted me={me} step="session" onNavigate={(r) => went.push(r)} />);
+  await doneIs("session", false);
+  const ask = words.session.asks[0] as string;
+  fireEvent.click(screen.getByRole("link", { name: ask }));
+  assert.deepEqual(went, [{ page: "new", ask }]);
+  threads = [{ id: "t1", origin: "api", people: ["ada-l"], agents: [], updated_at: at }];
+  cleanup();
+  render(<GetStarted me={me} />);
+  await doneIs("session", true);
+});
+
+const tipFor = (over: Partial<Parameters<typeof SetupTip>[0]> = {}) => {
+  const went: unknown[] = [];
+  let hidden = 0;
+  render(
+    <SetupTip
+      me={admin}
+      at="new"
+      blocked={false}
+      go={(r) => went.push(r)}
+      onHide={() => hidden++}
+      {...over}
+    />,
+  );
+  return { went, hidden: () => hidden };
+};
+
+test("The sidebar's tip names the next step and how many are done, opens it, and can be hidden", async () => {
+  net = newWorkspace();
+  const { went, hidden } = tipFor();
+  const tip = await screen.findByRole("region", { name: words.title });
+  assert.ok(within(tip).getByText(words.progress(1, 7)));
+  assert.ok(within(tip).getByText(words.provider.title));
+  const link = within(tip).getByRole("link");
+  assert.equal(link.getAttribute("href"), "/get-started/provider");
+  fireEvent.click(link);
+  assert.deepEqual(went, [{ page: "get-started", step: "provider" }]);
+  assert.equal(hidden(), 0);
+  fireEvent.click(within(tip).getByRole("button", { name: words.hide }));
+  assert.equal(hidden(), 1);
+});
+
+test("The sidebar's tip has no Hide while agents cannot answer, and is one named mark on the rail", async () => {
+  net = newWorkspace();
+  tipFor({ blocked: true, me: { ...admin, ask_name: true } });
+  const tip = await screen.findByRole("region", { name: words.title });
+  // What stops agents answering comes before anything else that is left.
+  assert.ok(within(tip).getByText(words.provider.title));
+  assert.equal(within(tip).queryByRole("button"), null);
+  cleanup();
+  tipFor({ shape: "mark" });
+  assert.ok(await screen.findByRole("link", { name: words.next(words.provider.title) }));
+  cleanup();
+  // Over a phone's tab bar it is one line, with the count and Hide beside it.
+  tipFor({ shape: "line" });
+  const line = await screen.findByRole("region", { name: words.title });
+  assert.ok(within(line).getByText(words.next(words.provider.title)));
+  assert.ok(within(line).getByText(words.progress(1, 7)));
+  assert.ok(within(line).getByRole("button", { name: words.hide }));
+});
+
+test("The sidebar's tip follows a step taken in the guide, and puts itself away when all are done", async () => {
+  let limit = 0;
+  const person = who(["admin"], ["billing:read", "billing:write"]);
+  net = stubFetch({
+    "GET /api/v1/me": () => ({ ...person, ready: { ok: true } }),
+    "GET /api/v1/preferences": () => prefs({ urgent: "immediate" }),
+    "GET /api/v1/policies": () => ({
+      policies: limit
+        ? [{ scope: { kind: "tenant" }, period: "month", action: "approve", spend_limit: limit }]
+        : [],
+    }),
+    "PUT /api/v1/policies": (body) => {
+      limit = (body as { spend_limit: number }).spend_limit;
+      return body;
+    },
+  });
+  const { hidden } = tipFor({ me: person });
+  render(<GetStarted me={person} />);
+  assert.ok(await screen.findByRole("region", { name: words.title }));
+  assert.equal(hidden(), 0);
+  fireEvent.click(await screen.findByRole("button", { name: words.spend.save }));
+  await waitFor(() => assert.equal(screen.queryByRole("region", { name: words.title }), null));
+  await waitFor(() => assert.equal(hidden(), 1));
+  // The guide reads the workspace again for itself, so it may say so a moment later.
+  assert.ok(await screen.findByText(words.allDone));
+  assert.ok(screen.getByRole("button", { name: words.finish }));
+});
+
+test("The sidebar's tip is not put away for good because a step could not be read", async () => {
+  let down = true;
+  const person: Me = { ...member, handle: "ada-l" };
+  net = stubFetch({
+    "GET /api/v1/me": () => ({ ...person, ready: { ok: true } }),
+    "GET /api/v1/preferences": () => prefs({ urgent: "immediate" }),
+    "GET /api/v1/sessions": () =>
+      down ? new Response("{}", { status: 500 }) : { threads: [], sessions: [], next: null },
+  });
+  const { hidden } = tipFor({ me: person });
+  render(<GetStarted me={person} />);
+  assert.ok(await screen.findByText(words.progressDone(1, 1)));
+  assert.equal(screen.queryByText(words.allDone), null);
+  assert.equal(hidden(), 0);
+  // Read again once the server answers, the step is there.
+  down = false;
+  window.dispatchEvent(new Event("humagen:setup"));
+  const tip = await screen.findByRole("region", { name: words.title });
+  assert.ok(within(tip).getByText(words.session.title));
+  assert.equal(hidden(), 0);
+});
+
+test("Get Started: a first question asked long ago still counts, however busy the workspace is", async () => {
+  const theirs = (id: string, over = {}) => ({
+    id,
+    conversation: { id, origin: "api", people: ["ada-l"], agents: [], updated_at: at, ...over },
+  });
+  net = newWorkspace({
+    // The newest of everyone's holds none of theirs.
+    "GET /api/v1/sessions?view=thread": () => ({
+      threads: [{ id: "t0", origin: "api", people: ["bo"], agents: [], updated_at: at }],
+    }),
+    "GET /api/v1/sessions": (_, q) => {
+      assert.equal(q.get("mine"), "true");
+      return q.get("after")
+        ? { sessions: [theirs("s_2")], next: null }
+        : { sessions: [theirs("s_1", { joined: true })], next: "more" };
+    },
+  });
+  render(<GetStarted me={{ ...admin, handle: "ada-l" }} />);
+  await doneIs("session", true);
+});
+
+test("Get Started: a workspace that stops runs at its limit is told so, not that they ask", async () => {
+  for (const [action, hint] of [
+    ["block", words.spend.blockHint],
+    ["approve", words.spend.hint],
+  ]) {
+    net = newWorkspace({
+      "GET /api/v1/policies": () => ({
+        policies: [{ scope: { kind: "tenant" }, period: "month", action, version: 1 }],
+      }),
+    });
+    render(<GetStarted me={admin} step="spend" />);
+    assert.ok(await screen.findByText(hint as string));
+    cleanup();
+    net.restore();
+  }
+});
+
+test("Get Started: someone with no name of their own is asked for one first, filled in with the server's offer", async () => {
+  const saved: Preferences[] = [];
+  let kept = prefs({});
+  net = newWorkspace({
+    "GET /api/v1/preferences": () => kept,
+    "PATCH /api/v1/preferences": (body) => {
+      kept = { ...kept, ...(body as object) };
+      return kept;
+    },
   });
   const developer: Me = { ...admin, ask_name: true, suggested_name: "Rowan Vale" };
-  render(<WorkspaceSetup me={developer} onPrefs={(p) => saved.push(p)} />);
-  assert.ok(await screen.findByText(words.progress(1, 7)));
+  render(<GetStarted me={developer} onPrefs={(p) => saved.push(p)} />);
+  await doneIs("name", false);
   assert.equal(shown().dataset.setup, "name");
-  assert.equal(shown().dataset.done, "false");
-  assert.ok(screen.getByRole("heading", { level: 2, name: words.name.title }));
   const name = screen.getByLabelText(words.name.label) as HTMLInputElement;
   assert.equal(name.value, "Rowan Vale");
   assert.ok(!net.seen.some((r) => r.method === "PATCH"), "nothing is saved before Save Name");
   fireEvent.click(screen.getByRole("button", { name: words.name.save }));
-  await waitFor(() => assert.equal(shown().dataset.done, "true"));
+  await doneIs("name", true);
   // The same override Profile writes, with the saved theme and accent.
   assert.deepEqual(net.seen.find((r) => r.method === "PATCH")?.body, {
     display_name: "Rowan Vale",
@@ -241,37 +400,35 @@ test("Set up: someone with no name of their own is asked for one first, filled i
     accent: "red",
   });
   assert.equal(saved[0]?.display_name, "Rowan Vale");
-  // Saved, the step stays in the rail, done, and Next is the one primary.
-  assert.equal(document.querySelector('[data-step="name"]')?.getAttribute("data-done"), "true");
+  // Saved, the step stays listed, done, and the next one opens.
+  await waitFor(() => assert.equal(shown().dataset.setup, "provider"));
 });
 
-test("Set up: with nothing offered the name starts empty, and Next goes on with the name from sign-in", async () => {
+test("Get Started: with nothing offered the name starts empty, and saves nothing", async () => {
   net = newWorkspace();
-  render(<WorkspaceSetup me={{ ...admin, ask_name: true }} />);
+  render(<GetStarted me={{ ...admin, ask_name: true }} />);
   const name = (await screen.findByLabelText(words.name.label)) as HTMLInputElement;
   assert.equal(name.value, "");
   assert.ok((screen.getByRole("button", { name: words.name.save }) as HTMLButtonElement).disabled);
-  fireEvent.click(screen.getByRole("button", { name: words.next }));
-  await waitFor(() => assert.equal(shown().dataset.setup, "provider"));
   assert.ok(!net.seen.some((r) => r.method === "PATCH"));
 });
 
-test("Set up: a name from sign-in, or one saved since, is never asked for", async () => {
+test("Get Started: a name from sign-in, or one saved since, is never asked for", async () => {
   net = newWorkspace({
     "GET /api/v1/preferences": () => ({ ...prefs({}), display_name: "Rowan" }),
   });
-  render(<WorkspaceSetup me={{ ...admin, ask_name: true }} />);
-  assert.ok(await screen.findByText(words.progress(1, 6)));
+  render(<GetStarted me={{ ...admin, ask_name: true }} />);
+  await doneIs("provider", false);
   assert.equal(document.querySelector('[data-step="name"]'), null);
   cleanup();
   net.restore();
   net = newWorkspace();
-  render(<WorkspaceSetup me={admin} />);
-  assert.ok(await screen.findByText(words.progress(1, 6)));
+  render(<GetStarted me={admin} />);
+  await doneIs("provider", false);
   assert.equal(document.querySelector('[data-step="name"]'), null);
 });
 
-test("Set up: a provider is chosen from a list, and only then its form opens under it", async () => {
+test("Get Started: a provider is chosen from a list, and only then its form opens under it", async () => {
   let ready = false;
   net = newWorkspace({
     "GET /api/v1/me": () => ({
@@ -288,7 +445,7 @@ test("Set up: a provider is chosen from a list, and only then its form opens und
       return { name: "anthropic", ...(body as object), key_stored: true };
     },
   });
-  render(<WorkspaceSetup me={admin} step="provider" />);
+  render(<GetStarted me={admin} step="provider" />);
   const anthropic = await screen.findByRole("button", { name: "Anthropic" });
   assert.equal(
     screen.queryByRole("button", { name: "Fireworks" }),
@@ -307,29 +464,33 @@ test("Set up: a provider is chosen from a list, and only then its form opens und
     target: { value: "sk-ant-1" },
   });
   fireEvent.click(save);
-  await waitFor(() => assert.ok(screen.getByText(words.provider.answers("Anthropic"))));
+  // Saved, the first question is next; the provider, opened again, says who answers.
+  await waitFor(() => assert.equal(shown().dataset.setup, "session"));
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${words.provider.title}`) }));
+  assert.ok(screen.getByText(words.provider.answers("Anthropic")));
   assert.deepEqual(net.seen.find((r) => r.method === "PUT")?.body, {
     kind: "anthropic",
     key: "sk-ant-1",
   });
-  assert.equal(shown().dataset.done, "true");
+  await doneIs("provider", true);
 });
 
-test("Set up: Core lists each agent's tools, and Install Core installs it", async () => {
+test("Get Started: Core lists each agent's tools, and Install Core installs it", async () => {
   let changed = 0;
+  let core = corePackage();
   net = newWorkspace({
-    "POST /api/v1/store/packages/humagen%2Fcore/install": () => ({
-      package: { ...corePackage(), installed: true, missing: [] },
-      added: ["humagen-writer", "humagen-analyst"],
-    }),
+    "GET /api/v1/store/packages": () => ({ packages: [core] }),
+    "POST /api/v1/store/packages/humagen%2Fcore/install": () => {
+      core = { ...core, installed: true, missing: [] };
+      return { package: core, added: ["humagen-writer", "humagen-analyst"] };
+    },
   });
-  render(<WorkspaceSetup me={admin} step="agents" onAgentsChanged={() => changed++} />);
-  await screen.findByRole("heading", { level: 2, name: words.core.title });
+  render(<GetStarted me={admin} step="agents" onAgentsChanged={() => changed++} />);
+  await doneIs("agents", false);
   assert.match(shown().textContent ?? "", /file_write, file_read/);
   assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is installed before Install Core");
-  fireEvent.click(screen.getByRole("button", { name: words.core.install }));
-  await waitFor(() => assert.equal(shown().dataset.done, "true"));
-  assert.ok(within(shown()).getByText(words.core.installed));
+  fireEvent.click(screen.getByRole("button", { name: words.agents.install }));
+  await doneIs("agents", true);
   assert.equal(changed, 1);
   assert.deepEqual(
     net.seen.filter((r) => r.method === "POST").map((r) => r.path),
@@ -337,15 +498,20 @@ test("Set up: Core lists each agent's tools, and Install Core installs it", asyn
   );
 });
 
-test("Set up: the spend limit starts at $50 a month, asks for approval when reached, and saves on Save Limit", async () => {
+test("Get Started: the spend limit starts at $50 a month, asks for approval when reached, and saves on Save Limit", async () => {
+  let policies: unknown[] = [];
   net = newWorkspace({
-    "PUT /api/v1/policies": (body) => ({ ...(body as object), version: 1, updated_at: at }),
+    "GET /api/v1/policies": () => ({ policies }),
+    "PUT /api/v1/policies": (body) => {
+      policies = [{ ...(body as object), version: 1, updated_at: at }];
+      return policies[0];
+    },
   });
-  render(<WorkspaceSetup me={admin} step="spend" />);
+  render(<GetStarted me={admin} step="spend" />);
   const amount = (await screen.findByLabelText(words.spend.amount("month"))) as HTMLInputElement;
   assert.equal(amount.value, "50");
   fireEvent.click(screen.getByRole("button", { name: words.spend.save }));
-  await waitFor(() => assert.equal(shown().dataset.done, "true"));
+  await doneIs("spend", true);
   const saved = net.seen.find((r) => r.method === "PUT")?.body as Record<string, unknown>;
   assert.equal(saved.max_grant, 5_000_000);
   assert.deepEqual(
@@ -354,11 +520,16 @@ test("Set up: the spend limit starts at $50 a month, asks for approval when reac
   );
 });
 
-test("Set up: a positive dollar cap is required and a custom cap is saved in micro-USD", async () => {
+test("Get Started: a positive dollar cap is required and a custom cap is saved in micro-USD", async () => {
+  let policies: unknown[] = [];
   net = newWorkspace({
-    "PUT /api/v1/policies": (body) => ({ ...(body as object), version: 1, updated_at: at }),
+    "GET /api/v1/policies": () => ({ policies }),
+    "PUT /api/v1/policies": (body) => {
+      policies = [{ ...(body as object), version: 1, updated_at: at }];
+      return policies[0];
+    },
   });
-  render(<WorkspaceSetup me={admin} step="spend" />);
+  render(<GetStarted me={admin} step="spend" />);
   const cap = (await screen.findByLabelText(
     defaultCopy.limitApproval.maxGrant,
   )) as HTMLInputElement;
@@ -371,13 +542,13 @@ test("Set up: a positive dollar cap is required and a custom cap is saved in mic
   assert.ok(!net.seen.some((r) => r.method === "PUT"));
   fireEvent.change(cap, { target: { value: "2.75" } });
   fireEvent.click(save);
-  await waitFor(() => assert.equal(shown().dataset.done, "true"));
+  await doneIs("spend", true);
   const saved = net.seen.find((r) => r.method === "PUT")?.body as Record<string, unknown>;
   assert.equal(saved.max_grant, 2_750_000);
 });
 
 for (const action of ["block", "approve"]) {
-  test(`Set up: editing spend preserves an existing ${action} policy`, async () => {
+  test(`Get Started: editing spend preserves an existing ${action} policy`, async () => {
     const policy = {
       scope: { kind: "tenant" },
       period: "day",
@@ -392,7 +563,7 @@ for (const action of ["block", "approve"]) {
       "GET /api/v1/policies": () => ({ policies: [policy] }),
       "PUT /api/v1/policies": (body) => ({ ...(body as object), version: 3, updated_at: at }),
     });
-    render(<WorkspaceSetup me={admin} step="spend" />);
+    render(<GetStarted me={admin} step="spend" />);
     const spend = await screen.findByLabelText(words.spend.amount("day"));
     const cap = screen.queryByLabelText(
       defaultCopy.limitApproval.maxGrant,
@@ -410,7 +581,7 @@ for (const action of ["block", "approve"]) {
   });
 }
 
-test("Set up: integrations are listed by category, and Slack's numbered form opens only when chosen", async () => {
+test("Get Started: integrations are listed by category, and Slack's numbered form opens only when chosen", async () => {
   let clients: unknown[] = [];
   net = newWorkspace({
     "GET /api/v1/agents": () => ({ agents: [{ spec: { name: "humagen" } }], jobs: {} }),
@@ -420,10 +591,10 @@ test("Set up: integrations are listed by category, and Slack's numbered form ope
       return clients[0];
     },
   });
-  render(<WorkspaceSetup me={admin} step="integrations" />);
-  await screen.findByRole("heading", { level: 2, name: words.integrations.title });
-  assert.ok(screen.getByRole("heading", { level: 3, name: words.integrations.categories.chat }));
-  assert.ok(screen.getByRole("heading", { level: 3, name: words.integrations.categories.code }));
+  render(<GetStarted me={admin} step="integrations" />);
+  await doneIs("integrations", false);
+  assert.ok(screen.getByRole("heading", { level: 4, name: words.integrations.categories.chat }));
+  assert.ok(screen.getByRole("heading", { level: 4, name: words.integrations.categories.code }));
   assert.equal(screen.queryByRole("form"), null, "no form before a choice");
   fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${words.integrations.slack}`) }));
   const form = screen.getByRole("form", { name: words.integrations.slack });
@@ -450,16 +621,15 @@ test("Set up: integrations are listed by category, and Slack's numbered form ope
     "humagen",
   );
   fireEvent.click(connect);
-  await waitFor(() => assert.ok(screen.getByText(words.integrations.connected)));
+  await doneIs("integrations", true);
   const sent = net.seen.find((r) => r.method === "POST")?.body as Record<string, unknown>;
   assert.deepEqual(
     { surface: sent.surface, identity: sent.identity, agent: sent.default_agent },
     { surface: "slack", identity: { team: "T0123ABC" }, agent: "humagen" },
   );
-  assert.equal(shown().dataset.done, "true");
 });
 
-test("Set up: where the workspace may install Slack itself, its form is the one Install step", async () => {
+test("Get Started: where the workspace may install Slack itself, its form is the one Install step", async () => {
   net = newWorkspace({
     "GET /api/v1/connections/presets": () => [
       {
@@ -472,7 +642,7 @@ test("Set up: where the workspace may install Slack itself, its form is the one 
       },
     ],
   });
-  render(<WorkspaceSetup me={admin} step="integrations" />);
+  render(<GetStarted me={admin} step="integrations" />);
   fireEvent.click(
     await screen.findByRole("button", { name: new RegExp(`^${words.integrations.slack}`) }),
   );
@@ -480,38 +650,21 @@ test("Set up: where the workspace may install Slack itself, its form is the one 
   assert.equal(screen.queryByLabelText(words.integrations.token), null);
 });
 
-test("Set up: Skip and Finish lead to the app, and Set up stops opening by itself", async () => {
-  for (const [step, press] of [
-    ["provider", words.skip],
-    ["people", words.finish],
-  ] as const) {
-    net = newWorkspace();
-    const went: unknown[] = [];
-    render(<WorkspaceSetup me={admin} step={step} onNavigate={(r) => went.push(r)} />);
-    fireEvent.click(await screen.findByRole("button", { name: press }));
-    assert.deepEqual(went, [{ page: "new" }]);
-    assert.ok(setupLeft());
-    // Settings opens on its first section now, and still lists Set up.
-    assert.deepEqual(
-      settingsRoute(() => true),
-      { page: "settings", section: "profile" },
-    );
-    cleanup();
-    net.restore();
-    localStorage.clear();
-  }
-  net = undefined;
+test("Get Started: Do This Later leads to New, and the guide stops opening by itself", async () => {
+  net = newWorkspace();
+  const went: unknown[] = [];
+  render(<GetStarted me={admin} onNavigate={(r) => went.push(r)} />);
+  fireEvent.click(await screen.findByRole("button", { name: words.later }));
+  assert.deepEqual(went, [{ page: "new" }]);
+  assert.ok(setupLeft());
 });
 
-test("Set up: shows only the steps a person may take, and People only while someone waits", async () => {
+test("Get Started: shows only the steps a person may take, and People only while someone waits", async () => {
   const reader = who(["manager"], ["runs:read", "agents:read", "agents:write", "people:read"]);
   net = newWorkspace();
-  render(<WorkspaceSetup me={reader} />);
-  assert.ok(await screen.findByText(words.progress(1, 3)));
-  const listed = [...rail().querySelectorAll("[data-step]")].map(
-    (li) => (li as HTMLElement).dataset.step,
-  );
-  assert.deepEqual(listed, ["agents", "notifications", "people"]);
+  render(<GetStarted me={reader} />);
+  await doneIs("agents", false);
+  assert.deepEqual(listed(), ["agents:false", "notifications:true", "people:false"]);
   assert.ok(
     !net.seen.some((r) =>
       ["/api/v1/policies", "/api/v1/clients", "/api/v1/model-providers"].includes(r.path),
@@ -522,12 +675,12 @@ test("Set up: shows only the steps a person may take, and People only while some
   net = newWorkspace({
     "GET /api/v1/people": () => ({ people: [], next: null, waiting: [], grants: [] }),
   });
-  render(<WorkspaceSetup me={reader} />);
-  assert.ok(await screen.findByText(words.progress(1, 2)));
+  render(<GetStarted me={reader} />);
+  await doneIs("agents", false);
   assert.equal(document.querySelector('[data-step="people"]'), null);
 });
 
-test("Limits from Set up: $50 a month, asking for approval when reached, saved only on Save", async () => {
+test("Limits from Get Started: $50 a month, asking for approval when reached, saved only on Save", async () => {
   net = stubFetch({
     "GET /api/v1/policies": () => ({ policies: [] }),
     "GET /api/v1/usage": () => ({ scopes: [] }),

@@ -16,6 +16,7 @@ import {
   DownloadIcon,
   GitHubRefKindsContext,
   githubRefKinds,
+  ListChecksIcon,
   WebSurface,
 } from "@humagen/renderweb";
 import {
@@ -91,6 +92,7 @@ import { ForkContext, ImportContext } from "./ForkConversation.tsx";
 import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { HumanActivityList, HumanActivityNote } from "./humanActivity.tsx";
 import { itemActions } from "./itemActions.tsx";
+import { keepQueue, keptQueue } from "./keptQueue.ts";
 import { MessageReactions, useMessageReactions } from "./MessageReactions.tsx";
 import { AnswerRefs, CallThreads } from "./MessageRefs.tsx";
 import { MessageTime } from "./MessageTime.tsx";
@@ -131,7 +133,7 @@ import {
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { sessionFiles, sessionProgress } from "./SessionPanel.tsx";
 import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
-import { SessionUsageButton } from "./SessionUsage.tsx";
+import { SessionUsageButton, SessionUsageRing, SessionUsageSection } from "./SessionUsage.tsx";
 import { type SessionView, SessionViews } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
 import { offersSideThread } from "./SideThread.tsx";
@@ -384,6 +386,9 @@ function RoomComposer({
   const stopAll = session.stopAll;
   const [reviewed, setReviewed] = useState<readonly string[]>([]);
   const queue = useQueue({
+    kept: thread
+      ? { read: () => keptQueue(thread), write: (pending) => keepQueue(thread, pending) }
+      : undefined,
     takeActivity: (text) => {
       if (!thread || !reviewed.length || (commands !== undefined && bangCommand(text) !== null))
         return;
@@ -1598,6 +1603,17 @@ export function ThreadRoom({
                   onOpen={openView}
                   onClose={() => openPanel()}
                   hidden={hiddenViews}
+                  mark={
+                    phone ? (
+                      <SessionUsageRing
+                        thread={id}
+                        project={th.project}
+                        agents={answering}
+                        version={usageVersion}
+                        fallback={<ListChecksIcon size={18} />}
+                      />
+                    ) : undefined
+                  }
                   phoneMenu={
                     phone
                       ? (views) => (
@@ -1764,7 +1780,13 @@ export function ThreadRoom({
                 />
               )}
               <AgentNameContext.Provider value={agentShown}>
-                <WebSurface onAction={onAction} className="flex min-h-0 flex-1 flex-col">
+                <WebSurface
+                  onAction={onAction}
+                  // On a phone the messages run up under the header, unless a notice stands between.
+                  className={`flex min-h-0 flex-1 flex-col ${
+                    !shareNote && !th.fork && !th.import ? "humagen-under-bar" : ""
+                  }`}
+                >
                   <ThreadList
                     className="w-full flex-1"
                     column="mx-auto w-full max-w-4xl px-4"
@@ -1821,6 +1843,8 @@ export function ThreadRoom({
                         )}
                         {posts && (
                           <RoomComposer
+                            // Its waiting messages are this session's alone.
+                            key={id}
                             relay={relay}
                             hasMessages={turns.some(
                               (turn) => turn.kind === "message" || turn.kind === "run",
@@ -1838,13 +1862,16 @@ export function ThreadRoom({
                             footer={
                               <ComposerFooter
                                 start={footerStart}
+                                // On a phone the reading is the ring on Details.
                                 usage={
-                                  <SessionUsageButton
-                                    thread={id}
-                                    project={th.project}
-                                    agents={answering}
-                                    version={usageVersion}
-                                  />
+                                  phone ? null : (
+                                    <SessionUsageButton
+                                      thread={id}
+                                      project={th.project}
+                                      agents={answering}
+                                      version={usageVersion}
+                                    />
+                                  )
                                 }
                               />
                             }
@@ -2192,6 +2219,16 @@ export function ThreadRoom({
                     chosen={th.session}
                     specialists={page.specialists}
                     coordinator={page.coordinator}
+                    usage={
+                      phone ? (
+                        <SessionUsageSection
+                          thread={id}
+                          project={th.project}
+                          agents={answering}
+                          version={usageVersion}
+                        />
+                      ) : undefined
+                    }
                     handoff={
                       hasSessionControls && posts && (started || owner) && !childSession ? (
                         <SessionHandoff

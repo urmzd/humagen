@@ -59,6 +59,8 @@ export interface WorkbenchTabProps extends WorkbenchSession {
   /** What the session was set up with before its first message: its environment and repositories. */
   chosen?: { image?: string; repos?: string[] };
   handoff?: ReactNode;
+  /** What the session used, where nothing else on the page opens it: a phone. */
+  usage?: ReactNode;
   specialists?: readonly { id: string; agent: string }[];
   /** Who coordinates the session: the agent that answers it, and where that is set (RFC 0019). */
   coordinator?: { agent: string; from: string };

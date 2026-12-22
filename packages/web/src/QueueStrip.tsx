@@ -168,7 +168,9 @@ export function QueueStrip({ queue }: { queue: QueueControls }) {
       ? "Paused after a failure"
       : state.heldReason === "stopped"
         ? "Paused after you stopped"
-        : "Waiting for you";
+        : state.heldReason === "reloaded"
+          ? "Kept from before the page reloaded"
+          : "Waiting for you";
 
   return (
     <section aria-label="Queued messages" className="flex flex-col gap-0.5 px-1 pt-0.5">

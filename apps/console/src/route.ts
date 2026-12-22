@@ -92,8 +92,8 @@ export type SettingsSection =
   | "notifications"
   | "profile"
   | "appearance"
-  | "setup"
   | "workspace"
+  | "branding"
   | "events"
   | "providers"
   | "models"
@@ -108,8 +108,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "profile",
   "appearance",
   "memory",
-  "setup",
   "workspace",
+  "branding",
   "events",
   "providers",
   "models",
@@ -119,10 +119,11 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "connections",
   "deletions",
 ];
-/** The steps of Set up, the first-run flow, in their order. A step shows only where it applies. */
+/** The steps of Get Started, in their order: a first answer, then the workspace. A step shows only where it applies. */
 export type SetupStep =
   | "name"
   | "provider"
+  | "session"
   | "agents"
   | "spend"
   | "notifications"
@@ -131,6 +132,7 @@ export type SetupStep =
 export const SETUP_STEPS: SetupStep[] = [
   "name",
   "provider",
+  "session",
   "agents",
   "spend",
   "notifications",
@@ -336,6 +338,8 @@ export type Route =
   | { page: "usage"; days?: 7 | 14 | 30; day?: string; display?: "chart" | "table" }
   | { page: "you"; section: YouSection; provider?: string }
   | { page: "agent-setup"; name?: string }
+  /** The guide to a first answer and a workspace of one's own; `step` is the one opened, else the first not done. */
+  | { page: "get-started"; step?: SetupStep }
   /** A new agent: its goal, then with `template` how it looks. */
   | { page: "agent-create"; template?: string }
   /** A new conversation, optionally with an agent picked and a first message written for it. */
@@ -427,15 +431,12 @@ export type Route =
   /**
    * A section of Settings, the one page of yours and the workspace's
    * settings. `/settings` opens its first section, Profile. `draft: "spend"`
-   * opens Limits with a spend limit filled in, saved only on Save. `step`
-   * is the step of Set up on screen; without it Set up opens on the first
-   * step not done.
+   * opens Limits with a spend limit filled in, saved only on Save.
    */
   | {
       page: "settings";
       section: SettingsSection;
       draft?: "spend";
-      step?: SetupStep;
       event?: string;
     };
 
@@ -462,7 +463,7 @@ const PAGE_TITLES: Record<Page, string> = {
   message: "Message",
   item: "Item",
   sessions: "Sessions",
-  alerts: "Alerts",
+  alerts: "Inbox",
   history: defaultCopy.history.title,
   customize: "Customize",
   library: "Library",
@@ -477,6 +478,7 @@ const PAGE_TITLES: Record<Page, string> = {
   usage: "Usage",
   you: "You",
   "agent-setup": "New Agent",
+  "get-started": defaultCopy.getStarted.title,
   "agent-create": "New Agent",
   notifications: "Notifications",
   new: "New",
@@ -521,7 +523,7 @@ const NAVIGATION_TITLES: Partial<Record<Page, keyof typeof defaultCopy.navigatio
   schedules: "schedules",
   agents: "agents",
   sessions: "sessions",
-  alerts: "alerts",
+  alerts: "inbox",
   automations: "automations",
   files: "files",
   directory: "people",
@@ -546,12 +548,12 @@ export function settingsSectionTitle(section: SettingsSection): string {
     // The workspace's own section, under the Workspace group, keeps its first address.
     case "workspace":
       return nav.general;
+    case "branding":
+      return defaultCopy.brandingSettings.title;
     case "events":
       return defaultCopy.systemEvents.title;
     case "providers":
       return defaultCopy.modelProviders.title;
-    case "setup":
-      return defaultCopy.workspaceSetup.title;
     case "images":
       return defaultCopy.images.title;
     case "voice":
@@ -592,6 +594,8 @@ export function href(r: Route): string {
         if (r[key]) q.set(key, r[key]);
       return `/sessions${q.size ? `?${q}` : ""}`;
     }
+    case "get-started":
+      return r.step ? `/get-started/${r.step}` : "/get-started";
     case "message":
       return `/messages/${enc(r.id)}`;
     case "item":
@@ -856,7 +860,6 @@ export function href(r: Route): string {
     case "settings": {
       if (r.section === "connections") return "/settings/plugins";
       if (r.section === "limits" && r.draft) return `/settings/limits?draft=${r.draft}`;
-      if (r.section === "setup" && r.step) return `/settings/setup/${r.step}`;
       if (r.section === "events" && r.event) return `/settings/events/${enc(r.event)}`;
       return `/settings/${r.section}`;
     }
@@ -1111,6 +1114,8 @@ function read(pathname: string, search: string): Route {
     // Work Items opens from Automations, and the network opens from an agent's handoffs.
     case "assignments":
       return { page: "assignments", id: a, agent: queryText(q, "agent", 200) || undefined };
+    case "get-started":
+      return { page: "get-started", step: oneOf(a, SETUP_STEPS) };
     case "approvals":
       return {
         page: "approvals",
@@ -1373,7 +1378,8 @@ function read(pathname: string, search: string): Route {
           section: "limits",
           draft: oneOf(q.get("draft"), ["spend"] as const),
         };
-      if (a === "setup") return { page: "settings", section: "setup", step: oneOf(b, SETUP_STEPS) };
+      // Set up was a section here; it is a page of its own.
+      if (a === "setup") return { page: "get-started", step: oneOf(b, SETUP_STEPS) };
       if (a === "events")
         return b
           ? { page: "settings", section: "events", event: dec(b) }

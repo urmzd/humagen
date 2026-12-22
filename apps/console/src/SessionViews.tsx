@@ -101,7 +101,10 @@ export function SessionViews({
   onClose,
   hidden = [],
   phoneMenu,
+  mark,
 }: {
+  /** What Details shows in place of its glyph: how full the session is, on a phone. */
+  mark?: ReactNode;
   phoneMenu?: (views: (close: () => void) => ReactNode) => ReactNode;
   /** The view open beside the thread, if one of these is. */
   active?: SessionView;
@@ -225,7 +228,7 @@ export function SessionViews({
         aria-pressed={detailsOn}
         onClick={() => toggle("details")}
       >
-        <ListChecksIcon size={18} />
+        {mark ?? <ListChecksIcon size={18} />}
         {!!progress?.open && <span className="text-aui-xs tabular-nums">{progress.open}</span>}
       </button>
       {!compact &&

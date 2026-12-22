@@ -51,6 +51,8 @@ import type {
   BigQuerySetupInput,
   BigQuerySetupView,
   Branding,
+  BrandingInput,
+  BrandingLogoSlot,
   BringBackThreadResultBody,
   BrowserAction,
   BrowserAvailability,
@@ -9052,6 +9054,72 @@ pinned revision (`import.document_digest`).
     });
   }
 
+  /** Sets what the console calls itself and its accent color for everyone
+in the workspace, over the deployment's files. An empty value goes
+back to the files' own. An accent needs a contrast of at least 3:1 on
+the surface it is drawn on (400 otherwise). It takes
+`projects:govern`, which owns the workspace.
+ */
+  async updateBranding(body: BrandingInput, options?: RequestOptions): Promise<Branding> {
+    const path = "/api/v1/branding";
+    return this.request<Branding>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async updateBrandingRaw(body: BrandingInput, options?: RequestOptions): Promise<ApiResponse<Branding>> {
+    const path = "/api/v1/branding";
+    return this.rawRequest<Branding>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** The body is the image's own bytes, an SVG, PNG, JPEG or WebP of at
+most 512 KiB. The server decides what it is, and refuses an SVG with
+a script. A dark variant needs its logo uploaded first. It takes
+`projects:govern`, which owns the workspace.
+ */
+  async uploadBrandingLogo(slot: BrandingLogoSlot, body: Blob, options?: RequestOptions): Promise<Branding> {
+    let path = "/api/v1/branding/logos/{slot}";
+    path = path.replace("{slot}", encodeURIComponent(String(slot)));
+    return this.request<Branding>("PUT", path, {
+      body,
+      contentType: "application/octet-stream",
+      ...options,
+    });
+  }
+
+  async uploadBrandingLogoRaw(slot: BrandingLogoSlot, body: Blob, options?: RequestOptions): Promise<ApiResponse<Branding>> {
+    let path = "/api/v1/branding/logos/{slot}";
+    path = path.replace("{slot}", encodeURIComponent(String(slot)));
+    return this.rawRequest<Branding>("PUT", path, {
+      body,
+      contentType: "application/octet-stream",
+      ...options,
+    });
+  }
+
+  /** Removes an uploaded logo, and its dark variant with it. */
+  async deleteBrandingLogo(slot: BrandingLogoSlot, options?: RequestOptions): Promise<Branding> {
+    let path = "/api/v1/branding/logos/{slot}";
+    path = path.replace("{slot}", encodeURIComponent(String(slot)));
+    return this.request<Branding>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async deleteBrandingLogoRaw(slot: BrandingLogoSlot, options?: RequestOptions): Promise<ApiResponse<Branding>> {
+    let path = "/api/v1/branding/logos/{slot}";
+    path = path.replace("{slot}", encodeURIComponent(String(slot)));
+    return this.rawRequest<Branding>("DELETE", path, {
+      ...options,
+    });
+  }
+
   /** Get the caller's workspace logo */
   async getBrandingLogo(options?: RequestOptions): Promise<Blob> {
     const path = "/api/v1/branding/logo";
@@ -9077,6 +9145,36 @@ pinned revision (`import.document_digest`).
 
   async getBrandingLogoDarkRaw(options?: RequestOptions): Promise<ApiResponse<Blob>> {
     const path = "/api/v1/branding/logo/dark";
+    return this.rawRequest<Blob>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Get the caller's workspace company logo */
+  async getBrandingCompanyLogo(options?: RequestOptions): Promise<Blob> {
+    const path = "/api/v1/branding/company-logo";
+    return this.request<Blob>("GET", path, {
+      ...options,
+    });
+  }
+
+  async getBrandingCompanyLogoRaw(options?: RequestOptions): Promise<ApiResponse<Blob>> {
+    const path = "/api/v1/branding/company-logo";
+    return this.rawRequest<Blob>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Get the caller's workspace company logo for the dark theme */
+  async getBrandingCompanyLogoDark(options?: RequestOptions): Promise<Blob> {
+    const path = "/api/v1/branding/company-logo/dark";
+    return this.request<Blob>("GET", path, {
+      ...options,
+    });
+  }
+
+  async getBrandingCompanyLogoDarkRaw(options?: RequestOptions): Promise<ApiResponse<Blob>> {
+    const path = "/api/v1/branding/company-logo/dark";
     return this.rawRequest<Blob>("GET", path, {
       ...options,
     });

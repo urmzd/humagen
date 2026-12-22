@@ -140,6 +140,7 @@ var problemKinds = []problemKind{
 	{"announcement_gone", 410, "A reply to this announcement starts nothing."},
 	{"artifact_invalid", 400, "The artifact is not valid. `detail` says why."},
 	{"bad_gateway", 502, "A service the server called failed or refused. `detail` says which."},
+	{"branding_invalid", 400, "The branding is not valid. `detail` says why."},
 	{"call_budget_exceeded", 403, "The call would spend more than the run's budget."},
 	{"call_depth_limit", 403, "Calls are nested as deep as they may go."},
 	{"call_fan_out_limit", 403, "The run has made as many calls as it may."},

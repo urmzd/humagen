@@ -593,10 +593,11 @@ func TestSpecListsExactlyTheRegisteredRoutes(t *testing.T) {
 }
 
 // refusesUnknownFields reports an operation that takes a body and documents
-// 400, so a body with a field it does not know must be refused.
+// 400, so a body with a field it does not know must be refused. A picture's
+// body is its own bytes, which hold no fields.
 func refusesUnknownFields(op specOp) bool {
 	_, documents := op.schemas["400"]
-	return documents && obj(op.raw["requestBody"]) != nil && !strings.Contains(op.path, "photo")
+	return documents && obj(op.raw["requestBody"]) != nil && !strings.Contains(op.path, "photo") && !strings.Contains(op.path, "/branding/logos/")
 }
 
 func pathParams(path string) []string {
@@ -2945,11 +2946,23 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(globex, "GET", "/api/v1/branding/logo", "/api/v1/branding/logo", "", http.StatusNotFound)
 	c.call(acme, "GET", "/api/v1/branding/logo/dark", "/api/v1/branding/logo/dark", "", http.StatusOK)
 	c.call(globex, "GET", "/api/v1/branding/logo/dark", "/api/v1/branding/logo/dark", "", http.StatusNotFound)
+	for _, logo := range []string{"/api/v1/branding/company-logo", "/api/v1/branding/company-logo/dark"} {
+		c.call(acme, "GET", logo, logo, "", http.StatusOK)
+		c.call(globex, "GET", logo, logo, "", http.StatusNotFound)
+	}
 	c.call(acme, "GET", "/api/v1/branding/style.css", "/api/v1/branding/style.css", "", http.StatusOK)
 	if font := c.call(acme, "GET", "/api/v1/branding/fonts/{name}", "/api/v1/branding/fonts/0.woff2", "", http.StatusOK); font.header.Get("Content-Type") != "font/woff2" {
 		t.Fatalf("font type = %q", font.header.Get("Content-Type"))
 	}
 	c.call(acme, "GET", "/api/v1/branding/fonts/{name}", "/api/v1/branding/fonts/1.woff2", "", http.StatusNotFound)
+	brandPut := `{"name":"Acme Labs","accent_light":"#1a5fb4","accent_dark":""}`
+	c.call(auditAdmin, "PUT", "/api/v1/branding", "/api/v1/branding", brandPut, http.StatusOK)
+	c.call(auditAdmin, "PUT", "/api/v1/branding", "/api/v1/branding", `{"name":"","accent_light":"#fefefe","accent_dark":""}`, http.StatusBadRequest)
+	c.call(auditAdmin, "PUT", "/api/v1/branding/logos/{slot}", "/api/v1/branding/logos/logo", brandingSVG, http.StatusOK)
+	c.call(auditAdmin, "PUT", "/api/v1/branding/logos/{slot}", "/api/v1/branding/logos/logo", "not a logo", http.StatusBadRequest)
+	c.call(auditAdmin, "DELETE", "/api/v1/branding/logos/{slot}", "/api/v1/branding/logos/logo", "", http.StatusOK)
+	c.call(auditAdmin, "DELETE", "/api/v1/branding/logos/{slot}", "/api/v1/branding/logos/hat", "", http.StatusNotFound)
+	c.call(auditAdmin, "PUT", "/api/v1/branding", "/api/v1/branding", `{"name":"","accent_light":"","accent_dark":""}`, http.StatusOK)
 	c.call(acme, "GET", "/api/v1/preferences/photo", "/api/v1/preferences/photo", "", http.StatusNotFound)
 	png := "\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 32)
 	c.call(acme, "PUT", "/api/v1/preferences/photo", "/api/v1/preferences/photo", png, http.StatusOK)

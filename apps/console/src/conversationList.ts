@@ -192,18 +192,22 @@ export function needsYou(t: Pick<ThreadSummary, "waiting" | "waiting_on_you">): 
 }
 
 /** Stable order within each section. Bulk selection must use the same visible order. */
-export function sessionGroups(rows: ThreadSummary[]) {
+export function sessionGroups(rows: ThreadSummary[], marks: Marks) {
   const needs: ThreadSummary[] = [],
     active: ThreadSummary[] = [],
+    ready: ThreadSummary[] = [],
     recent: ThreadSummary[] = [];
   for (const row of rows) {
     if (needsYou(row)) needs.push(row);
     else if (row.active > 0 && !row.waiting) active.push(row);
+    // Answered since the reader last looked.
+    else if (!row.waiting && isUnread(row, marks)) ready.push(row);
     else recent.push(row);
   }
   return [
     { id: "needs", items: needs },
     { id: "active", items: active },
+    { id: "ready", items: ready },
     { id: "recent", items: recent },
   ].filter((group) => group.items.length);
 }
