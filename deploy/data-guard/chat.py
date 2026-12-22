@@ -14,6 +14,13 @@ MAX_CHAT_TEXTS = 1024
 PUBLIC_ANTHROPIC_MODELS = ("claude-sonnet-4-6", "claude-sonnet-5-5")
 
 
+# Claude on Vertex AI: the Anthropic Messages API at a path that names the
+# model, with the API version in the body.
+VERTEX_ANTHROPIC = re.compile(
+    r"/v1/projects/[^/]+/locations/[^/]+/publishers/anthropic/models/[^/:]+:(?:rawPredict|streamRawPredict)")
+VERTEX_ANTHROPIC_VERSION = "vertex-2023-10-16"
+
+
 def reject():
     raise ValueError("unsupported chat payload")
 
@@ -434,12 +441,19 @@ def chat_document(destination, document, *, track_tools=False):
     fragments = TextFragments()
     path = urlsplit(destination).path
     common = {"model", "stream", "temperature", "top_p", "max_tokens"}
-    if path.endswith(("/chat/completions", "/responses", "/messages")):
+    vertex = bool(VERTEX_ANTHROPIC.fullmatch(path))
+    anthropic = vertex or path.endswith("/messages")
+    if anthropic or path.endswith(("/chat/completions", "/responses")):
         chat = path.endswith("/chat/completions")
         responses = path.endswith("/responses")
         extra = {"messages", "stream_options", "tools", "max_completion_tokens", "parallel_tool_calls"} if chat else (
             {"input", "instructions", "include", "tools", "max_output_tokens", "store", "parallel_tool_calls"} if responses else
             {"messages", "system", "tools", "top_k", "thinking", "output_config"})
+        if vertex:
+            # A fixed protocol value, checked here and not a caller's text.
+            if root.get("anthropic_version") != VERTEX_ANTHROPIC_VERSION or "model" in root:
+                reject()
+            extra = extra | {"anthropic_version"}
         fields(root, common | extra)
         if not chat and not responses:
             adaptive_thinking(root)
@@ -498,11 +512,13 @@ def chat_document(destination, document, *, track_tools=False):
             for key, item in value.items():
                 # The Anthropic model field selects a public model.
                 # Apply the match only to this field, preserving content checks.
-                if depth == 0 and path.endswith("/messages") and key == "model" and item in PUBLIC_ANTHROPIC_MODELS:
+                if depth == 0 and anthropic and key == "model" and item in PUBLIC_ANTHROPIC_MODELS:
                     continue
                 # Anthropic's validated output control is an effort enum.
                 # The detector can mistake the fixed key for a person's name.
-                if depth == 0 and path.endswith("/messages") and key == "output_config":
+                if depth == 0 and anthropic and key == "output_config":
+                    continue
+                if depth == 0 and vertex and key == "anthropic_version":
                     continue
                 # Fixed wire roles carry no caller data. The detector flags
                 # the isolated role label "user" as a secret.

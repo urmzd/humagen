@@ -60,6 +60,9 @@ spec:
             - {name: GUARD_MODEL_DIR, value: /model}
             - name: GUARD_DESTINATIONS
               value: {{ toJson $g.destinations | quote }}
+            {{- if $g.consolePolicy }}
+            - {name: GUARD_CONSOLE_POLICY, value: "true"}
+            {{- end }}
             - {name: GUARD_WORKERS, value: {{ $workers | quote }}}
             - {name: GUARD_THREADS, value: {{ $threads | quote }}}
           securityContext:

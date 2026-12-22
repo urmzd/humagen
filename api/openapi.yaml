@@ -1197,6 +1197,45 @@ paths:
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/images/registries:
+    put:
+      operationId: "setImageRegistries"
+      tags:
+        - "sessions"
+      summary: "Set the registries the workspace adds images from"
+      description: |
+        Replaces the registries this workspace allows beside the deployment's,
+        each a public host name such as `ghcr.io`. An image from one taken
+        away can no longer be run.
+      x-permission: "clients:write"
+      x-idempotent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [registries]
+              properties:
+                registries:
+                  type: array
+                  maxItems: 10
+                  items: {type: string, maxLength: 253}
+      responses:
+        "200":
+          description: The workspace's images and registries.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WorkspaceImages"}
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/images/{id}:
     patch:
       operationId: "changeImage"
@@ -3446,10 +3485,104 @@ paths:
                       `env:ANTHROPIC_API_KEY`, `env:OPENAI_API_KEY` or
                       `env:GOOGLE_API_KEY`. Only names, never values.
                     type: array
-                    maxItems: 3
+                    maxItems: 4
                     items: {type: string}
+                  identity_sources:
+                    description: |
+                      For a caller with clients:write, where a provider's
+                      `workload_identity` may take this server's identity token
+                      from: `gcp`, Google Cloud's metadata server, or `file`,
+                      the token file the operator names. Empty when the
+                      workspace may not sign in as the server.
+                    type: array
+                    maxItems: 2
+                    items: {type: string, enum: [gcp, file]}
+                  guard:
+                    description: |
+                      For a caller with clients:write, the deployment's data
+                      guard. Left out when it has none.
+                    $ref: "#/components/schemas/DataGuard"
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/model-providers/models:
+    post:
+      operationId: findModelProviderModels
+      tags: [agents]
+      summary: List the models a provider serves, before it is saved
+      description: |
+        Asks the provider as written for its models, spending no tokens and
+        saving nothing. With no key, a provider already saved as `name` at the
+        same address is asked with the key it has. A provider on a cloud or on
+        workload identity lists none here.
+      x-permission: clients:write
+      x-readonly: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                name: {type: string}
+                kind: {type: string, enum: [anthropic, fireworks, google, openai]}
+                base_url: {type: string, format: uri}
+                key_ref: {type: string}
+                key: {type: string, maxLength: 4096, writeOnly: true}
+      responses:
+        "200":
+          description: The models' ids, sorted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [models]
+                properties:
+                  models:
+                    type: array
+                    maxItems: 500
+                    items: {type: string}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/data-guard:
+    put:
+      operationId: setDataGuardPolicy
+      tags: [agents]
+      summary: Set the workspace's policy for the data guard
+      description: |
+        Fills in what the deployment's own policy leaves open, from the next
+        model request on. What that policy states wins: a restricted term, a
+        tenant's name or an inspection it names is not loosened. Refused where
+        the deployment has no data guard, or does not let the console set its
+        policy (`configurable`).
+      x-permission: clients:write
+      x-idempotent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [open_projects, inspect]
+              properties:
+                open_projects: {type: boolean}
+                inspect: {type: string, enum: [model, secrets]}
+      responses:
+        "200":
+          description: The data guard with the policy set.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DataGuard"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
         "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/model-providers/{name}:
     put:
@@ -3463,8 +3596,12 @@ paths:
         returned, or as `key_ref`, an `env:NAME` the server's configuration
         gives this workspace. With neither, a replaced provider keeps its key.
         A replacement keeps the provider's on or off state.
-        A google provider may instead run on Vertex AI with the server's own
-        credentials. A name the deployment declares, `policy`, `offline` and
+        A google or anthropic provider may instead run on Vertex AI, and an
+        anthropic or openai one on Amazon Bedrock, with the server's own
+        credentials or with `workload_identity`, which exchanges the server's
+        identity token for short-lived ones. Bedrock also takes a key. A key
+        is not carried over when a provider moves between a vendor and a
+        cloud. A name the deployment declares, `policy`, `offline` and
         names starting `ws-` are refused.
       x-permission: clients:write
       x-idempotent: true
@@ -3479,6 +3616,12 @@ paths:
                 kind: {type: string, enum: [anthropic, fireworks, google, openai]}
                 base_url: {type: string, format: uri}
                 vertex: {$ref: "#/components/schemas/ModelProviderVertex"}
+                bedrock: {$ref: "#/components/schemas/ModelProviderBedrock"}
+                workload_identity: {$ref: "#/components/schemas/ModelProviderIdentity"}
+                model:
+                  description: The model the platform's own agents run on here, in place of the one they ship with. Empty keeps theirs.
+                  type: string
+                  maxLength: 200
                 key_ref: {type: string}
                 key: {type: string, maxLength: 4096, writeOnly: true}
                 native_tools:
@@ -3489,6 +3632,12 @@ paths:
                   type: array
                   maxItems: 8
                   items: {$ref: "#/components/schemas/NativeToolName"}
+                guard_approved:
+                  description: |
+                    Approves this address for the data guard, or takes the
+                    approval back. Left out, a replaced provider keeps its
+                    approval while its address is the same.
+                  type: boolean
       responses:
         "200":
           description: The provider as set up, with no key.
@@ -3505,11 +3654,13 @@ paths:
       parameters:
         - {name: name, in: path, required: true, schema: {type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$"}}
       tags: [agents]
-      summary: Turn one of the workspace's model providers on or off
+      summary: Turn one of the workspace's model providers on or off, or approve it for the data guard
       description: |
         Keeps the provider's settings and key. Deployment providers are read only.
         A provider explicitly assigned to an agent or a model policy cannot be
-        turned off until those assignments are moved.
+        turned off until those assignments are moved. `guard_approved`
+        approves the provider's address for the data guard, or takes the
+        approval back. Give one of the two.
       x-permission: clients:write
       x-idempotent: true
       requestBody:
@@ -3519,9 +3670,11 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [enabled]
+              minProperties: 1
+              maxProperties: 1
               properties:
                 enabled: {type: boolean}
+                guard_approved: {type: boolean}
       responses:
         "200":
           description: The provider with its current state and no key.
@@ -12357,6 +12510,37 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/ServerError"}
+    patch:
+      operationId: setVoiceEnabled
+      tags: [voice]
+      summary: Turn the workspace's voice on or off
+      description: |
+        Keeps the provider and its key. Setting up a provider also turns
+        voice on. Behind a data guard (`guarded`) voice is off until an admin
+        turns it on, since the guard cannot inspect a recording before it
+        leaves. The words a recording became are inspected as any text is.
+      x-permission: clients:write
+      x-idempotent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: {type: boolean}
+      responses:
+        "200":
+          description: The voice provider, if any, and the kinds.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VoiceProviderView"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
     delete:
       operationId: deleteVoiceProvider
       tags: [voice]
@@ -15970,12 +16154,49 @@ components:
           description: What whoever saved it is called, their name, else their handle, never a subject that holds an address. `created_by` is the subject.
           type: string
     ModelProviderVertex:
-      description: Vertex AI, where a google provider's calls go. With no key the server's own credentials are used.
+      description: Vertex AI, where a google or anthropic provider's calls go, with the server's own credentials or its workload identity.
       type: object
       required: [project, location]
       properties:
         project: {type: string}
         location: {type: string}
+    ModelProviderBedrock:
+      description: Amazon Bedrock, where an anthropic or openai provider's calls go, with a Bedrock API key, the server's own AWS credentials or its workload identity.
+      type: object
+      required: [region]
+      properties:
+        region: {type: string}
+    ModelProviderIdentity:
+      description: |
+        Workload identity federation in place of a key. Anthropic needs
+        `federation_rule` and `organization`; OpenAI `identity_provider` and
+        `service_account`; Fireworks `identity_provider`; Vertex AI
+        `identity_provider`, the workload identity pool provider, with
+        `service_account` as the Google account to act as; Bedrock
+        `service_account`, the IAM role's ARN.
+      type: object
+      required: [source]
+      properties:
+        source: {type: string, enum: [gcp, file]}
+        audience: {type: string}
+        federation_rule: {type: string}
+        organization: {type: string}
+        service_account: {type: string}
+        workspace: {type: string}
+        identity_provider: {type: string}
+    DataGuard:
+      description: The deployment's data guard, and what this workspace's administrators set for it.
+      type: object
+      required: [configurable, open_projects, inspect]
+      properties:
+        configurable: {type: boolean, description: Whether administrators may set its policy and approve addresses here.}
+        open_projects: {type: boolean, description: Whether projects the deployment's policy does not list may use models.}
+        inspect:
+          description: "`model` is the full inspection, which redacts private data. `secrets` checks for credentials, keys and the policy's own terms alone."
+          type: string
+          enum: [model, secrets]
+        set_by: {type: string}
+        set_at: {type: string, format: date-time}
     ModelProvider:
       description: A model provider the workspace's administrators set up. Its key is never returned.
       type: object
@@ -15985,9 +16206,19 @@ components:
         kind: {type: string, enum: [anthropic, fireworks, google, openai]}
         base_url: {type: string}
         vertex: {$ref: "#/components/schemas/ModelProviderVertex"}
+        bedrock: {$ref: "#/components/schemas/ModelProviderBedrock"}
+        workload_identity: {$ref: "#/components/schemas/ModelProviderIdentity"}
+        model: {type: string, description: "The model the platform's own agents run on here, when it is not the one they ship with."}
         key_ref: {type: string, description: "The key's env:NAME reference, when it is one."}
         key_stored: {type: boolean, description: A value is kept for it in the secret store.}
         disabled: {type: boolean, description: The provider is off and its configuration and key are retained.}
+        guard_approval:
+          description: An administrator's approval of this address for the data guard. Left out when there is none.
+          type: object
+          required: [by, at]
+          properties:
+            by: {type: string}
+            at: {type: string, format: date-time}
         native_tools:
           description: The tools the provider may run itself. Empty allows none.
           type: array
@@ -20137,13 +20368,14 @@ components:
     VoiceProvider:
       description: A workspace's voice provider. Its key is never shown.
       type: object
-      required: [kind, model, speech_model, voice, price, key_stored, set_by, set_at]
+      required: [kind, model, speech_model, voice, price, live, key_stored, set_by, set_at]
       properties:
         kind: {type: string, enum: [groq, openai]}
         model: {type: string, description: Transcribes.}
         speech_model: {type: string, description: Speaks.}
         voice: {type: string}
         price: {$ref: "#/components/schemas/VoicePrice"}
+        live: {type: boolean, description: People may talk live in a session over this provider.}
         key_ref: {type: string}
         key_stored: {type: boolean}
         set_by: {type: string}
@@ -20158,12 +20390,13 @@ components:
         speech_model: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$"}
         voice: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$"}
         price: {$ref: "#/components/schemas/VoicePrice"}
+        live: {type: boolean, description: "Live voice, for a kind that has it. Left out, a new provider starts with it on and a replaced one keeps what it had."}
         key_ref: {type: string, maxLength: 256}
         key: {type: string, maxLength: 4096, writeOnly: true}
     VoiceKind:
       description: A kind a voice provider can be, with its defaults and the voices it is known to offer.
       type: object
-      required: [kind, model, speech_model, voice, voices, price]
+      required: [kind, model, speech_model, voice, voices, price, live]
       properties:
         kind: {type: string, enum: [groq, openai]}
         model: {type: string}
@@ -20173,11 +20406,14 @@ components:
           type: array
           items: {type: string}
         price: {$ref: "#/components/schemas/VoicePrice"}
+        live: {type: boolean, description: Whether the kind has live voice.}
     VoiceProviderView:
       type: object
-      required: [kinds]
+      required: [kinds, on]
       properties:
-        blocked_by_policy: {type: boolean}
+        on: {type: boolean, description: "Whether voice is on. An admin turns it on or off."}
+        guarded: {type: boolean, description: "A data guard stands here, which cannot inspect audio."}
+        deployment: {type: boolean, description: "The deployment has a voice service of its own."}
         provider: {$ref: "#/components/schemas/VoiceProvider"}
         kinds:
           type: array
@@ -25548,15 +25784,21 @@ components:
       description: A workspace's own images and where it may add them from.
       type: object
       additionalProperties: false
-      required: [images, registries]
+      required: [images, registries, own_registries, available]
       properties:
         images:
           type: array
           maxItems: 20
           items: {$ref: "#/components/schemas/WorkspaceImage"}
         registries:
+          description: Every registry an image may come from, the deployment's first.
           type: array
           items: {type: string}
+        own_registries:
+          description: The registries among them the workspace's admins added.
+          type: array
+          items: {type: string}
+        available: {type: boolean, description: "Whether this deployment's sandbox can run an image a workspace adds."}
     ImageInput:
       description: An image to add.
       type: object

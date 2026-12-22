@@ -1,26 +1,23 @@
 import { defaultCopy } from "@humagen/components";
 import { PlusIcon } from "@humagen/renderweb";
-import { NativeSelect } from "@humagen/renderweb/ui/native-select";
 import { Switch } from "@humagen/renderweb/ui/switch";
 import { Drawer, DrawerFooter } from "@humagen/web";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   api,
   type ModelProvider,
   type ModelProviderCheck,
-  type ModelProviderInput,
-  type ModelProviderKind,
   type ModelProviderSetup,
 } from "./api.ts";
 import { Pill } from "./cards.tsx";
+import { DataGuardSettings } from "./DataGuardSettings.tsx";
 import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
+import { type Editing, isServer, KINDS, kindName, ProviderForm } from "./ProviderForm.tsx";
 import {
   button,
   Confirm,
   Empty,
-  field,
-  Label,
   MoreMenu,
   Problem,
   pageTitle,
@@ -30,22 +27,13 @@ import {
 
 const words = defaultCopy.modelProviders;
 
-/** The providers an administrator enables by name. Agents, the platform's included, name these. */
-const KINDS: { kind: ModelProviderKind; name: string }[] = [
-  { kind: "anthropic", name: "Anthropic" },
-  { kind: "openai", name: "OpenAI" },
-  { kind: "google", name: "Google" },
-  { kind: "fireworks", name: "Fireworks" },
-];
-
-const kindName = (kind: ModelProviderKind) => KINDS.find((k) => k.kind === kind)?.name ?? kind;
 const providerName = (name: string) => KINDS.find((k) => k.kind === name)?.name ?? name;
 
 const message = (error: unknown, fallback: string) =>
   error instanceof ApiError ? error.message : fallback;
 
 /** One line saying how a provider is reached, never its key. */
-function reach(m: ModelProvider): string {
+function reach(m: ModelProvider, guarded = false): string {
   const host = (url: string) => {
     try {
       return new URL(url).host;
@@ -55,20 +43,23 @@ function reach(m: ModelProvider): string {
   };
   const where = m.vertex
     ? `Vertex AI, ${m.vertex.project}, ${m.vertex.location}`
-    : m.base_url
-      ? host(m.base_url)
-      : kindName(m.kind);
+    : m.bedrock
+      ? `Bedrock, ${m.bedrock.region}`
+      : m.base_url
+        ? host(m.base_url)
+        : kindName(m.kind);
   const key = m.key_stored
     ? "key kept"
     : m.key_ref
       ? m.key_ref
-      : m.vertex
-        ? "server sign-in"
-        : "no key";
-  return `${where} · ${key}`;
+      : m.workload_identity
+        ? "workload identity"
+        : m.vertex || m.bedrock
+          ? "server sign-in"
+          : "no key";
+  const guard = guarded && (m.guard_approval ? words.guard.allowed : words.guard.notAllowed);
+  return [where, key, m.model, guard].filter(Boolean).join(" · ");
 }
-
-type Editing = { provider?: ModelProvider; kind: ModelProviderKind; name?: string };
 
 const providerList = "min-w-0 divide-y divide-aui-border rounded-aui-lg border border-aui-border";
 
@@ -124,8 +115,8 @@ function ProviderRow({
 
 /**
  * The providers agents and routing run on. Anthropic, OpenAI and Google are enabled by
- * name, which is what agents' models name; any server that speaks the OpenAI API is
- * added by its address. A key is kept as a value in the secret store or named by an
+ * name, which is what agents' models name, at the vendor or on a cloud; any server that
+ * speaks one of their APIs is added by its address. A key is kept as a value in the secret store or named by an
  * environment variable the server gives the workspace, and never shown again. Providers
  * the deployment declares are listed, read only.
  */
@@ -256,8 +247,9 @@ export function ModelProviderSettings({
       <ProviderRow
         key={m.name}
         name={name}
-        kind={m.kind}
-        description={reach(m)}
+        // A server of any API format is a server, not the vendor whose format it speaks.
+        kind={m.base_url ? "openai" : m.kind}
+        description={reach(m, setup?.guard?.configurable)}
         status={status}
         problem={
           rowProblems[m.name] || (result?.status !== "operational" ? result?.detail : undefined)
@@ -394,6 +386,15 @@ export function ModelProviderSettings({
               </ul>
             </ProviderGroup>
           )}
+          {setup.guard && (
+            <ProviderGroup label={words.guard.title}>
+              <DataGuardSettings
+                guard={setup.guard}
+                canEdit={canEdit}
+                onChanged={(guard) => setSetup((current) => current && { ...current, guard })}
+              />
+            </ProviderGroup>
+          )}
         </>
       )}
       <Drawer
@@ -407,10 +408,23 @@ export function ModelProviderSettings({
             editing={editor}
             taken={configured.map((m) => m.name)}
             found={setup?.key_refs ?? []}
-            busy={saving}
-            setBusy={setSaving}
-            onCancel={() => setEditor(null)}
+            sources={setup?.identity_sources ?? []}
+            guard={setup?.guard}
+            onBusy={setSaving}
             onSaved={saved}
+            footer={(save) => (
+              <DrawerFooter>
+                <button
+                  type="button"
+                  className={button}
+                  disabled={saving}
+                  onClick={() => setEditor(null)}
+                >
+                  {defaultCopy.cancel}
+                </button>
+                {save}
+              </DrawerFooter>
+            )}
           />
         )}
       </Drawer>
@@ -420,202 +434,9 @@ export function ModelProviderSettings({
 
 /** The provider drawer's title: what it edits, adds or sets up. */
 function providerFormTitle(editing: Editing): string {
-  const server = !editing.name || !KINDS.some((k) => k.kind === editing.name);
   return editing.provider
     ? `Edit ${providerName(editing.provider.name)}`
-    : server
+    : isServer(editing)
       ? words.add
       : words.setupProvider(kindName(editing.kind));
-}
-
-/**
- * Enables a provider by its kind's name, adds a server by its address, or changes one. A
- * changed provider keeps its key unless a new one is given.
- */
-function ProviderForm({
-  editing,
-  taken,
-  found,
-  busy,
-  setBusy,
-  onCancel,
-  onSaved,
-}: {
-  editing: Editing;
-  taken: string[];
-  /** The model key variables the server lets the workspace name (`key_refs`), such as `env:ANTHROPIC_API_KEY`. */
-  found: string[];
-  busy: boolean;
-  setBusy: (busy: boolean) => void;
-  onCancel: () => void;
-  onSaved: (saved: ModelProvider) => void;
-}) {
-  const kind = editing.kind;
-  const server = !editing.name || !KINDS.some((k) => k.kind === editing.name);
-  const existing = editing.provider;
-  // A kind set up anew starts on the variable the server found for it, such as ANTHROPIC_API_KEY.
-  const own =
-    existing || server ? undefined : found.find((ref) => ref.toLowerCase().includes(kind));
-  const [name, setName] = useState(editing.name ?? "");
-  const [keyWay, setKeyWay] = useState<"value" | "env">(existing?.key_ref || own ? "env" : "value");
-  const [key, setKey] = useState("");
-  const [keyRef, setKeyRef] = useState(existing?.key_ref ?? own ?? "");
-  const [baseURL, setBaseURL] = useState(existing?.base_url ?? "");
-  const [vertex, setVertex] = useState(!!existing?.vertex);
-  const [project, setProject] = useState(existing?.vertex?.project ?? "");
-  const [location, setLocation] = useState(existing?.vertex?.location ?? "us-central1");
-  const [problem, setProblem] = useState<string | null>(null);
-  const keeps = !!existing && (existing.key_stored || !!existing.key_ref);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setProblem(null);
-    const trimmed = name.trim();
-    if (!existing && taken.includes(trimmed)) {
-      setProblem(`${trimmed} is already set up.`);
-      return;
-    }
-    const input: ModelProviderInput = { kind };
-    if (kind !== "google" && baseURL.trim()) input.base_url = baseURL.trim();
-    if (kind === "google" && vertex)
-      input.vertex = { project: project.trim(), location: location.trim() };
-    if (keyWay === "value" && key.trim()) input.key = key.trim();
-    if (keyWay === "env" && keyRef.trim()) input.key_ref = keyRef.trim();
-    setBusy(true);
-    api
-      .setModelProvider(trimmed, input)
-      .then(onSaved)
-      .catch((err) => setProblem(message(err, "The provider could not be saved.")))
-      .finally(() => setBusy(false));
-  };
-
-  const keyOptional = keeps || (server && !!baseURL.trim()) || (kind === "google" && vertex);
-  return (
-    <form className="flex min-w-0 flex-col gap-3" onSubmit={submit} aria-label="Model provider">
-      {server && (
-        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-          <Label text="Name" hint="What agents name it by, such as local.">
-            <input
-              className={field}
-              value={name}
-              disabled={!!existing}
-              maxLength={63}
-              pattern="[a-z0-9][a-z0-9-]*"
-              required
-              onChange={(e) => setName(e.target.value.toLowerCase())}
-            />
-          </Label>
-          <Label text="Base URL" hint="Its /v1 address.">
-            <input
-              className={field}
-              type="url"
-              required
-              placeholder="http://127.0.0.1:8000/v1"
-              value={baseURL}
-              onChange={(e) => setBaseURL(e.target.value)}
-            />
-          </Label>
-        </div>
-      )}
-      {kind === "google" && (
-        <label className="flex items-center gap-2 text-aui-sm">
-          <input type="checkbox" checked={vertex} onChange={(e) => setVertex(e.target.checked)} />
-          Use Vertex AI with the server's own sign-in
-        </label>
-      )}
-      {kind === "google" && vertex && (
-        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-          <Label text="Project">
-            <input
-              className={field}
-              required
-              value={project}
-              onChange={(e) => setProject(e.target.value)}
-            />
-          </Label>
-          <Label text="Location">
-            <input
-              className={field}
-              required
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-            />
-          </Label>
-        </div>
-      )}
-      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
-        <Label text="Key">
-          <NativeSelect
-            aria-label="How the key is given"
-            value={keyWay}
-            onChange={(e) => setKeyWay(e.target.value as "value" | "env")}
-          >
-            <option value="value">Paste it</option>
-            <option value="env">Environment variable</option>
-          </NativeSelect>
-        </Label>
-        {keyWay === "value" ? (
-          <Label
-            text="Value"
-            hint={
-              keeps
-                ? "Leave empty to keep the key it has."
-                : "Kept in the secret store, never shown again."
-            }
-          >
-            <input
-              className={field}
-              type="password"
-              autoComplete="off"
-              required={!keyOptional}
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-            />
-          </Label>
-        ) : (
-          <div className="flex min-w-0 flex-col gap-3">
-            {found.length > 0 && (
-              <Label text="Variable" hint={words.foundHint}>
-                <NativeSelect
-                  aria-label="Variable"
-                  value={found.includes(keyRef) ? keyRef : ""}
-                  onChange={(e) => setKeyRef(e.target.value)}
-                >
-                  {found.map((ref) => (
-                    <option key={ref} value={ref}>
-                      {ref.replace(/^env:/, "")}
-                    </option>
-                  ))}
-                  <option value="">{words.otherVariable}</option>
-                </NativeSelect>
-              </Label>
-            )}
-            {!found.includes(keyRef) && (
-              <Label
-                text={found.length ? words.otherVariable : "Variable"}
-                hint="One the server's configuration gives this workspace."
-              >
-                <input
-                  className={field}
-                  placeholder="env:HUMAGEN_ANTHROPIC_KEY"
-                  required={!keyOptional}
-                  value={keyRef}
-                  onChange={(e) => setKeyRef(e.target.value)}
-                />
-              </Label>
-            )}
-          </div>
-        )}
-      </div>
-      <Problem message={problem} />
-      <DrawerFooter>
-        <button type="button" className={button} disabled={busy} onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" className={primary} disabled={busy}>
-          {busy ? "Saving…" : existing ? "Save" : server ? "Add Server" : words.setup}
-        </button>
-      </DrawerFooter>
-    </form>
-  );
 }

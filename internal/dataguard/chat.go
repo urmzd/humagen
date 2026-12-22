@@ -19,17 +19,53 @@ import (
 // ChatHTTPClient checks the final SDK request on each attempt. Redirects must
 // never forward either the request or its provider credentials to another host.
 func (c *Client) ChatHTTPClient(scope func(context.Context) egressscope.Scope, exchange *WorkloadExchange) *http.Client {
+	return c.ChatHTTPClientOver(http.DefaultTransport, scope, exchange)
+}
+
+// ChatHTTPClientOver is ChatHTTPClient with an approved request sent by next.
+// The guard may redact a request, so what signs its bytes, as Amazon Bedrock
+// needs, signs them here, after the guard. next must send the request it is
+// given to the address it names.
+func (c *Client) ChatHTTPClientOver(next http.RoundTripper, scope func(context.Context) egressscope.Scope, exchange *WorkloadExchange) *http.Client {
+	return c.ConsoleChatHTTPClientOver(next, scope, exchange, nil)
+}
+
+// ConsoleChatHTTPClientOver is ChatHTTPClientOver with a policy from the
+// console. console says, for each request, what the tenant's administrators set
+// for the guard. The guard decides what it is worth: where the deployment
+// does not let the console set its policy, nothing. Nil sets none.
+func (c *Client) ConsoleChatHTTPClientOver(next http.RoundTripper, scope func(context.Context) egressscope.Scope, exchange *WorkloadExchange, console func(tenant string) ConsolePolicy) *http.Client {
 	return &http.Client{
-		Transport:     chatTransport{guard: c, next: http.DefaultTransport, scope: scope, workload: exchange},
+		Transport:     chatTransport{guard: c, next: next, scope: scope, workload: exchange, console: console},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
+
+// ConsolePolicy is what a workspace's administrators set for the guard in the
+// console, as one request carries it.
+type ConsolePolicy struct {
+	// Approved approves the address of the provider the request goes to.
+	Approved bool `json:"approved,omitempty"`
+	// OpenProjects lets projects the guard's policy file does not list send
+	// to the deployment's destinations, under full inspection.
+	OpenProjects bool `json:"open_projects,omitempty"`
+	// Inspect is InspectModel or InspectSecrets, or empty for the guard's own.
+	Inspect string `json:"inspect,omitempty"`
+}
+
+// How the guard inspects a chat request: with its privacy model, redacting
+// what it finds, or for secrets alone.
+const (
+	InspectModel   = "model"
+	InspectSecrets = "secrets"
+)
 
 type chatTransport struct {
 	guard    *Client
 	next     http.RoundTripper
 	scope    func(context.Context) egressscope.Scope
 	workload *WorkloadExchange
+	console  func(tenant string) ConsolePolicy
 }
 
 // unreadable is the error for a request in a form the guard cannot check,
@@ -81,11 +117,18 @@ func (t chatTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if scope.Tenant == "" || scope.Project == "" {
 		return nil, errNoScope
 	}
+	var console ConsolePolicy
+	if t.console != nil {
+		console = t.console(scope.Tenant)
+	}
 	raw, err := json.Marshal(struct {
 		Scope       egressscope.Scope `json:"scope"`
 		Destination string            `json:"destination"`
 		Document    string            `json:"document"`
-	}{scope, u.Scheme + "://" + u.Host + u.Path, string(body)})
+		// Left out when nothing is set: a guard that knows no console policy
+		// refuses a request that carries one.
+		Console ConsolePolicy `json:"console,omitzero"`
+	}{scope, u.Scheme + "://" + u.Host + u.Path, string(body), console})
 	if err != nil {
 		return nil, refused(ReasonUnavailable)
 	}

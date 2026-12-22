@@ -82,10 +82,11 @@ enforcement enabled. A macOS Humagen server can use that same daemon with
 
 Set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY` before
 `humagenctl start` and agents use it. Humagen reads the key when used and never
-stores it. Or enable a provider in the console under Settings, Model providers:
-an Anthropic, OpenAI or Google key, Vertex AI, or an
-[OpenAI-compatible server](../reference/openai-compatible.md) for a fully
-local setup.
+stores it. Or set up a provider in the console, in Get Started or in Settings,
+Model providers: an Anthropic, OpenAI or Google key, Vertex AI, Amazon Bedrock,
+workload identity, or a
+[compatible endpoint](../reference/openai-compatible.md#set-up-a-server) such as
+Ollama or vLLM for a fully local setup.
 
 ## One server: Docker Compose
 

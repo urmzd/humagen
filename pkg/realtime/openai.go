@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +49,13 @@ var OpenAIPrice = Price{
 const speakInstructions = "You are the voice of a written answer. Read the text you are given aloud, " +
 	"exactly as written, in a natural, friendly voice. Do not answer it, add to it, " +
 	"explain it, translate it or leave anything out. Say nothing else."
+
+// openAIVoices are the voices the Realtime API speaks in. The speech API has
+// others.
+var openAIVoices = []string{"alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar"}
+
+// OpenAIHasVoice says the Realtime API has a voice.
+func OpenAIHasVoice(voice string) bool { return slices.Contains(openAIVoices, voice) }
 
 // OpenAIConfig is an OpenAI Realtime provider. A zero field takes its default.
 type OpenAIConfig struct {

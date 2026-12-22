@@ -15,6 +15,8 @@ import {
 import { agentShown, titled } from "./branding.ts";
 import { follow, Pill } from "./cards.tsx";
 import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
+import { type Editing, HOSTED, ProviderForm } from "./ProviderForm.tsx";
+import type { DataGuard, IdentitySource } from "./providerApi.ts";
 import { href, type Route, type SetupStep } from "./route.ts";
 import { SetupIntegrations } from "./SetupIntegrations.tsx";
 import { SetupProgress } from "./SetupTip.tsx";
@@ -164,6 +166,9 @@ export function GetStarted({
         ) : (
           <ProviderPick
             found={facts.providers?.key_refs ?? []}
+            sources={facts.providers?.identity_sources ?? []}
+            guard={facts.providers?.guard}
+            taken={(facts.providers?.workspace ?? []).map((m) => m.name)}
             problem={facts.ready?.cause === "key_unreadable" ? words.provider.unreadable : null}
             onSaved={changed}
           />
@@ -400,59 +405,201 @@ function Line({ text, mark, children }: { text: string; mark?: ReactNode; childr
  */
 function ProviderPick({
   found,
+  sources,
+  guard,
+  taken,
   problem: told,
   onSaved,
 }: {
   /** The model key variables the server lets the workspace name, such as `env:ANTHROPIC_API_KEY`. */
   found: string[];
+  /** Where a provider may take the server's identity from. Vertex AI needs one. */
+  sources: IdentitySource[];
+  guard?: DataGuard;
+  /** The workspace's providers already saved: a name of its own is not given twice. */
+  taken: string[];
   problem: string | null;
   onSaved: () => void;
 }) {
-  const [kind, setKind] = useState<ModelProviderKind | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const toggle = (id: string) => setPicked(picked === id ? null : id);
+  const others: { id: string; name: string; hint?: string; mark: string; editing: Editing }[] = [
+    {
+      id: "server",
+      name: words.provider.compatible,
+      hint: words.provider.compatibleHint,
+      mark: "openai",
+      editing: { kind: "openai", host: "server" },
+    },
+    ...(sources.length
+      ? [
+          {
+            id: "vertex",
+            name: HOSTED.vertex.name,
+            mark: "google",
+            editing: { kind: "google" as const, host: "vertex" as const },
+          },
+        ]
+      : []),
+    {
+      id: "bedrock",
+      name: HOSTED.bedrock.name,
+      mark: "bedrock",
+      editing: { kind: "anthropic", host: "bedrock" },
+    },
+  ];
   return (
     <div className="flex flex-col gap-3">
       <Problem message={told} />
       <ul aria-label={words.provider.choose} className={choiceList}>
-        {PROVIDERS.map((p) => {
-          const open = kind === p.kind;
-          return (
-            <li key={p.kind} data-provider={p.kind} className="flex flex-col">
-              <button
-                type="button"
-                aria-expanded={open}
-                className="flex min-h-12 w-full items-center gap-3 rounded-aui-lg px-4 py-2.5 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
-                onClick={() => setKind(open ? null : p.kind)}
-              >
-                <ProviderMark provider={p.kind} size={20} />
-                <span className="min-w-0 flex-1 text-aui-sm text-aui-fg">{p.name}</span>
-                <ChevronDownIcon
-                  size={16}
-                  aria-hidden
-                  className={`shrink-0 text-aui-muted ${open ? "rotate-180" : ""}`}
-                />
-              </button>
-              {open && (
-                <ProviderForm
-                  provider={p}
-                  found={found.filter((ref) => ref.toLowerCase().includes(p.kind))}
-                  onSaved={onSaved}
-                />
-              )}
-            </li>
-          );
-        })}
+        {PROVIDERS.map((p) => (
+          <PickRow
+            key={p.kind}
+            id={p.kind}
+            name={p.name}
+            mark={p.kind}
+            open={picked === p.kind}
+            onToggle={toggle}
+          >
+            <KeyForm
+              provider={p}
+              found={found.filter((ref) => ref.toLowerCase().includes(p.kind))}
+              allFound={found}
+              sources={sources}
+              guard={guard}
+              onSaved={onSaved}
+            />
+          </PickRow>
+        ))}
+        {others.map((o) => (
+          <PickRow
+            key={o.id}
+            id={o.id}
+            name={o.name}
+            hint={o.hint}
+            mark={o.mark}
+            open={picked === o.id}
+            onToggle={toggle}
+          >
+            <FullForm
+              editing={o.editing}
+              name={o.name}
+              found={found}
+              sources={sources}
+              guard={guard}
+              // A cloud's provider replaces one of its kind that cannot answer.
+              taken={o.id === "server" ? taken : []}
+              onSaved={onSaved}
+            />
+          </PickRow>
+        ))}
       </ul>
     </div>
   );
 }
 
-function ProviderForm({
+/** One choice of provider: its row, and its form under it while it is open. */
+function PickRow({
+  id,
+  name,
+  hint,
+  mark,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string;
+  name: string;
+  hint?: string;
+  mark: string;
+  open: boolean;
+  onToggle: (id: string) => void;
+  children: ReactNode;
+}) {
+  const hintId = useId();
+  return (
+    <li data-provider={id} className="flex flex-col">
+      <button
+        type="button"
+        aria-label={name}
+        aria-describedby={hint ? hintId : undefined}
+        aria-expanded={open}
+        className="flex min-h-12 w-full items-center gap-3 rounded-aui-lg px-4 py-2.5 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
+        onClick={() => onToggle(id)}
+      >
+        <ProviderMark provider={mark} size={20} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-aui-fg text-aui-sm">{name}</span>
+          {hint && (
+            <span id={hintId} className="text-aui-muted text-aui-xs">
+              {hint}
+            </span>
+          )}
+        </span>
+        <ChevronDownIcon
+          size={16}
+          aria-hidden
+          className={`shrink-0 text-aui-muted ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {open && children}
+    </li>
+  );
+}
+
+/** Settings' provider form, for what a pasted key alone does not set up. */
+function FullForm({
+  editing,
+  name,
+  found,
+  sources,
+  guard,
+  taken,
+  onSaved,
+}: {
+  editing: Editing;
+  name: string;
+  found: string[];
+  sources: IdentitySource[];
+  guard?: DataGuard;
+  taken: string[];
+  onSaved: () => void;
+}) {
+  return (
+    <div className="border-aui-border border-t p-4">
+      <ProviderForm
+        editing={editing}
+        taken={taken}
+        found={found}
+        sources={sources}
+        guard={guard}
+        needsModel
+        submit={editing.host === "server" ? undefined : words.provider.save(name)}
+        footer={(save) => <div className="flex">{save}</div>}
+        onSaved={() => {
+          forgetConfiguredProviders();
+          onSaved();
+        }}
+      />
+    </div>
+  );
+}
+
+/** The short way in: a pasted key, or one the server already names. */
+function KeyForm({
   provider,
   found,
+  allFound,
+  sources,
+  guard,
   onSaved,
 }: {
   provider: (typeof PROVIDERS)[number];
   found: string[];
+  /** Every variable the workspace may name, for the other ways to sign in. */
+  allFound: string[];
+  sources: IdentitySource[];
+  guard?: DataGuard;
   onSaved: () => void;
 }) {
   // A variable the server names for this provider, or "" to paste a key.
@@ -460,6 +607,7 @@ function ProviderForm({
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [full, setFull] = useState(false);
   const paste = way === "";
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -480,6 +628,18 @@ function ProviderForm({
         setProblem(e instanceof ApiError ? e.message : words.provider.failed);
       });
   };
+  if (full)
+    return (
+      <FullForm
+        editing={{ kind: provider.kind, name: provider.kind }}
+        name={provider.name}
+        found={allFound}
+        sources={sources}
+        guard={guard}
+        taken={[]}
+        onSaved={onSaved}
+      />
+    );
   return (
     <form aria-label={provider.name} className="flex flex-col gap-3 pb-3" onSubmit={submit}>
       <ol className={stepList}>
@@ -518,6 +678,9 @@ function ProviderForm({
           </div>
           <button type="submit" className={primary} disabled={busy || (paste && !key.trim())}>
             {busy ? words.provider.saving : words.provider.save(provider.name)}
+          </button>
+          <button type="button" className={quietAction} onClick={() => setFull(true)}>
+            {words.provider.otherWays}
           </button>
         </Step>
       </ol>

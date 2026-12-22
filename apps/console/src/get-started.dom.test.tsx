@@ -488,6 +488,99 @@ test("Get Started: a provider is chosen from a list, and only then its form open
   await doneIs("provider", true);
 });
 
+test("Get Started: an open-model server is picked by name, in the format it speaks, with a model it lists", async () => {
+  net = newWorkspace({
+    "POST /api/v1/model-providers/models": () => ({ models: ["llama3", "qwen3"] }),
+    "PUT /api/v1/model-providers/ollama": (body) => ({ name: "ollama", ...(body as object) }),
+  });
+  render(<GetStarted me={admin} step="provider" />);
+  fireEvent.click(await screen.findByRole("button", { name: words.provider.compatible }));
+  const form = screen.getByRole("form", { name: "Model provider" });
+  fireEvent.change(within(form).getByLabelText("Server"), { target: { value: "ollama" } });
+  const base = within(form).getByLabelText(/^Base URL/) as HTMLInputElement;
+  assert.equal(base.value, "http://localhost:11434/v1");
+  assert.ok(
+    (within(form).getByRole("button", { name: "Google" }) as HTMLButtonElement).disabled,
+    "Ollama documents no Google format",
+  );
+  fireEvent.click(within(form).getByRole("button", { name: "Anthropic" }));
+  assert.equal(base.value, "http://localhost:11434");
+  fireEvent.click(within(form).getByRole("button", { name: "Find Models" }));
+  await within(form).findByRole("option", { name: "qwen3" });
+  assert.deepEqual(net.seen.find((r) => r.path.endsWith("/models"))?.body, {
+    kind: "anthropic",
+    base_url: "http://localhost:11434",
+  });
+  fireEvent.change(within(form).getByLabelText("Model"), { target: { value: "qwen3" } });
+  fireEvent.submit(form);
+  await waitFor(() =>
+    assert.deepEqual(net?.seen.find((r) => r.method === "PUT")?.body, {
+      kind: "anthropic",
+      base_url: "http://localhost:11434",
+      model: "qwen3",
+    }),
+  );
+});
+
+test("Get Started: Bedrock and Vertex AI are set up here, with a key or workload identity", async () => {
+  net = newWorkspace({
+    "GET /api/v1/model-providers": () => ({
+      providers: [],
+      kinds: ["anthropic", "openai", "google"],
+      identity_sources: ["gcp", "file"],
+    }),
+    "PUT /api/v1/model-providers/anthropic": (body) => ({
+      name: "anthropic",
+      ...(body as object),
+    }),
+  });
+  render(<GetStarted me={admin} step="provider" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Amazon Bedrock" }));
+  let form = screen.getByRole("form", { name: "Model provider" });
+  fireEvent.change(within(form).getByLabelText("How the key is given"), {
+    target: { value: "identity" },
+  });
+  fireEvent.change(within(form).getByLabelText("Token from"), { target: { value: "file" } });
+  fireEvent.change(within(form).getByLabelText("IAM role ARN"), {
+    target: { value: "arn:aws:iam::123456789012:role/humagen" },
+  });
+  fireEvent.submit(form);
+  await waitFor(() =>
+    assert.deepEqual(net?.seen.find((r) => r.method === "PUT")?.body, {
+      kind: "anthropic",
+      bedrock: { region: "us-east-1" },
+      workload_identity: {
+        source: "file",
+        service_account: "arn:aws:iam::123456789012:role/humagen",
+      },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Google Vertex AI" }));
+  form = screen.getByRole("form", { name: "Model provider" });
+  // Vertex AI takes no key: the server's own account, or workload identity.
+  const ways = within(form).getByLabelText("How the key is given") as HTMLSelectElement;
+  assert.deepEqual(
+    [...ways.options].map((o) => o.value),
+    ["server", "identity"],
+  );
+  fireEvent.click(within(form).getByRole("button", { name: "Claude" }));
+  fireEvent.change(within(form).getByLabelText("Project"), { target: { value: "acme-ai" } });
+  fireEvent.submit(form);
+  await waitFor(() =>
+    assert.deepEqual(net?.seen.filter((r) => r.method === "PUT")[1]?.body, {
+      kind: "anthropic",
+      vertex: { project: "acme-ai", location: "global" },
+    }),
+  );
+});
+
+test("Get Started: a workspace that may not sign in as the server is offered no Vertex AI", async () => {
+  net = newWorkspace();
+  render(<GetStarted me={admin} step="provider" />);
+  assert.ok(await screen.findByRole("button", { name: "Amazon Bedrock" }));
+  assert.equal(screen.queryByRole("button", { name: "Google Vertex AI" }), null);
+});
+
 test("Get Started: Core says what each agent does and is granted, and Install Core installs it", async () => {
   let changed = 0;
   let core = corePackage();

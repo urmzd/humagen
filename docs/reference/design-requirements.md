@@ -1977,9 +1977,26 @@ the context limit indicator at 86% using the same fixture before and after.
   its status, latency, a bar per recent check and its uptime.
 - With no model provider enabled, the workspace reads as down.
 - **Model providers** in Workspace settings lists configured providers above
-  the providers that need setup. Its primary **Add OpenAI-Compatible Server**
+  the providers that need setup. Its primary **Add Compatible Endpoint**
   action sits in the header and opens the same sheet as preset setup and
-  editing.
+  editing: a server by name or address, its API format (OpenAI, Anthropic or
+  Google), an optional key, and a model it lists (**Find Models**). Setting
+  up a provider also covers Vertex AI, Amazon Bedrock and workload identity.
+- Get Started > Model provider offers the same choices, with the same form. A key
+  pasted for Anthropic, OpenAI or Google stays the short way in. A compatible
+  endpoint names the model the platform's own agents answer with, so the step
+  is done once it is saved.
+- Voice settings follow the same pattern: setting up a provider turns voice
+  on, and a switch turns it off and on with the provider and key kept. Behind
+  a data guard the switch starts off and the page says that recordings reach
+  the provider unchecked. A kind with live voice has a **Live voice** switch
+  in its form, and its row says when it is on.
+- With a data guard, Model providers has a **Data guard** group: a switch for
+  projects the guard's policy does not list, and the inspection, with what the
+  chosen one means beside it. A provider's form has **Allow through the data
+  guard**, on for a new provider and off for a plain `http` address, and its
+  row says whether it is approved. Where the deployment keeps the policy to
+  itself, both say so and offer nothing to change.
 - A workspace-managed provider stays in the configured list when switched
   off. Its settings and key are kept. Off providers are unavailable to new
   turns and excluded from Health checks. A provider in use by an explicit

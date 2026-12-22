@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.317.0 -->
+## 0.317.0 (2026-12-22)
+
+### Features
+
+- **console**: set up any model provider, voice and registries from the console (#982) ([02a0f1b](https://github.com/urmzd/humagen/commit/02a0f1b0f17a01b65d21a4beff72560fd1a30ff5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.316.0...v0.317.0)
+
+
 <!-- sr:release 0.316.0 -->
 ## 0.316.0 (2026-12-22)
 

@@ -45,6 +45,8 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/urmzd/humagen-sdk/orchestration/attachment"
+	"github.com/urmzd/humagen/internal/egressscope"
+	"github.com/urmzd/humagen/internal/guardtest"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/accounts"
 	"github.com/urmzd/humagen/pkg/artifacts"
@@ -1240,6 +1242,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	exerciseBackgroundContract(t, c)
 	exerciseBigQueryContract(t, c)
 	exerciseImagesContract(t, c)
+	exerciseDataGuardContract(t, c)
 	exerciseMemoryAskContract(t, c)
 	exerciseReadinessContract(t, c)
 	sessionContract := exerciseSessionContract(t, c)
@@ -1359,6 +1362,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(auditAdmin, "GET", provider, provider, "", http.StatusOK)
 	c.call(auditAdmin, "POST", provider+"/check", provider+"/check", "", http.StatusOK)
 	c.call(acme, "GET", "/api/v1/voice", "/api/v1/voice", "", http.StatusOK)
+	c.call(auditAdmin, "PATCH", "/api/v1/voice/provider", "/api/v1/voice/provider", `{}`, http.StatusBadRequest)
+	c.call(auditAdmin, "PATCH", "/api/v1/voice/provider", "/api/v1/voice/provider", `{"enabled":true}`, http.StatusOK)
 	c.call(auditAdmin, "PUT", provider, provider, `{"kind":"openai","key":"sk_contract"}`, http.StatusOK)
 	c.call(auditAdmin, "POST", provider+"/check", provider+"/check", "", http.StatusBadGateway)
 	c.call(auditAdmin, "DELETE", provider, provider, "", http.StatusNoContent)
@@ -3478,6 +3483,16 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	// A workspace's own model provider: set up, checked, in use, paused and removed.
 	c.call(acme, "PUT", "/api/v1/model-providers/{name}", "/api/v1/model-providers/house", `{"kind":"openai","base_url":"http://127.0.0.1:9/v1"}`, http.StatusOK)
 	c.call(acme, "POST", "/api/v1/model-providers/{name}/check", "/api/v1/model-providers/house/check", "", http.StatusOK)
+	models := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"qwen3"}]}`))
+	}))
+	defer models.Close()
+	const guard = "/api/v1/data-guard"
+	c.call(acme, "PUT", guard, guard, `{"open_projects":true,"inspect":"secrets"}`, http.StatusBadRequest) // this server has none
+	c.call(acme, "PATCH", "/api/v1/model-providers/{name}", "/api/v1/model-providers/house", `{"guard_approved":true}`, http.StatusBadRequest)
+	const find = "/api/v1/model-providers/models"
+	c.call(acme, "POST", find, find, `{"kind":"openai","base_url":"`+models.URL+`/v1"}`, http.StatusOK)
+	c.call(acme, "POST", find, find, `{"kind":"openai"}`, http.StatusBadRequest)
 	c.call(acme, "GET", "/api/v1/model-providers/{name}/native-tools", "/api/v1/model-providers/house/native-tools?model=gpt-5", "", http.StatusOK)
 	c.call(acme, "GET", "/api/v1/model-providers/{name}/native-tools", "/api/v1/model-providers/house/native-tools", "", http.StatusBadRequest)
 	c.call(acme, "GET", "/api/v1/model-providers/{name}/efforts", "/api/v1/model-providers/house/efforts?model=gpt-5", "", http.StatusOK)
@@ -3884,6 +3899,21 @@ func (contractSpeech) Transcribe(_ context.Context, audio io.Reader, _ string) (
 	return "Ship it on Friday.", "english", nil
 }
 
+// exerciseDataGuardContract sets a data guard's policy on a deployment that
+// lets the console.
+func exerciseDataGuardContract(t *testing.T, c *contract) {
+	t.Helper()
+	m := guardtest.Start(t)
+	f := newFixtureWith(t, platform.Config{ProtectedChat: platform.NewProtectedChat(m.Guard, egressscope.For, nil, nil), GuardConsolePolicy: true})
+	on := &contract{t: t, f: f, spec: c.spec, seen: c.seen}
+	owner := f.person(t, "acme", "ivy", "Ivy", "humagen-admins")
+	const guard, provider, house = "/api/v1/data-guard", "/api/v1/model-providers/{name}", "/api/v1/model-providers/house"
+	on.call(owner, "PUT", guard, guard, `{"open_projects":true,"inspect":"secrets"}`, http.StatusOK)
+	on.call(owner, "PUT", provider, house, `{"kind":"openai","base_url":"https://models.example/v1","guard_approved":true}`, http.StatusOK)
+	on.call(owner, "PATCH", provider, house, `{"guard_approved":false}`, http.StatusOK)
+	on.call(owner, "GET", "/api/v1/model-providers", "/api/v1/model-providers", "", http.StatusOK)
+}
+
 // exerciseImagesContract adds, changes and removes a workspace's own image
 // on a deployment that allows them, recording what it saw with c's, and
 // asks for one on c's own deployment, which allows none.
@@ -3899,6 +3929,9 @@ func exerciseImagesContract(t *testing.T, c *contract) {
 	on.call(owner, "POST", "/api/images", "/api/images", `{"name":"agent","ref":"ghcr.io/acme/other:1"}`, http.StatusConflict)
 	on.call(owner, "POST", "/api/images", "/api/images", `{"name":"Other","ref":"ghcr.io/acme/other:1"}`, http.StatusCreated)
 	on.call(owner, "GET", "/api/images", "/api/images", "", http.StatusOK)
+	const registries = "/api/v1/images/registries"
+	on.call(owner, "PUT", registries, registries, `{"registries":["localhost"]}`, http.StatusBadRequest)
+	on.call(owner, "PUT", registries, registries, `{"registries":["quay.io"]}`, http.StatusOK)
 	on.call(owner, "PATCH", "/api/images/{id}", "/api/images/"+id, `{"name":"other"}`, http.StatusConflict)
 	on.call(owner, "PATCH", "/api/images/{id}", "/api/images/"+id, `{"warm":true}`, http.StatusOK)
 	on.call(owner, "DELETE", "/api/images/{id}", "/api/images/"+id, "", http.StatusNoContent)
