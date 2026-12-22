@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.321.0 -->
+## 0.321.0 (2026-12-22)
+
+### Features
+
+- run commands in the background, through releases (#993) ([1aa0848](https://github.com/urmzd/humagen/commit/1aa084863e6f470b0a22361bae30fd17d3b3f7f2))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.320.2...v0.321.0)
+
+
 <!-- sr:release 0.320.2 -->
 ## 0.320.2 (2026-12-22)
 
