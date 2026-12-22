@@ -137,6 +137,13 @@ export type ComposerSeed =
 export const floatNote =
   "absolute right-2 bottom-full left-2 z-(--aui-z-popover) mb-1 rounded-aui border border-aui-border bg-aui-surface px-3 py-2 text-aui-xs text-aui-muted shadow-lg";
 
+export type ComposerHints = (
+  draft: string,
+  focus: (replacement?: string) => void,
+) =>
+  | { content: ReactNode; onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean }
+  | undefined;
+
 export function Composer({
   attach: attaches = true,
   label = "Message",
@@ -227,13 +234,7 @@ export function Composer({
   };
   /** Agents with an existing session that can be continued or started afresh. */
   sessionAgents?: string[];
-  hints?: (draft: string) =>
-    | {
-        text: string;
-        kind: "connect" | "next" | "history";
-        render: (accept: () => void, dismiss: () => void) => ReactNode;
-      }
-    | undefined;
+  hints?: ComposerHints;
   /**
    * The + menu, in place of + attaching files at once: what it shows, given
    * a way to close it and to attach files, and where the conversation is
@@ -658,43 +659,18 @@ export function Composer({
     input.current?.focus();
   };
 
-  const [dismissedHint, setDismissedHint] = useState<string>();
-  const candidate =
+  const hint =
     !held && !open && !menu && !quote && !files.length && !queue.running && !listening && !recording
-      ? hints?.(value)
+      ? hints?.(value, (text) => {
+          if (text !== undefined) {
+            change(text);
+            caretAfter.current = text.length;
+          }
+          input.current?.focus();
+        })
       : undefined;
-  const hint = candidate?.text === dismissedHint ? undefined : candidate;
-  const acceptHint = () => {
-    if (!hint || hint.kind === "connect") return;
-    change(hint.text);
-    caretAfter.current = hint.text.length;
-    input.current?.focus();
-  };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (
-      hint &&
-      !e.nativeEvent.isComposing &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.altKey &&
-      !e.shiftKey
-    ) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setDismissedHint(hint.text);
-        return;
-      }
-      if (
-        e.key === "Tab" &&
-        hint.kind === "history" &&
-        e.currentTarget.selectionStart === value.length &&
-        e.currentTarget.selectionEnd === value.length
-      ) {
-        e.preventDefault();
-        acceptHint();
-        return;
-      }
-    }
+    if (hint?.onKeyDown(e)) return;
     if (held) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -1085,10 +1061,7 @@ export function Composer({
           </Presence>
         )}
         {queuePlace === undefined && <QueueStrip queue={queue} />}
-        {hint?.render(acceptHint, () => {
-          setDismissedHint(hint.text);
-          input.current?.focus();
-        })}
+        {hint?.content}
         {sessionPick && mentionsIn(value, [sessionPick.agent]).length > 0 && (
           <div className="flex items-center gap-2 px-2 text-aui-xs text-aui-muted">
             <span>

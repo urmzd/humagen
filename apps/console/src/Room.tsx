@@ -132,7 +132,7 @@ import {
   useSessionAlerts,
 } from "./SessionAlerts.tsx";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
-import { hintFor } from "./SessionHint.tsx";
+import { useSessionHint } from "./SessionHint.tsx";
 import { sessionFiles, sessionProgress } from "./SessionPanel.tsx";
 import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { SessionLimits, SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
@@ -379,6 +379,7 @@ function RoomComposer({
   const waitingNow = useRef<string[]>([]);
   // What is typed so far, for the room it leaves what the person did by hand.
   const [draft, setDraft] = useState("");
+  const suggest = useSessionHint(hints);
   // People's messages never wait for an agent: each is posted as it is sent.
   const voice = useVoiceNotes();
   const [talking, setTalking] = useState<{ fallback?: () => void }>();
@@ -532,7 +533,7 @@ function RoomComposer({
         draftKey={thread}
         tags={tags}
         sessionAgents={sessionAgents}
-        hints={hints ? (draft) => hintFor(hints, draft) : undefined}
+        hints={suggest}
         plus={plus}
         voice={voice}
         onLiveVoice={
