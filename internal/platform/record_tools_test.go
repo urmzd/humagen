@@ -213,3 +213,47 @@ func runRecordEvent(t *testing.T, merge bool) {
 		t.Fatalf("replay: %v %v", items, err)
 	}
 }
+
+func TestRecordMergeReachesOnlyTheMappedSlackDM(t *testing.T) {
+	p, _, call := recordFixture(t)
+	ctx := t.Context()
+	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	machine := slackReporting(t, p, "app", "svc-slack")
+	c := clients.Client{Tenant: "acme", ID: "gh", Surface: clients.GitHub, Agents: []string{p.cfg.EntryAgent}}
+	linkRecordRepository(t, p, c)
+	const path = "Field/work/bug"
+	call("watch_record", map[string]any{"path": path, "mode": "self", "pull": "org/example#42"})
+	for range 2 {
+		if err := p.recordMerge(ctx, c, []byte(mergedPull)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, _, err := p.Inbox.Page("acme", inbox.Query{Reader: "ada", Limit: 10})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("merge results: %v %v", rows, err)
+	}
+	heard := heardFor(t, p, machine, rows[0].Key)
+	if len(heard) != 1 || heard[0].For != (ActAs{Client: "app", User: "U0ADA"}) || heard[0].Reply != nil {
+		t.Fatalf("expected one private merge DM, got %+v", heard)
+	}
+	other := machine
+	other.Subject = "another-client"
+	if got := heardFor(t, p, other, rows[0].Key); len(got) != 0 {
+		t.Fatalf("other client received %+v", got)
+	}
+	call("watch_record", map[string]any{"path": path, "mode": "self"})
+	if err := p.dispatchRecord(ctx, "acme", background.RecordEvent{Path: path, Key: path + "/v2", Event: "change/" + path, Version: 2, Summary: "changed"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err = p.Inbox.Page("acme", inbox.Query{Reader: "ada", Limit: 10})
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("results: %v %v", rows, err)
+	}
+	for _, m := range rows {
+		if m.Subject == "changed" && len(heardFor(t, p, machine, m.Key)) != 0 {
+			t.Fatal("forwarded an ordinary record update")
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/background"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/inbox"
 )
@@ -14,13 +15,14 @@ import (
 // goal or a task sent when it ended, or that notify sent, reaches a person a
 // Slack client maps through that client's machine (SurfaceNoticesFor): as a
 // reply in the client's own Slack thread the work was asked from, or in a
-// direct message when it was asked anywhere else. No other result is
-// forwarded.
+// direct message when it was asked anywhere else. Verified record merge notices go only to direct
+// messages. No other result is forwarded.
 
 // The keys the results background work and notify raise are under.
 const (
-	keyBackground = "background:"
-	keyNotify     = "notify:"
+	keyBackground  = "background:"
+	keyNotify      = "notify:"
+	keyRecordMerge = "record-merge:"
 )
 
 // SurfaceNotice is one person a client's machine hears of an inbox message
@@ -57,9 +59,18 @@ func (p *Platform) backgroundReportOf(tenant string, m inbox.Message) (backgroun
 		return backgroundReport{}, false
 	}
 	switch {
+	case strings.HasPrefix(m.Key, keyRecordMerge):
+		// Only a verified merge creates this result. Its server-written
+		// notice has no originating thread. Never post it to a channel.
+		return backgroundReport{}, m.Source.Agent == p.cfg.EntryAgent && p.recordReader(tenant, m.To, m.Source.Project)
 	case strings.HasPrefix(m.Key, keyBackground):
 		it, err := p.Background.Get(tenant, strings.TrimPrefix(m.Key, keyBackground))
 		if err != nil || it.Owner != m.To {
+			return backgroundReport{}, false
+		}
+		// The selected owners get the fixed merge notice. Keep the
+		// coordinator's separate completion report in its owner's inbox.
+		if it.RecordEvent != nil && strings.HasPrefix(it.RecordEvent.Event, "merge/") && it.State == background.Done {
 			return backgroundReport{}, false
 		}
 		r := backgroundReport{origin: it.Session, runs: []string{it.CreatedBy}}

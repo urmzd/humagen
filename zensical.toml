@@ -91,6 +91,7 @@ nav = [
     { "The public face" = "reference/extending.md" },
     { "Documentation index" = "catalog.md" },
   ] },
+  { "Humagen SDK" = "https://docs.withhumagen.com/sdk/" },
 ]
 
 [project.theme]

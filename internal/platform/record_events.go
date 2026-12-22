@@ -76,7 +76,11 @@ func (p *Platform) recordNotice(tenant, to string, e background.RecordEvent) err
 	if !p.recordReader(tenant, to, project) {
 		return auth.ErrForbidden
 	}
-	id := fmt.Sprintf("record:%x", sha256.Sum256([]byte(e.Key+"\x00"+to)))
+	prefix := "record:"
+	if strings.HasPrefix(e.Event, "merge/") {
+		prefix = keyRecordMerge
+	}
+	id := fmt.Sprintf("%s%x", prefix, sha256.Sum256([]byte(e.Key+"\x00"+to)))
 	_, _, err = p.Inbox.RaiseOnce(tenant, id, inbox.Message{Kind: inbox.KindResult, To: to,
 		Subject: clipRunes(e.Summary, MaxNotifySubject), From: inbox.From{Kind: "agent", Name: p.cfg.EntryAgent}, Severity: inbox.Info,
 		Source: inbox.Source{Project: projects.NameOf(project), Agent: p.cfg.EntryAgent},

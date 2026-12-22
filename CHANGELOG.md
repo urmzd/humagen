@@ -1,5 +1,20 @@
 # Changelog
 
+<!-- sr:release 0.320.0 -->
+## 0.320.0 (2026-12-22)
+
+### Features
+
+- **platform**: let several people work with Humagen at once, compact by default, and tidy session Details (#984) ([1c74be7](https://github.com/urmzd/humagen/commit/1c74be767123f8b314e73d6421779ed8cd05359c))
+
+### Misc
+
+- **app**: wait for the GitHub client to ingest before posting a mention (#986) ([a5a9d76](https://github.com/urmzd/humagen/commit/a5a9d767ab9ec91eb50487fd5916bcfa9e3877a2))
+- **release**: retry the chart push (#987) ([ffe4570](https://github.com/urmzd/humagen/commit/ffe45700a37bf130a7c36c7d1bcad8ca33f6d24c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.319.0...v0.320.0)
+
+
 <!-- sr:release 0.319.0 -->
 ## 0.319.0 (2026-12-22)
 

@@ -95,6 +95,9 @@ Traversal stops after four links or 50 records or links. Check `truncated`.
 Only the active task may call `notify_stakeholders`. It sends a fixed
 Humagen inbox update. A recipient needs access to both the original project
 and a record they own. A replay uses the same event and recipient IDs.
+For a verified merge, the Slack app also sends the update by direct message
+to each mapped recipient. The coordinator’s separate completion report stays
+in the subscriber’s Humagen inbox.
 
 Omit `pull` for any change, or replace it with `"view":"fixed"` for entry
 into that view. Entering a workflow view also alerts the record owner.
