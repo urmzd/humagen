@@ -220,6 +220,10 @@ func TestTheClientMirrorsEverySessionViewField(t *testing.T) {
 			data, _ := json.Marshal(filled[platform.SessionSummary](t))
 			mirrors[client.SessionSummary](t, "a session listing", data)
 		}},
+		{"SessionCompaction", func(t *testing.T) {
+			data, _ := json.Marshal(filled[platform.SessionCompaction](t))
+			mirrors[client.SessionCompaction](t, "a compaction", data)
+		}},
 		{"SessionOptions", func(t *testing.T) {
 			data, _ := json.Marshal(filled[platform.SessionOptions](t))
 			mirrors[client.SessionOptions](t, "the session options", data)
@@ -525,6 +529,10 @@ func TestTheClientDrivesARealSession(t *testing.T) {
 	handed, err := c.Handoff(ctx, view.ID, "scribe")
 	if err != nil || handed.Thread.Default != "scribe" || handed.Thread.Approval == nil || handed.Thread.Approval.Mode != "auto" {
 		t.Fatalf("Handoff = %+v, %v", handed.Thread, err)
+	}
+	var short *client.StatusError
+	if _, err := c.Compact(ctx, view.ID); !errors.As(err, &short) || short.Code != http.StatusConflict {
+		t.Fatalf("Compact with nothing to compact = %v, want a 409", err)
 	}
 
 	// A refusal is the server's, with its status.

@@ -617,6 +617,15 @@ type Question struct {
 	Hold         json.RawMessage `json:"hold,omitempty"`
 }
 
+// SessionCompaction is a compaction that was asked for, by whom and when.
+// Status is "working" while a turn at work is to do it, else "next": the next
+// turn does it before it answers.
+type SessionCompaction struct {
+	Status string    `json:"status"`
+	By     string    `json:"by,omitempty"`
+	At     time.Time `json:"at,omitzero"`
+}
+
 // QuestionTool is the tool call an approval asks about.
 type QuestionTool struct {
 	Name          string          `json:"name"`

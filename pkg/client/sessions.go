@@ -159,6 +159,18 @@ func (c *Client) Stop(ctx context.Context, id string, children bool) error {
 	return c.call(ctx, "stop the session", http.MethodPost, path, nil, in, nil)
 }
 
+// Compact asks for the session's older messages to be summarized, by the
+// turn at work or else the next one. The server refuses with a conflict, a
+// StatusError of 409, when there is nothing to compact.
+func (c *Client) Compact(ctx context.Context, id string) (SessionCompaction, error) {
+	path, err := sessionPath(id, "/compact")
+	if err != nil {
+		return SessionCompaction{}, err
+	}
+	var v SessionCompaction
+	return v, c.call(ctx, "compact the session", http.MethodPost, path, nil, nil, &v)
+}
+
 // Handoff hands the session to another agent, which answers its untagged
 // messages from then on.
 func (c *Client) Handoff(ctx context.Context, id, agent string) (SessionView, error) {
