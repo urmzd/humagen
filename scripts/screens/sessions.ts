@@ -991,7 +991,18 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           name: defaultCopy.attention.snooze,
           exact: true,
         });
-        await snooze.click({ trial: true, timeout: 5_000 });
+        await snooze.waitFor();
+        await page.waitForTimeout(400);
+        // Not a click: that would scroll a clipped menu into view first.
+        assert.equal(
+          await snooze.evaluate((item) => {
+            const { left, top, width, height } = item.getBoundingClientRect();
+            const seen = document.elementFromPoint(left + width / 2, top + height / 2);
+            return !!seen && item.contains(seen);
+          }),
+          true,
+          "the row's menu is in view, not cut off by the row",
+        );
         await page.keyboard.press("Escape");
         await snooze.waitFor({ state: "detached" });
         // A person who may change the alert says whether the triage is right (slice 6).
