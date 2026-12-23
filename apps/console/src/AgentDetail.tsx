@@ -10,10 +10,13 @@ import { AgentIntegrations } from "./AgentIntegrations.tsx";
 import { AgentLookEditor, AgentStarters } from "./AgentLookEditor.tsx";
 import { AgentMemory } from "./AgentMemory.tsx";
 import { ReviewSettings } from "./AgentReviewSettings.tsx";
+import { AgentScopeEditor } from "./AgentScopeEditor.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
 import { AgentSkills, useAlwaysSkills } from "./AgentSkills.tsx";
 import { useActsOn } from "./actsOn.ts";
+import { setAgentHome } from "./agentHome.ts";
 import {
+  type AgentHome,
   type AgentSpec,
   type Alert,
   type AlertRule,
@@ -244,6 +247,10 @@ export function AgentDetail({
   workspaceDefault = "",
   tree = [],
   home,
+  scope,
+  scopeSession,
+  entryAgent = "humagen",
+  canReadRuns = false,
   personalProject,
   canWrite,
   canGovern = false,
@@ -292,6 +299,10 @@ export function AgentDetail({
   tree?: ProjectView[];
   /** The project a saved agent is homed in, which says who sees it. None, or "~", is the workspace. */
   home?: string;
+  scope?: AgentHome["scope"];
+  scopeSession?: string;
+  entryAgent?: string;
+  canReadRuns?: boolean;
   /** The signed-in person's Personal project: an agent homed there is private to them. */
   personalProject?: string;
   canWrite: boolean;
@@ -860,16 +871,34 @@ export function AgentDetail({
               <div className="flex flex-col gap-8">
                 {revision && (
                   <SettingsGroup title={defaultCopy.agentSettings.sections.access}>
-                    <WhoSeesIt
-                      name={name}
-                      home={home}
-                      personalProject={personalProject}
-                      tree={tree}
-                      builtin={builtin}
-                      canChange={canWrite && !builtin}
-                      canGovern={canGovern}
-                      onChanged={() => onHomed?.()}
-                    />
+                    {!scope && (
+                      <WhoSeesIt
+                        name={name}
+                        home={home}
+                        personalProject={personalProject}
+                        tree={tree}
+                        builtin={builtin}
+                        canChange={canWrite && !builtin && name !== entryAgent}
+                        canGovern={canGovern}
+                        onChanged={() => onHomed?.()}
+                      />
+                    )}
+                    {!builtin && name !== entryAgent && (
+                      <AgentScopeEditor
+                        key={JSON.stringify([name, home, scope, scopeSession])}
+                        name={name}
+                        scope={scope}
+                        session={scopeSession}
+                        home={home}
+                        tree={tree}
+                        personalProject={personalProject}
+                        canWrite={canWrite}
+                        canGovern={canGovern}
+                        canReadRuns={canReadRuns}
+                        entryAgent={entryAgent}
+                        onSaved={() => onHomed?.()}
+                      />
+                    )}
                   </SettingsGroup>
                 )}
                 <SettingsGroup title="Connections">
@@ -1311,8 +1340,7 @@ function WhoSeesIt({
     if (to === value) return;
     setProblem(null);
     setPending({ from: current, to });
-    api
-      .setAgentHome(name, to)
+    setAgentHome(name, to)
       .then(onChanged)
       .catch((e) => {
         setPending(null);
@@ -1322,6 +1350,7 @@ function WhoSeesIt({
   return (
     <>
       <SettingRow
+        field
         label={accessWords.label}
         hint={accessWords.hint}
         control={

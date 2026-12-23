@@ -4052,6 +4052,12 @@ keeps the address its tab had (`/agents/{name}/{section}`); General and Slack
 are new (`/agents/{name}/general`, `/agents/{name}/slack`). This replaces the
 strip of eleven tabs: an agent's page is not headed by tabs.
 
+**Sharing** (2026-12-23). Use **Where it runs** to limit a specialist to one
+coordinator session, one project or the workspace. Require fresh approval when
+the destination changes during a promotion or transfer. Keep project notes
+in their original project. Agents without an explicit scope retain their access
+controls. See `agents.dom.test.tsx` and the [console captures](../assets/agent-scope/after.png).
+
 **General** shows the agent's bot and name, renamed in place (its look's
 display name), the runs it completed in the last seven days with a link to
 those sessions, how it answers in Slack (through the workspace's app, or its

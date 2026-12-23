@@ -1061,7 +1061,10 @@ The following examples show a promotion from a temporary assignment.
 | Project | `{"scope":"project","project":"Field","approve_expansion":true}` | Field only, excluding child projects |
 | Workspace | `{"scope":"workspace","project":"~","approve_expansion":true}` | Any permitted project |
 
-Read `scopes` and `homes` on `GET /api/v1/agents`. Session IDs stay private.
+In the console, open **Agent settings → Access → Sharing → Where it runs**.
+Choose a scope and select **Save scope**. Session scope requires a project and a coordinator session.
+Read `scopes` and `homes` on `GET /api/v1/agents`.
+The `scope_sessions` map includes only sessions the caller can see with run read permission.
 A move requires agent write permission and ownership of the source and destination projects.
 Explicitly approve promotions and transfers. Narrowing within the same project needs no expansion approval.
 Project history records the actor and scope change. The agent keeps its identity and existing grants.
