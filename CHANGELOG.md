@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.331.0 -->
+## 0.331.0 (2026-12-23)
+
+### Features
+
+- **client**: ask for a session to be compacted (#1007) ([31cf1ee](https://github.com/urmzd/humagen/commit/31cf1ee808b237917fcc43fd739fccd19708b5e0))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.330.0...v0.331.0)
+
+
 <!-- sr:release 0.330.0 -->
 ## 0.330.0 (2026-12-23)
 
