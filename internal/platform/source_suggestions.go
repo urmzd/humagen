@@ -126,8 +126,8 @@ func clientResource(c clients.Client, tag event.Envelope) (sourcelinks.Resource,
 	if owner == "" || repo == "" || len(owner)+len(repo) > 256 {
 		return sourcelinks.Resource{}, false
 	}
-	id := owner + "/" + repo
-	attrs := map[string][]string{"repository": {id}}
+	resource := repositoryResource(owner + "/" + repo)
+	attrs := resource.Attributes
 	if labels := from.GitHubLabels; labels != "" {
 		values := strings.Split(labels, ",")
 		if len(values) <= 50 {
@@ -137,8 +137,23 @@ func clientResource(c clients.Client, tag event.Envelope) (sourcelinks.Resource,
 	if author := from.GitHubAuthor; author != "" {
 		attrs["contributor"] = []string{author}
 	}
-	return sourcelinks.Resource{Provider: "github", ID: id, Attributes: attrs}, true
+	return resource, true
 }
+
+// A place address identifies a repository but carries no event-specific
+// labels or contributor. Never infer those from another issue's last event.
+func repositoryResource(repo string) sourcelinks.Resource {
+	return sourcelinks.Resource{Provider: "github", ID: repo, Attributes: map[string][]string{"repository": {repo}}}
+}
+
+func (p *Platform) repositoryPlace(c clients.Client, repo string) (string, string) {
+	if project, channel, linked := p.linkedClientResource(c, repositoryResource(repo)); linked {
+		return project, channel
+	}
+	h := c.HomeOf()
+	return h.Project, h.Channel
+}
+
 func slackResource(channel string) (sourcelinks.Resource, bool) {
 	if channel == "" || directMessage(channel) || len(channel) > 128 {
 		return sourcelinks.Resource{}, false
@@ -206,4 +221,21 @@ func (p *Platform) linkedClientResource(c clients.Client, resource sourcelinks.R
 		return dest[0], dest[1], true
 	}
 	return "", "", false
+}
+
+func (p *Platform) observeSurfacePlace(c clients.Client, ref ExternalRef) error {
+	switch {
+	case c.Surface == clients.GitHub && ref.Type == RefGitHub && ref.Repo != "":
+		return p.observeClientResource(c, repositoryResource(ref.Repo))
+	case c.Surface == clients.Slack && ref.Type == RefSlack:
+		return p.observeSlackChannel(c, ref.Channel)
+	}
+	return nil
+}
+
+func (p *Platform) observeSlackChannel(c clients.Client, channel string) error {
+	if resource, ok := slackResource(channel); ok {
+		return p.observeClientResource(c, resource)
+	}
+	return nil
 }

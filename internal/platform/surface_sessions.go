@@ -143,8 +143,18 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 	}
 	at := filing{project: personal.Name, channel: projects.General, vis: threads.Private}
 	if personal.Name == "" {
+		if err := p.observeSlackChannel(c, ref.Channel); err != nil {
+			return SessionView{}, false, err
+		}
 		at, err = p.filedAt(who.Tenant, c, ref.Channel)
 		if err != nil {
+			return SessionView{}, false, err
+		}
+	}
+	// A link selects a destination, but only a member can start a session
+	// there. Check before opening the root or storing its first message.
+	if at.bound {
+		if _, _, err := p.placeFor(person, at.project, at.channel); err != nil {
 			return SessionView{}, false, err
 		}
 	}
