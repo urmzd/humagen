@@ -241,7 +241,7 @@ async function memoryReady(page: Page, session: string): Promise<void> {
 export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
   const session = `/messages/${ids.work.id}`;
   return [
-    // A shared session's menu, which offers Side Thread; before side threads, without it.
+    // A shared session's menu.
     {
       name: "session-shared",
       path: `/messages/${ids.shared.id}`,
@@ -255,7 +255,8 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await page.getByRole("menu", { name: "Session actions" }).waitFor();
       },
     },
-    ...(ids.side ? sideThreadScreens(ids.shared.id, ids.side.id) : []),
+    ...computerScreens(ids.shared.id),
+    ...(ids.side ? sideThreadScreens(ids.shared.id, ids.side) : []),
     // Share offers #pricing, restricted to its members; before restricted channels, open.
     {
       name: "share-restricted-channel",
@@ -1773,18 +1774,106 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
   ];
 }
 
-/** The Side Thread sheet over a shared session, and a side thread opened from it. */
-function sideThreadScreens(shared: string, side: string): SessionScreen[] {
+/**
+ * The reader's own computer in a session, as the server answers one that is on
+ * and one waiting for room: dressed in the browser, since the fixture has no
+ * sandbox to run one in.
+ */
+function computerScreens(session: string): SessionScreen[] {
+  const words = defaultCopy.computers;
+  const joined = async (page: Page, computer: Record<string, unknown>) => {
+    const mine = {
+      id: "pc-0123456789abcdef",
+      session,
+      name: words.mine,
+      image: "code",
+      automatic: true,
+      agent: false,
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      ...computer,
+    };
+    const path = `/api/v1/sessions/${session}/computers`;
+    await page.route(new RegExp(`${path}/join$`), (route) => route.fulfill({ json: mine }));
+    await page.route(new RegExp(`${path}$`), (route) =>
+      route.fulfill({ json: { computers: [mine], classes: [] } }),
+    );
+    await page.reload();
+    await readySession(page);
+  };
+  const pane = `/messages/${session}?panel=details&bench=computers`;
+  return [
+    {
+      name: "my-computer",
+      path: `${pane}&benchRef=mine.files`,
+      act: async (page) => {
+        await joined(page, {
+          status: "ready",
+          resources: {
+            name: "standard",
+            cpuMillis: 2000,
+            memoryMiB: 2048,
+            diskMiB: 1024,
+            pids: 256,
+          },
+          loaded: {
+            files: true,
+            conversation: true,
+            repositories: [
+              { repo: "acme/launch-site", dir: "/project/repos/launch-site" },
+              { repo: "acme/pricing", reason: "Your GitHub account cannot read it." },
+            ],
+            problems: [],
+          },
+        });
+        await page.getByRole("tab", { name: words.files, exact: true }).waitFor();
+        await page.getByText("/project/repos/launch-site", { exact: true }).waitFor();
+        await page.getByText("/me/conversation.md", { exact: true }).waitFor();
+      },
+    },
+    {
+      name: "my-computer-waiting",
+      path: pane,
+      act: async (page) => {
+        await joined(page, { status: "queued" });
+        await page.getByText(words.queued, { exact: true }).waitFor();
+        await page.getByRole("tab", { name: words.tab.browser, exact: true }).waitFor();
+      },
+    },
+  ];
+}
+
+/** A side thread: opened on an answer, in its tab beside the session, and as a page of its own. */
+function sideThreadScreens(
+  shared: string,
+  { id: side, through }: NonNullable<SessionFixtures["side"]>,
+): SessionScreen[] {
   const words = defaultCopy.sideThread;
   return [
     {
-      name: "side-thread-sheet",
-      path: `/messages/${shared}?side=1`,
+      name: "side-thread-draft",
+      // The answer has a side thread already, which its button opens; the
+      // address of a new one is what Start Another opens.
+      path: `/messages/${shared}?panel=details&bench=computers&benchRef=side:new:${through}`,
+      act: async (page) => {
+        const draft = page.locator(`[data-side-thread-draft="${through}"]`);
+        await draft.getByText(words.fromAnswer("Screens Writer"), { exact: true }).waitFor();
+        await draft.getByRole("textbox").fill(SIDE_ASK);
+        await page.evaluate(() => document.fonts.ready);
+      },
+    },
+    {
+      name: "side-thread-beside",
+      path: `/messages/${shared}`,
       act: async (page) => {
         await readySession(page);
-        const sheet = page.getByRole("dialog", { name: words.title, exact: true });
-        await sheet.getByRole("option", { name: "screens-writer" }).waitFor({ state: "attached" });
-        await sheet.getByLabel(words.message).fill(SIDE_ASK);
+        const answer = page.locator(`#turn-${through}`);
+        await answer.scrollIntoViewIfNeeded();
+        await answer.hover();
+        await answer.locator('[data-side-thread="open"]').click();
+        const beside = page.locator(`[data-side-thread="${side}"]`);
+        await beside.getByText(SIDE_ASK, { exact: true }).waitFor();
+        await beside.getByText(words.alone, { exact: true }).waitFor();
+        await page.evaluate(() => document.fonts.ready);
       },
     },
     {

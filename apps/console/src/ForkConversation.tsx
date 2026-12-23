@@ -379,19 +379,16 @@ export function ImportContext({ thread, autoFocus }: { thread: Thread; autoFocus
   );
 }
 
-export function BringBackResult({
+/** What a branch gives back to where it came from, in words its owner wrote or reviewed. */
+export function BringBackForm({
   thread,
   run,
   text: initial,
-  onClose,
   onPosted,
-  open = true,
 }: {
-  open?: boolean;
   thread: Thread;
   run: string;
   text: string;
-  onClose: () => void;
   onPosted: () => void;
 }) {
   const side = !!thread.session?.side;
@@ -400,36 +397,57 @@ export function BringBackResult({
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   return (
-    <Inspector open={open} title={side ? sided.postBack : words.bringBack} onClose={onClose}>
-      <form
-        className="flex min-w-0 flex-col gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSaving(true);
-          setProblem(null);
-          coworking
-            .bringBack(thread.id, { run, text })
-            .then(onPosted)
-            .catch((error: unknown) =>
-              setProblem(error instanceof Error ? error.message : words.bringFailed),
-            )
-            .finally(() => setSaving(false));
-        }}
-      >
-        <p className="text-aui-sm text-aui-muted">{side ? sided.postHint : words.bringHint}</p>
-        <Label text={words.result}>
-          <textarea
-            className={`${field} min-h-64`}
-            value={text}
-            maxLength={7600}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </Label>
-        <Problem message={problem} />
-        <button type="submit" className={primary} disabled={saving || !text.trim()}>
-          {side ? sided.postBack : words.bringBack}
-        </button>
-      </form>
+    <form
+      className="flex min-w-0 flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSaving(true);
+        setProblem(null);
+        coworking
+          .bringBack(thread.id, { run, text })
+          .then(onPosted)
+          .catch((error: unknown) =>
+            setProblem(error instanceof Error ? error.message : words.bringFailed),
+          )
+          .finally(() => setSaving(false));
+      }}
+    >
+      <p className="text-aui-sm text-aui-muted">{side ? sided.postHint : words.bringHint}</p>
+      <Label text={words.result}>
+        <textarea
+          className={`${field} min-h-64`}
+          value={text}
+          maxLength={7600}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </Label>
+      <Problem message={problem} />
+      <button type="submit" className={primary} disabled={saving || !text.trim()}>
+        {side ? sided.postBack : words.bringBack}
+      </button>
+    </form>
+  );
+}
+
+export function BringBackResult({
+  onClose,
+  open = true,
+  ...form
+}: {
+  open?: boolean;
+  thread: Thread;
+  run: string;
+  text: string;
+  onClose: () => void;
+  onPosted: () => void;
+}) {
+  return (
+    <Inspector
+      open={open}
+      title={form.thread.session?.side ? sided.postBack : words.bringBack}
+      onClose={onClose}
+    >
+      <BringBackForm {...form} />
     </Inspector>
   );
 }

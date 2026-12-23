@@ -16,7 +16,7 @@ const ids = {
   stepLimit: { id: "s_step" },
   stepLimitFailed: { id: "s_step_failed" },
   shared: { id: "s_shared" },
-  side: { id: "s_side" },
+  side: { id: "s_side", through: "run_shared" },
   draft: "th-0123456789abcdef",
   whoAgent: { id: "s_who_agent" },
   whoNamed: { id: "s_who_named" },
@@ -63,11 +63,11 @@ function recorder({ pickerVisible = true, fileContent = "" } = {}) {
   return { page, calls };
 }
 
-test("the canonical session suite keeps 53 unique states at all five widths", () => {
+test("the canonical session suite keeps 56 unique states at all five widths", () => {
   const screens = sessionScreens(ids);
-  assert.equal(screens.length, 53);
+  assert.equal(screens.length, 56);
   assert.equal(new Set(screens.map((screen) => screen.name)).size, screens.length);
-  assert.equal(screens.length * viewports().length, 265);
+  assert.equal(screens.length * viewports().length, 280);
   for (const [name, path] of Object.entries({
     new: "/",
     "home-next-actions": "/",
@@ -95,11 +95,11 @@ test("the canonical session suite keeps 53 unique states at all five widths", ()
   }
   assert.ok(!screens.some((screen) => screen.name === "library"));
   // A server without side threads captures the shared session alone.
-  assert.equal(sessionScreens({ ...ids, side: undefined }).length, screens.length - 2);
+  assert.equal(sessionScreens({ ...ids, side: undefined }).length, screens.length - 3);
   assert.equal(screens.find((screen) => screen.name === "side-thread")?.path, "/messages/s_side");
   assert.equal(
-    screens.find((screen) => screen.name === "side-thread-sheet")?.path,
-    "/messages/s_shared?side=1",
+    screens.find((screen) => screen.name === "side-thread-draft")?.path,
+    "/messages/s_shared?panel=details&bench=computers&benchRef=side:new:run_shared",
   );
 });
 
