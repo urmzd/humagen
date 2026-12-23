@@ -136,7 +136,11 @@ export function ideScreens(call: Call): Screen[] {
       path: "/",
       act: async (page) => {
         const { endpoint } = await prepare(page, "scratchpads/plan.md", "preview");
-        await page.getByRole("button", { name: copy.newFile, exact: true }).click();
+        // What can be added is behind the plus over the list; on a phone the way back shows the list first.
+        const back = page.getByRole("button", { name: copy.back, exact: true });
+        if (await back.isVisible()) await back.click();
+        await page.getByRole("button", { name: copy.add, exact: true }).click();
+        await page.getByRole("menuitem", { name: copy.newFile, exact: true }).click();
         await page.getByLabel(copy.path, { exact: true }).fill("notes.md");
         await page.getByRole("button", { name: copy.create, exact: true }).click();
         await page.getByRole("button", { name: copy.edit, exact: true }).click();
@@ -156,9 +160,10 @@ export function ideScreens(call: Call): Screen[] {
         await page.getByRole("button", { name: copy.preview, exact: true }).click();
         await page.getByRole("heading", { name: "Launch review", exact: true }).waitFor();
         await page
-          .getByRole("dialog", { name: defaultCopy.workspace.title, exact: true })
-          .getByRole("button", { name: copy.publish, exact: true })
+          .getByRole("region", { name: "notes.md", exact: true })
+          .getByRole("button", { name: copy.more, exact: true })
           .click();
+        await page.getByRole("menuitem", { name: copy.publish, exact: true }).click();
         await page.getByRole("button", { name: copy.openPublished, exact: true }).waitFor();
         await page.getByRole("button", { name: copy.openPublished, exact: true }).click();
         await page.getByRole("link", { name: "Download Original", exact: true }).waitFor();
