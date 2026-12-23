@@ -10,6 +10,7 @@ import {
   ZapIcon,
 } from "@humagen/renderweb";
 import {
+  type ComponentProps,
   type ComponentType,
   createContext,
   type ReactNode,
@@ -18,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { SessionProgress } from "./ActiveRuns.tsx";
 import { menuRow, Popover } from "./ui.tsx";
 
 const words = defaultCopy.sessionPanel;
@@ -90,6 +92,39 @@ const focus =
 const headerIcon = `inline-flex size-9 shrink-0 pointer-coarse:size-11 items-center justify-center ${focus}`;
 
 /**
+ * Opens a session's Details, and counts the agents that have not finished
+ * (DES-097): amber while one waits on the reader, which it also says, and
+ * the accent while they work.
+ */
+export function DetailsButton({
+  progress,
+  mark,
+  ...rest
+}: {
+  progress?: SessionProgress;
+  mark?: ReactNode;
+} & Pick<ComponentProps<"button">, "aria-pressed" | "aria-expanded" | "onClick">) {
+  const open = progress?.open ?? 0;
+  const label = defaultCopy.details.open(open, progress?.waiting);
+  const tone = progress?.waiting ? "text-aui-warn" : progress?.working ? "text-aui-accent" : "";
+  return (
+    <button
+      type="button"
+      data-session-details
+      data-working={progress?.working ? "" : undefined}
+      data-waiting={progress?.waiting ? "" : undefined}
+      className={`${headerIcon} gap-0.5 ${tone}`}
+      aria-label={label}
+      title={label}
+      {...rest}
+    >
+      {mark ?? <ListChecksIcon size={18} />}
+      {open > 0 && <span className="text-aui-xs tabular-nums">{open}</span>}
+    </button>
+  );
+}
+
+/**
  * The header's view controls, in a fixed order: Details, then Files,
  * Changes and Computers, then People and the open alerts, then More Views
  * with the rest. Each is pressed
@@ -116,8 +151,8 @@ export function SessionViews({
   phoneMenu?: (views: (close: () => void) => ReactNode) => ReactNode;
   /** The view open beside the thread, if one of these is. */
   active?: SessionView;
-  /** Calls running or waiting on a person, shown on Details; highlighted while working. */
-  progress?: { open: number; working: boolean };
+  /** The agents that have not finished, counted on Details. */
+  progress?: SessionProgress;
   onOpen: (view: SessionView) => void;
   onClose: () => void;
   /** Views the reader cannot use here, left out. */
@@ -227,19 +262,12 @@ export function SessionViews({
       aria-label={words.views}
       className="relative flex items-center gap-0.5"
     >
-      <button
-        type="button"
-        data-session-details
-        data-working={progress?.working ? "" : undefined}
-        className={`${headerIcon} gap-0.5 ${progress?.working ? "text-aui-accent" : ""}`}
-        aria-label={defaultCopy.details.open(progress?.open ?? 0)}
-        title={defaultCopy.details.open(progress?.open ?? 0)}
+      <DetailsButton
+        mark={mark}
+        progress={progress}
         aria-pressed={detailsOn}
         onClick={() => toggle("details")}
-      >
-        {mark ?? <ListChecksIcon size={18} />}
-        {!!progress?.open && <span className="text-aui-xs tabular-nums">{progress.open}</span>}
-      </button>
+      />
       {!compact &&
         PRIMARY_VIEWS.filter(shows).map((v) => {
           const Mark = icon[v];

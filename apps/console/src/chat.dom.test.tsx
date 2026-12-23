@@ -570,7 +570,7 @@ function open(turn: Run, me: string, turns: Run[] = [turn]) {
   );
 }
 
-test("a run-only conversation's Active runs uses its transcript's retry projection", async () => {
+test("a run-only conversation's Details lists its agents with its transcript's retry projection", async () => {
   const live = liveEventSource();
   restoreEvents = live.restore;
   const { error: _, ...base } = failed({ id: "ana", user: "ana" });
@@ -585,7 +585,7 @@ test("a run-only conversation's Active runs uses its transcript's retry projecti
       room={null}
       projects={[]}
       where=""
-      shownView={{}}
+      shownView={{ panel: "details" }}
       openPanel={() => {}}
       canRun
       canLearn={false}
@@ -601,7 +601,9 @@ test("a run-only conversation's Active runs uses its transcript's retry projecti
       activityOpen={false}
     />,
   );
-  const list = within(await screen.findByRole("list", { name: "Active runs" }));
+  const list = within(
+    await screen.findByRole("region", { name: defaultCopy.conversation.activeRuns.label }),
+  );
   await list.findByRole("button", { name: /Working/ });
   act(() => {
     live.send({ run: running.id, agent: running.agent, type: "run.accepted.v1" });

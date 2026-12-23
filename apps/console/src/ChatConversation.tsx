@@ -13,6 +13,7 @@ import {
   ActiveRuns,
   type ReportRetry,
   useActiveRunRetries,
+  useActiveRuns,
   useReportRetry,
 } from "./ActiveRuns.tsx";
 import { citationOf, type Run, turnOf } from "./adapter.ts";
@@ -42,7 +43,7 @@ import { traceSource } from "./responseSource.ts";
 import { pullReview } from "./review-pins.ts";
 import { type ConversationPanel, type ConversationView, href } from "./route.ts";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
-import { SessionDetailsPanel, sessionFiles, sessionProgress } from "./SessionPanel.tsx";
+import { SessionDetailsPanel, sessionFiles } from "./SessionPanel.tsx";
 import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { useItemStops } from "./stops.tsx";
 import { AgentMark, AgentTint, answeredAt, Checkpoint, cause, Mentioned, Presence } from "./ui.tsx";
@@ -286,6 +287,7 @@ export function RunsConversation({
   activityOpen: boolean;
 }) {
   const { retryLabels, reportRetry } = useActiveRunRetries();
+  const active = useActiveRuns({ runs: turns, retryLabels, asks: new Map(Object.entries(asks)) });
   const chatPlace = usePlace(room?.thread);
   const reactions = useMessageReactions(
     threadId,
@@ -314,7 +316,7 @@ export function RunsConversation({
           }
           private={room?.thread.visibility === "private"}
           origin={<OriginButton place={chatPlace} />}
-          progress={composer ? undefined : sessionProgress(turns)}
+          progress={active.progress}
           location={
             chatPlace && <SessionPlace place={chatPlace} sender={path[0]?.actor?.display} />
           }
@@ -339,21 +341,7 @@ export function RunsConversation({
                 label="Conversation"
                 directDecisions={!!composer}
                 turns={wave}
-                footer={
-                  composer && (
-                    <>
-                      <div className="mx-auto w-full max-w-4xl px-4 pb-2 empty:hidden">
-                        <ActiveRuns
-                          runs={path}
-                          retryLabels={retryLabels}
-                          asks={new Map(Object.entries(asks))}
-                          canStop={canRun && !room?.thread.read_only}
-                        />
-                      </div>
-                      {composer}
-                    </>
-                  )
-                }
+                footer={composer && <>{composer}</>}
               >
                 {path.map((run, i) => (
                   <TurnView
@@ -503,6 +491,15 @@ export function RunsConversation({
         <Presence when={shownView.panel === "details"}>
           {(leaving) => (
             <SessionDetailsPanel
+              active={
+                active.rows.length > 0 && (
+                  <ActiveRuns
+                    active={active}
+                    canStop={canRun && !room?.thread.read_only}
+                    onLeave={() => openPanel()}
+                  />
+                )
+              }
               runs={turns}
               thread={room?.thread.id ?? threadId ?? undefined}
               uploads={[]}

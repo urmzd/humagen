@@ -2451,7 +2451,6 @@ var copyKeyList = []string{
 	"navigation.assignments",
 	"navigation.audit",
 	"navigation.automations",
-	"navigation.back",
 	"navigation.connections",
 	"navigation.context",
 	"navigation.controls",

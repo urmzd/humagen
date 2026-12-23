@@ -605,7 +605,7 @@ test("a failed answer asked again is one callout: it counts the earlier tries, a
   }
 });
 
-test("Active runs uses the transcript's cumulative count when a failed run is asked again", async () => {
+test("Details lists a run asked again with the transcript's cumulative count when a failed run is asked again", async () => {
   const failedRun = {
     ...run("r-1", "github-reviewer", "2026-11-22T09:00:01Z"),
     status: "failed",
@@ -640,7 +640,10 @@ test("Active runs uses the transcript's cumulative count when a failed run is as
   const transcript = within(document.querySelector<HTMLElement>('[data-turn-id="r-2"]')!);
   await transcript.findByText(label);
   assert.equal(transcript.queryByText(/Retrying, \d+ of \d+/), null);
-  const list = within(screen.getByRole("list", { name: "Active runs" }));
+  fireEvent.click(document.querySelector("[data-session-details]") as HTMLElement);
+  const list = within(
+    await screen.findByRole("region", { name: defaultCopy.conversation.activeRuns.label }),
+  );
   assert.ok(list.getByRole("button", { name: new RegExp(`Review it ${label}`) }));
   // The failed run and its retry are one row.
   assert.equal(list.getAllByRole("listitem").length, 2);

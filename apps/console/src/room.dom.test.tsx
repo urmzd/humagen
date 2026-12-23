@@ -1202,7 +1202,7 @@ test("a run waiting on a person, such as an expert's answer, is shown still", as
   }
 });
 
-test("Active runs matches each transcript's live retry count, yields to approval, and is not drawn for one answer at work alone", async () => {
+test("Details lists the agents at work with each transcript's live retry count, and an approval before it", async () => {
   const live = liveEventSource();
   const first = { ...page.turns[1]!.run!, status: "running" as const, answer: "" };
   const second = { ...first, id: "r2", agent: "scout", text: "Check a separate request" };
@@ -1222,7 +1222,8 @@ test("Active runs matches each transcript's live retry count, yields to approval
       turns: shown.turns.map((t) => (t.run?.id === run?.id ? { ...t, run } : t)),
     };
   };
-  const list = () => within(screen.getByRole("list", { name: "Active runs" }));
+  const list = () =>
+    within(screen.getByRole("region", { name: defaultCopy.conversation.activeRuns.label }));
   const transcript = (id: string) =>
     within(document.querySelector<HTMLElement>(`[data-turn-id="${id}"]`)!);
   const retry = (run: typeof first, attempt: number, terminal = false) =>
@@ -1234,6 +1235,7 @@ test("Active runs matches each transcript's live retry count, yields to approval
     });
   try {
     room({ "GET /api/v1/sessions/th-0123456789abcdef?view=thread": () => shown }, shown);
+    fireEvent.click(document.querySelector("[data-session-details]") as HTMLElement);
     await list().findByRole("button", { name: /Helper .* Working/ });
     assert.ok(list().getByRole("button", { name: /Scout .* Working/ }));
     act(() => {
@@ -1265,7 +1267,7 @@ test("Active runs matches each transcript's live retry count, yields to approval
       }),
     );
     const approval = await list().findByRole("button", { name: /Helper .* Needs approval/ });
-    assert.ok(list().getAllByRole("button")[0] === approval);
+    assert.ok(list().getAllByRole("listitem")[0]?.contains(approval));
     assert.ok(!list().queryByRole("button", { name: new RegExp(`Helper .* ${thirdTry}`) }));
     fireEvent.click(approval);
     assert.ok(document.activeElement?.closest('[data-turn-id="r1"]'));
@@ -1289,12 +1291,15 @@ test("Active runs matches each transcript's live retry count, yields to approval
         data: { text: "Done" },
       }),
     );
-    // Scout works alone now: its turn says which try, and Active runs does not again.
-    await waitFor(() => assert.ok(!screen.queryByRole("list", { name: "Active runs" })));
+    // Scout works alone now, and still has its row.
+    await waitFor(() => assert.ok(!list().queryByRole("button", { name: /Helper/ })));
+    assert.ok(list().getByRole("button", { name: new RegExp(`Scout .* ${secondTry}`) }));
     assert.ok(transcript(second.id).getByText(secondTry));
     update({ ...second, status: "failed", error: "provider unavailable" });
     act(() => retry(second, 5, true));
-    await waitFor(() => assert.ok(!screen.queryByRole("list", { name: "Active runs" })));
+    await waitFor(() =>
+      assert.ok(!screen.queryByRole("region", { name: defaultCopy.conversation.activeRuns.label })),
+    );
   } finally {
     cleanup();
     live.restore();

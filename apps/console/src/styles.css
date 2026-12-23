@@ -1499,40 +1499,13 @@ body {
   @media (height < 32rem) {
     .humagen-composer-row { --draft-lines: 2; }
   }
-  .humagen-run-label { flex-direction: column; align-items: stretch; gap: 0; }
-  .humagen-run-label > :first-child { max-width: 100%; }
 }
 /* Phone keyboard open: Safari sets data-keyboard, Chrome shortens the page. */
 @container conversation (max-width: 32rem) {
-  :root[data-keyboard] [data-layer=active-runs] > p { display: none; }
-  :root[data-keyboard] [data-layer=active-runs] > ul { max-height: 1.75rem; }
-  :root[data-keyboard] .humagen-run-label { flex-direction: row; gap: .5rem; }
-  :root[data-keyboard] .humagen-run-label > :first-child { max-width: 55%; }
   :root[data-keyboard] [data-layer=ai-notice] { display: none; }
   :root[data-keyboard] .humagen-composer-row { --draft-lines: 3; }
-  @media (pointer: coarse) {
-    :root[data-keyboard] [data-layer=active-runs] > ul { max-height: 2.75rem; }
-  }
   @media (height < 40rem) {
-    [data-layer=active-runs] > p { display: none; }
-    [data-layer=active-runs] > ul { max-height: 1.75rem; }
-    .humagen-run-label { flex-direction: row; gap: .5rem; }
-    .humagen-run-label > :first-child { max-width: 55%; }
     [data-layer=ai-notice] { display: none; }
-  }
-  @media (height < 40rem) and (pointer: coarse) {
-    [data-layer=active-runs] > ul { max-height: 2.75rem; }
-  }
-}
-/* Compact retry rows keep the task in the accessible name and turn. */
-@container conversation (max-width: 21rem) {
-  :root[data-keyboard] [data-retrying] { column-gap: 0.25rem; padding-inline: 0.25rem; }
-  :root[data-keyboard] [data-retrying] .humagen-run-label > :first-child { max-width: 100%; }
-  :root[data-keyboard] [data-retrying] .humagen-run-label > :nth-child(2) { display: none; }
-  @media (height < 40rem) {
-    [data-retrying] { column-gap: 0.25rem; padding-inline: 0.25rem; }
-    [data-retrying] .humagen-run-label > :first-child { max-width: 100%; }
-    [data-retrying] .humagen-run-label > :nth-child(2) { display: none; }
   }
 }
 /* Keep a draft expanded after blur. */

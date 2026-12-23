@@ -1,18 +1,18 @@
 import { approvalTitle, defaultCopy } from "@humagen/components";
 import { allTools, foldAll, type ResponseState, type ResponseTool, type Turn } from "@humagen/core";
-import { ChevronRightIcon, ItemStopControl } from "@humagen/renderweb";
-import { stopWords, turnRetryLabel } from "@humagen/web";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { ChevronRightIcon } from "@humagen/renderweb";
+import { type OrbState, StoppableMark, turnRetryLabel } from "@humagen/web";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Run, turnOf } from "./adapter.ts";
 import { type Answered, useRunAnswers, withAnswered } from "./answered.ts";
 import type { ThreadAsk } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { useRunStops } from "./RunStop.tsx";
 import { defaultTraceLoader, followTraces, readTrace, traceEvents } from "./responseSource.ts";
-import { AgentMark } from "./ui.tsx";
+import { markSlot, Section } from "./SessionSections.tsx";
+import { AgentMark, AgentTint } from "./ui.tsx";
 
 const words = defaultCopy.conversation.activeRuns;
-const stopNames = stopWords(defaultCopy);
 type Status = keyof typeof words.status;
 
 interface ActiveRun {
@@ -32,6 +32,14 @@ const priority: Record<Status, number> = {
   working: 2,
   queued: 3,
   waiting: 4,
+};
+/** How each is drawn: moving while it works, still while it waits. */
+const orb: Record<Status, OrbState> = {
+  approval: "waiting",
+  input: "waiting",
+  working: "calling",
+  queued: "idle",
+  waiting: "waiting",
 };
 const live = (run: Run) =>
   run.status === "running" || run.status === "accepted" || run.status === "parked";
@@ -126,8 +134,13 @@ function callRows(root: string, state: ResponseState): ActiveRun[] {
   });
 }
 
-function reveal(root: ParentNode | null, row: ActiveRun) {
-  const turn = root?.querySelector<HTMLElement>(`[data-turn-id="${CSS.escape(row.root)}"]`);
+/** Goes to what a row names in the conversation: its question, its call, or its turn. */
+function reveal(row: ActiveRun) {
+  // Its turn in the conversation, not one a pane beside it draws.
+  const turn = document.querySelector<HTMLElement>(
+    `[data-docked] [data-turn-id="${CSS.escape(row.root)}"]`,
+  );
+  const root = turn?.closest<HTMLElement>("[data-docked]");
   if (!turn) return;
   const call =
     row.root !== row.id
@@ -185,7 +198,7 @@ export function useActiveRunRetries() {
 export type ReportRetry = ReturnType<typeof useActiveRunRetries>["reportRetry"];
 
 /** Publish only a changed retry label, not every streamed transcript delta.
- * The transcript is already following the run; the dock need not follow it again.
+ * The transcript is already following the run; the list need not follow it again.
  * It is published before the page is painted, so the turn and its Active runs
  * row never show two different tries.
  */
@@ -199,35 +212,43 @@ export function useReportRetry(turn: Turn, report: ReportRetry) {
   }, [id, label, report]);
 }
 
+/** The agents of a conversation that have not finished, and how a Stop asked of one goes. */
+export interface ActiveRunsState {
+  rows: readonly ActiveRun[];
+  stops: ReturnType<typeof useRunStops>;
+  /** The Details button's count: all of them, those that wait on the reader, and whether any works. */
+  progress: SessionProgress;
+}
+
+/** What the header's Details button says of a session. */
+export interface SessionProgress {
+  open: number;
+  /** Of those, how many wait for the reader's approval or answer. */
+  waiting?: number;
+  working: boolean;
+}
+
 /**
- * The work still open in this conversation, immediately before the person
- * writes. With `canStop`, each row has its own Stop, also while the run waits
- * on a person, when the composer offers none: it stops that run alone, and
- * reads Stopping until the run ledger records the end (useRunStops).
- *
- * With `drawnAbove`, one answer that works alone is not listed again: its
- * turn above says how it goes, its mark stops it, and so does the composer's
- * Stop. The list is there once two things go or one waits on a person.
+ * Every agent of the conversation that has not finished: its answers, and the
+ * agents they called. The page holds it once, for the count on Details and
+ * the list in it (DES-097). It changes only when a row does, not with every
+ * event of a run.
  */
-export function ActiveRuns({
+export function useActiveRuns({
   runs,
   asks,
   retryLabels,
-  canStop = false,
-  drawnAbove = false,
 }: {
   runs: Run[];
   asks?: ReadonlyMap<string, ThreadAsk[]>;
   retryLabels?: ReadonlyMap<string, string>;
-  canStop?: boolean;
-  /** Each run's turn is drawn in the conversation above, and stops from its mark. */
-  drawnAbove?: boolean;
-}) {
+}): ActiveRunsState {
   const answers = useRunAnswers();
   const stops = useRunStops();
   const active = runs.filter(live);
   const key = active.map((run) => `${run.id}:${run.status}`).join("|");
-  const [calls, setCalls] = useState<Map<string, readonly ActiveRun[]>>(() => new Map());
+  const [calls, setCalls] = useState<ReadonlyMap<string, readonly ActiveRun[]>>(() => new Map());
+  const told = useRef("");
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the run ids and states change which traces to follow.
   useEffect(() => {
     if (!active.length) return;
@@ -243,7 +264,11 @@ export function ActiveRuns({
           }
         }),
       ).then((rows) => {
-        if (current) setCalls(new Map<string, readonly ActiveRun[]>(rows));
+        if (!current) return;
+        const next = JSON.stringify(rows);
+        if (next === told.current) return;
+        told.current = next;
+        setCalls(new Map<string, readonly ActiveRun[]>(rows));
       });
     void read();
     const thread = active[0]?.thread;
@@ -263,83 +288,94 @@ export function ActiveRuns({
   );
   for (const run of active)
     for (const call of calls.get(run.id) ?? []) if (!rows.has(call.id)) rows.set(call.id, call);
-  if (!rows.size) return null;
   const ordered = [...rows.values()].sort((a, b) => priority[a.status] - priority[b.status]);
-  // An answer at work alone, no call of it open, nobody waited on, and no
-  // Stop asked of its row that has still to say how it went.
-  const [alone] = ordered;
-  const goes = alone?.status === "working" || alone?.status === "queued";
-  const asked = !!alone && (!!stops.state(alone.id) || !!stops.problem);
-  if (drawnAbove && ordered.length === 1 && alone?.id === alone?.root && goes && !asked)
-    return null;
+  return {
+    rows: ordered,
+    stops,
+    progress: {
+      open: ordered.length,
+      waiting: ordered.filter((row) => row.status === "approval" || row.status === "input").length,
+      working: ordered.some((row) => row.status === "working" || row.status === "queued"),
+    },
+  };
+}
+
+/**
+ * The agents at work in this conversation, first in its Details (DES-097).
+ * A row goes to what it names: the question that waits, the call, or the
+ * answer. Where the pane covers the conversation, `onLeave` closes it first.
+ * With `canStop` the ring on an agent's mark stops that agent alone, as it
+ * does in the conversation (DES-184), and the row reads Stopping until the
+ * run ledger records the end (useRunStops).
+ */
+export function ActiveRuns({
+  active: { rows, stops },
+  canStop = false,
+  onLeave,
+}: {
+  active: ActiveRunsState;
+  canStop?: boolean;
+  onLeave?: () => void;
+}) {
+  if (!rows.length) return null;
+  const go = (row: ActiveRun) => {
+    if (!onLeave || !window.matchMedia("(max-width: 1023px)").matches) return reveal(row);
+    // The pane is a modal there: nothing under it can be focused until it has closed.
+    onLeave();
+    setTimeout(() => reveal(row), 0);
+  };
   return (
-    <section
-      data-layer="active-runs"
-      className="min-w-0 rounded-aui-lg border border-aui-border bg-aui-bg px-2 py-1"
-    >
-      <p
-        className={
-          ordered.length === 1 ? "sr-only" : "px-2 pt-1 font-medium text-aui-xs text-aui-muted"
-        }
-      >
-        {words.label}
-      </p>
-      <ul
-        aria-label={words.label}
-        className="aui-scroll max-h-[min(18dvh,7rem)] overflow-y-auto overscroll-contain"
-      >
-        {ordered.map((row) => {
-          const agent = agentShown(row.agent);
-          const statusLabel = row.retryLabel ?? words.status[row.status];
-          const needsDecision = row.status === "approval" || row.status === "input";
-          const stopped = stops.state(row.id);
-          return (
-            <li key={row.id} className="flex min-w-0 items-center gap-1">
-              <button
-                type="button"
-                data-retrying={row.retryLabel ? "" : undefined}
-                aria-label={[agent, row.task, statusLabel].filter(Boolean).join(" ")}
-                onClick={(event) => reveal(event.currentTarget.closest("[data-docked]"), row)}
-                className="grid min-h-7 min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 rounded-aui px-2 py-1 text-left hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
-              >
-                <AgentMark name={row.agent} size={16} />
-                <span className="humagen-run-label flex min-w-0 items-baseline gap-2">
-                  <span className="shrink-0 max-w-[55%] truncate font-medium text-aui-xs text-aui-fg">
-                    {agent}
-                  </span>
-                  {row.task && (
-                    <span className="min-w-0 truncate text-aui-xs text-aui-muted" title={row.task}>
-                      {row.task}
-                    </span>
-                  )}
-                </span>
-                <span
-                  className={`whitespace-nowrap text-aui-xs ${needsDecision ? "text-aui-warn" : "text-aui-muted"}`}
+    <Section label={words.label} testId="active-runs">
+      {rows.map((row) => {
+        const agent = agentShown(row.agent);
+        const stopping = !!stops.state(row.id);
+        const needsDecision = row.status === "approval" || row.status === "input";
+        const status = stopping
+          ? defaultCopy.dock.stopping
+          : (row.retryLabel ?? words.status[row.status]);
+        return (
+          <li key={row.id} className="flex min-w-0 items-center gap-2 px-(--row-x)">
+            <span className={markSlot}>
+              <AgentTint name={row.agent} className="flex">
+                <StoppableMark
+                  small
+                  agent={agent}
+                  state={orb[row.status]}
+                  stop={
+                    canStop ? { pending: stopping, onStop: () => stops.stop(row.id) } : undefined
+                  }
                 >
-                  {statusLabel}
-                </span>
-                <ChevronRightIcon aria-hidden size={12} className="text-aui-muted" />
-              </button>
-              {canStop && (
-                <ItemStopControl
-                  words={stopNames}
-                  stop={{
-                    what: agent,
-                    pending: stopped === "pending",
-                    stopped: stopped === "stopped",
-                    onStop: () => stops.stop(row.id),
-                  }}
-                />
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                  <AgentMark name={row.agent} size={18} />
+                </StoppableMark>
+              </AgentTint>
+            </span>
+            <button
+              type="button"
+              aria-label={[agent, row.task, status].filter(Boolean).join(" ")}
+              onClick={() => go(row)}
+              className="group/row flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-aui text-left text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+            >
+              <span className="max-w-[45%] shrink-0 truncate text-aui-fg">{agent}</span>
+              <span className="min-w-0 flex-1 truncate text-aui-muted text-aui-xs" title={row.task}>
+                {row.task}
+              </span>
+              <span
+                className={`shrink-0 whitespace-nowrap text-aui-xs ${needsDecision && !stopping ? "text-aui-warn" : "text-aui-muted"}`}
+              >
+                {status}
+              </span>
+              <ChevronRightIcon aria-hidden size={12} className="shrink-0 text-aui-muted" />
+            </button>
+          </li>
+        );
+      })}
       {stops.problem && (
-        <p role="alert" className="px-2 pb-1 text-aui-xs text-aui-bad">
-          {stops.problem}
-        </p>
+        <li>
+          <p role="alert" className="px-(--row-x) pb-1 text-aui-bad text-aui-xs">
+            {stops.problem}
+          </p>
+        </li>
       )}
-    </section>
+    </Section>
   );
 }

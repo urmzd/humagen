@@ -41,6 +41,7 @@ import {
   ActiveRuns,
   type ReportRetry,
   useActiveRunRetries,
+  useActiveRuns,
   useReportRetry,
 } from "./ActiveRuns.tsx";
 import { type ApprovalMode, ApprovalToggle, approvalPane } from "./ApprovalToggle.tsx";
@@ -134,7 +135,7 @@ import {
 import { CompactionMark } from "./SessionCompact.tsx";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { useSessionHint } from "./SessionHint.tsx";
-import { sessionFiles, sessionProgress } from "./SessionPanel.tsx";
+import { sessionFiles } from "./SessionPanel.tsx";
 import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { SessionLimits, SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
 import { type SessionView, SessionViews } from "./SessionViews.tsx";
@@ -1469,9 +1470,11 @@ export function ThreadRoom({
   // The title menu's Stop, while work goes, waiting on a person too: Stopping until the runs end.
   const going = sessionRuns.some((run) => isWorking(run.status) || run.status === "parked");
   const titleStops = useSessionStops((session) => session === id && going);
-  const activeAsks = new Map(
-    turns.flatMap((turn) => (turn.run ? [[turn.run.id, asksOf(turn)]] : [])),
-  );
+  const active = useActiveRuns({
+    runs: sessionRuns,
+    asks: new Map(turns.flatMap((turn) => (turn.run ? [[turn.run.id, asksOf(turn)]] : []))),
+    retryLabels,
+  });
   // A delegated call that failed is asked again as the next message, tagging
   // its own agent alone: other agents its brief names are words, not tags, so
   // Retry wakes nobody the call did not. A refusal is said under the
@@ -1798,15 +1801,6 @@ export function ThreadRoom({
               </p>
               {canRun && !posts && <p className="text-aui-xs text-aui-muted">{words.viewerOnly}</p>}
               {posts && (
-                <ActiveRuns
-                  runs={sessionRuns}
-                  asks={activeAsks}
-                  retryLabels={retryLabels}
-                  canStop
-                  drawnAbove
-                />
-              )}
-              {posts && (
                 <RoomComposer
                   // Its waiting messages are this session's alone.
                   key={id}
@@ -2050,7 +2044,7 @@ export function ThreadRoom({
                 views={
                   <SessionViews
                     active={activeView}
-                    progress={posts ? undefined : sessionProgress(sessionRuns)}
+                    progress={active.progress}
                     onOpen={openView}
                     onClose={() => openPanel()}
                     hidden={hiddenViews}
@@ -2126,7 +2120,7 @@ export function ThreadRoom({
                 agents={answering}
                 people={th.participants.filter((p) => p.kind === "person").map((p) => p.name)}
                 origin={<OriginButton place={place} />}
-                progress={sessionProgress(turns.flatMap((t) => (t.run ? [t.run] : [])))}
+                progress={active.progress}
                 location={
                   <>
                     {th.visibility !== "private" && !id.startsWith("s_") && (
@@ -2340,6 +2334,11 @@ export function ThreadRoom({
                     chosen={th.session}
                     specialists={page.specialists}
                     coordinator={page.coordinator}
+                    active={
+                      active.rows.length > 0 && (
+                        <ActiveRuns active={active} canStop={posts} onLeave={() => openPanel()} />
+                      )
+                    }
                     limits={
                       phone ? (
                         <SessionLimits

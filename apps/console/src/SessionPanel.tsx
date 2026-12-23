@@ -174,8 +174,11 @@ export function SessionPanel({
   onClose,
   onOpenFile,
   messageId,
+  active,
 }: {
   guidance?: RunGuidance[];
+  /** The agents that have not finished (ActiveRuns), above what the session did. */
+  active?: ReactNode;
   responses: ResponseState[] | undefined;
   summary: SessionSummary | undefined;
   origin?: Ref;
@@ -187,6 +190,11 @@ export function SessionPanel({
   const [view, setView] = useState<View>({ kind: "summary" });
   return (
     <Inspector open={!leaving} title={titleOf(view)} onClose={onClose}>
+      {active && view.kind === "summary" && (
+        <div className="humagen-details mb-3 border-[var(--humagen-rule)] border-b pb-3 empty:hidden">
+          {active}
+        </div>
+      )}
       <SessionDetailsBody
         view={view}
         onView={setView}
@@ -243,6 +251,7 @@ export function DetailsTab({
   thread,
   chosen,
   limits,
+  active,
   specialists,
   coordinator,
 }: WorkbenchTabProps) {
@@ -254,8 +263,10 @@ export function DetailsTab({
   const coordinated = !!coordinator || !!specialists?.length;
   return (
     <>
-      {view.kind === "summary" && (coordinated || !!limits) && (
-        <div className="humagen-details mb-3 flex min-w-0 flex-col border-[var(--humagen-rule)] border-b pb-3">
+      {view.kind === "summary" && (coordinated || !!limits || !!active) && (
+        <div className="humagen-details mb-3 flex min-w-0 flex-col border-[var(--humagen-rule)] border-b pb-3 empty:hidden">
+          {/* Who is at work, and what waits on the reader, before how it is set up. */}
+          {active}
           {/* A phone's Details control is a ring of the context, so its figures come first. */}
           {limits && (
             <ContextSection
@@ -573,6 +584,7 @@ function Summary({
 
 /** The session's Details, loading what it needs once open: its answers' activity and its saved files. */
 export function SessionDetailsPanel({
+  active,
   runs,
   thread,
   uploads,
@@ -583,6 +595,7 @@ export function SessionDetailsPanel({
   loader,
   files: loadFiles,
 }: {
+  active?: ReactNode;
   runs: Run[];
   thread?: string;
   uploads?: string[];
@@ -602,6 +615,7 @@ export function SessionDetailsPanel({
   });
   return (
     <SessionPanel
+      active={active}
       responses={responses}
       guidance={guidance}
       summary={summary}
@@ -644,17 +658,6 @@ export function useSessionSummary({
   }, [thread, loadFiles]);
   const summary = responses && extra ? summarize(responses, { ...extra, uploads }) : undefined;
   return { responses, guidance, summary };
-}
-
-/**
- * The header's count, from what the page already holds: answers still
- * running or waiting on someone. Working is any that runs.
- */
-export function sessionProgress(runs: Run[]): { open: number; working: boolean } {
-  const live = runs.filter(
-    (r) => r.status === "running" || r.status === "accepted" || r.status === "parked",
-  );
-  return { open: live.length, working: live.some((r) => r.status !== "parked") };
 }
 
 /** A session's saved files and whether it ran in a sandbox, for its Details. */

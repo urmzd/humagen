@@ -63,6 +63,7 @@ var retiredCopyKeys = map[string]bool{
 	"runSteps.state.waiting":             true,
 	"runSteps.title":                     true,
 	"sessionSelection.deselect":          true,
+	"navigation.back":                    true,
 	"sessionSelection.done":              true,
 	"sessionSelection.undo":              true,
 	"sideThread.agent":                   true,

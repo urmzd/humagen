@@ -1624,6 +1624,37 @@ test("compact calls open the native message and never fold an outstanding decisi
   assert.equal(renderCall(task), null);
 });
 
+test("an agent called in an answer has a ring while it works, which stops its run and not its row", async () => {
+  const state = foldAll(
+    galleryEvents
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+  );
+  const net = stubFetch({ "POST /api/v1/runs/pulse/stop": () => ({ id: "pulse" }) });
+  restore = net.restore;
+  const renderCall = inlineCallsOf(state);
+  render(
+    <WebSurface>
+      {renderCall({ id: "call_scout", title: "Scout", status: "complete" })}
+      {renderCall({ id: "call_pulse", title: "Pulse", status: "in_progress" })}
+    </WebSurface>,
+  );
+  // One that has answered has nothing to stop.
+  assert.equal(screen.queryByRole("button", { name: "Stop Scout" }), null);
+  const stop = screen.getByRole("button", { name: "Stop Pulse" });
+  // A first touch shows the stop square. Only the second stops.
+  fireEvent.pointerDown(stop, { pointerType: "touch" });
+  fireEvent.click(stop);
+  assert.ok(stop.hasAttribute("data-armed"));
+  assert.equal(net.seen.filter((r) => r.method === "POST").length, 0);
+  fireEvent.pointerDown(stop, { pointerType: "touch" });
+  fireEvent.click(stop);
+  assert.ok(await screen.findByRole("button", { name: "Stopping Pulse" }));
+  assert.ok(net.seen.some((r) => r.method === "POST" && r.path === "/api/v1/runs/pulse/stop"));
+  assert.equal(screen.queryByRole("dialog"), null, "its row did not open");
+});
+
 test("gallery calls open offline without live feedback or stop controls", async () => {
   const state = galleryResponse(
     galleryEvents
@@ -1641,7 +1672,7 @@ test("gallery calls open offline without live feedback or stop controls", async 
     </WebSurface>,
   );
   assert.equal(container.querySelectorAll("[data-call-detail]").length, 2);
-  assert.equal(screen.queryByTestId("lane-stop"), null);
+  assert.equal(container.querySelector('[data-aui="stop-ring"]'), null);
   fireEvent.click(screen.getByRole("button", { name: /Scout/ }));
   await screen.findByTestId("activity-lane");
   assert.deepEqual(net.seen, []);

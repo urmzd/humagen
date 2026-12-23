@@ -30,10 +30,42 @@ export interface SessionScreen {
 
 const composer = (page: Page) => page.locator('form[aria-label="Message"] textarea');
 
+const DETAILS = /^Details(, \d+ waiting for you)?(, \d+ working)?$/;
+
 async function readySession(page: Page): Promise<void> {
   await composer(page).waitFor();
-  // The Details button says how many calls are running ("Details, 1 working").
-  await page.getByRole("button", { name: /^Details(, \d+ working)?$/ }).waitFor();
+  // The Details button says how many agents work or wait ("Details, 1 waiting for you, 1 working").
+  await page.getByRole("button", { name: DETAILS }).waitFor();
+}
+
+/**
+ * An agent that waits on the reader (DES-097, DES-184): Details says so and
+ * lists it, nothing stands over the prompt bar for it, a still ring stops it
+ * in both places, and its row goes to the question, over which no pane is left
+ * where Details covers the conversation.
+ */
+async function assertLiveAgent(page: Page): Promise<void> {
+  const details = page.getByRole("button", { name: "Details, 1 waiting for you", exact: true });
+  await details.click();
+  const list = page.getByRole("region", { name: "In progress", exact: true });
+  await list.getByRole("button", { name: /Needs approval$/ }).waitFor();
+  await list.getByRole("button", { name: "Stop Screens Approval", exact: true }).waitFor();
+  const covers = (page.viewportSize()?.width ?? 0) < 1024;
+  await list.getByRole("button", { name: /Needs approval$/ }).click();
+  if (covers) await list.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    () => !!document.activeElement?.closest("[data-docked] [data-turn-id]"),
+  );
+  if (!covers) await details.click();
+  await list.waitFor({ state: "hidden" });
+  const answer = page.getByRole("article", { name: "Screens Approval message", exact: true });
+  const ring = answer.locator('[data-aui="stop-ring"]');
+  assert.equal(await ring.count(), 1, "The agent that waits can be stopped from its own mark");
+  assert.equal(
+    await ring.evaluate((el) => getComputedStyle(el).animationName),
+    "none",
+    "What waits on a person never moves",
+  );
 }
 
 /**
@@ -1715,6 +1747,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           .first()
           .waitFor();
         await assertAnswerColumns(page);
+        await assertLiveAgent(page);
       },
     },
     {

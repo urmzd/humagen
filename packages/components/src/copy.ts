@@ -1434,7 +1434,6 @@ export const defaultCopy = {
     places: "Places",
     waiting: (place: string, count: number) => `${place}, ${count} waiting`,
     allSessions: "All Sessions",
-    back: "Back to Sessions",
     /** Held calls waiting for a person, across agents (Approvals.tsx). */
     approvals: "Approvals",
     automations: "Automations",
@@ -2281,8 +2280,9 @@ export const defaultCopy = {
     overview: "Overview",
     /** The project a session is filed in, opened from its header; on a phone, from its menu. */
     openProject: "Open Project",
+    /** The agents that have not finished, first in Details. */
     activeRuns: {
-      label: "Active runs",
+      label: "In progress",
       decisions: "Needs your input",
       writeFile: "Write this file?",
       status: {
@@ -6764,8 +6764,15 @@ export const defaultCopy = {
   /** A session's Details panel: its agents, outputs, where it ran, and what it used. */
   details: {
     title: "Details",
-    /** The header's Details button, with how many calls are running or waiting. */
-    open: (n: number) => (n ? `Details, ${n} working` : "Details"),
+    /** The header's Details button, with how many agents have not finished, and how many of them wait on the reader. */
+    open: (n: number, waiting = 0) =>
+      [
+        "Details",
+        waiting ? `${waiting} waiting for you` : "",
+        n > waiting ? `${n - waiting} working` : "",
+      ]
+        .filter(Boolean)
+        .join(", "),
     working: (agents: number, tools: number) =>
       [
         "Working",

@@ -59,6 +59,7 @@ export function SessionWorkbench({
   onOpenWorkspace,
   chosen,
   limits,
+  active: working,
   specialists,
   coordinator,
   onAsk,
@@ -84,6 +85,8 @@ export function SessionWorkbench({
   /** What the session was set up with before its first message. */
   chosen?: { image?: string; repos?: string[] };
   limits?: ReactNode;
+  /** The agents that have not finished, for Details. */
+  active?: ReactNode;
   specialists?: readonly { id: string; agent: string }[];
   /** Who coordinates the session, from the session's view. */
   coordinator?: { agent: string; from: string };
@@ -130,6 +133,7 @@ export function SessionWorkbench({
         openWorkspace={onOpenWorkspace}
         chosen={chosen}
         limits={limits}
+        active={working}
         specialists={specialists}
         coordinator={coordinator}
         record={record}

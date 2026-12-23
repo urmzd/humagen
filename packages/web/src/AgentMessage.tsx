@@ -145,32 +145,43 @@ export function NameTime({ above, children }: { above?: boolean; children: React
   );
 }
 
-const working = (s: OrbState) => !["idle", "done", "error", "stopped", "waiting"].includes(s);
+const ENDED: readonly OrbState[] = ["done", "error", "stopped"];
+
+/** Whether a mark can be stopped: the reader may, and what it stands for has not ended. */
+const stoppable = (state: OrbState, stop: MarkStop | undefined): stop is MarkStop =>
+  !!stop && (!ENDED.includes(state) || !!stop.pending);
 
 /**
- * The mark of an agent at work, as the way to stop it. It moves while the
- * agent works; hover or keyboard focus turns it into a stop square. A touch
- * shows the square first and stops on the second tap. A run waiting on a
- * person is not working, so it is a plain, still mark. Drawn at 28px, it
- * takes 44 by 44px of a touch screen with the invisible margin every control
- * has there (DES-040); the name beside it leaves that margin clear.
+ * The mark of an agent that has not finished, as the way to stop it (DES-184).
+ * A ring stands around it for as long as it can be stopped: the agent's own
+ * color while it works, amber while it waits on a person, when the composer
+ * offers no Stop. The ring never moves, and is gone once the run has ended.
+ * Hover or keyboard focus turns the mark into a stop square. A touch shows
+ * the square first and stops on the second tap. Drawn at 28px, or 24px where
+ * the mark is a line's shape (`small`, which takes the 18px of the mark
+ * alone), it takes 44 by 44px of a touch screen with the invisible margin
+ * every control has there (DES-040); the name beside it leaves that clear.
  */
 export function StoppableMark({
   agent,
   state,
   stop,
+  small,
   children,
   copy = defaultCopy,
 }: {
   copy?: Copy;
   agent: string;
   state: OrbState;
+  /** Absent where the reader may not stop it, and once it has ended. */
   stop?: MarkStop;
+  /** Around the 18px mark that starts a line. */
+  small?: boolean;
   children: ReactNode;
 }) {
   const [armed, setArmed] = useState(false);
   const touch = useRef(false);
-  if (!stop || (!working(state) && !stop.pending)) return <>{children}</>;
+  if (!stoppable(state, stop)) return <>{children}</>;
   const label = stop.pending
     ? copy.conversation.stoppingAgent(agent)
     : copy.conversation.stopAgent(agent);
@@ -185,13 +196,20 @@ export function StoppableMark({
         touch.current = e.pointerType === "touch";
       }}
       onBlur={() => setArmed(false)}
-      onClick={() => {
+      onClick={(e) => {
+        // On a line that opens, stopping must not also open it.
+        e.preventDefault();
         if (touch.current && !armed) return setArmed(true);
         setArmed(false);
         stop.onStop();
       }}
-      className="group/stop relative inline-flex size-7 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aui-accent disabled:cursor-progress"
+      className={`group/stop relative inline-flex shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aui-accent disabled:cursor-progress ${small ? "-m-[3px] size-6" : "size-7"}`}
     >
+      <span
+        aria-hidden
+        data-aui="stop-ring"
+        className={`pointer-events-none absolute rounded-full border-[1.5px] transition-colors duration-(--aui-dur) motion-reduce:transition-none ${small ? "inset-0" : "-inset-[3px]"} ${stop.pending ? "border-aui-border" : state === "waiting" ? "border-aui-warn" : "border-aui-accent/60 group-hover/stop:border-aui-accent"}`}
+      />
       <span
         className={`flex items-center justify-center ${stop.pending ? "opacity-50" : "group-hover/stop:opacity-0 group-focus-visible/stop:opacity-0 group-data-[armed]/stop:opacity-0"}`}
       >
@@ -202,7 +220,7 @@ export function StoppableMark({
           aria-hidden
           className="absolute inset-0 flex items-center justify-center rounded-full bg-aui-hover opacity-0 group-hover/stop:opacity-100 group-focus-visible/stop:opacity-100 group-data-[armed]/stop:opacity-100"
         >
-          <span className="size-2.5 rounded-[2px] bg-aui-fg" />
+          <span className={`rounded-[2px] bg-aui-fg ${small ? "size-2" : "size-2.5"}`} />
         </span>
       )}
     </button>
@@ -1146,7 +1164,7 @@ export function AgentMessage({
             <output className="sr-only">
               {hasDecision && turn.status === "waiting" ? "" : copy.status[turn.status]}
             </output>
-            {stop && (working(orb) || stop.pending) && (
+            {stoppable(orb, stop) && (
               <StoppableMark agent={turn.agent.name} state={orb} stop={stop} copy={copy}>
                 <span aria-hidden className="size-2.5 rounded-[2px] bg-aui-muted" />
               </StoppableMark>

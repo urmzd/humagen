@@ -8,6 +8,7 @@ import {
 } from "@humagen/renderweb";
 import { Inspector } from "@humagen/web";
 import { type ReactNode, type RefObject, useContext, useEffect, useState } from "react";
+import type { SessionProgress } from "./ActiveRuns.tsx";
 import type { Run } from "./adapter.ts";
 import {
   api,
@@ -26,7 +27,7 @@ import { ProjectContextPreview } from "./ProjectContextPreview.tsx";
 import { PLACE_ICONS } from "./placeIcons.tsx";
 import { type ConversationPanel, type ConversationView, href } from "./route.ts";
 import { DetailsNavigation, SessionRelations } from "./SessionDetails.tsx";
-import { BeforeOverflow, type FoldedControl, PhoneFolded } from "./SessionViews.tsx";
+import { BeforeOverflow, DetailsButton, type FoldedControl, PhoneFolded } from "./SessionViews.tsx";
 import type { Reference } from "./trace.ts";
 import { AgentMark, Page, Problem, SkeletonRows, Tabs } from "./ui.tsx";
 
@@ -134,7 +135,7 @@ export function ConversationPage({
   /** A link back to where the session started, first among the header's icons. */
   origin?: ReactNode;
   /** Calls running or waiting on a person, shown on the Details icon; highlighted while working. */
-  progress?: { open: number; working: boolean };
+  progress?: SessionProgress;
   onProject?: () => void;
   projectRef?: RefObject<HTMLButtonElement | null>;
   panel?: ConversationPanel;
@@ -232,23 +233,13 @@ export function ConversationPage({
               <BeforeOverflow.Provider value={after}>{views}</BeforeOverflow.Provider>
             ) : (
               <>
-                <button
-                  type="button"
-                  data-session-details
-                  data-working={progress?.working ? "" : undefined}
-                  className={`${headerIcon} gap-0.5 ${progress?.working ? "text-aui-accent" : ""}`}
-                  aria-label={defaultCopy.details.open(progress?.open ?? 0)}
-                  title={defaultCopy.details.open(progress?.open ?? 0)}
+                <DetailsButton
+                  progress={progress}
                   aria-expanded={!!activePanel && activePanel !== "people"}
                   onClick={() =>
                     activePanel && activePanel !== "people" ? onClosePanel?.() : onPanel("details")
                   }
-                >
-                  <ListChecksIcon size={18} />
-                  {!!progress?.open && (
-                    <span className="text-aui-xs tabular-nums">{progress.open}</span>
-                  )}
-                </button>
+                />
                 {after}
               </>
             )}

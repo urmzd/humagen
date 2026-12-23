@@ -6,7 +6,7 @@ import { responseStreams } from "@humagen/core/fixtures/responses";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Run } from "./adapter.ts";
 import { ConversationPage } from "./ConversationShell.tsx";
-import { SessionPanel, sessionProgress } from "./SessionPanel.tsx";
+import { SessionPanel } from "./SessionPanel.tsx";
 import { connectorOf, fileType, shortList, summarize } from "./sessionSummary.ts";
 import { referenceOf } from "./trace.ts";
 import { hueOf, setAgentHues } from "./ui.tsx";
@@ -165,14 +165,6 @@ test("a session with no agents, outputs or tools shows no sections", () => {
 });
 
 test("the header's Details icon counts calls running or waiting and is highlighted while working", () => {
-  const run = (id: string, status: Run["status"]) => ({ id, status }) as Run;
-  assert.deepEqual(
-    sessionProgress([run("a", "running"), run("b", "parked"), run("c", "completed")]),
-    {
-      open: 2,
-      working: true,
-    },
-  );
   render(
     <ConversationPage
       title="Deploy"

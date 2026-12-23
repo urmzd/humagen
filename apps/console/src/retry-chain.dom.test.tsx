@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AgentSession } from "../../../packages/client/src/generated/types.ts";
 import type { RunEvent } from "./adapter.ts";
 import { calloutMore, openTries, stubFetch, stubOnView } from "./dom.ts";
@@ -10,7 +10,7 @@ import { sessionPage } from "./sessionAdapter.ts";
 
 // A person's Retry starts a run that asks a failed one again. Its tries are
 // counted after the failed run's, the same while it runs as once it is read
-// again, and the turn and its Active runs row say the same try. What a
+// again, and the turn and its row in Details say the same try. What a
 // failed try did stays the answer's: a browser it opened is still reachable.
 
 const words = defaultCopy.turnCallout;
@@ -176,8 +176,8 @@ const turnOf = (id: string) => document.querySelector<HTMLElement>(`[data-turn-i
 const turnLabel = (id: string) =>
   turnOf(id)?.querySelector("[data-callout-lead]")?.textContent?.trim() ?? "";
 const activeRuns = () =>
-  screen.queryByRole("list", { name: defaultCopy.conversation.activeRuns.label });
-/** What the retried run's Active runs row says of it. */
+  screen.queryByRole("region", { name: defaultCopy.conversation.activeRuns.label });
+/** What the retried run's row in Details says of it. */
 const rowLabel = () => {
   const list = activeRuns();
   const rows = list ? within(list).getAllByRole("button") : [];
@@ -200,11 +200,11 @@ async function triesShown(id: string): Promise<string[]> {
   return [...list.querySelectorAll("li > span:first-child")].map((s) => s.textContent ?? "");
 }
 
-test("a retry whose every try fails is counted the same live and read again, and its turn and Active runs say the same try", async () => {
+test("a retry whose every try fails is counted the same live and read again, and its turn and its row in Details say the same try", async () => {
   const first = fiveFailedTries("r-retry-1", 0);
   const again = fiveFailedTries("r-retry-2", 1);
   const failed = record("r-retry-1", "failed", { error: "sandbox: no runtime (try 0.5)" });
-  // Another answer at work, so Active runs lists the retry beside it.
+  // Another answer at work, listed in Details beside the retry.
   const busy = record("r-busy", "running", { text: "Check the budget" });
   let now = session([busy, failed]);
   const events = sessionEvents();
@@ -231,7 +231,8 @@ test("a retry whose every try fails is counted the same live and read again, and
   // The person's Retry gave the turn five more tries: the sixth failed, the seventh is under way.
   await waitFor(() => assert.equal(turnLabel("r-retry-2"), words.retrying(7, 10)));
   assert.equal(turnOf("r-retry-1"), null, "the failed run is drawn as the run that asks it again");
-  assert.match(rowLabel(), new RegExp(`${turnLabel("r-retry-2")}$`));
+  fireEvent.click(document.querySelector("[data-session-details]") as HTMLElement);
+  await waitFor(() => assert.match(rowLabel(), new RegExp(`${turnLabel("r-retry-2")}$`)));
   for (let attempt = 2; attempt <= 5; attempt++) {
     const [begins, says, fails] = tryEvents(again, attempt) as [RunEvent, RunEvent, RunEvent];
     send(begins);
@@ -323,8 +324,6 @@ test("until the failed run's journal is read, a retry names no try rather than a
   assert.ok(!document.body.textContent?.includes("attempt"));
   read({ events: first, complete: true });
   await waitFor(() => assert.equal(turnLabel("r-pend-2"), words.retrying(7, 10)));
-  // The retry is the one answer at work: its turn says so, and Active runs does not again.
-  assert.equal(activeRuns(), null);
 });
 
 test("a browser a failed try opened stays reachable from the answer the next try gave", async () => {
