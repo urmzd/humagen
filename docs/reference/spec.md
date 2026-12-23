@@ -400,8 +400,8 @@ credential, pinned to the digest it resolved to, and started once to prove it
 has `sh` and `sleep`. Sessions run the digest, so every sandbox host runs the
 same bytes, and the server pulls every ready image again when it starts.
 
-The Docker slot can offer up to 16 `computer_classes` to people starting
-private computers. Choose a unique name of up to 32 lowercase ASCII letters,
+The Docker slot can offer up to 16 `computer_classes` to people who start
+another computer. The one a person has by joining a session uses the default. Choose a unique name of up to 32 lowercase ASCII letters,
 digits and hyphens, starting with a letter. The name `default` is reserved.
 Each class sets `cpu_millis` (100 to 64000, where 1000 is one CPU),
 `memory_mib` (64 to 131072), `disk_mib` (16 to 65536 for temporary space

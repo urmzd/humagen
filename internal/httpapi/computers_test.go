@@ -19,6 +19,7 @@ import (
 const (
 	computersRoute = "/api/v1/sessions/{id}/computers"
 	computerRoute  = computersRoute + "/{computer}"
+	joinRoute      = computersRoute + "/join"
 	connectRoute   = computerRoute + "/connect"
 )
 
@@ -45,6 +46,7 @@ func exerciseComputerContract(t *testing.T, c *contract) {
 	c.call(owner, "GET", computersRoute, path, "", http.StatusConflict)
 	c.call(owner, "POST", computersRoute, path, "{}", http.StatusConflict)
 	c.call(owner, "DELETE", computerRoute, path+"/gone", "", http.StatusConflict)
+	c.call(owner, "POST", joinRoute, path+"/join", "", http.StatusConflict)
 
 	boxes := &isolationtest.Leaser{Dir: t.TempDir()}
 	ran, owner, path := computerFixture(t, c, boxes)
@@ -76,6 +78,16 @@ func exerciseComputerContract(t *testing.T, c *contract) {
 	ran.call(owner, "DELETE", computerRoute, resource, "", http.StatusNoContent)
 	ran.call(owner, "DELETE", computerRoute, resource, "", http.StatusNotFound)
 	ran.call(owner, "GET", connectRoute, resource+"/connect?kind=ssh&tab=ssh", "", http.StatusNotFound)
+	// The one a person has by opening the session, with the session in it.
+	ran.call(other, "POST", joinRoute, path+"/join", "", http.StatusNotFound)
+	joined := ran.call(owner, "POST", joinRoute, path+"/join", "", http.StatusOK)
+	if loaded := obj(joined.field("loaded")); joined.field("automatic") != true || loaded["conversation"] != true || loaded["files"] != true {
+		t.Fatalf("joined: %s", joined.raw)
+	}
+	if again := ran.call(owner, "POST", joinRoute, path+"/join", "", http.StatusOK); again.str("id") != joined.str("id") {
+		t.Fatalf("joined twice: %s", again.raw)
+	}
+	ran.call(owner, "DELETE", computerRoute, path+"/"+joined.str("id"), "", http.StatusNoContent)
 	if len(boxes.Open()) != 0 {
 		t.Fatal("computer survived stop")
 	}
@@ -85,6 +97,7 @@ func exerciseComputerContract(t *testing.T, c *contract) {
 	})
 	none, owner, path := computerFixture(t, c, down)
 	none.call(owner, "POST", computersRoute, path, "{}", http.StatusServiceUnavailable)
+	none.call(owner, "POST", joinRoute, path+"/join", "", http.StatusServiceUnavailable)
 
 	full, owner, path := computerFixture(t, c, fullComputers{Leaser: boxes})
 	queued := full.call(owner, "POST", computersRoute, path, "{}", http.StatusAccepted)
@@ -92,6 +105,7 @@ func exerciseComputerContract(t *testing.T, c *contract) {
 		t.Fatalf("no room: %s", queued.raw)
 	}
 	full.call(owner, "DELETE", computerRoute, path+"/"+queued.str("id"), "", http.StatusNoContent)
+	full.call(owner, "POST", joinRoute, path+"/join", "", http.StatusAccepted)
 }
 
 // fullComputers never has room.

@@ -148,6 +148,9 @@ func (p *Platform) resolveOperations(req runtime.Request) (runtime.Request, erro
 	if (len(spec.Access.Spawn) > 0 || req.Origin == call.Origin) && !slices.Contains(spec.Tools, coordinationTool) {
 		spec.Tools = append(slices.Clone(spec.Tools), coordinationTool)
 	}
+	if p.readsSides(req) && !slices.Contains(spec.Tools, ToolReadSideThread) {
+		spec.Tools = append(slices.Clone(spec.Tools), ToolReadSideThread)
+	}
 	allowed, restricted, err := p.operationTools(req)
 	if err != nil {
 		return req, err

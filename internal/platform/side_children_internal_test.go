@@ -1,9 +1,7 @@
 package platform
 
 import (
-	"errors"
 	"testing"
-	"time"
 
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/session"
@@ -15,11 +13,11 @@ import (
 	"github.com/urmzd/humagen/pkg/toolprovider"
 )
 
-// A side thread opens no sessions of its own: an agent answering there
-// cannot hand work to a child session, which would not be marked a side
-// thread. And a run under a side thread, however deep, proposes nothing to
-// shared memory.
-func TestASideThreadsAgentOpensNoChildSession(t *testing.T) {
+// An agent answering in a side thread hands work to a child session, which is
+// held as the side thread is: read by those who read the side thread alone,
+// kept from the workspace's browser, and proposing nothing to shared memory,
+// however deep it is.
+func TestASessionUnderASideThreadIsHeldAsTheSideThreadIs(t *testing.T) {
 	browser, err := toolprovider.NewTool("browser_snapshot", "Read a page", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +54,7 @@ func TestASideThreadsAgentOpensNoChildSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	side, err := p.OpenSideThread(ctx, who, root.ID, SideInput{Agent: "lead", Text: "Between us"})
+	side, err := p.OpenSideThread(ctx, who, root.ID, SideInput{Text: "Between us"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,23 +90,18 @@ func TestASideThreadsAgentOpensNoChildSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.startSessionChild(ctx, runtime.Input{Trigger: parent.Tag(), Run: parent.ID, Session: &record}, runtime.SessionCall{ID: "side-call", Agent: "helper", Text: "CHILD-SECRET-77", Session: child}); !errors.Is(err, call.ErrInvalid) {
+	id, err := p.startSessionChild(ctx, runtime.Input{Trigger: parent.Tag(), Run: parent.ID, Session: &record}, runtime.SessionCall{ID: "side-call", Agent: "helper", Text: "CHILD-SECRET-77", Session: child})
+	if err != nil {
 		t.Fatalf("a child session under a side thread = %v", err)
 	}
-	if _, err := p.Threads.Get(who.Tenant, child.ID); !errors.Is(err, threads.ErrNotFound) {
-		t.Fatalf("the refused child left a record: %v", err)
+	under, err := p.Threads.Get(who.Tenant, child.ID)
+	if err != nil || under.Visibility != threads.Private || under.Session.Parent != side.ID || under.CreatedBy != who.Subject {
+		t.Fatalf("the child session is %+v, %v", under, err)
 	}
-
-	// Defence in depth: a session under a side thread, made some other
-	// way, is confined as the side thread is.
-	under := threads.Thread{ID: child.ID, Project: side.Thread.Project, Channel: side.Thread.Channel, Visibility: threads.Private, CreatedBy: who.Subject, Default: "helper", Agents: []string{"helper"}, Session: &threads.SessionIdentity{Agent: "helper", Parent: side.ID}}
-	if _, err := p.Threads.Create(who.Tenant, under, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	tag := wire.NewEvent(wire.Raise{ID: "under-side", Tenant: who.Tenant, Agent: "helper", Origin: runs.OriginAPI, Text: "CHILD-SECRET-77", Actor: ActorOf(who), Context: map[string]string{runs.MetaProject: under.Project, runs.MetaThread: under.ID}, At: time.Now()})
-	id := runtime.RunID(who.Tenant, "under-side")
-	if err := p.Runs.Record(id, tag, 1); err != nil {
-		t.Fatal(err)
+	other := auth.Principal{Tenant: who.Tenant, Subject: "other", Kind: auth.User, Roles: []auth.Role{auth.Operator}}
+	p.SeePerson(other)
+	if !p.SeesSession(who, under.ID) || p.SeesSession(other, under.ID) {
+		t.Fatal("a session under a side thread is not read by the side thread's readers alone")
 	}
 	run, err := p.Runs.Get(who.Tenant, id)
 	if err != nil {

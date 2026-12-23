@@ -41,11 +41,6 @@ func (p *Platform) startSessionChild(ctx context.Context, parent runtime.Input, 
 	if parent.Session == nil || th.Session == nil || parent.Session.ID != th.ID {
 		return "", fmt.Errorf("%w: caller has no session", call.ErrInvalid)
 	}
-	// A side thread is its starter's alone and opens no sessions of its
-	// own, as StartSession refuses one; its agent hands work on otherwise.
-	if threads.Side(th) {
-		return "", fmt.Errorf("%w: a side thread opens no sessions of its own", call.ErrInvalid)
-	}
 	if err := p.ensureSessionChild(pr.Tenant, th, req); err != nil {
 		return "", err
 	}

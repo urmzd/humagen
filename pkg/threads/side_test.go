@@ -8,9 +8,10 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
-// A side thread is its starter's alone: no write the store takes can make
-// it shared or add another person to it, whoever asks.
-func TestASideThreadStaysItsStartersAlone(t *testing.T) {
+// A side thread stays a private branch of its session: no write the store
+// takes can make it shared or take it out of its session, whoever asks. Its
+// starter may add people to it.
+func TestASideThreadStaysPrivateUnderItsSession(t *testing.T) {
 	s, err := threads.Open(state.NewMemory())
 	if err != nil {
 		t.Fatal(err)
@@ -20,11 +21,7 @@ func TestASideThreadStaysItsStartersAlone(t *testing.T) {
 	side := threads.Thread{ID: id, Channel: "general", Visibility: threads.Private, CreatedBy: "ana", Default: "lead", Agents: []string{"lead"}, Session: &threads.SessionIdentity{Agent: "lead", Parent: parent, Side: true}}
 
 	for name, bad := range map[string]func(threads.Thread) threads.Thread{
-		"shared": func(th threads.Thread) threads.Thread { th.Visibility = threads.Shared; return th },
-		"another": func(th threads.Thread) threads.Thread {
-			th.Participants = []threads.Participant{{Kind: threads.Person, Name: "bo"}}
-			return th
-		},
+		"shared":     func(th threads.Thread) threads.Thread { th.Visibility = threads.Shared; return th },
 		"no starter": func(th threads.Thread) threads.Thread { th.CreatedBy = ""; return th },
 		"under a place": func(th threads.Thread) threads.Thread {
 			s := *th.Session
@@ -50,11 +47,8 @@ func TestASideThreadStaysItsStartersAlone(t *testing.T) {
 		t.Fatalf("the answering agent could not join: %v", err)
 	}
 	th, _ = s.Get("acme", id)
-	if _, err := s.Join("acme", id, []threads.Participant{{Kind: threads.Person, Name: "bo"}}, t0); !errors.Is(err, threads.ErrInvalid) {
-		t.Errorf("a person joined the side thread: %v", err)
-	}
-	if _, err := s.Participants("acme", id, th.Version, []threads.Participant{{Kind: threads.Person, Name: "bo"}}, nil, nil, "ana", t0); !errors.Is(err, threads.ErrInvalid) {
-		t.Errorf("a person was added to the side thread: %v", err)
+	if th, err = s.Participants("acme", id, th.Version, []threads.Participant{{Kind: threads.Person, Name: "bo"}}, nil, nil, "ana", t0); err != nil {
+		t.Fatalf("a person could not be added to the side thread: %v", err)
 	}
 	if _, err := s.Share("acme", id, th.Version, "", "general", "lead", []string{"lead"}, "", nil, nil, "ana", t0); !errors.Is(err, threads.ErrInvalid) {
 		t.Errorf("the side thread was shared: %v", err)
@@ -66,7 +60,7 @@ func TestASideThreadStaysItsStartersAlone(t *testing.T) {
 		t.Errorf("the side thread stopped being one: %v", err)
 	}
 	got, err := s.Get("acme", id)
-	if err != nil || got.Visibility != threads.Private || len(got.Participants) != 2 || !threads.Side(got) {
+	if err != nil || got.Visibility != threads.Private || len(got.Participants) != 3 || !threads.Side(got) {
 		t.Fatalf("the side thread changed: %+v, %v", got, err)
 	}
 }

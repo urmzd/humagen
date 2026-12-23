@@ -3,6 +3,7 @@ package platform
 import (
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,17 +24,17 @@ func TestComputerDirectoryReservesAndRevokesAcrossReplicas(t *testing.T) {
 	}
 	for i := range maxOwnerComputers {
 		record.ID = strconv.Itoa(i)
-		if err := first.reserveComputer("acme", record); err != nil {
+		if _, err := first.reserveComputer("acme", record); err != nil {
 			t.Fatal(err)
 		}
 	}
 	extra := record
 	extra.ID = "extra"
 	extra.Session = "two"
-	if err := next.reserveComputer("acme", extra); !errors.Is(err, ErrWorkspaceBusy) {
+	if _, err := next.reserveComputer("acme", extra); !errors.Is(err, ErrWorkspaceBusy) {
 		t.Fatalf("changed session and replica evaded the quota: %v", err)
 	}
-	if err := next.reserveComputer("other", extra); err != nil {
+	if _, err := next.reserveComputer("other", extra); err != nil {
 		t.Fatal(err)
 	}
 	for _, denied := range []struct{ tenant, owner, session string }{
@@ -51,7 +52,7 @@ func TestComputerDirectoryReservesAndRevokesAcrossReplicas(t *testing.T) {
 	if err := first.changeComputer("acme", "sam", "one", record.ID, &record.Computer); !errors.Is(err, threads.ErrNotFound) {
 		t.Fatalf("late start restored a revoked computer: %v", err)
 	}
-	if err := next.reserveComputer("acme", extra); err != nil {
+	if _, err := next.reserveComputer("acme", extra); err != nil {
 		t.Fatalf("stop did not restore a slot: %v", err)
 	}
 }
@@ -66,10 +67,11 @@ func TestComputerPlacesAreGivenInOrder(t *testing.T) {
 	first := &Platform{cfg: cfg, now: clock}
 	next := &Platform{cfg: cfg, now: clock}
 	add := func(p *Platform, id string, alive time.Duration) error {
-		return p.reserveComputer("acme", computerRecord{
+		_, err := p.reserveComputer("acme", computerRecord{
 			Computer: Computer{ID: id, Status: ComputerStarting, ExpiresAt: now.Add(3 * time.Hour)},
 			Owner:    "owner-" + id, Session: "one", Alive: now.Add(alive),
 		})
+		return err
 	}
 	admit := func(p *Platform, id string, want bool) {
 		t.Helper()
@@ -114,5 +116,60 @@ func TestComputerPlacesAreGivenInOrder(t *testing.T) {
 			}
 			break
 		}
+	}
+}
+
+// The computer a person has by joining is one, on every replica. When they
+// have as many as they may, the one they left longest ago gives way, and one
+// they are connected to or started themselves never does.
+func TestTheJoinedComputerIsOneAndIdleOnesGiveWay(t *testing.T) {
+	now := time.Now()
+	st := state.NewMemory()
+	cfg := Config{Backends: Backends{Shared: st}}
+	clock := func() time.Time { return now }
+	first := &Platform{cfg: cfg, now: clock}
+	next := &Platform{cfg: cfg, now: clock}
+	join := func(p *Platform, id, session string, idle time.Duration) (Computer, error) {
+		r := computerRecord{Computer: Computer{ID: id, Status: ComputerStarting, Automatic: true, ExpiresAt: now.Add(time.Hour)}, Owner: "sam", Session: session}
+		if idle > 0 {
+			r.IdleSince = now.Add(-idle)
+		}
+		return p.reserveComputer("acme", r)
+	}
+	if _, err := join(first, "one", "s1", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := join(next, "again", "s1", time.Minute); !errors.Is(err, errComputerJoined) || got.ID != "one" {
+		t.Fatalf("joining twice = %+v, %v", got, err)
+	}
+	if _, err := join(next, "two", "s2", 5*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := join(next, "used", "s3", 0); err != nil {
+		t.Fatal(err)
+	}
+	manual := computerRecord{Computer: Computer{ID: "manual", ExpiresAt: now.Add(time.Hour)}, Owner: "sam", Session: "s4"}
+	if _, err := next.reserveComputer("acme", manual); err != nil {
+		t.Fatal(err)
+	}
+	ids := func() string {
+		item, err := first.computerDirectory().Lookup("acme", "leases")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range item.Value {
+			out = append(out, r.ID)
+		}
+		return strings.Join(out, " ")
+	}
+	if _, err := join(first, "five", "s5", 0); err != nil || ids() != "one used manual five" {
+		t.Fatalf("the longest idle did not give way: %q, %v", ids(), err)
+	}
+	if _, err := join(first, "six", "s6", 0); err != nil || ids() != "used manual five six" {
+		t.Fatalf("the next idle did not give way: %q, %v", ids(), err)
+	}
+	if _, err := join(first, "seven", "s7", 0); !errors.Is(err, ErrWorkspaceBusy) {
+		t.Fatalf("a computer in use gave way: %q, %v", ids(), err)
 	}
 }

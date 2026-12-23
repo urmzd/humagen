@@ -3334,6 +3334,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/sessions/{id}/messages/{mid}":                         {"id": sessionContract["id"], "mid": "m-1"},
 		"/api/sessions/{id}/stop":                                   {"id": sessionContract["id"]},
 		"/api/v1/sessions/{id}/computers":                           {"id": sessionContract["id"]},
+		"/api/v1/sessions/{id}/computers/join":                      {"id": sessionContract["id"]},
 		"/api/sessions/{id}/browser":                                {"id": sessionContract["id"]},
 		"/api/sessions/{id}/people":                                 {"id": sessionContract["id"]},
 		"/api/sessions/{id}/handoff":                                {"id": sessionContract["id"]},
