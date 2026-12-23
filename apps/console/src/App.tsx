@@ -16,6 +16,7 @@ import { agentHuePath, configureAgentHues, setAgentLooks } from "./agentHues.ts"
 import { keepCrew } from "./agentJobs.ts";
 import { drawAgentLooks } from "./agentLooks.ts";
 import {
+  type AgentHome,
   type Alert,
   type AlertRule,
   ApiError,
@@ -451,6 +452,8 @@ function Console({
   // The agents the builder's tools may not change. Unknown, every agent is one.
   const [builderProtected, setBuilderProtected] = useState<string[]>();
   // The project each agent is homed in, which says who sees it.
+  const [scopes, setScopes] = useState<Record<string, AgentHome["scope"]>>({});
+  const [scopeSessions, setScopeSessions] = useState<Record<string, string>>({});
   const [homes, setHomes] = useState<Record<string, string>>({});
   const [enabledIn, setEnabledIn] = useState<Record<string, string[]>>({});
   // Who answers a message that tags no agent in the workspace itself: the Workspace Default.
@@ -609,6 +612,8 @@ function Console({
         setBuilderProtected(r.protected);
         keepCrew({ jobs: r.jobs ?? {}, builtin: r.builtin ?? [], actsOn: r.acts_on ?? {} });
         setHomes(r.homes ?? {});
+        setScopes(r.scopes ?? {});
+        setScopeSessions(r.scope_sessions ?? {});
         setEnabledIn(r.enabled_in ?? {});
       })
       .catch(() => setAgentRead("error"));
@@ -2012,6 +2017,10 @@ function Console({
                         projects={projectNames}
                         tree={projects ?? []}
                         home={route.name ? homes[route.name] : undefined}
+                        scope={route.name ? scopes[route.name] : undefined}
+                        scopeSession={route.name ? scopeSessions[route.name] : undefined}
+                        entryAgent={branding.entry_agent || "humagen"}
+                        canReadRuns={can("runs:read")}
                         personalProject={me.personal_project}
                         stats={route.name ? stats.get(route.name) : undefined}
                         workspaceDefault={workspaceDefault}

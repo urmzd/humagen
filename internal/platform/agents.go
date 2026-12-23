@@ -585,7 +585,9 @@ func (p *Platform) SetProjectAgents(ctx context.Context, tenant, name string, w 
 
 // AgentPlace is who sees one agent, as its home.
 type AgentPlace struct {
-	Scope string `json:"scope,omitempty"`
+	// ScopeSession requires a separate session visibility check before disclosure.
+	ScopeSession string `json:"-"`
+	Scope        string `json:"scope,omitempty"`
 	// Home is the project whose readers see it, by address: "~" for the
 	// whole workspace. Empty for a platform agent.
 	Home string `json:"home,omitempty"`
@@ -599,7 +601,8 @@ func (p *Platform) AgentPlaces(tenant string, agents []string) map[string]AgentP
 	tree := p.Projects.Tree(tenant)
 	out := make(map[string]AgentPlace, len(agents))
 	for _, a := range agents {
-		place := AgentPlace{EnabledIn: []string{}, Scope: tree.Scope(a).Kind}
+		scope := tree.Scope(a)
+		place := AgentPlace{EnabledIn: []string{}, Scope: scope.Kind, ScopeSession: scope.Session}
 		if home, homed := tree.Home(a); homed {
 			place.Home = projectAddress(home)
 		}

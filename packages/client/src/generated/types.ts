@@ -8648,6 +8648,7 @@ export interface ListAgentsResponse {
   looks?: Record<string, AgentLook>;
   homes: Record<string, string>;
   scopes?: Record<string, string>;
+  scope_sessions?: Record<string, string>;
   enabled_in: Record<string, string[]>;
 }
 
