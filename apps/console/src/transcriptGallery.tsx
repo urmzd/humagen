@@ -179,6 +179,7 @@ function Transcript() {
                       DelegateMark={AgentMark}
                       disclaimer={false}
                       activity={false}
+                      stop={{ onStop: () => {} }}
                     />
                   </InlineCallContext.Provider>
                 </CallThreadContext.Provider>
