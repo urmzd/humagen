@@ -1958,7 +1958,7 @@ async function shoot(
     }
     await s.act?.(page);
   } catch (error) {
-    // Read first: taking the picture can let a held request go.
+    // Read before anything else, as close to the failure as can be.
     const unanswered = [...waiting].map((r) => `${r.method()} ${r.url().replace(base, "")}`);
     const text = await page.locator("body").innerText();
     await page.screenshot({ path: join(out, vp.name, `${s.name}.failure.png`) });
