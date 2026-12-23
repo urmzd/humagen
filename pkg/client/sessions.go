@@ -33,6 +33,7 @@ func (c *Client) Agents(ctx context.Context) ([]Agent, error) {
 		Agents    []Agent             `json:"agents"`
 		Builtin   []string            `json:"builtin"`
 		Homes     map[string]string   `json:"homes"`
+		Scopes    map[string]string   `json:"scopes"`
 		EnabledIn map[string][]string `json:"enabled_in"`
 		Hues      map[string]float64  `json:"hues"`
 		Looks     map[string]Look     `json:"looks"`
@@ -48,6 +49,7 @@ func (c *Client) Agents(ctx context.Context) ([]Agent, error) {
 		a := &out.Agents[i]
 		name := a.Spec.Name
 		a.Builtin, a.Protected = builtin[name], protected[name]
+		a.Scope = out.Scopes[name]
 		a.Job, a.Home, a.EnabledIn, a.Hue = out.Jobs[name], out.Homes[name], out.EnabledIn[name], out.Hues[name]
 		if look, ok := out.Looks[name]; ok {
 			a.Look = &look

@@ -40,7 +40,7 @@ func TestTheEntryAgentIsToldWhoMayFitAndIsHeldToItsPlace(t *testing.T) {
 	if strings.Contains(hints, "hidden") || strings.Contains(hints, "@"+BuiltinEntry+" ") || strings.Contains(hints, "@humagen-builder") {
 		t.Fatalf("hints name an agent the poster may not read, or the entry agent itself:\n%s", hints)
 	}
-	if got := p.entryHintsFor(ctx, "acme", "", "ops", "why did the deploy fail", nil); got != "" {
+	if got := p.entryHintsFor(ctx, "acme", "", "ops", "why did the deploy fail", nil, ""); got != "" {
 		t.Fatalf("another agent was given the entry agent's hints: %q", got)
 	}
 
@@ -85,5 +85,39 @@ func TestTheEntryAgentIsToldWhoMayFitAndIsHeldToItsPlace(t *testing.T) {
 	ops, _ := p.Catalog().Get(ctx, "acme", "ops", 0)
 	if err := p.entryMayCall("acme", ops, runs.Run{Project: "Field"}, "helper"); err != nil {
 		t.Fatalf("another caller was held to the entry agent's rule: %v", err)
+	}
+}
+
+func TestAgentScopeRanksQualifiedSpecialists(t *testing.T) {
+	p, err := New(Config{Workspace: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	w := projects.Writer{By: "ada", Govern: true}
+	if _, err := p.CreateProject(t.Context(), "acme", w, ProjectInput{Name: "Field"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []struct{ name, project, kind, id string }{
+		{"alpha", "", "workspace", ""}, {"beta", "Field", "project", ""}, {"gamma", "Field", "session", "root"},
+	} {
+		spec := wire.AgentSpec{Name: item.name, Provider: "offline", Model: "offline", SystemPrompt: "Explain deployment failures."}
+		if _, err := p.Agents.Create(t.Context(), "acme", spec, "test"); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.Projects.SetScope("acme", item.name, item.project, projects.AgentScope{Kind: item.kind, Session: item.id}, false, w, time.Now(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hints := func(project, id string) string {
+		return p.sessionHints(t.Context(), "acme", project, id, "deployment failures", nil)
+	}
+	got := hints("Field", "root")
+	a, b, c := strings.Index(got, "@alpha"), strings.Index(got, "@beta"), strings.Index(got, "@gamma")
+	if c < 0 || b <= c || a <= b {
+		t.Fatalf("want session then project then workspace: %s", got)
+	}
+	if strings.Contains(hints("Field", "other"), "@gamma") || strings.Contains(hints("", ""), "@beta") {
+		t.Fatal("specialist outside scope")
 	}
 }
