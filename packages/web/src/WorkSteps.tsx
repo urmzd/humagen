@@ -647,7 +647,10 @@ export function StepGroup({
   const href = line.file ? links.href(line.file.path) : undefined;
   const text = (
     <>
-      {line.running ? <WorkingMark /> : <StepIcon kind={kind} />}
+      {/* The space after a mark is its own, so the row's gap is taken back. */}
+      <span className="aui-mark -mr-2">
+        {line.running ? <WorkingMark /> : <StepIcon kind={kind} />}
+      </span>
       <span className="min-w-0 truncate">
         {line.running ? <ShimmerVerb>{line.text}</ShimmerVerb> : line.text}
       </span>
@@ -669,9 +672,9 @@ export function StepGroup({
     </>
   );
   const lineClass =
-    "flex max-w-full min-w-0 items-center gap-2 rounded-aui-sm py-0.5 text-left text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent [&>svg:first-child]:-ml-0.5";
+    "flex max-w-full min-w-0 items-center gap-2 rounded-aui-sm py-0.5 text-left text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent";
   return (
-    <div className="min-w-0" data-testid="step-group">
+    <div className="aui-marked min-w-0" data-testid="step-group">
       <div className="flex min-w-0 items-center gap-0.5">
         {href && line.file ? (
           <a
@@ -729,7 +732,7 @@ export function StepGroup({
       {shown && (
         <ul
           data-testid="step-card"
-          className="mt-1 flex min-w-0 flex-col divide-y divide-aui-border overflow-hidden rounded-aui border border-aui-border"
+          className="aui-on-words mt-1 flex min-w-0 flex-col divide-y divide-aui-border overflow-hidden rounded-aui border border-aui-border"
         >
           {tasks.map((t) => {
             const graph = graphs.get(t);

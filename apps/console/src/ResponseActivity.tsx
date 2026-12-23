@@ -491,8 +491,11 @@ function ToolPart({
           <span className={`shrink-0 ${statusTone(tool)}`}>{meta}</span>
         </summary>
         <div className="mt-1 flex flex-col gap-1.5 pl-4">
+          {/* The decision keeps to the message's own edge, not to this step's. */}
           {isAwaiting(tool.status) && (
-            <Ask tool={tool} messageId={messageId} onAnswered={onAnswered} />
+            <div className="-ml-4">
+              <Ask tool={tool} messageId={messageId} onAnswered={onAnswered} />
+            </div>
           )}
           {graph && <ResultGraph graph={graph} words={words.graph} />}
           {Object.keys(tool.input).length > 0 &&
@@ -799,24 +802,32 @@ function Lane({
         data-delegated={delegated || undefined}
         aria-label={agent}
         // One more participant of the conversation: as wide as its caller, and not set in.
-        className="flex scroll-mt-4 flex-col gap-2"
+        className="aui-voice flex scroll-mt-4 flex-col gap-2"
       >
         {/* Its own color, not its caller's. */}
         <AgentTint name={agent}>
           {run ? <RunFeedbackHost turn={turn}>{message}</RunFeedbackHost> : message(turn)}
         </AgentTint>
-        {tool.progress && running && <p className="text-aui-muted text-aui-xs">{tool.progress}</p>}
-        {decisions.map((step) => (
-          <Ask key={step.id} tool={step} messageId={messageId} onAnswered={onAnswered} />
-        ))}
-        {inline.length > 0 && (
-          <ul className="flex flex-col gap-1.5">
-            {inline.map((b) => (
-              <ToolPart key={b.id} tool={b} messageId={messageId} onAnswered={onAnswered} />
+        {((tool.progress && running) || decisions.length + inline.length + hidden > 0) && (
+          <div className="aui-says flex flex-col gap-2">
+            {tool.progress && running && (
+              <p className="text-aui-muted text-aui-xs">{tool.progress}</p>
+            )}
+            {decisions.map((step) => (
+              <Ask key={step.id} tool={step} messageId={messageId} onAnswered={onAnswered} />
             ))}
-          </ul>
+            {inline.length > 0 && (
+              <ul className="flex flex-col gap-1.5">
+                {inline.map((b) => (
+                  <ToolPart key={b.id} tool={b} messageId={messageId} onAnswered={onAnswered} />
+                ))}
+              </ul>
+            )}
+            {hidden > 0 && (
+              <p className="text-aui-muted text-aui-xs">{words.privateSteps(hidden)}</p>
+            )}
+          </div>
         )}
-        {hidden > 0 && <p className="text-aui-muted text-aui-xs">{words.privateSteps(hidden)}</p>}
       </section>
     );
   }
@@ -870,7 +881,8 @@ export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?
   const message = <AgentCallLane tool={tool} messageId={messageId} />;
   if (marks(tool, focus) || pathTo(tool.content, focus).length) return message;
   return (
-    <div className="ml-2 flex min-w-0 items-center gap-2 border-l border-aui-border pl-2">
+    // One line of the answer, as a step is: the agent's mascot is its shape (DES-182).
+    <div className="aui-marked flex min-w-0 items-center gap-1">
       <button
         ref={row}
         type="button"
@@ -878,10 +890,13 @@ export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="flex min-h-9 min-w-0 items-center gap-2 rounded-aui px-2 text-aui-sm text-aui-muted hover:bg-aui-hover pointer-coarse:min-h-11"
+        className="flex min-h-8 min-w-0 items-center gap-2 rounded-aui-sm text-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
       >
-        <AgentMark name={agent} size={20} state={running ? "calling" : "done"} />
-        <span className="ml-1.5 max-w-[42%] shrink-0 truncate font-medium text-aui-fg">
+        {/* The space after a mark is its own, so the row's gap is taken back. */}
+        <span className="aui-mark -mr-2">
+          <AgentMark name={agent} size={18} state={running ? "calling" : "done"} />
+        </span>
+        <span className="max-w-[42%] shrink-0 truncate font-medium text-aui-fg">
           {agentShown(agent)}
         </span>
         {title && <span className="truncate">{title}</span>}

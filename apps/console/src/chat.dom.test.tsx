@@ -1924,3 +1924,39 @@ test("a flat coordinator still exposes a keyboard-accessible stop button", () =>
   fireEvent.click(screen.getByRole("button", { name: "Stop humagen" }));
   assert.ok(stopped);
 });
+
+test("an answer's words stand in one column under its agent's name, and its time ends that line", () => {
+  const turn = {
+    ...emptyTurn("columns", { name: "ops" }),
+    text: "The deploy failed on a bad token.",
+    status: "failed" as const,
+    failure: { kind: "internal" as const, message: "It ran out of steps." },
+  };
+  const said = (extra: { coordinator?: boolean; timeAbove?: boolean } = {}) => {
+    cleanup();
+    const { container } = render(
+      <WebSurface>
+        <AgentMessage turn={turn} timestamp="just now" {...extra} />
+      </WebSurface>,
+    );
+    return container;
+  };
+  const named = said();
+  const words = named.querySelector(".aui-voice .aui-says");
+  assert.ok(words, "an answer has a column for its words");
+  assert.ok(words.textContent?.includes("bad token"), "the text is in the words' column");
+  assert.ok(words.querySelector(".aui-marked .aui-mark"), "and the failure's shape hangs from it");
+  const time = named.querySelector("header [data-aui='message-time']");
+  assert.equal(time?.textContent, "just now");
+  assert.equal(time, time?.parentElement?.lastElementChild, "the last thing on the name's line");
+  assert.match(time?.className ?? "", /pointer-coarse:opacity-100/, "shown on a touch screen");
+  // The message right above said the same time, so a touch screen waits for a tap.
+  const again = said({ timeAbove: true }).querySelector("[data-aui='message-time']");
+  assert.ok(again, "still there for a pointer and a tap");
+  assert.doesNotMatch(again.className, /pointer-coarse:opacity-100/);
+  // The coordinator has no picture and no name, so nothing is set in under one.
+  const flat = said({ coordinator: true });
+  assert.ok(!flat.querySelector(".aui-says, .aui-voice header"));
+  assert.ok(flat.textContent?.includes("bad token"));
+  cleanup();
+});

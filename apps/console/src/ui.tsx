@@ -849,14 +849,13 @@ export function AgentTint({
 }
 
 /**
- * An agent's mark is its face in its own color: one flat shape at the size of
- * a line of text, its mascot where there is room (AgentInitials). The same
- * mark sits beside its answers, where it moves while the agent works, so the
- * mark in a list and the presence in a conversation are one thing. The entry
- * agent is the product itself: its mark is Humagen's at every size, in the
- * theme's own black or white, or the workspace's logo when it has one.
- * Humagen's mark moves only by the `state` it is given: with none it is
- * still. `hop` asks for its idle hop, where the mark is the subject.
+ * An agent's mark is its mascot in its own color, the same drawing at every
+ * size (AgentInitials), so the mark in a list and the one beside an answer,
+ * where it moves while the agent works, are one thing. The entry agent is the
+ * product itself: its mark is Humagen's at every size, in the theme's own
+ * black or white, or the workspace's logo when it has one. Humagen's mark
+ * moves only by the `state` it is given: with none it is still. `hop` asks for
+ * its idle hop, where the mark is the subject.
  */
 export function AgentMark({
   name,

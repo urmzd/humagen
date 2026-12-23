@@ -101,7 +101,7 @@ test("a turn's preview carries its author's mark: an agent's face, a person's in
   assert.match(person.textContent ?? "", /Can we ship Friday\?/);
   fireEvent.keyDown(wave, { key: "End" });
   const agent = screen.getByRole("tooltip");
-  assert.ok(agent.querySelector(".aui-face"));
+  assert.ok(agent.querySelector(".aui-bot"));
 });
 
 test("an addressed message scrolls only its transcript once, including a later loaded page", () => {

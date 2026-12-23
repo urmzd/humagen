@@ -322,7 +322,7 @@ test("the entry agent's face is Humagen's mark, moving as it thinks and works", 
     assert.ok(container.querySelector(".aui-entry-mark"), state);
     assert.equal(motionOf(container), markMotionOf(state) ?? null, state);
     assert.ok(
-      !container.querySelector(".aui-face, .aui-bot, .aui-initials, .aui-prop, .hm-mascot"),
+      !container.querySelector(".aui-bot, .hm-mascot"),
       `${state}: no mascot, no initials, no prop`,
     );
     unmount();
@@ -343,14 +343,14 @@ test("an agent with a mascot of its own keeps it, and so does the entry agent th
   for (const name of ["lead", "billing", "humagen-writer"]) {
     const other = render(<AgentInitials name={name} state="thinking" size={28} />);
     assert.ok(!markOf(other.container), name);
-    assert.ok(other.container.querySelector(".aui-face, .aui-bot, .aui-initials"), name);
+    assert.ok(other.container.querySelector(".aui-bot .hm-mascot"), name);
     other.unmount();
   }
   const picked = render(
     <AgentInitials name="humagen" look={{ character: "detective" }} state="thinking" />,
   );
   assert.ok(!markOf(picked.container), "a picked character is drawn, not the mark");
-  assert.ok(picked.container.querySelector(".aui-face, .aui-bot, .aui-initials"));
+  assert.ok(picked.container.querySelector(".aui-bot .hm-mascot"));
   picked.unmount();
   // A look with no character (a display name alone) is still the product's mark.
   const named = render(<AgentInitials name="humagen" look={{ label: "Desk" }} state="thinking" />);
@@ -360,7 +360,7 @@ test("an agent with a mascot of its own keeps it, and so does the entry agent th
 test("with no entry agent named, no agent is drawn as the product's mark", () => {
   const { container } = render(<AgentInitials name="humagen" state="thinking" size={28} />);
   assert.ok(!markOf(container));
-  assert.ok(container.querySelector(".aui-face, .aui-bot, .aui-initials"));
+  assert.ok(container.querySelector(".aui-bot .hm-mascot"));
 });
 
 test("branding names the entry agent and the workspace's logo to every mark", () => {
@@ -397,7 +397,7 @@ test("an agent's mark: the entry agent is the product's mark at every size, and 
     for (const state of ["idle", "calling", "error"] as const) {
       const small = render(<AgentMark name="oncall" size={size} state={state} />);
       assert.ok(!markOf(small.container), `${size}px ${state}: not Humagen's squares`);
-      const face = small.container.querySelector(".aui-face");
+      const face = small.container.querySelector(".aui-bot");
       assert.ok(face, `${size}px ${state}: its face`);
       assert.equal(face.getAttribute("data-live"), state === "calling" ? "true" : null);
       assert.match(small.container.innerHTML, /--aui-accent-h:\s*83/, "in its own color");

@@ -129,6 +129,8 @@ function TurnView({
     onChanged: () => {},
   });
 
+  // The coordinator has no picture and no name over its words, so nothing is set in.
+  const under = run.agent === workspaceCoordinator() ? "" : "aui-says";
   return (
     <article
       id={`turn-${run.id}`}
@@ -174,18 +176,23 @@ function TurnView({
             </CallThreads>
           )}
         </RunFeedbackHost>
-        <RunSteps turn={shown} />
+        <div className={under}>
+          <RunSteps turn={shown} />
+        </div>
       </AgentTint>
       {card.dialog}
-      {form}
-      <AnswerRefs run={run} />
-      {answered.note && (
-        <p role="status" className="text-aui-xs text-aui-muted">
-          {answered.note}
-        </p>
-      )}
+      {/* What goes with the answer keeps to the edge of its words. */}
+      <div className={`${under} flex flex-col gap-3`}>
+        {form}
+        <AnswerRefs run={run} />
+        {answered.note && (
+          <p role="status" className="text-aui-xs text-aui-muted">
+            {answered.note}
+          </p>
+        )}
+      </div>
 
-      <div className="flex flex-wrap items-center gap-2 pl-11 text-aui-xs text-aui-muted">
+      <div className={`${under} flex flex-wrap items-center gap-2 text-aui-xs text-aui-muted`}>
         {siblings.length > 1 && (
           <span className="inline-flex items-center gap-0.5">
             <button

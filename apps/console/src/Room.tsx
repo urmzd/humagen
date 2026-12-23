@@ -27,6 +27,7 @@ import {
   type FileLinks,
   MessageActionRow,
   MessageFacts,
+  NameTime,
   type RetryCall,
   RetryCallContext,
   type RetryCalls,
@@ -146,7 +147,7 @@ import { useSessionOptions } from "./sessionOptions.ts";
 import { useSessionStops } from "./sessionStops.tsx";
 import { useItemStops, useSessionBackground, useSessionStop } from "./stops.tsx";
 import { topicsOf } from "./topics.ts";
-import { mergeTurns, repliesOutOfPlace } from "./turns.ts";
+import { mergeTurns, repliesOutOfPlace, saidTogether } from "./turns.ts";
 import {
   AgentMark,
   AgentTint,
@@ -720,15 +721,17 @@ export function MessageView({
       aria-label={`Message from ${who}`}
       // A tap focuses the message, which shows its actions (theme.css).
       tabIndex={-1}
-      className={`group/message flex gap-3 rounded-aui ${continued ? "-mt-2" : ""} ${focused ? "outline-2 outline-offset-4 outline-aui-accent" : ""}`}
+      className={`group/message flex gap-2 rounded-aui ${continued ? "-mt-2" : ""} ${focused ? "outline-2 outline-offset-4 outline-aui-accent" : ""}`}
     >
       {continued ? <span aria-hidden className="w-7 shrink-0" /> : <PersonMark name={who} />}
       <div className="min-w-0 flex-1">
         {!continued ? (
           <p className="flex flex-wrap items-baseline gap-x-2 text-aui-xs text-aui-muted">
-            <span className="font-medium text-aui-fg">{who}</span>
-            <MessageTime at={m.at} />
+            <span className="font-semibold text-aui-fg text-aui-sm">{who}</span>
             {notes}
+            <NameTime>
+              <MessageTime at={m.at} />
+            </NameTime>
           </p>
         ) : (
           (followup || unanswered || m.from_session) && (
@@ -770,7 +773,10 @@ function AnnouncementView({ a }: { a: ThreadAnnouncement }) {
         ? defaultCopy.product
         : a.by;
   return (
-    <article aria-label={`${defaultCopy.template.announcement} from ${who}`} className="flex gap-3">
+    <article
+      aria-label={`${defaultCopy.template.announcement} from ${who}`}
+      className="group/message flex gap-2"
+    >
       {a.kind === "agent" ? (
         <AgentMark name={a.by} size={28} />
       ) : a.kind === "person" ? (
@@ -780,9 +786,11 @@ function AnnouncementView({ a }: { a: ThreadAnnouncement }) {
       )}
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-aui-xs text-aui-muted">
-          <span className="font-medium text-aui-fg">{who}</span>
+          <span className="font-semibold text-aui-fg text-aui-sm">{who}</span>
           <span>{defaultCopy.template.announcement}</span>
-          <MessageTime at={a.at} />
+          <NameTime>
+            <MessageTime at={a.at} />
+          </NameTime>
         </p>
         {a.withdrawn ? (
           <p className="text-aui-sm text-aui-muted">{defaultCopy.announcements.seedWithdrawn}</p>
@@ -849,9 +857,12 @@ function AnswerView({
   projectTitle: inProject,
   onChanged = () => {},
   replyTo,
+  timeAbove,
 }: {
   run: Run;
   reportRetry: ReportRetry;
+  /** The message right above this answer says the same time. */
+  timeAbove?: boolean;
   /** The alerts this answer's failure opened, said in its callout, with Mark Alert Done in its menu. */
   failureAlerts?: Alert[];
   attention?: SessionAttention;
@@ -944,6 +955,8 @@ function AnswerView({
     projectTitle: inProject,
     onChanged,
   });
+  // The coordinator has no picture and no name over its words, so nothing is set in.
+  const under = run.agent === workspaceCoordinator() ? "" : "aui-says";
   return (
     <article
       ref={at}
@@ -980,6 +993,7 @@ function AnswerView({
                     disclaimer={false}
                     activity={false}
                     timestamp={<MessageTime at={answeredAt(run)} />}
+                    timeAbove={timeAbove}
                     turn={ownsRun ? rated : { ...rated, needsConnection: undefined }}
                     copy={copyFor(ask)}
                     decisionProblem={
@@ -1003,17 +1017,22 @@ function AnswerView({
             </RetryCallContext.Provider>
           )}
         </RunFeedbackHost>
-        <RunSteps turn={shown} />
+        <div className={under}>
+          <RunSteps turn={shown} />
+        </div>
       </AgentTint>
       {card.dialog}
-      {form}
-      <AnswerRefs run={run} />
-      <BrowserCard tasks={shown.tasks} tries={shown.tries} />
-      {answered.note && (
-        <p role="status" className="text-aui-xs text-aui-muted">
-          {answered.note}
-        </p>
-      )}
+      {/* What goes with the answer keeps to the edge of its words. */}
+      <div className={`${under} flex flex-col gap-2`}>
+        {form}
+        <AnswerRefs run={run} />
+        <BrowserCard tasks={shown.tasks} tries={shown.tries} />
+        {answered.note && (
+          <p role="status" className="text-aui-xs text-aui-muted">
+            {answered.note}
+          </p>
+        )}
+      </div>
     </article>
   );
 }
@@ -1939,6 +1958,7 @@ export function ThreadRoom({
                     run={t.run}
                     reportRetry={reportRetry}
                     replyTo={replies.get(t.run.id)}
+                    timeAbove={saidTogether(turns[i - 1]?.message?.at, answeredAt(t.run))}
                     failureAlerts={folded.get(t.run.id)}
                     attention={attention}
                     canWriteAlerts={!!alertAccess?.write}

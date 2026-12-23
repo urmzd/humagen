@@ -57,9 +57,9 @@ export interface CalloutAction {
 
 /**
  * One line inside a message that says what happened: a small shape, the
- * words, and at the end the one thing to do about it. The shape starts where
- * the message's words start, so an answer, its steps and its failure share
- * one left edge. No box, no tint and no colored stripe: the shape and its
+ * words, and at the end the one thing to do about it. Its shape and its words
+ * stand where a step's do, so an answer, its steps and its failure share one
+ * edge (DES-182). No box, no tint and no colored stripe: the shape and its
  * color say it once.
  *
  * Everything else is behind one chevron. With other things to do it is the
@@ -149,11 +149,11 @@ export function StatusCallout({
       data-tone={tone}
       aria-label={label}
       aria-busy={busy || undefined}
-      className="min-w-0 text-aui-sm"
+      className="aui-marked min-w-0 text-aui-sm"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <div className="flex min-w-0 grow basis-48 items-start gap-2">
-          <span aria-hidden className={cn("flex h-7 shrink-0 items-center", color)}>
+        <div className="flex min-w-0 grow basis-48 items-start">
+          <span aria-hidden className={cn("aui-mark h-7", color)}>
             {busy ? <span className="aui-work-ring size-3.5" /> : (mark ?? <Shape size={16} />)}
           </span>
           <p
@@ -209,12 +209,12 @@ export function StatusCallout({
         open={open}
         id={id}
         // Under the words, past the shape.
-        className="flex min-w-0 flex-col gap-2 pl-6 text-aui-muted text-aui-xs *:first:pt-1 *:last:mb-1"
+        className="aui-under-mark flex min-w-0 flex-col gap-2 text-aui-muted text-aui-xs *:first:pt-1 *:last:mb-1"
       >
         {!menu && note}
         {details}
       </Expand>
-      {problem && <div className="min-w-0 pt-1 pl-6">{problem}</div>}
+      {problem && <div className="aui-under-mark min-w-0 pt-1">{problem}</div>}
     </section>
   );
 }

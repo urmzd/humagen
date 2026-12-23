@@ -1,4 +1,3 @@
-export * from "./AgentFace";
 export * from "./AgentMessage";
 export * from "./AgentOrb";
 export * from "./Alerts";

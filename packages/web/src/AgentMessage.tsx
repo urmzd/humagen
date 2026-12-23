@@ -83,9 +83,9 @@ function seconds(ms?: number) {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
-/** Agent mark: its initials ringed in its color, or the host's avatar, with a small orb while it works. */
+/** Agent mark: its mascot, or the host's avatar, with a small orb while it works. */
 export function AgentAvatar({ agent, state = "idle" }: { agent: Turn["agent"]; state?: OrbState }) {
-  if (!agent.avatarUrl) return <AgentInitials name={agent.name} state={state} className="mt-px" />;
+  if (!agent.avatarUrl) return <AgentInitials name={agent.name} state={state} />;
   const live = state !== "idle" && state !== "done";
   return (
     <span aria-hidden className="relative flex size-7 shrink-0 items-center justify-center">
@@ -116,6 +116,22 @@ export interface MarkStop {
   pending?: boolean;
   /** Why the last request did not take, said under the message. */
   problem?: string;
+}
+
+/**
+ * When a message was sent, at the right end of its name's line, where a list
+ * has its times too. A pointer shows it over the message. A touch screen
+ * always does, unless the message right above has said the same time.
+ */
+export function NameTime({ above, children }: { above?: boolean; children: ReactNode }) {
+  return (
+    <span
+      data-aui="message-time"
+      className={`ml-auto shrink-0 pl-2 text-aui-2xs text-aui-muted opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none ${above ? "" : "pointer-coarse:opacity-100"}`}
+    >
+      {children}
+    </span>
+  );
 }
 
 const working = (s: OrbState) => !["idle", "done", "error", "stopped", "waiting"].includes(s);
@@ -287,7 +303,10 @@ function CallAsk({ task, copy }: { task: Task; copy: Copy }) {
 /** Who speaks next, where other agents spoke in between: the agent's mark and name, as on its first words. */
 function Speaker({ agent }: { agent: Turn["agent"] }) {
   return (
-    <p data-aui="speaker" className="flex min-h-7 min-w-0 items-center gap-x-2 text-aui-sm">
+    <p
+      data-aui="speaker"
+      className="aui-voice flex min-h-7 min-w-0 items-center gap-x-2 text-aui-sm"
+    >
       <AgentAvatar agent={agent} />
       <span className="max-w-full break-words font-semibold text-aui-fg">
         {useContext(AgentNameContext)(agent.name)}
@@ -757,6 +776,7 @@ export function AgentMessage({
   capabilities,
   onAskAgent,
   timestamp,
+  timeAbove,
   sentAt,
   offers,
   marks,
@@ -812,8 +832,10 @@ export function AgentMessage({
    * `regenerate: false` Regenerate.
    */
   capabilities?: TurnCapabilities;
-  /** When it was sent, beside the agent's name. A coordinator has no name there: its menu says it. */
+  /** When it was sent, at the end of the agent's name. A coordinator has no name there: its menu says it. */
   timestamp?: ReactNode;
+  /** The message right above says the same time, so on a touch screen this one waits for a tap. */
+  timeAbove?: boolean;
   /** The same moment as an instant, for the message's menu. */
   sentAt?: string;
   /** What the message's one menu holds besides what every answer has. */
@@ -1003,7 +1025,7 @@ export function AgentMessage({
           !ended &&
           calls.some(({ task }) => task.status === "in_progress" || task.status === "pending");
         nodes.push(
-          <details key={b.key} className="group/delegates text-aui-muted text-aui-sm">
+          <details key={b.key} className="aui-marked group/delegates text-aui-muted text-aui-sm">
             <summary className="flex w-fit min-h-9 max-w-full cursor-pointer list-none items-center gap-1.5 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
               {agents.slice(0, 3).map((name) => (
                 <DelegateMark key={name} name={name} size={16} />
@@ -1057,8 +1079,9 @@ export function AgentMessage({
             "data-aui-still": turn.detached || undefined,
             // A tap focuses the message, which shows its actions (theme.css).
             tabIndex: -1,
-            // Flat: the reply runs the full width of the column, under one quiet line naming who said it.
-            className: "group/message aui-fade-up flex min-w-0 scroll-mt-4 flex-col gap-2",
+            // Its picture and its name lead, and all it says keeps to the name's edge (DES-182).
+            className:
+              "aui-voice group/message aui-fade-up flex min-w-0 scroll-mt-4 flex-col gap-2",
           })}
     >
       <div className="flex min-w-0 flex-col gap-2">
@@ -1075,183 +1098,183 @@ export function AgentMessage({
           </>
         )}
         {!embedded && !coordinator && (
-          <header className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-aui-sm">
+          <header className="flex min-h-7 min-w-0 items-start gap-2 text-aui-sm">
             <StoppableMark agent={turn.agent.name} state={orb} stop={stop} copy={copy}>
               <AgentAvatar agent={turn.agent} state={orb} />
             </StoppableMark>
-            <AgentName who={who} choices={agentMenu} copy={copy} />
-            {task && <span className="min-w-0 truncate text-aui-muted text-aui-xs">{task}</span>}
-            <span className="flex min-w-0 items-center gap-1.5 text-aui-2xs text-aui-muted">
+            <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+              <AgentName who={who} choices={agentMenu} copy={copy} />
+              {task && <span className="min-w-0 truncate text-aui-muted text-aui-xs">{task}</span>}
               {activity ? (
-                <ShimmerVerb className="truncate">{activity}</ShimmerVerb>
+                <ShimmerVerb className="min-w-0 truncate text-aui-2xs text-aui-muted">
+                  {activity}
+                </ShimmerVerb>
               ) : turn.status !== "done" &&
                 // The failure's own line says it, with what to do about it.
                 calloutState !== "failed" &&
                 !(hasDecision && turn.status === "waiting") &&
                 (sayActivity || !busy) ? (
-                <>
+                <span className="flex min-w-0 items-center gap-1.5 text-aui-2xs text-aui-muted">
                   <span aria-hidden className={`size-1.5 rounded-full ${dot[turn.status]}`} />
                   <span>{copy.status[turn.status]}</span>
-                </>
+                </span>
               ) : null}
-            </span>
-            {timestamp && (
-              <span className="text-aui-xs text-aui-muted opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100">
-                {timestamp}
-              </span>
-            )}
+              {timestamp && <NameTime above={timeAbove}>{timestamp}</NameTime>}
+            </div>
             {/* Announce state changes, not every streamed token. */}
             <output className="sr-only">
               {hasDecision && turn.status === "waiting" ? "" : copy.status[turn.status]}
             </output>
           </header>
         )}
-        {turn.reasoning && !turn.thoughts?.length && (
-          <Reasoning text={turn.reasoning} streaming={reasoningLive} />
-        )}
-        {/* Before its first word, step or thought, a working answer says what it is doing,
+        <div className={embedded || coordinator ? "contents" : "aui-says flex flex-col gap-2"}>
+          {turn.reasoning && !turn.thoughts?.length && (
+            <Reasoning text={turn.reasoning} streaming={reasoningLive} />
+          )}
+          {/* Before its first word, step or thought, a working answer says what it is doing,
             so a turn never sits empty under its name. */}
-        {busy &&
-          calloutState !== "retrying" &&
-          !turn.detached &&
-          !turn.text &&
-          turn.tasks.length === 0 &&
-          !turn.thoughts?.length &&
-          !turn.reasoning && (
-            <p data-aui="turn-starting" className="text-aui-muted text-aui-sm">
-              <ShimmerVerb>{doing ?? copy.status.working}</ShimmerVerb>
+          {busy &&
+            calloutState !== "retrying" &&
+            !turn.detached &&
+            !turn.text &&
+            turn.tasks.length === 0 &&
+            !turn.thoughts?.length &&
+            !turn.reasoning && (
+              <p data-aui="turn-starting" className="text-aui-muted text-aui-sm">
+                <ShimmerVerb>{doing ?? copy.status.working}</ShimmerVerb>
+              </p>
+            )}
+          <ItemActionsContext.Provider value={itemActions ?? inherited}>
+            <ItemStopsContext.Provider value={stops}>
+              <GitHubRefWordsContext.Provider value={copy.conversation.githubRef}>
+                <GitHubRefKindsContext.Provider value={refKinds}>
+                  <TurnMetaContext.Provider value={turn}>
+                    <SuppressContext.Provider value={suppressed}>
+                      <div className="aui-stack">
+                        {/* Tries that failed before one worked: one quiet line, first. */}
+                        {calloutState === "retried" && <TurnCallout turn={turn} copy={copy} />}
+                        <HeldTry place={held?.place} ended={ended} copy={copy}>
+                          {/* What happened, in the order it happened, before the last words. */}
+                          {before.nodes}
+                          {!coordinator && before.handed && lastWords && (
+                            <Speaker agent={turn.agent} />
+                          )}
+                          <TurnView
+                            turn={{
+                              ...inlineTurn,
+                              text: tail,
+                              // The failure and the step limit are this message's own callouts.
+                              failure: undefined,
+                              notices: inlineTurn.notices.filter((n) => n.id !== STEP_LIMIT),
+                            }}
+                            agentName={who}
+                            copy={copy}
+                            capabilities={{ ...capabilities, followUp }}
+                            hideTasks
+                          />
+                        </HeldTry>
+                        {(calloutState === "failed" || calloutState === "retrying") && (
+                          <TurnCallout
+                            turn={turn}
+                            copy={copy}
+                            when={coordinator ? timestamp : undefined}
+                          />
+                        )}
+                        {stepLimit && (
+                          <StatusCallout
+                            tone="info"
+                            lead={stepLimit.title ?? copy.stepLimit.title}
+                            facts={[stepLimit.body]}
+                          />
+                        )}
+                        {decisions.length > 0 && (
+                          <section
+                            className="aui-stack min-w-0"
+                            data-inline-decision=""
+                            aria-label={copy.conversation.activeRuns.decisions}
+                          >
+                            <ActionsExtraContext.Provider
+                              value={(block) => {
+                                const extra = extraActions?.(block);
+                                if (!problemByDecision) return extra;
+                                const id = decisionProblem.question;
+                                const onCard =
+                                  block === `clarification:${id}` ||
+                                  block.startsWith(`approval:${id}:r`) ||
+                                  (block === `batch:${turn.id}:actions` &&
+                                    decisions.some(
+                                      (item) => item.id === id && item.type === "approval",
+                                    ));
+                                return onCard ? (
+                                  <>
+                                    {extra}
+                                    <div className="basis-full">{decisionProblem.message}</div>
+                                  </>
+                                ) : (
+                                  extra
+                                );
+                              }}
+                            >
+                              <OpenInterrupts
+                                turn={{ ...turn, interrupts: decisions, tasks: [] }}
+                                offerAgent={capabilities?.approvalAgent}
+                                copy={copy}
+                              />
+                            </ActionsExtraContext.Provider>
+                          </section>
+                        )}
+                        {!settledTurn &&
+                          decisionProblem &&
+                          !problemByDecision &&
+                          decisionProblem.message}
+                        <AgentChangeCards tasks={turn.tasks} />
+                        {settledTurn && turn.needsConnection?.length ? (
+                          <ConnectCards needs={turn.needsConnection} copy={copy} />
+                        ) : null}
+                        {later.nodes.length > 0 && (
+                          // Calls after the held try's last words: theirs too, named once above.
+                          <HeldTry place={held?.place} ended={ended} copy={copy} named={false}>
+                            {later.nodes}
+                          </HeldTry>
+                        )}
+                        {turn.status === "stopped" && turn.stop && (
+                          <StopBanner
+                            turnId={turn.id}
+                            stop={turn.stop}
+                            label={copy.stopPhase[turn.stop]}
+                          />
+                        )}
+                        {/* What the turn changed, once it is over: a card that opens each file. */}
+                        {settledTurn && <TurnChanges tasks={turn.tasks} copy={copy} />}
+                      </div>
+                    </SuppressContext.Provider>
+                  </TurnMetaContext.Provider>
+                </GitHubRefKindsContext.Provider>
+              </GitHubRefWordsContext.Provider>
+            </ItemStopsContext.Provider>
+            {!embedded && (settledTurn || offers) && (
+              <FeedbackPromptContext.Provider value={feedbackPrompt}>
+                <MessageActions
+                  turn={turn}
+                  copy={copy}
+                  rate={final && capabilities?.feedback !== false}
+                  regenerate={final && capabilities?.regenerate !== false}
+                  offers={offers}
+                  marks={marks}
+                  sentAt={sentAt}
+                  // An agent with a name over its message is asked from that name.
+                  onAsk={coordinator ? onAskAgent : undefined}
+                  onRedirect={final ? onRedirect : undefined}
+                />
+              </FeedbackPromptContext.Provider>
+            )}
+          </ItemActionsContext.Provider>
+          {stop?.problem && (
+            <p role="alert" className="text-aui-xs text-aui-bad">
+              {stop.problem}
             </p>
           )}
-        <ItemActionsContext.Provider value={itemActions ?? inherited}>
-          <ItemStopsContext.Provider value={stops}>
-            <GitHubRefWordsContext.Provider value={copy.conversation.githubRef}>
-              <GitHubRefKindsContext.Provider value={refKinds}>
-                <TurnMetaContext.Provider value={turn}>
-                  <SuppressContext.Provider value={suppressed}>
-                    <div className="aui-stack">
-                      {/* Tries that failed before one worked: one quiet line, first. */}
-                      {calloutState === "retried" && <TurnCallout turn={turn} copy={copy} />}
-                      <HeldTry place={held?.place} ended={ended} copy={copy}>
-                        {/* What happened, in the order it happened, before the last words. */}
-                        {before.nodes}
-                        {!coordinator && before.handed && lastWords && (
-                          <Speaker agent={turn.agent} />
-                        )}
-                        <TurnView
-                          turn={{
-                            ...inlineTurn,
-                            text: tail,
-                            // The failure and the step limit are this message's own callouts.
-                            failure: undefined,
-                            notices: inlineTurn.notices.filter((n) => n.id !== STEP_LIMIT),
-                          }}
-                          agentName={who}
-                          copy={copy}
-                          capabilities={{ ...capabilities, followUp }}
-                          hideTasks
-                        />
-                      </HeldTry>
-                      {(calloutState === "failed" || calloutState === "retrying") && (
-                        <TurnCallout
-                          turn={turn}
-                          copy={copy}
-                          when={coordinator ? timestamp : undefined}
-                        />
-                      )}
-                      {stepLimit && (
-                        <StatusCallout
-                          tone="info"
-                          lead={stepLimit.title ?? copy.stepLimit.title}
-                          facts={[stepLimit.body]}
-                        />
-                      )}
-                      {decisions.length > 0 && (
-                        <section
-                          className="aui-stack min-w-0"
-                          data-inline-decision=""
-                          aria-label={copy.conversation.activeRuns.decisions}
-                        >
-                          <ActionsExtraContext.Provider
-                            value={(block) => {
-                              const extra = extraActions?.(block);
-                              if (!problemByDecision) return extra;
-                              const id = decisionProblem.question;
-                              const onCard =
-                                block === `clarification:${id}` ||
-                                block.startsWith(`approval:${id}:r`) ||
-                                (block === `batch:${turn.id}:actions` &&
-                                  decisions.some(
-                                    (item) => item.id === id && item.type === "approval",
-                                  ));
-                              return onCard ? (
-                                <>
-                                  {extra}
-                                  <div className="basis-full">{decisionProblem.message}</div>
-                                </>
-                              ) : (
-                                extra
-                              );
-                            }}
-                          >
-                            <OpenInterrupts
-                              turn={{ ...turn, interrupts: decisions, tasks: [] }}
-                              offerAgent={capabilities?.approvalAgent}
-                              copy={copy}
-                            />
-                          </ActionsExtraContext.Provider>
-                        </section>
-                      )}
-                      {!settledTurn &&
-                        decisionProblem &&
-                        !problemByDecision &&
-                        decisionProblem.message}
-                      <AgentChangeCards tasks={turn.tasks} />
-                      {settledTurn && turn.needsConnection?.length ? (
-                        <ConnectCards needs={turn.needsConnection} copy={copy} />
-                      ) : null}
-                      {later.nodes.length > 0 && (
-                        // Calls after the held try's last words: theirs too, named once above.
-                        <HeldTry place={held?.place} ended={ended} copy={copy} named={false}>
-                          {later.nodes}
-                        </HeldTry>
-                      )}
-                      {turn.status === "stopped" && turn.stop && (
-                        <StopBanner
-                          turnId={turn.id}
-                          stop={turn.stop}
-                          label={copy.stopPhase[turn.stop]}
-                        />
-                      )}
-                      {/* What the turn changed, once it is over: a card that opens each file. */}
-                      {settledTurn && <TurnChanges tasks={turn.tasks} copy={copy} />}
-                    </div>
-                  </SuppressContext.Provider>
-                </TurnMetaContext.Provider>
-              </GitHubRefKindsContext.Provider>
-            </GitHubRefWordsContext.Provider>
-          </ItemStopsContext.Provider>
-          {!embedded && (settledTurn || offers) && (
-            <FeedbackPromptContext.Provider value={feedbackPrompt}>
-              <MessageActions
-                turn={turn}
-                copy={copy}
-                rate={final && capabilities?.feedback !== false}
-                regenerate={final && capabilities?.regenerate !== false}
-                offers={offers}
-                marks={marks}
-                sentAt={sentAt}
-                // An agent with a name over its message is asked from that name.
-                onAsk={coordinator ? onAskAgent : undefined}
-                onRedirect={final ? onRedirect : undefined}
-              />
-            </FeedbackPromptContext.Provider>
-          )}
-        </ItemActionsContext.Provider>
-        {stop?.problem && (
-          <p role="alert" className="text-aui-xs text-aui-bad">
-            {stop.problem}
-          </p>
-        )}
+        </div>
       </div>
     </Frame>
   );

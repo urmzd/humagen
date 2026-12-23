@@ -440,7 +440,7 @@ export function AgentLookEditor({
         style={{
           ...tint(hue),
           color: "var(--aui-accent)",
-          // In view, so its fur is drawn, but never seen or pointed at.
+          // Drawn for the saved picture only: never seen or pointed at.
           position: "fixed",
           left: 0,
           top: 0,

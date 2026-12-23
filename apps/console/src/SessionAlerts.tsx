@@ -519,22 +519,24 @@ function AlertLine({
       data-alert-message={anchor}
       data-alert-state={state}
       data-reviewed={alert.review ? "" : undefined}
-      className={`flex min-w-0 flex-col rounded-aui px-1 text-aui-xs focus-visible:outline-2 focus-visible:outline-aui-accent ${open ? "" : "text-aui-muted"}`}
+      className={`flex min-w-0 flex-col rounded-aui text-aui-xs focus-visible:outline-2 focus-visible:outline-aui-accent ${open ? "" : "text-aui-muted"}`}
     >
       <div className="flex min-h-9 min-w-0 items-center gap-2">
-        {/* The status keeps one slot, so every line's mark and name line up. */}
+        {/* As wide as a message's picture, so the words line up too (DES-182). */}
         <span
-          role="img"
-          aria-label={words.states[state]}
-          className={`size-2 shrink-0 rounded-full ${tone(alert, open)}`}
-        />
-        {agent ? (
-          <span className={`flex shrink-0 items-center gap-1.5 ${open ? "" : "opacity-60"}`}>
-            <AgentMark name={agent} size={16} />
-            <span className={`font-medium ${open ? "text-aui-fg" : ""}`}>{agentShown(agent)}</span>
+          className={`flex w-7 shrink-0 items-center justify-between ${agent && !open ? "opacity-60" : ""}`}
+        >
+          <span
+            role="img"
+            aria-label={words.states[state]}
+            className={`size-2 rounded-full ${tone(alert, open)}`}
+          />
+          {agent ? <AgentMark name={agent} size={16} /> : <BellIcon size={14} aria-hidden />}
+        </span>
+        {agent && (
+          <span className={`shrink-0 font-medium ${open ? "text-aui-fg" : "opacity-60"}`}>
+            {agentShown(agent)}
           </span>
-        ) : (
-          <BellIcon size={14} aria-hidden />
         )}
         <span className="min-w-0 truncate" title={said || undefined}>
           {agent ? alertReason({ title: alert.title, agent: alert.agent }) : alert.title}

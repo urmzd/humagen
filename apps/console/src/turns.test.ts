@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ThreadPage, ThreadTurn } from "./api.ts";
-import { MAX_PAGES, mergeTurns, readFromStart, repliesOutOfPlace } from "./turns.ts";
+import { MAX_PAGES, mergeTurns, readFromStart, repliesOutOfPlace, saidTogether } from "./turns.ts";
 
 const turn = (n: number, status = "completed"): ThreadTurn => ({
   kind: "run",
@@ -82,4 +82,13 @@ test("only an answer that is not under its own message names it", () => {
   ]);
   // A run with no message, or one on a page not read, has nothing to name.
   assert.deepEqual(named(says("m2"), answers("r1", "m1"), answers("r0")), []);
+});
+
+test("two messages within a minute of each other are one time", () => {
+  assert.equal(saidTogether("2026-12-02T12:02:45Z", "2026-12-02T12:03:25Z"), true);
+  assert.equal(saidTogether("2026-12-02T12:02:45Z", "2026-12-02T12:03:45Z"), false);
+  // Nothing above it, or a time that cannot be read: it says its own.
+  assert.equal(saidTogether(undefined, "2026-12-02T12:03:25Z"), false);
+  assert.equal(saidTogether("", "2026-12-02T12:03:25Z"), false);
+  assert.equal(saidTogether("soon", "2026-12-02T12:03:25Z"), false);
 });

@@ -37,6 +37,61 @@ async function readySession(page: Page): Promise<void> {
 }
 
 /**
+ * An answer under an agent's name is two columns (DES-182): every shape that
+ * starts a line is centred under the agent's picture, all the words start under
+ * its name, and its time ends where the answer does.
+ */
+async function assertAnswerColumns(page: Page): Promise<void> {
+  const answers = page.locator("article.aui-voice:has(> div > header)");
+  await answers.first().waitFor();
+  const measured = await answers.evaluateAll((all) =>
+    all.map((answer) => {
+      const box = (el: Element | null | undefined) => el?.getBoundingClientRect();
+      const middle = (el: Element | null | undefined) => {
+        const b = box(el);
+        return b ? b.left + b.width / 2 : Number.NaN;
+      };
+      const start = (el: Element) => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        return words.getBoundingClientRect().left;
+      };
+      const header = answer.querySelector(":scope > div > header");
+      const name = header?.querySelector(".font-semibold");
+      const seen = (el: Element) => el.getClientRects().length > 0;
+      return {
+        picture: middle(header?.querySelector("svg")),
+        name: name ? start(name) : Number.NaN,
+        shapes: [...answer.querySelectorAll(".aui-mark, .aui-decision-mark")]
+          .filter(seen)
+          .map((el) => middle(el.querySelector("svg"))),
+        words: [
+          ...answer.querySelectorAll(
+            ".aui-says > *:first-child p, .aui-mark + *, .aui-decision-heading strong",
+          ),
+        ]
+          .filter((el) => seen(el) && el.textContent?.trim())
+          .map((el) => ({ text: el.textContent?.trim().slice(0, 40), left: start(el) })),
+        end: box(answer)?.right,
+        time: box(header?.querySelector('[data-aui="message-time"]'))?.right,
+      };
+    }),
+  );
+  for (const { picture, name, shapes, words, end, time } of measured) {
+    for (const x of shapes)
+      assert.ok(Math.abs(x - picture) <= 1.5, `a shape at ${x} under a picture at ${picture}`);
+    for (const { text, left } of words)
+      assert.ok(Math.abs(left - name) <= 1.5, `"${text}" starts at ${left}, the name at ${name}`);
+    if (time !== undefined)
+      assert.ok(Math.abs(time - (end ?? 0)) <= 1, `the time ends at ${time}, the answer at ${end}`);
+  }
+  assert.ok(
+    measured.some(({ words }) => words.length > 0),
+    "an answer has words to measure",
+  );
+}
+
+/**
  * Folding the sidebar's sessions passes through heights between open and shut
  * (DES-181). Only a browser can say so: a DOM test sees the ends alone, and a
  * time misread from the stylesheet or a list that may not shrink still jumps.
@@ -348,6 +403,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         const retry = line.getByRole("button", { name: defaultCopy.retry, exact: true });
         if (await retry.count())
           throw new Error("A run that failed at its step limit offers Retry, which cannot help");
+        await assertAnswerColumns(page);
       },
     },
     {
@@ -1350,6 +1406,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: session,
       act: async (page) => {
         await readySession(page);
+        await assertAnswerColumns(page);
         const controls = page.locator(".humagen-composer-row > button:visible");
         await assertComposerFooterAlignment(page);
         const measure = (buttons: Element[]) => ({
@@ -1621,6 +1678,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           .getByRole("button", { name: /^Approve(?::|$)/ })
           .first()
           .waitFor();
+        await assertAnswerColumns(page);
       },
     },
     {

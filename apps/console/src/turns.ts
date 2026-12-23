@@ -69,3 +69,8 @@ export function repliesOutOfPlace(turns: ThreadTurn[]): Map<string, ThreadMessag
   }
   return out;
 }
+
+/** Two messages within a minute of each other read as one time, so the second need not say it. */
+export function saidTogether(first: string | undefined, second: string): boolean {
+  return !!first && Math.abs(Date.parse(second) - Date.parse(first)) < 60_000;
+}
