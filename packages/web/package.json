@@ -6,6 +6,7 @@
   "description": "Web-only agent chat: message frame, reasoning, conversation, prompt bar, live turn hooks. Slack has native equivalents.",
   "exports": {
     ".": "./src/index.ts",
+    "./cssTime": "./src/cssTime.ts",
     "./HumagenMark": "./src/HumagenMark.tsx",
     "./entryAgent": "./src/entryAgent.ts",
     "./AgentOrb": "./src/AgentOrb.tsx",

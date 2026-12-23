@@ -1099,20 +1099,33 @@
     }
     .aui-fold {
       block-size: auto;
+      /* In a column a list is never shorter than its rows unless told it may be. */
+      min-block-size: 0;
+      flex-shrink: 0;
       transition:
         block-size var(--aui-dur-row) var(--aui-ease-arrive),
+        padding-block var(--aui-dur-row) var(--aui-ease-arrive),
         opacity var(--aui-dur-row) var(--aui-ease-arrive),
         overflow 0s var(--aui-dur-row) allow-discrete,
         display var(--aui-dur-row) allow-discrete;
     }
     .aui-fold[hidden] {
       block-size: 0;
+      /* Over the list's own spacing, a utility, or its last few pixels would jump. */
+      padding-block: 0 !important;
       overflow: clip;
       opacity: 0;
+      /* Clipped from the first frame, so its rows are never seen over what follows. */
+      transition:
+        block-size var(--aui-dur-row) var(--aui-ease-arrive),
+        padding-block var(--aui-dur-row) var(--aui-ease-arrive),
+        opacity var(--aui-dur-press) var(--aui-ease-leave),
+        display var(--aui-dur-row) allow-discrete;
     }
     @starting-style {
       .aui-fold:not([hidden]) {
         block-size: 0;
+        padding-block: 0 !important;
         overflow: clip;
         opacity: 0;
       }

@@ -350,6 +350,10 @@ export async function resizeSidebar(page: Page): Promise<void> {
   await page.mouse.move(x + 48, y);
   await page.mouse.up();
   const nav = page.getByRole("complementary", { name: "Navigation" });
+  // The width eases to where the edge was let go (DES-018), so it is measured once it has.
+  await nav.evaluate((el) =>
+    Promise.allSettled(el.getAnimations().map((animation) => animation.finished)),
+  );
   const width = (await nav.boundingBox())?.width ?? 0;
   // It is drawn no wider than a third of the window.
   const want = Math.min(344, Math.floor((page.viewportSize()?.width ?? 0) / 3));

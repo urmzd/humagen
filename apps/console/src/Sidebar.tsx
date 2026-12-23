@@ -1363,10 +1363,14 @@ export function Sidebar({
         ? groups.flatMap((g) => g.items)
         : recentRows;
   // A session that starts, ends or is archived moves the rest to their new places.
+  // The note of what was archived comes in above them, and they make room for it the same way.
   const recentsList = useGlide<HTMLUListElement>(
-    grouped && view === "flat"
-      ? groups.flatMap((g) => [g.id, ...g.items.map((t) => t.id)])
-      : bulkRows.map((t) => t.id),
+    [
+      note ? "note" : "",
+      ...(grouped && view === "flat"
+        ? groups.flatMap((g) => [g.id, ...g.items.map((t) => t.id)])
+        : bulkRows.map((t) => t.id)),
+    ],
     "[data-glide]",
   );
   const bulk = useSelection(bulkAllowed ? bulkRows.map((t) => t.id) : [], bulkScope);

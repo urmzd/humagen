@@ -1,3 +1,4 @@
+import { cssTime } from "@humagen/web/cssTime";
 import { flushSync } from "react-dom";
 
 /*
@@ -168,10 +169,11 @@ export function arrive(element: HTMLElement | null): void {
   if (!element || typeof element.animate !== "function") return;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   // The theme's tokens (theme.css), so this moves the way a change of screen does.
-  const token = (name: string, fallback: string) =>
-    getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
   element.animate([{ opacity: 0 }, { opacity: 1 }], {
-    duration: Number.parseFloat(token(reduced ? "--aui-dur-press" : "--aui-dur-route", "220")),
-    easing: reduced ? "linear" : token("--aui-ease-arrive", "ease-out"),
+    duration: cssTime(reduced ? "--aui-dur-press" : "--aui-dur-route", 220),
+    easing: reduced
+      ? "linear"
+      : getComputedStyle(document.documentElement).getPropertyValue("--aui-ease-arrive").trim() ||
+        "ease-out",
   });
 }

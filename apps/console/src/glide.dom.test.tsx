@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { useGlide } from "@humagen/web";
+import { cssTime, useGlide } from "@humagen/web";
 import { cleanup, render, screen } from "@testing-library/react";
 
 // useGlide: a list whose rows move to their new places when it changes (DES-181).
@@ -76,4 +76,19 @@ test("with reduced motion the rows are simply in their places", () => {
   const view = render(<List rows={["a", "b"]} />);
   view.rerender(<List rows={["b"]} />);
   assert.deepEqual(moves, []);
+});
+
+test("a theme's time is read with its unit: a built stylesheet writes 180ms as .18s", () => {
+  const root = document.documentElement;
+  undo.push(() => root.style.removeProperty("--aui-dur-row"));
+  for (const [said, ms] of [
+    ["180ms", 180],
+    [".18s", 180],
+    ["0.2s", 200],
+    ["", 90],
+    ["180", 90],
+  ] as const) {
+    root.style.setProperty("--aui-dur-row", said);
+    assert.equal(Math.round(cssTime("--aui-dur-row", 90)), ms, said || "none");
+  }
 });

@@ -6,6 +6,7 @@ export * from "./ArtifactPreview";
 export * from "./ChangeReview";
 export * from "./CodeEditor";
 export * from "./code-diff";
+export * from "./cssTime";
 export { DecisionPair, WordsRow } from "./DecisionPair.tsx";
 export * from "./Drawer";
 export { Expand, ExpandButton } from "./ExpandButton.tsx";

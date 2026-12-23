@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import { cssTime } from "./cssTime";
 
 /** Longer lists change without motion: what moved is off the screen, and measuring it is not free. */
 const MOST = 80;
@@ -10,15 +11,15 @@ const reduced = () =>
 function placesOf(list: HTMLElement, rows: string): Map<HTMLElement, number> {
   const all = list.querySelectorAll<HTMLElement>(rows);
   if (all.length > MOST) return new Map();
-  const top = list.getBoundingClientRect().top;
-  return new Map([...all].map((row) => [row, row.getBoundingClientRect().top - top]));
+  return new Map([...all].map((row) => [row, row.getBoundingClientRect().top]));
 }
 
 /**
  * A list whose rows glide to their new places when it changes, in place of
  * jumping: one that arrives fades in where it stands, and the rest close up
- * over one that leaves (DES-181). `of` is what the list holds, in order; the
- * rows are only measured when that changes. Give the ref to the list. `rows`
+ * over one that leaves (DES-181). `of` is what the list holds, in order, and
+ * anything that comes and goes above it; the rows are only measured when that
+ * changes. Give the ref to the list. `rows`
  * says which of its elements move, none of them inside another.
  */
 export function useGlide<E extends HTMLElement>(
@@ -43,7 +44,7 @@ export function useGlide<E extends HTMLElement>(
     moving.current.clear();
     const css = getComputedStyle(list.current);
     const timing = {
-      duration: Number.parseFloat(css.getPropertyValue("--aui-dur-row")) || 180,
+      duration: cssTime("--aui-dur-row", 180, list.current),
       easing: css.getPropertyValue("--aui-ease-arrive").trim() || "ease-out",
     };
     for (const [row, top] of placesOf(list.current, rows)) {

@@ -36,6 +36,39 @@ async function readySession(page: Page): Promise<void> {
   await page.getByRole("button", { name: /^Details(, \d+ working)?$/ }).waitFor();
 }
 
+/**
+ * Folding the sidebar's sessions passes through heights between open and shut
+ * (DES-181). Only a browser can say so: a DOM test sees the ends alone, and a
+ * time misread from the stylesheet or a list that may not shrink still jumps.
+ */
+async function foldEases(page: Page): Promise<void> {
+  // A phone keeps its sidebar in a drawer.
+  if ((page.viewportSize()?.width ?? 0) < 1024) return;
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const heights = await page.evaluate(async () => {
+    const section = document.querySelector("li[data-glide]")?.closest("section");
+    const rows = section?.querySelector("ul");
+    const heading = section?.querySelector<HTMLElement>("[data-fold]");
+    if (!rows || !heading) return [];
+    const seen: number[] = [];
+    const follow = async () => {
+      const from = performance.now();
+      while (performance.now() - from < 500) {
+        await new Promise(requestAnimationFrame);
+        const height = Math.round(rows.getBoundingClientRect().height);
+        if (seen.at(-1) !== height) seen.push(height);
+      }
+    };
+    heading.click();
+    await follow();
+    heading.click();
+    await follow();
+    return seen;
+  });
+  const between = heights.filter((h) => h > 0 && h < Math.max(...heights));
+  assert.ok(between.length > 4, `The Sessions list folds in steps, not at once: ${heights}`);
+}
+
 async function assertComposerFooterAlignment(page: Page): Promise<void> {
   const footer = page.locator('[data-layer="composer-footer"]');
   const notice = footer.locator('[data-layer="ai-notice"]');
@@ -575,6 +608,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: async (page) => {
         await page.getByRole("heading", { name: "Sessions", exact: true }).waitFor();
         await page.locator(`main a[href="${session}"]`).first().waitFor();
+        await foldEases(page);
       },
     },
     {

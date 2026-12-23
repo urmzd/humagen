@@ -3398,6 +3398,10 @@ instead of smooth transitions for every possible event".
   `--aui-ease-*` tokens. The one exception is the height of something opened in place.
 - Something that waits on a person never moves. Under reduced motion nothing
   travels.
+- Code that needs a token's time reads it with `cssTime` (`@humagen/web`). A
+  built stylesheet writes `180ms` as `.18s`, so a bare number is a fifth of a
+  millisecond and nothing is seen to move, while every DOM test still passes.
+  The `sessions` screen follows a fold in a real browser for that reason.
 
 ### DES-174: Get Started
 

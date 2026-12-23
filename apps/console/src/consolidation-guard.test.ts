@@ -209,6 +209,14 @@ test("an overflow menu's mark is three vertical dots", () => {
     );
 });
 
+test("a duration is read from the theme with its unit", () => {
+  for (const { file, text } of web)
+    assert.ok(
+      !/(?:parseFloat|Number)\([^;]*(?:getPropertyValue|--(?:aui|humagen)-dur)/.test(text),
+      `${file} reads a duration as a bare number. A built stylesheet writes 180ms as .18s: use cssTime from @humagen/web (DES-181).`,
+    );
+});
+
 test("facts are set apart by space, and no new button is drawn by hand", () => {
   atMost(
     "lines that set facts apart with a dot",
