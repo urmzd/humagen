@@ -439,6 +439,7 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	if err != nil {
 		return ModelProvider{}, err
 	}
+	p.builtinsRead.forget(tenant)
 	// A key that moved from a value to a reference leaves no value behind.
 	if replacing && had.KeyStored && !next.KeyStored && p.secrets != nil {
 		_ = p.secrets.Drop(tenant, secretsOwner(name))
@@ -493,6 +494,7 @@ func (p *Platform) SetModelProviderEnabled(ctx context.Context, who auth.Princip
 		return ModelProvider{}, err
 	}
 	if changed {
+		p.builtinsRead.forget(who.Tenant)
 		p.log.Info("platform: model provider availability changed", "tenant", who.Tenant, "provider", name, "enabled", enabled, "by", who.Subject)
 	}
 	return next, nil
@@ -612,6 +614,7 @@ func (p *Platform) DeleteModelProvider(ctx context.Context, who auth.Principal, 
 	if p.secrets != nil {
 		_ = p.secrets.Drop(tenant, secretsOwner(name))
 	}
+	p.builtinsRead.forget(tenant)
 	p.log.Info("platform: model provider removed", "tenant", tenant, "provider", name, "by", who.Subject)
 	return nil
 }
@@ -696,7 +699,7 @@ func (p *Platform) CheckModelProvider(ctx context.Context, who auth.Principal, n
 // (ModelProvider.Model), and then on every other provider that has one. So a
 // workspace whose only provider is a server of its own has agents that
 // answer. A chain someone edited is theirs, and is returned as it is.
-func shippedChain(providers []ModelProvider, chain []native.ModelRef) []native.ModelRef {
+func (p *Platform) shippedChain(providers []ModelProvider, chain []native.ModelRef) []native.ModelRef {
 	// The entry agent's leaves out providers its definition cannot name
 	// (entryBuiltin), so the first model and some of the rest, in order.
 	ships := func(list []wire.ModelRef) bool {
@@ -710,18 +713,74 @@ func shippedChain(providers []ModelProvider, chain []native.ModelRef) []native.M
 		}
 		return len(chain) > 1
 	}
-	if !ships(BuiltinChain) && !ships(housekeeperChain()) {
-		return chain
+
+	base := BuiltinChain
+	if !ships(base) {
+		base = housekeeperChain()
+		if !ships(base) {
+			return chain
+		}
 	}
-	out := slices.Clone(chain)
+	refs := p.availableModels(providers, base)
+	out := make([]native.ModelRef, 0, len(refs))
+	for _, ref := range refs {
+		next := native.ModelRef{Provider: ref.Provider, Model: ref.Model}
+		for _, old := range chain {
+			if old.Provider == ref.Provider {
+				next.Effort = old.Effort
+				break
+			}
+		}
+		out = append(out, next)
+	}
+	return out
+}
+
+// availableModels keeps the shipped order for standard names, then
+// deployment aliases by name and workspace aliases in setup order.
+func (p *Platform) availableModels(providers []ModelProvider, base []wire.ModelRef) []wire.ModelRef {
+	defaults := map[string]string{KindFireworks: smallModels[KindFireworks]}
+	var names []string
+	for _, ref := range base {
+		defaults[ref.Provider] = ref.Model
+		names = append(names, ref.Provider)
+	}
+	names = append(names, p.cfg.Ext.ProviderNames()...)
+	byName := map[string]ModelProvider{}
 	for _, m := range providers {
-		if m.Disabled || m.Model == "" {
+		byName[m.Name] = m
+		names = append(names, m.Name)
+	}
+	var out []wire.ModelRef
+	seen := map[string]bool{}
+	for _, name := range names {
+		if seen[name] {
 			continue
 		}
-		if i := slices.IndexFunc(out, func(c native.ModelRef) bool { return c.Provider == m.Name }); i >= 0 {
-			out[i].Model = m.Model
-		} else {
-			out = append(out, native.ModelRef{Provider: m.Name, Model: m.Model})
+		seen[name] = true
+		model := defaults[name]
+		if p.cfg.Ext.Providers[name] != nil {
+			if override, ok := p.cfg.DeclaredBuiltinModels[name]; ok {
+				model = override
+			} else if kind := p.cfg.DeclaredKinds[name]; kind != "" {
+				model = defaults[kind]
+			}
+		} else if m, ok := byName[name]; ok {
+			if m.Disabled {
+				continue
+			}
+			model = m.Model
+			if model == "" && (m.BaseURL == "" || m.Kind == KindFireworks) {
+				model = defaults[m.Kind]
+			}
+		} else if p.cfg.ConfiguredModelsOnly {
+			continue
+		}
+		if model != "" {
+			out = append(out, wire.ModelRef{Provider: name, Model: model})
+			if len(out) == wire.MaxFallbacks+1 {
+				break
+			}
 		}
 	}
 	return out

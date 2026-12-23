@@ -199,9 +199,7 @@ spec:
     schedule_catch_up: 1h   # how far back a new leader fires the schedule occurrences missed while no process led; the default, 0 for none, at most 24h
     event_partitions: 1     # 1 to 64: parts each workspace's run events are split into, by run, so several servers fold them (same on every server)
     # There is no built-in model or offline stand-in. The platform's own agents
-    # (writer, analyst, builder, reviewers) ship with a chain, anthropic then
-    # openai then google, and run on the first one a declared or
-    # administrator-enabled provider answers. execution.builtin is no longer
+    # use enabled providers and their configured models. execution.builtin is no longer
     # read: a file that sets it still starts, with a load note.
 
   sandbox:                  # slot: docker | kubernetes | local | unisolated. Where a run's tools execute
@@ -1335,6 +1333,7 @@ spec:
       kind: google          # Gemini; vertex: {project: P, location: global} for Vertex AI, bedrock: {region: R} for kinds anthropic and openai: see Vertex AI and Amazon Bedrock
       google: {key: {ref: env:GOOGLE_API_KEY}}
     - name: local
+      builtin_model: qwen3  # use the model ID that this server accepts
       kind: openai          # any server that speaks the OpenAI API: see OpenAI-compatible servers
       openai: {base_url: "http://127.0.0.1:8000/v1"}
     - name: groq
@@ -1455,6 +1454,19 @@ load them. Leave out `formats` to allow all supported formats. Use `[]` to
 allow none. The formats are listed in [RFC 0014](../rfcs/0014-repository-instructions-and-skills.md#3-who-turns-it-on).
 Each repository can override the policy in its settings. This phase stores
 the policy. Run-time reading and skill offers are tracked in RFC 0014.
+
+### Models for built-in agents and Store packages
+
+Set `models[].builtin_model` to the model ID that built-in agents and Store
+packages should use on that provider. For a workspace provider, set its
+model in Settings. Give custom endpoints and Groq an explicit model ID.
+Otherwise Humagen uses the provider kind's default model, even for an alias.
+
+Humagen tries enabled providers named `anthropic`, `openai`, then `google`.
+It adds other deployment providers by name, then workspace providers in setup
+order, up to five models total. You can install packages before setup.
+Agents need a configured provider to answer. Customized agents keep their
+settings until you reset them.
 
 ### Model output cap
 

@@ -655,6 +655,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 		ShipBuiltins:         true,
 		ModelKinds:           modelKinds,
 		DeclaredKinds:        declaredKinds(models),
+
+		DeclaredBuiltinModels: declaredBuiltinModels(models),
+
 		Blobs:                blobs,
 		Embedder:             embedder,
 		UnprotectedEmbedder:  unprotectedEmbedder,

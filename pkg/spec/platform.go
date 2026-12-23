@@ -490,7 +490,8 @@ type Model struct {
 
 // ModelShared is what every model kind has.
 type ModelShared struct {
-	Name string `json:"name"`
+	BuiltinModel string `json:"builtin_model,omitempty"`
+	Name         string `json:"name"`
 }
 
 func (m *Model) UnmarshalJSON(b []byte) error { return unmarshalSlot(b, &m.Slot, &m.ModelShared) }
@@ -1245,6 +1246,9 @@ func (p Platform) check(kinds Kinds) error {
 			return fmt.Errorf("%s: models[%d]: a unique name of letters, digits, dots, dashes and underscores", where, i)
 		}
 		seen["m/"+m.Name] = true
+		if len(m.BuiltinModel) > 200 || strings.ContainsFunc(m.BuiltinModel, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+			return fmt.Errorf("%s: models[%d] %q: builtin_model must be at most 200 bytes without spaces or control characters", where, i, m.Name)
+		}
 		if m.Kind == "" {
 			return fmt.Errorf("%s: models[%d] %q: kind is required", where, i, m.Name)
 		}

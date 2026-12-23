@@ -115,9 +115,8 @@ type StoreAgent struct {
 	// holds the name. Installing is refused until it is renamed.
 	Taken bool `json:"taken"`
 
-	// What follows is what installing grants the agent, read from the spec
-	// the package ships and in that spec's own fields. It is the same for
-	// every workspace and never read from a workspace's revision, so a
+	// What follows is what installing grants the agent, read from the package
+	// with this workspace's model choices. It is never read from an installed revision, so a
 	// listing shows nothing a reader of agents could not already see. An
 	// installed agent someone changed may differ: its own page says what it
 	// has now.
@@ -161,9 +160,9 @@ type StoreRemoval struct {
 
 // storeSpecs are the current specs of a package's agents, in the order the
 // platform ships them.
-func (p *Platform) storeSpecs(pkg string) []wire.AgentSpec {
+func storeSpecs(all []wire.AgentSpec, pkg string) []wire.AgentSpec {
 	var out []wire.AgentSpec
-	for _, spec := range p.builtinSpecs() {
+	for _, spec := range all {
 		if spec.Package != nil && spec.Package.Name == pkg {
 			out = append(out, spec)
 		}
@@ -186,13 +185,17 @@ func (l storeListing) tookIn(name string) bool {
 // ("core" for humagen/core), or by the name of one it took in, to its
 // listing and agents. A package this server ships no agents for (no built-in
 // agents here) is not found.
-func (p *Platform) storePackage(name string) (storeListing, []wire.AgentSpec, error) {
+func (p *Platform) storePackage(tenant, name string) (storeListing, []wire.AgentSpec, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	for _, l := range agentStore {
 		if !packageNamed(l.name, name) && !l.tookIn(name) {
 			continue
 		}
-		if specs := p.storeSpecs(l.name); len(specs) > 0 {
+		all, err := p.workspaceSpecs(tenant)
+		if err != nil {
+			return storeListing{}, nil, err
+		}
+		if specs := storeSpecs(all, l.name); len(specs) > 0 {
 			return l, specs, nil
 		}
 	}
@@ -268,9 +271,13 @@ func (p *Platform) storeView(ctx context.Context, tenant string, l storeListing,
 // StorePackages lists the store's packages and what tenant has of each.
 // A server that ships no built-in agents has an empty store.
 func (p *Platform) StorePackages(ctx context.Context, tenant string) ([]StorePackage, error) {
+	all, err := p.workspaceSpecs(tenant)
+	if err != nil {
+		return nil, err
+	}
 	out := []StorePackage{}
 	for _, l := range agentStore {
-		specs := p.storeSpecs(l.name)
+		specs := storeSpecs(all, l.name)
 		if len(specs) == 0 {
 			continue
 		}
@@ -293,7 +300,7 @@ func (p *Platform) InstallPackage(ctx context.Context, who auth.Principal, name 
 	if !who.Can(auth.AgentsWrite) {
 		return StoreInstall{}, auth.ErrForbidden
 	}
-	l, specs, err := p.storePackage(name)
+	l, specs, err := p.storePackage(who.Tenant, name)
 	if err != nil {
 		return StoreInstall{}, err
 	}
@@ -393,7 +400,7 @@ func (p *Platform) RemovePackage(ctx context.Context, who auth.Principal, name s
 	if !who.Can(auth.AgentsWrite) {
 		return StoreRemoval{}, auth.ErrForbidden
 	}
-	l, specs, err := p.storePackage(name)
+	l, specs, err := p.storePackage(who.Tenant, name)
 	if err != nil {
 		return StoreRemoval{}, err
 	}

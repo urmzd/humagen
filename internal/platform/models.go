@@ -212,7 +212,9 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 	providers := stored.withDefaults().ModelProviders
 	chain := append([]native.ModelRef{{Provider: spec.Provider, Model: spec.Model, Effort: spec.Effort}}, spec.Fallbacks...)
 	shipped := chain
-	chain = shippedChain(providers, chain)
+	if req.Definition.Spec.Provider != PolicyProvider {
+		chain = p.shippedChain(providers, chain)
+	}
 	kept := slices.DeleteFunc(slices.Clone(chain), func(m native.ModelRef) bool {
 		return !p.enabledIn(providers, m.Provider)
 	})
@@ -224,7 +226,7 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 			return req, fmt.Errorf("platform: @%s: the workspace's settings could not be read to choose a model: %w", spec.Name, readErr)
 		}
 		var named []string
-		for _, m := range chain {
+		for _, m := range shipped {
 			if !slices.Contains(named, m.Provider) {
 				named = append(named, m.Provider)
 			}

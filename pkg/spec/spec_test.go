@@ -1016,3 +1016,24 @@ func TestScheduleCatchUpIsBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestDeploymentBuiltinModel(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "humagen.yaml")
+	writeFile(t, path, "api_version: humagen/v1\nkind: System\n---\napi_version: humagen/v1\nkind: Platform\nmetadata: {name: default}\nspec:\n  models: [{name: local, kind: openai, builtin_model: qwen3, openai: {base_url: 'http://localhost:8000/v1'}}]\n")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.System.Defaults()
+	if err = cfg.Check(Kinds{}); err != nil {
+		t.Fatal(err)
+	}
+	m := &cfg.Platforms[0].Spec.Models[0]
+	if m.BuiltinModel != "qwen3" {
+		t.Fatal(m.BuiltinModel)
+	}
+	m.BuiltinModel = "two words"
+	if err = cfg.Check(Kinds{}); err == nil || !strings.Contains(err.Error(), "builtin_model") {
+		t.Fatalf("invalid model: %v", err)
+	}
+}

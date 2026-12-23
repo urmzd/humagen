@@ -370,6 +370,35 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 	return append(specs, p.entryBuiltin(specs[0]))
 }
 
+// workspaceSpecs binds models after hashing the portable package. Changing
+// providers must not advertise a package update or overwrite a customization.
+func (p *Platform) workspaceSpecs(tenant string) ([]wire.AgentSpec, error) {
+	specs := p.builtinSpecs()
+	if len(specs) == 0 || p.cfg.TestBuiltinProvider != "" {
+		return specs, nil
+	}
+	stored, err := p.settings.get(tenant)
+	if err != nil {
+		return nil, err
+	}
+	providers := stored.withDefaults().ModelProviders
+	main := p.availableModels(providers, BuiltinChain)
+	small := p.availableModels(providers, housekeeperChain())
+	for i := range specs {
+		chain := main
+		if specs[i].Name == BuiltinHousekeeper {
+			chain = small
+		}
+		// Keep setup possible before the first provider.
+		if len(chain) == 0 {
+			continue
+		}
+		specs[i].Provider, specs[i].Model = chain[0].Provider, chain[0].Model
+		specs[i].Fallbacks = slices.Clone(chain[1:])
+	}
+	return specs, nil
+}
+
 // formerSpecs are the agents a package had and no longer adds: code-reviewer,
 // whose work the code agent does. A workspace that has one keeps it as an
 // agent of its package, with its own read-only tools: kept current, reset
@@ -484,10 +513,14 @@ func (p *Platform) EnsureBuiltinsOnRead(ctx context.Context, tenant string) erro
 // someone changed stays as they left it. It is safe to call on every
 // request: when nothing has changed it only reads.
 func (p *Platform) EnsureBuiltins(ctx context.Context, tenant string) error {
-	specs := p.keptSpecs()
+	currentSpecs, err := p.workspaceSpecs(tenant)
+	if err != nil {
+		return err
+	}
+	specs := append(currentSpecs, p.formerSpecs(currentSpecs)...)
 	// Keep compatibility definitions under the old keys. No stored revision,
 	// schedule, project list or grant is re-keyed, and a pinned hash stays valid.
-	for _, current := range p.builtinSpecs() {
+	for _, current := range currentSpecs {
 		for old, name := range legacy.BuiltinAgents() {
 			if name == current.Name {
 				alias := current
@@ -717,7 +750,11 @@ func (p *Platform) ResetAgent(ctx context.Context, who auth.Principal, name stri
 	if expectedRev != 0 && expectedRev != have.Rev {
 		return wire.Revision{}, wire.ErrConflict
 	}
-	for _, spec := range p.keptSpecs() {
+	specs, err := p.workspaceSpecs(who.Tenant)
+	if err != nil {
+		return wire.Revision{}, err
+	}
+	for _, spec := range append(specs, p.formerSpecs(specs)...) {
 		if legacy.BuiltinAgent(name) == spec.Name {
 			if err := p.checkBuiltinOwner(ctx, who.Tenant, have); err != nil {
 				return wire.Revision{}, err

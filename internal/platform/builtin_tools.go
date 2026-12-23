@@ -472,7 +472,11 @@ func (p *Platform) builderModels(ctx context.Context, tenant string) (wire.Agent
 	if have, err := p.Catalog().Get(ctx, tenant, p.cfg.EntryAgent, 0); err == nil {
 		return have.Spec, true
 	}
-	for _, spec := range p.builtinSpecs() {
+	specs, err := p.workspaceSpecs(tenant)
+	if err != nil {
+		return wire.AgentSpec{}, false
+	}
+	for _, spec := range specs {
 		if spec.Name == p.cfg.EntryAgent {
 			return spec, true
 		}

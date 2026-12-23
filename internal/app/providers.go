@@ -131,3 +131,18 @@ func serverIdentity(workspaces string) func(string) bool {
 	}
 	return func(tenant string) bool { return slices.Contains(allowed, tenant) }
 }
+
+// A custom endpoint or Groq speaks a vendor's protocol but may serve
+// different models. Keep it out of automatic selection until named.
+func declaredBuiltinModels(cfg spec.Config) map[string]string {
+	out := map[string]string{}
+	for _, platform := range cfg.Platforms {
+		for _, m := range platform.Spec.Models {
+			var block spec.ModelBlock
+			if m.BuiltinModel != "" || m.Kind == "groq" || (m.Decode(&block) == nil && block.BaseURL != "" && m.Kind != "fireworks") {
+				out[m.Name] = m.BuiltinModel
+			}
+		}
+	}
+	return out
+}
