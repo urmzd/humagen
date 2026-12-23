@@ -3358,6 +3358,13 @@ should get the idea and be able to tail".
   before the server has answered (`StartingRoom.tsx`). The room that follows
   puts the message in the same place, so nothing moves.
 - A message the server refuses goes back in the box, with why.
+- Sending and following are two requests: `POST /api/v1/sessions` answers with
+  the session, and `GET /api/v1/sessions/{id}/stream` follows it. The agent
+  works in the background, so nothing depends on who is watching: a stream
+  opened late starts from the beginning, a dropped one resumes from
+  `Last-Event-ID`, and an answer nobody follows is still finished. An answer is
+  not streamed from the POST (owner, 2026-12-23: "post the message and tail
+  because the loop runs in the background").
 - `scripts/screens/first-message.ts` measures it: the time from Enter to the
   message, to the first word, and where the message stands in every frame. With
   800 ms added to the server's answer, the message shows after about 35 ms.
