@@ -564,6 +564,13 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 	if err != nil {
 		return threads.Thread{}, false, err
 	}
+	// Only verified ingress can create a link. An API reference can only
+	// find an existing conversation the caller can read.
+	if verified && c != nil {
+		if err := p.observeSurfacePlace(*c, origin); err != nil {
+			return threads.Thread{}, false, err
+		}
+	}
 	project, channel := "", ""
 	switch {
 	case c != nil && origin.Type == RefSlack:
@@ -572,6 +579,8 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 			return threads.Thread{}, false, err
 		}
 		project, channel = at.project, at.channel
+	case c != nil && origin.Type == RefGitHub:
+		project, channel = p.repositoryPlace(*c, origin.Repo)
 	case c != nil:
 		h := c.HomeOf()
 		project, channel = h.Project, h.Channel
