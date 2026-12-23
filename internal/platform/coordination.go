@@ -243,8 +243,11 @@ func (p *Platform) readAgentMail(ctx context.Context, me, to runs.Run, a coordin
 			out := map[string]any{"messages": append(agentMailbox{}, box[a.After:end]...), "after": end, "more": end < len(box)}
 			if to.ID != "" {
 				out["status"] = to.Status
-				if to.Status == runs.Completed {
+				switch to.Status {
+				case runs.Completed:
 					out["result"] = calledAnswer(to)
+				case runs.Stopped:
+					out["cause"], out["partial"] = to.Cause, strings.TrimSpace(to.Answer)
 				}
 			}
 			return out, nil
@@ -267,16 +270,24 @@ func (p *Platform) readAgentMail(ctx context.Context, me, to runs.Run, a coordin
 // result reference so replay never depends on a mutable session transcript.
 func (p *Platform) followupInput(tenant, parent string, a AgentCall) (*call.Input, error) {
 	old, err := p.Runs.Get(tenant, a.Followup)
-	if err != nil || parent == "" || old.Parent != parent || old.Agent != a.Agent || old.Status != runs.Completed || old.CallID == "" || old.Input == nil {
+	if err != nil || parent == "" || old.Parent != parent || old.Agent != a.Agent || old.Status != runs.Completed && old.Status != runs.Stopped || old.CallID == "" || old.Input == nil {
 		return nil, ErrForbidden
 	}
 	var messages []call.Message
 	for _, m := range old.Input.Messages {
 		messages = append(messages, call.Message{Role: m.Role, Content: []call.Part{call.TextPart{Text: m.Text}}})
 	}
+	var said call.Part = call.RunResultPart{Run: old.ID}
+	brief := a.Brief
+	if old.Status == runs.Stopped {
+		// A stopped run has no result to refer to, so what it had said is carried as it stands.
+		e := stoppedCallError{old}
+		said = call.TextPart{Text: cmpOr(e.said(), "I was stopped before I said anything.")}
+		brief = "[You were stopped before you finished: " + old.Cause + "]\n\n" + brief
+	}
 	messages = append(messages,
-		call.Message{Role: "assistant", Content: []call.Part{call.RunResultPart{Run: old.ID}}},
-		call.Message{Role: "user", Content: []call.Part{call.TextPart{Text: a.Brief}}},
+		call.Message{Role: "assistant", Content: []call.Part{said}},
+		call.Message{Role: "user", Content: []call.Part{call.TextPart{Text: brief}}},
 	)
 	return &call.Input{Messages: messages, ResponseFormat: call.TextFormat{}}, nil
 }

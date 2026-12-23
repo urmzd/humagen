@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -376,6 +377,10 @@ func (p *Platform) useSkill(ctx context.Context, parent runtime.Request, id, ski
 	ctx = context.WithValue(ctx, loadingKey{}, l)
 	req := call.Request{Key: id, Agent: BuiltinSkillRunner, Text: task, Mode: call.Subagent, CallID: id}
 	answer, err := p.waitForCall(ctx, parent, req, ToolUseSkill, report)
+	var stopped stoppedCallError
+	if errors.As(err, &stopped) {
+		return skillFindings(skill, stopped.handback()), nil
+	}
 	if err != nil {
 		return SkillFindings{}, err
 	}

@@ -569,6 +569,22 @@ test("a helper result is kept for inspection without repeating the parent answer
 });
 
 
+test("an agent that was stopped hands its caller a result, and its call still reads as stopped", () => {
+  const to = adapter();
+  const call = (id: string, name: string, result: string) => {
+    to(ev("run.delta.tool.call.v1", { id, name, input: '{"agent":"scout","title":"Look into it"}' }));
+    const [done] = to(ev("run.delta.tool.done.v1", { id, name, result })).filter((e) => e.type === "task.upserted");
+    return done?.type === "task.upserted" ? done.task : undefined;
+  };
+  const handed = "[scout was stopped: Stopped by Ada]\n\nWhat it had said by then, which is not its whole answer:\n\nThe cache was cold.\n\nCarry on with what is here.";
+  const stopped = call("a", "agent", handed);
+  // What follows the first line is written for the calling agent.
+  assert.deepEqual([stopped?.status, stopped?.output], ["error", "scout was stopped: Stopped by Ada"]);
+  // An answer that quotes the line, and another tool's result, are what they are.
+  assert.equal(call("b", "agent", `It said ${handed}`)?.status, "complete");
+  assert.equal(call("c", "file_read", handed)?.status, "complete");
+});
+
 test("an agent call is shown as the agent it called, as call_agent was", () => {
   const to = adapter();
   to(ev("run.delta.tool.call.v1", { id: "call-1", name: "agent", input: '{"agent":"researcher","title":"Look into it","brief":"Find the cause."}' }));

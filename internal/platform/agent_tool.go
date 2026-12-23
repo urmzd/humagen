@@ -110,7 +110,7 @@ func (p *Platform) runAgentCall(ctx context.Context, c SystemCall, a AgentCall) 
 	if a.Followup != "" {
 		input, err := p.followupInput(c.Who.Tenant, c.Run, a)
 		if err != nil {
-			return SystemResult{IsError: true, Text: "followup requires a completed direct child of the named agent"}, nil
+			return SystemResult{IsError: true, Text: "followup requires a completed or stopped direct child of the named agent"}, nil
 		}
 		req.Text, req.Input = "", input
 	}
@@ -127,7 +127,7 @@ func (p *Platform) runAgentCall(ctx context.Context, c SystemCall, a AgentCall) 
 		out, err := json.Marshal(AgentLaunched{Status: "launched", Agent: a.Agent, Run: child.ID})
 		return SystemResult{Text: string(out)}, err
 	}
-	answer, err := p.waitForCall(ctx, runtime.Request{Tenant: c.Who.Tenant, RunID: c.Run}, req, ToolAgent, report)
+	answer, err := orHandback(p.waitForCall(ctx, runtime.Request{Tenant: c.Who.Tenant, RunID: c.Run}, req, ToolAgent, report))
 	if err != nil {
 		return SystemResult{IsError: true, Text: err.Error()}, nil
 	}

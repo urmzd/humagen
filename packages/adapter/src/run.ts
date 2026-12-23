@@ -253,6 +253,16 @@ function calledAgent(input?: string): string | undefined {
   }
 }
 
+/**
+ * The first line of what a call to another agent returns when that agent was
+ * stopped: "[scout was stopped: Stopped by Ada]" (stoppedCallError.handback in
+ * internal/platform/delegate.go). What follows is for the calling agent. The
+ * line without its brackets, or undefined for any other result.
+ */
+function stoppedCallLine(result: string | undefined): string | undefined {
+  return /^\[(\S+ was stopped: [^\n]*)\](?:\n|$)/.exec(result ?? "")?.[1];
+}
+
 /** The agent a tool call hands work to, when the tool is a call to another agent. */
 export function delegateOf(tool?: string): string | undefined {
   return DELEGATE.exec(tool ?? "")?.[1];
@@ -541,12 +551,15 @@ export function adapter(
         const start = toolStarted.get(t.id);
         const duration = start !== undefined ? Date.parse(e.time) - start : undefined;
         // A publish that failed before it could report leaves its card open: close it here.
+        // An agent that was stopped hands its caller what it had said, as a
+        // result. To a reader the call was stopped: its own turn has its words.
+        const halted = !t.error && name && (delegateOf(name) || CALL_AGENTS.has(name)) ? stoppedCallLine(t.result) : undefined;
         const unpublished = t.error && publishing.includes(t.id) ? [unpublishedFile(t.id, t.error)] : [];
         if (unpublished.length) publishing.splice(publishing.indexOf(t.id), 1);
         return [
           ...unpublished,
           { type: "activity", activity: "thinking" },
-          { type: "task.upserted", task: task(t.id, name, { writtenBytes: undefined, status: t.error || FAILED_RESULT.test(t.result ?? "") ? "error" : "complete", output: t.error || t.result, ...(t.arguments === undefined ? {} : { input: JSON.stringify(t.arguments, null, 2).slice(0, 32_000) }), ...(duration !== undefined && Number.isFinite(duration) && duration >= 0 ? { durationMs: duration } : {}) }) },
+          { type: "task.upserted", task: task(t.id, name, { writtenBytes: undefined, status: t.error || halted || FAILED_RESULT.test(t.result ?? "") ? "error" : "complete", output: t.error || halted || t.result, ...(t.arguments === undefined ? {} : { input: JSON.stringify(t.arguments, null, 2).slice(0, 32_000) }), ...(duration !== undefined && Number.isFinite(duration) && duration >= 0 ? { durationMs: duration } : {}) }) },
         ];
       }
       case "run.action.taken.v1": {
