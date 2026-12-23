@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.329.0 -->
+## 0.329.0 (2026-12-23)
+
+### Features
+
+- **sessions**: a computer that is on when you join, and side threads that branch at a message (#1003) ([611459b](https://github.com/urmzd/humagen/commit/611459b7c5c1bad455f1edcd440d2afa8126af70))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.328.0...v0.329.0)
+
+
 <!-- sr:release 0.328.0 -->
 ## 0.328.0 (2026-12-23)
 
