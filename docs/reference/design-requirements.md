@@ -152,7 +152,7 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-054 | The sidebar lists Participated, Pinned and Recent with counts, Recent newest first with By project, By day and Archived as groupings; each row is its title, then its age and where it started (Slack, GitHub, a schedule, the console), with its status as a compact badge on that same line; red means failure only; the sidebar's edge resizes it | Implemented: `conversationList.ts`, `marks.ts`, `Sidebar.tsx`, `pkg/marks`, `PATCH /api/v1/sessions/{id}/marks`, `waiting` and `last` on thread summaries; Go, web and DOM tests pass; `sidebar-sources`, `sidebar-recents`, `sidebar-row-actions`, `sidebar-projects` and `sidebar-archived` screens pass at 390x844 and 1280x800 |
 | DES-055 | A sidebar row previews itself on hover, a long press or keyboard focus, with its status in words, and the wave's preview carries its author's mark | Implemented: `RowPreview.tsx`, `peek.ts`, `TurnRail.tsx`; web, DOM and screens pass (`sidebar-preview` checks the card is centred on its row, `conversation-wave-preview`) at 390x844 and 1280x800 |
 | DES-056 | A one-time tip teaches search, dismissed once per person | Evidence: `sidebar-search` checks the replacement Search navigation button; the tip card was removed |
-| DES-057 | Home files a new conversation from over its chat bar; a conversation's approval mode is Manual or Auto in the composer's + menu, within policy and audited | Implemented: `ApprovalModePicker.tsx`, `HomePage.tsx`, `pkg/threads/approval.go`, `internal/platform/approval_mode.go`, `PUT /api/v1/sessions/{id}/approval`; Go, DOM and screens pass (`home-project-above`, `composer-approval-mode`). Per-message model and effort were removed (DES-067). In Slack: an approval's menu lets the approval agent decide the thread, set as the person through the same route with `act_as` and said in the thread with the way back; an agent-decided card shows its reason; Ask a Question asks the agent in the thread while the call waits. Go, adapter, renderslack and Slack app tests pass; live Slack not yet checked |
+| DES-057 | Home shows project, environment and repository controls below the prompt when available; a conversation's approval mode is Manual or Auto in the composer's + menu, within policy and audited | Implemented: `ApprovalModePicker.tsx`, `HomePage.tsx`, `pkg/threads/approval.go`, `internal/platform/approval_mode.go`, `PUT /api/v1/sessions/{id}/approval`; Go, DOM and screens pass (`home-project-below`, `composer-approval-mode`). Per-message model and effort were removed (DES-067). In Slack: an approval's menu lets the approval agent decide the thread, set as the person through the same route with `act_as` and said in the thread with the way back; an agent-decided card shows its reason; Ask a Question asks the agent in the thread while the call waits. Go, adapter, renderslack and Slack app tests pass; live Slack not yet checked |
 | DES-053 | Notifications sort into the reader's own views: Inbox, Unread, Hidden and Done, with per-reader hide and delete | Implemented; per-reader marks and counters, bulk API with isolation tests, DOM and route tests, phone/desktop captures |
 | DES-050 | The Workspace is a pane of tabs beside the conversation: + opens items, tabs close, Expand and Show Two Tabs, tabs in the address, a full-screen sheet on a phone | Implemented: `Workspace.tsx`, `pane.ts`, `Inspector` `expanded`; web, pane and route tests pass; `workspace-pane-split`, `workspace-pane-expanded` and the other Workspace screens pass at 390x844 and 1280x800. Show Two Tabs needs a 42rem pane: docked beside the conversation, whose 36rem floor keeps the header from folding, that is from 1626px wide with the default sidebar (1605px before), and expanded at any desktop width (DES-076) |
 | DES-051 | Memories by scope: what a conversation, its session and each message used and wrote, read only | Implemented: `Memories.tsx`, `GET /api/v1/sessions/{id}/memory-use`, `Run.memory`; web, route and Go tests pass; `workspace-memories` screens pass at 390x844 and 1280x800 |
@@ -2832,9 +2832,8 @@ Antigravity and ChatGPT show them.
 
 Rules:
 
-- Home holds its project picker in the composer toolbar at every width. The
-  person's own project reads **No project** on desktop and uses its folder on
-  a phone (DES-045). One picker is drawn at a time.
+- Home places the project picker below the prompt at every width. Available
+  environment and repository controls follow it in the same row.
 - A conversation's composer has one approval mode control, **Manual** or
   **Auto**, as a text button. Its menu, headed **Approval mode**,
   says what each does (DES-079). Someone else's choice reads "Auto, chosen
@@ -2864,7 +2863,7 @@ Evidence: `go test -race ./pkg/threads ./internal/platform ./internal/httpapi`
 `TestApproveForMeLeavesWhatTheAgentAlwaysAsksAbout`,
 `TestOnlyAPersonChoosesApproveForMe`, the contract tests); `cd apps/console &&
 pnpm test` (`approval-mode.dom.test.tsx`, `chat.dom.test.tsx`); `make
-screens` with `home-project-above` and `composer-approval-mode`.
+screens` with `home-project-below` and `composer-approval-mode`.
 
 In Slack (the Slack app, `apps/slack`):
 
@@ -3057,7 +3056,7 @@ shows context percentage once. Thread content reserves space beneath the
 jump control and its gradient scrim. Evidence: console DOM and usage tests,
 hub title regression; console typecheck and 883 tests pass. Seven focused screens
 pass at phone and desktop widths (14 captures): `customize-agents`,
-`library-catalog`, `operations-context-health`, `home-project-above`,
+`library-catalog`, `operations-context-health`, `home-project-below`,
 `home-project-picker`, `conversation-overview` and `conversation-jump-latest`.
 Overview captures Environment, Context and Agents with Changes collapsed;
 its existing small file-link target remains outside this review's fixes.
