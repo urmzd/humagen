@@ -399,37 +399,41 @@ function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
       },
     },
     {
-      // A turn as a transcript: words, a run of calls as one line, words, a
-      // file written as "Updated plan.md +a -b", the answer.
+      // A turn as a transcript: its first words, one line for its work, which
+      // opens to every step and remark in order, then the answer (DES-183).
       name: "conversation-timeline",
       path: `/conversations/${ids.timelineThread}`,
       act: async (page) => {
         const message = page.getByRole("article", { name: "Native Writer message", exact: true });
         await message.getByText("The plan now keeps the November 12 date").waitFor();
-        const text = (await message.innerText()).replace(/\s+/g, " ");
-        const order = [
-          "I'll draft the plan",
-          "plan.md",
+        const inOrder = async (parts: string[]) => {
+          const text = (await message.innerText()).replace(/\s+/g, " ");
+          const order = parts.map((part) => text.indexOf(part));
+          assert.ok(
+            order.every((i) => i >= 0),
+            `every part of the turn shows: ${order} in ${text}`,
+          );
+          assert.deepEqual(
+            [...order].sort((a, b) => a - b),
+            order,
+            "in the order it happened",
+          );
+        };
+        // Its first words, one line for all of its work, then what it came to.
+        const work = message.getByTestId("step-group");
+        assert.equal(await work.count(), 1, "one line of work");
+        await inOrder(["I'll draft the plan", "plan.md", "The plan now keeps"]);
+        // Opened, the work lists each call and remark in order; a call opens to its arguments.
+        await work.getByRole("button", { expanded: false }).first().click();
+        await inOrder([
           "The draft is there.",
-          "Read 2 files",
+          "Read",
           "The owner is missing",
           "Updated plan.md",
           "The plan now keeps",
-        ].map((part) => text.indexOf(part));
-        assert.ok(
-          order.every((i) => i >= 0),
-          `every part of the turn shows: ${order} in ${text}`,
-        );
-        assert.deepEqual(
-          [...order].sort((a, b) => a - b),
-          order,
-          "in the order it happened",
-        );
-        // Opened, a run lists each call; a call opens to its arguments.
-        const run = message.getByTestId("step-group").filter({ hasText: "Read 2 files" });
-        await run.getByRole("button", { expanded: false }).first().click();
-        await run.getByTestId("tool-row").first().getByRole("button").first().click();
-        await run.getByText("Arguments").waitFor();
+        ]);
+        await work.getByTestId("tool-row").first().getByRole("button").last().click();
+        await work.getByText("Arguments").waitFor();
         // A file written opens in the Workspace at its changes.
         const link = message.getByRole("link", { name: "Open plan.md in the Workspace" }).last();
         const href = await link.getAttribute("href");

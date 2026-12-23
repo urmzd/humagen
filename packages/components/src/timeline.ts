@@ -6,6 +6,7 @@ import {
   type Task,
   type ToolKind,
   toolArgs,
+  toolCommand,
   toolFailed,
   toolKind,
   toolTarget,
@@ -98,6 +99,16 @@ function toolWords(t: Pick<Task, "tool" | "title">): string {
   return w.charAt(0).toLowerCase() + w.slice(1);
 }
 
+/** A title that says only that a command ran, not which. */
+const ANY_COMMAND = /^(?:(?:run|execute) )?(?:an? )?(?:bash|command|exec|script|shell|terminal)$/;
+
+/** What a call at work is running: the command itself where its title does not say. */
+function runningWords(t: Task): string {
+  const words = toolWords(t);
+  const command = ANY_COMMAND.test(words) ? toolCommand(t) : undefined;
+  return command ? clipTarget(command) : words;
+}
+
 /** The counts after a file's name: "+17 -2", "+42". */
 export function editCounts(edit: Pick<FileEdit, "added" | "removed" | "change">): string {
   return edit.change === "updated" || edit.removed > 0
@@ -163,8 +174,8 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
  * A run of tool calls as one line. While a call runs, the line says which.
  * Once done: a lone call says what it was pointed at ("Read docker.go"), a
  * run of one kind counts ("Ran 3 commands"), a mix names each kind in the
- * order it came ("Read 2 files, ran a command"), and more than three kinds
- * count calls ("Used 6 tools"). Files written are said as files. Once the
+ * order it came ("Read 2 files, ran a command"), and of more than three kinds
+ * the two that say most are named ("Wrote plan.md, read 2 files, 3 more steps"). Files written are said as files. Once the
  * try has ended, a call it left unfinished did nothing known: the line names
  * the rest as it would name them alone and counts it beside them, and a lone
  * one is named by what it was ("File write plan.md", "no result" beside it).
@@ -221,7 +232,7 @@ export function toolsLine(
   }
   if (running) {
     const edit = edits.get(running.id);
-    const what = edit ? clipTarget(edit.path) : toolWords(running);
+    const what = edit ? clipTarget(edit.path) : runningWords(running);
     return {
       ...base,
       text: running.writtenBytes
@@ -254,12 +265,22 @@ export function toolsLine(
     const last = fileList[fileList.length - 1] as FileEdit;
     return { ...base, text: w.updated(clipTarget(last.path)), file: { ...last, added, removed } };
   }
-  if (order.length > 3) return { ...base, text: w.tool.many(tasks.length) };
-  const phrases = order.map((k) => {
+  // More kinds than a line can name: what was written, else what was done most, then how many more.
+  const most = [...order].sort(
+    (a, b) =>
+      Number(b === "file") - Number(a === "file") ||
+      (count.get(b) as number) - (count.get(a) as number),
+  );
+  const named = order.length > 3 ? most.slice(0, 2) : order;
+  const more = tasks.length - named.reduce((n, k) => n + (count.get(k) as number), 0);
+  const phrases = named.map((k) => {
     const n = count.get(k) as number;
     if (k === "file")
-      return n === 1
-        ? w[fileList[0]?.change ?? "updated"](clipTarget(fileList[0]?.path ?? ""))
+      // One file, however many times it was written, is named.
+      return uniquePaths.size === 1
+        ? w[n === 1 ? (fileList[0]?.change ?? "updated") : "updated"](
+            clipTarget(fileList[0]?.path ?? ""),
+          )
         : w.files(uniquePaths.size);
     const kind = k as LineKind;
     if (n === 1) {
@@ -268,5 +289,6 @@ export function toolsLine(
     }
     return w[kind].many(n);
   });
+  if (more > 0) phrases.push(w.moreSteps(more));
   return { ...base, text: phrases.map((p, i) => (i === 0 ? p : lower(p))).join(", ") };
 }

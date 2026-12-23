@@ -80,6 +80,75 @@ export function timeline(turn: Pick<Turn, "text" | "tasks" | "thoughts">): Timel
   return { segments, tail: text.slice(cursor), rest };
 }
 
+/** A stretch of work: the steps in it and what was said and thought between them, in order. */
+export interface Work {
+  kind: "work";
+  key: string;
+  items: Segment[];
+}
+
+/** The most a remark between two steps may say and still fold with them. */
+export const REMARK_CHARS = 160;
+
+/**
+ * Words said in passing between two steps, such as "Now the tests.": one short
+ * plain paragraph. A list, a heading, code, a table, a quote, a link or a
+ * longer paragraph says something of its own, so it stays in view.
+ */
+export function isRemark(text: string): boolean {
+  const t = text.trim();
+  return (
+    t.length <= REMARK_CHARS &&
+    !/\n\s*\n/.test(t) &&
+    !/^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|>|\||```|~~~|!\[)/m.test(t) &&
+    !/https?:\/\/|\]\(/.test(t)
+  );
+}
+
+/**
+ * A turn's segments with each stretch of work as one item, so a surface can
+ * draw it as one line that opens. A stretch starts at a step and holds the
+ * steps, the thinking and the remarks that follow, until words that say
+ * something of their own, or a segment that `folds` refuses, such as a step
+ * that waits on a person. The words before the first step stay where they are.
+ *
+ * With `keepLast`, for a turn that has said nothing since its last step, the
+ * last remark stands after the work, so the newest words are always in view
+ * and stay in one place as steps come and go.
+ */
+export function foldWork(
+  segments: readonly Segment[],
+  { folds, keepLast }: { folds: (s: Segment) => boolean; keepLast: boolean },
+): (Segment | Work)[] {
+  const out: (Segment | Work)[] = [];
+  let items: Segment[] = [];
+  const close = (end: boolean) => {
+    // Words that lead to something outside the stretch are not part of it.
+    const after: Segment[] = [];
+    while (items[items.length - 1]?.kind === "text") after.unshift(items.pop() as Segment);
+    if (end && keepLast && after.length === 0) {
+      const at = items.findLastIndex((s) => s.kind === "text");
+      if (at >= 0) after.push(...items.splice(at, 1));
+    }
+    const [first] = items;
+    if (first && items.some((s) => s.kind === "tools"))
+      out.push({ kind: "work", key: first.key, items });
+    else out.push(...items);
+    out.push(...after);
+    items = [];
+  };
+  for (const s of segments) {
+    if (s.kind === "text" ? items.length > 0 && isRemark(s.text) : folds(s)) {
+      items.push(s);
+      continue;
+    }
+    close(false);
+    out.push(s);
+  }
+  close(true);
+  return out;
+}
+
 /** What kind of thing a tool call does, from its name. */
 export type ToolKind = "search" | "fetch" | "read" | "memory" | "run" | "write" | "tool";
 

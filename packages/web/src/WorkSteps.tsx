@@ -1,12 +1,13 @@
 import {
   type Copy,
-  callLine,
   clipTarget,
   defaultCopy,
   editCounts,
   type LineKind,
+  leftUnfinished,
   lineKind,
   TaskList,
+  type ToolsLine,
   toolsLine,
 } from "@humagen/components";
 import {
@@ -27,6 +28,7 @@ import {
   toolFailed,
   toolTarget,
 } from "@humagen/core";
+import { Markdown } from "@humagen/primitives";
 import {
   CopyButton,
   ItemActionsContext,
@@ -38,6 +40,7 @@ import {
 } from "@humagen/renderweb";
 import {
   createContext,
+  Fragment,
   type MouseEvent,
   type ReactNode,
   useContext,
@@ -46,6 +49,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Reasoning } from "./Reasoning";
 import { ResultGraph } from "./ResultGraph";
 
 /**
@@ -393,6 +397,9 @@ function CallInput({ task, copy }: { task: Task; copy: Copy }) {
   );
 }
 
+const nameOf = (path: string) => path.split("/").pop() || path;
+const folderOf = (path: string) => path.split("/").slice(0, -1).join("/") || undefined;
+
 /**
  * One tool call as a compact row: an icon for its kind, what it was, and the
  * command or target in quiet monospace. A row for a file opens the file in
@@ -428,8 +435,9 @@ function ToolRow({
   const w = copy.conversation.toolLine;
   const failed = toolFailed(task);
   const reason = failed ? failureLine(task.output) : undefined;
-  const target = edit ? undefined : toolTarget(task);
-  const label = edit ? callLine(task, edit, copy) : task.title;
+  // A file is named first and its folder after, so a long path never hides the name.
+  const target = edit ? folderOf(edit.path) : toolTarget(task);
+  const label = edit ? w[edit.change](nameOf(edit.path)) : task.title;
   const href = edit ? links.href(edit.path) : undefined;
   const took = duration(task.durationMs);
   const result = formatResult(task.output);
@@ -459,12 +467,14 @@ function ToolRow({
   const body = (
     <>
       {running ? <WorkingMark /> : <StepIcon kind={edit ? "file" : lineKind(task)} />}
-      <span className="shrink-0 truncate text-aui-fg/90">
+      <span className={`${edit ? "min-w-0" : "shrink-0"} truncate text-aui-fg/90`}>
         {running ? <ShimmerVerb>{label}</ShimmerVerb> : label}
       </span>
       {edit && <Counts edit={edit} />}
       {target && (
-        <span className="min-w-0 flex-1 truncate font-mono text-aui-2xs text-aui-muted">
+        <span
+          className={`min-w-0 flex-1 truncate font-mono text-aui-2xs text-aui-muted ${edit ? "max-sm:invisible" : ""}`}
+        >
           {clipTarget(target, 200)}
         </span>
       )}
@@ -582,9 +592,138 @@ function groupStop(
   };
 }
 
+/** This many calls of one kind in a row are one row of the card, which opens to them. */
+const REPEATS = 3;
+
 /**
- * Steps taken between two parts of an answer, as one quiet line. Open, it is
- * a card that lists each call as a row. A run that wrote one file is that
+ * Calls in the order they came, with each run of one kind that repeats as a
+ * list of its own. Where one run is `all` there is, the line over the card has
+ * counted it already, so its calls are listed as they are.
+ */
+function repeats(
+  tasks: Task[],
+  all: number,
+  kindOf: (t: Task) => string | undefined,
+): (Task | Task[])[] {
+  const out: (Task | Task[])[] = [];
+  for (let i = 0; i < tasks.length; ) {
+    const kind = kindOf(tasks[i] as Task);
+    let end = i + 1;
+    while (kind !== undefined && end < tasks.length && kindOf(tasks[end] as Task) === kind) end++;
+    const run = tasks.slice(i, end);
+    if (run.length >= REPEATS && run.length < all) out.push(run);
+    else out.push(...run);
+    i = end;
+  }
+  return out;
+}
+
+/** Calls of one kind in a row, as one row that counts them and opens to each. */
+function RepeatRow({
+  tasks,
+  edits,
+  recovered,
+  arrive,
+  copy,
+  children,
+}: {
+  tasks: Task[];
+  edits: Map<string, FileEdit>;
+  recovered: ReadonlySet<string>;
+  /** Opened from the failed count, and the first failed call is one of these. */
+  arrive: boolean;
+  copy: Copy;
+  children: ReactNode;
+}) {
+  const ended = useContext(TryEndedContext);
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const open = picked ?? arrive;
+  const line = toolsLine(tasks, copy, edits, recovered, ended);
+  const first = tasks[0] as Task;
+  const w = copy.conversation.toolLine;
+  return (
+    <li className="min-w-0" data-testid="repeat-row">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setPicked(!open)}
+        className={rowClass}
+      >
+        {line.running ? (
+          <WorkingMark />
+        ) : (
+          <StepIcon kind={edits.has(first.id) ? "file" : lineKind(first)} />
+        )}
+        <span className="min-w-0 truncate text-aui-fg/90">
+          {line.running ? (
+            <ShimmerVerb className="block truncate">{line.text}</ShimmerVerb>
+          ) : (
+            line.text
+          )}
+        </span>
+        {line.running && <span className="shrink-0 text-aui-muted">{w.steps(tasks.length)}</span>}
+        {line.unfinishedNote && (
+          <span className="shrink-0 text-aui-muted">{line.unfinishedNote}</span>
+        )}
+        {line.failed > 0 && <span className="shrink-0 text-aui-bad">{w.failed(line.failed)}</span>}
+        <span className="flex-1" />
+        <Chevron open={open} />
+      </button>
+      {open && (
+        <ul className="ml-4 flex min-w-0 flex-col divide-y divide-aui-border border-aui-border border-t border-l">
+          {children}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** A stretch of work's other parts, for its line and its card. */
+export interface WorkParts {
+  /** Its steps, thoughts and remarks, in order (`foldWork`). */
+  items: Segment[];
+  /** The model is thinking now, in this stretch. */
+  thinking: boolean;
+  /** A call to another agent as its row. */
+  call: (task: Task) => ReactNode;
+  /** The name an agent is shown by. */
+  nameOf: (agent: string) => string;
+}
+
+const remarkClass =
+  "min-w-0 px-2.5 py-1.5 text-aui-muted [--aui-prose-leading:1.25rem] [--aui-prose-size:0.8125rem]";
+
+/**
+ * The line of a stretch that also called agents or is thinking: a tool at work
+ * is named first, then an agent at work, then thinking. Once done, whom it
+ * asked follows what it did.
+ */
+function withCalls(
+  line: ToolsLine,
+  calls: Task[],
+  work: WorkParts | undefined,
+  ended: boolean,
+  copy: Copy,
+): ToolsLine {
+  if (!work || line.running || line.waiting) return line;
+  const w = copy.conversation.toolLine;
+  const names = (list: Task[]) => [
+    ...new Set(list.map((t) => work.nameOf(t.subagent?.name ?? t.title))),
+  ];
+  const at = names(calls.filter((t) => live(t) && !leftUnfinished(t, ended)));
+  if (at.length > 0 && !ended) return { ...line, running: true, text: w.agentsWorking(at) };
+  if (work.thinking) return { ...line, running: true, text: w.thinking };
+  if (calls.length === 0) return line;
+  // It did more than write a file, so its line opens the card, not the file.
+  return { ...line, file: undefined, text: `${line.text}, ${w.asked(names(calls))}` };
+}
+
+/**
+ * A stretch of an answer's work, as one quiet line. Open, it is a card that
+ * lists it in order: each call as a row, calls of one kind in a row as one row
+ * that opens, and what was said, thought and asked of other agents between
+ * them (`foldWork`). While it goes on the line says what runs now and how many
+ * steps there are so far; once done, what was done. A run that wrote one file is that
  * file: the line opens it in the Workspace, and the chevron beside it lists
  * the calls. A step waiting on a person keeps the run open. One still running
  * does not: the line names it and counts its time, and opens to what it runs.
@@ -594,10 +733,13 @@ function groupStop(
 export function StepGroup({
   turn,
   tasks,
+  work,
   copy = defaultCopy,
 }: {
   turn: Turn;
+  /** Its tool calls, in order. */
   tasks: Task[];
+  work?: WorkParts;
   copy?: Copy;
 }) {
   const links = useContext(FileLinkContext);
@@ -620,10 +762,13 @@ export function StepGroup({
   }, [turn.tasks, ended]);
   // A failure a later call in the turn recovered is said quietly, as retried.
   const recovered = useMemo(() => recoveredCalls(turn.tasks), [turn.tasks]);
-  const line = useMemo(
+  const calls = (work?.items ?? []).flatMap((s) => (s.kind === "call" ? [s.task] : []));
+  const done = useMemo(
     () => toolsLine(tasks, copy, edits, recovered, ended),
     [tasks, copy, edits, recovered, ended],
   );
+  const line = withCalls(done, calls, work, ended, copy);
+  const total = tasks.length + calls.length;
   const runningTask = ended ? undefined : tasks.find(live);
   const graphs = useMemo(() => {
     const found = new Map<Task, Graph>();
@@ -637,7 +782,7 @@ export function StepGroup({
   const shown = open ?? (waiting || graphs.size > 0);
   const w = copy.conversation.toolLine;
   const first = tasks[0];
-  const kind = line.file ? "file" : first ? lineKind(first) : "tool";
+  const kind = first ? (line.file || edits.has(first.id) ? "file" : lineKind(first)) : "tool";
   const firstFailed = tasks.find((t) => toolFailed(t) && !recovered.has(t.id))?.id;
   // Calls waiting on a person, or with their own controls or sources, keep the full task row.
   // A step an ended try left unfinished is an ordinary row: it is not running.
@@ -652,9 +797,18 @@ export function StepGroup({
         {line.running ? <WorkingMark /> : <StepIcon kind={kind} />}
       </span>
       <span className="min-w-0 truncate">
-        {line.running ? <ShimmerVerb>{line.text}</ShimmerVerb> : line.text}
+        {line.running ? (
+          <ShimmerVerb className="block truncate">{line.text}</ShimmerVerb>
+        ) : (
+          line.text
+        )}
       </span>
       {line.running && runningTask && <Elapsed since={runningTask.startedAt} copy={copy} />}
+      {line.running && total > 1 && (
+        <span data-testid="step-count" className="shrink-0 tabular-nums">
+          {w.steps(total)}
+        </span>
+      )}
       {line.counts && !line.running && line.file && <Counts edit={line.file} />}
       {line.waiting && <span className="shrink-0 text-aui-warn">{w.waiting}</span>}
       {line.retried > 0 && !line.running && (
@@ -671,6 +825,67 @@ export function StepGroup({
       )}
     </>
   );
+  const row = (t: Task) => {
+    const graph = graphs.get(t);
+    return full(t) ? (
+      <li key={t.id} className="min-w-0 px-2.5 py-1">
+        <TaskList turn={{ ...turn, planTitle: undefined, tasks: [t] }} copy={copy} />
+        {graph && <ResultGraph graph={graph} words={copy.trace.graph} />}
+      </li>
+    ) : (
+      <ToolRow
+        key={t.id}
+        turn={turn}
+        task={t}
+        graph={graph}
+        edit={edits.get(t.id)}
+        copy={copy}
+        retried={recovered.has(t.id)}
+        arrive={toFailed && t.id === firstFailed}
+      />
+    );
+  };
+  const kindOf = (t: Task) =>
+    full(t) || graphs.has(t)
+      ? undefined
+      : edits.has(t.id)
+        ? "file"
+        : lineKind(t) === "tool"
+          ? `tool ${t.tool ?? t.title}`
+          : lineKind(t);
+  const rows = (list: Task[]) =>
+    repeats(list, total, kindOf).map((r) =>
+      Array.isArray(r) ? (
+        <RepeatRow
+          key={`repeat-${r[0]?.id}`}
+          tasks={r}
+          edits={edits}
+          recovered={recovered}
+          arrive={toFailed && r.some((t) => t.id === firstFailed)}
+          copy={copy}
+        >
+          {r.map(row)}
+        </RepeatRow>
+      ) : (
+        row(r)
+      ),
+    );
+  const item = (s: Segment) =>
+    s.kind === "tools" ? (
+      <Fragment key={s.key}>{rows(s.tasks)}</Fragment>
+    ) : s.kind === "call" ? (
+      <li key={s.key} className="min-w-0 px-2.5">
+        {work?.call(s.task)}
+      </li>
+    ) : s.kind === "thought" ? (
+      <li key={s.key} className="min-w-0 px-2.5">
+        <Reasoning text={s.text} streaming={work?.thinking && s.last} />
+      </li>
+    ) : (
+      <li key={s.key} data-testid="step-remark" className={remarkClass}>
+        <Markdown text={s.text.trim()} />
+      </li>
+    );
   const lineClass =
     "flex max-w-full min-w-0 items-center gap-2 rounded-aui-sm py-0.5 text-left text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent";
   return (
@@ -732,28 +947,9 @@ export function StepGroup({
       {shown && (
         <ul
           data-testid="step-card"
-          className="aui-on-words mt-1 flex min-w-0 flex-col divide-y divide-aui-border overflow-hidden rounded-aui border border-aui-border"
+          className="aui-on-words aui-scroll mt-1 flex max-h-[60dvh] min-w-0 flex-col divide-y divide-aui-border overflow-x-hidden overflow-y-auto rounded-aui border border-aui-border"
         >
-          {tasks.map((t) => {
-            const graph = graphs.get(t);
-            return full(t) ? (
-              <li key={t.id} className="min-w-0 px-2.5 py-1">
-                <TaskList turn={{ ...turn, planTitle: undefined, tasks: [t] }} copy={copy} />
-                {graph && <ResultGraph graph={graph} words={copy.trace.graph} />}
-              </li>
-            ) : (
-              <ToolRow
-                key={t.id}
-                turn={turn}
-                task={t}
-                graph={graph}
-                edit={edits.get(t.id)}
-                copy={copy}
-                retried={recovered.has(t.id)}
-                arrive={toFailed && t.id === firstFailed}
-              />
-            );
-          })}
+          {work ? work.items.map(item) : rows(tasks)}
         </ul>
       )}
     </div>

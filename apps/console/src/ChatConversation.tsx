@@ -36,7 +36,6 @@ import { type MessageHost, useMessageOffers } from "./messageOffers.tsx";
 import { openPane } from "./pane.ts";
 import { ConversationActivity, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
-import { RunSteps } from "./RunSteps.tsx";
 import { useRunStop } from "./RunStop.tsx";
 import { useRunTurn } from "./Runs.tsx";
 import { traceSource } from "./responseSource.ts";
@@ -176,9 +175,6 @@ function TurnView({
             </CallThreads>
           )}
         </RunFeedbackHost>
-        <div className={under}>
-          <RunSteps turn={shown} />
-        </div>
       </AgentTint>
       {card.dialog}
       {/* What goes with the answer keeps to the edge of its words. */}

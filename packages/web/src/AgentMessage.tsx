@@ -14,14 +14,18 @@ import {
 import {
   ActionId,
   type ConnectionNeed,
+  foldWork,
   formatTokens,
   formatUsd,
+  graphOfResult,
   heldTry,
   type Interrupt,
   readLegacyReview,
   type Task,
   type Turn,
+  toolFailed,
   type Usage,
+  type Work,
 } from "@humagen/core";
 import {
   ActionContext,
@@ -73,9 +77,16 @@ import { MessageActionRow } from "./MessageActionRow";
 import type { MoreChoice, MoreOffers } from "./MoreMenu";
 import { Reasoning } from "./Reasoning";
 import { calloutButton, StatusCallout, TurnCallout, turnCalloutState } from "./StatusCallout";
-import { ToolSteps } from "./ToolViews";
+import { ToolSteps, toolView } from "./ToolViews";
 import { TurnChanges } from "./TurnChanges";
-import { type Block, Elapsed, failureLine, interleave, TryEndedContext } from "./WorkSteps";
+import {
+  type Block,
+  Elapsed,
+  failureLine,
+  interleave,
+  StepGroup,
+  TryEndedContext,
+} from "./WorkSteps";
 
 function seconds(ms?: number) {
   if (ms === undefined) return null;
@@ -982,28 +993,73 @@ export function AgentMessage({
     ) : b.kind === "thought" ? (
       <Reasoning key={b.key} text={b.text} streaming={thinkingNow && b.last} />
     ) : b.kind === "tools" ? (
-      <ToolSteps key={b.key} turn={inlineTurn} tasks={b.tasks.filter(keepTask)} copy={copy} />
+      <ToolSteps key={b.key} turn={inlineTurn} tasks={b.tasks} copy={copy} />
     ) : (
       // Where the host does not hold the agent's own thread: the call as one line.
       <AgentCall key={b.key} task={b.task} caller={turn.agent.name} turnId={turn.id} copy={copy} />
     );
+
+  // What folds into the line of work around it. What asks a person for
+  // something, or is drawn as a card or a picture, stands on its own, and so
+  // does an agent that answers as a message.
+  const folds = (b: Block) =>
+    b.kind === "tools"
+      ? !b.tasks.some(
+          (t) =>
+            t.status === "waiting" ||
+            t.interruptId !== undefined ||
+            toolView(t) !== undefined ||
+            (!toolFailed(t) && graphOfResult(t.output) !== null),
+        )
+      : b.kind === "call"
+        ? inlineCall?.(b.task) != null
+        : true;
 
   // The turn as a conversation between the agents in it. Where this agent
   // turns to others, what it asked each is its own words, and each agent
   // answers as a message of its own. Calls next to each other are asked
   // first, all of them, then answered. The agent is named again when it
   // speaks after the others, so every word has its speaker.
-  const chat = (list: Block[], handed: boolean): { nodes: ReactNode[]; handed: boolean } => {
+  const chat = (
+    all: Block[],
+    handed: boolean,
+    keepLast = false,
+  ): { nodes: ReactNode[]; handed: boolean } => {
+    const list = foldWork(
+      all.flatMap((b): Block[] => {
+        if (b.kind !== "tools") return [b];
+        const tasks = b.tasks.filter(keepTask);
+        return tasks.length > 0 ? [{ ...b, tasks }] : [];
+      }),
+      { folds, keepLast },
+    );
     const nodes: ReactNode[] = [];
     let after = handed;
-    const threadOf = (b: Block | undefined) =>
+    const threadOf = (b: Block | Work | undefined) =>
       b?.kind === "call" ? (callThread?.(b.task) ?? undefined) : undefined;
     for (let i = 0; i < list.length; i++) {
-      const b = list[i] as Block;
+      const b = list[i] as Block | Work;
       const inline = b.kind === "call" ? inlineCall?.(b.task) : null;
       if (after && !coordinator)
         nodes.push(<Speaker key={`speaker-${b.key}`} agent={turn.agent} />);
       after = false;
+      if (b.kind === "work") {
+        nodes.push(
+          <StepGroup
+            key={b.key}
+            turn={inlineTurn}
+            tasks={b.items.flatMap((s) => (s.kind === "tools" ? s.tasks : []))}
+            work={{
+              items: b.items,
+              thinking: thinkingNow && b.items.some((s) => s.kind === "thought" && s.last),
+              call: (task) => inlineCall?.(task),
+              nameOf,
+            }}
+            copy={copy}
+          />,
+        );
+        continue;
+      }
       if (inline != null && b.kind === "call") {
         // Only group adjacent, ordinary calls. A question, error or handoff
         // stays visible in its original position in the conversation.
@@ -1063,8 +1119,8 @@ export function AgentMessage({
   };
   const calloutState = turnCalloutState(turn);
   const stepLimit = turn.notices.find((n) => n.id === STEP_LIMIT);
-  const before = chat(blocks, false);
   const lastWords = tail.trim() !== "";
+  const before = chat(blocks, false, !lastWords);
   const later = chat(rest, before.handed && !lastWords);
 
   const Frame = embedded ? "div" : "article";

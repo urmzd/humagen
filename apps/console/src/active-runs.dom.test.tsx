@@ -9,7 +9,6 @@ import { ActiveRuns } from "./ActiveRuns.tsx";
 import { RUN_TRIES, type Run, type RunEvent } from "./adapter.ts";
 import type { TraceNode } from "./api.ts";
 import { stubEventSource, stubFetch } from "./dom.ts";
-import { RunSteps } from "./RunSteps.tsx";
 
 const at = "2026-12-04T10:00:00Z";
 
@@ -255,66 +254,6 @@ test("a Stop the server refuses says why on the list", async () => {
   }
 });
 
-test("steps reflect observed calls, separate requests from starts and keep arguments out", () => {
-  const skill: Task = {
-    id: "s",
-    title: "Use skill",
-    tool: "use_skill",
-    input: JSON.stringify({ name: "plain-language", task: "private draft" }),
-    status: "complete",
-  };
-  const helper: Task = {
-    id: "a",
-    title: "editor",
-    subagent: { name: "editor" },
-    status: "in_progress",
-  };
-  const turn = emptyTurn("r", { name: "writer" });
-  const draw = (tasks: Task[], status: typeof turn.status = "working") => (
-    <RunSteps turn={{ ...turn, tasks, status }} />
-  );
-  const view = render(draw([]));
-  try {
-    assert.equal(view.container.childElementCount, 0);
-    view.rerender(draw([skill, helper]));
-    const line = () => view.container.querySelector("summary")?.textContent ?? "";
-    assert.match(line(), /Requested/);
-    assert.match(view.container.textContent ?? "", /plain-language/);
-    assert.doesNotMatch(view.container.textContent ?? "", /private draft/);
-    view.rerender(draw([skill, { ...helper, subagent: { name: "editor", runId: "child" } }]));
-    assert.match(line(), /Started/);
-    view.rerender(draw([skill, helper], "stopped"));
-    assert.match(line(), /No result/);
-    for (const [status, text] of [
-      ["waiting", "Waiting"],
-      ["error", "Failed"],
-      ["denied", "Denied"],
-      ["complete", "Call returned"],
-    ] as const) {
-      const steps = [
-        { ...skill, input: "{" },
-        { ...helper, status },
-      ];
-      // While the turn goes, a step that ended is not its outcome: the
-      // summary names only a step at work.
-      view.rerender(draw(steps));
-      if (status === "waiting") assert.ok(line().includes(text));
-      else {
-        const { title, done } = defaultCopy.runSteps;
-        assert.equal(line(), `${title}${done(status === "complete" ? 2 : 1, 2)}`);
-        // Once the turn has ended, the last step and how it ended, unless every step is done:
-        // then each has said so where it happened, and there is nothing to sum up.
-        view.rerender(draw(steps, "done"));
-        if (status === "complete") assert.equal(view.container.childElementCount, 0);
-        else assert.ok(line().includes(text));
-      }
-      assert.doesNotMatch(view.container.textContent ?? "", /plain-language/);
-    }
-  } finally {
-    cleanup();
-  }
-});
-
 /** One event of the launch run, as its stream sends it. */
 function sent(type: string, data: unknown, seq: number): RunEvent {
   return {
@@ -365,7 +304,7 @@ function failedTry(n: number): RunEvent[] {
   ];
 }
 
-test("while a run is tried again, its steps and its Active runs row follow the try under way", () => {
+test("while a run is tried again, its Active runs row follows the try under way", () => {
   const f = follow(run);
   f.apply(sent("run.accepted.v1", {}, 1));
   for (const e of failedTry(1)) f.apply(e);
@@ -377,12 +316,6 @@ test("while a run is tried again, its steps and its Active runs row follow the t
   const net = stubFetch({});
   const restoreEvents = stubEventSource();
   try {
-    const steps = render(<RunSteps turn={retrying} />);
-    const summary = steps.container.querySelector("summary")?.textContent ?? "";
-    // The failed try's calls are its own: none of them reads failed here.
-    assert.match(summary, /0 of 2 done/);
-    assert.doesNotMatch(steps.container.textContent ?? "", /Failed/);
-    steps.unmount();
     render(<ActiveRuns runs={[run]} retryLabels={new Map([[run.id, label]])} />);
     const list = within(screen.getByRole("list", { name: "Active runs" }));
     assert.ok(list.getByRole("button", { name: new RegExp(label) }));
@@ -407,37 +340,4 @@ test("while a run is tried again, its steps and its Active runs row follow the t
     restoreEvents();
     net.restore();
   }
-});
-
-test("between tries the Steps card keeps the failed try's steps, quiet, until the next try calls one", () => {
-  const f = follow(run);
-  f.apply(sent("run.accepted.v1", {}, 1));
-  for (const e of failedTry(1)) f.apply(e);
-  // Try 2 has begun and called nothing yet.
-  const [begins, says, calls] = failedTry(2);
-  f.apply(begins as RunEvent);
-  const between = { ...f.turn, triesAllowed: RUN_TRIES };
-  const steps = render(<RunSteps turn={between} />);
-  const card = steps.container.querySelector<HTMLElement>("[data-run-steps]");
-  assert.ok(card?.hasAttribute("data-try-held"), "try 1's steps stand in, marked held");
-  // Quiet in the muted colour, which keeps its contrast, rather than faded.
-  assert.match(card?.className ?? "", /text-aui-muted/);
-  assert.doesNotMatch(card?.className ?? "", /opacity-/);
-  assert.match(card?.textContent ?? "", /0 of 2 done/);
-  // Its steps failed with its try, and the turn goes on: the summary names none of them.
-  const summary = () => document.querySelector("[data-run-steps] summary")?.textContent ?? "";
-  assert.equal(summary(), `${defaultCopy.runSteps.title}${defaultCopy.runSteps.done(0, 2)}`);
-  steps.unmount();
-  // Try 2 speaks and calls: the card is its own.
-  f.apply(says as RunEvent);
-  f.apply(calls as RunEvent);
-  const own = render(<RunSteps turn={{ ...f.turn, triesAllowed: RUN_TRIES }} />);
-  assert.equal(own.container.querySelector("[data-try-held]"), null);
-  own.unmount();
-  // Both of its calls fail while the try goes on: neither reads as the turn's outcome.
-  for (const e of failedTry(2).slice(3, 6)) f.apply(e);
-  render(<RunSteps turn={{ ...f.turn, triesAllowed: RUN_TRIES }} />);
-  assert.equal(f.turn.status, "working");
-  assert.equal(summary(), `${defaultCopy.runSteps.title}${defaultCopy.runSteps.done(0, 2)}`);
-  cleanup();
 });

@@ -65,15 +65,27 @@ describe("toolsLine", () => {
     ).toBe("Read 2 files, ran a command");
   });
 
-  it("counts calls when there are too many kinds to name", () => {
+  it("names a file written twice among other steps, never as one of 1 files", () => {
+    const write = (id: string, content: string) =>
+      call(id, "file_write", { path: "plan.md", content });
+    const line = toolsLine([
+      write("1", "a\n"),
+      call("2", "file_read", { path: "a" }),
+      write("3", "a\nb\n"),
+    ]);
+    expect(line.text).toBe("Updated plan.md, read a file");
+  });
+
+  it("names the two that say most when there are too many kinds, and counts the rest", () => {
     expect(
       toolsLine([
         call("1", "file_read", { path: "a" }),
         call("2", "bash", { command: "ls" }),
         call("3", "web_search", { query: "q" }),
         call("4", "web_fetch", { url: "https://example.com" }),
+        call("5", "bash", { command: "pwd" }),
       ]).text,
-    ).toBe("Used 4 tools");
+    ).toBe("Ran 2 commands, read a file, 2 more steps");
   });
 
   it("says a file written as the file, with its counts", () => {
@@ -144,7 +156,12 @@ describe("toolsLine", () => {
       call("1", "file_read", { path: "a" }),
       call("2", "bash", { command: "ls" }, { status: "in_progress" }),
     ]);
-    expect(line).toMatchObject({ text: "Running bash", running: true });
+    expect(line).toMatchObject({ text: "Running ls", running: true });
+    // A title that says what is under way is kept.
+    const titled = call("3", "bash", { command: "ls" }, { status: "in_progress" });
+    expect(toolsLine([{ ...titled, title: "Listing the files" }]).text).toBe(
+      "Running listing the files",
+    );
   });
 
   it("says no call of a try that has ended is running, nor that one failed", () => {

@@ -461,6 +461,10 @@
 .aui-on-words {
   margin-inline-start: var(--aui-hang, 0rem);
 }
+.aui-on-words > * {
+  --aui-mark: 1.5rem;
+  --aui-hang: 0rem;
+}
 
 /*
  * A decision lines up with every other line of an answer: its shape where

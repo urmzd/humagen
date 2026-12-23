@@ -29,7 +29,7 @@ describe("a finished turn's work in Slack", () => {
 
   it("shows what is happening now while the turn is going", () => {
     const lines = contexts(blocks(workingTurn));
-    expect(lines[0]).toBe("Running shell");
+    expect(lines[0]).toMatch(/^Running (?!shell$)/);
     expect(lines.some((l) => l.includes("searches"))).toBe(false);
   });
 

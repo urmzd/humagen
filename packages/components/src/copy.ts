@@ -2509,6 +2509,18 @@ export const defaultCopy = {
       wrote: (path: string) => `Wrote ${path}`,
       files: (n: number) => `Updated ${n} files`,
       running: (what: string) => `Running ${what}`,
+      /** Beside a line of work under way: how many steps it holds so far. */
+      steps: (n: number) => `${n} steps`,
+      /** After the steps a line names, how many it does not. */
+      moreSteps: (n: number) => `${n} more ${n === 1 ? "step" : "steps"}`,
+      /** After what else was done, the agents a stretch of work called: "Read 2 files, asked Ops". */
+      asked: (names: string[]) =>
+        names.length === 1 ? `asked ${names[0]}` : `asked ${names.length} agents`,
+      /** A line of work while only an agent it called is at work. */
+      agentsWorking: (names: string[]) =>
+        names.length === 1 ? `${names[0]} is working` : `${names.length} agents are working`,
+      /** A line of work while the model thinks between two steps. */
+      thinking: "Thinking",
       /** A call the model is still writing, with how much of it there is so far. */
       writing: (what: string, size: string) => `Running ${what}, ${size} written`,
       failed: (n: number) => `${n} failed`,
@@ -5504,25 +5516,6 @@ export const defaultCopy = {
     dictationBlocked: "Dictation is not allowed. Check microphone permissions for this page.",
     noSpeech: "No speech was detected. Try again.",
     speechUnavailable: "The speech service is unavailable. You can keep typing your message.",
-  },
-  /** The Steps card under an answer: the calls a run made, in order, and each one's state. */
-  runSteps: {
-    title: "Steps",
-    done: (done: number, total: number) => `${done} of ${total} done`,
-    list: "Recorded steps",
-    skill: (name?: string) => (name ? `Skill · ${name}` : "Skill"),
-    state: {
-      returned: "Call returned",
-      done: "Done",
-      failed: "Failed",
-      denied: "Denied",
-      noResult: "No result",
-      waiting: "Waiting",
-      pending: "Pending",
-      started: "Started",
-      requested: "Requested",
-      running: "Running",
-    },
   },
   /** Emoji reactions under a message: each emoji's name, the picker, and its failure. */
   reactions: {

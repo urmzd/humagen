@@ -27,7 +27,7 @@ import { AgentMark, AgentTint, setAgentHues } from "./ui.tsx";
 
 /**
  * A conversation transcript, one scene at a time, drawn from fixtures alone:
- * `?scene=failed|connect|refs|tools|running|thinking|retried|graph|graph-long|parallel|nested|trace|agents` and
+ * `?scene=failed|connect|refs|tools|running|working|worked|thinking|retried|graph|graph-long|parallel|nested|trace|agents` and
  * `?theme=light|dark`. The last four replay recorded responses.
  * `?scene=active-runs` checks the compact retry row in a dock.
  * Select an ordinary call to open its drawer. Open
