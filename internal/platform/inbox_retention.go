@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/urmzd/humagen/pkg/inbox"
+	"github.com/urmzd/humagen/pkg/notifications"
 )
 
 // retainEvery is how often each workspace's inbox drops what was settled
@@ -45,19 +46,21 @@ func (p *Platform) retainInbox(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	if err := p.EmailNotifications.EachTenant(func(tenant string) error {
-		if err := ctx.Err(); err != nil {
-			return err
+	for name, queue := range map[string]*notifications.Store{"email": p.EmailNotifications, "push": p.PushNotifications} {
+		if err := queue.EachTenant(func(tenant string) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := queue.Retain(tenant, now.Add(-p.inboxRetention(tenant))); err != nil {
+				p.log.Error("platform: "+name+" notification retention failed", "error", err)
+			}
+			return nil
+		}); err != nil && ctx.Err() == nil {
+			p.log.Error("platform: "+name+" notification retention could not list workspaces", "error", err)
 		}
-		if err := p.EmailNotifications.Retain(tenant, now.Add(-p.inboxRetention(tenant))); err != nil {
-			p.log.Error("platform: email notification retention failed", "error", err)
+		if ctx.Err() != nil {
+			return
 		}
-		return nil
-	}); err != nil && ctx.Err() == nil {
-		p.log.Error("platform: email notification retention could not list workspaces", "error", err)
-	}
-	if ctx.Err() != nil {
-		return
 	}
 	err := p.Audit.EachTenant(func(tenant string) error {
 		if err := ctx.Err(); err != nil {

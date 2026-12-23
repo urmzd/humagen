@@ -1259,6 +1259,29 @@ export interface NativeNotification {
   items: NativeNotificationItem[];
 }
 
+export interface PushNotifications {
+  available: boolean;
+  /** The server's P-256 public key in base64url, the applicationServerKey a browser subscribes with. */
+  public_key?: string;
+}
+
+export interface PushSubscription {
+  /** The browser's address at Apple's, Google's, Mozilla's or Microsoft's push service. No other host is taken. */
+  endpoint: string;
+  keys: PushSubscriptionKeys;
+}
+
+export interface PushSubscriptionKeys {
+  /** The browser's public key in base64url. */
+  p256dh: string;
+  /** The browser's shared secret in base64url. */
+  auth: string;
+}
+
+export interface PushDevice {
+  id: string;
+}
+
 export interface LibraryScope {
   kind: "workspace" | "project" | "personal";
   project?: string;

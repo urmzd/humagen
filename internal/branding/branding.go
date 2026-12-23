@@ -143,6 +143,7 @@ func (s *Set) Wording(tenant string) platform.Wording {
 	if e := b.Spec.Email; e != nil {
 		w.EmailSubject, w.EmailSingle, w.EmailMultiple, w.EmailFooter = e.Subject, e.Single, e.Multiple, e.Footer
 	}
+	w.PushMultiple, w.PushOn = b.Spec.Copy["pushNotifications.multiple"], b.Spec.Copy["pushNotifications.on"]
 	return w
 }
 

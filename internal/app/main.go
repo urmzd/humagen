@@ -631,6 +631,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		ConnectionAuth:       connectionAuth,
 		GitHubInstall:        githubInstall,
 		Email:                emailConfiguration(file.cfg.System, *publicURL, keys),
+		Push:                 pushConfiguration(file.cfg.System, *publicURL, log),
 		Wording:              brand.Wording,
 		Backends:             backends,
 		// A client may keep its secrets in this process's environment, under

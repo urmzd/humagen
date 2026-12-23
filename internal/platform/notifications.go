@@ -29,10 +29,12 @@ type Notification struct {
 // the current identity. It is safe after restart because only opaque references
 // and durable delivery IDs are retained. It changes no authoritative inbox row.
 func (p *Platform) NativeNotifications(who auth.Principal) ([]Notification, error) {
-	return p.notificationsFor(who, p.Notifications)
+	return p.notificationsFor(who, p.Notifications, time.Time{})
 }
 
-func (p *Platform) notificationsFor(who auth.Principal, deliveries *notifications.Store) ([]Notification, error) {
+// notificationsFor reconciles one queue of a person's deliveries. Nothing
+// from before since is in it; zero is all the inbox keeps.
+func (p *Platform) notificationsFor(who auth.Principal, deliveries *notifications.Store, since time.Time) ([]Notification, error) {
 	if who.Kind != auth.User || who.Subject == "" {
 		return nil, ErrForbidden
 	}
@@ -55,6 +57,9 @@ func (p *Platform) notificationsFor(who auth.Principal, deliveries *notification
 	// page of them (attend), never by reading every alert of the workspace.
 	att := newAttention()
 	cut := now.Add(-p.inboxRetention(who.Tenant))
+	if cut.Before(since) {
+		cut = since
+	}
 	cache := map[string]inbox.Message{}
 	// absent holds the messages a batched read found do not exist for the
 	// reader, as GetAs would not find them.

@@ -14,6 +14,8 @@ type Wording struct {
 	EmailSingle   string
 	EmailMultiple string
 	EmailFooter   string
+	PushMultiple  string
+	PushOn        string
 }
 
 // wording is the tenant's text, every field filled: its branding's, else
@@ -41,5 +43,7 @@ func (p *Platform) wording(tenant string) Wording {
 		EmailSingle:   pick(w.EmailSingle, emailSingle),
 		EmailMultiple: pick(w.EmailMultiple, emailMultiple),
 		EmailFooter:   pick(w.EmailFooter, emailFooter),
+		PushMultiple:  pick(w.PushMultiple, pushMultiple),
+		PushOn:        pick(w.PushOn, pushOn),
 	}
 }

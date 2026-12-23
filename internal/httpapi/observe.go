@@ -406,7 +406,7 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request, who auth.Pri
 		if v := q.Get("session"); v != "" && a.Session != v {
 			continue
 		}
-		if q.Get("mine") == "true" && !alertFor(a, who) {
+		if q.Get("mine") == "true" && !platform.AlertFor(a, who) {
 			continue
 		}
 		if kind := platform.SuggestionKind(a); kind != "" && slices.Contains(muted, kind) {
@@ -431,37 +431,14 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request, who auth.Pri
 }
 
 // countAlerts counts what waits on the caller: the open session alerts
-// addressed to them, urgent or normal, that they may read. It is the number
-// Home's line and the console's badge show, without the alerts themselves:
-// one read of the tenant's alerts, which hold at most a thousand, and one of
-// the sessions the open ones name.
+// addressed to them, urgent or normal, that they may read
+// (platform.WaitingAlerts). It is the number Home's line and the console's
+// badge show, without the alerts themselves.
 func (s *Server) countAlerts(w http.ResponseWriter, _ *http.Request, who auth.Principal) {
-	all, err := s.P.Alerts.Alerts(who.Tenant)
+	waiting, err := s.P.WaitingAlerts(who)
 	if err != nil {
 		s.problem(w, err)
 		return
-	}
-	now := time.Now().UTC()
-	open := all[:0]
-	var sessions, raised []string
-	for _, a := range all {
-		a = a.View(now)
-		if a.Session == "" || a.State != alerts.OpenState || a.Priority == alerts.Low || !alertFor(a, who) {
-			continue
-		}
-		open = append(open, a)
-		sessions, raised = append(sessions, a.Session), append(raised, a.RunID)
-	}
-	// A count states a fact of every alert in it, so a reader who reads one
-	// by exception is recorded for it as it is counted.
-	seer := s.P.Seer(who).Snapshot()
-	seer.Read(sessions...)
-	seer.ReadRuns(raised...)
-	waiting := 0
-	for _, a := range open {
-		if seer.Alert(a) {
-			waiting++
-		}
 	}
 	ok(w, http.StatusOK, map[string]any{"waiting": waiting})
 }

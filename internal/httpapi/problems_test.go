@@ -48,6 +48,7 @@ import (
 	"github.com/urmzd/humagen/pkg/policy"
 	"github.com/urmzd/humagen/pkg/prefs"
 	"github.com/urmzd/humagen/pkg/projects"
+	"github.com/urmzd/humagen/pkg/push"
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/rooms"
 	"github.com/urmzd/humagen/pkg/sourcelinks"
@@ -159,6 +160,9 @@ func TestProblemAnswersEveryKnownError(t *testing.T) {
 		{notifications.ErrNotFound, 404, "not_found"},
 		{notifications.ErrCapacity, 429, "notification_capacity"},
 		{notifications.ErrInvalid, 400, "notification_invalid"},
+		{push.ErrInvalid, 400, "push_device_invalid"},
+		{platform.ErrPushUnavailable, 409, "push_unavailable"},
+		{platform.ErrPushRefused, 502, "push_refused"},
 		{images.ErrNotFound, 404, "not_found"},
 		{wrap(images.ErrInvalid), 400, "image_invalid"},
 		{wrap(images.ErrNameTaken), 409, "image_name_taken"},
