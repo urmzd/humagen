@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.327.0 -->
+## 0.327.0 (2026-12-23)
+
+### Features
+
+- scope agent execution to a coordinator session, project or workspace (#1001) ([3ccc0b3](https://github.com/urmzd/humagen/commit/3ccc0b3df6bedf37fb5e57251916c664a1d39715))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.326.0...v0.327.0)
+
+
 <!-- sr:release 0.326.0 -->
 ## 0.326.0 (2026-12-23)
 
