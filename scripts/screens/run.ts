@@ -42,7 +42,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, chromium, type Page, type Request } from "playwright-core";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
 import { automationScreens } from "./automations.ts";
 import { collect, DESKTOP, judge, PHONE, type Problem, type Rules } from "./checks.ts";
@@ -1923,7 +1923,20 @@ async function shoot(
 ): Promise<{ problems: Problem[]; full: boolean }> {
   const errors: string[] = [];
   const onError = (error: Error) => errors.push(error.message);
+  // What the page asked for and has not been answered, for a failure to name.
+  const waiting = new Set<Request>();
+  const asked = (request: Request) => waiting.add(request);
+  const answered = (request: Request) => waiting.delete(request);
   page.on("pageerror", onError);
+  page.on("request", asked);
+  page.on("requestfinished", answered);
+  page.on("requestfailed", answered);
+  const quiet = () => {
+    page.off("pageerror", onError);
+    page.off("request", asked);
+    page.off("requestfinished", answered);
+    page.off("requestfailed", answered);
+  };
   await page.unrouteAll({ behavior: "wait" });
   await page.goto(`${base}${s.path}`, { waitUntil: "domcontentloaded" });
   // Ready when the page has drawn its title and the loading placeholders are gone.
@@ -1936,33 +1949,34 @@ async function shoot(
     )
     .catch(() => {});
   await page.evaluate(() => document.fonts.ready);
-  if (process.env.SCREENS_COLOR_SCHEME) {
-    await page.waitForFunction(
-      (expected) => document.documentElement.dataset.theme === expected,
-      colorScheme,
-    );
-  }
-  if (s.act) {
-    try {
-      await s.act(page);
-    } catch (error) {
-      await page.screenshot({ path: join(out, vp.name, `${s.name}.failure.png`) });
-      writeFileSync(
-        join(out, `${vp.name}-${s.name}.failure.json`),
-        JSON.stringify(
-          { url: page.url(), errors, text: await page.locator("body").innerText() },
-          null,
-          2,
-        ),
-      );
-      page.off("pageerror", onError);
-      throw new Error(
-        `${vp.name} ${s.name}: ${error instanceof Error ? error.message : String(error)}${errors.length ? `\nRuntime errors: ${errors.join("; ")}` : ""}`,
+  try {
+    if (process.env.SCREENS_COLOR_SCHEME) {
+      await page.waitForFunction(
+        (expected) => document.documentElement.dataset.theme === expected,
+        colorScheme,
       );
     }
+    await s.act?.(page);
+  } catch (error) {
+    // Read first: taking the picture can let a held request go.
+    const unanswered = [...waiting].map((r) => `${r.method()} ${r.url().replace(base, "")}`);
+    const text = await page.locator("body").innerText();
+    await page.screenshot({ path: join(out, vp.name, `${s.name}.failure.png`) });
+    writeFileSync(
+      join(out, `${vp.name}-${s.name}.failure.json`),
+      JSON.stringify({ url: page.url(), errors, unanswered, text }, null, 2),
+    );
+    quiet();
+    const said = [
+      `${vp.name} ${s.name}: ${error instanceof Error ? error.message : String(error)}`,
+      ...(errors.length ? [`Runtime errors: ${errors.join("; ")}`] : []),
+      `Unanswered requests: ${unanswered.join(", ") || "none"}`,
+      `On the page: ${text.trim().replace(/\s+/g, " ").slice(0, 300) || "nothing"}`,
+    ];
+    throw new Error(said.join("\n"));
   }
   if (errors.length) {
-    page.off("pageerror", onError);
+    quiet();
     throw new Error(`${vp.name} ${s.name}: ${errors.join("; ")}`);
   }
   // Inspectors must sit above page controls, including the conversation header.
@@ -1994,7 +2008,7 @@ async function shoot(
     await page.setViewportSize({ width: vp.width, height: vp.height });
   }
   await s.after?.();
-  page.off("pageerror", onError);
+  quiet();
   return { problems, full: extra > 8 };
 }
 
@@ -2028,6 +2042,9 @@ async function capture(
       colorScheme,
       locale: "en-US",
       timezoneId: "UTC",
+      // Screens answer some requests themselves (page.route). Playwright does not
+      // intercept what a service worker handles, and says to block it there.
+      serviceWorkers: "block",
     });
     const page = await context.newPage();
     if (phone && safeArea) await installedPhone(page, safeArea);
