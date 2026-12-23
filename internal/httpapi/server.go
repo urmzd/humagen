@@ -691,7 +691,11 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request, who auth.Pri
 		return
 	}
 	homes, enabled := map[string]string{}, map[string][]string{}
+	scopes := map[string]string{}
 	for name, place := range s.P.AgentPlaces(who.Tenant, names) {
+		if place.Scope != "" {
+			scopes[name] = place.Scope
+		}
 		if place.Home != "" {
 			homes[name] = place.Home
 		}
@@ -716,7 +720,7 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request, who auth.Pri
 			actsOn[name] = events
 		}
 	}
-	ok(w, http.StatusOK, map[string]any{"agents": s.viewRevisions(s.P.Names(who.Tenant), seer.Revisions(all)), "builtin": platform.Builtins(), "homes": homes, "enabled_in": enabled, "hues": hues, "looks": looks, "protected": protected, "jobs": jobs, "acts_on": actsOn})
+	ok(w, http.StatusOK, map[string]any{"agents": s.viewRevisions(s.P.Names(who.Tenant), seer.Revisions(all)), "builtin": platform.Builtins(), "homes": homes, "scopes": scopes, "enabled_in": enabled, "hues": hues, "looks": looks, "protected": protected, "jobs": jobs, "acts_on": actsOn})
 }
 
 // revisionView is an agent's revision and what the person who saved it is

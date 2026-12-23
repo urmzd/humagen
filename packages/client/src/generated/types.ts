@@ -3818,6 +3818,7 @@ empty list sends one back. Otherwise it names at least one agent.
 
 /** Who sees an agent, as its home. */
 export interface AgentPlace {
+  scope?: "workspace" | "project" | "session";
   /** The project whose readers see it. Absent when the whole workspace does. */
   home?: string;
   /** Always empty. Projects no longer enable agents; kept until the console stops reading it. */
@@ -8638,6 +8639,7 @@ export interface ListAgentsResponse {
   hues: Record<string, number>;
   looks?: Record<string, AgentLook>;
   homes: Record<string, string>;
+  scopes?: Record<string, string>;
   enabled_in: Record<string, string[]>;
 }
 
@@ -8656,6 +8658,9 @@ export interface ListStorePackagesResponse {
 }
 
 export interface SetAgentHomeBody {
+  scope?: "workspace" | "project" | "session";
+  session?: string;
+  approve_expansion?: boolean;
   project?: string;
 }
 

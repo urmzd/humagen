@@ -496,8 +496,9 @@ type Tree struct {
 	order []string
 	// homes is where each agent with a home lives, and lives the agents
 	// each project is home to, by name.
-	homes map[string]string
-	lives map[string][]string
+	homes  map[string]string
+	scopes map[string]AgentScope
+	lives  map[string][]string
 	// version is the version of the tenant's head the tree was read at, or
 	// 0 for a tree that was not read from one.
 	version int64
