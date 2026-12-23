@@ -4,7 +4,7 @@ import type { Turn } from "@humagen/core";
 import { delegatingTurn, multiStepTurn } from "@humagen/core/fixtures";
 import { WebSurface } from "@humagen/renderweb";
 import { AgentMessage, FileLinkContext } from "@humagen/web";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 // Only this file's renders: other DOM files clean up their own.
 let rendered = false;
@@ -202,7 +202,7 @@ test("waiting on a person is one amber wherever a turn says it, and working keep
   assert.match(within(works as HTMLElement).getByText("Working").className, /text-aui-accent/);
 });
 
-test("a finished turn that changed files ends with one line for them, each opening its changes", () => {
+test("a finished turn that changed files ends with one line for them, each opening its changes", async () => {
   const opened: string[] = [];
   const edit = (id: string, path: string, old_string: string, new_string: string) => ({
     id,
@@ -245,7 +245,7 @@ test("a finished turn that changed files ends with one line for them, each openi
   );
   // It folds to its one line.
   fireEvent.click(within(card).getByRole("button", { name: "Hide changed files" }));
-  assert.equal(within(card).queryAllByTestId("turn-change").length, 0);
+  await waitFor(() => assert.equal(within(card).queryAllByTestId("turn-change").length, 0));
 });
 
 test("one changed file is its own line, with no count, Review or fold around it", () => {

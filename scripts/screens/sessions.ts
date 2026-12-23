@@ -685,7 +685,12 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await page.getByRole("heading", { name: "Inbox", exact: true }).waitFor();
         await page.getByText(ALERT_TITLE, { exact: true }).waitFor();
         const alerts = page.getByRole("list", { name: "Alerts", exact: true });
-        await alerts.getByRole("button", { name: "Review Approval", exact: true }).waitFor();
+        const review = alerts.getByRole("button", {
+          name: "Review Approval",
+          exact: true,
+          includeHidden: true,
+        });
+        await review.waitFor({ state: "attached" });
         const rows = alerts.getByRole("listitem");
         // The fixture's alert, the parked approval, the failure of the run
         // that failed at its step limit, and the online eval of the run that
@@ -697,14 +702,19 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
               const { top, height: rowHeight, right } = item.getBoundingClientRect();
               // The row's actions; the triage line under the title opens a panel, not an action.
               const boxes = [
-                ...item.querySelectorAll("button:not([aria-controls^='triage-'])"),
-              ].map((button) => button.getBoundingClientRect());
-              // A stacked row's menu ends the title's line; the other two sit side by side under it.
+                ...item.querySelectorAll(
+                  "button:not([aria-controls^='triage-']):not([aria-controls^='alert-more-'])",
+                ),
+              ]
+                // What an open row says of the cause has a button of its own.
+                .filter((button) => !button.closest("[id^='triage-']"))
+                .map((button) => button.getBoundingClientRect());
+              // A stacked row is its title's line; open, its actions sit side by side under it.
               const lead = boxes[0]?.y ?? top;
               const title = item.querySelector("a > span");
               return {
                 // The table has a track for each column; a stacked row has the box and the alert.
-                table: getComputedStyle(item).gridTemplateColumns.split(" ").length > 2,
+                table: getComputedStyle(item).gridTemplateColumns.split(" ").length > 3,
                 rowHeight,
                 right,
                 titleLines: title
@@ -730,24 +740,35 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
             .slice(0, 2)
             .map(({ x, fromLead, width, right }) => ({ x, fromLead, width, right }));
 
+        const closed = await layout();
+        const table = closed[0]?.table ?? false;
+        // Stacked, a row says one line, and what to do about it is a tap away.
+        const more = rows.nth(1).locator("[aria-controls^='triage-']");
+        if (table) await review.waitFor();
+        else {
+          assert.equal(await review.isVisible(), false, "a closed row shows no action");
+          assert.ok(
+            closed.every((row) => row.rowHeight <= 60),
+            "a closed row is one line",
+          );
+          await more.click();
+          await rows.nth(1).getByRole("button", { name: "Review", exact: true }).waitFor();
+          await page.waitForTimeout(400);
+        }
         const initial = await layout();
         const [first, second] = initial;
         assert.ok(first && second, "the fixture has two alerts");
-        const table = first.table;
         assert.equal(second.table, table, "both rows use one layout");
         assert.equal(first.buttons.length, 3, "the fixture can manage alerts");
         if (table) {
           assert.ok(Math.abs(first.rowHeight - second.rowHeight) <= 1, "equal row heights");
           assert.deepEqual(first.buttons, second.buttons, "the same three action slots");
         } else {
-          assert.deepEqual(slots(first), slots(second), "the same two action slots");
-          for (const row of [first, second]) {
-            const [lead, done, menu] = row.buttons;
-            assert.ok(lead && done && menu);
-            assert.equal(lead.y, done.y, "the two actions share a line");
-            assert.ok(Math.abs(lead.width - done.width) <= 1, "and a size");
-            assert.ok(menu.y < lead.y, "the menu ends the title's line");
-          }
+          const [lead, done, menu] = second.buttons;
+          assert.ok(lead && done && menu);
+          assert.equal(lead.y, done.y, "the two actions share a line");
+          assert.ok(Math.abs(lead.width - done.width) <= 1, "and a size");
+          assert.ok(menu.x > done.x, "the menu ends their line");
         }
         assert.ok(
           initial.every(({ buttons, right }) => buttons.every((button) => button.right <= right)),
@@ -758,7 +779,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         const secondRow = rows.nth(1);
         await secondRow.evaluate((row) => {
           const title = row.querySelector("a > span");
-          const action = row.querySelector("button:not([aria-controls^='triage-']) > span");
+          const action = row.querySelector("[id^='alert-more-'] button > span");
           if (title)
             title.textContent = "A title for an alert with unusually long details ".repeat(5);
           if (action)
@@ -770,16 +791,16 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         if (table) {
           assert.deepEqual(long, initial, "long labels do not resize rows or action slots");
         } else {
-          // Touch has no tooltip, so a stacked row shows the second line of a long title.
-          assert.equal(lengthened.titleLines, 2, "a stacked title takes two lines");
+          // Touch has no tooltip, so an open row shows the whole of a long title.
+          assert.ok(lengthened.titleLines > 2, "an open row's title is whole");
           assert.deepEqual(
             slots(lengthened),
             slots(second),
             "long labels do not move action slots",
           );
         }
-        await page.reload();
-        await alerts.getByRole("button", { name: "Review Approval", exact: true }).waitFor();
+        await page.goto(new URL("/alerts", page.url()).href);
+        await review.waitFor({ state: "attached" });
       },
     },
     {
@@ -796,7 +817,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await toggle.click();
         const panel = page.getByRole("region", { name: "Suggested triage", exact: true });
         await panel.waitFor();
-        await panel.getByText("Probable cause", { exact: true }).waitFor();
+        await panel.getByText(/^Review the draft and confirm its owner/).waitFor();
         assert.equal(await toggle.getAttribute("aria-expanded"), "true");
         assert.match(page.url(), /[?&]alert=al-/, "the open triage has an address");
         // A person who may change the alert says whether the triage is right (slice 6).

@@ -1,6 +1,7 @@
 import { type Copy, defaultCopy } from "@humagen/components";
 import { type FileChange, type Task, turnChanges } from "@humagen/core";
 import { type MouseEvent, type ReactNode, useContext, useMemo, useState } from "react";
+import { Expand } from "./ExpandButton";
 import { FileLinkContext } from "./WorkSteps";
 
 type FileKind = "code" | "style" | "data" | "doc" | "file";
@@ -120,7 +121,7 @@ export function TurnChanges({
       </>
     );
     const rowClass =
-      "flex min-h-9 min-w-0 items-center gap-2 px-3 text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent";
+      "flex min-h-9 min-w-0 items-center gap-2 rounded-aui px-3 text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent";
     return href ? (
       <a
         href={href}
@@ -141,7 +142,7 @@ export function TurnChanges({
     <section
       aria-label={w.title(files.length)}
       data-testid="turn-changes"
-      className="min-w-0 overflow-hidden rounded-aui border border-aui-border"
+      className="min-w-0 rounded-aui border border-aui-border"
     >
       {files.length === 1 ? (
         line(first)
@@ -182,14 +183,16 @@ export function TurnChanges({
           )}
         </div>
       )}
-      {files.length > 1 && open && (
-        <ul className="flex min-w-0 flex-col border-aui-border border-t py-1">
-          {files.map((f) => (
-            <li key={f.path} className="min-w-0">
-              {line(f)}
-            </li>
-          ))}
-        </ul>
+      {files.length > 1 && (
+        <Expand open={open}>
+          <ul className="flex min-w-0 flex-col border-aui-border border-t py-1">
+            {files.map((f) => (
+              <li key={f.path} className="min-w-0">
+                {line(f)}
+              </li>
+            ))}
+          </ul>
+        </Expand>
       )}
     </section>
   );

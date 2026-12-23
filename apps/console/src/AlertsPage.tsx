@@ -68,7 +68,13 @@ const failure = (error: unknown) =>
  * stacked, its actions open under it from the chevron (DES-176).
  */
 const alertTable =
-  "@3xl:pointer-fine:grid-cols-[minmax(0,1fr)_6.5rem_4.25rem_5.5rem_12rem_2rem] @3xl:pointer-fine:items-center @3xl:pointer-fine:gap-x-3 @3xl:pointer-fine:relative";
+  "@3xl:pointer-fine:grid-cols-[minmax(0,1fr)_6.5rem_4.25rem_5.5rem_10rem_2rem] @3xl:pointer-fine:items-center @3xl:pointer-fine:gap-x-3 @3xl:pointer-fine:relative";
+/** Under the pointer the row's fill goes past its words on both sides, and round its box. */
+const alertLit =
+  "@3xl:pointer-fine:hover:bg-aui-hover @3xl:pointer-fine:hover:shadow-[-1.75rem_0_0_var(--aui-hover),0.75rem_0_0_var(--aui-hover)]";
+/** What to do about it: one width in the table, so every row's ends in line. */
+const alertAct =
+  "min-w-0 @3xl:pointer-fine:h-7 @3xl:pointer-fine:w-[7.25rem] @3xl:pointer-fine:px-2 @3xl:pointer-fine:text-aui-xs";
 const alertActions =
   "grid min-w-0 flex-1 grid-cols-2 items-center gap-2 sm:max-w-xs @3xl:pointer-fine:flex @3xl:pointer-fine:max-w-none @3xl:pointer-fine:justify-end";
 /**
@@ -120,7 +126,7 @@ const alertTitleLines = (open: boolean) =>
  * width and no row changes height.
  */
 const alertCheck = (selecting: boolean) =>
-  `relative z-10 size-7 items-center justify-center pointer-coarse:size-11 @3xl:pointer-fine:absolute @3xl:pointer-fine:inset-y-0 @3xl:pointer-fine:-left-7 @3xl:pointer-fine:h-full @3xl:pointer-fine:w-7 ${selecting ? "inline-flex" : "hidden @3xl:pointer-fine:inline-flex @3xl:pointer-fine:opacity-0 @3xl:pointer-fine:group-hover/alert:opacity-100 @3xl:pointer-fine:focus-within:opacity-100"}`;
+  `relative z-10 size-7 items-center justify-center pointer-coarse:size-11 @3xl:pointer-fine:absolute @3xl:pointer-fine:top-0 @3xl:pointer-fine:-left-7 @3xl:pointer-fine:h-14 @3xl:pointer-fine:w-7 ${selecting ? "inline-flex" : "hidden @3xl:pointer-fine:inline-flex @3xl:pointer-fine:opacity-0 @3xl:pointer-fine:group-hover/alert:opacity-100 @3xl:pointer-fine:focus-within:opacity-100"}`;
 
 /**
  * How many alerts are drawn at once; Load More draws as many again. A busy
@@ -537,7 +543,7 @@ export function AlertsPage({
                     <li
                       key={a.id}
                       data-selecting={selecting || undefined}
-                      className={`group/alert relative grid items-center gap-x-2 border-b border-aui-border py-1.5 transition-colors @3xl:pointer-fine:py-2.5 @3xl:pointer-fine:hover:bg-aui-hover ${selecting ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto_auto]"} ${alertTable} ${selection.has(a.id) ? "bg-aui-hover" : ""}`}
+                      className={`group/alert relative grid items-center gap-x-2 border-b border-aui-border py-1.5 transition-[background-color,box-shadow] @3xl:pointer-fine:py-2.5 ${alertLit} ${selecting ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto_auto]"} ${alertTable} ${selection.has(a.id) ? "bg-aui-hover shadow-[-0.625rem_0_0_var(--aui-hover),0.625rem_0_0_var(--aui-hover)] @3xl:pointer-fine:shadow-[-1.75rem_0_0_var(--aui-hover),0.75rem_0_0_var(--aui-hover)]" : ""}`}
                     >
                       <label className={alertCheck(selecting)}>
                         {canWrite && (
@@ -650,7 +656,7 @@ export function AlertsPage({
                             {canWrite && reviewable(a) ? (
                               <button
                                 type="button"
-                                className={`${button} min-w-0 @3xl:pointer-fine:w-[9.5rem]`}
+                                className={`${button} ${alertAct}`}
                                 disabled={!!reviewing}
                                 onClick={() => void review(a)}
                               >
@@ -666,7 +672,7 @@ export function AlertsPage({
                               <button
                                 type="button"
                                 // In the table the title already opens it, so Open stands back.
-                                className={`${button} min-w-0 @3xl:pointer-fine:w-[9.5rem] ${label === "Open" ? "@3xl:pointer-fine:border-transparent @3xl:pointer-fine:bg-transparent @3xl:pointer-fine:text-aui-muted @3xl:pointer-fine:shadow-none" : ""}`}
+                                className={`${button} ${alertAct} ${label === "Open" ? "@3xl:pointer-fine:border-transparent @3xl:pointer-fine:bg-transparent @3xl:pointer-fine:text-aui-muted @3xl:pointer-fine:shadow-none" : ""}`}
                                 title={label}
                                 onClick={() => {
                                   const page = alertPage(a) ?? to;

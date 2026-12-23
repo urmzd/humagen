@@ -58,15 +58,17 @@ export function NotificationsPage({
               {c.alertRules}
             </NotificationLink>
           )}
-          <NotificationLink
-            to={{ page: "you", section: "notifications" }}
-            onGo={onGo}
-            // On a phone the words would cover the tabs beside them, so its glyph stands for them.
-            className={`${textAction} inline-flex min-h-11 items-center justify-center max-md:w-11 max-md:no-underline max-md:border-0`}
-          >
-            <SettingsIcon size={18} className="md:hidden" />
-            <span className="max-md:sr-only">{c.settings}</span>
-          </NotificationLink>
+          <span className="inline-flex max-md:pr-1.5">
+            <NotificationLink
+              to={{ page: "you", section: "notifications" }}
+              onGo={onGo}
+              // On a phone the words would cover the tabs beside them, so its glyph stands for them.
+              className={`${textAction} inline-flex min-h-11 items-center justify-center max-md:min-w-0 max-md:border-0 max-md:no-underline`}
+            >
+              <SettingsIcon size={18} className="md:hidden" />
+              <span className="max-md:sr-only">{c.settings}</span>
+            </NotificationLink>
+          </span>
         </>
       }
       notice={
