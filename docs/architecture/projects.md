@@ -1059,7 +1059,7 @@ The following examples show a promotion from a temporary assignment.
 
 | Scope | Request body | Where the agent can work |
 | --- | --- | --- |
-| Session | `{"scope":"session","project":"Field","session":"<root session ID>"}` | Calls under that project's coordinator session |
+| Session | `{"scope":"session","project":"Field","session":"<root session ID>"}` | Calls under that project's coordinator session and its side threads |
 | Project | `{"scope":"project","project":"Field","approve_expansion":true}` | Field only, excluding child projects |
 | Workspace | `{"scope":"workspace","project":"~","approve_expansion":true}` | Any permitted project |
 

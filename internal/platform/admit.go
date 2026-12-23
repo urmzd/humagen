@@ -62,14 +62,14 @@ func (p *Platform) admit(tag event.Envelope, edge call.Edge, project string, wit
 			return ErrNotAvailable
 		}
 		root, err := p.Runs.Get(tag.Tenant, runtime.RunID(tag.Tenant, edge.Root))
-		if err != nil || root.Agent != p.cfg.EntryAgent || root.Thread == "" || root.Thread != tree.Scope(tag.Agent).Session {
+		if err != nil || root.Agent != p.cfg.EntryAgent || root.Thread == "" || p.scopeSession(tag.Tenant, root.Thread) != tree.Scope(tag.Agent).Session {
 			return ErrNotAvailable
 		}
 		th, err := p.Threads.Get(tag.Tenant, root.Thread)
 		if err != nil || th.Project != project || !p.entryRoot(context.Background(), tag.Tenant, th, root.Agent) {
 			return ErrNotAvailable
 		}
-		sessionID = root.Thread
+		sessionID = tree.Scope(tag.Agent).Session
 	}
 	if wire.Origin(tag) == runs.OriginSystem && tree.Scope(tag.Agent).Kind != "" && !tree.AvailableInSession(project, tag.Agent, sessionID) {
 		return ErrNotAvailable

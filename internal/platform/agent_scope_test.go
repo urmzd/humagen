@@ -77,3 +77,43 @@ func TestAgentScopePromotionLeavesNotesInTheirProject(t *testing.T) {
 		t.Fatalf("lost original notes: %v", err)
 	}
 }
+
+// A side thread goes on from its session with the agents the session has,
+// one assigned to that session included, and with nobody assigned to it
+// alone, which the others could not tell.
+func TestASideThreadHasTheAgentsAssignedToItsSession(t *testing.T) {
+	c := entryCast([][]sdktypes.Delta{
+		say("Ready."),
+		agentCall("ask-ops", "ops", "Check deploy", "Why did the deploy fail?"), say("Fixed."),
+	}, map[string][][]sdktypes.Delta{"ops": {say("Deployment fixed.")}})
+	p := stageEntry(t, c)
+	field(t, p)
+	ctx := t.Context()
+	open := func() platform.SessionView {
+		v, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Text: "Hello"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		await(t, p, sessionRun(t, v).ID, runs.Completed)
+		return v
+	}
+	v := open()
+	session := func(id string) error {
+		return p.SetAgentScope(ctx, admin, "ops", "Field", projects.AgentScope{Kind: "session", Session: id}, true)
+	}
+	if err := session(v.ID); err != nil {
+		t.Fatal(err)
+	}
+	side, err := p.OpenSideThread(ctx, admin, v.ID, platform.SideInput{Text: "Why did the deploy fail?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	aside := answers(t, p, side.ID, 1)[0]
+	called(t, p, aside.ID, "ops", runs.Completed)
+	if sent := lastRequest(t, c, platform.BuiltinEntry); aside.Answer != "Fixed." || !strings.Contains(sent, "Deployment fixed.") {
+		t.Fatalf("the side thread answered %q without the session's specialist: %s", aside.Answer, sent)
+	}
+	if err := session(side.ID); !errors.Is(err, projects.ErrNotFound) {
+		t.Fatalf("an agent was assigned to a side thread: %v", err)
+	}
+}

@@ -189,7 +189,7 @@ func (p *Platform) callTargets(tenant, runID, caller string, spawn []string) []s
 	seen := p.agentsEveryoneReads(tenant, at.Project)
 	sessionID := ""
 	if caller == p.cfg.EntryAgent {
-		sessionID = at.Thread
+		sessionID = p.scopeSession(tenant, at.Thread)
 	}
 	out := []string{}
 	for _, callee := range spawn {
