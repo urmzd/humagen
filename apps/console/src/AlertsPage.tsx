@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
-import { CheckIcon, ClockIcon, ListChecksIcon } from "@humagen/renderweb";
+import { CheckIcon, ClockIcon, ListChecksIcon, smallButton } from "@humagen/renderweb";
+import { cn } from "@humagen/renderweb/lib/utils";
 import { Button } from "@humagen/renderweb/ui/button";
 import {
   Expand,
@@ -69,12 +70,12 @@ const failure = (error: unknown) =>
  */
 const alertTable =
   "@3xl:pointer-fine:grid-cols-[minmax(0,1fr)_6.5rem_4.25rem_5.5rem_10rem_2rem] @3xl:pointer-fine:items-center @3xl:pointer-fine:gap-x-3 @3xl:pointer-fine:relative";
+const alertRowAction = cn(button, smallButton, "min-w-0");
 /** Under the pointer the row's fill goes past its words on both sides, and round its box. */
 const alertLit =
   "@3xl:pointer-fine:hover:bg-aui-hover @3xl:pointer-fine:hover:shadow-[-1.75rem_0_0_var(--aui-hover),0.75rem_0_0_var(--aui-hover)]";
 /** What to do about it: one width in the table, so every row's ends in line. */
-const alertAct =
-  "min-w-0 @3xl:pointer-fine:h-7 @3xl:pointer-fine:w-[7.25rem] @3xl:pointer-fine:px-2 @3xl:pointer-fine:text-aui-xs";
+const alertAct = cn(button, smallButton, "min-w-0 @3xl:pointer-fine:w-[7.25rem]");
 const alertActions =
   "grid min-w-0 flex-1 grid-cols-2 items-center gap-2 sm:max-w-xs @3xl:pointer-fine:flex @3xl:pointer-fine:max-w-none @3xl:pointer-fine:justify-end";
 /**
@@ -99,7 +100,7 @@ function RowAction({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className={`${button} group/action relative min-w-0 @3xl:pointer-fine:size-8 @3xl:pointer-fine:border-transparent @3xl:pointer-fine:bg-transparent @3xl:pointer-fine:px-0 @3xl:pointer-fine:text-aui-muted @3xl:pointer-fine:shadow-none`}
+      className={`${alertRowAction} group/action relative @3xl:pointer-fine:size-8 @3xl:pointer-fine:border-transparent @3xl:pointer-fine:bg-transparent @3xl:pointer-fine:px-0 @3xl:pointer-fine:text-aui-muted @3xl:pointer-fine:shadow-none`}
     >
       <span aria-hidden className="hidden @3xl:pointer-fine:inline-flex">
         {icon}
@@ -656,7 +657,7 @@ export function AlertsPage({
                             {canWrite && reviewable(a) ? (
                               <button
                                 type="button"
-                                className={`${button} ${alertAct}`}
+                                className={alertAct}
                                 disabled={!!reviewing}
                                 onClick={() => void review(a)}
                               >
@@ -672,7 +673,7 @@ export function AlertsPage({
                               <button
                                 type="button"
                                 // In the table the title already opens it, so Open stands back.
-                                className={`${button} ${alertAct} ${label === "Open" ? "@3xl:pointer-fine:border-transparent @3xl:pointer-fine:bg-transparent @3xl:pointer-fine:text-aui-muted @3xl:pointer-fine:shadow-none" : ""}`}
+                                className={`${alertAct} ${label === "Open" ? "@3xl:pointer-fine:border-transparent @3xl:pointer-fine:bg-transparent @3xl:pointer-fine:text-aui-muted @3xl:pointer-fine:shadow-none" : ""}`}
                                 title={label}
                                 onClick={() => {
                                   const page = alertPage(a) ?? to;

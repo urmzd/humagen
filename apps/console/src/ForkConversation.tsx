@@ -3,9 +3,10 @@ import { defaultCopy } from "@humagen/components";
 import { Inspector } from "@humagen/web";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { api, coworking, type Thread } from "./api.ts";
+import { agentShown } from "./branding.ts";
 import { Reference } from "./cards.tsx";
 import { href } from "./route.ts";
-import { AgentMark, field, Label, Problem, primary } from "./ui.tsx";
+import { AgentMark, field, Label, Problem, primary, textAction } from "./ui.tsx";
 
 const words = defaultCopy.forking;
 const sided = defaultCopy.sideThread;
@@ -35,7 +36,7 @@ function ContextTurns({ turns }: { turns: ContextTurn[] }) {
           <div className="flex flex-wrap items-center gap-2 text-aui-xs text-aui-muted">
             {turn.mark}
             <span>{turn.label}</span>
-            {turn.at && <time dateTime={turn.at}>{new Date(turn.at).toLocaleString()}</time>}
+            {turn.at && <time dateTime={turn.at}>{when(turn.at)}</time>}
             {turn.cut && <span>{imported.turnCut}</span>}
           </div>
           <p className="mt-2 whitespace-pre-wrap break-words pr-1 text-aui-sm">{turn.text}</p>
@@ -50,16 +51,19 @@ export function ForkContext({ thread }: { thread: Thread }) {
   const side = !!thread.session?.side;
   const cut = thread.fork.cut ?? 0;
   return (
-    <section className="flex min-w-0 flex-col gap-3">
-      <h3 className="text-aui-sm font-medium">
-        {side ? sided.only : thread.read_only ? words.archive : words.context}
-      </h3>
-      <a
-        className="inline-flex min-h-9 items-center self-start text-aui-sm text-aui-accent underline pointer-coarse:min-h-11"
-        href={href({ page: "conversation", id: thread.fork.source_thread })}
-      >
-        {side ? sided.from : words.parent}
-      </a>
+    <section className="flex min-w-0 flex-col gap-1">
+      {/* One line: what this is, and the way back to where it came from. */}
+      <div className="flex min-w-0 items-center justify-between gap-4 pr-1">
+        <h3 className="min-w-0 truncate text-aui-sm font-medium">
+          {side ? sided.only : thread.read_only ? words.archive : words.context}
+        </h3>
+        <a
+          className={`${textAction} inline-flex min-h-6 shrink-0 items-center`}
+          href={href({ page: "conversation", id: thread.fork.source_thread })}
+        >
+          {side ? sided.from : words.parent}
+        </a>
+      </div>
       <p className="text-aui-xs text-aui-muted">
         {side ? sided.seeded : "Saved context through the selected message. Replies continue here."}
         {side && cut > 0 && ` ${sided.cut(cut)}`}
@@ -69,7 +73,7 @@ export function ForkContext({ thread }: { thread: Thread }) {
           key: `${index}:${turn.at}`,
           person: turn.kind === "person",
           mark: turn.kind === "agent" ? <AgentMark name={turn.by} size={14} /> : undefined,
-          label: turn.name || turn.by,
+          label: turn.name || (turn.kind === "agent" ? agentShown(turn.by) : turn.by),
           at: turn.at,
           text: turn.text,
         }))}

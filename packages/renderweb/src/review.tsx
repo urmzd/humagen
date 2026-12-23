@@ -2,7 +2,7 @@ import type { Tone } from "@humagen/core";
 import type { PrimitiveProps } from "@humagen/primitives";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { Button, DenseContext } from "./buttons";
+import { ActionContext, Button, DenseContext } from "./buttons";
 import { Feedback } from "./feedback";
 import { highlight, type TokenKind } from "./highlight";
 import {
@@ -250,6 +250,7 @@ function EvidenceItem({
   labels: PrimitiveProps["Review"]["labels"];
 }) {
   const load = useContext(SourceContext);
+  const onAction = useContext(ActionContext);
   const [open, setOpen] = useState(false);
   const excerptId = useId();
   const code = e.source.code;
@@ -261,9 +262,14 @@ function EvidenceItem({
           <Words text={e.observation} />
         </span>
         {e.source.action ? (
-          <DenseContext.Provider value>
-            <Button label={e.source.label} action={e.source.action} />
-          </DenseContext.Provider>
+          // A link in the line it belongs to, so a finding has one button: what to ask next.
+          <button
+            type="button"
+            onClick={() => e.source.action && onAction(e.source.action)}
+            className={`${link} text-aui-fg`}
+          >
+            {e.source.label}
+          </button>
         ) : inPlace ? (
           <button
             type="button"

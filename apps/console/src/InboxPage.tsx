@@ -5,6 +5,8 @@ import { Button } from "@humagen/renderweb/ui/button";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
 import { Mailbox, type MailboxMark, type MailboxShow, UndoNote } from "@humagen/web";
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { alertTitle } from "./alertWords.ts";
+import { FilterToggle } from "./FilterToggle.tsx";
 import { leaves, unreadBadge, useHeld, useInbox } from "./inbox.ts";
 import { platformParts } from "./MailParts.tsx";
 import {
@@ -116,19 +118,28 @@ export function NotificationFilters({
   onShow?: (show: MailboxShow) => void;
 }) {
   const c = defaultCopy.inboxControls;
+  const [filtering, setFiltering] = useState(false);
   const count = Number(Boolean(kind)) + Number(show !== undefined && show !== "all");
   return (
-    <div role="group" aria-label={c.filters} className="flex min-w-0 items-center gap-2">
+    <div role="group" aria-label={c.filters} className="flex min-w-0 flex-wrap items-center gap-2">
       <SearchField
         label={c.search}
         value={query}
         onChange={onQuery}
         className="h-9 min-w-0 flex-1"
       />
+      {onUnread && (
+        <FilterToggle
+          on={Number(Boolean(kind)) + Number(!!unread)}
+          open={filtering}
+          onToggle={() => setFiltering((open) => !open)}
+        />
+      )}
       {onUnread ? (
-        <>
+        // A phone has room for the search alone; the rest is under its toggle, on a line of its own.
+        <div className={`${filtering ? "flex" : "hidden"} w-full items-center gap-2 sm:contents`}>
           {/* The select's own wrapper fills its row; a fixed box keeps it beside the search. */}
-          <div className="w-36 shrink-0">
+          <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
             <NativeSelect
               aria-label={c.type}
               value={kind}
@@ -150,7 +161,7 @@ export function NotificationFilters({
           >
             {defaultCopy.inboxViews.unread}
           </button>
-        </>
+        </div>
       ) : (
         <Popover
           label={c.notificationFilter}
@@ -224,6 +235,14 @@ export function NotificationFilters({
   );
 }
 
+/** A subject that starts with an agent's handle starts with the name people see, as in Alerts. */
+function saidByName(m: PlatformMessage): PlatformMessage {
+  const agent =
+    m.from.kind === "agent" ? m.from.name : m.about?.find((source) => source.kind === "agent")?.id;
+  const subject = alertTitle({ title: m.subject, agent });
+  return subject === m.subject ? m : { ...m, subject };
+}
+
 /** An agent is told apart by its color, beside its name; rules and the system need no mark. */
 const senderMark = (from: InboxMessage["from"]) =>
   from.kind === "agent" ? <AgentMark name={from.name} size={28} /> : null;
@@ -291,11 +310,12 @@ export function MailboxView({
   listEnd?: ReactNode;
 }) {
   const renderers = useMemo(() => platformParts(onOpen), [onOpen]);
+  const named = useMemo(() => messages.map(saidByName), [messages]);
   return (
     <Mailbox
       filter={query?.trim() ? { query } : undefined}
       className="min-h-0 flex-1"
-      messages={messages}
+      messages={named}
       failureKey={(message) => {
         const m = message as PlatformMessage;
         const parts = m.parts.filter((part) => part.type !== "text");
@@ -315,7 +335,7 @@ export function MailboxView({
           ]);
       }}
       selectedId={selectedId}
-      selectedMessage={selectedMessage}
+      selectedMessage={selectedMessage && saidByName(selectedMessage)}
       onSelect={onSelect}
       onAction={onAction}
       viewer={viewer}

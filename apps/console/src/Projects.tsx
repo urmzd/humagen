@@ -58,6 +58,7 @@ import {
   type ScheduleView,
 } from "./api.ts";
 import { FilterSelect, follow, itemGrid, Tag } from "./cards.tsx";
+import { needsYou } from "./conversationList.ts";
 import { inWords } from "./cron.ts";
 import { DataTable } from "./DataTable.tsx";
 import { age } from "./format.ts";
@@ -801,7 +802,8 @@ const RECENT_PAGE = 20;
  * waiting on someone, failed). It opens the session.
  */
 function SessionRow({ session: s, onOpen }: { session: AgentSessionSummary; onOpen: () => void }) {
-  const notable = NOTABLE[s.status];
+  // What waits on the reader says so, as it does in Sessions and the sidebar.
+  const notable = needsYou(s.conversation) ? "needs-you" : NOTABLE[s.status];
   return (
     <li className="min-w-0">
       <Go

@@ -6,10 +6,13 @@ const words = defaultCopy.threads;
 
 // Making a formatter costs far more than using one, and every message in a
 // thread has a time, so one is shared.
-const exactTime = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "long" });
+const exactTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "long" });
 
-/** A message's exact local date and time, available without a pointer. */
-export function MessageTime({ at }: { at: string }) {
+/**
+ * A message's exact local date and time, available without a pointer. `under` is for a time that
+ * stands under its message, as a reader's own does: what it opens goes under it too.
+ */
+export function MessageTime({ at, under = false }: { at: string; under?: boolean }) {
   const id = useId();
   const root = useRef<HTMLSpanElement>(null);
   const panel = useRef<HTMLSpanElement>(null);
@@ -19,12 +22,12 @@ export function MessageTime({ at }: { at: string }) {
   const [dismissed, setDismissed] = useState(false);
   const open = !dismissed && (hovered || focused || activated);
   const shift = useInsideGutter(panel, root, open);
-  // It stands over the time, in the space between two messages, so it covers no words. At the
-  // top of the window, where the page's header is, it stands under it.
-  const [below, setBelow] = useState(false);
+  // It stands in the space between two messages, so it covers no words. At the top of the
+  // window, where the page's header is, it stands under the time.
+  const [below, setBelow] = useState(under);
   useLayoutEffect(() => {
-    if (open) setBelow((root.current?.getBoundingClientRect().top ?? 0) < 112);
-  }, [open]);
+    if (open) setBelow(under || (root.current?.getBoundingClientRect().top ?? 0) < 112);
+  }, [open, under]);
   const date = new Date(at);
   if (!Number.isFinite(date.getTime())) return null;
   const exact = exactTime.format(date);

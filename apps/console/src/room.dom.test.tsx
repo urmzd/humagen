@@ -676,7 +676,7 @@ test("a message posted while an agent worked says quietly what it did to that wo
 test("message dates reveal the exact local date, time and timezone on hover, focus and tap", async () => {
   room();
   const message = await screen.findByRole("article", { name: "Message from Ana" });
-  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "full", timeStyle: "long" });
+  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" });
   const trigger = within(message).getByRole("button", { name: `Posted ${exact}` });
   assert.equal(trigger.querySelector("time")?.getAttribute("datetime"), at);
   assert.ok(!within(message).queryByRole("tooltip"));
@@ -701,7 +701,7 @@ test("message dates reveal the exact local date, time and timezone on hover, foc
 test("message date details stay visible while focused after the pointer leaves and Escape keeps them dismissed", async () => {
   room();
   const message = await screen.findByRole("article", { name: "Message from Ana" });
-  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "full", timeStyle: "long" });
+  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" });
   const trigger = within(message).getByRole("button", { name: `Posted ${exact}` });
 
   fireEvent.mouseEnter(trigger.parentElement!);
@@ -3823,7 +3823,7 @@ test("human and agent replies keep Copy in the same footer, and no Reply", async
 test("agent replies expose their recorded instant with the same accessible timestamp", async () => {
   room();
   const message = await screen.findByRole("article", { name: "Helper message" });
-  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "full", timeStyle: "long" });
+  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" });
   const time = within(message).getByRole("button", { name: words.posted(exact) });
   assert.equal(time.querySelector("time")?.dateTime, at);
   fireEvent.focus(time);

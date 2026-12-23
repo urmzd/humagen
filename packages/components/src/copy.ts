@@ -2048,7 +2048,7 @@ export const defaultCopy = {
     only: "Side thread, only you",
     from: "Open Conversation",
     /** Under that heading: what the side thread started with. */
-    seeded: "The conversation as it stood when you opened this. Replies continue here.",
+    seeded: "What was said before you opened this.",
     /** When the oldest turns of a long conversation did not fit. */
     cut: (n: number) => `Its oldest ${n === 1 ? "turn was" : `${n} turns were`} left out to fit.`,
     postBack: "Share to Session",

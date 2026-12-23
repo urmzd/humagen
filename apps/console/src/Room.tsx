@@ -703,7 +703,7 @@ export function MessageView({
         <div className="flex max-w-full flex-wrap items-center justify-end">
           <p className="flex flex-wrap items-baseline justify-end gap-x-2 text-aui-2xs text-aui-muted">
             <span className="opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100">
-              <MessageTime at={m.at} />
+              <MessageTime at={m.at} under />
             </span>
             {notes}
           </p>

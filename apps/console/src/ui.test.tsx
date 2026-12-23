@@ -1131,7 +1131,10 @@ test("edgeOf: an agent's message carries its edge, a rule's and the platform's s
 test("MailboxView: hosts humagen's mailbox with every message listed", () => {
   const out = mailbox(null);
   for (const m of sampleMail().filter((x) => messageState(x) === "open"))
-    assert.ok(out.includes(m.subject), m.subject);
+    assert.ok(out.toLowerCase().includes(m.subject.toLowerCase()), m.subject);
+  // An agent is called by the name people see, never its handle.
+  assert.ok(out.includes("Oncall is failing more than half its runs"));
+  assert.ok(!out.includes("oncall is failing more than half its runs"));
   assert.equal(out.match(/data-message="/g)?.length, 8, "one row per open message");
   // Decisions come first, then what is only there to be read.
   assert.ok(out.indexOf(">Needs you<") < out.indexOf(">What&#x27;s new<"));
