@@ -188,6 +188,19 @@ func compactionOf(t *testing.T, p *platform.Platform, id string) platform.Sessio
 	return *u.Compaction
 }
 
+// awaitCompacted is a completed run once its compaction is on its record,
+// which can be just after the run is seen to have ended.
+func awaitCompacted(t *testing.T, p *platform.Platform, id string) runs.Run {
+	t.Helper()
+	run := await(t, p, id, runs.Completed)
+	within(t, "the run's compaction was recorded", func() bool {
+		got, err := p.Runs.Get(tenant, id)
+		run = got
+		return err == nil && len(run.Compactions) > 0
+	})
+	return run
+}
+
 // A person compacts a session nobody is working in: the next message is
 // answered from a summary, whatever the budget, the run says who asked, and
 // the message after that is not compacted again.
@@ -222,7 +235,7 @@ func TestAPersonCompactsASession(t *testing.T) {
 				t.Fatalf("the session says %+v, want %+v", got, first)
 			}
 
-			run := await(t, p, says(t, p, id, "what is left?"), runs.Completed)
+			run := awaitCompacted(t, p, says(t, p, id, "what is left?"))
 			if run.Answer != "four" || len(run.Compactions) != 1 {
 				t.Fatalf("answered %q, compactions %+v", run.Answer, run.Compactions)
 			}
@@ -261,7 +274,7 @@ func TestARequestToCompactOutlivesAFailedSummary(t *testing.T) {
 	if got := compactionOf(t, p, id).Status; got != platform.CompactNext {
 		t.Fatalf("the request is %q", got)
 	}
-	if r := await(t, p, says(t, p, id, "and now?"), runs.Completed); r.Answer != "four" || len(r.Compactions) != 1 {
+	if r := awaitCompacted(t, p, says(t, p, id, "and now?")); r.Answer != "four" || len(r.Compactions) != 1 {
 		t.Fatalf("answered %q with %+v", r.Answer, r.Compactions)
 	}
 }
@@ -301,7 +314,7 @@ func TestAWorkingSessionIsCompactedByItsTurn(t *testing.T) {
 		t.Fatalf("asked = %+v", got)
 	}
 	c.release("slow")
-	r := await(t, p, run, runs.Completed)
+	r := awaitCompacted(t, p, run)
 	if r.Answer != "done" || len(r.Compactions) != 1 || r.Compactions[0].Trigger != "requested" || r.Compactions[0].By != got.By {
 		t.Fatalf("answered %q with %+v", r.Answer, r.Compactions)
 	}
@@ -353,7 +366,7 @@ func TestAHandedOffSessionIsCompactedOnlyWhileItWorks(t *testing.T) {
 		t.Fatalf("asked = %+v (%v)", got, err)
 	}
 	c.release("slow")
-	r := await(t, p, run, runs.Completed)
+	r := awaitCompacted(t, p, run)
 	if r.Answer != "done" || len(r.Compactions) != 1 || r.Compactions[0].By != got.By {
 		t.Fatalf("answered %q with %+v", r.Answer, r.Compactions)
 	}
