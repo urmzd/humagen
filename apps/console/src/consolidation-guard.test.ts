@@ -188,6 +188,19 @@ test("choosing several rows has one bar", () => {
   }
 });
 
+test("yes or no to something proposed is one pair", () => {
+  // A skill proposal's sheet ends in a DrawerFooter, which has the same words in the same order.
+  for (const { file, text } of web) {
+    if (file === "SkillProposals.tsx") continue;
+    assert.ok(
+      !/<Button\b(?:(?!<\/Button>)[\s\S])*?\{\s*\w+(?:\.\w+)*\.(?:decline|deny)\s*\}\s*<\/Button>/.test(
+        text,
+      ) || file === "DecisionPair.tsx",
+      `${file} says no by itself. Use DecisionPair from @humagen/web (DES-177).`,
+    );
+  }
+});
+
 test("an overflow menu's mark is three vertical dots", () => {
   for (const { file, text } of web)
     assert.ok(

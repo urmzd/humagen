@@ -91,6 +91,9 @@ func checkStarters(ss []Starter) error {
 
 func checkCopy(c map[string]string) error {
 	for k, v := range c {
+		if retiredCopyKeys[k] {
+			continue
+		}
 		if !copyKeys[k] {
 			return fmt.Errorf("branding.copy: the console has no text called %q; `humagenctl config copy-keys` lists them", k)
 		}
@@ -115,8 +118,7 @@ func checkCopy(c map[string]string) error {
 // copyPlaceholders are the console's texts that take a placeholder, and
 // which. A misspelled one would be shown to people as written.
 var copyPlaceholders = map[string][]string{
-	"dock.aiNotice":            {"{name}"},
-	"whoAnswers.handOffFailed": {"{agent}"},
+	"dock.aiNotice": {"{name}"},
 }
 
 func checkEmail(e *EmailCopy) error {

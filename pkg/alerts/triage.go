@@ -341,6 +341,8 @@ func failureCause(who, runError string) (string, string) {
 		return "A credential was refused.", "Check the key in Settings, or reconnect."
 	case code("402") || has("spend limit", "budget"):
 		return "A spend limit refused the run.", "Check the limit in Settings, Limits."
+	case has("max iterations", "maximum iterations"):
+		return who + " ran out of steps.", "Ask for less at once, or raise the agent's step limit."
 	case has("tool"):
 		return who + " failed in a tool call.", "Open the run's trace and read the failing tool's error."
 	case strings.TrimSpace(runError) != "":

@@ -309,7 +309,7 @@ its project. Home has no separate discovery link below the composer.
 ## Action icons and failure spacing
 
 Use the existing inline Lucide-style geometry for action and navigation icons.
-Reply uses a returning arrow, Fork uses branching, and skill and memory actions
+Reply uses a returning arrow, a side thread uses branching, and skill and memory actions
 use a wrench and bookmark. Keep visible labels on less frequent actions. Shared
 footer icons use 16px geometry with 44px coarse-pointer targets.
 
