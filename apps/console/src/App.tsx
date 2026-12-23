@@ -16,7 +16,6 @@ import { agentHuePath, configureAgentHues, setAgentLooks } from "./agentHues.ts"
 import { keepCrew } from "./agentJobs.ts";
 import { drawAgentLooks } from "./agentLooks.ts";
 import {
-  type AgentHome,
   type Alert,
   type AlertRule,
   ApiError,
@@ -452,10 +451,7 @@ function Console({
   // The agents the builder's tools may not change. Unknown, every agent is one.
   const [builderProtected, setBuilderProtected] = useState<string[]>();
   // Where each agent answers, for one held to a session, project or workspace.
-  const [scoped, setScoped] = useState<{
-    scopes?: Record<string, AgentHome["scope"]>;
-    scope_sessions?: Record<string, string>;
-  }>({});
+  const [scoped, setScoped] = useState<Partial<Awaited<ReturnType<typeof api.agentList>>>>({});
   // The project each agent is homed in, which says who sees it.
   const [homes, setHomes] = useState<Record<string, string>>({});
   const [enabledIn, setEnabledIn] = useState<Record<string, string[]>>({});
