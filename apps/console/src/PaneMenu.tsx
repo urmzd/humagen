@@ -460,14 +460,14 @@ export function ComposerPaneMenu({
         '[data-composer-context][aria-expanded="true"]',
       );
       const anchor = context?.getBoundingClientRect() ?? rect;
-      const top = anchor.top;
+      const bottom = context?.parentElement?.getBoundingClientRect().bottom ?? rect.bottom;
       const menuWidth = panel.current?.offsetWidth ?? 0;
-      const above = top - 8;
-      const below = window.innerHeight - rect.bottom - 8;
+      const above = rect.top - 8;
+      const below = window.innerHeight - bottom - 8;
       setPlace({
         up: above > below,
         max: Math.max(0, Math.min(448, Math.max(above, below))),
-        offset: Math.max(0, rect.top - top),
+        offset: bottom - rect.bottom,
         left: Math.max(0, Math.min(anchor.left - rect.left, rect.width - menuWidth)),
         phone: phone(),
       });
@@ -501,7 +501,7 @@ export function ComposerPaneMenu({
               maxHeight: place.max,
               minHeight: `min(var(--pane-height), ${place.max}px)`,
               left: place.left || undefined,
-              bottom: place.up && place.offset ? `calc(100% + ${place.offset}px)` : undefined,
+              top: !place.up && place.offset ? `calc(100% + ${place.offset}px)` : undefined,
             }
       }
       className={`aui-scroll flex w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain border border-aui-border bg-aui-surface p-1.5 shadow-lg ${place.phone ? "humagen-composer-sheet" : `absolute left-0 z-(--aui-z-popover) max-w-[20rem] rounded-aui humagen-composer-pop ${place.up ? "bottom-full mb-1 origin-bottom-left" : "top-full mt-1 origin-top-left"}`}`}

@@ -126,7 +126,7 @@ func TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported(t *
 			ctx := t.Context()
 			admin := auth.Principal{Tenant: tenant, Subject: "ada", Roles: []auth.Role{auth.Admin}}
 			allow := c.allow
-			if _, err := p.SetModelProvider(ctx, admin, "m", platform.ModelProviderInput{Kind: c.kind, Key: "k", NativeTools: &allow}); err != nil {
+			if _, err := p.SetModelProvider(ctx, admin, "m", platform.ModelProviderInput{Kind: c.kind, Key: "k", NativeTools: &allow, ModelCapabilities: spec.ModelCapabilities{c.model: {"streaming", "tools"}}}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := p.SetModelProvider(ctx, admin, "o", platform.ModelProviderInput{Kind: platform.KindOpenAI, Key: "k", NativeTools: &[]string{spec.NativeWebSearch}}); err != nil {

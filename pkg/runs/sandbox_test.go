@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/state/statetest"
@@ -102,4 +103,15 @@ func TestRecordSandboxActivityDeduplicatesOverflowAfterRestart(t *testing.T) {
 			t.Fatalf("sandbox after replay = %+v, %v", got.Sandbox, err)
 		}
 	})
+}
+
+func TestSandboxRunsIncludeNewestTurnBeyondConversationLimit(t *testing.T) {
+	x := NewIndex()
+	for i := 0; i <= MaxTree; i++ {
+		record(t, x, "acme", fmt.Sprint(i), "lead", "api", time.Duration(i)*time.Second, map[string]string{MetaThread: "th"})
+	}
+	got, err := x.SandboxRuns(t.Context(), "acme", "th", 2)
+	if err != nil || len(got) != 2 || got[0].ID != fmt.Sprint(MaxTree) || got[1].ID != fmt.Sprint(MaxTree-1) {
+		t.Fatalf("latest runs = %v, %v", got, err)
+	}
 }
