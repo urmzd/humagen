@@ -1218,8 +1218,30 @@ test("MailboxView: a failure the reader is not offered Retry on draws no Retry, 
   assert.doesNotMatch(drawn, />Retry</);
   assert.match(drawn, /Only the person this turn acted for can retry it\./);
   assert.doesNotMatch(drawn, /can't be retried/);
-  // Offered it, the reader sees Retry as before.
+  // Offered it, the reader sees Retry as before, and no Report Issue: the inbox sends none.
   assert.match(mailbox("m-failure"), />Retry</);
+  assert.doesNotMatch(mailbox("m-failure"), />Report Issue</);
+});
+
+test("MailboxView: a failure that would only repeat says what helps in place of Retry", () => {
+  const [raw] = wireMail().filter((m) => m.id === "m-failure");
+  assert.ok(raw);
+  const outOfSteps = (p: unknown) => {
+    const part = p as Record<string, unknown>;
+    return part.type === "failure"
+      ? {
+          ...part,
+          failure: { ...(part.failure as object), error: "agent: max iterations reached" },
+        }
+      : part;
+  };
+  const mail = fromServer({ ...raw, parts: (raw.parts as unknown[]).map(outOfSteps) });
+  const drawn = mailbox(mail.id, [mail]);
+  assert.doesNotMatch(drawn, />Retry</);
+  assert.match(drawn, /It ran out of steps\. Ask for less/);
+  assert.match(drawn, />Show details</);
+  // The sentence says what to do, so nothing else does.
+  assert.doesNotMatch(drawn, /can't be retried/);
 });
 
 test("MailboxView: a resolved part shows its record and offers nothing", () => {

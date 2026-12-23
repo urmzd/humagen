@@ -44,7 +44,7 @@ import {
 } from "./ActiveRuns.tsx";
 import { type ApprovalMode, ApprovalToggle, approvalPane } from "./ApprovalToggle.tsx";
 import { AttachedDocument, messageAttachmentPath, opensAsDocument } from "./AttachedDocument.tsx";
-import { actedFor, citationOf, type Run, tryOf, turnOf } from "./adapter.ts";
+import { actedFor, citationOf, type Run, retryHelps, tryOf, turnOf } from "./adapter.ts";
 import { besideItsTurn, placeAlerts, turnKey } from "./alertPlacement.ts";
 import { useAnswered, withAnswered } from "./answered.ts";
 import {
@@ -1460,7 +1460,8 @@ export function ThreadRoom({
   // A delegated call that failed is asked again as the next message, tagging
   // its own agent alone: other agents its brief names are words, not tags, so
   // Retry wakes nobody the call did not. A refusal is said under the
-  // conversation, and Retry can be pressed again.
+  // conversation, and Retry can be pressed again. A call that would only fail
+  // the same way offers none.
   const retryCalls: RetryCalls = {
     ask: async (call) => {
       setProblem(null);
@@ -1478,7 +1479,7 @@ export function ThreadRoom({
         throw error;
       }
     },
-    allows: (call) => [...retryText(call)].length <= MESSAGE_MAX,
+    allows: (call) => [...retryText(call)].length <= MESSAGE_MAX && retryHelps(call.error),
   };
   const onAction = (a: UiAction) => {
     if (a.id === ActionId.openRun)

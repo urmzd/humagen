@@ -4945,10 +4945,9 @@ export const defaultCopy = {
       failed_steps: "Several steps failed in a row. Open them above to see why.",
       max_iterations: "It ran out of steps. Ask for less, or have an admin raise the limit.",
       output_limit: "Its answer was too long to finish. Ask for it in parts.",
-      undeliverable:
-        "The app here refused its answer. Check it is still connected, then try again.",
+      undeliverable: "The app here refused its answer. Check it is still connected.",
       max_attempts: "It failed on every try.",
-      unknown: "It stopped on an error. Try again, or report it.",
+      unknown: "It stopped on an error.",
       data_guard: "The data guard withheld the request to its model provider.",
       provider_error: "Its model provider answered with an error.",
       provider_timeout: "Its model provider did not answer in time.",

@@ -91,18 +91,38 @@ test("a failed answer is one callout: what failed in plain words, and no title o
 
 test("a failure Retry can help offers Retry, and Report Issue is the host's", () => {
   const turn: Turn = {
-    ...emptyTurn("r-denied", { name: "helper" }),
+    ...emptyTurn("r-slow", { name: "helper" }),
     status: "failed",
-    failure: failureOf("sandbox: exec: egress: denied", "r-denied"),
+    failure: failureOf("llm call exceeded timeout 30s: context deadline exceeded", "r-slow"),
   };
   const actions: UiAction[] = [];
   show(<AgentMessage turn={turn} disclaimer={false} />, (a) => actions.push(a));
   const lead = document.querySelector("[data-callout-lead]")?.textContent ?? "";
-  assert.ok(defaultCopy.runFailure.because.permission_denied.startsWith(lead) && lead);
+  assert.ok(defaultCopy.runFailure.because.timeout.startsWith(lead) && lead);
   fireEvent.click(screen.getByRole("button", { name: defaultCopy.retry }));
   assert.equal(actions[0]?.id, ActionId.retry);
   assert.equal(screen.queryByRole("button", { name: defaultCopy.report }), null);
-  assert.ok(!document.body.textContent?.includes("egress"));
+  assert.ok(!document.body.textContent?.includes("deadline"));
+});
+
+test("a failure the same request meets again offers no Retry, and still says what happened", () => {
+  const errors = [
+    "sandbox: exec: egress: denied",
+    "agent: max iterations reached",
+    'provider anthropic (model claude, status 400): 400 {"message":"prompt is too long"}',
+  ];
+  for (const error of errors) {
+    const turn: Turn = {
+      ...emptyTurn("r-again", { name: "helper" }),
+      status: "failed",
+      failure: failureOf(error, "r-again"),
+    };
+    show(<AgentMessage turn={turn} disclaimer={false} />);
+    const callout = screen.getByRole("region", { name: defaultCopy.status.failed });
+    assert.ok(callout.querySelector("[data-callout-lead]")?.textContent, error);
+    assert.equal(within(callout).queryByRole("button", { name: defaultCopy.retry }), null, error);
+    cleanup();
+  }
 });
 
 test("an error no cause matches is said in its own words, each try behind Show Details", async () => {
@@ -865,8 +885,11 @@ test("a failed delegated run says why, opens its run, and Retry asks the agent a
       turnId: "turn-failed",
       agent: "github-reviewer",
       text: "Check the CI status and open pull requests of urmzd/humagen and urmzd/humagen-sdk.",
+      // Why it failed, for the host to say whether asking again can help.
+      error: asked[0]?.error,
     },
   ]);
+  assert.match(asked[0]?.error ?? "", /GitHub is not connected/);
   // Posted, it says so and is not pressed again.
   const sent = () =>
     within(failure).getByRole("button", {

@@ -4412,7 +4412,12 @@ test("a conversation follows its own room, and a page reads its newest turns aga
 });
 
 // A failed call to another agent in an answer, as the run's events record it.
-function failedCall(runId: string, agent: string, brief: string) {
+function failedCall(
+  runId: string,
+  agent: string,
+  brief: string,
+  error = "deploy failed: no answer",
+) {
   const ev = (type: string, data: unknown, seq: number, time = at) => ({
     id: `${runId}-e${seq}`,
     source: "humagen:acme",
@@ -4434,11 +4439,7 @@ function failedCall(runId: string, agent: string, brief: string) {
         { id: "t1", name: "call_agent", phase: "executing", arguments: { agent, brief } },
         1,
       ),
-      ev(
-        "run.delta.tool.done.v1",
-        { id: "t1", name: "call_agent", error: "deploy failed: no access" },
-        2,
-      ),
+      ev("run.delta.tool.done.v1", { id: "t1", name: "call_agent", error }, 2),
     ],
     complete: true,
   };
@@ -4463,10 +4464,14 @@ test("Retry on a failed call asks its own agent alone, for the person the run ac
       page.turns[0] as ThreadTurn,
       owned("r1", "ana", { needs_connection: [{ provider: "github", name: "GitHub" }] }),
       owned("r2", "bo", { needs_connection: [{ provider: "github", name: "GitHub" }] }),
+      owned("r3", "ana"),
     ],
   };
   room(
     {
+      // Asked again, this one would be refused again.
+      "GET /api/v1/runs/r3/events": () =>
+        failedCall("r3", "deployer", brief, "session: access denied"),
       "GET /api/v1/runs/r1/events": () => failedCall("r1", "deployer", brief),
       "GET /api/v1/runs/r2/events": () => failedCall("r2", "deployer", brief),
       "POST /api/v1/sessions/th-0123456789abcdef/messages?view=thread": () => ({
@@ -4481,8 +4486,9 @@ test("Retry on a failed call asks its own agent alone, for the person the run ac
     initial,
   );
   const retryName = `${defaultCopy.conversation.callFailure.retry} Deployer`;
-  // Ana's answer offers Retry and Connect; Bo's, read by Ana, offers neither.
-  await waitFor(() => assert.equal(screen.getAllByTestId("call-failure").length, 2));
+  // Ana's answer offers Retry and Connect; Bo's, read by Ana, offers neither, and
+  // nor does Ana's own call that was refused for want of access.
+  await waitFor(() => assert.equal(screen.getAllByTestId("call-failure").length, 3));
   assert.equal(screen.getAllByRole("button", { name: retryName }).length, 1);
   assert.equal(screen.getAllByTestId("connect-card").length, 1);
   fireEvent.click(screen.getByRole("button", { name: retryName }));

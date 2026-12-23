@@ -389,7 +389,7 @@ function Callout({ tone, title, text, details }: PrimitiveProps["Callout"]) {
               aria-expanded={open}
               aria-controls={detailId}
               onClick={() => setOpen(!open)}
-              className="w-fit rounded-aui-sm text-aui-xs text-aui-muted underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+              className="min-h-6 w-fit rounded-aui-sm text-aui-xs text-aui-muted underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
             >
               {open ? details.hide : details.show}
             </button>

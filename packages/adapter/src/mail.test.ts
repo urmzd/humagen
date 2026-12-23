@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ActionId, messageAsks, messageTemplate, type UiAction } from "@humagen/core";
+import { ActionId, isRetryable, messageAsks, messageTemplate, type UiAction } from "@humagen/core";
+import { defaultCopy } from "@humagen/components/copy";
 import { fromServer, kinds, MailError, mailTransport, notificationsOf, projectOf, projectTransport, shownAbout, toRequest, updatesOf } from "./mail.ts";
 
 /** An announcement as the platform sends it: a broadcast in a project's inbox, only there to be read. */
@@ -359,4 +360,46 @@ test("operation attention opens durable work and never claims a successful run f
   assert.equal(part.resolvable, true);
   assert.deepEqual(part.data, { kind: "assignment", id: "work", reason: "The deadline passed." });
   assert.ok(!part.allowed?.includes(ActionId.retry));
+});
+
+test("a failed run in the inbox offers Retry only where the platform allows it and it can help", () => {
+  const failed = (error: string, retryable: boolean) => {
+    const message = fromServer({
+      id: "m-failed",
+      kind: "failure",
+      subject: "releaser failed",
+      from: { kind: "agent", name: "releaser" },
+      at: "2026-12-23T00:00:00Z",
+      updated_at: "2026-12-23T00:00:00Z",
+      severity: "warning",
+      state: "open",
+      unread: true,
+      source: { run: "r1", agent: "releaser" },
+      parts: [
+        {
+          id: "p1",
+          type: "failure",
+          state: "open",
+          actions: ["retry", "acknowledge"],
+          failure: { run: "r1", agent: "releaser", error, retryable },
+        },
+      ],
+    });
+    const part = message.parts[0];
+    if (part?.type !== "failure") throw new Error("missing failure part");
+    return part.failure;
+  };
+  const busy = failed("provider: 529 overloaded", true);
+  assert.equal(isRetryable(busy), true);
+  assert.equal(busy.message, "provider: 529 overloaded");
+  // Whose turn it is stays the platform's to say.
+  assert.equal(isRetryable(failed("provider: 529 overloaded", false)), false);
+  // The same request would fail the same way: the cause says what helps, with the error behind it.
+  const denied = failed("sandbox: exec: egress: denied for token=sk-abcdefghijklmnop", true);
+  assert.equal(isRetryable(denied), false);
+  assert.equal(denied.cause, "permission_denied");
+  assert.equal(denied.message, defaultCopy.runFailure.because.permission_denied);
+  assert.equal(denied.reference, "r1");
+  assert.match(denied.detail ?? "", /egress: denied/);
+  assert.doesNotMatch(denied.detail ?? "", /sk-abc/);
 });

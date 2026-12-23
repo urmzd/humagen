@@ -801,47 +801,144 @@ test("a refusal by a tool or by the app the answer goes to is not said as the mo
     assert.doesNotMatch(neutral, /model provider/i);
 });
 
-test("a failure offers what it offered before it was said in plain words, but for a run with no model provider", () => {
-  // Each error with the kind and retryability it had before causes were read.
-  const before: [string, FailureKind, boolean][] = [
-    ["sandbox: exec: egress: denied", "internal", true],
-    ['sandbox: access denied by policy: user "a", op read, key "k"', "internal", true],
-    ["session: access denied", "internal", true],
-    ["tool deploy is denied by policy", "internal", true],
-    ["bigquery: Access Denied: Table x", "internal", true],
-    ["mcptools: denied by grant", "internal", true],
-    ["agent: max iterations reached", "internal", true],
-    ["durable: max attempts exhausted: agent: max iterations reached", "internal", true],
-    ["connector: undeliverable: channel_not_found", "internal", true],
-    ["connector: undeliverable: slack chat.postMessage: http 401 unauthorized", "forbidden", false],
-    ["connector: undeliverable: slack: rate limited", "rate_limited", true],
+test("Retry is offered only where asking the same thing again can end another way", () => {
+  const cases: [string, FailureKind, boolean][] = [
+    // Someone has to change something first: access, a key, a limit, a connection.
+    ["sandbox: exec: egress: denied", "internal", false],
+    ['sandbox: access denied by policy: user "a", op read, key "k"', "internal", false],
+    ["session: access denied", "internal", false],
+    ["tool deploy is denied by policy", "internal", false],
+    ["bigquery: Access Denied: Table x", "internal", false],
+    ["mcptools: denied by grant", "internal", false],
+    ["tool fetch: permission denied", "forbidden", false],
+    ["github: status 403: forbidden", "forbidden", false],
     ["tool github_search: GET https://api.github.com/search: status 401: Bad credentials", "forbidden", false],
     ["Anthropic API key sk-private is unauthorized", "forbidden", false],
-    ["anthropic: status 429: rate limit exceeded", "rate_limited", true],
-    ["provider: 429 too many requests", "rate_limited", true],
     ["workspace spend limit reached", "forbidden", false],
     ["budget exceeded: spent $1.00 of $1.00 after 3 requests", "forbidden", false],
     ["session: budget exceeded or not granted", "forbidden", false],
+    ["github_read_context failed: GitHub is not connected for the person this run acts for", "internal", false],
+    [NO_PROVIDER, "forbidden", false],
+    // The same request meets the same limit (the runtime's own list, orchestration/turn/failure).
+    ["agent: max iterations reached", "internal", false],
+    ["durable: max attempts exhausted: agent: max iterations reached", "internal", false],
+    ["durable: max attempts exhausted: agent: repeated identical tool calls", "internal", false],
+    ["sandbox: task t1: agent: repeated identical tool calls", "internal", false],
+    ["agent: invalid model configuration: thinking budget", "forbidden", false],
+    ["agent: invalid model configuration: temperature", "internal", false],
+    ["checkouts: the commit is larger than a tenant's share of the cache", "internal", false],
+    // The app will not take the answer, unless it was only busy.
+    ["connector: undeliverable: channel_not_found", "internal", false],
+    ["connector: undeliverable: slack chat.postMessage: http 401 unauthorized", "forbidden", false],
+    ["connector: undeliverable: slack: rate limited", "rate_limited", true],
+    // Passes by itself.
+    ["anthropic: status 429: rate limit exceeded", "rate_limited", true],
+    ["provider: 429 too many requests", "rate_limited", true],
     ["llm call exceeded timeout 30s: context deadline exceeded", "timeout", true],
-    ["tool fetch: permission denied", "forbidden", false],
-    ["github: status 403: forbidden", "forbidden", false],
     ["dial tcp private-host.internal:443: connection refused", "unavailable", true],
     ["upstream: status 503: service unavailable", "unavailable", true],
+    // May go another way, or does not say.
     ["agent run: too many consecutive failed tool turns: 2 turns", "tool_error", true],
+    ["tool github.create_issue: the call was refused by its server", "internal", true],
+    ["sandbox: task t1: instance exited 137", "internal", true],
+    ["checkouts: another process holds this cache directory", "internal", true],
     ["durable: max attempts exhausted", "internal", true],
     ["durable: max attempts exhausted: weird thing", "internal", true],
     ["agent: step 2\nprovider: 529 overloaded", "internal", true],
     ["", "internal", true],
   ];
-  for (const [error, kind, retryable] of before) {
+  for (const [error, kind, retryable] of cases) {
     const failure = failureOf(error, "r");
     assert.equal(failure.kind, kind, error);
     assert.equal(isRetryable(failure), retryable, error);
   }
-  // The one change: nothing a person in the session does helps until an admin enables a provider.
-  const none = failureOf(NO_PROVIDER, "r");
-  assert.equal(none.kind, "forbidden");
-  assert.equal(isRetryable(none), false);
+});
+
+test("a request the model provider turned down offers no Retry, and one it was too busy for does", () => {
+  const exhausted = (inner: string) =>
+    `durable: max attempts exhausted: runtime: run r1: agent "humagen" version 1.0.0: ${inner}`;
+  const anthropic = (status: number, message: string) =>
+    `provider anthropic (model claude, status ${status}): POST "https://api.anthropic.com/v1/messages": ${status} {"type":"error","error":{"message":${JSON.stringify(message)}}}`;
+  // As the Humagen SDK writes OpenAI's errors (agent/provider/openai, classifyOpenAIError).
+  const openai = (status: number, words: string) =>
+    `provider openai (model gpt, status ${status}): OpenAI API error: ${status} ${words}`;
+  const quota =
+    "insufficient_quota: You exceeded your current quota, please check your plan and billing details. For more information on this error, read the docs.";
+  const cases: [string, FailureCause, boolean, string?][] = [
+    [anthropic(400, "prompt is too long: 210000 tokens > 200000 maximum"), "provider_error", false],
+    [anthropic(404, "model: claude-nope"), "provider_error", false, "Anthropic has no model named claude."],
+    [anthropic(413, "Request exceeds the maximum size"), "provider_error", false],
+    // Its reason names something else that is slow or away: the request is still what it turned down.
+    [anthropic(400, "the tool result says the service is unavailable"), "provider_error", false],
+    [anthropic(422, "the image timed out while it was read"), "provider_error", false],
+    [
+      openai(400, "Bad Request: context_length_exceeded: This model's maximum context length is 128000 tokens."),
+      "provider_error",
+      false,
+      "OpenAI answered with an error (400): This model's maximum context length is 128000 tokens.",
+    ],
+    // No credit left is not a busy moment, though both are a 429.
+    [
+      openai(429, `Too Many Requests: ${quota}`),
+      "provider_error",
+      false,
+      "OpenAI answered with an error (429): You exceeded your current quota, please check your plan and billing details.",
+    ],
+    [openai(429, "Too Many Requests: rate_limit_exceeded: Rate limit reached for gpt"), "provider_rate_limited", true],
+    ["provider bedrock (model m, status 429): Too many tokens, please wait before trying again.", "provider_rate_limited", true],
+    [anthropic(408, "Request Timeout"), "provider_timeout", true],
+    [anthropic(500, "Internal server error"), "provider_error", true],
+    [anthropic(529, "Overloaded"), "provider_error", true],
+    ["provider anthropic (model claude): prompt is too long", "provider_error", false],
+    ["provider anthropic (model claude): read tcp: connection reset by peer", "provider_error", true],
+    // A key and a permission keep their own sentence, which says who can fix it.
+    [anthropic(400, "API key not valid"), "provider_credential", false],
+    [anthropic(403, "Your organization may not use this model"), "permission_denied", false],
+    // In a sandbox the same error is wrapped once more.
+    [`sandbox: task t1: ${anthropic(400, "invalid request")}`, "provider_error", false],
+    // A fallback chain: one model that may answer later is enough.
+    [`all 2 providers failed: ${anthropic(400, "bad")}\n${openai(400, "Bad Request: bad")}`, "provider_error", false],
+    [`all 2 providers failed: ${anthropic(400, "bad")}\n${openai(500, "Internal Server Error")}`, "provider_error", true],
+    [`all 2 providers failed: ${anthropic(400, "bad")}\n${openai(503, "Service Unavailable")}`, "unavailable", true],
+    [`all 2 providers failed: ${openai(429, `Too Many Requests: ${quota}`)}\n${anthropic(529, "Overloaded")}`, "provider_rate_limited", true],
+    [`all 2 providers failed: provider anthropic (model claude): data guard: request withheld by policy\n${openai(500, "Internal Server Error")}`, "data_guard", true],
+    [`all 2 providers failed: provider anthropic (model claude): data guard: request withheld by policy\n${openai(429, `Too Many Requests: ${quota}`)}`, "data_guard", false],
+    // A service that did not answer a tool is not a tool that refused.
+    ["tool github: dial tcp 10.0.0.1:443: connect: connection refused", "unavailable", true],
+  ];
+  for (const [inner, cause, retryable, line] of cases) {
+    const error = exhausted(inner);
+    const failure = failureOf(error, "r");
+    assert.equal(failure.cause, cause, error);
+    assert.equal(isRetryable(failure), retryable, error);
+    if (line) assert.equal(failure.message, line, error);
+  }
+});
+
+test("a failure with no Retry never says to try again", () => {
+  const errors: string[] = [
+    NO_PROVIDER,
+    "status 401: unauthorized",
+    "provider anthropic (model claude, status 401): invalid x-api-key",
+    "workspace spend limit reached",
+    "session: access denied",
+    "GitHub is not connected for the person this run acts for",
+    "agent: max iterations reached",
+    "response truncated (finish reason max_tokens)",
+    "connector: undeliverable: channel_not_found",
+    "checkouts: the commit is larger than a tenant's share of the cache",
+    "provider anthropic (model claude, status 400): invalid request",
+    "agent: repeated identical tool calls",
+    "durable: max attempts exhausted: agent: repeated identical tool calls",
+    "data guard: request withheld by policy",
+  ];
+  for (const error of errors) {
+    const failure = failureOf(error, "r");
+    assert.equal(isRetryable(failure), false, error);
+    // The console says the line, and Slack the cause's own sentence.
+    const said = [failure.message, defaultCopy.runFailure.because[failure.cause ?? "unknown"]];
+    for (const words of said) assert.doesNotMatch(words, /try again/i, error);
+  }
 });
 
 test("the runtime's words are kept only for a failure no sentence explains", () => {

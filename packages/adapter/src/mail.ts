@@ -35,6 +35,7 @@ import {
   type WireJudgement,
   type WireQuestion,
 } from "./question.ts";
+import { failureOf, retryHelps, tryOf } from "./run.ts";
 
 /** Something a message is about, which the console can open. */
 export type Source = {
@@ -300,12 +301,20 @@ function partFrom(raw: unknown, at: string, updated: string): MessagePart | null
     }
     case "failure": {
       const f = obj(p.failure);
+      const error = str(f.error);
+      // The platform says who may ask the turn again, and the error whether that
+      // can help. Where it cannot, the cause says what does, in Retry's place.
+      if (f.retryable === true && !retryHelps(error)) {
+        const failure = failureOf(error, str(f.run));
+        const detail = failure.detail ?? tryOf(1, undefined, error).error;
+        return { id, type: "failure", failure: { ...failure, detail }, allowed, ...resolution };
+      }
       return {
         id,
         type: "failure",
         failure: {
           kind: "internal",
-          message: str(f.error) || "The run failed without saying why.",
+          message: error || "The run failed without saying why.",
           reference: str(f.run) || undefined,
           retryable: f.retryable === true,
         },

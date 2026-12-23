@@ -343,6 +343,11 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         // One line says what happened, and its chevron what to do about it.
         const [short = ""] = defaultCopy.runFailure.because.max_iterations.split(/(?<=\.) /);
         await page.getByText(short, { exact: true }).first().waitFor();
+        // Asked again it would run out of steps again, so there is no Retry on the line.
+        const line = page.getByRole("region", { name: defaultCopy.status.failed, exact: true });
+        const retry = line.getByRole("button", { name: defaultCopy.retry, exact: true });
+        if (await retry.count())
+          throw new Error("A run that failed at its step limit offers Retry, which cannot help");
       },
     },
     {

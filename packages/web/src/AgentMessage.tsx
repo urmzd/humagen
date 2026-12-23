@@ -417,7 +417,9 @@ function AgentCall({
   const failed = task.status === "error" && !stopped;
   const reason = failed ? (failureLine(task.output) ?? sub.summary) : undefined;
   const prompt = callPrompt(task);
-  const call = prompt ? { turnId, agent: sub.name, text: prompt } : undefined;
+  const call = prompt
+    ? { turnId, agent: sub.name, text: prompt, ...(task.output ? { error: task.output } : {}) }
+    : undefined;
   const canRetry = !!call && !!retryCalls && (retryCalls.allows?.(call) ?? true);
   const title = callTitle(task);
   const answer = task.status === "complete" ? task.output?.trim() : undefined;
@@ -538,11 +540,12 @@ function AgentCall({
 const callAction =
   "inline-flex min-h-6 pointer-coarse:min-h-11 items-center rounded-aui-sm px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-60";
 
-/** One delegated call to ask again: the turn it was made from, the agent, and what it was asked. */
+/** One delegated call to ask again: the turn it was made from, the agent, what it was asked, and why it failed. */
 export interface RetryCall {
   turnId: string;
   agent: string;
   text: string;
+  error?: string;
 }
 
 /**
@@ -550,7 +553,7 @@ export interface RetryCall {
  * as the conversation's next message. `ask` settles when the host has posted,
  * or refused: a refusal leaves Retry ready to press again, and the host says
  * why. `allows` leaves Retry off a call the host could not post (one too long
- * for a message). Without a host, or where a host provides `null` (another
+ * for a message) and one that would only fail the same way. Without a host, or where a host provides `null` (another
  * person's answer), a failed call offers no Retry.
  */
 export interface RetryCalls {
