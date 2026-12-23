@@ -3285,6 +3285,9 @@ Rules:
 - Starting to choose moves no row. On a desktop the bar takes the place of the
   list's heading. On a phone it takes the place of the tab bar at the bottom,
   where a thumb reaches, with 44px targets and words under its icons.
+- On a tablet the sidebar's bar is as tall as the heading it replaces, and
+  Archive is under ⋮, where it has its name: beside 44px targets there is room
+  for an icon alone, and touch has no hover to say what it is.
 - On a phone choosing starts from **Select** over the list or in a row's menu,
   since there is no hover and no Shift. On a desktop it starts from a row's box
   or a Shift click.

@@ -1803,9 +1803,11 @@ export function Sidebar({
               {bulkAllowed && (bulk.active || bulkOpened) && (
                 <div
                   hidden={!recentsFold.open}
-                  className={`px-2 ${headed ? "sticky top-0 z-[12] bg-[var(--humagen-plane)]" : ""}`}
+                  // As tall as the heading it stands in for, to a finger as to a mouse: its
+                  // touch areas reach past it, as the heading's do.
+                  className={`px-2 ${headed ? "sticky top-0 z-[12] bg-[var(--humagen-plane)] [&>[role=toolbar]]:h-8" : ""}`}
                 >
-                  <Suspense fallback={headed ? <div className="h-8 pointer-coarse:h-11" /> : null}>
+                  <Suspense fallback={headed ? <div className="h-8" /> : null}>
                     <SessionBulkControls
                       scope={bulkScope}
                       visible={choosing}

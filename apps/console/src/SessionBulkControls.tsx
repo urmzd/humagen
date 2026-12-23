@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { ArchiveIcon, PinIcon, ProjectIcon, TrashIcon } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
-import { Modal, SelectionBar, UndoNote } from "@humagen/web";
+import { Modal, SelectionBar, UndoNote, useMedia } from "@humagen/web";
 import { type ReactNode, useRef, useState } from "react";
 import type { ProjectView } from "./api.ts";
 import { ProjectChoices } from "./ProjectPicker.tsx";
@@ -36,6 +36,11 @@ export interface SessionBulk {
    * offers Stop for the picked ones that do; each row says Stopping itself.
    */
   live?: (id: string) => boolean;
+  /**
+   * The bar has no room for Archive's name beside a finger's 44px targets, so
+   * Archive is under ⋮, where it is named: touch has no hover to say it.
+   */
+  tight?: boolean;
 }
 
 /**
@@ -57,6 +62,7 @@ export function useSessionBulk({
   onBusy,
   act,
   live,
+  tight = false,
 }: SessionBulk): { bar: ReactNode; notes: ReactNode } {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -108,7 +114,13 @@ export function useSessionBulk({
   };
   const count = picked.length;
   const going = live && canWrite ? picked.filter(live) : [];
+  const archive = {
+    label: words.archive,
+    icon: <ArchiveIcon size={16} />,
+    onSelect: () => void run("archive"),
+  };
   const more = [
+    ...(tight ? [{ ...archive, disabled: busy }] : []),
     ...(going.length
       ? [
           {
@@ -162,13 +174,7 @@ export function useSessionBulk({
       status={words.updating}
       onAll={onAll}
       onClear={onClear}
-      actions={[
-        {
-          label: words.archive,
-          icon: <ArchiveIcon size={16} />,
-          onSelect: () => void run("archive"),
-        },
-      ]}
+      actions={tight ? [] : [archive]}
       more={more.length > 0 && count > 0 ? <MoreMenu label={words.more} items={more} /> : undefined}
     />
   ) : null;
@@ -223,7 +229,9 @@ export function useSessionBulk({
 
 /** Both together, for the sidebar, which reads this file when a selection starts. */
 export function SessionBulkControls(props: SessionBulk) {
-  const { bar, notes } = useSessionBulk(props);
+  // A phone's bar is along the bottom edge, with room for each name.
+  const tight = useMedia("(pointer: coarse) and (min-width: 48rem)");
+  const { bar, notes } = useSessionBulk({ ...props, tight });
   return (
     <>
       {bar}
