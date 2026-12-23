@@ -157,9 +157,12 @@ test("keyboard focus previews a row with its status, and leaving puts it away", 
   // One preview at a time: the pointer resting on another row replaces it.
   fireEvent.pointerEnter(other, { pointerType: "mouse" });
   await wait(PEEK_MS + 50);
-  const cards = screen.getAllByRole("tooltip");
-  assert.equal(cards.length, 1);
-  assert.ok(!cards[0]?.querySelector("[data-peek-status]"), "a row with no status has none");
+  await waitFor(() => {
+    const cards = screen.getAllByRole("tooltip");
+    assert.equal(cards.length, 1);
+    assert.match(cards[0]?.textContent ?? "", /^Vendor contract/);
+    assert.ok(!cards[0]?.querySelector("[data-peek-status]"), "a row with no status has none");
+  });
   fireEvent.pointerLeave(other, { pointerType: "mouse" });
   await waitFor(() => assert.equal(screen.queryAllByRole("tooltip").length, 0));
 
