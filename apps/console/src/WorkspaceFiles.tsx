@@ -231,6 +231,8 @@ export function WorkspaceFiles({
     setNote("");
     onView({ ...view, panel: "workspace", file: next || undefined, workspaceTab: undefined });
   };
+  const leave = useRef(choose);
+  leave.current = choose;
   const changeMode = (next: "edit" | "preview" | "changes") =>
     onView({ ...view, panel: "workspace", file: path || undefined, workspaceTab: next });
   /** Reads the files again. `quiet` is the pane keeping itself current: it says nothing. */
@@ -251,15 +253,23 @@ export function WorkspaceFiles({
           for (const [name, file] of Object.entries(previous)) {
             const current = value.files.find((item) => item.path === name);
             if (!file.revision || current?.revision === file.revision) continue;
+            if (changed(file)) next[name] = { ...file, conflict: true, latest: undefined };
             // Nothing of the reader's is in it, so it is read again and never a
             // conflict. The open one stays on screen until its new words are here.
-            if (!current || changed(file))
-              next[name] = { ...file, conflict: true, latest: undefined };
-            else if (name !== shown.current) delete next[name];
+            else if (!current || name !== shown.current) delete next[name];
           }
           return next;
         });
         const open = drafts.current[shown.current];
+        // The file being read is gone, with nothing of the reader's in it: back to the list.
+        if (
+          open?.revision &&
+          !changed(open) &&
+          !value.files.some((item) => item.path === open.path)
+        ) {
+          leave.current("");
+          setNote(words.gone(nameOf(open.path)));
+        }
         const now = value.files.find((item) => item.path === shown.current)?.revision;
         if (open?.revision && now && now !== open.revision && !changed(open)) {
           const file = await workspaceFiles.read(thread, open.path);
@@ -428,8 +438,11 @@ export function WorkspaceFiles({
         changeMode("changes");
       }
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) setProblem(words.latestMissing);
-      else failed(error);
+      if (!(error instanceof ApiError && error.status === 404)) failed(error);
+      else if (!live.current) return;
+      // There is no saved file to go back to: the draft goes, and the file with it.
+      else if (discard) forget(name);
+      else setProblem(words.latestMissing);
     } finally {
       if (live.current) setBusy("");
     }
@@ -699,6 +712,8 @@ export function WorkspaceFiles({
   // typed: Changes is in the menu. Opened, or where a patch or a conflict is all about
   // them, the three choices take a line of their own, so the name is never squeezed out.
   const comparable = draft && (draft.conflict || isPatch(path) || mode === "changes");
+  // The saved file is gone, so there is nothing to compare the draft with.
+  const gone = !!draft?.revision && !!listing && !listing.files.some((f) => f.path === path);
   const modes = draft && (
     <Segmented
       label={words.modes}
@@ -847,7 +862,7 @@ export function WorkspaceFiles({
       {comparable && modes}
       {draft?.conflict && (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-aui-xs">
-          <p className="min-w-0 flex-1 basis-48">{words.conflict}</p>
+          <p className="min-w-0 flex-1 basis-48">{gone ? words.latestMissing : words.conflict}</p>
           {draft.latest && (
             <Button
               variant="outline"
@@ -873,15 +888,17 @@ export function WorkspaceFiles({
               {words.useLatestBase}
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            className={smallButton}
-            disabled={!!busy}
-            onClick={() => void latest(false)}
-          >
-            {words.compareLatest}
-          </Button>
+          {!gone && (
+            <Button
+              variant="outline"
+              size="sm"
+              className={smallButton}
+              disabled={!!busy}
+              onClick={() => void latest(false)}
+            >
+              {words.compareLatest}
+            </Button>
+          )}
         </div>
       )}
       {loadingPath && loadingPath === path && !draft ? (

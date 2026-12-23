@@ -491,6 +491,20 @@ describe("foldWork", () => {
     ]);
   });
 
+  it("leaves the newest remark between two calls when no step folds around it", () => {
+    const asked = (id: string): Segment => ({
+      kind: "call",
+      key: id,
+      task: call(id, "agent", {}),
+    });
+    const list = [asked("ops"), text("Now asking the reviewer."), asked("reviewer")];
+    expect(shape(foldWork(list, { folds, keepLast: true }))).toEqual([
+      "ops",
+      "Now asking the reviewer.",
+      "reviewer",
+    ]);
+  });
+
   it("names a stretch by its first step, so it stays one line as steps are added", () => {
     const keyOf = (list: Segment[]) => foldWork(list, { folds, keepLast: true })[0]?.key;
     expect(keyOf([tools("a")])).toBe("a");

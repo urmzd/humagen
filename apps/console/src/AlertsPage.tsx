@@ -650,7 +650,8 @@ export function AlertsPage({
                         className={`order-2 col-span-full grid transition-[grid-template-rows,visibility] duration-(--aui-dur-row) motion-reduce:transition-none @3xl:pointer-fine:visible @3xl:pointer-fine:contents ${open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]"}`}
                       >
                         <span
-                          className={`flex min-h-0 items-center gap-2 overflow-hidden @3xl:pointer-fine:contents ${open ? "px-0.5 pt-1.5 pb-1" : ""}`}
+                          // Clipped only while its height moves: open, its menu reaches past it.
+                          className={`flex min-h-0 items-center gap-2 @3xl:pointer-fine:contents ${open ? "aui-unclip px-0.5 pt-1.5 pb-1" : "overflow-hidden"}`}
                         >
                           <span className={alertActions}>
                             {/* The title views where it came from; the button asks the agent about it. */}

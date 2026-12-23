@@ -61,6 +61,28 @@ const openWork = () => {
   return within(group).getByTestId("step-card");
 };
 
+test("a cited remark that folds with the work keeps its numbered link", () => {
+  const remark = "The limit is 64 KiB [[c1]].";
+  const step = (id: string, at: number) => ({
+    id,
+    title: "file_read",
+    tool: "file_read",
+    status: "complete" as const,
+    at,
+  });
+  show({
+    ...multiStepTurn,
+    text: `${remark}The rest holds.`,
+    tasks: [step("a", 0), step("b", remark.length)],
+    thoughts: [],
+    citations: [{ id: "c1", title: "Limits", url: "https://example.com/limits" }],
+  });
+  const work = openWork();
+  assert.ok(!(work.textContent ?? "").includes("[[c1]]"));
+  const link = within(work).getByRole("link", { name: /1/ });
+  assert.equal(link.getAttribute("href"), "https://example.com/limits");
+});
+
 test("an answer is its first words, one line for all its work, then what it came to", () => {
   show(multiStepTurn);
   const article = screen.getByRole("article", { name: /message/ });

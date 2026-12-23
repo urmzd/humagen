@@ -984,6 +984,16 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await panel.getByText(/^Review the draft and confirm its owner/).waitFor();
         assert.equal(await toggle.getAttribute("aria-expanded"), "true");
         assert.match(page.url(), /[?&]alert=al-/, "the open triage has an address");
+        // The row's own menu reaches past the row that eased open around it.
+        const row = page.getByRole("listitem").filter({ has: toggle });
+        await row.getByRole("button", { name: defaultCopy.attention.more, exact: true }).click();
+        const snooze = row.getByRole("menuitem", {
+          name: defaultCopy.attention.snooze,
+          exact: true,
+        });
+        await snooze.click({ trial: true, timeout: 5_000 });
+        await page.keyboard.press("Escape");
+        await snooze.waitFor({ state: "detached" });
         // A person who may change the alert says whether the triage is right (slice 6).
         await panel
           .getByRole("button", { name: defaultCopy.attention.triage.notRight, exact: true })

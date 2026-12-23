@@ -1104,6 +1104,11 @@
   }
 }
 
+/* A row that eases open clips what it holds until it is open, then lets a menu in it reach out. */
+.aui-unclip {
+  animation: aui-unclip var(--aui-dur-row);
+}
+
 /* A tooltip waits for the pointer to rest, then fades in: passing over a row of icons shows none. */
 .aui-tip {
   animation: aui-scrim-in var(--aui-dur-press) var(--aui-ease-arrive) 300ms backwards;
@@ -1212,6 +1217,9 @@
 }
 @keyframes aui-scrim-out {
   to { opacity: 0; }
+}
+@keyframes aui-unclip {
+  from, 99% { overflow: hidden; }
 }
 @keyframes aui-expand {
   from { height: 0; opacity: 0; }

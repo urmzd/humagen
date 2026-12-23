@@ -126,13 +126,14 @@ export function foldWork(
     // Words that lead to something outside the stretch are not part of it.
     const after: Segment[] = [];
     while (items[items.length - 1]?.kind === "text") after.unshift(items.pop() as Segment);
-    if (end && keepLast && after.length === 0) {
+    // With no step among them nothing folds, so every word stays where it was said.
+    const worked = items.some((s) => s.kind === "tools");
+    if (worked && end && keepLast && after.length === 0) {
       const at = items.findLastIndex((s) => s.kind === "text");
       if (at >= 0) after.push(...items.splice(at, 1));
     }
     const [first] = items;
-    if (first && items.some((s) => s.kind === "tools"))
-      out.push({ kind: "work", key: first.key, items });
+    if (first && worked) out.push({ kind: "work", key: first.key, items });
     else out.push(...items);
     out.push(...after);
     items = [];

@@ -183,7 +183,7 @@ func TestAStoppedSkillHandsBackWhatItHadWritten(t *testing.T) {
 	await(t, p, first.ID, runs.Completed)
 	sent := c.requests("lead")
 	last := sent[len(sent)-1]
-	for _, want := range []string{platform.BuiltinSkillRunner + " was stopped: Stopped by ada", "The handler logs a token"} {
+	for _, want := range []string{`"stopped":"` + platform.BuiltinSkillRunner + " was stopped: Stopped by ada", "The handler logs a token"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("the caller did not read %q: %s", want, last)
 		}

@@ -6,6 +6,7 @@ import {
   type LineKind,
   leftUnfinished,
   lineKind,
+  linkCitations,
   TaskList,
   type ToolsLine,
   toolsLine,
@@ -883,7 +884,7 @@ export function StepGroup({
       </li>
     ) : (
       <li key={s.key} data-testid="step-remark" className={remarkClass}>
-        <Markdown text={s.text.trim()} />
+        <Markdown text={linkCitations(s.text.trim(), turn.citations)} />
       </li>
     );
   const lineClass =

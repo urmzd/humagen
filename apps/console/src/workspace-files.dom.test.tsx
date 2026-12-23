@@ -189,6 +189,51 @@ test("the files keep themselves current, and what changed is read again without 
   assert.equal(network.seen.filter((request) => request.method !== "GET").length, 0);
 });
 
+/** A workspace whose one file an agent can delete. */
+const deletable = () => {
+  let there = true;
+  setup({
+    [`GET ${base}`]: () => ({
+      files: there ? [{ path: file.path, size: 17, revision: file.revision }] : [],
+      writable: true,
+      retention_days: 7,
+    }),
+    [`GET ${base}/content`]: () =>
+      there ? file : new Response(JSON.stringify({ error: "not found" }), { status: 404 }),
+  });
+  return () => {
+    there = false;
+    fireEvent.focus(window);
+  };
+};
+
+test("a file deleted while it is read goes back to the list and says so", async () => {
+  const remove = deletable();
+  render(<Harness />);
+  await editor();
+  remove();
+  assert.ok(await screen.findByText(words.gone("main.ts")));
+  assert.ok(screen.getByText(words.empty));
+  assert.equal(screen.queryByRole("textbox", { name: `Edit ${file.path}` }), null);
+  assert.equal(screen.queryByText(words.conflict), null);
+});
+
+test("a draft of a deleted file is kept until it is discarded, and then it is gone", async () => {
+  const remove = deletable();
+  render(<Harness />);
+  fireEvent.change(await editor(), { target: { value: "const value = 2;\n" } });
+  remove();
+  assert.ok(await screen.findByText(words.latestMissing));
+  assert.equal((await editor()).value, "const value = 2;\n");
+  assert.equal(screen.queryByRole("button", { name: words.compareLatest }), null);
+  await choose(words.discard);
+  assert.ok(await screen.findByText(words.empty));
+  assert.equal(screen.queryByRole("textbox", { name: `Edit ${file.path}` }), null);
+  const leaving = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(leaving);
+  assert.equal(leaving.defaultPrevented, false);
+});
+
 test("workspace loads in StrictMode and saves then publishes the exact revision", async () => {
   const network = setup();
   render(

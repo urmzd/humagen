@@ -263,6 +263,20 @@ function stoppedCallLine(result: string | undefined): string | undefined {
   return /^\[(\S+ was stopped: [^\n]*)\](?:\n|$)/.exec(result ?? "")?.[1];
 }
 
+/**
+ * What use_skill's result says of a skill whose run was stopped: "skill-runner
+ * was stopped: Stopped by Ada" (SkillFindings.Stopped in
+ * internal/platform/use_skill.go), or undefined for one that finished.
+ */
+function stoppedSkillLine(result: string | undefined): string | undefined {
+  try {
+    const found = JSON.parse(result ?? "") as { stopped?: unknown } | null;
+    return typeof found?.stopped === "string" && found.stopped ? found.stopped : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The agent a tool call hands work to, when the tool is a call to another agent. */
 export function delegateOf(tool?: string): string | undefined {
   return DELEGATE.exec(tool ?? "")?.[1];
@@ -553,7 +567,9 @@ export function adapter(
         // A publish that failed before it could report leaves its card open: close it here.
         // An agent that was stopped hands its caller what it had said, as a
         // result. To a reader the call was stopped: its own turn has its words.
-        const halted = !t.error && name && (delegateOf(name) || CALL_AGENTS.has(name)) ? stoppedCallLine(t.result) : undefined;
+        const halted = t.error || !name ? undefined
+          : name === "use_skill" ? stoppedSkillLine(t.result)
+          : delegateOf(name) || CALL_AGENTS.has(name) ? stoppedCallLine(t.result) : undefined;
         const unpublished = t.error && publishing.includes(t.id) ? [unpublishedFile(t.id, t.error)] : [];
         if (unpublished.length) publishing.splice(publishing.indexOf(t.id), 1);
         return [

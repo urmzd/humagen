@@ -372,6 +372,8 @@ export const defaultCopy = {
     baseUpdated:
       "The latest saved version is now the base. Review and save your draft to replace it.",
     latestMissing: "The saved file was deleted. Download your draft or save it under a new path.",
+    /** Shown over the list when the file a person was reading is gone. */
+    gone: (name: string) => `${name} was deleted.`,
     changed: "The saved file changed since you opened it.",
     tooLarge: "Files must be valid UTF-8 text without null bytes and at most 2 MiB.",
     staticHTML: "Static preview. Scripts, navigation, forms and network resources are disabled.",

@@ -585,6 +585,19 @@ test("an agent that was stopped hands its caller a result, and its call still re
   assert.equal(call("c", "file_read", handed)?.status, "complete");
 });
 
+test("a skill whose run was stopped reads as stopped, and one that finished as done", () => {
+  const to = adapter();
+  const load = (id: string, found: object) => {
+    const result = JSON.stringify({ skill: "secure-review", found_by: "skill-runner#secure-review", findings: [], ...found });
+    to(ev("run.delta.tool.call.v1", { id, name: "use_skill", input: '{"skill":"secure-review","task":"Review it"}' }));
+    const [done] = to(ev("run.delta.tool.done.v1", { id, name: "use_skill", result })).filter((e) => e.type === "task.upserted");
+    return done?.type === "task.upserted" ? [done.task.status, done.task.output] : undefined;
+  };
+  const line = "skill-runner was stopped: Stopped by Ada";
+  assert.deepEqual(load("a", { stopped: line, summary: `[${line}]\n\nIt had not said anything yet.` }), ["error", line]);
+  assert.equal(load("b", { summary: `A test names "${line}".` })?.[0], "complete");
+});
+
 test("an agent call is shown as the agent it called, as call_agent was", () => {
   const to = adapter();
   to(ev("run.delta.tool.call.v1", { id: "call-1", name: "agent", input: '{"agent":"researcher","title":"Look into it","brief":"Find the cause."}' }));
