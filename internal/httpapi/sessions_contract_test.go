@@ -62,10 +62,18 @@ func exerciseSessionContract(t *testing.T, c *contract) map[string]string {
 	}
 	c.settled(token, runID)
 	// A side thread, the caller's alone, from the session as it stands.
-	side := c.call(token, "POST", "/api/v1/sessions/{id}/side", path+"/side", `{"text":"Between us, is it healthy?"}`, 201)
+	side := c.call(token, "POST", "/api/v1/sessions/{id}/side", path+"/side", `{"through":"`+runID+`","text":"Between us, is it healthy?"}`, 201)
 	if th := obj(side.field("thread")); obj(th["session"])["side"] != true || th["visibility"] != "private" {
 		t.Fatalf("the side thread is %s", side.raw)
+	} else if obj(th["fork"])["through"] != runID {
+		t.Fatalf("the side thread branched at %v, not %s", th["fork"], runID)
 	}
+	listed := sliceOf(c.call(token, "GET", "/api/v1/sessions/{id}/side", path+"/side", "", 200).field("side_threads"))
+	if len(listed) != 1 || obj(listed[0])["id"] != side.str("id") || obj(listed[0])["through"] != runID {
+		t.Fatalf("the caller's side threads are %v", listed)
+	}
+	c.call(token, "POST", "/api/v1/sessions/{id}/side", path+"/side", `{"agent":"scribbler","text":"Hello"}`, 400)
+	c.call(token, "POST", "/api/v1/sessions/{id}/side", path+"/side", `{"through":"missing","text":"Hello"}`, 404)
 	c.call(token, "GET", "/api/v1/sessions/{id}", path+"?around="+runID, "", 200)
 	c.call(token, "GET", "/api/v1/sessions/{id}", path+"?around=missing", "", 404)
 	c.call(token, "GET", "/api/v1/sessions/{id}", path+"?around="+runID+"&before=bad", "", 400)

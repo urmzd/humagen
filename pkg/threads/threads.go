@@ -232,30 +232,27 @@ type SessionIdentity struct {
 	// local server takes one. Empty is the conversation's own working
 	// directory.
 	Workdir string `json:"workdir,omitempty"`
-	// Side marks a private side thread: one person's conversation with one
-	// agent, opened from a session they read (Parent) and seeded with what
-	// it held then. It is its starter's alone for as long as it exists: it
-	// is never shared and no other person takes part in it (sideHeld).
+	// Side marks a side thread: a private branch of a session, opened at one
+	// of its messages (Thread.Fork) by a person who reads it (Parent), whose
+	// agent goes on from the history that session held there. It is its
+	// starter's until they add people to it, and is never made shared
+	// (sideHeld).
 	Side bool `json:"side,omitempty"`
 }
 
-// Side reports whether a conversation is a private side thread.
+// Side reports whether a conversation is a side thread.
 func Side(t Thread) bool { return t.Session != nil && t.Session.Side }
 
-// sideHeld refuses a side thread that is no longer its starter's alone: one
-// that is shared, has no starter, sits under no session, or has another
-// person taking part.
+// sideHeld refuses a side thread that is no longer a private branch of the
+// session it was opened from: one that is shared, has no starter, or sits
+// under no session. People are added to it by name, as to any private
+// session, and only the platform decides who may be.
 func (t Thread) sideHeld() error {
 	if !Side(t) {
 		return nil
 	}
 	if t.Visibility != Private || strings.TrimSpace(t.CreatedBy) == "" || !SessionParent(t.Session.Parent) {
-		return fmt.Errorf("%w: a side thread is its starter's alone, under the session it was opened from", ErrInvalid)
-	}
-	for _, p := range t.Participants {
-		if p.Kind == Person && p.Name != t.CreatedBy {
-			return fmt.Errorf("%w: a side thread is its starter's alone; no one else takes part in it", ErrInvalid)
-		}
+		return fmt.Errorf("%w: a side thread stays private, with its starter, under the session it was opened from", ErrInvalid)
 	}
 	return nil
 }

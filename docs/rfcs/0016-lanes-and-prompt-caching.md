@@ -1,10 +1,13 @@
 # Lanes in shared sessions, and prompt caching
 
-Status: partially implemented. The [computer decision](../guides/computers.md)
-uses on-demand private side threads with explicit release, existing transcript
-confinement and a shared coordinator. This supersedes any assumption that
-session participants share a runtime. Automatic lanes for everyone, removal
-of existing privacy guards and prompt caching remain proposals.
+Status: partially implemented. Each person has [their own
+computer](../guides/computers.md) from when they join a session, and opens
+side threads on demand: a branch at one message that repeats the session's
+request up to there byte for byte, so a provider's cached prefix serves it.
+The coordinator reads a side thread only when its owner asks, and its owner
+can post a summary. This supersedes any assumption that session participants
+share a runtime. Automatic lanes for everyone, removal of existing privacy
+guards and the rest of the layer order below remain proposals.
 
 ## Goal
 
@@ -33,9 +36,10 @@ order that lanes use, so that N lanes do not cost N times as much.
 
 ## What exists
 
-- **Side threads** (#617, merged): `OpenSideThread` opens a private child
-  session for one person and one agent, seeded from the parent with
-  `forkHistory`. Nothing shows in the parent until the person posts an
+- **Side threads** (#617, merged, changed by #1003): `OpenSideThread` opens a
+  private child session for one person with the session's own agent. It starts
+  from the session's SDK history up to one turn. Nothing shows in the parent
+  until the person asks its agent to read it (`read_side_thread`) or posts an
   edited answer back ("From a side thread with <agent>:"). `memoryConfined`
   keeps its memory proposals to the requester. A lane is a side thread that
   the platform opens for every participant.
@@ -170,7 +174,7 @@ Ana's lane agent            platform                 Ben's lane
 
 | Surface | Room | Lane | Release |
 |---|---|---|---|
-| Console | The shared session | A side-thread view of the session for its owner | Post to Conversation, editable |
+| Console | The shared session | A side-thread view of the session for its owner | Share to Session, editable |
 | Slack | The channel thread | The person's direct message with the app (already a direct audience, `person_tools.go:280-295`) | A Post to Thread button in the DM |
 | GitHub | The pull request or issue thread | None on GitHub. The person's lane is a console session linked to the thread | Post to the thread from the console |
 

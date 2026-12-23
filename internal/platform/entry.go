@@ -262,7 +262,7 @@ func (p *Platform) entryMayCall(tenant string, parent wire.Revision, run runs.Ru
 	if !p.isEntry(parent) {
 		return nil
 	}
-	if !p.Projects.Tree(tenant).AvailableInSession(projects.NameOf(run.Project), agent, run.Thread) {
+	if !p.Projects.Tree(tenant).AvailableInSession(projects.NameOf(run.Project), agent, p.scopeSession(tenant, run.Thread)) {
 		return fmt.Errorf("%w: @%s is not available where this conversation is", ErrForbidden, agent)
 	}
 	if run.Client != "" {
@@ -349,7 +349,25 @@ func (p *Platform) entryHintsFor(ctx context.Context, tenant, project, agent, me
 	if r, err := p.Catalog().Get(ctx, tenant, agent, 0); err != nil || !p.isEntry(r) {
 		return ""
 	}
-	return p.sessionHints(ctx, tenant, project, sessionID, message, sees)
+	return p.sessionHints(ctx, tenant, project, p.scopeSession(tenant, sessionID), message, sees)
+}
+
+// scopeSession is the session whose assigned agents answer in the session id
+// names: a side thread has those of the session it branches from, so its
+// agent can call whom it could there and its requests start the same. A
+// session that cannot be read has none.
+func (p *Platform) scopeSession(tenant, id string) string {
+	if id == "" {
+		return ""
+	}
+	th, err := p.Threads.Get(tenant, id)
+	if err != nil {
+		return ""
+	}
+	if threads.Side(th) {
+		return th.Session.Parent
+	}
+	return id
 }
 
 // Pick is why a message's answer came from where it did, when the platform
@@ -374,10 +392,10 @@ const (
 const maxDelegates = 3
 
 // entryRoot reports whether th is a root session the platform's entry agent
-// owns and agent is that agent: a message to it is answered by the entry
-// agent's one run.
+// owns, or a side thread of one, and agent is that agent: a message to it is
+// answered by the entry agent's one run.
 func (p *Platform) entryRoot(ctx context.Context, tenant string, th threads.Thread, agent string) bool {
-	if agent != p.cfg.EntryAgent || th.Session == nil || th.Session.Agent != agent || th.Handoffs > 0 || threads.SessionParent(th.Session.Parent) {
+	if agent != p.cfg.EntryAgent || th.Session == nil || th.Session.Agent != agent || th.Handoffs > 0 || threads.SessionParent(th.Session.Parent) && !threads.Side(th) {
 		return false
 	}
 	r, err := p.Catalog().Get(ctx, tenant, agent, 0)

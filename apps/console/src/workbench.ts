@@ -172,9 +172,14 @@ export function workbenchTabs(
   open?: WorkbenchTabId,
   tabs: readonly WorkbenchTab[] = WORKBENCH_TABS,
 ): WorkbenchTab[] {
-  return tabs.filter(
-    (tab) => tab.id === "details" || tab.id === open || (tab.available?.(session) ?? true),
-  );
+  return tabs
+    .filter((tab) => tab.id === "details" || tab.id === open || (tab.available?.(session) ?? true))
+    .map((tab) =>
+      // One who only reads has no computer here: the tab is the agent's browser alone.
+      tab.id === "computers" && !(session.canPost && session.isSession)
+        ? { ...tab, label: defaultCopy.computers.agentBrowser }
+        : tab,
+    );
 }
 
 /** The tab an address opens among those shown: the one it names, else Details, else the first. */

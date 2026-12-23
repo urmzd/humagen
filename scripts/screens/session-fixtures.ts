@@ -82,9 +82,9 @@ export interface SessionFixtures {
   inlineCode: AgentSession;
   stepLimit: AgentSession;
   stepLimitFailed: AgentSession;
-  /** A session shared in Launch, which offers a side thread, and the side thread opened from it. */
+  /** A session shared in Launch, and the side thread that goes on from its answer. */
   shared: AgentSession;
-  side?: AgentSession;
+  side?: { id: string; through: string };
   /** A private conversation in Launch, whose Share dialog offers #pricing, restricted to the reader. */
   draft: string;
   /** DES-093: a session answered by its agent, one that only answers mentions, and one handed off. */
@@ -285,19 +285,22 @@ async function seedSpecialistSessions(call: Call): Promise<SessionFixtures> {
   await call("POST", `/api/threads/${shared.id}/share`, { placement_token: preview.token });
   // A side thread where the server opens one: a checkout from before side
   // threads captures the shared session alone, as the "before" picture.
-  let side: AgentSession | undefined;
+  let side: SessionFixtures["side"];
   try {
-    const opened = await call<AgentSession>("POST", `/api/sessions/${shared.id}/side`, {
+    const answer = shared.messages.findLast((m) => m.run)?.run?.id;
+    assert.ok(answer, "The shared session must hold the answer the side thread goes on from");
+    const opened = await call<AgentSession>("POST", `/api/v1/sessions/${shared.id}/side`, {
+      through: answer,
       text: SIDE_ASK,
     });
     for (let i = 0; i < 300 && !side; i++) {
       const read = await call<AgentSession>("GET", `/api/sessions/${opened.id}`);
-      if (read.status === "done") side = read;
+      if (read.status === "done") side = { id: read.id, through: answer };
       else await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.ok(side, "The side thread fixture must be answered");
   } catch (error) {
-    if (!(error instanceof Error) || !/side: (404|405) /.test(error.message)) throw error;
+    if (!(error instanceof Error) || !/side: (400|404|405) /.test(error.message)) throw error;
   }
   // #pricing is restricted to the reader where the server restricts channels;
   // a checkout from before them creates it open, as the "before" picture.

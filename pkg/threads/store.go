@@ -679,8 +679,8 @@ func (s *Store) edit(tenantName, id string, fn func(h *head, w *write) error) (h
 		} else if err != nil {
 			return err
 		}
-		// Whatever a write changed, a side thread stays its starter's
-		// alone: this is the one check every write passes.
+		// Whatever a write changed, a side thread stays a private branch of
+		// its session: this is the one check every write passes.
 		if err := next.sideHeld(); err != nil {
 			return err
 		}

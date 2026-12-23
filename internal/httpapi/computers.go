@@ -19,6 +19,7 @@ import (
 func (s *Server) computerRoutes(mux *routes) {
 	mux.HandleFunc("GET /api/v1/sessions/{id}/computers", s.authed(auth.RunsWrite, s.seenSession(s.listComputers)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/computers", s.authed(auth.RunsWrite, s.seenSession(s.startComputer)))
+	mux.HandleFunc("POST /api/v1/sessions/{id}/computers/join", s.authed(auth.RunsWrite, s.seenSession(s.joinComputer)))
 	mux.HandleFunc("DELETE /api/v1/sessions/{id}/computers/{computer}", s.authed(auth.RunsWrite, s.seenSession(s.stopComputer)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/computers/{computer}/connect", s.authed(auth.RunsWrite, s.seenSession(s.connectComputer)))
 }
@@ -60,6 +61,21 @@ func (s *Server) startComputer(w http.ResponseWriter, r *http.Request, who auth.
 		return
 	}
 	ok(w, http.StatusCreated, row)
+}
+
+// joinComputer answers the computer the caller has in a session they opened,
+// and turns it on when it is off (platform.JoinComputer).
+func (s *Server) joinComputer(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	row, err := s.P.JoinComputer(r.Context(), who, r.PathValue("id"))
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	if row.Status != platform.ComputerReady {
+		ok(w, http.StatusAccepted, row)
+		return
+	}
+	ok(w, http.StatusOK, row)
 }
 
 func (s *Server) stopComputer(w http.ResponseWriter, r *http.Request, who auth.Principal) {
@@ -159,6 +175,13 @@ func (s *Server) connectComputer(w http.ResponseWriter, r *http.Request, who aut
 		return
 	}
 	defer s.streams.release(id)
+	// While someone is connected, the computer is not idle.
+	leave, err := s.P.UseComputer(r.Context(), who, session, id)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	defer leave()
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Time{})
 	_ = rc.SetWriteDeadline(time.Time{})

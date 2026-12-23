@@ -136,17 +136,19 @@ parent.
   rewrites the selection, while it still fits beside theirs and can answer
   there (otherwise their selection wins, and no refusal names it).
 - A person who reads and posts in a session may open a **side thread** from
-  it (`POST /api/v1/sessions/{id}/side`): their own private conversation with
-  one agent, the session's unless they name another, which starts with the
-  session's history so far as passive context. It is theirs alone for as
-  long as it exists: it is never shared, nobody else is invited or told
-  (a tag of a person, an expert, a role or another agent there is refused),
-  and it opens no sessions of its own. It is read only while its starter
-  still reads the session it came from, and the session shows its other
-  readers nothing of it: no message, child, link, usage or notification.
-  What its starter wants the others to know they post back, as their own
-  message ("From a side thread with helper:"), which names nothing the
-  others cannot open.
+  it (`POST /api/v1/sessions/{id}/side`): a private child session that
+  branches at one of its turns (`through`). It is with the session's own
+  agent, which is sent the session's history up to that turn as the session
+  sent it. It is never made shared. Its starter may add people who read the
+  session and everything the side thread carries, and they then read all of
+  it. A tag of a person, an expert, a role or another agent there is refused,
+  and it opens no side threads of its own. Each reader reads it only while
+  they still read the session it came from, and the session shows everyone
+  else nothing of it: no message, child, link, usage or notification. The
+  session's agent reads it when its starter asks there, and for nobody else
+  (`read_side_thread`). What its starter wants the others to know they can
+  also post back, as their own message ("From a side thread with helper:"),
+  which names nothing the others cannot open.
 - A turn is either a **human message** (a person posted; no run) or an
   **agent's run** answering a message. A person posts only as themselves; no
   route lets anyone post as an agent, and agent turns exist only as runs.
@@ -1057,7 +1059,7 @@ The following examples show a promotion from a temporary assignment.
 
 | Scope | Request body | Where the agent can work |
 | --- | --- | --- |
-| Session | `{"scope":"session","project":"Field","session":"<root session ID>"}` | Calls under that project's coordinator session |
+| Session | `{"scope":"session","project":"Field","session":"<root session ID>"}` | Calls under that project's coordinator session and its side threads |
 | Project | `{"scope":"project","project":"Field","approve_expansion":true}` | Field only, excluding child projects |
 | Workspace | `{"scope":"workspace","project":"~","approve_expansion":true}` | Any permitted project |
 

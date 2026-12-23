@@ -145,7 +145,7 @@ func TestComputerRefusalsAndSideAgentGrant(t *testing.T) {
 			t.Fatalf("%+v: %v", test, err)
 		}
 	}
-	side, err := p.OpenSideThread(ctx, operator, id, platform.SideInput{Agent: "helper", Text: "Prepare changes"})
+	side, err := p.OpenSideThread(ctx, operator, id, platform.SideInput{Text: "Prepare changes"})
 	if err != nil {
 		t.Fatal(err)
 	}

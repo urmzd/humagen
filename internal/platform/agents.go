@@ -19,6 +19,7 @@ import (
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
+	"github.com/urmzd/humagen/pkg/threads"
 )
 
 // Agents in projects: which agents may run where, who answers a message that
@@ -655,7 +656,8 @@ func (p *Platform) SetAgentScope(ctx context.Context, who auth.Principal, agent,
 	}
 	if scope.Kind == "session" {
 		th, err := p.Threads.Get(who.Tenant, scope.Session)
-		if err != nil || th.Project != project || !p.SeesSession(who, th.ID) || !p.entryRoot(ctx, who.Tenant, th, p.cfg.EntryAgent) {
+		// A side thread has its session's agents, and none of its own.
+		if err != nil || threads.Side(th) || th.Project != project || !p.SeesSession(who, th.ID) || !p.entryRoot(ctx, who.Tenant, th, p.cfg.EntryAgent) {
 			return projects.ErrNotFound
 		}
 	}

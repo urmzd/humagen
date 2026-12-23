@@ -2872,12 +2872,13 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(ana, "GET", actionList, actionRoot, "", http.StatusOK)
 	c.call(ana, "GET", actionList, actionRoot+"?before=nonsense", "", http.StatusBadRequest)
 	c.call(ana, "GET", actionList, "/api/projects/NoSuchProject/action-items", "", http.StatusNotFound)
+	// A conversation that has runs stays in its project. Asked before the
+	// agent assigned below works in it, whose private context is another refusal.
+	c.call(ana, "POST", share, "/api/threads/"+actionThread+"/share", `{"project":"~"}`, http.StatusConflict)
 	c.call(ana, "POST", actionAssign, actionRoot+"/contract-action/assign", `{"agent":"helper"}`, http.StatusOK)
 	c.call(ana, "POST", actionAssign, actionRoot+"/contract-action/assign", `{"agent":"unused"}`, http.StatusConflict)
 	c.call(ana, "POST", actionAssign, actionRoot+"/contract-action/assign", `{"agent":18}`, http.StatusBadRequest)
 	c.call(ana, "POST", actionAssign, actionRoot+"/missing/assign", `{"agent":"helper"}`, http.StatusNotFound)
-	// A conversation that has runs stays in its project.
-	c.call(ana, "POST", share, "/api/threads/"+actionThread+"/share", `{"project":"~"}`, http.StatusConflict)
 	// A coordinator with personal tools requires reviewed sharing.
 	c.call(ana, "POST", share, threadPath+"/share", `{"project":"~"}`, http.StatusBadRequest)
 	c.call(acme, "GET", "/api/v1/sessions", "/api/v1/sessions?view=thread&project=Field&channel=renewals", "", http.StatusOK)
@@ -3334,6 +3335,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/sessions/{id}/messages/{mid}":                         {"id": sessionContract["id"], "mid": "m-1"},
 		"/api/sessions/{id}/stop":                                   {"id": sessionContract["id"]},
 		"/api/v1/sessions/{id}/computers":                           {"id": sessionContract["id"]},
+		"/api/v1/sessions/{id}/computers/join":                      {"id": sessionContract["id"]},
 		"/api/sessions/{id}/browser":                                {"id": sessionContract["id"]},
 		"/api/sessions/{id}/people":                                 {"id": sessionContract["id"]},
 		"/api/sessions/{id}/handoff":                                {"id": sessionContract["id"]},

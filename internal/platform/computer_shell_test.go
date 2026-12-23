@@ -26,14 +26,15 @@ import (
 func TestComputerAgentRequiresExactOwnerApprovalInSideThread(t *testing.T) {
 	cfg, _ := computerConfig(t)
 	c := &cast{
-		gates: map[string]chan struct{}{"helper": make(chan struct{})},
-		says:  map[string][][]types.Delta{"lead": {say("Shared plan.")}, "helper": {say("Checked.")}},
-		tools: map[string][]string{"helper": {platform.ToolShell}},
+		continues: true, ungated: map[string]int{"lead": 1},
+		gates: map[string]chan struct{}{"lead": make(chan struct{})},
+		says:  map[string][][]types.Delta{"lead": {say("Shared plan."), say("Checked.")}},
+		tools: map[string][]string{"lead": {platform.ToolShell}},
 	}
 	p := stage(t, c, cfg)
 	ctx := t.Context()
 	root := sharedSession(t, p)
-	side, err := p.OpenSideThread(ctx, operator, root.ID, platform.SideInput{Agent: "helper", Text: "Check the private fixture"})
+	side, err := p.OpenSideThread(ctx, operator, root.ID, platform.SideInput{Text: "Check the private fixture"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,13 +160,12 @@ func TestComputerLiveBrowserTurn(t *testing.T) {
 func checkPrivateTurn(t *testing.T, cfg platform.Config, command, canary string, setup func(isolation.Instance, string) error) {
 	t.Helper()
 	c := &cast{continues: true, says: map[string][][]types.Delta{
-		"lead":   {say("Shared plan."), say("No private input.")},
-		"helper": {say("Ready.")},
-	}, tools: map[string][]string{"helper": {platform.ToolShell}}}
+		"lead": {say("Shared plan."), say("Ready.")},
+	}, tools: map[string][]string{"lead": {platform.ToolShell}}}
 	p := stage(t, c, cfg)
 	ctx := t.Context()
 	root := sharedSession(t, p)
-	side, err := p.OpenSideThread(ctx, operator, root.ID, platform.SideInput{Agent: "helper", Text: "Check on my computer."})
+	side, err := p.OpenSideThread(ctx, operator, root.ID, platform.SideInput{Text: "Check on my computer."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func checkPrivateTurn(t *testing.T, cfg platform.Config, command, canary string,
 		t.Fatal(err)
 	}
 	c.mu.Lock()
-	c.scripts["helper"].Responses = append(c.scripts["helper"].Responses, agenttest.ToolCallResponse("read", platform.ToolShell, map[string]any{"computer": pc.ID, "command": command}), say("Checked."))
+	c.scripts["lead"].Responses = append(c.scripts["lead"].Responses, agenttest.ToolCallResponse("read", platform.ToolShell, map[string]any{"computer": pc.ID, "command": command}), say("Checked."), say("No private input."))
 	c.mu.Unlock()
 	msg := post(t, p, operator, side.ID, platform.MessageInput{Text: "Read the value."})
 	if len(msg.Runs) != 1 {
@@ -197,18 +197,19 @@ func checkPrivateTurn(t *testing.T, cfg platform.Config, command, canary string,
 		t.Fatal(err)
 	}
 	done := await(t, p, r.ID, runs.Completed)
-	if !done.UsesPrivateContext() || !strings.Contains(strings.Join(c.requests("helper"), "\n"), canary) {
+	if !done.UsesPrivateContext() || !strings.Contains(strings.Join(c.requests("lead"), "\n"), canary) {
 		t.Fatal("the approved command did not reach the private model turn")
 	}
 	if _, err := p.BringBackResult(ctx, operator, side.ID, platform.BringBackInput{Run: done.ID, Text: done.Answer}); !errors.Is(err, platform.ErrForbidden) {
 		t.Fatalf("released the raw private answer: %v", err)
 	}
+	private := len(c.requests("lead"))
 	following := post(t, p, admin, root.ID, platform.MessageInput{Text: "Any changes?"})
 	if len(following.Runs) != 1 {
 		t.Fatalf("got %d room runs", len(following.Runs))
 	}
 	await(t, p, following.Runs[0].ID, runs.Completed)
-	if sent := strings.Join(c.requests("lead"), "\n"); strings.Contains(sent, canary) || strings.Contains(sent, pc.ID) || strings.Contains(sent, "Checked.") {
+	if sent := strings.Join(c.requests("lead")[private:], "\n"); sent == "" || strings.Contains(sent, canary) || strings.Contains(sent, pc.ID) || strings.Contains(sent, "Checked.") {
 		t.Fatal("the room received private activity")
 	}
 	if _, err := p.BringBackResult(ctx, operator, side.ID, platform.BringBackInput{Run: done.ID, Text: "Owner reviewed the result."}); err != nil {

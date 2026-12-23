@@ -219,7 +219,21 @@ export interface Computer {
   /** The computer's public SSH host key in OpenSSH format. Empty until it is ready. */
   sshHostKey: string;
   agent: boolean;
+  /** The computer its owner has by joining the session (joinSessionComputer), rather than one they started. */
+  automatic?: boolean;
+  loaded?: ComputerLoaded;
   resources?: ComputerClass;
+}
+
+/** What of its session an automatic computer started with. */
+export interface ComputerLoaded {
+  /** The conversation is in /me/conversation.md. */
+  conversation: boolean;
+  /** The session's files were copied into /work. */
+  files: boolean;
+  repositories: ComputerLoadedRepositoriesItem[];
+  /** What could not be put in the computer, in words for its owner. */
+  problems: string[];
 }
 
 export interface SessionComputers {
@@ -7242,7 +7256,7 @@ export interface SessionIdentity {
   repos?: string[];
   /** A local session's directory on the server's host, as an absolute path with its links resolved, that its runs work in (docs/reference/sessions.md). */
   workdir?: string;
-  /** A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/v1/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from. */
+  /** A private side thread: a child session that goes on from one message of the session `parent` names, opened with POST /api/v1/sessions/{id}/side. It is always private to its starter and the people they add, and it is read only by those of them who read the session it came from. */
   side?: boolean;
 }
 
@@ -7770,13 +7784,32 @@ export interface BrowserView {
   more?: number;
 }
 
-/** A private side thread's agent and first message. */
+/** Where a private side thread branches from the session, and its first message. */
 export interface SideThreadInput {
-  /** The agent to talk to. Empty is the session's own. */
+  /** The message or run of the session the side thread goes on from. Empty is the latest. */
+  through?: string;
+  /** Legacy field. A side thread is with the session's own agent; naming another is refused with 400. */
   agent?: string;
   text: string;
   /** Inline uploaded files, at most 25 MiB decoded bytes in total. */
   uploads?: Upload[];
+}
+
+export interface SideThreads {
+  side_threads: SideThread[];
+}
+
+/** One of the caller's side threads, and where it branched. */
+export interface SideThread {
+  id: string;
+  title: string;
+  agent: string;
+  /** The session it branched from: this one, or that of an agent under it. */
+  session: string;
+  /** The message or run of that session it goes on from. */
+  through: string;
+  opened_at: string;
+  updated_at: string;
 }
 
 /** Mirror only the typed text to the root destination shown by the console. */
@@ -8214,6 +8247,12 @@ export interface ThreadUsageContext {
   model?: string;
   window?: number;
   tokens?: number;
+}
+
+export interface ComputerLoadedRepositoriesItem {
+  repo: string;
+  dir?: string;
+  reason?: string;
 }
 
 export interface GitHubSubjectPullRequest {

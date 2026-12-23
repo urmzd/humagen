@@ -492,6 +492,9 @@ type Platform struct {
 	// histories keeps each conversation's summary of its oldest turns
 	// (history_summary.go).
 	histories *state.Table[historyRecord]
+	// said is what each session's agent was asked and answered, which the
+	// runtime writes and sends it again with every later turn.
+	said *sessionstate.Journal
 	// transcripts keeps each session's summary of the oldest messages of its
 	// agent's own transcript (compaction.go).
 	transcripts *state.Table[transcriptRecord]
@@ -1036,6 +1039,7 @@ func New(cfg Config) (*Platform, error) {
 		_ = p.Close()
 		return nil, err
 	}
+	p.said = sessionstate.NewJournal(p.sharedState())
 	opts := []runtime.Option{}
 	if p.sharedWorkingFiles() {
 		exec = p.withWorkingFiles(exec)
@@ -1062,7 +1066,7 @@ func New(cfg Config) (*Platform, error) {
 		runtime.WithRuntime(exec),
 		runtime.WithEvents(turn.EventsDual),
 		runtime.WithIngressMessages(),
-		runtime.WithThreads(sessionstate.NewJournal(p.sharedState())),
+		runtime.WithThreads(p.said),
 		runtime.WithChildRuns(),
 		runtime.WithMessageID(surfaceMessageID),
 		// A person can compact a session while it works (CompactSession).
