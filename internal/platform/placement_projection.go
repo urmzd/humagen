@@ -21,7 +21,7 @@ import (
 // moved conversation's operational event view. Durable journal bytes are never
 // rewritten. The publication preview names this exclusion explicitly.
 func (p *Platform) ShownEvent(who auth.Principal, e event.Envelope) event.Envelope {
-	e = p.reviewEvent(context.Background(), e, &who)
+	e = p.shownSideRead(who, p.reviewEvent(context.Background(), e, &who))
 	hidden, moved := p.movedContext(who.Tenant, e.Run)
 	if !moved || e.Data == nil {
 		return e
@@ -68,7 +68,7 @@ func (p *Platform) ShownAPI(who auth.Principal, e event.Envelope) (APIEvent, boo
 	if event.Family(e.Type) != "run" || e.Tenant != who.Tenant || wire.IsJournalMessage(e.Type) {
 		return APIEvent{}, false
 	}
-	e = p.reviewEvent(context.Background(), e, &who)
+	e = p.shownSideRead(who, p.reviewEvent(context.Background(), e, &who))
 	var raw []byte
 	switch {
 	case e.Type == event.TypeCitation:

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/urmzd/humagen/pkg/state"
@@ -157,6 +158,49 @@ func (s *Store) ImportWorkingFiles(ctx context.Context, tenant, thread string, s
 			return change{}, err
 		}
 		return change{entries: applyChanges(nil, changes), meta: Version{Origin: "scratch import"}, importingFiles: true}, nil
+	})
+	if err != nil || !r.wrote {
+		return false, err
+	}
+	s.notify(Event{Tenant: tenant, Tree: tree, Version: r.version.N, Origin: r.version.Origin})
+	return true, nil
+}
+
+// CopyWorkingFiles starts one conversation's working tree as a copy of
+// another's current files. Nothing links the two afterwards: a change in
+// either is never seen in the other. It copies nothing, and reports false,
+// when there are no files to copy or the tree copied to was written before,
+// so a caller that is unsure whether an earlier copy finished may call it
+// again. The caller owns access checks.
+func (s *Store) CopyWorkingFiles(ctx context.Context, tenant, from, to string) (bool, error) {
+	source, tree := Files(from), Files(to)
+	if err := source.Valid(); err != nil {
+		return false, err
+	}
+	if err := tree.Valid(); err != nil {
+		return false, err
+	}
+	if tenant == "" || from == to {
+		return false, fmt.Errorf("%w: copying working files requires a tenant and two conversations", ErrInvalid)
+	}
+	h, _, err := s.head(ctx, tenant, source)
+	if err != nil {
+		return false, err
+	}
+	cur, err := s.version(ctx, tenant, h, h.Version)
+	if err != nil || len(cur.Entries) == 0 {
+		return false, err
+	}
+	// Content is kept once per tenant by its hash, so the new tree names what
+	// the other already holds.
+	r, err := s.mutate(ctx, tenant, tree, func(t treeState) (change, error) {
+		if t.head.Version != 0 {
+			return change{}, nil
+		}
+		if imported, err := s.workingFilesImported(ctx, tenant, tree); imported || err != nil {
+			return change{}, err
+		}
+		return change{entries: slices.Clone(cur.Entries), meta: Version{Origin: "conversation copy"}, importingFiles: true}, nil
 	})
 	if err != nil || !r.wrote {
 		return false, err

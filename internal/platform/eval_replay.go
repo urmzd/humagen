@@ -22,6 +22,10 @@ func (p *Platform) recordedEvalCase(tenant, own, runID, id string, checks []eval
 	if err != nil {
 		return evals.Case{}, err
 	}
+	if readASide(events) {
+		// The case would keep what the run read of a person's side thread.
+		return evals.Case{}, ErrForbidden
+	}
 	retrieval, err := p.recordedRetrievalFor(tenant, own, runID, run.Text)
 	if err != nil {
 		return evals.Case{}, err

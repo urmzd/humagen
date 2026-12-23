@@ -8,23 +8,23 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
-// A side thread opened from a long session starts with its newest turns
-// that fit a fork's bounds, never with none.
-func TestASideThreadKeepsTheNewestHistoryThatFits(t *testing.T) {
+// A side thread opened from a long session shows its newest turns that fit a
+// fork's bounds, never none.
+func TestASideThreadShowsTheNewestHistoryThatFits(t *testing.T) {
 	at := time.Now()
-	many := make([]threads.ForkTurn, threads.MaxForkTurns+50)
+	many := make([]carriedTurn, threads.MaxForkTurns+50)
 	for i := range many {
-		many[i] = threads.ForkTurn{Kind: threads.Person, By: "ana", Text: "turn", At: at}
+		many[i].ForkTurn = threads.ForkTurn{Kind: threads.Person, By: "ana", Text: "turn", At: at}
 	}
 	many[len(many)-1].Text = "newest"
 	kept := newestFitting(many)
 	if len(kept) != threads.MaxForkTurns || kept[len(kept)-1].Text != "newest" {
 		t.Fatalf("kept %d turns ending %q", len(kept), kept[len(kept)-1].Text)
 	}
-	big := []threads.ForkTurn{
-		{Kind: threads.Person, By: "ana", Text: strings.Repeat("a", threads.MaxForkBytes/2), At: at},
-		{Kind: threads.Person, By: "ana", Text: strings.Repeat("b", threads.MaxForkBytes/2), At: at},
-		{Kind: threads.Agent, By: "lead", Text: "last", At: at},
+	big := []carriedTurn{
+		{ForkTurn: threads.ForkTurn{Kind: threads.Person, By: "ana", Text: strings.Repeat("a", threads.MaxForkBytes/2), At: at}},
+		{ForkTurn: threads.ForkTurn{Kind: threads.Person, By: "ana", Text: strings.Repeat("b", threads.MaxForkBytes/2), At: at}},
+		{ForkTurn: threads.ForkTurn{Kind: threads.Agent, By: "lead", Text: "last", At: at}},
 	}
 	kept = newestFitting(big)
 	if len(kept) != 2 || kept[1].Text != "last" {

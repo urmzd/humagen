@@ -1512,7 +1512,7 @@ away can no longer be run.
     });
   }
 
-  /** Only the signed-in person's own live computers are returned, even in a shared session. */
+  /** Only the signed-in person's own live computers are returned, even in a shared session. In a side thread or an agent's session, the one they have by joining the session at the top is among them. */
   async listSessionComputers(id: string, options?: RequestOptions): Promise<SessionComputers> {
     let path = "/api/v1/sessions/{id}/computers";
     path = path.replace("{id}", encodeURIComponent(String(id)));
@@ -1546,6 +1546,23 @@ away can no longer be run.
     return this.rawRequest<Computer>("POST", path, {
       body,
       contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Each person in a session has a computer of their own there, on from when they open the session. This answers the caller's, and starts it when it is not on, so it may be called however often. It belongs to the session at the top, so a side thread or an agent's session answers the same one. It starts with a copy of the session's files in its work directory, the session's repositories in its project directory and the conversation as text, without answers that used someone's private context (`loaded` says what is there). Nothing in it is copied back. It ends after 15 minutes with no connection, and sooner when a computer that waits for room needs its place. */
+  async joinSessionComputer(id: string, options?: RequestOptions): Promise<Computer> {
+    let path = "/api/v1/sessions/{id}/computers/join";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<Computer>("POST", path, {
+      ...options,
+    });
+  }
+
+  async joinSessionComputerRaw(id: string, options?: RequestOptions): Promise<ApiResponse<Computer>> {
+    let path = "/api/v1/sessions/{id}/computers/join";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<Computer>("POST", path, {
       ...options,
     });
   }
@@ -1706,7 +1723,7 @@ here too (429).
     });
   }
 
-  /** Opens a side thread from a session the caller reads and posts in: a private session of the caller's alone with one agent (`agent`, the session's own when it is empty), seeded with the session's history up to now as passive context (`thread.fork`), and posts `text` there as its first message. Only a person opens one. The session shows nothing of it: no message, child, link, usage or notification reaches its other readers, and the side thread answers them 404. It refuses tags of people, experts, roles and other agents, and refuses sharing, invitations and child sessions (400). Post an answer back to the session with POST /api/v1/sessions/{id}/bring-back on the side thread. */
+  /** Opens a side thread from a session the caller reads and posts in: a child session of the caller's, with the session's own agent, that goes on from the message `through` names (the latest when it is empty), and posts `text` there as its first message. Its agent is sent the session's history up to that message as the session's agent was, and it starts with a copy of the session's files. Only a person opens one. It is private: no message, child, link, usage or notification of it reaches the session's other readers, and it answers them 404. Its starter adds people with the thread's participants, who then read all of it. Nothing goes back by itself: the session's agent reads it when its starter asks there, and an answer is posted back with POST /api/v1/sessions/{id}/bring-back on the side thread. */
   async openSideThread(id: string, body: SideThreadInput, options?: RequestOptions): Promise<AgentSession> {
     let path = "/api/v1/sessions/{id}/side";
     path = path.replace("{id}", encodeURIComponent(String(id)));

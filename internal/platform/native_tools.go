@@ -189,7 +189,9 @@ func (p *Platform) withNativeTools(req runtime.Request) runtime.Request {
 // account and tool groups, that may bring a person's private context into a
 // run (MarkPrivateContext). use_skill is not one: in a turn whose models run
 // a tool of their own it loads no person's own skill (loadingPerson), so the
-// skills it may load never take a turn's native tools away.
+// skills it may load never take a turn's native tools away. read_side_thread
+// is not one either: in such a turn it leaves private answers out
+// (sideWords).
 var privateReaders = []string{ToolCorpusSearch, ToolCorpusQuery, ToolCorpusGraph}
 
 // nativeTurn reports whether a turn's models run a tool of their own: its

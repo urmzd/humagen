@@ -128,8 +128,8 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, who auth.P
 	ok(w, http.StatusCreated, v)
 }
 
-// openSideThread opens a private side thread from a session, for the
-// person who asks, with one agent (platform.OpenSideThread).
+// openSideThread opens a private side thread from a session, at a message of
+// it, for the person who asks (platform.OpenSideThread).
 func (s *Server) openSideThread(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	var in platform.SideInput
 	if !decode(w, r, &in) {

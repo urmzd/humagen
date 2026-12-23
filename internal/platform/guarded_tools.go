@@ -57,6 +57,8 @@ const toolSearchResults = 3
 //     web with them.
 //   - search_conversations: the entry agent's prompt starts a progress
 //     question in a private conversation there.
+//   - read_side_thread: a person asks for what they found in one in passing,
+//     and a turn that was not sent it would answer without it.
 //   - start_review and submit_review: a review starts and ends with them,
 //     and a review's wrap-up step offers submit_review alone, which it can
 //     do only when submit_review is sent.
@@ -64,7 +66,7 @@ const toolSearchResults = 3
 //
 // The person's own plugin tools are pinned too when they fit (pinnedOf).
 var pinnedTools = []string{
-	ToolGetContext, ToolAgent, ToolWebSearch, ToolWebFetch, ToolSearchConversations,
+	ToolGetContext, ToolAgent, ToolWebSearch, ToolWebFetch, ToolSearchConversations, ToolReadSideThread,
 	ToolStartReview, ToolSubmitReview, toolAskPerson,
 }
 

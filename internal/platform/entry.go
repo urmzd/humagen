@@ -348,10 +348,10 @@ const (
 const maxDelegates = 3
 
 // entryRoot reports whether th is a root session the platform's entry agent
-// owns and agent is that agent: a message to it is answered by the entry
-// agent's one run.
+// owns, or a side thread of one, and agent is that agent: a message to it is
+// answered by the entry agent's one run.
 func (p *Platform) entryRoot(ctx context.Context, tenant string, th threads.Thread, agent string) bool {
-	if agent != p.cfg.EntryAgent || th.Session == nil || th.Session.Agent != agent || th.Handoffs > 0 || threads.SessionParent(th.Session.Parent) {
+	if agent != p.cfg.EntryAgent || th.Session == nil || th.Session.Agent != agent || th.Handoffs > 0 || threads.SessionParent(th.Session.Parent) && !threads.Side(th) {
 		return false
 	}
 	r, err := p.Catalog().Get(ctx, tenant, agent, 0)
