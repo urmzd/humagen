@@ -332,8 +332,7 @@ func TestBuiltinsShipWithAChainAndRunOnWhatIsEnabled(t *testing.T) {
 		got, err := p.resolveModel(runtime.Request{Tenant: "acme", Definition: def})
 		return got.Definition.Spec, err
 	}
-	// This pinned revision only named the two providers configured at install.
-	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "(anthropic, openai)") {
+	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "anthropic, openai, google") {
 		t.Fatalf("a run with nothing enabled = %v", err)
 	}
 	if _, err := p.SetModelProvider(ctx, admin("acme"), "openai", ModelProviderInput{Kind: KindOpenAI, Key: "sk"}); err != nil {
