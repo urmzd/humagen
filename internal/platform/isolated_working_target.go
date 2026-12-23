@@ -22,6 +22,18 @@ const readIsolatedWorkingFile = `
 base=$(pwd -P) || exit 4
 [ -f "./$1" ] && [ ! -L "./$1" ] || exit 3
 exec 3< "./$1" || exit 3
+# Darwin has no procfs. F_GETPATH resolves the open descriptor, so a
+# rename cannot redirect the subsequent read to a different file.
+if [ "$(uname -s)" = Darwin ]; then
+  /usr/bin/perl -e '
+    open my $fh, "<&=3" or exit 4;
+    my $path = "\0" x 1024;
+    fcntl($fh, 50, $path) or exit 4;
+    exit 4 unless index($path, "$ARGV[0]/") == 0 && -f $fh;
+    printf "%o\n", (stat $fh)[2] & 07777;
+  ' "$base" || exit 4
+  exec head -c "$2" <&3
+fi
 opened=$(readlink /proc/self/fd/3) || exit 4
 case "$opened" in "$base"/*) ;; *) exit 4;; esac
 [ -f /proc/self/fd/3 ] || exit 3
@@ -52,7 +64,12 @@ if [ "$mode" = keep ]; then
 fi
 tmp=$(mktemp .humagen-file.XXXXXXXX) || exit 4
 trap 'rm -f -- "$tmp"' EXIT
-cat > "$tmp" && chmod "$mode" -- "$tmp" && mv -fT -- "$tmp" "./$name"
+cat > "$tmp" && chmod "$mode" "$tmp" || exit 4
+if [ "$(uname -s)" = Darwin ]; then
+  /usr/bin/perl -e 'rename $ARGV[0], $ARGV[1] or exit 4' -- "$tmp" "./$name"
+else
+  mv -fT -- "$tmp" "./$name"
+fi
 `
 
 var errWorkingOutputBound = errors.New("isolated working files: output exceeds its byte limit")

@@ -370,6 +370,41 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 	return append(specs, p.entryBuiltin(specs[0]))
 }
 
+// workspaceSpecs binds models after hashing the portable package. Changing
+// providers must not advertise a package update or overwrite a customization.
+func (p *Platform) workspaceSpecs(tenant string) ([]wire.AgentSpec, map[string]string, error) {
+	specs := p.builtinSpecs()
+	if len(specs) == 0 || p.cfg.TestBuiltinProvider != "" {
+		return specs, nil, nil
+	}
+	stored, err := p.settings.get(tenant)
+	if err != nil {
+		return nil, nil, err
+	}
+	blocked := map[string]string{}
+	providers := stored.withDefaults().ModelProviders
+	main := p.availableModels(providers, BuiltinChain)
+	small := p.availableModels(providers, housekeeperChain())
+	for i := range specs {
+		chain := main
+		if specs[i].Name == BuiltinHousekeeper {
+			chain = small
+		}
+		chain, reason := p.compatibleModels(providers, chain, specs[i])
+		if reason != "" {
+			blocked[specs[i].Name] = reason
+		}
+		// Keep a portable definition when no compatible provider is enabled.
+		// Runtime resolution checks the requirements again before every call.
+		if len(chain) == 0 {
+			continue
+		}
+		specs[i].Provider, specs[i].Model = chain[0].Provider, chain[0].Model
+		specs[i].Fallbacks = slices.Clone(chain[1:])
+	}
+	return specs, blocked, nil
+}
+
 // formerSpecs are the agents a package had and no longer adds: code-reviewer,
 // whose work the code agent does. A workspace that has one keeps it as an
 // agent of its package, with its own read-only tools: kept current, reset
@@ -484,10 +519,14 @@ func (p *Platform) EnsureBuiltinsOnRead(ctx context.Context, tenant string) erro
 // someone changed stays as they left it. It is safe to call on every
 // request: when nothing has changed it only reads.
 func (p *Platform) EnsureBuiltins(ctx context.Context, tenant string) error {
-	specs := p.keptSpecs()
+	currentSpecs, _, err := p.workspaceSpecs(tenant)
+	if err != nil {
+		return err
+	}
+	specs := append(currentSpecs, p.formerSpecs(currentSpecs)...)
 	// Keep compatibility definitions under the old keys. No stored revision,
 	// schedule, project list or grant is re-keyed, and a pinned hash stays valid.
-	for _, current := range p.builtinSpecs() {
+	for _, current := range currentSpecs {
 		for old, name := range legacy.BuiltinAgents() {
 			if name == current.Name {
 				alias := current
@@ -717,10 +756,17 @@ func (p *Platform) ResetAgent(ctx context.Context, who auth.Principal, name stri
 	if expectedRev != 0 && expectedRev != have.Rev {
 		return wire.Revision{}, wire.ErrConflict
 	}
-	for _, spec := range p.keptSpecs() {
+	specs, blocked, err := p.workspaceSpecs(who.Tenant)
+	if err != nil {
+		return wire.Revision{}, err
+	}
+	for _, spec := range append(specs, p.formerSpecs(specs)...) {
 		if legacy.BuiltinAgent(name) == spec.Name {
 			if err := p.checkBuiltinOwner(ctx, who.Tenant, have); err != nil {
 				return wire.Revision{}, err
+			}
+			if reason := blocked[spec.Name]; reason != "" {
+				return wire.Revision{}, fmt.Errorf("%w: %s", ErrModelProvider, reason)
 			}
 			spec.Name = have.Spec.Name
 			r, err := p.Agents.Revise(ctx, who.Tenant, spec, have.Rev, "platform")

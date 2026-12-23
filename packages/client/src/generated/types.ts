@@ -949,11 +949,11 @@ export interface StoreAgent {
   update_available: boolean;
   /** One of the workspace's own agents, not based on this package, holds the name. Installing is refused until it is renamed. */
   taken: boolean;
-  /** The model provider it runs on, as `AgentSpec.provider`. This and
-the fields after it are what installing grants the agent, read
-from the spec the package ships: the same for every workspace,
-and never the workspace's own revision. An installed agent that
-someone changed may differ; its own revision says what it has.
+  /** Why no configured model meets this package agent's requirements. Installation of a missing agent stops before any writes. */
+  model_issue?: string;
+  /** The provider selected for this workspace at install time.
+Provider and model are empty when model_issue is present.
+An installed agent someone customized may differ.
  */
   provider: string;
   /** The model it runs on, as `AgentSpec.model`. */
@@ -1190,6 +1190,12 @@ export interface DataGuard {
   set_at?: string;
 }
 
+/** Verified capabilities by exact model ID for this provider. Required for
+models outside the catalog. An empty object clears declarations.
+Omission preserves them only for the same provider kind and address.
+ */
+export type ModelCapabilities = Record<string, ("streaming" | "tools" | "structured_output")[]>;
+
 /** A model provider the workspace's administrators set up. Its key is never returned. */
 export interface ModelProvider {
   name: string;
@@ -1198,6 +1204,7 @@ export interface ModelProvider {
   vertex?: ModelProviderVertex;
   bedrock?: ModelProviderBedrock;
   workload_identity?: ModelProviderIdentity;
+  model_capabilities?: ModelCapabilities;
   /** The model the platform's own agents run on here, when it is not the one they ship with. */
   model?: string;
   /** The key's env:NAME reference, when it is one. */
@@ -8618,6 +8625,7 @@ export interface SetModelProviderBody {
   vertex?: ModelProviderVertex;
   bedrock?: ModelProviderBedrock;
   workload_identity?: ModelProviderIdentity;
+  model_capabilities?: ModelCapabilities;
   model?: string;
   key_ref?: string;
   key?: string;

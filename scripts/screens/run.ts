@@ -1461,14 +1461,18 @@ spec:
   models:
     - name: screens-native
       kind: openai
+      model_capabilities: {screens-native: [streaming, tools, structured_output]}
       openai: {base_url: "${model.base}", key: {ref: env:HUMAGEN_SCREENS_MODEL_KEY}}
     # The platform's agents name anthropic first; here it is the same fixture.
     - name: anthropic
       kind: openai
+      builtin_model: screens-native
+      model_capabilities: {screens-native: [streaming, tools, structured_output]}
       openai: {base_url: "${model.base}", key: {ref: env:HUMAGEN_SCREENS_MODEL_KEY}}
     # Nothing answers here, so a run on it fails: what needs a person on Home.
     - name: screens-broken
       kind: openai
+      model_capabilities: {unavailable: [streaming]}
       openai: {base_url: "http://127.0.0.1:9/v1", key: {ref: env:HUMAGEN_SCREENS_MODEL_KEY}}
 `,
   );

@@ -116,32 +116,44 @@ func TestShippedAgentsRunOnTheModelNamedForAServer(t *testing.T) {
 	if got := p.Readiness(t.Context(), "acme"); got.Cause != ReadyNoProvider {
 		t.Fatalf("readiness = %+v", got)
 	}
-	if _, err := p.SetModelProvider(t.Context(), admin("acme"), "local", ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", Model: "qwen3"}); err != nil {
+	if _, err := p.SetModelProvider(t.Context(), admin("acme"), "local", ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", Model: "qwen3", ModelCapabilities: spec.ModelCapabilities{"qwen3": {"streaming", "tools", "structured_output"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := p.Readiness(t.Context(), "acme"); !got.OK {
 		t.Fatalf("readiness = %+v", got)
 	}
-	run := func(chain []wire.ModelRef) (native.Spec, error) {
-		def, err := wire.EvaluationDefinition(wire.AgentSpec{Name: "a", SystemPrompt: "-", Provider: chain[0].Provider, Model: chain[0].Model, Fallbacks: chain[1:]})
+	entry, err := p.Catalog().Get(t.Context(), "acme", p.cfg.EntryAgent, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(chain []wire.ModelRef, revision wire.Revision) (native.Spec, error) {
+		def, err := wire.EvaluationDefinition(wire.AgentSpec{Name: entry.Spec.Name, SystemPrompt: "-", Provider: chain[0].Provider, Model: chain[0].Model, Fallbacks: chain[1:]})
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := p.resolveModel(runtime.Request{Tenant: "acme", Definition: def})
+		req, err := p.resolveRevisionModel(runtime.Request{Tenant: "acme", Definition: def}, revision)
 		return req.Definition.Spec, err
 	}
-	got, err := run(BuiltinChain)
+	got, err := run(BuiltinChain, entry)
 	if err != nil || got.Provider != workspaceRef("acme", "local") || got.Model != "qwen3" {
 		t.Fatalf("shipped chain runs on %s/%s, %v", got.Provider, got.Model, err)
 	}
-	if _, err := run([]wire.ModelRef{{Provider: KindAnthropic, Model: "claude-sonnet-4-6"}}); err == nil {
+	custom := entry
+	custom.CreatedBy = "ada"
+	if _, err := run(BuiltinChain, custom); err == nil {
+		t.Fatal("a customized revision gained an unlisted provider")
+	}
+	if _, err := run(BuiltinChain[:2], custom); err == nil {
+		t.Fatal("a partial match gained an unlisted provider")
+	}
+	if _, err := run([]wire.ModelRef{{Provider: KindAnthropic, Model: "claude-sonnet-4-6"}}, custom); err == nil {
 		t.Fatal("an edited chain was sent to another provider")
 	}
 	// Named for a provider in the chain, it takes that provider's place.
-	if _, err := p.SetModelProvider(t.Context(), admin("acme"), "openai", ModelProviderInput{Kind: KindOpenAI, Key: "sk", Model: "gpt-other"}); err != nil {
+	if _, err := p.SetModelProvider(t.Context(), admin("acme"), "openai", ModelProviderInput{Kind: KindOpenAI, Key: "sk", Model: "gpt-other", ModelCapabilities: spec.ModelCapabilities{"gpt-other": {"streaming", "tools", "structured_output"}}}); err != nil {
 		t.Fatal(err)
 	}
-	got, err = run(BuiltinChain)
+	got, err = run(BuiltinChain, entry)
 	if err != nil || got.Model != "gpt-other" || len(got.Fallbacks) != 1 || got.Fallbacks[0].Model != "qwen3" {
 		t.Fatalf("chain = %s then %v, %v", got.Model, got.Fallbacks, err)
 	}

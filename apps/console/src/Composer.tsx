@@ -772,33 +772,6 @@ export function Composer({
           </div>
         </Modal>
       )}
-      {!!plus?.context?.length && (
-        <div
-          className={`flex flex-wrap gap-2 md:gap-1 ${plus.context.every((item) => item.desktopOnly) ? "max-md:hidden" : ""}`}
-        >
-          {plus.context.map(({ pane, label, value, icon, desktopOnly }) => (
-            <button
-              key={pane}
-              type="button"
-              data-composer-context={pane}
-              aria-label={label === value ? label : `${label}: ${value}`}
-              aria-haspopup="dialog"
-              aria-expanded={menu && menuPane === pane}
-              className={`${desktopOnly ? "hidden md:inline-flex" : "inline-flex"} min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-aui-border px-3 text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent md:min-h-8 pointer-coarse:min-h-11`}
-              onClick={(event) =>
-                menu && menuPane === pane
-                  ? closeMenu()
-                  : showMenu({ pane, origin: event.currentTarget })
-              }
-            >
-              <span aria-hidden className="shrink-0">
-                {icon}
-              </span>
-              <span className="truncate">{value}</span>
-            </button>
-          ))}
-        </div>
-      )}
       <form
         ref={form}
         aria-label="Message"
@@ -1243,6 +1216,33 @@ export function Composer({
           </div>
         )}
       </form>
+      {!!plus?.context?.length && (
+        <div
+          className={`flex flex-wrap gap-2 md:gap-1 ${plus.context.every((item) => item.desktopOnly) ? "max-md:hidden" : ""}`}
+        >
+          {plus.context.map(({ pane, label, value, icon, desktopOnly }) => (
+            <button
+              key={pane}
+              type="button"
+              data-composer-context={pane}
+              aria-label={label === value ? label : `${label}: ${value}`}
+              aria-haspopup="dialog"
+              aria-expanded={menu && menuPane === pane}
+              className={`${desktopOnly ? "hidden md:inline-flex" : "inline-flex"} min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-aui-border px-3 text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent md:min-h-8 pointer-coarse:min-h-11`}
+              onClick={(event) =>
+                menu && menuPane === pane
+                  ? closeMenu()
+                  : showMenu({ pane, origin: event.currentTarget })
+              }
+            >
+              <span aria-hidden className="shrink-0">
+                {icon}
+              </span>
+              <span className="truncate">{value}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <NoticeSlotContext.Provider value={setNoticeSlot}>{footer}</NoticeSlotContext.Provider>
       {hasMessages && (noticeSlot ? createPortal(<AiNotice />, noticeSlot) : <AiNotice />)}
       {queuePlace && createPortal(<QueuedMessages queue={queue} />, queuePlace)}

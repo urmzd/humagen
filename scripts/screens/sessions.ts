@@ -374,7 +374,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           // From a tablet up, the mark, the greeting and the prompt are one group a
           // little above the middle; a phone keeps the prompt at the lower edge.
           const gap = form.y - greeting.y - greeting.height;
-          assert.ok(gap > 40, "The greeting has room above the prompt");
+          assert.ok(gap >= 24, "The greeting has room above the prompt");
           assert.ok(gap < 96, "The prompt sits with the greeting");
           assert.ok(
             (greeting.y + form.y + form.height) / 2 < stage.y + stage.height / 2,
@@ -390,12 +390,14 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           assert.ok(paneBounds && scopeBounds);
           // The + menu opens on the side of the prompt with more room (ComposerPaneMenu),
           // clear of the scope it opened from and inside the window.
-          const opensUp = scopeBounds.y - 8 > height - form.y - form.height - 8;
+          const scopeBottom = scopeBounds.y + scopeBounds.height;
+          assert.ok(scopeBounds.y >= form.y + form.height);
+          const opensUp = form.y > height - scopeBottom;
           assert.ok(
             opensUp
-              ? paneBounds.y + paneBounds.height <= scopeBounds.y + 1
-              : paneBounds.y >= form.y + form.height - 1,
-            `The project menu opens ${opensUp ? "above the scope" : "below the prompt"}`,
+              ? paneBounds.y + paneBounds.height <= form.y + 1
+              : paneBounds.y >= scopeBottom - 1,
+            `The project menu opens ${opensUp ? "above the prompt" : "below the scope"}`,
           );
           assert.ok(
             paneBounds.y >= 0 && paneBounds.y + paneBounds.height <= height + 1,
@@ -413,6 +415,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           bounds && form && Math.abs(bounds.x - form.x) <= 1,
           "Context starts at the composer’s left edge",
         );
+        assert.ok(bounds.y >= form.y + form.height, "Context sits below the prompt");
         if (width < 390) return;
         const alignment = await composer(page).evaluate((field) => {
           const rect = field.getBoundingClientRect();

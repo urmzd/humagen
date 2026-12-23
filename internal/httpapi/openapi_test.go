@@ -3527,7 +3527,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "DELETE", "/api/v1/artifacts/{id}", artifactPath, "", http.StatusNoContent)
 	c.call(acme, "DELETE", "/api/v1/artifacts/{id}", artifactPath, "", http.StatusNotFound)
 	// A workspace's own model provider: set up, checked, in use, paused and removed.
-	c.call(acme, "PUT", "/api/v1/model-providers/{name}", "/api/v1/model-providers/house", `{"kind":"openai","base_url":"http://127.0.0.1:9/v1"}`, http.StatusOK)
+	c.call(acme, "PUT", "/api/v1/model-providers/{name}", "/api/v1/model-providers/house", `{"kind":"openai","base_url":"http://127.0.0.1:9/v1","model_capabilities":{"llama3.2":["streaming"]}}`, http.StatusOK)
 	c.call(acme, "POST", "/api/v1/model-providers/{name}/check", "/api/v1/model-providers/house/check", "", http.StatusOK)
 	models := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"data":[{"id":"qwen3"}]}`))
