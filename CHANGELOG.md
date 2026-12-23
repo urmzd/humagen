@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.325.2 -->
+## 0.325.2 (2026-12-23)
+
+### Bug Fixes
+
+- move Personal, Default and Repositories below the prompt (#1000) ([83cd965](https://github.com/urmzd/humagen/commit/83cd965b5ef6b70fc11d9fec0e42c3ee537f5fd9))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.325.1...v0.325.2)
+
+
 <!-- sr:release 0.325.1 -->
 ## 0.325.1 (2026-12-23)
 
