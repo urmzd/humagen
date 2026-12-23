@@ -178,3 +178,28 @@ func TestARunWhoseSettingsCannotBeReadIsRetried(t *testing.T) {
 		t.Fatalf("run.failed events = %+v, want one retried failure %q", failed, want)
 	}
 }
+
+func TestStoreAgentRunsOnWorkspaceAlias(t *testing.T) {
+	p := startWith(t, platform.Config{ConfiguredModelsOnly: true, ShipBuiltins: true,
+		ModelKinds: platform.ModelKinds{Build: func(_, name string, _ spec.ModelBlock, _ platform.KeyFunc) native.ProviderFunc {
+			return func(s native.Spec) (sdktypes.Provider, error) {
+				return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse(name + "/" + s.Model)}}, nil
+			}
+		}},
+	})
+	ctx := t.Context()
+	who := auth.Principal{Tenant: tenant, Subject: "ada", Roles: []auth.Role{auth.Admin}}
+	if _, err := p.SetModelProvider(ctx, who, "local", platform.ModelProviderInput{Kind: platform.KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", Model: "qwen3", ModelCapabilities: spec.ModelCapabilities{"qwen3": {"streaming", "tools", "structured_output"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.InstallPackage(ctx, who, "core"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Converse(ctx, tenant, platform.Turn{ID: "store-local", Agent: platform.BuiltinWriter, Text: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done := await(t, p, r.ID, runs.Completed); done.Answer != "local/qwen3" {
+		t.Fatalf("answer = %q", done.Answer)
+	}
+}
