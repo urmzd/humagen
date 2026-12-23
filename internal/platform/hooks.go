@@ -368,12 +368,21 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 				"tenant", run.Tenant, "run", run.ID)
 			return nil
 		}
-		// In a project, what is learned is the project's: every agent and
-		// every conversation there shares it. Outside one, it is the agent's.
+		// Scoped specialists keep project-specific notes under their own name.
+		// A temporary assignment contributes no persistent agent notes.
 		owner := run.Agent
 		meta := map[string]string{}
 		if run.Project != "" && tree.Has(run.Project) {
 			owner = memory.ProjectOwner(run.Project)
+			switch tree.Scope(run.Agent).Kind {
+			case "session":
+				return nil
+			case "project", "workspace":
+				if p.agentMemoryOff(run.Tenant, run.Agent) {
+					return nil
+				}
+				owner = memory.AgentOwnerIn(run.Project, run.Agent)
+			}
 			if keeps := wire.Meta(run.Tag())[metaKeepsNotes]; keeps != "" {
 				meta[metaKeepsNotes] = keeps
 			}
@@ -706,6 +715,7 @@ func (p *Platform) fileHook(run runs.Run) error {
 		var proposed []memory.Note
 		_, personal := memory.OwnerPerson(target)
 		_, projectMemory := memory.OwnerProject(target)
+		agentProject, _, _ := memory.OwnerAgent(target)
 		_, conversation := memory.OwnerConversation(target)
 		if meta[metaHook] == hookConversation && !conversation || meta[metaHook] == hookMemory && conversation {
 			// Each hook writes only where it is for.
@@ -743,7 +753,7 @@ func (p *Platform) fileHook(run runs.Run) error {
 		if err != nil {
 			return err
 		}
-		unasked := !personal && !projectMemory && cfg.withDefaults().MemoryAutoApprove && p.mayKeepUnasked(run.Tenant, target, meta[metaKeepsNotes])
+		unasked := !personal && !projectMemory && agentProject == "" && cfg.withDefaults().MemoryAutoApprove && p.mayKeepUnasked(run.Tenant, target, meta[metaKeepsNotes])
 		for _, line := range strings.Split(run.Answer, "\n") {
 			line = strings.TrimSpace(line)
 			if line == "" || strings.EqualFold(strings.Trim(line, ".-* "), "none") || kept == 3 {

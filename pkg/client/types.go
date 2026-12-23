@@ -72,6 +72,7 @@ type Agent struct {
 	// EnabledIn the projects that enable it, "~" for the workspace.
 	Home      string   `json:"-"`
 	EnabledIn []string `json:"-"`
+	Scope     string   `json:"-"`
 	// Protected says the builder tools may not change the agent.
 	Protected bool `json:"-"`
 	// Hue is the agent's color, in degrees, and Look how it is drawn when

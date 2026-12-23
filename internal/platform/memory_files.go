@@ -104,6 +104,7 @@ func (p *Platform) runActor(run runs.Run) drive.Actor {
 		who.Subject = ""
 	}
 	confined := p.memoryConfined(run)
+	scope := p.Projects.Tree(run.Tenant).Scope(run.Agent).Kind
 	grants := who.Grants
 	who.Grants = func(t drive.Tree) drive.Grant {
 		if person == "" || !grants(t).Read {
@@ -111,7 +112,7 @@ func (p *Platform) runActor(run runs.Run) drive.Actor {
 		}
 		// What a confined conversation says is proposed to its requester's
 		// own memory alone, never where others decide memory.
-		if confined && (t.Kind != drive.PersonKind || t.Person != person) {
+		if scope == "session" || (scope != "" && t.Kind == drive.ProjectKind) || confined && (t.Kind != drive.PersonKind || t.Person != person) {
 			return drive.Grant{Read: true}
 		}
 		return drive.Grant{Read: true, Propose: true}
@@ -150,6 +151,9 @@ func (p *Platform) memoryConfined(run runs.Run) bool {
 func (p *Platform) MemoryMounts(run runs.Run) []drive.Mount {
 	project := p.RunPlace(run.Tenant, run).Project
 	confined := p.memoryConfined(run)
+	tree := p.Projects.Tree(run.Tenant)
+	scope := tree.Scope(run.Agent).Kind
+	confined = confined || scope == "session"
 	// The agent's notes where the run is filed are its own to change (read
 	// only from a confined conversation); what it keeps across the workspace
 	// is read beside them.
@@ -164,11 +168,11 @@ func (p *Platform) MemoryMounts(run runs.Run) []drive.Mount {
 		wide := drive.Agent("", run.Agent)
 		mounts = append(mounts, drive.Mount{Tree: wide, Dir: "project/memory/@workspace-agent/" + run.Agent, ReadOnly: true})
 	}
-	chain := p.Projects.Tree(run.Tenant).Chain(project)
+	chain := tree.Chain(project)
 	for i, pr := range chain {
 		tree := drive.Project(pr.Name)
 		dir := tree.Mount()
-		readOnly := i != 0 || confined
+		readOnly := i != 0 || confined || scope != ""
 		if readOnly {
 			name := pr.Name
 			if name == "" {
@@ -178,7 +182,7 @@ func (p *Platform) MemoryMounts(run runs.Run) []drive.Mount {
 		}
 		mounts = append(mounts, drive.Mount{Tree: tree, Dir: dir, ReadOnly: readOnly})
 	}
-	if person := personOf(run.Actor); person != "" && p.personalMemoryReaches(run.Tenant, project, person) {
+	if person := personOf(run.Actor); scope != "session" && person != "" && p.personalMemoryReaches(run.Tenant, project, person) {
 		mounts = append(mounts, drive.Mount{Tree: drive.Person(person), Dir: drive.Person(person).Mount()})
 	}
 	return mounts

@@ -1751,7 +1751,7 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 			body = note + "\n\n" + body
 		}
 		text := body
-		if hints := p.entryHintsFor(ctx, tenant, th.Project, a.agent, m.Text, sees); hints != "" {
+		if hints := p.entryHintsFor(ctx, tenant, th.Project, a.agent, m.Text, sees, th.ID); hints != "" {
 			text = hints + "\n\n" + text
 		}
 		mt := meta

@@ -3822,7 +3822,13 @@ installed retires nothing.
     });
   }
 
-  /** An agent's home says only who sees it: a Personal project keeps it
+  /** Set scope to workspace, project or session to restrict execution.
+A project scope covers exactly one project. A session scope requires
+its project and coordinator session ID. Set approve_expansion to true
+to promote a scoped agent or transfer it to another destination.
+Omitting scope preserves existing restrictions.
+
+An agent's home says only who sees it: a Personal project keeps it
 to that person, another project to that project's readers, and an
 empty `project`, or `~`, to the whole workspace. It decides nothing
 about where the agent answers: any agent answers in any project its

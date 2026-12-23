@@ -301,3 +301,56 @@ func TestCompanyHomeIsExplicitAndKeepsAvailability(t *testing.T) {
 		}
 	})
 }
+
+func TestAgentScopeSurvivesMovesAndRestart(t *testing.T) {
+	st := state.NewMemory()
+	s, err := projects.Open(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustCreate(t, s, "acme", team("Field", ""), ada)
+	mustCreate(t, s, "acme", team("Child", "Field"), ada)
+	move := func(kind, project, session string, approve bool, want error) {
+		t.Helper()
+		err := s.SetScope("acme", "ops", project, projects.AgentScope{Kind: kind, Session: session}, approve, ada, t0, nil)
+		if !errors.Is(err, want) {
+			t.Fatalf("%s: %v, want %v", kind, err, want)
+		}
+	}
+	move("session", "Field", "s1", false, nil)
+	s, err = projects.Open(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := s.Tree("acme")
+	if !tree.AvailableInSession("Field", "ops", "s1") || tree.AvailableInSession("Field", "ops", "s2") || tree.IsAvailable("Field", "ops") || tree.AvailableInSession("Child", "ops", "s1") {
+		t.Fatal("session isolation")
+	}
+	move("project", "Field", "", false, projects.ErrForbidden)
+	move("project", "Field", "", true, nil)
+	if err := s.DropHome("acme", "ops", ada, t0, nil); !errors.Is(err, projects.ErrInvalid) {
+		t.Fatalf("home bypass %v", err)
+	}
+	if !s.Tree("acme").IsAvailable("Field", "ops") || s.Tree("acme").IsAvailable("Child", "ops") {
+		t.Fatal("project isolation")
+	}
+	move("workspace", "", "", false, projects.ErrForbidden)
+	move("workspace", "", "", true, nil)
+	if !s.Tree("acme").IsAvailable("Child", "ops") {
+		t.Fatal("promotion")
+	}
+	move("project", "Child", "", false, nil)
+	if s.Tree("acme").IsAvailable("Field", "ops") {
+		t.Fatal("demotion")
+	}
+	history, _, err := s.History("acme", "Field", projects.MaxPage, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range history {
+		if change.Agent == "ops" && strings.Contains(change.Note, "session to project") && change.By == ada.By {
+			return
+		}
+	}
+	t.Fatal("missing promotion history")
+}

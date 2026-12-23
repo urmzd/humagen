@@ -99,7 +99,16 @@ func (t *tenant) stored() bool {
 }
 
 // tree is the tenant's records as a Tree.
-func (t *tenant) tree() *Tree { return build(t.projects, homeNames(t.homes)) }
+func (t *tenant) tree() *Tree {
+	tree := build(t.projects, homeNames(t.homes))
+	tree.scopes = make(map[string]AgentScope)
+	for name, h := range t.homes {
+		if h.Scope.Kind != "" || h.Scope.Session != "" {
+			tree.scopes[name] = h.Scope
+		}
+	}
+	return tree
+}
 
 // lookup returns the project whose name equals name ignoring case.
 func (t *tenant) lookup(name string) (Project, bool) {

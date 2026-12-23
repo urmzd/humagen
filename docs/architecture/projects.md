@@ -1046,10 +1046,30 @@ shown (`GET`, `PUT /api/v1/projects/{name}/corpora`).
 
 ## Agents in projects
 
-### Agents are independent of projects
+### Agent execution scopes
 
-No agent lives in a project. Any agent answers in any project, limited by
-policy, not by a home:
+The branded coordinator owns the conversation and delegates focused work.
+Among qualified matches, it prefers session agents, then project agents, then workspace agents.
+The workspace and its projects keep their existing allow lists.
+
+Use `PUT /api/v1/agents/{name}/home` to assign a scope to an existing agent.
+The following examples show a promotion from a temporary assignment.
+
+| Scope | Request body | Where the agent can work |
+| --- | --- | --- |
+| Session | `{"scope":"session","project":"Field","session":"<root session ID>"}` | Calls under that project's coordinator session |
+| Project | `{"scope":"project","project":"Field","approve_expansion":true}` | Field only, excluding child projects |
+| Workspace | `{"scope":"workspace","project":"~","approve_expansion":true}` | Any permitted project |
+
+Read `scopes` and `homes` on `GET /api/v1/agents`. Session IDs stay private.
+A move requires agent write permission and ownership of the source and destination projects.
+Explicitly approve promotions and transfers. Narrowing within the same project needs no expansion approval.
+Project history records the actor and scope change. The agent keeps its identity and existing grants.
+A session assignment ends when its root disappears. The agent stays restricted until reassigned.
+Project notes stay in their original project. Scoped agents cannot write shared project memory through their mounts.
+Session agents have read-only memory mounts. Their working context stays in the child session.
+
+Agents without an explicit scope retain the previous availability rule:
 
 ```
 allowed(P)   = ∩ over Q in Chain(P) with Q.Allow set, of Q.Allow   (none set: no narrowing)
@@ -1064,7 +1084,7 @@ then the workspace default (`workspace.agents.default`, the root's
 `Agents.Default`). The Projects page has no Agents tab and no project shows
 agents.
 
-An agent's home survives only as who sees the agent, its Access:
+An agent's home controls who sees it. The following access rules also apply to agents without an execution scope.
 
 - **Workspace**: no home, or the root. Everyone sees it, and it answers
   anywhere it is allowed. The built-ins are the workspace's: `humagen` (the
