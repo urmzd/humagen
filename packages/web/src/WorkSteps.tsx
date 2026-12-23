@@ -656,7 +656,7 @@ function RepeatRow({
         )}
         <span className="min-w-0 truncate text-aui-fg/90">
           {line.running ? (
-            <ShimmerVerb className="block truncate">{line.text}</ShimmerVerb>
+            <ShimmerVerb className="max-w-full truncate align-bottom">{line.text}</ShimmerVerb>
           ) : (
             line.text
           )}
@@ -798,7 +798,7 @@ export function StepGroup({
       </span>
       <span className="min-w-0 truncate">
         {line.running ? (
-          <ShimmerVerb className="block truncate">{line.text}</ShimmerVerb>
+          <ShimmerVerb className="max-w-full truncate align-bottom">{line.text}</ShimmerVerb>
         ) : (
           line.text
         )}
