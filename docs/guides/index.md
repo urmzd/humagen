@@ -10,6 +10,7 @@ Each guide does one task from start to finish. To install Humagen first, see
 | [Use Humagen in Slack](slack.md) | Create the Slack app with one command, then message agents in channels, threads and direct messages |
 | [Use Humagen on GitHub](github.md) | Register a GitHub App that reviews pull requests and answers on issues |
 | [Email notifications](email-notifications.md) | Send a count of new updates and a link by email |
+| [Push notifications](push-notifications.md) | Reach phones and computers while the console is closed, with a number on the app's icon |
 | [Voice notes](voice.md) | Speak to an agent from the console |
 | [Attach files to a conversation](attachments.md) | Give an agent documents, images and recordings |
 

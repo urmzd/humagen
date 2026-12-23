@@ -30,6 +30,7 @@ const MaxDeliveryItems = 100
 const DigestEvery = time.Hour
 const namespace = "notifications"
 const emailNamespace = "email_notifications"
+const pushNamespace = "push_notifications"
 
 var ErrInvalid = errors.New("notifications: invalid")
 var ErrNotFound = errors.New("notifications: not found")
@@ -67,8 +68,11 @@ type Delivery struct {
 // but the tenant directory's cache, which may be dropped at any time.
 type Store struct {
 	namespace string
-	st        state.Store
-	tenants   *state.Tenants
+	// outbound is set for a queue a worker sends from (email, push), which
+	// keeps the due index and claims of due.go.
+	outbound bool
+	st       state.Store
+	tenants  *state.Tenants
 }
 
 func key(subject, message string) string {
@@ -86,12 +90,15 @@ func valid(subject string, c Candidate) bool {
 
 // Open returns the native-console store on st, which may be shared with
 // other processes. A nil st keeps it in this process's memory.
-func Open(st state.Store) (*Store, error) { return open(st, namespace) }
+func Open(st state.Store) (*Store, error) { return open(st, namespace, false) }
 
 // OpenEmail keeps independent delivery and acknowledgment state for email.
-func OpenEmail(st state.Store) (*Store, error) { return open(st, emailNamespace) }
+func OpenEmail(st state.Store) (*Store, error) { return open(st, emailNamespace, true) }
 
-func open(st state.Store, space string) (*Store, error) {
+// OpenPush keeps independent delivery and acknowledgment state for push.
+func OpenPush(st state.Store) (*Store, error) { return open(st, pushNamespace, true) }
+
+func open(st state.Store, space string, outbound bool) (*Store, error) {
 	if st == nil {
 		st = state.NewMemory()
 	}
@@ -99,7 +106,7 @@ func open(st state.Store, space string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("notifications: tenants: %w", err)
 	}
-	return &Store{namespace: space, st: st, tenants: tenants}, nil
+	return &Store{namespace: space, outbound: outbound, st: st, tenants: tenants}, nil
 }
 
 func ctx() (context.Context, context.CancelFunc) {
@@ -353,7 +360,7 @@ func (s *Store) reconcile(tenant, subject, cursor string, read person, candidate
 			}
 		}
 		e := Entry{Candidate: candidate, Subject: subject, Mode: mode, Due: due(p, candidate.Kind, now), Suppressed: mode == prefs.Off}
-		if s.namespace == emailNamespace {
+		if s.outbound {
 			e.PolicyMode = mode
 			e.Mode = p.NotificationDelivery(candidate.Kind, now)
 		}
@@ -371,7 +378,7 @@ func (s *Store) reconcile(tenant, subject, cursor string, read person, candidate
 			continue
 		}
 		mode := p.NotificationDelivery(e.Kind, now)
-		if s.namespace == emailNamespace && e.Mode == prefs.Digest && e.PolicyMode == prefs.Immediate {
+		if s.outbound && e.Mode == prefs.Digest && e.PolicyMode == prefs.Immediate {
 			mode = prefs.Digest
 		}
 		if mode == prefs.Off {

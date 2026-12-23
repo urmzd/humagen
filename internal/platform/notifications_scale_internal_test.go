@@ -188,7 +188,7 @@ func TestNotificationPollReadsSessionAlertsAsThePollThatReadEveryAlert(t *testin
 		newStore, _ := notifications.Open(state.NewMemory())
 		poll := func(step string, want []string) {
 			t.Helper()
-			got, err := p.notificationsFor(who, newStore)
+			got, err := p.notificationsFor(who, newStore, time.Time{})
 			if err != nil {
 				t.Fatalf("%s: new: %v", step, err)
 			}
@@ -246,7 +246,7 @@ func TestNotificationPollReadsAboutTheSameAsAlertsAndPeopleGrow(t *testing.T) {
 				}
 			}
 			who := p.byPolicy("acme", "p-3")
-			if _, err := p.notificationsFor(who, p.Notifications); err != nil {
+			if _, err := p.notificationsFor(who, p.Notifications, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 			// Work the alerts started runs beside the poll (triage,
@@ -257,7 +257,7 @@ func TestNotificationPollReadsAboutTheSameAsAlertsAndPeopleGrow(t *testing.T) {
 			for range 3 {
 				st.quiet()
 				before, was := st.reads.Load(), st.readsBy()
-				polled, err := p.notificationsFor(who, p.Notifications)
+				polled, err := p.notificationsFor(who, p.Notifications, time.Time{})
 				if err != nil {
 					t.Fatal(err)
 				}

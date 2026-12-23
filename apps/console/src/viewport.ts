@@ -51,7 +51,7 @@ export function standaloneHeight(
   return full > inner.height ? full : null;
 }
 
-interface WindowLike {
+export interface WindowLike {
   innerHeight: number;
   innerWidth?: number;
   screen?: { width: number; height: number };
@@ -73,16 +73,23 @@ interface WindowLike {
   scrollTo(x: number, y: number): void;
 }
 
+/** An iPhone or iPad. An iPad says it is a Mac, but a Mac has no touch screen. */
+export function isIOS(win: WindowLike): boolean {
+  const nav = win.navigator;
+  return (
+    !!nav &&
+    (/iPad|iPhone|iPod/.test(nav.userAgent) ||
+      (nav.platform === "MacIntel" && (nav.maxTouchPoints ?? 0) > 1))
+  );
+}
+
 /** Installed from the home screen of an iPhone or iPad, where the viewport comes out short. */
 export function isIOSStandalone(win: WindowLike): boolean {
   const nav = win.navigator;
   if (!nav) return false;
-  const ios =
-    /iPad|iPhone|iPod/.test(nav.userAgent) ||
-    (nav.platform === "MacIntel" && (nav.maxTouchPoints ?? 0) > 1);
   const standalone =
     nav.standalone === true || win.matchMedia?.("(display-mode: standalone)").matches === true;
-  return ios && standalone;
+  return isIOS(win) && standalone;
 }
 
 /**

@@ -46,9 +46,9 @@ func waitWake(t *testing.T, p *Platform, id string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		p.emailWakes.mu.Lock()
-		held := p.emailWakes.ids["acme"][id]
-		p.emailWakes.mu.Unlock()
+		p.emailOut.wakes.mu.Lock()
+		held := p.emailOut.wakes.ids["acme"][id]
+		p.emailOut.wakes.mu.Unlock()
 		if held {
 			return
 		}
@@ -112,7 +112,7 @@ func TestEmailReaches200PeopleInOnePass(t *testing.T) {
 		if relay.most < 2 || relay.most > 6 {
 			t.Fatalf("sent %d at once at most; want between 2 and the 6 workers", relay.most)
 		}
-		now = now.Add(emailEvery)
+		now = now.Add(outboundEvery)
 		if sent, err := p.DeliverEmailNotifications(t.Context()); err != nil || sent != 0 {
 			t.Fatalf("a second pass sent %d, %v", sent, err)
 		}
@@ -122,7 +122,7 @@ func TestEmailReaches200PeopleInOnePass(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitWake(t, p, m.ID)
-		now = now.Add(emailEvery)
+		now = now.Add(outboundEvery)
 		before := st.reads.Load()
 		sent, err = p.DeliverEmailNotifications(t.Context())
 		reads := st.reads.Load() - before
@@ -144,11 +144,11 @@ func TestEmailReaches200PeopleInOnePass(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitWake(t, p, private.ID)
-		now = now.Add(emailEvery)
+		now = now.Add(outboundEvery)
 		if sent, err := p.DeliverEmailNotifications(t.Context()); err != nil || sent != 1 || relay.to["p-9@example.test"] != 2 {
 			t.Fatalf("after a private message the pass sent %d, %v, p-9 has %d", sent, err, relay.to["p-9@example.test"])
 		}
-		if p.emailAllPending["acme"] || !p.emailAllAt["acme"].IsZero() {
+		if p.emailOut.allPending["acme"] || !p.emailOut.allAt["acme"].IsZero() {
 			t.Fatal("a private session's message checked everyone")
 		}
 		due, err := p.EmailNotifications.Due("acme", now.Add(time.Hour))

@@ -888,7 +888,7 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   ID the list shows. Tested in `pkg/prefs`, `pkg/people`,
   `internal/platform` and `internal/httpapi`. The console reads deliveries
   on every page and shows them as browser notifications when a person turns
-  those on, saves the browser's zone at first sign-in, and adds Alerts >
+  those on and no push reaches the device, saves the browser's zone at first sign-in, and adds Alerts >
   Updates and People's Waiting tab (DES-155).
 - Crew hygiene, backend (RFC 0019, slice 4). The approval agent, the skill
   runner and the housekeeper are platform roles (`platform_roles.go`):
@@ -1833,7 +1833,7 @@ routes too long for a table column. Each is followed by its state.
 - Monitor (`/monitor`, `/monitor/rules`): run statistics and the alert rules, with a count of what fired that sends the reader to the inbox (`/inbox?kind=alert`). An alert's link opens the message it raised
   - Built, tested as rendered markup and by route
 - On a phone: a tab bar for the five places (Sessions, Inbox with a dot when something waits, Projects, Library, Customize), and Back in a session (DES-172). The sidebar still opens as a drawer from Home or a swipe from the left edge. Also 40px touch targets on coarse pointers, dictation in the composer, and an installable web app manifest that opens on the inbox
-  - Built, checked in a mobile browser at 390px. No offline support or push notifications
+  - Built, checked in a mobile browser at 390px. No offline support. Push notifications and the number on the icon are under Push notification delivery
 - Model policies: an agent's primary model, up to four ordered fallbacks and the errors that move a call on (`fallback_on`), on orchestration's agent spec. A workspace keeps named policies that agents follow with the provider `policy`; the policy is read when each call starts, and one in use cannot be removed
   - Built, on orchestration v0.20.0. Policies live with the workspace settings, kept with `-state=postgres`. The refusal to remove one names only the agents on it the writer may read, and says the others are in projects they may not read (`TestAModelPolicyInUseNamesOnlyTheAgentsTheCallerMayRead`)
   - The default policy advances after a local model configuration rejection before output, including when building the adapter. The rejected configuration stays permanent for retries (`TestModelProviderPreservesConfigurationErrors`).
@@ -2060,6 +2060,8 @@ routes too long for a table column. Each is followed by its state.
   - Not built, on purpose for now: every check is exact
 - Email notification delivery
   - Built. Optional operator-configured SMTP with verified TLS, exact tenant/subject recipient mappings (at most 5000 a workspace), current standing policy and read confinement. The leader sends to the people with email due in a shared due index (`~due/` records in the email namespace: an inbox change notice that may concern them, a digest or quiet hours ending, a refused relay a minute on, and every mapped person within 15 minutes), `notifications.email.workers` at once (8), each under a claim in the shared state; 200 people with an update are sent in one pass, each once (`TestEmailReaches200PeopleInOnePass`, memory and Postgres). Addresses come from the operator's mapping only: the people directory keeps no mailbox. Personal opt-in and per-kind settings default off; digest and quiet hours are rechecked before retry. Independent durable email acknowledgments survive replay and use inbox retention. Consent uses a read version and private audited mutation; no mailbox is exposed by the API. See [email notifications](../guides/email-notifications.md). Tested through a real loopback SMTP relay and memory/Postgres delivery, replay, revocation and HTTP cases.
+- Push notification delivery
+  - Built. Web Push from the standard library alone (`pkg/push`): messages encrypted for one browser (RFC 8291, checked against its own example), signed with one key pair the deployment makes and keeps (RFC 8292), one token a push service for hours, and only the four push services browsers use reached, over HTTPS with no redirect. On wherever the server has an https address (`notifications.push`). Each device is turned on by its person and belongs to one person at a time, at most 20 each; a first registration sends a notification at once and is refused when the push service refuses it. Email and push share one worker (`internal/platform/outbound.go`): the due index, claims, retries a minute apart, and the check of standing policy, settings, quiet hours and visibility before each send. Nothing from before a person's first device was turned on is sent, nor anything two days old. The service worker shows each one, sets the icon's number to what waits (`Platform.Waiting`, the number beside Inbox) and opens its update in the console that is open (DES-155). See [push notifications](../guides/push-notifications.md). Tested with a push service and browser in memory (`pkg/push/pushtest`), memory and Postgres, and by hand from the switch to sign-out in Chromium with a stand-in for Google's service. Not tried on a real iPhone or Android phone. Not built: people whose role comes only from sign-in groups, and a list of a person's devices
 - Email connector and Jira wiring
   - Not built
 - Remote execution nodes, peer connector
@@ -2200,7 +2202,7 @@ The library implementation adds private human-owned memory, fact/decision/prefer
 expiry excluded from every context layer, provenance and persisted use counts. A preview does not
 count as use. Personal forgetting records an attempt before removing the note and does not retain
 the forgotten text in its audit snapshot. Personal briefing, notification delivery policy, quiet
-hours and privacy choices survive restart; native console notifications now use a bounded durable authenticated delivery worker with immediate, hourly digest, quiet-hour and Off policies. Email is available only when the operator configures delivery and a permitted recipient, and the person opts in. See [native notifications](native-notifications.md) and [email notifications](../guides/email-notifications.md). Audit, Memory and Personal Preferences are mounted under their canonical routes.
+hours and privacy choices survive restart; native console notifications now use a bounded durable authenticated delivery worker with immediate, hourly digest, quiet-hour and Off policies. Email is available only when the operator configures delivery and a permitted recipient, and the person opts in; push reaches each device they turn it on for. See [native notifications](native-notifications.md), [email notifications](../guides/email-notifications.md) and [push notifications](../guides/push-notifications.md). Audit, Memory and Personal Preferences are mounted under their canonical routes.
 The primary navigation is New, Sessions, Alerts, Agents, Connections, Artifacts
 and Settings. Agents groups Skills, Knowledge and Memory at their existing
 addresses; Connections groups Agent tools, Data sources and permitted Workspace

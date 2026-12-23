@@ -54,6 +54,7 @@ import (
 	"github.com/urmzd/humagen/pkg/prefs"
 	"github.com/urmzd/humagen/pkg/projectforks"
 	"github.com/urmzd/humagen/pkg/projects"
+	"github.com/urmzd/humagen/pkg/push"
 	"github.com/urmzd/humagen/pkg/readaudit"
 	"github.com/urmzd/humagen/pkg/records"
 	"github.com/urmzd/humagen/pkg/reposettings"
@@ -300,6 +301,10 @@ func (p *Platform) openStores(cfg Config) error {
 	keep("agent skill defaults", err)
 	p.EmailNotifications, err = notifications.OpenEmail(perRequest)
 	keep("email notifications", err)
+	p.PushNotifications, err = notifications.OpenPush(perRequest)
+	keep("push notifications", err)
+	p.PushDevices, err = push.OpenDevices(perRequest)
+	keep("push devices", err)
 	p.SkillLibrary, err = library.Open(perRequest)
 	keep("skill library", err)
 	// Memory is files: manifests on the shared store, content in the configured blob

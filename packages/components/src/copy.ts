@@ -3167,6 +3167,11 @@ export const defaultCopy = {
     multiple: "You have {count} updates to review in Humagen.",
     footer: "Notification preferences and quiet hours are available in Humagen.",
   },
+  /** What the server writes in a push notification. The title is the product's name. */
+  pushNotifications: {
+    multiple: "{count} updates",
+    on: "Notifications are on for this device.",
+  },
   personalPreferences: {
     profile: "Profile",
     privacy: "Privacy",
@@ -3224,10 +3229,17 @@ export const defaultCopy = {
     priorities: { urgent: "Urgent alerts", normal: "Normal alerts", low: "Low-priority alerts" },
     priorityHint:
       "Choose how alerts by priority, approvals and questions reach you. Quiet hours apply to delivery; alerts remain in the alert center.",
-    /** Shown by this browser while Humagen is in the background. Kept on this device, not with the preferences. */
-    browser: "Browser notifications",
-    browserHint:
-      "Show a notification on this device when an update reaches you while Humagen is in the background.",
+    /** Kept on this device, not with the preferences: pushed to it, or shown by an open page where no push can be. */
+    browser: "Notifications on this device",
+    browserHint: "Show a notification on this device when an update reaches you.",
+    browserPushed: "Updates reach this device even when Humagen is closed.",
+    browserOpenOnly: "Updates show on this device only while Humagen is open in the background.",
+    browserFailed: "Notifications could not be turned on for this device. Try again.",
+    browserNotHere: "Notifications cannot be sent to this device here. Ask an administrator.",
+    browserOffFailed: "Notifications could not be turned off for this device. Try again.",
+    /** On an iPhone or iPad, only an app on the Home Screen may show any. */
+    browserHomeScreen:
+      "On iPhone and iPad, add Humagen to your Home Screen first, then turn this on in the app.",
     browserBlocked: "This browser blocks notifications from this site. Allow them in its settings.",
     browserUnsupported: "This browser cannot show notifications.",
     /** A browser notification's text: the one update, or how many a digest holds. */

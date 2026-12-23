@@ -26,6 +26,7 @@ nav = [
       { "Slack" = "guides/slack.md" },
       { "GitHub" = "guides/github.md" },
       { "Email notifications" = "guides/email-notifications.md" },
+      { "Push notifications" = "guides/push-notifications.md" },
       { "Voice notes" = "guides/voice.md" },
       { "Attachments" = "guides/attachments.md" },
     ] },

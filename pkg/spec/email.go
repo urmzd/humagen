@@ -2,13 +2,26 @@ package spec
 
 import (
 	"errors"
-	"github.com/urmzd/humagen/pkg/notifications"
 	"net/mail"
 	"strings"
+
+	"github.com/urmzd/humagen/pkg/notifications"
+	"github.com/urmzd/humagen/pkg/push"
 )
 
 type NotificationSettings struct {
 	Email *NotificationEmail `json:"email,omitempty"`
+	Push  NotificationPush   `json:"push,omitzero"`
+}
+
+// NotificationPush is how push notifications reach the phones and browsers
+// people turn them on for.
+type NotificationPush struct {
+	// Enabled is whether they are sent. Left out, on.
+	Enabled *bool `json:"enabled,omitempty"`
+	// Contact is who a push service may write to about this server: an https
+	// URL or a mailto: address. Left out, server.public_url.
+	Contact string `json:"contact,omitempty"`
 }
 type NotificationEmail struct {
 	Address  string `json:"address"`
@@ -23,6 +36,9 @@ type NotificationEmail struct {
 }
 
 func (s NotificationSettings) check() error {
+	if s.Push.Contact != "" && push.CheckContact(s.Push.Contact) != nil {
+		return errors.New("system: notifications.push.contact is an https URL or a mailto: address")
+	}
 	if s.Email == nil {
 		return nil
 	}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NativeNotification } from "../../../packages/client/src/generated/types.ts";
 import { api } from "./api.ts";
-import { browserNotifications } from "./browserReach.ts";
+import { shownByPage } from "./browserReach.ts";
 import { HIDDEN_GRACE_MS, SLOTLESS_POLL_MS } from "./stream.ts";
 
 /*
@@ -24,7 +24,8 @@ export const NOTIFICATIONS_FALLBACK_MS = 60_000;
  * (stream.ts), so the first timed read waits that long, and the next come at
  * the pace stream.ts gives a tab with no stream. One hidden tab on the origin
  * makes these reads for all of them (NOTIFICATIONS_HIDDEN_LOCK). A hidden tab
- * with browser notifications off makes no timed reads.
+ * with browser notifications off, or on a device they are pushed to, makes no
+ * timed reads.
  */
 export const NOTIFICATIONS_HIDDEN_MS = SLOTLESS_POLL_MS;
 
@@ -138,7 +139,7 @@ export function useNotifications(
         wait = failures
           ? Math.min(NOTIFICATIONS_FALLBACK_MS, NOTIFICATIONS_RETRY_MS * 2 ** (failures - 1))
           : NOTIFICATIONS_FALLBACK_MS;
-      else if (leader && browserNotifications() === "on")
+      else if (leader && shownByPage())
         wait = Math.max(NOTIFICATIONS_HIDDEN_MS, (hiddenAt ?? 0) + HIDDEN_GRACE_MS - Date.now());
       // Browser notifications turned off, in another tab: the hidden reads stop and the lock is let go.
       else if (leader) follow();
@@ -146,7 +147,7 @@ export function useNotifications(
     };
     // Hidden with browser notifications on, the tab waits its turn to make the timed reads.
     const lead = () => {
-      if (leader || wanted || browserNotifications() !== "on") return;
+      if (leader || wanted || !shownByPage()) return;
       const locks = (navigator as { locks?: HiddenLocks }).locks;
       if (!locks) {
         leader = true;
@@ -215,11 +216,7 @@ export function useNotifications(
       }
       if (why === "resumed" && Date.now() - covered < NOTIFICATIONS_RESUME_COVERED_MS) return;
       // A timer set while browser notifications were on does not read once they are off.
-      if (
-        why === "timer" &&
-        document.visibilityState === "hidden" &&
-        browserNotifications() !== "on"
-      )
+      if (why === "timer" && document.visibilityState === "hidden" && !shownByPage())
         return schedule();
       void refresh();
     };
