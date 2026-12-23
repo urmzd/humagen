@@ -110,7 +110,7 @@ func TestATurnRunsOnTheWorkspacesOwnProviderAndKey(t *testing.T) {
 	if _, err := p.SetModelProvider(ctx, admin("acme"), "team", ModelProviderInput{Kind: KindAnthropic, Key: "sk-team"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.SetModelProvider(ctx, admin("acme"), "local", ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", KeyRef: "env:HUMAGEN_TEAM_KEY"}); err != nil {
+	if _, err := p.SetModelProvider(ctx, admin("acme"), "local", ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", ModelCapabilities: spec.ModelCapabilities{"llama3.2": {"streaming"}}, KeyRef: "env:HUMAGEN_TEAM_KEY"}); err != nil {
 		t.Fatal(err)
 	}
 	req := runtime.Request{Tenant: "acme", Definition: native.Revision{Spec: native.Spec{
@@ -329,7 +329,7 @@ func TestBuiltinsShipWithAChainAndRunOnWhatIsEnabled(t *testing.T) {
 		for _, f := range writer.Spec.Fallbacks {
 			def.Spec.Fallbacks = append(def.Spec.Fallbacks, native.ModelRef{Provider: f.Provider, Model: f.Model})
 		}
-		got, err := p.resolveModel(runtime.Request{Tenant: "acme", Definition: def})
+		got, err := p.resolveRevisionModel(runtime.Request{Tenant: "acme", Definition: def}, writer)
 		return got.Definition.Spec, err
 	}
 	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "anthropic, openai, google") {
@@ -395,7 +395,7 @@ func TestRemovingAPresetTheShippedAgentsRunOn(t *testing.T) {
 		for _, f := range writer.Spec.Fallbacks {
 			def.Spec.Fallbacks = append(def.Spec.Fallbacks, native.ModelRef{Provider: f.Provider, Model: f.Model})
 		}
-		got, err := p.resolveModel(runtime.Request{Tenant: "acme", Definition: def})
+		got, err := p.resolveRevisionModel(runtime.Request{Tenant: "acme", Definition: def}, writer)
 		return got.Definition.Spec, err
 	}
 	if s, err := run(); err != nil || s.Provider != workspaceRef("acme", KindAnthropic) {
@@ -431,7 +431,8 @@ func TestRemovingAPresetTheShippedAgentsRunOn(t *testing.T) {
 	if err := p.DeleteModelProvider(ctx, admin("acme"), KindOpenAI); err != nil {
 		t.Fatalf("remove the last preset = %v", err)
 	}
-	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "anthropic, openai, google") {
+	// This pinned revision only named the two providers configured at install.
+	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "(anthropic, openai)") {
 		t.Fatalf("a shipped agent with nothing set up = %v", err)
 	}
 }
@@ -529,5 +530,91 @@ func TestOnlyAFireworksProviderReadsTheFireworksKey(t *testing.T) {
 	}
 	if key, err := p.modelKey("acme", m)(ctx); err != nil || key != "fw-secret" {
 		t.Fatalf("fireworks key = %q, %v", key, err)
+	}
+}
+
+func TestWorkspaceModelsFollowProviderSetup(t *testing.T) {
+	ctx, who := t.Context(), admin("acme")
+	p, _ := configured(t, Config{ShipBuiltins: true})
+	if _, err := p.InstallPackage(ctx, who, "core"); err != nil {
+		t.Fatal(err)
+	}
+	get := func(name string) wire.Revision {
+		t.Helper()
+		r, err := p.Catalog().Get(ctx, who.Tenant, name, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	initial := get(BuiltinWriter)
+	if _, err := p.SetModelProvider(ctx, who, "team", ModelProviderInput{Kind: KindGoogle, Key: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	if ready := p.Readiness(ctx, who.Tenant); !ready.OK {
+		t.Fatalf("readiness %+v", ready)
+	}
+	packages, err := p.StorePackages(ctx, who.Tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if packages[0].Version != initial.Spec.Package.Version {
+		t.Fatal("provider changed package version")
+	}
+	for _, a := range packages[0].Agents {
+		if a.Provider != "team" || a.Model != BuiltinChain[2].Model || len(a.Fallbacks) != 0 {
+			t.Fatalf("store %s: %s/%s %v", a.Name, a.Provider, a.Model, a.Fallbacks)
+		}
+	}
+	for _, name := range []string{p.cfg.EntryAgent, BuiltinApprover, BuiltinHousekeeper, BuiltinWriter, BuiltinSkillRunner} {
+		s := get(name).Spec
+		want := BuiltinChain[2].Model
+		if name == BuiltinHousekeeper {
+			want = smallModels[KindGoogle]
+		}
+		if s.Provider != "team" || s.Model != want || len(s.Fallbacks) != 0 {
+			t.Fatalf("%s: %s/%s %v", name, s.Provider, s.Model, s.Fallbacks)
+		}
+	}
+	r := get(BuiltinWriter)
+	r.Spec.Model = "chosen"
+	if _, err = p.Agents.Revise(ctx, who.Tenant, r.Spec, r.Rev, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.SetModelProvider(ctx, who, "team", ModelProviderInput{Kind: KindGoogle, Model: "new-model", ModelCapabilities: spec.ModelCapabilities{"new-model": {"streaming", "tools", "structured_output"}}, Key: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.EnsureBuiltins(ctx, who.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	r = get(BuiltinWriter)
+	if r.Spec.Model != "chosen" || get(BuiltinApprover).Spec.Model != "new-model" {
+		t.Fatal("only platform revisions should follow changes")
+	}
+	reset, err := p.ResetAgent(ctx, who, BuiltinWriter, r.Rev)
+	if err != nil || reset.Spec.Model != "new-model" {
+		t.Fatalf("reset %s: %v", reset.Spec.Model, err)
+	}
+	if _, err = p.SetModelProviderEnabled(ctx, who, "team", false); err != nil {
+		t.Fatal(err)
+	}
+	if ready := p.Readiness(ctx, who.Tenant); ready.Cause != ReadyNoProvider {
+		t.Fatalf("disabled %+v", ready)
+	}
+}
+
+func TestDeploymentModelsInStore(t *testing.T) {
+	build := func(native.Spec) (sdktypes.Provider, error) { return nil, nil }
+	p, _ := configured(t, Config{ShipBuiltins: true, Ext: Extensions{Providers: map[string]native.ProviderFunc{"gemini": build, "local": build}}, DeclaredKinds: map[string]string{"gemini": KindGoogle, "local": KindOpenAI}, DeclaredBuiltinModels: map[string]string{"local": "qwen3"}, DeclaredModelCapabilities: map[string]spec.ModelCapabilities{"local": {"qwen3": {"streaming", "tools", "structured_output"}}}})
+	if _, kind := p.titleProvider("acme", "local"); kind != "" {
+		t.Fatalf("custom server would receive the %s title model", kind)
+	}
+	result, err := p.InstallPackage(t.Context(), admin("acme"), "core")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := result.Package.Agents[0]
+	if a.Provider != "gemini" || a.Model != BuiltinChain[2].Model || !slices.Equal(a.Fallbacks, []wire.ModelRef{{Provider: "local", Model: "qwen3"}}) {
+		t.Fatalf("%s/%s %v", a.Provider, a.Model, a.Fallbacks)
 	}
 }

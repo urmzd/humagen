@@ -2,7 +2,11 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
+	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
 )
@@ -60,5 +64,54 @@ func TestTheStoreInstallsAndRemovesPackages(t *testing.T) {
 	other := f.machine(t, "globex", everything...)
 	if pkg := want(t, f, other, "GET", "/api/store/packages", "", http.StatusOK)["packages"].([]any)[0].(map[string]any); pkg["installed"] != false {
 		t.Fatalf("another workspace reads %v", pkg)
+	}
+}
+
+func TestStoreReportsModelIssueBeforeInstall(t *testing.T) {
+	f := newFixtureWith(t, platform.Config{ConfiguredModelsOnly: true, ShipBuiltins: true,
+		Ext:           platform.Extensions{Providers: map[string]native.ProviderFunc{"team": func(native.Spec) (sdktypes.Provider, error) { t.Fatal("preflight called a model"); return nil, nil }}},
+		DeclaredKinds: map[string]string{"team": platform.KindOpenAI}, DeclaredBuiltinModels: map[string]string{"team": "gpt-4-turbo"}})
+	who := f.machine(t, "acme", everything...)
+	list := want(t, f, who, "GET", "/api/store/packages", "", http.StatusOK)["packages"].([]any)
+	agents := list[0].(map[string]any)["agents"].([]any)
+	var issue string
+	for _, item := range agents {
+		a := item.(map[string]any)
+		if a["name"] == platform.BuiltinSkillRunner {
+			issue, _ = a["model_issue"].(string)
+		}
+	}
+	if !strings.Contains(issue, "structured output") {
+		t.Fatalf("issue %q", issue)
+	}
+	want(t, f, who, "POST", "/api/store/packages/core/install", "", http.StatusConflict)
+}
+
+func TestPrivateModelCapabilitiesBeforeStoreInstall(t *testing.T) {
+	f := newFixtureWith(t, platform.Config{ConfiguredModelsOnly: true, ShipBuiltins: true})
+	who := f.machine(t, "acme", everything...)
+	const provider = "/api/v1/model-providers/private"
+	const install = "/api/v1/store/packages/core/install"
+	const setup = `{"kind":"openai","base_url":"http://localhost:8000/v1","model":"gpt-4.1-private"`
+	put := func(extra string, status int) map[string]any {
+		t.Helper()
+		return want(t, f, who, "PUT", provider, setup+extra+"}", status)
+	}
+	put("", http.StatusOK)
+	want(t, f, who, "POST", install, "", http.StatusConflict)
+	put(`,"model_capabilities":{"gpt-4.1-private":["unknown"]}`, http.StatusBadRequest)
+	put(`,"model_capabilities":{"gpt-4.1-private":["streaming","tools"],"other":["streaming","tools","structured_output"]}`, http.StatusOK)
+	want(t, f, who, "POST", install, "", http.StatusConflict)
+	put(`,"model_capabilities":{"gpt-4.1-private":["streaming","tools","structured_output"]}`, http.StatusOK)
+	if got := put("", http.StatusOK); got["model_capabilities"] == nil {
+		t.Fatal("same endpoint lost its declarations")
+	}
+	put(`,"model_capabilities":{}`, http.StatusOK)
+	want(t, f, who, "POST", install, "", http.StatusConflict)
+	put(`,"model_capabilities":{"gpt-4.1-private":["streaming","tools","structured_output"]}`, http.StatusOK)
+	want(t, f, who, "POST", install, "", http.StatusOK)
+	moved := want(t, f, who, "PUT", provider, strings.Replace(setup, "8000", "8001", 1)+"}", http.StatusOK)
+	if moved["model_capabilities"] != nil {
+		t.Fatal("declarations followed the model to another server")
 	}
 }
