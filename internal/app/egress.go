@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -123,11 +124,12 @@ func startEgress(ctx context.Context, g spec.EgressGate, key []byte, decisions *
 		Key:            key,
 		OnDecision:     func(d egress.Decision) { decisions.add(gateCtx, d) },
 	})
-	var leased poolleaser.Gate = gate
+	opening := newOpeningGate(gateCtx, gate, gateOpening)
+	var leased poolleaser.Gate = opening
 	if decisions != nil {
-		leased = endingGate{Gate: gate, decisions: decisions}
+		leased = endingGate{Gate: opening, decisions: decisions}
 	}
-	srv := &http.Server{Handler: gate, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: opening, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		defer cancelGate()
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
@@ -145,11 +147,88 @@ func startEgress(ctx context.Context, g spec.EgressGate, key []byte, decisions *
 	return runningGate{egress: &poolleaser.Egress{Gate: leased, Address: addr}, stop: stop}, nil
 }
 
+// gateOpening is how long a gate that just started lets a request wait for
+// its grant. A background command that outlived its server asks this one
+// before the platform has taken it up, which takes until this process leads.
+const gateOpening = 30 * time.Second
+
+// openingGate is a gate that, while it opens, holds a request whose token it
+// has not granted yet, and lets it go on once it has. Without it a command
+// is refused (407) for asking before it was taken up, and most clients take
+// that for final. It allows nothing itself: every request is then the gate's
+// to decide, so a token it never grants is refused when the opening ends.
+type openingGate struct {
+	*egress.Gate
+	ctx   context.Context // ends with the gate
+	until time.Time
+
+	mu      sync.Mutex
+	tokens  map[string]bool // granted while it opens
+	granted chan struct{}   // closed at the next grant
+}
+
+func newOpeningGate(ctx context.Context, gate *egress.Gate, d time.Duration) *openingGate {
+	return &openingGate{Gate: gate, ctx: ctx, until: time.Now().Add(d), tokens: map[string]bool{}, granted: make(chan struct{})}
+}
+
+func (g *openingGate) Grant(id string, p egress.Policy) (string, error) {
+	token, err := g.Gate.Grant(id, p)
+	if err != nil || !time.Now().Before(g.until) {
+		return token, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.tokens[token] = true
+	close(g.granted)
+	g.granted = make(chan struct{})
+	return token, nil
+}
+
+func (g *openingGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if left := time.Until(g.until); left > 0 {
+		if token := proxyToken(r); token != "" {
+			g.await(r.Context(), token, left)
+		}
+	}
+	g.Gate.ServeHTTP(w, r)
+}
+
+// await returns once token is granted, or there is no more use in waiting.
+func (g *openingGate) await(ctx context.Context, token string, left time.Duration) {
+	opened := time.NewTimer(left)
+	defer opened.Stop()
+	for {
+		g.mu.Lock()
+		known, next := g.tokens[token], g.granted
+		g.mu.Unlock()
+		if known {
+			return
+		}
+		select {
+		case <-next:
+		case <-opened.C:
+			return
+		case <-ctx.Done():
+			return
+		case <-g.ctx.Done():
+			return
+		}
+	}
+}
+
+// proxyToken is the token a request carries for the gate: the password of
+// its proxy credentials, or "" for a request with none.
+func proxyToken(r *http.Request) string {
+	as := http.Request{Header: http.Header{"Authorization": r.Header.Values("Proxy-Authorization")}}
+	_, token, _ := as.BasicAuth()
+	return token
+}
+
 // endingGate is the gate as the leaser grants and revokes through it. A
 // revoked grant is a destroyed instance, so its run makes no more requests
 // and the audit log is told to record what the run did.
 type endingGate struct {
-	*egress.Gate
+	poolleaser.Gate
 	decisions *egressLog
 }
 

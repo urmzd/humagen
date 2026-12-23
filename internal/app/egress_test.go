@@ -3,9 +3,11 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"flag"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"slices"
@@ -184,6 +186,77 @@ func TestServersOnOneStoreShareTheGatesKey(t *testing.T) {
 	if other, _ := egressKey(state.NewMemory()); bytes.Equal(other, later) {
 		t.Fatal("another deployment has the same key")
 	}
+}
+
+// A gate that just started holds a request until the instance that sent it is
+// taken up, and refuses at once what carries no token, after a while what is
+// never taken up, and right away once its grant has ended.
+func TestAStartingGateWaitsForAGrantBeforeItRefuses(t *testing.T) {
+	key := bytes.Repeat([]byte("k"), egress.MinKey)
+	token := func(id string) string {
+		v, err := egress.New(egress.Config{Key: key}).Grant(id, egress.Policy{Allow: []egress.Rule{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	start := func(ctx context.Context, opening time.Duration) (*openingGate, func(token string) int) {
+		g := newOpeningGate(ctx, egress.New(egress.Config{Key: key}), opening)
+		return g, func(token string) int {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://elsewhere.example/", nil)
+			if token != "" {
+				req.Header.Set("Proxy-Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(egress.ProxyUser+":"+token)))
+			}
+			w := httptest.NewRecorder()
+			g.ServeHTTP(w, req)
+			return w.Code
+		}
+	}
+
+	t.Run("taken up", func(t *testing.T) {
+		g, ask := start(t.Context(), time.Hour)
+		got := make(chan int, 1)
+		go func() { got <- ask(token("box-1")) }()
+		// Another instance's grant does not let it by.
+		if _, err := g.Grant("box-2", egress.Policy{Allow: []egress.Rule{}}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case code := <-got:
+			t.Fatalf("answered %d before its instance was taken up", code)
+		case <-time.After(50 * time.Millisecond):
+		}
+		if _, err := g.Grant("box-1", egress.Policy{Allow: []egress.Rule{}}); err != nil {
+			t.Fatal(err)
+		}
+		if code := <-got; code != http.StatusForbidden {
+			t.Fatalf("once taken up = %d, want its own policy's %d", code, http.StatusForbidden)
+		}
+		g.Revoke("box-1")
+		if code := ask(token("box-1")); code != http.StatusProxyAuthRequired {
+			t.Fatalf("after its grant ended = %d", code)
+		}
+	})
+	t.Run("no token", func(t *testing.T) {
+		_, ask := start(t.Context(), time.Hour)
+		if code := ask(""); code != http.StatusProxyAuthRequired {
+			t.Fatalf("no token = %d", code)
+		}
+	})
+	t.Run("never taken up", func(t *testing.T) {
+		_, ask := start(t.Context(), 20*time.Millisecond)
+		if code := ask(token("box-1")); code != http.StatusProxyAuthRequired {
+			t.Fatalf("a token never granted = %d", code)
+		}
+	})
+	t.Run("stopped", func(t *testing.T) {
+		ctx, stop := context.WithCancel(t.Context())
+		_, ask := start(ctx, time.Hour)
+		stop()
+		if code := ask(token("box-1")); code != http.StatusProxyAuthRequired {
+			t.Fatalf("a gate that stopped = %d", code)
+		}
+	})
 }
 
 // decisionsOnly is a sink that hands each decision to fn and ignores

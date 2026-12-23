@@ -64,7 +64,10 @@ type commandHost struct {
 	st     state.Store
 	agents wire.AgentStore
 	// gate is where every server's egress gate listens. Empty runs none.
-	gate    string
+	gate string
+	// starts is how long a server takes from its gate listening to its
+	// platform running, in which a command may ask.
+	starts  time.Duration
 	mu      sync.Mutex
 	decided []string // what the gates decided, as "run host allowed"
 }
@@ -96,6 +99,7 @@ func (h *commandHost) serveWith(t *testing.T, run settings.Layer, answers ...[]t
 			t.Fatal(err)
 		}
 		cfg.Egress, stopGate = g.egress, g.stop
+		time.Sleep(h.starts)
 	}
 	leaser, err := newImageLeaser(driver, cfg)
 	if err != nil {
@@ -324,6 +328,8 @@ func networkThroughARelease(t *testing.T, h *commandHost) {
 	first.stop()
 	before := len(h.decisions())
 
+	// The command asks several times before this server takes it up.
+	h.starts = time.Second
 	next := h.serveWith(t, allow)
 	until(t, "the command to end", func() bool { v, _ := next.command(t); return v.State != "active" })
 	v, _ := next.command(t)
