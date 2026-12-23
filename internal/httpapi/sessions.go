@@ -33,6 +33,7 @@ func (s *Server) sessionRoutes(mux *routes) {
 	mux.HandleFunc("GET /api/v1/sessions/{id}/browser", s.authed(auth.RunsRead, s.seenSession(s.sessionBrowserAvailable)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}", s.authed(auth.RunsRead, byView(s.seenSession(s.getSession), map[string]handler{"thread": s.seenThread(s.getThread)})))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/messages", s.authed(auth.RunsWrite, byView(s.seenSession(s.postSession), map[string]handler{"thread": s.seenThread(s.postMessage)})))
+	mux.HandleFunc("GET /api/v1/sessions/{id}/side", s.authed(auth.RunsRead, s.seenSession(s.listSideThreads)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/side", s.authed(auth.RunsWrite, s.seenSession(s.openSideThread)))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/stream", s.authed(auth.RunsRead, s.seenSession(s.sessionEvents)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/stop", s.authed(auth.RunsWrite, s.seenSession(s.stopSession)))
@@ -142,6 +143,17 @@ func (s *Server) openSideThread(w http.ResponseWriter, r *http.Request, who auth
 	}
 	ok(w, http.StatusCreated, v)
 }
+
+// listSideThreads answers the caller's own side threads of the session.
+func (s *Server) listSideThreads(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	v, err := s.P.SideThreads(r.Context(), who, r.PathValue("id"))
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"side_threads": v})
+}
+
 func (s *Server) listSessions(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	q := r.URL.Query()
 	limit := 50

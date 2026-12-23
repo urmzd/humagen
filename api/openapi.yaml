@@ -1613,6 +1613,28 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/sessions/{id}/side:
+    get:
+      operationId: listSideThreads
+      tags: [sessions]
+      summary: List my side threads of this session
+      description: >-
+        The caller's own side threads of the session and of the sessions of
+        the agents it called, last used first, at most 100. `through` is the
+        turn each goes on from, so a client opens it again from there. No
+        other reader is told of them.
+      x-permission: runs:read
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The caller's side threads.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SideThreads"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
     post:
       operationId: "openSideThread"
       tags:
@@ -26149,6 +26171,28 @@ components:
           maxItems: 5
           description: Inline uploaded files, at most 25 MiB decoded bytes in total.
           items: {$ref: "#/components/schemas/Upload"}
+    SideThreads:
+      type: object
+      additionalProperties: false
+      required: [side_threads]
+      properties:
+        side_threads:
+          type: array
+          maxItems: 100
+          items: {$ref: "#/components/schemas/SideThread"}
+    SideThread:
+      description: One of the caller's side threads, and where it branched.
+      type: object
+      additionalProperties: false
+      required: [id, title, agent, session, through, opened_at, updated_at]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        agent: {type: string}
+        session: {type: string, description: "The session it branched from: this one, or that of an agent under it."}
+        through: {type: string, description: "The message or run of that session it goes on from."}
+        opened_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
     ConsoleRelay:
       description: Mirror only the typed text to the root destination shown by the console.
       type: object

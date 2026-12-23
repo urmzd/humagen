@@ -7764,6 +7764,23 @@ export interface SideThreadInput {
   uploads?: Upload[];
 }
 
+export interface SideThreads {
+  side_threads: SideThread[];
+}
+
+/** One of the caller's side threads, and where it branched. */
+export interface SideThread {
+  id: string;
+  title: string;
+  agent: string;
+  /** The session it branched from: this one, or that of an agent under it. */
+  session: string;
+  /** The message or run of that session it goes on from. */
+  through: string;
+  opened_at: string;
+  updated_at: string;
+}
+
 /** Mirror only the typed text to the root destination shown by the console. */
 export interface ConsoleRelay {
   /** Retry a known unsent message by ID without starting a turn. */

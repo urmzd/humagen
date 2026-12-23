@@ -77,25 +77,84 @@ func (p *Platform) sideReaderOf(req runtime.Request) (sideReader, error) {
 	return sideReader{run: run, person: person, who: p.byPolicy(req.Tenant, person), at: at}, nil
 }
 
-// sideReads reports whether th is a side thread this reader's turn may read: one
-// its person started, still reads, and opened from the session the run
-// answers in or from a session under it.
+// sideReads reports whether th is a side thread this reader's turn may read.
 func (p *Platform) sideReads(r sideReader, seer *Seer, th threads.Thread) bool {
-	if !threads.Side(th) || th.CreatedBy != r.person || th.Archive != nil || !seer.Session(th.ID) {
+	return p.sideOf(r.run.Tenant, seer, th, r.person, r.at)
+}
+
+// sideOf reports whether th is a side thread person started, still reads,
+// and opened from the session at or from a session under it.
+func (p *Platform) sideOf(tenant string, seer *Seer, th threads.Thread, person string, at threads.Thread) bool {
+	if !threads.Side(th) || th.CreatedBy != person || th.Archive != nil || !seer.Session(th.ID) {
 		return false
 	}
 	id := th.Session.Parent
 	for depth := 0; id != "" && depth <= 64; depth++ {
-		if id == r.at.ID {
+		if id == at.ID {
 			return true
 		}
-		up, err := p.Threads.Get(r.run.Tenant, id)
+		up, err := p.Threads.Get(tenant, id)
 		if err != nil || up.Session == nil || threads.Side(up) {
 			return false
 		}
 		id = up.Session.Parent
 	}
 	return false
+}
+
+// newestSides is the side threads that match, last used first.
+func (p *Platform) newestSides(tenant string, match func(threads.Thread) bool) ([]threads.Thread, error) {
+	found, err := p.Threads.Records(tenant, match)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(found, func(a, b threads.Thread) int {
+		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), strings.Compare(a.ID, b.ID))
+	})
+	return found, nil
+}
+
+// SideThread is one of a person's side threads as the session it was opened
+// from lists it to them: where it branched, so it opens again from there.
+type SideThread struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Agent string `json:"agent"`
+	// Session is the session it branched from: the one asked about, or that
+	// of an agent under it. Through is the turn of that session it goes on
+	// from.
+	Session   string    `json:"session"`
+	Through   string    `json:"through"`
+	OpenedAt  time.Time `json:"opened_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// maxSideThreads bounds the side threads a session lists.
+const maxSideThreads = 100
+
+// SideThreads is the caller's own side threads of a session they read and of
+// the sessions under it, last used first. Nobody else is told of them.
+func (p *Platform) SideThreads(ctx context.Context, who auth.Principal, id string) ([]SideThread, error) {
+	at, err := p.SessionRecord(ctx, who, id)
+	if err != nil {
+		return nil, err
+	}
+	if who.Kind != auth.User || who.Subject == "" {
+		return []SideThread{}, nil
+	}
+	seer := p.Seer(who)
+	found, err := p.newestSides(who.Tenant, func(th threads.Thread) bool { return p.sideOf(who.Tenant, seer, th, who.Subject, at) })
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SideThread, 0, min(len(found), maxSideThreads))
+	for _, th := range found[:min(len(found), maxSideThreads)] {
+		out = append(out, SideThread{
+			ID: th.ID, Title: boundedTitle(th.Title), Agent: th.Session.Agent, Session: th.Session.Parent,
+			Through: th.Fork.Through, OpenedAt: th.Fork.At.UTC(), UpdatedAt: th.UpdatedAt.UTC(),
+		})
+	}
+	return out, nil
 }
 
 // sideListed is a side thread as a call lists it.
@@ -157,12 +216,9 @@ func (p *Platform) readSideThread(ctx context.Context, req runtime.Request, r si
 			return sideThreadRead{}, fmt.Errorf("%w: the person asking has no side thread with the ID %q in this session", operations.ErrDenied, clipText(id, 80))
 		}
 		found = []threads.Thread{th}
-	} else if found, err = p.Threads.Records(req.Tenant, func(th threads.Thread) bool { return p.sideReads(r, seer, th) }); err != nil {
+	} else if found, err = p.newestSides(req.Tenant, func(th threads.Thread) bool { return p.sideReads(r, seer, th) }); err != nil {
 		return sideThreadRead{}, err
 	}
-	slices.SortFunc(found, func(a, b threads.Thread) int {
-		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), strings.Compare(a.ID, b.ID))
-	})
 	switch len(found) {
 	case 0:
 		return sideThreadRead{Note: "The person asking has no side thread in this session."}, nil

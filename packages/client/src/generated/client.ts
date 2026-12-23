@@ -324,6 +324,7 @@ import type {
   SetWhoAnswersBody,
   Settings,
   SideThreadInput,
+  SideThreads,
   SkillProposal,
   SkillProposalCheck,
   SkillUsage,
@@ -1719,6 +1720,23 @@ here too (429).
     return this.rawRequest<AgentSession | ThreadPosted>("POST", path, {
       body,
       contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** The caller's own side threads of the session and of the sessions of the agents it called, last used first, at most 100. `through` is the turn each goes on from, so a client opens it again from there. No other reader is told of them. */
+  async listSideThreads(id: string, options?: RequestOptions): Promise<SideThreads> {
+    let path = "/api/v1/sessions/{id}/side";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<SideThreads>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listSideThreadsRaw(id: string, options?: RequestOptions): Promise<ApiResponse<SideThreads>> {
+    let path = "/api/v1/sessions/{id}/side";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<SideThreads>("GET", path, {
       ...options,
     });
   }
