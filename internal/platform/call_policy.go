@@ -186,10 +186,14 @@ func approvedCall(ctx context.Context, callee string) bool {
 func (p *Platform) callTargets(tenant, runID, caller string, spawn []string) []string {
 	at, _ := p.placeOfRunID(tenant, runID)
 	tree := p.Projects.Tree(tenant)
-	answers := p.answerersIn(tenant, tree, at.Project)
+	seen := p.agentsEveryoneReads(tenant, at.Project)
+	sessionID := ""
+	if caller == p.cfg.EntryAgent {
+		sessionID = p.scopeSession(tenant, at.Thread)
+	}
 	out := []string{}
 	for _, callee := range spawn {
-		if !answers(callee) {
+		if !tree.AvailableInSession(at.Project, callee, sessionID) || !seen(callee) {
 			continue
 		}
 		pol, _, err := p.CallPolicies.Get(tenant, callee)

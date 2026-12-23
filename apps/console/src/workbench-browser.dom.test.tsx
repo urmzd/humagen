@@ -16,7 +16,7 @@ import { stubFetch } from "./dom.ts";
 import { forgetSessionOptions } from "./sessionOptions.ts";
 import { BrowserCard } from "./WorkbenchBrowserCard.tsx";
 import { WorkbenchComputers } from "./WorkbenchComputers.tsx";
-import { WorkbenchOpen } from "./workbench.ts";
+import { WorkbenchOpen, workbenchTabs } from "./workbench.ts";
 
 const tabWords = defaultCopy.workbenchBrowser;
 const words = tabWords.step;
@@ -87,28 +87,23 @@ function tab(opts: { canPost?: boolean; selection?: string } = {}) {
   return { selections };
 }
 
-test("the agent's browser is one of the machines in Computers, read-only", async () => {
+test("the agent's browser is a tab beside the reader's computer, read-only", async () => {
   const api = stubFetch({
     "GET /api/v1/sessions/options": () => ({ images: [], repos: [] }),
     [`GET /api/v1/sessions/${thread}/computers`]: () => ({ computers: [], classes: [] }),
   });
+  const words = defaultCopy.computers;
   try {
     const { selections } = tab({ canPost: true });
-    // The reader has no computer: the pane offers one, and lists the agent's browser.
-    assert.ok(await screen.findByText(defaultCopy.computers.empty));
-    const machines = screen.getByRole("combobox", { name: defaultCopy.computers.mine });
-    fireEvent.change(machines, { target: { value: "agent:" } });
+    // The reader's own is on its way, and the agent's browser is beside it.
+    assert.ok(await screen.findByText(words.joining));
+    fireEvent.click(screen.getByRole("tab", { name: words.agentBrowser }));
     assert.deepEqual(selections, ["agent:"]);
     cleanup();
     tab({ canPost: true, selection: "agent:c2" });
     assert.ok(screen.getByTestId("browser-steps"));
     assert.equal(screen.queryByRole("textbox"), null);
-    assert.ok(
-      await screen.findByRole("option", {
-        name: defaultCopy.computers.agentBrowser,
-        selected: true,
-      }),
-    );
+    assert.ok(screen.getByRole("tab", { name: words.agentBrowser, selected: true }));
     await waitFor(() => assert.ok(api.seen.length > 0));
     assert.equal(
       api.seen.some((r) => r.path.includes("/connect")),
@@ -118,6 +113,17 @@ test("the agent's browser is one of the machines in Computers, read-only", async
     api.restore();
     forgetSessionOptions();
   }
+});
+
+test("one who only reads is shown the agent's browser, and never a computer of theirs", () => {
+  const label = (canPost: boolean, isSession = true) =>
+    workbenchTabs(
+      { thread, runs: [], responses: undefined, summary: undefined, canPost, isSession },
+      "computers",
+    ).find((t) => t.id === "computers")?.label;
+  assert.equal(label(true), defaultCopy.workbench.tab.computers);
+  assert.equal(label(false), defaultCopy.computers.agentBrowser);
+  assert.equal(label(true, false), defaultCopy.computers.agentBrowser);
 });
 
 test("the steps are what the agent did, in order, with where each left the browser", () => {

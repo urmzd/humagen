@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -53,6 +54,26 @@ func (p *Platform) admit(tag event.Envelope, edge call.Edge, project string, wit
 	if home, ok := tree.Home(tag.Agent); ok && tree.PendingFork(home) {
 		return projects.ErrNotFound
 	}
+	// Resolve session authority from the recorded coordinator, never from
+	// session metadata supplied by a caller.
+	sessionID := ""
+	if tree.Scope(tag.Agent).Kind == "session" {
+		if edge.Parent == "" {
+			return ErrNotAvailable
+		}
+		root, err := p.Runs.Get(tag.Tenant, runtime.RunID(tag.Tenant, edge.Root))
+		if err != nil || root.Agent != p.cfg.EntryAgent || root.Thread == "" || p.scopeSession(tag.Tenant, root.Thread) != tree.Scope(tag.Agent).Session {
+			return ErrNotAvailable
+		}
+		th, err := p.Threads.Get(tag.Tenant, root.Thread)
+		if err != nil || th.Project != project || !p.entryRoot(context.Background(), tag.Tenant, th, root.Agent) {
+			return ErrNotAvailable
+		}
+		sessionID = tree.Scope(tag.Agent).Session
+	}
+	if wire.Origin(tag) == runs.OriginSystem && tree.Scope(tag.Agent).Kind != "" && !tree.AvailableInSession(project, tag.Agent, sessionID) {
+		return ErrNotAvailable
+	}
 	if wire.Origin(tag) == runs.OriginSystem {
 		// Housekeeping serves a turn a person's run already answered to
 		// the limits for. A triage run serves an alert, which nobody
@@ -64,7 +85,7 @@ func (p *Platform) admit(tag event.Envelope, edge call.Edge, project string, wit
 	} else {
 		// The agent must be available where the run is filed, before any
 		// limit is judged or anything counted.
-		if err := p.admitAgent(tag, project); err != nil {
+		if err := p.admitAgent(tag, project, sessionID); err != nil {
 			return err
 		}
 		if err := p.admitAssignment(tag); err != nil {

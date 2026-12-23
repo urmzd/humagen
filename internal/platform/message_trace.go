@@ -676,6 +676,11 @@ func (t *tracer) activity(n *TraceNode, r runs.Run) {
 		if c.name == coordinationTool && !t.showCoordination(r) {
 			tool.Withheld = true
 		}
+		if c.name == ToolReadSideThread && !t.p.askedRun(t.who, r.ID) {
+			// A side thread is its starter's: what a call read of one is
+			// shown to them alone (side_read.go).
+			tool.Withheld = true
+		}
 		if !tool.Withheld {
 			tool.Input = c.input
 			if len(c.output) > maxTraceOutput {

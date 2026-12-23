@@ -96,7 +96,6 @@ test("an Inspector is a panel beside a conversation, never a form opened from a 
     "ResponseActivity.tsx": beside,
     "SessionPanel.tsx": beside,
     "Share.tsx": beside,
-    "SideThread.tsx": beside,
     "Workbench.tsx": beside,
     "Workspace.tsx": beside,
     "WorkspaceFiles.tsx": beside,

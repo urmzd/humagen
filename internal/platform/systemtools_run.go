@@ -143,6 +143,9 @@ func (p *Platform) registerRunTools() error {
 		reads(SystemTool{Name: ToolWebSearch, Category: read, Run: func(t *ToolTurn) (sdktypes.Tool, error) { return p.webSearchTool(&t.webBudget), nil }}),
 		reads(SystemTool{Name: ToolWebFetch, Category: read, Run: func(t *ToolTurn) (sdktypes.Tool, error) { return p.webFetchTool(&t.webBudget), nil }}),
 		{Name: ToolSearchConversations, Category: read, ReadOnly: true, Idempotent: true, Run: of(p.conversationSearchTool)},
+		// The asking person's own side threads, read into the session they were
+		// opened from (side_read.go).
+		reads(SystemTool{Name: ToolReadSideThread, Category: read, Run: of(p.readSideThreadTool)}),
 		{Name: ToolSavedFileContext, Category: read, ReadOnly: true, Idempotent: true, Run: of(p.savedFileContextTool)},
 		{Name: toolSendA2A, Category: operations.ExternalMessages, Destructive: true, Approval: p.a2aApproval(), Offered: p.a2aOffered, Run: of(p.a2aTool)},
 		// A message to another session of the workspace, as the person the

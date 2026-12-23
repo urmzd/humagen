@@ -1464,6 +1464,8 @@ export const api = {
       agents: Revision[];
       builtin?: string[];
       homes?: Record<string, string>;
+      scopes?: Record<string, AgentHome["scope"]>;
+      scope_sessions?: Record<string, string>;
       enabled_in?: Record<string, string[]>;
       hues?: Record<string, number>;
       looks?: Record<string, AgentLook>;

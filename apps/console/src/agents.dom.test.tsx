@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentDetail } from "./AgentDetail.tsx";
+import { AgentScopeEditor } from "./AgentScopeEditor.tsx";
 import type { Run } from "./adapter.ts";
 import type { Note, ProjectView, Revision } from "./api.ts";
 import { stubFetch } from "./dom.ts";
@@ -288,7 +289,9 @@ test("choosing Private sends the Personal project, Workspace sends ~, and no mov
   await waitFor(() => assert.equal(homed, 1));
   // The pick shows until the agent list is read again.
   fireEvent.click(screen.getByRole("button", { name: "Who can use it: Private" }));
-  fireEvent.click(await screen.findByRole("option", { name: /^Workspace/ }));
+  fireEvent.click(
+    within(await screen.findByRole("listbox")).getByRole("option", { name: /^Workspace/ }),
+  );
   await waitFor(() => assert.deepEqual(homes(), [{ project: "personal-ada" }, { project: "~" }]));
   await waitFor(() => assert.equal(homed, 2));
 });
@@ -514,4 +517,76 @@ test("a row opens its agent once from its link, and a modified click leaves it t
   assert.deepEqual(opened, ["a"]);
   fireEvent.click(link, { metaKey: true });
   assert.deepEqual(opened, ["a"], "a new tab is the browser's to open");
+});
+
+const scopeProps = {
+  name: "ops",
+  scope: "project" as const,
+  home: "Field",
+  tree: [field],
+  canWrite: true,
+  canReadRuns: true,
+  canGovern: false,
+  entryAgent: "humagen",
+  onSaved: () => {},
+};
+function chooseScope(value: string) {
+  fireEvent.change(screen.getByLabelText("Where it runs"), { target: { value } });
+}
+test("changing scope requires fresh approval for each expansion", async () => {
+  net = stubFetch({ "PUT /api/v1/agents/ops/home": () => ({ scope: "workspace", home: "~" }) });
+  render(<AgentScopeEditor {...scopeProps} />);
+  chooseScope("workspace");
+  const save = () => screen.getByRole("button", { name: "Save scope" }) as HTMLButtonElement;
+  assert.ok(save().disabled);
+  fireEvent.click(screen.getByRole("checkbox"));
+  assert.ok(!save().disabled);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  assert.equal(net.seen.length, 0);
+  chooseScope("workspace");
+  assert.ok(save().disabled);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(save());
+  await screen.findByText("Scope saved.");
+  assert.deepEqual(net.seen[0]?.body, {
+    scope: "workspace",
+    project: "~",
+    approve_expansion: true,
+  });
+});
+
+test("narrowing to a coordinator session filters by agent and project and recovers from failure", async () => {
+  let retry = false;
+  net = stubFetch({
+    "GET /api/v1/sessions": () =>
+      retry
+        ? {
+            sessions: [
+              { id: "s1", title: "Release", project: "Field", agent: "main" },
+              { id: "s2", title: "Wrong project", project: "Other", agent: "main" },
+              { id: "s3", title: "Wrong agent", project: "Field", agent: "other" },
+            ],
+          }
+        : new Response("{}", { status: 503 }),
+    "PUT /api/v1/agents/ops/home": () => ({ scope: "session", home: "Field" }),
+  });
+  render(<AgentScopeEditor {...scopeProps} entryAgent="main" />);
+  chooseScope("session");
+  const button = await screen.findByRole("button", { name: "Retry" });
+  retry = true;
+  fireEvent.click(button);
+  await screen.findByRole("option", { name: "Release" });
+  assert.equal(screen.queryByText(/^Wrong/), null);
+  fireEvent.change(screen.getByLabelText("Session"), { target: { value: "s1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save scope" }));
+  await screen.findByText("Scope saved.");
+  assert.deepEqual(net.seen.at(-1)?.body, { scope: "session", project: "Field", session: "s1" });
+});
+
+test("read-only settings do not fetch restricted sessions", () => {
+  net = stubFetch({});
+  render(<AgentScopeEditor {...scopeProps} scope="session" canReadRuns={false} canWrite={false} />);
+  assert.ok((screen.getByLabelText("Where it runs") as HTMLSelectElement).disabled);
+  assert.equal(screen.queryByRole("link"), null);
+  assert.equal(net.seen.length, 0);
 });

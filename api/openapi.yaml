@@ -1328,7 +1328,10 @@ paths:
       operationId: listSessionComputers
       tags: [sessions]
       summary: List my private computers for this session
-      description: Only the signed-in person's own live computers are returned, even in a shared session.
+      description: >-
+        Only the signed-in person's own live computers are returned, even in
+        a shared session. In a side thread or an agent's session, the one
+        they have by joining the session at the top is among them.
       x-permission: runs:write
       parameters:
         - {$ref: "#/components/parameters/ThreadID"}
@@ -1377,6 +1380,42 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+  /api/v1/sessions/{id}/computers/join:
+    post:
+      operationId: joinSessionComputer
+      tags: [sessions]
+      summary: Get my computer in this session, turning it on when it is off
+      description: >-
+        Each person in a session has a computer of their own there, on from
+        when they open the session. This answers the caller's, and starts it
+        when it is not on, so it may be called however often. It belongs to
+        the session at the top, so a side thread or an agent's session
+        answers the same one. It starts with a copy of the session's files in
+        its work directory, the session's repositories in its project
+        directory and the conversation as text, without answers that used
+        someone's private context (`loaded` says what is there). Nothing in it
+        is copied back. It ends after 15 minutes with no connection, and
+        sooner when a computer that waits for room needs its place.
+      x-permission: runs:write
+      parameters:
+        - {$ref: "#/components/parameters/ThreadID"}
+      responses:
+        "200":
+          description: The caller's computer, ready.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Computer"}
+        "202":
+          description: The caller's computer, waiting for room or still starting.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Computer"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/ServerError"}
         "503": {$ref: "#/components/responses/Unavailable"}
   /api/v1/sessions/{id}/computers/{computer}:
@@ -1574,12 +1613,34 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/sessions/{id}/side:
+    get:
+      operationId: listSideThreads
+      tags: [sessions]
+      summary: List my side threads of this session
+      description: >-
+        The caller's own side threads of the session and of the sessions of
+        the agents it called, last used first, at most 100. `through` is the
+        turn each goes on from, so a client opens it again from there. No
+        other reader is told of them.
+      x-permission: runs:read
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The caller's side threads.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SideThreads"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
     post:
       operationId: "openSideThread"
       tags:
         - "sessions"
       summary: "Open a private side thread"
-      description: "Opens a side thread from a session the caller reads and posts in: a private session of the caller's alone with one agent (`agent`, the session's own when it is empty), seeded with the session's history up to now as passive context (`thread.fork`), and posts `text` there as its first message. Only a person opens one. The session shows nothing of it: no message, child, link, usage or notification reaches its other readers, and the side thread answers them 404. It refuses tags of people, experts, roles and other agents, and refuses sharing, invitations and child sessions (400). Post an answer back to the session with POST /api/v1/sessions/{id}/bring-back on the side thread."
+      description: "Opens a side thread from a session the caller reads and posts in: a child session of the caller's, with the session's own agent, that goes on from the message `through` names (the latest when it is empty), and posts `text` there as its first message. Its agent is sent the session's history up to that message as the session's agent was, and it starts with a copy of the session's files. Only a person opens one. It is private: no message, child, link, usage or notification of it reaches the session's other readers, and it answers them 404. Its starter adds people with the thread's participants, who then read all of it. Nothing goes back by itself: the session's agent reads it when its starter asks there, and an answer is posted back with POST /api/v1/sessions/{id}/bring-back on the side thread."
       x-permission: "runs:write"
       parameters:
         - {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}
@@ -3747,6 +3808,7 @@ paths:
                 vertex: {$ref: "#/components/schemas/ModelProviderVertex"}
                 bedrock: {$ref: "#/components/schemas/ModelProviderBedrock"}
                 workload_identity: {$ref: "#/components/schemas/ModelProviderIdentity"}
+                model_capabilities: {$ref: "#/components/schemas/ModelCapabilities"}
                 model:
                   description: The model the platform's own agents run on here, in place of the one they ship with. Empty keeps theirs.
                   type: string
@@ -3974,6 +4036,14 @@ paths:
                       readers see it. An agent not listed is seen by the
                       whole workspace. A home does not limit where an agent
                       answers.
+                    type: object
+                    additionalProperties: {type: string}
+                  scopes:
+                    description: Explicit execution scopes by visible agent.
+                    type: object
+                    additionalProperties: {type: string}
+                  scope_sessions:
+                    description: Assigned root session IDs by visible agent, only for sessions the caller can read.
                     type: object
                     additionalProperties: {type: string}
                   enabled_in:
@@ -4230,8 +4300,14 @@ paths:
     put:
       operationId: setAgentHome
       tags: [agents]
-      summary: Set who sees an agent
+      summary: Set agent visibility and optional execution scope
       description: |
+        Set scope to workspace, project or session to restrict execution.
+        A project scope covers exactly one project. A session scope requires
+        its project and coordinator session ID. Set approve_expansion to true
+        to promote a scoped agent or transfer it to another destination.
+        Omitting scope preserves existing restrictions.
+
         An agent's home says only who sees it: a Personal project keeps it
         to that person, another project to that project's readers, and an
         empty `project`, or `~`, to the whole workspace. It decides nothing
@@ -4254,6 +4330,9 @@ paths:
             schema:
               type: object
               properties:
+                scope: {type: string, enum: [workspace, project, session]}
+                session: {type: string, maxLength: 256}
+                approve_expansion: {type: boolean, default: false}
                 project:
                   description: The project whose readers see it. Empty or `~` for the whole workspace.
                   type: string
@@ -14848,7 +14927,31 @@ components:
         expiresAt: {type: string, format: date-time, description: "When a ready computer stops, an hour after it was ready."}
         sshHostKey: {type: string, description: "The computer's public SSH host key in OpenSSH format. Empty until it is ready."}
         agent: {type: boolean}
+        automatic: {type: boolean, description: "The computer its owner has by joining the session (joinSessionComputer), rather than one they started."}
+        loaded: {$ref: "#/components/schemas/ComputerLoaded"}
         resources: {$ref: "#/components/schemas/ComputerClass"}
+    ComputerLoaded:
+      description: What of its session an automatic computer started with.
+      type: object
+      additionalProperties: false
+      required: [conversation, files, repositories, problems]
+      properties:
+        conversation: {type: boolean, description: "The conversation is in /me/conversation.md."}
+        files: {type: boolean, description: "The session's files were copied into /work."}
+        repositories:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [repo]
+            properties:
+              repo: {type: string}
+              dir: {type: string, description: "Where it is checked out. Left out when it could not be."}
+              reason: {type: string, description: Why it could not be checked out.}
+        problems:
+          type: array
+          description: What could not be put in the computer, in words for its owner.
+          items: {type: string}
     SessionComputers:
       type: object
       additionalProperties: false
@@ -16084,13 +16187,14 @@ components:
         taken:
           description: One of the workspace's own agents, not based on this package, holds the name. Installing is refused until it is renamed.
           type: boolean
+        model_issue:
+          description: Why no configured model meets this package agent's requirements. Installation of a missing agent stops before any writes.
+          type: string
         provider:
           description: |
-            The model provider it runs on, as `AgentSpec.provider`. This and
-            the fields after it are what installing grants the agent, read
-            from the spec the package ships: the same for every workspace,
-            and never the workspace's own revision. An installed agent that
-            someone changed may differ; its own revision says what it has.
+            The provider selected for this workspace at install time.
+            Provider and model are empty when model_issue is present.
+            An installed agent someone customized may differ.
           type: string
         model:
           description: The model it runs on, as `AgentSpec.model`.
@@ -16425,6 +16529,19 @@ components:
           enum: [model, secrets]
         set_by: {type: string}
         set_at: {type: string, format: date-time}
+    ModelCapabilities:
+      description: |
+        Verified capabilities by exact model ID for this provider. Required for
+        models outside the catalog. An empty object clears declarations.
+        Omission preserves them only for the same provider kind and address.
+      type: object
+      maxProperties: 100
+      additionalProperties:
+        type: array
+        minItems: 1
+        maxItems: 3
+        uniqueItems: true
+        items: {type: string, enum: [streaming, tools, structured_output]}
     ModelProvider:
       description: A model provider the workspace's administrators set up. Its key is never returned.
       type: object
@@ -16436,6 +16553,7 @@ components:
         vertex: {$ref: "#/components/schemas/ModelProviderVertex"}
         bedrock: {$ref: "#/components/schemas/ModelProviderBedrock"}
         workload_identity: {$ref: "#/components/schemas/ModelProviderIdentity"}
+        model_capabilities: {$ref: "#/components/schemas/ModelCapabilities"}
         model: {type: string, description: "The model the platform's own agents run on here, when it is not the one they ship with."}
         key_ref: {type: string, description: "The key's env:NAME reference, when it is one."}
         key_stored: {type: boolean, description: A value is kept for it in the secret store.}
@@ -20455,6 +20573,7 @@ components:
       type: object
       required: [enabled_in]
       properties:
+        scope: {type: string, enum: [workspace, project, session]}
         home:
           description: The project whose readers see it. Absent when the whole workspace does.
           type: string
@@ -25508,7 +25627,7 @@ components:
           description: A local session's directory on the server's host, as an absolute path with its links resolved, that its runs work in (docs/reference/sessions.md).
         side:
           type: boolean
-          description: "A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/v1/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from."
+          description: "A private side thread: a child session that goes on from one message of the session `parent` names, opened with POST /api/v1/sessions/{id}/side. It is always private to its starter and the people they add, and it is read only by those of them who read the session it came from."
     MessageFeedbackInput:
       type: object
       additionalProperties: false
@@ -26158,18 +26277,41 @@ components:
           description: How many elements were left out for being over the limit.
           type: integer
     SideThreadInput:
-      description: A private side thread's agent and first message.
+      description: Where a private side thread branches from the session, and its first message.
       type: object
       additionalProperties: false
       required: [text]
       properties:
-        agent: {type: string, description: "The agent to talk to. Empty is the session's own."}
+        through: {type: string, description: "The message or run of the session the side thread goes on from. Empty is the latest."}
+        agent: {type: string, deprecated: true, description: "Legacy field. A side thread is with the session's own agent; naming another is refused with 400."}
         text: {type: string, maxLength: 8000}
         uploads:
           type: array
           maxItems: 5
           description: Inline uploaded files, at most 25 MiB decoded bytes in total.
           items: {$ref: "#/components/schemas/Upload"}
+    SideThreads:
+      type: object
+      additionalProperties: false
+      required: [side_threads]
+      properties:
+        side_threads:
+          type: array
+          maxItems: 100
+          items: {$ref: "#/components/schemas/SideThread"}
+    SideThread:
+      description: One of the caller's side threads, and where it branched.
+      type: object
+      additionalProperties: false
+      required: [id, title, agent, session, through, opened_at, updated_at]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        agent: {type: string}
+        session: {type: string, description: "The session it branched from: this one, or that of an agent under it."}
+        through: {type: string, description: "The message or run of that session it goes on from."}
+        opened_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
     ConsoleRelay:
       description: Mirror only the typed text to the root destination shown by the console.
       type: object

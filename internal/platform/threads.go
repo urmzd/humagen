@@ -1099,7 +1099,7 @@ func (p *Platform) PostMessage(ctx context.Context, who auth.Principal, id strin
 	if mentions, err = skillTags(mentions, on != nil, console, slices.ContainsFunc(th.Agents, sees)); err != nil {
 		return Posted{}, err
 	}
-	mentions = sideTags(th, p.checkTags(who.Tenant, tree, th.Project, mentions))
+	mentions = p.sideTags(th, p.checkTags(who.Tenant, tree, th.Project, mentions))
 	msg := threads.Message{By: by, Name: name, Text: text, Mentions: mentions, Via: via, Prev: prev, SurfaceID: surfaceID, Spoken: in.Spoken, ForceAsk: in.ForceAsk, Heard: in.heard && on != nil, FromSession: in.from}
 	if on != nil && len(in.Uploads) > 0 {
 		return Posted{}, fmt.Errorf("%w: surface files cannot be mixed with inline uploads", threads.ErrInvalid)
@@ -1320,7 +1320,7 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 		routeClient = delivery.client
 	}
 	root := ""
-	if !threads.Side(th) && !postOnly && !reply && (th.Session != nil || via != "" || len(m.Mentions) > 0) {
+	if (!threads.Side(th) || th.Session.Agent == p.cfg.EntryAgent) && !postOnly && !reply && (th.Session != nil || via != "" || len(m.Mentions) > 0) {
 		root = p.entryFor(ctx, tenant, th.Project, func(agent string) bool {
 			return (sees == nil || sees(agent)) && p.mayRoute(tenant, th, routeClient, agent) == nil
 		})
@@ -1363,8 +1363,8 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 			keep = func(name string) bool { return slices.Contains(others, name) }
 		}
 		// A mention refused here stays, so the poster is told why, and so
-		// does one a side thread refused (sideTags): another agent is not
-		// asked there, and the message starts nothing.
+		// does one a side thread refused (sideTags): the message starts
+		// nothing there.
 		m.Mentions = slices.DeleteFunc(slices.Clone(m.Mentions), func(mn threads.Mention) bool {
 			return mn.Kind == threads.Agent && !keep(mn.Name) && !slices.Contains(barred, mn.Name) && (!threads.Side(th) || mn.Refused == "")
 		})
@@ -1710,15 +1710,16 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 	// A conversation adopted as a session (threads.Adopted) has no
 	// transcript of its agent's until that agent first answers it as the
 	// session's: that answer is sent the room, which its transcript then
-	// carries. A side thread is the same: its agent's first answer there
-	// is sent the conversation it was opened from, as the room starts.
-	adoptedFirst := sync.OnceValue(func() bool {
+	// carries. A side thread opened before its history was copied to its
+	// agent's transcript (sideSeed) is the same.
+	first := sync.OnceValue(func() bool {
 		if !threads.Adopted(th) && !threads.Side(th) {
 			return false
 		}
 		bound, err := p.Sessions.Runs(ctx, tenant, th.ID, 1)
 		return err == nil && len(bound) == 0
 	})
+	adoptedFirst := sync.OnceValue(func() bool { return first() && (!threads.Side(th) || !p.sideSeeded(ctx, tenant, th)) })
 	bodyFor := func(agent string) string {
 		// A session once handed off is sent the room by whichever agent
 		// answers it: none of them carries the whole conversation.
@@ -1728,7 +1729,11 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 		// The room's transcript carries the commands run before the
 		// message; an agent sent its words alone is sent those commands
 		// ahead of them.
-		return p.commandsFor(tenant, th, m)
+		words := p.commandsFor(tenant, th, m)
+		if threads.Side(th) && first() {
+			words = sideOpening(p.NameOf(tenant, th.CreatedBy)) + "\n\n" + words
+		}
+		return words
 	}
 	// The first message of a review session carries the alert's document;
 	// its own agent is told, beside it, to start with a recap.
@@ -1751,7 +1756,7 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 			body = note + "\n\n" + body
 		}
 		text := body
-		if hints := p.entryHintsFor(ctx, tenant, th.Project, a.agent, m.Text, sees); hints != "" {
+		if hints := p.entryHintsFor(ctx, tenant, th.Project, a.agent, m.Text, sees, th.ID); hints != "" {
 			text = hints + "\n\n" + text
 		}
 		mt := meta
@@ -2294,9 +2299,6 @@ func (p *Platform) SetParticipants(ctx context.Context, who auth.Principal, id s
 			return threads.Thread{}, err
 		}
 	}
-	if threads.Side(th) && slices.ContainsFunc(in.Add, func(a threads.Participant) bool { return a.Kind == threads.Person }) {
-		return threads.Thread{}, errSide
-	}
 	if in.Version != th.Version {
 		return threads.Thread{}, fmt.Errorf("%w: %q is at version %d, not %d", threads.ErrVersion, id, th.Version, in.Version)
 	}
@@ -2326,7 +2328,13 @@ func (p *Platform) SetParticipants(ctx context.Context, who auth.Principal, id s
 			if p.restrictedChannel(who.Tenant, th.Project, th.Channel) && !p.mayBeTold(who.Tenant, p.Projects.Tree(who.Tenant), th, subject) {
 				return threads.Thread{}, fmt.Errorf("%w: they are not a member of #%s, so they cannot read this conversation", threads.ErrInvalid, th.Channel)
 			}
-			if subject != who.Subject && !takesPart(th, subject) && th.Visibility == threads.Private && p.threadNeedsSummary(ctx, who.Tenant, th.ID, th.Project) {
+			if threads.Side(th) {
+				if subject != th.CreatedBy && !takesPart(th, subject) {
+					if err := p.sideOpenTo(ctx, who.Tenant, th, subject); err != nil {
+						return threads.Thread{}, err
+					}
+				}
+			} else if subject != who.Subject && !takesPart(th, subject) && th.Visibility == threads.Private && p.threadNeedsSummary(ctx, who.Tenant, th.ID, th.Project) {
 				return threads.Thread{}, fmt.Errorf("%w: private sources require a reviewed summary before adding people", threads.ErrInvalid)
 			}
 			if pr, ok := p.Projects.Tree(who.Tenant).Get(th.Project); ok && pr.PersonalOwner != "" && pr.PersonalOwner != subject {

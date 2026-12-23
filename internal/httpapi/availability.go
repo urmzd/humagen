@@ -65,6 +65,9 @@ type agentHome struct {
 func (s *Server) putAgentHome(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	var body struct {
 		Project string `json:"project"`
+		Scope   string `json:"scope"`
+		Session string `json:"session"`
+		Approve bool   `json:"approve_expansion"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -81,7 +84,13 @@ func (s *Server) putAgentHome(w http.ResponseWriter, r *http.Request, who auth.P
 			return
 		}
 	}
-	if err := s.P.SetAgentHome(r.Context(), who.Tenant, name, body.Project, writer(who)); err != nil {
+	var err error
+	if body.Scope != "" || body.Session != "" || body.Approve {
+		err = s.P.SetAgentScope(r.Context(), who, name, body.Project, projects.AgentScope{Kind: body.Scope, Session: body.Session}, body.Approve)
+	} else {
+		err = s.P.SetAgentHome(r.Context(), who.Tenant, name, body.Project, writer(who))
+	}
+	if err != nil {
 		s.problem(w, err)
 		return
 	}

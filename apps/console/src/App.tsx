@@ -450,6 +450,8 @@ function Console({
   const [builtin, setBuiltin] = useState<string[]>([]);
   // The agents the builder's tools may not change. Unknown, every agent is one.
   const [builderProtected, setBuilderProtected] = useState<string[]>();
+  // Where each agent answers, for one held to a session, project or workspace.
+  const [scoped, setScoped] = useState<Partial<Awaited<ReturnType<typeof api.agentList>>>>({});
   // The project each agent is homed in, which says who sees it.
   const [homes, setHomes] = useState<Record<string, string>>({});
   const [enabledIn, setEnabledIn] = useState<Record<string, string[]>>({});
@@ -609,6 +611,7 @@ function Console({
         setBuilderProtected(r.protected);
         keepCrew({ jobs: r.jobs ?? {}, builtin: r.builtin ?? [], actsOn: r.acts_on ?? {} });
         setHomes(r.homes ?? {});
+        setScoped(r);
         setEnabledIn(r.enabled_in ?? {});
       })
       .catch(() => setAgentRead("error"));
@@ -1561,8 +1564,6 @@ function Console({
                           ? {
                               point: route.fork,
                               bringBack: route.bringBack,
-                              side: route.side,
-                              onSide: () => go({ ...route, side: true }),
                               onFork: (point) =>
                                 go({ page: "conversation", id: route.id, fork: point }),
                               onBringBack: (run) =>
@@ -2012,6 +2013,10 @@ function Console({
                         projects={projectNames}
                         tree={projects ?? []}
                         home={route.name ? homes[route.name] : undefined}
+                        scope={scoped.scopes?.[route.name ?? ""]}
+                        scopeSession={scoped.scope_sessions?.[route.name ?? ""]}
+                        entryAgent={branding.entry_agent || "humagen"}
+                        canReadRuns={can("runs:read")}
                         personalProject={me.personal_project}
                         stats={route.name ? stats.get(route.name) : undefined}
                         workspaceDefault={workspaceDefault}

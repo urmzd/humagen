@@ -421,3 +421,40 @@ func workingSource(t *testing.T, data string) drive.Target {
 	}
 	return drive.RootTarget(root)
 }
+
+// One conversation's files start another's. Neither sees what the other
+// changes afterwards, and a tree already written is never replaced.
+func TestCopyWorkingFilesStartsATreeOfItsOwn(t *testing.T) {
+	ctx := t.Context()
+	d := openOn(t, state.NewMemory())
+	write := func(thread, path, text string) {
+		t.Helper()
+		if _, err := d.Commit(ctx, "acme", drive.System, drive.Files(thread), drive.CommitInput{Base: drive.Head, Changes: []drive.Change{put(path, text)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if copied, err := d.CopyWorkingFiles(ctx, "acme", "room", "branch"); err != nil || copied {
+		t.Fatalf("copying no files = %t, %v", copied, err)
+	}
+	write("room", "plan.md", "first")
+	write("room", "plan.md", "second")
+	if copied, err := d.CopyWorkingFiles(ctx, "other", "room", "branch"); err != nil || copied {
+		t.Fatalf("another tenant copied %t, %v", copied, err)
+	}
+	if copied, err := d.CopyWorkingFiles(ctx, "acme", "room", "branch"); err != nil || !copied {
+		t.Fatalf("copying = %t, %v", copied, err)
+	}
+	write("branch", "plan.md", "aside")
+	write("room", "plan.md", "third")
+	if copied, err := d.CopyWorkingFiles(ctx, "acme", "room", "branch"); err != nil || copied {
+		t.Fatalf("copying over a written tree = %t, %v", copied, err)
+	}
+	for thread, want := range map[string]string{"room": "third", "branch": "aside"} {
+		if got := read(t, d, "acme", drive.System, drive.Files(thread), 0, "plan.md"); got != want {
+			t.Errorf("%s holds %q, want %q", thread, got, want)
+		}
+	}
+	if _, err := d.CopyWorkingFiles(ctx, "acme", "room", "room"); !errors.Is(err, drive.ErrInvalid) {
+		t.Errorf("copying a tree onto itself = %v", err)
+	}
+}

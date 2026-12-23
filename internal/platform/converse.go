@@ -668,7 +668,7 @@ func (p *Platform) Converse(ctx context.Context, tenant string, t Turn) (runs.Ru
 		if err != nil {
 			// The entry agent is told who may fit, as in a console root.
 			text := body
-			if hints := p.entryHintsFor(ctx, tenant, th.Project, a.Agent, t.Text, routes); hints != "" {
+			if hints := p.entryHintsFor(ctx, tenant, th.Project, a.Agent, t.Text, routes, th.ID); hints != "" {
 				text = hints + "\n\n" + body
 			}
 			text, shared, personal := p.turnContext(tenant, th.Project, th.Channel, a.Agent, t.Actor.User, text, m)

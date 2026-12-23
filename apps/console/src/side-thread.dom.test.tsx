@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { Thread } from "./api.ts";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { type ReactNode, useState } from "react";
+import type { Thread, ThreadPage } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import { BringBackResult, ForkContext } from "./ForkConversation.tsx";
-import { offersSideThread, SideThreadSheet } from "./SideThread.tsx";
+import { type MyWork, MyWorkContext } from "./myWork.tsx";
+import { ThreadRoom } from "./Room.tsx";
+import { SideThreadDraft, SideThreadView } from "./SideThread.tsx";
+import { SideThreadButton } from "./SideThreadButton.tsx";
 
 const words = defaultCopy.sideThread;
 const at = "2026-12-01T12:00:00Z";
@@ -48,55 +52,304 @@ afterEach(() => {
   net = undefined;
 });
 
-test("a side thread is offered from a session others read, never from a side thread or one's own", () => {
-  assert.equal(offersSideThread(session, "ana"), true);
-  assert.equal(offersSideThread({ ...session, visibility: "private" }, "ana"), true);
-  assert.equal(
-    offersSideThread(
-      { ...session, visibility: "private", participants: session.participants.slice(0, 1) },
-      "ana",
-    ),
-    false,
+const listed = {
+  id: side.id,
+  title: "Between us",
+  agent: "lead",
+  session: session.id,
+  through: "r-1",
+  opened_at: at,
+  updated_at: at,
+};
+const work: MyWork = {
+  side: false,
+  agent: "lead",
+  computer: {
+    status: "off",
+    turnOn: () => {},
+    gone: () => {},
+    startOver: async () => {},
+    seenFresh: () => {},
+  },
+  threads: [listed],
+  reloadThreads: () => {},
+  source: (turn) =>
+    turn === "r-1"
+      ? { by: "answer", name: "lead", text: "Yes, if the kit ships.", session: session.id }
+      : turn === "m-1"
+        ? { by: "message", name: "bo", text: "Is the venue booked?", session: session.id }
+        : undefined,
+};
+/** The side thread as opening it answers, with its first message. */
+const opened = {
+  id: side.id,
+  agent: "lead",
+  parent: session.id,
+  project: "Field",
+  title: "Between us",
+  status: "working",
+  updated_at: at,
+  children: [],
+  links: [],
+  people: [],
+  cursor: "1",
+  conversation: {},
+  thread: { ...side, session: { agent: "lead", parent: session.id, side: true } },
+  messages: [
+    {
+      id: "m-2",
+      message: {
+        id: "m-2",
+        thread: side.id,
+        by: "ana",
+        name: "Ana",
+        text: "When does it ship?",
+        mentions: [],
+        via: "console",
+        at,
+      },
+    },
+  ],
+};
+const inWork = (value: Partial<MyWork>, children: ReactNode) =>
+  render(<MyWorkContext.Provider value={{ ...work, ...value }}>{children}</MyWorkContext.Provider>);
+
+test("a side thread is opened from the turn it goes on from, where one may be", () => {
+  const turns: string[] = [];
+  inWork({ open: undefined }, <SideThreadButton turn="r-1" />);
+  assert.equal(screen.queryByRole("button"), null);
+  cleanup();
+  inWork(
+    { open: (turn) => turns.push(turn) },
+    <>
+      <SideThreadButton turn="m-1" bare />
+      <SideThreadButton turn="r-1" />
+    </>,
   );
-  assert.equal(offersSideThread(side, "ana"), false);
-  assert.equal(offersSideThread({ ...session, session: undefined }, "ana"), false);
-  assert.equal(offersSideThread({ ...session, read_only: true }, "ana"), false);
+  fireEvent.click(screen.getByRole("button", { name: words.open }));
+  // One the reader already has from there is opened again.
+  fireEvent.click(screen.getByRole("button", { name: words.reopen }));
+  assert.deepEqual(turns, ["m-1", "r-1"]);
 });
 
-test("the sheet opens a side thread with the agent picked and the message written", async () => {
+test("a side thread starts with its first message, at the turn it was opened on", async () => {
   let posted: unknown;
-  let opened = "";
+  let id = "";
   net = stubFetch({
-    "GET /api/v1/projects/Field/agents": () => ({
-      available: { all: true, names: [] },
-      homes: [],
-      version: 1,
-    }),
-    "GET /api/v1/agents": () => ({
-      agents: [{ spec: { name: "lead" } }, { spec: { name: "helper" } }],
-    }),
     [`POST /api/v1/sessions/${session.id}/side`]: (body) => {
       posted = body;
-      return { id: side.id, thread: side, messages: [] };
+      return opened;
     },
   });
-  render(
-    <SideThreadSheet
-      thread={session}
-      onClose={() => {}}
-      onOpened={(id) => {
-        opened = id;
+  const draft = (
+    <SideThreadDraft
+      turn="r-1"
+      thread={session.id}
+      onOpened={(next) => {
+        id = next;
       }}
+    />
+  );
+  inWork({}, draft);
+  assert.ok(screen.getByText(words.fromAnswer("Lead")));
+  assert.ok(screen.getByText("Yes, if the kit ships."));
+  const start = () => screen.getByRole("button", { name: words.start }) as HTMLButtonElement;
+  assert.equal(start().disabled, true, "nothing is made without a message");
+  const box = () => screen.getByLabelText(words.message("Lead"));
+  fireEvent.change(box(), { target: { value: "When does it ship?" } });
+  // What was typed waits while the reader looks elsewhere.
+  cleanup();
+  inWork({}, draft);
+  assert.equal((box() as HTMLTextAreaElement).value, "When does it ship?");
+  fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
+  assert.equal(posted, undefined);
+  fireEvent.keyDown(box(), { key: "Enter" });
+  await waitFor(() => assert.equal(id, side.id));
+  assert.deepEqual(posted, { through: "r-1", text: "When does it ship?" });
+  cleanup();
+  // It is drawn as it was answered, and not read a second time.
+  inWork(
+    { room: (page) => <p>{page.turns[0]?.message?.text}</p> },
+    <SideThreadView id={side.id} onAnother={() => {}} onMissing={() => {}} />,
+  );
+  assert.ok(screen.getByText("When does it ship?"));
+  assert.equal(net.seen.length, 1);
+});
+
+test("from an agent's own work, a side thread is with that agent, in its session", async () => {
+  const posts: string[] = [];
+  net = stubFetch({
+    "GET /api/v1/runs/r-9": () => ({
+      id: "r-9",
+      agent: "analyst",
+      thread: "s_00000000000000000000000000000009",
+      status: "completed",
+      answer: "Line 14.",
+    }),
+    "POST /api/v1/sessions/s_00000000000000000000000000000009/side": (body) => {
+      posts.push((body as { through: string }).through);
+      return { ...opened, id: "s_00000000000000000000000000000003" };
+    },
+  });
+  inWork({}, <SideThreadDraft turn="r-9" thread={session.id} onOpened={() => {}} />);
+  assert.ok(await screen.findByText(words.fromWork("Analyst")));
+  assert.ok(screen.getByText("Line 14."));
+  fireEvent.change(screen.getByLabelText(words.message("Analyst")), {
+    target: { value: "Which file?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: words.start }));
+  await waitFor(() => assert.deepEqual(posts, ["r-9"]));
+});
+
+test("an open side thread shares only what its owner writes, and starts another from the same turn", async () => {
+  let posted: unknown;
+  const again: string[] = [];
+  const fork = { ...side.fork!, through: "r-1" };
+  net = stubFetch({
+    [`GET /api/v1/sessions/${side.id}`]: () => ({
+      ...opened,
+      thread: { ...opened.thread, fork },
+    }),
+    [`POST /api/v1/sessions/${side.id}/bring-back`]: (body) => {
+      posted = body;
+      return { id: "m-9", thread: session.id, text: "x" };
+    },
+  });
+  inWork(
+    {
+      room: (page, onShare) => (
+        <button type="button" onClick={() => onShare("r-2")}>
+          {page.thread.id}
+        </button>
+      ),
+    },
+    <SideThreadView id={side.id} onAnother={(turn) => again.push(turn)} onMissing={() => {}} />,
+  );
+  assert.ok(await screen.findByText(words.fromAnswer("Lead")));
+  assert.ok(screen.getByText(words.alone));
+  assert.equal(
+    screen.getByRole("link", { name: words.page }).getAttribute("href"),
+    `/messages/${side.id}`,
+  );
+  fireEvent.click(screen.getByRole("button", { name: words.another }));
+  assert.deepEqual(again, ["r-1"]);
+  fireEvent.click(screen.getByRole("button", { name: side.id }));
+  const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+  assert.equal(box.value, "");
+  fireEvent.change(box, { target: { value: "The kit ships October 28." } });
+  fireEvent.click(screen.getByRole("button", { name: words.postBack }));
+  assert.ok(await screen.findByText(words.shared));
+  assert.deepEqual(posted, { run: "r-2", text: "The kit ships October 28." });
+});
+
+test("a side thread that is gone says so", async () => {
+  let closed = 0;
+  net = stubFetch({
+    "GET /api/v1/sessions/s_00000000000000000000000000000404": () =>
+      new Response("{}", { status: 404 }),
+  });
+  inWork(
+    {},
+    <SideThreadView
+      id="s_00000000000000000000000000000404"
+      onAnother={() => {}}
+      onMissing={() => closed++}
     />,
   );
-  await screen.findByRole("option", { name: "helper" });
-  const start = screen.getByRole("button", { name: words.start }) as HTMLButtonElement;
-  assert.equal(start.disabled, true, "nothing is sent without a message");
-  fireEvent.change(screen.getByLabelText(words.agent), { target: { value: "helper" } });
-  fireEvent.change(screen.getByLabelText(words.message), { target: { value: "Between us?" } });
-  fireEvent.click(start);
-  await waitFor(() => assert.equal(opened, side.id));
-  assert.deepEqual(posted, { text: "Between us?", agent: "helper" });
+  assert.ok(await screen.findByText(words.missing));
+  fireEvent.click(screen.getByRole("button", { name: defaultCopy.computers.dismiss }));
+  assert.equal(closed, 1);
+});
+
+test("in the session, a side thread opens beside it from an answer, and the answer stays marked", async () => {
+  const run = {
+    id: "r-1",
+    agent: "lead",
+    thread: session.id,
+    project: "Field",
+    status: "completed",
+    text: "Can we hit November 12?",
+    answer: "Yes, if the kit ships.",
+    message: "m-1",
+    created_at: at,
+    updated_at: at,
+  };
+  const page = {
+    thread: session,
+    turns: [
+      {
+        kind: "message",
+        message: {
+          id: "m-1",
+          thread: session.id,
+          by: "ana",
+          name: "Ana",
+          text: "Can we hit November 12?",
+          mentions: [],
+          via: "console",
+          at,
+        },
+      },
+      { kind: "run", run },
+    ],
+    next: null,
+    answers: { agent: "lead", from: "session" },
+  } as unknown as ThreadPage;
+  const computers = `/api/v1/sessions/${session.id}/computers`;
+  net = stubFetch({
+    [`GET /api/v1/sessions/${session.id}/side`]: () => ({ side_threads: [] }),
+    [`GET ${computers}`]: () => ({ computers: [], classes: [] }),
+    [`POST ${computers}/join`]: () => ({ id: "pc-1", status: "queued", automatic: true }),
+    [`POST /api/v1/sessions/${session.id}/side`]: () => ({
+      ...opened,
+      thread: { ...opened.thread, fork: { ...side.fork!, through: "r-1" } },
+    }),
+    "GET /api/v1/runs/r-1/events": () => ({ events: [] }),
+  });
+  function Page() {
+    const [view, setView] = useState({});
+    return (
+      <ThreadRoom
+        id={session.id}
+        me="ana"
+        initial={page}
+        tick={0}
+        agents={[]}
+        projects={[]}
+        root={null}
+        workspaceName="Acme"
+        canRun
+        view={view}
+        onView={setView}
+        onOpenChannel={() => {}}
+        onChanged={() => {}}
+      />
+    );
+  }
+  render(<Page />);
+  const answer = () => document.getElementById("turn-r-1") as HTMLElement;
+  fireEvent.click(await within(answer()).findByRole("button", { name: words.open }));
+  const box = await screen.findByLabelText(words.message("Lead"));
+  assert.match(answer().className, /outline-2/);
+  assert.ok(screen.getByRole("tab", { name: words.draft, selected: true }));
+  fireEvent.change(box, { target: { value: "When does it ship?" } });
+  fireEvent.click(screen.getByRole("button", { name: words.start }));
+  // Its conversation is drawn beside the session, with a box of its own.
+  const beside = await waitFor(() => {
+    const found = document.querySelector(`[data-side-thread="${side.id}"]`) as HTMLElement;
+    assert.ok(found);
+    return found;
+  });
+  assert.ok(await within(beside).findByText("When does it ship?"));
+  assert.equal(
+    within(beside).queryByRole("button", { name: words.open }),
+    null,
+    "a side thread opens none of its own",
+  );
+  // Closing its tab leaves it where it is.
+  fireEvent.click(screen.getByRole("button", { name: defaultCopy.computers.close(words.open) }));
+  assert.equal(document.querySelector("[data-side-thread-draft], [data-side-thread^='s_']"), null);
+  assert.ok(await screen.findByText(defaultCopy.computers.queued));
 });
 
 test("a side thread says it is the reader's own and leads back, and posts back in its own words", async () => {

@@ -399,6 +399,10 @@ type Config struct {
 	// DeclaredKinds is the kind of each provider the deployment declares,
 	// by name, so the console can show its logo. A name with none is plain.
 	DeclaredKinds map[string]string
+	// DeclaredBuiltinModels overrides the model for a deployment provider.
+	// An explicit empty value excludes servers with no known model.
+	DeclaredBuiltinModels     map[string]string
+	DeclaredModelCapabilities map[string]spec.ModelCapabilities
 	// AgentOptions are passed to every agent the sandbox builds. A test
 	// uses them to script a model.
 	AgentOptions []native.Option
@@ -488,6 +492,9 @@ type Platform struct {
 	// histories keeps each conversation's summary of its oldest turns
 	// (history_summary.go).
 	histories *state.Table[historyRecord]
+	// said is what each session's agent was asked and answered, which the
+	// runtime writes and sends it again with every later turn.
+	said *sessionstate.Journal
 	// transcripts keeps each session's summary of the oldest messages of its
 	// agent's own transcript (compaction.go).
 	transcripts *state.Table[transcriptRecord]
@@ -1032,6 +1039,7 @@ func New(cfg Config) (*Platform, error) {
 		_ = p.Close()
 		return nil, err
 	}
+	p.said = sessionstate.NewJournal(p.sharedState())
 	opts := []runtime.Option{}
 	if p.sharedWorkingFiles() {
 		exec = p.withWorkingFiles(exec)
@@ -1058,7 +1066,7 @@ func New(cfg Config) (*Platform, error) {
 		runtime.WithRuntime(exec),
 		runtime.WithEvents(turn.EventsDual),
 		runtime.WithIngressMessages(),
-		runtime.WithThreads(sessionstate.NewJournal(p.sharedState())),
+		runtime.WithThreads(p.said),
 		runtime.WithChildRuns(),
 		runtime.WithMessageID(surfaceMessageID),
 		// A person can compact a session while it works (CompactSession).

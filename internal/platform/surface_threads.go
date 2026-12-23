@@ -228,10 +228,8 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 	if in.Listen {
 		return Posted{}, ErrNotListening
 	}
-	if resource, ok := slackResource(ref.Channel); ok {
-		if err := p.observeClientResource(c, resource); err != nil {
-			return Posted{}, err
-		}
+	if err := p.observeSlackChannel(c, ref.Channel); err != nil {
+		return Posted{}, err
 	}
 	at, err := p.filedAt(who.Tenant, c, ref.Channel)
 	if err != nil {

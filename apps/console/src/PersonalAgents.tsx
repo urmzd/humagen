@@ -2,12 +2,14 @@ import { defaultCopy } from "@humagen/components";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useState } from "react";
 import { type AgentControl, api, type ProjectView, type Revision } from "./api.ts";
+import { href } from "./route.ts";
 import { AgentMark, card, Empty, Problem, SkeletonRows } from "./ui.tsx";
 
 export function PersonalAgents() {
   const copy = defaultCopy.personalAgents;
   const access = defaultCopy.agentAccess;
   const [agents, setAgents] = useState<Revision[] | null>(null);
+  const [scoped, setScoped] = useState<string[]>([]);
   const [projects, setProjects] = useState<ProjectView[]>([]);
   const [controls, setControls] = useState<Record<string, AgentControl>>({});
   const [canWrite, setCanWrite] = useState(false);
@@ -26,6 +28,7 @@ export function PersonalAgents() {
         const states = await Promise.all(mine.map((row) => api.agentControl(row.spec.name)));
         if (live) {
           setAgents(mine);
+          setScoped(Object.keys(list.scopes ?? {}));
           setProjects(
             places.filter((project) => !project.personal_owner && project.access.role === "owner"),
           );
@@ -115,61 +118,70 @@ export function PersonalAgents() {
                   {controls[row.spec.name]?.paused ? copy.resume : copy.pause}
                 </button>
               </div>
-              <details>
-                <summary className="min-h-11 cursor-pointer">{copy.add}</summary>
-                {/* biome-ignore lint/a11y/noLabelWithoutControl: NativeSelect renders the select. */}
-                <label className="block">
-                  {copy.project}
-                  <NativeSelect
-                    className="mt-2 max-w-full"
-                    disabled={!canWrite || busy || review === row.spec.name}
-                    aria-label={copy.project}
-                    value={destination[row.spec.name] ?? ""}
-                    onChange={(event) =>
-                      setDestination({ ...destination, [row.spec.name]: event.target.value })
-                    }
-                  >
-                    <NativeSelectOption value="">{access.private}</NativeSelectOption>
-                    {projects.map((project) => (
-                      <NativeSelectOption key={project.name} value={project.name}>
-                        {access.membersOf(project.title || project.name)}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </label>
-                {review === row.spec.name ? (
-                  <div className="mt-4 space-y-3">
-                    <p>{copy.audience}</p>
-                    <div className="flex flex-wrap gap-4">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className="min-h-11 text-aui-accent"
-                        onClick={() => void move(row.spec.name)}
-                      >
-                        {copy.confirm}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className="min-h-11 text-aui-muted"
-                        onClick={() => setReview(undefined)}
-                      >
-                        {copy.cancel}
-                      </button>
+              {scoped.includes(row.spec.name) ? (
+                <a
+                  className="text-aui-accent"
+                  href={href({ page: "agent", name: row.spec.name, tab: "access" })}
+                >
+                  Change scope
+                </a>
+              ) : (
+                <details>
+                  <summary className="min-h-11 cursor-pointer">{copy.add}</summary>
+                  {/* biome-ignore lint/a11y/noLabelWithoutControl: NativeSelect renders the select. */}
+                  <label className="block">
+                    {copy.project}
+                    <NativeSelect
+                      className="mt-2 max-w-full"
+                      disabled={!canWrite || busy || review === row.spec.name}
+                      aria-label={copy.project}
+                      value={destination[row.spec.name] ?? ""}
+                      onChange={(event) =>
+                        setDestination({ ...destination, [row.spec.name]: event.target.value })
+                      }
+                    >
+                      <NativeSelectOption value="">{access.private}</NativeSelectOption>
+                      {projects.map((project) => (
+                        <NativeSelectOption key={project.name} value={project.name}>
+                          {access.membersOf(project.title || project.name)}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </label>
+                  {review === row.spec.name ? (
+                    <div className="mt-4 space-y-3">
+                      <p>{copy.audience}</p>
+                      <div className="flex flex-wrap gap-4">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="min-h-11 text-aui-accent"
+                          onClick={() => void move(row.spec.name)}
+                        >
+                          {copy.confirm}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="min-h-11 text-aui-muted"
+                          onClick={() => setReview(undefined)}
+                        >
+                          {copy.cancel}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!canWrite || busy || !destination[row.spec.name]}
-                    className="min-h-11 text-aui-accent disabled:opacity-50"
-                    onClick={() => setReview(row.spec.name)}
-                  >
-                    {copy.review}
-                  </button>
-                )}
-              </details>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canWrite || busy || !destination[row.spec.name]}
+                      className="min-h-11 text-aui-accent disabled:opacity-50"
+                      onClick={() => setReview(row.spec.name)}
+                    >
+                      {copy.review}
+                    </button>
+                  )}
+                </details>
+              )}
             </li>
           ))}
         </ul>

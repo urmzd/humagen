@@ -50,6 +50,8 @@ type cast struct {
 	tools   map[string][]string
 	gates   map[string]chan struct{}
 	once    map[string]*sync.Once
+	// ungated is how many of an agent's first runs its gate does not hold.
+	ungated map[string]int
 	// shape sets anything else on an agent's spec: what waits for approval,
 	// and who may answer.
 	shape map[string]func(*wire.AgentSpec)
@@ -282,7 +284,8 @@ func stage(t *testing.T, c *cast, cfg platform.Config) *platform.Platform {
 	cfg.AgentOptions = []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (sdktypes.Provider, error) {
 		c.mu.Lock()
 		c.instances[spec.Name]++
-		first := c.instances[spec.Name] == 1
+		nth := c.instances[spec.Name]
+		first := nth == 1
 		c.mu.Unlock()
 		says := c.says[spec.Name]
 		if tk, talks := c.talks[spec.Name]; talks {
@@ -305,7 +308,7 @@ func stage(t *testing.T, c *cast, cfg platform.Config) *platform.Platform {
 			c.mu.Unlock()
 		}
 		c.models.Store(spec.Name, scripted)
-		if gate, held := c.gates[spec.Name]; held {
+		if gate, held := c.gates[spec.Name]; held && nth > c.ungated[spec.Name] {
 			return &recorded{c: c, agent: spec.Name, Provider: &gated{ScriptedProvider: scripted, gate: gate}}, nil
 		}
 		return &recorded{c: c, agent: spec.Name, Provider: scripted}, nil

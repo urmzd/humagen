@@ -13,11 +13,13 @@ import (
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/alerts"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/join"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
+	"github.com/urmzd/humagen/pkg/threads"
 )
 
 // Agents in projects: which agents may run where, who answers a message that
@@ -124,7 +126,7 @@ func onChain(tree *projects.Tree, project, name string) bool {
 // (evalCase), so it is checked as any run there is. A scheduled run refused
 // here keeps firing and is refused each time, and the refusal is raised
 // once, as an alert, until someone acknowledges it.
-func (p *Platform) admitAgent(tag event.Envelope, project string) error {
+func (p *Platform) admitAgent(tag event.Envelope, project, sessionID string) error {
 	if wire.Origin(tag) == runs.OriginSystem {
 		return nil
 	}
@@ -140,7 +142,7 @@ func (p *Platform) admitAgent(tag event.Envelope, project string) error {
 	}
 	tree := p.Projects.Tree(tag.Tenant)
 	at := project
-	if p.answersIn(tag.Tenant, tree, at, tag.Agent) {
+	if tree.AvailableInSession(at, tag.Agent, sessionID) && p.agentsEveryoneReads(tag.Tenant, at)(tag.Agent) {
 		return nil
 	}
 	if !tree.Has(at) {
@@ -179,7 +181,11 @@ func (p *Platform) unavailableAlert(tenant, schedule, agent, project string, err
 // is asked only where its readers alone read). keep nil keeps every one. An
 // agent whose spec is tagged_only is never asked.
 func (p *Platform) candidates(ctx context.Context, tenant string, tree *projects.Tree, project string, keep func(string) bool) ([]join.Candidate, error) {
-	answers := p.answerersIn(tenant, tree, project)
+	return p.sessionCandidates(ctx, tenant, tree, project, "", keep)
+}
+func (p *Platform) sessionCandidates(ctx context.Context, tenant string, tree *projects.Tree, project, sessionID string, keep func(string) bool) ([]join.Candidate, error) {
+	seen := p.agentsEveryoneReads(tenant, project)
+	answers := func(a string) bool { return tree.AvailableInSession(project, a, sessionID) && seen(a) }
 	var out []join.Candidate
 	asks := p.goodAsks(tenant)
 	page := wire.Page{Size: 100}
@@ -580,6 +586,9 @@ func (p *Platform) SetProjectAgents(ctx context.Context, tenant, name string, w 
 
 // AgentPlace is who sees one agent, as its home.
 type AgentPlace struct {
+	// ScopeSession requires a separate session visibility check before disclosure.
+	ScopeSession string `json:"-"`
+	Scope        string `json:"scope,omitempty"`
 	// Home is the project whose readers see it, by address: "~" for the
 	// whole workspace. Empty for a platform agent.
 	Home string `json:"home,omitempty"`
@@ -593,7 +602,8 @@ func (p *Platform) AgentPlaces(tenant string, agents []string) map[string]AgentP
 	tree := p.Projects.Tree(tenant)
 	out := make(map[string]AgentPlace, len(agents))
 	for _, a := range agents {
-		place := AgentPlace{EnabledIn: []string{}}
+		scope := tree.Scope(a)
+		place := AgentPlace{EnabledIn: []string{}, Scope: scope.Kind, ScopeSession: scope.Session}
 		if home, homed := tree.Home(a); homed {
 			place.Home = projectAddress(home)
 		}
@@ -604,8 +614,8 @@ func (p *Platform) AgentPlaces(tenant string, agents []string) map[string]AgentP
 
 // SetAgentHome sets who sees an agent, as its home: a Personal project keeps
 // it to that person, another project to that project's readers, and "" or
-// "~" to the whole workspace. A home decides nothing about where the agent
-// answers: any agent answers in any project its allow lists permit. It is
+// "~" to the whole workspace. Moving an explicitly scoped agent needs
+// SetAgentScope so this path cannot discard its restriction. It is
 // refused (projects.ErrInUse) while the agent's default skills would not fit
 // the new home. The platform's own agents are the workspace's.
 func (p *Platform) SetAgentHome(ctx context.Context, tenant, agent, project string, w projects.Writer) error {
@@ -619,23 +629,58 @@ func (p *Platform) SetAgentHome(ctx context.Context, tenant, agent, project stri
 
 // setAgentHome is also used by the setup flow while it holds the same lock.
 func (p *Platform) setAgentHome(ctx context.Context, tenant, agent, project string, w projects.Writer) error {
+	return p.setScopedHome(ctx, tenant, agent, project, projects.AgentScope{}, false, w)
+}
+
+// SetAgentScope moves an existing agent without copying its notes or changing its grants.
+func (p *Platform) SetAgentScope(ctx context.Context, who auth.Principal, agent, project string, scope projects.AgentScope, approve bool) error {
+	if scope.Kind == "" {
+		return projects.ErrInvalid
+	}
+	if !who.Can(auth.AgentsWrite) {
+		return auth.ErrForbidden
+	}
+	unlock, err := p.lockSetupRevision(who.Tenant, agent)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := p.OwnsHome(who, agent); err != nil {
+		return err
+	}
+	project = projects.NameOf(project)
+	if project != projects.Root {
+		if _, _, err := p.ProjectRole(who, project, projects.Owner); err != nil {
+			return err
+		}
+	}
+	if scope.Kind == "session" {
+		th, err := p.Threads.Get(who.Tenant, scope.Session)
+		// A side thread has its session's agents, and none of its own.
+		if err != nil || threads.Side(th) || th.Project != project || !p.SeesSession(who, th.ID) || !p.entryRoot(ctx, who.Tenant, th, p.cfg.EntryAgent) {
+			return projects.ErrNotFound
+		}
+	}
+	return p.setScopedHome(ctx, who.Tenant, agent, project, scope, approve, projects.Writer{By: who.Subject, Govern: who.Can(auth.ProjectsGovern)})
+}
+
+func (p *Platform) setScopedHome(ctx context.Context, tenant, agent, project string, scope projects.AgentScope, approve bool, w projects.Writer) error {
 	p.skillDefaultsMu.Lock()
 	defer p.skillDefaultsMu.Unlock()
-	if IsBuiltin(agent) && projects.NameOf(project) != projects.Root {
+	if (IsBuiltin(agent) || wire.NormalizeName(agent) == p.cfg.EntryAgent) && projects.NameOf(project) != projects.Root {
 		return fmt.Errorf("%w: built-in agents are seen by the whole workspace", projects.ErrInvalid)
 	}
 	if _, err := p.Catalog().Get(ctx, tenant, agent, 0); err != nil {
 		return err
 	}
-	return p.Projects.SetHome(tenant, agent, projects.NameOf(project), w, p.now(), func(before, after *projects.Tree) []string {
+	return p.Projects.SetScope(tenant, agent, projects.NameOf(project), scope, approve, w, p.now(), func(before, after *projects.Tree) []string {
 		return p.homeUsers(tenant, agent, before, after)
 	})
 }
 
 // homeUsers names what a home change would leave out of place: the agent's
-// default skills, which are scoped to who sees the agent. Schedules, alert
-// rules and clients that use the agent hold no change back, since where the
-// agent answers does not change.
+// default skills, which are scoped to who sees the agent. Admission checks
+// existing schedules and clients against the current scope on each run.
 func (p *Platform) homeUsers(tenant, agent string, _, after *projects.Tree) []string {
 	if home, ok := after.Home(agent); ok && !p.defaultSkillsFitHome(tenant, agent, home, after) {
 		return []string{"the agent default skills"}

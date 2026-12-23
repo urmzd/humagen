@@ -16,6 +16,10 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
+// ComputerMine names the computer the owner of a side thread has by joining
+// its session, whichever ID it has now.
+const ComputerMine = "mine"
+
 const computerAsk = "Run this command on your private computer "
 
 // A computer ID names a target, never a capability. Resolve the owner from
@@ -38,6 +42,13 @@ func (p *Platform) computerCommand(req runtime.Request, args map[string]any) (co
 	if err != nil || !threads.Side(th) || th.CreatedBy != owner || th.Session.Agent != run.Agent {
 		return computerCommand{}, false
 	}
+	if id == ComputerMine {
+		// Named by its ID from here on, so an approval holds for this one
+		// alone, not for one that takes its place.
+		if id = p.computerOn(req.Tenant, owner, run.Thread); id == "" {
+			return computerCommand{}, false
+		}
+	}
 	prompt := fmt.Sprintf("%s%q? The agent can access its files and signed-in browser. Output goes to this private side thread.\n\n%q", computerAsk, id, command)
 	if len(prompt) > native.MaxQuestionText {
 		return computerCommand{}, false
@@ -59,16 +70,17 @@ func (p *Platform) computerApproval(call ApprovalCall) (ToolApproval, bool) {
 func (p *Platform) runComputerCommand(ctx context.Context, req runtime.Request, args map[string]any, action func(event.Action) error) (string, error) {
 	target, ok := p.computerCommand(req, args)
 	if !ok {
-		return "", fmt.Errorf("%w: use only command and computer in your own private side thread with a shell-enabled agent", operations.ErrDenied)
+		return "", fmt.Errorf("%w: use only command and computer in your own private side thread with a shell-enabled agent, while the computer is on", operations.ErrDenied)
 	}
 	info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 	if !approvedExactToolCall(req, info.ID, ToolShell, target.owner, target.prompt) {
 		return "", fmt.Errorf("%w: the computer owner must approve this exact command", operations.ErrDenied)
 	}
-	inst, lifetime, err := p.agentComputer(ctx, req.Tenant, target.owner, target.thread, target.id)
+	inst, lifetime, leave, err := p.agentComputer(ctx, req.Tenant, target.owner, target.thread, target.id)
 	if err != nil {
 		return "", fmt.Errorf("%w: no authorized computer here", operations.ErrDenied)
 	}
+	defer leave()
 	if err := p.MarkPrivateContext(req.Tenant, req.RunID); err != nil {
 		return "", err
 	}

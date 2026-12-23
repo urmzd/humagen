@@ -4,16 +4,12 @@ import { useEffect, useState } from "react";
 import type { Run } from "./adapter.ts";
 import { api, type Thread } from "./api.ts";
 import { BringBackResult, ForkConversation } from "./ForkConversation.tsx";
-import { SideThreadSheet } from "./SideThread.tsx";
 import { Problem } from "./ui.tsx";
 
 export interface ConversationForkActions {
   point?: string;
   bringBack?: string;
   onFork?: (point: string) => void;
-  /** Whether the Side Thread sheet is open, and how to open it. */
-  side?: boolean;
-  onSide?: () => void;
   onBringBack?: (run: string) => void;
   onClose?: () => void;
   onOpenThread?: (id: string) => void;
@@ -56,17 +52,8 @@ export function ConversationForkPanels({
   if (!actions || thread.read_only) return null;
   return (
     <>
-      <Presence when={!!actions.side && !!thread.session && !thread.session.side}>
-        {(leaving) => (
-          <SideThreadSheet
-            open={!leaving}
-            thread={thread}
-            onClose={() => actions.onClose?.()}
-            onOpened={(id) => actions.onOpenThread?.(id)}
-          />
-        )}
-      </Presence>
-      <Presence when={!!actions.point}>
+      {/* A session branches in a side thread beside it (Room.tsx). */}
+      <Presence when={!!actions.point && !thread.session}>
         {(leaving) => (
           <ForkConversation
             open={!leaving}

@@ -300,15 +300,20 @@ function room(
   return { opened };
 }
 
-test("Computers opens the owner's list and connects to nothing", async () => {
+test("My Computer turns the reader's computer on when it is opened", async () => {
   const path = `/api/v1/sessions/${page.thread.id}/computers`;
+  const queued = { id: "pc-1", status: "queued", automatic: true, name: "My Computer" };
   room(
-    { [`GET ${path}`]: () => ({ computers: [], classes: [] }) },
+    {
+      [`GET ${path}`]: () => ({ computers: [queued], classes: [] }),
+      [`POST ${path}/join`]: () => queued,
+      [`GET /api/v1/sessions/${page.thread.id}/side`]: () => ({ side_threads: [] }),
+    },
     { ...page, thread: { ...page.thread, session: { agent: "helper", parent: "" } } },
     { view: { panel: "details", bench: "computers" }, onView: () => {} },
   );
-  await screen.findByText(defaultCopy.computers.empty);
-  assert.ok(net?.seen.some((r) => r.path === path));
+  await screen.findByText(defaultCopy.computers.queued);
+  assert.equal(net?.seen.filter((r) => r.path === `${path}/join`).length, 1);
   assert.equal(
     net?.seen.some((r) => r.path.endsWith("/browser") || r.path.includes("/connect?")),
     false,

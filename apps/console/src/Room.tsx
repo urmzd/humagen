@@ -84,6 +84,7 @@ import { type ConversationForkActions, ConversationForkPanels } from "./Conversa
 import { ConversationInfo, ConversationPage } from "./ConversationShell.tsx";
 import { Reference } from "./cards.tsx";
 import { type Completion, useCompletion } from "./completion.ts";
+import { computerSelection, sideSelection } from "./computer.ts";
 import { deriveTitle } from "./conversationList.ts";
 import { Deliverables, revisionPrompt } from "./Deliverables.tsx";
 import { useDockArrival } from "./dockArrival.ts";
@@ -98,6 +99,7 @@ import { MessageReactions, useMessageReactions } from "./MessageReactions.tsx";
 import { AnswerRefs, CallThreads } from "./MessageRefs.tsx";
 import { MessageTime } from "./MessageTime.tsx";
 import { useSeenBefore } from "./marks.ts";
+import { type MyWork, MyWorkContext, useMyComputer, useSideThreads } from "./myWork.tsx";
 import { NewSinceRule, useNewSince } from "./newSince.tsx";
 import { OutcomeActions } from "./OutcomeActions.tsx";
 import { PaneRadioRow } from "./PaneMenu.tsx";
@@ -105,7 +107,6 @@ import { PersonMark } from "./PersonMark.tsx";
 import { mentionPicks, PlusMenu } from "./Plus.tsx";
 import { LiveVoiceView } from "./pages.ts";
 import { activeKey, openPane, parseTab } from "./pane.ts";
-import { PrivateWork } from "./privateWork.tsx";
 import { ConversationActivity, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
 import { RunSteps } from "./RunSteps.tsx";
@@ -139,7 +140,7 @@ import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./Sessio
 import { SessionLimits, SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
 import { type SessionView, SessionViews } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
-import { offersSideThread } from "./SideThread.tsx";
+import { SideThreadButton } from "./SideThreadButton.tsx";
 import { sessionPage } from "./sessionAdapter.ts";
 import { type Alert, openAlert } from "./sessionCenter.ts";
 import { availableConnections, type SessionHints, sessionHints } from "./sessionHints.ts";
@@ -1045,6 +1046,7 @@ export function retryText({ agent, text }: RetryCall): string {
  */
 export function ThreadRoom({
   id,
+  beside = false,
   me,
   handle = "",
   initial,
@@ -1076,6 +1078,8 @@ export function ThreadRoom({
   onChanged,
 }: {
   id: string;
+  /** Drawn in the pane beside the session it branched from, as its conversation alone. */
+  beside?: boolean;
   /** The reader's subject: a failed answer is theirs to retry when it acted for them. */
   me: string;
   /** How the platform names the reader (GET /api/v1/me handle), which a thread names its starter by. */
@@ -1219,6 +1223,8 @@ export function ThreadRoom({
     panel?: ConversationPanel,
     selection: Omit<ConversationView, "panel"> = {},
   ) => {
+    // Beside its session it has no panes of its own: they are on its page.
+    if (beside) return panel ? onOpenThread?.(id) : undefined;
     const next = {
       ...selection,
       panel,
@@ -1226,9 +1232,32 @@ export function ThreadRoom({
     if (onView) onView(next);
     else setLocalView(next);
   };
+  // A person who may post has a computer of their own here, on from when they
+  // open the session, and side threads of theirs that branch from it.
+  const works = posts && !!th.session && !beside;
+  const myComputer = useMyComputer(id, works);
+  const branches = works && !th.session?.side;
+  const sides = useSideThreads(id, branches);
   // Opens a workbench tab, as a card in the thread does for the work it shows.
   const openWorkbench = (tab: WorkbenchTabId, ref?: string) =>
     openPanel("details", openBench(shownView, tab, ref));
+  // A side thread goes on from a turn: the last one the reader had from it, or a new one.
+  const openSide = (turn: string) => {
+    const has = sides.threads.find((s) => s.through === turn);
+    openWorkbench("computers", sideSelection(has ? { session: has.id } : { turn }));
+  };
+  // The turn the open side thread goes on from is marked while it is open.
+  const beheld =
+    shownView.panel === "details" && shownView.bench === "computers"
+      ? computerSelection(shownView.benchRef)
+      : {};
+  const branched = beheld.draft ?? sides.threads.find((s) => s.id === beheld.side)?.through;
+  // A link to a fork of a session opens a side thread there.
+  const forkPoint = branches ? forkActions?.point : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each link.
+  useEffect(() => {
+    if (forkPoint) openSide(forkPoint);
+  }, [forkPoint]);
   // The header's views: the panel, a workbench tab, the Workspace pane, the progress.
   const openView = (v: SessionView) => {
     if (v === "details") return openPanel("details", openBench(shownView, "details"));
@@ -1619,8 +1648,6 @@ export function ThreadRoom({
     onChanged,
     onUpdated: (thread: Thread) => setPage((p) => ({ ...p, thread })),
     onShare: shareable ? () => onSharing?.(!sharing) : undefined,
-    onSide:
-      posts && forkActions?.onSide && offersSideThread(th, me) ? forkActions.onSide : undefined,
     projects,
     personalProject,
     stop:
@@ -1638,616 +1665,669 @@ export function ThreadRoom({
           }
         : undefined,
   };
-  return (
-    <SessionDetailsProvider panel={shownView.panel} onPanel={(panel) => openPanel(panel)}>
-      <WorkbenchOpen.Provider value={openWorkbench}>
-        <TranscriptContexts
-          fileLinks={fileLinks}
-          refKinds={refKinds}
-          retryCalls={posts ? retryCalls : null}
-        >
-          <section className="flex min-h-0 min-w-0 flex-1">
-            <ConversationPage
-              views={
-                <SessionViews
-                  active={activeView}
-                  progress={posts ? undefined : sessionProgress(sessionRuns)}
-                  onOpen={openView}
-                  onClose={() => openPanel()}
-                  hidden={hiddenViews}
-                  mark={
-                    phone ? (
-                      <SessionUsageRing
-                        thread={id}
-                        project={th.project}
-                        agents={answering}
-                        version={usageVersion}
-                        fallback={<ListChecksIcon size={18} />}
-                      />
-                    ) : undefined
-                  }
-                  phoneMenu={
-                    phone
-                      ? (views) => (
-                          <SessionActions
-                            {...sessionActions}
-                            phone={{ canStart: canRun, manageEnvironments, pin: sessionPin, views }}
-                          />
-                        )
-                      : undefined
-                  }
-                />
-              }
-              titleControl={
-                phone ? undefined : <SessionActions {...sessionActions} shownTitle={title} />
-              }
-              title={title}
-              phoneActions={
-                waiting > 0
-                  ? [
-                      {
-                        id: "open-alert",
-                        label: defaultCopy.attention.jump(waiting),
-                        icon: BellIcon,
-                        onSelect: () => jumpToOpenAlert(),
-                        phoneOnly: true,
-                      },
-                    ]
-                  : undefined
-              }
-              actions={
-                waiting > 0 ? (
-                  <button
-                    type="button"
-                    data-alert-jump=""
-                    className="max-md:hidden inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-                    aria-label={defaultCopy.attention.jump(waiting)}
-                    title={defaultCopy.attention.jump(waiting)}
-                    onClick={() => jumpToOpenAlert()}
-                  >
-                    {/* The count says there are some, so no dot repeats it. */}
-                    <BellIcon size={18} aria-hidden />
-                    <span className="text-aui-xs tabular-nums">{waiting}</span>
-                  </button>
-                ) : undefined
-              }
-              // The reader's own Personal project is not named: a session is there unless it was filed elsewhere.
-              project={
-                th.project === personalProject
-                  ? ""
-                  : projectTitle(projects, th.project, workspaceName, personalProject)
-              }
-              projectName={th.project}
-              private={th.visibility === "private"}
-              agents={answering}
-              people={th.participants.filter((p) => p.kind === "person").map((p) => p.name)}
-              origin={<OriginButton place={place} />}
-              progress={sessionProgress(turns.flatMap((t) => (t.run ? [t.run] : [])))}
-              location={
-                <>
-                  {th.visibility !== "private" && !id.startsWith("s_") && (
+  // What the reader has of their own here, for the messages and the pane beside them.
+  const mine: MyWork = {
+    side: !!th.session?.side,
+    agent: th.session?.agent ?? "",
+    computer: myComputer,
+    threads: sides.threads,
+    reloadThreads: sides.reload,
+    open: branches ? openSide : undefined,
+    source: (turn) => {
+      const found = turns.find((t) => t.message?.id === turn || t.run?.id === turn);
+      if (found?.message) {
+        const { by, name, text } = found.message;
+        const own = by === me || (!!handle && by === handle);
+        return { by: "message", name: own ? undefined : name || by, text, session: id };
+      }
+      return found?.run
+        ? { by: "answer", name: found.run.agent, text: found.run.answer ?? "", session: id }
+        : undefined;
+    },
+    room: (sidePage, onShare) => (
+      <ThreadRoom
+        key={sidePage.thread.id}
+        beside
+        id={sidePage.thread.id}
+        me={me}
+        handle={handle}
+        initial={sidePage}
+        tick={tick}
+        agents={agents}
+        homes={homes}
+        projects={projects}
+        root={root}
+        workspaceName={workspaceName}
+        canRun={canRun}
+        canLearn={canLearn}
+        artifactActions={artifactActions}
+        personalProject={personalProject}
+        forkActions={{ onBringBack: onShare }}
+        agentsFailed={agentsFailed}
+        onRetryAgents={onRetryAgents}
+        onOpenChannel={onOpenChannel}
+        onOpenThread={onOpenThread}
+        onChanged={onChanged}
+      />
+    ),
+  };
+  const transcript = (
+    <AgentNameContext.Provider value={agentShown}>
+      <WebSurface
+        onAction={onAction}
+        // On a phone the messages run up under the header, unless a notice stands between.
+        className={`flex min-h-0 flex-1 flex-col ${
+          !shareNote && !th.fork && !th.import ? "humagen-under-bar" : ""
+        }`}
+      >
+        <ThreadList
+          className="w-full flex-1"
+          column="mx-auto w-full max-w-4xl px-4"
+          busy={busy}
+          label="Thread"
+          turns={wave}
+          focus={focus ?? (initialApproval ? undefined : newSince)}
+          initialApproval={initialApproval}
+          directDecisions={posts}
+          footer={
+            <div ref={dock} className="mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 pb-3">
+              <Problem message={problem} />
+              {/* An alert changed anywhere in the transcript is undone here, beside the composer. */}
+              <Problem message={attention.problem ?? null} />
+              {attention.problem && (
+                <button
+                  type="button"
+                  className={`${button} self-start`}
+                  onClick={attention.refresh}
+                >
+                  Reload alerts
+                </button>
+              )}
+              {/* Mounted while empty, so what it says next is announced. */}
+              <p role="status" data-alert-undo="" className="text-aui-xs empty:hidden">
+                {attention.undo && (
+                  <>
+                    Alert updated.{" "}
                     <button
                       type="button"
-                      aria-label={words.sharedIn(
-                        projectTitle(projects, th.project, workspaceName, personalProject),
-                        th.channel,
-                      )}
-                      onClick={() => onOpenChannel(th.project, th.channel)}
-                      className="min-h-6 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+                      className="underline"
+                      disabled={attention.busy}
+                      onClick={() => void attention.change(attention.undo!, "open")}
                     >
-                      {words.channel(th.channel)}
+                      Undo
                     </button>
-                  )}
-                  {place && (
-                    <SessionPlace place={place} sender={rootMessage?.name || rootMessage?.by} />
-                  )}
-                </>
-              }
-              projectRef={shareButton}
-              onPanel={(next) => openPanel(next)}
-              panel={shownView.panel}
-              onClosePanel={() => openPanel()}
-              onArtifact={(id) =>
-                openPanel("workspace", openPane(shownView, { kind: "artifact", ref: id }))
-              }
-            >
-              <Presence when={!!shareable && !!sharing}>
-                {(leaving) => (
-                  <div data-layer="share" className="relative z-10 px-4 pb-2">
-                    <ShareDialog
-                      open={!leaving}
-                      thread={th}
-                      hasRuns={hasRuns}
-                      onPublished={
-                        onOpenThread
-                          ? (next) => {
-                              onSharing?.(false);
-                              onChanged();
-                              onOpenThread(next.id);
-                            }
-                          : undefined
-                      }
-                      projects={projects.filter((p) => postsIn(projects, p.name))}
-                      workspaceName={workspaceName}
-                      me={me}
-                      handle={handle}
-                      onClose={() => {
-                        onSharing?.(false);
-                        shareButton.current?.focus();
-                      }}
-                      onShared={(p, asked) => {
-                        // Say who was told, and who was not added and why, as the platform decided.
-                        const missed = new Set((p.not_added ?? []).map((n) => n.handle));
-                        const told = asked.filter((h) => !missed.has(h));
-                        // Why someone was not added, in the console's own words, never the server's.
-                        const cannot = (p.not_added ?? [])
-                          .filter((n) => /cannot read this project/.test(n.reason))
-                          .map((n) => n.handle);
-                        const other = (p.not_added ?? [])
-                          .filter((n) => !cannot.includes(n.handle))
-                          .map((n) => n.handle);
-                        const lines = [
-                          words.sharedTold(told),
-                          words.notAdded(cannot, other),
-                        ].filter(Boolean);
-                        setShareNote(lines.join(" "));
-                        setPage(p);
-                        setTurns((t) => mergeTurns(t, p.turns));
-                        onSharing?.(false);
-                        onChanged();
-                      }}
-                    />
-                  </div>
+                  </>
                 )}
-              </Presence>
-              {shareNote && (
-                <p
-                  role="status"
-                  className="mx-auto w-full max-w-4xl px-4 pb-2 text-aui-xs text-aui-muted"
-                >
-                  {shareNote}
-                </p>
-              )}
-              {th.fork && (
-                <div className="mx-auto w-full max-w-4xl px-4 py-4">
-                  <ForkContext thread={th} />
-                </div>
-              )}
-              {th.import && (
-                <div className="mx-auto w-full max-w-4xl px-4 py-4">
-                  {/* A continuation just started has no turns yet: focus goes to where it came from. */}
-                  <ImportContext thread={th} autoFocus={turns.length === 0} />
-                </div>
+              </p>
+              {canRun && !posts && <p className="text-aui-xs text-aui-muted">{words.viewerOnly}</p>}
+              {posts && (
+                <ActiveRuns
+                  runs={sessionRuns}
+                  asks={activeAsks}
+                  retryLabels={retryLabels}
+                  canStop
+                  drawnAbove
+                />
               )}
               {posts && (
-                <ConversationForkPanels
-                  thread={th}
-                  runs={turns.flatMap((turn) => (turn.run ? [turn.run] : []))}
-                  actions={forkActions}
+                <RoomComposer
+                  // Its waiting messages are this session's alone.
+                  key={id}
+                  relay={relay}
+                  hasMessages={turns.some((turn) => turn.kind === "message" || turn.kind === "run")}
+                  queuePlace={queuePlace}
+                  sessionAgents={page.sessionAgents}
+                  hints={hints}
+                  sessionRuns={sessionRuns}
+                  background={background.items}
+                  onBackgroundChanged={background.refresh}
+                  runs={turns.flatMap((turn) =>
+                    turn.run && actedFor(turn.run) === me ? [turn.run] : [],
+                  )}
+                  thread={id}
+                  liveVoiceEnabled={talkLive}
+                  footer={
+                    <ComposerFooter
+                      start={footerStart}
+                      // On a phone the reading is the ring on Details.
+                      usage={
+                        phone ? null : (
+                          <SessionUsageButton
+                            thread={id}
+                            project={th.project}
+                            agents={answering}
+                            version={usageVersion}
+                          />
+                        )
+                      }
+                    />
+                  }
+                  seed={seed}
+                  placeholder={words.message}
+                  tags={tags}
+                  plus={{
+                    // The draft's mentions are the + menu's agents.
+                    shortcuts: [
+                      {
+                        token: "agents",
+                        hint: defaultCopy.chat.slashAgents,
+                        pane: "agents",
+                      },
+                      {
+                        token: "approval",
+                        hint: defaultCopy.approvals.label,
+                        pane: "approval",
+                      },
+                    ],
+                    menu: (close, attach, leave, draft, pane, attachSaved) => (
+                      <PlusMenu
+                        initialPane={pane}
+                        onLeave={leave}
+                        agents={tags.agents}
+                        {...mentionPicks(draft, tags.agents, setSeed)}
+                        settings={composerSettings}
+                        onAttach={attach}
+                        onAttachSaved={attachSaved}
+                        savedProject={
+                          page.thread.project === personalProject ? undefined : page.thread.project
+                        }
+                        onClose={close}
+                      />
+                    ),
+                  }}
+                  autoFocus={sharing ? false : undefined}
+                  commands={commandsHere(sessionOptions?.terminal, id.startsWith("s_"))}
+                  onPost={(text, pick, uploads, command, mirror) =>
+                    // It follows the newest message, so a run it starts reads the conversation so far.
+                    coworking
+                      .post(id, {
+                        text,
+                        ...pick,
+                        ...(mirror ? { relay: mirror } : {}),
+                        uploads,
+                        ...(command ? { command } : {}),
+                      })
+                      .then((p) => {
+                        // What was posted shows at once: the message, and any run its tags started.
+                        setTurns((t) =>
+                          mergeTurns(t, [
+                            { kind: "message", message: p.message },
+                            ...p.runs.map((run) => ({ kind: "run" as const, run })),
+                          ]),
+                        );
+                        onChanged();
+                        return p;
+                      })
+                  }
                 />
               )}
-              <AgentNameContext.Provider value={agentShown}>
-                <WebSurface
-                  onAction={onAction}
-                  // On a phone the messages run up under the header, unless a notice stands between.
-                  className={`flex min-h-0 flex-1 flex-col ${
-                    !shareNote && !th.fork && !th.import ? "humagen-under-bar" : ""
-                  }`}
-                >
-                  <ThreadList
-                    className="w-full flex-1"
-                    column="mx-auto w-full max-w-4xl px-4"
-                    busy={busy}
-                    label="Thread"
-                    turns={wave}
-                    focus={focus ?? (initialApproval ? undefined : newSince)}
-                    initialApproval={initialApproval}
-                    directDecisions={posts}
-                    footer={
-                      <div
-                        ref={dock}
-                        className="mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 pb-3"
-                      >
-                        <Problem message={problem} />
-                        {/* An alert changed anywhere in the transcript is undone here, beside the composer. */}
-                        <Problem message={attention.problem ?? null} />
-                        {attention.problem && (
-                          <button
-                            type="button"
-                            className={`${button} self-start`}
-                            onClick={attention.refresh}
-                          >
-                            Reload alerts
-                          </button>
-                        )}
-                        {/* Mounted while empty, so what it says next is announced. */}
-                        <p role="status" data-alert-undo="" className="text-aui-xs empty:hidden">
-                          {attention.undo && (
-                            <>
-                              Alert updated.{" "}
-                              <button
-                                type="button"
-                                className="underline"
-                                disabled={attention.busy}
-                                onClick={() => void attention.change(attention.undo!, "open")}
-                              >
-                                Undo
-                              </button>
-                            </>
+            </div>
+          }
+        >
+          {before && (
+            <button type="button" className={`${button} self-center`} onClick={loadEarlier}>
+              {words.olderTurns}
+            </button>
+          )}
+          {placed.earlier.length > 0 && (
+            <div className="flex min-w-0 flex-col">
+              <p className="px-1 text-aui-2xs text-aui-muted">{defaultCopy.attention.earlier}</p>
+              <SessionAlerts
+                alerts={placed.earlier}
+                attention={attention}
+                canWrite={!!alertAccess?.write}
+                agents={posts ? agents.map((a) => a.spec.name) : []}
+                onOpen={onOpenThread}
+              />
+            </div>
+          )}
+          <SessionAlerts
+            alerts={placed.lead}
+            attention={attention}
+            canWrite={!!alertAccess?.write}
+            agents={posts ? agents.map((a) => a.spec.name) : []}
+            onOpen={onOpenThread}
+          />
+          {turns.map((t, i) => (
+            <Fragment key={t.announcement?.id ?? t.message?.id ?? t.run?.id}>
+              {newSince !== undefined && newSince === turnKey(t) && <NewSinceRule />}
+              {t.announcement ? (
+                <AnnouncementView key={`a:${t.announcement.id}`} a={t.announcement} />
+              ) : t.message ? (
+                <MessageView
+                  key={t.message.id}
+                  m={t.message}
+                  mine={t.message.by === me || (!!handle && t.message.by === handle)}
+                  continued={turns[i - 1]?.message?.by === t.message.by}
+                  focused={focus === t.message.id || branched === t.message.id}
+                  origin={
+                    t.message.via !== "console" &&
+                    t.message.via === th.surface?.client &&
+                    (place?.kind === "github" || place?.kind === "slack")
+                      ? place.kind
+                      : undefined
+                  }
+                  actions={
+                    <>
+                      <SideThreadButton turn={t.message.id} bare />
+                      <MessageReactions
+                        id={t.message.id}
+                        items={reactions.items[t.message.id]}
+                        canReact={posts}
+                        onChange={reactions.change}
+                        forkLabel={defaultCopy.forking.fromHere}
+                        onFork={
+                          posts && forkActions?.onFork && !th.session
+                            ? () => forkActions.onFork?.(t.message!.id)
+                            : undefined
+                        }
+                      />
+                    </>
+                  }
+                />
+              ) : t.run ? (
+                chains.hidden.has(t.run.id) ? null : (
+                  <AnswerView
+                    focused={focus === t.run.id || branched === t.run.id}
+                    key={t.run.id}
+                    run={t.run}
+                    reportRetry={reportRetry}
+                    replyTo={replies.get(t.run.id)}
+                    failureAlerts={folded.get(t.run.id)}
+                    attention={attention}
+                    canWriteAlerts={!!alertAccess?.write}
+                    canRun={canRun}
+                    earlier={chains.earlier.get(t.run.id)}
+                    projectTitle={projectTitle(
+                      projects,
+                      t.run.project ?? th.project,
+                      workspaceName,
+                      personalProject,
+                    )}
+                    onChanged={onChanged}
+                    canStop={posts}
+                    background={background.items}
+                    onBackgroundChanged={background.refresh}
+                    actions={
+                      t.run.status === "completed" ? (
+                        <>
+                          {!th.read_only && <OutcomeActions run={t.run} canWrite={canLearn} />}
+                          {posts && th.session?.side && forkActions?.onBringBack && (
+                            <button
+                              type="button"
+                              className={messageActionButton}
+                              aria-label={defaultCopy.sideThread.postBack}
+                              title={defaultCopy.sideThread.postBack}
+                              onClick={() => forkActions.onBringBack?.(t.run!.id)}
+                            >
+                              <BringBackIcon size={16} />
+                            </button>
                           )}
-                        </p>
-                        {canRun && !posts && (
-                          <p className="text-aui-xs text-aui-muted">{words.viewerOnly}</p>
-                        )}
-                        {posts && (
-                          <ActiveRuns
-                            runs={sessionRuns}
-                            asks={activeAsks}
-                            retryLabels={retryLabels}
-                            canStop
-                            drawnAbove
-                          />
-                        )}
-                        {posts && (
-                          <RoomComposer
-                            // Its waiting messages are this session's alone.
-                            key={id}
-                            relay={relay}
-                            hasMessages={turns.some(
-                              (turn) => turn.kind === "message" || turn.kind === "run",
-                            )}
-                            queuePlace={queuePlace}
-                            sessionAgents={page.sessionAgents}
-                            hints={hints}
-                            sessionRuns={sessionRuns}
-                            background={background.items}
-                            onBackgroundChanged={background.refresh}
-                            runs={turns.flatMap((turn) =>
-                              turn.run && actedFor(turn.run) === me ? [turn.run] : [],
-                            )}
-                            thread={id}
-                            liveVoiceEnabled={talkLive}
-                            footer={
-                              <ComposerFooter
-                                start={footerStart}
-                                // On a phone the reading is the ring on Details.
-                                usage={
-                                  phone ? null : (
-                                    <SessionUsageButton
-                                      thread={id}
-                                      project={th.project}
-                                      agents={answering}
-                                      version={usageVersion}
-                                    />
-                                  )
-                                }
-                              />
-                            }
-                            seed={seed}
-                            placeholder={words.message}
-                            tags={tags}
-                            plus={{
-                              // The draft's mentions are the + menu's agents.
-                              shortcuts: [
-                                {
-                                  token: "agents",
-                                  hint: defaultCopy.chat.slashAgents,
-                                  pane: "agents",
-                                },
-                                {
-                                  token: "approval",
-                                  hint: defaultCopy.approvals.label,
-                                  pane: "approval",
-                                },
-                              ],
-                              menu: (close, attach, leave, draft, pane, attachSaved) => (
-                                <PlusMenu
-                                  initialPane={pane}
-                                  onLeave={leave}
-                                  agents={tags.agents}
-                                  {...mentionPicks(draft, tags.agents, setSeed)}
-                                  settings={composerSettings}
-                                  onAttach={attach}
-                                  onAttachSaved={attachSaved}
-                                  savedProject={
-                                    page.thread.project === personalProject
-                                      ? undefined
-                                      : page.thread.project
-                                  }
-                                  onClose={close}
-                                />
-                              ),
-                            }}
-                            autoFocus={sharing ? false : undefined}
-                            commands={commandsHere(sessionOptions?.terminal, id.startsWith("s_"))}
-                            onPost={(text, pick, uploads, command, mirror) =>
-                              // It follows the newest message, so a run it starts reads the conversation so far.
-                              coworking
-                                .post(id, {
-                                  text,
-                                  ...pick,
-                                  ...(mirror ? { relay: mirror } : {}),
-                                  uploads,
-                                  ...(command ? { command } : {}),
-                                })
-                                .then((p) => {
-                                  // What was posted shows at once: the message, and any run its tags started.
-                                  setTurns((t) =>
-                                    mergeTurns(t, [
-                                      { kind: "message", message: p.message },
-                                      ...p.runs.map((run) => ({ kind: "run" as const, run })),
-                                    ]),
-                                  );
-                                  onChanged();
-                                  return p;
-                                })
-                            }
-                          />
-                        )}
-                      </div>
-                    }
-                  >
-                    {before && (
-                      <button
-                        type="button"
-                        className={`${button} self-center`}
-                        onClick={loadEarlier}
-                      >
-                        {words.olderTurns}
-                      </button>
-                    )}
-                    {placed.earlier.length > 0 && (
-                      <div className="flex min-w-0 flex-col">
-                        <p className="px-1 text-aui-2xs text-aui-muted">
-                          {defaultCopy.attention.earlier}
-                        </p>
-                        <SessionAlerts
-                          alerts={placed.earlier}
-                          attention={attention}
-                          canWrite={!!alertAccess?.write}
-                          agents={posts ? agents.map((a) => a.spec.name) : []}
-                          onOpen={onOpenThread}
-                        />
-                      </div>
-                    )}
-                    <SessionAlerts
-                      alerts={placed.lead}
-                      attention={attention}
-                      canWrite={!!alertAccess?.write}
-                      agents={posts ? agents.map((a) => a.spec.name) : []}
-                      onOpen={onOpenThread}
-                    />
-                    {turns.map((t, i) => (
-                      <Fragment key={t.announcement?.id ?? t.message?.id ?? t.run?.id}>
-                        {newSince !== undefined && newSince === turnKey(t) && <NewSinceRule />}
-                        {t.announcement ? (
-                          <AnnouncementView key={`a:${t.announcement.id}`} a={t.announcement} />
-                        ) : t.message ? (
-                          <MessageView
-                            key={t.message.id}
-                            m={t.message}
-                            mine={t.message.by === me || (!!handle && t.message.by === handle)}
-                            continued={turns[i - 1]?.message?.by === t.message.by}
-                            focused={focus === t.message.id}
-                            origin={
-                              t.message.via !== "console" &&
-                              t.message.via === th.surface?.client &&
-                              (place?.kind === "github" || place?.kind === "slack")
-                                ? place.kind
+                          <SideThreadButton turn={t.run.id} />
+                          <MessageReactions
+                            id={t.run.id}
+                            items={reactions.items[t.run.id]}
+                            canReact={posts}
+                            onChange={reactions.change}
+                            forkLabel={defaultCopy.forking.fromHere}
+                            onFork={
+                              posts && !th.session && forkActions?.onFork
+                                ? () => forkActions.onFork?.(t.run!.id)
                                 : undefined
                             }
-                            actions={
-                              <MessageReactions
-                                id={t.message.id}
-                                items={reactions.items[t.message.id]}
-                                canReact={posts}
-                                onChange={reactions.change}
-                                forkLabel={defaultCopy.forking.fromHere}
-                                onFork={
-                                  posts && forkActions?.onFork && !th.session?.side
-                                    ? () => forkActions.onFork?.(t.message!.id)
-                                    : undefined
-                                }
-                              />
-                            }
                           />
-                        ) : t.run ? (
-                          chains.hidden.has(t.run.id) ? null : (
-                            <AnswerView
-                              focused={focus === t.run.id}
-                              key={t.run.id}
-                              run={t.run}
-                              reportRetry={reportRetry}
-                              replyTo={replies.get(t.run.id)}
-                              failureAlerts={folded.get(t.run.id)}
-                              attention={attention}
-                              canWriteAlerts={!!alertAccess?.write}
-                              canRun={canRun}
-                              earlier={chains.earlier.get(t.run.id)}
-                              projectTitle={projectTitle(
-                                projects,
-                                t.run.project ?? th.project,
-                                workspaceName,
-                                personalProject,
-                              )}
-                              onChanged={onChanged}
-                              canStop={posts}
-                              background={background.items}
-                              onBackgroundChanged={background.refresh}
-                              actions={
-                                t.run.status === "completed" ? (
-                                  <>
-                                    {!th.read_only && (
-                                      <OutcomeActions run={t.run} canWrite={canLearn} />
-                                    )}
-                                    {posts && th.session?.side && forkActions?.onBringBack && (
-                                      <button
-                                        type="button"
-                                        className={messageActionButton}
-                                        aria-label={defaultCopy.sideThread.postBack}
-                                        title={defaultCopy.sideThread.postBack}
-                                        onClick={() => forkActions.onBringBack?.(t.run!.id)}
-                                      >
-                                        <BringBackIcon size={16} />
-                                      </button>
-                                    )}
-                                    <MessageReactions
-                                      id={t.run.id}
-                                      items={reactions.items[t.run.id]}
-                                      canReact={posts}
-                                      onChange={reactions.change}
-                                      forkLabel={defaultCopy.forking.fromHere}
-                                      onFork={
-                                        posts && !th.session?.side && forkActions?.onFork
-                                          ? () => forkActions.onFork?.(t.run!.id)
-                                          : undefined
-                                      }
-                                    />
-                                  </>
-                                ) : undefined
-                              }
-                              onAsk={
-                                posts
-                                  ? () => setSeed({ text: `@${t.run?.agent} `, mode: "prepend" })
-                                  : undefined
-                              }
-                              onRedirect={
-                                posts
-                                  ? () =>
-                                      setSeed({
-                                        text: defaultCopy.conversation.redirectPrompt(
-                                          t.run!.agent,
-                                          href({
-                                            page: "conversation",
-                                            id,
-                                            panel: "activity",
-                                            run: t.run!.id,
-                                          }),
-                                        ),
-                                        mode: "prepend",
-                                      })
-                                  : undefined
-                              }
-                              me={me}
-                              ask={asksOf(t)}
-                              refused={refusals[t.run.id]}
-                              live={
-                                t === last ||
-                                asked.has(t.run.id) ||
-                                (t.run.status !== "completed" && t.run.status !== "failed")
-                              }
+                        </>
+                      ) : undefined
+                    }
+                    onAsk={
+                      posts
+                        ? () => setSeed({ text: `@${t.run?.agent} `, mode: "prepend" })
+                        : undefined
+                    }
+                    onRedirect={
+                      posts
+                        ? () =>
+                            setSeed({
+                              text: defaultCopy.conversation.redirectPrompt(
+                                t.run!.agent,
+                                href({
+                                  page: "conversation",
+                                  id,
+                                  panel: "activity",
+                                  run: t.run!.id,
+                                }),
+                              ),
+                              mode: "prepend",
+                            })
+                        : undefined
+                    }
+                    me={me}
+                    ask={asksOf(t)}
+                    refused={refusals[t.run.id]}
+                    live={
+                      t === last ||
+                      asked.has(t.run.id) ||
+                      (t.run.status !== "completed" && t.run.status !== "failed")
+                    }
+                  />
+                )
+              ) : null}
+              <SessionAlerts
+                alerts={placed.after.get(turnKey(t)) ?? []}
+                attention={attention}
+                canWrite={!!alertAccess?.write}
+                agents={posts ? agents.map((a) => a.spec.name) : []}
+                onOpen={onOpenThread}
+                beside={(a) => besideItsTurn(a, turns)}
+              />
+            </Fragment>
+          ))}
+          {/* Messages that wait behind the running turn, drawn by the composer. */}
+          <div ref={setQueuePlace} data-layer="queued-place" className="empty:hidden" />
+        </ThreadList>
+      </WebSurface>
+    </AgentNameContext.Provider>
+  );
+  // A side thread beside its session is the conversation alone: the page,
+  // its header and its panes are the session's.
+  if (beside)
+    return (
+      <MyWorkContext.Provider value={{ ...mine, open: undefined, room: undefined }}>
+        <WorkbenchOpen.Provider value={null}>
+          <TranscriptContexts
+            fileLinks={fileLinks}
+            refKinds={refKinds}
+            retryCalls={posts ? retryCalls : null}
+          >
+            {transcript}
+          </TranscriptContexts>
+        </WorkbenchOpen.Provider>
+      </MyWorkContext.Provider>
+    );
+  return (
+    <MyWorkContext.Provider value={mine}>
+      <SessionDetailsProvider panel={shownView.panel} onPanel={(panel) => openPanel(panel)}>
+        <WorkbenchOpen.Provider value={openWorkbench}>
+          <TranscriptContexts
+            fileLinks={fileLinks}
+            refKinds={refKinds}
+            retryCalls={posts ? retryCalls : null}
+          >
+            <section className="flex min-h-0 min-w-0 flex-1">
+              <ConversationPage
+                views={
+                  <SessionViews
+                    active={activeView}
+                    progress={posts ? undefined : sessionProgress(sessionRuns)}
+                    onOpen={openView}
+                    onClose={() => openPanel()}
+                    hidden={hiddenViews}
+                    mark={
+                      phone ? (
+                        <SessionUsageRing
+                          thread={id}
+                          project={th.project}
+                          agents={answering}
+                          version={usageVersion}
+                          fallback={<ListChecksIcon size={18} />}
+                        />
+                      ) : undefined
+                    }
+                    phoneMenu={
+                      phone
+                        ? (views) => (
+                            <SessionActions
+                              {...sessionActions}
+                              phone={{
+                                canStart: canRun,
+                                manageEnvironments,
+                                pin: sessionPin,
+                                views,
+                              }}
                             />
                           )
-                        ) : null}
-                        <SessionAlerts
-                          alerts={placed.after.get(turnKey(t)) ?? []}
-                          attention={attention}
-                          canWrite={!!alertAccess?.write}
-                          agents={posts ? agents.map((a) => a.spec.name) : []}
-                          onOpen={onOpenThread}
-                          beside={(a) => besideItsTurn(a, turns)}
-                        />
-                      </Fragment>
-                    ))}
-                    {/* Messages that wait behind the running turn, drawn by the composer. */}
-                    <div ref={setQueuePlace} data-layer="queued-place" className="empty:hidden" />
-                  </ThreadList>
-                </WebSurface>
-              </AgentNameContext.Provider>
-            </ConversationPage>
-            <ConversationInfo
-              origin={referenceOfPlace(place)}
-              canWrite={canRun}
-              runs={turns.flatMap((turn) => (turn.run ? [turn.run] : []))}
-              view={shownView}
-              panel={shownView.panel}
-              contextTab={shownView.contextTab}
-              onContextTab={(contextTab) => openPanel("context", { contextTab })}
-              thread={th}
-              project={projectTitle(projects, th.project, workspaceName, personalProject)}
-              onClose={() => openPanel()}
-            />
-            <Workspace
-              extraTab={(tab) =>
-                ["review", "pull", "issue"].includes(tab.kind) ? (
-                  <GitHubTab
-                    tab={tab}
-                    review={pullReview(
-                      turns.flatMap((t) => (t.run ? [t.run] : [])),
-                      tab.ref,
-                    )}
+                        : undefined
+                    }
                   />
-                ) : undefined
-              }
-              key={id}
-              thread={id}
-              open={shownView.panel === "workspace"}
-              view={shownView}
-              onView={(next) => openPanel("workspace", next)}
-              onClose={() => openPanel()}
-              onRequest={
-                posts
-                  ? (text) => {
-                      setSeed({ text, mode: "prepend" });
-                      openPanel();
-                    }
-                  : undefined
-              }
-              promotion={
-                artifactActions
-                  ? { project: th.project, shared: th.visibility === "shared", ...artifactActions }
-                  : undefined
-              }
-              onRevise={
-                posts
-                  ? (file, slide) => {
-                      setSeed({ text: revisionPrompt(file, slide), mode: "prepend" });
-                      openPanel();
-                    }
-                  : undefined
-              }
-              onRun={(run) => openPanel("activity", { run })}
-            />
-            <Presence when={shownView.panel === "deliverables"}>
-              {(leaving) => (
-                <Deliverables
-                  open={!leaving}
-                  promotion={
-                    artifactActions
-                      ? {
-                          project: th.project,
-                          shared: th.visibility === "shared",
-                          ...artifactActions,
+                }
+                titleControl={
+                  phone ? undefined : <SessionActions {...sessionActions} shownTitle={title} />
+                }
+                title={title}
+                phoneActions={
+                  waiting > 0
+                    ? [
+                        {
+                          id: "open-alert",
+                          label: defaultCopy.attention.jump(waiting),
+                          icon: BellIcon,
+                          onSelect: () => jumpToOpenAlert(),
+                          phoneOnly: true,
+                        },
+                      ]
+                    : undefined
+                }
+                actions={
+                  waiting > 0 ? (
+                    <button
+                      type="button"
+                      data-alert-jump=""
+                      className="max-md:hidden inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+                      aria-label={defaultCopy.attention.jump(waiting)}
+                      title={defaultCopy.attention.jump(waiting)}
+                      onClick={() => jumpToOpenAlert()}
+                    >
+                      {/* The count says there are some, so no dot repeats it. */}
+                      <BellIcon size={18} aria-hidden />
+                      <span className="text-aui-xs tabular-nums">{waiting}</span>
+                    </button>
+                  ) : undefined
+                }
+                // The reader's own Personal project is not named: a session is there unless it was filed elsewhere.
+                project={
+                  th.project === personalProject
+                    ? ""
+                    : projectTitle(projects, th.project, workspaceName, personalProject)
+                }
+                projectName={th.project}
+                private={th.visibility === "private"}
+                agents={answering}
+                people={th.participants.filter((p) => p.kind === "person").map((p) => p.name)}
+                origin={<OriginButton place={place} />}
+                progress={sessionProgress(turns.flatMap((t) => (t.run ? [t.run] : [])))}
+                location={
+                  <>
+                    {th.visibility !== "private" && !id.startsWith("s_") && (
+                      <button
+                        type="button"
+                        aria-label={words.sharedIn(
+                          projectTitle(projects, th.project, workspaceName, personalProject),
+                          th.channel,
+                        )}
+                        onClick={() => onOpenChannel(th.project, th.channel)}
+                        className="min-h-6 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+                      >
+                        {words.channel(th.channel)}
+                      </button>
+                    )}
+                    {place && (
+                      <SessionPlace place={place} sender={rootMessage?.name || rootMessage?.by} />
+                    )}
+                  </>
+                }
+                projectRef={shareButton}
+                onPanel={(next) => openPanel(next)}
+                panel={shownView.panel}
+                onClosePanel={() => openPanel()}
+                onArtifact={(id) =>
+                  openPanel("workspace", openPane(shownView, { kind: "artifact", ref: id }))
+                }
+              >
+                <Presence when={!!shareable && !!sharing}>
+                  {(leaving) => (
+                    <div data-layer="share" className="relative z-10 px-4 pb-2">
+                      <ShareDialog
+                        open={!leaving}
+                        thread={th}
+                        hasRuns={hasRuns}
+                        onPublished={
+                          onOpenThread
+                            ? (next) => {
+                                onSharing?.(false);
+                                onChanged();
+                                onOpenThread(next.id);
+                              }
+                            : undefined
                         }
-                      : undefined
-                  }
-                  thread={id}
-                  view={shownView}
-                  onView={(next) => openPanel("deliverables", next)}
-                  onEditCopy={(file) => openPanel("workspace", { file, workspaceTab: "edit" })}
-                  onClose={() => openPanel()}
-                  onRevise={
-                    posts
-                      ? (file, slide) => {
-                          setSeed({ text: revisionPrompt(file, slide), mode: "prepend" });
-                          openPanel();
-                        }
-                      : undefined
-                  }
-                />
-              )}
-            </Presence>
-            <Presence when={shownView.panel === "details"}>
-              {(leaving) => (
-                <PrivateWork.Provider
-                  value={{
-                    side: !!th.session?.side,
-                    open:
-                      posts && th.session && !th.session.side && turns.length
-                        ? forkActions?.onSide
-                        : undefined,
-                  }}
-                >
+                        projects={projects.filter((p) => postsIn(projects, p.name))}
+                        workspaceName={workspaceName}
+                        me={me}
+                        handle={handle}
+                        onClose={() => {
+                          onSharing?.(false);
+                          shareButton.current?.focus();
+                        }}
+                        onShared={(p, asked) => {
+                          // Say who was told, and who was not added and why, as the platform decided.
+                          const missed = new Set((p.not_added ?? []).map((n) => n.handle));
+                          const told = asked.filter((h) => !missed.has(h));
+                          // Why someone was not added, in the console's own words, never the server's.
+                          const cannot = (p.not_added ?? [])
+                            .filter((n) => /cannot read this project/.test(n.reason))
+                            .map((n) => n.handle);
+                          const other = (p.not_added ?? [])
+                            .filter((n) => !cannot.includes(n.handle))
+                            .map((n) => n.handle);
+                          const lines = [
+                            words.sharedTold(told),
+                            words.notAdded(cannot, other),
+                          ].filter(Boolean);
+                          setShareNote(lines.join(" "));
+                          setPage(p);
+                          setTurns((t) => mergeTurns(t, p.turns));
+                          onSharing?.(false);
+                          onChanged();
+                        }}
+                      />
+                    </div>
+                  )}
+                </Presence>
+                {shareNote && (
+                  <p
+                    role="status"
+                    className="mx-auto w-full max-w-4xl px-4 pb-2 text-aui-xs text-aui-muted"
+                  >
+                    {shareNote}
+                  </p>
+                )}
+                {th.fork && (
+                  <div className="mx-auto w-full max-w-4xl px-4 py-4">
+                    <ForkContext thread={th} />
+                  </div>
+                )}
+                {th.import && (
+                  <div className="mx-auto w-full max-w-4xl px-4 py-4">
+                    {/* A continuation just started has no turns yet: focus goes to where it came from. */}
+                    <ImportContext thread={th} autoFocus={turns.length === 0} />
+                  </div>
+                )}
+                {posts && (
+                  <ConversationForkPanels
+                    thread={th}
+                    runs={turns.flatMap((turn) => (turn.run ? [turn.run] : []))}
+                    actions={forkActions}
+                  />
+                )}
+                {transcript}
+              </ConversationPage>
+              <ConversationInfo
+                origin={referenceOfPlace(place)}
+                canWrite={canRun}
+                runs={turns.flatMap((turn) => (turn.run ? [turn.run] : []))}
+                view={shownView}
+                panel={shownView.panel}
+                contextTab={shownView.contextTab}
+                onContextTab={(contextTab) => openPanel("context", { contextTab })}
+                thread={th}
+                project={projectTitle(projects, th.project, workspaceName, personalProject)}
+                onClose={() => openPanel()}
+              />
+              <Workspace
+                extraTab={(tab) =>
+                  ["review", "pull", "issue"].includes(tab.kind) ? (
+                    <GitHubTab
+                      tab={tab}
+                      review={pullReview(
+                        turns.flatMap((t) => (t.run ? [t.run] : [])),
+                        tab.ref,
+                      )}
+                    />
+                  ) : undefined
+                }
+                key={id}
+                thread={id}
+                open={shownView.panel === "workspace"}
+                view={shownView}
+                onView={(next) => openPanel("workspace", next)}
+                onClose={() => openPanel()}
+                onRequest={
+                  posts
+                    ? (text) => {
+                        setSeed({ text, mode: "prepend" });
+                        openPanel();
+                      }
+                    : undefined
+                }
+                promotion={
+                  artifactActions
+                    ? {
+                        project: th.project,
+                        shared: th.visibility === "shared",
+                        ...artifactActions,
+                      }
+                    : undefined
+                }
+                onRevise={
+                  posts
+                    ? (file, slide) => {
+                        setSeed({ text: revisionPrompt(file, slide), mode: "prepend" });
+                        openPanel();
+                      }
+                    : undefined
+                }
+                onRun={(run) => openPanel("activity", { run })}
+              />
+              <Presence when={shownView.panel === "deliverables"}>
+                {(leaving) => (
+                  <Deliverables
+                    open={!leaving}
+                    promotion={
+                      artifactActions
+                        ? {
+                            project: th.project,
+                            shared: th.visibility === "shared",
+                            ...artifactActions,
+                          }
+                        : undefined
+                    }
+                    thread={id}
+                    view={shownView}
+                    onView={(next) => openPanel("deliverables", next)}
+                    onEditCopy={(file) => openPanel("workspace", { file, workspaceTab: "edit" })}
+                    onClose={() => openPanel()}
+                    onRevise={
+                      posts
+                        ? (file, slide) => {
+                            setSeed({ text: revisionPrompt(file, slide), mode: "prepend" });
+                            openPanel();
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+              </Presence>
+              <Presence when={shownView.panel === "details"}>
+                {(leaving) => (
                   <SessionWorkbench
                     runs={turns.flatMap((t) => (t.run ? [t.run] : []))}
                     thread={th.id}
@@ -2279,37 +2359,37 @@ export function ThreadRoom({
                     }
                     onAsk={posts ? (text) => setSeed({ text, mode: "prepend" }) : undefined}
                   />
-                </PrivateWork.Provider>
-              )}
-            </Presence>
-            <Presence when={shownView.panel === "response" && !!shownView.run}>
-              {(leaving) => {
-                const run = turns.find((t) => t.run?.id === shownView.run)?.run;
-                return run ? (
-                  <ResponseActivityPanel
-                    source={traceSource(run)}
+                )}
+              </Presence>
+              <Presence when={shownView.panel === "response" && !!shownView.run}>
+                {(leaving) => {
+                  const run = turns.find((t) => t.run?.id === shownView.run)?.run;
+                  return run ? (
+                    <ResponseActivityPanel
+                      source={traceSource(run)}
+                      leaving={leaving}
+                      onClose={() => openPanel()}
+                    />
+                  ) : null;
+                }}
+              </Presence>
+              <Presence when={shownView.panel === "activity"}>
+                {(leaving) => (
+                  <ConversationActivity
+                    step={shownView.step}
                     leaving={leaving}
+                    turns={turns.flatMap((turn) => (turn.run ? [turn.run] : []))}
+                    focus={shownView.run ?? null}
                     onClose={() => openPanel()}
+                    onFocus={(run) => openPanel("activity", run ? { run } : {})}
                   />
-                ) : null;
-              }}
-            </Presence>
-            <Presence when={shownView.panel === "activity"}>
-              {(leaving) => (
-                <ConversationActivity
-                  step={shownView.step}
-                  leaving={leaving}
-                  turns={turns.flatMap((turn) => (turn.run ? [turn.run] : []))}
-                  focus={shownView.run ?? null}
-                  onClose={() => openPanel()}
-                  onFocus={(run) => openPanel("activity", run ? { run } : {})}
-                />
-              )}
-            </Presence>
-          </section>
-        </TranscriptContexts>
-      </WorkbenchOpen.Provider>
-    </SessionDetailsProvider>
+                )}
+              </Presence>
+            </section>
+          </TranscriptContexts>
+        </WorkbenchOpen.Provider>
+      </SessionDetailsProvider>
+    </MyWorkContext.Provider>
   );
 }
 

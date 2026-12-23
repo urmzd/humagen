@@ -2021,23 +2021,41 @@ export const defaultCopy = {
   product: "Humagen",
   /** A private side thread: one person's own conversation with one agent, opened from a shared one. */
   sideThread: {
+    /** On a message, an answer and an agent's work: branches the conversation there. */
     open: "Side Thread",
-    title: "Side Thread",
-    hint: "Only you and the agent read it. It starts with this conversation so far. Nothing of it shows here unless you post it back.",
-    agent: "Agent",
-    message: "Message",
+    /** The same place, once the reader has a side thread from it. */
+    reopen: "Open Your Side Thread",
+    draft: "New Side Thread",
+    /** What it branched from, heading it. */
+    fromAnswer: (agent: string) => `From ${agent}’s answer`,
+    fromWork: (agent: string) => `From ${agent}’s work`,
+    fromMessage: (who: string) => `From ${who}’s message`,
+    fromYours: "From your message",
+    fromSession: "From this session",
+    hint: (agent: string) =>
+      `${agent} has everything up to that message, and works on your computer. Only you read it. Leave it whenever you like: nothing goes back to the session by itself.`,
+    message: (agent: string) => `Ask ${agent} privately`,
     start: "Start Side Thread",
     failed: "The side thread could not be opened.",
-    /** Heading a side thread: whose it is, and the way back to where it came from. */
+    missing: "This side thread is no longer available.",
+    /** Who reads it, once it is open. */
+    alone: "Only you read this. To use it in the session, ask there or share an answer.",
+    readers: (names: string[]) => `${names.join(", ")} can read all of this.`,
+    people: "Add People",
+    another: "Start Another",
+    page: "Open as a Page",
+    back: "Back to Side Thread",
+    shared: "Shared to the session.",
+    /** Heading a side thread on a page of its own: whose it is, and the way back to where it came from. */
     only: "Side thread, only you",
     from: "Open Conversation",
     /** Under that heading: what the side thread started with. */
     seeded: "The conversation as it stood when you opened this. Replies continue here.",
     /** When the oldest turns of a long conversation did not fit. */
     cut: (n: number) => `Its oldest ${n === 1 ? "turn was" : `${n} turns were`} left out to fit.`,
-    postBack: "Post to Conversation",
+    postBack: "Share to Session",
     postHint:
-      "Write a summary for everyone in the original conversation. Omit private details and credentials. Only this text will be posted.",
+      "Write a summary for everyone in the session. Omit private details and credentials. Only this text will be posted.",
   },
   forking: {
     fromHere: "Fork",
@@ -6860,7 +6878,7 @@ export const defaultCopy = {
     },
     view: {
       details: "Details",
-      computers: "Computers",
+      computers: "My Computer",
       changes: "Changes",
       files: "Files",
       artifacts: "Artifacts",
@@ -7054,10 +7072,34 @@ export const defaultCopy = {
   },
 
   computers: {
-    mine: "My computers",
-    add: "New Computer",
-    empty: "Start a private computer",
-    private: "Only you can connect. Computer activity stays out of the conversation.",
+    /** The computer a person has by opening a session. */
+    mine: "My Computer",
+    choose: "Computer",
+    private: "Only you can connect. What you do here stays out of the session unless you share it.",
+    /** While it turns on. */
+    joining: "Turning on your computer",
+    joiningHint:
+      "Loading this session’s files, repositories and conversation. This can take a few minutes the first time.",
+    off: "Your computer did not turn on",
+    unavailable: "There are no computers in this workspace",
+    fresh: "This is a new computer. The last one turned off, and what was in it is gone.",
+    freshClose: "Dismiss",
+    /** What it started with, in the Files tab. */
+    files: "Files",
+    loaded: "Loaded from this session",
+    loadedFiles: "The session’s files",
+    loadedConversation: "The conversation so far",
+    notLoaded: (what: string) => `${what} is not here`,
+    emptyFiles: "This computer started empty.",
+    about: "This computer",
+    ends: (time: string) =>
+      `Nothing here is saved to the session. It turns off after 15 minutes with nobody connected, and at ${time} at the latest.`,
+    over: "Start Over",
+    overConfirm:
+      "Start over with a new computer? The files, sign-ins and windows in this one are deleted.",
+    helps: "The agent in your side threads can run commands here. You approve each one first.",
+    /** One more computer, apart from the one a person has. */
+    add: "Another Computer",
     shared:
       "Tabs on this computer share files, browser sign-ins and one display. Start another computer to keep them separate.",
     agent: "Allow this side thread’s agent to run commands",
@@ -7065,7 +7107,6 @@ export const defaultCopy = {
       "Commands can access files and signed-in browsers on this computer. Only grant access for trusted tasks. Stop the computer to revoke access.",
     agentOn: "Agent access",
     agentUse: "Give this ID to a shell-enabled agent. You approve each command before it runs.",
-    privateWork: "For help from an agent, start a side thread and create a computer there.",
     name: "Computer name",
     environment: "Environment",
     selected: "Session environment",
@@ -7074,19 +7115,19 @@ export const defaultCopy = {
     resources: (name: string, cpu: number, memory: number, disk: number, pids: number) =>
       `${name} · ${cpu} CPU · ${memory} MiB RAM · ${disk} MiB scratch · ${pids} processes`,
     isolation:
-      "Each computer starts with its own files and processes. They are deleted when you stop the computer or after one hour.",
+      "Another computer starts empty, with its own files and processes. They are deleted when you stop it or after one hour.",
     expiry: (date: string) => `Expires ${date}`,
     limit: "Stop a computer before starting another.",
     /** A computer that is not ready yet, or did not start. */
     queued: "Waiting for a computer to free up",
-    queuedHint: "It opens here by itself when there is room. You can leave this page.",
+    queuedHint: "It opens here by itself when there is room. You can keep working in the session.",
     booting: "Starting your computer",
     bootingHint: "This can take a few minutes the first time an environment is used.",
     unstarted: "This computer did not start",
     leave: "Cancel Request",
     dismiss: "Dismiss",
     /** The agent's own browser, listed with the reader's computers. */
-    agentBrowser: "Agent’s browser",
+    agentBrowser: "Agent’s Browser",
     start: "Start Computer",
     starting: "Starting…",
     stop: "Stop Computer",
@@ -7094,14 +7135,11 @@ export const defaultCopy = {
     confirm: (name: string) => `Stop ${name} and delete its files, windows and processes?`,
     cancel: "Cancel",
     unknown: "This computer is no longer available.",
-    manage: "My Computers",
     retry: "Try Again",
     failed: "Could not reach the computer.",
-    restricted: "Only people who can post in this session can start a computer.",
-    settings: "Overview",
+    restricted: "Only people who can post in this session have a computer here.",
     newTab: "Open a Tab",
     close: (label: string) => `Close ${label}`,
-    refresh: "Refresh Computers",
     tab: { desktop: "Desktop", browser: "Browser", terminal: "Terminal", ssh: "SSH Connection" },
     connected: "Connected",
     connecting: "Connecting…",
@@ -7145,7 +7183,7 @@ export const defaultCopy = {
     },
     tab: {
       details: "Details",
-      computers: "Computers",
+      computers: "My Computer",
       terminal: "Session Commands",
       changes: "Changes",
     },

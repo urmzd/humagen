@@ -494,13 +494,19 @@ export function Page({
               <div className="min-w-0">
                 {back && !bare ? (
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                    <nav aria-label="Breadcrumb" className="flex shrink-0 items-baseline gap-2">
+                    <nav
+                      aria-label="Breadcrumb"
+                      className="flex max-w-full flex-wrap items-baseline gap-x-2"
+                    >
                       {(Array.isArray(back) ? back : [back as Crumb]).map((crumb, i) => (
-                        <span key={`${i}:${crumb.label}`} className="flex items-baseline gap-2">
+                        <span
+                          key={`${i}:${crumb.label}`}
+                          className="flex min-w-0 items-baseline gap-2"
+                        >
                           <button
                             type="button"
                             onClick={crumb.onClick}
-                            className={`${pageTitle} rounded-aui font-medium text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11`}
+                            className={`${pageTitle} truncate rounded-aui font-medium text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11`}
                           >
                             {crumb.label}
                           </button>

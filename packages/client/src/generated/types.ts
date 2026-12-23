@@ -219,7 +219,21 @@ export interface Computer {
   /** The computer's public SSH host key in OpenSSH format. Empty until it is ready. */
   sshHostKey: string;
   agent: boolean;
+  /** The computer its owner has by joining the session (joinSessionComputer), rather than one they started. */
+  automatic?: boolean;
+  loaded?: ComputerLoaded;
   resources?: ComputerClass;
+}
+
+/** What of its session an automatic computer started with. */
+export interface ComputerLoaded {
+  /** The conversation is in /me/conversation.md. */
+  conversation: boolean;
+  /** The session's files were copied into /work. */
+  files: boolean;
+  repositories: ComputerLoadedRepositoriesItem[];
+  /** What could not be put in the computer, in words for its owner. */
+  problems: string[];
 }
 
 export interface SessionComputers {
@@ -949,11 +963,11 @@ export interface StoreAgent {
   update_available: boolean;
   /** One of the workspace's own agents, not based on this package, holds the name. Installing is refused until it is renamed. */
   taken: boolean;
-  /** The model provider it runs on, as `AgentSpec.provider`. This and
-the fields after it are what installing grants the agent, read
-from the spec the package ships: the same for every workspace,
-and never the workspace's own revision. An installed agent that
-someone changed may differ; its own revision says what it has.
+  /** Why no configured model meets this package agent's requirements. Installation of a missing agent stops before any writes. */
+  model_issue?: string;
+  /** The provider selected for this workspace at install time.
+Provider and model are empty when model_issue is present.
+An installed agent someone customized may differ.
  */
   provider: string;
   /** The model it runs on, as `AgentSpec.model`. */
@@ -1190,6 +1204,12 @@ export interface DataGuard {
   set_at?: string;
 }
 
+/** Verified capabilities by exact model ID for this provider. Required for
+models outside the catalog. An empty object clears declarations.
+Omission preserves them only for the same provider kind and address.
+ */
+export type ModelCapabilities = Record<string, ("streaming" | "tools" | "structured_output")[]>;
+
 /** A model provider the workspace's administrators set up. Its key is never returned. */
 export interface ModelProvider {
   name: string;
@@ -1198,6 +1218,7 @@ export interface ModelProvider {
   vertex?: ModelProviderVertex;
   bedrock?: ModelProviderBedrock;
   workload_identity?: ModelProviderIdentity;
+  model_capabilities?: ModelCapabilities;
   /** The model the platform's own agents run on here, when it is not the one they ship with. */
   model?: string;
   /** The key's env:NAME reference, when it is one. */
@@ -3818,6 +3839,7 @@ empty list sends one back. Otherwise it names at least one agent.
 
 /** Who sees an agent, as its home. */
 export interface AgentPlace {
+  scope?: "workspace" | "project" | "session";
   /** The project whose readers see it. Absent when the whole workspace does. */
   home?: string;
   /** Always empty. Projects no longer enable agents; kept until the console stops reading it. */
@@ -7234,7 +7256,7 @@ export interface SessionIdentity {
   repos?: string[];
   /** A local session's directory on the server's host, as an absolute path with its links resolved, that its runs work in (docs/reference/sessions.md). */
   workdir?: string;
-  /** A private side thread: its starter's conversation with one agent, opened from the session `parent` names with POST /api/v1/sessions/{id}/side. It is always private, no other person ever takes part in it, and it is read only while its starter reads the session it came from. */
+  /** A private side thread: a child session that goes on from one message of the session `parent` names, opened with POST /api/v1/sessions/{id}/side. It is always private to its starter and the people they add, and it is read only by those of them who read the session it came from. */
   side?: boolean;
 }
 
@@ -7762,13 +7784,32 @@ export interface BrowserView {
   more?: number;
 }
 
-/** A private side thread's agent and first message. */
+/** Where a private side thread branches from the session, and its first message. */
 export interface SideThreadInput {
-  /** The agent to talk to. Empty is the session's own. */
+  /** The message or run of the session the side thread goes on from. Empty is the latest. */
+  through?: string;
+  /** Legacy field. A side thread is with the session's own agent; naming another is refused with 400. */
   agent?: string;
   text: string;
   /** Inline uploaded files, at most 25 MiB decoded bytes in total. */
   uploads?: Upload[];
+}
+
+export interface SideThreads {
+  side_threads: SideThread[];
+}
+
+/** One of the caller's side threads, and where it branched. */
+export interface SideThread {
+  id: string;
+  title: string;
+  agent: string;
+  /** The session it branched from: this one, or that of an agent under it. */
+  session: string;
+  /** The message or run of that session it goes on from. */
+  through: string;
+  opened_at: string;
+  updated_at: string;
 }
 
 /** Mirror only the typed text to the root destination shown by the console. */
@@ -8208,6 +8249,12 @@ export interface ThreadUsageContext {
   tokens?: number;
 }
 
+export interface ComputerLoadedRepositoriesItem {
+  repo: string;
+  dir?: string;
+  reason?: string;
+}
+
 export interface GitHubSubjectPullRequest {
   url?: string;
 }
@@ -8617,6 +8664,7 @@ export interface SetModelProviderBody {
   vertex?: ModelProviderVertex;
   bedrock?: ModelProviderBedrock;
   workload_identity?: ModelProviderIdentity;
+  model_capabilities?: ModelCapabilities;
   model?: string;
   key_ref?: string;
   key?: string;
@@ -8638,6 +8686,8 @@ export interface ListAgentsResponse {
   hues: Record<string, number>;
   looks?: Record<string, AgentLook>;
   homes: Record<string, string>;
+  scopes?: Record<string, string>;
+  scope_sessions?: Record<string, string>;
   enabled_in: Record<string, string[]>;
 }
 
@@ -8656,6 +8706,9 @@ export interface ListStorePackagesResponse {
 }
 
 export interface SetAgentHomeBody {
+  scope?: "workspace" | "project" | "session";
+  session?: string;
+  approve_expansion?: boolean;
   project?: string;
 }
 

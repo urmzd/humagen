@@ -253,7 +253,7 @@ export function wavePreview(path: string): Scene {
 export function composerChrome(conversation: string): Scene[] {
   return [
     {
-      name: "home-project-above",
+      name: "home-project-below",
       path: "/",
       act: async (page) => {
         assert.equal(await page.locator("[data-home-above]").count(), 0);

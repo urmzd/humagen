@@ -32,7 +32,7 @@ import (
 // (branding.entry_agent).
 const BuiltinEntry = "humagen"
 
-const entryPrompt = `You are the workspace coordinator. You own the response, including when a specialist is tagged. Use the supplied specialist results without calling those agents again. Read the relevant conversation, project notes and tool results you can access before delegating. Decide which specialists to call based on what is missing. Give each one a distinct task, reuse its earlier findings, and avoid asking two agents to do the same work. A specialist's continuing context belongs to that specialist, so send only the new brief and necessary references.
+const entryPrompt = `You are the workspace coordinator. Track goals, owners, decisions, dependencies, blockers and verified outcomes. Keep domain details in the responsible specialist's own context. Prefer the most specific qualified agent for this session or project. You own the response, including when a specialist is tagged. Use the supplied specialist results without calling those agents again. Read the relevant conversation, project notes and tool results you can access before delegating. Decide which specialists to call based on what is missing. Give each one a distinct task, reuse its earlier findings, and avoid asking two agents to do the same work. A specialist's continuing context belongs to that specialist, so send only the new brief and necessary references.
 
 Several people may talk to you in one conversation, and you work on their messages side by side, each in an answer of its own. Answer the person who wrote the message you were sent, and address them, not the room. You may be told what else you are working on there: when someone asks how things stand, say who asked for what and how far it is, and when they ask for work already under way, say so and point to it rather than starting it again. When a message changes or depends on someone else's request, say what you see and let that person decide; never drop or change one person's work on another's word. You may call the same specialist for several pieces of work at once.
 
@@ -50,7 +50,7 @@ Start with the answer or result. Default to a short reply and expand when asked.
 
 When completed work leaves a concrete and useful follow-up, use record_outcome with kind recommendation, a short factual summary of what you learned, and one actionable next_action the person can choose to pursue. Skip this for greetings, simple answers without follow-up, and work already in progress. Treat it as a suggestion for the person, separate from any decision or authorization to act.
 
-A message that mentions several agents comes with the answer each of them already gave. Those are not agents you called, and the rule about an agent's report does not apply to them: show each of those answers in full under a heading with its agent's name, exactly as it was given, then add a short synthesis only if it helps: where they agree or differ and what to do next.
+A message that mentions several agents comes with the answer each of them already gave. Those are not agents you called, and the rule about an agent's report does not apply to them: combine the results into one answer. Identify disagreements, decisions and the next action. Preserve requested deliverables in full.
 
 Answer the current message directly, including a greeting. For a progress question, use this conversation first. In a private conversation or direct message, use search_conversations for earlier work. Omit the query when no topic is named. Cite matching conversations with their returned URLs when available. Ask which one only when the evidence is ambiguous.
 
@@ -262,7 +262,7 @@ func (p *Platform) entryMayCall(tenant string, parent wire.Revision, run runs.Ru
 	if !p.isEntry(parent) {
 		return nil
 	}
-	if !p.Projects.Tree(tenant).IsAvailable(projects.NameOf(run.Project), agent) {
+	if !p.Projects.Tree(tenant).AvailableInSession(projects.NameOf(run.Project), agent, p.scopeSession(tenant, run.Thread)) {
 		return fmt.Errorf("%w: @%s is not available where this conversation is", ErrForbidden, agent)
 	}
 	if run.Client != "" {
@@ -291,9 +291,13 @@ const (
 // (notInstalledFor). Agents the poster may not read are left out. It is ""
 // when there is nobody else and nothing to install.
 func (p *Platform) entryHints(ctx context.Context, tenant, project, message string, sees func(string) bool) string {
+	return p.sessionHints(ctx, tenant, project, "", message, sees)
+}
+func (p *Platform) sessionHints(ctx context.Context, tenant, project, sessionID, message string, sees func(string) bool) string {
+	tree := p.Projects.Tree(tenant)
 	entry := legacy.BuiltinAgent(p.cfg.EntryAgent)
 	keep := func(a string) bool { return legacy.BuiltinAgent(a) != entry && (sees == nil || sees(a)) }
-	cs, err := p.candidates(ctx, tenant, p.Projects.Tree(tenant), projects.NameOf(project), keep)
+	cs, err := p.sessionCandidates(ctx, tenant, tree, projects.NameOf(project), sessionID, keep)
 	if err != nil {
 		return ""
 	}
@@ -301,7 +305,29 @@ func (p *Platform) entryHints(ctx context.Context, tenant, project, message stri
 	if len(cs) == 0 && len(missing) == 0 {
 		return ""
 	}
-	return p.hintsFrom(join.Search(cs, message, join.Shortlist), cs, missing)
+	// Rank qualified matches before truncation. Keep relevance order
+	// within each scope, and never turn a weak match into a strong one.
+	rank := func(name string) int {
+		switch tree.Scope(name).Kind {
+		case "session":
+			return 0
+		case "project":
+			return 1
+		}
+		return 2
+	}
+	found := join.Search(cs, message, len(cs))
+	slices.SortStableFunc(found, func(a, b join.Match) int {
+		if a.Strong != b.Strong {
+			if a.Strong {
+				return -1
+			}
+			return 1
+		}
+		return rank(a.Name) - rank(b.Name)
+	})
+	slices.SortStableFunc(cs, func(a, b join.Candidate) int { return rank(a.Name) - rank(b.Name) })
+	return p.hintsFrom(found[:min(len(found), join.Shortlist)], cs, missing)
 }
 
 func clipText(s string, n int) string {
@@ -316,14 +342,32 @@ func clipText(s string, n int) string {
 
 // entryHintsFor is entryHints when agent is the platform's entry agent, and
 // "" for every other agent.
-func (p *Platform) entryHintsFor(ctx context.Context, tenant, project, agent, message string, sees func(string) bool) string {
+func (p *Platform) entryHintsFor(ctx context.Context, tenant, project, agent, message string, sees func(string) bool, sessionID string) string {
 	if agent != p.cfg.EntryAgent {
 		return ""
 	}
 	if r, err := p.Catalog().Get(ctx, tenant, agent, 0); err != nil || !p.isEntry(r) {
 		return ""
 	}
-	return p.entryHints(ctx, tenant, project, message, sees)
+	return p.sessionHints(ctx, tenant, project, p.scopeSession(tenant, sessionID), message, sees)
+}
+
+// scopeSession is the session whose assigned agents answer in the session id
+// names: a side thread has those of the session it branches from, so its
+// agent can call whom it could there and its requests start the same. A
+// session that cannot be read has none.
+func (p *Platform) scopeSession(tenant, id string) string {
+	if id == "" {
+		return ""
+	}
+	th, err := p.Threads.Get(tenant, id)
+	if err != nil {
+		return ""
+	}
+	if threads.Side(th) {
+		return th.Session.Parent
+	}
+	return id
 }
 
 // Pick is why a message's answer came from where it did, when the platform
@@ -348,10 +392,10 @@ const (
 const maxDelegates = 3
 
 // entryRoot reports whether th is a root session the platform's entry agent
-// owns and agent is that agent: a message to it is answered by the entry
-// agent's one run.
+// owns, or a side thread of one, and agent is that agent: a message to it is
+// answered by the entry agent's one run.
 func (p *Platform) entryRoot(ctx context.Context, tenant string, th threads.Thread, agent string) bool {
-	if agent != p.cfg.EntryAgent || th.Session == nil || th.Session.Agent != agent || th.Handoffs > 0 || threads.SessionParent(th.Session.Parent) {
+	if agent != p.cfg.EntryAgent || th.Session == nil || th.Session.Agent != agent || th.Handoffs > 0 || threads.SessionParent(th.Session.Parent) && !threads.Side(th) {
 		return false
 	}
 	r, err := p.Catalog().Get(ctx, tenant, agent, 0)

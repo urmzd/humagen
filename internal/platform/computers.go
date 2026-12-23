@@ -23,9 +23,12 @@ import (
 )
 
 // A computer belongs to one person in one session. Its lifetime covers many
-// connections. Neither the session's scratch files nor an agent's memory is
-// mounted or copied back. Only a side thread can have a computer its own
-// agent may operate, and that takes a separate choice at creation.
+// connections. Nothing in it is copied back, and no agent's memory is in it.
+// Each person who joins a session has one of their own there, on without
+// asking, with the session's files, repositories and conversation in it
+// (computer_join.go). One they start themselves starts empty, and an agent
+// operates that one only from a side thread it was opened in, by a separate
+// choice at creation.
 const (
 	computerTTL        = time.Hour
 	computerReview     = 5 * time.Second
@@ -144,6 +147,10 @@ type Computer struct {
 	ExpiresAt  time.Time      `json:"expiresAt"`
 	SSHHostKey string         `json:"sshHostKey"`
 	Agent      bool           `json:"agent"`
+	// Automatic is the computer its owner has by joining the session.
+	Automatic bool `json:"automatic,omitempty"`
+	// Loaded is what of the session was put in it when it started.
+	Loaded *ComputerLoaded `json:"loaded,omitempty"`
 }
 
 type computerRecord struct {
@@ -156,6 +163,9 @@ type computerRecord struct {
 	Admitted bool `json:"admitted,omitempty"`
 	// Alive is until when its process vouches for it. Zero is not asked.
 	Alive time.Time `json:"alive,omitzero"`
+	// IdleSince is when an automatic computer was last connected to, zero
+	// while it is.
+	IdleSince time.Time `json:"idleSince,omitzero"`
 }
 
 func (r computerRecord) current(now time.Time) bool {
@@ -200,6 +210,10 @@ type computerLease struct {
 	// told is set by whichever comes first: the request answered with a
 	// computer still starting, or a failed start the request can report.
 	told atomic.Bool
+
+	use computerUse // connections to an automatic computer (computer_join.go)
+	// madeRoom says it has already taken an idle computer's place.
+	madeRoom atomic.Bool
 }
 
 func (p *Platform) computerDirectory() *state.Table[[]computerRecord] {
@@ -250,10 +264,24 @@ func (r *computerRegistry) findIn(get func() *computerLease, tenant, owner, sess
 	return c
 }
 
-func (p *Platform) reserveComputer(tenant string, entry computerRecord) error {
+// reserveComputer takes a place in the directory for a computer. For the one
+// its owner has by joining, it answers the one they already have instead,
+// when there is one (errComputerJoined).
+func (p *Platform) reserveComputer(tenant string, entry computerRecord) (Computer, error) {
+	var joined Computer
 	_, err := p.computerDirectory().Update(tenant, "leases", func(records []computerRecord, _ bool) ([]computerRecord, error) {
 		now := p.now()
 		records = slices.DeleteFunc(records, func(r computerRecord) bool { return !r.current(now) })
+		if entry.Automatic {
+			if i := slices.IndexFunc(records, func(r computerRecord) bool { return r.joinedBy(entry.Owner, entry.Session) }); i >= 0 {
+				joined = records[i].shown()
+				return nil, errComputerJoined
+			}
+			// One that failed to start is what they are trying again.
+			records = slices.DeleteFunc(records, func(r computerRecord) bool {
+				return r.Automatic && r.Status == ComputerFailed && r.Owner == entry.Owner && r.Session == entry.Session
+			})
+		}
 		owned, all := 0, 0
 		for _, r := range records {
 			if r.Status == ComputerFailed {
@@ -265,14 +293,19 @@ func (p *Platform) reserveComputer(tenant string, entry computerRecord) error {
 			}
 		}
 		if owned >= maxOwnerComputers {
-			return nil, computersBusy("stop a computer before starting another")
+			// The one they left longest ago gives way.
+			i := longestIdle(records, func(r computerRecord) bool { return r.Owner == entry.Owner })
+			if i < 0 {
+				return nil, computersBusy("stop a computer before starting another")
+			}
+			records, all = slices.Delete(records, i, i+1), all-1
 		}
 		if all >= maxTenantQueue {
 			return nil, computersBusy("too many computers are waiting to start; try again later")
 		}
 		return append(records, entry), nil
 	})
-	return err
+	return joined, err
 }
 
 // admitComputer gives a waiting computer one of its tenant's places, if one
@@ -350,6 +383,9 @@ func (p *Platform) changeComputer(tenant, owner, session, id string, ready *Comp
 				if !r.ExpiresAt.After(p.now()) {
 					break
 				}
+				if r.Automatic {
+					records[i].IdleSince = ready.CreatedAt
+				}
 				records[i].Ready, records[i].Computer = true, *ready
 				return records, nil
 			}
@@ -419,9 +455,11 @@ func (p *Platform) computerPolicy(who auth.Principal, th threads.Thread, image s
 // ListComputers only returns the caller's own computers in this session: those
 // waiting or starting, and those that lately failed to start, included.
 func (p *Platform) ListComputers(ctx context.Context, who auth.Principal, session string) ([]Computer, error) {
-	if _, err := p.computerSession(ctx, who, session); err != nil {
+	th, err := p.computerSession(ctx, who, session)
+	if err != nil {
 		return nil, err
 	}
+	home := p.joinedHome(ctx, who, th)
 	out := []Computer{}
 	item, err := p.computerDirectory().Lookup(who.Tenant, "leases")
 	if errors.Is(err, state.ErrNotFound) {
@@ -432,11 +470,8 @@ func (p *Platform) ListComputers(ctx context.Context, who auth.Principal, sessio
 	}
 	now := p.now()
 	for _, r := range item.Value {
-		if r.Session == session && r.Owner == who.Subject && r.current(now) {
-			if r.Ready {
-				r.Status = ComputerReady
-			}
-			out = append(out, r.Computer)
+		if r.Owner == who.Subject && r.current(now) && (r.Session == session || r.Automatic && r.Session == home) {
+			out = append(out, r.shown())
 		}
 	}
 	return out, nil
@@ -455,6 +490,11 @@ func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, sessio
 	if err != nil {
 		return Computer{}, err
 	}
+	return p.startComputer(ctx, who, th, in, false)
+}
+
+func (p *Platform) startComputer(ctx context.Context, who auth.Principal, th threads.Thread, in ComputerInput, joining bool) (Computer, error) {
+	session := th.ID
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
 		in.Name = "Computer"
@@ -482,7 +522,7 @@ func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, sessio
 	now := p.now().UTC()
 	info := Computer{
 		ID: "pc-" + hex.EncodeToString(token[:]), Name: in.Name, Image: in.Image, Digest: img.Digest, Status: ComputerStarting,
-		Resources: resources, Agent: in.Agent, CreatedAt: now, ExpiresAt: now.Add(computerWait + computerStart),
+		Resources: resources, Agent: in.Agent, Automatic: joining, CreatedAt: now, ExpiresAt: now.Add(computerWait + computerStart),
 	}
 	who.AuditRead = nil // Never retain an HTTP request in a live lease.
 	attempt, err := p.BeginAudit(who, computerAudit("start", who, session, info.ID))
@@ -500,6 +540,9 @@ func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, sessio
 		who:    who, project: th.Project, egress: hosts, asked: asked, cancel: cancel, end: func() {}, alive: now.Add(computerAlive),
 		done: make(chan struct{}), queued: make(chan struct{}), opened: make(chan struct{}),
 	}
+	if joining {
+		c.record.IdleSince, c.use.idle = now, now
+	}
 	r := &p.computers
 	r.mu.Lock()
 	if r.closed {
@@ -514,13 +557,16 @@ func (p *Platform) StartComputer(ctx context.Context, who auth.Principal, sessio
 	r.pending[info.ID] = c
 	r.wait.Add(1)
 	r.mu.Unlock()
-	if err := p.reserveComputer(who.Tenant, c.record); err != nil {
+	if joined, err := p.reserveComputer(who.Tenant, c.record); err != nil {
 		r.mu.Lock()
 		delete(r.pending, info.ID)
 		r.mu.Unlock()
 		cancel()
 		r.wait.Done()
 		finish(err)
+		if errors.Is(err, errComputerJoined) {
+			return joined, nil
+		}
 		return Computer{}, err
 	}
 	go func() {
@@ -567,6 +613,7 @@ func (p *Platform) computerWaits(c *computerLease, waiting bool) {
 		p.log.Warn("computer: recording its status", "id", c.record.ID, "error", err)
 	}
 	if waiting {
+		p.makeComputerRoom(c)
 		c.first.Do(func() { close(c.queued) })
 	}
 }
@@ -592,6 +639,7 @@ func (p *Platform) openComputer(c *computerLease, leaser isolation.Leaser) (Comp
 					cancel()
 					return
 				}
+				p.makeComputerRoom(c)
 			}
 		}
 	}()
@@ -615,13 +663,21 @@ func (p *Platform) openComputer(c *computerLease, leaser isolation.Leaser) (Comp
 	if err := p.reviewAccess(c.asked, c.who, c); err != nil {
 		return Computer{}, err
 	}
+	var loaded *ComputerLoaded
+	if c.record.Automatic {
+		loaded = p.loadComputer(c)
+		if c.asked.Err() != nil {
+			return Computer{}, threads.ErrNotFound
+		}
+	}
 	// Its hour starts now, however long it waited.
 	c.lifetime, c.end = context.WithTimeout(c.asked, computerTTL)
 	c.terminals = computer.NewTerminals(c.lifetime, c.instance)
 	now := p.now().UTC()
 	info := c.record.Computer
 	info.Status, info.SSHHostKey = ComputerReady, c.terminals.HostKey()
-	info.CreatedAt, info.ExpiresAt = now, now.Add(computerTTL)
+	info.CreatedAt, info.ExpiresAt, info.Loaded = now, now.Add(computerTTL), loaded
+	c.use.start(now)
 	r := &p.computers
 	r.mu.Lock()
 	if r.closed {
@@ -747,6 +803,10 @@ func (p *Platform) watchComputer(c *computerLease) {
 			if _, err := p.computerFor(c.lifetime, c.who, c.record.Session, c.record.ID); err != nil {
 				return
 			}
+			if c.use.over(p.now()) {
+				p.log.Info("computer: nobody was connected to it", "id", c.record.ID)
+				return
+			}
 			// A write that failed is tried again well before the record lapses.
 			if errors.Is(p.vouch(c), threads.ErrNotFound) {
 				return
@@ -756,6 +816,7 @@ func (p *Platform) watchComputer(c *computerLease) {
 }
 
 func (p *Platform) computerFor(ctx context.Context, who auth.Principal, session, id string) (*computerLease, error) {
+	session = p.computerAt(ctx, who, session, id)
 	c := p.computers.find(who.Tenant, who.Subject, session, id)
 	if c == nil {
 		return nil, threads.ErrNotFound
@@ -795,13 +856,21 @@ func (p *Platform) ComputerTerminals(ctx context.Context, who auth.Principal, se
 }
 
 // agentComputer is only for an already authorized turn of the owner's side
-// thread. It never chooses another computer on a missing or stale grant.
-func (p *Platform) agentComputer(ctx context.Context, tenant, subject, session, id string) (isolation.Instance, context.Context, error) {
-	c := p.computers.find(tenant, subject, session, id)
-	if c == nil || !c.record.Agent {
-		return nil, nil, threads.ErrNotFound
+// thread: the computer they gave its agent there, or the one they have by
+// joining the session it was opened from. It never chooses another computer
+// on a missing or stale grant.
+func (p *Platform) agentComputer(ctx context.Context, tenant, subject, session, id string) (isolation.Instance, context.Context, func(), error) {
+	r := &p.computers
+	r.mu.Lock()
+	c := r.live[id]
+	r.mu.Unlock()
+	if c == nil || c.who.Tenant != tenant || c.record.Owner != subject || !c.record.Agent && !c.record.Automatic {
+		return nil, nil, nil, threads.ErrNotFound
 	}
-	return p.ComputerInstance(ctx, c.who, session, id)
+	if _, err := p.computerFor(ctx, c.who, session, id); err != nil {
+		return nil, nil, nil, err
+	}
+	return c.instance, c.lifetime, p.useComputer(c), nil
 }
 
 // StopComputer revokes the grant on all replicas, and takes a computer that
@@ -811,6 +880,7 @@ func (p *Platform) StopComputer(ctx context.Context, who auth.Principal, session
 	if _, err = p.computerSession(ctx, who, session); err != nil {
 		return err
 	}
+	session = p.computerAt(ctx, who, session, id)
 	// Never record a caller-supplied label or secret as a resource ID.
 	if !strings.HasPrefix(id, "pc-") || len(id) != 35 {
 		return threads.ErrNotFound

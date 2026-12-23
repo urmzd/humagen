@@ -4,7 +4,6 @@ import {
   CopyIcon,
   EllipsisVerticalIcon,
   FolderIcon,
-  ForkIcon,
   PencilIcon,
   PinIcon,
   PlusIcon,
@@ -36,7 +35,6 @@ export function SessionActions({
   onChanged,
   onUpdated,
   onShare,
-  onSide,
   projects,
   personalProject,
   shownTitle,
@@ -60,8 +58,6 @@ export function SessionActions({
   onChanged: () => void;
   onUpdated: (thread: Thread) => void;
   onShare?: () => void;
-  /** Opens a private side thread from the session, where it offers one. */
-  onSide?: () => void;
   /** The projects the reader may file in. Given, the menu offers Move to Project. */
   projects?: ProjectView[] | null;
   personalProject?: string;
@@ -264,20 +260,6 @@ export function SessionActions({
               >
                 {phone && <ShareIcon size={16} />}
                 Share
-              </button>
-            )}
-            {onSide && (
-              <button
-                type="button"
-                role="menuitem"
-                className={menuRow()}
-                onClick={() => {
-                  close();
-                  onSide();
-                }}
-              >
-                {phone && <ForkIcon size={16} />}
-                {defaultCopy.sideThread.open}
               </button>
             )}
             {canManage && (

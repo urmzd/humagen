@@ -2,7 +2,6 @@ package platform
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"time"
 
@@ -82,26 +81,10 @@ func (p *Platform) Sandboxes(ctx context.Context, who auth.Principal, id string)
 	for _, f := range list.Files {
 		out.Session.Bytes += f.Size
 	}
-	turns, err := p.Runs.Conversation(who.Tenant, id)
-	if errors.Is(err, runs.ErrNotFound) {
-		return out, nil
-	}
+	all, err := p.Runs.SandboxRuns(ctx, who.Tenant, id, MaxSandboxRuns+1)
 	if err != nil {
 		return out, err
 	}
-	var all []runs.Run
-	for _, turn := range turns {
-		tree, err := p.Runs.Tree(who.Tenant, turn.ID)
-		if err != nil {
-			return out, err
-		}
-		all = append(all, tree...)
-		if len(all) > runs.MaxTree {
-			break
-		}
-	}
-	slices.SortStableFunc(all, func(a, b runs.Run) int { return b.CreatedAt.Compare(a.CreatedAt) })
-	all = slices.CompactFunc(all, func(a, b runs.Run) bool { return a.ID == b.ID })
 	if len(all) > MaxSandboxRuns {
 		all, out.More = all[:MaxSandboxRuns], true
 	}

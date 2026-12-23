@@ -1,65 +1,117 @@
-# Private computers in shared sessions
+# Your computer in a shared session
 
-A session holds the conversation. Participants can work with one coordinator
-and read the same released answers. **Each computer belongs to one person in
-one session.** Two people opening Computers in the same session see separate
-lists. One person can run multiple computers. Starting with the same image
-gives them the same software and separate files, processes and browser profiles.
+People in a session talk to the same agents and read the same answers. Each
+of them also has a computer of their own there, with their own files,
+sign-ins and processes. **It is on when you join.** You do not create it,
+name it or choose an image. Nobody else can connect to it.
 
-The coordinator answers directly in the conversation. Expand the agent
-count to see which specialists it called. In the workbench, open Computers
-to see your own environment and connections. These phone examples use a
-recorded response and a test computer.
+What you do on your computer stays out of the session. You share by writing
+in the session, or by asking its agent to use one of your side threads.
 
-| Shared conversation | Private computer |
+| The session | Your computer |
 | --- | --- |
-| ![Expanded list of six specialists below a coordinator reply](../assets/private-computers/coordinator.png) | ![Computer tabs, machine size, connection actions and expiration](../assets/private-computers/computer.png) |
+| ![Expanded list of six specialists below a coordinator reply](../assets/private-computers/coordinator.png) | ![My Computer with Browser, Terminal and Files tabs, open on what was loaded from the session](../assets/private-computers/computer.png) |
 
-## Use a computer
+The pictures use a recorded response and a test computer.
 
-1. Open **Computers** (the monitor in the session header, or in the session
-   menu on a phone). Choose **New Computer**, a name, an approved
-   image and, if available, a machine size. Start a separate computer for
-   each account or task that needs isolation. To change the image or limits,
-   start another computer. Save any needed work before stopping the first.
-2. Open Terminal for an interactive shell. Open another terminal for a
-   different process. **SSH Connection** gives a command for the local
-   [SSH client](https://github.com/urmzd/humagen/blob/main/deploy/computer/ssh.md).
-   Its host key identifies the computer. You still authenticate as its owner.
-3. On a [desktop image](https://github.com/urmzd/humagen/tree/main/deploy/computer),
-   open Desktop or Browser. Browser tabs select separate Chromium windows.
-   They share one profile, focus and display. A sign-in on one window is
-   available to all programs on that computer, including any approved agent
-   command. Only sign in on a trusted image with an approved network policy.
-4. Disconnecting leaves the computer running. A lost connection comes back
-   to the same shell or window by itself. It does not when the shell or
-   window ended, whose last output stays to be read, or when the same tab
-   was opened in another window. Stop destroys the guest.
-   The one-hour lifetime starts when the computer is ready.
-5. When there is no room, a computer waits in line and opens by itself. You
-   can leave the page or cancel the request. It waits at most an hour. One
-   that fails to start stays listed for ten minutes to say so.
-   Limits are four computers per person per tenant, waiting ones included,
-   and 32 running per tenant with as many waiting. Computers also hold at
-   most half of the sandbox's `max` on a server, which leaves instances for
-   runs while computers sit idle. A service restart can end a lease earlier,
-   and ends the wait of those in line there. A computer whose server died
-   leaves the list within two minutes. There is no snapshot or automatic recovery.
+## What is in it
 
-## Work with an agent
+Open **My Computer** (the monitor in the session's header, or in the session
+menu on a phone). It has three tabs from the start:
 
-Open a private side thread with a shell-enabled agent. Start a computer
-there and opt into agent access. Give that agent the computer ID and ask it
-to use the shell tool with the ID and a command such as `browser tabs` or
-`browser snapshot`. Review the exact command before approving. An approved
-shell command can read everything on that computer and start processes that
-outlive the command. Use a fresh computer for work that needs fewer privileges.
+| Tab | What it is |
+| --- | --- |
+| Browser | A browser that runs on the computer. Sign in there to work as yourself. It needs a [desktop image](https://github.com/urmzd/humagen/tree/main/deploy/computer) |
+| Terminal | A shell on the same computer |
+| Files | What was loaded when it turned on, and what was not |
 
-The response goes to the private thread and its model provider. The room's
-coordinator and other participants cannot attach to this computer. Return
-only a summary you write and submit yourself. Never post a token, cookie,
-screenshot containing credentials or shell history. Stop the computer to
-end access. Stopping does not erase messages already sent to the model.
+The computer starts with the session in it:
+
+| From the session | Where |
+| --- | --- |
+| Its files | `/work` |
+| Its repositories, checked out as its agents get them | A directory each, listed in Files |
+| Its conversation as text, up to the newest 512 KiB | `/me/conversation.md` |
+
+An answer made with anyone's private context, yours included, is left out of
+`/me/conversation.md`, since every program on the computer can read it. A repository that could not be checked out is named in
+Files with the reason. Each is the files of one commit, without git history or
+a GitHub credential. To push, sign in as yourself and clone it. Nothing on the computer is copied back to the session.
+
+**Open a Tab** (the plus) adds another browser window or terminal, the
+desktop, an SSH command for the local
+[SSH client](https://github.com/urmzd/humagen/blob/main/deploy/computer/ssh.md),
+or one of your side threads. All tabs are on the same machine. Browser
+windows share one profile, so a sign-in in one is there in all of them, and
+in the terminal.
+
+## When it turns off
+
+- After 15 minutes with nobody connected to it.
+- One hour after it turned on, in any case.
+- Sooner, when you have been away for a minute and somebody waits for room.
+- When you choose **Start Over** in Files, which gives you a new one.
+
+If it ends while you have the session open, a new one takes its place and
+says so. What was in the old one is gone, so save work you need by posting it
+or by pushing it to a repository.
+
+A connection that drops comes back to the same shell or window by itself. It
+does not when the shell or window ended, or when the same tab was opened in
+another browser window.
+
+When there is no room, your computer waits in line and opens by itself. You
+can keep working in the session. Limits are four computers per person per
+tenant, waiting ones included, and 32 running per tenant with as many
+waiting. Computers also hold at most half of the sandbox's `max` on a server,
+which leaves instances for runs. A service restart can end a computer early.
+There is no snapshot or automatic recovery.
+
+## Branch off in a side thread
+
+A side thread is a branch of the session at one message. Choose **Side
+Thread** on the message, the answer or the agent's work you want to go on
+from. It opens as a tab beside the session, and nothing is created until you
+send your first message.
+
+| | |
+| --- | --- |
+| Who answers | The session's own agent. From an agent's work, that agent |
+| What it knows | The conversation up to that message, sent word for word as the session sent it, so the model provider can serve that part from its cache |
+| Which computer | Yours, the same one |
+| Which files | A copy of the session's files as they were when you opened it |
+| Who reads it | Only you. **Add People** lets someone who reads the session read all of it |
+| How it ends | You leave it. Nothing goes back by itself. The same message opens it again |
+
+To use it in the session:
+
+1. **Ask there.** "Use what I found about the kit" makes the session's agent
+   read your side thread. It reads one only for the person who opened it, and
+   only when that person's own message asks.
+2. **Share an answer.** Choose **Share to Session** on it and write what
+   everyone should know. Only that text is posted.
+
+### Let its agent use your computer
+
+The agent in your side thread can run commands on your computer with its
+shell tool, such as `browser tabs` or `browser snapshot`. You are asked about
+each exact command first. An approved command can read everything on that
+computer, including a browser that is signed in, and can start processes that
+outlive it.
+
+The agents in the session itself cannot reach your computer, and neither can
+the people in it. What a command returns goes to your side thread and its
+model provider. Never post a token, a cookie, shell history or a screenshot
+that shows a credential.
+
+## Another computer
+
+Use one for an account or a task to keep apart from everything else. Choose
+**Another Computer** under Open a Tab, then a name, an image and, if the
+deployment offers them, a size. It starts empty and ends when you stop it or
+after one hour. In a side thread, tick the box there to let the agent run
+commands on it. Four per person per tenant count together with the ones you
+have by joining.
 
 ## What changed
 
@@ -68,7 +120,8 @@ end access. Stopping does not erase messages already sent to the model.
 | [#432](https://github.com/urmzd/humagen/pull/432) workbench, [#931](https://github.com/urmzd/humagen/pull/931) and [#969](https://github.com/urmzd/humagen/pull/969) panel layout | Reuse the pane and routes. The older Terminal shows session commands. Private PTYs live in Computers. Computer activity never enters the composer. Including queued legacy activity requires a choice. |
 | [#334](https://github.com/urmzd/humagen/pull/334) Playwright connector | Keep it for workspace automation. The shared browser is unsuitable for personal sign-in and unavailable in side threads. Computer browser commands run in the guest. |
 | [#486](https://github.com/urmzd/humagen/pull/486), [#761](https://github.com/urmzd/humagen/pull/761), [#762](https://github.com/urmzd/humagen/pull/762), [#783](https://github.com/urmzd/humagen/pull/783) images and environment configuration | Reuse approved images. Each live lease has its own identity, access checks and lifetime independent of turn sandboxes. |
-| [#617](https://github.com/urmzd/humagen/pull/617) side threads and [#634](https://github.com/urmzd/humagen/pull/634) private answers | Retain private transcript protections. A shared inference context contains only room-visible material. A private computer requires explicit opt-in for agent use. |
+| [#977](https://github.com/urmzd/humagen/pull/977) computers a person starts by hand | [#1003](https://github.com/urmzd/humagen/pull/1003) turns one on by joining and loads the session into it. Starting one by hand stays as Another Computer. |
+| [#617](https://github.com/urmzd/humagen/pull/617) side threads and [#634](https://github.com/urmzd/humagen/pull/634) private answers | Retain private transcript protections. A shared inference context contains only room-visible material. A side thread is now a branch at a message, with the session's own agent. That agent asks before each command on its owner's computer. Another Computer still needs the box ticked. |
 
 ## Deployment checks in order
 
@@ -101,5 +154,5 @@ HUMAGEN_COMPUTER_IMAGE=humagen-computer:review go test -race ./internal/httpapi 
 
 The [environment RFC](../rfcs/0013-reusable-environments.md) still tracks
 masked secret delivery, workload identity and private networking. The
-[lanes RFC](../rfcs/0016-lanes-and-prompt-caching.md) still tracks automatic
-lanes and prompt caching. Neither is a prerequisite for owner-only computers.
+[lanes RFC](../rfcs/0016-lanes-and-prompt-caching.md) still tracks a lane for
+each person and the rest of prompt caching. Neither is a prerequisite for owner-only computers.

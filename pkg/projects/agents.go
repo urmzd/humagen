@@ -259,14 +259,39 @@ func Widens(was, next []string) bool {
 	return false
 }
 
-// IsAvailable reports whether an agent may run in a project: any agent may,
-// unless an allow list on the chain leaves it out. Agents are independent of
-// projects: where an agent's home is, and what a project enables, decide
-// nothing. It does not know whether the agent exists; the registry does.
+// IsAvailable checks execution scope and inherited allow lists without
+// session authority. The registry checks that the agent exists.
 // OpenDefault is no agent, so it is never available itself: a caller
 // resolves it to one first.
 func (t *Tree) IsAvailable(project, agent string) bool {
+	return t.AvailableInSession(project, agent, "")
+}
+
+// Scope returns the explicit execution restriction, independent of allow lists.
+func (t *Tree) Scope(agent string) AgentScope { return t.scopes[wire.NormalizeName(agent)] }
+
+// AvailableInSession checks the exact project and, for temporary specialists,
+// the coordinator root that owns their assignment.
+func (t *Tree) AvailableInSession(project, agent, session string) bool {
 	if !ValidAgent(agent) {
+		return false
+	}
+	scope := t.Scope(agent)
+	home, _ := t.Home(agent)
+	switch scope.Kind {
+	case "", "workspace":
+		if home == Unreadable || scope.Session != "" || (scope.Kind == "workspace" && home != Root) {
+			return false
+		}
+	case "project":
+		if home == Root || home != project || scope.Session != "" {
+			return false
+		}
+	case "session":
+		if home == Root || home != project || session == "" || session != scope.Session {
+			return false
+		}
+	default:
 		return false
 	}
 	allowed := true

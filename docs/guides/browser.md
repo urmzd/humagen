@@ -195,21 +195,21 @@ prompt asking for a particular tab and origin is not an authorization boundary.
 
 ## Choose a browser in the console
 
-Use **Computers** for a private sign-in. Start a separate machine for
-each identity that needs isolation. Its browser, desktop, terminals and SSH
-access share that machine's state. A private side thread can host an
-agent-enabled computer when the owner chooses to grant access. Only
-share a reviewed summary back to the original conversation.
+Use **My Computer** for a private sign-in. It is on when you join a session,
+and Browser is its first tab. The browser, desktop, terminals and SSH access
+share that machine's state, and nobody else can connect to it. The agent in
+your own [side thread](computers.md#branch-off-in-a-side-thread) can ask to
+run a command there. Start another computer for an identity that needs
+isolation.
 
-Open **Computers**, choose your machine and select **Browser**. Each
-window uses the Chromium profile on that machine. Switch to Desktop to
-see the same window. See [private computers](computers.md) for image
+Each window uses the Chromium profile on that machine. Switch to Desktop to
+see the same window. See [your computer](computers.md) for image
 requirements, lifetime and agent access.
 
 ### Workspace automation and Browser Activity
 
-An answer's **Browser Activity** card opens Computers on **Agent's browser**,
-a read-only list of connector steps beside your own computers. Anyone who can
+An answer's **Browser Activity** card opens **Agent's Browser**,
+a read-only list of connector steps in a tab beside your own computer. Anyone who can
 read the session can read it. The console never connects that history to a live browser. Agents
 with access to the same MCP provider may share its sign-ins across sessions.
 Never connect a personal profile to a shared provider.

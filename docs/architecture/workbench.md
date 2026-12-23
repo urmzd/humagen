@@ -142,16 +142,37 @@ environment. Desktop, browser, terminal and SSH on that computer can see
 the same machine state. Sharing a conversation or a tab address grants
 nobody else access to it. Use separate machines for separate trust domains.
 
-From Computers in a session with a turn, a poster can start a private side
-thread. `Room.tsx` exposes the existing side thread action through
-`privateWork.tsx`. The thread receives permitted conversation history.
-It has its own computer list and inherits no machine or connection. To
-work with an agent, create a computer there and opt into agent access.
-The agent also needs the appropriate tool grant and the owner's approval.
-Treat a browser signed in on that machine as accessible to the tools
-you authorize. The workspace browser provider is unavailable there.
+A person who can post has one by joining. `useMyComputer` (`myWork.tsx`)
+calls `POST /api/v1/sessions/{id}/computers/join` once the session has been
+open for 1.5 seconds, or at once when the pane opens, and follows it until it
+is ready. The route answers the computer that is on or starts one, so calling
+it again is safe. It belongs to the top session: a side thread and a child
+session show the same one. The tab is My Computer (`WorkbenchComputers.tsx`).
+A reader who cannot post has no computer, and the tab is the agent's browser
+alone.
 
-Only the side thread owner can bring a result back. Write a summary in
+A side thread is a child session that branches at one turn.
+`SideThreadButton` sits on messages, on completed answers and on an agent's
+work, and opens it as a tab of the same pane:
+
+| `benchRef` | Opens |
+| --- | --- |
+| `mine.browser1`, `mine.terminal1`, `mine.files` | A tab of the reader's own computer |
+| `<computer>.<tab>` | A tab of another computer of theirs |
+| `side:new:<turn>` | A side thread that has not started, at that turn |
+| `side:<session>` | A side thread, drawn by the same `ThreadRoom` with `beside` |
+
+`MyWorkContext` carries both to the transcript and the pane, and `Room.tsx`
+provides it. Nothing is created before the first message
+(`POST /api/v1/sessions/{id}/side` with `through`). The agent there works on
+the owner's computer with its shell tool, and the owner approves each exact
+command. It also needs the tool grant. Treat a browser signed in on that
+machine as accessible to the commands you approve. The workspace browser
+provider is unavailable there.
+
+The session's agent reads a side thread with `read_side_thread`, only when
+the message it answers was written by the person whose side thread it is
+(`side_read.go`). That person can also share a result. They write a summary in
 the empty field and check it for sensitive details before sending. The
 server checks access to the source and permission to post in the parent.
 It requires explicit text and rejects an unedited private-context answer.

@@ -49,6 +49,7 @@ import { useCallFiles } from "./callFiles.ts";
 import { useCallLive, writingIn } from "./callLive.ts";
 import { turnOfCall } from "./callTurn.ts";
 import { took, usd } from "./format.ts";
+import { MyWorkContext, useMyWork } from "./myWork.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
 import { Chips, inApp } from "./refChips.tsx";
 import {
@@ -61,6 +62,7 @@ import {
 } from "./responseSource.ts";
 import { href } from "./route.ts";
 import { DetailsNavigation } from "./SessionDetails.tsx";
+import { SideThreadButton } from "./SideThreadButton.tsx";
 import type { Chip, Reference } from "./trace.ts";
 import { AgentMark, AgentTint, SkeletonRows } from "./ui.tsx";
 
@@ -761,6 +763,7 @@ function Lane({
         task={task}
         disclaimer={false}
         activity={false}
+        actions={run && !running ? <SideThreadButton turn={run} /> : undefined}
         // It answers its caller, not the person: there is nothing to ask again, and only a run can be rated.
         capabilities={{ regenerate: false, feedback: !!run }}
         stop={
@@ -846,6 +849,7 @@ function Lane({
 /** Show the same live message, including feedback, files and stop controls, on demand. */
 export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?: string }) {
   const [open, setOpen] = useState(false);
+  const work = useMyWork();
   const focus = useContext(Focus);
   const agent = tool.agent ?? tool.name;
   const running = tool.status === "running";
@@ -876,13 +880,17 @@ export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?
         <ChevronRightIcon size={14} className="shrink-0" />
       </button>
       {running && tool.runId && <LaneStop run={tool.runId} agent={agent} />}
+      {!running && tool.runId && <SideThreadButton turn={tool.runId} />}
       <Drawer title={agentShown(agent)} open={open} onClose={() => setOpen(false)}>
         <div className="flex min-w-0 flex-col gap-4">
           {title && <p className="text-aui-sm font-medium">{title}</p>}
           {brief && brief !== title && (
             <p className="whitespace-pre-wrap text-aui-sm text-aui-muted">{brief}</p>
           )}
-          <InlineCallContext.Provider value={null}>{message}</InlineCallContext.Provider>
+          {/* The row this was opened from has the way into a side thread. */}
+          <MyWorkContext.Provider value={{ ...work, open: undefined }}>
+            <InlineCallContext.Provider value={null}>{message}</InlineCallContext.Provider>
+          </MyWorkContext.Provider>
           {tool.runId && (
             <a
               className="text-aui-sm underline"

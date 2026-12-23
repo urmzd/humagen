@@ -31,12 +31,18 @@ const (
 // name no project can have, so nobody but projects:govern sees the agent.
 const Unreadable = "\x00unreadable"
 
-// home is who sees one agent, as it is written.
+// AgentScope limits execution. An empty kind preserves legacy visibility rules.
+type AgentScope struct {
+	Kind    string `json:"kind,omitempty"`
+	Session string `json:"session,omitempty"`
+}
+
 type home struct {
-	Agent   string    `json:"agent"`
-	Project string    `json:"project"`
-	By      string    `json:"by,omitempty"`
-	At      time.Time `json:"at"`
+	Scope   AgentScope `json:"scope,omitzero"`
+	Agent   string     `json:"agent"`
+	Project string     `json:"project"`
+	By      string     `json:"by,omitempty"`
+	At      time.Time  `json:"at"`
 }
 
 // homeNames is the agent-to-project index a Tree is built with.
@@ -60,16 +66,22 @@ func homeNames(homes map[string]home) map[string]string {
 // company project needs projects:govern. The record and its history are one
 // write: a change on the new home, and one on the old.
 func (s *Store) SetHome(tenantName, agent, project string, w Writer, at time.Time, inUse func(before, after *Tree) []string) error {
+	return s.SetScope(tenantName, agent, project, AgentScope{}, false, w, at, inUse)
+}
+
+// SetScope commits visibility, execution scope and history together.
+// A legacy visibility write must never clear an execution restriction.
+func (s *Store) SetScope(tenantName, agent, project string, scope AgentScope, approve bool, w Writer, at time.Time, inUse func(before, after *Tree) []string) error {
 	if !ValidAgent(agent) {
 		return fmt.Errorf("%w: %q is not an agent that can live in a project", ErrInvalid, agent)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return state.Retry(func() error { return s.setHome(tenantName, agent, project, w, at, inUse) })
+	return state.Retry(func() error { return s.setHome(tenantName, agent, project, scope, approve, w, at, inUse) })
 }
 
 // setHome is one attempt at SetHome.
-func (s *Store) setHome(tenantName, agent, project string, w Writer, at time.Time, inUse func(before, after *Tree) []string) error {
+func (s *Store) setHome(tenantName, agent, project string, scope AgentScope, approve bool, w Writer, at time.Time, inUse func(before, after *Tree) []string) error {
 	tx, err := s.begin(tenantName)
 	if err != nil {
 		return err
@@ -80,8 +92,37 @@ func (s *Store) setHome(tenantName, agent, project string, w Writer, at time.Tim
 			return fmt.Errorf("%w: only the personal owner changes this agent home", ErrForbidden)
 		}
 	}
-	if had && old.Project == project {
+	if scope.Kind == "" && scope.Session == "" && old.Scope.Kind != "" {
+		if project != old.Project {
+			return fmt.Errorf("%w: specify the agent scope to move this agent", ErrInvalid)
+		}
+		scope = old.Scope
+	}
+	switch scope.Kind {
+	case "":
+		if scope.Session != "" {
+			return ErrInvalid
+		}
+	case "workspace":
+		if project != Root || scope.Session != "" {
+			return ErrInvalid
+		}
+	case "project":
+		if project == Root || scope.Session != "" {
+			return ErrInvalid
+		}
+	case "session":
+		if project == Root || scope.Session == "" || len(scope.Session) > 256 {
+			return ErrInvalid
+		}
+	default:
+		return ErrInvalid
+	}
+	if had && old.Project == project && old.Scope == scope {
 		return nil
+	}
+	if scope.Kind != "" && !approve && ((old.Project != Root && old.Project != project) || old.Scope.Kind == "session") {
+		return fmt.Errorf("%w: approve expanding or transferring this agent's scope", ErrForbidden)
 	}
 	if project != Root {
 		p, ok := tx.t.projects[project]
@@ -101,13 +142,13 @@ func (s *Store) setHome(tenantName, agent, project string, w Writer, at time.Tim
 	if most := s.capsOf(tenantName).Homes; !had && len(tx.t.homes) >= most {
 		return fmt.Errorf("%w: at most %d agents live in projects in one workspace", ErrLimit, most)
 	}
-	before := build(tx.t.projects, homeNames(tx.t.homes))
+	before := tx.t.tree()
 	{
-		h := home{Agent: agent, Project: project, By: w.By, At: at}
+		h := home{Agent: agent, Project: project, By: w.By, At: at, Scope: scope}
 		tx.t.homes[agent] = h
 		tx.put(keyHome+agent, h)
 	}
-	after := build(tx.t.projects, homeNames(tx.t.homes))
+	after := tx.t.tree()
 	var users []string
 	if inUse != nil {
 		users = inUse(before, after)
@@ -115,8 +156,16 @@ func (s *Store) setHome(tenantName, agent, project string, w Writer, at time.Tim
 	if len(users) > 0 {
 		return fmt.Errorf("%w: %s would lose %s: %s", ErrInUse, plural(len(users), "place"), agent, strings.Join(users, ", "))
 	}
-	tx.record(Change{At: at, By: w.By, Project: project, What: HomeChanged, Agent: agent, Note: LivesHereNote})
-	if had {
+	note := LivesHereNote
+	if scope.Kind != "" {
+		from := old.Scope.Kind
+		if from == "" {
+			from = "unscoped"
+		}
+		note = fmt.Sprintf("execution scope changed from %s to %s", from, scope.Kind)
+	}
+	tx.record(Change{At: at, By: w.By, Project: project, What: HomeChanged, Agent: agent, Note: note})
+	if had && old.Project != project {
 		tx.record(Change{At: at, By: w.By, Project: old.Project, What: HomeChanged, Agent: agent, Note: LeftNote})
 	}
 	return tx.commit()
