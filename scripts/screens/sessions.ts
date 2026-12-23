@@ -1820,7 +1820,7 @@ function computerScreens(session: string): SessionScreen[] {
             conversation: true,
             repositories: [
               { repo: "acme/launch-site", dir: "/project/repos/launch-site" },
-              { repo: "acme/pricing", reason: "Your GitHub account cannot read it." },
+              { repo: "acme/pricing", reason: "it is larger than a checkout may be" },
             ],
             problems: [],
           },

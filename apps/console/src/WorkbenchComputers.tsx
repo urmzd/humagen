@@ -602,7 +602,12 @@ function Here({
         {at ? (
           <code className="break-all text-aui-sm text-aui-muted">{at}</code>
         ) : (
-          why && <span className="text-aui-sm text-aui-muted">{why}</span>
+          why && (
+            // The server's reason goes on from a name: "it took too long".
+            <span className="inline-block text-aui-sm text-aui-muted first-letter:uppercase">
+              {why}
+            </span>
+          )
         )}
       </span>
     </li>

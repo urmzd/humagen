@@ -31,7 +31,7 @@ const mine = {
     files: true,
     repositories: [
       { repo: "acme/site", dir: "/project/repos/site" },
-      { repo: "acme/secret", reason: "You cannot read this repository." },
+      { repo: "acme/big", reason: "it is larger than a checkout may be" },
     ],
     problems: [],
   },
@@ -169,8 +169,8 @@ test("the reader's computer opens at its browser, with a terminal and files besi
     assert.ok(screen.getByText("/work"));
     assert.ok(screen.getByText("/project/repos/site"));
     assert.ok(screen.getByText("/me/conversation.md"));
-    assert.ok(screen.getByText(words.notLoaded("acme/secret")));
-    assert.ok(screen.getByText("You cannot read this repository."));
+    assert.ok(screen.getByText(words.notLoaded("acme/big")));
+    assert.ok(screen.getByText("it is larger than a checkout may be"));
     assert.equal(screen.queryByRole("button", { name: words.stop }), null);
   } finally {
     api.restore();

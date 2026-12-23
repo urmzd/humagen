@@ -20,9 +20,12 @@ console, two pinned, one selected and one hovered, beside the keyboard-focused
 conversation; `sidebar-selection` selects a range in Recents, and `sessions-selection` selects the loaded Sessions table rows. `sidebar-resized` drags the sidebar's edge wider; `session-log-focus` is that
 focus alone. A child session, alert and
 scratchpad files are created through the real session APIs. `session-shared` is a
-session shared in Launch, whose header offers Side Thread; `side-thread-sheet` opens
-that sheet over it, and `side-thread` is a side thread opened from it through
-`POST /api/sessions/{id}/side`. A server without side threads captures `session-shared` alone. `share-restricted-channel`
+session shared in Launch, with its menu open. `my-computer` shows what the reader's
+computer started with and `my-computer-waiting` one with no room yet, both dressed in the
+browser, since the fixture has no sandbox to run one in. `side-thread-draft` is a new side
+thread on that session's answer, `side-thread-beside` one opened there with the answer's
+own button, and `side-thread` the same one as a page. The fixture opens it through
+`POST /api/v1/sessions/{id}/side`. A server without side threads leaves those three out. `share-restricted-channel`
 opens Share on a private conversation with `#pricing` chosen, a channel restricted to
 the reader; a server without restricted channels creates it open. Details assertions
 check modal behavior below 1024 and composer reflow beside the desktop pane.
