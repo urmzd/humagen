@@ -56,7 +56,7 @@ func TestWhatEndsABackgroundCommand(t *testing.T) {
 
 // A workspace may let a command be quiet for longer.
 func TestAWorkspaceSetsHowLongACommandMayBeQuiet(t *testing.T) {
-	p, run, _ := backgroundPlatform(t)
+	p, run, _ := backgroundFixture(t)
 	p.cfg.WorkspaceLimits = map[string]spec.Limits{"acme": {BackgroundQuietMinutes: 45}}
 	for minutes, stuck := range map[int]bool{44: false, 45: true} {
 		it := background.Item{Kind: background.Command, Owner: "ada", Session: run.Thread, Project: "Field", Until: p.now().Add(time.Hour),
