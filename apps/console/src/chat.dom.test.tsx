@@ -1150,7 +1150,7 @@ test("Home's first message says what it did in the conversation it opens", async
   await waitFor(() => assert.deepEqual(opened, ["th-00000000000000ad"]));
 });
 
-test("Home's mark hops at rest, thinks from Send until the conversation opens, and rests again when the send fails", async () => {
+test("Home's mark hops at rest, gives way to the conversation at Send, and rests again when the send fails", async () => {
   const motion = () => document.querySelector("svg.hm-mark")?.getAttribute("data-motion");
   const { opened } = openChat(workspace("lead"), { branding: servedBranding() });
   assert.equal(motion(), "idle", "at rest");
@@ -1166,10 +1166,12 @@ test("Home's mark hops at rest, thinks from Send until the conversation opens, a
     "POST /api/v1/sessions": () => new Promise<Response>((done) => (answer = done)),
   });
   fireEvent.keyDown(box(), { key: "Enter" });
-  await waitFor(() => assert.equal(motion(), "thinking"));
+  const log = await screen.findByRole("log");
   await waitFor(() => assert.ok(net?.seen.some((r) => r.method === "POST")));
-  assert.equal(motion(), "thinking", "it thinks while the send is on its way");
-  assert.deepEqual(opened, [], "the conversation is not open yet");
+  assert.ok(within(log).getByRole("article", { name: "Message from ada" }), "the message is there");
+  assert.ok(within(log).getByRole("status", { name: "Working" }), "and the agent at work on it");
+  assert.equal(document.querySelector(".humagen-home"), null, "Home has gone");
+  assert.deepEqual(opened, [], "the server has not answered yet");
 
   // The send fails: the mark goes back to rest, and the words go back to the box.
   answer(new Response(JSON.stringify({ error: "no" }), { status: 500 }));

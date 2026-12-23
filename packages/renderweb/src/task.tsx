@@ -15,7 +15,6 @@ import {
   useContext,
   useEffect,
   useRef,
-  useState,
 } from "react";
 import { ActionContext, Actions, Button, DenseContext, Menu } from "./buttons";
 import { CitationProvenance, Favicon, hostOf } from "./citations";

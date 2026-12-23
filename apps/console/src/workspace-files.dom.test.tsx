@@ -3,7 +3,6 @@ import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { Markdown } from "@humagen/primitives";
 import { MarkdownHeadingContext, WebSurface } from "@humagen/renderweb";
-import { Inspector } from "@humagen/web";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DOMParser as XMLParser } from "@xmldom/xmldom";
 import { strToU8, zipSync } from "fflate";

@@ -49,7 +49,7 @@ import {
 } from "./api.ts";
 import { BrandMark, CompanyMark } from "./BrandMark.tsx";
 import { agentShown, type Branding, servedBranding } from "./branding.ts";
-import { follow, Pill } from "./cards.tsx";
+import { follow } from "./cards.tsx";
 import {
   age,
   GROUP_ROWS,

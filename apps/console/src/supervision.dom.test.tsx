@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { useEffect } from "react";
 import { AlertsPage } from "./AlertsPage.tsx";
 import type { Me, Revision, ThreadPage, ThreadSummary, ThreadTurn } from "./api.ts";
-import { calloutMore, stubEventSource, stubFetch } from "./dom.ts";
+import { stubEventSource, stubFetch } from "./dom.ts";
 import { forgetFailureFixes, useFailureFix } from "./FailureFix.tsx";
 import { useMarks, useSeenBefore } from "./marks.ts";
 import { firstNewSince, useNewSince } from "./newSince.tsx";

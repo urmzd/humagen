@@ -86,7 +86,7 @@ try {
       await browser.newContext({ viewport: { width: 1280, height: 800 } })
     ).newPage();
     if (POST_MS)
-      await page.route(/\/api\/v1\/sessions\?view=thread/, async (route) => {
+      await page.route(/\/api\/v1\/sessions(\?[^/]*)?$/, async (route) => {
         if (route.request().method() === "POST") await sleep(POST_MS);
         await route.continue();
       });
@@ -98,8 +98,15 @@ try {
     await box.fill(text);
     // Every frame, what is on screen, from the moment Send is pressed.
     await page.evaluate((said) => {
-      const w = window as unknown as { marks: Record<string, number>; from: number };
+      const w = window as unknown as {
+        marks: Record<string, number>;
+        from: number;
+        tops: number[];
+        lost: number;
+      };
       w.marks = {};
+      w.tops = [];
+      w.lost = 0;
       const mark = (k: string, yes: boolean) => {
         if (yes && !(k in w.marks)) w.marks[k] = Math.round(performance.now() - w.from);
       };
@@ -107,6 +114,13 @@ try {
         if (w.from) {
           const log = document.querySelector('[role="log"]');
           const t = log?.textContent ?? "";
+          // Where the message stands on every frame it is on screen: it must not move once it shows.
+          const at = [...document.querySelectorAll<HTMLElement>("[data-message-text]")].find((el) =>
+            el.textContent?.includes(said),
+          );
+          const y = at && Math.round(at.getBoundingClientRect().top);
+          if (y !== undefined && w.tops.at(-1) !== y) w.tops.push(y);
+          if ("message" in w.marks && !at) w.lost++;
           mark("message", t.includes(said));
           mark(
             "working",
@@ -136,7 +150,12 @@ try {
       })
       .catch(() => {});
     const result = await page.evaluate(() => {
-      const w = window as unknown as { marks: Record<string, number>; from: number };
+      const w = window as unknown as {
+        marks: Record<string, number>;
+        from: number;
+        tops: number[];
+        lost: number;
+      };
       const net = performance
         .getEntriesByType("resource")
         .filter((r) => r.startTime >= w.from && /\/api\/v1\/sessions/.test(r.name))
@@ -145,10 +164,14 @@ try {
           (r) =>
             `${r.name.replace(location.origin, "").slice(0, 60)} ${Math.round(r.startTime - w.from)}+${Math.round(r.duration)}`,
         );
-      return { marks: w.marks, net };
+      return { marks: w.marks, tops: w.tops, lost: w.lost, net };
     });
     runs.push(result.marks);
-    console.log(JSON.stringify(result.marks), n === 0 ? result.net.join("\n  ") : "");
+    console.log(
+      JSON.stringify(result.marks),
+      `top ${result.tops.join(" > ")}, gone for ${result.lost} frames`,
+      n === 0 ? result.net.join("\n  ") : "",
+    );
     if (n === 0 && process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await page.context().close();
   }

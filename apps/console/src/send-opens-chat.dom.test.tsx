@@ -6,7 +6,7 @@ import type { Run } from "./adapter.ts";
 import type { Revision } from "./api.ts";
 import { Chat } from "./Chat.tsx";
 import { stubEventSource, stubFetch } from "./dom.ts";
-import { ThreadRoom } from "./pages.ts";
+import { StartingRoom, ThreadRoom } from "./pages.ts";
 import { forgetStarted } from "./started.ts";
 
 /*
@@ -263,6 +263,45 @@ test("Send opens the conversation on the session the post answered: no loading s
   await waitFor(() => assert.equal(sessionReads(), 1));
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(sessionReads(), 1);
+});
+
+test("the message and who works on it show before the server answers, and stay as its session opens", async () => {
+  let answer: (value: unknown) => void = () => {};
+  serve({ "POST /api/v1/sessions": () => new Promise((done) => (answer = done)) });
+  await Promise.all([ThreadRoom.preload(), StartingRoom.preload()]);
+  render(<Host />);
+  fireEvent.change(box(), { target: { value: "Plan the launch" } });
+  await act(async () => {
+    fireEvent.keyDown(box(), { key: "Enter" });
+  });
+  // In the same frame as the key, though nothing has come back.
+  const article = () => screen.getByRole("article", { name: /^Message from/ });
+  assert.ok(article().textContent?.includes("Plan the launch"));
+  assert.ok(screen.getByRole("status", { name: "Working" }));
+  assert.equal(screen.queryByTestId("skeleton"), null);
+  assert.equal(screen.queryByRole("textbox"), null, "there is nowhere to post to yet");
+
+  await act(async () => answer(session("Plan the launch")));
+  await waitFor(() => assert.ok(document.querySelector(`[data-turn-id="${run.id}"]`)));
+  assert.ok(article().textContent?.includes("Plan the launch"));
+  assert.equal(document.querySelectorAll("article[data-side]").length, 1, "said once");
+});
+
+test("a first message the server refuses goes back in the box, and says why", async () => {
+  serve({
+    "POST /api/v1/sessions": () =>
+      new Response(JSON.stringify({ error: "The workspace is paused." }), { status: 409 }),
+  });
+  await Promise.all([ThreadRoom.preload(), StartingRoom.preload()]);
+  render(<Host />);
+  fireEvent.change(box(), { target: { value: "Plan the launch" } });
+  await act(async () => {
+    fireEvent.keyDown(box(), { key: "Enter" });
+  });
+  await screen.findByText("The workspace is paused.");
+  assert.equal(box().value, "Plan the launch");
+  assert.equal(document.activeElement, box(), "ready to send again");
+  assert.equal(screen.queryByRole("article"), null);
 });
 
 test("coming back to the conversation after its answer ended reads the session and shows it ended", async () => {

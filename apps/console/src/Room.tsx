@@ -575,7 +575,7 @@ export function followupNote(m: ThreadMessage): string {
  * one from the same person leaves the mark and name out, but still says what
  * it did to work going on (followupNote).
  */
-function MessageView({
+export function MessageView({
   m,
   focused,
   mine = false,
@@ -1646,7 +1646,6 @@ export function ThreadRoom({
         ]
       : []),
   ];
-  const hasSessionControls = !!page.whoAnswers && id.startsWith("s_");
   const hiddenViews: SessionView[] = [];
   if (!background.items.length) hiddenViews.push("background");
   if (!posts || !th.session) hiddenViews.push("computers");

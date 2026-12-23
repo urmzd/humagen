@@ -206,8 +206,11 @@ test("Enter before the agents are read keeps the message on screen, read-only, a
   assert.equal(sent[0]?.path, "/api/v1/sessions");
   assert.equal((sent[0]?.body as { text: string }).text, "What changed this week?");
   assert.equal(screen.queryByRole("status", { name: defaultCopy.chat.gettingReady }), null);
-  await waitFor(() => assert.equal(box().value, ""));
-  assert.equal(box().readOnly, false);
+  // Sent, it is the first message of the session that is opening.
+  assert.match(
+    screen.getByRole("article", { name: /^Message from/ }).textContent ?? "",
+    /What changed this week\?/,
+  );
 });
 
 test("a held message is given back to edit with Cancel or Escape, and is not sent", async () => {
