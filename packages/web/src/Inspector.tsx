@@ -104,8 +104,10 @@ export function Inspector({
         (onEscape ?? onClose)();
       }}
       onKeyDown={(event) => {
-        // A nonmodal desktop dialog also closes with Escape.
-        if (event.key === "Escape") {
+        // A nonmodal desktop dialog also closes with Escape. A menu or a sheet
+        // opened from inside it closes itself first: React passes its keys up
+        // here though it is drawn elsewhere in the page.
+        if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
           event.preventDefault();
           event.stopPropagation();
           (onEscape ?? onClose)();

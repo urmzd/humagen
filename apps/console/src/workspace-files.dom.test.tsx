@@ -74,8 +74,27 @@ function setup(extra: Parameters<typeof stubFetch>[0] = {}) {
 }
 const editor = () =>
   screen.findByRole("textbox", { name: `Edit ${file.path}` }) as Promise<HTMLTextAreaElement>;
-const save = () =>
-  fireEvent.click(screen.getAllByRole("button", { name: /^Save/ })[0] as HTMLElement);
+const save = () => fireEvent.click(screen.getByRole("button", { name: words.save }));
+/** Opens a menu: the open file's ⋮ (the last one), or the plus over the list. */
+const openMenu = (name: string = words.more) => {
+  const trigger = screen.getAllByRole("button", { name }).at(-1) as HTMLElement;
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+};
+const choose = async (name: string, from: string = words.more) => {
+  openMenu(from);
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
+};
+/** Whether a choice in the open file's menu can be picked now; closes the menu again. */
+const offered = async (name: string) => {
+  openMenu();
+  const item = await screen.findByRole("menuitem", { name });
+  const on = item.getAttribute("aria-disabled") !== "true";
+  fireEvent.keyDown(item, { key: "Escape" });
+  await waitFor(() => assert.equal(screen.queryByRole("menuitem", { name }), null));
+  return on;
+};
+const canAdd = () =>
+  !(screen.getByRole("button", { name: words.add }) as HTMLButtonElement).disabled;
 
 test("file history restores an earlier version without discarding a draft", async () => {
   let current = { ...file };
@@ -108,7 +127,8 @@ test("file history restores an earlier version without discarding a draft", asyn
     },
   });
   render(<Harness />);
-  fireEvent.click(await screen.findByRole("button", { name: words.history }));
+  await editor();
+  await choose(words.history);
   fireEvent.click(screen.getByRole("button", { name: words.findVersions }));
   const restore = (await screen.findByRole("button", {
     name: `${words.restoreVersion} ${words.versionAt(1)}`,
@@ -122,104 +142,52 @@ test("file history restores an earlier version without discarding a draft", asyn
   await waitFor(async () => assert.equal((await editor()).value, old.content));
 });
 
-test("a desktop file picker is modal above Details and restores focus without closing its parent", async () => {
-  const matchMedia = window.matchMedia;
-  const showModal = HTMLDialogElement.prototype.showModal;
-  const modals: HTMLDialogElement[] = [];
-  let closed = 0;
-  window.matchMedia = ((query: string) => ({
-    matches: query === "(prefers-reduced-motion: reduce)",
-    addEventListener() {},
-    removeEventListener() {},
-  })) as unknown as typeof window.matchMedia;
-  HTMLDialogElement.prototype.showModal = function () {
-    modals.push(this);
-    showModal.call(this);
-  };
-  const plan = { path: "plan.md", content: "# Launch plan\nOwner: Developer\n", revision: "plan1" };
-  const network = setup({
+test("the pane is the list, or the open file with one way back to it", async () => {
+  const plan = { path: "docs/plan.md", content: "# Launch plan\n", revision: "plan1" };
+  setup({
     [`GET ${base}`]: () => ({
       files: [{ path: plan.path, size: plan.content.length, revision: plan.revision }],
       writable: true,
       retention_days: 7,
     }),
-    [`GET ${base}/content`]: (_body, query) => {
-      assert.equal(query.get("path"), plan.path);
-      return plan;
-    },
+    [`GET ${base}/content`]: () => plan,
   });
-  function Details() {
-    const [view, setView] = useState<ConversationView>({});
-    return (
-      <>
-        <div id="humagen-inspector-dock" />
-        <WorkspaceFiles
-          thread="thread-1"
-          open
-          onClose={() => closed++}
-          view={view}
-          onView={setView}
-          frame={(body) => (
-            <Inspector open title="Details" onClose={() => closed++}>
-              {body}
-            </Inspector>
-          )}
-        />
-      </>
-    );
-  }
-  try {
-    render(<Details />);
-    const details = (await screen.findByRole("dialog", { name: "Details" })) as HTMLDialogElement;
-    assert.equal(details.parentElement?.id, "humagen-inspector-dock");
-    // Nothing is selected yet. The list is directly usable, even in a narrow dock.
-    const file = await within(details).findByRole("button", { name: plan.path });
-    assert.equal(within(details).queryByRole("button", { name: words.files }), null);
-    fireEvent.click(file);
-    const trigger = await within(details).findByRole("button", { name: words.files });
-    const openPicker = async () => {
-      trigger.focus();
-      fireEvent.click(trigger);
-      const picker = (await screen.findByRole("dialog", {
-        name: words.files,
-      })) as HTMLDialogElement;
-      assert.equal(document.querySelectorAll("#humagen-inspector-dock > dialog[open]").length, 1);
-      assert.ok(
-        modals.includes(picker),
-        "the nested picker must use native modal behavior on desktop",
-      );
-      assert.equal(picker.parentElement?.id === "humagen-inspector-dock", false);
-      assert.equal(
-        document.activeElement === within(picker).getByRole("heading", { name: words.files }),
-        true,
-      );
-      return picker;
-    };
-    const picker = await openPicker();
-    fireEvent.keyDown(within(picker).getByRole("button", { name: plan.path }), { key: "Escape" });
-    await waitFor(() => assert.equal(document.activeElement === trigger, true));
-    assert.equal(details.open, true);
-    assert.equal(closed, 0);
+  render(<Harness initial={{}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "plan.md" }));
+  // A page to read opens as one, under its own name. Nothing is changed, so nothing offers to save.
+  const opened = await screen.findByRole("region", { name: "plan.md" });
+  assert.ok(await within(opened).findByRole("heading", { name: "Launch plan", level: 2 }));
+  assert.equal(within(opened).queryByRole("button", { name: words.save }), null);
+  assert.equal(within(opened).queryByRole("button", { name: words.changes }), null);
+  // Its line has the way back, and one menu for everything else.
+  assert.deepEqual(
+    within(opened)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent),
+    [words.back, words.more, words.preview, words.edit],
+  );
+  fireEvent.click(within(opened).getByRole("button", { name: words.back }));
+  assert.equal(screen.queryByRole("region", { name: "plan.md" }), null);
+  assert.ok(screen.getByRole("button", { name: "plan.md" }));
+});
 
-    const cancelled = await openPicker();
-    fireEvent(cancelled, new Event("cancel", { bubbles: true, cancelable: true }));
-    await waitFor(() => assert.equal(document.activeElement === trigger, true));
-    assert.equal(closed, 0, "the nested native cancel must not close Details");
-
-    const chosen = await openPicker();
-    fireEvent.click(within(chosen).getByRole("button", { name: plan.path }));
-    const input = (await screen.findByRole("textbox", {
-      name: `Edit ${plan.path}`,
-    })) as HTMLTextAreaElement;
-    assert.equal(input.value, plan.content);
-    assert.equal(details.open, true);
-    assert.equal(closed, 0);
-    assert.equal(network.seen.filter((request) => request.method !== "GET").length, 0);
-  } finally {
-    cleanup();
-    window.matchMedia = matchMedia;
-    HTMLDialogElement.prototype.showModal = showModal;
-  }
+test("the files keep themselves current, and what changed is read again without a conflict", async () => {
+  let saved = { ...file };
+  const network = setup({
+    [`GET ${base}`]: () => ({
+      files: [{ path: saved.path, size: 1, revision: saved.revision }],
+      writable: true,
+      retention_days: 7,
+    }),
+    [`GET ${base}/content`]: () => saved,
+  });
+  render(<Harness />);
+  assert.equal((await editor()).value, file.content);
+  saved = { ...file, content: "const value = 2;\n", revision: "two" };
+  fireEvent.focus(window);
+  await waitFor(async () => assert.equal((await editor()).value, "const value = 2;\n"));
+  assert.equal(screen.queryByRole("button", { name: words.compareLatest }), null);
+  assert.equal(network.seen.filter((request) => request.method !== "GET").length, 0);
 });
 
 test("workspace loads in StrictMode and saves then publishes the exact revision", async () => {
@@ -231,19 +199,12 @@ test("workspace loads in StrictMode and saves then publishes the exact revision"
   );
   const input = await editor();
   fireEvent.change(input, { target: { value: "const value = 2;\n" } });
-  assert.equal(
-    (screen.getByRole("button", { name: words.publish }) as HTMLButtonElement).disabled,
-    true,
-  );
+  await waitFor(async () => assert.equal(await offered(words.publish), false));
   save();
   await waitFor(() => assert.ok(network.seen.some((request) => request.method === "PUT")));
-  await waitFor(() =>
-    assert.equal(
-      (screen.getByRole("button", { name: words.publish }) as HTMLButtonElement).disabled,
-      false,
-    ),
-  );
-  fireEvent.click(screen.getByRole("button", { name: words.publish }));
+  await screen.findByText(words.saved);
+  assert.equal(await offered(words.publish), true);
+  await choose(words.publish);
   assert.ok(await screen.findByText(words.published(1)));
   assert.deepEqual(network.seen.find((request) => request.method === "PUT")?.body, {
     path: file.path,
@@ -295,13 +256,8 @@ test("stale revision preserves the draft and requires an explicit reviewed base 
 test("new file drafts survive drawer closure and prevent accidental navigation", async () => {
   setup();
   render(<Harness initial={{}} />);
-  await waitFor(() =>
-    assert.equal(
-      (screen.getByRole("button", { name: words.newFile }) as HTMLButtonElement).disabled,
-      false,
-    ),
-  );
-  fireEvent.click(screen.getByRole("button", { name: words.newFile }));
+  await waitFor(() => assert.equal(!canAdd(), false));
+  await choose(words.newFile, words.add);
   fireEvent.change(screen.getByLabelText(words.path), { target: { value: "notes/plan.md" } });
   fireEvent.click(screen.getByRole("button", { name: words.create }));
   const input = (await screen.findByRole("textbox", {
@@ -340,10 +296,7 @@ test("read-only workspace shows the actual reason and disables editing", async (
   const input = await editor();
   assert.ok(await screen.findByText("An agent is working"));
   assert.equal(input.readOnly, true);
-  assert.equal(
-    (screen.getByRole("button", { name: words.newFile }) as HTMLButtonElement).disabled,
-    true,
-  );
+  assert.equal(!canAdd(), true);
 });
 
 test("static HTML preview removes active content, remote resources and navigation", () => {
@@ -370,12 +323,7 @@ test("imported PR patches prepare line comments without executing work or saving
   const network = setup();
   const requests: string[] = [];
   render(<Harness initial={{}} requests={requests} />);
-  await waitFor(() =>
-    assert.equal(
-      (screen.getByRole("button", { name: words.import }) as HTMLButtonElement).disabled,
-      false,
-    ),
-  );
+  await waitFor(() => assert.equal(!canAdd(), false));
   const patch =
     "diff --git a/src/main.ts b/src/main.ts\n--- a/src/main.ts\n+++ b/src/main.ts\n@@ -1 +1 @@\n-const value = 1;\n+const value = 2;\n";
   const upload = screen.getByLabelText(words.import, { selector: "input" });
@@ -425,7 +373,7 @@ test("work starting after the file opens pauses saves without inventing a stale 
   assert.equal(input.value, "Keep my draft");
   assert.equal(screen.queryByRole("button", { name: words.compareLatest }), null);
   assert.equal(
-    (screen.getAllByRole("button", { name: /^Save/ })[0] as HTMLButtonElement).disabled,
+    (screen.getByRole("button", { name: words.save }) as HTMLButtonElement).disabled,
     true,
   );
 });
@@ -475,7 +423,7 @@ test("a document an agent wrote opens on its preview, with the file to download"
   // There is no text, so nothing to edit, save or publish from a draft.
   assert.ok(!screen.queryByRole("textbox", { name: "Edit reports/plan.docx" }));
   assert.ok(!screen.queryByRole("button", { name: words.save }));
-  assert.ok(screen.getByRole("button", { name: defaultCopy.savedFiles.save }));
+  assert.equal(await offered(defaultCopy.savedFiles.save), true);
   assert.equal(
     network.seen.some((request) => request.method !== "GET"),
     false,
@@ -552,7 +500,7 @@ test("a document rewritten as text is edited again once the files are read again
   assert.equal(reads(), 1);
   // An agent writes it again, as text. Reading the files again forgets the old answer.
   text = "now text\n";
-  fireEvent.click(screen.getByRole("button", { name: words.refresh }));
+  fireEvent.focus(window);
   const editor = (await screen.findByRole("textbox", {
     name: "Edit notes.dat",
   })) as HTMLTextAreaElement;
@@ -581,12 +529,7 @@ test("a document whose bytes cannot be loaded says so in words true of a working
 test("binary file import is refused before any file is saved", async () => {
   const network = setup();
   render(<Harness initial={{}} />);
-  await waitFor(() =>
-    assert.equal(
-      (screen.getByRole("button", { name: words.import }) as HTMLButtonElement).disabled,
-      false,
-    ),
-  );
+  await waitFor(() => assert.equal(!canAdd(), false));
   fireEvent.change(screen.getByLabelText(words.import, { selector: "input" }), {
     target: { files: [new File([new Uint8Array([0, 255])], "binary.dat")] },
   });

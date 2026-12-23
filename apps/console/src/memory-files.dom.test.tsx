@@ -191,7 +191,7 @@ test("a proposal is approved or discarded with its tree", async () => {
   await screen.findByText(proposal.message);
   assert.ok(screen.getByText(`${copy.writes} notes/m-9.md`));
   assert.ok(screen.getByText(`${copy.removes} notes/m-1.md`));
-  fireEvent.click(screen.getByRole("button", { name: copy.approve }));
+  fireEvent.click(screen.getByRole("button", { name: /^Approve: / }));
   await waitFor(() => assert.ok(!screen.queryByText(proposal.message)));
   assert.deepEqual(
     net.seen.filter((r) => r.method === "POST").map((r) => [r.path, r.body]),
@@ -369,8 +369,8 @@ test("a reader sees no Edit, Restore or Approve", async () => {
   await screen.findByRole("button", { name: `${copy.view} ${copy.version(2)}` });
   assert.ok(!screen.queryByRole("button", { name: copy.edit }));
   assert.ok(!screen.queryByRole("button", { name: `${copy.restore} ${copy.version(2)}` }));
-  assert.ok(!screen.queryByRole("button", { name: copy.approve }));
-  assert.ok(!screen.queryByRole("button", { name: copy.discard }));
+  assert.ok(!screen.queryByRole("button", { name: /^Approve: / }));
+  assert.ok(!screen.queryByRole("button", { name: /^Decline: / }));
 });
 
 test("a file that is not text, or one shown at an earlier version, has no Edit", async () => {

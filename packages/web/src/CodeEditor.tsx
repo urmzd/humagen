@@ -14,6 +14,8 @@ export interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
   onSave?: () => void;
+  /** False where the page has a Save of its own; ⌘ S and Ctrl S still save. */
+  saveButton?: boolean;
   onAskSelection?: (selection: { text: string; startLine: number; endLine: number }) => void;
   readOnly?: boolean;
   saving?: boolean;
@@ -52,6 +54,7 @@ export function CodeEditor({
   value,
   onChange,
   onSave,
+  saveButton = true,
   onAskSelection,
   readOnly = false,
   saving = false,
@@ -226,7 +229,7 @@ export function CodeEditor({
           <WrapIcon size={14} />
           {words.wrap}
         </button>
-        {onSave && (
+        {onSave && saveButton && (
           <button
             type="button"
             className={control}

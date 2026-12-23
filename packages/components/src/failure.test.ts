@@ -58,7 +58,7 @@ describe("a failed run in plain words", () => {
 
   it("says the model provider case as one sentence with where to fix it", () => {
     expect(summarizeTurn(failed("no_model_provider"), defaultCopy, "GitHub Reviewer")).toBe(
-      "GitHub Reviewer could not run: Its model provider is not enabled. An admin can turn it on in Settings > Model providers.",
+      "GitHub Reviewer could not run: Its model provider is off. An admin can turn it on in Settings.",
     );
   });
 

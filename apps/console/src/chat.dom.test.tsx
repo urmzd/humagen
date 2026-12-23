@@ -19,7 +19,7 @@ import { servedBranding } from "./branding.ts";
 import { Chat } from "./Chat.tsx";
 import { RunsConversation } from "./ChatConversation.tsx";
 import { takeDeparture } from "./dockArrival.ts";
-import { liveEventSource, stubEventSource, stubFetch } from "./dom.ts";
+import { calloutMore, liveEventSource, stubEventSource, stubFetch } from "./dom.ts";
 import { forgetConfiguredProviders } from "./ModelChain.tsx";
 import { globex } from "./projects.fixtures.ts";
 
@@ -668,6 +668,26 @@ test("Retry of the first turn of a project's conversation files it in that proje
   });
 });
 
+const moreActions = defaultCopy.conversation.moreActions;
+const failureDrawn = () =>
+  waitFor(() => assert.ok(document.querySelector('[data-aui="status-callout"]')));
+/** What each message's menu offers. */
+async function answerOffers(): Promise<string[]> {
+  const offered: string[] = [];
+  for (const trigger of screen.queryAllByRole("button", { name: moreActions })) {
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const menu = await screen.findByRole("menu");
+    offered.push(
+      ...within(menu)
+        .queryAllByRole("menuitem")
+        .map((i) => i.textContent ?? ""),
+    );
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => assert.equal(screen.queryByRole("menu"), null));
+  }
+  return offered;
+}
+
 test("Retry is not offered on another person's turn, nor on one that acted for nobody, and nothing is asked", async () => {
   for (const [actor, tag, says] of [
     [
@@ -694,8 +714,9 @@ test("Retry is not offered on another person's turn, nor on one that acted for n
     ],
   ] as const) {
     open(failed(actor, tag), "ben");
-    await screen.findByText(says);
+    await failureDrawn();
     assert.ok(!screen.queryByRole("button", { name: "Retry" }));
+    assert.ok((await calloutMore()).includes(says), says);
     // It can be retried, by someone else, so it does not say it cannot.
     assert.ok(!screen.queryByText(/can't be retried/));
     assert.ok(
@@ -715,11 +736,12 @@ test("Regenerate is offered only on an answered turn that acted for the reader",
   ] as const) {
     open(answered(actor, tag), "ben");
     await screen.findByText("Filed.");
-    assert.ok(!screen.queryByRole("button", { name: "Regenerate" }), JSON.stringify(actor));
+    assert.ok(!(await answerOffers()).includes("Regenerate"), JSON.stringify(actor));
     close();
   }
   open(answered({ id: "ben", display: "Ben", user: "ben" }), "ben");
-  fireEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: moreActions }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Regenerate" }));
   await waitFor(() =>
     assert.ok(net?.seen.some((r) => r.method === "POST" && r.path === "/api/v1/runs")),
   );
@@ -735,15 +757,17 @@ test("a reader's own turn from before humagen said whom a run acts for may be as
   );
   close();
   open(answered(before, "api-3-ben-k1"), "ben");
-  fireEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: moreActions }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Regenerate" }));
   await waitFor(() =>
     assert.ok(net?.seen.some((r) => r.method === "POST" && r.path === "/api/v1/runs")),
   );
   close();
   // Someone else's is still not the reader's.
   open(failed(before, "api-r-0123456789abcdefghijkl"), "ana");
-  await screen.findByText("This turn acted for Ben, so only they can retry it.");
+  await failureDrawn();
   assert.ok(!screen.queryByRole("button", { name: "Retry" }));
+  assert.match(await calloutMore(), /This turn acted for Ben, so only they can retry it\./);
 });
 
 const id = "api-r-conversation";
@@ -862,13 +886,12 @@ test("a turn from before humagen said whom a run acts for is not the reader's wh
     failed(bens, "api-r-bbbbbbbbbbbbbbbbbbbbbb"),
   ]) {
     open(turn, "ben", [anas, turn]);
-    await screen.findByText(
-      turn.status === "failed"
-        ? "This turn acted for nobody, so it is not retried here, where it would act for you."
-        : "Filed.",
-    );
+    if (turn.status === "failed") {
+      await failureDrawn();
+      assert.match(await calloutMore(), /This turn acted for nobody, so it is not retried here/);
+    } else await screen.findByText("Filed.");
     assert.ok(
-      !screen.queryByRole("button", { name: "Regenerate" }),
+      !(await answerOffers()).includes("Regenerate"),
       "ben's Regenerate of ana's words is not his",
     );
     assert.ok(
@@ -882,13 +905,12 @@ test("a turn from before humagen said whom a run acts for is not the reader's wh
     failed(bens, "api-9-svc-slack-slack-T1-C1-1700000000-000100"),
   ]) {
     open(turn, "ben");
-    await screen.findByText(
-      turn.status === "failed"
-        ? "This turn acted for nobody, so it is not retried here, where it would act for you."
-        : "Filed.",
-    );
+    if (turn.status === "failed") {
+      await failureDrawn();
+      assert.match(await calloutMore(), /This turn acted for nobody, so it is not retried here/);
+    } else await screen.findByText("Filed.");
     assert.ok(
-      !screen.queryByRole("button", { name: "Regenerate" }),
+      !(await answerOffers()).includes("Regenerate"),
       "a turn the Slack app asked for ben is not his here",
     );
     assert.ok(!screen.queryByRole("button", { name: "Retry" }));

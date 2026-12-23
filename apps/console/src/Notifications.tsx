@@ -62,7 +62,7 @@ export function NotificationsPage({
             to={{ page: "you", section: "notifications" }}
             onGo={onGo}
             // On a phone the words would cover the tabs beside them, so its glyph stands for them.
-            className={`${textAction} inline-flex min-h-11 items-center justify-center max-md:mr-1.5 max-md:w-11 max-md:no-underline max-md:border-0`}
+            className={`${textAction} inline-flex min-h-11 items-center justify-center max-md:w-11 max-md:no-underline max-md:border-0`}
           >
             <SettingsIcon size={18} className="md:hidden" />
             <span className="max-md:sr-only">{c.settings}</span>

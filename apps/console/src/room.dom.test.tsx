@@ -15,7 +15,14 @@ import {
   type ThreadPage,
   type ThreadTurn,
 } from "./api.ts";
-import { liveEventSource, stubEventSource, stubFetch, stubOnView } from "./dom.ts";
+import {
+  calloutMore,
+  liveEventSource,
+  openTries,
+  stubEventSource,
+  stubFetch,
+  stubOnView,
+} from "./dom.ts";
 import { clearDrafts } from "./drafts.ts";
 import { PlusMenu, SelectionChips } from "./Plus.tsx";
 import { globex, tree } from "./projects.fixtures.ts";
@@ -1310,7 +1317,7 @@ test("a room offers Retry only to whom the inbox would, and says who may to anyo
     const said = "It stopped on an error: provider: 529 overloaded.";
     for (const [me, run, says, retry] of [
       ["ana", failed, said, true],
-      ["ben", failed, defaultCopy.turnCallout.onlyPerson("Ana"), false],
+      ["ben", failed, said, false],
       ["ana", done, "It renews on May 3.", false],
     ] as const) {
       const shown: ThreadPage = {
@@ -1350,6 +1357,12 @@ test("a room offers Retry only to whom the inbox would, and says who may to anyo
       await screen.findByText(says);
       const button = screen.queryByRole("button", { name: "Retry" });
       assert.equal(Boolean(button), retry, `Retry for ${me}`);
+      // Who may is said with the failure's other facts, behind its chevron.
+      if (run === failed)
+        assert.equal(
+          (await calloutMore()).includes(defaultCopy.turnCallout.onlyPerson("Ana")),
+          me === "ben",
+        );
       assert.ok(!screen.queryByRole("button", { name: "Regenerate" }), `Regenerate for ${me}`);
       if (button) {
         // Retry asks the same turn again here, through the inbox's rule, and waits while it starts.
@@ -1416,11 +1429,9 @@ test("a Retry that cannot start keeps the keyboard on Retry, says why, and leave
       />,
     );
     const retry = await screen.findByRole("button", { name: "Retry" });
-    // Opening the tries puts them under the actions: Retry stays where it was.
-    const details = screen.getByRole("button", { name: defaultCopy.turnCallout.showDetails });
-    fireEvent.click(details);
-    const tries = screen.getByTestId("tries");
-    assert.match(tries.className, /order-last/);
+    // The tries open under the line: Retry stays where it was.
+    const tries = await openTries();
+    assert.ok(retry.compareDocumentPosition(tries) & Node.DOCUMENT_POSITION_FOLLOWING);
     retry.focus();
     fireEvent.click(retry);
     assert.equal(retry.getAttribute("aria-disabled"), "true", "busy while it starts");
@@ -1491,7 +1502,7 @@ test("a failed turn that acted for nobody is retried here by anyone who may star
           canRun,
           `Retry for ${me} on a turn of ${actor.id}`,
         );
-        assert.equal(Boolean(screen.queryByText(defaultCopy.turnCallout.onlyRunners)), !canRun);
+        assert.equal((await calloutMore()).includes(defaultCopy.turnCallout.onlyRunners), !canRun);
         // The line that sent people to the inbox is gone.
         assert.ok(!document.body.textContent?.includes("from the inbox"));
         cleanup();
@@ -4045,10 +4056,7 @@ test("a message's row is Copy and the rating, and one menu holds the rest", asyn
   // The rating is the answer's thumbs, so its reactions leave that one out.
   fireEvent.keyDown(within(agent).getByRole("button", { name: more }), { key: "ArrowDown" });
   await screen.findByRole("group", { name: defaultCopy.conversation.react });
-  assert.equal(
-    screen.queryByRole("menuitemcheckbox", { name: defaultCopy.reactions.like }),
-    null,
-  );
+  assert.equal(screen.queryByRole("menuitemcheckbox", { name: defaultCopy.reactions.like }), null);
   fireEvent.click(screen.getByRole("menuitemcheckbox", { name: defaultCopy.reactions.love }));
   await waitFor(() => assert.deepEqual(given, [{ turn: "r1", emoji: "❤️", present: true }]));
   // It is drawn after the row's controls, so none of them moves.

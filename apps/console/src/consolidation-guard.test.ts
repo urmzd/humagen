@@ -91,7 +91,7 @@ test("an Inspector is a panel beside a conversation, never a form opened from a 
     "ConversationShell.tsx": beside,
     "ConversationForkPanels.tsx": beside,
     "Deliverables.tsx": beside,
-    "ForkConversation.tsx": { n: 2, why: beside.why },
+    "ForkConversation.tsx": beside,
     "OutcomeActions.tsx": beside,
     "ResponseActivity.tsx": beside,
     "SessionPanel.tsx": beside,
@@ -200,7 +200,7 @@ test("facts are set apart by space, and no new button is drawn by hand", () => {
   atMost(
     "lines that set facts apart with a dot",
     /^.*(?:content-\['·'\]|"·"|>·<| · ).*$/gm,
-    26,
+    24,
     "Use a gap (DES-002, DES-176).",
   );
   atMost(

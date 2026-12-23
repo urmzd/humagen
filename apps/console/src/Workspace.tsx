@@ -11,9 +11,7 @@ import {
   LayersIcon,
   MaximizeIcon,
   MinimizeIcon,
-  PlusIcon,
   StickyNoteIcon,
-  XIcon,
 } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { Inspector } from "@humagen/web";
@@ -26,7 +24,7 @@ import {
   useState,
 } from "react";
 import { Deliverables } from "./Deliverables.tsx";
-import { GitHubPicker, GitHubTab } from "./GitHubTab.tsx";
+import { GitHubTab } from "./GitHubTab.tsx";
 import { Memories } from "./Memories.tsx";
 import {
   activeKey,
@@ -48,7 +46,6 @@ import {
   ago,
   Empty,
   moveChoice,
-  Popover,
   SkeletonRows,
   tabItem,
   tabRule,

@@ -3,6 +3,8 @@
  * Nothing here is used by the app.
  */
 
+import { defaultCopy } from "@humagen/components";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { forgetReads } from "./api.ts";
 import { forgetCompletions } from "./completion.ts";
 
@@ -196,4 +198,48 @@ export function liveEventSource(): {
       g.EventSource = real;
     },
   };
+}
+
+/**
+ * What a failure's line keeps behind its chevron: what to do about it and its
+ * facts. The chevron opens them in place where there is only more to read,
+ * and as the note over a menu where there are other things to do too.
+ */
+export async function calloutMore(root: ParentNode = document): Promise<string> {
+  const callout = [...root.querySelectorAll<HTMLElement>('[data-aui="status-callout"]')].at(-1);
+  if (!callout) throw new Error("no failure line is drawn");
+  const words = defaultCopy.turnCallout;
+  const menu = within(callout).queryByRole("button", { name: words.more });
+  if (!menu) {
+    const more = within(callout).queryByRole("button", { name: words.showDetails });
+    if (more) fireEvent.click(more);
+    const said = callout.textContent ?? "";
+    if (more) fireEvent.click(more);
+    // Shut, it leaves the page once its height has eased away.
+    await waitFor(() => {
+      if (callout.querySelector("[data-callout-facts]")) throw new Error("the line is still open");
+    });
+    return said;
+  }
+  fireEvent.keyDown(menu, { key: "ArrowDown" });
+  const open = await screen.findByRole("menu");
+  const said = open.querySelector("[data-choice-note]")?.textContent ?? "";
+  fireEvent.keyDown(open, { key: "Escape" });
+  await waitFor(() => {
+    if (screen.queryByRole("menu")) throw new Error("the menu is still open");
+  });
+  return said;
+}
+
+/** Opens each try of the failure drawn last, wherever its line keeps them. */
+export async function openTries(root: ParentNode = document): Promise<HTMLElement> {
+  const callout = [...root.querySelectorAll<HTMLElement>('[data-aui="status-callout"]')].at(-1);
+  if (!callout) throw new Error("no failure line is drawn");
+  const words = defaultCopy.turnCallout;
+  const menu = within(callout).queryByRole("button", { name: words.more });
+  if (menu) {
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: words.details }));
+  } else fireEvent.click(within(callout).getByRole("button", { name: words.showDetails }));
+  return within(callout).findByTestId("tries");
 }

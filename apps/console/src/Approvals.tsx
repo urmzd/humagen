@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { Expand, ExpandButton, type MarkState, StateMark } from "@humagen/web";
+import { DecisionPair, Expand, ExpandButton, type MarkState, StateMark } from "@humagen/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, call, type Judgement, type QueuedApproval } from "./api.ts";
 import { agentShown } from "./branding.ts";
@@ -17,7 +17,6 @@ import {
   LoadMore,
   Page,
   Problem,
-  primary,
   Segmented,
   SkeletonRows,
   textLink,
@@ -47,7 +46,7 @@ export function readApprovals(
 /** How a held call was settled, as its mark says it. */
 const settled: Record<string, [string, MarkState]> = {
   approve: ["Approved", "done"],
-  deny: ["Denied", "stopped"],
+  deny: ["Declined", "stopped"],
   expired: ["Expired", "waiting"],
   stopped: ["Stopped", "stopped"],
   closed: ["Closed", "stopped"],
@@ -89,8 +88,8 @@ function JudgementNote({ judgement: j }: { judgement: Judgement }) {
  * Every held call waiting for a person, across agents: calls an agent wants
  * to make, and calls that would reach one. Answering here, in the
  * conversation or in the inbox settles it everywhere. Only what the reader
- * may see is listed, and Approve and Deny show only where they may answer.
- * A request is one line. Approve and Deny are inside it, under the whole
+ * may see is listed, and Approve and Decline show only where they may answer.
+ * A request is one line. Decline and Approve are inside it, under the whole
  * request, so none is answered on a cut line.
  * viewer is the signed-in person's subject: a run whose answers may reach
  * someone's own credentials takes a note only from them (`steered_for`).
@@ -344,33 +343,23 @@ export function Approvals({
                           onChange={(e) => setNotes((n) => ({ ...n, [m.id]: e.target.value }))}
                         />
                       )}
-                      <span className="flex gap-2">
-                        {may("deny") && (
-                          <button
-                            type="button"
-                            className={button}
-                            disabled={busy === m.id}
-                            onClick={() => decide(m, "deny")}
-                          >
-                            {held ? "Keep Stopped" : "Deny"}
-                          </button>
-                        )}
-                        {may("approve") && (
-                          <button
-                            type="button"
-                            className={primary}
-                            disabled={busy === m.id}
-                            onClick={() => decide(m, "approve")}
-                          >
-                            {held ? "Allow More" : "Approve"}
-                          </button>
-                        )}
-                      </span>
                       {q.expires_at && (
                         <span className="text-aui-xs text-aui-muted">
-                          {held ? "Stops" : "Denied"} {ago(q.expires_at)} if nobody answers
+                          {held ? "Stops" : "Declined"} {ago(q.expires_at)} if nobody answers
                         </span>
                       )}
+                      <span className="ml-auto">
+                        <DecisionPair
+                          about={asks}
+                          primary
+                          busy={busy === m.id}
+                          {...(held
+                            ? { declineLabel: "Keep Stopped", approveLabel: "Allow More" }
+                            : {})}
+                          onDecline={may("deny") ? () => decide(m, "deny") : undefined}
+                          onApprove={may("approve") ? () => decide(m, "approve") : undefined}
+                        />
+                      </span>
                     </div>
                   )}
                   {open && !answerable && (

@@ -16,6 +16,7 @@ import {
 } from "@humagen/web";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { calloutMore } from "./dom.ts";
 import { RunSteps } from "./RunSteps.tsx";
 import {
   connectTurn,
@@ -53,7 +54,7 @@ test("the failed count opens the steps at the failures, each saying why", () => 
   assert.ok(within(failed).getByRole("button", { name: line.hideDetails }));
 });
 
-test("a failed answer is one callout: what failed in plain words, and no title or icon over it", () => {
+test("a failed answer is one callout: what failed in plain words, and no title or icon over it", async () => {
   const raw =
     'durable: max attempts exhausted: runtime: run r1: agent "github-reviewer" version 1.0.0: platform: model provider: @github-reviewer needs a model provider its models name (anthropic); an administrator enables one in Settings, under Model providers';
   const turn: Turn = {
@@ -69,9 +70,15 @@ test("a failed answer is one callout: what failed in plain words, and no title o
   );
   const callout = document.querySelector<HTMLElement>('[data-aui="status-callout"]') as HTMLElement;
   assert.equal(callout.getAttribute("data-tone"), "bad");
+  // The line is what happened. What to do about it is behind its chevron, before anything else.
   assert.equal(
     callout.querySelector("[data-callout-lead]")?.textContent,
-    words.because.no_model_provider,
+    "Its model provider is off.",
+  );
+  assert.ok(!callout.textContent?.includes("An admin can turn it on in Settings."));
+  assert.match(
+    await calloutMore(),
+    /^Its model provider is off\.An admin can turn it on in Settings\./,
   );
   // The header says Failed: the callout has no title of its own, and the old callout is gone.
   assert.ok(!callout.textContent?.includes(words.couldNotRun("GitHub Reviewer")));
@@ -90,14 +97,15 @@ test("a failure Retry can help offers Retry, and Report Issue is the host's", ()
   };
   const actions: UiAction[] = [];
   show(<AgentMessage turn={turn} disclaimer={false} />, (a) => actions.push(a));
-  assert.ok(document.body.textContent?.includes(defaultCopy.runFailure.because.permission_denied));
+  const lead = document.querySelector("[data-callout-lead]")?.textContent ?? "";
+  assert.ok(defaultCopy.runFailure.because.permission_denied.startsWith(lead) && lead);
   fireEvent.click(screen.getByRole("button", { name: defaultCopy.retry }));
   assert.equal(actions[0]?.id, ActionId.retry);
   assert.equal(screen.queryByRole("button", { name: defaultCopy.report }), null);
   assert.ok(!document.body.textContent?.includes("egress"));
 });
 
-test("an error no cause matches is said in its own words, each try behind Show Details", () => {
+test("an error no cause matches is said in its own words, each try behind Show Details", async () => {
   const turn: Turn = {
     ...emptyTurn("r-odd", { name: "helper" }),
     status: "failed",
@@ -116,18 +124,19 @@ test("an error no cause matches is said in its own words, each try behind Show D
     callout.querySelector("[data-callout-lead]")?.textContent,
     "It stopped on an error: provider: 529 overloaded.",
   );
-  assert.ok(callout.textContent?.includes(defaultCopy.turnCallout.tries(2)));
   assert.equal(screen.queryByTestId("tries"), null);
+  assert.equal(callout.querySelector("[data-callout-facts]"), null);
   fireEvent.click(
     within(callout).getByRole("button", { name: defaultCopy.turnCallout.showDetails }),
   );
   const tries = screen.getByTestId("tries");
+  assert.ok(callout.textContent?.includes(defaultCopy.turnCallout.tries(2)));
   assert.match(tries.textContent ?? "", /Try 1.*529 overloaded.*Try 2.*overloaded again/s);
   assert.ok(within(tries).getByRole("button", { name: defaultCopy.turnCallout.copy }));
   fireEvent.click(
     within(callout).getByRole("button", { name: defaultCopy.turnCallout.hideDetails }),
   );
-  assert.equal(screen.queryByTestId("tries"), null);
+  await waitFor(() => assert.equal(screen.queryByTestId("tries"), null));
 });
 
 test("while the runtime tries again the callout says which try, and a try that worked leaves one quiet line", () => {
@@ -160,7 +169,7 @@ test("while the runtime tries again the callout says which try, and a try that w
   assert.equal(document.querySelector('[data-aui="status-callout"]'), null);
   const quiet = document.querySelector<HTMLElement>('[data-aui="retried-line"]') as HTMLElement;
   assert.ok(quiet.textContent?.includes(defaultCopy.turnCallout.retried(1)));
-  fireEvent.click(within(quiet).getByRole("button", { name: defaultCopy.turnCallout.details }));
+  fireEvent.click(within(quiet).getByRole("button", { name: defaultCopy.turnCallout.showDetails }));
   assert.match(screen.getByTestId("tries").textContent ?? "", /529 overloaded/);
 });
 
@@ -246,7 +255,7 @@ test("a try a later one replaced keeps its words and steps behind Show Details, 
   );
 });
 
-test("between tries the answer keeps the failed try's words and steps where they were, quiet and named as that try's, until the next try speaks", () => {
+test("between tries the answer keeps the failed try's words and steps where they were, quiet and named as that try's, until the next try speaks", async () => {
   const words = defaultCopy.turnCallout;
   const failedTry = {
     attempt: 1,
@@ -272,10 +281,7 @@ test("between tries the answer keeps the failed try's words and steps where they
   assert.doesNotMatch(held.className, /opacity-|animate|transition/);
   const callout = document.querySelector<HTMLElement>('[data-aui="status-callout"]') as HTMLElement;
   assert.equal(callout.querySelector("[data-callout-lead]")?.textContent, words.retrying(2, 5));
-  assert.match(
-    callout.querySelector("[data-callout-facts]")?.textContent ?? "",
-    new RegExp(words.heldTry(1)),
-  );
+  assert.match(await calloutMore(), new RegExp(words.heldTry(1)));
   // The held words come before the retry line, where the try said them.
   assert.ok(held.compareDocumentPosition(callout) & Node.DOCUMENT_POSITION_FOLLOWING);
 

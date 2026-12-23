@@ -150,9 +150,9 @@ test("Recent lists sessions newest first with their source, time, and compact st
     description: "Waiting for you",
   });
   assert.doesNotMatch(waiting.textContent ?? "", /Spring launch/);
-  // What waits on the reader says so in words: a Needs you Pill, in place of the word.
+  // What waits on the reader says so in words, with the one mark that is a hand.
   assert.equal(waiting.querySelector("[data-needs-you]")?.textContent, "Needs you");
-  assert.equal(waiting.querySelector("[data-state]"), null);
+  assert.equal(waiting.querySelectorAll("[data-state]").length, 1);
   assert.equal(waiting.querySelector("[data-dot]"), null);
   assert.equal(
     list
@@ -285,18 +285,22 @@ test("a row says its status in a word, red only for a failure, with accessible d
   });
   render(<Bar sessionMode />);
   const list = within(await screen.findByRole("list", { name: "Recents" }));
-  // What waits on the reader is a Needs you Pill in place of the word; its details stay its description.
+  // What waits on the reader says Needs you in place of the word; its details stay its description.
   for (const [name, reason] of [
     [/^Approve contract/, "Waiting for you: approve file_write"],
     [/^Pick a scope/, "Waiting for you: Which repositories should I check?"],
   ] as const) {
     const row = await list.findByRole("link", { name, description: reason });
     assert.equal(row.querySelector("[data-needs-you]")?.textContent, "Needs you");
-    assert.equal(row.querySelector("[data-state]"), null, "the Pill is its one status");
+    assert.deepEqual(
+      [...row.querySelectorAll("[data-state]")].map((s) => s.getAttribute("data-state")),
+      ["needs-you"],
+      "the hand is its one status",
+    );
     assert.ok(!row.textContent?.includes(reason), "the details stay out of the visible text");
   }
   const statuses = [
-    [/^Someone else's call/, "approval", "Waiting for approval: deploy", "Waiting"],
+    [/^Someone else's call/, "waiting", "Waiting for approval: deploy", "Waiting"],
     [/^Broke/, "failed", "Failed: provider: rate limited (429)", "Failed", true],
     [/^Deploying/, "working", "Working", "Working"],
   ] as const;
@@ -308,10 +312,10 @@ test("a row says its status in a word, red only for a failure, with accessible d
     const badge = row.querySelector(`[data-state="${state}"]`);
     assert.ok(badge);
     assert.equal(badge.getAttribute("title"), reason);
-    // One word on the row's second line, red only for a failure, no glyph and no dot.
+    // A shape and one word on the row's second line, red only for a failure, and no dot.
     assert.equal(badge.textContent, word);
     assert.ok(row.querySelector("[data-row-age]")?.contains(badge), "beside the time");
-    assert.equal(badge.querySelector("svg"), null);
+    assert.equal(!!badge.querySelector("svg"), state !== "working", "only work under way turns");
     assert.equal(badge.classList.contains("text-aui-bad"), state === "failed");
     assert.equal(
       !!row.querySelector("[data-dot]"),
@@ -629,7 +633,7 @@ test("a session waiting on someone else never reads as waiting for you, as the l
     return { row, kind: el?.getAttribute("data-state"), pill: el };
   };
   const bob = await badge(/^Deploy the API/, "Waiting for approval: deploy");
-  assert.equal(bob.kind, "approval");
+  assert.equal(bob.kind, "waiting");
   assert.equal(bob.pill?.textContent, "Waiting");
   assert.equal(bob.row.querySelector("[data-dot]"), null);
   // A listing that names nothing waited on and no one: it waits on someone.
@@ -641,13 +645,13 @@ test("a session waiting on someone else never reads as waiting for you, as the l
   const far = await badge(/^Past the inbox's reach/, "Waiting: approve file_write");
   assert.equal(far.pill?.textContent, "Waiting");
   assert.equal(far.row.querySelector("[data-dot]"), null);
-  // Only the reader's own says Needs you, as a Pill in place of the word.
+  // Only the reader's own says Needs you, in place of the word.
   const ada = await list.findByRole("link", {
     name: /^Ship the docs/,
     description: "Waiting for you: approve publish",
   });
   assert.equal(ada.querySelector("[data-needs-you]")?.textContent, "Needs you");
-  assert.equal(ada.querySelector("[data-state]"), null);
+  assert.equal(ada.querySelectorAll("[data-state]").length, 1);
   for (const row of document.querySelectorAll("[data-thread-row]"))
     if (!row.textContent?.startsWith("Ship the docs")) {
       assert.doesNotMatch(row.parentElement?.innerHTML ?? "", /Waiting for you/);

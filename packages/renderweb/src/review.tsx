@@ -33,11 +33,11 @@ const toneDot: Record<Tone, string> = {
 };
 const ToneIcon = ({ tone }: { tone: Tone }) =>
   tone === "bad" ? (
-    <AlertOctagonIcon size={14} />
+    <AlertOctagonIcon size={16} />
   ) : tone === "warn" ? (
-    <AlertTriangleIcon size={14} />
+    <AlertTriangleIcon size={16} />
   ) : (
-    <InfoIcon size={14} />
+    <InfoIcon size={16} />
   );
 
 /** Model words: emphasis and code, nothing that links, embeds or lays out. */
@@ -80,7 +80,7 @@ const tonePill: Record<Tone, string> = {
 };
 
 const link =
-  "inline-flex min-h-6 pointer-coarse:min-h-11 items-center rounded-aui-sm underline decoration-aui-border underline-offset-2 hover:text-aui-fg hover:decoration-current focus-visible:outline-2 focus-visible:outline-aui-accent";
+  "inline-flex min-h-6 items-center rounded-aui-sm underline decoration-aui-border underline-offset-2 hover:text-aui-fg hover:decoration-current focus-visible:outline-2 focus-visible:outline-aui-accent";
 
 /** Copies the review's Markdown; the label stays put and a note says it worked. */
 function CopyMarkdown({ label, done, text }: { label: string; done: string; text: string }) {
@@ -110,7 +110,7 @@ function CopyMarkdown({ label, done, text }: { label: string; done: string; text
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => setState("idle"), 1600);
         }}
-        className="inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-aui-sm px-2 text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+        className="inline-flex min-h-8 min-w-8 items-center justify-center gap-1.5 rounded-aui-sm px-2 text-aui-xs text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
       >
         {state === "copied" ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
         {/* On a phone the icon alone, so the header keeps one row; the words stay its name. */}
@@ -256,12 +256,14 @@ function EvidenceItem({
   const inPlace = code && load && labels.source;
   return (
     <>
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 break-words">
           <Words text={e.observation} />
         </span>
         {e.source.action ? (
-          <Button label={e.source.label} action={e.source.action} />
+          <DenseContext.Provider value>
+            <Button label={e.source.label} action={e.source.action} />
+          </DenseContext.Provider>
         ) : inPlace ? (
           <button
             type="button"
@@ -270,7 +272,7 @@ function EvidenceItem({
             aria-label={`${labels.source?.show} ${e.source.label}`}
             title={e.source.url}
             onClick={() => setOpen((o) => !o)}
-            className="inline-flex min-h-6 pointer-coarse:min-h-11 min-w-0 max-w-full items-center gap-1 rounded-aui-sm border border-aui-border bg-aui-code px-1.5 font-aui-mono text-aui-2xs text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
+            className="inline-flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-aui-sm border border-aui-border bg-aui-code px-1.5 font-aui-mono text-aui-2xs text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             <ChevronRightIcon
               size={11}
@@ -315,7 +317,7 @@ function FindingItem({
   return (
     <li
       aria-labelledby={titleId}
-      className="flex min-w-0 flex-col gap-2 border-aui-border border-t px-3.5 py-3"
+      className="mx-3.5 flex min-w-0 flex-col gap-1.5 border-aui-border border-t py-3"
     >
       <p
         id={titleId}
@@ -328,10 +330,8 @@ function FindingItem({
           <Words text={finding.title} />
         </span>
       </p>
-      {finding.foundBy && (
-        <p className="pl-[1.375rem] text-aui-muted text-aui-xs">{finding.foundBy}</p>
-      )}
-      <div className="flex min-w-0 flex-col gap-2 pl-[1.375rem] text-aui-sm">
+      {finding.foundBy && <p className="pl-6 text-aui-muted text-aui-xs">{finding.foundBy}</p>}
+      <div className="flex min-w-0 flex-col gap-2 pl-6 text-aui-sm">
         {finding.body !== undefined && finding.location && <Place location={finding.location} />}
         {finding.body !== undefined ? (
           <>
@@ -376,7 +376,7 @@ function FindingItem({
                 // Evidence has no id of its own; its place in the list is stable.
                 // biome-ignore lint/suspicious/noArrayIndexKey: see above
                 key={i}
-                className="flex min-w-0 flex-col gap-1.5 border-aui-border border-l-2 pl-2.5 text-aui-xs text-aui-muted [&_code]:font-aui-mono"
+                className="flex min-w-0 flex-col gap-1.5 text-aui-muted text-aui-xs [&_code]:font-aui-mono"
               >
                 <EvidenceItem evidence={e} labels={labels} />
               </li>
@@ -418,7 +418,7 @@ function Place({ location }: { location: NonNullable<Finding["location"]> }) {
     </>
   );
   const chip =
-    "inline-flex min-h-6 pointer-coarse:min-h-11 min-w-0 max-w-full items-center gap-1.5 self-start rounded-aui-sm border border-aui-border px-1.5 font-aui-mono text-aui-2xs text-aui-fg";
+    "inline-flex min-h-6 min-w-0 max-w-full items-center gap-1.5 self-start rounded-aui-sm border border-aui-border px-1.5 font-aui-mono text-aui-2xs text-aui-fg";
   return location.url ? (
     <a
       href={location.url}
@@ -448,6 +448,8 @@ export function Review(p: PrimitiveProps["Review"]) {
   const [expanded, setExpanded] = useState(false);
   const compact = !!p.pullRequest && !p.pending && p.groups.length > 0;
   const total = p.groups.reduce((n, g) => n + g.findings.length, 0);
+  // What was found, not what was not: a zero says nothing the others do not.
+  const counted = p.counts.filter((c) => c.count > 0);
   return (
     <section
       data-aui="review"
@@ -455,9 +457,9 @@ export function Review(p: PrimitiveProps["Review"]) {
       aria-labelledby={titleId}
       className="flex min-w-0 flex-col overflow-hidden rounded-aui-lg border border-aui-border bg-aui-surface"
     >
-      <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2">
-        <ListChecksIcon size={15} className="shrink-0 text-aui-muted" />
-        <h3 id={titleId} className="font-semibold text-aui-fg text-aui-sm">
+      <header className="flex min-w-0 items-center gap-2 pt-2 pr-1.5 pl-3.5">
+        <ListChecksIcon size={16} className="shrink-0 text-aui-muted" />
+        <h3 id={titleId} className="min-w-0 break-words font-semibold text-aui-fg text-aui-sm">
           {p.title}
         </h3>
         {p.verdict && (
@@ -468,33 +470,16 @@ export function Review(p: PrimitiveProps["Review"]) {
             {p.verdict.label}
           </span>
         )}
-        {p.openReview && <Button {...p.openReview} />}
-        {p.pullRequest && (
-          <a
-            href={p.pullRequest.url}
-            target="_blank"
-            rel="noreferrer"
-            className={`min-w-0 truncate text-aui-muted text-aui-xs ${link}`}
-          >
-            {p.pullRequest.label}
-          </a>
-        )}
-        {p.commit &&
-          (p.commit.url ? (
-            <a
-              href={p.commit.url}
-              target="_blank"
-              rel="noreferrer"
-              className={`font-aui-mono text-aui-2xs text-aui-muted ${link}`}
-            >
-              {p.commit.label}
-            </a>
-          ) : (
-            <span className="font-aui-mono text-aui-2xs text-aui-muted">{p.commit.label}</span>
-          ))}
-        {p.copyMarkdown && !p.pending && <CopyMarkdown {...p.copyMarkdown} />}
+        <span className="ml-auto flex min-h-8 shrink-0 items-center gap-1">
+          {p.openReview && (
+            <DenseContext.Provider value>
+              <Button {...p.openReview} />
+            </DenseContext.Provider>
+          )}
+          {p.copyMarkdown && !p.pending && <CopyMarkdown {...p.copyMarkdown} />}
+        </span>
       </header>
-      <div className="flex min-w-0 flex-col gap-2.5 border-aui-border border-t px-3.5 py-3">
+      <div className="flex min-w-0 flex-col gap-2 pr-3.5 pb-3 pl-[2.375rem]">
         {p.pending && p.pendingLabel && (
           <p className="text-aui-muted text-aui-xs">{p.pendingLabel}</p>
         )}
@@ -503,24 +488,48 @@ export function Review(p: PrimitiveProps["Review"]) {
             <Words text={p.summary} />
           </p>
         )}
-        {p.counts.length > 0 && (
-          <ul
-            aria-label={p.labels.severity}
-            className="flex flex-wrap items-center gap-x-4 gap-y-1"
-          >
-            {p.counts.map((c) => (
-              <li
-                key={c.id}
-                className={`inline-flex items-center gap-1.5 text-aui-xs tabular-nums ${c.count ? "text-aui-fg" : "text-aui-muted"}`}
+        {(counted.length > 0 || p.pullRequest || p.commit) && (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-aui-muted text-aui-xs">
+            {counted.length > 0 && (
+              <ul
+                aria-label={p.labels.severity}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1"
               >
-                <span
-                  aria-hidden
-                  className={`size-2 rounded-full ${c.count ? toneDot[c.tone] : "bg-aui-border"}`}
-                />
-                {c.label}
-              </li>
-            ))}
-          </ul>
+                {counted.map((c) => (
+                  <li
+                    key={c.id}
+                    className="inline-flex items-center gap-1.5 text-aui-fg tabular-nums"
+                  >
+                    <span aria-hidden className={`size-2 rounded-full ${toneDot[c.tone]}`} />
+                    {c.label}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {p.pullRequest && (
+              <a
+                href={p.pullRequest.url}
+                target="_blank"
+                rel="noreferrer"
+                className={`min-w-0 truncate ${link}`}
+              >
+                {p.pullRequest.label}
+              </a>
+            )}
+            {p.commit &&
+              (p.commit.url ? (
+                <a
+                  href={p.commit.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`tabular-nums ${link}`}
+                >
+                  {p.commit.label}
+                </a>
+              ) : (
+                <span className="tabular-nums">{p.commit.label}</span>
+              ))}
+          </div>
         )}
         {!p.pending && p.groups.length === 0 && (
           <p className="text-aui-muted text-aui-xs">{p.labels.noFindings}</p>
@@ -540,8 +549,14 @@ export function Review(p: PrimitiveProps["Review"]) {
       {(!compact || expanded) &&
         p.groups.map((g) => (
           <section key={g.id} aria-label={g.label} className="flex min-w-0 flex-col">
-            <h4 className="flex items-center gap-2 border-aui-border border-t bg-aui-subtle/60 px-3.5 py-1.5 font-medium text-aui-2xs text-aui-muted">
-              <span aria-hidden className={`size-1.5 rounded-full ${toneDot[g.tone]}`} />
+            {/* With one kind of finding, its count and its shapes have said it. */}
+            <h4
+              className={
+                p.groups.length === 1
+                  ? "sr-only"
+                  : "flex items-center gap-2 border-aui-border border-t px-3.5 pt-3 font-medium text-aui-muted text-aui-xs"
+              }
+            >
               {g.label}
               <span className="tabular-nums">{g.findings.length}</span>
             </h4>
@@ -556,7 +571,7 @@ export function Review(p: PrimitiveProps["Review"]) {
       {p.comments && p.comments.items.length > 0 && (
         <section
           aria-label={p.comments.label}
-          className="flex min-w-0 flex-col gap-1.5 border-aui-border border-t px-3.5 py-3"
+          className="mx-3.5 flex min-w-0 flex-col gap-1.5 border-aui-border border-t py-3"
         >
           <h4 className="font-medium text-aui-2xs text-aui-muted">{p.comments.label}</h4>
           <ul className="flex list-disc flex-col gap-1 pl-4 text-aui-muted text-aui-xs marker:text-aui-border [&_code]:font-aui-mono">

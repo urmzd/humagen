@@ -83,19 +83,9 @@ async function filesReady(page: Page): Promise<void> {
   const panel = workspace(page);
   const browser = panel.locator('[data-slot="file-browser"]');
   await browser.waitFor();
-  const picker = browser.getByRole("button", {
-    name: defaultCopy.workspaceFiles.files,
-    exact: true,
-  });
-  if (await picker.isVisible()) {
-    await picker.click();
-    await page
-      .getByRole("dialog", { name: defaultCopy.workspaceFiles.files, exact: true })
-      .getByRole("button", { name: "plan.md", exact: true })
-      .click();
-  } else {
-    await browser.getByRole("button", { name: "plan.md", exact: true }).click();
-  }
+  await browser.getByRole("button", { name: "plan.md", exact: true }).click();
+  // A page to read opens as one; Edit has the file as it was written.
+  await panel.getByRole("button", { name: defaultCopy.workspaceFiles.edit, exact: true }).click();
   const editor = panel.getByRole("textbox", {
     name: defaultCopy.editor.edit("plan.md"),
     exact: true,
@@ -799,7 +789,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: async (page) => {
         await page.getByText(ALERT_TITLE, { exact: true }).waitFor();
         const toggle = page.getByRole("button", {
-          name: `Show suggested triage for ${ALERT_TITLE}`,
+          name: defaultCopy.attention.triage.more(ALERT_TITLE),
           exact: true,
         });
         await toggle.click();

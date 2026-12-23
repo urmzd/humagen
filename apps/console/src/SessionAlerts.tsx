@@ -15,7 +15,6 @@ import {
   alertActionLabel,
   alertOrigin,
   alertPage,
-  openAlert,
   reviewable,
   sessionCenter,
 } from "./sessionCenter.ts";

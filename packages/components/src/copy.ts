@@ -312,11 +312,16 @@ export const defaultCopy = {
     sharingFiles: (count: number) =>
       `${count} workspace ${count === 1 ? "file is" : "files are"} included. Review their contents before sharing.`,
     title: "Workspace",
-    files: "Conversation Files",
+    files: "Files",
     filter: "Find a file",
+    /** The plus over the list: what can be added. */
+    add: "Add File",
+    /** The menu at the end of the list, and of an open file. */
+    more: "More File Actions",
+    /** From an open file to the list. */
+    back: "All Files",
     newFile: "New File",
     import: "Import File",
-    refresh: "Refresh Files",
     history: "File History",
     findVersions: "Find Versions",
     olderVersions: "Load Older Versions",
@@ -326,51 +331,42 @@ export const defaultCopy = {
     restoreVersion: "Restore",
     restoredVersion: "File version restored.",
     restoreDraft: "Save or discard this file’s draft before restoring.",
-    create: "Create Draft",
-    path: "File Path",
-    pathHint: "For example: src/main.ts or notes/plan.md",
+    create: "Create",
+    path: "File path",
+    pathHint: "notes/plan.md",
     invalidPath: "Use a relative file path without empty folders, . or .. segments.",
     duplicate: "That file is already open. Choose another path.",
     loading: "Loading conversation files",
     failed: "The files could not be read. Your unsaved drafts remain available.",
     retry: "Retry",
-    empty: "Create a file, or import code and a .diff or .patch file to review.",
-    select: "Choose a file to edit or review",
-    noMatches: "No files match this search.",
-    openFiles: "Open files",
-    closeFile: (path: string) => `Close ${path}`,
+    empty: "No files yet",
+    noMatches: "No files match",
     dirty: "Unsaved",
     saved: "Saved",
     save: "Save",
     saving: "Saving",
+    saveKeys: "Save (Ctrl S or ⌘ S)",
     discard: "Discard Draft",
-    discardClose: "Discard and Close",
     cancel: "Cancel",
-    closeDirty: "This file has unsaved changes. Save it or discard the draft before closing.",
     edit: "Edit",
     preview: "Preview",
     changes: "Changes",
     modes: "File view",
-    download: "Download Draft",
+    download: "Download",
     /** A file that is not text, such as a document: there is no draft, only the file. */
     downloadFile: "Download File",
     ask: "Ask Agent",
     publish: "Save as Artifact",
-    publishHint:
-      "Save your draft before saving this exact file as an immutable, versioned artifact.",
     published: (version: number) => `Saved as artifact version ${version}.`,
     openPublished: "Open Artifact",
     delete: "Delete File",
-    deleteConfirm: (path: string) => `Delete ${path}? Published deliverables stay available.`,
+    deleteConfirm: (path: string) => `Delete ${path}? Artifacts saved from it stay.`,
     deleted: "File deleted.",
-    readOnly: "These files are read-only for your current access or while agents are working.",
+    readOnly: "Read-only while agents work, or for your access.",
     retention: (days: number) =>
-      `People and agents share these working files. They expire after ${days} days without use. Publish deliverables to keep them.`,
-    draftHint:
-      "Unsaved drafts stay in this conversation's open browser tab until you leave or reload.",
+      `Shared with the agents here. Kept ${days} ${days === 1 ? "day" : "days"} after last use.`,
     leaveDrafts: "Leave this conversation and discard its unsaved file drafts?",
-    conflict:
-      "The saved file changed. Your draft is preserved. Compare the latest version before saving again.",
+    conflict: "The saved file changed. Your draft is safe. Compare them before saving.",
     compareLatest: "Compare Latest",
     useLatestBase: "Use Latest as Base",
     baseUpdated:
@@ -382,7 +378,7 @@ export const defaultCopy = {
     previewLarge: "This file is too large for a preview. Use the editor or download the file.",
     /** A document or picture whose bytes could not be read for its preview. */
     previewFailed: "This file could not be loaded.",
-    reviewHint: "Review comments prepare a conversation message. Send it to ask an agent to act.",
+    reviewHint: "Comments go into your next message.",
     request: (path: string) =>
       `Please review the saved conversation file ${JSON.stringify(path)}. Requested changes: `,
     reviewComment: (path: string, line: number, side: string, text: string) =>
@@ -2596,11 +2592,7 @@ export const defaultCopy = {
     replyPlaceholder: "Type a reply or @mention an agent",
     questionHint: "This answers the question. Approvals for actions remain separate.",
     decisionCard: {
-      approval: "Approval requested",
-      question: "Question for you",
       details: "View proposed action",
-      file: "File",
-      contents: "Proposed contents",
     },
     artifactFailed: "The artifact could not be loaded.",
     artifactEmpty: "No deliverables have been saved in this conversation yet.",
@@ -3399,8 +3391,6 @@ export const defaultCopy = {
     proposalOn: (n: number) => `On version ${n}`,
     removes: "Removes",
     writes: "Writes",
-    approve: "Approve",
-    discard: "Discard",
     more: "Load More",
   },
   /**
@@ -3520,14 +3510,12 @@ export const defaultCopy = {
     edit: "Edit",
     cancel: "Cancel",
     saveEdit: "Save Correction",
-    discard: "Discard",
     openSource: "Open Source",
     noMatches: "No memory matches this search.",
     readOnly: "You may read these notes. Their owners review and correct them.",
     emptyScope: "Choose a project or agent.",
 
     title: "Memory",
-    approve: "Keep",
     description: "A managed record of what you and your agents learn, kept in the right context.",
     personal: "Personal",
     text: "What Should Be Remembered?",
@@ -4324,7 +4312,8 @@ export const defaultCopy = {
      */
     triage: {
       label: "Suggested triage",
-      show: (title: string) => `Show suggested triage for ${title}`,
+      /** An alert's chevron: its suggested triage, and on a phone its actions. */
+      more: (title: string) => `More about ${title}`,
       severity: { info: "Info", warning: "Warning", critical: "Critical" } as Record<
         "info" | "warning" | "critical",
         string
@@ -4629,10 +4618,10 @@ export const defaultCopy = {
       alert: (title: string) => `Alert: ${title}`,
       unread: "Unread",
     },
-    /** The same states in one word, on the row's second line. */
+    /** The same states in one word, on the row's second line. What waits on the reader says Needs you instead. */
     stateShort: {
-      approval: "Needs you",
-      question: "Needs you",
+      approval: "Waiting",
+      question: "Waiting",
       waiting: "Waiting",
       failed: "Failed",
       working: "Working",
@@ -6284,11 +6273,10 @@ export const defaultCopy = {
   projects: {
     actionItems: {
       title: "Action items",
-      empty: "Next actions from project conversations appear here.",
+      empty: "Nothing to do yet",
       source: "Source conversation",
-      assign: "Assign",
       agent: "Choose an agent",
-      send: "Send to agent",
+      send: "Send to Agent",
       unavailable: "No agents are available for this project.",
       failed: "Could not load action items.",
       agentsFailed: "Could not load available agents.",
@@ -6299,9 +6287,10 @@ export const defaultCopy = {
       bug: "Bug",
       reportedBy: (name: string, when: string) =>
         name ? `Reported by ${name} ${when}` : `Reported ${when}`,
-      showDetails: "Show Details",
-      hideDetails: "Hide Details",
+      /** A row's chevron: "More about Book the venue." */
+      show: (item: string) => `More about ${item}`,
       status: {
+        /** An item nobody has started, which its row leaves unsaid. */
         open: "Open",
         /** An item the agent proposed beside its next action (record_outcome's next_actions). */
         proposed: "Proposed",
@@ -6591,12 +6580,7 @@ export const defaultCopy = {
         none: "No notes",
         waiting: "Waiting for approval",
         kept: "Notes",
-        keep: "Keep",
-        discard: "Discard",
         forget: "Forget",
-        /** A pending note's controls: "Keep note: The launch is Tuesday". */
-        keepLabel: (text: string) => `Keep note: ${text}`,
-        discardLabel: (text: string) => `Discard note: ${text}`,
         forgetLabel: (text: string) => `Forget note: ${text}`,
         note: "New note",
         add: "Add Note",
@@ -6957,16 +6941,12 @@ export const defaultCopy = {
     memory: "Memory",
     memoryEmpty: "Nothing kept yet",
     memoryPlaceholder: "Add a note",
-    memoryAdd: "Keep",
+    memoryAdd: "Add",
     memoryProposed: "Proposed",
-    memoryApprove: "Approve",
     memoryRemove: "Remove",
-    memoryDiscard: "Discard",
     memoryFailed: "Memory could not be read.",
     memorySaveFailed: "That change was not kept. Try again.",
     memoryCount: (n: number) => `${n} kept`,
-    /** Under Memory's title: who reads the notes, and that a proposal waits. */
-    memoryHint: "Agents answering here receive kept notes. Proposals need approval.",
     /** Over the usage each agent reported for itself. */
     contextByAgent: "Each agent’s own calls",
     /** Connectors. */
@@ -7610,7 +7590,7 @@ export const defaultCopy = {
     },
     privateSteps: (n: number) => `${n} private ${n === 1 ? "step" : "steps"}`,
     approve: "Approve",
-    deny: "Deny",
+    deny: "Decline",
     answerFailed: "That answer was not taken. Try again.",
     answerSent: "Answer sent",
     yourReply: "Your reply",

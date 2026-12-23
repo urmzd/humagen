@@ -51,7 +51,6 @@ export function TriageDetail({
   /** Use This Priority, or Not Right; left out for a reader who may not change the alert. */
   onJudge?: (verdict: "applied" | "wrong") => Promise<unknown>;
 }) {
-  const by = triage.source === "agent" ? triage.agent : undefined;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const suggested = triagePriority[triage.severity];

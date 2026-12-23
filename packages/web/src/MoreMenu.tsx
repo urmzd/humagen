@@ -18,8 +18,12 @@ export interface MoreChoice {
   label: string;
   /** Drawn before the label at 16px, in the muted color. */
   icon?: ReactNode;
-  onSelect: () => void;
+  onSelect?: () => void;
+  /** Goes to another page instead of doing something here. */
+  href?: string;
   disabled?: boolean;
+  /** Set apart after a rule, in the failure color: Delete, Discard. */
+  destructive?: boolean;
 }
 
 /** One reaction a person may give, on or off. */
@@ -63,6 +67,34 @@ function Offers({
   copy: Copy;
 }) {
   const all = [...first, ...choices];
+  const safe = all.filter((c) => !c.destructive);
+  const risky = all.filter((c) => c.destructive);
+  const choice = (c: MoreChoice) => {
+    const inside = (
+      <>
+        {c.icon && (
+          <span
+            aria-hidden
+            className={`flex w-4 justify-center ${c.destructive ? "" : "text-aui-muted"}`}
+          >
+            {c.icon}
+          </span>
+        )}
+        {c.label}
+      </>
+    );
+    return (
+      <DropdownMenuItem
+        key={c.label}
+        disabled={c.disabled}
+        onSelect={c.onSelect}
+        asChild={!!c.href}
+        className={c.destructive ? "text-aui-bad focus:text-aui-bad" : undefined}
+      >
+        {c.href ? <a href={c.href}>{inside}</a> : inside}
+      </DropdownMenuItem>
+    );
+  };
   return (
     <>
       {emojis.length > 0 && (
@@ -88,16 +120,9 @@ function Offers({
         </div>
       )}
       {emojis.length > 0 && (all.length > 0 || foot) && <DropdownMenuSeparator />}
-      {all.map((c) => (
-        <DropdownMenuItem key={c.label} disabled={c.disabled} onSelect={c.onSelect}>
-          {c.icon && (
-            <span aria-hidden className="flex w-4 justify-center text-aui-muted">
-              {c.icon}
-            </span>
-          )}
-          {c.label}
-        </DropdownMenuItem>
-      ))}
+      {safe.map(choice)}
+      {safe.length > 0 && risky.length > 0 && <DropdownMenuSeparator />}
+      {risky.map(choice)}
       {foot && (
         <>
           {all.length > 0 && <DropdownMenuSeparator />}
@@ -123,10 +148,18 @@ export function MoreMenu({
   label,
   holds,
   holdFirst,
+  icon,
+  align = "start",
+  disabled,
   copy = defaultCopy,
 }: {
   offers: MoreOffers;
   label?: string;
+  /** Drawn in place of the ⋮ where the choices are all of one kind, such as a plus for what can be added. */
+  icon?: ReactNode;
+  /** `end` for a button at the right edge. */
+  align?: "start" | "end";
+  disabled?: boolean;
   /** What a finger holds: the nearest element around the button that matches, or the one given. */
   holds?: string | (() => HTMLElement | null);
   /** Choices only a hold offers, before the others, for the element held. */
@@ -165,12 +198,13 @@ export function MoreMenu({
             data-more=""
             aria-label={name}
             title={name}
+            disabled={disabled}
             className={`${messageActionButton} aria-expanded:bg-aui-hover aria-expanded:text-aui-fg`}
           >
-            <EllipsisVerticalIcon size={16} aria-hidden />
+            {icon ?? <EllipsisVerticalIcon size={16} aria-hidden />}
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" collisionPadding={12} className={panel}>
+        <DropdownMenuContent align={align} collisionPadding={12} className={panel}>
           <Offers offers={offers} copy={copy} />
         </DropdownMenuContent>
       </DropdownMenu>

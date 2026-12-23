@@ -12,7 +12,6 @@ import {
   useSettle,
 } from "@humagen/web";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { useRef } from "react";
 
 afterEach(cleanup);
 

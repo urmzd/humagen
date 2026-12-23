@@ -219,7 +219,7 @@ test("Alerts opens the decision for review", async () => {
   );
 });
 
-test("an alert's suggested triage shows on its row and opens under it, at an address", async () => {
+test("an alert's suggested triage opens under its row from the chevron, at an address", async () => {
   const triage: Alert["triage"] = {
     source: "agent",
     agent: "triager",
@@ -242,15 +242,15 @@ test("an alert's suggested triage shows on its row and opens under it, at an add
       tick={0}
     />,
   );
-  const line = await screen.findByRole("button", { name: "Show suggested triage for Alert al-2" });
-  // The row's one Pill is its priority: the triage's severity is said in its panel.
-  assert.doesNotMatch(line.textContent ?? "", /Critical/);
-  assert.match(line.textContent ?? "", /context window was exceeded/);
+  const line = await screen.findByRole("button", { name: "More about Alert al-2" });
+  // The row is its title: the cause and the severity are said in the panel its chevron opens.
+  assert.equal(screen.queryByText("Critical"), null);
+  assert.equal(screen.queryByText(/context window was exceeded/), null);
   assert.equal(line.getAttribute("aria-expanded"), "false");
-  // An alert not yet labelled has no line.
-  assert.equal(
-    screen.queryByRole("button", { name: "Show suggested triage for Alert al-3" }),
-    null,
+  // An alert not yet labelled has only its actions behind it, which the table shows already.
+  assert.match(
+    screen.getByRole("button", { name: "More about Alert al-3" }).className,
+    /@3xl:pointer-fine:hidden/,
   );
   fireEvent.click(line);
   assert.deepEqual([...went], [{ page: "alerts", alert: "al-2" }]);
@@ -265,7 +265,8 @@ test("an alert's suggested triage shows on its row and opens under it, at an add
   );
   const panel = await screen.findByRole("region", { name: "Suggested triage" });
   within(panel).getByText("Suggested by triager");
-  within(panel).getByText("Critical");
+  within(panel).getByText(/context window was exceeded/);
+  within(panel).getByText("Urgent");
   within(panel).getByText("Shorten the history the agent is sent.");
   const related = within(panel).getByRole("link", { name: "lead failed" });
   assert.equal(related.getAttribute("href"), "/alerts?alert=al-1");
@@ -276,25 +277,19 @@ test("an alert's suggested triage shows on its row and opens under it, at an add
   );
 });
 
-test("an alert title takes two lines in a stacked row and one in the table", async () => {
+test("an alert title takes one line, and opens whole with its row or on keyboard focus", async () => {
   const title = "Spend for launch is a lower bound: some model calls have no price in US dollars";
   net = stubFetch({ "GET /api/v1/alerts": () => ({ alerts: [{ ...alert("long"), title }] }) });
   render(
     <AlertsPage route={{ page: "alerts" }} go={() => {}} canWrite onChanged={() => {}} tick={0} />,
   );
-  // A touch screen shows no tooltip, so a stacked row must show the second line itself.
   const link = await screen.findByRole("link", { name: title });
   const classes = link.firstElementChild?.className.split(/\s+/) ?? [];
-  assert.ok(classes.includes("line-clamp-2"), `two lines when stacked: ${classes.join(" ")}`);
+  assert.ok(classes.includes("line-clamp-1"), `one line: ${classes.join(" ")}`);
+  // A tooltip does not show on keyboard focus, so the one line opens while its link has it.
   assert.ok(
-    classes.includes("@3xl:pointer-fine:line-clamp-1"),
-    `one line in the table: ${classes.join(" ")}`,
-  );
-  assert.ok(!classes.includes("truncate"), `not one line everywhere: ${classes.join(" ")}`);
-  // A tooltip does not show on keyboard focus, so the table's one line opens while its link has it.
-  assert.ok(
-    classes.includes("@3xl:pointer-fine:group-focus-visible/title:line-clamp-none"),
-    `whole on keyboard focus in the table: ${classes.join(" ")}`,
+    classes.includes("group-focus-visible/title:line-clamp-none"),
+    `whole on keyboard focus: ${classes.join(" ")}`,
   );
   assert.ok(
     link.className.split(/\s+/).includes("group/title"),

@@ -1,12 +1,11 @@
 import { importDrift, importFacts } from "@humagen/adapter/imported";
 import { defaultCopy } from "@humagen/components";
-import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { Inspector } from "@humagen/web";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { api, coworking, type Thread } from "./api.ts";
 import { Reference } from "./cards.tsx";
 import { href } from "./route.ts";
-import { AgentMark, button, Empty, field, Label, Problem, primary } from "./ui.tsx";
+import { AgentMark, field, Label, Problem, primary } from "./ui.tsx";
 
 const words = defaultCopy.forking;
 const sided = defaultCopy.sideThread;

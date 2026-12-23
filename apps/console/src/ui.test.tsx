@@ -539,15 +539,12 @@ test("run waiting and approval use warning amber, and questions use the info col
   assert.equal(edge.length, 1);
   assert.match(edge[0]?.body ?? "", /--humagen-stroke-color:\s*var\(--aui-warn\)/);
   const decision = rulesOf("../../../packages/renderweb/src/theme.css");
-  const approval = decision.find(
-    ({ selector }) => selector.trim() === ".aui-decision-status > span",
-  );
+  const approval = decision.find(({ selector }) => selector.trim() === ".aui-decision-mark");
   const question = decision.find(
-    ({ selector }) =>
-      selector.trim() === '[data-aui-decision="question"] .aui-decision-status > span',
+    ({ selector }) => selector.trim() === '[data-aui-decision="question"] .aui-decision-mark',
   );
-  assert.match(approval?.body ?? "", /background:\s*var\(--aui-warn\)/);
-  assert.match(question?.body ?? "", /background:\s*var\(--aui-info\)/);
+  assert.match(approval?.body ?? "", /color:\s*var\(--aui-warn\)/);
+  assert.match(question?.body ?? "", /color:\s*var\(--aui-info\)/);
 });
 
 test("parseDollars: amounts become micro-USD", () => {

@@ -19,6 +19,12 @@ import { AlertTriangleIcon, ChevronDownIcon, EllipsisVerticalIcon, RefreshIcon }
 import { cn } from "./lib/utils.ts";
 import { ActionsExtraContext, SuppressContext } from "./meta";
 import { buttonVariants } from "./ui/button.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu.tsx";
 
 export const ActionContext = createContext<ActionHandler>(() => {});
 
@@ -153,13 +159,15 @@ export function Button({
   const group = useGroup(collects);
   const dense = useContext(DenseContext);
   const failureRow = useContext(FailureRowContext);
+  const small = useContext(SmallRowContext);
   // Reporting is the lesser of a failure's two actions, so it is text beside Retry, not a second box.
   const quiet = !style && action?.id === ActionId.report;
   const cls = cn(
     buttonClass(quiet ? "ghost" : failureRow ? "default" : (style ?? "default")),
     quiet && "text-aui-muted",
-    (dense || failureRow) && "h-6 px-2 py-0",
-    failureRow && "text-aui-xs",
+    dense &&
+      "h-6 px-2 py-0 text-aui-xs pointer-coarse:h-8 pointer-coarse:min-h-0 pointer-coarse:min-w-0",
+    small && smallButton,
     "aria-pressed:border-aui-accent aria-pressed:bg-aui-accent/10",
   );
 
@@ -433,8 +441,10 @@ export function Actions({ children, blockId, confirmChoice }: PrimitiveProps["Ac
             }
           >
             <FailureRowContext.Provider value={kind === "failure"}>
-              {keepSplitsTogether(children)}
-              {extra}
+              <SmallRowContext.Provider value={!!kind && SMALL_ROWS.has(kind)}>
+                {keepSplitsTogether(children)}
+                {extra}
+              </SmallRowContext.Provider>
             </FailureRowContext.Provider>
           </ChoiceContext.Provider>
           {confirmChoice && !composing && (
@@ -450,7 +460,7 @@ export function Actions({ children, blockId, confirmChoice }: PrimitiveProps["Ac
               )}
               <button
                 type="button"
-                className={buttonClass("primary")}
+                className={cn(buttonClass("primary"), smallButton)}
                 disabled={!selected}
                 onClick={() => {
                   if (selected) onAction(selected);
@@ -470,28 +480,37 @@ export function Actions({ children, blockId, confirmChoice }: PrimitiveProps["Ac
 export const DenseContext = createContext(false);
 
 /**
- * Buttons in a failure's recovery row are small and plain, so a failed
- * answer reads as one quiet line and its Retry does not outweigh the thread.
+ * Buttons in a failure's recovery row are plain, so a failed answer reads as
+ * one quiet line and its Retry does not outweigh the thread.
  */
 const FailureRowContext = createContext(false);
 
+/** Buttons at the end of a line of an answer: a failure's and a decision's. */
+const SmallRowContext = createContext(false);
+const SMALL_ROWS = new Set(["failure", "approval", "batch", "clarification"]);
+
+/**
+ * In a line of text a button is 28px to a mouse and 32px to a finger, whose
+ * touch area still reaches 44px past the drawn edge.
+ */
+export const smallButton =
+  "h-7 px-2.5 py-0 text-aui-xs pointer-coarse:h-8 pointer-coarse:min-h-0 pointer-coarse:min-w-0";
+
 /**
  * Secondary choices. Right after a Button it attaches to it as a split button
- * (the chevron half); on its own it is a "⋯" overflow menu. Enter, Space, or
- * ArrowDown opens; arrows move; Escape closes and returns focus.
+ * (the chevron half); on its own it is a vertical "⋮" overflow menu. It is
+ * the same menu every other row opens, so keys, focus and staying inside the
+ * window are its own.
  */
 export function Menu({ label, items }: PrimitiveProps["Menu"]) {
   const onAction = useContext(ActionContext);
   const dense = useContext(DenseContext);
-  const [open, setOpen] = useState(false);
+  const small = useContext(SmallRowContext);
   const [split, setSplit] = useState<keyof typeof buttonVariant | null>(null);
-  const [alignEnd, setAlignEnd] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const menuId = useId();
+  const root = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
-    const prev = trigger.current?.parentElement?.previousElementSibling;
+    const prev = root.current?.previousElementSibling;
     setSplit(
       prev?.getAttribute("data-aui") === "button"
         ? ((prev.getAttribute("data-style") as keyof typeof buttonVariant | null) ?? "default")
@@ -499,120 +518,61 @@ export function Menu({ label, items }: PrimitiveProps["Menu"]) {
     );
   }, []);
 
-  const focusItem = (i: number) => {
-    const els = list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]");
-    if (!els || els.length === 0) return;
-    els[(i + els.length) % els.length]?.focus();
-  };
-  const show = (at = 0) => {
-    const rect = trigger.current?.getBoundingClientRect();
-    setAlignEnd(rect ? rect.left + 240 > window.innerWidth - 8 : false);
-    setOpen(true);
-    requestAnimationFrame(() => focusItem(at));
-  };
-  const close = (refocus = true) => {
-    setOpen(false);
-    if (refocus) trigger.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!trigger.current?.parentElement?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
-
-  const h = dense ? "h-6" : "h-7";
-  const triggerCls = split
-    ? cn(
-        buttonClass(split),
-        h,
-        "w-6 rounded-l-none border-l border-l-[color-mix(in_oklab,currentColor_25%,transparent)] px-0 py-0",
-      )
-    : cn(buttonClass("ghost"), h, "w-7 px-0 py-0");
-
+  const size = small ? smallButton : dense ? "h-6 py-0" : "h-7 py-0";
   return (
     <span
+      ref={root}
       data-aui="menu"
       data-split={split ? "" : undefined}
       className={`relative inline-flex ${split ? "-ml-1.5" : ""}`}
     >
-      <button
-        ref={trigger}
-        type="button"
-        aria-label={label}
-        title={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        className={triggerCls}
-        onClick={() => (open ? close(false) : show())}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown" || ((e.key === "Enter" || e.key === " ") && !open)) {
-            e.preventDefault();
-            show();
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            show(-1);
-          }
-        }}
-      >
-        {split ? <ChevronDownIcon size={13} /> : <EllipsisVerticalIcon size={16} />}
-      </button>
-      {open && (
-        <div
-          ref={list}
-          id={menuId}
-          role="menu"
-          aria-label={label}
-          tabIndex={-1}
-          onKeyDown={(e) => {
-            const els = Array.from(
-              list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [],
-            );
-            const i = els.indexOf(document.activeElement as HTMLButtonElement);
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              focusItem(i + 1);
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              focusItem(i - 1);
-            } else if (e.key === "Home") {
-              e.preventDefault();
-              focusItem(0);
-            } else if (e.key === "End") {
-              e.preventDefault();
-              focusItem(-1);
-            } else if (e.key === "Escape" || e.key === "Tab") {
-              e.preventDefault();
-              e.stopPropagation();
-              close();
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={label}
+            title={label}
+            className={
+              split
+                ? cn(
+                    buttonClass(split),
+                    size,
+                    "w-7 min-w-0 rounded-l-none border-l border-l-[color-mix(in_oklab,currentColor_25%,transparent)] px-0",
+                  )
+                : cn(buttonClass("ghost"), size, "w-7 px-0")
             }
-          }}
-          className={`aui-pop-in aui-glass absolute top-full z-50 mt-1 flex w-60 flex-col rounded-aui p-1 text-aui-sm ${alignEnd ? "right-0" : "left-0"}`}
+          >
+            {split ? (
+              <ChevronDownIcon
+                size={14}
+                className="transition-transform duration-(--aui-dur-row) in-aria-expanded:rotate-180 motion-reduce:transition-none"
+              />
+            ) : (
+              <EllipsisVerticalIcon size={16} />
+            )}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          collisionPadding={12}
+          className="max-w-[min(20rem,calc(100vw-1.5rem))]"
         >
           {items.map((item) => (
-            <button
+            <DropdownMenuItem
               key={item.label}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                close();
-                onAction({ id: item.action.id, payload: item.action.payload });
-              }}
-              className={`flex flex-col rounded-aui-sm px-2 py-1.5 text-left outline-none hover:bg-aui-hover focus-visible:bg-aui-hover ${item.danger ? "text-aui-bad" : "text-aui-fg"}`}
+              onSelect={() => onAction({ id: item.action.id, payload: item.action.payload })}
+              className={item.danger ? "text-aui-bad focus:text-aui-bad" : undefined}
             >
-              <span className="font-medium">{item.label}</span>
-              {item.description && (
-                <span className="text-aui-2xs text-aui-muted">{item.description}</span>
-              )}
-            </button>
+              <span className="flex min-w-0 flex-col">
+                <span>{item.label}</span>
+                {item.description && (
+                  <span className="text-aui-muted text-aui-xs">{item.description}</span>
+                )}
+              </span>
+            </DropdownMenuItem>
           ))}
-        </div>
-      )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </span>
   );
 }

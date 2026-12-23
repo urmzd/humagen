@@ -6,13 +6,14 @@ import {
   MessageIcon,
   ProjectIcon,
   SearchIcon,
+  smallButton,
 } from "@humagen/renderweb";
 import { Badge } from "@humagen/renderweb/ui/badge";
 import { Button, buttonVariants } from "@humagen/renderweb/ui/button";
 import { Input } from "@humagen/renderweb/ui/input";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
 import { Textarea } from "@humagen/renderweb/ui/textarea";
-import { Drawer, DrawerFooter, FileBrowser, ResourceBrowser } from "@humagen/web";
+import { DecisionPair, Drawer, DrawerFooter, FileBrowser, ResourceBrowser } from "@humagen/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   MemoryFolder,
@@ -270,18 +271,34 @@ export function MemoryLibrary({
   };
   const actions = (note: Note) =>
     canWrite && (
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => edit(note)}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          variant="ghost"
+          size="sm"
+          className={smallButton}
+          disabled={busy}
+          onClick={() => edit(note)}
+        >
           {copy.edit}
         </Button>
-        {note.status === "pending" && (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => void approve(note)}>
-            {copy.approve}
+        {note.status === "pending" ? (
+          <DecisionPair
+            about={note.text}
+            busy={busy}
+            onDecline={() => void forget(note)}
+            onApprove={() => void approve(note)}
+          />
+        ) : (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={smallButton}
+            disabled={busy}
+            onClick={() => void forget(note)}
+          >
+            {copy.forget}
           </Button>
         )}
-        <Button variant="ghost" size="sm" disabled={busy} onClick={() => void forget(note)}>
-          {note.status === "pending" ? copy.discard : copy.forget}
-        </Button>
       </div>
     );
   const management = folder ? copy[folder.management] : "";

@@ -29,7 +29,7 @@ import {
   SourceSyncSettings,
   sourceProblem,
 } from "./SourceLifecycle.tsx";
-import { ago, button, Chip, Empty, field, Label, Page, Problem, primary } from "./ui.tsx";
+import { ago, button, Chip, Empty, field, Label, Problem, primary } from "./ui.tsx";
 
 export type IntegrationTab = "connect" | "resources" | "links" | "access" | "events" | "actions";
 const words = defaultCopy.sourceOperations;

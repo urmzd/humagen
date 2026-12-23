@@ -6,13 +6,10 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ClockIcon,
   EllipsisVerticalIcon,
   GitHubIcon,
-  HourglassIcon,
   ListChecksIcon,
   LogOutIcon,
-  MessageSquareIcon,
   MonitorIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
@@ -20,12 +17,10 @@ import {
   PinIcon,
   ProjectIcon,
   SettingsIcon,
-  ShieldIcon,
   SlackIcon,
   SlidersIcon,
   Tooltip,
   TrashIcon,
-  XCircleIcon,
 } from "@humagen/renderweb";
 import { Separator } from "@humagen/renderweb/ui/separator";
 import {
@@ -360,10 +355,14 @@ function SourceLabel({ source }: { source: RowSource }) {
   );
 }
 
-/** The shape each of a row's states is drawn as. */
+/**
+ * The shape each of a row's states is drawn as. What waits on the reader has
+ * a mark of its own beside the time, so an approval or a question here is
+ * someone else's: it only waits.
+ */
 const ROW_MARK: Record<RowState["kind"], MarkState> = {
-  approval: "needs-you",
-  question: "needs-you",
+  approval: "waiting",
+  question: "waiting",
   waiting: "waiting",
   failed: "failed",
   working: "working",
@@ -588,9 +587,7 @@ function TaskRow({
             {ageText && <span className="shrink-0 whitespace-nowrap">{ageText}</span>}
             {needsYou && (
               <span data-needs-you aria-hidden className="inline-flex shrink-0">
-                <Pill size="compact" tone="warn">
-                  {defaultCopy.supervision.needsYou}
-                </Pill>
+                <StateMark state="needs-you" word={defaultCopy.supervision.needsYou} />
               </span>
             )}
             {state && !needsYou && <RowStatusWord state={state} />}

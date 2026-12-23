@@ -12,7 +12,6 @@ import {
 import {
   AudioLinesIcon,
   BellIcon,
-  BringBackIcon,
   DownloadIcon,
   GitHubRefKindsContext,
   githubRefKinds,

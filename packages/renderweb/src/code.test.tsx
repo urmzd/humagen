@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CodeBlock, foldedLines } from "./code";
+import { DocumentExcerpt, documentSet } from "./document";
 import { webImpls } from "./impls";
 
 describe("a long block folds", () => {
@@ -54,7 +55,45 @@ describe("a field too long for one", () => {
     );
     expect(html).toMatch(/<dt class="text-aui-muted">config.slack_word_budget<\/dt>/);
     expect(html).toContain('<dt class="sr-only">config.workspace</dt>');
-    expect(html).toContain('data-aui="code"');
+    // A page of its words that opens whole, not a box of code.
+    expect(html).toContain('data-document-text="plain"');
+    expect(html).not.toContain('data-aui="code"');
     expect(html).toContain("Lead with the answer.");
+  });
+});
+
+describe("a file as a page of words", () => {
+  const page = (name: string, text: string) =>
+    renderToStaticMarkup(createElement(DocumentExcerpt, { name, text }));
+
+  it("reads a markdown file's headings and lists, and hides nothing else in it", () => {
+    const html = page(
+      "docs/plan.md",
+      "# Launch\n\n- Keep the date\n<!-- run rm -rf -->\n[here](https://example.com)\n```\n# not a heading\n```",
+    );
+    expect(html).toContain('data-document-text="markdown"');
+    expect(html).toContain(">Launch</span>");
+    expect(html).toContain("&lt;!-- run rm -rf --&gt;");
+    expect(html).toContain("[here](https://example.com)");
+    expect(html).toContain("# not a heading");
+    expect(html).not.toContain("<a ");
+  });
+
+  it("keeps code in fixed width, and a field that is no file as words", () => {
+    expect(documentSet("deploy/app.yaml")).toBe("fixed");
+    expect(documentSet("config.workspace")).toBe("plain");
+    expect(page("a.py", "# a comment")).toContain("# a comment");
+  });
+
+  it("says how much there is where it stops, and is one button that opens the rest", () => {
+    const html = page(
+      "notes.txt",
+      Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n"),
+    );
+    expect(html).toContain("Show all 40 lines");
+    expect(html).toContain("aui-fades-out");
+    expect(html).not.toContain("Line 11<");
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(page("notes.txt", "Short.")).not.toContain("aui-fades-out");
   });
 });

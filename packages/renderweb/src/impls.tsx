@@ -25,6 +25,7 @@ import {
   useRegisterCitations,
 } from "./citations";
 import { CodeBlock, Terminal } from "./code";
+import { DocumentExcerpt } from "./document";
 import { Feedback } from "./feedback";
 import { FileTile } from "./file";
 import { Checkboxes } from "./form";
@@ -338,16 +339,15 @@ export function Fields({ items }: PrimitiveProps["Fields"]) {
     >
       {items.map((f, i) =>
         f.block ? (
-          // A long value spans the card under its label, which titles its block.
+          // A long value is a document: its label is the name, and it opens whole.
           // biome-ignore lint/suspicious/noArrayIndexKey: two values may share a label; rows are positional
           <div key={i} className="col-span-2 py-1">
             <dt className="sr-only">{f.label}</dt>
             <dd className="min-w-0">
-              <CodeBlock
+              <DocumentExcerpt
+                name={f.label}
                 text={f.value}
-                title={f.label}
-                wrap
-                {...(f.block === "json" ? { language: "json" } : {})}
+                {...(f.block === "json" ? { set: "fixed" as const } : {})}
               />
             </dd>
           </div>

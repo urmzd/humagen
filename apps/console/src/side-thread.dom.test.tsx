@@ -362,7 +362,11 @@ test("in the session, a side thread opens beside it from an answer, and the answ
   }
   render(<Page />);
   const answer = () => document.getElementById("turn-r-1") as HTMLElement;
-  fireEvent.click(await within(answer()).findByRole("button", { name: words.open }));
+  const agent = await within(answer()).findByRole("button", {
+    name: defaultCopy.conversation.moreActions,
+  });
+  fireEvent.keyDown(agent, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: words.open }));
   const box = await screen.findByLabelText(words.message("Lead"));
   assert.match(answer().className, /outline-2/);
   assert.ok(screen.getByRole("tab", { name: words.draft, selected: true }));

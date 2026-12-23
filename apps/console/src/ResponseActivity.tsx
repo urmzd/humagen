@@ -29,7 +29,9 @@ import {
   Fields,
   MaximizeIcon,
   Shimmer,
+  smallButton,
 } from "@humagen/renderweb";
+import { cn } from "@humagen/renderweb/lib/utils";
 import {
   AgentMessage,
   Drawer,
@@ -343,14 +345,14 @@ function Ask({
   const unavailable = sent || disabled;
   const evidence = approval ? approvalPreview({ args: tool.input }).items : [];
   const approvalButtons = approval && (
-    <div data-aui="actions" className="flex flex-wrap gap-2">
+    <div data-aui="actions" className="flex flex-wrap gap-1.5">
       {options.slice(1).map((option) => (
         <button
           key={option}
           type="button"
           disabled={unavailable}
           onClick={() => void send({ action: "deny" })}
-          className={buttonClass()}
+          className={cn(buttonClass(), smallButton)}
         >
           {option}
         </button>
@@ -359,21 +361,21 @@ function Ask({
         type="button"
         disabled={unavailable}
         onClick={() => void send({ action: "approve" })}
-        className={buttonClass("primary")}
+        className={cn(buttonClass("primary"), smallButton)}
       >
         {options[0]}
       </button>
     </div>
   );
   const yesNoButtons = immediate && (
-    <div data-aui="actions" className="flex flex-wrap gap-2" aria-busy={busy}>
+    <div data-aui="actions" className="flex flex-wrap gap-1.5" aria-busy={busy}>
       {options.map((option) => (
         <button
           key={option}
           type="button"
           disabled={unavailable}
           onClick={() => void send({ action: "choose", choice: option })}
-          className={buttonClass()}
+          className={cn(buttonClass(), smallButton)}
         >
           {option}
         </button>
@@ -414,7 +416,7 @@ function Ask({
       <button
         type="submit"
         disabled={unavailable || (replies ? !text.trim() : !choice)}
-        className={`${buttonClass("primary")} self-end`}
+        className={cn(buttonClass("primary"), smallButton, "self-end")}
       >
         {replies ? words.send : copy.answerChoice}
       </button>
@@ -426,9 +428,6 @@ function Ask({
         kind={approval ? "approval" : "question"}
         state={sent ? "recorded" : "pending"}
         heading={approval ? approvalTitle({ tool: tool.name, summary: q.prompt }) : q.prompt}
-        status={
-          sent ? undefined : approval ? copy.decisionCard.approval : copy.decisionCard.question
-        }
         controls={!sent && (approvalButtons || yesNoButtons || questionForm)}
         meta={
           sent ? (

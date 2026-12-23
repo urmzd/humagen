@@ -15,9 +15,17 @@ import {
   SlackIcon,
   UserIcon,
   UsersIcon,
+  XIcon,
 } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
-import { ComposerDock, Drawer, DrawerFooter, useComposerDock } from "@humagen/web";
+import {
+  ComposerDock,
+  DecisionPair,
+  Drawer,
+  DrawerFooter,
+  useComposerDock,
+  WordsRow,
+} from "@humagen/web";
 import {
   type FormEvent,
   type MouseEvent,
@@ -66,6 +74,7 @@ import {
 } from "./projects.ts";
 import { href, type ProjectSort } from "./route.ts";
 import { ScheduleForm } from "./Schedules.tsx";
+import { rowAction } from "./SessionSections.tsx";
 import { type SchedulePreset, scheduleList } from "./schedulePresets.ts";
 import { type AgentSessionSummary, isRootSession, sessionCenter } from "./sessionCenter.ts";
 import {
@@ -1112,10 +1121,9 @@ function MemorySheet({
   const kept = notes.filter((n) => n.status === "approved");
   const waiting = notes.filter((n) => n.status === "pending");
   const noteRow = (n: Note, controls: ReactNode) => (
-    <li key={n.id} className="flex min-w-0 items-start justify-between gap-3 py-2.5">
-      <span className="min-w-0 break-words text-aui-sm text-aui-fg">{n.text}</span>
-      {controls && <span className="flex shrink-0 items-center gap-3">{controls}</span>}
-    </li>
+    <WordsRow key={n.id} end={controls}>
+      {n.text}
+    </WordsRow>
   );
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -1128,26 +1136,12 @@ function MemorySheet({
               noteRow(
                 n,
                 canDecide && (
-                  <>
-                    <button
-                      type="button"
-                      className={textAction}
-                      disabled={busy}
-                      aria-label={here.memory.keepLabel(n.text)}
-                      onClick={() => act(api.approveProjectMemory(project, [n.id]))}
-                    >
-                      {here.memory.keep}
-                    </button>
-                    <button
-                      type="button"
-                      className={textAction}
-                      disabled={busy}
-                      aria-label={here.memory.discardLabel(n.text)}
-                      onClick={() => act(api.removeProjectMemory(project, n.id))}
-                    >
-                      {here.memory.discard}
-                    </button>
-                  </>
+                  <DecisionPair
+                    about={n.text}
+                    busy={busy}
+                    onDecline={() => act(api.removeProjectMemory(project, n.id))}
+                    onApprove={() => act(api.approveProjectMemory(project, [n.id]))}
+                  />
                 ),
               ),
             )}
@@ -1168,12 +1162,13 @@ function MemorySheet({
                 canDecide && (
                   <button
                     type="button"
-                    className={textAction}
+                    className={rowAction}
                     disabled={busy}
                     aria-label={here.memory.forgetLabel(n.text)}
+                    title={here.memory.forget}
                     onClick={() => act(api.removeProjectMemory(project, n.id))}
                   >
-                    {here.memory.forget}
+                    <XIcon size={16} aria-hidden />
                   </button>
                 ),
               ),

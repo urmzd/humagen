@@ -588,7 +588,7 @@ export function AlertsPage({
                           <ExpandButton
                             open={open}
                             controls={cause ? `triage-${a.id}` : `alert-more-${a.id}`}
-                            label={words.triage.show(said)}
+                            label={words.triage.more(said)}
                             onClick={() => go({ ...route, alert: open ? undefined : a.id })}
                             // In the table a row with nothing to add has none: its actions are in view.
                             className={`order-1 @3xl:pointer-fine:order-none ${cause ? "" : "@3xl:pointer-fine:hidden"}`}

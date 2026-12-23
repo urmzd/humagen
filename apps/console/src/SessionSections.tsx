@@ -1,7 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import type { ResponseState } from "@humagen/core";
 import {
-  BrainIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   DiffIcon,
@@ -17,13 +16,13 @@ import {
   XIcon,
 } from "@humagen/renderweb";
 import { Input } from "@humagen/renderweb/ui/input";
+import { DecisionPair, WordsRow } from "@humagen/web";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import type { RunRepoCheckout } from "../../../packages/client/src/generated/types.ts";
 import type { Run } from "./adapter.ts";
 import { api, type Note, type ThreadUsage, type ToolCredential } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
-import { Pill } from "./cards.tsx";
 import type { PaneTab } from "./pane.ts";
 import { OriginMark } from "./refChips.tsx";
 import { href, type WorkbenchTabId } from "./route.ts";
@@ -1028,9 +1027,6 @@ export function MemorySection({ thread }: { thread: string | undefined }) {
         </li>
       ) : (
         <>
-          {(notes.length === 0 || proposed > 0) && (
-            <li className="px-2.5 pb-1 text-aui-muted text-aui-xs">{words.memoryHint}</li>
-          )}
           {notes.length === 0 && (
             <li className="px-2.5 py-1 text-aui-muted text-aui-sm" data-testid="memory-empty">
               {words.memoryEmpty}
@@ -1038,58 +1034,39 @@ export function MemorySection({ thread }: { thread: string | undefined }) {
           )}
           <ShowMoreList items={notes} shown={Math.max(3, proposed)}>
             {(n) => (
-              <li
+              <WordsRow
                 key={n.id}
-                className="flex items-start gap-2 px-2.5 py-0.5 text-aui-sm"
+                className="px-2.5"
                 data-testid="memory-note"
                 data-status={n.status}
+                end={
+                  !memory.canWrite ? (
+                    n.status === "pending" && (
+                      <span className="text-aui-muted text-aui-xs">{words.memoryProposed}</span>
+                    )
+                  ) : n.status === "pending" ? (
+                    <DecisionPair
+                      about={n.text}
+                      busy={busy}
+                      onDecline={() => void change(() => sessionMemory.forget(thread, n.id))}
+                      onApprove={() => void change(() => sessionMemory.approve(thread, [n.id]))}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={words.memoryRemove}
+                      title={words.memoryRemove}
+                      className={rowAction}
+                      disabled={busy}
+                      onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
+                    >
+                      <XIcon size={16} aria-hidden />
+                    </button>
+                  )
+                }
               >
-                <span className={`${markSlot} mt-1`}>
-                  <BrainIcon size={16} aria-hidden />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-1 py-1">
-                  <span className="whitespace-pre-wrap break-words text-aui-fg">{n.text}</span>
-                  {n.status === "pending" && (
-                    <span className="-ml-1 flex flex-wrap items-center gap-1">
-                      <span className="ml-1">
-                        <Pill size="compact">{words.memoryProposed}</Pill>
-                      </span>
-                      {memory.canWrite && (
-                        <>
-                          <button
-                            type="button"
-                            className={textAction}
-                            disabled={busy}
-                            onClick={() => void change(() => sessionMemory.approve(thread, [n.id]))}
-                          >
-                            {words.memoryApprove}
-                          </button>
-                          <button
-                            type="button"
-                            className={textAction}
-                            disabled={busy}
-                            onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
-                          >
-                            {words.memoryDiscard}
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  )}
-                </span>
-                {memory.canWrite && n.status !== "pending" && (
-                  <button
-                    type="button"
-                    aria-label={words.memoryRemove}
-                    title={words.memoryRemove}
-                    className={rowAction}
-                    disabled={busy}
-                    onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
-                  >
-                    <XIcon size={14} aria-hidden />
-                  </button>
-                )}
-              </li>
+                {n.text}
+              </WordsRow>
             )}
           </ShowMoreList>
           {memory.canWrite && (

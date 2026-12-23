@@ -4,7 +4,7 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AgentSession } from "../../../packages/client/src/generated/types.ts";
 import type { RunEvent } from "./adapter.ts";
-import { stubFetch, stubOnView } from "./dom.ts";
+import { calloutMore, openTries, stubFetch, stubOnView } from "./dom.ts";
 import { ThreadRoom } from "./Room.tsx";
 import { sessionPage } from "./sessionAdapter.ts";
 
@@ -192,10 +192,11 @@ const answerOf = (id: string) =>
     .join("");
 
 /** Opens each try's error and returns its lines: Try n and its time. */
+const calloutTone = (id: string) =>
+  turnOf(id)?.querySelector<HTMLElement>('[data-aui="status-callout"]')?.dataset.tone;
+
 async function triesShown(id: string): Promise<string[]> {
-  const turn = within(turnOf(id) as HTMLElement);
-  fireEvent.click(await turn.findByRole("button", { name: words.showDetails }));
-  const list = await turn.findByTestId("tries");
+  const list = await openTries(turnOf(id) as HTMLElement);
   return [...list.querySelectorAll("li > span:first-child")].map((s) => s.textContent ?? "");
 }
 
@@ -210,9 +211,8 @@ test("a retry whose every try fails is counted the same live and read again, and
   restoreEvents = events.restore;
   const journals = { "r-busy": [], "r-retry-1": first, "r-retry-2": again };
   open(() => now, journals);
-  await waitFor(() =>
-    assert.match(turnOf("r-retry-1")?.textContent ?? "", new RegExp(words.tries(5))),
-  );
+  await waitFor(() => assert.ok(turnOf("r-retry-1")?.querySelector('[data-aui="status-callout"]')));
+  assert.match(await calloutMore(turnOf("r-retry-1") as HTMLElement), new RegExp(words.tries(5)));
   const stream = await waitFor(() => {
     const found = events.open.find((s) => s.url === `/api/v1/sessions/${SID}/stream`);
     assert.ok(found);
@@ -254,12 +254,8 @@ test("a retry whose every try fails is counted the same live and read again, and
     }),
   ]);
   stream.named.get("session")?.({ data: JSON.stringify(now) });
-  await waitFor(() =>
-    assert.match(
-      turnOf("r-retry-2")?.querySelector("[data-callout-facts]")?.textContent ?? "",
-      new RegExp(words.tries(10)),
-    ),
-  );
+  await waitFor(() => assert.equal(calloutTone("r-retry-2"), "bad"));
+  assert.match(await calloutMore(turnOf("r-retry-2") as HTMLElement), new RegExp(words.tries(10)));
   const live = await triesShown("r-retry-2");
   assert.equal(live.length, 10);
   // Every failed try keeps its words behind Show Details, the failed run's
@@ -274,12 +270,8 @@ test("a retry whose every try fails is counted the same live and read again, and
   cleanup();
   net?.restore();
   open(() => now, journals);
-  await waitFor(() =>
-    assert.match(
-      turnOf("r-retry-2")?.querySelector("[data-callout-facts]")?.textContent ?? "",
-      new RegExp(words.tries(10)),
-    ),
-  );
+  await waitFor(() => assert.equal(calloutTone("r-retry-2"), "bad"));
+  assert.match(await calloutMore(turnOf("r-retry-2") as HTMLElement), new RegExp(words.tries(10)));
   assert.deepEqual(await triesShown("r-retry-2"), live);
 });
 

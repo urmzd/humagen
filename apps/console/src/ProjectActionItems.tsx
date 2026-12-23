@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { smallButton } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import {
   Select,
@@ -7,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@humagen/renderweb/ui/select";
+import { Expand, ExpandButton } from "@humagen/web";
 import { useEffect, useId, useState } from "react";
 import type {
   ProjectActionItems as Page,
@@ -15,7 +17,6 @@ import type {
 import { api, call, projectPath } from "./api.ts";
 import { availableOf } from "./availability.ts";
 import { agentShown } from "./branding.ts";
-import { Pill } from "./cards.tsx";
 import { ago } from "./format.ts";
 import { href } from "./route.ts";
 import { AgentMark, Empty, Problem, SkeletonRows } from "./ui.tsx";
@@ -52,37 +53,18 @@ function statusOf(item: ProjectActionItem) {
   }
 }
 
-/** A bug's report: who filed it and when, their note, and the details behind Show Details. */
+/** A bug's report: the note its reporter left, who and when, and what the product said. */
 function BugReport({ item }: { item: ProjectActionItem }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-aui-xs text-aui-muted">
-      {item.note && <p className="whitespace-pre-line break-words text-aui-fg">{item.note}</p>}
-      <p className="flex flex-wrap items-baseline gap-x-1.5">
-        <span>
-          {words.reportedBy(item.reported_by ?? "", item.reported_at ? ago(item.reported_at) : "")}
-        </span>
-        {item.details && (
-          <>
-            <span aria-hidden>·</span>
-            <button
-              type="button"
-              aria-expanded={open}
-              aria-controls={id}
-              onClick={() => setOpen(!open)}
-              className="rounded-sm underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
-            >
-              {open ? words.hideDetails : words.showDetails}
-            </button>
-          </>
-        )}
+    <div className="flex min-w-0 flex-col gap-1.5 text-aui-muted text-aui-xs">
+      {item.note && (
+        <p className="whitespace-pre-line break-words text-aui-fg text-aui-sm">{item.note}</p>
+      )}
+      <p>
+        {words.reportedBy(item.reported_by ?? "", item.reported_at ? ago(item.reported_at) : "")}
       </p>
-      {open && item.details && (
-        <pre
-          id={id}
-          className="m-0 max-h-56 overflow-auto whitespace-pre-wrap rounded-aui-sm bg-aui-hover px-2.5 py-2 font-aui-mono text-aui-2xs text-aui-fg/85 [overflow-wrap:anywhere]"
-        >
+      {item.details && (
+        <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap rounded-aui-sm bg-aui-hover px-2.5 py-2 font-aui-mono text-aui-2xs text-aui-fg/85 [overflow-wrap:anywhere]">
           {item.details}
         </pre>
       )}
@@ -176,6 +158,96 @@ function AssignAction({
   );
 }
 
+/**
+ * One thing to do, on one line: what it is, a word only when it is not simply
+ * open, and the chevron. Pressing the line opens where it came from, who has
+ * it, and giving it to an agent.
+ */
+function ActionItem({
+  item,
+  project,
+  open,
+  onToggle,
+  onOpenThread,
+  onClose,
+  onStarted,
+}: {
+  item: ProjectActionItem;
+  project: string;
+  open: boolean;
+  onToggle: () => void;
+  onOpenThread: (id: string) => void;
+  onClose: () => void;
+  onStarted: (item: ProjectActionItem) => void;
+}) {
+  const body = useId();
+  const status = statusOf(item);
+  const stuck = item.state === "blocked" || item.run_status === "parked";
+  return (
+    <li className="min-w-0">
+      <div className="relative flex min-h-10 min-w-0 items-center gap-2 text-aui-sm">
+        <p
+          className={`min-w-0 flex-1 py-2 text-aui-fg ${open ? "whitespace-pre-line break-words" : "truncate"}`}
+        >
+          {item.text}
+        </p>
+        {item.kind === "bug" && <span className="text-aui-bad text-aui-xs">{words.bug}</span>}
+        {status !== words.status.open && (
+          <span className={`shrink-0 text-aui-xs ${stuck ? "text-aui-warn" : "text-aui-muted"}`}>
+            {status}
+          </span>
+        )}
+        <ExpandButton
+          open={open}
+          controls={body}
+          label={words.show(item.text)}
+          onClick={onToggle}
+          // Pressing anywhere on the line opens it.
+          className="static -mr-1.5 after:absolute after:inset-0"
+        />
+      </div>
+      <Expand open={open} id={body} className="flex min-w-0 flex-col gap-2 *:last:mb-3">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-aui-muted text-aui-xs">
+          <a
+            aria-label={`${words.source}: ${item.title}`}
+            className="min-w-0 truncate rounded-sm underline decoration-aui-border underline-offset-2 hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            href={href({ page: "conversation", id: item.thread })}
+            onClick={(event) => {
+              if (
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              event.preventDefault();
+              onOpenThread(item.thread);
+            }}
+          >
+            {item.title}
+          </a>
+          {item.agent && <span className="truncate">{agentShown(item.agent)}</span>}
+          {item.kind === "bug" && item.can_start && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={`${smallButton} ml-auto`}
+              onClick={onClose}
+            >
+              {defaultCopy.attention.markDone}
+            </Button>
+          )}
+        </p>
+        {item.kind === "bug" && <BugReport item={item} />}
+        {item.can_start && open && (
+          <AssignAction item={item} project={project} onStarted={onStarted} />
+        )}
+      </Expand>
+    </li>
+  );
+}
+
 export function ProjectActionItems({
   project,
   tick,
@@ -244,87 +316,25 @@ export function ProjectActionItems({
   const renderItems = (items: ProjectActionItem[]) => (
     <ul className="divide-y divide-aui-border" aria-label={words.title}>
       {items.map((item) => (
-        <li className="flex min-w-0 flex-col gap-1.5 py-2.5" key={item.id}>
-          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <p className="min-w-0 flex-1 whitespace-pre-line break-words text-aui-sm text-aui-fg">
-              {item.kind === "bug" && (
-                <span className="mr-2 inline-flex align-[1px]">
-                  <Pill tone="bad" size="compact">
-                    {words.bug}
-                  </Pill>
-                </span>
-              )}
-              {item.text}
-            </p>
-            <span
-              className={
-                item.state === "blocked" || item.run_status === "parked"
-                  ? "text-aui-xs text-aui-warn"
-                  : "text-aui-xs text-aui-muted"
-              }
-            >
-              {statusOf(item)}
-            </span>
-          </div>
-          {item.kind === "bug" && <BugReport item={item} />}
-          <div className="flex min-w-0 items-center gap-3">
-            <a
-              aria-label={`${words.source}: ${item.title}`}
-              className="min-w-0 truncate rounded-sm py-[3px] text-aui-xs text-aui-muted underline-offset-2 pointer-coarse:py-[13px] hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
-              href={href({ page: "conversation", id: item.thread })}
-              onClick={(event) => {
-                if (
-                  event.button !== 0 ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey
-                )
-                  return;
-                event.preventDefault();
-                onOpenThread(item.thread);
-              }}
-            >
-              {item.title}
-            </a>
-            {item.agent && (
-              <span className="ml-auto truncate text-aui-xs text-aui-muted">
-                {agentShown(item.agent)}
-              </span>
-            )}
-            {item.kind === "bug" && item.can_start && (
-              <Button size="sm" variant="ghost" onClick={() => closeBug(item)}>
-                {defaultCopy.attention.markDone}
-              </Button>
-            )}
-            {item.can_start && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setSelected(selected === item.id ? undefined : item.id)}
-                aria-expanded={selected === item.id}
-              >
-                {item.agent ? words.send : words.assign}
-              </Button>
-            )}
-          </div>
-          {item.can_start && selected === item.id && (
-            <AssignAction
-              item={item}
-              project={project}
-              onStarted={(updated) => {
-                setSelected(undefined);
-                setPage(
-                  (current) =>
-                    current && {
-                      ...current,
-                      items: current.items.map((i) => (i.id === updated.id ? updated : i)),
-                    },
-                );
-              }}
-            />
-          )}
-        </li>
+        <ActionItem
+          key={item.id}
+          item={item}
+          project={project}
+          open={selected === item.id}
+          onToggle={() => setSelected(selected === item.id ? undefined : item.id)}
+          onOpenThread={onOpenThread}
+          onClose={() => void closeBug(item)}
+          onStarted={(updated) => {
+            setSelected(undefined);
+            setPage(
+              (current) =>
+                current && {
+                  ...current,
+                  items: current.items.map((i) => (i.id === updated.id ? updated : i)),
+                },
+            );
+          }}
+        />
       ))}
     </ul>
   );
