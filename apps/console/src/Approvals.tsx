@@ -1,5 +1,12 @@
 import { defaultCopy } from "@humagen/components";
-import { DecisionPair, Expand, ExpandButton, type MarkState, StateMark } from "@humagen/web";
+import {
+  DecisionPair,
+  Expand,
+  ExpandButton,
+  type MarkState,
+  StateMark,
+  useGlide,
+} from "@humagen/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, call, type Judgement, type QueuedApproval } from "./api.ts";
 import { agentShown } from "./branding.ts";
@@ -123,6 +130,7 @@ export function Approvals({
     null,
   );
   const items = list?.asked === asked ? list.rows : null;
+  const glide = useGlide<HTMLUListElement>((items ?? []).map((m) => m.id));
   const next = list?.asked === asked ? list.next : null;
   const [more, setMore] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -244,7 +252,7 @@ export function Approvals({
           </Empty>
         )
       ) : (
-        <ul aria-label="Approvals" className="flex min-w-0 flex-col gap-1.5">
+        <ul ref={glide} aria-label="Approvals" className="flex min-w-0 flex-col gap-1.5">
           {items.map((m) => {
             const part = m.parts.find((p) => p.question);
             const q = part?.question;

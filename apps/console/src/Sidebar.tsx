@@ -28,6 +28,7 @@ import {
   StateMark,
   UndoNote,
   useFocusAfterSelection,
+  useGlide,
   useSelection,
 } from "@humagen/web";
 import {
@@ -506,7 +507,7 @@ function TaskRow({
   return (
     // A row that is saying something sits over its neighbours and over the
     // section's label, which sticks above the first row, so the note shows.
-    <li className={`group/task relative humagen-enter ${flash ? "z-20" : ""}`}>
+    <li data-glide className={`group/task relative humagen-enter ${flash ? "z-20" : ""}`}>
       {bulk?.active && (
         <label className="absolute inset-y-0 left-0 z-10 flex w-11 cursor-pointer items-center justify-center">
           <input
@@ -958,7 +959,13 @@ function ResizeHandle() {
 }
 
 /** Whether a section of the sidebar is folded, as this browser left it. It must never throw. */
-function useFold(key: string): { open: boolean; onToggle: () => void } {
+function useFold(key: string): {
+  open: boolean;
+  onToggle: () => void;
+  /** On its list, which eases shut and open once it has been folded here. */
+  fold: string;
+} {
+  const [moved, setMoved] = useState(false);
   const [open, setOpen] = useState(() => {
     try {
       return window.localStorage.getItem(key) !== "0";
@@ -968,7 +975,9 @@ function useFold(key: string): { open: boolean; onToggle: () => void } {
   });
   return {
     open,
-    onToggle: () =>
+    fold: moved ? "aui-fold" : "",
+    onToggle: () => {
+      setMoved(true);
       setOpen((was) => {
         try {
           window.localStorage.setItem(key, was ? "0" : "1");
@@ -976,7 +985,8 @@ function useFold(key: string): { open: boolean; onToggle: () => void } {
           // The fold still works for this visit.
         }
         return !was;
-      }),
+      });
+    },
   };
 }
 
@@ -1352,6 +1362,13 @@ export function Sidebar({
       : grouped
         ? groups.flatMap((g) => g.items)
         : recentRows;
+  // A session that starts, ends or is archived moves the rest to their new places.
+  const recentsList = useGlide<HTMLUListElement>(
+    grouped && view === "flat"
+      ? groups.flatMap((g) => [g.id, ...g.items.map((t) => t.id)])
+      : bulkRows.map((t) => t.id),
+    "[data-glide]",
+  );
   const bulk = useSelection(bulkAllowed ? bulkRows.map((t) => t.id) : [], bulkScope);
   const choosing = bulk.active && recentRows.length > 0;
   const headed = choosing && recentsFold.open && !drawer;
@@ -1604,7 +1621,7 @@ export function Sidebar({
               <Label fold={participatedFold} count={participatedRows.length}>
                 {defaultCopy.sidebar.participated}
               </Label>
-              <ul className="px-2" hidden={!participatedFold.open}>
+              <ul hidden={!participatedFold.open} className={`px-2 ${participatedFold.fold}`}>
                 {participatedRows.map((t) => row(t))}
               </ul>
             </section>
@@ -1618,7 +1635,7 @@ export function Sidebar({
               <Label fold={pinnedFold} count={pinnedRows.length + readableProjectPins.length}>
                 {defaultCopy.sidebar.pinned}
               </Label>
-              <ul className="px-2" hidden={!pinnedFold.open}>
+              <ul hidden={!pinnedFold.open} className={`px-2 ${pinnedFold.fold}`}>
                 {readableProjectPins.map((project) => (
                   <li
                     key={`project:${project}`}
@@ -1818,7 +1835,8 @@ export function Sidebar({
                 </UndoNote>
               )}
               <ul
-                className="px-2 pb-3"
+                ref={recentsList}
+                className={`px-2 pb-3 ${recentsFold.fold}`}
                 hidden={!recentsFold.open}
                 aria-label={view === "recents" ? defaultCopy.sidebar.recents : viewTitle}
                 aria-busy={loading !== null}
@@ -1858,7 +1876,7 @@ export function Sidebar({
                   (grouped
                     ? groups.map((group, index) => (
                         <li key={group.id} className={index ? "pt-5" : "pt-1.5"}>
-                          <p className="px-2.5 pb-1 text-aui-xs text-aui-muted">
+                          <p data-glide className="px-2.5 pb-1 text-aui-xs text-aui-muted">
                             {labels[group.id]}
                           </p>
                           <ul>{group.items.map((t) => row(t, { selectable: true }))}</ul>
@@ -1875,7 +1893,9 @@ export function Sidebar({
                     >
                       {/* Recents already says these are the newest, so today's sessions take no heading. */}
                       {g.day !== "today" && (
-                        <p className="px-2.5 pb-1 text-aui-xs text-aui-muted">{g.label}</p>
+                        <p data-glide className="px-2.5 pb-1 text-aui-xs text-aui-muted">
+                          {g.label}
+                        </p>
                       )}
                       <ul>{g.items.map((t) => row(t, { selectable: true }))}</ul>
                     </li>

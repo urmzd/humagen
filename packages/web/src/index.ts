@@ -37,6 +37,7 @@ export * from "./Thread";
 export * from "./ToolViews";
 export * from "./TurnChanges";
 export * from "./TurnRail";
+export * from "./useGlide";
 export * from "./useHold";
 export * from "./useMedia";
 export * from "./useQueue";

@@ -49,6 +49,7 @@ import {
   useState,
 } from "react";
 import { SelectionBar, useFocusAfterSelection } from "./SelectionBar";
+import { useGlide } from "./useGlide";
 import { useSelection } from "./useSelection";
 
 /** Draws one part of a message. Runs inside the reading pane, so primitives and actions work. */
@@ -373,6 +374,7 @@ export function Mailbox({
   const rest = shown.filter((m) => !asking.includes(m));
   const grouped = groupByAction && show !== "resolved" && asking.length > 0 && rest.length > 0;
   const ordered = [...asking, ...rest];
+  const glide = useGlide<HTMLUListElement>(ordered.map((m) => m.id));
   // The rows picked to mark at once. A new view starts with none.
   const selection = useSelection(
     onMark ? ordered.map((m) => m.id) : [],
@@ -820,7 +822,9 @@ export function Mailbox({
                   {group(copy.mailbox.updates, rest)}
                 </ul>
               ) : (
-                <ul className="flex flex-col gap-px">{ordered.map(row)}</ul>
+                <ul ref={glide} className="flex flex-col gap-px">
+                  {ordered.map(row)}
+                </ul>
               )}
               {listEnd}
             </section>

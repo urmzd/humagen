@@ -22,9 +22,6 @@ export const KINDS: ProjectKind[] = ["company", "team", "account"];
 /** A built-in kind: what every kind behaves as. */
 export type BuiltIn = "company" | "team" | "account";
 
-/** The shape of a kind's name, built in or the workspace's own. */
-export const KIND_NAME = /^[a-z][a-z0-9-]{0,31}$/;
-
 /**
  * The built-in kind a kind behaves as, as the platform reads it: itself when
  * humagen defines it, the workspace's `like` for one of its own, and team for a
@@ -53,8 +50,6 @@ export function kindsOf(
   return [...KINDS, ...own, ...left];
 }
 
-/** How far one level of a list of projects indents. */
-export const INDENT_PX = 16;
 /** Projects go at most this many levels below the workspace. */
 export const MAX_DEPTH = 4;
 

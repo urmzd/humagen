@@ -106,7 +106,7 @@ const MARK_MOTION: Partial<Record<OrbState, HumagenMarkMotion>> = {
 
 /**
  * How Humagen's mark moves in this state; undefined is a still mark. An idle
- * mark is still. It makes its small hop now and then only where the place
+ * mark is still. It makes its one shallow wave now and then only where the place
  * that draws it asks (`hop`): where the product's own mark is the subject.
  * A mark that waits on a person, or has ended, never hops.
  */
@@ -177,9 +177,9 @@ const tone = (s: OrbState) => (s === "error" ? "bad" : s === "stopped" ? "muted"
  * The activity mark where no mascot is drawn. For the product itself it is
  * Humagen's own mark, in the theme's own black or white, never an agent's
  * color and never an outcome's. Its squares grade round while the agent
- * thinks and hop in turn while it works (`markMotionOf`). Idle, waiting on a
+ * thinks and ease back in turn while it works (`markMotionOf`). Idle, waiting on a
  * person and every outcome hold still: what says a run failed or stopped is
- * the word, pill or dot beside the mark. An idle mark makes its small hop
+ * the word, pill or dot beside the mark. An idle mark makes its one shallow wave
  * only with `hop`. Reduced motion holds it still in every state.
  *
  * With `agent`, the mark stands for that agent. Only the entry agent is the
@@ -207,7 +207,7 @@ export function AgentOrb({
   size?: OrbSize;
   label?: string;
   className?: string;
-  /** An idle mark makes its small hop now and then. Off unless asked for. */
+  /** An idle mark makes one shallow wave now and then. Off unless asked for. */
   hop?: boolean;
   /** The agent the mark stands for. Without one it stands for the product. */
   agent?: string;
@@ -772,7 +772,7 @@ export function useSettle(moving: boolean, timers: SettleTimers = realTimers): b
  * The entry agent (`configureEntryAgent`) is the product itself, so with no
  * character of its own its face is the product's mark (`EntryMark`). That
  * mark moves only by a state it is given: with none it is still. `hop` asks
- * for its idle hop, for the few places where the mark itself is the subject.
+ * for its idle wave, for the few places where the mark itself is the subject.
  */
 export function AgentInitials({
   name,
@@ -783,7 +783,7 @@ export function AgentInitials({
   lookOf,
   hop,
 }: {
-  /** The product's mark, idle, makes one small hop now and then. A mascot ignores it. */
+  /** The product's mark, idle, makes one shallow wave now and then. A mascot ignores it. */
   hop?: boolean;
   /** The agent's handle, or the name its default shape is drawn from. */
   name: string;

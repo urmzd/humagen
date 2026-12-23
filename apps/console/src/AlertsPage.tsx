@@ -10,6 +10,7 @@ import {
   StateMark,
   UndoNote,
   useFocusAfterSelection,
+  useGlide,
   useSelection,
 } from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -223,6 +224,7 @@ export function AlertsPage({
   const kept = (rows ?? []).filter((a) => !route.source || a.kind === route.source);
   // The rows drawn: a page at a time, and always as far as the alert an address opens.
   const shown = kept.slice(0, Math.max(drawn, kept.findIndex((a) => a.id === route.alert) + 1));
+  const list = useGlide<HTMLUListElement>(shown.map((a) => a.id));
   const selection = useSelection(
     canWrite ? shown.map((a) => a.id) : [],
     JSON.stringify([key, route.tab]),
@@ -519,7 +521,7 @@ export function AlertsPage({
                 <span aria-hidden>{words.table.priority}</span>
                 <span aria-hidden>{words.table.when}</span>
               </div>
-              <ul aria-label={words.table.label} className="flex min-w-0 flex-col">
+              <ul ref={list} aria-label={words.table.label} className="flex min-w-0 flex-col">
                 {shown.map((a) => {
                   const to = alertDestination(a);
                   const label = alertActionLabel(a);

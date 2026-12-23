@@ -880,14 +880,15 @@
   vertical-align: -0.125em;
   border-radius: 1px;
   background: var(--aui-accent);
-  animation: aui-blink 1s steps(2, start) infinite;
+  animation: aui-blink 1.4s ease-in-out infinite;
 }
 
 /* ---------- Motion ---------- */
 
+/* It fades rather than switches: a hard blink reads as a fault, not as writing. */
 @keyframes aui-blink {
-  to {
-    visibility: hidden;
+  50% {
+    opacity: 0.2;
   }
 }
 
@@ -1055,6 +1056,70 @@
   }
 }
 
+/* A tooltip waits for the pointer to rest, then fades in: passing over a row of icons shows none. */
+.aui-tip {
+  animation: aui-scrim-in var(--aui-dur-press) var(--aui-ease-arrive) 300ms backwards;
+}
+
+/* A state that changed: the new shape and word fade in where the old ones stood. */
+.aui-state-in {
+  animation: aui-scrim-in var(--aui-dur-row) var(--aui-ease-arrive) backwards;
+}
+
+/*
+ * What opens in place grows and shuts, so what is under it slides rather than
+ * jumps: every details, and a list folded by its heading (aui-fold, given once
+ * it has been folded, so nothing grows as the page loads). A browser without
+ * these opens them at once, as before.
+ */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root {
+      interpolate-size: allow-keywords;
+    }
+    details::details-content {
+      block-size: 0;
+      overflow: clip;
+      opacity: 0;
+      transition:
+        block-size var(--aui-dur-row) var(--aui-ease-arrive),
+        opacity var(--aui-dur-press) var(--aui-ease-leave),
+        content-visibility var(--aui-dur-row) allow-discrete,
+        overflow 0s allow-discrete;
+    }
+    details[open]::details-content {
+      block-size: auto;
+      overflow: visible;
+      opacity: 1;
+      transition:
+        block-size var(--aui-dur-page) var(--aui-ease-arrive),
+        opacity var(--aui-dur-row) var(--aui-ease-arrive),
+        content-visibility var(--aui-dur-page) allow-discrete,
+        overflow 0s var(--aui-dur-page) allow-discrete;
+    }
+    .aui-fold {
+      block-size: auto;
+      transition:
+        block-size var(--aui-dur-row) var(--aui-ease-arrive),
+        opacity var(--aui-dur-row) var(--aui-ease-arrive),
+        overflow 0s var(--aui-dur-row) allow-discrete,
+        display var(--aui-dur-row) allow-discrete;
+    }
+    .aui-fold[hidden] {
+      block-size: 0;
+      overflow: clip;
+      opacity: 0;
+    }
+    @starting-style {
+      .aui-fold:not([hidden]) {
+        block-size: 0;
+        overflow: clip;
+        opacity: 0;
+      }
+    }
+  }
+}
+
 .aui-pop-in {
   animation: aui-pop-in var(--aui-dur-overlay) var(--aui-ease-overlay) backwards;
 }
@@ -1115,6 +1180,8 @@
   .aui-spinner,
   .aui-streaming > :last-child::after,
   .aui-verb-in,
+  .aui-state-in,
+  .aui-tip,
   .aui-initials {
     animation: none;
   }
@@ -2411,87 +2478,46 @@
       transform: scale(0.7);
     }
   }
-  /* Working: the squares hop in turn, with a squash before and after. */
+  /* Working: the squares ease back and return in turn, a wave with no jump in it. */
   .hm-mark[data-motion="working"] rect {
-    transform-origin: 50% 100%;
-    animation: hm-mark-hop 1.5s linear infinite;
+    animation: hm-mark-wave 1.6s ease-in-out infinite;
   }
-  .hm-mark[data-motion="working"] .tl {
-    animation-delay: 0s;
+  .hm-mark[data-motion]:not([data-motion="thinking"]) .tr {
+    animation-delay: 0.16s;
   }
-  .hm-mark[data-motion="working"] .tr {
-    animation-delay: 0.13s;
+  .hm-mark[data-motion]:not([data-motion="thinking"]) .br {
+    animation-delay: 0.32s;
   }
-  .hm-mark[data-motion="working"] .bl {
-    animation-delay: 0.26s;
+  .hm-mark[data-motion]:not([data-motion="thinking"]) .bl {
+    animation-delay: 0.48s;
   }
-  .hm-mark[data-motion="working"] .br {
-    animation-delay: 0.39s;
-  }
-  @keyframes hm-mark-hop {
-    0% {
-      transform: translateY(0) scale(1, 1);
-      animation-timing-function: ease-out;
-    }
-    8% {
-      transform: translateY(0) scale(1.1, 0.86);
-      animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-    }
-    24% {
-      transform: translateY(-2.4px) scale(0.95, 1.07);
-      animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
-    }
-    38% {
-      transform: translateY(0) scale(1.1, 0.88);
-      animation-timing-function: ease-out;
-    }
-    48%,
+  @keyframes hm-mark-wave {
+    0%,
+    60%,
     100% {
-      transform: translateY(0) scale(1, 1);
+      transform: scale(1);
+      opacity: 1;
+    }
+    30% {
+      transform: scale(0.76);
+      opacity: 0.45;
     }
   }
   /* Idle, where it was asked for: the mark rests, and once in 7 s
-     (HUMAGEN_MARK_IDLE_MS) its squares make one small hop in the same order:
-     half the working hop's height and a lighter squash, so idle never reads
-     as work. The hop is the first second of the loop and the rest is rest.
-     Only the product's own mark where it is the subject asks for it: Home's
-     headline and the default agent's own pages (DES-094). */
+     (HUMAGEN_MARK_IDLE_MS) the same wave goes round it, far shallower, so idle
+     never reads as work. Only the product's own mark where it is the subject
+     asks for it: Home's headline and the default agent's own pages (DES-094). */
   .hm-mark[data-motion="idle"] rect {
-    transform-origin: 50% 100%;
-    animation: hm-mark-idle 7s linear infinite;
-  }
-  .hm-mark[data-motion="idle"] .tl {
-    animation-delay: 0s;
-  }
-  .hm-mark[data-motion="idle"] .tr {
-    animation-delay: 0.13s;
-  }
-  .hm-mark[data-motion="idle"] .bl {
-    animation-delay: 0.26s;
-  }
-  .hm-mark[data-motion="idle"] .br {
-    animation-delay: 0.39s;
+    animation: hm-mark-idle 7s ease-in-out infinite;
   }
   @keyframes hm-mark-idle {
-    0% {
-      transform: translateY(0) scale(1, 1);
-      animation-timing-function: ease-out;
-    }
-    1.7% {
-      transform: translateY(0) scale(1.05, 0.93);
-      animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-    }
-    5.1% {
-      transform: translateY(-1.2px) scale(0.98, 1.03);
-      animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
-    }
-    8.1% {
-      transform: translateY(0) scale(1.05, 0.94);
-      animation-timing-function: ease-out;
-    }
-    10.3%,
+    0%,
+    16%,
     100% {
-      transform: translateY(0) scale(1, 1);
+      transform: scale(1);
+    }
+    8% {
+      transform: scale(0.92);
     }
   }
   @media (prefers-reduced-motion: reduce) {

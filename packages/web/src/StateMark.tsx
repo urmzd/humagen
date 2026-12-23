@@ -75,12 +75,21 @@ export function StateMark({
         className,
       )}
     >
-      {Icon ? (
-        <Icon size={14} className="shrink-0" aria-hidden />
-      ) : (
-        <span aria-hidden className="aui-work-ring size-3 shrink-0" />
-      )}
-      {word ?? own}
+      {/* A state that changed fades in; what waits on a person never moves. */}
+      <span
+        key={state}
+        className={cn(
+          "inline-flex min-w-0 items-center gap-1",
+          state !== "needs-you" && state !== "waiting" && "aui-state-in",
+        )}
+      >
+        {Icon ? (
+          <Icon size={14} className="shrink-0" aria-hidden />
+        ) : (
+          <span aria-hidden className="aui-work-ring size-3 shrink-0" />
+        )}
+        {word ?? own}
+      </span>
     </span>
   );
 }

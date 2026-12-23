@@ -417,7 +417,7 @@ test("the motion is written once, and reduced motion stops it in every state", (
     new URL("../../../packages/renderweb/src/theme.css", import.meta.url),
     "utf8",
   );
-  for (const name of ["hm-mark-grade", "hm-mark-grade-small", "hm-mark-hop", "hm-mark-idle"])
+  for (const name of ["hm-mark-grade", "hm-mark-grade-small", "hm-mark-wave", "hm-mark-idle"])
     assert.equal(css.split(`@keyframes ${name} {`).length - 1, 1, name);
   assert.match(
     css,
@@ -428,35 +428,35 @@ test("the motion is written once, and reduced motion stops it in every state", (
     if (/animation: none/.test(rule)) continue;
     assert.match(rule, /\.hm-mark\[data-motion="(thinking|working|idle)"\]/, rule.trim());
   }
-  // Idle is one loop: a hop in its first second, then rest, once in HUMAGEN_MARK_IDLE_MS.
+  // Idle is one loop: a wave in its first second and a half, then rest, once in HUMAGEN_MARK_IDLE_MS.
   assert.equal(HUMAGEN_MARK_IDLE_MS, 7_000);
   assert.match(
     css,
-    /\.hm-mark\[data-motion="idle"\] rect \{[^}]*animation: hm-mark-idle 7s linear infinite/,
+    /\.hm-mark\[data-motion="idle"\] rect \{[^}]*animation: hm-mark-idle 7s ease-in-out infinite/,
   );
-  // Its squares go in the working hop's order, 0.13 s apart.
+  // Its squares go round in the working wave's order, 0.16 s apart, from the top left.
   for (const [square, delay] of [
-    ["tl", "0s"],
-    ["tr", "0.13s"],
-    ["bl", "0.26s"],
-    ["br", "0.39s"],
+    ["tr", "0.16s"],
+    ["br", "0.32s"],
+    ["bl", "0.48s"],
   ] as const)
     assert.match(
       css,
       new RegExp(
-        `\\.hm-mark\\[data-motion="idle"\\] \\.${square} \\{\\s*animation-delay: ${delay};`,
+        `\\.hm-mark\\[data-motion\\]:not\\(\\[data-motion="thinking"\\]\\) \\.${square} \\{\\s*animation-delay: ${delay};`,
       ),
       square,
     );
-  const idle = css.slice(
-    css.indexOf("@keyframes hm-mark-idle {"),
-    css.indexOf("@media", css.indexOf("@keyframes hm-mark-idle {")),
-  );
-  // It lands by 10.3% of 7 s (0.72 s), and the last square starts 0.39 s after the first.
-  assert.match(idle, /10\.3%,\s*100% \{\s*transform: translateY\(0\) scale\(1, 1\);/);
-  // Half the working hop's height.
-  assert.match(idle, /translateY\(-1\.2px\)/);
-  assert.match(css, /@keyframes hm-mark-hop \{[\s\S]*?translateY\(-2\.4px\)/);
+  const frames = (name: string) => {
+    const from = css.indexOf(`@keyframes ${name} {`);
+    return css.slice(from, css.indexOf("\n  }\n", from));
+  };
+  // Nothing in it travels or squashes, and idle is far shallower than work, so it never reads as it.
+  for (const name of ["hm-mark-wave", "hm-mark-idle"])
+    assert.doesNotMatch(frames(name), /translate|scale\([^)]*,/, name);
+  const depth = (name: string) =>
+    1 - Math.min(...[...frames(name).matchAll(/scale\(([\d.]+)\)/g)].map((m) => Number(m[1])));
+  assert.ok(depth("hm-mark-idle") * 2 < depth("hm-mark-wave"));
   assert.match(css, /\.hm-mark\[data-motion="thinking"\] rect \{\s*animation: hm-mark-grade 1\.6s/);
-  assert.match(css, /\.hm-mark\[data-motion="working"\] rect \{[^}]*animation: hm-mark-hop 1\.5s/);
+  assert.match(css, /\.hm-mark\[data-motion="working"\] rect \{[^}]*animation: hm-mark-wave 1\.6s/);
 });

@@ -106,7 +106,7 @@ export function SelectionBar({
         onClear();
       }}
       className={cn(
-        "flex min-w-0 items-center gap-0.5 text-aui-fg",
+        "aui-fade-up flex min-w-0 items-center gap-0.5 text-aui-fg",
         phone
           ? // As far in as the rows' own boxes: the page's gutter, or the drawer's.
             `order-last shrink-0 border-aui-border border-t bg-aui-bg pt-0.5 pb-[calc(0.125rem+env(safe-area-inset-bottom))] ${dock?.matches("aside") ? "px-2" : "px-5"}`

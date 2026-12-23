@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ago, useInsideGutter } from "./ui.tsx";
 
 const words = defaultCopy.threads;
@@ -19,6 +19,12 @@ export function MessageTime({ at }: { at: string }) {
   const [dismissed, setDismissed] = useState(false);
   const open = !dismissed && (hovered || focused || activated);
   const shift = useInsideGutter(panel, root, open);
+  // It stands over the time, in the space between two messages, so it covers no words. At the
+  // top of the window, where the page's header is, it stands under it.
+  const [below, setBelow] = useState(false);
+  useLayoutEffect(() => {
+    if (open) setBelow((root.current?.getBoundingClientRect().top ?? 0) < 112);
+  }, [open]);
   const date = new Date(at);
   if (!Number.isFinite(date.getTime())) return null;
   const exact = exactTime.format(date);
@@ -64,7 +70,7 @@ export function MessageTime({ at }: { at: string }) {
           id={id}
           role="tooltip"
           style={{ transform: `translateX(${shift}px)` }}
-          className="absolute left-0 top-full z-40 mt-1 w-max max-w-[min(20rem,75vw)] rounded-aui border border-aui-border bg-aui-pop px-2.5 py-1.5 text-aui-xs text-aui-fg shadow-lg"
+          className={`aui-tip absolute left-0 ${below ? "top-full mt-1" : "bottom-full mb-1"} z-40 w-max max-w-[min(20rem,75vw)] rounded-aui border border-aui-border bg-aui-pop px-2.5 py-1.5 text-aui-xs text-aui-fg shadow-lg`}
         >
           {exact}
         </span>

@@ -6,7 +6,7 @@ import {
   TableHeader,
   TableRow,
 } from "@humagen/renderweb/ui/table";
-import { SelectionRow, useFocusAfterSelection } from "@humagen/web";
+import { SelectionRow, useFocusAfterSelection, useGlide } from "@humagen/web";
 import { type ReactNode, useRef } from "react";
 import { follow } from "./cards.tsx";
 
@@ -91,6 +91,7 @@ export function DataTable<T>({
 }) {
   const [first, ...rest] = columns;
   const table = useRef<HTMLDivElement>(null);
+  const body = useGlide<HTMLTableSectionElement>(rows.map(rowKey));
   useFocusAfterSelection(!!selection?.active, () => {
     const all = table.current?.querySelector<HTMLElement>("[data-selection-head] input");
     return all?.offsetParent
@@ -156,7 +157,7 @@ export function DataTable<T>({
             )}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody ref={body}>
           {rows.map((row) => {
             const to = link(row);
             return (

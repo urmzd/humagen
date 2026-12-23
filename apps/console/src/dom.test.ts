@@ -87,6 +87,7 @@ await loadTests([
   "/src/approval-toggle.dom.test.tsx",
   "/src/who-answers.dom.test.tsx",
   "/src/menu.dom.test.tsx",
+  "/src/glide.dom.test.tsx",
   "/src/replay.dom.test.tsx",
   "/src/usage-page.dom.test.tsx",
   "/src/operations.dom.test.tsx",
