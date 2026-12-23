@@ -3977,7 +3977,11 @@ paths:
                     type: object
                     additionalProperties: {type: string}
                   scopes:
-                    description: Explicit execution scopes by visible agent. Session IDs remain private.
+                    description: Explicit execution scopes by visible agent.
+                    type: object
+                    additionalProperties: {type: string}
+                  scope_sessions:
+                    description: Assigned root session IDs by visible agent, only for sessions the caller can read.
                     type: object
                     additionalProperties: {type: string}
                   enabled_in:

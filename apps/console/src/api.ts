@@ -1464,6 +1464,8 @@ export const api = {
       agents: Revision[];
       builtin?: string[];
       homes?: Record<string, string>;
+      scopes?: Record<string, AgentHome["scope"]>;
+      scope_sessions?: Record<string, string>;
       enabled_in?: Record<string, string[]>;
       hues?: Record<string, number>;
       looks?: Record<string, AgentLook>;
@@ -1497,6 +1499,15 @@ export const api = {
   /** Says who sees an agent: a project's members, Private in a Personal project, or "~" for the workspace. */
   setAgentHome: (agent: string, project: string) =>
     call<AgentHome>("PUT", `/api/v1/agents/${encodeURIComponent(agent)}/home`, { project }),
+  setAgentScope: (
+    agent: string,
+    input: {
+      project: string;
+      scope: NonNullable<AgentHome["scope"]>;
+      session?: string;
+      approve_expansion?: boolean;
+    },
+  ) => call<AgentHome>("PUT", `/api/v1/agents/${encodeURIComponent(agent)}/home`, input),
   createAgent: (spec: AgentSpec) => call<Revision>("POST", "/api/v1/agents", spec),
   /** The goals a new agent can start from, blank first, and the model it starts on. */
   agentTemplates: () => call<AgentTemplateCatalog>("GET", "/api/v1/agent-templates"),
