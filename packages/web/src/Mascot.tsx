@@ -332,7 +332,7 @@ function Outfit({
               stroke="#a57a0c"
               strokeWidth="0.8"
             />
-            <path d="M50 26v18M54 26v18" stroke="#e8b52a" strokeWidth="1.6" />
+            <path d="M50 29v14M54 29v14" stroke="#e8b52a" strokeWidth="1.6" />
             <rect
               x="23"
               y="42"
@@ -397,7 +397,7 @@ function Outfit({
           <circle cx={CX} cy={cy + 15.5} r="2.2" fill="#9b2c21" />
           <g transform={`translate(0 ${top - 37})`}>
             <path
-              d="M27 45C29 29 73 27 79 41L90 46C74 49 40 49 27 45Z"
+              d="M27 45C29 29 73 27 79 41L88 45.6C74 49 40 49 27 45Z"
               fill="#7d838c"
               stroke="#3f4349"
               strokeWidth="0.8"
