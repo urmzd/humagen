@@ -115,13 +115,14 @@ type StoreAgent struct {
 	// holds the name. Installing is refused until it is renamed.
 	Taken bool `json:"taken"`
 
-	// What follows is what installing grants the agent, read from the spec
-	// the package ships and in that spec's own fields. It is the same for
-	// every workspace and never read from a workspace's revision, so a
+	// What follows is what installing grants the agent, read from the package
+	// with this workspace's model choices. It is never read from an installed revision, so a
 	// listing shows nothing a reader of agents could not already see. An
 	// installed agent someone changed may differ: its own page says what it
 	// has now.
 
+	// ModelIssue explains why the workspace has no compatible model.
+	ModelIssue string `json:"model_issue,omitempty"`
 	// Provider and Model are the model it runs on, and Fallbacks the models
 	// tried in order when that one fails.
 	Provider  string          `json:"provider"`
@@ -161,9 +162,9 @@ type StoreRemoval struct {
 
 // storeSpecs are the current specs of a package's agents, in the order the
 // platform ships them.
-func (p *Platform) storeSpecs(pkg string) []wire.AgentSpec {
+func storeSpecs(all []wire.AgentSpec, pkg string) []wire.AgentSpec {
 	var out []wire.AgentSpec
-	for _, spec := range p.builtinSpecs() {
+	for _, spec := range all {
 		if spec.Package != nil && spec.Package.Name == pkg {
 			out = append(out, spec)
 		}
@@ -186,17 +187,21 @@ func (l storeListing) tookIn(name string) bool {
 // ("core" for humagen/core), or by the name of one it took in, to its
 // listing and agents. A package this server ships no agents for (no built-in
 // agents here) is not found.
-func (p *Platform) storePackage(name string) (storeListing, []wire.AgentSpec, error) {
+func (p *Platform) storePackage(tenant, name string) (storeListing, []wire.AgentSpec, map[string]string, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	for _, l := range agentStore {
 		if !packageNamed(l.name, name) && !l.tookIn(name) {
 			continue
 		}
-		if specs := p.storeSpecs(l.name); len(specs) > 0 {
-			return l, specs, nil
+		all, blocked, err := p.workspaceSpecs(tenant)
+		if err != nil {
+			return storeListing{}, nil, nil, err
+		}
+		if specs := storeSpecs(all, l.name); len(specs) > 0 {
+			return l, specs, blocked, nil
 		}
 	}
-	return storeListing{}, nil, fmt.Errorf("%w: the store has no package %q", wire.ErrNotFound, name)
+	return storeListing{}, nil, nil, fmt.Errorf("%w: the store has no package %q", wire.ErrNotFound, name)
 }
 
 // storeAgent is one package agent as tenant has it, and the revision it is
@@ -249,12 +254,16 @@ func (a *StoreAgent) uses(spec wire.AgentSpec) {
 }
 
 // storeView is a package as tenant has it now.
-func (p *Platform) storeView(ctx context.Context, tenant string, l storeListing, specs []wire.AgentSpec) (StorePackage, error) {
+func (p *Platform) storeView(ctx context.Context, tenant string, l storeListing, specs []wire.AgentSpec, blocked map[string]string) (StorePackage, error) {
 	out := StorePackage{Name: l.name, Title: l.title, Description: l.description, Version: specs[0].Package.Version, Agents: []StoreAgent{}, Missing: []string{}}
 	for _, spec := range specs {
 		a, _, err := p.storeAgent(ctx, tenant, spec)
 		if err != nil {
 			return StorePackage{}, err
+		}
+		if reason := blocked[spec.Name]; reason != "" {
+			a.ModelIssue = reason
+			a.Provider, a.Model, a.Fallbacks = "", "", []wire.ModelRef{}
 		}
 		out.Installed = out.Installed || a.Installed
 		if !a.Installed && !a.Taken {
@@ -268,13 +277,17 @@ func (p *Platform) storeView(ctx context.Context, tenant string, l storeListing,
 // StorePackages lists the store's packages and what tenant has of each.
 // A server that ships no built-in agents has an empty store.
 func (p *Platform) StorePackages(ctx context.Context, tenant string) ([]StorePackage, error) {
+	all, blocked, err := p.workspaceSpecs(tenant)
+	if err != nil {
+		return nil, err
+	}
 	out := []StorePackage{}
 	for _, l := range agentStore {
-		specs := p.storeSpecs(l.name)
+		specs := storeSpecs(all, l.name)
 		if len(specs) == 0 {
 			continue
 		}
-		v, err := p.storeView(ctx, tenant, l, specs)
+		v, err := p.storeView(ctx, tenant, l, specs, blocked)
 		if err != nil {
 			return nil, err
 		}
@@ -293,7 +306,7 @@ func (p *Platform) InstallPackage(ctx context.Context, who auth.Principal, name 
 	if !who.Can(auth.AgentsWrite) {
 		return StoreInstall{}, auth.ErrForbidden
 	}
-	l, specs, err := p.storePackage(name)
+	l, specs, blocked, err := p.storePackage(who.Tenant, name)
 	if err != nil {
 		return StoreInstall{}, err
 	}
@@ -310,6 +323,9 @@ func (p *Platform) InstallPackage(ctx context.Context, who auth.Principal, name 
 		case a.Taken:
 			taken = append(taken, "@"+a.Name)
 		case !a.Installed:
+			if reason := blocked[spec.Name]; reason != "" {
+				return StoreInstall{}, fmt.Errorf("%w: %s", ErrStoreConflict, reason)
+			}
 			add = append(add, spec)
 		}
 	}
@@ -342,7 +358,7 @@ func (p *Platform) InstallPackage(ctx context.Context, who auth.Principal, name 
 	if err := p.EnsureBuiltins(ctx, who.Tenant); err != nil {
 		return StoreInstall{}, err
 	}
-	if out.Package, err = p.storeView(ctx, who.Tenant, l, specs); err != nil {
+	if out.Package, err = p.storeView(ctx, who.Tenant, l, specs, blocked); err != nil {
 		return StoreInstall{}, err
 	}
 	return out, nil
@@ -393,7 +409,7 @@ func (p *Platform) RemovePackage(ctx context.Context, who auth.Principal, name s
 	if !who.Can(auth.AgentsWrite) {
 		return StoreRemoval{}, auth.ErrForbidden
 	}
-	l, specs, err := p.storePackage(name)
+	l, specs, blocked, err := p.storePackage(who.Tenant, name)
 	if err != nil {
 		return StoreRemoval{}, err
 	}
@@ -469,7 +485,7 @@ func (p *Platform) RemovePackage(ctx context.Context, who auth.Principal, name s
 	if err := p.EnsureBuiltins(ctx, who.Tenant); err != nil {
 		return StoreRemoval{}, err
 	}
-	if out.Package, err = p.storeView(ctx, who.Tenant, l, specs); err != nil {
+	if out.Package, err = p.storeView(ctx, who.Tenant, l, specs, blocked); err != nil {
 		return StoreRemoval{}, err
 	}
 	return out, nil

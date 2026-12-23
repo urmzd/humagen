@@ -56,7 +56,9 @@ type Process struct {
 	// Offset is how much output was read, Output the end of it.
 	Offset int64  `json:"offset,omitempty"`
 	Output string `json:"output,omitempty"`
-	Cut    bool   `json:"cut,omitempty"`
+	// Partial holds an incomplete UTF-8 rune across polls and host restarts.
+	Partial []byte `json:"partial,omitempty"`
+	Cut     bool   `json:"cut,omitempty"`
 	// CPU is the last reading of its processor time, and ActiveAt when it
 	// last printed or used any.
 	CPU      int64     `json:"cpu,omitempty"`

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
@@ -298,7 +299,15 @@ func (p *Platform) moveCommand(ctx context.Context, req runtime.Request, claim *
 	if err != nil {
 		return nil, fmt.Errorf("save the turn's files: %w", err)
 	}
-	output, cut := out.end(background.MaxCommandOutput)
+	out.mu.Lock()
+	raw := out.buf
+	cut := out.dropped
+	if over := len(raw) - background.MaxCommandOutput; over > 0 {
+		raw = raw[over:]
+		cut = true
+	}
+	output, partial := commandText(raw)
+	out.mu.Unlock()
 	if err := leaser.HandOver(inst); err != nil {
 		return nil, err
 	}
@@ -306,7 +315,7 @@ func (p *Platform) moveCommand(ctx context.Context, req runtime.Request, claim *
 		Owner: who.Subject, Agent: req.Agent(), Session: th.ID, Project: th.Project, CreatedBy: run.ID, Line: start.line,
 		Process: background.Process{
 			Instance: inst.ID(), ID: pr.ID(), Lifetime: cmp.Or(start.lifetime, background.WithSession), Serves: start.waits,
-			Hosts: p.commandHosts(req), Files: kept, Offset: offset, Output: output, Cut: cut,
+			Hosts: p.commandHosts(req), Files: kept, Offset: offset, Output: output, Partial: partial, Cut: cut,
 		},
 	}, p.now())
 	// The turn's next command gets a sandbox of its own either way: this one
@@ -443,6 +452,44 @@ func (p *Platform) watchCommands(ctx context.Context) error {
 	}
 }
 
+// commandText keeps at most three bytes for the next read. A poll can
+// split a rune even when the command writes only valid UTF-8.
+func commandText(data []byte) (string, []byte) {
+	start := len(data)
+	for start > 0 && len(data)-start < utf8.UTFMax {
+		start--
+		if utf8.RuneStart(data[start]) {
+			if !utf8.FullRune(data[start:]) {
+				return strings.ToValidUTF8(string(data[:start]), ""), bytes.Clone(data[start:])
+			}
+			break
+		}
+	}
+	return strings.ToValidUTF8(string(data), ""), nil
+}
+
+func observeOutput(r *background.Process, o isolate.Output, now time.Time) {
+	if o.Offset > r.Offset {
+		r.Cut = true
+		r.Partial = nil
+	}
+	data := o.Data
+	if len(r.Partial) > 0 {
+		data = append(r.Partial, data...)
+	}
+	text, partial := commandText(data)
+	r.Output += text
+	r.Partial = partial
+	r.Offset, r.CPU, r.ActiveAt = o.Next(), o.CPU, now
+}
+
+// A child may continue writing after its parent exits. Two rotating
+// 16 MiB logs need at most eight full reads and one split read.
+func moreCommandOutput(o isolate.Output, polls int) bool {
+	const maxReads = (32<<20)/isolate.MaxPoll + 1
+	return polls < maxReads && len(o.Data) > 0 && (o.Ended() || len(o.Data) == isolate.MaxPoll)
+}
+
 // checkCommand looks at one command once: it reads what is new, decides
 // whether it is over, and ends it when it is. It reports whether its sandbox
 // was kept for longer.
@@ -476,7 +523,7 @@ func (p *Platform) checkCommand(ctx context.Context, leaser CommandLeaser, tenan
 		return false
 	}
 	var o isolate.Output
-	for {
+	for polls := 1; ; polls++ {
 		o, err = pr.Poll(ctx, it.Process.Offset, 0)
 		if errors.Is(err, isolate.ErrInstanceDied) || errors.Is(err, isolate.ErrNoProcess) {
 			p.endCommand(ctx, leaser, nil, tenant, it, background.Failed, "Its sandbox stopped, so what it had not saved is lost.", fail)
@@ -490,16 +537,16 @@ func (p *Platform) checkCommand(ctx context.Context, leaser CommandLeaser, tenan
 		now := p.now()
 		if len(o.Data) > 0 || o.CPU != it.Process.CPU && now.Sub(it.Process.ActiveAt) >= time.Minute {
 			it, err = p.Background.Observe(tenant, it.ID, it.Process.Offset, func(r *background.Process) {
-				r.Output += strings.ToValidUTF8(string(o.Data), "")
-				r.Cut = r.Cut || o.Offset > r.Offset
-				r.Offset, r.CPU, r.ActiveAt = o.Next(), o.CPU, now
+				observeOutput(r, o, now)
 			})
 			if err != nil {
 				fail("its output could not be kept", err)
 				return false
 			}
 		}
-		if len(o.Data) < isolate.MaxPoll {
+		// Poll reads one rotated log at a time. Even an exited process
+		// can have a second log after a short read.
+		if !moreCommandOutput(o, polls) {
 			break
 		}
 	}

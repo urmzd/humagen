@@ -94,13 +94,17 @@ spec:
   models:
     - name: stand-in
       kind: openai
+      model_capabilities: {stand-in: [streaming, tools, structured_output]}
       openai: {base_url: "${modelBase}"}
     # The built-in coordinator uses this provider first. Keep it local too.
     - name: anthropic
       kind: openai
+      builtin_model: stand-in
+      model_capabilities: {stand-in: [streaming, tools, structured_output]}
       openai: {base_url: "${modelBase}"}
     - name: unreachable
       kind: openai
+      model_capabilities: {no-such-model: [streaming]}
       openai: {base_url: "${closedBase}"}
   workspace:
     agents: {enable: ["*"], default: lead}

@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate"
@@ -24,12 +26,13 @@ type imageLeaser struct {
 	// check says whether the daemon instances start on answers (Check).
 	// Nil checks nothing.
 	check func(context.Context) error
-	room  chan struct{}
+	room  admission
 	// computers bounds the instances in room that private computers hold.
 	// A computer keeps its instance while idle, for up to an hour, so
 	// without a bound of their own they could leave runs none. Those past
 	// the bound wait in the order they asked.
-	computers chan struct{}
+	computers admission
+	adopting  singleflight.Group
 	closed    chan struct{}
 	stop      sync.Once
 	live      atomic.Int64
@@ -60,12 +63,12 @@ func newImageLeaser(d isolate.Driver, cfg poolleaser.Config) (*imageLeaser, erro
 	if err := probe.Close(context.Background()); err != nil {
 		return nil, err
 	}
-	return &imageLeaser{driver: d, cfg: cfg, room: make(chan struct{}, maximum),
-		computers: make(chan struct{}, maximum/2), closed: make(chan struct{})}, nil
+	return &imageLeaser{driver: d, cfg: cfg, room: admission{slots: make(chan struct{}, maximum)},
+		computers: admission{slots: make(chan struct{}, maximum/2)}, closed: make(chan struct{})}, nil
 }
 
 func (l *imageLeaser) Lease(ctx context.Context, req isolation.Request) (isolation.Instance, error) {
-	return l.lease(ctx, req, l.cfg, func(bool) {})
+	return l.lease(ctx, req, l.cfg, func(bool) {}, false)
 }
 
 func (l *imageLeaser) ComputerClasses() []platform.ComputerClass {
@@ -89,25 +92,60 @@ func (l *imageLeaser) LeaseComputer(ctx context.Context, req isolation.Request, 
 		cfg.Resources.DiskBytes = c.DiskMiB << 20
 		cfg.Resources.PIDs = c.PIDs
 	}
-	if cap(l.computers) == 0 {
+	if cap(l.computers.slots) == 0 {
 		return nil, platform.ErrNoComputers
 	}
-	if err := l.enter(ctx, l.computers, waiting); err != nil {
+	if err := l.enter(ctx, &l.computers, waiting); err != nil {
 		return nil, err
 	}
-	inst, err := l.lease(ctx, req, cfg, waiting)
+	inst, err := l.lease(ctx, req, cfg, waiting, true)
 	if err != nil {
-		<-l.computers
+		l.computers.leave()
 		return nil, err
 	}
-	return &imageInstance{Instance: inst, done: func() { <-l.computers }}, nil
+	return inst, nil
+}
+
+// admission counts existing instances even when a restart or a smaller
+// limit leaves more running than the channel can hold. Releases pay down
+// that excess before waking a waiter.
+type admission struct {
+	slots  chan struct{}
+	mu     sync.Mutex
+	excess int
+}
+
+func (a *admission) adopt() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	select {
+	case a.slots <- struct{}{}:
+	default:
+		a.excess++
+	}
+}
+
+func (a *admission) leave() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.excess > 0 {
+		a.excess--
+		return
+	}
+	<-a.slots
+}
+
+func (a *admission) count() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.slots) + a.excess
 }
 
 // enter takes a place in room, waiting in turn for one. A channel serves
 // those blocked on it first come, first served.
-func (l *imageLeaser) enter(ctx context.Context, room chan struct{}, waiting func(bool)) error {
+func (l *imageLeaser) enter(ctx context.Context, room *admission, waiting func(bool)) error {
 	select {
-	case room <- struct{}{}:
+	case room.slots <- struct{}{}:
 	default:
 		waiting(true)
 		select {
@@ -115,32 +153,32 @@ func (l *imageLeaser) enter(ctx context.Context, room chan struct{}, waiting fun
 			return isolate.ErrClosed
 		case <-ctx.Done():
 			return fmt.Errorf("sandbox: waiting for an available instance: %w", ctx.Err())
-		case room <- struct{}{}:
+		case room.slots <- struct{}{}:
 			waiting(false)
 		}
 	}
 	select {
 	case <-l.closed:
-		<-room
+		room.leave()
 		return isolate.ErrClosed
 	default:
 		return nil
 	}
 }
 
-func (l *imageLeaser) lease(ctx context.Context, req isolation.Request, cfg poolleaser.Config, waiting func(bool)) (isolation.Instance, error) {
-	if err := l.enter(ctx, l.room, waiting); err != nil {
+func (l *imageLeaser) lease(ctx context.Context, req isolation.Request, cfg poolleaser.Config, waiting func(bool), computer bool) (isolation.Instance, error) {
+	if err := l.enter(ctx, &l.room, waiting); err != nil {
 		return nil, err
 	}
 	once, err := poolleaser.New(l.driver, cfg)
 	if err != nil {
-		<-l.room
+		l.room.leave()
 		return nil, err
 	}
 	inst, err := once.Lease(ctx, req)
 	_ = once.Close(context.WithoutCancel(ctx))
 	if err != nil {
-		<-l.room
+		l.room.leave()
 		return nil, err
 	}
 
@@ -149,10 +187,13 @@ func (l *imageLeaser) lease(ctx context.Context, req isolation.Request, cfg pool
 		l.grants.Store(id, granted)
 	}
 	l.live.Add(1)
-	return &imageInstance{Instance: inst, done: func() {
+	return &imageInstance{Instance: inst, stopRetry: l.closed, done: func() {
+		if computer {
+			l.computers.leave()
+		}
 		l.grants.Delete(id)
 		l.live.Add(-1)
-		<-l.room
+		l.room.leave()
 	}}, nil
 }
 
@@ -164,7 +205,7 @@ func (l *imageLeaser) Granted(id string) (isolation.Request, bool) {
 }
 
 func (l *imageLeaser) Stats() isolate.PoolStats {
-	return isolate.PoolStats{Live: len(l.room), Leased: int(l.live.Load())}
+	return isolate.PoolStats{Live: l.room.count(), Leased: int(l.live.Load())}
 }
 
 // Close refuses new leases. In-flight runs destroy their instance when
@@ -176,8 +217,10 @@ func (l *imageLeaser) Close(context.Context) error {
 
 type imageInstance struct {
 	isolation.Instance
-	done func()
-	once sync.Once
+	done      func()
+	once      sync.Once
+	retry     sync.Once
+	stopRetry <-chan struct{}
 	// handed says a background command has the instance now, so its run
 	// closing it does nothing.
 	handed atomic.Bool
@@ -195,11 +238,11 @@ func (l *imageLeaser) HandOver(inst isolation.Instance) error {
 		return isolate.ErrUnsupported
 	}
 	select {
-	case l.computers <- struct{}{}:
+	case l.computers.slots <- struct{}{}:
 	default:
 		return platform.ErrNoCommandRoom
 	}
-	l.kept.Store(i.ID(), &imageInstance{Instance: i.Instance, done: func() { <-l.computers; i.once.Do(i.done) }})
+	l.kept.Store(i.ID(), &imageInstance{Instance: i.Instance, done: func() { l.computers.leave(); i.once.Do(i.done) }})
 	i.handed.Store(true)
 	return nil
 }
@@ -212,8 +255,16 @@ func (l *imageLeaser) Held() []string {
 }
 
 // AdoptFor implements platform.CommandLeaser. The instance already runs, so it
-// is adopted even when the room is full; it then takes no place.
+// counts against both limits even if they are already full.
 func (l *imageLeaser) AdoptFor(ctx context.Context, id string, req isolation.Request) (isolation.Instance, error) {
+	v, err, _ := l.adopting.Do(id, func() (any, error) { return l.adopt(ctx, id, req) })
+	if err != nil {
+		return nil, err
+	}
+	return v.(*imageInstance), nil
+}
+
+func (l *imageLeaser) adopt(ctx context.Context, id string, req isolation.Request) (*imageInstance, error) {
 	if i, ok := l.kept.Load(id); ok {
 		return i.(*imageInstance), nil
 	}
@@ -237,14 +288,10 @@ func (l *imageLeaser) AdoptFor(ctx context.Context, id string, req isolation.Req
 		l.grants.Delete(id)
 		return nil, err
 	}
-	leave := func() {}
-	select {
-	case l.room <- struct{}{}:
-		leave = func() { <-l.room }
-	default:
-	}
+	l.room.adopt()
+	l.computers.adopt()
 	l.live.Add(1)
-	i := &imageInstance{Instance: inst, done: func() { l.grants.Delete(id); l.live.Add(-1); leave() }}
+	i := &imageInstance{Instance: inst, done: func() { l.grants.Delete(id); l.live.Add(-1); l.computers.leave(); l.room.leave() }}
 	l.kept.Store(id, i)
 	return i, nil
 }
@@ -258,7 +305,7 @@ func (l *imageLeaser) Drop(ctx context.Context, id string) error {
 	if err := i.(*imageInstance).Close(ctx); err != nil {
 		return err
 	}
-	l.kept.Delete(id)
+	l.kept.CompareAndDelete(id, i)
 	return nil
 }
 
@@ -275,9 +322,35 @@ func (i *imageInstance) Close(ctx context.Context) error {
 	if i.handed.Load() {
 		return nil
 	}
-	err := i.Instance.Close(ctx)
+	if err := i.Instance.Close(ctx); err != nil {
+		// Command owners retry Drop themselves. A foreground turn may never
+		// call Close again, so keep its slot and retry until shutdown.
+		if i.stopRetry != nil {
+			i.retry.Do(func() { go i.retryClose() })
+		}
+		return err
+	}
 	i.once.Do(i.done)
-	return err
+	return nil
+}
+
+func (i *imageInstance) retryClose() {
+	tick := time.NewTicker(10 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-i.stopRetry:
+			return
+		case <-tick.C:
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			err := i.Instance.Close(ctx)
+			cancel()
+			if err == nil {
+				i.once.Do(i.done)
+				return
+			}
+		}
+	}
 }
 
 // Check says why the sandbox cannot start an instance now, or nil:

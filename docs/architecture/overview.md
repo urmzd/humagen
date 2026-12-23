@@ -850,6 +850,12 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   entry agent's hints name a missing Store package for a message that
   strongly matches it. Tested in `pkg/alerts`, `internal/platform` and
   `internal/httpapi`. [Suggestions](../reference/spec.md#suggestions)
+- Built-in agents and Store packages use enabled deployment and workspace
+  providers. Humagen filters models by each agent's requirements before
+  installation and at runtime. Private models require capabilities declared
+  by exact ID on their provider. Provider changes preserve customized revisions
+  and package versions.
+  See [model configuration](../reference/spec.md) and `internal/platform/model_providers_test.go`.
 - Day one tells the truth, backend (RFC 0019, slice 2). `GET /api/v1/me` says
   whether the workspace's agents can answer before anyone sends a message
   (`ready: {ok, cause}`, any signed-in caller): `no_provider` when the entry
@@ -902,7 +908,7 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   default agent, a GitHub rule and a repository's agent follow their access
   rules (DES-156). The
   housekeeper ships in `humagen/system` beside the approval agent, on
-  `claude-haiku-5-5`, then `gpt-5-mini`, then `gemini-flash-latest`, at low
+  `claude-haiku-5-5`, then `gpt-5-mini`, then `gemini-3.8-flash`, at low
   effort, with no tools and assigned to nothing; the entry agent's package
   hash is unchanged, which a test pins. Every housekeeping run is offered
   no tools. Session naming is counted in the usage ledger, and every

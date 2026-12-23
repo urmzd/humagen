@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
@@ -345,4 +346,83 @@ func TestASandboxOfOneOffersNoComputers(t *testing.T) {
 	if _, err := l.LeaseComputer(t.Context(), isolation.Request{}, platform.ComputerClass{}, func(bool) {}); !errors.Is(err, platform.ErrNoComputers) {
 		t.Fatal(err)
 	}
+}
+
+func TestAdoptionCountsAgainstBothLimits(t *testing.T) {
+	ctx := t.Context()
+	d := local.Driver{Dir: t.TempDir(), Log: io.Discard}
+	cfg := poolleaser.Config{Image: "local", Pool: isolate.PoolConfig{Max: 2}}
+	l, err := newImageLeaser(d, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close(ctx) }()
+	req := isolation.Request{Tenant: "t", Run: "r"}
+	first, err := l.Lease(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := l.Lease(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Close(ctx) }()
+	old, err := d.Start(ctx, isolate.Spec{Image: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = old.Close(ctx) }()
+	for range 2 {
+		if _, err := l.AdoptFor(ctx, old.ID(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := l.Stats(); got.Live != 3 || got.Leased != 3 {
+		t.Fatal(got)
+	}
+	if err := first.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if l.room.count() != 2 || l.computers.count() != 1 {
+		t.Fatal("adopted command did not retain both slots")
+	}
+	if err := l.HandOver(second); !errors.Is(err, platform.ErrNoCommandRoom) {
+		t.Fatalf("handover = %v", err)
+	}
+	if err := l.Drop(ctx, old.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if l.room.count() != 1 || l.computers.count() != 0 {
+		t.Fatal("adoption leaked slots")
+	}
+}
+
+type failedRemoval struct {
+	isolation.Instance
+	attempts atomic.Int32
+}
+
+func (i *failedRemoval) Close(context.Context) error {
+	if i.attempts.Add(1) == 1 {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func TestSandboxRetriesForegroundCleanup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stop := make(chan struct{})
+		defer close(stop)
+		inst := new(failedRemoval)
+		var released atomic.Int32
+		lease := &imageInstance{Instance: inst, stopRetry: stop, done: func() { released.Add(1) }}
+		if err := lease.Close(t.Context()); !errors.Is(err, context.DeadlineExceeded) || released.Load() != 0 {
+			t.Fatal("released a failed cleanup", err)
+		}
+		time.Sleep(11 * time.Second)
+		synctest.Wait()
+		if released.Load() != 1 || inst.attempts.Load() != 2 {
+			t.Fatalf("attempts %d, releases %d", inst.attempts.Load(), released.Load())
+		}
+	})
 }
