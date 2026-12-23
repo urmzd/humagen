@@ -1719,7 +1719,7 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 		bound, err := p.Sessions.Runs(ctx, tenant, th.ID, 1)
 		return err == nil && len(bound) == 0
 	})
-	adoptedFirst := sync.OnceValue(func() bool { return first() && !(threads.Side(th) && p.sideSeeded(ctx, tenant, th)) })
+	adoptedFirst := sync.OnceValue(func() bool { return first() && (!threads.Side(th) || !p.sideSeeded(ctx, tenant, th)) })
 	bodyFor := func(agent string) string {
 		// A session once handed off is sent the room by whichever agent
 		// answers it: none of them carries the whole conversation.
