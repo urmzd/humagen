@@ -332,7 +332,8 @@ func TestBuiltinsShipWithAChainAndRunOnWhatIsEnabled(t *testing.T) {
 		got, err := p.resolveModel(runtime.Request{Tenant: "acme", Definition: def})
 		return got.Definition.Spec, err
 	}
-	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "anthropic, openai, google") {
+	// This pinned revision only named the two providers configured at install.
+	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "(anthropic, openai)") {
 		t.Fatalf("a run with nothing enabled = %v", err)
 	}
 	if _, err := p.SetModelProvider(ctx, admin("acme"), "openai", ModelProviderInput{Kind: KindOpenAI, Key: "sk"}); err != nil {
@@ -431,7 +432,8 @@ func TestRemovingAPresetTheShippedAgentsRunOn(t *testing.T) {
 	if err := p.DeleteModelProvider(ctx, admin("acme"), KindOpenAI); err != nil {
 		t.Fatalf("remove the last preset = %v", err)
 	}
-	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "anthropic, openai, google") {
+	// This pinned revision only named the two providers configured at install.
+	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "(anthropic, openai)") {
 		t.Fatalf("a shipped agent with nothing set up = %v", err)
 	}
 }
