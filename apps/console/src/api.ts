@@ -1496,9 +1496,6 @@ export const api = {
       "DELETE",
       `/api/v1/store/packages/${encodeURIComponent(name)}${force ? "?force=true" : ""}`,
     ),
-  /** Says who sees an agent: a project's members, Private in a Personal project, or "~" for the workspace. */
-  setAgentHome: (agent: string, project: string) =>
-    call<AgentHome>("PUT", `/api/v1/agents/${encodeURIComponent(agent)}/home`, { project }),
   createAgent: (spec: AgentSpec) => call<Revision>("POST", "/api/v1/agents", spec),
   /** The goals a new agent can start from, blank first, and the model it starts on. */
   agentTemplates: () => call<AgentTemplateCatalog>("GET", "/api/v1/agent-templates"),

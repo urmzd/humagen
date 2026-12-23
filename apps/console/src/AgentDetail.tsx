@@ -14,6 +14,7 @@ import { AgentScopeEditor } from "./AgentScopeEditor.tsx";
 import { AgentGeneral, AgentSettingsNav, type SettingsTab } from "./AgentSettings.tsx";
 import { AgentSkills, useAlwaysSkills } from "./AgentSkills.tsx";
 import { useActsOn } from "./actsOn.ts";
+import { setAgentHome } from "./agentHome.ts";
 import {
   type AgentHome,
   type AgentSpec,
@@ -1339,8 +1340,7 @@ function WhoSeesIt({
     if (to === value) return;
     setProblem(null);
     setPending({ from: current, to });
-    api
-      .setAgentHome(name, to)
+    setAgentHome(name, to)
       .then(onChanged)
       .catch((e) => {
         setPending(null);
