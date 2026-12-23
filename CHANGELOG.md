@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.326.0 -->
+## 0.326.0 (2026-12-23)
+
+### Features
+
+- route Slack and GitHub conversations through linked projects (#999) ([fd76b5d](https://github.com/urmzd/humagen/commit/fd76b5dadea3bfc415b56d927cda4874c44ff5d8))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.325.3...v0.326.0)
+
+
 <!-- sr:release 0.325.3 -->
 ## 0.325.3 (2026-12-23)
 
