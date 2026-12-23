@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.328.0 -->
+## 0.328.0 (2026-12-23)
+
+### Features
+
+- **console**: choose where an agent works in its sharing settings (#1004) ([6845373](https://github.com/urmzd/humagen/commit/6845373d44343a8464c6d3dcf6a111899669f508))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.327.0...v0.328.0)
+
+
 <!-- sr:release 0.327.0 -->
 ## 0.327.0 (2026-12-23)
 
