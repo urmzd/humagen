@@ -2,6 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { Markdown } from "@humagen/primitives";
 import {
   ChevronLeftIcon,
+  DiffIcon,
   DocumentText,
   DownloadIcon,
   documentSet,
@@ -694,6 +695,22 @@ export function WorkspaceFiles({
       )}
     </section>
   );
+  // Reading or editing it, on the file's own line, which stays as it is from the first key
+  // typed: Changes is in the menu. Opened, or where a patch or a conflict is all about
+  // them, the three choices take a line of their own, so the name is never squeezed out.
+  const comparable = draft && (draft.conflict || isPatch(path) || mode === "changes");
+  const modes = draft && (
+    <Segmented
+      label={words.modes}
+      value={mode}
+      options={[
+        { id: "preview", label: words.preview },
+        { id: "edit", label: words.edit },
+        ...(comparable ? [{ id: "changes" as const, label: words.changes }] : []),
+      ]}
+      onChange={changeMode}
+    />
+  );
   const opened = path && (
     <section aria-label={nameOf(path)} className="flex min-w-0 flex-col gap-2">
       {/* One line for the file: the way back, its name, Save when there is something to save, and the rest. */}
@@ -721,6 +738,7 @@ export function WorkspaceFiles({
             {busy === "save" ? words.saving : words.save}
           </Button>
         )}
+        {!comparable && modes}
         {isDocument && (
           <a
             href={workspaceFileUrl(thread, path)}
@@ -737,6 +755,15 @@ export function WorkspaceFiles({
           align="end"
           offers={{
             choices: [
+              ...(dirty && !comparable
+                ? [
+                    {
+                      label: words.changes,
+                      icon: <DiffIcon size={16} />,
+                      onSelect: () => changeMode("changes"),
+                    },
+                  ]
+                : []),
               ...(draft && onRequest
                 ? [
                     {
@@ -817,21 +844,7 @@ export function WorkspaceFiles({
           />
         </div>
       )}
-      {draft && (
-        <Segmented
-          label={words.modes}
-          value={mode}
-          options={[
-            { id: "preview", label: words.preview },
-            { id: "edit", label: words.edit },
-            // Nothing to compare until something changed.
-            ...(dirty || draft.conflict || isPatch(path) || mode === "changes"
-              ? [{ id: "changes" as const, label: words.changes }]
-              : []),
-          ]}
-          onChange={changeMode}
-        />
-      )}
+      {comparable && modes}
       {draft?.conflict && (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-aui-xs">
           <p className="min-w-0 flex-1 basis-48">{words.conflict}</p>

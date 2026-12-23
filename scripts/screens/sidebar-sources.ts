@@ -403,8 +403,11 @@ export async function assertSources(page: Page): Promise<void> {
     ],
     [SOURCE_ROWS.slackThread, "working", "Working", false, "Working"],
   ] as const;
-  // A row that waits on the reader says so in a Needs you Pill, in place of the status word.
-  const needsYou = new Set<string>(["approval", "question"]);
+  // A row that waits on the reader says what to do, in place of the status word.
+  const needsYou = new Map<string, string>([
+    ["approval", "Approve"],
+    ["question", "Answer"],
+  ]);
   for (const [id, state, reason, unread, word] of states) {
     const link = row(id);
     const badge = link.locator(`[data-state="${state}"]`);
@@ -412,10 +415,10 @@ export async function assertSources(page: Page): Promise<void> {
       const pill = link.locator("[data-needs-you]");
       if (
         !(await pill.isVisible()) ||
-        (await pill.textContent())?.trim() !== "Needs you" ||
+        (await pill.textContent())?.trim() !== needsYou.get(state) ||
         (await badge.count()) !== 0
       )
-        throw new Error(`the ${state} state must show one Needs you Pill and no other status`);
+        throw new Error(`the ${state} state must say what to do and show no other status`);
     } else if (
       !(await badge.isVisible()) ||
       // One word: no glyph, the reason as its tooltip.

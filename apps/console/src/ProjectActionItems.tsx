@@ -203,7 +203,7 @@ function ActionItem({
           label={words.show(item.text)}
           onClick={onToggle}
           // Pressing anywhere on the line opens it.
-          className="static -mr-1.5 after:absolute after:inset-0"
+          className="static -mr-1.5 pointer-coarse:mr-0 pointer-coarse:w-7 pointer-coarse:justify-end after:absolute after:inset-0"
         />
       </div>
       <Expand open={open} id={body} className="flex min-w-0 flex-col gap-2 *:last:mb-3">
@@ -344,7 +344,9 @@ export function ProjectActionItems({
 
   return (
     <section id="action-items" aria-label={words.title} className="min-w-0 scroll-mt-4">
-      <h2 className="mb-2 text-aui-base font-medium">{words.title}</h2>
+      <h2 className="flex min-h-8 items-baseline font-medium text-aui-muted text-aui-sm">
+        {words.title}
+      </h2>
       {problem && (
         <div className="flex flex-wrap items-center gap-2">
           <Problem message={problem} />

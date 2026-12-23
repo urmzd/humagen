@@ -1135,15 +1135,17 @@ export function Segmented<T extends string>({
 }) {
   const strip = useStrip<HTMLDivElement>(value);
   // A fieldset is as wide as its content unless told otherwise, so min-w-0 lets it
-  // fit the column; its choices then scroll inside the box, each on one line.
+  // fit the column; its choices then scroll inside the box, each on one line. On touch
+  // the strip is 44px tall behind a box of the same small size, so the choices' touch
+  // targets are not clipped by the scroll.
   return (
     <fieldset
-      className={`inline-flex ${filterHeight} pointer-coarse:h-auto min-w-0 max-w-full w-fit rounded-aui border border-input p-0.5`}
+      className={`inline-flex ${filterHeight} min-w-0 max-w-full w-fit rounded-aui border border-input p-0.5`}
     >
       <legend className="sr-only">{label}</legend>
       <div
         ref={strip}
-        className="humagen-strip humagen-segments flex min-w-0 overflow-x-auto [scrollbar-width:none]"
+        className="humagen-strip humagen-segments flex min-w-0 overflow-x-auto [scrollbar-width:none] pointer-coarse:-my-[7px] pointer-coarse:py-[7px]"
       >
         {options.map((o) => (
           <button
@@ -1154,7 +1156,7 @@ export function Segmented<T extends string>({
             disabled={o.disabled}
             title={o.title}
             onClick={() => onChange(o.id)}
-            className="inline-flex h-[30px] pointer-coarse:h-11 pointer-coarse:min-w-11 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-aui-sm px-2.5 text-aui-xs text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-hover aria-pressed:text-aui-fg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-aui-muted motion-reduce:transition-none"
+            className="inline-flex h-[30px] pointer-coarse:min-w-11 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-aui-sm px-2.5 text-aui-xs text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-hover aria-pressed:text-aui-fg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-aui-muted motion-reduce:transition-none"
           >
             {o.icon}
             {o.label}

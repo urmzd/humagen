@@ -23,6 +23,8 @@ import {
   DecisionPair,
   Drawer,
   DrawerFooter,
+  type MarkState,
+  StateMark,
   useComposerDock,
   WordsRow,
 } from "@humagen/web";
@@ -799,7 +801,7 @@ const RECENT_PAGE = 20;
  * waiting on someone, failed). It opens the session.
  */
 function SessionRow({ session: s, onOpen }: { session: AgentSessionSummary; onOpen: () => void }) {
-  const notable = STATE_TINT[s.status];
+  const notable = NOTABLE[s.status];
   return (
     <li className="min-w-0">
       <Go
@@ -809,11 +811,7 @@ function SessionRow({ session: s, onOpen }: { session: AgentSessionSummary; onOp
       >
         <span className="min-w-0 truncate text-aui-sm text-aui-fg">{s.title || here.untitled}</span>
         <span className="flex shrink-0 items-center gap-3 text-aui-xs text-aui-muted">
-          {notable !== undefined && (
-            <span data-status={s.status} className={notable}>
-              {statusWords(s.status)}
-            </span>
-          )}
+          {notable && <StateMark state={notable} />}
           <time dateTime={s.updated_at}>{ago(s.updated_at)}</time>
         </span>
       </Go>
@@ -821,17 +819,12 @@ function SessionRow({ session: s, onOpen }: { session: AgentSessionSummary; onOp
   );
 }
 
-/** The states a row names, in words, each in its tone: only trouble and waiting take a color. */
-const STATE_TINT: Record<string, string> = {
-  working: "",
-  waiting: "text-aui-warn",
-  failed: "text-aui-bad",
+/** The states a row names, drawn as they are everywhere else: a session that is done says nothing. */
+const NOTABLE: Record<string, MarkState> = {
+  working: "working",
+  waiting: "waiting",
+  failed: "failed",
 };
-
-/** A session's state in words, sentence case. */
-function statusWords(status: string): string {
-  return status ? `${status[0]?.toUpperCase()}${status.slice(1)}` : "";
-}
 
 /** The project's sessions, newest first, each opening where it lives. */
 function Recents({

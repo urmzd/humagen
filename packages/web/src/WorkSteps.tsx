@@ -397,7 +397,7 @@ function CallInput({ task, copy }: { task: Task; copy: Copy }) {
  * One tool call as a compact row: an icon for its kind, what it was, and the
  * command or target in quiet monospace. A row for a file opens the file in
  * the Workspace; any other row opens to the call's input and result. A
- * failed call says why in its first line, under the row, with Show Details.
+ * failed call says why in its first line, under the row.
  * A running one counts its time.
  */
 function ToolRow({
@@ -500,6 +500,7 @@ function ToolRow({
             className={rowClass}
           >
             {body}
+            <Chevron open={open} />
           </button>
         )}
         {href && (
@@ -530,15 +531,6 @@ function ToolRow({
           >
             {reason}
           </span>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={detailId}
-            onClick={() => setOpen(!open)}
-            className="shrink-0 rounded-aui-sm text-aui-muted underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
-          >
-            {open ? w.hideDetails : w.showDetails}
-          </button>
         </p>
       )}
       {graph && (
@@ -677,7 +669,7 @@ export function StepGroup({
     </>
   );
   const lineClass =
-    "flex max-w-full min-w-0 pointer-coarse:min-h-11 items-center gap-2 rounded-aui-sm px-1 py-0.5 text-left text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent";
+    "flex max-w-full min-w-0 items-center gap-2 rounded-aui-sm py-0.5 text-left text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent [&>svg:first-child]:-ml-0.5";
   return (
     <div className="min-w-0" data-testid="step-group">
       <div className="flex min-w-0 items-center gap-0.5">

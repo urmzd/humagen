@@ -23,7 +23,7 @@ const ids = {
 } as SessionFixtures;
 
 /** Runs selector actions without starting Playwright or claiming browser validation. */
-function recorder({ pickerVisible = true, fileContent = "" } = {}) {
+function recorder({ fileContent = "" } = {}) {
   const calls: { action: string; selector: string }[] = [];
   const role = (name: string, options?: { name?: string | RegExp }) =>
     `${name}:${String(options?.name ?? "")}`;
@@ -33,10 +33,7 @@ function recorder({ pickerVisible = true, fileContent = "" } = {}) {
         locate(`${selector}>${role(name, options)}`),
       getByText: (text: string) => locate(`${selector}>text:${text}`),
       locator: (next: string) => locate(`${selector}>${next}`),
-      isVisible: async () =>
-        selector.includes('[data-slot="file-browser"]>button:')
-          ? selector.endsWith(`button:${defaultCopy.workspaceFiles.files}`) && pickerVisible
-          : true,
+      isVisible: async () => true,
       count: async () => (selector === "testid:drawer-button" ? 1 : 0),
       evaluate: async () => true,
       boundingBox: async () => ({ x: 0, width: 390 }),
@@ -62,11 +59,11 @@ function recorder({ pickerVisible = true, fileContent = "" } = {}) {
   return { page, calls };
 }
 
-test("the canonical session suite keeps 55 unique states at all five widths", () => {
+test("the canonical session suite keeps 56 unique states at all five widths", () => {
   const screens = sessionScreens(ids);
-  assert.equal(screens.length, 55);
+  assert.equal(screens.length, 56);
   assert.equal(new Set(screens.map((screen) => screen.name)).size, screens.length);
-  assert.equal(screens.length * viewports().length, 275);
+  assert.equal(screens.length * viewports().length, 280);
   for (const [name, path] of Object.entries({
     new: "/",
     "home-next-actions": "/",
@@ -102,7 +99,7 @@ test("the canonical session suite keeps 55 unique states at all five widths", ()
   );
 });
 
-test("Files opens the actual native multi-step draft through either responsive picker", async () => {
+test("Files opens the actual native multi-step draft from its list", async () => {
   const response = fixtureResponse({
     messages: [
       { role: "user", content: "Write a multi-step plan for launch." },
@@ -118,29 +115,18 @@ test("Files opens the actual native multi-step draft through either responsive p
   const scenario = sessionScreens(ids).find((screen) => screen.name === "session-details-files");
   assert.equal(scenario?.path, "/messages/s_work?panel=files");
   assert.ok(scenario?.act);
-  for (const pickerVisible of [true, false]) {
-    const { page, calls } = recorder({ pickerVisible, fileContent: file.content });
-    await scenario.act(page);
-    assert.ok(
-      calls.some(
-        (call) =>
-          call.action === "click" &&
-          call.selector ===
-            (pickerVisible
-              ? "dialog:Conversation Files>button:plan.md"
-              : 'dialog:Workspace>[data-slot="file-browser"]>button:plan.md'),
-      ),
-    );
-    assert.ok(
-      calls.some(
-        (call) => call.action === "click" && call.selector === "dialog:Workspace>button:Preview",
-      ),
-    );
-    assert.deepEqual(calls.at(-1), {
-      action: "scroll",
-      selector: "dialog:Workspace>text:Developer owns the briefing",
-    });
-  }
+  const { page, calls } = recorder({ fileContent: file.content });
+  await scenario.act(page);
+  const clicked = calls.filter((call) => call.action === "click").map((call) => call.selector);
+  assert.deepEqual(clicked.slice(-3), [
+    'dialog:Workspace>[data-slot="file-browser"]>button:plan.md',
+    `dialog:Workspace>button:${defaultCopy.workspaceFiles.edit}`,
+    `dialog:Workspace>button:${defaultCopy.workspaceFiles.preview}`,
+  ]);
+  assert.deepEqual(calls.at(-1), {
+    action: "scroll",
+    selector: "dialog:Workspace>text:Developer owns the briefing",
+  });
   await assert.rejects(scenario.act(recorder({ fileContent: "A stale or missing draft" }).page), {
     message: /native work-session file must contain/,
   });

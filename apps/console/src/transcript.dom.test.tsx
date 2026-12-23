@@ -44,14 +44,14 @@ test("the failed count opens the steps at the failures, each saying why", () => 
   const reasons = screen.getAllByTestId("failure-reason").map((r) => r.textContent ?? "");
   assert.equal(reasons.length, 2);
   assert.ok(reasons[0]?.includes("no GitHub connection can read urmzd/humagen"));
-  // Only the first line is said; the rest waits behind Show Details.
+  // Only the first line is said; the rest opens under the step.
   assert.ok(!reasons[0]?.includes("refused before it was sent"));
   const failed = screen
     .getAllByTestId("tool-row")
     .find((r) => r.getAttribute("data-failed") === "true") as HTMLElement;
-  fireEvent.click(within(failed).getByRole("button", { name: line.showDetails }));
+  fireEvent.click(within(failed).getByRole("button", { expanded: false }));
   assert.ok(within(failed).getByText(/refused before it was sent/));
-  assert.ok(within(failed).getByRole("button", { name: line.hideDetails }));
+  assert.ok(within(failed).getByRole("button", { expanded: true }));
 });
 
 test("a failed answer is one callout: what failed in plain words, and no title or icon over it", async () => {
@@ -807,7 +807,7 @@ test("a failure a later call recovered reads as retried, quietly, with its reaso
   // Nothing failed that still stands: no failed count, and no alarm color on the line.
   assert.equal(within(group).queryByTestId("failed-count"), null);
   assert.equal(group.querySelector(".text-aui-bad"), null);
-  // Opened, the attempt is there, said as retried, and its reason waits behind Show Details.
+  // Opened, the attempt is there, said as retried, and the rest of its reason opens under it.
   fireEvent.click(within(group).getByRole("button", { expanded: false }));
   const rows = screen.getAllByTestId("tool-row");
   const retried = rows.find((r) => r.getAttribute("data-retried") === "true") as HTMLElement;
@@ -816,7 +816,7 @@ test("a failure a later call recovered reads as retried, quietly, with its reaso
   assert.ok(within(retried).getByText(line.retriedRow));
   assert.ok(within(retried).getByTestId("failure-reason").textContent?.includes("undeliverable"));
   assert.equal(retried.querySelector(".text-aui-bad"), null);
-  fireEvent.click(within(retried).getByRole("button", { name: line.showDetails }));
+  fireEvent.click(within(retried).getByRole("button", { expanded: false }));
   assert.ok(within(retried).getByText(/urmzd\/humagen/, { selector: "pre, code, span, p, div" }));
 });
 
@@ -849,7 +849,8 @@ test("a failed delegated run says why, opens its run, and Retry asks the agent a
     failure.textContent?.includes("GitHub is not connected for the person this run acts for"),
   );
   assert.ok(!failure.textContent?.includes("three times"));
-  fireEvent.click(within(failure).getByRole("button", { name: call.details }));
+  // The line above the reason is what opens the run.
+  fireEvent.click(document.querySelector('button[aria-haspopup="dialog"]') as HTMLElement);
   assert.deepEqual(seen.at(-1), {
     id: ActionId.openRun,
     payload: { turnId: "turn-failed", target: "r-reviewer-1" },

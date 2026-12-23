@@ -224,7 +224,8 @@ async function memoryReady(page: Page, session: string): Promise<void> {
   await page.reload();
   await readySession(page);
   await page.evaluate(() => localStorage.removeItem("humagen.sidebar"));
-  await section.getByText(defaultCopy.sessionPanel.memoryProposed, { exact: true }).waitFor();
+  // The proposed memory asks for a yes or a no.
+  await section.getByRole("button", { name: /^Approve/ }).waitFor();
   await section.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready);
 }

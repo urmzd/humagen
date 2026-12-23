@@ -1379,7 +1379,7 @@ textarea#agent-prompt:read-only {
 }
 
 @media (pointer: coarse) {
-  .humagen-strip :is(button, a[href], [role="tab"]),
+  .humagen-strip:not(.humagen-segments) :is(button, a[href], [role="tab"]),
   [data-slot="tabs-trigger"] {
     min-height: 2.75rem;
   }
@@ -1389,6 +1389,19 @@ textarea#agent-prompt:read-only {
     --rdp-day-height: 2.75rem !important;
     --rdp-day_button-height: 2.75rem !important;
   }
+}
+
+/*
+ * Rows under a heading. The words of a row start where the heading's do, and
+ * its hover runs --row-x past them on both sides. A sheet over a phone has no
+ * room for that, nor a pointer to show it to.
+ */
+.humagen-rows {
+  --row-x: 0.625rem;
+  margin-inline: calc(-1 * var(--row-x));
+}
+@media (max-width: 63.99rem) {
+  .humagen-rows { --row-x: 0px; }
 }
 
 /*

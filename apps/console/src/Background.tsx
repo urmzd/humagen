@@ -216,7 +216,7 @@ export function SessionBackground({
     <Section label={words.title} testId="background">
       {active.map(row)}
       {problem && (
-        <li role="alert" className="px-2.5 text-aui-bad text-aui-xs">
+        <li role="alert" className="px-(--row-x,0.625rem) text-aui-bad text-aui-xs">
           {problem}
         </li>
       )}
@@ -354,7 +354,7 @@ function TaskRow({
         )}
       </div>
       {expanded && (
-        <div className="space-y-2 pr-2.5 pb-2 pl-9.5 text-aui-muted text-aui-xs">
+        <div className="space-y-2 pr-(--row-x,0.625rem) pb-2 pl-[calc(var(--row-x,0.625rem)+1.75rem)] text-aui-muted text-aui-xs">
           <p>{facts.join(" · ")}</p>
           {t.how && <p className="break-words">{t.how}</p>}
           {running && command && (

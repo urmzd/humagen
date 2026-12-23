@@ -4618,7 +4618,7 @@ export const defaultCopy = {
       alert: (title: string) => `Alert: ${title}`,
       unread: "Unread",
     },
-    /** The same states in one word, on the row's second line. What waits on the reader says Needs you instead. */
+    /** The same states in one word, on the row's second line. What waits on the reader says what to do instead. */
     stateShort: {
       approval: "Waiting",
       question: "Waiting",
@@ -4627,6 +4627,12 @@ export const defaultCopy = {
       working: "Working",
       alert: "Alert",
     },
+    /** What the reader is to do about a session that waits on them. */
+    yours: {
+      approval: "Approve",
+      question: "Answer",
+      waiting: "Needs you",
+    } as Record<string, string>,
     /** The sections of the sidebar's list, each with its count. */
     participated: "Participated",
     recent: "Recent",

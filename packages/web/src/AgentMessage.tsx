@@ -489,18 +489,6 @@ function AgentCall({
             {reason}
           </span>
           <span className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              {...(runId ? { "aria-haspopup": "dialog" as const } : { "aria-expanded": open })}
-              onClick={() =>
-                runId
-                  ? onAction({ id: ActionId.openRun, payload: { turnId, target: runId } })
-                  : setOpen(!open)
-              }
-              className={callAction}
-            >
-              {copy.conversation.callFailure.details}
-            </button>
             {canRetry && retryCalls && call && (
               <button
                 type="button"

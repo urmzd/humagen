@@ -93,7 +93,8 @@ export function ideScreens(call: Call): Screen[] {
         await editor.waitFor();
         assert.equal(await editor.inputValue(), changedGreeting, "Saved code survives reload");
         await editor.fill(`${changedGreeting}\n// Ready for a teammate to review.\n`);
-        await page.getByRole("button", { name: copy.changes, exact: true }).click();
+        await page.getByRole("button", { name: copy.more, exact: true }).click();
+        await page.getByRole("menuitem", { name: copy.changes, exact: true }).click();
         await page.getByRole("region", { name: "Change review", exact: true }).waitFor();
         await page.getByRole("button", { name: copy.edit, exact: true }).click();
         await editor.waitFor();

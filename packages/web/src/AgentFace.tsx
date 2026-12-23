@@ -4,7 +4,8 @@ import type { CSSProperties } from "react";
 export const FLAT_BELOW = 32;
 
 /**
- * Six plain silhouettes on a 24-unit grid. Each is told from the others by
+ * Six plain silhouettes that reach every edge of the 20 units drawn (2 to 22),
+ * so a face starts where the text under it does and is the size it says. Each is told from the others by
  * its outline alone, so two agents differ even to someone who does not see
  * their colors apart.
  */
@@ -31,7 +32,7 @@ export function faceShapeOf(handle: string): FaceShape {
 
 /**
  * An agent at the size of a line of text: one flat shape in its color with
- * two eyes, and nothing else (DES-177). It carries no prop, no fur and no
+ * two eyes, and nothing else (DES-180). It carries no prop, no fur and no
  * shading, which blur at 16px, and draws no canvas, so a list of them costs
  * nothing. While the agent works it breathes slowly; otherwise it is still.
  */
@@ -55,7 +56,7 @@ export function AgentFace({
       data-live={live || undefined}
       style={{ "--initials-size": `${size}px` } as CSSProperties}
     >
-      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <svg aria-hidden="true" focusable="false" viewBox="2 2 20 20">
         <path
           d={SHAPES[shape]}
           fill="currentColor"

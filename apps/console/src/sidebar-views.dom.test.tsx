@@ -150,7 +150,7 @@ test("Recent lists sessions newest first with their source, time, and compact st
     description: "Waiting for you",
   });
   assert.doesNotMatch(waiting.textContent ?? "", /Spring launch/);
-  // What waits on the reader says so in words, with the one mark that is a hand.
+  // What waits on the reader says what to do, with the one mark that is a hand.
   assert.equal(waiting.querySelector("[data-needs-you]")?.textContent, "Needs you");
   assert.equal(waiting.querySelectorAll("[data-state]").length, 1);
   assert.equal(waiting.querySelector("[data-dot]"), null);
@@ -285,13 +285,13 @@ test("a row says its status in a word, red only for a failure, with accessible d
   });
   render(<Bar sessionMode />);
   const list = within(await screen.findByRole("list", { name: "Recents" }));
-  // What waits on the reader says Needs you in place of the word; its details stay its description.
-  for (const [name, reason] of [
-    [/^Approve contract/, "Waiting for you: approve file_write"],
-    [/^Pick a scope/, "Waiting for you: Which repositories should I check?"],
+  // What waits on the reader says what to do in place of the word; its details stay its description.
+  for (const [name, reason, act] of [
+    [/^Approve contract/, "Waiting for you: approve file_write", "Approve"],
+    [/^Pick a scope/, "Waiting for you: Which repositories should I check?", "Answer"],
   ] as const) {
     const row = await list.findByRole("link", { name, description: reason });
-    assert.equal(row.querySelector("[data-needs-you]")?.textContent, "Needs you");
+    assert.equal(row.querySelector("[data-needs-you]")?.textContent, act);
     assert.deepEqual(
       [...row.querySelectorAll("[data-state]")].map((s) => s.getAttribute("data-state")),
       ["needs-you"],
@@ -645,12 +645,12 @@ test("a session waiting on someone else never reads as waiting for you, as the l
   const far = await badge(/^Past the inbox's reach/, "Waiting: approve file_write");
   assert.equal(far.pill?.textContent, "Waiting");
   assert.equal(far.row.querySelector("[data-dot]"), null);
-  // Only the reader's own says Needs you, in place of the word.
+  // Only the reader's own says what to do, in place of the word.
   const ada = await list.findByRole("link", {
     name: /^Ship the docs/,
     description: "Waiting for you: approve publish",
   });
-  assert.equal(ada.querySelector("[data-needs-you]")?.textContent, "Needs you");
+  assert.equal(ada.querySelector("[data-needs-you]")?.textContent, "Approve");
   assert.equal(ada.querySelectorAll("[data-state]").length, 1);
   for (const row of document.querySelectorAll("[data-thread-row]"))
     if (!row.textContent?.startsWith("Ship the docs")) {

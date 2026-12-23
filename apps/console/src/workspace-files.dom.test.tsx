@@ -158,12 +158,12 @@ test("the pane is the list, or the open file with one way back to it", async () 
   assert.ok(await within(opened).findByRole("heading", { name: "Launch plan", level: 2 }));
   assert.equal(within(opened).queryByRole("button", { name: words.save }), null);
   assert.equal(within(opened).queryByRole("button", { name: words.changes }), null);
-  // Its line has the way back, and one menu for everything else.
+  // Its line has the way back, reading or editing, and one menu last for everything else.
   assert.deepEqual(
     within(opened)
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label") ?? b.textContent),
-    [words.back, words.more, words.preview, words.edit],
+    [words.back, words.preview, words.edit, words.more],
   );
   fireEvent.click(within(opened).getByRole("button", { name: words.back }));
   assert.equal(screen.queryByRole("region", { name: "plan.md" }), null);

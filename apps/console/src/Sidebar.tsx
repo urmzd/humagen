@@ -486,7 +486,7 @@ function TaskRow({
   const trigger = () =>
     actions.current?.querySelector<HTMLButtonElement>("[data-row-menu] button") ?? null;
   const hasMenu = onPin || onRename || onArchive || onDelete || onStop;
-  // It waits on the reader: the row says so as a Pill, in place of the status word.
+  // It waits on the reader: the row says what to do, in place of the status word.
   const needsYou =
     state?.tone === "warn" &&
     (state.kind === "approval" || state.kind === "question" || state.kind === "waiting");
@@ -587,7 +587,7 @@ function TaskRow({
             {ageText && <span className="shrink-0 whitespace-nowrap">{ageText}</span>}
             {needsYou && (
               <span data-needs-you aria-hidden className="inline-flex shrink-0">
-                <StateMark state="needs-you" word={defaultCopy.supervision.needsYou} />
+                <StateMark state="needs-you" word={defaultCopy.sidebar.yours[state.kind]} />
               </span>
             )}
             {state && !needsYou && <RowStatusWord state={state} />}
