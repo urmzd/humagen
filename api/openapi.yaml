@@ -3691,6 +3691,7 @@ paths:
                 vertex: {$ref: "#/components/schemas/ModelProviderVertex"}
                 bedrock: {$ref: "#/components/schemas/ModelProviderBedrock"}
                 workload_identity: {$ref: "#/components/schemas/ModelProviderIdentity"}
+                model_capabilities: {$ref: "#/components/schemas/ModelCapabilities"}
                 model:
                   description: The model the platform's own agents run on here, in place of the one they ship with. Empty keeps theirs.
                   type: string
@@ -16370,6 +16371,19 @@ components:
           enum: [model, secrets]
         set_by: {type: string}
         set_at: {type: string, format: date-time}
+    ModelCapabilities:
+      description: |
+        Verified capabilities by exact model ID for this provider. Required for
+        models outside the catalog. An empty object clears declarations.
+        Omission preserves them only for the same provider kind and address.
+      type: object
+      maxProperties: 100
+      additionalProperties:
+        type: array
+        minItems: 1
+        maxItems: 3
+        uniqueItems: true
+        items: {type: string, enum: [streaming, tools, structured_output]}
     ModelProvider:
       description: A model provider the workspace's administrators set up. Its key is never returned.
       type: object
@@ -16381,6 +16395,7 @@ components:
         vertex: {$ref: "#/components/schemas/ModelProviderVertex"}
         bedrock: {$ref: "#/components/schemas/ModelProviderBedrock"}
         workload_identity: {$ref: "#/components/schemas/ModelProviderIdentity"}
+        model_capabilities: {$ref: "#/components/schemas/ModelCapabilities"}
         model: {type: string, description: "The model the platform's own agents run on here, when it is not the one they ship with."}
         key_ref: {type: string, description: "The key's env:NAME reference, when it is one."}
         key_stored: {type: boolean, description: A value is kept for it in the secret store.}

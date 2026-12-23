@@ -2,6 +2,7 @@ package platform
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/urmzd/humagen-sdk/agent/provider/catalog"
@@ -27,27 +28,43 @@ func agentRequirements(s wire.AgentSpec) []sdktypes.Capability {
 	return modelRequirements(len(s.Tools) > 0 || len(s.Access.Spawn) > 0, s.Output != nil)
 }
 
-// Use the provider kind, not its workspace alias. A server can advertise a
-// private model absent from the catalog. Leave those to its runtime checks.
+// Match the exact model on the configured provider. A catalog family
+// prefix or protocol baseline does not describe a private model. An
+// operator may restrict a known model, never add capabilities it lacks.
 func (p *Platform) missingCapabilities(providers []ModelProvider, provider, model string, want []sdktypes.Capability) []sdktypes.Capability {
 	kind := provider
+	var declared []string
+	managed := false
 	if p.cfg.Ext.Providers[provider] != nil {
-		if declared := p.cfg.DeclaredKinds[provider]; declared != "" {
-			kind = declared
+		models, configured := p.cfg.DeclaredModelCapabilities[provider]
+		declared = models[model]
+		_, bound := p.cfg.DeclaredBuiltinModels[provider]
+		managed = configured || bound || p.cfg.DeclaredKinds[provider] != ""
+		if k := p.cfg.DeclaredKinds[provider]; k != "" {
+			kind = k
 		}
 	} else {
 		for _, m := range providers {
 			if m.Name == provider {
+				managed = true
+				declared = m.ModelCapabilities[model]
 				kind = m.Kind
 				break
 			}
 		}
 	}
 	caps, known := catalog.Lookup(sdktypes.ProviderName(kind), model)
-	if !known && caps.Family == "" {
+	if !known && !managed {
+		// Embedded runtimes and offline test providers supply their own checks.
 		return nil
 	}
-	return caps.Missing(want...)
+	var missing []sdktypes.Capability
+	for _, c := range want {
+		if (known && !caps.Supports(c)) || ((!known || declared != nil) && !slices.Contains(declared, string(c))) {
+			missing = append(missing, c)
+		}
+	}
+	return missing
 }
 
 func missingModelReason(name string, missing []sdktypes.Capability) string {
@@ -55,7 +72,7 @@ func missingModelReason(name string, missing []sdktypes.Capability) string {
 	for i, c := range missing {
 		labels[i] = strings.ReplaceAll(string(c), "_", " ")
 	}
-	return fmt.Sprintf("@%s needs a model with %s. Configure a compatible model in Model providers", name, strings.Join(labels, " and "))
+	return fmt.Sprintf("@%s needs a model with %s. Choose a compatible model or declare model_capabilities for its exact ID", name, strings.Join(labels, " and "))
 }
 
 // Apply the fallback limit after filtering. A compatible provider may be

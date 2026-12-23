@@ -102,7 +102,7 @@ The session is named already. If its name still fits the newest message, reply w
 var smallModels = map[string]string{
 	KindAnthropic: "claude-haiku-5-5",
 	KindOpenAI:    "gpt-5-mini",
-	KindGoogle:    "gemini-flash-latest",
+	KindGoogle:    "gemini-3.8-flash",
 	KindFireworks: "glm-5p3-flash",
 }
 
@@ -438,6 +438,9 @@ func (p *Platform) titler(ctx context.Context, tenant, agent string) Titler {
 // workspace's by its workspaceRef. Nil is one that cannot be built here.
 func (p *Platform) titleProvider(tenant, name string) (native.ProviderFunc, string) {
 	if build := p.cfg.Ext.Providers[name]; build != nil {
+		if _, custom := p.cfg.DeclaredBuiltinModels[name]; custom {
+			return build, ""
+		}
 		return build, p.cfg.DeclaredKinds[name]
 	}
 	owner, own, ok := parseWorkspaceRef(name)
@@ -449,7 +452,7 @@ func (p *Platform) titleProvider(tenant, name string) (native.ProviderFunc, stri
 		return nil, ""
 	}
 	m, _ := p.workspaceProvider(tenant, own)
-	if m.Model != "" {
+	if m.Model != "" || m.BaseURL != "" {
 		// Its models are its own: the kind's small one may not be there.
 		return build, ""
 	}

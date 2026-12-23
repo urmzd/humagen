@@ -70,8 +70,11 @@ func TestDeclaredBuiltinModels(t *testing.T) {
 	cfg := spec.Config{Platforms: []spec.Platform{{Spec: spec.PlatformSpec{Models: []spec.Model{
 		{Slot: spec.Slot{Kind: "google"}, ModelShared: spec.ModelShared{Name: "gemini"}},
 		{Slot: spec.Slot{Kind: "openai", Block: json.RawMessage(`{"base_url":"http://localhost:8000/v1"}`)}, ModelShared: spec.ModelShared{Name: "local"}},
-		{Slot: spec.Slot{Kind: "groq"}, ModelShared: spec.ModelShared{Name: "groq", BuiltinModel: "custom"}},
+		{Slot: spec.Slot{Kind: "groq"}, ModelShared: spec.ModelShared{Name: "groq", BuiltinModel: "custom", ModelCapabilities: spec.ModelCapabilities{"custom": {"streaming", "tools"}}}},
 	}}}}}
+	if features := declaredModelCapabilities(cfg)["groq"]["custom"]; !slices.Equal(features, []string{"streaming", "tools"}) {
+		t.Fatalf("features %v", features)
+	}
 	got := declaredBuiltinModels(cfg)
 	if model, ok := got["local"]; !ok || model != "" || got["groq"] != "custom" || len(got) != 2 {
 		t.Fatalf("overrides %v", got)

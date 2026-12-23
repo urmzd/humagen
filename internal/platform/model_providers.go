@@ -79,8 +79,9 @@ func ModelProviderKinds() []string {
 // environment variable the server's configuration gives the workspace
 // (Config.SecretRefs), or as a value in Secrets, as a client's secret is.
 type ModelProvider struct {
-	Name string `json:"name"`
-	Kind string `json:"kind"`
+	ModelCapabilities spec.ModelCapabilities `json:"model_capabilities,omitempty"`
+	Name              string                 `json:"name"`
+	Kind              string                 `json:"kind"`
 	// BaseURL sends a provider's calls to another address: a proxy, or a
 	// server that speaks the kind's API, OpenAI's, Anthropic's or Google's
 	// (docs/reference/openai-compatible.md).
@@ -122,14 +123,16 @@ type ModelProvider struct {
 // value to keep; KeyRef a reference. With neither, a provider that is
 // replaced keeps the key it had.
 type ModelProviderInput struct {
-	Kind             string                 `json:"kind"`
-	BaseURL          string                 `json:"base_url,omitempty"`
-	Vertex           *spec.Vertex           `json:"vertex,omitempty"`
-	Bedrock          *spec.Bedrock          `json:"bedrock,omitempty"`
-	WorkloadIdentity *spec.WorkloadIdentity `json:"workload_identity,omitempty"`
-	Model            string                 `json:"model,omitempty"`
-	KeyRef           string                 `json:"key_ref,omitempty"`
-	Key              string                 `json:"key,omitempty"`
+	// Omission keeps declarations only at the same address. An empty map clears them.
+	ModelCapabilities spec.ModelCapabilities `json:"model_capabilities,omitempty"`
+	Kind              string                 `json:"kind"`
+	BaseURL           string                 `json:"base_url,omitempty"`
+	Vertex            *spec.Vertex           `json:"vertex,omitempty"`
+	Bedrock           *spec.Bedrock          `json:"bedrock,omitempty"`
+	WorkloadIdentity  *spec.WorkloadIdentity `json:"workload_identity,omitempty"`
+	Model             string                 `json:"model,omitempty"`
+	KeyRef            string                 `json:"key_ref,omitempty"`
+	Key               string                 `json:"key,omitempty"`
 	// NativeTools replaces the tools the provider may run itself. Left
 	// out, a replaced provider keeps its list and a new one allows none.
 	NativeTools *[]string `json:"native_tools,omitempty"`
@@ -362,6 +365,10 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	}
 	had, replacing := p.workspaceProvider(tenant, name)
 	next := ModelProvider{Name: name, Kind: in.Kind, BaseURL: in.BaseURL, Vertex: in.Vertex, Bedrock: in.Bedrock, WorkloadIdentity: in.WorkloadIdentity, Model: in.Model, AddedBy: who.Subject, AddedAt: p.now()}
+	next.ModelCapabilities = in.ModelCapabilities
+	if replacing && in.ModelCapabilities == nil && had.Kind == next.Kind && sameAddress(p.providerBlock(had), p.providerBlock(next)) {
+		next.ModelCapabilities = had.ModelCapabilities
+	}
 	switch {
 	case in.NativeTools != nil:
 		if err := spec.CheckNativeTools(*in.NativeTools); err != nil {
@@ -517,6 +524,9 @@ func (p *Platform) checkProviderName(name string) error {
 
 // checkProviderShape holds a provider to what its kind needs.
 func (p *Platform) checkProviderShape(m ModelProvider) error {
+	if err := m.ModelCapabilities.Check(); err != nil {
+		return fmt.Errorf("%w: %w", ErrModelProvider, err)
+	}
 	key := m.hasKey()
 	if err := checkKeyRefKind(m.Kind, m.KeyRef); err != nil {
 		return err

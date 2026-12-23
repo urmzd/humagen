@@ -86,3 +86,32 @@ func TestStoreReportsModelIssueBeforeInstall(t *testing.T) {
 	}
 	want(t, f, who, "POST", "/api/store/packages/core/install", "", http.StatusConflict)
 }
+
+func TestPrivateModelCapabilitiesBeforeStoreInstall(t *testing.T) {
+	f := newFixtureWith(t, platform.Config{ConfiguredModelsOnly: true, ShipBuiltins: true})
+	who := f.machine(t, "acme", everything...)
+	const provider = "/api/v1/model-providers/private"
+	const install = "/api/v1/store/packages/core/install"
+	const setup = `{"kind":"openai","base_url":"http://localhost:8000/v1","model":"gpt-4.1-private"`
+	put := func(extra string, status int) map[string]any {
+		t.Helper()
+		return want(t, f, who, "PUT", provider, setup+extra+"}", status)
+	}
+	put("", http.StatusOK)
+	want(t, f, who, "POST", install, "", http.StatusConflict)
+	put(`,"model_capabilities":{"gpt-4.1-private":["unknown"]}`, http.StatusBadRequest)
+	put(`,"model_capabilities":{"gpt-4.1-private":["streaming","tools"],"other":["streaming","tools","structured_output"]}`, http.StatusOK)
+	want(t, f, who, "POST", install, "", http.StatusConflict)
+	put(`,"model_capabilities":{"gpt-4.1-private":["streaming","tools","structured_output"]}`, http.StatusOK)
+	if got := put("", http.StatusOK); got["model_capabilities"] == nil {
+		t.Fatal("same endpoint lost its declarations")
+	}
+	put(`,"model_capabilities":{}`, http.StatusOK)
+	want(t, f, who, "POST", install, "", http.StatusConflict)
+	put(`,"model_capabilities":{"gpt-4.1-private":["streaming","tools","structured_output"]}`, http.StatusOK)
+	want(t, f, who, "POST", install, "", http.StatusOK)
+	moved := want(t, f, who, "PUT", provider, strings.Replace(setup, "8000", "8001", 1)+"}", http.StatusOK)
+	if moved["model_capabilities"] != nil {
+		t.Fatal("declarations followed the model to another server")
+	}
+}

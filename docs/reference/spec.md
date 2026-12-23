@@ -1334,6 +1334,8 @@ spec:
       google: {key: {ref: env:GOOGLE_API_KEY}}
     - name: local
       builtin_model: qwen3  # use the model ID that this server accepts
+      model_capabilities:   # list only features verified on this server
+        qwen3: [streaming, tools, structured_output]
       kind: openai          # any server that speaks the OpenAI API: see OpenAI-compatible servers
       openai: {base_url: "http://127.0.0.1:8000/v1"}
     - name: groq
@@ -1467,8 +1469,17 @@ It adds other deployment providers by name, then workspace providers in setup
 order. Humagen keeps up to five compatible models per agent.
 Every model must stream responses. Agents that use tools or call other
 agents require tool calling. Agents with an output schema require structured
-output. The SDK catalog supplies these checks. For private models without
-catalog data, the provider checks capabilities at runtime.
+output. Humagen checks the SDK catalog by provider kind and exact model ID.
+
+For models outside the catalog, declare `model_capabilities` on the provider.
+Use the deployment file or `PUT /api/v1/model-providers/{name}`. Each key
+is an exact model ID. List only the features you verified on that server.
+Humagen skips undeclared private models, including IDs that share a catalog
+prefix. A declaration can restrict a catalog model's capabilities.
+
+A workspace provider keeps omitted declarations when its kind and address
+stay the same. Send `model_capabilities: {}` to clear them. Changing the
+address or kind requires new declarations.
 
 The Store lists a `model_issue` when no configured model meets an agent's
 requirements. If installation would add that agent, Humagen returns HTTP

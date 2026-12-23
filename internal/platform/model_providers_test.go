@@ -110,7 +110,7 @@ func TestATurnRunsOnTheWorkspacesOwnProviderAndKey(t *testing.T) {
 	if _, err := p.SetModelProvider(ctx, admin("acme"), "team", ModelProviderInput{Kind: KindAnthropic, Key: "sk-team"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.SetModelProvider(ctx, admin("acme"), "local", ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", KeyRef: "env:HUMAGEN_TEAM_KEY"}); err != nil {
+	if _, err := p.SetModelProvider(ctx, admin("acme"), "local", ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", ModelCapabilities: spec.ModelCapabilities{"llama3.2": {"streaming"}}, KeyRef: "env:HUMAGEN_TEAM_KEY"}); err != nil {
 		t.Fatal(err)
 	}
 	req := runtime.Request{Tenant: "acme", Definition: native.Revision{Spec: native.Spec{
@@ -581,7 +581,7 @@ func TestWorkspaceModelsFollowProviderSetup(t *testing.T) {
 	if _, err = p.Agents.Revise(ctx, who.Tenant, r.Spec, r.Rev, "ada"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = p.SetModelProvider(ctx, who, "team", ModelProviderInput{Kind: KindGoogle, Model: "new-model", Key: "test"}); err != nil {
+	if _, err = p.SetModelProvider(ctx, who, "team", ModelProviderInput{Kind: KindGoogle, Model: "new-model", ModelCapabilities: spec.ModelCapabilities{"new-model": {"streaming", "tools", "structured_output"}}, Key: "test"}); err != nil {
 		t.Fatal(err)
 	}
 	if err = p.EnsureBuiltins(ctx, who.Tenant); err != nil {
@@ -605,7 +605,10 @@ func TestWorkspaceModelsFollowProviderSetup(t *testing.T) {
 
 func TestDeploymentModelsInStore(t *testing.T) {
 	build := func(native.Spec) (sdktypes.Provider, error) { return nil, nil }
-	p, _ := configured(t, Config{ShipBuiltins: true, Ext: Extensions{Providers: map[string]native.ProviderFunc{"gemini": build, "local": build}}, DeclaredKinds: map[string]string{"gemini": KindGoogle, "local": KindOpenAI}, DeclaredBuiltinModels: map[string]string{"local": "qwen3"}})
+	p, _ := configured(t, Config{ShipBuiltins: true, Ext: Extensions{Providers: map[string]native.ProviderFunc{"gemini": build, "local": build}}, DeclaredKinds: map[string]string{"gemini": KindGoogle, "local": KindOpenAI}, DeclaredBuiltinModels: map[string]string{"local": "qwen3"}, DeclaredModelCapabilities: map[string]spec.ModelCapabilities{"local": {"qwen3": {"streaming", "tools", "structured_output"}}}})
+	if _, kind := p.titleProvider("acme", "local"); kind != "" {
+		t.Fatalf("custom server would receive the %s title model", kind)
+	}
 	result, err := p.InstallPackage(t.Context(), admin("acme"), "core")
 	if err != nil {
 		t.Fatal(err)

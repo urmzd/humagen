@@ -397,7 +397,8 @@ type Config struct {
 	DeclaredKinds map[string]string
 	// DeclaredBuiltinModels overrides the model for a deployment provider.
 	// An explicit empty value excludes servers with no known model.
-	DeclaredBuiltinModels map[string]string
+	DeclaredBuiltinModels     map[string]string
+	DeclaredModelCapabilities map[string]spec.ModelCapabilities
 	// AgentOptions are passed to every agent the sandbox builds. A test
 	// uses them to script a model.
 	AgentOptions []native.Option

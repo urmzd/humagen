@@ -189,7 +189,7 @@ func TestStoreAgentRunsOnWorkspaceAlias(t *testing.T) {
 	})
 	ctx := t.Context()
 	who := auth.Principal{Tenant: tenant, Subject: "ada", Roles: []auth.Role{auth.Admin}}
-	if _, err := p.SetModelProvider(ctx, who, "local", platform.ModelProviderInput{Kind: platform.KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", Model: "qwen3"}); err != nil {
+	if _, err := p.SetModelProvider(ctx, who, "local", platform.ModelProviderInput{Kind: platform.KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", Model: "qwen3", ModelCapabilities: spec.ModelCapabilities{"qwen3": {"streaming", "tools", "structured_output"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.InstallPackage(ctx, who, "core"); err != nil {

@@ -490,12 +490,42 @@ type Model struct {
 
 // ModelShared is what every model kind has.
 type ModelShared struct {
-	BuiltinModel string `json:"builtin_model,omitempty"`
-	Name         string `json:"name"`
+	ModelCapabilities ModelCapabilities `json:"model_capabilities,omitempty"`
+	BuiltinModel      string            `json:"builtin_model,omitempty"`
+	Name              string            `json:"name"`
 }
 
 func (m *Model) UnmarshalJSON(b []byte) error { return unmarshalSlot(b, &m.Slot, &m.ModelShared) }
 func (m Model) MarshalJSON() ([]byte, error)  { return marshalSlot(m.Slot, m.ModelShared) }
+
+// ModelCapabilities lists the capabilities an operator has verified for
+// each exact model ID at one provider. No wildcard or family matching.
+type ModelCapabilities map[string][]string
+
+func (models ModelCapabilities) Check() error {
+	if len(models) > 100 {
+		return fmt.Errorf("model_capabilities accepts at most 100 models")
+	}
+	for id, caps := range models {
+		if id == "" || len(id) > 200 || strings.ContainsFunc(id, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
+			return fmt.Errorf("model_capabilities requires model IDs of 1 to 200 bytes without spaces or control characters")
+		}
+		if len(caps) == 0 {
+			return fmt.Errorf("model_capabilities for %q needs at least one capability", id)
+		}
+		for i, c := range caps {
+			switch c {
+			case "streaming", "tools", "structured_output":
+			default:
+				return fmt.Errorf("model_capabilities for %q: unknown capability %q", id, c)
+			}
+			if slices.Contains(caps[:i], c) {
+				return fmt.Errorf("model_capabilities for %q repeats %q", id, c)
+			}
+		}
+	}
+	return nil
+}
 
 // ModelBlock is the built-in model kinds' block.
 type ModelBlock struct {
@@ -1246,6 +1276,9 @@ func (p Platform) check(kinds Kinds) error {
 			return fmt.Errorf("%s: models[%d]: a unique name of letters, digits, dots, dashes and underscores", where, i)
 		}
 		seen["m/"+m.Name] = true
+		if err := m.ModelCapabilities.Check(); err != nil {
+			return fmt.Errorf("%s: models[%d] %q: %w", where, i, m.Name, err)
+		}
 		if len(m.BuiltinModel) > 200 || strings.ContainsFunc(m.BuiltinModel, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 			return fmt.Errorf("%s: models[%d] %q: builtin_model must be at most 200 bytes without spaces or control characters", where, i, m.Name)
 		}

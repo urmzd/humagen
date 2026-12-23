@@ -656,7 +656,8 @@ func serve(o Options, args []string, d serveDefaults) error {
 		ModelKinds:           modelKinds,
 		DeclaredKinds:        declaredKinds(models),
 
-		DeclaredBuiltinModels: declaredBuiltinModels(models),
+		DeclaredBuiltinModels:     declaredBuiltinModels(models),
+		DeclaredModelCapabilities: declaredModelCapabilities(models),
 
 		Blobs:                blobs,
 		Embedder:             embedder,

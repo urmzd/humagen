@@ -146,3 +146,13 @@ func declaredBuiltinModels(cfg spec.Config) map[string]string {
 	}
 	return out
 }
+
+func declaredModelCapabilities(cfg spec.Config) map[string]spec.ModelCapabilities {
+	out := map[string]spec.ModelCapabilities{}
+	for _, platform := range cfg.Platforms {
+		for _, m := range platform.Spec.Models {
+			out[m.Name] = m.ModelCapabilities
+		}
+	}
+	return out
+}

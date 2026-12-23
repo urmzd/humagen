@@ -7,6 +7,7 @@ import (
 
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/spec"
 )
 
 func TestStoreChecksRequirementsBeforeInstallingAnyAgent(t *testing.T) {
@@ -98,5 +99,44 @@ func TestPinnedModelRequirements(t *testing.T) {
 	req.Definition.Spec.Fallbacks = nil
 	if _, err = p.resolveModel(req); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "structured output") {
 		t.Fatalf("explicit pin: %v", err)
+	}
+}
+
+func TestPrivateModelCapabilitiesStayWithProviderAndWorkspace(t *testing.T) {
+	ctx := t.Context()
+	p, _ := configured(t, Config{ShipBuiltins: true})
+	in := ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://localhost:8000/v1", Model: "private"}
+	set := func(tenant, name string, in ModelProviderInput) {
+		t.Helper()
+		if _, err := p.SetModelProvider(ctx, admin(tenant), name, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("acme", "first", in)
+	set("globex", "second", in)
+	in.ModelCapabilities = spec.ModelCapabilities{"private": {"streaming", "tools", "structured_output"}}
+	set("acme", "second", in)
+	s := skillRunnerSpec([]wire.ModelRef{{Provider: "first", Model: "private"}, {Provider: "second", Model: "private"}})
+	def, err := wire.EvaluationDefinition(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.resolveModel(runtime.Request{Tenant: "acme", Definition: def})
+	if err != nil || got.Definition.Spec.Provider != workspaceRef("acme", "second") || len(got.Definition.Spec.Fallbacks) > 0 {
+		t.Fatalf("selected %s: %v", got.Definition.Spec.Provider, err)
+	}
+	if _, err = p.resolveModel(runtime.Request{Tenant: "globex", Definition: def}); !errors.Is(err, ErrModelProvider) {
+		t.Fatalf("undeclared model: %v", err)
+	}
+	if _, err = p.InstallPackage(ctx, admin("globex"), "core"); !errors.Is(err, ErrStoreConflict) {
+		t.Fatalf("cross-workspace declaration: %v", err)
+	}
+	installForTest(t, p, "acme", "core")
+	in.Model = "gpt-4-turbo"
+	in.ModelCapabilities = spec.ModelCapabilities{in.Model: {"streaming", "tools", "structured_output"}}
+	set("acme", "second", in)
+	s.Provider, s.Model, s.Fallbacks = "second", in.Model, nil
+	if err = p.checkChosenModels("acme", s); !errors.Is(err, ErrModelProvider) {
+		t.Fatalf("declaration expanded known model: %v", err)
 	}
 }
