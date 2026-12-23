@@ -27,7 +27,7 @@ func TestTheHousekeeperShipsBesideTheApprovalAgent(t *testing.T) {
 		t.Fatalf("housekeeper's package %+v, approver's %+v", h.Package, a.Package)
 	}
 	chain := append([]wire.ModelRef{{Provider: h.Provider, Model: h.Model}}, h.Fallbacks...)
-	want := []wire.ModelRef{{Provider: KindAnthropic, Model: "claude-haiku-5-5"}, {Provider: KindOpenAI, Model: "gpt-5-mini"}, {Provider: KindGoogle, Model: "gemini-flash-latest"}}
+	want := []wire.ModelRef{{Provider: KindAnthropic, Model: "claude-haiku-5-5"}, {Provider: KindOpenAI, Model: "gpt-5-mini"}, {Provider: KindGoogle, Model: "gemini-3.8-flash"}}
 	if !slices.Equal(chain, want) {
 		t.Fatalf("housekeeper's models = %v, want %v", chain, want)
 	}

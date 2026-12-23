@@ -178,6 +178,12 @@ func (p *Platform) policyUsers(ctx context.Context, tenant, name string) []strin
 // workspaceRef, which carries the workspace, so the runtime builds it with
 // that workspace's key (resolveProvider). A declared provider keeps its name.
 func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
+	return p.resolveRevisionModel(req, wire.Revision{})
+}
+
+// Only a platform-written package revision follows the workspace defaults.
+// A person's model list may exactly match a shipped chain by coincidence.
+func (p *Platform) resolveRevisionModel(req runtime.Request, rev wire.Revision) (runtime.Request, error) {
 	spec := req.Definition.Spec
 	// A provider stored under a name since renamed runs as the new one.
 	has := func(name string) bool { return p.hasProvider(req.Tenant, name) }
@@ -212,10 +218,28 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 	providers := stored.withDefaults().ModelProviders
 	chain := append([]native.ModelRef{{Provider: spec.Provider, Model: spec.Model, Effort: spec.Effort}}, spec.Fallbacks...)
 	shipped := chain
-	chain = shippedChain(providers, chain)
+	if req.Definition.Spec.Provider != PolicyProvider && rev.CreatedBy == "platform" && rev.Spec.Package != nil && p.cfg.TestBuiltinProvider == "" {
+		base := BuiltinChain
+		if rev.Spec.Name == BuiltinHousekeeper {
+			base = housekeeperChain()
+		}
+		chain = p.shippedChain(providers, chain, base)
+	}
+	want := modelRequirements(len(spec.Tools) > 0 || len(spec.Access.Spawn) > 0, spec.Output != nil)
+	var closest []sdktypes.Capability
 	kept := slices.DeleteFunc(slices.Clone(chain), func(m native.ModelRef) bool {
-		return !p.enabledIn(providers, m.Provider)
+		if !p.enabledIn(providers, m.Provider) {
+			return true
+		}
+		missing := p.missingCapabilities(providers, m.Provider, m.Model, want)
+		if len(missing) > 0 && (closest == nil || len(missing) < len(closest)) {
+			closest = missing
+		}
+		return len(missing) > 0
 	})
+	if len(kept) > wire.MaxFallbacks+1 {
+		kept = kept[:wire.MaxFallbacks+1]
+	}
 	if len(kept) == 0 {
 		// Settings that could not be read read as the defaults, which set up
 		// no provider: the run is retried, since the next read may find one,
@@ -223,8 +247,11 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 		if readErr != nil {
 			return req, fmt.Errorf("platform: @%s: the workspace's settings could not be read to choose a model: %w", spec.Name, readErr)
 		}
+		if closest != nil {
+			return req, turn.WithRepeats(fmt.Errorf("%w: %s", ErrModelProvider, missingModelReason(spec.Name, closest)), true)
+		}
 		var named []string
-		for _, m := range chain {
+		for _, m := range shipped {
 			if !slices.Contains(named, m.Provider) {
 				named = append(named, m.Provider)
 			}
@@ -349,7 +376,7 @@ func (p *Platform) takesEffort(tenant, provider, model, effort string) bool {
 // schema its answer is asked for under (outputSchema). A revision that
 // cannot be read runs at the model's default effort, the platform's step
 // limit, and with no schema.
-func (p *Platform) withEffort(req runtime.Request) runtime.Request {
+func (p *Platform) withEffort(req runtime.Request) (runtime.Request, wire.Revision) {
 	rev, err := p.Catalog().Get(context.Background(), req.Tenant, req.Definition.Name, wire.RevOf(req.Definition.Version))
 	if err == nil {
 		req.Definition.Spec.Effort = rev.Spec.Effort
@@ -368,7 +395,7 @@ func (p *Platform) withEffort(req runtime.Request) runtime.Request {
 			req.Definition.Spec.Output = &turn.Output{Schema: schema}
 		}
 	}
-	return req
+	return req, rev
 }
 
 // readProvider is what a stored provider name reads as in tenant's workspace:
