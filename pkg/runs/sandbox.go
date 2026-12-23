@@ -1,8 +1,11 @@
 package runs
 
 import (
+	"context"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/urmzd/humagen/pkg/state"
 )
 
 // Bounds on what a run's sandbox record keeps.
@@ -114,4 +117,71 @@ func (x *Index) RecordSandboxActivity(tenant, runID, activity string, isolated b
 		t.touch(r)
 		return nil
 	})
+}
+
+// SandboxRuns returns the newest runs in a conversation's call trees.
+// A child can start after a later turn. Keep the newest results across
+// pages instead of stopping after the first large tree.
+func (x *Index) SandboxRuns(ctx context.Context, tenant, thread string, limit int) ([]Run, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	var latest []*Run
+	seen := map[string]bool{}
+	pages := func(prefix string, visit func([]*Run) error) error {
+		q := state.Query{Prefix: prefix, Desc: true, Limit: state.MaxList}
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			recs, next, err := x.page(tenant, q)
+			if err != nil {
+				return err
+			}
+			seqs := make([]int64, len(recs))
+			for i, r := range recs {
+				seqs[i] = seqOf(r.Key)
+			}
+			rows, err := x.all(tenant, seqs)
+			if err != nil {
+				return err
+			}
+			if err := visit(rows); err != nil {
+				return err
+			}
+			if next == "" {
+				return nil
+			}
+			q.After = next
+		}
+	}
+	err := pages(turnPrefix(thread), func(turns []*Run) error {
+		for _, turn := range turns {
+			if seen[turn.Root] {
+				continue
+			}
+			seen[turn.Root] = true
+			err := pages(treePrefix(turn.Root), func(tree []*Run) error {
+				latest = append(latest, tree...)
+				slices.SortStableFunc(latest, func(a, b *Run) int { return b.CreatedAt.Compare(a.CreatedAt) })
+				if len(latest) > limit {
+					clear(latest[limit:])
+					latest = latest[:limit]
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Run, len(latest))
+	for i, r := range latest {
+		out[i] = citationSnapshot(r)
+	}
+	return out, nil
 }
