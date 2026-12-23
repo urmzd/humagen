@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.325.1 -->
+## 0.325.1 (2026-12-23)
+
+### Bug Fixes
+
+- **agents**: select configured models for built-ins and Store packages (#998) ([41b2e59](https://github.com/urmzd/humagen/commit/41b2e592ec3e1f5d929e9411a078171c27254b78))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.325.0...v0.325.1)
+
+
 <!-- sr:release 0.325.0 -->
 ## 0.325.0 (2026-12-23)
 
