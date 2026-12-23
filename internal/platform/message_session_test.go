@@ -104,6 +104,9 @@ func TestSessionsTalkThroughTheirAgentsUntilTheExchangeLimit(t *testing.T) {
 		tools: map[string][]string{"planner": {platform.ToolMessageSession}, "ops": {platform.ToolMessageSession}},
 	}
 	p := stage(t, c, platform.Config{})
+	// They have signed in, so the directory holds their roles: a message that
+	// comes while the other agent works waits, and starts as they stand then.
+	p.SeePerson(admin)
 	sendingProject(t, p, "Launch", "planner", "ops")
 	allowAgentCalls(t, p)
 	opsSession := openSession(t, p, "Launch", "ops", "Watch the deploy")
