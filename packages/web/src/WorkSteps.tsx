@@ -719,7 +719,7 @@ export function StepGroup({
             aria-expanded={shown}
             aria-label={w.details(line.text)}
             onClick={() => setOpen(!shown)}
-            className="flex size-6 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            className="flex size-6 shrink-0 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             <Chevron open={shown} />
           </button>

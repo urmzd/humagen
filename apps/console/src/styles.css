@@ -1618,6 +1618,10 @@ body {
   border-radius: var(--radius-aui-sm);
   background: var(--aui-hover);
 }
+@media (pointer: coarse) {
+  /* The strip is taller than its box there (Segmented), so the choice keeps the box's height. */
+  .humagen-segments[data-indicator]::before { top: 7px; bottom: 7px; }
+}
 .humagen-segments[data-indicator] > [aria-pressed="true"] { background: transparent; }
 .humagen-tabs[data-indicator]::before { height: 2px; background: var(--aui-accent); }
 .humagen-tabs[data-indicator] > :is([aria-selected="true"], [aria-current="page"]) { border-bottom-color: transparent; }

@@ -87,14 +87,12 @@ test("Compact is in the usage popover too, and a session at work says its agent 
   assert.equal(asked(), 1);
 });
 
-test("a session with nothing to compact says so, and its button does nothing", async () => {
+test("a session with nothing to compact offers no Compact", async () => {
   serve({ status: "short" });
   render(<ContextSection thread={id} runs={[run()]} responses={[]} />);
-  const press = await button();
-  assert.equal(press.getAttribute("aria-disabled"), "true");
-  assert.ok(screen.getByText(words.short));
-  fireEvent.click(press);
-  assert.equal(asked(), 0);
+  await screen.findByTestId("panel-context-usage");
+  assert.equal(screen.queryByText(words.button), null);
+  assert.equal(screen.queryByText(words.short), null);
 });
 
 test("whoever may not ask sees no Compact", async () => {
@@ -125,7 +123,7 @@ test("Details reads again once the session was compacted", async () => {
   view.rerender(
     <ContextSection thread={id} runs={[run({ compactions: [{ at }] })]} responses={[]} />,
   );
-  assert.ok(await screen.findByText(words.short));
+  await waitFor(() => assert.equal(screen.queryByText(words.next), null));
 });
 
 /** A session whose one answer was compacted like this while it worked. */

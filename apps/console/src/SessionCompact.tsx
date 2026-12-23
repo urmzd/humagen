@@ -12,7 +12,8 @@ const words = defaultCopy.sessionCompact;
  * Compact, and beside it what pressing it does or where the request stands:
  * a session at work is compacted at its agent's next step, any other before
  * its next answer. The button stays where it is once pressed, so it keeps
- * focus. Nothing is drawn for a reader who cannot ask.
+ * focus. Nothing is drawn for a reader who cannot ask, nor while there is
+ * nothing to compact.
  */
 export function SessionCompact({
   thread,
@@ -27,12 +28,15 @@ export function SessionCompact({
 }) {
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState("");
+  // Pressed here, it stays and says where the request stands, so focus has a place to be.
+  const [pressed, setPressed] = useState(false);
   const line = useId();
-  if (!compaction) return null;
+  if (!compaction || (compaction.status === "short" && !pressed)) return null;
   const ready = compaction.status === "ready" && !asking;
   const ask = async () => {
     if (!ready) return;
     setAsking(true);
+    setPressed(true);
     setProblem("");
     try {
       onAsked(await api.compactSession(thread));

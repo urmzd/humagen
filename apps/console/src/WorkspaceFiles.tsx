@@ -720,7 +720,7 @@ export function WorkspaceFiles({
           aria-label={words.back}
           title={words.back}
           onClick={() => choose("")}
-          className="-ml-2 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent @2xl/files:hidden"
+          className="-ml-2 inline-flex size-8 pointer-coarse:ml-0 pointer-coarse:w-5 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent @2xl/files:hidden"
         >
           <ChevronLeftIcon size={18} aria-hidden />
         </button>

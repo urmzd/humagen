@@ -421,12 +421,14 @@ export async function assertSources(page: Page): Promise<void> {
         throw new Error(`the ${state} state must say what to do and show no other status`);
     } else if (
       !(await badge.isVisible()) ||
-      // One word: no glyph, the reason as its tooltip.
-      (await badge.locator("svg").count()) !== 0 ||
+      // One shape and one word, the reason as its tooltip.
+      (await badge.locator('svg, [class*="ring"]').count()) !== 1 ||
       (await badge.textContent())?.trim() !== word ||
       (await badge.getAttribute("title")) !== reason
     )
-      throw new Error(`the ${state} state must say one word with the full reason as its tooltip`);
+      throw new Error(
+        `the ${state} state must show one shape and one word with the full reason as its tooltip`,
+      );
     const described = await link.evaluate(
       (el, text) =>
         el

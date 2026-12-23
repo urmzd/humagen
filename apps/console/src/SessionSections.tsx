@@ -195,13 +195,17 @@ export function Section({
   );
 }
 
-/** An icon at the end of a row that acts on it, as Stop or Remove. */
+/**
+ * An icon at the end of a row that acts on it, as Stop or Remove. Its glyph
+ * ends where the row's words do; on touch it is drawn no wider than the glyph
+ * and still takes 44px of the screen (styles.css).
+ */
 export const rowAction =
-  "-mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-60 pointer-coarse:size-11";
+  "-mr-2 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-60 pointer-coarse:mr-0 pointer-coarse:w-4";
 
 /** What a heading's action looks like: an icon at the end of the heading's line. */
 const headingAction =
-  "-mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11";
+  "-mr-2 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:mr-0 pointer-coarse:w-4";
 
 /** A row's value that is only a code, as a commit: read out with what it is, and named on hover. */
 function Named({ what, children }: { what: string; children: string }) {
@@ -622,7 +626,7 @@ export function ContextSection({
         </li>
       )}
       {thread && report?.compaction && (
-        <li className="flex min-h-9 flex-col justify-center px-(--row-x)">
+        <li className="flex flex-col justify-center px-(--row-x) [&>div]:min-h-9 [&>div]:justify-center">
           <SessionCompact
             thread={thread}
             compaction={report.compaction}

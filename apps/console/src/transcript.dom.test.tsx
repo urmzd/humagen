@@ -499,7 +499,7 @@ test("a turn that ended with calls under way draws them still, with no result, n
     const changes = within(answer).getByTestId("turn-changes");
     assert.match(changes.textContent ?? "", /notes\.md/, status);
     assert.doesNotMatch(changes.textContent ?? "", /plan\.md/, status);
-    assert.match(changes.textContent ?? "", /1 file changed/, status);
+    assert.equal(changes.getAttribute("aria-label"), "1 file changed", status);
     cleanup();
   }
 });

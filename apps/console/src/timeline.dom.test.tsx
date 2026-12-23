@@ -202,7 +202,7 @@ test("waiting on a person is one amber wherever a turn says it, and working keep
   assert.match(within(works as HTMLElement).getByText("Working").className, /text-aui-accent/);
 });
 
-test("a finished turn that changed files ends with a card of them, each opening its changes", () => {
+test("a finished turn that changed files ends with one line for them, each opening its changes", () => {
   const opened: string[] = [];
   const edit = (id: string, path: string, old_string: string, new_string: string) => ({
     id,
@@ -226,11 +226,14 @@ test("a finished turn that changed files ends with a card of them, each opening 
   assert.ok((card.textContent ?? "").includes("2 files changed"));
   assert.ok((card.textContent ?? "").includes("+8"));
   assert.ok((card.textContent ?? "").includes("−3"));
+  // One line until the rest is asked for.
+  assert.equal(within(card).queryAllByTestId("turn-change").length, 0);
+  fireEvent.click(within(card).getByRole("button", { name: "Show changed files" }));
   const rows = within(card).getAllByTestId("turn-change");
   assert.equal(rows.length, 2);
   assert.ok((rows[1]?.textContent ?? "").includes("LandingExperience.tsx"));
   assert.ok((rows[1]?.textContent ?? "").includes("apps/console/src"));
-  fireEvent.click(within(rows[1] as HTMLElement).getByRole("link"));
+  fireEvent.click(rows[1] as HTMLElement);
   assert.deepEqual(opened, ["apps/console/src/LandingExperience.tsx"]);
   // Review opens the first file the turn changed.
   const review = within(card).getByRole("link", {
@@ -243,6 +246,19 @@ test("a finished turn that changed files ends with a card of them, each opening 
   // It folds to its one line.
   fireEvent.click(within(card).getByRole("button", { name: "Hide changed files" }));
   assert.equal(within(card).queryAllByTestId("turn-change").length, 0);
+});
+
+test("one changed file is its own line, with no count, Review or fold around it", () => {
+  const opened: string[] = [];
+  show(multiStepTurn, opened);
+  const card = screen.getByTestId("turn-changes");
+  const line = within(card).getByRole("link");
+  assert.ok(line.textContent?.includes("review-notes.md"));
+  assert.ok(line.textContent?.includes("+4"));
+  assert.ok(!line.textContent?.includes("−0"), "nothing removed says nothing");
+  assert.equal(within(card).queryByRole("button"), null);
+  fireEvent.click(line);
+  assert.deepEqual(opened, ["scratchpads/review-notes.md"]);
 });
 
 test("no card while the turn runs, or when it changed nothing", () => {

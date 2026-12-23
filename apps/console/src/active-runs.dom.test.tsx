@@ -302,9 +302,11 @@ test("steps reflect observed calls, separate requests from starts and keep argum
       else {
         const { title, done } = defaultCopy.runSteps;
         assert.equal(line(), `${title}${done(status === "complete" ? 2 : 1, 2)}`);
-        // Once the turn has ended, the last step and how it ended.
+        // Once the turn has ended, the last step and how it ended, unless every step is done:
+        // then each has said so where it happened, and there is nothing to sum up.
         view.rerender(draw(steps, "done"));
-        assert.ok(line().includes(text));
+        if (status === "complete") assert.equal(view.container.childElementCount, 0);
+        else assert.ok(line().includes(text));
       }
       assert.doesNotMatch(view.container.textContent ?? "", /plain-language/);
     }
