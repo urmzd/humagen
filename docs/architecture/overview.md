@@ -1975,7 +1975,7 @@ routes too long for a table column. Each is followed by its state.
 - Memory bounds: a note holds 1,000 characters and an owner keeps 100; one turn is sent at most 16,000 characters of one owner's notes and 16,000 of all owners' together, nearest first, fenced as remembered data below instructions
   - Built, tested (`TestAPromptIsBoundedAndKeepsTheNewest`, `TestANoteHoldsMaxChars`, `TestANotesLengthIsCountedInCharacters`, `TestATurnsNotesStayWithinOneBudgetAndAreFenced`). The reason is in `pkg/memory` and docs/architecture/projects.md#context-layers
 - Resource link rules and project fork snapshots
-  - Durable bounded rule matching and ambiguity fallback in `pkg/sourcelinks`. Recorded fork snapshots restore only immutable Off rules, without credentials or live bindings. Configuration and connector wiring remain under implementation
+  - Durable bounded rule matching and ambiguity fallback in `pkg/sourcelinks`. Recorded fork snapshots restore only immutable Off rules, without credentials or live bindings. Slack channels and GitHub repositories can share a project and coordinator. See [project links](sources.md#link-slack-and-github-to-one-project), `TestProjectLinksShareCoordinatorAcrossSlackAndRepositories` and `TestLinkedRepositoryFollowupUsesCurrentProject`.
 - Agent2Agent ingress
   - Built for an explicitly bound OIDC machine, agent and project. A2A 1.0 JSON-RPC task submission, polling and cancellation use ordinary run admission, policy and the ledger. The public discovery card advertises only the configured interface. Tests cover token and tenant confinement, protocol negotiation, retries and entry through the ordinary run policy. See [Agent2Agent ingress](../reference/spec.md#agent2agent-ingress).
 - Agent2Agent peers

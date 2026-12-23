@@ -493,6 +493,23 @@ bounds rows, accepts only internal links and omits origin IDs from responses.
 Without that adapter the UI states both limits explicitly. Matching names in
 instruction or note text never creates a graph edge.
 
+## Link Slack and GitHub to one project
+
+1. Open the connection in Integrations and select Links.
+2. Create one rule for each channel or repository. Use the same destination project for each rule.
+3. Select Auto-link by Rule. Preview the rule with the resource ID and attributes below, then save it.
+
+| Provider | Attribute | Pattern and resource ID | Preview attributes |
+| --- | --- | --- | --- |
+| Slack | `channel` | `C01TEAM` | `{"channel":["C01TEAM"]}` |
+| GitHub | `repository` | `acme/web` | `{"repository":["acme/web"]}` |
+| GitHub | `repository` | `acme/api` | `{"repository":["acme/api"]}` |
+
+Rules apply across the workspace for that provider. An explicit Slack binding takes precedence.
+Allow the entry agent on each connection and in the project.
+The entry agent coordinates work while each thread, issue and pull request keeps its own conversation.
+Links grant no new access. Primary sign-in restrictions on public Slack replies still apply.
+
 ## Optional live provider smoke tests
 
 The default Go suite excludes `TestProviderLiveSmoke` through the

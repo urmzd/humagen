@@ -246,7 +246,7 @@ func githubSessionIs(th threads.Thread, project string, sf threads.Surface) bool
 
 // githubPlaceSession is the session of an issue or pull request a person
 // posts to through the API, by its address: the one a GitHub client
-// serving its repository keeps in the client's home now (githubSessionAt),
+// serving its repository keeps in the linked project or client home,
 // when who reads it. Only when the place has no session keyed by a project
 // at all is a root from before that keying it: the one a client's surface
 // still finds, or else the place's root at its unlabelled key for owner
@@ -271,7 +271,8 @@ func (p *Platform) githubPlaceSession(ctx context.Context, who auth.Principal, p
 	var earlier []threads.Thread
 	for _, cl := range serving {
 		sf := threads.Surface{Client: cl.ID, Channel: at.Workspace + "/" + at.Path[0], TS: at.Path[1] + "/" + at.Path[2]}
-		got, held, ok, found, err := p.githubSessionAt(ctx, who.Tenant, place, cl.HomeOf().Project, sf)
+		project, _ := p.repositoryPlace(cl, sf.Channel)
+		got, held, ok, found, err := p.githubSessionAt(ctx, who.Tenant, place, project, sf)
 		switch {
 		case err != nil:
 			keyed = true // what cannot be read may be keyed: no earlier root is taken
